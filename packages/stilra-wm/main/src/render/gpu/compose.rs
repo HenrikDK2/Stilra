@@ -29,7 +29,7 @@ impl Renderer {
 
         let job = (profiling && self.core.profile_deep()).then(|| {
             Job::new(
-                state.seq,
+                state.clock.seq,
                 state.render.sdr_output.is_some(),
                 state.render.output_color.is_some(),
             )
@@ -37,8 +37,8 @@ impl Renderer {
         self.core.canvas.profile_gpu(profiling);
         self.core.canvas.profile_gpu_jobs(job.is_some());
         self.core.profile_job = None;
-        self.core.profile_frame = profiling.then(|| state.seq.wrapping_add(1));
-        let warning_start = Frames::start(state.presentation_clock);
+        self.core.profile_frame = profiling.then(|| state.clock.seq.wrapping_add(1));
+        let warning_start = Frames::start(state.clock.presentation);
         let start = warning_start;
         let mut prepared = (0, 0);
 
@@ -229,8 +229,8 @@ impl Renderer {
 // has no other copy. Keep its original alpha and let scene::draw's opaque
 // black matte supply fullscreen coverage.
 fn texture_alpha(surface: &Surface, effects: bool) -> bool {
-    let matte = effects && surface.force_opaque;
-    surface.alpha && (surface.lazy || !matte)
+    let matte = effects && surface.material.force_opaque;
+    surface.image.alpha && (surface.image.upload.lazy || !matte)
 }
 
 fn record_and_submit(
@@ -255,7 +255,8 @@ fn record_and_submit(
             .map(|r| r.clip(state.bounds()))
             .filter(|r| scene::visible(*r))
             .map(scene::area);
-        let _submit = stilra_trace::profile::span!("submit", [state.seq.wrapping_add(1), 0, 0, 0]);
+        let _submit =
+            stilra_trace::profile::span!("submit", [state.clock.seq.wrapping_add(1), 0, 0, 0]);
         return uploads.tuned_output(
             (color::LUT, &hdr::shader(&output.transform, true)),
             damage,
@@ -284,7 +285,8 @@ fn record_and_submit(
     lost::check(lost::Point::Submit)?;
     probe.before_submit(job);
 
-    let _submit = stilra_trace::profile::span!("submit", [state.seq.wrapping_add(1), 0, 0, 0]);
+    let _submit =
+        stilra_trace::profile::span!("submit", [state.clock.seq.wrapping_add(1), 0, 0, 0]);
 
     hdr::submit(state, paint)
 }

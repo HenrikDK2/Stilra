@@ -29,11 +29,11 @@ fn add_toplevel(
     let surface_id = {
         let s = &mut scene.state.surfaces[idx];
         s.mapped = true;
-        s.app_id = Some(app_id.into());
+        s.window.app_id = Some(app_id.into());
         s.rect = rect;
-        s.image_w = rect.map_or(64, |r| r.w);
-        s.image_h = rect.map_or(64, |r| r.h);
-        s.parent_id = parent_id;
+        s.image.w = rect.map_or(64, |r| r.w);
+        s.image.h = rect.map_or(64, |r| r.h);
+        s.window.parent_id = parent_id;
         s.id
     };
     scene

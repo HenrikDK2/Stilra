@@ -8,7 +8,7 @@ impl Surface {
     /// A geometry-only commit keeps the previous source. The first client
     /// attachment after a snapshot must replace even undamaged rows.
     pub(super) fn retained_source(&mut self, changed: bool) -> Option<(i32, i32)> {
-        if !self.pending.is_preserved() {
+        if !self.staged.buffer.is_preserved() {
             if self.scaling.downscale.snapshot_buffer.take().is_some() {
                 self.damage.add(WHOLE_BUFFER);
             }
@@ -25,7 +25,7 @@ impl Surface {
                 self.scaling
                     .downscale
                     .snapshot_buffer
-                    .map(|_| (self.image_w, self.image_h))
+                    .map(|_| (self.image.w, self.image.h))
             })
     }
 
@@ -70,7 +70,7 @@ impl State {
     /// can directly seed a render target for later native damage.
     pub(crate) fn snapshot_target(&self, surface: &Surface) -> Option<Placement> {
         let buffer = surface.scaling.downscale.snapshot_buffer?;
-        if surface.lazy
+        if surface.image.upload.lazy
             || surface.scaling.placement.is_some()
             || surface.scaling.other.is_some()
             || !surface.dma.idle()
@@ -88,10 +88,10 @@ impl State {
         (placement.transform.is_normal()
             && !placement.fractional()
             && placement.crop == (0, 0, buffer.0, buffer.1)
-            && (surface.image_w, surface.image_h) == placement.physical
+            && (surface.image.w, surface.image.h) == placement.physical
             && width < buffer.0
             && height < buffer.1
-            && surface.pixels.len() == width as usize * height as usize * 4)
+            && surface.image.pixels.len() == width as usize * height as usize * 4)
             .then_some(placement)
     }
 }
@@ -120,13 +120,13 @@ mod tests {
     fn hidden_downscale_recrops_retained_pixels_in_client_coordinates() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let surface = &mut state.surfaces[1];
-        surface.drag_icon = true;
+        surface.drag.role = true;
         surface.scaling.current.buffer_scale = 2;
         surface.scaling.downscale.snapshot_buffer = Some((32, 16));
-        surface.image_w = 20;
-        surface.image_h = 10;
-        surface.pixels = PixelStorage::new(20 * 10 * 4);
-        for row in surface.pixels.as_chunks_mut::<80>().0 {
+        surface.image.w = 20;
+        surface.image.h = 10;
+        surface.image.pixels = PixelStorage::new(20 * 10 * 4);
+        for row in surface.image.pixels.as_chunks_mut::<80>().0 {
             row[..40].fill(33);
             row[40..].fill(77);
         }
@@ -143,11 +143,11 @@ mod tests {
             assert!(state.begin_scaled_import(1));
             state.finish_scaled_import(1);
             let s = &state.surfaces[1];
-            assert_eq!((s.image_w, s.image_h), (10, 10));
+            assert_eq!((s.image.w, s.image.h), (10, 10));
             assert!(s.physical_pixels().iter().all(|&b| b == expected));
         }
         let surface = &mut state.surfaces[1];
-        surface.pending = Update::Clear;
+        surface.staged.buffer = Update::Clear;
         assert!(surface.retained_source(true).is_none());
         assert_eq!(surface.scaling.downscale.snapshot_buffer, None);
     }

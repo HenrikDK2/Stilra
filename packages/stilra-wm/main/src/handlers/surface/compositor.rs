@@ -26,7 +26,7 @@ impl State {
             .surfaces
             .iter()
             .filter(|surface| surface.obj.client().map(|client| client.id()) == client)
-            .map(|surface| surface.callbacks.len())
+            .map(|surface| surface.frames.callbacks.len())
             .sum();
 
         total >= MAX_PENDING_CALLBACKS
@@ -98,13 +98,13 @@ tracked_requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
 
         // One lookup serves the limit check and the push; an untracked surface gets neither.
         if let Some(index) = s.surfaces.iter().position(|surface| surface.obj == *obj) {
-            if s.too_many_callbacks(obj, s.surfaces[index].callbacks.len()) {
+            if s.too_many_callbacks(obj, s.surfaces[index].frames.callbacks.len()) {
                 obj.post_error(
                     wl_surface::Error::InvalidSize,
                     "too many pending frame callbacks",
                 );
             } else {
-                s.surfaces[index].callbacks.push(callback);
+                s.surfaces[index].frames.callbacks.push(callback);
             }
         }
 
@@ -118,7 +118,7 @@ tracked_requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
 
     match req {
         SetInputRegion { region } => {
-            surf.pending_input_region = region
+            surf.regions.pending_input = region
                 .and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone()))
                 .map_or(InputRegionUpdate::Clear, InputRegionUpdate::Set);
         }
@@ -127,16 +127,16 @@ tracked_requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
                 .and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone()))
                 .unwrap_or_default();
             region.cache_coverage(bounds);
-            surf.pending_opaque = Some(region);
+            surf.regions.pending_opaque = Some(region);
         }
         Attach { buffer, x, y } => {
-            surf.pending = buffer.map_or(Update::Clear, Update::Set);
+            surf.staged.buffer = buffer.map_or(Update::Clear, Update::Set);
 
             if obj.version() < 5 {
-                surf.pending_drag_offset = Some((x, y));
+                surf.drag.pending_offset = Some((x, y));
             }
         }
-        Offset { x, y } => surf.pending_drag_offset = Some((x, y)),
+        Offset { x, y } => surf.drag.pending_offset = Some((x, y)),
         Damage {
             x,
             y,

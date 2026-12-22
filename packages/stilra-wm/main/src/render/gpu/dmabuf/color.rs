@@ -74,7 +74,7 @@ pub(crate) fn refresh_color(state: &mut State, index: usize) {
     let image = buffer.data::<Image>().expect("sampled dma-buf data");
     surface
         .damage
-        .add(Rect::new(0, 0, surface.image_w, surface.image_h));
+        .add(Rect::new(0, 0, surface.image.w, surface.image.h));
 
     let adjust = !surface.captured && state.render.output_color.is_none();
 

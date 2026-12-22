@@ -16,7 +16,11 @@ impl State {
 
     /// What a direct client's request for `grant` needs. Asking needs a portal that can show the dialog.
     pub(crate) fn admit_for(&self, client: &Client, grant: Grant) -> Verdict {
-        match self.policy.verdict(client.get_data::<Origin>(), grant) {
+        match self
+            .consent
+            .policy
+            .verdict(client.get_data::<Origin>(), grant)
+        {
             Verdict::Ask if self.ready_bind().is_none() => Verdict::Deny,
             verdict => verdict,
         }
@@ -35,7 +39,7 @@ impl State {
         self.surfaces
             .iter()
             .find(|s| s.id == *surface && s.map_generation == *generation)
-            .map(|s| s.title.clone())
+            .map(|s| s.window.title.clone())
     }
 
     /// Trace a direct session refused at creation; it never gets a capture session.

@@ -77,7 +77,7 @@ impl Autostart {
     }
 
     pub fn configure(&mut self, state: &State) -> io::Result<()> {
-        if state.greeter {
+        if state.session.greeter {
             return Ok(());
         }
 
@@ -85,7 +85,7 @@ impl Autostart {
         let now = Instant::now();
         let mut pending = Vec::new();
 
-        for app in &state.apps {
+        for app in &state.style.apps {
             let Some(words) = &app.start else { continue };
             let key = (app.pattern.clone(), words.clone());
 
@@ -124,7 +124,7 @@ impl Autostart {
                 stilra_log::warn!("startup", "autostart: the session launcher did not answer");
             }
 
-            state.dma_poll.unwatch(launcher.link.as_fd())?;
+            state.sync.poll.unwatch(launcher.link.as_fd())?;
             self.launcher = None;
             self.timer.set(0)?;
         } else if !expired {
@@ -139,7 +139,7 @@ impl Autostart {
                 state.pass_activation_token();
             }
 
-            match state.programs.start(&key.1, socket, Some(&key.0)) {
+            match state.session.programs.start(&key.1, socket, Some(&key.0)) {
                 Ok(pid) => {
                     state.trace.push(Event::Number("autostart", pid.into()));
                     state.share_scope_request(pid, &key.0);

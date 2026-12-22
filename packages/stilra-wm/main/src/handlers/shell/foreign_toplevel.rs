@@ -47,7 +47,7 @@ impl Manager {
 
     /// Whether the direct-capture policy lets this list announce toplevels.
     fn announces(&self, state: &State) -> bool {
-        state.policy.lists(&match self {
+        state.consent.policy.lists(&match self {
             Self::Ext(list) => List::Ext(list.clone()),
             Self::Wlr(list) => List::Wlr(list.clone()),
         })
@@ -86,7 +86,8 @@ struct Subscription {
 
 fn listed(surface: &Surface) -> bool {
     surface.mapped
-        && (surface.top.is_some() || surface.x.window.is_some() && !surface.x.override_redirect)
+        && (surface.window.toplevel.is_some()
+            || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
 impl Subscription {
@@ -126,6 +127,7 @@ impl Subscription {
 
         for surface in state.surfaces.iter().filter(|s| listed(s)) {
             let parent = surface
+                .window
                 .parent_id
                 .and_then(|id| self.entries.range((id, 0)..=(id, u64::MAX)).next())
                 .map(|(key, entry)| (*key, entry.wlr().cloned()));
@@ -143,13 +145,15 @@ const MAX_TOTAL_SUBSCRIPTIONS: usize = 256;
 
 impl State {
     fn too_many_foreign_subscriptions(&mut self, client: &Client) -> bool {
-        self.foreign
+        self.shell
+            .foreign
             .subscriptions
             .retain(|sub| sub.manager.alive() || sub.entries.values().any(Entry::alive));
-        if self.foreign.subscriptions.len() >= MAX_TOTAL_SUBSCRIPTIONS {
+        if self.shell.foreign.subscriptions.len() >= MAX_TOTAL_SUBSCRIPTIONS {
             return true;
         }
-        self.foreign
+        self.shell
+            .foreign
             .subscriptions
             .iter()
             .filter(|sub| {
@@ -177,26 +181,26 @@ impl State {
             entries: BTreeMap::new(),
         };
 
-        if self.session_lock.locked() {
-            self.foreign.changed();
+        if self.session.lock.locked() {
+            self.shell.foreign.changed();
         } else {
             subscription.update(self, &display);
         }
-        self.foreign.subscriptions.push(subscription);
+        self.shell.foreign.subscriptions.push(subscription);
     }
 
     pub fn flush_foreign(&mut self, display: &DisplayHandle) {
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             return;
         }
 
-        self.flush_panel_icons(display, self.foreign.dirty);
+        self.flush_panel_icons(display, self.shell.foreign.dirty);
 
-        if !std::mem::take(&mut self.foreign.dirty) {
+        if !std::mem::take(&mut self.shell.foreign.dirty) {
             return;
         }
 
-        let mut subscriptions = std::mem::take(&mut self.foreign.subscriptions);
+        let mut subscriptions = std::mem::take(&mut self.shell.foreign.subscriptions);
         subscriptions.retain_mut(|sub| {
             // Stopping the manager ends announcements. Its handles have their own lifetime.
             sub.stopped |= !sub.manager.alive();
@@ -208,7 +212,7 @@ impl State {
             sub.update(self, display);
             !sub.stopped || !sub.entries.is_empty()
         });
-        self.foreign.subscriptions = subscriptions;
+        self.shell.foreign.subscriptions = subscriptions;
     }
 }
 
@@ -281,16 +285,16 @@ mod tests {
         let (display, mut state) = harness.into_parts();
         let dh = display.handle();
 
-        state.session_lock.set_locked(true);
-        state.foreign.changed();
+        state.session.lock.set_locked(true);
+        state.shell.foreign.changed();
         state.flush_foreign(&dh);
         assert!(
-            state.foreign.dirty,
+            state.shell.foreign.dirty,
             "locked flush_foreign must not drain or stream updates"
         );
 
-        state.session_lock.set_locked(false);
+        state.session.lock.set_locked(false);
         state.flush_foreign(&dh);
-        assert!(!state.foreign.dirty);
+        assert!(!state.shell.foreign.dirty);
     }
 }

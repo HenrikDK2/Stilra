@@ -159,7 +159,7 @@ pub(super) fn decode(mut bytes: &[u8]) -> Result<Image, Error> {
         pixels
     };
 
-    if lzw.next()?.is_some() {
+    if !lzw.spent() && lzw.next()?.is_some() {
         return Err("long GIF frame");
     }
 
@@ -234,6 +234,11 @@ impl<'a> Lzw<'a> {
         Ok(code as usize)
     }
 
+    /// Whether only padding bits are left. Some encoders write no end code.
+    fn spent(&self) -> bool {
+        self.pending == 0 && self.current.is_empty() && self.bytes.first() == Some(&0)
+    }
+
     fn next(&mut self) -> Result<Option<u8>, Error> {
         while self.pending == 0 {
             let code = self.code()?;
@@ -298,3 +303,6 @@ impl<'a> Lzw<'a> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

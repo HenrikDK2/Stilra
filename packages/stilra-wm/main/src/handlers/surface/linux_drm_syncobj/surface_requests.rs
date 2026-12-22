@@ -82,7 +82,7 @@ impl Dispatch<timeline::WpLinuxDrmSyncobjTimelineV1, Option<Arc<Timeline>>> for 
         data: &Option<Arc<Timeline>>,
     ) {
         if data.is_some() {
-            wm.dma_release.syncobj.release_timeline(&client);
+            wm.sync.release.syncobj.release_timeline(&client);
         }
     }
 }

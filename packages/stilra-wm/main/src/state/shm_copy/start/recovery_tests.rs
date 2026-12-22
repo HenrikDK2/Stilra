@@ -3,6 +3,8 @@ use crate::render::direct::DirectPresent;
 use std::{borrow::Cow, os::unix::fs::FileExt, time::Duration};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 
+mod viewport;
+
 const WIDTH: i32 = 512;
 const HEIGHT: i32 = 512;
 
@@ -67,12 +69,13 @@ fn failed_full_image_worker_recovers_through_inline_buffer_import() {
     let ticket = state
         .submit_pixel_copy(id, buffer, (WIDTH, HEIGHT), true)
         .unwrap();
-    let worker = state.shm_copies.worker.as_ref().unwrap();
+    let worker = state.shm.copies.worker.as_ref().unwrap();
     assert!(stilra_sys::event::wait_readable(worker.as_fd(), Duration::from_secs(5)).unwrap());
-    state.shm_copies.collect(None);
+    state.shm.copies.collect(None);
     assert!(ticket.ready());
     let record = state
-        .shm_copies
+        .shm
+        .copies
         .records
         .iter()
         .find(|r| r.id == ticket.id)
@@ -82,24 +85,30 @@ fn failed_full_image_worker_recovers_through_inline_buffer_import() {
     assert_poisoned(&buffer.map);
 
     restore(buffer);
-    state.applying_copy = Some((id, ticket));
+    state.shm.applying = Some((id, ticket));
     let attachment = DirectPresent::from_resource(&resource).unwrap();
     let copied = state.import_shm(1, &attachment, false);
     assert!(
-        state.applying_copy.is_none(),
+        state.shm.applying.is_none(),
         "the real Inline fallback was not consumed"
     );
-    assert!(state.shm_copies.records.is_empty());
+    assert!(state.shm.copies.records.is_empty());
     assert_poisoned(&buffer.map);
     assert!(
         copied,
         "Buffer fallback requires native process_vm copy permission"
     );
     assert_eq!(
-        state.surfaces[1].pixels.len(),
+        state.surfaces[1].image.pixels.len(),
         WIDTH as usize * HEIGHT as usize * 4
     );
-    assert!(state.surfaces[1].pixels.iter().all(|&byte| byte == 83));
+    assert!(
+        state.surfaces[1]
+            .image
+            .pixels
+            .iter()
+            .all(|&byte| byte == 83)
+    );
 }
 
 #[stilra_unit::test]
@@ -151,11 +160,11 @@ fn newly_faulted_diff_and_copy_view_fails_until_the_next_attempt() {
     assert!(matches!(view, Cow::Borrowed(_)));
     assert_eq!(Arc::strong_count(&buffer.map), 1);
     let surface = &mut state.surfaces[1];
-    assert!(inline(&mut surface.rows, &buffer, &view, bounds).is_ok());
+    assert!(inline(&mut surface.image.upload.rows, &buffer, &view, bounds).is_ok());
 
     poison(&buffer);
     restore(&buffer);
-    assert!(inline(&mut surface.rows, &buffer, &view, bounds).is_err());
+    assert!(inline(&mut surface.image.upload.rows, &buffer, &view, bounds).is_err());
     let mut pixels = vec![19; WIDTH as usize * HEIGHT as usize * 4];
     assert!(!packed::copy_mapping(
         &view,
@@ -172,7 +181,7 @@ fn newly_faulted_diff_and_copy_view_fails_until_the_next_attempt() {
     assert!(matches!(next, Cow::Owned(_)));
     assert!(!Arc::ptr_eq(&next, &buffer.map));
     assert_eq!(
-        inline(&mut surface.rows, &buffer, &next, bounds).unwrap(),
+        inline(&mut surface.image.upload.rows, &buffer, &next, bounds).unwrap(),
         Some(Vec::new()),
     );
     assert!(packed::copy_mapping(
@@ -225,19 +234,22 @@ fn later_diff_commit_recovers_after_regrowth() {
     let surface = &mut state.surfaces[1];
     surface.set_shm_image(bounds, &buffer);
     surface.mapped = true;
-    surface.lazy = true;
+    surface.image.upload.lazy = true;
     surface.damage.clear();
     surface.damage.add(bounds);
-    inline(&mut surface.rows, &buffer, &buffer.map, bounds).unwrap();
-    let epoch = surface.rows.epoch();
-    let hashes = surface.rows.hashes().to_vec();
+    inline(&mut surface.image.upload.rows, &buffer, &buffer.map, bounds).unwrap();
+    let epoch = surface.image.upload.rows.epoch();
+    let hashes = surface.image.upload.rows.hashes().to_vec();
 
     poison(&buffer);
     restore(&buffer);
     assert!(state.commit_lazily(1, &buffer, bounds));
     assert!(state.surfaces[1].damage.is_empty());
-    assert_eq!(state.surfaces[1].rows.epoch(), epoch.wrapping_add(1));
-    assert_eq!(state.surfaces[1].rows.hashes(), hashes);
+    assert_eq!(
+        state.surfaces[1].image.upload.rows.epoch(),
+        epoch.wrapping_add(1)
+    );
+    assert_eq!(state.surfaces[1].image.upload.rows.hashes(), hashes);
     assert_eq!(
         state.render.gpu.as_ref().unwrap().commit_extent(id),
         (0, None)
@@ -261,7 +273,10 @@ fn later_diff_commit_recovers_after_regrowth() {
         .unwrap();
     state.surfaces[1].damage.add(bounds);
     assert!(state.commit_lazily(1, &buffer, bounds));
-    assert_eq!(state.surfaces[1].rows.epoch(), epoch.wrapping_add(2));
+    assert_eq!(
+        state.surfaces[1].image.upload.rows.epoch(),
+        epoch.wrapping_add(2)
+    );
     assert_eq!(
         state.surfaces[1].damage.iter().collect::<Vec<_>>(),
         [Rect::new(0, row as i32, WIDTH, 1)]
@@ -277,35 +292,4 @@ fn later_diff_commit_recovers_after_regrowth() {
         &expected
     );
     assert_poisoned(&buffer.map);
-}
-
-#[stilra_unit::test]
-fn full_copy_tracks_the_retained_image_across_viewport_changes() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    let buffer = pool(&state);
-    let surface = &mut state.surfaces[1];
-    let size = (WIDTH, HEIGHT);
-    assert!(needs_full_copy(surface, &buffer, size));
-    surface.mapped = true;
-    surface.scale = crate::scale::Scale::ONE;
-    surface.set_shm_image(Rect::new(0, 0, WIDTH, HEIGHT), &buffer);
-    surface.pixels = PixelStorage::new(WIDTH as usize * HEIGHT as usize * 4);
-    assert!(!needs_full_copy(surface, &buffer, size));
-    surface.scaling.current.source = Some([0., 0., 512., 384.]);
-    state.show_buffer_image(1);
-    let surface = &mut state.surfaces[1];
-    assert_eq!(surface.image_h, 384);
-    assert!(!needs_full_copy(surface, &buffer, size));
-    // Removing the viewport with a new shorter buffer is a real resize.
-    surface.scaling.pending.source = None;
-    assert!(needs_full_copy(surface, &buffer, (WIDTH, 384)));
-    assert!(!needs_full_copy(surface, &buffer, size));
-    surface.pixels_lost = true;
-    assert!(needs_full_copy(surface, &buffer, size));
-    surface.pixels_lost = false;
-    surface.alpha = !buffer.alpha;
-    assert!(needs_full_copy(surface, &buffer, size));
-    surface.alpha = buffer.alpha;
-    surface.ten_bit = true;
-    assert!(needs_full_copy(surface, &buffer, size));
 }

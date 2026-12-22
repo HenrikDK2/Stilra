@@ -33,12 +33,12 @@ enum Attachment {
 impl Surface {
     pub(super) fn note_shm_source(&mut self, buffer: &WlBuffer) {
         // A solid image is no texture and a ten-bit one is not restored from here.
-        let keep = self.solid_pixel.is_none()
+        let keep = self.image.solid_pixel.is_none()
             && buffer.is_alive()
             && buffer
                 .data::<Buffer>()
                 .is_some_and(|shm| !shm.ten_bit && shm.lease.roomy());
-        self.shm_source = Some(Source {
+        self.image.upload.source = Some(Source {
             buffer: if keep {
                 Attachment::Kept(buffer.clone())
             } else {
@@ -51,10 +51,10 @@ impl Surface {
     /// The row table is about to be dropped although the attachment still holds the image:
     /// what it knows is kept to check the attachment by.
     pub(super) fn keep_source_rows(&mut self) {
-        if let Some(source) = &mut self.shm_source
-            && !self.rows.hashes().is_empty()
+        if let Some(source) = &mut self.image.upload.source
+            && !self.image.upload.rows.hashes().is_empty()
         {
-            source.rows = self.rows.shared_hashes();
+            source.rows = self.image.upload.rows.shared_hashes();
         }
     }
 }
@@ -67,7 +67,7 @@ impl State {
             .surfaces
             .iter()
             .filter_map(
-                |surface| match surface.shm_source.as_ref().map(|s| &s.buffer) {
+                |surface| match surface.image.upload.source.as_ref().map(|s| &s.buffer) {
                     Some(Attachment::Kept(buffer)) if !buffer.is_alive() => buffer.data::<Buffer>(),
                     _ => None,
                 },
@@ -89,14 +89,14 @@ impl State {
     /// surface to the repaint request.
     pub(in crate::state) fn reimport_pixels(&mut self, index: usize) -> bool {
         let surface = &self.surfaces[index];
-        let Some(source) = &surface.shm_source else {
+        let Some(source) = &surface.image.upload.source else {
             return false;
         };
         let (resource, verify) = match &source.buffer {
             Attachment::Live(weak) => (weak.upgrade().ok(), false),
             Attachment::Kept(buffer) => (Some(buffer.clone()), true),
         };
-        let known = match surface.rows.hashes() {
+        let known = match surface.image.upload.rows.hashes() {
             [] => &source.rows,
             rows => rows,
         };
@@ -105,10 +105,10 @@ impl State {
         };
 
         if self.import_size(index, (buffer.w, buffer.h)) != (buffer.w, buffer.h)
-            || buffer.alpha != surface.alpha
+            || buffer.alpha != surface.image.alpha
             || buffer.ten_bit
-            || surface.ten_bit
-            || surface.hdr.is_some()
+            || surface.image.ten_bit
+            || surface.image.hdr.is_some()
             || surface.held.is_some()
         {
             return false;
@@ -135,10 +135,10 @@ impl State {
         let surface = &mut self.surfaces[index];
         surface.scaling.other = None;
         surface.scaling.gpu_pixels = None;
-        surface.pixels = pixels;
-        surface.solid_rows.clear();
+        surface.image.pixels = pixels;
+        surface.image.solid_rows.clear();
         surface.set_shm_image(Rect::new(0, 0, buffer.w, buffer.h), buffer);
-        surface.pixels_lost = false;
+        surface.image.upload.lost = false;
         self.show_buffer_image(index);
 
         if let Some(rect) = self.surfaces[index].rect {

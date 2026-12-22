@@ -283,8 +283,9 @@ fn swap(
             state.dirty.add(state.bounds());
         },
     )?;
-    state
-        .trace
-        .push(crate::trace::Event::Number("kms-hdr-switch", state.seq));
+    state.trace.push(crate::trace::Event::Number(
+        "kms-hdr-switch",
+        state.clock.seq,
+    ));
     Ok(())
 }

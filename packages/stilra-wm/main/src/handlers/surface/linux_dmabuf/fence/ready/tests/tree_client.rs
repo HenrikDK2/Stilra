@@ -93,11 +93,11 @@ impl TreeCase {
         });
         for (index, buffer) in buffers.iter().enumerate() {
             let surface = &mut state.surfaces[index];
-            surface.xrole = index == 0;
+            surface.xwayland.role = index == 0;
             surface.mapped = true;
-            surface.image_w = 8;
-            surface.image_h = 4;
-            surface.pixels = PixelStorage::new(128);
+            surface.image.w = 8;
+            surface.image.h = 4;
+            surface.image.pixels = PixelStorage::new(128);
             surface.rect = Some(Rect::new(100, 50, 8, 4));
             surface.dma.current = Some(buffer.clone());
             surface.dma.replace_placeholder(true);
@@ -109,9 +109,9 @@ impl TreeCase {
             .unwrap_err();
         let root = state.surfaces[0].obj.clone();
         let child = state.surfaces[1].obj.clone();
-        state.surfaces[1].pending = Update::Set(buffers[1].clone());
+        state.surfaces[1].staged.buffer = Update::Set(buffers[1].clone());
         state.commit(&child);
-        state.surfaces[0].pending = Update::Set(buffers[0].clone());
+        state.surfaces[0].staged.buffer = Update::Set(buffers[0].clone());
         state.commit(&root);
         for surface in &mut state.surfaces {
             assert_eq!(surface.dma.queue_len(), 1);

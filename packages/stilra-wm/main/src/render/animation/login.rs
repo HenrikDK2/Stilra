@@ -58,7 +58,7 @@ mod tests {
         let (harness, _client) = crate::testing::PassHarness::new(false);
         let (_display, mut state) = harness.into_parts();
         state.render.anim.settings = Settings::default();
-        state.presentation_clock = true;
+        state.clock.presentation = true;
         state
     }
 

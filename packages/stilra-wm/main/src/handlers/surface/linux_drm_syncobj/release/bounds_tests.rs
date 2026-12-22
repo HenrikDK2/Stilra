@@ -66,11 +66,11 @@ impl BoundsRig {
 
     pub(in super::super) fn commit(&mut self, value: u64) -> bool {
         let surface = &mut self.scene.state.surfaces[self.surface];
-        surface.pending = Update::Set(self.held.clone());
+        surface.staged.buffer = Update::Set(self.held.clone());
         let sync = surface.sync.as_mut().unwrap();
         sync.pending.acquire = Some(Point::for_test(self.acquire_tl.clone(), value));
         sync.pending.release = Some(Point::for_test(self.timeline.clone(), value));
-        surface.commit_sync(&mut self.scene.state.dma_release.syncobj)
+        surface.commit_sync(&mut self.scene.state.sync.release.syncobj)
     }
 }
 
@@ -82,7 +82,7 @@ fn release_points_cap_rejects_cap_plus_one_without_growing_points() {
         assert!(rig.commit(i), "commit {i} within cap must succeed");
     }
     assert_eq!(
-        rig.scene.state.dma_release.syncobj.points.len(),
+        rig.scene.state.sync.release.syncobj.points.len(),
         MAX_RELEASE_POINTS_PER_CLIENT
     );
 
@@ -91,7 +91,7 @@ fn release_points_cap_rejects_cap_plus_one_without_growing_points() {
         "cap + 1 release point must be rejected without growing points"
     );
     assert_eq!(
-        rig.scene.state.dma_release.syncobj.points.len(),
+        rig.scene.state.sync.release.syncobj.points.len(),
         MAX_RELEASE_POINTS_PER_CLIENT
     );
 }
@@ -104,7 +104,7 @@ fn subsurface_cached_replacement_prunes_replaced_release_point() {
         assert!(rig.commit(i));
     }
 
-    assert_eq!(rig.scene.state.dma_release.syncobj.points.len(), 1);
+    assert_eq!(rig.scene.state.sync.release.syncobj.points.len(), 1);
     assert_eq!(
         rig.fake.signaled(),
         MAX_RELEASE_POINTS_PER_CLIENT as u64 + 31
@@ -115,26 +115,28 @@ fn subsurface_cached_replacement_prunes_replaced_release_point() {
 fn subsurface_null_buffer_commit_clears_cached_and_cannot_bypass_cap() {
     let mut rig = BoundsRig::new(true);
     assert!(rig.commit(1));
-    assert_eq!(rig.scene.state.dma_release.syncobj.points.len(), 1);
+    assert_eq!(rig.scene.state.sync.release.syncobj.points.len(), 1);
 
     // Null-buffer commit (`Update::Clear`) must clear `sync.cached` and prune+signal point 1.
-    rig.scene.state.surfaces[rig.surface].pending = Update::Clear;
+    rig.scene.state.surfaces[rig.surface].staged.buffer = Update::Clear;
     assert!(
-        rig.scene.state.surfaces[rig.surface].commit_sync(&mut rig.scene.state.dma_release.syncobj)
+        rig.scene.state.surfaces[rig.surface]
+            .commit_sync(&mut rig.scene.state.sync.release.syncobj)
     );
-    assert!(rig.scene.state.dma_release.syncobj.points.is_empty());
+    assert!(rig.scene.state.sync.release.syncobj.points.is_empty());
     assert_eq!(rig.fake.signaled(), 1);
 
     // Fill release points to cap; a subsequent subsurface commit must NOT bypass via stale cache.
     for i in 2..=(MAX_RELEASE_POINTS_PER_CLIENT as u64 + 1) {
         rig.scene
             .state
-            .dma_release
+            .sync
+            .release
             .syncobj
             .add(&rig.held, Point::for_test(rig.timeline.clone(), i));
     }
     assert_eq!(
-        rig.scene.state.dma_release.syncobj.points.len(),
+        rig.scene.state.sync.release.syncobj.points.len(),
         MAX_RELEASE_POINTS_PER_CLIENT
     );
     assert!(
@@ -142,7 +144,7 @@ fn subsurface_null_buffer_commit_clears_cached_and_cannot_bypass_cap() {
         "subsurface commit after null-buffer clear must not bypass cap"
     );
     assert_eq!(
-        rig.scene.state.dma_release.syncobj.points.len(),
+        rig.scene.state.sync.release.syncobj.points.len(),
         MAX_RELEASE_POINTS_PER_CLIENT
     );
 }
@@ -155,7 +157,7 @@ fn timeline_handle_cap_rejects_cap_plus_one_and_cleans_up_on_release() {
         .client()
         .unwrap()
         .id();
-    let releases = &mut rig.scene.state.dma_release.syncobj;
+    let releases = &mut rig.scene.state.sync.release.syncobj;
 
     for _ in 0..MAX_TIMELINES_PER_CLIENT {
         assert!(releases.try_reserve_timeline(&client));
@@ -180,14 +182,16 @@ fn import_timeline_error_rolls_back_without_double_decrement_and_destroy_release
     let live = rig
         .scene
         .state
-        .dma_release
+        .sync
+        .release
         .syncobj
         .import_timeline_with(&client_id, || Ok(Timeline::fake().0))
         .unwrap();
     assert_eq!(
         rig.scene
             .state
-            .dma_release
+            .sync
+            .release
             .syncobj
             .timelines
             .get(&client_id),
@@ -198,7 +202,8 @@ fn import_timeline_error_rolls_back_without_double_decrement_and_destroy_release
     let err = rig
         .scene
         .state
-        .dma_release
+        .sync
+        .release
         .syncobj
         .import_timeline_with(&client_id, || {
             Err(std::io::Error::other("injected import failure"))
@@ -207,7 +212,8 @@ fn import_timeline_error_rolls_back_without_double_decrement_and_destroy_release
     assert_eq!(
         rig.scene
             .state
-            .dma_release
+            .sync
+            .release
             .syncobj
             .timelines
             .get(&client_id),
@@ -232,7 +238,8 @@ fn import_timeline_error_rolls_back_without_double_decrement_and_destroy_release
     assert_eq!(
         rig.scene
             .state
-            .dma_release
+            .sync
+            .release
             .syncobj
             .timelines
             .get(&client_id),
@@ -254,7 +261,7 @@ fn import_timeline_error_rolls_back_without_double_decrement_and_destroy_release
         &live_obj,
         &live_data,
     );
-    assert!(rig.scene.state.dma_release.syncobj.timelines.is_empty());
+    assert!(rig.scene.state.sync.release.syncobj.timelines.is_empty());
 }
 
 #[stilra_unit::test]
@@ -277,9 +284,10 @@ fn subsurface_destroyed_syncobj_clears_stale_cached_points() {
         .as_mut()
         .unwrap()
         .forget();
-    rig.scene.state.surfaces[rig.surface].pending = Update::Set(rig.held.clone());
+    rig.scene.state.surfaces[rig.surface].staged.buffer = Update::Set(rig.held.clone());
     assert!(
-        rig.scene.state.surfaces[rig.surface].commit_sync(&mut rig.scene.state.dma_release.syncobj)
+        rig.scene.state.surfaces[rig.surface]
+            .commit_sync(&mut rig.scene.state.sync.release.syncobj)
     );
 
     assert!(
@@ -291,7 +299,7 @@ fn subsurface_destroyed_syncobj_clears_stale_cached_points() {
             .acquire
             .is_none()
     );
-    assert!(rig.scene.state.dma_release.syncobj.points.is_empty());
+    assert!(rig.scene.state.sync.release.syncobj.points.is_empty());
     assert_eq!(rig.fake.signaled(), 7);
 }
 
@@ -299,14 +307,14 @@ fn subsurface_destroyed_syncobj_clears_stale_cached_points() {
 fn take_acquire_on_bufferless_commit_signals_stale_release_point() {
     let mut rig = BoundsRig::new(true);
     assert!(rig.commit(11));
-    assert_eq!(rig.scene.state.dma_release.syncobj.points.len(), 1);
+    assert_eq!(rig.scene.state.sync.release.syncobj.points.len(), 1);
 
     // Clear pending buffer so take_acquire sees a bufferless commit with stale cached points.
-    rig.scene.state.surfaces[rig.surface].pending = Update::Preserve;
+    rig.scene.state.surfaces[rig.surface].staged.buffer = Update::Preserve;
     assert!(matches!(
         rig.scene.state.take_acquire(rig.surface),
         Ok(super::super::Acquire::Implicit)
     ));
-    assert!(rig.scene.state.dma_release.syncobj.points.is_empty());
+    assert!(rig.scene.state.sync.release.syncobj.points.is_empty());
     assert_eq!(rig.fake.signaled(), 11);
 }

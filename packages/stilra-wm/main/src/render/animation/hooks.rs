@@ -30,7 +30,8 @@ struct WorkspaceSlide {
 
 /// Toplevels animate; layer, popup and child surfaces do not.
 fn window(surface: &Surface) -> bool {
-    (surface.top.is_some() || surface.x.window.is_some()) && surface.layer.is_none()
+    (surface.window.toplevel.is_some() || surface.x.window.is_some())
+        && surface.layer_shell.role.is_none()
 }
 
 impl Animations {
@@ -113,8 +114,8 @@ impl Animations {
             }
             // A fullscreen change flips the border: the window grows from its old
             // content, or shrinks back, like any retile.
-            (Some(old), Some(_), _) if change.retile && border != surface.border => {
-                let old = if surface.border {
+            (Some(old), Some(_), _) if change.retile && border != surface.decoration.border => {
+                let old = if surface.decoration.border {
                     old.inset_by(surface.border_width())
                 } else {
                     old
@@ -123,7 +124,9 @@ impl Animations {
                 full_change = true;
                 (Path::Move { from }, "retile", self.settings.retile)
             }
-            (Some(old), Some(_), _) if change.retile && border == surface.border && !floating => {
+            (Some(old), Some(_), _)
+                if change.retile && border == surface.decoration.border && !floating =>
+            {
                 let from = surface.visual.map_or(old, |v| v.tile);
                 (Path::Move { from }, "retile", self.settings.retile)
             }
@@ -155,7 +158,7 @@ impl Animations {
         change: &LayoutChange,
         dirty: &mut crate::render::Damage,
     ) -> bool {
-        surface.marked = marked;
+        surface.decoration.indicator.marked = marked;
         let border = self.retarget(surface, active, change, dirty, false);
         let handle = self.retarget(surface, active, change, dirty, true);
 
@@ -173,9 +176,15 @@ impl Animations {
         handle: bool,
     ) -> bool {
         let (to, shown) = if handle {
-            (surface.handle_target(active), surface.handle_color)
+            (
+                surface.handle_target(active),
+                surface.decoration.indicator.handle_color,
+            )
         } else {
-            (surface.outline_color(active), surface.border_color)
+            (
+                surface.outline_color(active),
+                surface.decoration.border_color,
+            )
         };
         let heading = self
             .fades
@@ -184,7 +193,8 @@ impl Animations {
             .map_or(shown, |f| f.to);
 
         // An existing slow hide must yield to the new mark immediately.
-        let handing_off = surface.active && !active && surface.marked && shown != to;
+        let handing_off =
+            surface.active && !active && surface.decoration.indicator.marked && shown != to;
         if heading == to && !handing_off {
             return false;
         }
@@ -198,11 +208,11 @@ impl Animations {
         }
 
         match self.clock(self.settings.focus, change.now) {
-            Some(clock) if surface.border && window(surface) => {
+            Some(clock) if surface.decoration.border && window(surface) => {
                 // A transfer must beat the outgoing mark on the first frame. A Mod
                 // press can mark every surface before the first draw, so scale the
                 // incoming step to the contrast actually shown, not the target.
-                let seed = match (surface.marked, active) {
+                let seed = match (surface.decoration.indicator.marked, active) {
                     (false, _) => 0.0,
                     (true, false) => 0.55,
                     (true, true) => (0.55 * self.indicator.strength).clamp(0.10, 0.55),
@@ -222,16 +232,20 @@ impl Animations {
                 true
             }
             _ => {
-                if active && surface.handle_style == handle && window(surface) {
-                    self.indicator.strength = if surface.marked { 1.0 } else { 0.0 };
+                if active && surface.decoration.indicator.handle == handle && window(surface) {
+                    self.indicator.strength = if surface.decoration.indicator.marked {
+                        1.0
+                    } else {
+                        0.0
+                    };
                 }
                 if handle {
-                    surface.handle_color = to;
+                    surface.decoration.indicator.handle_color = to;
                 } else {
-                    surface.border_color = to;
+                    surface.decoration.border_color = to;
                 }
 
-                if surface.border
+                if surface.decoration.border
                     && let Some(rect) = surface.visual.map(super::Visual::visible).or(surface.rect)
                 {
                     crate::render::outline::Outline::for_surface(surface, rect)
@@ -257,14 +271,14 @@ impl State {
 
         for surface in &mut self.surfaces {
             surface.visual = None;
-            surface.lift = 0;
-            surface.border_color = surface.outline_color(false);
+            surface.order.lift = 0;
+            surface.decoration.border_color = surface.outline_color(false);
         }
     }
 
     /// Starts the open animation at a window's first buffer.
     pub(crate) fn animate_open(&mut self, id: u32) {
-        if self.session_lock.locked() || self.model.fullscreen(id) {
+        if self.session.lock.locked() || self.model.fullscreen(id) {
             return;
         }
 

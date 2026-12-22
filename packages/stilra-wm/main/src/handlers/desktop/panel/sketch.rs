@@ -82,7 +82,7 @@ impl State {
             let bottom = normalized(rect.y.saturating_add(rect.h), self.h);
             let coordinates = [x, y, right - x, bottom - y];
             let focused = self.focused.as_ref() == Some(&surface.obj);
-            let app_id = surface.app_id.as_deref().unwrap_or_default();
+            let app_id = surface.window.app_id.as_deref().unwrap_or_default();
 
             if count == sketch.windows.len() {
                 sketch.windows.push(Window::default());
@@ -90,7 +90,7 @@ impl State {
             }
 
             let window = &mut sketch.windows[count];
-            let urgent = self.activation.is_urgent(id);
+            let urgent = self.shell.activation.is_urgent(id);
             changed |=
                 coordinates != window.rect || focused != window.focused || urgent != window.urgent;
             window.urgent = urgent;

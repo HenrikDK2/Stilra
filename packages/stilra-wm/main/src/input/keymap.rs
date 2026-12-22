@@ -19,7 +19,7 @@ impl State {
     pub(super) fn commit_modifiers(&mut self, mods: [u32; 4]) -> bool {
         let mods = self
             .seat
-            .effective_mods(mods, self.share.shortcuts.num_lock_led);
+            .effective_mods(mods, self.consent.share.shortcuts.num_lock_led);
 
         if self.seat.mods == mods {
             return false;
@@ -31,7 +31,7 @@ impl State {
         self.update_tile_preview_key();
         self.indicator_modifiers(mods[0]);
 
-        if !self.session_lock.locked() {
+        if !self.session.lock.locked() {
             self.overview_modifiers(before, mods[0]);
         }
         true

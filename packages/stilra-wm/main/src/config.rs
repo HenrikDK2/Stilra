@@ -1,5 +1,7 @@
 pub(crate) mod notice;
 pub(crate) mod overlay;
+pub(crate) mod overlays;
+pub(crate) mod style;
 use crate::{input::KeyRoute, state::State};
 use std::io;
 use std::path::Path;
@@ -51,10 +53,12 @@ pub fn apply_saved(
             let notifications = c.notifications;
             let mut search = ExecutableSearch::default();
             let (term, launch) = commands(&c, &mut search);
-            s.programs.configure_reload(&term, &launch, &c, &mut search);
+            s.session
+                .programs
+                .configure_reload(&term, &launch, &c, &mut search);
             s.configure_bell_flash(c.bell_flash.unwrap_or_default());
-            s.notice.configure(term, launch, path);
-            s.profile_capture.config_saved();
+            s.overlays.notice.configure(term, launch, path);
+            s.diagnostics.capture.config_saved();
 
             // KMS re-plans `hdr`, peak, min and `hdr-metadata` before the color settings apply.
             if let Some(mut parts) = kms {
@@ -101,7 +105,7 @@ impl State {
         click_to_focus: bool,
         idle: wm_core::config::Idle,
     ) {
-        self.allow_tearing = !disable_tearing;
+        self.direct.allow_tearing = !disable_tearing;
         self.seat.pointer_focus.follows_mouse = !click_to_focus;
         self.idle_configure(idle);
     }
@@ -113,8 +117,8 @@ impl State {
         outline: wm_core::config::Outline,
         animations: wm_core::config::Animations,
     ) {
-        self.window = window;
-        self.outline = outline;
+        self.style.effects = window;
+        self.style.outline = outline;
         self.render.anim.configure(animations);
     }
 
@@ -125,12 +129,12 @@ impl State {
         screenshare: wm_core::config::Screenshare,
     ) {
         self.model.configure_tile_slots(&apps);
-        self.policy.configure(&screenshare, &apps);
+        self.consent.policy.configure(&screenshare, &apps);
         self.recheck_input_method();
         self.refresh_virtual_input(crate::handlers::VirtualRefresh::Policy);
         self.clipboard_cleanup(true);
         self.configure_share(screenshare.settings);
-        self.apps = apps;
+        self.style.apps = apps;
         self.capture.exclude.set_rules(screenshare.exclude);
     }
 
@@ -147,7 +151,7 @@ impl State {
             .map_or("", |output| output.name.as_str());
         let color = crate::render::output_color::Settings::reloaded(
             &config,
-            self.per_output_hdr.is_some().then_some(first),
+            self.hdr.per_output.is_some().then_some(first),
             self.render.color_control.base(),
         );
 
@@ -162,15 +166,17 @@ impl State {
         self.apply_output_states(&config.named_outputs);
         self.set_named_hdr(&config.named_outputs, config.hdr, &color);
         crate::render::output_color::reload(self, color);
-        let inactive_changed = self.theme.outline_inactive != config.theme.outline_inactive;
+        let inactive_changed = self.style.theme.outline_inactive != config.theme.outline_inactive;
 
-        if inactive_changed || self.theme.desktop_background != config.theme.desktop_background {
+        if inactive_changed
+            || self.style.theme.desktop_background != config.theme.desktop_background
+        {
             self.dirty = crate::render::Damage::full(self.w, self.h);
         }
 
-        self.theme = config.theme;
+        self.style.theme = config.theme;
         self.refresh_indicator_colors();
-        self.apply_window_settings(config.window, (&self.theme).into(), config.animations);
+        self.apply_window_settings(config.window, (&self.style.theme).into(), config.animations);
         self.apply_apps(config.apps, config.screenshare);
         self.configure_indicator(config.focus_indicator);
         self.configure_input(
@@ -180,14 +186,17 @@ impl State {
         );
 
         for surface in &mut self.surfaces {
-            surface.settings = self.window.resolve(&self.apps, surface.window());
-            let shown = surface.border_color;
-            let active_changed = surface.outline.active != self.outline.active;
-            surface.set_outline(self.outline);
+            surface.material.settings = self
+                .style
+                .effects
+                .resolve(&self.style.apps, surface.window());
+            let shown = surface.decoration.border_color;
+            let active_changed = surface.decoration.outline.active != self.style.outline.active;
+            surface.set_outline(self.style.outline);
 
             // An unchanged reload draws nothing.
-            if surface.border
-                && (surface.border_color != shown || inactive_changed || active_changed)
+            if surface.decoration.border
+                && (surface.decoration.border_color != shown || inactive_changed || active_changed)
                 && let Some(r) = surface.rect
             {
                 crate::render::outline::Outline::for_surface(surface, r)
@@ -197,10 +206,10 @@ impl State {
 
         if self.seat.keys.pass != config.keys.pass {
             for surface in &mut self.surfaces {
-                surface.pass_combos.clear();
+                surface.window.pass_combos.clear();
 
-                if let Some(id) = &surface.app_id {
-                    surface.pass_combos.extend(
+                if let Some(id) = &surface.window.app_id {
+                    surface.window.pass_combos.extend(
                         config
                             .keys
                             .pass
@@ -208,15 +217,16 @@ impl State {
                             .filter(|r| r.matches(id))
                             .map(|r| r.combo),
                     );
-                    surface.pass_combos.sort_unstable();
-                    surface.pass_combos.dedup();
+                    surface.window.pass_combos.sort_unstable();
+                    surface.window.pass_combos.dedup();
                 }
             }
         }
 
         self.apply_policies(config.disable_tearing, config.click_to_focus, config.idle);
-        self.profile_capture.configure(config.profile_auto_dump);
-        self.profile_capture
+        self.diagnostics.capture.configure(config.profile_auto_dump);
+        self.diagnostics
+            .capture
             .set_session_max(config.profile_session_max_mib);
         self.seat.keys = config.keys;
 
@@ -230,18 +240,18 @@ impl State {
     }
 
     pub fn show_errors(&mut self, errors: &[String]) -> io::Result<()> {
-        if self.notice.previous.take().is_some() {
-            self.notice.timer.set(0)?;
+        if self.overlays.notice.previous.take().is_some() {
+            self.overlays.notice.timer.set(0)?;
         }
 
-        if let Some(old) = self.banner.take() {
+        if let Some(old) = self.overlays.banner.take() {
             self.dirty.add(old.rect)
         }
 
         if !errors.is_empty() {
-            let banner = crate::overlay::Banner::new(self.w, self.h, errors, &self.theme);
+            let banner = crate::overlay::Banner::new(self.w, self.h, errors, &self.style.theme);
             self.dirty.add(banner.rect);
-            self.banner = Some(banner);
+            self.overlays.banner = Some(banner);
         }
 
         Ok(())
@@ -304,7 +314,7 @@ impl State {
         let tests_off = args.is_none() && companions_off();
         let args = (!off && !tests_off).then(|| args.unwrap_or_default());
 
-        if let Err(e) = self.programs.wallpaper(args, path) {
+        if let Err(e) = self.session.programs.wallpaper(args, path) {
             self.companion_error("Wallpaper", e);
         }
     }
@@ -312,7 +322,7 @@ impl State {
     fn configure_notifications(&mut self, setting: Option<bool>, path: Option<&Path>) {
         let enabled = setting.unwrap_or(!companions_off())
             && std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some();
-        if let Err(error) = self.programs.notifications(enabled.then_some(path)) {
+        if let Err(error) = self.session.programs.notifications(enabled.then_some(path)) {
             stilra_log::warn!("app", "notification daemon failed: {error}");
         }
     }
@@ -321,11 +331,11 @@ impl State {
     pub fn configure_panel(&mut self, setting: Option<bool>, path: Option<&Path>) {
         let enabled = setting.unwrap_or(!companions_off());
 
-        if let Err(e) = self.programs.panel(enabled.then_some(path)) {
+        if let Err(e) = self.session.programs.panel(enabled.then_some(path)) {
             self.companion_error("Panel", e);
         }
 
-        if let Err(e) = self.programs.lock_watch(!companions_off()) {
+        if let Err(e) = self.session.programs.lock_watch(!companions_off()) {
             stilra_log::warn!("config", "lock watcher failed: {e}");
         }
     }
@@ -334,7 +344,7 @@ impl State {
         self.show_notice(&format!(
             "{name} failed: {error}. Check {} settings in {}.",
             name.to_ascii_lowercase(),
-            self.notice.path
+            self.overlays.notice.path
         ));
     }
 }

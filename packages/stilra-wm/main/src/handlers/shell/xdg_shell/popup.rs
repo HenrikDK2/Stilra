@@ -7,7 +7,7 @@ impl State {
     /// The content area of popup `id`'s parent and where the popup sits on it, both on screen.
     pub fn popup_rect(&self, id: u32) -> Option<(Rect, Rect)> {
         let popup = self.surfaces.iter().find(|s| s.id == id)?;
-        let parent = &popup.popup.as_ref()?.parent;
+        let parent = &popup.popups.xdg.as_ref()?.parent;
         let parent = self.surfaces.iter().find(|s| s.obj == *parent)?;
 
         self.popup_rect_on(popup, parent)
@@ -19,7 +19,7 @@ impl State {
         surface: &wl_surface::WlSurface,
     ) -> Option<(Rect, Rect)> {
         let popup = self.surfaces.iter().find(|s| s.obj == *surface)?;
-        let role = popup.popup.as_ref()?;
+        let role = popup.popups.xdg.as_ref()?;
         let parent = self.surfaces.iter().find(|s| s.obj == role.parent)?;
         let size = parent.geometry_rect();
         let content = Rect::new(0, 0, size.w, size.h);
@@ -31,7 +31,8 @@ impl State {
         parent.rect?;
         let content = parent.content();
         let placed = popup
-            .popup
+            .popups
+            .xdg
             .as_ref()?
             .placed(content, parent.scale, self.bounds())?;
 
@@ -49,20 +50,20 @@ impl State {
             surface,
             parent,
             |s| &s.obj,
-            |s| s.popup.as_ref().map(|popup| &popup.parent),
+            |s| s.popups.xdg.as_ref().map(|popup| &popup.parent),
         )
     }
 
     pub fn position_popups(&mut self) {
-        if self.surfaces.iter().all(|s| s.popup.is_none()) {
+        if self.surfaces.iter().all(|s| s.popups.xdg.is_none()) {
             return;
         }
 
         self.invalidate_hit_cache();
 
-        let locked = self.session_lock.locked();
-        let mut parents = std::mem::take(&mut self.arrange_scratch.parents);
-        let mut popups = std::mem::take(&mut self.arrange_scratch.popups);
+        let locked = self.session.lock.locked();
+        let mut parents = std::mem::take(&mut self.scratch.arrange.parents);
+        let mut popups = std::mem::take(&mut self.scratch.arrange.popups);
         parents.rebuild(&self.surfaces);
         parents.popups_after_parents(&self.surfaces, &mut popups);
 
@@ -80,8 +81,8 @@ impl State {
             self.place_popup(index, placed.map(|(_, rect)| rect));
         }
 
-        self.arrange_scratch.parents = parents;
-        self.arrange_scratch.popups = popups;
+        self.scratch.arrange.parents = parents;
+        self.scratch.arrange.popups = popups;
     }
 
     /// A popup whose initial commit arrived while locked (parent had no rect)
@@ -89,11 +90,11 @@ impl State {
     fn configure_waiting_popup(&mut self, index: usize, parent: Rect, rect: Rect) {
         let surface = &mut self.surfaces[index];
 
-        if surface.mapped || surface.configured.is_some() {
+        if surface.mapped || surface.configures.sent.is_some() {
             return;
         }
 
-        let Some(popup) = surface.popup.as_mut().filter(|p| p.pending_configure) else {
+        let Some(popup) = surface.popups.xdg.as_mut().filter(|p| p.pending_configure) else {
             return;
         };
 
@@ -109,14 +110,14 @@ impl State {
             popup.role.configure(local_x, local_y, w, h);
             xdg.configure(self.serial);
             popup.pending_configure = false;
-            surface.configured = Some((rect.w, rect.h, false, false));
+            surface.configures.sent = Some((rect.w, rect.h, false, false));
         }
     }
 
     /// Moves popup `index` to `placed`, its content area; `None` takes it off the screen.
     fn place_popup(&mut self, index: usize, placed: Option<Rect>) {
         let surface = &mut self.surfaces[index];
-        let border = surface.outline_corners.rounded();
+        let border = surface.decoration.corners.rounded();
         let rect = placed.filter(|_| surface.mapped).map(|placed| {
             if border {
                 let size = surface.geometry_rect();
@@ -126,7 +127,7 @@ impl State {
             }
         });
 
-        if surface.rect == rect && surface.border == border {
+        if surface.rect == rect && surface.decoration.border == border {
             return;
         }
 
@@ -135,7 +136,7 @@ impl State {
         }
 
         surface.rect = rect;
-        surface.border = border;
+        surface.decoration.border = border;
     }
 
     /// Ends every active popup grab (`popup_done`) without rearranging.
@@ -143,7 +144,7 @@ impl State {
         for popup in self
             .surfaces
             .iter_mut()
-            .filter_map(|s| s.popup.as_mut())
+            .filter_map(|s| s.popups.xdg.as_mut())
             .filter(|p| p.grabbed && !p.dismissed)
         {
             popup.dismissed = true;
@@ -156,7 +157,11 @@ impl State {
         self.focused.as_ref().filter(|focused| {
             // perf-ok: one scan per pointer press.
             self.surfaces.iter().any(|s| {
-                s.obj == **focused && s.popup.as_ref().is_some_and(|p| p.grabbed && !p.dismissed)
+                s.obj == **focused
+                    && s.popups
+                        .xdg
+                        .as_ref()
+                        .is_some_and(|p| p.grabbed && !p.dismissed)
             })
         })
     }
@@ -197,14 +202,15 @@ impl State {
 
                 surface.rect.is_some()
                     && surface
-                        .popup
+                        .popups
+                        .xdg
                         .as_ref()
                         .is_some_and(|p| !p.grabbed && !p.dismissed)
                     && self.hangs_from(&parents, index, grab)
             })
         });
 
-        let Some(popup) = nested.and_then(|index| self.surfaces[index].popup.as_mut()) else {
+        let Some(popup) = nested.and_then(|index| self.surfaces[index].popups.xdg.as_mut()) else {
             return self.dismiss_popup();
         };
 
@@ -221,7 +227,7 @@ impl State {
             .iter_mut()
             .rev()
             .filter(|s| s.rect.is_some())
-            .filter_map(|s| s.popup.as_mut())
+            .filter_map(|s| s.popups.xdg.as_mut())
             .find(|p| p.grabbed && !p.dismissed)
         {
             p.dismissed = true;

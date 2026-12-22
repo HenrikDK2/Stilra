@@ -196,7 +196,8 @@ impl Propagation {
                     continue;
                 }
 
-                let reach = expand(sampled, Grid::new(above.effects.blur).halo()).clip(tile);
+                let reach =
+                    expand(sampled, Grid::new(above.material.effects.blur).halo()).clip(tile);
 
                 if visible(reach) {
                     state.dirty.add(reach);

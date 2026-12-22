@@ -36,9 +36,9 @@ impl PreparedPlanes {
     }
 
     pub(super) fn install(self, state: &mut State) {
-        state.scanout = self.scanout;
-        state.planes = self.planner;
-        state.scanout_device = self.device;
+        state.direct.scanout = self.scanout;
+        state.direct.planes = self.planner;
+        state.direct.device = self.device;
     }
 }
 
@@ -87,10 +87,10 @@ impl Start for Options {
         if let Some(mut model) = model {
             if let Some(device) = self.fake.take() {
                 super::scanout::kms_like(&mut model);
-                state.scanout = Some(Scanout::fake(device, &model));
+                state.direct.scanout = Some(Scanout::fake(device, &model));
             }
 
-            state.planes = Some(Planner::new(model));
+            state.direct.planes = Some(Planner::new(model));
             return Ok(());
         }
 
@@ -99,11 +99,11 @@ impl Start for Options {
         };
 
         let prepared = PreparedPlanes::new(self, state.render.gpu.is_some(), plan)?;
-        state.scanout = prepared.scanout;
+        state.direct.scanout = prepared.scanout;
 
         if self.scanout {
-            state.planes = prepared.planner;
-            state.scanout_device = prepared.device;
+            state.direct.planes = prepared.planner;
+            state.direct.device = prepared.device;
         }
 
         Ok(())
@@ -170,7 +170,7 @@ impl Start for Options {
                 .map_or("", |output| output.name.as_str()),
         ));
 
-        state.per_output_hdr = Some(self.hdr);
+        state.hdr.per_output = Some(self.hdr);
         state.set_named_hdr(&self.named, self.hdr_global, &settings);
 
         if state.render.output_color.is_none() {

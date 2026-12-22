@@ -58,7 +58,8 @@ requests!(
         };
 
         let taken = state
-            .input_lock
+            .pointer
+            .lock
             .inhibitors
             .iter()
             .any(|i| i.surface == surface && i.object.is_alive());
@@ -71,7 +72,7 @@ requests!(
             return;
         }
 
-        state.input_lock.inhibitors.push(Inhibitor {
+        state.pointer.lock.inhibitors.push(Inhibitor {
             object: init.init(id, ()),
             surface,
             active: false,
@@ -85,7 +86,11 @@ requests!(
     (),
     |state, object, request, _data, _init| {
         if let inhibitor::Request::Destroy = request {
-            state.input_lock.inhibitors.retain(|i| &i.object != object);
+            state
+                .pointer
+                .lock
+                .inhibitors
+                .retain(|i| &i.object != object);
         }
     }
 );

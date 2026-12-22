@@ -65,14 +65,14 @@ pub fn pretty(value: &Value) -> Vec<u8> {
 }
 
 fn whole_session(capture: &mut Value, recording: &Recording) -> bool {
-    let (Some(first), Some(last)) = (recording.first_ns(), recording.last_ns()) else {
+    let captured = capture["start_mono_ns"].i() + capture["duration_ns"].i();
+    let (Some(first), Some(end)) = (recording.first_ns(), recording.end_ns(captured)) else {
         return false;
     };
 
     // `profile-dump` saves from cutoff 0: the capture is the whole session, not "since boot".
-    let end = capture["start_mono_ns"].i() + capture["duration_ns"].i();
     capture.set("start_mono_ns", first);
-    capture.set("duration_ns", end.max(last) - first);
+    capture.set("duration_ns", end - first);
 
     true
 }

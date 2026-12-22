@@ -8,7 +8,7 @@ mod tests;
 
 fn held(surfaces: &[Surface], buffer: &WlBuffer) -> bool {
     surfaces.iter().any(|surface| {
-        surface.pending.as_set() == Some(buffer)
+        surface.staged.buffer.as_set() == Some(buffer)
             || surface.dma.holds(buffer)
             || surface.sub.as_ref().is_some_and(|sub| sub.caches(buffer))
     })

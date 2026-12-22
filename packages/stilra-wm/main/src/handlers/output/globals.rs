@@ -34,9 +34,10 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
     ) {
         let out = init.init(new, *id);
 
-        s.wl_outputs.retain(Resource::is_alive);
+        s.displays.wl.retain(Resource::is_alive);
         let count = s
-            .wl_outputs
+            .displays
+            .wl
             .iter()
             .filter(|known| known.id().same_client_as(&out.id()))
             .count();
@@ -66,8 +67,8 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
 
         s.panel.output_enter(&out);
         s.enter_bound_output(&out);
-        s.wl_outputs.push(out);
-        s.foreign.changed();
+        s.displays.wl.push(out);
+        s.shell.foreign.changed();
     }
 }
 tracked_requests!(wl_output::WlOutput, u32, |_s, _obj, _req, _ud, _init| {});
@@ -138,9 +139,10 @@ requests!(
         };
 
         let object = init.init(id, output);
-        state.xdg_outputs.retain(Resource::is_alive);
+        state.displays.xdg.retain(Resource::is_alive);
         let count = state
-            .xdg_outputs
+            .displays
+            .xdg
             .iter()
             .filter(|known| known.id().same_client_as(&object.id()))
             .count();
@@ -160,7 +162,7 @@ requests!(
             output.done();
         }
 
-        state.xdg_outputs.push(object);
+        state.displays.xdg.push(object);
     }
 );
 
@@ -176,7 +178,7 @@ impl Dispatch<xdg_output::ZxdgOutputV1, wl_output::WlOutput> for State {
     ) {
         crate::handlers::pending::note(state, object, req.opcode());
         if let xdg_output::Request::Destroy = req {
-            state.xdg_outputs.retain(|known| known != object);
+            state.displays.xdg.retain(|known| known != object);
         }
     }
 
@@ -186,7 +188,7 @@ impl Dispatch<xdg_output::ZxdgOutputV1, wl_output::WlOutput> for State {
         object: &xdg_output::ZxdgOutputV1,
         _: &wl_output::WlOutput,
     ) {
-        state.xdg_outputs.retain(|known| known != object);
+        state.displays.xdg.retain(|known| known != object);
     }
 }
 
@@ -228,10 +230,10 @@ impl State {
     /// layout or a scale changed. Surfaces get their preferred scale on the
     /// next arrange (`State::assign_surface_scales`).
     pub fn announce_scale(&mut self) {
-        self.xdg_outputs.retain(Resource::is_alive);
-        self.wl_outputs.retain(Resource::is_alive);
+        self.displays.xdg.retain(Resource::is_alive);
+        self.displays.wl.retain(Resource::is_alive);
 
-        for object in &self.wl_outputs {
+        for object in &self.displays.wl {
             let Some(output) = self.output_by_id(output_id(object)) else {
                 continue;
             };
@@ -245,7 +247,7 @@ impl State {
             }
         }
 
-        for object in &self.xdg_outputs {
+        for object in &self.displays.xdg {
             send_xdg_output(self, object, false);
 
             if object.version() < 3 {
@@ -253,7 +255,7 @@ impl State {
             }
         }
 
-        for output in &self.wl_outputs {
+        for output in &self.displays.wl {
             if output.version() >= 2 {
                 output.done();
             }

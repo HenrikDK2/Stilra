@@ -247,3 +247,6 @@ fn memchr_all(bytes: &[u8], needle: u8) -> impl Iterator<Item = usize> + '_ {
         .filter(move |&(_, &b)| b == needle)
         .map(|(i, _)| i)
 }
+
+#[cfg(test)]
+mod tests;

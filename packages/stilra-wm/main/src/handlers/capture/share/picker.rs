@@ -89,14 +89,15 @@ pub(crate) struct Pickers {
 /// Toplevels the picker lists: mapped xdg toplevels and managed X11 windows.
 pub(super) fn listed(surface: &Surface) -> bool {
     surface.mapped
-        && (surface.top.is_some() || surface.x.window.is_some() && !surface.x.override_redirect)
+        && (surface.window.toplevel.is_some()
+            || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
 impl State {
     pub(super) fn open_picker(&mut self, object: WmSharePickerV1) {
         let mut outputs = Outputs::default();
         output::sync(&mut outputs, self, std::slice::from_ref(&object));
-        let region = &self.share.picker.last_region;
+        let region = &self.consent.share.picker.last_region;
 
         for surface in self.surfaces.iter().filter(|s| listed(s)) {
             send_toplevel(&object, &self.view(surface));
@@ -106,7 +107,7 @@ impl State {
         object.done();
 
         // The first picker starts the change baseline; later ones may see a change twice.
-        if self.share.picker.objects.is_empty() {
+        if self.consent.share.picker.objects.is_empty() {
             let current = self
                 .surfaces
                 .iter()
@@ -114,29 +115,29 @@ impl State {
                 .map(|surface| Toplevel::from(self.view(surface)))
                 .collect();
 
-            self.share.picker.sent = current;
-            self.share.picker.sent_outputs = outputs;
-            self.share.picker.sent_region = region.clone();
+            self.consent.share.picker.sent = current;
+            self.consent.share.picker.sent_outputs = outputs;
+            self.consent.share.picker.sent_region = region.clone();
         }
 
-        self.share.picker.objects.push(object);
+        self.consent.share.picker.objects.push(object);
     }
 
     /// Track focus serials and send picker changes. Runs once per loop pass.
     pub(crate) fn flush_share(&mut self) {
-        if self.share.picker.focused != self.focused {
+        if self.consent.share.picker.focused != self.focused {
             self.track_focus();
         }
 
-        if self.share.picker.objects.is_empty() {
+        if self.consent.share.picker.objects.is_empty() {
             return;
         }
 
-        let mut sent = std::mem::take(&mut self.share.picker.sent);
-        let mut outputs = std::mem::take(&mut self.share.picker.sent_outputs);
-        let mut listed_ids = std::mem::take(&mut self.share.picker.listed_ids);
-        let mut slots = std::mem::take(&mut self.share.picker.slots);
-        let objects = &self.share.picker.objects;
+        let mut sent = std::mem::take(&mut self.consent.share.picker.sent);
+        let mut outputs = std::mem::take(&mut self.consent.share.picker.sent_outputs);
+        let mut listed_ids = std::mem::take(&mut self.consent.share.picker.listed_ids);
+        let mut slots = std::mem::take(&mut self.consent.share.picker.slots);
+        let objects = &self.consent.share.picker.objects;
         let mut changed = output::sync(&mut outputs, self, objects);
 
         listed_ids.clear();
@@ -187,14 +188,14 @@ impl State {
             }
         }
 
-        if self.share.picker.last_region != self.share.picker.sent_region {
+        if self.consent.share.picker.last_region != self.consent.share.picker.sent_region {
             changed = true;
 
             for object in objects {
-                send_region(object, self.share.picker.last_region.as_ref());
+                send_region(object, self.consent.share.picker.last_region.as_ref());
             }
 
-            self.share.picker.sent_region = self.share.picker.last_region.clone();
+            self.consent.share.picker.sent_region = self.consent.share.picker.last_region.clone();
         }
 
         if changed {
@@ -203,14 +204,14 @@ impl State {
             }
         }
 
-        self.share.picker.sent = sent;
-        self.share.picker.sent_outputs = outputs;
-        self.share.picker.listed_ids = listed_ids;
-        self.share.picker.slots = slots;
+        self.consent.share.picker.sent = sent;
+        self.consent.share.picker.sent_outputs = outputs;
+        self.consent.share.picker.listed_ids = listed_ids;
+        self.consent.share.picker.slots = slots;
     }
 
     fn track_focus(&mut self) {
-        let pickers = &mut self.share.picker;
+        let pickers = &mut self.consent.share.picker;
         pickers.focused = self.focused.clone();
 
         let Some(surface) = self
@@ -222,7 +223,7 @@ impl State {
         };
 
         pickers.focus_counter += 1;
-        surface.picker_focus_serial = pickers.focus_counter;
+        surface.window.focus_serial = pickers.focus_counter;
     }
 
     fn view<'a>(&'a self, surface: &'a Surface) -> View<'a> {
@@ -236,7 +237,7 @@ impl State {
         let origin = output.map_or((0, 0), |output| (output.canvas.x, output.canvas.y));
         let rect = surface.rect.filter(|_| visible).map_or_else(
             || {
-                let (w, h) = scale.size_to_logical((surface.image_w, surface.image_h));
+                let (w, h) = scale.size_to_logical((surface.image.w, surface.image.h));
                 Rect::new(0, 0, w, h)
             },
             |rect| {
@@ -248,9 +249,9 @@ impl State {
 
         View {
             handle: surface.id,
-            focus_serial: surface.picker_focus_serial,
-            app_id: surface.app_id.as_deref().unwrap_or_default(),
-            title: &surface.title,
+            focus_serial: surface.window.focus_serial,
+            app_id: surface.window.app_id.as_deref().unwrap_or_default(),
+            title: &surface.window.title,
             workspace: workspace.map_or(0, |w| w as u32 + 1),
             visible,
             output: output.map_or("", |output| output.name.as_str()),
@@ -264,9 +265,14 @@ impl State {
         client: &wayland_server::backend::ClientId,
         object: &WmSharePickerV1,
     ) {
-        self.share.picker.objects.retain(|held| held != object);
+        self.consent
+            .share
+            .picker
+            .objects
+            .retain(|held| held != object);
 
         let open = self
+            .consent
             .share
             .picker
             .objects
@@ -281,7 +287,7 @@ impl State {
     /// Remember the region of a new region session for the picker's `R` key.
     pub(crate) fn remember_region(&mut self, source: &ShareSource) {
         if let ShareSource::Region { output, rect, .. } = source.content() {
-            self.share.picker.last_region = Some((output.clone(), *rect));
+            self.consent.share.picker.last_region = Some((output.clone(), *rect));
         }
     }
 }

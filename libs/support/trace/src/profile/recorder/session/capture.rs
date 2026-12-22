@@ -10,6 +10,11 @@ pub(in crate::profile::recorder) fn scoped() -> bool {
     active() && !env_session()
 }
 
+/// Whether the segments stay on disk after a stop, for a dump to read.
+pub(in crate::profile::recorder) fn outlives_stop() -> bool {
+    active() && env_session()
+}
+
 /// Whether this process spills at all: the environment asked, or the first recording did.
 pub(in crate::profile::recorder) fn wanted() -> bool {
     env_session() || super::super::requested().spill

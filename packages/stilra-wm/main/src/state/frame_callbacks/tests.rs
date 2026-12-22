@@ -3,19 +3,19 @@ use super::*;
 #[stilra_unit::test]
 fn hidden_waiter_ids_survive_surface_reordering_and_changed_coverage() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    state.cursor.source = None;
+    state.pointer.cursor.source = None;
 
     for (index, surface) in state.surfaces.iter_mut().enumerate() {
         surface.rect = Some(Rect::new(0, 0, 16, 16));
-        surface.image_w = 16;
-        surface.image_h = 16;
-        surface.alpha = false;
-        surface.border = false;
-        surface.stack = index as i8;
-        surface.stack_root = None;
+        surface.image.w = 16;
+        surface.image.h = 16;
+        surface.image.alpha = false;
+        surface.decoration.border = false;
+        surface.order.layer = index as i8;
+        surface.order.root = None;
     }
 
-    state.idle.outputs_off.push(state.outputs[0].id);
+    state.session.idle.outputs_off.push(state.outputs[0].id);
     state.dirty.clear();
     let mut ids = state
         .surfaces
@@ -25,29 +25,29 @@ fn hidden_waiter_ids_survive_surface_reordering_and_changed_coverage() {
     ids.sort_unstable();
     let hidden = state.occluded_ids();
     assert_eq!(hidden, ids);
-    state.occlusion.recycle(hidden);
+    state.callbacks.occlusion.recycle(hidden);
     assert!(!state.pending_callbacks());
 
     state.surfaces.reverse();
     let hidden = state.occluded_ids();
     assert_eq!(hidden, ids);
-    state.occlusion.recycle(hidden);
+    state.callbacks.occlusion.recycle(hidden);
     assert!(!state.pending_callbacks());
 
-    state.idle.outputs_off.clear();
+    state.session.idle.outputs_off.clear();
     assert!(state.pending_callbacks());
-    state.surfaces[0].committed_callbacks = 0;
+    state.surfaces[0].frames.committed = 0;
     let hidden = state.occluded_ids();
     assert_eq!(hidden, [state.surfaces[1].id]);
-    state.occlusion.recycle(hidden);
+    state.callbacks.occlusion.recycle(hidden);
     assert!(!state.pending_callbacks());
 
     state.surfaces[0].rect = Some(Rect::new(1, 0, 16, 16));
     let hidden = state.occluded_ids();
     assert!(hidden.is_empty());
-    state.occlusion.recycle(hidden);
+    state.callbacks.occlusion.recycle(hidden);
     assert!(state.pending_callbacks());
-    state.surfaces[1].committed_callbacks = 0;
+    state.surfaces[1].frames.committed = 0;
     assert!(!state.pending_callbacks());
 }
 
@@ -56,39 +56,39 @@ fn callbacks_drain_clears_completed_callbacks_and_prevents_underflow() {
     let (mut display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[0];
     surface.rect = Some(Rect::new(0, 0, 16, 16));
-    surface.image_w = 16;
-    surface.image_h = 16;
-    let count = surface.committed_callbacks;
+    surface.image.w = 16;
+    surface.image.h = 16;
+    let count = surface.frames.committed;
     assert!(count > 0);
-    surface.completed_callbacks = count;
-    surface.submitted_callbacks = count;
+    surface.frames.completed = count;
+    surface.frames.submitted = count;
 
     state.callbacks(Some(60));
     display.flush_clients().unwrap();
 
     let surface = &state.surfaces[0];
-    assert_eq!(surface.committed_callbacks, 0);
-    assert_eq!(surface.completed_callbacks, 0);
-    assert_eq!(surface.submitted_callbacks, 0);
+    assert_eq!(surface.frames.committed, 0);
+    assert_eq!(surface.frames.completed, 0);
+    assert_eq!(surface.frames.submitted, 0);
 
-    // Subsequent headless tick must not underflow `committed_callbacks -= completed_callbacks`.
+    // Subsequent headless tick must not underflow `committed -= completed`.
     state.headless_tick(60);
-    assert_eq!(state.surfaces[0].committed_callbacks, 0);
-    assert_eq!(state.surfaces[0].completed_callbacks, 0);
+    assert_eq!(state.surfaces[0].frames.committed, 0);
+    assert_eq!(state.surfaces[0].frames.completed, 0);
 }
 
 #[stilra_unit::test]
 fn hidden_surface_with_completed_callbacks_is_pending_and_not_stranded() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    state.cursor.source = None;
+    state.pointer.cursor.source = None;
     for surface in &mut state.surfaces {
         surface.rect = None;
     }
 
-    let count = state.surfaces[0].committed_callbacks;
+    let count = state.surfaces[0].frames.committed;
     assert!(count > 0);
-    state.surfaces[0].completed_callbacks = count;
-    state.surfaces[1].committed_callbacks = 0;
+    state.surfaces[0].frames.completed = count;
+    state.surfaces[1].frames.committed = 0;
 
     assert!(
         state.pending_callbacks(),
@@ -97,7 +97,7 @@ fn hidden_surface_with_completed_callbacks_is_pending_and_not_stranded() {
 
     state.callbacks(Some(60));
 
-    assert_eq!(state.surfaces[0].completed_callbacks, 0);
-    assert_eq!(state.surfaces[0].committed_callbacks, 0);
+    assert_eq!(state.surfaces[0].frames.completed, 0);
+    assert_eq!(state.surfaces[0].frames.committed, 0);
     assert!(!state.pending_callbacks());
 }

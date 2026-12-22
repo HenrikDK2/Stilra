@@ -58,20 +58,21 @@ impl State {
         self.trace
             .push(Event::Protocol(ProtocolEvent::PointerCursor(kind)));
 
-        self.cursor.source = Some(Source { surface, hotspot });
+        self.pointer.cursor.source = Some(Source { surface, hotspot });
         self.apply_client_cursor();
     }
 
     /// Shows the requested cursor surface. A surface that has not committed
     /// pixels yet changes nothing until it does.
     pub(crate) fn apply_client_cursor(&mut self) {
-        let Some(source) = self.cursor.source.clone() else {
+        let Some(source) = self.pointer.cursor.source.clone() else {
             return;
         };
 
         // Only the client under the pointer draws it.
         if let Some(object) = &source.surface
             && !self
+                .pointer
                 .hover
                 .over
                 .as_ref()
@@ -88,7 +89,8 @@ impl State {
                     .iter()
                     .find(|s| s.obj == *object)
                     .and_then(|s| {
-                        s.cursor_pixels
+                        s.image
+                            .cursor_pixels
                             .as_ref()
                             .map(|pixels| (pixels, s.x.client.is_some()))
                     })
@@ -99,7 +101,7 @@ impl State {
                 let scale = if xwayland {
                     self.xscale()
                 } else {
-                    self.cursor.scale()
+                    self.pointer.cursor.scale()
                 };
                 let Some(sprite) = pixels.sprite(source.hotspot, scale) else {
                     return;
@@ -117,7 +119,7 @@ impl State {
             hotspot: image.hotspot,
         };
 
-        if self.cursor.show_client(image) {
+        if self.pointer.cursor.show_client(image) {
             self.cursor_image_changed();
             self.trace.push(Event::Protocol(event));
         }
@@ -134,26 +136,27 @@ impl State {
             return;
         }
 
-        match &surface.pending {
+        match &surface.staged.buffer {
             crate::handlers::staged::Update::Set(buffer) => {
-                surface.cursor_pixels = CursorPixels::read(surface, buffer);
+                surface.image.cursor_pixels = CursorPixels::read(surface, buffer);
 
                 // Only the copied pixels can outlive a role-less commit.
                 if buffer.data::<dmabuf::Image>().is_some() {
-                    self.dma_release.retire(Some(buffer.clone()));
+                    self.sync.release.retire(Some(buffer.clone()));
                 }
 
                 self.trim_client_cursor_cache(index, MAX_CLIENT_CURSOR_BYTES);
             }
-            crate::handlers::staged::Update::Clear => surface.cursor_pixels = None,
+            crate::handlers::staged::Update::Clear => surface.image.cursor_pixels = None,
             crate::handlers::staged::Update::Preserve => {
-                if let Some(pixels) = &mut surface.cursor_pixels {
+                if let Some(pixels) = &mut surface.image.cursor_pixels {
                     pixels.set_geometry(surface.scaling.pending);
                 }
             }
         }
 
         let shown = self
+            .pointer
             .cursor
             .source
             .as_ref()
@@ -168,6 +171,7 @@ impl State {
     fn trim_client_cursor_cache(&mut self, keep_index: usize, limit: usize) {
         let keep_id = self.surfaces[keep_index].obj.id();
         let active = self
+            .pointer
             .cursor
             .source
             .as_ref()
@@ -177,7 +181,7 @@ impl State {
             .surfaces
             .iter()
             .filter(|surface| surface.obj.id().same_client_as(&keep_id))
-            .filter_map(|surface| surface.cursor_pixels.as_ref())
+            .filter_map(|surface| surface.image.cursor_pixels.as_ref())
             .map(CursorPixels::bytes)
             .sum();
 
@@ -197,7 +201,7 @@ impl State {
                 continue;
             }
 
-            if let Some(evicted) = surface.cursor_pixels.take() {
+            if let Some(evicted) = surface.image.cursor_pixels.take() {
                 total = total.saturating_sub(evicted.bytes());
             }
         }
@@ -209,6 +213,7 @@ impl Surface {
     /// Restore the snapshot since the original buffer has already been released.
     pub(crate) fn inherit_roleless_pixels(&mut self) {
         let Some(image) = self
+            .image
             .cursor_pixels
             .take()
             .and_then(|snapshot| snapshot.placed(self.scale))
@@ -216,11 +221,12 @@ impl Surface {
             return;
         };
 
-        self.image_w = image.width as i32;
-        self.image_h = image.height as i32;
-        self.pixels = crate::state::PixelStorage::new(image.pixels.len() * 4);
+        self.image.w = image.width as i32;
+        self.image.h = image.height as i32;
+        self.image.pixels = crate::state::PixelStorage::new(image.pixels.len() * 4);
 
         for (target, pixel) in self
+            .image
             .pixels
             .as_chunks_mut::<4>()
             .0
@@ -230,8 +236,8 @@ impl Surface {
             *target = pixel.to_le_bytes();
         }
 
-        self.alpha = true;
-        self.solid_rows.resize(self.image_h as usize, None);
+        self.image.alpha = true;
+        self.image.solid_rows.resize(self.image.h as usize, None);
         self.mapped = true;
         self.map_generation += 1;
         self.refresh_geometry();

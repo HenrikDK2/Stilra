@@ -40,7 +40,7 @@ requests!(
             );
         } else if let Some(role) = toplevel.data::<Toplevel>()
             && let Some(s) = state.surfaces.iter_mut().find(|s| s.obj == role.surface)
-            && s.float_from_hint(&mut state.model, &state.apps, &mut state.trace)
+            && s.float_from_hint(&mut state.model, &state.style.apps, &mut state.trace)
         {
             state.arrange_after_hint();
         }
@@ -49,7 +49,8 @@ requests!(
 
 impl Surface {
     pub(crate) fn is_dialog(&self) -> bool {
-        self.top
+        self.window
+            .toplevel
             .as_ref()
             .and_then(|top| top.data::<Toplevel>())
             .is_some_and(|role| role.dialog.load(Relaxed))
@@ -78,7 +79,7 @@ requests!(
             return;
         };
 
-        if std::mem::replace(&mut surface.modal, modal) != modal {
+        if std::mem::replace(&mut surface.window.modal, modal) != modal {
             state.invalidate_hit_cache();
             // The blocked parent loses or regains the keyboard.
             state.arrange();
@@ -90,15 +91,22 @@ impl State {
     /// Whether `parent` may become window `child`'s parent: no cycle, and no chain of
     /// child windows too deep to walk.
     pub(crate) fn parent_allowed(&self, child: u32, parent: u32) -> bool {
-        check_nesting(&self.surfaces, child, parent, |s| s.id, |s| s.parent_id).is_ok()
+        check_nesting(
+            &self.surfaces,
+            child,
+            parent,
+            |s| s.id,
+            |s| s.window.parent_id,
+        )
+        .is_ok()
     }
 
     /// Mapped modal dialogs with the window each one blocks.
     fn blocking_dialogs(&self) -> impl Iterator<Item = (u32, u32)> {
         self.surfaces
             .iter()
-            .filter(|s| s.modal && s.rect.is_some())
-            .filter_map(|s| Some((s.parent_id?, s.id)))
+            .filter(|s| s.window.modal && s.rect.is_some())
+            .filter_map(|s| Some((s.window.parent_id?, s.id)))
     }
 
     /// The modal dialog blocking window `id`, if any: the innermost mapped
@@ -125,7 +133,7 @@ impl State {
     pub(crate) fn modal_blocks(&self) -> Option<ModalBlocks> {
         self.surfaces
             .iter()
-            .any(|s| s.modal && s.mapped)
+            .any(|s| s.window.modal && s.mapped)
             .then(|| ModalBlocks {
                 windows: self.blocking_dialogs().map(|(window, _)| window).collect(),
                 parents: SurfaceIndex::build(&self.surfaces),
@@ -159,14 +167,14 @@ fn cyclic_parent_id_is_detected_and_modal_child_terminates() {
     let id_b = scene.state.surfaces[b].id;
 
     assert!(!scene.state.parent_allowed(id_a, id_a));
-    scene.state.surfaces[b].parent_id = Some(id_a);
+    scene.state.surfaces[b].window.parent_id = Some(id_a);
     assert!(!scene.state.parent_allowed(id_a, id_b));
     assert!(scene.state.parent_allowed(id_b, id_a));
 
     // Even if a cycle is injected directly, modal_child never returns self.
-    scene.state.surfaces[a].parent_id = Some(id_b);
-    scene.state.surfaces[a].modal = true;
-    scene.state.surfaces[b].modal = true;
+    scene.state.surfaces[a].window.parent_id = Some(id_b);
+    scene.state.surfaces[a].window.modal = true;
+    scene.state.surfaces[b].window.modal = true;
     scene.state.surfaces[a].rect = Some(wm_core::layout::Rect::new(0, 0, 10, 10));
     scene.state.surfaces[b].rect = Some(wm_core::layout::Rect::new(0, 0, 10, 10));
     assert_eq!(scene.state.modal_child(id_a), Some(id_b));

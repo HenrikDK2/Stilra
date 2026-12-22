@@ -30,14 +30,22 @@ impl Image {
     /// The conversion of this Y'CbCr buffer under the representation the last
     /// commit applied; `None` for packed RGB.
     pub(crate) fn current_key(&self, surface: &Surface) -> Option<Key> {
-        let representation = surface.representation.as_ref().map(|state| state.current());
+        let representation = surface
+            .hints
+            .representation
+            .as_ref()
+            .map(|state| state.current());
 
         self.key(representation)
     }
 
     /// Like `current_key`, under the representation the next commit applies.
     pub(crate) fn next_key(&self, surface: &Surface) -> Option<Key> {
-        let representation = surface.representation.as_ref().map(|state| state.next());
+        let representation = surface
+            .hints
+            .representation
+            .as_ref()
+            .map(|state| state.next());
 
         self.key(representation)
     }
@@ -162,7 +170,7 @@ impl State {
         }
 
         if image.map.is_some() {
-            let (w, h) = (surface.image_w, surface.image_h);
+            let (w, h) = (surface.image.w, surface.image.h);
             image.import(surface, w, h, false);
             return;
         }

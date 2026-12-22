@@ -3,14 +3,14 @@ use super::*;
 #[stilra_unit::test]
 fn only_an_explicitly_hidden_pointer_can_move_without_a_frame() {
     let (_display, mut state, _client) = super::super::cursor_state();
-    let surface = state.cursor.source.clone();
+    let surface = state.pointer.cursor.source.clone();
     assert!(state.cursor_motion_needs_frame());
-    state.cursor.source.as_mut().unwrap().surface = None;
-    let generation = state.cursor.generation();
+    state.pointer.cursor.source.as_mut().unwrap().surface = None;
+    let generation = state.pointer.cursor.generation();
     state.apply_client_cursor();
-    assert_ne!(state.cursor.generation(), generation);
+    assert_ne!(state.pointer.cursor.generation(), generation);
     assert!(!state.cursor_motion_needs_frame());
-    state.cursor.source = surface;
+    state.pointer.cursor.source = surface;
     assert!(state.cursor_motion_needs_frame());
 }
 
@@ -18,24 +18,25 @@ fn only_an_explicitly_hidden_pointer_can_move_without_a_frame() {
 fn cursor_refusal_recovers_via_cursor_in_software_check_after_move() {
     let (_display, mut state, _client) = super::super::cursor_state();
     let model: crate::render::planes::PlaneModel = "default".parse().unwrap();
-    state.planes = Some(crate::render::planes::Planner::new(model));
+    state.direct.planes = Some(crate::render::planes::Planner::new(model));
     let size = (64, 64);
     let rect = state.kms_cursor_rect(size);
-    let generation = state.cursor.generation();
+    let generation = state.pointer.cursor.generation();
 
     state
+        .direct
         .planes
         .as_mut()
         .unwrap()
         .refuse_cursor(generation, rect);
     // Unchanged cursor stays in software mode.
     assert!(cursor_plane_refused(&mut state, size));
-    assert!(state.planes.as_ref().unwrap().cursor_refused());
+    assert!(state.direct.planes.as_ref().unwrap().cursor_refused());
 
     // Moving the pointer clears the refusal so the plane path recovers.
-    state.hover.position.0 += 4.0;
+    state.pointer.hover.position.0 += 4.0;
     assert!(!cursor_plane_refused(&mut state, size));
-    assert!(!state.planes.as_ref().unwrap().cursor_refused());
+    assert!(!state.direct.planes.as_ref().unwrap().cursor_refused());
 }
 
 #[stilra_unit::test]

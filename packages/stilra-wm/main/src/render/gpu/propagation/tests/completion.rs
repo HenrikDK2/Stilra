@@ -83,10 +83,10 @@ fn missing_cache_tiles_still_need_cumulative_propagation() {
         with_scene(2, |state| {
             resize(state, 128);
             state.surfaces[1].rect = Some(Rect::new(48, 48, 9, 9));
-            state.surfaces[1].image_w = 9;
-            state.surfaces[1].image_h = 9;
-            state.surfaces[1].effects.blur = 1;
-            state.surfaces[2].effects.blur = 1;
+            state.surfaces[1].image.w = 9;
+            state.surfaces[1].image.h = 9;
+            state.surfaces[1].material.effects.blur = 1;
+            state.surfaces[2].material.effects.blur = 1;
             let middle = state.surfaces[1].id;
             let upper = state.surfaces[2].id;
             let mut pair = Pair::new(state);
@@ -114,11 +114,11 @@ fn an_opaque_barrier_does_not_cover_filters_above_it() {
     with_scene(3, |state| {
         resize(state, 128);
         state.surfaces[1].rect = Some(Rect::new(0, 0, 64, 128));
-        state.surfaces[1].image_w = 64;
-        state.surfaces[1].effects.blur = 1;
-        state.surfaces[2].effects.blur = 0;
-        state.surfaces[2].alpha = false;
-        state.surfaces[3].effects.blur = 1;
+        state.surfaces[1].image.w = 64;
+        state.surfaces[1].material.effects.blur = 1;
+        state.surfaces[2].material.effects.blur = 0;
+        state.surfaces[2].image.alpha = false;
+        state.surfaces[3].material.effects.blur = 1;
         let middle = state.surfaces[1].id;
         let upper = state.surfaces[3].id;
         let bounds = state.bounds();

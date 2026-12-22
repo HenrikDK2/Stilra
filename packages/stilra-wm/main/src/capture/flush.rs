@@ -42,10 +42,10 @@ impl State {
     fn flush_active_capture(&mut self) {
         let bounds = Rect::new(0, 0, self.w, self.h);
         self.refresh_cursor_sprite();
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
 
         let pointer = (!locked)
-            .then(|| cursor::sprite_rect(self.hover.position, bounds, &self.cursor))
+            .then(|| cursor::sprite_rect(self.pointer.hover.position, bounds, &self.pointer.cursor))
             .flatten();
         let moved_ns = self.capture.pointer.update(pointer.as_ref());
         self.report_cursors(pointer.as_ref());
@@ -54,7 +54,7 @@ impl State {
         // A direct-scanned frame is not in `State.frame`. Pending damage means the
         // frame lacks commits already imported into it, or predates capture mode.
         let composed =
-            self.presented.is_none() && self.dirty.is_empty() && self.gpu_capture_ready();
+            self.direct.presented.is_none() && self.dirty.is_empty() && self.gpu_capture_ready();
 
         if composed {
             self.flush_streams(pointer.as_ref());
@@ -78,7 +78,7 @@ impl State {
         let output = Source {
             frame: &self.frame,
             stride: self.w as usize * 4,
-            pool: self.pixel_pool.as_ref(),
+            pool: self.shm.pool.as_ref(),
             lease: None,
         };
 
@@ -140,7 +140,7 @@ impl State {
                 shown_ns: self.capture.times.shown(session.content, moved_ns),
                 prepare_ns: 0,
                 trace: &mut self.trace,
-                poll: &self.dma_poll,
+                poll: &self.sync.poll,
                 lender: (session.content != Content::Cursor).then_some(Lender {
                     jobs: &mut self.capture.jobs,
                     idle_pages: &mut self.capture.idle_pages,
@@ -182,7 +182,7 @@ impl State {
             });
 
             if let (true, Some(fence)) = (ready, session.fence.take()) {
-                let _ = self.dma_poll.unwatch(fence.as_fd());
+                let _ = self.sync.poll.unwatch(fence.as_fd());
             }
         }
 
@@ -192,7 +192,7 @@ impl State {
             });
 
             if let (true, Some(fence)) = (ready, stream.fence.take()) {
-                let _ = self.dma_poll.unwatch(fence.as_fd());
+                let _ = self.sync.poll.unwatch(fence.as_fd());
             }
         }
     }

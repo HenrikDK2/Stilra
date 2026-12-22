@@ -10,7 +10,7 @@ fn a_fullscreen_float_has_nothing_to_settle() {
     let state = &mut scene.state;
     let surface = &mut state.surfaces[index];
     surface.mapped = true;
-    (surface.image_w, surface.image_h) = (400, 300);
+    (surface.image.w, surface.image.h) = (400, 300);
     let id = surface.id;
     state.model.insert_with_geometry(id, None, None);
     state

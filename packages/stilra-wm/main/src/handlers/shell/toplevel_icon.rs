@@ -229,7 +229,7 @@ impl Dispatch<icon::XdgToplevelIconV1, Mutex<IconDraft>> for State {
 
                 let budget = icon
                     .budget
-                    .get_or_insert_with(|| state.toplevel_icons.client_budget(client.id()))
+                    .get_or_insert_with(|| state.shell.icons.client_budget(client.id()))
                     .clone();
                 let current = budget.load(Ordering::Relaxed);
                 let fits = usize::try_from(shm.w.min(MAX_STORED_SIDE))
@@ -267,13 +267,13 @@ impl State {
         let surfaces = &self.surfaces;
         let Some(id) = surfaces
             .iter()
-            .find(|s| s.top.as_ref() == Some(toplevel))
+            .find(|s| s.window.toplevel.as_ref() == Some(toplevel))
             .map(|s| s.id)
         else {
             return;
         };
 
-        self.toplevel_icons.remove(id);
+        self.shell.icons.remove(id);
 
         let event = ProtocolEvent::ToplevelIcon {
             surface: id,
@@ -285,11 +285,11 @@ impl State {
         };
 
         if let Some(icon) = icon {
-            self.toplevel_icons.icons.push((id, icon));
+            self.shell.icons.icons.push((id, icon));
         }
 
         self.trace.push(Event::Protocol(event));
-        self.foreign.changed();
+        self.shell.foreign.changed();
         self.panel.icons_dirty = true;
     }
 }

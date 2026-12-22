@@ -214,18 +214,18 @@ impl State {
             return;
         };
 
-        if !s.commit_sync(&mut self.dma_release.syncobj) {
+        if !s.commit_sync(&mut self.sync.release.syncobj) {
             return;
         }
 
-        if s.representation.is_some() && !s.validate_representation(s.next_buffer_is_rgb()) {
+        if s.hints.representation.is_some() && !s.validate_representation(s.next_buffer_is_rgb()) {
             return;
         }
 
         s.commit_viewport_damage();
 
         if let Some(sub) = s.sub.as_mut() {
-            sub.replace_buffer(std::mem::take(&mut s.pending));
+            sub.replace_buffer(std::mem::take(&mut s.staged.buffer));
 
             for r in s.damage.iter() {
                 sub.damage.add(r)
@@ -233,46 +233,46 @@ impl State {
 
             s.damage.clear();
 
-            if s.pending_opaque.is_some() {
-                sub.opaque = s.pending_opaque.take();
+            if s.regions.pending_opaque.is_some() {
+                sub.opaque = s.regions.pending_opaque.take();
             }
 
-            sub.input_region.cache(&mut s.pending_input_region);
+            sub.input_region.cache(&mut s.regions.pending_input);
 
-            super::color_management::cache(&mut s.color);
+            super::color_management::cache(&mut s.hints.color);
 
-            if let Some(r) = &mut s.representation {
+            if let Some(r) = &mut s.hints.representation {
                 r.cache();
             }
 
-            if let Some(hint) = s.tearing.pending.take() {
-                s.tearing.cached = Some(hint);
+            if let Some(hint) = s.hints.tearing.pending.take() {
+                s.hints.tearing.cached = Some(hint);
             }
 
-            if let Some(region) = s.blur.pending.take() {
-                s.blur.cached = Some(region);
+            if let Some(region) = s.material.blur.pending.take() {
+                s.material.blur.cached = Some(region);
             }
 
-            if let Some(factor) = s.alpha_modifier.pending.take() {
-                s.alpha_modifier.cached = Some(factor);
+            if let Some(factor) = s.hints.alpha_modifier.pending.take() {
+                s.hints.alpha_modifier.cached = Some(factor);
             }
 
-            if let Some(kind) = s.content_type.pending.take() {
-                s.content_type.cached = Some(kind);
+            if let Some(kind) = s.hints.content_type.pending.take() {
+                s.hints.content_type.cached = Some(kind);
             }
 
             sub.cached = true;
             sub.scale = s.scaling.pending;
-            sub.callbacks = s.callbacks.len() - s.committed_callbacks;
-            let timing = std::mem::take(&mut s.timing.pending);
-            s.timing.cached.set |= timing.set;
-            s.timing.cached.wait |= timing.wait;
-            s.timing.cached.at = s.timing.cached.at.max(timing.at);
+            sub.callbacks = s.frames.callbacks.len() - s.frames.committed;
+            let timing = std::mem::take(&mut s.frames.timing.pending);
+            s.frames.timing.cached.set |= timing.set;
+            s.frames.timing.cached.wait |= timing.wait;
+            s.frames.timing.cached.at = s.frames.timing.cached.at.max(timing.at);
             s.cache_feedback(&mut self.trace);
 
             if self.synchronized(obj) {
                 if let Some(surface) = self.surface_mut(obj) {
-                    surface.timing.cached.wait = false;
+                    surface.frames.timing.cached.wait = false;
                     crate::profile::surfaces::cached(surface);
                     crate::profile::surfaces::committed(surface, true);
                 }
@@ -303,10 +303,10 @@ impl State {
             return;
         }
 
-        let callbacks = s.committed_callbacks + std::mem::take(&mut sub.callbacks);
-        std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
-        std::mem::swap(&mut s.pending_input_region, &mut sub.input_region);
-        std::mem::swap(&mut s.pending, &mut sub.buffer);
+        let callbacks = s.frames.committed + std::mem::take(&mut sub.callbacks);
+        std::mem::swap(&mut s.regions.pending_opaque, &mut sub.opaque);
+        std::mem::swap(&mut s.regions.pending_input, &mut sub.input_region);
+        std::mem::swap(&mut s.staged.buffer, &mut sub.buffer);
         std::mem::swap(&mut s.damage, &mut sub.damage);
         std::mem::swap(&mut s.scaling.pending, &mut sub.scale);
         let lease = sub.lease.take();
@@ -317,12 +317,12 @@ impl State {
             && let Some(sub) = s.sub.as_mut()
         {
             if applied {
-                s.committed_callbacks = callbacks;
+                s.frames.committed = callbacks;
             }
 
-            std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
-            std::mem::swap(&mut s.pending_input_region, &mut sub.input_region);
-            std::mem::swap(&mut s.pending, &mut sub.buffer);
+            std::mem::swap(&mut s.regions.pending_opaque, &mut sub.opaque);
+            std::mem::swap(&mut s.regions.pending_input, &mut sub.input_region);
+            std::mem::swap(&mut s.staged.buffer, &mut sub.buffer);
             std::mem::swap(&mut s.damage, &mut sub.damage);
             std::mem::swap(&mut s.scaling.pending, &mut sub.scale);
         }
@@ -334,12 +334,12 @@ impl Surface {
     /// updates belong to the next commit. SHM leases release on drop.
     pub(crate) fn detach_subsurface(&mut self) -> Option<wl_buffer::WlBuffer> {
         let sub = self.sub.take()?;
-        self.timing.cached = Default::default();
-        self.tearing.cached = None;
-        self.blur.cached = None;
-        self.alpha_modifier.cached = None;
-        self.content_type.cached = None;
-        if let Some(color) = &mut self.color {
+        self.frames.timing.cached = Default::default();
+        self.hints.tearing.cached = None;
+        self.material.blur.cached = None;
+        self.hints.alpha_modifier.cached = None;
+        self.hints.content_type.cached = None;
+        if let Some(color) = &mut self.hints.color {
             color.cached = Default::default();
         }
         if let Some(sync) = &mut self.sync {

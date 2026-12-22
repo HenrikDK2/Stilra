@@ -117,7 +117,7 @@ fn consumed_modifier_binding_still_uses_post_state_and_publishes_it() {
         }
         events(&mut fixture, 0);
         fixture.key(SHIFT, true);
-        assert!(fixture.harness.state.exit);
+        assert!(fixture.harness.state.session.exit);
         assert!(matches!(
             fixture.harness.state.seat.routes[SHIFT as usize],
             crate::input::KeyRoute::Binding

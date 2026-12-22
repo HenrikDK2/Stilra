@@ -271,7 +271,7 @@ impl Buffer {
     /// `cursor` sprite over it (no plane carries them).
     pub(super) fn paint(&mut self, s: &mut State, cursor: Option<Rect>) -> Result<()> {
         self.live().gauge.painted();
-        let Some(frame) = &s.presented else {
+        let Some(frame) = &s.direct.presented else {
             return Err("a dumb buffer copies only a presented client buffer".into());
         };
 
@@ -298,7 +298,7 @@ impl Buffer {
         });
         let Some(pointer) = cursor else { return Ok(()) };
 
-        let image = s.cursor.image();
+        let image = s.pointer.cursor.image();
         let sprite = sprite_rect(pointer, image);
         let shown = sprite.clip(s.bounds());
         let ten_bit = s.render.output_color.is_some() || self.format == drm::XR30;

@@ -53,8 +53,8 @@ pub(super) fn leave(
     // The descriptors it closes leave room for the timer.
     drop(active);
     devices.borrow_mut().last = Some(Left::new(plan, poll));
-    state.scanout = None;
-    state.planes = None;
+    state.direct.scanout = None;
+    state.direct.planes = None;
     Ok(())
 }
 
@@ -162,7 +162,9 @@ fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes:
     session.wait.found();
     state.display_returned();
     state.dirty.add(state.bounds());
-    state.trace.push(Event::Number("kms-resume", state.seq));
+    state
+        .trace
+        .push(Event::Number("kms-resume", state.clock.seq));
 }
 
 /// Looks for what the session still misses: an output, input devices or the session itself.

@@ -166,19 +166,19 @@ fn passes(once: bool) -> Vec<Vec<(usize, u32)>> {
 
     // Flip: everything that was on screen is retired and submitted.
     for buffer in [&shown, &free, &queued, &gone, &twin_shown, &twin_free] {
-        scene.state.dma_release.retire(Some(buffer.clone()));
+        scene.state.sync.release.retire(Some(buffer.clone()));
     }
-    scene.state.dma_release.submit();
-    scene.state.dma_release.retire(Some(retained.clone()));
+    scene.state.sync.release.submit();
+    scene.state.sync.release.retire(Some(retained.clone()));
     seen.push(release(&mut scene));
 
     // The flip failed: the retry resubmits and a later frame still reads `retained`.
-    scene.state.dma_release.submit();
-    scene.state.dma_release.retire(Some(retained));
+    scene.state.sync.release.submit();
+    scene.state.sync.release.retire(Some(retained));
     seen.push(release(&mut scene));
 
     // GPU lost: the surfaces drop their buffers and the pass runs again.
-    scene.state.dma_release.submit();
+    scene.state.sync.release.submit();
     scene.state.surfaces[a].dma.current = None;
     scene.state.surfaces[a].dma.queue.clear();
     scene.state.surfaces[b].dma.current = None;
@@ -212,9 +212,9 @@ fn destroyed_client_gets_no_release_and_live_ones_only_one() {
     for once in [false, true] {
         let mut scene = Scene::new(2);
         let (live, dead) = (scene.test_buffer(0), scene.test_buffer(1));
-        scene.state.dma_release.retire(Some(live.clone()));
-        scene.state.dma_release.retire(Some(dead.clone()));
-        scene.state.dma_release.submit();
+        scene.state.sync.release.retire(Some(live.clone()));
+        scene.state.sync.release.retire(Some(dead.clone()));
+        scene.state.sync.release.submit();
         scene.display.handle().backend_handle().kill_client(
             scene.clients[1].0.id(),
             wayland_server::backend::DisconnectReason::ConnectionClosed,
@@ -236,8 +236,8 @@ fn destroyed_client_gets_no_release_and_live_ones_only_one() {
             "once={once}"
         );
         // A dead buffer cannot be retired again.
-        scene.state.dma_release.retire(Some(dead));
-        assert!(!scene.state.dma_release.pending());
+        scene.state.sync.release.retire(Some(dead));
+        assert!(!scene.state.sync.release.pending());
     }
 }
 
@@ -248,14 +248,14 @@ fn double_submit_without_finish_does_not_swap_unreleased_buffers_back_into_next(
     let mut scene = Scene::new(2);
     let (first, second) = (scene.test_buffer(0), scene.test_buffer(1));
 
-    scene.state.dma_release.retire(Some(first.clone()));
-    scene.state.dma_release.submit();
-    assert!(!scene.state.dma_release.pending());
+    scene.state.sync.release.retire(Some(first.clone()));
+    scene.state.sync.release.submit();
+    assert!(!scene.state.sync.release.pending());
 
-    scene.state.dma_release.retire(Some(second.clone()));
-    scene.state.dma_release.submit();
+    scene.state.sync.release.retire(Some(second.clone()));
+    scene.state.sync.release.submit();
     assert!(
-        !scene.state.dma_release.pending(),
+        !scene.state.sync.release.pending(),
         "unreleased buffer from previous submit must not be swapped back into next"
     );
 

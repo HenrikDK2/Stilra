@@ -86,7 +86,7 @@ impl State {
         }
         let surf = &mut self.surfaces[slot];
         surf.rect = rect;
-        surf.stack = stack;
+        surf.order.layer = stack;
     }
 
     pub fn position_children(&mut self) {
@@ -120,17 +120,17 @@ impl State {
                     let parent = index
                         .get(&sub.parent.id())
                         .and_then(|&parent| self.surfaces.get(parent));
-                    let stack = parent.map_or(0, |parent| parent.stack);
+                    let stack = parent.map_or(0, |parent| parent.order.layer);
                     let rect = parent
                         .and_then(|parent| {
                             parent.rect.map(|_| (parent.buffer_rect(), parent.scale))
                         })
                         .filter(|_| surface.mapped)
                         .map(|(parent_rect, scale)| {
-                            sub.placed(parent_rect, scale, (surface.image_w, surface.image_h))
+                            sub.placed(parent_rect, scale, (surface.image.w, surface.image.h))
                         });
 
-                    if surface.rect != rect || surface.stack != stack {
+                    if surface.rect != rect || surface.order.layer != stack {
                         self.update_surface_rect(slot, rect, stack, surface.rect);
                         changed = true;
                     }
@@ -155,14 +155,14 @@ mod tests {
         let child_obj = state.surfaces[1].obj.clone();
 
         state.surfaces[0].rect = Some(Rect::new(10, 20, 100, 100));
-        state.surfaces[0].stack = 1;
+        state.surfaces[0].order.layer = 1;
         state.surfaces[1].mapped = true;
-        state.surfaces[1].image_w = 30;
-        state.surfaces[1].image_h = 40;
+        state.surfaces[1].image.w = 30;
+        state.surfaces[1].image.h = 40;
 
         state.position_children();
         assert_eq!(state.surfaces[1].rect, Some(Rect::new(10, 20, 30, 40)));
-        assert_eq!(state.surfaces[1].stack, 1);
+        assert_eq!(state.surfaces[1].order.layer, 1);
 
         let capacity = SURFACE_INDEX.with(|cell| cell.borrow().capacity());
         state.dirty.clear();
@@ -178,6 +178,6 @@ mod tests {
         state.surfaces.retain(|surface| surface.obj == child_obj);
         state.position_children();
         assert_eq!(state.surfaces[0].rect, None);
-        assert_eq!(state.surfaces[0].stack, 0);
+        assert_eq!(state.surfaces[0].order.layer, 0);
     }
 }

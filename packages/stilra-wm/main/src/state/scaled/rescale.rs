@@ -27,11 +27,11 @@ impl State {
         let surface = &mut self.surfaces[index];
         let scale = surface.scale;
 
-        if surface.held.is_some() || surface.hdr.is_some() || !surface.has_committed_buffer {
+        if surface.held.is_some() || surface.image.hdr.is_some() || !surface.image.committed {
             return;
         }
 
-        if let Some(color) = surface.solid_pixel {
+        if let Some(color) = surface.image.solid_pixel {
             surface.scaling.placement = surface.scaling.current.place((1, 1), scale).ok();
             self.import_solid(index, color);
             let surface = &mut self.surfaces[index];
@@ -49,9 +49,9 @@ impl State {
         surface.scaling.gpu_pixels = None;
 
         if let Some(parked) = surface.scaling.other.take() {
-            surface.pixels = parked.pixels;
-            surface.image_w = parked.width;
-            surface.image_h = parked.height;
+            surface.image.pixels = parked.pixels;
+            surface.image.w = parked.width;
+            surface.image.h = parked.height;
         }
 
         self.show_source(index);
@@ -66,17 +66,22 @@ impl State {
 
     fn show_source(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
-        let buffer = (surface.image_w, surface.image_h);
+        let buffer = (surface.image.w, surface.image.h);
         let bytes = buffer.0 as usize * buffer.1 as usize * 4;
 
-        if buffer.0 <= 0 || buffer.1 <= 0 || surface.pixels.len() < bytes {
+        if buffer.0 <= 0 || buffer.1 <= 0 || surface.image.pixels.len() < bytes {
             return;
         }
 
-        surface.solid_rows.clear();
-        surface
-            .solid_rows
-            .resize(if surface.alpha { buffer.1 as usize } else { 0 }, None);
+        surface.image.solid_rows.clear();
+        surface.image.solid_rows.resize(
+            if surface.image.alpha {
+                buffer.1 as usize
+            } else {
+                0
+            },
+            None,
+        );
         surface.damage.clear();
         surface.damage.add(Rect::new(0, 0, buffer.0, buffer.1));
 
@@ -107,19 +112,19 @@ mod tests {
     fn hidden_downscale_keeps_logical_size_until_the_client_recommits() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let surface = &mut state.surfaces[1];
-        surface.has_committed_buffer = true;
+        surface.image.committed = true;
         surface.scaling.current.buffer_scale = 2;
         surface.scaling.downscale.snapshot_buffer = Some((32, 16));
-        surface.image_w = 20;
-        surface.image_h = 10;
-        surface.pixels = PixelStorage::new(20 * 10 * 4);
-        surface.pixels.fill(77);
+        surface.image.w = 20;
+        surface.image.h = 10;
+        surface.image.pixels = PixelStorage::new(20 * 10 * 4);
+        surface.image.pixels.fill(77);
 
         for (units, size) in [(180, (24, 12)), (150, (20, 10)), (120, (16, 8))] {
             state.surfaces[1].scale = Scale::from_120(units);
             state.rescale_image(1);
             let surface = &state.surfaces[1];
-            assert_eq!((surface.image_w, surface.image_h), size);
+            assert_eq!((surface.image.w, surface.image.h), size);
             assert_eq!(surface.physical_pixels()[0], 77);
             assert_eq!(surface.scaling.current.buffer_scale, 2);
         }

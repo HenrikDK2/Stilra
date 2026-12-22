@@ -17,11 +17,11 @@ fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
     let tile = Rect::new(100, 70, 940, 910);
     let surface = &mut state.surfaces[0];
     surface.rect = Some(base);
-    surface.image_w = 1375;
-    surface.image_h = 715;
-    surface.alpha = false;
-    surface.solid_pixel = None;
-    surface.border = false;
+    surface.image.w = 1375;
+    surface.image.h = 715;
+    surface.image.alpha = false;
+    surface.image.solid_pixel = None;
+    surface.decoration.border = false;
     surface.visual = Some(Visual {
         base,
         tile,
@@ -48,7 +48,7 @@ fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
     assert_eq!(visibility.open, [damage]);
 
     state.surfaces[0].visual.as_mut().unwrap().opacity = 100;
-    state.surfaces[0].alpha = true;
+    state.surfaces[0].image.alpha = true;
     visibility.compute(&state, &[(0, &state.surfaces[0])], damage, &backdrops);
     assert_eq!(visibility.open, [damage]);
 }
@@ -61,8 +61,8 @@ fn adjacent_opaque_surfaces_cover_damage_as_a_union() {
     let right = Rect::new(48, 0, 48, 48);
     for (surface, tile) in state.surfaces.iter_mut().zip([left, right]) {
         surface.rect = Some(tile);
-        surface.image_w = tile.w;
-        surface.image_h = tile.h;
+        surface.image.w = tile.w;
+        surface.image.h = tile.h;
     }
 
     let stack = [(0, &state.surfaces[0]), (0, &state.surfaces[1])];
@@ -92,13 +92,13 @@ fn occlusion_preserves_vulkan_pixels_during_fractional_resize_and_effects() {
         panic!("the fixture has two surfaces");
     };
     bottom.rect = Some(damage);
-    bottom.image_w = damage.w;
-    bottom.image_h = damage.h;
+    bottom.image.w = damage.w;
+    bottom.image.h = damage.h;
     top.rect = Some(base);
-    top.image_w = 29;
-    top.image_h = 19;
-    top.border = true;
-    top.border_color = [255, 215, 25, 255];
+    top.image.w = 29;
+    top.image.h = 19;
+    top.decoration.border = true;
+    top.decoration.border_color = [255, 215, 25, 255];
     top.visual = Some(Visual {
         base,
         tile,
@@ -118,9 +118,9 @@ fn occlusion_preserves_vulkan_pixels_during_fractional_resize_and_effects() {
     ] {
         state.render.effects_enabled = blur != 0 || matte;
         let top = &mut state.surfaces[1];
-        top.alpha = alpha;
-        top.effects.blur = blur;
-        top.force_opaque = matte;
+        top.image.alpha = alpha;
+        top.material.effects.blur = blur;
+        top.material.force_opaque = matte;
         top.visual.as_mut().unwrap().opacity = opacity;
 
         let render = |culled: bool| {
@@ -128,9 +128,14 @@ fn occlusion_preserves_vulkan_pixels_during_fractional_resize_and_effects() {
                 Canvas::new(graphics.clone(), damage.w as u32, damage.h as u32).unwrap();
             let mut uploads = canvas.uploads().unwrap();
             for surface in &state.surfaces {
-                let size = Rect::new(0, 0, surface.image_w, surface.image_h);
+                let size = Rect::new(0, 0, surface.image.w, surface.image.h);
                 uploads
-                    .linear_texture(surface.id, size.w as u32, size.h as u32, surface.alpha)
+                    .linear_texture(
+                        surface.id,
+                        size.w as u32,
+                        size.h as u32,
+                        surface.image.alpha,
+                    )
                     .unwrap();
                 let pixels = (0..size.w * size.h)
                     .flat_map(|i| [(i % 165) as u8, (i / 9 % 165) as u8, 177, 180])

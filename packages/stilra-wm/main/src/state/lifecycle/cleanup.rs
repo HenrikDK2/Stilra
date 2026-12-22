@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 impl State {
     pub(crate) fn note_resource_loss(&mut self) {
-        self.resource_destroyed = true;
+        self.cleanup.destroyed = true;
     }
 
     pub(crate) fn dispatch_clients(
@@ -16,7 +16,7 @@ impl State {
         let count = self.batch_motion(|state| display.dispatch_clients(state))?;
         // Nonempty dispatch drains destruction callbacks, including disconnected
         // clients. Empty polls can leave server-side destroys queued.
-        let lost = std::mem::take(&mut self.resource_destroyed);
+        let lost = std::mem::take(&mut self.cleanup.destroyed);
         let scan = lost || (count == 0 && self.tracked_scan_due());
         self.cleanup_resources(scan);
         Ok(())
@@ -28,8 +28,8 @@ impl State {
     }
 
     fn cleanup_resources(&mut self, check_tracked: bool) {
-        self.color_protocol.cleanup();
-        self.idle.cleanup();
+        self.displays.color.cleanup();
+        self.session.idle.cleanup();
         // opt-switch: owner=lead since=2026-12-16
         if !(stilra_sys::opt!("wm-cleanup-skip-empty") && self.consents_empty()) {
             self.forget_dead_consents();
@@ -53,12 +53,12 @@ impl State {
         if check_tracked && let Some(display) = &handle {
             let alive = |id| display.object_info(id).is_ok();
             self.seat.keyboards.retain(|k| alive(k.object.id()));
-            self.wl_outputs.retain(|o| alive(o.id()));
+            self.displays.wl.retain(|o| alive(o.id()));
             self.seat.pointers.retain(|p| alive(p.id()));
         } else if handle.is_none() {
             // Clients may bind these globals before creating any surfaces.
             self.seat.keyboards.retain(|k| k.object.is_alive());
-            self.wl_outputs.retain(Resource::is_alive);
+            self.displays.wl.retain(Resource::is_alive);
             self.seat.pointers.retain(Resource::is_alive);
         }
 
@@ -82,7 +82,7 @@ impl State {
                     self.animate_close(index);
                 }
             } else {
-                has_alpha |= surface.mapped && surface.alpha;
+                has_alpha |= surface.mapped && surface.image.alpha;
             }
         }
 
@@ -90,8 +90,8 @@ impl State {
         self.sweep_shm_copies();
         self.reap_dmabuf_imports();
 
-        if !has_alpha && !self.row_scratch.is_empty() {
-            self.row_scratch = PixelStorage::default();
+        if !has_alpha && !self.shm.row_scratch.is_empty() {
+            self.shm.row_scratch = PixelStorage::default();
         }
 
         self.cancel_unmapped_window_drag();
@@ -111,28 +111,28 @@ impl State {
         let mut gone = HashMap::new();
         self.surfaces.retain_mut(|s| {
             if retire(s) {
-                gone.insert(s.id, s.parent_id);
+                gone.insert(s.id, s.window.parent_id);
                 let alive = s.obj.is_alive();
 
                 if !alive
-                    && !s.callbacks.is_empty()
+                    && !s.frames.callbacks.is_empty()
                     && let Some(handle) = s.obj.handle().upgrade()
                 {
-                    for callback in s.callbacks.drain(..) {
+                    for callback in s.frames.callbacks.drain(..) {
                         // The client may outlive its surface and still own these IDs.
                         let _ = handle.destroy_object::<Self>(&callback.id());
                     }
                 }
 
-                s.cancel_map_timeout(&mut self.mapping_log);
+                s.cancel_map_timeout(&mut self.diagnostics.mapping);
 
                 if let Some(gpu) = &mut self.render.gpu {
                     gpu.forget(s.id);
                 }
 
                 s.destroy_feedback(&mut self.trace);
-                self.toplevel_icons.forget(s.id, &mut self.trace);
-                s.retire_dma(&mut self.dma_release, &mut self.trace);
+                self.shell.icons.forget(s.id, &mut self.trace);
+                s.retire_dma(&mut self.sync.release, &mut self.trace);
 
                 if s.mapped {
                     self.model.remove(s.id);
@@ -153,17 +153,17 @@ impl State {
                     s.mapped = false;
                 }
 
-                s.configured = None;
-                s.next_configure = None;
-                s.has_committed_buffer = false;
-                s.image_w = 0;
-                s.image_h = 0;
-                s.pending_geometry = None;
-                s.window_geometry = None;
-                s.geometry = None;
-                s.hdr = None;
+                s.configures.sent = None;
+                s.configures.next = None;
+                s.image.committed = false;
+                s.image.w = 0;
+                s.image.h = 0;
+                s.content.pending = None;
+                s.content.committed = None;
+                s.content.pixels = None;
+                s.image.hdr = None;
                 s.held = None;
-                s.shm_source = None;
+                s.image.upload.source = None;
                 s.discard_image();
                 crate::profile::storage::backing(
                     s,
@@ -173,26 +173,26 @@ impl State {
                         Change::Destroy
                     },
                 );
-                s.popup = None;
-                s.ime_popup = None;
-                self.dma_release.retire(s.detach_subsurface());
+                s.popups.xdg = None;
+                s.popups.input_method = None;
+                self.sync.release.retire(s.detach_subsurface());
 
-                if let Some(r) = &mut s.representation {
+                if let Some(r) = &mut s.hints.representation {
                     r.discard_cache();
                 }
 
-                s.pass_combos.clear();
-                crate::profile::remember_app_id(s.id, s.app_id.as_deref());
-                s.app_id = None;
-                s.tag = None;
-                s.title.clear();
+                s.window.pass_combos.clear();
+                crate::profile::remember_app_id(s.id, s.window.app_id.as_deref());
+                s.window.app_id = None;
+                s.window.tag = None;
+                s.window.title.clear();
                 s.xdg = None;
-                s.top = None;
-                s.layer = None;
+                s.window.toplevel = None;
+                s.layer_shell.role = None;
                 s.lock = None;
-                s.parent_id = None;
-                s.modal = false;
-                s.stack = 0;
+                s.window.parent_id = None;
+                s.window.modal = false;
+                s.order.layer = 0;
 
                 return alive;
             }
@@ -204,13 +204,13 @@ impl State {
             for s in &mut self.surfaces {
                 // Bounded: X11 windows name their own parents, so removed ones can form a cycle.
                 for _ in 0..gone.len() {
-                    match s.parent_id.and_then(|id| gone.get(&id)) {
-                        Some(parent) => s.parent_id = *parent,
+                    match s.window.parent_id.and_then(|id| gone.get(&id)) {
+                        Some(parent) => s.window.parent_id = *parent,
                         None => break,
                     }
                 }
 
-                s.parent_id = s.parent_id.filter(|id| !gone.contains_key(id));
+                s.window.parent_id = s.window.parent_id.filter(|id| !gone.contains_key(id));
             }
         }
 

@@ -1,6 +1,6 @@
 //! Differential tests of the hand-written matchers in `perf_names` against the regexes they replace.
 
-use super::perf_names::*;
+use super::*;
 use crate::checks::perf_scan::re;
 
 fn rx(pattern: &regex_lite::Regex, line: &str) -> Vec<(usize, String)> {

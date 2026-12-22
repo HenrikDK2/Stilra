@@ -48,13 +48,14 @@ impl Notice {
 
 impl State {
     pub fn launch_program(&mut self, terminal: bool) {
-        if !terminal && self.notice.programs[0].is_empty() {
+        if !terminal && self.overlays.notice.programs[0].is_empty() {
             return;
         }
 
         self.pass_activation_token();
 
         match self
+            .session
             .programs
             .launch(terminal, self.render.anim.shell_motion_speed())
         {
@@ -64,13 +65,14 @@ impl State {
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let setting = if terminal { "terminal" } else { "launcher" };
-                let words =
-                    wm_core::config::command_words(&self.notice.programs[usize::from(terminal)])
-                        .unwrap_or_default();
+                let words = wm_core::config::command_words(
+                    &self.overlays.notice.programs[usize::from(terminal)],
+                )
+                .unwrap_or_default();
                 let program = words.first().map_or("", String::as_str);
                 let message = format!(
                     "'{program}' was not found. Set {setting} = <program> in {}.",
-                    self.notice.path
+                    self.overlays.notice.path
                 );
                 self.show_notice(&message);
             }
@@ -81,7 +83,7 @@ impl State {
     pub fn spawn_command(&mut self, index: usize) {
         self.pass_activation_token();
 
-        match self.programs.spawn(index) {
+        match self.session.programs.spawn(index) {
             Ok(app) => self.scoped_program(app.pid, &app.app_id, app.token.as_deref()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let spec = self
@@ -94,7 +96,7 @@ impl State {
                 let program = words.first().map_or("", String::as_str);
                 let message = format!(
                     "'{program}' was not found. Install it or change its spawn binding in {}.",
-                    self.notice.path
+                    self.overlays.notice.path
                 );
                 self.show_notice(&message);
             }
@@ -119,29 +121,34 @@ impl State {
     }
 
     pub(crate) fn show_banner(&mut self, message: &str) {
-        if let Err(e) = self.notice.timer.set(self.notice.duration_ns.max(1)) {
+        if let Err(e) = self
+            .overlays
+            .notice
+            .timer
+            .set(self.overlays.notice.duration_ns.max(1))
+        {
             stilra_log::warn!("config", "shortcut notice timer: {e}");
             return;
         }
 
-        let banner = crate::overlay::Banner::message(self.w, self.h, message, &self.theme);
+        let banner = crate::overlay::Banner::message(self.w, self.h, message, &self.style.theme);
         self.dirty.add(banner.rect);
-        let old = self.banner.replace(banner);
+        let old = self.overlays.banner.replace(banner);
 
         if let Some(b) = &old {
             self.dirty.add(b.rect);
         }
 
-        self.notice.previous.get_or_insert(old);
+        self.overlays.notice.previous.get_or_insert(old);
     }
 
     pub fn expire_notice(&mut self) -> io::Result<()> {
-        if !self.notice.timer.expired()? {
+        if !self.overlays.notice.timer.expired()? {
             return Ok(());
         }
 
-        if let Some(previous) = self.notice.previous.take() {
-            if let Some(b) = self.banner.take() {
+        if let Some(previous) = self.overlays.notice.previous.take() {
+            if let Some(b) = self.overlays.banner.take() {
                 self.dirty.add(b.rect);
             }
 
@@ -149,7 +156,7 @@ impl State {
                 self.dirty.add(b.rect);
             }
 
-            self.banner = previous;
+            self.overlays.banner = previous;
             stilra_log::info!("config", "shortcut notice expired");
         }
 

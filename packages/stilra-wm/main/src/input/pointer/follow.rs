@@ -25,7 +25,8 @@ impl Surface {
     /// Window id when this surface is a toplevel a hover may focus. Popups,
     /// layer surfaces and X11 override-redirect windows are not.
     pub(crate) fn focusable_window(&self) -> Option<u32> {
-        let is_window = self.top.is_some() || self.x.window.is_some() && !self.x.floating;
+        let is_window =
+            self.window.toplevel.is_some() || self.x.window.is_some() && !self.x.floating;
 
         is_window.then_some(self.id)
     }
@@ -37,17 +38,17 @@ impl State {
     /// fast sweeps do not trigger focus storms or break cursor-plane-only flips.
     pub(super) fn focus_hovered(&mut self, hovered: Option<u32>) {
         if !self.seat.pointer_focus.follows_mouse {
-            self.motion_out.hover_focus.pending = None;
+            self.pointer.motion.hover_focus.pending = None;
             return;
         }
 
         let Some(id) = hovered else {
-            self.motion_out.hover_focus.pending = None;
+            self.pointer.motion.hover_focus.pending = None;
             return;
         };
 
         if self.model.current() == Some(id) || self.focus_locked() {
-            self.motion_out.hover_focus.pending = None;
+            self.pointer.motion.hover_focus.pending = None;
             return;
         }
 
@@ -56,17 +57,17 @@ impl State {
         // `arrange_windows()` churn, and `scene-dirty` cursor-plane refusals.
         // Measure residence in a window, not stillness. A high-rate mouse
         // otherwise postpones activation indefinitely, even past a due wake.
-        if self.motion_out.hover_focus.pending == Some(id) {
+        if self.pointer.motion.hover_focus.pending == Some(id) {
             return;
         }
         let deadline = monotonic_ns().saturating_add(FOCUS_DWELL_NS);
-        let debounce = &mut self.motion_out.hover_focus;
+        let debounce = &mut self.pointer.motion.hover_focus;
         debounce.pending = Some(id);
         debounce.deadline_ns = deadline;
 
         if !debounce.armed {
             if debounce.timer.is_none() {
-                debounce.timer = Timer::registered(&self.dma_poll, FOCUS_DWELL_TOKEN).ok();
+                debounce.timer = Timer::registered(&self.sync.poll, FOCUS_DWELL_TOKEN).ok();
             }
 
             if let Some(timer) = &debounce.timer {
@@ -83,27 +84,27 @@ impl State {
 
     /// The hover-focus dwell timer fired.
     pub(crate) fn hover_focus_timer_fired(&mut self) {
-        if let Some(timer) = &mut self.motion_out.hover_focus.timer {
+        if let Some(timer) = &mut self.pointer.motion.hover_focus.timer {
             let _ = timer.consume();
         }
-        self.motion_out.hover_focus.armed = false;
+        self.pointer.motion.hover_focus.armed = false;
 
-        let Some(id) = self.motion_out.hover_focus.pending else {
+        let Some(id) = self.pointer.motion.hover_focus.pending else {
             return;
         };
 
         let now = monotonic_ns();
-        let deadline = self.motion_out.hover_focus.deadline_ns;
+        let deadline = self.pointer.motion.hover_focus.deadline_ns;
         if now < deadline
-            && let Some(timer) = &self.motion_out.hover_focus.timer
+            && let Some(timer) = &self.pointer.motion.hover_focus.timer
             && timer.set_at(deadline.max(1)).is_ok()
         {
-            self.motion_out.hover_focus.armed = true;
+            self.pointer.motion.hover_focus.armed = true;
             return;
         }
 
         stilra_sys::event::note_work();
-        self.motion_out.hover_focus.pending = None;
+        self.pointer.motion.hover_focus.pending = None;
         self.apply_hover_focus(id);
     }
 
@@ -111,7 +112,7 @@ impl State {
     /// Must be called before any pointer button press, scroll, or key press so
     /// clicks and typing never misroute to the previously focused window.
     pub(crate) fn flush_hover_focus(&mut self) {
-        let Some(id) = self.motion_out.hover_focus.pending.take() else {
+        let Some(id) = self.pointer.motion.hover_focus.pending.take() else {
             return;
         };
 
@@ -157,7 +158,7 @@ impl State {
             return;
         }
 
-        if !self.session_lock.locked() {
+        if !self.session.lock.locked() {
             self.focus_by_pointer();
         }
         self.model.focus_monitor(index);
@@ -175,10 +176,13 @@ impl State {
 
         self.surfaces.iter().any(|s| {
             let exclusive_layer = s.mapped
-                && s.layer.is_some()
-                && s.layer_layout.keyboard == KeyboardInteractivity::Exclusive;
-            let popup_grab =
-                s.rect.is_some() && s.popup.as_ref().is_some_and(|p| p.grabbed && !p.dismissed);
+                && s.layer_shell.role.is_some()
+                && s.layer_shell.layout.keyboard == KeyboardInteractivity::Exclusive;
+            let popup_grab = s.rect.is_some()
+                && s.popups
+                    .xdg
+                    .as_ref()
+                    .is_some_and(|p| p.grabbed && !p.dismissed);
 
             exclusive_layer || popup_grab
         })
@@ -193,9 +197,9 @@ mod tests {
         state.seat.pointer_focus.follows_mouse = true;
         let id = state.surfaces[0].id;
         state.focus_hovered(Some(id));
-        assert_eq!(state.motion_out.hover_focus.pending, Some(id));
+        assert_eq!(state.pointer.motion.hover_focus.pending, Some(id));
         state.focus_hovered(None);
-        assert!(state.motion_out.hover_focus.pending.is_none());
+        assert!(state.pointer.motion.hover_focus.pending.is_none());
     }
 
     #[stilra_unit::test]
@@ -207,7 +211,7 @@ mod tests {
             .model
             .set_monitors(state.outputs.iter().map(|o| (o.canvas, o.logical_rect())));
         let position = (state.outputs[1].canvas.x as f64 + 1.0, 1.0);
-        state.hover.position = position;
+        state.pointer.hover.position = position;
         assert_eq!(state.output_at(position), 1);
         state.seat.pointer_focus.follows_mouse = false;
         state.follow_output(position);
@@ -233,12 +237,12 @@ mod tests {
         state.model.focus(a);
         state.focus_hovered(Some(b));
         // A final sample arrived in the same dispatch as the due timer.
-        state.motion_out.hover_focus.deadline_ns = 0;
+        state.pointer.motion.hover_focus.deadline_ns = 0;
         state.focus_hovered(Some(b));
         state.hover_focus_timer_fired();
         assert_eq!(state.model.current(), Some(b));
-        assert!(state.motion_out.hover_focus.pending.is_none());
-        assert!(!state.motion_out.hover_focus.armed);
+        assert!(state.pointer.motion.hover_focus.pending.is_none());
+        assert!(!state.pointer.motion.hover_focus.armed);
     }
 
     #[stilra_unit::test]
@@ -259,12 +263,12 @@ mod tests {
         // and does not dirty the scene (cursor-plane-only remains eligible).
         state.focus_hovered(Some(b));
         assert_eq!(state.model.current(), Some(a));
-        assert_eq!(state.motion_out.hover_focus.pending, Some(b));
+        assert_eq!(state.pointer.motion.hover_focus.pending, Some(b));
         assert!(state.dirty.is_empty());
 
         state.focus_hovered(Some(a));
         assert_eq!(state.model.current(), Some(a));
-        assert_eq!(state.motion_out.hover_focus.pending, None);
+        assert_eq!(state.pointer.motion.hover_focus.pending, None);
         assert!(state.dirty.is_empty());
 
         // Hovering B and immediately flushing (as on click/key/scroll) switches focus to B.
@@ -272,7 +276,7 @@ mod tests {
         assert_eq!(state.model.current(), Some(a));
         state.flush_hover_focus();
         assert_eq!(state.model.current(), Some(b));
-        assert_eq!(state.motion_out.hover_focus.pending, None);
+        assert_eq!(state.pointer.motion.hover_focus.pending, None);
 
         // Routed pointer button press also flushes pending hover-focus immediately.
         state.focus_hovered(Some(a));
@@ -287,7 +291,7 @@ mod tests {
             None,
         );
         assert_eq!(state.model.current(), Some(a));
-        assert_eq!(state.motion_out.hover_focus.pending, None);
+        assert_eq!(state.pointer.motion.hover_focus.pending, None);
 
         // When old focus is floating, arrange_focus_only must bail out to full arrange().
         state

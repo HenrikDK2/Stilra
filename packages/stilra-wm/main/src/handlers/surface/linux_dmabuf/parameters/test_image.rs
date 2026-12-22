@@ -29,8 +29,8 @@ fn mapped_rgba_images_can_be_retained_for_direct_present() {
     let (display, mut state, _connection) = crate::backend::kms::cursor_state();
     let client = state.surfaces[1].obj.client().unwrap();
     let bounds = state.bounds();
-    state.surfaces[1].opaque.add(bounds);
-    state.direct_dmabuf = true;
+    state.surfaces[1].regions.opaque.add(bounds);
+    state.direct.cpu_dmabuf = true;
 
     for format in [*b"XB24", *b"AB24"] {
         let mut image = Image::unmapped_for_test();
@@ -44,7 +44,7 @@ fn mapped_rgba_images_can_be_retained_for_direct_present() {
         let buffer = client
             .create_resource::<WlBuffer, _, State>(&display.handle(), 1, image)
             .unwrap();
-        state.surfaces[1].pending = Update::Set(buffer);
+        state.surfaces[1].staged.buffer = Update::Set(buffer);
         assert!(state.retain_candidate(1));
     }
 }

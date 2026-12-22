@@ -11,7 +11,7 @@ impl State {
     pub(crate) fn take_acquire(&mut self, index: usize) -> Result<Acquire, ()> {
         let surface = &mut self.surfaces[index];
         let is_sub = surface.sub.is_some();
-        let has_buffer = surface.pending.as_set().is_some();
+        let has_buffer = surface.staged.buffer.as_set().is_some();
 
         let Some(sync) = surface.sync.as_mut() else {
             return Ok(Acquire::Implicit);
@@ -25,7 +25,7 @@ impl State {
 
         if !has_buffer {
             let cleared = std::mem::take(points);
-            self.dma_release.syncobj.signal_now(cleared.release);
+            self.sync.release.syncobj.signal_now(cleared.release);
             return Ok(Acquire::Implicit);
         }
 
@@ -41,7 +41,7 @@ impl State {
                 PointState::Pending(fence) => Acquire::Fence(fence),
                 PointState::Unsubmitted => Acquire::Unsubmitted(point.timeline.watch_point(
                     point.value,
-                    &self.dma_poll,
+                    &self.sync.poll,
                     TOKEN,
                 )?),
             })

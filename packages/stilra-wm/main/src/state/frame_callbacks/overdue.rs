@@ -26,21 +26,21 @@ pub(crate) struct Overdue {
 impl Surface {
     /// How many of the oldest callbacks a frame answers, either in flight or already done.
     fn answered_by_frames(&self) -> usize {
-        self.submitted_callbacks.max(self.completed_callbacks)
+        self.frames.submitted.max(self.frames.completed)
     }
 
     fn oldest_callback(&self) -> Option<ObjectId> {
-        self.callbacks[..self.committed_callbacks]
+        self.frames.callbacks[..self.frames.committed]
             .get(self.answered_by_frames())
             .map(Resource::id)
     }
 
     fn answer_callbacks(&mut self, now: u32) {
         crate::profile::surfaces::callback_sent(self);
-        let waiting = self.answered_by_frames()..self.committed_callbacks;
-        self.committed_callbacks = waiting.start;
+        let waiting = self.answered_by_frames()..self.frames.committed;
+        self.frames.committed = waiting.start;
 
-        for callback in self.callbacks.drain(waiting) {
+        for callback in self.frames.callbacks.drain(waiting) {
             callback.done(now);
         }
     }
@@ -49,25 +49,27 @@ impl Surface {
 impl State {
     /// Runs every pass. Once armed it costs one test until the timer fires.
     pub(crate) fn watch_overdue_frames(&mut self) -> std::io::Result<()> {
-        if self.overdue.armed {
+        if self.callbacks.overdue.armed {
             return Ok(());
         }
 
-        self.overdue.waiting.clear();
-        self.overdue.waiting.extend(
+        self.callbacks.overdue.waiting.clear();
+        self.callbacks.overdue.waiting.extend(
             self.surfaces
                 .iter()
                 .filter_map(|surface| Some((surface.id, surface.oldest_callback()?))),
         );
 
-        if self.overdue.waiting.is_empty() && !self.surfaces.iter().any(|s| self.waits_in_dark(s)) {
+        if self.callbacks.overdue.waiting.is_empty()
+            && !self.surfaces.iter().any(|s| self.waits_in_dark(s))
+        {
             return Ok(());
         }
 
-        let timer = match &self.overdue.timer {
+        let timer = match &self.callbacks.overdue.timer {
             Some(timer) => timer,
-            None => match Timer::registered(&self.dma_poll, TOKEN) {
-                Ok(timer) => self.overdue.timer.insert(timer),
+            None => match Timer::registered(&self.sync.poll, TOKEN) {
+                Ok(timer) => self.callbacks.overdue.timer.insert(timer),
                 // Nothing is armed, so the next pass tries again.
                 Err(error) if exhausted(&error) => return Ok(()),
                 Err(error) => return Err(error),
@@ -75,13 +77,13 @@ impl State {
         };
 
         timer.set(PATIENCE_NS)?;
-        self.overdue.armed = true;
+        self.callbacks.overdue.armed = true;
 
         Ok(())
     }
 
     pub(crate) fn overdue_timer_fired(&mut self) -> std::io::Result<()> {
-        if let Some(timer) = &self.overdue.timer
+        if let Some(timer) = &self.callbacks.overdue.timer
             && timer.expired()?
         {
             self.answer_overdue();
@@ -91,10 +93,10 @@ impl State {
     }
 
     fn answer_overdue(&mut self) {
-        self.overdue.armed = false;
+        self.callbacks.overdue.armed = false;
         let now = (monotonic_ns() / 1_000_000) as u32;
 
-        for (id, callback) in self.overdue.waiting.drain(..) {
+        for (id, callback) in self.callbacks.overdue.waiting.drain(..) {
             if let Some(surface) = self.surfaces.iter_mut().find(|surface| surface.id == id)
                 && surface.oldest_callback() == Some(callback)
             {
@@ -105,46 +107,50 @@ impl State {
         for index in 0..self.surfaces.len() {
             if self.waits_in_dark(&self.surfaces[index]) {
                 let surface = &mut self.surfaces[index];
-                surface.timing.ready = false;
-                discard(&mut surface.presentation.ready, surface.id, &mut self.trace);
+                surface.frames.timing.ready = false;
+                discard(
+                    &mut surface.frames.presentation.ready,
+                    surface.id,
+                    &mut self.trace,
+                );
             }
         }
     }
 
     /// Another session takes the display. What was submitted is never shown.
     pub(crate) fn display_left(&mut self) {
-        self.overdue.away = true;
+        self.callbacks.overdue.away = true;
 
         for surface in &mut self.surfaces {
-            surface.submitted_callbacks = 0;
-            surface.vblank_callbacks = 0;
+            surface.frames.submitted = 0;
+            surface.frames.vblank = 0;
             surface.discard_submitted_feedback(&mut self.trace);
         }
     }
 
     /// This session has the display again.
     pub(crate) fn display_returned(&mut self) {
-        self.overdue.away = false;
+        self.callbacks.overdue.away = false;
     }
 
     /// One wait of `PATIENCE_NS`, without the wait.
     #[cfg(feature = "unit-tests")]
     pub(crate) fn let_overdue_pass(&mut self) {
-        self.overdue.armed = false;
+        self.callbacks.overdue.armed = false;
         self.watch_overdue_frames().unwrap();
-        if self.overdue.armed {
+        if self.callbacks.overdue.armed {
             self.answer_overdue();
         }
     }
 
     /// Whether `surface` waits for a refresh of a display that is off or another session's.
     fn waits_in_dark(&self, surface: &Surface) -> bool {
-        (surface.timing.ready || surface.ready_feedback())
+        (surface.frames.timing.ready || surface.ready_feedback())
             && !surface.captured
-            && (self.overdue.away
+            && (self.callbacks.overdue.away
                 || surface
                     .output
-                    .is_some_and(|output| self.idle.outputs_off.contains(&output)))
+                    .is_some_and(|output| self.session.idle.outputs_off.contains(&output)))
     }
 }
 

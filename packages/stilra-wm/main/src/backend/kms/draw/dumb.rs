@@ -27,7 +27,7 @@ pub(super) fn paint_dumb(
     // A released buffer comes back, damaged whole, before its first paint.
     buffers[next].ensure(plan).map_err(NoBuffer)?;
 
-    if state.presented.is_none() {
+    if state.direct.presented.is_none() {
         let Some(damage) = state.gpu_compose_dumb(software_cursor) else {
             return Err("no renderer to compose the dumb buffer".into());
         };

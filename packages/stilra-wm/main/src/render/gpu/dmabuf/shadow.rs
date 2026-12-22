@@ -57,6 +57,7 @@ pub(crate) fn converted_area(
 /// The description `surface`'s buffer converts from, as `hdr_surface::import` reads it.
 pub(super) fn source(surface: &Surface) -> ColorDescription {
     surface
+        .image
         .hdr
         .as_deref()
         .map_or(*surface.current_color(), |image| *image.native().2)
@@ -83,8 +84,12 @@ pub(super) fn draw(
     refresh: bool,
     shadows: &mut HashMap<u32, Drawn>,
 ) -> Result<()> {
-    let (width, height) = (surface.image_w as u32, surface.image_h as u32);
-    let path = surface.hdr.as_ref().and_then(|image| image.path.get());
+    let (width, height) = (surface.image.w as u32, surface.image.h as u32);
+    let path = surface
+        .image
+        .hdr
+        .as_ref()
+        .and_then(|image| image.path.get());
     let clear = path == Some("over");
 
     // The light pass paints a "direct" or "copy" image over every pixel of the
@@ -103,7 +108,7 @@ pub(super) fn draw(
     let drawn = Drawn {
         source: source(surface),
         clear,
-        alpha: surface.alpha,
+        alpha: surface.image.alpha,
     };
 
     // A cleared shadow holds no pixels of the buffer, so new commits keep it.

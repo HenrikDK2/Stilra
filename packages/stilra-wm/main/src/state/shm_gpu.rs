@@ -48,7 +48,7 @@ impl State {
         }
 
         // No frame composes while an output is off or a client buffer is scanned out.
-        if !self.idle.outputs_off.is_empty() || self.presented.is_some() {
+        if !self.session.idle.outputs_off.is_empty() || self.direct.presented.is_some() {
             return Err(Miss::NoFrame);
         }
 
@@ -121,7 +121,8 @@ impl State {
             .any(|rect| !rect.clip(bounds).is_empty());
         // A copy made off the loop comes with its commit and is used.
         let eligible = if self
-            .applying_copy
+            .shm
+            .applying
             .as_ref()
             .is_some_and(|(copy, _)| *copy == id)
         {
@@ -139,7 +140,7 @@ impl State {
         };
 
         let held = eligible.and_then(|()| {
-            if gpu.hold_shm(id, attachment, damage.clone(), bounds, &self.dma_poll) {
+            if gpu.hold_shm(id, attachment, damage.clone(), bounds, &self.sync.poll) {
                 Ok(())
             } else {
                 Err(gpu.shm_miss().unwrap_or(Miss::Refused))
@@ -164,10 +165,10 @@ impl State {
         surface.enter_lazy();
 
         // As on the copy path, a surface whose diff failed tries it again later.
-        surface.rows.retry();
+        surface.image.upload.rows.retry();
 
         // The rows reach the texture unread.
-        surface.rows.uploaded(&damage);
+        surface.image.upload.rows.uploaded(&damage);
 
         true
     }

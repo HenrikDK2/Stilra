@@ -19,3 +19,19 @@ fn reads_tables_arrays_of_tables_and_inline_values() {
     assert_eq!(packages[1].list("list")[0].list("by").len(), 2);
     assert!(parse("a = [1,").is_err());
 }
+
+#[test]
+fn a_header_over_a_plain_value_is_an_error() {
+    for text in [
+        "a = 1\n[a]\nb = 2\n",
+        "a = [1]\n[a.b]\n",
+        "a = 1\n[a.b]\n",
+        "a = []\n[a]\nb = 2\n",
+    ] {
+        let error = parse(text).unwrap_err();
+        assert!(error.contains("`a` is not a table"), "{text}: {error}");
+    }
+
+    let error = parse("a = 1\n[[a]]\n").unwrap_err();
+    assert!(error.contains("`a` is not an array of tables"), "{error}");
+}

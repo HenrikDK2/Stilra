@@ -36,7 +36,7 @@ global!(manager::WpTearingControlManagerV1);
 surface_extension!(
     manager::WpTearingControlManagerV1,
     GetTearingControl,
-    |surface| !std::mem::replace(&mut surface.tearing.active, true),
+    |surface| !std::mem::replace(&mut surface.hints.tearing.active, true),
     manager::Error::TearingControlExists,
     "duplicate tearing control",
 );
@@ -53,11 +53,11 @@ requests!(
             control::Request::SetPresentationHint {
                 hint: WEnum::Value(hint),
             } => {
-                surface.tearing.pending = Some(hint == control::PresentationHint::Async);
+                surface.hints.tearing.pending = Some(hint == control::PresentationHint::Async);
             }
             control::Request::Destroy => {
-                surface.tearing.active = false;
-                surface.tearing.pending = Some(false);
+                surface.hints.tearing.active = false;
+                surface.hints.tearing.pending = Some(false);
             }
             _ => {}
         }

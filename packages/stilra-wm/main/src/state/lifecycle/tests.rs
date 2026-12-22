@@ -23,7 +23,7 @@ fn cleanup_clears_dangling_parent_id_when_parent_surface_dies() {
     let child = scene.surface(1, 4);
     let parent_id = scene.state.surfaces[parent].id;
     let child_id = scene.state.surfaces[child].id;
-    scene.state.surfaces[child].parent_id = Some(parent_id);
+    scene.state.surfaces[child].window.parent_id = Some(parent_id);
 
     scene.display.handle().backend_handle().kill_client(
         scene.clients[0].0.id(),
@@ -38,7 +38,7 @@ fn cleanup_clears_dangling_parent_id_when_parent_surface_dies() {
         .iter()
         .find(|s| s.id == child_id)
         .unwrap();
-    assert_eq!(survivor.parent_id, None);
+    assert_eq!(survivor.window.parent_id, None);
 }
 
 #[stilra_unit::test]
@@ -55,7 +55,7 @@ fn child_windows_take_over_the_parent_of_a_closed_parent() {
     };
     let link = |state: &mut State, id: u32, parent: u32| {
         let surface = state.surfaces.iter_mut().find(|s| s.id == id).unwrap();
-        surface.parent_id = Some(parent);
+        surface.window.parent_id = Some(parent);
     };
     link(&mut scene.state, middle, root);
     link(&mut scene.state, inner, middle);
@@ -68,7 +68,7 @@ fn child_windows_take_over_the_parent_of_a_closed_parent() {
         .remove_matching_surfaces(|s| closed.contains(&s.id));
     let parent = |state: &State, id: u32| {
         let surface = state.surfaces.iter().find(|s| s.id == id).unwrap();
-        surface.parent_id
+        surface.window.parent_id
     };
     assert_eq!(parent(&scene.state, child), Some(root));
 

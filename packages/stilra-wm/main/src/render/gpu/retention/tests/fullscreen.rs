@@ -9,13 +9,13 @@ fn prepare(state: &mut State, native: bool, patch: bool) {
     let bounds = state.bounds();
     let surface = &mut state.surfaces[1];
     image(surface, native);
-    surface.alpha = true;
-    surface.border = false;
+    surface.image.alpha = true;
+    surface.decoration.border = false;
     surface.rect = Some(bounds);
     let pixels = if native {
         &mut surface.scaling.other.as_mut().unwrap().pixels
     } else {
-        &mut surface.pixels
+        &mut surface.image.pixels
     };
     for pixel in pixels.as_chunks_mut::<4>().0 {
         *pixel = [21, 64, 101, 128];
@@ -37,8 +37,8 @@ fn renderer(graphics: &Rc<QuadPipelines>) -> Renderer {
 
 fn draw(gpu: &mut Renderer, state: &mut State, fullscreen: bool, opacity: u8) -> Vec<u8> {
     state.render.effects_enabled = fullscreen || opacity != 100;
-    state.surfaces[1].force_opaque = fullscreen;
-    state.surfaces[1].effects.opacity = opacity;
+    state.surfaces[1].material.force_opaque = fullscreen;
+    state.surfaces[1].material.effects.opacity = opacity;
     state.dirty.add(state.bounds());
     drop(gpu.draw(state).unwrap());
     gpu.core.canvas.completed().unwrap();
@@ -60,7 +60,7 @@ fn fullscreen_keeps_texture_only_pixels_across_matte_changes() {
         // uploads the alpha channel before the texture can be the only copy.
         let mut previous = draw(&mut gpu, &mut state, true, 100);
         let id = state.surfaces[1].id;
-        assert!(!state.surfaces[1].lazy);
+        assert!(!state.surfaces[1].image.upload.lazy);
         for (fullscreen, opacity, patched) in [
             (false, 85, false),
             (true, 100, false),
@@ -82,7 +82,7 @@ fn fullscreen_keeps_texture_only_pixels_across_matte_changes() {
                 actual == expected,
                 "native={native}, fullscreen={fullscreen}, opacity={opacity}, patched={patched}"
             );
-            assert!(state.surfaces[1].lazy);
+            assert!(state.surfaces[1].image.upload.lazy);
             // A driver may recycle bytes from an uninitialized replacement.
             // Check that the retained image still takes ARGB commits too.
             assert!(gpu.takes_commits(&state.surfaces[1]));

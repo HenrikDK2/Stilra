@@ -43,7 +43,7 @@ impl Fixture {
     }
 
     pub fn add_peer(&mut self) -> usize {
-        let client = peer::connect(&self.harness.display, &self.harness.state.policy);
+        let client = peer::connect(&self.harness.display, &self.harness.state.consent.policy);
         let index = self.clients.len();
         self.clients.push(Some(Peer::new(client)));
         self.initialize(index);

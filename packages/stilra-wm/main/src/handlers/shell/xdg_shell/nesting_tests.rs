@@ -91,7 +91,11 @@ impl Rig {
     }
 
     fn parent_ids(&self) -> Vec<Option<u32>> {
-        self.state.surfaces.iter().map(|s| s.parent_id).collect()
+        self.state
+            .surfaces
+            .iter()
+            .map(|s| s.window.parent_id)
+            .collect()
     }
 
     fn ids(&self) -> Vec<u32> {
@@ -166,9 +170,9 @@ fn placement_visits_every_popup_once_and_after_its_parent() {
     let position = |surface| order.iter().position(|&listed| listed == surface);
     assert_eq!(order.len(), MAX_NESTING_DEPTH + 3);
     for (i, surface) in surfaces.iter().enumerate() {
-        assert_eq!(surface.popup.is_some(), position(i).is_some());
+        assert_eq!(surface.popups.xdg.is_some(), position(i).is_some());
         let parent = index.parent(surface);
-        if parent.is_some_and(|parent| surfaces[parent].popup.is_some()) {
+        if parent.is_some_and(|parent| surfaces[parent].popups.xdg.is_some()) {
             assert!(position(parent.unwrap()) < position(i));
         }
     }
@@ -191,7 +195,7 @@ fn a_subsurface_of_the_grabbing_popup_is_inside_the_grab() {
             (object.clone(), placement),
         )
         .unwrap();
-    state.surfaces[menu].popup = Some(Popup {
+    state.surfaces[menu].popups.xdg = Some(Popup {
         role,
         parent: object.clone(),
         placement,

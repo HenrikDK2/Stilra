@@ -13,6 +13,21 @@ pub(crate) fn note_disconnect() {
     DISCONNECTS.fetch_add(1, Ordering::Relaxed);
 }
 
+/// Whether objects may have died since the last sweep.
+pub(crate) struct Cleanup {
+    pub(crate) destroyed: bool,
+    pub(crate) scan: QuietScan,
+}
+
+impl Default for Cleanup {
+    fn default() -> Self {
+        Self {
+            destroyed: true,
+            scan: Default::default(),
+        }
+    }
+}
+
 /// Decides which empty polls rescan the `object_info` loops of `cleanup_resources`.
 #[derive(Default)]
 pub(crate) struct QuietScan {
@@ -46,7 +61,7 @@ impl State {
             stilra_sys::opt_active!("wm-cleanup-quiet-poll");
         }
         !quiet
-            || self.quiet_scan.due(
+            || self.cleanup.scan.due(
                 stilra_sys::time::monotonic_ns(),
                 DISCONNECTS.load(Ordering::Relaxed),
             )
@@ -54,12 +69,12 @@ impl State {
 
     /// Whether `forget_dead_consents` has no dialogs or gated lists to look at.
     pub(super) fn consents_empty(&self) -> bool {
-        self.policy.pending.is_empty() && self.policy.nothing_gated()
+        self.consent.policy.pending.is_empty() && self.consent.policy.nothing_gated()
     }
 
     /// Whether `cleanup_foreign_links` has no exports or imports to look at.
     pub(super) fn foreign_links_empty(&self) -> bool {
-        self.foreign_links.is_empty()
+        self.shell.links.is_empty()
     }
 }
 
@@ -101,7 +116,7 @@ mod tests {
         let (_display, state, _client) = crate::backend::kms::cursor_state();
         assert!(state.consents_empty());
         assert!(state.foreign_links_empty());
-        assert!(state.idle.power_objects.is_empty());
+        assert!(state.session.idle.power_objects.is_empty());
     }
 
     #[stilra_unit::test]
@@ -112,15 +127,19 @@ mod tests {
         let object = client
             .create_resource::<ZwlrOutputPowerV1, _, State>(&handle, 1, 0)
             .unwrap();
-        state.idle.power_objects.push(object.clone());
+        state.session.idle.power_objects.push(object.clone());
         state.cleanup();
-        assert_eq!(state.idle.power_objects.len(), 1, "live object is kept");
+        assert_eq!(
+            state.session.idle.power_objects.len(),
+            1,
+            "live object is kept"
+        );
 
         handle
             .backend_handle()
             .destroy_object::<State>(&object.id())
             .unwrap();
         state.cleanup();
-        assert!(state.idle.power_objects.is_empty());
+        assert!(state.session.idle.power_objects.is_empty());
     }
 }

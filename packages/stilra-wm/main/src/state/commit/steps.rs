@@ -24,46 +24,50 @@ impl State {
     pub(super) fn apply_staged(&mut self, index: usize) -> Staged {
         let s = &mut self.surfaces[index];
 
-        if let Some(hint) = s.tearing.commit_slot(s.sub.is_some()).take() {
-            s.tearing.current = hint;
+        if let Some(hint) = s.hints.tearing.commit_slot(s.sub.is_some()).take() {
+            s.hints.tearing.current = hint;
         }
 
-        let reconvert = s.apply_representation(&mut self.trace) && s.pending.as_set().is_none();
+        let reconvert =
+            s.apply_representation(&mut self.trace) && s.staged.buffer.as_set().is_none();
 
         self.commit_cursor_surface(index);
 
         let s = &mut self.surfaces[index];
         let color_changed = s.apply_color(&mut self.trace);
 
-        if let Some(region) = s.pending_opaque.take() {
-            s.opaque = region;
+        if let Some(region) = s.regions.pending_opaque.take() {
+            s.regions.opaque = region;
         }
 
-        let pending_input = std::mem::take(&mut s.pending_input_region);
+        let pending_input = std::mem::take(&mut s.regions.pending_input);
         let input_region_changed =
             !matches!(pending_input, crate::state::InputRegionUpdate::Preserve);
-        pending_input.apply(&mut s.input_region);
+        pending_input.apply(&mut s.regions.input);
         if input_region_changed {
-            self.motion_out.invalidate_hit_cache();
+            self.pointer.motion.invalidate_hit_cache();
         }
 
         let blur_changed = s
+            .material
             .blur
             .commit_slot(s.sub.is_some())
             .take()
-            .is_some_and(|region| s.blur.apply(&region, s.scale));
+            .is_some_and(|region| s.material.blur.apply(&region, s.scale));
 
         let alpha_changed = s
+            .hints
             .alpha_modifier
             .commit_slot(s.sub.is_some())
             .take()
-            .is_some_and(|factor| s.alpha_modifier.apply(factor));
+            .is_some_and(|factor| s.hints.alpha_modifier.apply(factor));
 
         if let Some(kind) = s
+            .hints
             .content_type
             .commit_slot(s.sub.is_some())
             .take()
-            .filter(|kind| s.content_type.apply(*kind))
+            .filter(|kind| s.hints.content_type.apply(*kind))
         {
             let surface = s.id;
             self.trace.push(Event::Protocol(
@@ -83,34 +87,35 @@ impl State {
         let s = &mut self.surfaces[index];
         crate::profile::surfaces::applied(s);
 
-        if let Some(serial) = s.xpending.take() {
+        if let Some(serial) = s.xwayland.pending_serial.take() {
             s.x.serial = Some(serial);
             self.x.windows_changed = true;
         }
 
         let limits = s.next_limits();
-        let limits_changed = s.limits.min != limits.min || s.limits.max != limits.max;
-        let became_fixed = !s.limits.fixed() && limits.fixed();
-        s.limits = limits;
+        let limits_changed = s.window.limits.min != limits.min || s.window.limits.max != limits.max;
+        let became_fixed = !s.window.limits.fixed() && limits.fixed();
+        s.window.limits = limits;
 
-        if let Some(geometry) = s.pending_geometry.take() {
-            s.window_geometry = Some(geometry);
+        if let Some(geometry) = s.content.pending.take() {
+            s.content.committed = Some(geometry);
         }
 
-        let map_change = s.layer.is_some() && s.layer_layout != s.pending_layer;
+        let map_change =
+            s.layer_shell.role.is_some() && s.layer_shell.layout != s.layer_shell.pending_layout;
 
         if map_change {
-            if s.stack != s.pending_layer.stack
+            if s.order.layer != s.layer_shell.pending_layout.stack
                 && let Some(rect) = s.rect
             {
                 self.dirty.add(rect);
             }
 
-            s.layer_layout = s.pending_layer;
-            s.stack = s.layer_layout.stack;
+            s.layer_shell.layout = s.layer_shell.pending_layout;
+            s.order.layer = s.layer_shell.layout.stack;
         }
 
-        let old_format = (s.alpha, s.image_w, s.image_h);
+        let old_format = (s.image.alpha, s.image.w, s.image.h);
 
         Pass {
             map_change,
@@ -131,8 +136,8 @@ impl State {
     ) {
         let s = &mut self.surfaces[index];
 
-        if !s.mapped && s.configured.is_none() {
-            if let (Some(p), Some(x), Some((parent, r))) = (&mut s.popup, &s.xdg, popup_rect) {
+        if !s.mapped && s.configures.sent.is_none() {
+            if let (Some(p), Some(x), Some((parent, r))) = (&mut s.popups.xdg, &s.xdg, popup_rect) {
                 let (local_x, local_y, w, h) = s.scale.rect_to_logical((
                     r.x.saturating_sub(parent.x),
                     r.y.saturating_sub(parent.y),
@@ -143,29 +148,29 @@ impl State {
                 self.serial = self.serial.wrapping_add(1);
                 x.configure(self.serial);
                 p.pending_configure = false;
-                s.configured = Some((r.w, r.h, false, false));
-            } else if let Some(p) = &mut s.popup {
+                s.configures.sent = Some((r.w, r.h, false, false));
+            } else if let Some(p) = &mut s.popups.xdg {
                 p.pending_configure = true;
-            } else if let Some(role) = &s.layer {
+            } else if let Some(role) = &s.layer_shell.role {
                 // The first configure is sized for the surface's own output.
                 let monitor = self
                     .outputs
                     .iter()
-                    .position(|output| output.id == s.layer_output)
+                    .position(|output| output.id == s.layer_shell.output)
                     .unwrap_or(0);
-                let area = if s.layer_layout.zone < 0 {
+                let area = if s.layer_shell.layout.zone < 0 {
                     self.outputs[monitor].canvas
                 } else {
                     self.model.monitor_area(monitor)
                 };
-                let r = s.layer_layout.to_physical(s.scale).rect(area);
+                let r = s.layer_shell.layout.to_physical(s.scale).rect(area);
                 self.serial = self.serial.wrapping_add(1);
                 let (w, h) = s.scale.size_to_logical((r.w, r.h));
                 role.configure(self.serial, w as u32, h as u32);
-                s.configured = Some((r.w, r.h, false, false));
-            } else if s.top.is_some() {
-                s.prefer_size = s.starts_floating(&self.apps, &self.model);
-                s.queue_initial_toplevel_configure(&self.model, bounds, &self.apps);
+                s.configures.sent = Some((r.w, r.h, false, false));
+            } else if s.window.toplevel.is_some() {
+                s.window.prefer_size = s.starts_floating(&self.style.apps, &self.model);
+                s.queue_initial_toplevel_configure(&self.model, bounds, &self.style.apps);
             }
         }
     }
@@ -207,12 +212,13 @@ impl State {
         let s = &mut self.surfaces[index];
         let effect_change = staged.effects_changed || s.effect_format_changed(pass.old_format);
         let id = s.id;
-        let limits = s.limits;
+        let limits = s.window.limits;
         let border = s.border_width();
 
-        let geometry_only = !pass.map_change && s.top.is_some();
+        let geometry_only = !pass.map_change && s.window.toplevel.is_some();
         if pass.became_fixed {
-            pass.map_change |= s.float_from_hint(&mut self.model, &self.apps, &mut self.trace);
+            pass.map_change |=
+                s.float_from_hint(&mut self.model, &self.style.apps, &mut self.trace);
         }
 
         if pass.limits_changed && limits.fixed() {
@@ -250,14 +256,14 @@ impl State {
 
         if let Some(id) = pass.opened {
             self.panel
-                .launch_surface_mapped(id, self.surfaces[index].app_id.as_deref());
+                .launch_surface_mapped(id, self.surfaces[index].window.app_id.as_deref());
         }
 
         if pass.map_change && geometry_only {
             self.arrange_after_hint();
         } else if pass.map_change {
             self.arrange_after_commit(pass.mapped_layer);
-        } else if self.surfaces[index].ime_popup.is_some() {
+        } else if self.surfaces[index].popups.input_method.is_some() {
             self.position_input_popups();
         }
 

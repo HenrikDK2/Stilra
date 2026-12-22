@@ -215,7 +215,7 @@ requests!(
                 request.committed = true;
                 let valid = state.token_valid(object, &request);
                 let client = object.client().map(|client| client.id());
-                let name = state.activation.issue_for(valid, client.as_ref());
+                let name = state.shell.activation.issue_for(valid, client.as_ref());
 
                 if valid && let Some(app_id) = &request.app_id {
                     state.launch_started(app_id, &name, request.app_image.as_deref());
@@ -231,7 +231,7 @@ requests!(
 impl State {
     /// Whether the client of `object` may pass focus on with this request.
     fn token_valid(&self, object: &token::XdgActivationTokenV1, request: &TokenRequest) -> bool {
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             return false;
         }
 
@@ -249,7 +249,7 @@ impl State {
             return false;
         };
 
-        if !(has_keyboard || owns(self.hover.over.as_ref())) {
+        if !(has_keyboard || owns(self.pointer.hover.over.as_ref())) {
             return false;
         }
 
@@ -263,7 +263,7 @@ impl State {
             .surface
             .as_ref()
             .or_else(|| self.focused.as_ref().filter(|s| owns(Some(s))))
-            .or_else(|| self.hover.over.as_ref().filter(|s| owns(Some(s))))
+            .or_else(|| self.pointer.hover.over.as_ref().filter(|s| owns(Some(s))))
             .or_else(|| {
                 self.surfaces
                     .iter()
@@ -275,29 +275,29 @@ impl State {
     }
 
     fn activate_with(&mut self, name: &str, surface: &wl_surface::WlSurface) {
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             return;
         }
 
         let Some((id, mapped, app_id)) = self
             .surfaces
             .iter()
-            .find(|s| s.obj == *surface && s.top.is_some())
-            .map(|s| (s.id, s.mapped, s.app_id.as_deref()))
+            .find(|s| s.obj == *surface && s.window.toplevel.is_some())
+            .map(|s| (s.id, s.mapped, s.window.app_id.as_deref()))
         else {
             return;
         };
 
         // The screenshot overlay keeps focus; a redeemed token still marks urgency.
-        let redeemed = self.activation.redeem(name);
+        let redeemed = self.shell.activation.redeem(name);
         let focus = redeemed && !self.screenshot_overlay_active();
 
         if focus {
             self.panel.launch_token_used(name, id, mapped, app_id);
-            self.activation.set_urgent(id, false);
+            self.shell.activation.set_urgent(id, false);
             self.activate_toplevel(id);
         } else {
-            self.activation.set_urgent(id, true);
+            self.shell.activation.set_urgent(id, true);
         }
 
         self.panel.dirty = true;
@@ -308,29 +308,29 @@ impl State {
 
     /// The next process the wm starts gets a valid token.
     pub(crate) fn pass_activation_token(&mut self) {
-        let token = self.activation.issue(true);
-        self.programs.set_activation_token(token);
+        let token = self.shell.activation.issue(true);
+        self.session.programs.set_activation_token(token);
     }
 
     /// Urgency ends when the window gets focus or goes away.
     pub(crate) fn activation_cleanup(&mut self) {
-        if self.activation.urgent.is_empty() {
+        if self.shell.activation.urgent.is_empty() {
             return;
         }
 
         let focused = self.focused.as_ref();
         let surfaces = &self.surfaces;
-        let before = self.activation.urgent.len();
+        let before = self.shell.activation.urgent.len();
 
         // perf-ok: `urgent` holds the few windows demanding attention; an index would cost more.
-        self.activation.urgent.retain(|id| {
+        self.shell.activation.urgent.retain(|id| {
             surfaces
                 .iter()
                 .find(|s| s.id == *id)
                 .is_some_and(|s| s.obj.is_alive() && Some(&s.obj) != focused)
         });
 
-        self.panel.dirty |= self.activation.urgent.len() != before;
+        self.panel.dirty |= self.shell.activation.urgent.len() != before;
     }
 }
 

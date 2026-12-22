@@ -102,7 +102,7 @@ impl State {
         held: Held,
         subject: &Subject<'_>,
     ) {
-        let joined = self.policy.pending.iter_mut().find(|pending| {
+        let joined = self.consent.policy.pending.iter_mut().find(|pending| {
             pending.client.id() == client.id() && pending.permission == subject.permission
         });
 
@@ -116,7 +116,7 @@ impl State {
                 }
                 Held::List(list) => {
                     if pending.add(Held::List(list.clone())) {
-                        if !self.policy.gate(list.clone()) {
+                        if !self.consent.policy.gate(list.clone()) {
                             list.finish();
                         }
                     } else {
@@ -134,7 +134,7 @@ impl State {
                 }
             }
             Held::List(list) => {
-                if !self.policy.gate(list.clone()) {
+                if !self.consent.policy.gate(list.clone()) {
                     list.finish();
                     return;
                 }
@@ -157,7 +157,7 @@ impl State {
         };
 
         pending.add(held);
-        self.policy.pending.push(pending);
+        self.consent.policy.pending.push(pending);
     }
 
     /// Gate a new toplevel list by the direct-capture policy.
@@ -165,7 +165,7 @@ impl State {
         match self.admit_for(client, Grant::List) {
             Verdict::Allow => {}
             Verdict::Deny => {
-                if !self.policy.gate(list.clone()) {
+                if !self.consent.policy.gate(list.clone()) {
                     list.finish();
                 }
             }
@@ -210,13 +210,14 @@ impl State {
         self.surfaces
             .iter()
             .filter(|surface| surface.obj.client().is_some_and(|c| c.id() == client.id()))
-            .find_map(|surface| surface.app_id.clone())
+            .find_map(|surface| surface.window.app_id.clone())
             .unwrap_or_default()
     }
 
     /// Apply the portal's answer. `sticky` denials also refuse the client's later sessions.
     fn finish_consent(&mut self, object: &WmShareConsentV1, answer: Answer, sticky: bool) {
         let Some(index) = self
+            .consent
             .policy
             .pending
             .iter()
@@ -225,7 +226,7 @@ impl State {
             return;
         };
 
-        let pending = self.policy.pending.remove(index);
+        let pending = self.consent.policy.pending.remove(index);
         let origin = pending.client.get_data::<Origin>();
 
         let id = pending.sessions.first().copied().unwrap_or(0);
@@ -263,7 +264,7 @@ impl State {
                     (Answer::Session, Some(origin)) => origin.allow_for_connection(grant),
                     // Saved grants authorize pixel capture: narrower answers last the connection.
                     (Answer::Always, Some(origin)) if grant == Grant::Capture => {
-                        self.policy.save(origin);
+                        self.consent.policy.save(origin);
                     }
                     (Answer::Always, Some(origin)) => origin.allow_for_connection(grant),
                     _ => {}
@@ -283,10 +284,10 @@ impl State {
         }
 
         for list in &pending.lists {
-            self.policy.ungate(list);
+            self.consent.policy.ungate(list);
         }
 
-        self.foreign.changed();
+        self.shell.foreign.changed();
 
         // Recompose once so the next flush delivers frames requested while asking.
         self.dirty.add(self.bounds());
@@ -309,11 +310,11 @@ impl State {
 
     /// Drop dialogs of disconnected clients or whose held sessions and lists all died; the portal cancels them.
     pub(crate) fn forget_dead_consents(&mut self) {
-        self.policy.forget_dead_lists();
+        self.consent.policy.forget_dead_lists();
 
         let live_sessions: std::collections::HashSet<u32> =
             self.capture.sessions.iter().map(|s| s.id).collect();
-        let (dead, live): (Vec<_>, Vec<_>) = std::mem::take(&mut self.policy.pending)
+        let (dead, live): (Vec<_>, Vec<_>) = std::mem::take(&mut self.consent.policy.pending)
             .into_iter()
             .map(|mut pending| {
                 pending.sessions.retain(|id| live_sessions.contains(id));
@@ -328,7 +329,7 @@ impl State {
                     || (pending.sessions.is_empty() && pending.lists.is_empty())
             });
 
-        self.policy.pending = live;
+        self.consent.policy.pending = live;
 
         for pending in dead {
             if pending.consent.is_alive() {

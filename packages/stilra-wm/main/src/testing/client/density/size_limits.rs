@@ -9,7 +9,7 @@ const RULE: &str = "app limited {\n floating = yes\n}\n";
 fn size_limits_follow_a_scale_change() {
     let (harness, socket) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    state.apps = wm_core::config::Config::parse(RULE, wm_core::keymap::Mods::SUPER)
+    state.style.apps = wm_core::config::Config::parse(RULE, wm_core::keymap::Mods::SUPER)
         .unwrap()
         .apps;
     let mut client = Client::connect(socket).unwrap();
@@ -32,7 +32,7 @@ fn size_limits_follow_a_scale_change() {
     toplevel.set_max_size(501, 0);
     pump(&mut client, &mut state);
     let limits = |state: &State| {
-        let limits = state.surfaces[0].limits;
+        let limits = state.surfaces[0].window.limits;
         (limits.min, limits.max)
     };
     assert!(state.surfaces[0].mapped);

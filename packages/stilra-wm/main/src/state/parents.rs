@@ -44,7 +44,7 @@ impl SurfaceIndex {
             .sub
             .as_ref()
             .map(|sub| &sub.parent)
-            .or_else(|| surface.popup.as_ref().map(|popup| &popup.parent))?;
+            .or_else(|| surface.popups.xdg.as_ref().map(|popup| &popup.parent))?;
 
         self.position(parent)
     }
@@ -58,7 +58,8 @@ impl SurfaceIndex {
             let chain = order.len();
             let mut next = Some(index);
 
-            while let Some(popup) = next.filter(|&i| surfaces[i].popup.is_some() && !listed[i]) {
+            while let Some(popup) = next.filter(|&i| surfaces[i].popups.xdg.is_some() && !listed[i])
+            {
                 listed[popup] = true;
                 order.push(popup);
                 next = self.parent(&surfaces[popup]);
@@ -76,7 +77,7 @@ impl SurfaceIndex {
         for _ in 0..surfaces.len() {
             let surface = &surfaces[current];
 
-            if surface.sub.is_none() && surface.popup.is_none() {
+            if surface.sub.is_none() && surface.popups.xdg.is_none() {
                 return Some(current);
             }
 
@@ -101,6 +102,14 @@ impl SurfaceIndex {
     pub(crate) fn root(&self, surfaces: &[Surface], index: usize) -> usize {
         self.ancestors(surfaces, index).last().unwrap_or(index)
     }
+}
+
+/// Buffers kept between frames so their work allocates nothing.
+#[derive(Default)]
+pub(crate) struct Scratch {
+    /// Child surfaces a tree commit has yet to visit.
+    pub(crate) children: Vec<(super::WlSurface, bool)>,
+    pub(crate) arrange: ArrangeScratch,
 }
 
 /// Reusable per-frame scratch buffers for `arrange`, `drag_motion`, and `commit_tree`.
