@@ -12,7 +12,6 @@ mod drag;
 mod dumps;
 mod handlers;
 mod input;
-mod keeper;
 mod output;
 mod privilege;
 mod profile;
@@ -72,7 +71,7 @@ pub fn main() -> std::process::ExitCode {
     }
 
     if keeper {
-        return keeper::serve();
+        return wm_kms::keeper::serve();
     }
     diagnostics::run(run::run)
 }

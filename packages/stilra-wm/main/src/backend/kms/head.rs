@@ -141,7 +141,7 @@ impl<'a> Head<'a> {
     /// restore them even if the desktop fails before presenting. `true` when the
     /// greeter's own last frame is still on this output.
     pub(super) fn inherit_link(&mut self) -> bool {
-        let content = crate::keeper::inherit(&mut self.plan);
+        let content = wm_kms::keeper::inherit(&mut self.plan);
         if content.is_some() {
             self.restore_color = restore::ColorRestore::inherited();
         }

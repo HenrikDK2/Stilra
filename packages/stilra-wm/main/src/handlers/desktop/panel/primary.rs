@@ -1,0 +1,92 @@
+//! Which output is the primary one, for the panel and, as `wm_monitors_v1`, for the lock and
+//! login screens.
+
+use super::WmPanelV1;
+use crate::handlers::*;
+use stilra_protocols::server::monitors::wm_monitors_v1::{self, WmMonitorsV1};
+
+/// First `wm_panel_v1` version with `primary_output`.
+const PANEL_VERSION: u32 = 14;
+
+#[derive(Default)]
+pub(super) struct Primary {
+    /// Name sent last.
+    sent: String,
+    screens: Vec<WmMonitorsV1>,
+}
+
+pub fn register(display: &DisplayHandle) {
+    display.create_global::<State, WmMonitorsV1, _>(1, ());
+}
+
+impl State {
+    fn primary_output_name(&self) -> &str {
+        self.outputs
+            .get(self.displays.monitors.primary(&self.outputs))
+            .map_or("", |output| &output.name)
+    }
+
+    pub(super) fn send_primary_output(&self, panel: &WmPanelV1) {
+        if panel.version() >= PANEL_VERSION {
+            panel.primary_output(self.primary_output_name().to_owned());
+        }
+    }
+
+    /// Tells everyone who asked which output is the primary one when that changed.
+    pub(crate) fn announce_primary_output(&mut self) {
+        if self.panel.primary.sent == self.primary_output_name() {
+            return;
+        }
+
+        self.panel.primary.sent = self.primary_output_name().to_owned();
+
+        for panel in &self.panel.clients {
+            self.send_primary_output(panel);
+        }
+
+        for screen in &self.panel.primary.screens {
+            screen.primary(self.panel.primary.sent.clone());
+        }
+    }
+}
+
+impl GlobalDispatch<WmMonitorsV1, ()> for State {
+    fn bind(
+        state: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        new: New<WmMonitorsV1>,
+        _: &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let screen = init.init(new, ());
+        screen.primary(state.primary_output_name().to_owned());
+        state.panel.primary.screens.push(screen);
+    }
+
+    fn can_view(client: Client, _: &()) -> bool {
+        security_context::unrestricted(&client)
+    }
+}
+
+impl Dispatch<WmMonitorsV1, ()> for State {
+    fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &WmMonitorsV1,
+        _: wm_monitors_v1::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
+
+    fn destroyed(
+        state: &mut Self,
+        _: wayland_server::backend::ClientId,
+        gone: &WmMonitorsV1,
+        _: &(),
+    ) {
+        state.panel.primary.screens.retain(|screen| screen != gone);
+    }
+}

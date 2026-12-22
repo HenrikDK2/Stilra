@@ -2,9 +2,10 @@
 //! Only the render node stays open. No seat, KMS or client fd crosses the socket.
 mod record;
 mod service;
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests;
 
+use crate::Plan;
 use record::Original;
 use std::{
     fs,
@@ -16,7 +17,6 @@ use std::{
 };
 use stilra_sys::{peercred, time::monotonic_ns};
 use stilra_sys_display::drm;
-use wm_kms::Plan;
 
 const DIRECTORY: &str = "/run/stilra-display-keeper";
 const SOCKET: &str = "/run/stilra-display-keeper/keeper.sock";
@@ -48,7 +48,8 @@ fn owner() -> io::Result<u32> {
     }
 }
 
-pub(crate) struct Held {
+/// The keeper's promise to hold the display until [`Held::confirm`].
+pub struct Held {
     socket: UnixStream,
     card: drm::Card,
     crtc: u32,
@@ -107,8 +108,9 @@ impl Scanout {
     }
 }
 
-/// Bound even a connect stalled on a full Unix socket backlog.
-pub(crate) fn prepare(plan: &Plan) -> io::Result<Held> {
+/// Asks the keeper to hold the display that `plan` drives. The wait is bounded, even
+/// for a connect stalled on a full Unix socket backlog.
+pub fn prepare(plan: &Plan) -> io::Result<Held> {
     let id = owner()?;
     let request = Original::capture(plan)?;
     let (writer, reader) = mpsc::sync_channel(1);
@@ -153,7 +155,7 @@ fn expect(socket: &mut UnixStream, expected: u8) -> io::Result<()> {
 impl Held {
     /// Publish only once the neutral frame is ready for the next master.
     /// `content` marks a frame copied from the greeter's own presented picture.
-    pub(crate) fn confirm(self, id: u32, content: bool) -> io::Result<()> {
+    pub fn confirm(self, id: u32, content: bool) -> io::Result<()> {
         let active = Scanout::active(&self.card, self.crtc, self.plane)?;
         if active.framebuffer != id || active.mode & CONTENT != 0 {
             return Err(invalid());
@@ -171,7 +173,7 @@ fn acknowledge(mut socket: UnixStream, active: Scanout) -> io::Result<()> {
 /// `retained` reports whether the neutral frame survived; the first commit
 /// keeps the live link either way when the kernel needs no modeset.
 /// `Some(true)` only when that same frame still shows the greeter's picture.
-pub(crate) fn inherit(plan: &mut Plan) -> Option<bool> {
+pub fn inherit(plan: &mut Plan) -> Option<bool> {
     let (original, recorded) = lookup().ok()?;
     original.apply(plan).ok()?;
     let (neutral, content) = recorded.split();
@@ -209,7 +211,8 @@ fn lookup() -> io::Result<(Original, Scanout)> {
     ))
 }
 
-pub(crate) fn serve() -> ExitCode {
+/// Runs the keeper process until its socket fails.
+pub fn serve() -> ExitCode {
     match service::run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

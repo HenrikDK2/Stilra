@@ -118,11 +118,11 @@ pub(super) fn run() -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    #[stilra_unit::test]
+    #[test]
     fn transient_accept_error_is_skipped_and_fatal_error_propagates() {
         let transient = io::Error::new(io::ErrorKind::ConnectionAborted, "transient");
         assert!(accept_next(Err(transient)).unwrap().is_none());

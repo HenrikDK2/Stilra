@@ -1865,6 +1865,7 @@ dependencies = [
  "stilra-color",
  "stilra-display",
  "stilra-log",
+ "stilra-login",
  "stilra-os",
  "stilra-scale",
  "stilra-sys",

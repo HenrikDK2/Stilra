@@ -1,6 +1,7 @@
 //! The greeter's entrance: content rises and fades in over the cover, then draws nothing;
 //! and the backdrop a session published for its account.
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::time::Duration;
 use stilra_journey::frame::ink;
 use stilra_journey::{Control, Frame, Journey, Meta, Options, frame};
 
@@ -33,6 +34,8 @@ const GREETER_BACKDROP: Meta = Meta {
 
 /// The card (avatar, name, field) at 800x600.
 const CARD: [i32; 4] = [220, 190, 360, 220];
+/// The avatar and the name, above the field with the caret.
+const ACCOUNT: frame::Rect = [220, 190, 360, 100];
 
 fn commits(journey: &mut Journey, greeter: usize) -> usize {
     journey
@@ -41,6 +44,19 @@ fn commits(journey: &mut Journey, greeter: usize) -> usize {
         .lines()
         .filter(|line| line.contains("wl_surface@") && line.contains(".commit()"))
         .count()
+}
+
+/// Checks that the greeter draws nothing but the clock's minute once its caret rests, which
+/// blinks for the first ten seconds. Counts only settled frames: on a busy machine the frame
+/// of a skip arrives after the skip returns.
+fn assert_idle(journey: &mut Journey, greeter: usize, what: &str) {
+    journey.advance(Duration::from_secs(12));
+    journey.settle();
+    let before = commits(journey, greeter);
+    journey.advance(Duration::from_secs(2));
+    journey.settle();
+    let drawn = commits(journey, greeter) - before;
+    assert!(drawn <= 1, "{what} is idle, but drew {drawn} times");
 }
 
 const WALLPAPER: &[u8] =
@@ -109,16 +125,16 @@ fn greeter_motion() {
         let middle = journey.frame();
         journey.shot("enter-middle");
         journey.freeze_apps(false);
-        journey.advance(std::time::Duration::from_secs(2));
-        let before = commits(journey, greeter);
-        journey.advance(std::time::Duration::from_secs(2));
-        // At most the clock's minute tick.
-        assert!(
-            commits(journey, greeter) <= before + 1,
-            "a settled greeter is idle"
-        );
+        journey.advance(Duration::from_secs(2));
+        let entered = journey.frame();
+        assert_idle(journey, greeter, "a settled greeter");
         journey.shot("idle");
         let settled = journey.frame();
+        assert_eq!(
+            frame::max_difference(&entered, &settled, ACCOUNT),
+            0,
+            "the entrance ends within two seconds"
+        );
         assert!(ink(&first, CARD) * 2 < ink(&settled, CARD), "starts hidden");
         assert!(ink(&middle, CARD) < ink(&settled, CARD), "grows in");
     });
@@ -148,7 +164,7 @@ fn greeter_crossfade() {
         }
         journey.shot("crossfade-end");
         journey.freeze_apps(false);
-        journey.advance(std::time::Duration::from_secs(2));
+        journey.advance(Duration::from_secs(2));
         let settled = backdrop(&journey.frame());
         assert!(
             frame::distance(gradient, settled) > 12,
@@ -162,11 +178,11 @@ fn greeter_crossfade() {
             between >= 1,
             "the gradient eases into the wallpaper: {seen:?}"
         );
-        let before = commits(journey, greeter);
-        journey.advance(std::time::Duration::from_secs(2));
-        assert!(
-            commits(journey, greeter) <= before + 1,
-            "a settled backdrop is idle"
+        assert_idle(journey, greeter, "a settled backdrop");
+        assert_eq!(
+            backdrop(&journey.frame()),
+            settled,
+            "the fade ends within two seconds"
         );
     });
 }
@@ -177,7 +193,7 @@ fn greeter_motion_reduced() {
         journey.frames(2);
         let first = journey.frame();
         journey.freeze_apps(false);
-        journey.advance(std::time::Duration::from_secs(1));
+        journey.advance(Duration::from_secs(1));
         let settled = journey.frame();
         assert!(
             ink(&first, CARD) * 10 > ink(&settled, CARD) * 9,
@@ -265,7 +281,7 @@ fn greeter_backdrop() {
             let [red, green, blue] = backdrop(frame);
             red > 60 && green > 60 && blue > 90
         });
-        journey.advance(std::time::Duration::from_secs(2));
+        journey.advance(Duration::from_secs(2));
         journey.shot("greeter");
     });
 }

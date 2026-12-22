@@ -38,6 +38,23 @@ pub mod panel {
     wayland_scanner::generate_server_code!("xml/wm-panel-v1.xml");
 }
 
+/// `wm_monitors_v1`: which monitor is the primary one, for the lock and login screens.
+pub mod monitors {
+    use ::wayland_server;
+
+    #[doc(hidden)]
+    pub mod __interfaces {
+        #![allow(
+            unused_imports,
+            reason = "scanner-generated interface modules import the whole set"
+        )]
+        wayland_scanner::generate_interfaces!("xml/wm-monitors-v1.xml");
+    }
+
+    use self::__interfaces::*;
+    wayland_scanner::generate_server_code!("xml/wm-monitors-v1.xml");
+}
+
 /// `wm_share_launcher_v1`: public global used by `wm-portal --ensure`.
 pub mod share_launcher {
     use ::wayland_server;

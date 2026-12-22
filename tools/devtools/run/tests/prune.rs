@@ -92,11 +92,19 @@ impl Repo {
     }
 
     fn prune(&self, args: &[&str]) -> std::io::Result<(i32, String)> {
+        self.prune_with(args, |_| {})
+    }
+
+    fn prune_with(
+        &self,
+        args: &[&str],
+        configure: impl FnOnce(&mut Command),
+    ) -> std::io::Result<(i32, String)> {
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../bin/prune");
-        let out = Command::new(script)
-            .args(args)
-            .current_dir(&self.0)
-            .output()?;
+        let mut command = Command::new(script);
+        command.args(args).current_dir(&self.0);
+        configure(&mut command);
+        let out = command.output()?;
         let text = String::from_utf8_lossy(&out.stdout).into_owned()
             + &String::from_utf8_lossy(&out.stderr);
         Ok((out.status.code().unwrap_or(-1), text))
@@ -226,21 +234,25 @@ fn ignored_and_hidden_untracked_files_stop_removal() -> Outcome {
 fn a_failure_while_looking_stops_instead_of_meaning_idle_or_clean() -> Outcome {
     use std::os::unix::fs::PermissionsExt;
     let repo = Repo::new("broken")?;
-    // `find` cannot read this directory.
     let locked = repo.tree("locked", true)?;
-    std::fs::create_dir(locked.join("closed"))?;
-    std::fs::write(locked.join("closed/f"), "f")?;
     age(&locked)?;
-    std::fs::set_permissions(
-        locked.join("closed"),
-        std::fs::Permissions::from_mode(0o000),
+    // A `find` that ends as at a directory it may not read. Root may read every directory.
+    let bin = repo.0.join("target/bin");
+    std::fs::create_dir_all(&bin)?;
+    let find = bin.join("find");
+    std::fs::write(
+        &find,
+        "#!/bin/sh\nPATH=${PATH#*:} find \"$@\"\necho 'find: closed: Permission denied' >&2\nexit 1\n",
     )?;
-    let (code, out) = repo.prune(&["--yes"])?;
-    std::fs::set_permissions(
-        locked.join("closed"),
-        std::fs::Permissions::from_mode(0o755),
-    )?;
+    std::fs::set_permissions(&find, std::fs::Permissions::from_mode(0o755))?;
+    let mut path = bin.into_os_string();
+    path.push(":");
+    path.push(std::env::var_os("PATH").unwrap_or_default());
+    let (code, out) = repo.prune_with(&["--yes"], |command| {
+        command.env("PATH", path);
+    })?;
     assert_ne!(code, 0, "{out}");
+    assert!(out.contains("prune: cannot search"), "{out}");
     assert!(locked.join("target/debug/incremental").exists(), "{out}");
     assert!(!out.contains("trim") && !out.contains("freed"), "{out}");
 

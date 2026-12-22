@@ -216,7 +216,7 @@ impl Head<'_> {
             None
         };
         let result = transfer(
-            || keeper.then(|| crate::keeper::prepare(plan)).transpose(),
+            || keeper.then(|| wm_kms::keeper::prepare(plan)).transpose(),
             || {
                 let (frame, content) = neutral::frame(&mut Plane(plan), source, monotonic)?;
                 commit(plan, fb, vrr.property.as_ref(), &frame)?;
