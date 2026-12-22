@@ -57,8 +57,8 @@ impl App {
     }
 
     pub(super) fn start_session(&mut self) {
-        let session = &self.sessions[self.session];
-        self.starting_session = Some(self.session);
+        self.sessions.starting = Some(self.sessions.selected);
+        let session = self.sessions.current();
         stilra_log::info!(
             "session",
             session = session.id,
