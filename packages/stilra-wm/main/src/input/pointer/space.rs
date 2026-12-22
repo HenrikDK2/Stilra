@@ -5,11 +5,6 @@ use wm_core::layout::Rect;
 use wm_input::space;
 
 impl State {
-    /// Canvas point in the global logical space, through the output under it.
-    pub(crate) fn canvas_to_logical(&self, point: (f64, f64)) -> (f64, f64) {
-        space::canvas_to_logical(&self.outputs, point)
-    }
-
     /// Logical point in the canvas: through the output that holds it, else
     /// clamped into the nearest output.
     pub(crate) fn logical_to_canvas(&self, point: (f64, f64)) -> (f64, f64) {
