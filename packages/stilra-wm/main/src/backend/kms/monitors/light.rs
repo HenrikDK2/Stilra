@@ -18,8 +18,8 @@ use stilra_sys_display::drm;
 use wm_kms::heads::{ladder, off};
 use wm_kms::plan::{Wanted, hdr::Request};
 
-/// The driver has let go of the last picture of a monitor by then.
-const LETTING_GO_NS: u64 = 1_000_000_000;
+/// This long after its CRTC went off the driver has let go of the last picture of a monitor.
+pub(super) const LETTING_GO_NS: u64 = 1_000_000_000;
 
 /// A monitor whose configuration the driver accepted.
 pub(super) struct Ready {
@@ -33,7 +33,7 @@ impl Ready {
     }
 }
 
-/// What the driver may still read of a monitor that was turned off.
+/// What the driver may still read of a monitor that is turned off.
 pub(super) struct Gone<'a> {
     /// Owns the framebuffers in memory of the CPU.
     head: Head<'a>,
@@ -41,6 +41,12 @@ pub(super) struct Gone<'a> {
     framebuffers: Vec<u32>,
     /// Those a change of its mode or colours replaced.
     replaced: Retirement,
+}
+
+impl Gone<'_> {
+    pub(super) fn crtc(&self) -> u32 {
+        self.head.plan.crtc
+    }
 }
 
 impl Drop for Gone<'_> {
@@ -262,7 +268,9 @@ impl<'a> Session<'a> {
 
         let (card, used) = (self.head.plan.card.clone(), self.used_crtcs());
 
-        if self.monitors.stops.step(&card, &used, monotonic_ns()) {
+        let now = (monotonic_ns(), self.settled());
+
+        if self.monitors.stops.step(&card, &used, now) {
             self.monitors.look |= !self.monitors.dark.is_empty();
         }
     }

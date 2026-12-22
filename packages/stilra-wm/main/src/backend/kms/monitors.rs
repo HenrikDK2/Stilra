@@ -139,6 +139,14 @@ impl Monitors<'_> {
     /// Whether to look at the connectors now.
     fn take_look(&mut self, now: u64) -> bool {
         self.look |= self.returns.take_if(|returns| *returns <= now).is_some();
+
+        for (until, gone) in &mut self.gone {
+            // Freeing what a CRTC still shows would wait for the driver.
+            if self.stops.waits_for(gone.crtc()) {
+                *until = now.saturating_add(light::LETTING_GO_NS);
+            }
+        }
+
         self.gone.retain(|(until, _)| *until > now);
 
         std::mem::take(&mut self.look)
