@@ -23,16 +23,19 @@ Docs and policy (these skip when nothing changed since they last passed):
 - `just tool check-shaders [--write]`: SPIR-V matches GLSL
 - `just tool check-dead-pub`: unused `pub` fn/type
 - `just tool check-structure`: `#[path]`, module layers
+- `just tool check-span-map`: profiler spans name existing functions
 - `just tool check-vclock`: real-time reads, stale exceptions
+- `just tool check-shipped`: every program with the release compiler and its own features
+- `just tool check-ci-filters`: every term of the CI test filters matches a test
 - `just tool check-build-shape`: build, test and Clippy share `dev`, rustflags, linker, features
 
 Gates:
 
 - `just prepush`: `stilra-dev prepush`
 - `just lint`: format changed Rust; source checks and scoped Clippy
-- `just gate --changed`: lint, affected tests, journeys (CI)
-- `just gate`: lint, all test crates, normal journeys (CI)
-- `bin/pre-review`: `stilra-dev gate`, `tools/devtools` tests, `bin/slowest`
+- `just gate --changed`: lint, shipped programs, affected tests, journeys (CI)
+- `just gate`: lint, shipped programs, all test crates, normal journeys, CI test filters (CI)
+- `bin/pre-review`: `stilra-dev gate`, `tools/devtools` tests, `stilra-dev package-source`, `bin/slowest`
 - `just check`: formatting, lints, packages, tests, journeys, release builds (CI)
 - `just full`: uncached gate, extended journeys, NixOS VMs (CI)
 
