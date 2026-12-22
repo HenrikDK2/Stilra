@@ -30,6 +30,12 @@ pub(super) const MISSING_COLUMNS: (&str, &str) =
     ("This layout needs column widths.", "columns = 50% 50%");
 pub(super) const WORKSPACE: (&str, &str) =
     ("Choose a workspace from 1 to 10.", "a number from 1 to 10");
+pub(super) const OWNED_WORKSPACES: (&str, &str) = (
+    "Choose workspaces from 1 to 10.",
+    "workspace numbers with spaces between, like 1 4 7",
+);
+pub(super) const DUP_WORKSPACE: (&str, &str) =
+    ("This workspace appears twice.", "each workspace once");
 pub(super) const DUP_BIND: (&str, &str) =
     ("This shortcut appears twice.", "one entry per shortcut");
 pub(super) const STRAY_CLOSE: (&str, &str) =
@@ -42,7 +48,8 @@ pub(super) const HEADER: (&str, &str) = (
     "Check the name before '{'.",
     concat!(
         "layout <name> {, app <app-id> {, keybinds {, gaps {, window {, output {, ",
-        "panel {, theme {, wallpaper {, animations {, idle {, screenshare {, ",
+        "output NAME {, output \"Make Model Serial\" {, ",
+        "panel {, theme {, wallpaper {, wallpaper NAME {, animations {, idle {, screenshare {, ",
         "or exclude [preset] { inside screenshare",
     ),
 );

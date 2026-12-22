@@ -1,7 +1,7 @@
 //! Monitors: each output shows one workspace (sway-like). Focus, workspace
 //! switches and window moves across outputs, and output add/remove.
 
-use super::{Desktop, FocusSelection, Monitor, OutputAspect, WORKSPACES};
+use super::{Desktop, FocusSelection, OutputAspect, WORKSPACES};
 use crate::layout::Rect;
 
 impl OutputAspect {
@@ -55,6 +55,11 @@ impl Desktop {
 
     pub fn focused_monitor(&self) -> usize {
         self.focused
+    }
+
+    /// Id of the focused monitor's output.
+    pub fn focused_monitor_id(&self) -> u32 {
+        self.monitors[self.focused].id
     }
 
     /// Workspace shown on `monitor`.
@@ -126,19 +131,25 @@ impl Desktop {
         }
     }
 
-    /// Activates a workspace: focuses the monitor already showing it, else
-    /// shows it on the focused monitor. Out-of-range indices are ignored.
+    /// Activates a workspace on the monitor that owns it, else on the one already showing
+    /// it, else on the focused one, and focuses that monitor. Out-of-range indices are
+    /// ignored.
     pub fn switch(&mut self, workspace: usize) {
         if workspace >= WORKSPACES {
             return;
         }
 
-        if let Some(monitor) = self.monitor_of_workspace(workspace) {
-            self.focused = monitor;
-        } else {
-            let monitor = &mut self.monitors[self.focused];
-            monitor.workspace = workspace;
+        let shown_on = self.monitor_of_workspace(workspace);
+        self.focused = self.opens_on(workspace);
+
+        if shown_on != Some(self.focused) {
+            self.show(self.focused, workspace);
             self.fit(workspace, self.monitors[self.focused]);
+
+            // The owner takes back a workspace another monitor borrowed.
+            if let Some(borrower) = shown_on {
+                self.show_another(borrower);
+            }
         }
 
         let destination = &mut self.spaces[workspace];
@@ -151,6 +162,7 @@ impl Desktop {
 
     /// Shows a workspace under a held floating window. If it is on another
     /// output, swap the workspaces so the pointer stays over the same pixels.
+    /// Refused for a workspace another monitor owns.
     pub fn switch_with_move(&mut self, workspace: usize, monitor: usize, id: u32) -> bool {
         let Some(displaced) = self.workspace_on(monitor) else {
             return false;
@@ -160,7 +172,9 @@ impl Desktop {
             return false;
         };
 
-        if workspace >= WORKSPACES || workspace == source || !self.floating(id) {
+        let owned_elsewhere = self.owner(workspace).is_some_and(|owner| owner != monitor);
+
+        if workspace >= WORKSPACES || workspace == source || !self.floating(id) || owned_elsewhere {
             return false;
         }
 
@@ -173,11 +187,16 @@ impl Desktop {
             .monitor_of_workspace(workspace)
             .filter(|&other| other != monitor)
         {
-            self.monitors[other].workspace = displaced;
-            self.monitors[monitor].workspace = workspace;
-            self.fit(displaced, self.monitors[other]);
+            self.show(monitor, workspace);
+
+            if self.owner(displaced) == Some(monitor) {
+                self.show_another(other);
+            } else {
+                self.show(other, displaced);
+                self.fit(displaced, self.monitors[other]);
+            }
         } else {
-            self.monitors[monitor].workspace = workspace;
+            self.show(monitor, workspace);
         }
 
         self.fit(workspace, self.monitors[monitor]);
@@ -264,51 +283,6 @@ impl Desktop {
         self.spaces[to].windows.push(window);
         self.retile(from);
         self.focus(id);
-    }
-
-    /// Drops `monitor` (its output was unplugged). Its workspace stays,
-    /// hidden, with its windows. The last monitor is never removed.
-    pub fn remove_monitor(&mut self, monitor: usize) {
-        if self.monitors.len() < 2 || monitor >= self.monitors.len() {
-            return;
-        }
-
-        self.monitors.remove(monitor);
-
-        if self.focused > monitor || self.focused == self.monitors.len() {
-            self.focused -= 1;
-        }
-    }
-
-    /// Sets each output's canvas and logical rectangles after an output change.
-    ///
-    /// A new monitor shows the lowest workspace no monitor shows. Workspaces
-    /// of removed monitors stay, hidden, with their windows; they fit the
-    /// focused monitor when shown again.
-    pub fn set_monitors(&mut self, outputs: impl ExactSizeIterator<Item = (Rect, Rect)> + Clone) {
-        assert!(outputs.len() != 0);
-        self.monitors.truncate(outputs.len());
-
-        for (area, logical) in outputs.clone().skip(self.monitors.len()) {
-            let workspace = (0..WORKSPACES)
-                .find(|&w| !self.shown(w))
-                .expect("more workspaces than monitors");
-            self.monitors.push(Monitor {
-                area,
-                logical,
-                workspace,
-                aspect: OutputAspect::for_size((logical.w, logical.h)),
-                gap_scale: self.gap_scale,
-            });
-        }
-
-        self.focused = self.focused.min(self.monitors.len() - 1);
-
-        for (index, (area, logical)) in outputs.enumerate() {
-            self.monitors[index].logical = logical;
-            self.monitors[index].aspect = OutputAspect::for_size((logical.w, logical.h));
-            self.set_monitor_area(index, area);
-        }
     }
 }
 

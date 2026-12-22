@@ -84,6 +84,7 @@ mod tests {
                         app("terminal", &["terminal"]),
                     ]
                 },
+                ..Plan::default()
             };
             let mut reference = Rail::new(1080, plan.clone(), &desktop, &Demo);
             let mut rail = Rail::new(1080, plan.clone(), &desktop, &Demo);

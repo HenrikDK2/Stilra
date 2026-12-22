@@ -83,7 +83,7 @@ impl State {
 
         for (output, action) in queued {
             match action {
-                RailAction::Workspace(number) => self.desktop.switch_workspace(number),
+                RailAction::Workspace(number) => self.desktop.switch_workspace(number, output),
                 RailAction::Launch(key) => {
                     self.launch_dock(&content.dock, &key, signals);
                 }
@@ -93,7 +93,9 @@ impl State {
                 RailAction::Cycle(ids, forward) => {
                     self.desktop.cycle_app(&ids, forward, None);
                 }
-                RailAction::StepWorkspace(forward) => self.desktop.step_workspace(forward),
+                RailAction::StepWorkspace(forward) => {
+                    self.desktop.step_workspace(forward, output);
+                }
                 RailAction::NextLayout => {
                     if let Some(panel) = &self.panel
                         && self.desktop.layout.is_some()

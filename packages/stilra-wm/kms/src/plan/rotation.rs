@@ -9,7 +9,8 @@ pub fn configured(options: &Options, name: &str) -> Transform {
         .named
         .iter()
         .find(|output| output.name == name)
-        .map_or(Transform::Normal, |output| output.transform)
+        .and_then(|output| output.transform)
+        .unwrap_or_default()
 }
 
 pub fn print(name: &str, transform: Transform, property: Option<&Property>) {

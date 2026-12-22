@@ -5,14 +5,18 @@ mod fullscreen;
 mod minimized;
 mod monitors;
 mod navigation;
+mod ownership;
 mod reservations;
 mod stack;
 #[cfg(test)]
 mod storage;
 mod tile_drop;
 mod tiling;
+mod workspace_set;
 pub use monitors::ArrangedWindow;
+pub use ownership::{ConnectedMonitor, WorkspaceRules};
 pub use tile_drop::TileDrop;
+pub use workspace_set::WorkspaceSet;
 
 use crate::config::App;
 use crate::floating::bounded;
@@ -115,6 +119,9 @@ pub struct Desktop {
     spaces: [Workspace; WORKSPACES],
     /// One per output, never empty; each shows a different workspace.
     monitors: Vec<Monitor>,
+    /// Every monitor of this session in the order of their numbers; empty until the
+    /// first one connects.
+    known: Vec<ownership::KnownMonitor>,
     /// Index in `monitors` that has keyboard focus.
     focused: usize,
     /// Never empty.
@@ -127,6 +134,10 @@ pub struct Desktop {
 /// One output's usable area and the workspace it shows.
 #[derive(Clone, Copy)]
 struct Monitor {
+    /// The output's id.
+    id: u32,
+    /// Workspaces only this monitor shows.
+    owned: WorkspaceSet,
     /// Usable area in the packed canvas, after panel reservations.
     area: Rect,
     /// Full rectangle in the user's logical output layout.
@@ -160,7 +171,10 @@ impl Desktop {
 
         let mut desktop = Self {
             spaces,
+            known: Vec::new(),
             monitors: vec![Monitor {
+                id: 0,
+                owned: WorkspaceSet::default(),
                 area,
                 logical: area,
                 workspace: 0,

@@ -4,7 +4,7 @@ use std::{
 };
 
 use stilra_config::{
-    default_path,
+    MonitorChoice, default_path,
     look::{DEFAULT_FONT, DEFAULT_MONO},
     visit_entries,
 };
@@ -81,6 +81,8 @@ pub struct Config {
     pub mic_mute_sound: MicSound,
     pub tray_hidden: Vec<String>,
     pub tray_order: Vec<String>,
+    /// Monitors with a panel.
+    pub outputs: MonitorChoice,
     pub font: String,
     pub mono: String,
     pub clock12: bool,
@@ -137,6 +139,7 @@ fn parse(source: &str) -> Config {
         mic_mute_sound: MicSound::On,
         tray_hidden: Vec::new(),
         tray_order: Vec::new(),
+        outputs: MonitorChoice::All,
         font: DEFAULT_FONT.into(),
         mono: DEFAULT_MONO.into(),
         clock12: false,
@@ -190,6 +193,11 @@ fn parse(source: &str) -> Config {
             }
             ("tray-hidden", v) => config.tray_hidden = tray_ids(v),
             ("tray-order", v) => config.tray_order = tray_ids(v),
+            ("outputs", "@default") => config.outputs = MonitorChoice::All,
+            ("outputs", v) => match MonitorChoice::parse(v) {
+                Ok(outputs) => config.outputs = outputs,
+                Err(_) => warn(),
+            },
             ("dock", "@default") => config.dock = None,
             ("dock", "\"\"") => config.dock = Some(Vec::new()),
             ("dock", v) => config.dock = Some(v.split_whitespace().map(str::to_owned).collect()),

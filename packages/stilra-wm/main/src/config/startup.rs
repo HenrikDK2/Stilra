@@ -62,7 +62,11 @@ pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std
         return Ok(Some(Startup {
             path: None,
             watch: None,
-            loaded: source::Loaded { config, keyboard },
+            loaded: source::Loaded {
+                config,
+                keyboard,
+                warnings: Vec::new(),
+            },
             errors: Vec::new(),
         }));
     }

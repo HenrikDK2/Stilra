@@ -4,6 +4,7 @@
 mod journey_hidden_commit;
 mod journey_hidden_progress;
 mod journey_issue_report;
+mod journey_monitors;
 mod journey_move_trails;
 mod journey_recorder;
 mod journey_window_handle_damage;

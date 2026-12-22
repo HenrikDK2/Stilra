@@ -275,6 +275,7 @@ fn short_rail_overflows_dock_above_unified_grid() {
                 installed: true,
             },
         ],
+        ..Plan::default()
     };
 
     let mut rail = Rail::new(410, plan, &desktop, &status);

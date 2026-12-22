@@ -37,11 +37,14 @@ pub struct Output {
     id: OutputId,
     proxy: wl_output::WlOutput,
     name: String,
+    description: String,
     scale: i32,
     rotated: bool,
     mode: Option<(i32, i32, i32)>,
     /// Name or scale changed since the last notification, or never notified.
     changed: bool,
+    /// The compositor sent the first complete description.
+    announced: bool,
 }
 
 impl Output {
@@ -56,6 +59,16 @@ impl Output {
     /// Connector name such as `DP-1`; empty before `wl_output` version 4.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Make, model and serial as the config names the monitor; empty before version 4.
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    /// Whether the properties are known; false only right after the output appeared.
+    pub fn announced(&self) -> bool {
+        self.announced
     }
 
     /// Integer buffer scale, at least 1.
@@ -184,10 +197,12 @@ impl Outputs {
             id,
             proxy,
             name: String::new(),
+            description: String::new(),
             scale: 1,
             rotated: false,
             mode: None,
             changed: true,
+            announced: false,
         });
     }
 
@@ -267,6 +282,10 @@ where
                 output.name = name;
                 output.changed = true;
             }
+            wl_output::Event::Description { description } if output.description != description => {
+                output.description = description;
+                output.changed = true;
+            }
             wl_output::Event::Scale { factor } if factor > 0 && output.scale != factor => {
                 output.scale = factor;
                 output.changed = true;
@@ -318,6 +337,7 @@ where
         }
 
         output.changed = false;
+        output.announced = true;
         state.output_changed(*id);
     }
 }
