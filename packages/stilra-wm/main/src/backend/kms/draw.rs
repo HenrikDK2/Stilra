@@ -95,7 +95,9 @@ impl Session<'_> {
             return Ok(());
         };
         self.clips.begin();
-        let (gpu, vulkan, software) = self.compose_frame(state, input, enabled)?;
+        let Some((gpu, vulkan, software)) = self.compose_or_wait(state, input, enabled)? else {
+            return Ok(());
+        };
 
         let b = &mut self.buffers[self.next];
 

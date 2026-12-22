@@ -37,7 +37,14 @@ pub fn apply_saved(
             config: mut c,
             keyboard,
         }) => {
-            s.configure_keyboard_layouts(keyboard)?;
+            // The keyboard keeps its layout; the rest of the config still applies.
+            let problems: Vec<_> = s
+                .configure_keyboard_layouts(keyboard)
+                .inspect_err(|error| stilra_log::warn!("config", "keyboard layout: {error}"))
+                .err()
+                .map(|error| format!("The keyboard layout did not change: {error}"))
+                .into_iter()
+                .collect();
             let args = c.wallpaper.take();
             let wallpaper_off = c.wallpaper_off;
             let panel = c.panel;
@@ -55,7 +62,7 @@ pub fn apply_saved(
             }
 
             s.reload(c);
-            s.show_errors(&[])?;
+            s.show_errors(&problems)?;
             starts.configure(s)?;
             s.configure_wallpaper(args, wallpaper_off, path);
             s.configure_notifications(notifications, path);

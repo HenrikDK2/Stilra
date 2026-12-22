@@ -144,7 +144,8 @@ fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes:
     state.trace.push(Event::Number("kms-resume", state.seq));
 }
 
-/// Looks for an output while the session waits for one. Runs every pass of the loop.
+/// Looks for what the session still misses: an output or input devices. Runs every pass of
+/// the loop.
 pub(crate) fn step(
     devices: Option<&RefCell<Devices>>,
     kms: &mut Option<Session<'_>>,
@@ -154,6 +155,8 @@ pub(crate) fn step(
     let (Some(devices), Some(session)) = (devices, kms) else {
         return Ok(());
     };
+
+    session.retry_inputs(state)?;
 
     if !session.wait.due(stilra_sys::time::monotonic_ns) {
         return Ok(());

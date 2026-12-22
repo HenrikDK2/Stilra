@@ -158,8 +158,32 @@ impl Session<'_> {
         Ok(())
     }
 
+    /// [`Self::compose_frame`], or `None` while the driver has no memory for the buffer.
+    pub(super) fn compose_or_wait(
+        &mut self,
+        state: &mut State,
+        input: Option<&mut wayland_server::Display<State>>,
+        enabled: bool,
+    ) -> Result<Option<(bool, bool, bool)>> {
+        match self.compose_frame(state, input, enabled) {
+            Err(error) if error.is::<super::dumb::NoBuffer>() => {
+                if !std::mem::replace(&mut self.no_buffer, true) {
+                    stilra_log::warn!("kms", "waiting to draw: {error}");
+                }
+
+                self.clips.committed(&self.plan.card, false);
+                self.retry_repaint(state)?;
+                Ok(None)
+            }
+            frame => {
+                self.no_buffer = false;
+                frame.map(Some)
+            }
+        }
+    }
+
     /// Composes the frame into the next buffer: `(gpu, vulkan, software cursor)`.
-    pub(super) fn compose_frame(
+    fn compose_frame(
         &mut self,
         state: &mut State,
         input: Option<&mut wayland_server::Display<State>>,
