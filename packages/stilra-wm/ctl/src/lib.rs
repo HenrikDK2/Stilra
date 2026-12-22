@@ -13,7 +13,7 @@ use std::{
 };
 
 use stilra_os::private_socket;
-use stilra_sys::event::Poll;
+use stilra_sys::{event::Poll, file_limit};
 
 pub const TOKEN: u64 = (1 << 57) + 17;
 const LINE_LIMIT: u64 = 512;
@@ -66,6 +66,17 @@ impl Endpoint {
             let mut stream = match private_socket::accept_owner(&self.listener) {
                 Ok(Some(stream)) => stream,
                 Ok(None) => return Ok(()),
+                // A client left waiting would wake the compositor again at once.
+                Err(error) if file_limit::exhausted(&error) => {
+                    match file_limit::shed(|| self.listener.accept()) {
+                        Ok(true) => {
+                            stilra_log::warn!("ctl", "control socket client dropped: {error}")
+                        }
+                        Ok(false) => {}
+                        Err(_) => return Ok(()),
+                    }
+                    continue;
+                }
                 Err(error) => {
                     stilra_log::warn!("ctl", "control socket accept failed: {error}");
                     return Ok(());
@@ -133,6 +144,52 @@ impl From<&str> for Refusal {
 mod tests {
     use super::*;
     use std::os::unix::{fs::PermissionsExt, net::UnixStream};
+
+    /// A client that stays queued would wake the compositor again and again.
+    #[test]
+    fn a_client_is_turned_away_without_a_free_descriptor() {
+        const CHILD: &str = "STILRA_CTL_NOFILES_CHILD";
+
+        if std::env::var_os(CHILD).is_none() {
+            let name = "a_client_is_turned_away_without_a_free_descriptor";
+            let result = std::process::Command::new("sh")
+                .args(["-c", "ulimit -n 64 && exec \"$@\"", "ctl-limit"])
+                .arg(std::env::current_exe().unwrap())
+                .args([name, "--test-threads=1"])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let output = String::from_utf8_lossy(&result.stdout);
+            assert!(output.contains("running 1 test"), "{output}");
+            assert!(result.status.success(), "{output}");
+            return;
+        }
+
+        let dir = std::env::temp_dir().join(format!("stilra-ctl-full-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        // As the session does at startup; it holds one descriptor back.
+        stilra_sys::file_limit::raise_to_hard().unwrap();
+        let poll = Poll::new().unwrap();
+        let endpoint = Endpoint::bind(dir.as_os_str(), "wayland-9").unwrap();
+        endpoint.watch(&poll).unwrap();
+        let _clients = [(); 3].map(|()| UnixStream::connect(&endpoint.path).unwrap());
+        let mut held = Vec::new();
+        while let Ok(file) = std::fs::File::open("/dev/null") {
+            held.push(file);
+        }
+
+        endpoint.serve(|_| panic!("nobody is served")).unwrap();
+        drop(held);
+        assert_eq!(
+            endpoint.listener.accept().unwrap_err().kind(),
+            io::ErrorKind::WouldBlock,
+            "nobody is left waiting"
+        );
+        drop(endpoint);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn serve_bounds_turn_time_across_stalled_peers_and_recovers() {
