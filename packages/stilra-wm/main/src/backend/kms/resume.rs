@@ -217,9 +217,9 @@ pub(crate) fn step<'a>(
             }
             let output = devices.borrow_mut().numbers(&[&prepared.plan])[0];
             session.head.install(prepared, state);
-            session.head.output = output;
+            let same = std::mem::replace(&mut session.head.output, output) == output;
             // A monitor can be off for a moment, or turned off by its button.
-            state.keeping_colors(|state| show(session, options, state, planes));
+            state.keeping_colors(same, |state| show(session, options, state, planes));
             // Others can be there as well.
             session.monitors.look_now();
         }
