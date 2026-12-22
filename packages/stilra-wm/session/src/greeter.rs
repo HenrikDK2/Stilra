@@ -10,12 +10,18 @@ use std::{
 
 use stilra_login::greeter::{Ending, Handoff};
 use stilra_sys::{event::Signals, inherit::descriptor};
-use wayland_server::{DisplayHandle, backend::ClientData};
+use wayland_server::{
+    DisplayHandle,
+    backend::{ClientData, ClientId, DisconnectReason},
+};
 
-struct Peer;
+/// Called once the greeter's connection ended.
+pub type Disconnected = fn(ClientId, DisconnectReason);
+
+struct Peer(Disconnected);
 
 impl ClientData for Peer {
-    fn initialized(&self, client: wayland_server::backend::ClientId) {
+    fn initialized(&self, client: ClientId) {
         stilra_log::info!(
             "client",
             client = client,
@@ -24,21 +30,18 @@ impl ClientData for Peer {
         );
     }
 
-    fn disconnected(
-        &self,
-        client: wayland_server::backend::ClientId,
-        reason: wayland_server::backend::DisconnectReason,
-    ) {
+    fn disconnected(&self, client: ClientId, reason: DisconnectReason) {
         stilra_log::info!(
             "client",
             client = client,
             app_id = "stilra-greeter",
             "disconnected"
         );
-        crate::diagnostics::disconnected(client, reason);
+        (self.0)(client, reason);
     }
 }
 
+/// The running greeter; dropping it ends the process.
 pub struct Greeter {
     child: Child,
     handoff: Option<Handoff>,
@@ -46,17 +49,24 @@ pub struct Greeter {
 }
 
 impl Greeter {
+    /// Starts `binary` on its own connection to `display`; `None` without a binary.
     pub fn launch(
         binary: Option<&Path>,
         display: &mut DisplayHandle,
         signals: &Signals,
+        disconnected: Disconnected,
     ) -> io::Result<Option<Self>> {
         binary
-            .map(|path| Self::start(path, display, signals))
+            .map(|path| Self::start(path, display, signals, disconnected))
             .transpose()
     }
 
-    fn start(binary: &Path, display: &mut DisplayHandle, signals: &Signals) -> io::Result<Self> {
+    fn start(
+        binary: &Path,
+        display: &mut DisplayHandle,
+        signals: &Signals,
+        disconnected: Disconnected,
+    ) -> io::Result<Self> {
         let (server, client) = UnixStream::pair()?;
         let mut command = Command::new(binary);
         let fd = descriptor(&mut command, client)?;
@@ -74,7 +84,7 @@ impl Greeter {
             handoff,
             started_stilra: None,
         };
-        display.insert_client(server, Arc::new(Peer))?;
+        display.insert_client(server, Arc::new(Peer(disconnected)))?;
 
         Ok(child)
     }
@@ -84,6 +94,7 @@ impl Greeter {
         self.started_stilra
     }
 
+    /// Whether the greeter ended after a sign-in; every other end is an error.
     pub fn exited(&mut self) -> io::Result<bool> {
         match self.child.try_wait()? {
             Some(status) if status.success() => {

@@ -5,13 +5,16 @@ use stilra_sys::{oom, scheduling};
 /// Quiet period after a SIGXCPU demotion before realtime is requested again.
 const COOLDOWN_NS: u64 = 10_000_000_000;
 
-/// Main-loop stages recorded with [`scheduling::mark_phase`]; the event token sits above them.
-pub(crate) const HANDLER: u64 = 1;
-pub(crate) const DRAW: u64 = 3;
+/// Main-loop stage that handles one event, for [`phase`].
+pub const HANDLER: u64 = 1;
+/// Main-loop stage that commits and draws, for [`phase`].
+pub const DRAW: u64 = 3;
+/// The event token sits above the stage in a recorded phase.
 const STAGE_BITS: u32 = 8;
 
 /// Record the stage (and event token) the main loop is in, for a demotion report.
-pub(crate) fn phase(stage: u64, token: u64) {
+#[inline]
+pub fn phase(stage: u64, token: u64) {
     scheduling::mark_phase(stage | token << STAGE_BITS);
 }
 
@@ -41,14 +44,15 @@ fn log_limits() -> String {
 }
 
 /// Tracks a realtime grant that the kernel's RLIMIT_RTTIME warning took away.
-#[derive(Default)]
-pub(crate) struct Latency {
+pub struct Latency {
     demoted_at: Option<u64>,
+    /// Told every change of the thread's scheduling.
+    granted: fn(LatencyPriority),
 }
 
 impl Latency {
     /// Request low-latency scheduling, adjust the OOM score and log both.
-    pub(crate) fn start() -> Self {
+    pub fn start(granted: fn(LatencyPriority)) -> Self {
         let priority = LatencyPriority::request_with_realtime(
             std::env::var("STILRA_REALTIME").as_deref() == Ok("1"),
         );
@@ -58,7 +62,7 @@ impl Latency {
             "Latency thread scheduling, RLIMIT_RTTIME {}",
             log_limits()
         );
-        crate::backend::kms::frame_trace::latency_grant(priority);
+        granted(priority);
 
         // Lowering needs CAP_SYS_RESOURCE; clients are raised in `restore_in_child` regardless.
         match oom::set_own(oom::COMPOSITOR_ADJUST) {
@@ -71,11 +75,14 @@ impl Latency {
             ),
         }
 
-        Self::default()
+        Self {
+            demoted_at: None,
+            granted,
+        }
     }
 
     /// Report a SIGXCPU demotion; request realtime again after the cooldown.
-    pub(crate) fn tick(&mut self) {
+    pub fn tick(&mut self) {
         phase(0, 0);
         let now = stilra_sys::time::monotonic_ns();
 
@@ -83,7 +90,7 @@ impl Latency {
             self.demoted_at = (demotion.failures == 0).then_some(now);
             // Only report a lost grant when the kernel confirms demotion.
             if scheduling::current_policy() == Some(0) {
-                crate::backend::kms::frame_trace::latency_grant(LatencyPriority::Unchanged);
+                (self.granted)(LatencyPriority::Unchanged);
             }
             if demotion.failures > 0 {
                 stilra_log::warn!(
@@ -110,7 +117,7 @@ impl Latency {
                 "scheduling",
                 "Realtime requested again after cooldown: {priority:?}"
             );
-            crate::backend::kms::frame_trace::latency_grant(priority);
+            (self.granted)(priority);
             self.demoted_at = (!regained).then_some(now);
         }
     }

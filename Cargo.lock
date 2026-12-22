@@ -1752,11 +1752,16 @@ dependencies = [
 name = "wm-capture"
 version = "0.1.0"
 dependencies = [
+ "stilra-color",
+ "stilra-os",
+ "stilra-protocols",
  "stilra-sys",
  "stilra-sys-dmabuf",
+ "stilra-trace",
  "wayland-protocols",
  "wayland-protocols-wlr",
  "wayland-server",
+ "wm-buffer",
  "wm-core",
 ]
 
@@ -1925,11 +1930,13 @@ name = "wm-session"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "stilra-dbus",
  "stilra-desktop",
  "stilra-log",
  "stilra-login",
  "stilra-os",
  "stilra-sys",
+ "stilra-test",
  "wayland-server",
  "wm-core",
 ]

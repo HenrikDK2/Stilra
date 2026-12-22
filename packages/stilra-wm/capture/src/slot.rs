@@ -2,16 +2,22 @@
 //!
 //! Runs on the capture worker; everything it reads is owned or leased.
 
-use super::{
+pub mod covered;
+mod placed;
+mod pq;
+
+use crate::{
     copy::{self, Source},
+    cursor::Draw,
     damage::FrameDamage,
-    scale,
-    slot_covered::{self, SlotCovered},
-    stream::Placement,
+    placement::Placement,
+    scale, stream_cursor,
     target::Target,
 };
+use covered::SlotCovered;
+use placed::write_placed;
 
-use crate::handlers::share::protocol::wm_share_session_v1::State as Shown;
+use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
 
 use std::{
     io,
@@ -19,6 +25,7 @@ use std::{
     sync::Arc,
 };
 
+use stilra_sys::memory::PixelLease;
 use stilra_sys_dmabuf::dmabuf;
 use wm_core::layout::Rect;
 
@@ -33,66 +40,26 @@ const PRIVATE_CARD: [u8; 4] = [0x20, 0x20, 0x20, 0xFF];
 const CLOSED_CARD: [u8; 4] = [0x10, 0x10, 0x10, 0xFF];
 
 /// What a slot shows, captured from the stream when the write starts.
-pub(super) struct Picture {
-    pub(super) placement: Option<Placement>,
-    pub(super) bounds: Rect,
+pub struct Picture {
+    pub placement: Option<Placement>,
+    pub bounds: Rect,
     /// Card color instead of content; `None` while live.
-    pub(super) card: Option<[u8; 4]>,
+    pub card: Option<[u8; 4]>,
     /// Solid fill color for `ExcludeMode::Mask` covered pieces (BGRx).
-    pub(super) mask: [u8; 4],
-    pub(super) blur: bool,
+    pub mask: [u8; 4],
+    pub blur: bool,
     /// Covered excluded pieces projected into slot coordinates, bottom to top.
-    pub(super) covered: Vec<SlotCovered>,
-    pub(super) scaler: Arc<scale::Scaler>,
+    pub covered: Vec<SlotCovered>,
+    pub scaler: Arc<scale::Scaler>,
     /// Row pitch of the slot.
-    pub(super) stride: usize,
+    pub stride: usize,
     /// The embedded pointer sprite, drawn over the written pixels.
-    pub(super) cursor: Option<super::cursor::Draw>,
+    pub cursor: Option<Draw>,
 }
 
 impl Picture {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "captures the stream snapshot needed for one slot write"
-    )]
-    pub(super) fn build(
-        stream: &super::stream::Stream,
-        bounds: Rect,
-        stride: usize,
-        locked: bool,
-        mask: [u8; 4],
-        exclusion: Option<wm_core::config::ExcludeMode>,
-        covered: &[super::overlay::Covered],
-        cursor: Option<super::cursor::Draw>,
-    ) -> Self {
-        let card = if locked {
-            Some([0, 0, 0, 255])
-        } else {
-            card(stream.shown)
-                .or_else(|| (exclusion == Some(wm_core::config::ExcludeMode::Mask)).then_some(mask))
-        };
-        let blur = exclusion == Some(wm_core::config::ExcludeMode::Blur);
-        let covered = if card.is_none() && !blur {
-            slot_covered::project(stream, stream.placement, Some(bounds), covered)
-        } else {
-            Vec::new()
-        };
-
-        Self {
-            placement: stream.placement,
-            bounds,
-            card,
-            mask,
-            blur,
-            covered,
-            scaler: stream.scaler.clone(),
-            stride,
-            cursor,
-        }
-    }
-
     /// Only unscaled copies with bounded row overhead fit the compositor's budget.
-    pub(super) fn reserve_inline(&self, damage: &FrameDamage, budget: &mut usize) -> bool {
+    pub fn reserve_inline(&self, damage: &FrameDamage, budget: &mut usize) -> bool {
         const ROW_COST: usize = 32;
 
         if self.card.is_some() || self.blur || !self.covered.is_empty() || self.cursor.is_some() {
@@ -123,8 +90,58 @@ impl Picture {
     }
 }
 
+/// Owned source and destination for a portal slot write on the capture worker.
+pub struct StreamWrite {
+    /// The composed SDR frame; `None` writes `pq`.
+    pub lease: Option<PixelLease>,
+    /// The composed PQ frame; `None` without a lease writes black.
+    pub pq: Option<Arc<Vec<u32>>>,
+    pub target: Arc<Target>,
+    pub damage: FrameDamage,
+    pub picture: Picture,
+    pub dmabuf: Option<Arc<OwnedFd>>,
+    /// Row pitch and byte offset of the source in the frame.
+    pub stride: usize,
+    pub offset: usize,
+    /// Runs to the end although the frame is reclaimed.
+    pub protected: bool,
+    /// Measure the write for the trace.
+    pub trace: bool,
+}
+
+impl StreamWrite {
+    /// Writes the slot; `Interrupted` means that the frame was reclaimed first.
+    pub fn run(self) -> io::Result<()> {
+        let Some(lease) = self.lease else {
+            let frame = self.pq.as_deref().map(Vec::as_slice);
+            return pq::write(
+                &self.target,
+                &self.damage,
+                &self.picture,
+                frame,
+                self.stride / BYTES_PER_PIXEL,
+            );
+        };
+
+        let source = Source {
+            frame: &lease.bytes()[self.offset..],
+            stride: self.stride,
+            pool: None,
+            lease: (!self.protected).then_some(&lease),
+        };
+
+        write_sdr(
+            &self.target,
+            &self.damage,
+            &self.picture,
+            &source,
+            self.dmabuf.as_deref(),
+        )
+    }
+}
+
 /// The card a stream state shows instead of content.
-pub(super) fn card(shown: Shown) -> Option<[u8; 4]> {
+pub fn card(shown: Shown) -> Option<[u8; 4]> {
     match shown {
         Shown::Live => None,
         Shown::Paused => Some(PAUSED_CARD),
@@ -134,7 +151,7 @@ pub(super) fn card(shown: Shown) -> Option<[u8; 4]> {
 }
 
 /// Write into a slot after its busy check, bracketing dma-buf access.
-pub(super) fn write_sdr(
+pub fn write_sdr(
     target: &Target,
     damage: &FrameDamage,
     picture: &Picture,
@@ -171,7 +188,7 @@ fn write(
     if redact_covered {
         // Subtract covered pieces before raw copying/scaling so unredacted secret
         // pixels never touch the shared slot buffer, even transiently.
-        let uncovered = slot_covered::subtract(damage.rects(), &picture.covered);
+        let uncovered = covered::subtract(damage.rects(), &picture.covered);
         if direct {
             if !uncovered.is_empty() {
                 copy::run(source, &uncovered, target, 0)?;
@@ -180,7 +197,7 @@ fn write(
             write_placed(target, &uncovered, picture, source, stride)?;
         }
 
-        slot_covered::apply(target, damage.rects(), picture, source)?;
+        covered::apply(target, damage.rects(), picture, source)?;
     } else if direct {
         copy::run(source, damage.rects(), target, 0)?;
     } else {
@@ -188,10 +205,7 @@ fn write(
     }
 
     match &picture.cursor {
-        Some(draw) => super::stream_cursor::draw_in_slot(target, picture.bounds, damage, draw),
+        Some(draw) => stream_cursor::draw_in_slot(target, picture.bounds, damage, draw),
         None => Ok(()),
     }
 }
-
-mod placed;
-use placed::write_placed;

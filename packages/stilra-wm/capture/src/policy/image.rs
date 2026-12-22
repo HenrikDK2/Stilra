@@ -9,8 +9,9 @@ use std::{
 };
 use stilra_sys::peercred::PeerProcess;
 
+/// One executable file as it was on disk: a replaced or changed file is another image.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Image {
+pub struct Image {
     pub path: String,
     device: u64,
     inode: u64,
@@ -43,21 +44,23 @@ impl Image {
         (Some(&image) == Self::from_path(&path).as_ref()).then_some(image)
     }
 
-    pub(super) fn record(&self) -> String {
+    /// The line that stores this image; [`Image::parse`] reads it.
+    pub fn record(&self) -> String {
         format!(
             "v2\t{}\t{}\t{}\t{}\t{}",
             self.device, self.inode, self.seconds, self.nanos, self.path
         )
     }
 
-    pub(super) fn parse(line: &str) -> Option<Self> {
+    /// Reads a [`Image::record`] line; `None` for every other text.
+    pub fn parse(line: &str) -> Option<Self> {
         let mut fields = line.strip_prefix("v2\t")?.splitn(5, '\t');
         let device = fields.next()?.parse().ok()?;
         let inode = fields.next()?.parse().ok()?;
         let seconds = fields.next()?.parse().ok()?;
         let nanos = fields.next()?.parse().ok()?;
         let path = fields.next()?;
-        super::recordable(path).then(|| Self {
+        super::saved::recordable(path).then(|| Self {
             device,
             inode,
             seconds,
@@ -67,14 +70,17 @@ impl Image {
     }
 }
 
-pub(super) struct Peer {
+/// The process at the other end of a client socket, and the executable it ran when
+/// it connected.
+pub struct Peer {
     process: PeerProcess,
     pid: u32,
     image: Image,
 }
 
 impl Peer {
-    pub(super) fn new(socket: &UnixStream, pid: u32, exe: &str) -> Option<Self> {
+    /// The peer of `socket`; `None` unless process `pid` still runs `exe` unchanged.
+    pub fn new(socket: &UnixStream, pid: u32, exe: &str) -> Option<Self> {
         let process = PeerProcess::from_socket(socket).ok()?;
         let image = Image::running(pid)?;
         (image.path == exe && process.is_alive()).then_some(Self {
@@ -84,7 +90,8 @@ impl Peer {
         })
     }
 
-    pub(super) fn current(&self) -> Option<&Image> {
+    /// The executable while the process lives and still runs it unchanged.
+    pub fn current(&self) -> Option<&Image> {
         (Image::running(self.pid).as_ref() == Some(&self.image) && self.process.is_alive())
             .then_some(&self.image)
     }
@@ -92,7 +99,7 @@ impl Peer {
 
 /// A basename may abbreviate exactly one trusted installation. An explicit
 /// absolute path also supports user-selected local builds.
-pub(super) fn resolve(pattern: &str) -> Option<Image> {
+pub fn resolve(pattern: &str) -> Option<Image> {
     let path = Path::new(pattern);
     if path.is_absolute() {
         return Image::from_path(path);
@@ -121,7 +128,7 @@ pub(super) fn resolve(pattern: &str) -> Option<Image> {
 
 /// Restrictive rules also match what /proc reports after following an alias.
 /// A basename without a unique trusted resolution still matches literally.
-pub(super) fn alias(pattern: &str) -> Option<String> {
+pub fn alias(pattern: &str) -> Option<String> {
     let path = Path::new(pattern);
     if path.is_absolute() {
         path.canonicalize()

@@ -8,9 +8,9 @@ use crate::{
         target::Target,
     },
     cursor_theme::Image,
-    handlers::share::protocol::wm_share_session_v1::State as Shown,
 };
 use std::sync::Arc;
+use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
 use stilra_sys::shared_mapping::SharedMapping;
 use wm_core::layout::Rect;
 

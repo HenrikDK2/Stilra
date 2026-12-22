@@ -9,7 +9,7 @@ fn attribute(supply: &Path, name: &str) -> String {
 }
 
 /// True when a system battery can power the machine and mains is offline.
-pub(super) fn on_battery() -> bool {
+pub fn on_battery() -> bool {
     // Test switch: `WM_TEST_ON_BATTERY=1` or `0` replaces the sysfs reading.
     if let Some(forced) = stilra_sys::test_var!("WM_TEST_ON_BATTERY") {
         return forced == "1";
@@ -54,11 +54,11 @@ fn on_battery_in(supplies: &Path) -> bool {
     has_battery
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    #[stilra_unit::test]
+    #[test]
     fn peripheral_and_absent_batteries_do_not_shorten_desktop_idle() {
         let supplies = stilra_test::Sandbox::new("idle-supplies");
         let mouse = supplies.create_dir("hidpp_battery_0");
@@ -75,7 +75,7 @@ mod tests {
         assert!(on_battery_in(supplies.path()));
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn idle_uses_available_system_batteries_when_mains_is_offline() {
         let supplies = stilra_test::Sandbox::new("idle-mixed");
         let primary = supplies.create_dir("BAT0");
@@ -98,39 +98,5 @@ mod tests {
         assert!(!on_battery_in(supplies.path()));
         fs::write(ac.join("scope"), "Device\n").unwrap();
         assert!(on_battery_in(supplies.path()));
-    }
-}
-
-impl crate::state::State {
-    pub(super) fn watch_supplies(&mut self) {
-        use std::os::fd::AsFd;
-        use stilra_sys_display::device::PowerSupplyMonitor;
-        if self.session.idle.config.on_battery >= 1.0 {
-            self.session.idle.supply = None;
-        } else if self.session.idle.supply.is_none() {
-            let supply = PowerSupplyMonitor::subscribe().and_then(|monitor| {
-                self.sync.poll.watch(monitor.as_fd(), super::SUPPLY_TOKEN)?;
-                Ok(monitor)
-            });
-            match supply {
-                Ok(monitor) => self.session.idle.supply = Some(monitor),
-                Err(error) => stilra_log::warn!("idle", "power supply events unavailable: {error}"),
-            }
-        }
-    }
-
-    pub(crate) fn idle_supply_changed(&mut self) {
-        let Some(watch) = &self.session.idle.supply else {
-            return;
-        };
-        match watch.changed() {
-            Ok(false) => return,
-            Ok(true) => {}
-            Err(error) => {
-                self.session.idle.supply = None;
-                stilra_log::warn!("idle", "power supply events stopped: {error}");
-            }
-        }
-        self.idle_evaluate(stilra_sys::time::monotonic_ns());
     }
 }

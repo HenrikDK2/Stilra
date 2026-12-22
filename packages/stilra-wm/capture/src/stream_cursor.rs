@@ -2,21 +2,20 @@
 //! `cursor` and `cursor_image` events (`metadata`).
 //!
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`, Cursor. The pointer is placed
-//! once per loop pass from the sprite `flush_capture` already computed, so pointer
+//! once per loop pass from the sprite the flush of all captures computed, so pointer
 //! motion adds no wakeup and no per-event allocation; an image is encoded only when
 //! it changes.
 
-use super::{
+use crate::{
     cursor::{self, Draw, Drawn, Placed},
     damage::FrameDamage,
-    stream::Placement,
+    placement::Placement,
     target::Target,
 };
 
-use crate::handlers::share::protocol::{
+use stilra_protocols::server::share::{
     wm_share_session_v1::WmShareSessionV1, wm_share_v1::CursorMode,
 };
-use crate::render::sprite::{SPAN_PIXELS, blend_le_span, blend_pixel, blend_row};
 
 use std::{
     io::{self, Write},
@@ -24,6 +23,7 @@ use std::{
 };
 
 use wm_core::layout::Rect;
+use wm_core::sprite::{SPAN_PIXELS, blend_le_span, blend_pixel, blend_row};
 
 const BYTES_PER_PIXEL: usize = 4;
 
@@ -32,7 +32,7 @@ const MAX_SIDE: u32 = 256;
 
 /// What a stream shows of the pointer.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum Mode {
+pub enum Mode {
     #[default]
     Hidden,
     Embedded,
@@ -40,7 +40,8 @@ pub(crate) enum Mode {
 }
 
 impl Mode {
-    pub(crate) fn from_protocol(mode: CursorMode) -> Self {
+    /// The mode a session asked for; unknown ones hide the pointer.
+    pub fn from_protocol(mode: CursorMode) -> Self {
         match mode {
             CursorMode::Embedded => Self::Embedded,
             CursorMode::Metadata => Self::Metadata,
@@ -59,20 +60,21 @@ struct Sent {
 
 /// Per-stream pointer state.
 #[derive(Default)]
-pub(crate) struct StreamCursor {
-    pub(crate) mode: Mode,
+pub struct StreamCursor {
+    pub mode: Mode,
     /// Embedded: what the newest frame wants drawn, slot pixels.
     wanted: Option<Drawn>,
     /// Metadata: last `cursor` event; `None` while hidden.
     sent: Option<Sent>,
-    /// Metadata: `Cursor::generation` of the last `cursor_image`.
+    /// Metadata: `Placed::generation` of the last `cursor_image`.
     image_generation: Option<u64>,
     /// Metadata: serial of the last `cursor_image`.
     image_serial: u32,
 }
 
 impl StreamCursor {
-    pub(crate) fn new(mode: Mode) -> Self {
+    /// No pointer shown or reported yet.
+    pub fn new(mode: Mode) -> Self {
         Self {
             mode,
             ..Self::default()
@@ -81,7 +83,8 @@ impl StreamCursor {
 
     /// Embedded: the sprite to draw now. Returns whether the stream's wanted
     /// sprite changed (the caller marks the ring fresh).
-    pub(crate) fn want(&mut self, draw: Option<&Draw>) -> bool {
+    #[inline]
+    pub fn want(&mut self, draw: Option<&Draw>) -> bool {
         let wanted = draw.map(Draw::drawn);
         let changed = wanted != self.wanted;
         self.wanted = wanted;
@@ -93,12 +96,7 @@ impl StreamCursor {
     ///
     /// `placed` is the sprite in slot pixels, `crop` the content rectangle the
     /// positions are relative to.
-    pub(crate) fn report(
-        &mut self,
-        object: &WmShareSessionV1,
-        placed: Option<&Placed>,
-        crop: Rect,
-    ) {
+    pub fn report(&mut self, object: &WmShareSessionV1, placed: Option<&Placed>, crop: Rect) {
         let visible = placed.filter(|placed| {
             placed.image.width <= MAX_SIDE
                 && placed.image.height <= MAX_SIDE
@@ -165,7 +163,7 @@ fn write_memfd(bytes: &[u8]) -> io::Result<std::fs::File> {
 
 /// The pointer image placed in slot pixels. `pointer` is the sprite on the output;
 /// the hotspot must be over the source area, else the stream shows no pointer.
-pub(crate) fn in_slot(placement: Placement, pointer: &Placed, mode: Mode) -> Option<Placed> {
+pub fn in_slot(placement: Placement, pointer: &Placed, mode: Mode) -> Option<Placed> {
     let source = placement.source;
     let content = placement.content;
     let (hotspot_x, hotspot_y) = pointer.hotspot_position();
@@ -209,7 +207,8 @@ fn scaled(offset: i32, to: i32, from: i32) -> i32 {
 }
 
 /// The part of a placed sprite inside the content area, if any.
-pub(crate) fn clipped(placed: Option<Placed>, content: Rect) -> Option<Draw> {
+#[inline]
+pub fn clipped(placed: Option<Placed>, content: Rect) -> Option<Draw> {
     let placed = placed?;
     let clipped = placed.sprite.clip(content);
 
@@ -221,7 +220,7 @@ pub(crate) fn clipped(placed: Option<Placed>, content: Rect) -> Option<Draw> {
 ///
 /// `cursor::track` puts the whole clipped rectangle into the damage whenever the
 /// sprite changed or composed damage touched it, so the pixels below are clean.
-pub(crate) fn draw_in_slot(
+pub fn draw_in_slot(
     target: &Target,
     bounds: Rect,
     damage: &FrameDamage,

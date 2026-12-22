@@ -119,7 +119,7 @@ pub(super) const TAIL: &[Span] = &[
         "marker",
         "evidence",
         &[(
-            "packages/stilra-wm/main/src/capture/times.rs",
+            "packages/stilra-wm/capture/src/times.rs",
             "note_lease_waits",
         )],
     ),
