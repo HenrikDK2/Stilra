@@ -1,6 +1,10 @@
 //! Turns the model's choice into the outcome the portal receives.
-use super::{PickOutcome, host::Host, model::Choice};
-use crate::source::{Options, Rect, Selection, Source};
+use crate::{
+    PickOutcome,
+    host::Host,
+    model::Choice,
+    source::{Options, Rect, Selection, Source},
+};
 
 impl Host {
     fn selection(&self, source: Source) -> Selection {
@@ -15,7 +19,7 @@ impl Host {
             cursor: settings.hide_cursor.then(|| "hidden".to_owned()),
             resize: (window && settings.resize).then(|| "resize".to_owned()),
             size: (!window && !size.is_empty()).then(|| size.to_owned()),
-            fps: super::model::FRAME_RATES[settings.frame_rate],
+            fps: crate::model::FRAME_RATES[settings.frame_rate],
             switchable: settings.switchable,
         };
 

@@ -1,5 +1,5 @@
 //! `Picker` implementation over `Host`, and wm-initiated entry points.
-use super::{
+use crate::{
     BindOutcome, BindRequest, ConsentRequest, PickOutcome, PickRequest, Picker, consent::Consent,
     host::Host, surface::Kind,
 };
@@ -26,7 +26,7 @@ impl Picker for Real {
         self.0.paint_all(true);
     }
 
-    fn open_access(&mut self, request: super::AccessRequest) -> bool {
+    fn open_access(&mut self, request: crate::AccessRequest) -> bool {
         self.0.open_access(request)
     }
 
@@ -34,7 +34,7 @@ impl Picker for Real {
         self.0.close_access(handle);
     }
 
-    fn take_access(&mut self) -> Vec<(String, super::AccessOutcome)> {
+    fn take_access(&mut self) -> Vec<(String, crate::AccessOutcome)> {
         std::mem::take(&mut self.0.access_answers)
     }
 
@@ -144,7 +144,7 @@ impl Host {
             "Screen"
         };
 
-        self.consent = Some(super::host::ActiveConsent {
+        self.consent = Some(crate::host::ActiveConsent {
             consent: Consent::new(request.exe, request.app_id, kind, request.label),
             motion: stilra_app::pointer::Motion::new(),
             object: request.object,
@@ -153,7 +153,7 @@ impl Host {
         });
         self.arm_at = Some(
             stilra_sys::time::instant()
-                + Duration::from_millis(super::consent::ARM_MS) / time_scale(),
+                + Duration::from_millis(crate::consent::ARM_MS) / time_scale(),
         );
         let _ = link.connection.flush();
         self.schedule();

@@ -1,8 +1,8 @@
 //! GlobalShortcuts approval dialog on the host: one overlay at a time, the
 //! next request waits for the globals or for the dialog before it.
-use super::{
+use crate::{
+    bind::ui::BindUi,
     bind::{BindOutcome, BindRequest},
-    bind_ui::BindUi,
     host::{ActiveBind, Host},
     keys::Reply,
     surface::Kind,

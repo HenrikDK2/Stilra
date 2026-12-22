@@ -1,5 +1,5 @@
 //! Region overlay lifecycle: open over the picker's output, close back.
-use super::{PickOutcome, host::Host, surface::Kind};
+use crate::{PickOutcome, host::Host, surface::Kind};
 
 impl Host {
     /// Hides the picker and covers its output with the region overlay.

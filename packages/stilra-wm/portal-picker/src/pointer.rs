@@ -5,7 +5,7 @@ use super::{
     keys::Reply,
     layout::Layout,
     model::{Choice, EmptyAction, Model, Tab, Zone},
-    paint_side,
+    paint::side,
     ui::input::Pointer,
 };
 
@@ -206,8 +206,8 @@ fn click(model: &mut Model, catalog: &Catalog, hit: Hit) -> Reply {
             model.zone = Zone::Options;
             model.footer = 0;
         }
-        Hit::Setting(slot) => paint_side::activate(model, slot),
-        Hit::Option(option) => paint_side::choose(model, option),
+        Hit::Setting(slot) => side::activate(model, slot),
+        Hit::Option(option) => side::choose(model, option),
         Hit::Popup | Hit::Grid | Hit::Scrollbar => {}
         Hit::Empty(EmptyAction::ClearFilter) => {
             model.filter.clear();

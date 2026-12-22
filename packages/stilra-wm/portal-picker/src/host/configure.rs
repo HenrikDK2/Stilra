@@ -1,5 +1,5 @@
 //! Picker surface lookup and configure handling.
-use super::{
+use crate::{
     color_ui::ColorUi,
     host::Host,
     region_ui::RegionUi,

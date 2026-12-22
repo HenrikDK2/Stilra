@@ -1,6 +1,6 @@
 //! Thumbnail subscriptions and deadlines for thumbnail pacing, consent arming,
 //! and releasing idle overlay buffers.
-use super::{
+use crate::{
     host::Host, images::Subject, layout::Layout, model::Tab, surface::Kind, thumbs,
     ui::input::Pointer,
 };
@@ -105,7 +105,7 @@ impl Host {
 
         if thumbs_active && self.next_tick.is_none() {
             self.next_tick = Some(
-                now + Duration::from_millis(thumbs::INTERVAL_MS) / super::host_wm::time_scale(),
+                now + Duration::from_millis(thumbs::INTERVAL_MS) / crate::host::wm::time_scale(),
             );
         }
 

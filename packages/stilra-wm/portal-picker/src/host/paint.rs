@@ -1,5 +1,5 @@
 //! Painting of the host's overlays into shm buffers.
-use super::{
+use crate::{
     host::{Active, ActiveBind, ActiveConsent, Host},
     layout::Layout,
     paint::{self, View},
@@ -102,7 +102,7 @@ impl Host {
                         .motion
                         .present(&dialog.feedback, now, &root, &link.queue.handle());
                     let parts = (request, confirm, &dialog.modal);
-                    super::access::AccessDialog::paint(parts, tint, brush, (width, height));
+                    crate::access::AccessDialog::paint(parts, tint, brush, (width, height));
                 },
             );
         }
@@ -212,7 +212,7 @@ impl OverlayPaint<'_> {
 
     fn region(
         &mut self,
-        region: &super::region_ui::RegionUi,
+        region: &crate::region_ui::RegionUi,
         surface: &mut Surface,
         motion: &mut stilra_app::pointer::Motion,
     ) {

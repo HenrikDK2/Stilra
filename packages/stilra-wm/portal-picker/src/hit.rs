@@ -5,7 +5,7 @@ use super::{
     data::Catalog,
     layout::Layout,
     model::{EmptyAction, Model, Tab},
-    paint_side,
+    paint::side,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub enum Hit {
 
 pub fn hit_test(layout: &Layout, model: &Model, catalog: &Catalog, x: i32, y: i32) -> Option<Hit> {
     if model.options_open {
-        if let Some((setting, menu)) = paint_side::active_menu(model, layout)
+        if let Some((setting, menu)) = side::active_menu(model, layout)
             && menu.menu_area().is_some_and(|area| area.contains(x, y))
         {
             return Some(

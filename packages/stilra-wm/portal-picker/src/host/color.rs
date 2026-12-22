@@ -1,6 +1,6 @@
 //! Color pick overlay of the host: report the covered output, receive the
 //! frame, paint the loupe, answer with the clicked pixel.
-use super::{PickOutcome, color_ui::ColorUi, host::Host, keys::Reply};
+use crate::{PickOutcome, color_ui::ColorUi, host::Host, keys::Reply};
 
 use stilra_image::Image;
 

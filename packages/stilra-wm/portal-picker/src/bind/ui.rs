@@ -7,9 +7,8 @@ mod pointer;
 mod row;
 mod search;
 
-use super::{
+use crate::{
     bind::{BindItem, BindOutcome, BindRequest},
-    bind_keys,
     keys::Reply,
     ui::input::{Key, Navigation},
 };
@@ -46,7 +45,7 @@ enum Edit {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Hit {
+pub(crate) enum Hit {
     Trigger(usize),
     Modifiers(usize),
     Option(usize),
@@ -212,7 +211,7 @@ impl BindUi {
     fn capture(&mut self, key: &Key) {
         if key.sym == ESCAPE && key.mods.held() == KeyMods::NONE {
             self.edit = Edit::None;
-        } else if let Some(trigger) = bind_keys::capture(key) {
+        } else if let Some(trigger) = super::keys::capture(key) {
             self.edit = Edit::None;
             self.set_trigger(trigger);
         }
@@ -221,7 +220,7 @@ impl BindUi {
     /// Consumes the press only if it was recorded. Plain clicks still operate the dialog.
     pub fn button(&mut self, code: u32) -> bool {
         if self.edit == Edit::Trigger
-            && let Some(trigger) = bind_keys::button(code, self.mods)
+            && let Some(trigger) = super::keys::button(code, self.mods)
         {
             self.edit = Edit::None;
             self.set_trigger(trigger);

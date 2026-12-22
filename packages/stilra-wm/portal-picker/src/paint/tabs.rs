@@ -1,5 +1,5 @@
 //! Source tiles, their secondary details, and the region entry point.
-use super::{
+use crate::{
     hit::Hit,
     images::Subject,
     model::{Choice, ultrawide_name},
@@ -106,7 +106,7 @@ pub fn screens(brush: &mut Brush, view: &View<'_>) {
         let ink = brush.theme.text2;
         brush.label_left("Share part of a display", BODY, layout.chips_label, ink);
 
-        for (index, part) in super::pointer::PARTS.into_iter().enumerate() {
+        for (index, part) in crate::pointer::PARTS.into_iter().enumerate() {
             let selected = matches!(&view.model.choice, Some(Choice::Ultrawide(name, picked))
                 if name == &output.name && *picked == part);
             Tab::new(layout.chips[index], ultrawide_name(part))
@@ -155,7 +155,7 @@ pub fn metadata(brush: &mut Brush, view: &View<'_>) {
     }
 
     let (title, detail) = match view.model.tab {
-        super::model::Tab::Windows => {
+        crate::model::Tab::Windows => {
             let cards = view.model.cards(view.catalog);
             let Some(card) = cards.get(index) else { return };
             let top = card.toplevel;
@@ -178,7 +178,7 @@ pub fn metadata(brush: &mut Brush, view: &View<'_>) {
             };
             (top.title.as_str(), info)
         }
-        super::model::Tab::Screens => {
+        crate::model::Tab::Screens => {
             let Some(output) = view.catalog.outputs.get(index) else {
                 return;
             };
@@ -190,7 +190,7 @@ pub fn metadata(brush: &mut Brush, view: &View<'_>) {
                 format!("{} × {} · {kind}", mode.width, mode.height),
             )
         }
-        super::model::Tab::Region => return,
+        crate::model::Tab::Region => return,
     };
 
     let cell = layout.grid.cell(index, layout.scroll);

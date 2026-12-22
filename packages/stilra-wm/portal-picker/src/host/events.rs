@@ -1,5 +1,5 @@
 //! Event processing of the host: input to model, feed changes, outcomes.
-use super::{
+use crate::{
     PickOutcome,
     bind::BindOutcome,
     consent::Decision,
@@ -103,7 +103,7 @@ impl Host {
                 false
             }
             Event::Closed(Kind::Access) => {
-                self.access_decide(super::AccessOutcome::Unavailable);
+                self.access_decide(crate::AccessOutcome::Unavailable);
                 false
             }
             Event::Closed(_) => {
@@ -183,7 +183,7 @@ impl Host {
     }
 
     fn picker_key(&mut self, key: Key) -> bool {
-        use super::hit::Hit;
+        use crate::hit::Hit;
 
         let reply = self.with_picker(|model, catalog, layout, pointer| {
             let reply = keys::key(model, catalog, layout, &key);

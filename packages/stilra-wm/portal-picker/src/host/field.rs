@@ -3,7 +3,7 @@ use std::{os::fd::AsFd, time::Duration};
 use stilra_app::text_field;
 use stilra_ui::{FieldPointer, TextEdit};
 
-use super::{
+use crate::{
     host::Host,
     model::Tab,
     surface::Kind,
@@ -172,13 +172,13 @@ impl Host {
 
                 if handled {
                     if matches!(event, Pointer::Down(..)) {
-                        active.model.navigation = super::ui::input::Navigation::Pointer;
+                        active.model.navigation = crate::ui::input::Navigation::Pointer;
                     }
 
                     active.pointer.cancel();
-                    active.pointer.hover = Some(super::hit::Hit::Filter);
+                    active.pointer.hover = Some(crate::hit::Hit::Filter);
                     active.model.filtering = true;
-                    active.model.zone = super::model::Zone::Grid;
+                    active.model.zone = crate::model::Zone::Grid;
                 }
 
                 handled && !matches!(event, Pointer::Up(..) | Pointer::Leave)

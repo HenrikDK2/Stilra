@@ -1,5 +1,5 @@
 //! Trigger capture. Captured modifiers are required. The editor can allow extras.
-use super::{
+use crate::{
     trigger::{BUTTONS, physical_key},
     ui::input::Key,
 };
