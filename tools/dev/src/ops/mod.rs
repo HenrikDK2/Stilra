@@ -8,6 +8,7 @@ mod check_cache;
 mod check_gate;
 mod gate;
 mod gate_cache;
+mod gate_evidence;
 mod gate_full;
 mod gate_run;
 mod gate_summary;
