@@ -41,8 +41,10 @@ impl Dispatch<Grab, ()> for Probe {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let grab::Event::Key { .. } = event {
-            state.keys += 1;
+        match event {
+            grab::Event::Key { .. } => state.keys += 1,
+            grab::Event::RepeatInfo { rate, delay } => state.repeats.push((rate, delay)),
+            _ => {}
         }
     }
 }
@@ -98,6 +100,33 @@ fn input_method_needs_approval_and_never_grabs_locked_presses() {
 }
 
 delegate_noop!(Probe: ignore wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2);
+
+/// The method repeats held keys itself, so it needs the user's setting and every change of it.
+#[stilra_unit::test]
+fn a_grab_learns_the_key_repeat_setting() {
+    let mut seat = TestSeat::new("input-method");
+    let set = |seat: &mut TestSeat, rate, delay| {
+        let rule = wm_core::config::InputRule {
+            repeat_rate: Some(rate),
+            repeat_delay: Some(delay),
+            ..Default::default()
+        };
+        seat.state
+            .configure_input(vec![rule], true, Default::default());
+    };
+    set(&mut seat, 40, 300);
+
+    let q = &seat.queue.handle();
+    let manager = seat.bind::<Manager>();
+    let method = manager.get_input_method(&seat.bind::<WlSeat>(), q, ());
+    let _grab = method.grab_keyboard(q, ());
+    seat.pump();
+    assert_eq!(seat.probe.repeats, [(40, 300)]);
+
+    set(&mut seat, 10, 500);
+    seat.pump();
+    assert_eq!(seat.probe.repeats, [(40, 300), (10, 500)]);
+}
 
 #[stilra_unit::test]
 fn revoked_popup_cannot_return_with_a_new_registration() {

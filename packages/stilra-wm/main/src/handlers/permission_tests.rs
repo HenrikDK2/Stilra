@@ -16,6 +16,7 @@ struct Probe {
     unavailable: usize,
     activations: usize,
     keys: usize,
+    repeats: Vec<(i32, i32)>,
     pointer_events: Vec<virtual_pointer::Recorded>,
 }
 
