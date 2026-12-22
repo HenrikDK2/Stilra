@@ -70,11 +70,18 @@ pub(super) fn animations(
     Ok(())
 }
 
+/// The compositor gives back the pages of client buffers between one and two sweeps after it
+/// last read them (`PERIOD_NS` in stilra-wm's `shm/warm.rs`): 80 to 140 MiB after a quick run.
+const PAGE_RELEASE_MS: u64 = 2 * 3000;
+/// The final memory is read at the end of this phase, so it outlasts that release. When it
+/// lasted two seconds, chance decided whether those pages still counted.
+const FINAL_IDLE_MS: u64 = PAGE_RELEASE_MS;
+
 /// Keep the default 1.6s focus hold and 150ms indicator fade in the
 /// measured settle phase. Spawn-only runs have no animated focus trial.
 pub(super) fn no_input(rounds: usize) -> [(&'static str, u64); 2] {
     let settle = if rounds == 0 { 750 } else { 2000 };
-    [("settle", settle), ("idle", 2000)]
+    [("settle", settle), ("idle", FINAL_IDLE_MS)]
 }
 
 enum Action {
@@ -155,13 +162,18 @@ fn default_mixed_actions_and_rapid_reversals_fit_eighteen_seconds_of_pacing() {
     // trials, idle and reporting. Never truncate a slow run to meet that target.
     // No host: the pacing budget is for the full mix, not one sized down to this machine.
     let options = super::parse_on(&[".".into()], None).unwrap();
-    let [(_, settle), (_, idle)] = no_input(options.rounds);
+    let [(_, settle), _] = no_input(options.rounds);
     assert!(
         settle > 1600 + 150,
         "idle includes the focus indicator fade"
     );
-    assert_eq!(idle, 2000);
-    assert_eq!(no_input(0), [("settle", 750), ("idle", 2000)]);
+    for rounds in [0, options.rounds] {
+        let [(_, settle), (_, idle)] = no_input(rounds);
+        assert!(
+            settle + idle > PAGE_RELEASE_MS + 500,
+            "the final memory counts pages that are about to be released"
+        );
+    }
     let mut keys = 0;
     let mut probes = 0;
     let mut drags = 0;

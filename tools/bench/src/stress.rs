@@ -209,6 +209,9 @@ fn mixed(options: &Options) -> Result<Duration> {
             }
 
             let client = launcher.launch(&mut session, *kind)?;
+            // One window at a time: tiles go to windows in the order they map. Side by side that
+            // order changed with every run, and with it which client got the largest tile.
+            launcher.wait_for_fillers();
             if let Some(recorder) = &mut input.fixtures {
                 recorder.commit(index, *kind);
             }
