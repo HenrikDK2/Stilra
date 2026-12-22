@@ -6,6 +6,7 @@ use crate::profile::storage::{self, Read};
 
 impl Surface {
     pub(crate) fn install_downscale_snapshot(&mut self, pixels: PixelStorage) {
+        self.keep_source_rows();
         self.forget_row_hashes();
         self.scaling.placement = None;
         self.scaling.downscale.snapshot_buffer = self
@@ -81,6 +82,7 @@ impl State {
             // The physical image becomes the surface's own; the next buffer imports whole.
             surface.install_downscale_snapshot(pixels);
         } else {
+            surface.keep_source_rows();
             surface.forget_row_hashes();
             surface.solid_rows.fill(None);
             surface.restore_pixels(pixels);

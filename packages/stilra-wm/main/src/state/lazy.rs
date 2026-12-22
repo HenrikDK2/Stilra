@@ -368,7 +368,7 @@ impl State {
                 surface.pixels_lost = true;
                 surface.forget_native_texture();
 
-                if !self.reimport_lost_pixels(index) {
+                if !self.reimport_pixels(index) {
                     let surface = &mut self.surfaces[index];
                     surface.pixels = PixelStorage::new(bytes);
                     asked |= surface.request_repaint(&mut self.serial);

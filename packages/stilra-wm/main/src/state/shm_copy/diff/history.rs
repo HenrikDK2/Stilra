@@ -29,6 +29,10 @@ impl RowHistory {
         &self.hashes
     }
 
+    pub(crate) fn shared_hashes(&self) -> Arc<Vec<u64>> {
+        Arc::clone(&self.hashes)
+    }
+
     /// The client may have switched from video to mostly static content.
     pub(crate) fn retry(&mut self) {
         if !self.enabled() {

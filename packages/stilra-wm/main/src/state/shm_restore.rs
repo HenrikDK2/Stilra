@@ -1,4 +1,5 @@
-//! Restoring a texture-only surface from its last shm attachment.
+//! Restoring a surface's whole image from its last shm attachment: after the GPU lost the
+//! only copy, and when the scale changes while only a smaller copy is left (`downscale`).
 //!
 //! A client may destroy its wl_buffer as soon as we send release, and a window that then
 //! sits idle has no other copy of its image: without one it turns black when the GPU is
@@ -16,7 +17,14 @@ use std::{os::unix::fs::MetadataExt, sync::Arc};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::{Resource, Weak};
 
-pub(super) enum Source {
+/// The last shm attachment, to read the whole image from again.
+pub(super) struct Source {
+    buffer: Attachment,
+    /// Row hashes of its image, kept while the shown copy is smaller than the buffer.
+    rows: Arc<Vec<u64>>,
+}
+
+enum Attachment {
     /// Usable only while the client keeps the buffer.
     Live(Weak<WlBuffer>),
     Kept(WlBuffer),
@@ -30,11 +38,24 @@ impl Surface {
             && buffer
                 .data::<Buffer>()
                 .is_some_and(|shm| !shm.ten_bit && shm.lease.roomy());
-        self.shm_source = Some(if keep {
-            Source::Kept(buffer.clone())
-        } else {
-            Source::Live(buffer.downgrade())
+        self.shm_source = Some(Source {
+            buffer: if keep {
+                Attachment::Kept(buffer.clone())
+            } else {
+                Attachment::Live(buffer.downgrade())
+            },
+            rows: Arc::default(),
         });
+    }
+
+    /// The row table is about to be dropped although the attachment still holds the image:
+    /// what it knows is kept to check the attachment by.
+    pub(super) fn keep_source_rows(&mut self) {
+        if let Some(source) = &mut self.shm_source
+            && !self.rows.hashes().is_empty()
+        {
+            source.rows = self.rows.shared_hashes();
+        }
     }
 }
 
@@ -45,10 +66,12 @@ impl State {
         let mut buffers: Vec<&Buffer> = self
             .surfaces
             .iter()
-            .filter_map(|surface| match &surface.shm_source {
-                Some(Source::Kept(buffer)) if !buffer.is_alive() => buffer.data::<Buffer>(),
-                _ => None,
-            })
+            .filter_map(
+                |surface| match surface.shm_source.as_ref().map(|s| &s.buffer) {
+                    Some(Attachment::Kept(buffer)) if !buffer.is_alive() => buffer.data::<Buffer>(),
+                    _ => None,
+                },
+            )
             .collect();
         let pool = |buffer: &Buffer| Arc::as_ptr(&buffer.file);
         buffers.sort_unstable_by_key(|buffer| (pool(buffer), std::ptr::from_ref(*buffer)));
@@ -64,12 +87,18 @@ impl State {
 
     /// Publish only a complete image. A truncated or reused pool leaves the
     /// surface to the repaint request.
-    pub(super) fn reimport_lost_pixels(&mut self, index: usize) -> bool {
+    pub(in crate::state) fn reimport_pixels(&mut self, index: usize) -> bool {
         let surface = &self.surfaces[index];
-        let (resource, verify) = match &surface.shm_source {
-            Some(Source::Live(weak)) => (weak.upgrade().ok(), false),
-            Some(Source::Kept(buffer)) => (Some(buffer.clone()), true),
-            None => return false,
+        let Some(source) = &surface.shm_source else {
+            return false;
+        };
+        let (resource, verify) = match &source.buffer {
+            Attachment::Live(weak) => (weak.upgrade().ok(), false),
+            Attachment::Kept(buffer) => (Some(buffer.clone()), true),
+        };
+        let known = match surface.rows.hashes() {
+            [] => &source.rows,
+            rows => rows,
         };
         let Some(buffer) = resource.as_ref().and_then(Resource::data::<Buffer>) else {
             return false;
@@ -98,7 +127,7 @@ impl State {
             stride,
             stride,
             rows,
-        ) || (verify && !matches_commit(&pixels, stride, surface.rows.hashes()))
+        ) || (verify && !matches_commit(&pixels, stride, known))
         {
             return false;
         }
