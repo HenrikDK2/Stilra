@@ -29,7 +29,7 @@ pub fn known(name: &str) -> bool {
 }
 
 /// `file::function` strings (short path under the wm source root, or `crate/src/...` for other
-/// wm crates), deduplicated in order. Panics on an unknown name, like the Python `KeyError`.
+/// wm crates), deduplicated in order. Panics on an unknown name.
 pub fn entries(names: &[&str]) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
 

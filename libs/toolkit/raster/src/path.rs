@@ -118,7 +118,12 @@ impl Mask {
         for row in self.pixels.chunks(self.width.max(1)) {
             if let Some(first) = row.iter().position(|&pixel| pixel >= minimum) {
                 left = left.min(first);
-                right = right.max(row.iter().rposition(|&pixel| pixel >= minimum).unwrap() + 1);
+                right = right.max(
+                    row.iter()
+                        .rposition(|&pixel| pixel >= minimum)
+                        .expect("the row has a covered pixel")
+                        + 1,
+                );
             }
         }
 

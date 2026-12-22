@@ -9,19 +9,17 @@
 use super::blur::begin;
 use super::canvas::{Area, Canvas, Paint};
 use super::constants::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
+use super::device_image::{bind_general_view, point_set};
 use super::ffi::*;
 use super::hdr_pipelines::OutputPipeline;
-use super::layers::{EffectImage, Kind, Stage, bind_general_view, point_set};
+use super::layers::{EffectImage, Kind, Stage};
 use super::pipelines::QUAD_VERTEX_COUNT;
 
 use super::QuadPipelines;
 use crate::shaders;
 use std::io::{Error, Result};
-use std::ptr::{from_ref, null, null_mut};
+use std::ptr::{null, null_mut};
 use std::rc::Rc;
-
-/// `VK_SHADER_STAGE_FRAGMENT_BIT`: the stage reading the push constants.
-const STAGE_FRAGMENT: u32 = 0x10;
 
 /// Consecutive direct-encode (`Paint::light_encoded`) frames without `Paint::light()`
 /// before releasing the RGBA16F light image (32–64 MiB VRAM at 1440p/4K).
@@ -95,7 +93,10 @@ impl OutputStage {
 
         if self.frame_sets.len() < MAX_CACHED_VIEWS {
             let (mut pool, mut set) = (null_mut(), null_mut());
-            if let Err(error) = bind_general_view(&self.graphics, view, &mut pool, &mut set) {
+            let sampler = self.graphics.sampler;
+            if let Err(error) =
+                bind_general_view(&self.graphics, view, sampler, &mut pool, &mut set)
+            {
                 if !pool.is_null() {
                     // SAFETY: `pool` was created for this device and failed before use.
                     unsafe {
@@ -114,7 +115,7 @@ impl OutputStage {
 
         let entry = &mut self.frame_sets[0];
         // SAFETY: `uploads` waited for the previous frame, the last user of the set.
-        unsafe { point_set(&self.graphics, entry.set, view) };
+        unsafe { point_set(&self.graphics, entry.set, view, self.graphics.sampler) };
         entry.view = view;
         Ok(entry.set)
     }
@@ -161,7 +162,7 @@ impl OutputStage {
 
     /// The set sampling the light image, once a frame allocated it.
     pub(super) fn light_set(&self) -> Option<Handle> {
-        self.light.as_ref().map(|light| light.set)
+        self.light.as_ref().map(|light| light.storage.set)
     }
 
     pub(super) fn light_image(&self) -> Option<&EffectImage> {
@@ -252,9 +253,9 @@ impl<'a> Paint<'a> {
             .sdr
             .as_ref()
             .filter(|_| canvas.scene_light)
-            .map(|scene| scene.set);
+            .map(|scene| scene.storage.set);
         let target_view = canvas.target.view;
-        let stage = canvas.hdr.as_mut().unwrap();
+        let stage = canvas.hdr.as_mut().expect("created above");
         stage.frame = match scene_set {
             Some(set) => set,
             None => stage.select_target_view(target_view)?,
@@ -270,23 +271,23 @@ impl<'a> Paint<'a> {
 
         let extent = canvas.target.extent;
         let direct = if direct {
-            let stage = canvas.hdr.as_mut().unwrap();
+            let stage = canvas.hdr.as_mut().expect("created above");
             if stage.light.is_some() {
                 stage.idle_light_frames = stage.idle_light_frames.saturating_add(1);
             }
             Some(canvas.begin_codes(None))
         } else {
             let graphics = canvas.target.graphics.clone();
-            let stage = canvas.hdr.as_mut().unwrap();
+            let stage = canvas.hdr.as_mut().expect("created above");
             stage.idle_light_frames = 0;
             if stage.light.is_none() {
                 let light =
                     EffectImage::new(graphics.clone(), Kind::Float, extent.width, extent.height)?;
                 stage.light = Some(light);
             }
-            let light = stage.light.as_ref().unwrap();
+            let light = stage.light.as_ref().expect("created above");
             light.barrier(command, before(stage.lit));
-            let framebuffer = light.framebuffer;
+            let framebuffer = light.storage.framebuffer;
             let render_area = Rect2D {
                 offset: Offset2D::default(),
                 extent,
@@ -313,7 +314,13 @@ impl Light<'_> {
             height: extent.height,
         };
 
-        let set = self.paint.canvas.hdr.as_ref().unwrap().frame;
+        let set = self
+            .paint
+            .canvas
+            .hdr
+            .as_ref()
+            .expect("a light pass has a stage")
+            .frame;
 
         self.draw(set, output, clip, transform)
     }
@@ -366,17 +373,10 @@ impl Light<'_> {
         unsafe {
             self.paint.bind_pipeline(pipeline);
             self.paint.bind_set(layout, set);
-            let functions = &self.paint.canvas.target.graphics.functions;
+            let graphics = &self.paint.canvas.target.graphics;
             let command = self.paint.canvas.slot.command;
-            (functions.push)(
-                command,
-                layout,
-                STAGE_FRAGMENT,
-                0,
-                size_of::<shaders::Color>() as u32,
-                from_ref(transform).cast(),
-            );
-            (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+            graphics.push_fragment(command, layout, transform);
+            (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
 
         Ok(())

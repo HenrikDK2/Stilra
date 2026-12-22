@@ -160,7 +160,10 @@ impl<J, K: Copy + Eq, const WORKERS: usize, const PRIORITIES: usize>
             && let Some(spare) = self.workers.iter().position(Option::is_none)
         {
             self.workers[spare] = Some(Worker::new(open(spare)?));
-            self.workers[index].as_mut().unwrap().dedicated = Some(device);
+            self.workers[index]
+                .as_mut()
+                .expect("the lane has a worker")
+                .dedicated = Some(device);
         }
 
         Ok(())

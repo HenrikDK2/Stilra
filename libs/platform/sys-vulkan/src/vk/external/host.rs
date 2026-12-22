@@ -1,7 +1,7 @@
 //! Host-pointer transfer buffers in private anonymous pages.
 use super::*;
+use crate::vk::host_import::HOST_ALLOCATION;
 use std::ffi::c_void;
-use std::ptr::from_mut;
 
 use stilra_sys::syscall::{
     MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_READ, PROT_WRITE, mmap, munmap,
@@ -10,9 +10,6 @@ use stilra_sys::syscall::{
 unsafe extern "C" {
     fn getpagesize() -> i32;
 }
-
-/// External memory handle type of the imported pages.
-const HOST_ALLOCATION: u32 = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT;
 
 /// The host reads transfer results without explicit cache maintenance.
 const HOST_COHERENT_MEMORY: u32 =
@@ -78,7 +75,7 @@ impl Work {
     /// Create `buffer` with `usage`, backed by fresh host pages imported as
     /// coherent host-visible memory, and bind it.
     pub(super) fn host_buffer(&mut self, len: usize, usage: u32) -> Result<()> {
-        let min_alignment = self.host_import_alignment(usage)?;
+        let min_alignment = self.dev.host_import_limits(usage)?.alignment;
         let mut req = self.create_host_import_buffer(len, usage)?;
 
         // SAFETY: Linux getpagesize has no preconditions and returns a positive power of two.
@@ -128,38 +125,6 @@ impl Work {
                 "vkBindBufferMemory",
             )
         }
-    }
-
-    /// Check that host allocations can back a buffer with `usage` and return the
-    /// device's minimum imported host pointer alignment.
-    fn host_import_alignment(&self, usage: u32) -> Result<usize> {
-        let dev = &self.dev;
-        let query = PhysicalDeviceExternalBufferInfo {
-            usage,
-            handle_type: HOST_ALLOCATION,
-            ..Default::default()
-        };
-
-        let mut caps = ExternalBufferProperties::default();
-        let mut host = PhysicalDeviceExternalMemoryHostPropertiesEXT::default();
-        let mut props = PhysicalDeviceProperties2 {
-            p_next: from_mut(&mut host).cast(),
-            ..Default::default()
-        };
-
-        // SAFETY: the copy extensions are enabled; both output chains have live writable storage.
-        unsafe {
-            (dev.instance.functions.external_buffer)(dev.physical, &query, &mut caps);
-            (dev.instance.functions.properties)(dev.physical, &mut props);
-        }
-
-        let features = caps.external_memory_properties.external_memory_features;
-
-        if features & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT == 0 {
-            return Err(Error::other("host buffer import unsupported"));
-        }
-
-        Ok(host.min_imported_host_pointer_alignment as usize)
     }
 
     /// Create `buffer` for host allocation import and return its memory requirements.

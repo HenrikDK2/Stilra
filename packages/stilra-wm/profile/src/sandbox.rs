@@ -1,5 +1,5 @@
 //! `stilra-profile sandbox`: capture a private session between socket readiness and teardown
-//! (the Python `sandbox.Capture` for bench and fixture drivers).
+//! (for bench and fixture drivers).
 //!
 //! The caller starts it once the compositor socket is up, with the sandbox environment
 //! (`WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`, `WM_PROFILE`). It prints the capture directory, samples

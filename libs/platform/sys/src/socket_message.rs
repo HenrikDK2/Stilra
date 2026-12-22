@@ -1,7 +1,12 @@
 //! Linux x86_64 message ABI shared by descriptor and credential passing.
 
 use crate::syscall::IoVec;
-use std::{ffi::c_void, io};
+use std::{
+    ffi::c_void,
+    io,
+    os::fd::{AsRawFd, BorrowedFd},
+    ptr,
+};
 
 pub(crate) const SOL_SOCKET: i32 = 1;
 pub(crate) const SCM_RIGHTS: i32 = 1;
@@ -55,4 +60,66 @@ pub(crate) fn retry_interrupted(mut call: impl FnMut() -> isize) -> io::Result<u
             return Err(error);
         }
     }
+}
+
+/// Lengths and flags of one received message.
+pub(crate) struct Arrived {
+    /// Data bytes written to the buffer.
+    pub bytes: usize,
+    /// Bytes used in the control buffer.
+    pub control: usize,
+    pub flags: i32,
+}
+
+/// Receive one message into `buffer` and its control messages into `control`. Descriptors
+/// arrive close-on-exec. Retries on `EINTR`.
+pub(crate) fn receive<const SIZE: usize>(
+    socket: BorrowedFd<'_>,
+    buffer: &mut [u8],
+    control: &mut ControlBuffer<SIZE>,
+) -> io::Result<Arrived> {
+    let mut iov = IoVec {
+        ptr: buffer.as_mut_ptr().cast(),
+        len: buffer.len(),
+    };
+
+    let mut header = MessageHeader {
+        name: ptr::null_mut(),
+        name_len: 0,
+        iov: &mut iov,
+        iov_len: 1,
+        control: control.0.as_mut_ptr().cast(),
+        control_len: SIZE,
+        flags: 0,
+    };
+
+    let bytes = retry_interrupted(|| {
+        // SAFETY: header points at live stack storage and the caller's buffers for the whole
+        // call; the kernel writes at most the stated lengths.
+        unsafe { recvmsg(socket.as_raw_fd(), &mut header, MSG_CMSG_CLOEXEC) }
+    })?;
+
+    Ok(Arrived {
+        bytes,
+        control: header.control_len.min(SIZE),
+        flags: header.flags,
+    })
+}
+
+/// Level, type and payload of each message in a received control buffer.
+pub(crate) fn control_messages(mut control: &[u8]) -> impl Iterator<Item = (i32, i32, &[u8])> {
+    std::iter::from_fn(move || {
+        let (length, rest) = control.split_first_chunk()?;
+        let (level, rest) = rest.split_first_chunk()?;
+        let (kind, _) = rest.split_first_chunk()?;
+        let length = usize::from_ne_bytes(*length);
+        let payload = control.get(CONTROL_HEADER_SIZE..length)?;
+        control = control.get(align(length)..).unwrap_or_default();
+
+        Some((
+            i32::from_ne_bytes(*level),
+            i32::from_ne_bytes(*kind),
+            payload,
+        ))
+    })
 }

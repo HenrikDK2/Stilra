@@ -82,7 +82,7 @@ fn interleave<'a>(image: &'a [u8], stride: usize, width: usize, hashes: &mut Vec
     let mut rows = image.chunks(stride);
     let groups = rows.len() / 4;
     for _ in 0..groups {
-        let group = std::array::from_fn(|_| rows.next().unwrap());
+        let group = std::array::from_fn(|_| rows.next().expect("four rows are left"));
         hash_four(group, width, hashes);
     }
     if rows.len() == 0 {

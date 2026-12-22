@@ -37,7 +37,7 @@ fn table_bin(bits: __m256i) -> __m256i {
 /// Clamp table bins to `0..=last`.
 #[target_feature(enable = "avx2")]
 fn clamp_bin(bin: __m256i, last: usize) -> __m256i {
-    let last = _mm256_set1_epi32(i32::try_from(last).unwrap());
+    let last = _mm256_set1_epi32(i32::try_from(last).expect("a table index fits i32"));
     _mm256_max_epi32(_mm256_setzero_si256(), _mm256_min_epi32(bin, last))
 }
 

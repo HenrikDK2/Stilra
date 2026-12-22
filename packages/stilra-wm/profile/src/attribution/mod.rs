@@ -27,7 +27,7 @@ pub const FRAME_KINDS: &[&str] = &[
     "surface-xwayland",
 ];
 
-/// Python `write_evidence`: contract records for captures carrying a known boot and capture ID.
+/// Contract records for captures carrying a known boot and capture ID.
 fn write_evidence(
     directory: &Path,
     events: &dyn Source,

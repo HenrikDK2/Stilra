@@ -22,7 +22,7 @@ pub struct Episode {
 }
 
 impl Episode {
-    /// The Python episode dict as findings embed it.
+    /// The episode as findings embed it.
     pub fn to_value(&self) -> Value {
         obj! {
             "label" => self.label.as_str(),

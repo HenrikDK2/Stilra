@@ -152,8 +152,11 @@ struct ObjectSignal {
 impl ObjectSignal {
     fn take(message: &mut Message) -> Self {
         Self {
-            path: message.path.take().unwrap(),
-            member: message.member.take().unwrap(),
+            path: message.path.take().expect("accepted signals have a path"),
+            member: message
+                .member
+                .take()
+                .expect("accepted signals have a member"),
             body: std::mem::take(&mut message.body),
         }
     }
@@ -339,7 +342,7 @@ impl ObjectMirror {
                     &self.objects,
                 );
             }
-            _ => unreachable!(),
+            _ => unreachable!("accepts_signal lets no other member through"),
         }
 
         true

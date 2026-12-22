@@ -10,7 +10,7 @@ use std::collections::HashMap;
 /// Compositor events by kind: the merged buckets ([`Events`]) or the analyzer registrations
 /// ([`Analyzer`]).
 pub trait Source {
-    /// Python `events.get(name, ())`.
+    /// Events of `name`, none when it never occurred.
     fn bucket(&self, name: &str) -> &[crate::events::Event];
 }
 

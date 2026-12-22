@@ -170,7 +170,7 @@ impl DiskCache {
 
         self.invalidate_index()?;
         let path = key.path(&self.root);
-        private_dir(path.parent().unwrap())?;
+        private_dir(path.parent().expect("a tile lies in a shard"))?;
         AtomicWrite::private(path)
             .without_sync()
             .write_with(|file| {
@@ -207,7 +207,11 @@ impl DiskCache {
                 Err(error) => return Err(error),
             }
 
-            self.bytes -= self.index.remove(&key).unwrap().bytes;
+            self.bytes -= self
+                .index
+                .remove(&key)
+                .expect("the key came from the index")
+                .bytes;
         }
 
         Ok(())

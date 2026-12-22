@@ -51,15 +51,7 @@ pub use scroll_viewport::{SCROLL_FRAME_NS, ScrollDriver, ScrollFeed, ScrollView,
 
 #[cfg(feature = "config")]
 mod config;
-#[cfg(feature = "config")]
-mod schema;
 pub use command_socket::CommandSocket;
-#[cfg(feature = "config")]
-#[doc(hidden)]
-pub use schema::parse_setting;
-#[cfg(feature = "config")]
-#[doc(hidden)]
-pub use stilra_config::uncomment_color_value as config_line;
 #[cfg(feature = "audio")]
 mod audio;
 #[cfg(feature = "audio")]
@@ -88,7 +80,7 @@ mod solid_overlay;
 #[cfg(feature = "ui")]
 pub mod timed_overlay;
 #[cfg(feature = "config")]
-pub use config::{Config, ConfigModel};
+pub use config::Config;
 pub use layers::{LayerViews, OutputModel, ViewFrame};
 pub use lock_views::LockViews;
 #[cfg(feature = "ui")]

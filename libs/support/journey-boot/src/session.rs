@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use stilra_fakes::pulse::{Pulse, PulseConfig};
 
+mod ending;
 mod ext;
 
 /// What a case sets up before boot.
@@ -343,32 +344,5 @@ impl Desktop {
             .unwrap_or(text.len());
 
         text[start..].to_owned()
-    }
-
-    /// End the sandbox; return the pids that outlived it (the pilot requires none).
-    pub fn teardown(mut self) -> io::Result<Vec<u32>> {
-        self.control = None;
-        self.agent = None;
-        let leftovers = self
-            .sandbox
-            .take()
-            .map_or_else(|| Ok(Vec::new()), Sandbox::teardown)?;
-        self._pulse = None;
-
-        Ok(leftovers)
-    }
-}
-
-impl Drop for Desktop {
-    /// A failed case still ends its sandbox; [`Desktop::teardown`] is the checked path.
-    fn drop(&mut self) {
-        self.control = None;
-        self.agent = None;
-
-        if let Some(sandbox) = self.sandbox.take() {
-            let _ = sandbox.teardown();
-        }
-
-        self._pulse = None;
     }
 }

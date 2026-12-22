@@ -61,7 +61,7 @@ pub fn uncomment_color_value(line: &str) -> &str {
 pub fn first_word(text: &str) -> &str {
     text.split(|character: char| character.is_whitespace() || character == '=' || character == '{')
         .next()
-        .unwrap()
+        .expect("a split yields at least one part")
 }
 
 /// Returns the header text before `{` when the (comment-free, trimmed) line opens a block.

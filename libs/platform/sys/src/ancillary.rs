@@ -3,8 +3,8 @@
 //! Both calls take caller-provided buffers and keep the control message on the
 //! stack, so a steady send/receive loop never allocates.
 use crate::socket_message::{
-    CONTROL_HEADER_SIZE, ControlBuffer, MSG_CMSG_CLOEXEC, MessageHeader, SCM_RIGHTS, SOL_SOCKET,
-    align, recvmsg, retry_interrupted, sendmsg,
+    Arrived, CONTROL_HEADER_SIZE, ControlBuffer, MessageHeader, SCM_RIGHTS, SOL_SOCKET, align,
+    control_messages, receive, retry_interrupted, sendmsg,
 };
 use crate::syscall::IoVec;
 use std::{
@@ -84,36 +84,17 @@ pub fn send(socket: impl AsFd, data: &[u8], fds: &[BorrowedFd<'_>]) -> io::Resul
 /// `fds` once and reuse it to keep the call allocation free.
 pub fn recv(socket: impl AsFd, buffer: &mut [u8], fds: &mut Vec<OwnedFd>) -> io::Result<Received> {
     let mut control = ControlBuffer([0; CONTROL_SIZE]);
-    let mut iov = IoVec {
-        ptr: buffer.as_mut_ptr().cast(),
-        len: buffer.len(),
-    };
-
-    let mut header = MessageHeader {
-        name: ptr::null_mut(),
-        name_len: 0,
-        iov: &mut iov,
-        iov_len: 1,
-        control: control.0.as_mut_ptr().cast(),
-        control_len: CONTROL_SIZE,
-        flags: 0,
-    };
-
-    let raw_socket = socket.as_fd().as_raw_fd();
-
-    let bytes = retry_interrupted(|| {
-        // SAFETY: header points at live stack storage and the caller's buffer
-        // for the whole call; the kernel writes at most the stated lengths.
-        unsafe { recvmsg(raw_socket, &mut header, MSG_CMSG_CLOEXEC) }
-    })?;
-
-    let control_len = header.control_len.min(CONTROL_SIZE);
-    decode_rights(&control.0[..control_len], fds);
+    let Arrived {
+        bytes,
+        control: used,
+        flags,
+    } = receive(socket.as_fd(), buffer, &mut control)?;
+    decode_rights(&control.0[..used], fds);
 
     Ok(Received {
         bytes,
-        data_truncated: header.flags & MSG_TRUNC != 0,
-        fds_truncated: header.flags & MSG_CTRUNC != 0,
+        data_truncated: flags & MSG_TRUNC != 0,
+        fds_truncated: flags & MSG_CTRUNC != 0,
     })
 }
 
@@ -138,30 +119,14 @@ fn encode_rights(control: &mut [u8; CONTROL_SIZE], fds: &[BorrowedFd<'_>]) -> us
 
 /// Take ownership of every descriptor in the received control messages.
 fn decode_rights(control: &[u8], fds: &mut Vec<OwnedFd>) {
-    let mut offset = 0;
-
-    while offset + CONTROL_HEADER_SIZE <= control.len() {
-        let message_len = usize::from_ne_bytes(control[offset..offset + 8].try_into().unwrap());
-
-        if message_len < CONTROL_HEADER_SIZE || offset + message_len > control.len() {
-            break;
-        }
-
-        let level = i32::from_ne_bytes(control[offset + 8..offset + 12].try_into().unwrap());
-        let kind = i32::from_ne_bytes(control[offset + 12..offset + 16].try_into().unwrap());
-
+    for (level, kind, payload) in control_messages(control) {
         if level == SOL_SOCKET && kind == SCM_RIGHTS {
-            let payload = &control[offset + CONTROL_HEADER_SIZE..offset + message_len];
-            let (raw_fds, _) = payload.as_chunks::<FD_SIZE>();
-
-            for raw in raw_fds {
+            for raw in payload.as_chunks::<FD_SIZE>().0 {
                 let raw_fd = RawFd::from_ne_bytes(*raw);
                 // SAFETY: the kernel installed this descriptor in our table
                 // for this message and nothing else owns it.
                 fds.push(unsafe { OwnedFd::from_raw_fd(raw_fd) });
             }
         }
-
-        offset += align(message_len);
     }
 }

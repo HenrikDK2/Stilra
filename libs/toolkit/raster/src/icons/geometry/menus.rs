@@ -148,7 +148,7 @@ fn build_window(kind: IconKind, outline: &mut Path) {
                 polyline(outline, &[(12., y), (right, y)]);
             }
         }
-        _ => unreachable!(),
+        _ => unreachable!("not a menu icon"),
     }
 }
 

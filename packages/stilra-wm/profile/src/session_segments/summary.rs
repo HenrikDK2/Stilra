@@ -10,7 +10,7 @@ use std::fmt::Write;
 const EVERY_SEGMENT_COUNTED: &str = " · every segment is counted below, but trace.json and the \
                                      event sections (cadence, commits, input) keep the newest ";
 
-/// Python `f"{value:.Nf}"` of an int or float value.
+/// A number with `digits` decimals.
 fn fixed(value: &Value, digits: usize) -> String {
     format!("{:.digits$}", value.f())
 }

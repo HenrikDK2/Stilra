@@ -203,7 +203,7 @@ impl DmabufFrame {
             });
         }
 
-        let sync = self.sync.as_mut().unwrap();
+        let sync = self.sync.as_mut().expect("created above");
         let device = &sync.graphics.device;
 
         if self.waiting == sync.semaphores.len() {

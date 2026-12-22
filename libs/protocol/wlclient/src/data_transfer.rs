@@ -263,7 +263,7 @@ impl<T> Transfers<T> {
                     }
 
                     let Some(Transfer::Read(_, bytes, tag)) = self.drop_transfer(serial) else {
-                        unreachable!();
+                        unreachable!("the transfer was read above");
                     };
 
                     let result = if bytes.len > transfer_limit {

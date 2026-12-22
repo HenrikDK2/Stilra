@@ -106,7 +106,7 @@ impl EffectImages {
                     && (image.used == frame
                         || u64::from(image.width) * u64::from(image.height) <= area_limit)
             })
-            .min_by_key(|(_, image)| image.allocation_bytes)
+            .min_by_key(|(_, image)| image.storage.allocation_bytes)
             .map(|(index, _)| index);
 
         let index = match free {
@@ -147,14 +147,17 @@ impl EffectImages {
     /// Separate from the legacy extent-size total above, which excludes retired caches.
     pub(super) fn allocations(&self) -> [usize; 3] {
         [
-            self.images.iter().map(|image| image.allocation_bytes).sum(),
+            self.images
+                .iter()
+                .map(|image| image.storage.allocation_bytes)
+                .sum(),
             self.caches
                 .values()
-                .map(|cache| cache.image.allocation_bytes)
+                .map(|cache| cache.image.storage.allocation_bytes)
                 .sum(),
             self.retired
                 .iter()
-                .map(|cache| cache.image.allocation_bytes)
+                .map(|cache| cache.image.storage.allocation_bytes)
                 .sum(),
         ]
     }
@@ -162,7 +165,11 @@ impl EffectImages {
     pub(super) fn cache_memory(&self) -> impl Iterator<Item = (u32, (u32, u32), usize)> + '_ {
         self.caches.iter().map(|(&id, cache)| {
             let image = &cache.image;
-            (id, (image.width, image.height), image.allocation_bytes)
+            (
+                id,
+                (image.width, image.height),
+                image.storage.allocation_bytes,
+            )
         })
     }
 
