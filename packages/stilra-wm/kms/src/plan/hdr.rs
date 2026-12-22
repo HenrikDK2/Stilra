@@ -1,7 +1,7 @@
 mod auto;
 mod select;
 
-pub use auto::{Auto, Engaged};
+pub use auto::Auto;
 pub use select::HdrPlan;
 
 use stilra_display::{Capabilities, Overrides};

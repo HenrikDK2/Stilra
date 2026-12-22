@@ -129,6 +129,15 @@ impl<'a> Session<'a> {
         std::iter::once(&mut self.head).chain(&mut self.others)
     }
 
+    /// The monitor of `output`, if it is lit.
+    pub(super) fn head_of(&self, output: u32) -> Option<&Head<'a>> {
+        self.heads().find(|head| head.output == output)
+    }
+
+    pub(super) fn head_of_mut(&mut self, output: u32) -> Option<&mut Head<'a>> {
+        self.heads_mut().find(|head| head.output == output)
+    }
+
     /// Follows plugging and unplugging. Runs every pass of the loop.
     pub(super) fn follow_monitors(
         &mut self,

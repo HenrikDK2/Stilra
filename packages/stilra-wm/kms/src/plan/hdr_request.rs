@@ -9,6 +9,8 @@ impl Options {
         use wm_core::config::HdrMode;
 
         self.runtime_hdr
+            .get(name)
+            .copied()
             .or_else(|| {
                 self.named
                     .iter()
@@ -34,7 +36,7 @@ impl Options {
             Some(HdrMode::On) => hdr::Request::On,
             Some(HdrMode::Off) => hdr::Request::Off,
             Some(HdrMode::Auto) => hdr::Request::Content {
-                engaged: self.hdr_engaged.0,
+                engaged: self.hdr_engaged.contains(name),
             },
             None => hdr::Request::Auto,
         }
@@ -63,7 +65,7 @@ impl Options {
         };
 
         if requested(&self.named, self.hdr_global) != requested(&config.named_outputs, config.hdr) {
-            self.runtime_hdr = None;
+            self.runtime_hdr.clear();
         }
 
         self.hdr_global = config.hdr;

@@ -5,10 +5,7 @@ use super::{
     Session,
     devices::Devices,
     hdr_switch::{self, Parts},
-    plan::{
-        Options,
-        hdr::{Auto, Engaged},
-    },
+    plan::{Options, hdr::Auto},
 };
 
 use crate::{render::hdr_surface::content_on, state::State};
@@ -110,14 +107,14 @@ pub(crate) fn step(
     now: Instant,
 ) -> Option<Instant> {
     if options.backend == "kms" {
-        return kms.and_then(|parts| connector(parts, options, state, now));
+        return kms.and_then(|parts| connectors(parts, options, state, now));
     }
 
     outputs(state, now)
 }
 
-/// The one connector KMS drives, which shows output 1.
-fn connector(
+/// The monitors KMS drives.
+fn connectors(
     mut parts: Parts<'_, '_>,
     options: &mut Options,
     state: &mut State,
@@ -127,34 +124,50 @@ fn connector(
     if session.waits_for_output() {
         return None;
     }
-    let held = &session.head.plan.name;
-    let canvas = state.outputs.first()?.canvas;
+    let lit: Vec<(u32, String)> = session
+        .heads()
+        .map(|head| (head.output, head.plan.name.clone()))
+        .collect();
+    let held = |name: &String| lit.iter().any(|(_, lit)| lit == name);
+    state.hdr.auto.retain(|(name, _)| held(name));
 
-    if options.hdr_mode(held) != Some(HdrMode::Auto) {
-        state.hdr.auto.clear();
-        options.hdr_engaged = Engaged(false);
+    lit.iter()
+        .filter_map(|(output, name)| connector(&mut parts, (*output, name), options, state, now))
+        .min()
+}
+
+fn connector(
+    parts: &mut Parts<'_, '_>,
+    (output, name): (u32, &str),
+    options: &mut Options,
+    state: &mut State,
+    now: Instant,
+) -> Option<Instant> {
+    let canvas = state.output_by_id(output)?.canvas;
+
+    if options.hdr_mode(name) != Some(HdrMode::Auto) {
+        state.hdr.auto.retain(|(held, _)| held != name);
+        options.hdr_engaged.remove(name);
         return None;
     }
 
     let content = content_on(state, canvas);
-    state.hdr.auto.retain(|(name, _)| name == held);
-    let auto = entry(&mut state.hdr.auto, held);
-    auto.sync(options.hdr_engaged.0);
+    let auto = entry(&mut state.hdr.auto, name);
+    auto.sync(options.hdr_engaged.contains(name));
 
     let Some(on) = auto.step(now, content) else {
         return auto.deadline();
     };
 
     // Only the switch can replace the active connector.
-    let name = held.clone();
     let mut moved = *auto;
 
-    if let Err(reason) = hdr_switch::engage(&mut parts, options, state, on) {
+    if let Err(reason) = hdr_switch::engage(parts, output, options, state, on) {
         moved.refused(now, on);
         stilra_log::warn!("kms", "hdr auto kept the signalling: {reason}");
     }
 
-    *entry(&mut state.hdr.auto, &name) = moved;
+    *entry(&mut state.hdr.auto, name) = moved;
     moved.deadline()
 }
 

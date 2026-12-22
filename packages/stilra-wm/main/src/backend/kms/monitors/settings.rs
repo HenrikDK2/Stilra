@@ -2,7 +2,7 @@
 use super::light::same_mode;
 use crate::{
     backend::kms::{
-        Options, Session, devices::Devices, plan, prepared::Prepared, start::PreparedPlanes,
+        Options, Plan, Session, devices::Devices, plan, prepared::Prepared, start::PreparedPlanes,
     },
     state::State,
 };
@@ -64,7 +64,7 @@ impl Session<'_> {
 
     /// Whether the monitor of `output` has a mode like `asked`. One that is off may have it.
     pub(crate) fn offers(&self, output: u32, asked: config::Mode) -> Result<(), String> {
-        let Some(head) = self.heads().find(|head| head.output == output) else {
+        let Some(head) = self.head_of(output) else {
             return Ok(());
         };
         let plan = &head.plan;
@@ -99,7 +99,7 @@ impl Session<'_> {
 
         for (output, mode) in changes {
             if let Err(error) = self.switch_mode((output, mode), devices, options, state) {
-                let name = self.heads().find(|head| head.output == output);
+                let name = self.head_of(output);
                 let name = name.map_or("", |head| &head.plan.name);
                 state.show_notice(&format!("{name}: the mode stays as it is ({error})"));
             }
@@ -116,33 +116,13 @@ impl Session<'_> {
         options: &Options,
         state: &mut State,
     ) -> plan::Result<()> {
-        let routes: Vec<Route> = self
-            .routes(state)
-            .into_iter()
-            .zip(self.heads())
-            .filter_map(|(route, head)| (head.output != output).then_some(route))
-            .collect();
-        let taken: Vec<u32> = routes
-            .iter()
-            .flat_map(|route| route.overlays.clone())
-            .collect();
-        let head = self.heads().find(|head| head.output == output);
-        let head = head.ok_or("the monitor is gone")?;
-        let wanted = Wanted {
-            held: &routes,
-            only: Some((head.plan.connector, mode)),
-            ..Wanted::ONE
-        };
-        let found = devices.borrow().find(options, &head.plan.card, &wanted)?;
-        let mut plan = found
-            .and_then(|mut found| found.lit.pop())
-            .ok_or("the monitor cannot show it")?;
-        plan.inherit_restore(&head.plan);
+        let plan = self.replan((output, mode), devices, options, state)?;
+        let taken = self.overlays_beside(output, state);
         let planes = PreparedPlanes::beside(options, state.render.gpu.is_some(), &plan, &taken)?;
         let prepared = Prepared::new(plan)?;
         prepared.test_modeset()?;
 
-        let head = self.heads_mut().find(|head| head.output == output);
+        let head = self.head_of_mut(output);
         let head = head.ok_or("the monitor is gone")?;
         head.disarm_for_replacement()?;
         state.in_view(output, |state| {
@@ -152,5 +132,50 @@ impl Session<'_> {
 
         self.tell_desktop(&[], false, state);
         Ok(())
+    }
+
+    /// A new plan for the running monitor of `output`, without the hardware of the others.
+    pub(in crate::backend::kms) fn replan(
+        &self,
+        (output, mode): (u32, Mode),
+        devices: &RefCell<Devices>,
+        options: &Options,
+        state: &mut State,
+    ) -> plan::Result<Plan> {
+        let beside = self.routes_beside(output, state);
+        let head = self.head_of(output).ok_or("the monitor is gone")?;
+        let wanted = Wanted {
+            held: &beside,
+            only: Some((head.plan.connector, mode)),
+            ..Wanted::ONE
+        };
+        let found = devices.borrow().find(options, &head.plan.card, &wanted)?;
+        let mut plan = found
+            .and_then(|mut found| found.lit.pop())
+            .ok_or("the monitor cannot show it")?;
+        plan.inherit_restore(&head.plan);
+
+        Ok(plan)
+    }
+
+    /// The overlay planes the monitors beside that of `output` use.
+    pub(in crate::backend::kms) fn overlays_beside(
+        &self,
+        output: u32,
+        state: &mut State,
+    ) -> Vec<u32> {
+        let routes = self.routes_beside(output, state);
+        routes
+            .into_iter()
+            .flat_map(|route| route.overlays)
+            .collect()
+    }
+
+    fn routes_beside(&self, output: u32, state: &mut State) -> Vec<Route> {
+        self.routes(state)
+            .into_iter()
+            .zip(self.heads())
+            .filter_map(|(route, head)| (head.output != output).then_some(route))
+            .collect()
     }
 }

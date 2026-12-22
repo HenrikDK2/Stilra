@@ -1,12 +1,10 @@
 //! Runtime HDR on/off: prepare display resources, then replace them in place.
 
 use super::{
-    Session,
+    Head, Session,
     devices::Devices,
-    plan::{
-        Options, Plan,
-        hdr::{Engaged, Request},
-    },
+    plan::{Options, Plan, hdr::Request},
+    start::PreparedPlanes,
 };
 
 use wm_core::config::HdrMode;
@@ -40,38 +38,54 @@ impl<'a, 'k> Parts<'a, 'k> {
     }
 }
 
-/// Plans the active connector as if `on` were requested (`None`: as the options
+/// Plans the monitor of `output` as if `on` were requested (`None`: as the options
 /// resolve it); nothing is committed. The connector was already changed by the
 /// active plan, so the restore values come from it, not from this discover.
 fn candidate(
-    devices: &RefCell<Devices>,
-    active: &Session<'_>,
+    parts: &Parts<'_, '_>,
+    output: u32,
     options: &mut Options,
+    state: &mut State,
     request: Option<Request>,
 ) -> Result<Plan, String> {
+    let active = parts.session.as_ref().ok_or("display not active")?;
+
     if active.wait.active() {
         return Err("display not active".into());
     }
 
-    let fd = active
-        .head
-        .plan
-        .card
-        .as_fd()
-        .try_clone_to_owned()
-        .map_err(|error| error.to_string())?;
-    let connector = Some(active.head.plan.connector);
+    let mut found = |options: &Options| active.planned_again(output, parts.devices, options, state);
     let plan = match request {
-        Some(request) => options.with_request(request, |options| {
-            devices.borrow().resume(options, fd, connector)
-        }),
-        None => devices.borrow().resume(options, fd, connector),
+        Some(request) => options.with_request(request, found),
+        None => found(options),
     };
 
-    let mut plan = plan.map_err(|error| error.to_string())?;
-    plan.inherit_restore(&active.head.plan);
+    plan.map_err(|error| error.to_string())
+}
 
-    Ok(plan)
+impl Session<'_> {
+    /// The monitor of `output` as `options` want it now.
+    fn planned_again(
+        &self,
+        output: u32,
+        devices: &RefCell<Devices>,
+        options: &Options,
+        state: &mut State,
+    ) -> wm_kms::plan::Result<Plan> {
+        let head = self.head_of(output).ok_or("display not active")?;
+
+        if !self.others.is_empty() {
+            return self.replan((output, head.plan.mode), devices, options, state);
+        }
+
+        let fd = head.plan.card.as_fd().try_clone_to_owned()?;
+        let mut plan = devices
+            .borrow()
+            .resume(options, fd, Some(head.plan.connector))?;
+        plan.inherit_restore(&head.plan);
+
+        Ok(plan)
+    }
 }
 
 fn check(plan: &Plan, on: bool) -> Result<(), String> {
@@ -86,27 +100,23 @@ fn check(plan: &Plan, on: bool) -> Result<(), String> {
         .to_owned())
 }
 
-/// `Ok` when the active connector can enter HDR; else why not.
+/// `Ok` when the monitor of `output` can enter HDR; else why not.
 pub(crate) fn probe(
-    devices: &RefCell<Devices>,
-    session: Option<&Session<'_>>,
+    parts: &Parts<'_, '_>,
+    output: u32,
     options: &mut Options,
+    state: &mut State,
 ) -> Result<(), String> {
-    let active = session.ok_or("display not active")?;
     check(
-        &candidate(devices, active, options, Some(Request::On))?,
+        &candidate(parts, output, options, state, Some(Request::On))?,
         true,
     )
 }
 
-/// Whether the active session drives HDR.
-pub(crate) fn active(session: Option<&Session<'_>>) -> bool {
-    session.is_some_and(|session| session.head.plan.color.hdr.is_some())
-}
-
-/// DRM connector name (`DP-1`) of the active session.
-pub(crate) fn connector(session: Option<&Session<'_>>) -> Option<String> {
-    session.map(|session| session.head.plan.name.clone())
+/// Whether the monitor of `output` runs in HDR.
+pub(crate) fn active(session: Option<&Session<'_>>, output: u32) -> bool {
+    let head = session.and_then(|session| session.head_of(output));
+    head.is_some_and(|head| head.plan.color.hdr.is_some())
 }
 
 /// Keep preparation separate from the infallible installation of ready resources.
@@ -124,43 +134,58 @@ fn stage<A, Ready>(
     Ok(())
 }
 
-/// Runs the active output as `request` says, then `set` records it in the options.
+/// Runs the monitor of `output` as `request` says, then `set` records it in the options.
 /// The modeset happens only when the signalling changes; any refusal happens
 /// before it and leaves the display and the options untouched.
 fn apply(
     parts: &mut Parts<'_, '_>,
-    options: &mut Options,
-    state: &mut State,
+    output: u32,
+    (options, state): (&mut Options, &mut State),
     request: Request,
-    set: impl Fn(&mut Options),
+    set: impl Fn(&mut Options, &str),
 ) -> Result<(), String> {
-    let active = parts.session.as_ref().ok_or("display not active")?;
-    let plan = candidate(parts.devices, active, options, Some(request))?;
+    let plan = candidate(parts, output, options, state, Some(request))?;
 
     if request == Request::On {
         check(&plan, true)?;
     }
 
-    same_size(&plan, state)?;
+    let running = &running(parts, output)?.plan;
+    same_size(&plan, running)?;
 
-    if plan.color.same_signalling(&active.head.plan.color) {
-        set(options);
+    if plan.color.same_signalling(&running.color) {
+        set(options, &plan.name);
         return Ok(());
     }
 
-    let held = (options.runtime_hdr, options.hdr_engaged);
-    set(options);
+    let held = (options.runtime_hdr.clone(), options.hdr_engaged.clone());
+    set(options, &plan.name);
 
-    swap(parts, options, state, plan)
+    swap(parts, output, options, state, plan)
         .inspect_err(|_| (options.runtime_hdr, options.hdr_engaged) = held)
 }
 
-/// `stilra hdr on|auto|off`: the runtime mode of the active output. `content` is
+fn running<'a, 'k>(parts: &'a Parts<'_, 'k>, output: u32) -> Result<&'a Head<'k>, String> {
+    let session = parts.session.as_ref();
+    let head = session.and_then(|session| session.head_of(output));
+
+    head.ok_or_else(|| "display not active".into())
+}
+
+fn note_engaged(options: &mut Options, name: &str, engaged: bool) {
+    if engaged {
+        options.hdr_engaged.insert(name.to_owned());
+    } else {
+        options.hdr_engaged.remove(name);
+    }
+}
+
+/// `stilra hdr on|auto|off`: the runtime mode of `output`. `content` is
 /// whether HDR content is visible now; `auto` starts from it.
 pub(crate) fn set_mode(
     parts: &mut Parts<'_, '_>,
-    options: &mut Options,
-    state: &mut State,
+    output: u32,
+    (options, state): (&mut Options, &mut State),
     mode: HdrMode,
     content: bool,
 ) -> Result<(), String> {
@@ -173,30 +198,29 @@ pub(crate) fn set_mode(
         HdrMode::Auto => Request::Content { engaged },
     };
 
-    apply(parts, options, state, request, |options| {
-        options.runtime_hdr = Some(mode);
-        options.hdr_engaged = Engaged(engaged);
+    apply(parts, output, (options, state), request, |options, name| {
+        options.runtime_hdr.insert(name.to_owned(), mode);
+        note_engaged(options, name, engaged);
     })
 }
 
-/// `hdr = auto`: the active output enters (`on`) or leaves HDR signalling for content.
+/// `hdr = auto`: `output` enters (`on`) or leaves HDR signalling for content.
 pub(crate) fn engage(
     parts: &mut Parts<'_, '_>,
+    output: u32,
     options: &mut Options,
     state: &mut State,
     on: bool,
 ) -> Result<(), String> {
-    apply(
-        parts,
-        options,
-        state,
-        Request::Content { engaged: on },
-        |options| options.hdr_engaged = Engaged(on),
-    )
+    let request = Request::Content { engaged: on };
+
+    apply(parts, output, (options, state), request, |options, name| {
+        note_engaged(options, name, on);
+    })
 }
 
-/// Config reload: re-plans the active connector with the reloaded `hdr`, peak, min
-/// and `hdr-metadata`, and modesets only when its signalling changes. A refusal
+/// Config reload: re-plans every monitor with the reloaded `hdr`, peak, min
+/// and `hdr-metadata`, and modesets only those whose signalling changes. A refusal
 /// keeps the previous signalling.
 pub(crate) fn reload(
     parts: &mut Parts<'_, '_>,
@@ -204,30 +228,44 @@ pub(crate) fn reload(
     state: &mut State,
     config: &wm_core::config::Config,
 ) {
+    let held = options.runtime_hdr.clone();
+    options.reload_hdr(config);
+
     let Some(active) = parts.session.as_ref() else {
-        options.reload_hdr(config);
         return;
     };
+    let outputs: Vec<u32> = active.heads().map(|head| head.output).collect();
 
-    let held = options.runtime_hdr;
-    options.reload_hdr(config);
-    let planned = candidate(parts.devices, active, options, None)
-        .map(|plan| (!plan.color.same_signalling(&active.head.plan.color)).then_some(plan));
-
-    let swapped = match planned {
-        Ok(Some(plan)) => swap(parts, options, state, plan),
-        Ok(None) => Ok(()),
-        Err(reason) => Err(reason),
-    };
-
-    if let Err(reason) = swapped {
-        options.runtime_hdr = held;
-        stilra_log::warn!("kms", "config reload kept the HDR signalling: {reason}");
+    for output in outputs {
+        if let Err(reason) = reload_monitor(parts, output, options, state) {
+            options.runtime_hdr.clone_from(&held);
+            stilra_log::warn!("kms", "config reload kept the HDR signalling: {reason}");
+        }
     }
 }
 
-fn same_size(plan: &Plan, state: &State) -> Result<(), String> {
-    if (i32::from(plan.mode.hdisplay), i32::from(plan.mode.vdisplay)) != (state.w, state.h) {
+fn reload_monitor(
+    parts: &mut Parts<'_, '_>,
+    output: u32,
+    options: &mut Options,
+    state: &mut State,
+) -> Result<(), String> {
+    let plan = candidate(parts, output, options, state, None)?;
+
+    if plan
+        .color
+        .same_signalling(&running(parts, output)?.plan.color)
+    {
+        return Ok(());
+    }
+
+    swap(parts, output, options, state, plan)
+}
+
+fn same_size(plan: &Plan, running: &Plan) -> Result<(), String> {
+    let size = |plan: &Plan| (plan.mode.hdisplay, plan.mode.vdisplay);
+
+    if size(plan) != size(running) {
         return Err("display size changed".into());
     }
 
@@ -244,15 +282,19 @@ fn same_output(active: (u32, u32), output: (u32, u32)) -> Result<(), String> {
 /// Prepares the replacement while the known-good output keeps every owner.
 fn swap(
     parts: &mut Parts<'_, '_>,
+    output: u32,
     options: &mut Options,
     state: &mut State,
     plan: Plan,
 ) -> Result<(), String> {
-    same_size(&plan, state)?;
-    let active = parts.session.as_ref().ok_or("display not active")?;
-    let output = |plan: &Plan| (plan.connector, plan.crtc);
-    same_output(output(&active.head.plan), output(&plan))?;
+    let running = &running(parts, output)?.plan;
+    same_size(&plan, running)?;
+    let hardware = |plan: &Plan| (plan.connector, plan.crtc);
+    same_output(hardware(running), hardware(&plan))?;
+    let session = parts.session.as_ref().ok_or("display not active")?;
+    let taken = session.overlays_beside(output, state);
     let options: &Options = options;
+    let gone = "display not active";
     stage(
         parts.session,
         state,
@@ -260,9 +302,8 @@ fn swap(
             let mut plan = plan;
             // Same device and output: share the registered descriptor and property identity.
             plan.card = active.head.plan.card.clone();
-            let planes =
-                super::start::PreparedPlanes::new(options, state.render.gpu.is_some(), &plan)
-                    .map_err(|error| error.to_string())?;
+            let planes = PreparedPlanes::beside(options, state.render.gpu.is_some(), &plan, &taken)
+                .map_err(|error| error.to_string())?;
             let prepared =
                 super::prepared::Prepared::new(plan).map_err(|error| error.to_string())?;
             if prepared.plan.color.hdr.is_some() {
@@ -271,19 +312,24 @@ fn swap(
             Ok((prepared, planes))
         },
         |active| {
-            active
-                .head
-                .disarm_for_replacement()
+            let head = active.head_of(output).ok_or(gone)?;
+            head.disarm_for_replacement()
                 .map_err(|error| error.to_string())
         },
         |active, state, (prepared, planes)| {
-            active.head.install(prepared, state);
-            planes.install(state);
-            if state.render.output_color.take().is_some() {
-                state.set_output_color(Default::default());
-            }
-            options.start_color(state, Some(&active.head.plan), "kms");
-            state.dirty.add(state.bounds());
+            let Some(head) = active.head_of_mut(output) else {
+                return;
+            };
+
+            state.in_view(output, |state| {
+                head.install(prepared, state);
+                planes.install(state);
+                if state.render.output_color.take().is_some() {
+                    state.set_output_color(Default::default());
+                }
+                options.start_color(state, Some(&head.plan), "kms");
+                state.dirty.add(state.drawn_area());
+            });
         },
     )?;
     state.trace.push(crate::trace::Event::Number(
