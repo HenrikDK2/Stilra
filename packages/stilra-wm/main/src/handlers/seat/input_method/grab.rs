@@ -57,10 +57,8 @@ impl State {
         let grab = init.init(keyboard, ());
         let (file, size) = self.active_keymap();
         grab.keymap(KeymapFormat::XkbV1, file.as_fd(), size);
-
-        if grab.version() >= 2 {
-            grab.repeat_info(25, 600);
-        }
+        let (rate, delay) = self.seat.devices.repeat();
+        grab.repeat_info(rate as i32, delay as i32);
 
         // A newer grab replaces the old one.
         self.ime.grab.object = Some(grab);
@@ -74,6 +72,15 @@ impl State {
         {
             let (file, size) = self.active_keymap();
             grab.keymap(KeymapFormat::XkbV1, file.as_fd(), size);
+        }
+    }
+
+    pub(crate) fn ime_grab_repeat(&self) {
+        if let Some(grab) = &self.ime.grab.object
+            && can_use_method(grab)
+        {
+            let (rate, delay) = self.seat.devices.repeat();
+            grab.repeat_info(rate as i32, delay as i32);
         }
     }
 
