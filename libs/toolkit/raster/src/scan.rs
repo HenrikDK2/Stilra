@@ -156,6 +156,7 @@ impl Scan {
             strips: &mut self.strips,
             row: &mut self.row,
             inked: inked.clone(),
+            written: 0..0,
             rule,
             height,
             allowance: self.allowance.as_mut(),
@@ -175,8 +176,14 @@ impl Scan {
 
             if kept == (width, height) {
                 let start = y * width;
-                let stored = &mut out[start + inked.start..start + inked.end];
-                store_coverage(&rasterizer.row[inked.clone()], stored);
+                // `out` starts clear, so only columns with ink need converting.
+                let written = rasterizer.written.start.max(inked.start)
+                    ..rasterizer.written.end.min(inked.end);
+
+                if !written.is_empty() {
+                    let stored = &mut out[start + written.start..start + written.end];
+                    store_coverage(&rasterizer.row[written], stored);
+                }
 
                 // Vertical boundaries produce identical rows up to the next vertex.
                 for repeated in y + 1..identical_rows_end {

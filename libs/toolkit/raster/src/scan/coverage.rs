@@ -1,5 +1,7 @@
 //! Exact area coverage of the region between two linear edges within one strip.
 
+use std::ops::Range;
+
 /// X positions of one edge at the top and bottom of a strip.
 #[derive(Clone, Copy)]
 pub(super) struct StripEdge {
@@ -43,13 +45,14 @@ fn add_full_coverage(columns: &mut [f64], strip_height: f64) {
 }
 
 /// Adds the trapezoid between `left` and `right` over a strip of `strip_height` to `row`.
+/// Returns the columns it wrote; the others are unchanged.
 #[inline]
 pub(super) fn accumulate_span(
     row: &mut [f64],
     left: StripEdge,
     right: StripEdge,
     strip_height: f64,
-) {
+) -> Range<usize> {
     let left_column = left.top_x as usize;
     let right_column = right.top_x as usize;
 
@@ -59,8 +62,7 @@ pub(super) fn accumulate_span(
         && left_column == left.bottom_x as usize
         && right_column == right.bottom_x as usize;
     if !edges_stay_in_columns {
-        accumulate_sloped_span(row, left, right, strip_height);
-        return;
+        return accumulate_sloped_span(row, left, right, strip_height);
     }
 
     let left_x = (left.top_x + left.bottom_x) * 0.5;
@@ -68,17 +70,24 @@ pub(super) fn accumulate_span(
 
     if left_column == right_column {
         row[left_column] += strip_height * (right_x - left_x);
-        return;
+        return left_column..right_column + 1;
     }
 
     row[left_column] += strip_height * (left_column as f64 + 1. - left_x);
     row[right_column] += strip_height * (right_x - right_column as f64);
     add_full_coverage(&mut row[left_column + 1..right_column], strip_height);
+
+    left_column..right_column + 1
 }
 
 /// General case of `accumulate_span`: edges may cross column boundaries within the strip.
 #[inline]
-fn accumulate_sloped_span(row: &mut [f64], left: StripEdge, right: StripEdge, strip_height: f64) {
+fn accumulate_sloped_span(
+    row: &mut [f64],
+    left: StripEdge,
+    right: StripEdge,
+    strip_height: f64,
+) -> Range<usize> {
     let width = row.len();
     let start = (left.top_x.min(left.bottom_x).floor() as usize).min(width);
     let end = (right.top_x.max(right.bottom_x).ceil() as usize).min(width);
@@ -97,4 +106,6 @@ fn accumulate_sloped_span(row: &mut [f64], left: StripEdge, right: StripEdge, st
             column_fraction_left_of(left.top_x - column_left, left.bottom_x - column_left);
         row[column] += strip_height * (left_of_right_edge - left_of_left_edge);
     }
+
+    start..end
 }

@@ -282,3 +282,19 @@ fn a_fill_is_the_same_when_it_visits_every_column() {
         assert!(inked.is_empty() || mask.pixels.contains(&255));
     }
 }
+
+#[test]
+fn partly_covered_columns_at_both_ends_of_a_span_are_stored() {
+    let mut path = Path::new();
+    path.move_to(1.25, 0.);
+    path.line_to(6.5, 0.);
+    path.line_to(6.5, 2.);
+    path.line_to(1.25, 2.);
+    path.close();
+    let mut mask = Mask::new(9, 2);
+    mask.fill(&path, FillRule::NonZero);
+    assert_eq!(
+        mask.pixels,
+        [0, 191, 255, 255, 255, 255, 128, 0, 0].repeat(2)
+    );
+}

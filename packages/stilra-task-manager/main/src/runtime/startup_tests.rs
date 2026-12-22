@@ -18,3 +18,12 @@ fn only_first_success_primes_rates_from_the_observation_time() {
         start + SAMPLE_NS
     );
 }
+
+#[test]
+fn graph_deadline_stays_armed_while_the_frame_callback_is_outstanding() {
+    // The deadline does not depend on the callback, so one arming covers the frame.
+    assert_eq!(graph_wake(Some(SAMPLE_NS), 0), Some(SAMPLE_NS));
+    // A passed time waits for the callback instead of spinning.
+    assert_eq!(graph_wake(Some(SAMPLE_NS), SAMPLE_NS), None);
+    assert_eq!(graph_wake(None, 0), None);
+}
