@@ -13,14 +13,15 @@ fn state() -> State {
     state
 }
 
-/// A wallpaper surface covering `rect`, mapped.
-fn map_wallpaper(scene: &mut crate::testing::scene::Scene, id: u32, rect: Rect) {
+/// A wallpaper surface covering `rect`, mapped. Returns its id.
+fn map_wallpaper(scene: &mut crate::testing::scene::Scene, id: u32, rect: Rect) -> u32 {
     let index = scene.surface(0, id);
     let surface = &mut scene.state.surfaces[index];
     surface.layer_shell.namespace = "wallpaper".into();
     surface.order.layer = -2;
     surface.mapped = true;
     surface.rect = Some(rect);
+    surface.id
 }
 
 #[stilra_unit::test]
@@ -125,9 +126,12 @@ impl Login {
         }
     }
 
-    fn wallpaper(&mut self, output: usize) {
+    /// The wallpaper of `output` gets its first buffer at `ms`.
+    fn wallpaper(&mut self, output: usize, ms: u64) {
         let canvas = self.scene.state.outputs[output].canvas;
-        map_wallpaper(&mut self.scene, 4 + output as u32, canvas);
+        let id = map_wallpaper(&mut self.scene, 4 + output as u32, canvas);
+        let now = self.start + ms * MS;
+        self.scene.state.login_layer_mapped(id, now);
     }
 
     /// How many lines warn, and all lines as text.
@@ -143,7 +147,7 @@ impl Login {
 fn a_login_with_its_wallpaper_in_time_does_not_warn() {
     let mut login = Login::new(true, 1, &[0]);
     login.frame(0);
-    login.wallpaper(0);
+    login.wallpaper(0, 60);
     login.frame(80);
     login.frame(96);
 
@@ -152,7 +156,7 @@ fn a_login_with_its_wallpaper_in_time_does_not_warn() {
         (
             0,
             "[FirstFrame { output: 1, wallpaper: true, waited_ms: 80, wait: Wallpaper, \
-             black: false }]"
+             black: false, kept_picture: true, map_after_commit_ms: Some(-20) }]"
                 .into()
         )
     );
@@ -176,7 +180,7 @@ fn a_late_wallpaper_warns_once_and_tells_how_long_it_was_plain() {
     assert_eq!(login.told().1, "[]", "still held");
     login.frame(500);
     login.frame(600);
-    login.wallpaper(0);
+    login.wallpaper(0, 700);
     login.frame(720);
     login.frame(900);
 
@@ -185,8 +189,9 @@ fn a_late_wallpaper_warns_once_and_tells_how_long_it_was_plain() {
         (
             1,
             "[FirstFrame { output: 1, wallpaper: false, waited_ms: 500, wait: TimedOut, \
-             black: false }, PlainBackground { output: 1, waited_ms: 500 }, \
-             WallpaperReplacedPlain { output: 1, plain_ms: 220 }]"
+             black: false, kept_picture: true, map_after_commit_ms: None }, \
+             PlainBackground { output: 1, waited_ms: 500 }, WallpaperReplacedPlain { output: 1, \
+             plain_ms: 220, map_after_commit_ms: Some(200) }]"
                 .into()
         )
     );
@@ -232,7 +237,7 @@ fn each_output_is_told_on_its_own() {
     assert!(one.clip(two).is_empty(), "beside each other");
     // The second one had no copy, so it fades in from black.
     login.scene.state.render.anim.session.clear();
-    login.wallpaper(0);
+    login.wallpaper(0, 40);
     login.frame(80);
     login.frame(96);
     let (warnings, lines) = login.told();
@@ -240,11 +245,27 @@ fn each_output_is_told_on_its_own() {
     assert!(lines.contains("FirstFrame { output: 1, wallpaper: true"));
     assert!(lines.contains("PlainBackground { output: 2, waited_ms: 80 }"));
 
-    login.wallpaper(1);
+    login.wallpaper(1, 190);
     login.frame(200);
     let (warnings, lines) = login.told();
     assert_eq!(warnings, 1, "{lines}");
-    assert!(lines.ends_with("WallpaperReplacedPlain { output: 2, plain_ms: 120 }]"));
+    assert!(lines.contains("kept_picture: false, map_after_commit_ms: None"));
+    assert!(lines.ends_with(
+        "WallpaperReplacedPlain { output: 2, plain_ms: 120, map_after_commit_ms: Some(110) }]"
+    ));
+}
+
+/// The hook the commit path calls for a new layer surface keeps the map time.
+#[stilra_unit::test]
+fn a_mapped_wallpaper_is_timed_by_the_map_hook() {
+    let mut login = Login::new(true, 1, &[0]);
+    let canvas = login.scene.state.outputs[0].canvas;
+    let id = map_wallpaper(&mut login.scene, 4, canvas);
+    login.scene.state.fade_panel_on_map(id);
+    login.frame(80);
+
+    let lines = login.told().1;
+    assert!(lines.contains("map_after_commit_ms: Some("), "{lines}");
 }
 
 /// A monitor plugged in long after the sign-in is no part of it.

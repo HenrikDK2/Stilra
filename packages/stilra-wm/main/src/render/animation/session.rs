@@ -117,6 +117,7 @@ impl State {
 
     /// Fade a panel surface in smoothly when it first maps on an output.
     pub(crate) fn fade_panel_on_map(&mut self, id: u32) {
+        self.login_layer_mapped(id, stilra_sys::time::monotonic_ns());
         if self.session.greeter || self.session.lock.locked() {
             return;
         }

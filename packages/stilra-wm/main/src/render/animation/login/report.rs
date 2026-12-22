@@ -3,8 +3,11 @@
 //! compositor tells what the display handoff copied; the desktop tells whether
 //! its first frames had a wallpaper.
 
+mod note;
+
 use super::Screen;
 use crate::state::{State, Surface};
+pub(crate) use note::{HoldEnd, Note, Wait};
 use wm_core::layout::Rect;
 
 const MS: u64 = 1_000_000;
@@ -13,146 +16,6 @@ const MS: u64 = 1_000_000;
 const WINDOW_NS: u64 = 10_000 * MS;
 /// A wallpaper still missing after this long is no longer looked for.
 const GIVE_UP_NS: u64 = 60_000 * MS;
-
-/// Why the first frame stopped waiting for a wallpaper.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Wait {
-    NotWaited,
-    Wallpaper,
-    TimedOut,
-}
-
-/// Why the greeter's compositor stopped keeping its last frame.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum HoldEnd {
-    TimedOut,
-    SessionEnded,
-}
-
-/// One line of the log. It carries numbers, flags and fixed words only.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Note {
-    HoldStarted,
-    HoldEnded {
-        reason: HoldEnd,
-        held_ms: u64,
-    },
-    /// The display handoff copied a frame composed this long after the greeter
-    /// disconnected; before it if negative.
-    Handoff {
-        output: u32,
-        login_screen: bool,
-        after_disconnect_ms: Option<i64>,
-    },
-    FirstFrame {
-        output: u32,
-        wallpaper: bool,
-        waited_ms: u64,
-        wait: Wait,
-        black: bool,
-    },
-    PlainBackground {
-        output: u32,
-        waited_ms: u64,
-    },
-    WallpaperReplacedPlain {
-        output: u32,
-        plain_ms: u64,
-    },
-    WallpaperMissing {
-        output: u32,
-        plain_ms: u64,
-    },
-}
-
-impl Note {
-    pub(super) fn hold_ended(reason: HoldEnd, since: u64, now: u64) -> Self {
-        Self::HoldEnded {
-            reason,
-            held_ms: now.saturating_sub(since) / MS,
-        }
-    }
-
-    /// Whether it tells of a plain frame.
-    pub(crate) fn warns(self) -> bool {
-        matches!(
-            self,
-            Self::PlainBackground { .. }
-                | Self::Handoff {
-                    login_screen: false,
-                    ..
-                }
-        )
-    }
-
-    fn log(self) {
-        let level = if self.warns() {
-            stilra_log::Level::Warn
-        } else {
-            stilra_log::Level::Info
-        };
-
-        match self {
-            Self::HoldStarted => stilra_log::event!(level, "kms", "login exit hold started"),
-            Self::HoldEnded { reason, held_ms } => stilra_log::event!(
-                level,
-                "kms",
-                reason = reason,
-                held_ms = held_ms,
-                "login exit hold ended"
-            ),
-            Self::Handoff {
-                output,
-                login_screen,
-                after_disconnect_ms,
-            } => stilra_log::event!(
-                level,
-                "kms",
-                output = output,
-                login_screen = login_screen,
-                after_disconnect_ms = after_disconnect_ms,
-                "login handoff frame"
-            ),
-            Self::FirstFrame {
-                output,
-                wallpaper,
-                waited_ms,
-                wait,
-                black,
-            } => stilra_log::event!(
-                level,
-                "kms",
-                output = output,
-                wallpaper = wallpaper,
-                waited_ms = waited_ms,
-                wait = wait,
-                black = black,
-                "login first frame"
-            ),
-            Self::PlainBackground { output, waited_ms } => stilra_log::event!(
-                level,
-                "kms",
-                output = output,
-                waited_ms = waited_ms,
-                "login plain background"
-            ),
-            Self::WallpaperReplacedPlain { output, plain_ms } => stilra_log::event!(
-                level,
-                "kms",
-                output = output,
-                plain_ms = plain_ms,
-                "login wallpaper replaced plain background"
-            ),
-            Self::WallpaperMissing { output, plain_ms } => stilra_log::event!(
-                level,
-                "kms",
-                output = output,
-                plain_ms = plain_ms,
-                "login wallpaper still missing"
-            ),
-        }
-    }
-}
 
 /// The last composed frame of a monitor of the greeter's compositor.
 struct Composed {
@@ -164,6 +27,8 @@ struct Composed {
 /// A monitor of the desktop whose login is being told.
 struct Watch {
     output: u32,
+    /// When its first frame was committed.
+    first_at: u64,
     plain_since: Option<u64>,
     done: bool,
 }
@@ -176,8 +41,14 @@ pub(super) struct Report {
     pub(super) wait: Option<Wait>,
     composed: Vec<Composed>,
     watches: Vec<Watch>,
+    /// Wallpaper surfaces and when each first mapped.
+    mapped: Vec<(u32, u64)>,
     #[cfg(feature = "unit-tests")]
     notes: Vec<Note>,
+}
+
+fn offset_ms(at: u64, from: u64) -> i64 {
+    (at as i64).saturating_sub(from as i64) / MS as i64
 }
 
 fn is_wallpaper(surface: &Surface, canvas: Rect) -> bool {
@@ -205,6 +76,28 @@ impl State {
     pub(crate) fn login_revealed(&mut self, now: u64) {
         let report = &mut self.render.anim.login.report;
         report.started.get_or_insert(now);
+    }
+
+    /// A layer surface of the desktop got its first buffer.
+    pub(crate) fn login_layer_mapped(&mut self, id: u32, now: u64) {
+        let report = &self.render.anim.login.report;
+        let over = report
+            .started
+            .is_some_and(|at| now.saturating_sub(at) > GIVE_UP_NS);
+
+        if self.session.greeter || over || report.mapped.iter().any(|m| m.0 == id) {
+            return;
+        }
+
+        let wallpaper = self.surfaces.iter().any(|surface| {
+            surface.id == id
+                && surface.order.layer == -2
+                && surface.layer_shell.namespace == "wallpaper"
+        });
+
+        if wallpaper {
+            self.render.anim.login.report.mapped.push((id, now));
+        }
     }
 
     /// A composed frame of `output` was committed.
@@ -253,7 +146,11 @@ impl State {
         let Some(canvas) = self.output_by_id(output).map(|output| output.canvas) else {
             return;
         };
-        let wallpaper = self.surfaces.iter().any(|s| is_wallpaper(s, canvas));
+        let shown = self.surfaces.iter().find(|s| is_wallpaper(s, canvas));
+        let wallpaper = shown.is_some();
+        let mapped = shown
+            .and_then(|shown| report.mapped.iter().find(|m| m.0 == shown.id))
+            .map(|m| m.1);
         let black = self
             .render
             .anim
@@ -270,10 +167,13 @@ impl State {
                 waited_ms,
                 wait: wait.unwrap_or(Wait::NotWaited),
                 black,
+                kept_picture: waited,
+                map_after_commit_ms: mapped.map(|at| offset_ms(at, now)),
             });
             let watches = &mut self.render.anim.login.report.watches;
             watches.push(Watch {
                 output,
+                first_at: now,
                 plain_since: None,
                 done: false,
             });
@@ -287,7 +187,11 @@ impl State {
         let note = match plain_for {
             _ if wallpaper => {
                 watch.done = true;
-                plain_for.map(|plain_ms| Note::WallpaperReplacedPlain { output, plain_ms })
+                plain_for.map(|plain_ms| Note::WallpaperReplacedPlain {
+                    output,
+                    plain_ms,
+                    map_after_commit_ms: mapped.map(|at| offset_ms(at, watch.first_at)),
+                })
             }
             _ if !wanted => {
                 watch.done = true;
@@ -326,8 +230,7 @@ impl State {
         let Some(frame) = composed.iter().find(|frame| frame.output == output) else {
             return;
         };
-        let after_disconnect_ms =
-            disconnected.map(|gone| (frame.at as i64).saturating_sub(gone as i64) / MS as i64);
+        let after_disconnect_ms = disconnected.map(|gone| offset_ms(frame.at, gone));
         let note = Note::Handoff {
             output,
             login_screen: frame.login_screen,

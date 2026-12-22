@@ -54,8 +54,7 @@ physical signal continuity is unverified.
 
 ## Read the log
 
-Watch for signal loss, black or grey, then run as root (for the greeter's
-journal):
+Run as root, for the greeter's journal:
 
 ```sh
 journalctl -b -g 'neutral scanout|display rollback|first display commit|login (exit|handoff|first|plain|wallpaper)'
@@ -64,9 +63,11 @@ journalctl -b -g 'neutral scanout|display rollback|first display commit|login (e
 `retained=true`: the copy survived. `content=true`: it held the picture.
 `modeset=false`: the link stayed.
 
-- `login handoff frame`: `login_screen=false` warns of a copy without the login
-  screen. `after_disconnect_ms` is negative for one drawn before.
+- `login handoff frame`: `login_screen=false` warns. `after_disconnect_ms`:
+  negative if drawn before.
 - `login exit hold started`/`ended`: `reason`, `held_ms`.
-- `login first frame`: `output`, `wallpaper`, `waited_ms`, `wait`, `black`.
-- `login plain background`: warns of a frame without the wanted wallpaper.
+- `login first frame`: `output`, `wallpaper`, `waited_ms`, `wait`, `black`;
+  `kept_picture`: greeter's picture until then.
+- `map_after_commit_ms`: wallpaper's map after that; negative before.
+- `login plain background`: warns, wallpaper missing.
 - `login wallpaper replaced plain background`/`still missing`: `plain_ms`.
