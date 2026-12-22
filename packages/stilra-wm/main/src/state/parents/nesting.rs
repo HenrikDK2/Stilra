@@ -26,42 +26,36 @@ pub(crate) fn check_nesting<'a, K: Copy + Eq + Hash>(
         return Err(NestingError::Cycle);
     }
 
-    // Fast path: most surfaces hang from a root and have no children yet.
-    let parent_nested = surfaces
-        .iter()
-        .find(|s| key(s) == parent)
-        .is_some_and(|s| parent_of(s).is_some());
-    let has_children = surfaces.iter().any(|s| parent_of(s) == Some(child));
-
-    if !parent_nested && !has_children {
-        return Ok(());
-    }
-
-    let links = || {
-        surfaces
-            .iter()
-            .filter_map(|s| Some((key(s), parent_of(s)?)))
-    };
-    let parents: HashMap<K, K> = links().collect();
     let mut depth = 1;
-    let mut ancestor = parent;
+    let mut index = surfaces.iter().position(|s| key(s) == parent);
 
-    while let Some(&next) = parents.get(&ancestor) {
+    while let Some(ancestor) = index
+        && let Some(next) = parent_of(&surfaces[ancestor])
+    {
         if next == child {
             return Err(NestingError::Cycle);
         }
 
         depth = deeper(depth)?;
-        ancestor = next;
+        // Clients create parents before children, so searching backwards from the child
+        // passes over the surfaces about once for a whole chain.
+        let (before, after) = surfaces.split_at(ancestor);
+        index = before
+            .iter()
+            .rposition(|s| key(s) == next)
+            .or_else(|| Some(ancestor + after.iter().position(|s| key(s) == next)?));
     }
 
-    if !has_children {
+    // Fast path: most surfaces have no children when they get a parent.
+    if !surfaces.iter().any(|s| parent_of(s) == Some(child)) {
         return Ok(());
     }
 
     let mut children = HashMap::<K, Vec<K>>::new();
-    for (surface, parent) in links() {
-        children.entry(parent).or_default().push(surface);
+    for surface in surfaces {
+        if let Some(parent) = parent_of(surface) {
+            children.entry(parent).or_default().push(key(surface));
+        }
     }
 
     let mut stack = vec![(child, depth)];
