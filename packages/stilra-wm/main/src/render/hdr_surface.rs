@@ -2,15 +2,13 @@ mod gpu;
 #[cfg(feature = "unit-tests")]
 mod gpu_tests;
 mod mirror;
+mod paths;
 mod pixels;
-use super::{image_rect, visibility};
-use crate::{
-    effects::Scene,
-    state::{PixelStorage, State, Surface},
-    trace::Event,
-};
+use super::image_rect;
+use crate::state::{PixelStorage, State, Surface};
 
 use mirror::{Shadow, mirror};
+pub(crate) use paths::plan;
 use std::cell::{Cell, RefCell};
 use stilra_color::{ColorDescription, Transfer};
 use stilra_sys_dmabuf::pool::Pool;
@@ -238,147 +236,4 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
     }
 
     *active |= hdr_content(&src);
-}
-
-pub(crate) fn plan(s: &mut State) {
-    if !s.hdr.active || s.dirty.is_empty() {
-        return;
-    }
-
-    let scene = Scene {
-        surfaces: &s.surfaces,
-        model: &s.model,
-        bounds: s.bounds(),
-        background: s.desktop_pixel(),
-    };
-
-    let mut active = false;
-    let drawn = s.drawn_area();
-    let several = s.views.several();
-
-    // Resolve upper paths first so lower HDR images can feed HDR overlays.
-    for i in (0..scene.ordered().count()).rev() {
-        let surface = scene.ordered().nth(i).unwrap();
-        let Some(h) = &surface.image.hdr else {
-            continue;
-        };
-
-        if surface.rect.is_none() || !hdr_content(&h.source) {
-            continue;
-        }
-
-        active = true;
-        let area = image_rect(surface).clip(scene.bounds);
-
-        // The monitor that shows it decides.
-        if several && area.clip(drawn).is_empty() {
-            continue;
-        }
-
-        let intersects = |r: Rect| {
-            let a = area.clip(r);
-            a.w > 0 && a.h > 0
-        };
-
-        let covered = scene
-            .ordered()
-            .skip_while(|w| w.id != surface.id)
-            .skip(1)
-            .any(|w| {
-                w.rect.is_some_and(|tile| {
-                    let overlap = tile.clip(area);
-                    intersects(tile)
-                        && !(image_rect(w).clip(overlap) == overlap
-                            && w.image.hdr.as_ref().is_some_and(|h| {
-                                matches!(h.path.get(), Some("over" | "direct" | "copy"))
-                            }))
-                })
-            });
-        let effects_below = s.render.effects_enabled
-            && scene.ordered().take_while(|w| w.id != surface.id).any(|w| {
-                w.rect.is_some_and(intersects)
-                    && (w.material.effects.blur > 0 || w.material.effects.frost > 0)
-            });
-        // One across several monitors takes the path all of them have.
-        let direct = s.render.output_color.is_some()
-            && area.clip(drawn) == area
-            && !s.render.anim.scene_overlay()
-            && (!s.mixed_hdr()
-                || s.outputs
-                    .iter()
-                    .any(|output| output.hdr && area.clip(output.canvas) == area))
-            && !effects_below
-            && !covered
-            && surface.full_opacity()
-            && surface.material.effects.blur == 0
-            && surface.material.effects.frost == 0
-            && !s
-                .overlays
-                .banner
-                .as_ref()
-                .is_some_and(|b| intersects(b.rect))
-            && !s.veil_active()
-            && !s.capture.covers(area);
-        let over = direct && !visibility::opaque_image(surface, area);
-        let copy = direct
-            && !over
-            && surface.image.ten_bit
-            && s.model.fullscreen(surface.id)
-            && s.render
-                .output_color
-                .as_ref()
-                .is_some_and(|o| o.description == h.source);
-        let path = if copy {
-            "copy"
-        } else if over {
-            "over"
-        } else if direct {
-            "direct"
-        } else {
-            "fallback"
-        };
-
-        if h.path.replace(Some(path)) != Some(path) {
-            s.dirty.add(area);
-            s.trace.push(Event::HdrSurface(surface.id, path));
-        }
-    }
-
-    prepare_shadows(s);
-
-    s.hdr.active = active;
-}
-
-/// Clears the SDR rows under HDR overlays and redraws the SDR copy of HDR images that
-/// fall back to it.
-fn prepare_shadows(state: &mut State) {
-    for w in &mut state.surfaces {
-        if w.image
-            .hdr
-            .as_ref()
-            .is_some_and(|h| h.path.get() == Some("over"))
-        {
-            // The SDR pass paints only the backdrop of a linear-light overlay.
-            w.image.solid_rows.fill(Some([0; 4]));
-            w.image.hdr.as_mut().unwrap().stale = true;
-        }
-
-        if let Some(h) = &mut w.image.hdr
-            && w.rect.is_some()
-            && h.stale
-            && h.path.get() == Some("fallback")
-        {
-            let shadow = Shadow {
-                pixels: &mut w.image.pixels,
-                solid_rows: &mut w.image.solid_rows,
-                stride: w.image.w as usize,
-                ten_bit: w.image.ten_bit,
-                alpha: w.image.alpha,
-            };
-
-            let full = Rect::new(0, 0, w.image.w, w.image.h);
-            mirror(h, shadow, full, state.shm.pool.as_ref());
-            h.stale = false;
-        }
-    }
 }
