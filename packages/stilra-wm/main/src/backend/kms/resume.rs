@@ -9,6 +9,7 @@
 use super::{
     Options, Session, Start as _,
     devices::Devices,
+    draw::Drawn,
     plan::{ModeUnavailable, Result},
     prepared::Prepared,
     start::PreparedPlanes,
@@ -43,24 +44,24 @@ pub(super) struct Wait {
     inputs_at: Option<u64>,
     /// What the timer is set to.
     armed: Option<u64>,
+}
+
+/// The first frame of an output that came back, until it reaches the screen.
+#[derive(Default)]
+pub(super) struct Returning {
     /// No frame reached the screen since the resume.
-    returning: bool,
+    waits: bool,
     /// First frames refused since one reached the screen.
     refusals: u32,
 }
 
-impl Wait {
-    pub(super) fn active(&self) -> bool {
-        self.look_at.is_some()
-    }
-
-    pub(super) fn returning(&self) -> bool {
-        self.returning
+impl Returning {
+    pub(super) fn waits(&self) -> bool {
+        self.waits
     }
 
     pub(super) fn presented(&mut self) {
-        self.returning = false;
-        self.refusals = 0;
+        *self = Self::default();
     }
 
     /// The level of what goes wrong with a frame: once a display refused its first one, every
@@ -73,6 +74,25 @@ impl Wait {
         }
     }
 
+    /// The output refused its first frame. Returns the time until the next attempt; they
+    /// come ever later.
+    fn refused(&mut self) -> u64 {
+        let delay = RETRY_NS << self.refusals.min(5);
+        self.refusals = self.refusals.saturating_add(1);
+
+        delay.min(REFUSED_NS)
+    }
+
+    fn found(&mut self) {
+        self.waits = true;
+    }
+}
+
+impl Wait {
+    pub(super) fn active(&self) -> bool {
+        self.look_at.is_some()
+    }
+
     pub(super) fn look_now(&mut self) {
         if let Some(at) = &mut self.look_at {
             *at = 0;
@@ -83,15 +103,8 @@ impl Wait {
         self.look_at.is_some_and(|at| at <= now())
     }
 
-    fn put_off(&mut self, now: u64) {
-        self.look_at = Some(now.saturating_add(RETRY_NS));
-    }
-
-    /// The output refused its first frame: the next attempts come ever later.
-    fn refused(&mut self, now: u64) {
-        let delay = RETRY_NS << self.refusals.min(5);
-        self.look_at = Some(now.saturating_add(delay.min(REFUSED_NS)));
-        self.refusals = self.refusals.saturating_add(1);
+    fn put_off(&mut self, now: u64, delay: u64) {
+        self.look_at = Some(now.saturating_add(delay));
     }
 
     pub(super) fn put_off_inputs(&mut self, now: u64) {
@@ -125,7 +138,6 @@ impl Wait {
 
     fn found(&mut self) {
         self.look_at = None;
-        self.returning = true;
     }
 }
 
@@ -226,6 +238,7 @@ fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes:
 
     options.start_color(state, Some(plan), "kms");
     session.wait.found();
+    session.returning.found();
     state.display_returned();
     state.dirty.add(state.bounds());
     state
@@ -255,7 +268,7 @@ pub(crate) fn step(
 
     match session.replacement(devices, options, state) {
         Ok((prepared, planes)) => {
-            if session.wait.refusals == 0 {
+            if session.returning.refusals == 0 {
                 stilra_log::info!("kms", output = prepared.plan.name, "display found");
             }
             session.install(prepared, state);
@@ -275,15 +288,39 @@ impl Session<'_> {
         self.wait.active()
     }
 
+    /// Draws the next frame. A dark session has nothing to draw on.
+    pub(crate) fn draw(
+        &mut self,
+        state: &mut State,
+        input: Option<&mut wayland_server::Display<State>>,
+    ) -> Result<()> {
+        state.discard_blanked_damage();
+
+        if self.wait.active() {
+            state.release_without_frame();
+            return Ok(());
+        }
+
+        match self.draw_frame(state, input)? {
+            Drawn::Refused => self.wait_after_refusal(state)?,
+            Drawn::Lit => self.reconcile_inputs(state)?,
+            Drawn::Settled => {}
+        }
+
+        Ok(())
+    }
+
     /// Goes dark until [`step`] finds an output.
     pub(super) fn wait_for_output(&mut self, state: &mut State) -> Result<()> {
-        self.wait.put_off(stilra_sys::time::monotonic_ns());
+        self.wait
+            .put_off(stilra_sys::time::monotonic_ns(), RETRY_NS);
         self.go_dark(state)
     }
 
     /// Goes dark after the returned output refused its first frame.
-    pub(super) fn wait_after_refusal(&mut self, state: &mut State) -> Result<()> {
-        self.wait.refused(stilra_sys::time::monotonic_ns());
+    fn wait_after_refusal(&mut self, state: &mut State) -> Result<()> {
+        let delay = self.returning.refused();
+        self.wait.put_off(stilra_sys::time::monotonic_ns(), delay);
         self.go_dark(state)
     }
 

@@ -18,13 +18,23 @@ use super::{
 use crate::{render::direct::PresentPath, state::State};
 use stilra_sys_display::drm;
 
+/// What came of a frame.
+pub(super) enum Drawn {
+    /// It is queued, or put off, or there was nothing to show.
+    Settled,
+    /// It turned the display on, at the start or after a wake.
+    Lit,
+    /// An output that came back refused its first frame.
+    Refused,
+}
+
 impl Session<'_> {
     /// The driver refused the HDR modeset: the connector and the plan become SDR
     /// with `reason`, and the frame is drawn again. Only for an HDR output.
-    fn fall_back_to_sdr(&mut self, state: &mut State, reason: &str) -> Result<()> {
+    fn fall_back_to_sdr(&mut self, state: &mut State, reason: &str) -> Result<Drawn> {
         let tuning = state.render.output_color.take().map(|color| color.tuning);
         stilra_log::event!(
-            self.wait.warn_level(),
+            self.returning.warn_level(),
             "kms",
             "HDR {reason}; retrying SDR with {}",
             self.plan.color.values(true)
@@ -38,7 +48,7 @@ impl Session<'_> {
         &mut self,
         state: &mut State,
         tuning: Option<wm_core::config::ColorTuning>,
-    ) -> Result<()> {
+    ) -> Result<Drawn> {
         state.set_output_color(Default::default());
         if let Some(tuning) = tuning {
             crate::render::sdr_output::configure(state, &tuning);
@@ -54,16 +64,16 @@ impl Session<'_> {
         }
 
         if self.plan.color.sdr_format == drm::XR30 {
-            return self.draw(state, None);
+            return self.draw_frame(state, None);
         }
 
         let sdr = super::Buffer::pair(&self.plan, super::plan::FORMAT)?;
         let old_buffers = std::mem::replace(&mut self.buffers, sdr);
-        self.draw(state, None)?;
+        let drawn = self.draw_frame(state, None)?;
 
         drop(old_buffers);
 
-        Ok(())
+        Ok(drawn)
     }
 
     /// A busy flip repaints; a rejected plain flip commits the next frame as a full modeset.
@@ -85,17 +95,17 @@ impl Session<'_> {
         self.retry_repaint(state)
     }
 
-    pub fn draw(
+    pub(super) fn draw_frame(
         &mut self,
         state: &mut State,
         input: Option<&mut wayland_server::Display<State>>,
-    ) -> Result<()> {
+    ) -> Result<Drawn> {
         let Some((enabled, changed)) = self.frame_gate(state)? else {
-            return Ok(());
+            return Ok(Drawn::Settled);
         };
         self.clips.begin();
         let Some((gpu, vulkan, software)) = self.compose_or_wait(state, input, enabled)? else {
-            return Ok(());
+            return Ok(Drawn::Settled);
         };
 
         let b = &mut self.buffers[self.next];
@@ -178,7 +188,8 @@ impl Session<'_> {
         }
 
         if self.retry_flip.defers(self.modeset, result.is_err()) {
-            return self.repaint_after_flip(state, &result);
+            self.repaint_after_flip(state, &result)?;
+            return Ok(Drawn::Settled);
         }
 
         state.clock.seq = seq;
@@ -192,44 +203,47 @@ impl Session<'_> {
         );
 
         if let Err(e) = result
-            && self.handle_commit_error(state, (seq, reused), initial.as_mut(), e)?
+            && let Some(drawn) =
+                self.handle_commit_error(state, (seq, reused), initial.as_mut(), e)?
         {
-            return Ok(());
+            return Ok(drawn);
         }
 
-        self.finish_frame(state, (enabled, changed), gpu)?;
-        Ok(())
+        let lit = self.modeset;
+        self.finish_frame(state, (enabled, changed), gpu);
+        Ok(if lit { Drawn::Lit } else { Drawn::Settled })
     }
 
+    /// `None` when the frame went out after all.
     fn handle_commit_error(
         &mut self,
         state: &mut State,
         (seq, reused): (u64, bool),
         initial: Option<&mut drm::AtomicRequest>,
         error: std::io::Error,
-    ) -> Result<bool> {
+    ) -> Result<Option<Drawn>> {
         if self.modeset && super::power::wake_refused(&mut self.power, &self.plan, state, &error) {
             self.arm_wake_retry()?;
-            return Ok(true);
+            return Ok(Some(Drawn::Settled));
         }
         if !self.modeset {
             return Err(super::flip::rejected(state, error));
         }
         if state.render.output_color.is_some() {
-            self.fall_back_to_sdr(state, &format!("modeset rejected ({error})"))?;
-            return Ok(true);
+            return self
+                .fall_back_to_sdr(state, &format!("modeset rejected ({error})"))
+                .map(Some);
         }
         match self.recover_modeset_cursor(state, (seq, reused), initial.unwrap(), error) {
-            Err(error) if self.wait.returning() => {
+            Err(error) if self.returning.waits() => {
                 stilra_log::event!(
-                    self.wait.warn_level(),
+                    self.returning.warn_level(),
                     "kms",
                     "the returned display refused its first frame: {error}"
                 );
-                self.wait_after_refusal(state)?;
-                Ok(true)
+                Ok(Some(Drawn::Refused))
             }
-            result => result.map(|()| false),
+            result => result.map(|()| None),
         }
     }
 
@@ -244,7 +258,7 @@ impl Session<'_> {
             return Err(error.into());
         };
         stilra_log::event!(
-            self.wait.warn_level(),
+            self.returning.warn_level(),
             "kms",
             "cursor plane rejected ({error}); using software cursor"
         );
@@ -258,16 +272,16 @@ impl Session<'_> {
         Ok(())
     }
 
-    fn abort_probe_wake(&mut self, state: &mut State) -> Result<()> {
+    fn abort_probe_wake(&mut self, state: &mut State) -> Result<Drawn> {
         if let Some(p) = &mut self.cursor_plane {
             p.committed(false, true);
         }
         self.commit_crtc_color(state, false);
         self.arm_wake_retry()?;
-        Ok(())
+        Ok(Drawn::Settled)
     }
 
-    fn abort_probe_sdr(&mut self, state: &mut State, reason: &str) -> Result<()> {
+    fn abort_probe_sdr(&mut self, state: &mut State, reason: &str) -> Result<Drawn> {
         if let Some(p) = &mut self.cursor_plane {
             p.committed(false, true);
         }

@@ -135,6 +135,7 @@ pub struct Session<'a> {
     cursor_generation: u64,
     power: power::Power,
     wait: resume::Wait,
+    returning: resume::Returning,
     /// Wakes the loop for `wait`. The repaint timer belongs to frames, which move it.
     retry: Timer,
     connectors: connectors::Connectors,
@@ -214,6 +215,7 @@ impl<'a> Session<'a> {
             cursor_generation: 0,
             power: power::Power::default(),
             wait: resume::Wait::default(),
+            returning: resume::Returning::default(),
             retry,
             connectors: connectors::Connectors::watch(poll),
             crtc_color,

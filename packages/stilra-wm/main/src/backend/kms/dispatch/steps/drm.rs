@@ -39,7 +39,7 @@ impl Session<'_> {
 
         if event.page_flip {
             self.first_presented = true;
-            self.wait.presented();
+            self.returning.presented();
             self.displayed = state.direct.presented.clone();
 
             // A cursor-plane commit queued nothing for the scanout to retire.

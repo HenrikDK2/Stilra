@@ -11,9 +11,7 @@ impl Session<'_> {
     /// Whether this frame may proceed, with `(vrr enabled, vrr changed)`; `None` when
     /// nothing is to be drawn now (gated, waiting, or finished by a cursor-only commit).
     pub(super) fn frame_gate(&mut self, state: &mut State) -> Result<Option<(bool, bool)>> {
-        state.discard_blanked_damage();
-
-        if self.wait.active() || self.power_gate(state)? || self.phase == Phase::Paused {
+        if self.power_gate(state)? || self.phase == Phase::Paused {
             state.release_without_frame();
             return Ok(None);
         }
@@ -132,7 +130,7 @@ impl Session<'_> {
         state: &mut State,
         (enabled, changed): (bool, bool),
         gpu: bool,
-    ) -> Result<()> {
+    ) {
         if changed || self.modeset {
             state
                 .trace
@@ -144,7 +142,6 @@ impl Session<'_> {
         if self.modeset {
             self.modeset = false;
             self.power_woke(state);
-            self.reconcile_inputs(state)?;
         }
 
         self.cursor_moved = false;
@@ -160,8 +157,6 @@ impl Session<'_> {
         }
 
         self.next ^= 1;
-
-        Ok(())
     }
 
     /// [`Self::compose_frame`], or `None` while the driver has no memory for the buffer.
