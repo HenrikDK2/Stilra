@@ -73,7 +73,7 @@ impl Picture {
         };
         let blur = exclusion == Some(wm_core::config::ExcludeMode::Blur);
         let covered = if card.is_none() && !blur {
-            slot_covered::project(stream, stream.placement, Some(bounds), covered)
+            slot_covered::project(stream.placement, Some(bounds), covered)
         } else {
             Vec::new()
         };

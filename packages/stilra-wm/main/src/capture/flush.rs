@@ -123,9 +123,7 @@ impl State {
                 Content::Output { .. } if !composed => continue,
                 Content::Output { cursor } => {
                     let cursor = cursor.then_some(pointer.as_ref()).flatten();
-                    let cursor = cursor
-                        .filter(|placed| cursor::on_output(placed, bounds))
-                        .cloned();
+                    let cursor = cursor.filter(|placed| placed.within(bounds)).cloned();
                     (&output, bounds, cursor, overlay.as_ref())
                 }
             };

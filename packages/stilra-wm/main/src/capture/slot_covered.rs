@@ -10,7 +10,7 @@ use super::{
     damage::FrameDamage,
     overlay::{Covered, FROST_BLOCK, mean},
     scale,
-    stream::{Placement, Stream},
+    stream::Placement,
     target::Target,
 };
 use std::io;
@@ -26,9 +26,8 @@ pub(super) struct SlotCovered {
     pub(super) mode: ExcludeMode,
 }
 
-/// Project output-space `covered` rectangles into `stream`'s slot coordinates.
+/// Project output-space `covered` rectangles into slot coordinates.
 pub(super) fn project(
-    stream: &Stream,
     placement: Option<Placement>,
     bounds: Option<Rect>,
     covered: &[Covered],
@@ -48,7 +47,7 @@ pub(super) fn project(
             if source.is_empty() {
                 return None;
             }
-            let slot = stream.project(source)?.clip(bounds);
+            let slot = placement.project(source)?.clip(bounds);
             (!slot.is_empty()).then_some(SlotCovered {
                 source,
                 slot,

@@ -1752,6 +1752,7 @@ name = "wm-capture"
 version = "0.1.0"
 dependencies = [
  "stilra-os",
+ "stilra-protocols",
  "stilra-sys",
  "stilra-sys-dmabuf",
  "wayland-protocols",
