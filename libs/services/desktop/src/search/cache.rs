@@ -159,8 +159,12 @@ impl<'a> Reader<'a> {
         std::str::from_utf8(self.bytes()?).ok()
     }
 
+    pub(super) fn borrowed_path(&mut self) -> Option<&'a Path> {
+        Some(Path::new(OsStr::from_bytes(self.bytes()?)))
+    }
+
     pub(super) fn path(&mut self) -> Option<PathBuf> {
-        Some(Path::new(OsStr::from_bytes(self.bytes()?)).to_path_buf())
+        self.borrowed_path().map(Path::to_path_buf)
     }
 
     /// A count that cannot exceed the bytes left (each item takes at least one byte).

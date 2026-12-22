@@ -6,7 +6,7 @@
 
 use std::{os::fd::AsFd, time::Duration};
 
-use stilra_desktop::search::Search;
+use stilra_desktop::search::{Search, file_index_changed};
 use stilra_microbench::{Bench, black_box};
 use stilra_sys::{event::wait_readable, opt::with_opt};
 
@@ -55,6 +55,14 @@ fn main() {
         first_file(&query, Until::File) > 0,
         "prepared tree has no match for the query"
     );
+
+    // What every start with a persisted index does on a worker.
+    with_opt("launcher-index-cache", true, || {
+        first_file(&query, Until::Complete);
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!file_index_changed());
+        bench.run("revalidate, unchanged", file_index_changed);
+    });
 
     for (name, until) in [
         ("apps", Until::Apps),

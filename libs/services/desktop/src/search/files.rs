@@ -11,6 +11,7 @@ use std::{
 use stilra_os::xdg;
 
 mod persist;
+mod unchanged;
 
 use super::{
     cache::State,
@@ -117,7 +118,6 @@ impl FileNames {
                 roots: paths,
                 states: Vec::new(),
                 known: HashMap::new(),
-                read_disk: false,
                 saved: false,
             }),
         }
@@ -190,7 +190,6 @@ impl FileNames {
 
         if let Some(persist) = &mut self.cache {
             persist.states.push(state.unwrap_or(State::Unsettled));
-            persist.read_disk = true;
         }
 
         self.directories.push(directory.path);

@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, path::PathBuf};
 
-use super::{FileNames, Name};
+use super::{FileNames, Name, unchanged::unchanged};
 use crate::search::{
     cache::State,
     file_cache::{self, Cached, CachedDir},
@@ -15,8 +15,6 @@ pub(super) struct Persist {
     pub(super) states: Vec<State>,
     /// Listings to replay while their state holds.
     pub(super) known: HashMap<PathBuf, CachedDir>,
-    /// Whether any directory was read from the disk.
-    pub(super) read_disk: bool,
     /// Whether the cache file already holds this index.
     pub(super) saved: bool,
 }
@@ -98,57 +96,40 @@ impl FileNames {
         Some(names)
     }
 
-    /// Walk again from the persisted listings, reading only directories whose state moved.
-    /// `Some` with the fresh index (already saved) when the listing changed.
+    /// `Some` with a fresh index, already saved, when the disk no longer matches the
+    /// persisted one.
     pub(in crate::search) fn revalidate(roots: Vec<(PathBuf, bool)>) -> Option<Self> {
-        let paths: Vec<_> = roots.iter().map(|(path, _)| path.clone()).collect();
-        let (fresh, changed) = Self::rewalk(roots, file_cache::load(&paths)?)?;
+        let blob = file_cache::read()?;
 
-        if let Some(persist) = &fresh.cache
-            && persist.read_disk
-        {
-            fresh.save();
+        if unchanged(&roots, &blob)? {
+            return None;
         }
 
-        changed.then_some(fresh)
+        let paths: Vec<_> = roots.iter().map(|(path, _)| path.clone()).collect();
+        let fresh = Self::rewalk(roots, file_cache::decode(&blob, &paths)?);
+        fresh.save();
+
+        Some(fresh)
     }
 
-    /// The fresh index and whether its listing differs from `cached`; `None` when no
-    /// directory had to be read.
-    fn rewalk(roots: Vec<(PathBuf, bool)>, cached: Cached) -> Option<(Self, bool)> {
+    /// Walk again from the persisted listings, reading only directories whose state moved.
+    fn rewalk(roots: Vec<(PathBuf, bool)>, cached: Cached) -> Self {
         let mut fresh = Self::walk(roots, true);
-        let persist = fresh.cache.as_mut()?;
-        let listing = Cached {
-            dirs: cached
+
+        if let Some(persist) = &mut fresh.cache {
+            persist.saved = true;
+            persist.known = cached
                 .dirs
-                .iter()
-                .map(|dir| CachedDir {
-                    path: dir.path.clone(),
-                    state: dir.state,
-                    entries: dir.entries.clone(),
-                })
-                .collect(),
-        };
-        persist.known = cached
-            .dirs
-            .into_iter()
-            .map(|dir| (dir.path.clone(), dir))
-            .collect();
+                .into_iter()
+                .map(|dir| (dir.path.clone(), dir))
+                .collect();
+        }
 
         while !fresh.complete() {
             fresh.advance(4096);
         }
 
-        let persist = fresh.cache.as_mut()?;
-        persist.saved = true;
-
-        if !persist.read_disk {
-            return None;
-        }
-
-        let changed = !fresh.cached()?.same_listing(&listing);
-
-        Some((fresh, changed))
+        fresh
     }
 }
 
@@ -211,13 +192,10 @@ mod tests {
         let served = FileNames::from_cached(&roots, decode(&stored, &paths).unwrap()).unwrap();
         assert_eq!(listing(&served), listing(&first));
 
-        // Nothing moved: no directory is read again.
-        assert!(FileNames::rewalk(roots.clone(), decode(&stored, &paths).unwrap()).is_none());
-
         // A new file in a changed directory shows up; unchanged directories replay.
         fs::write(root.join("work/new.txt"), "").unwrap();
-        let (fresh, changed) = FileNames::rewalk(roots, decode(&stored, &paths).unwrap()).unwrap();
-        assert!(changed);
+        assert_eq!(unchanged(&roots, &stored), Some(false));
+        let fresh = FileNames::rewalk(roots, decode(&stored, &paths).unwrap());
         assert_eq!(listing(&fresh), listing(&walk(&root)));
         assert!(listing(&fresh).iter().any(|(_, name, _)| name == "new.txt"));
 

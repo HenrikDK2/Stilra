@@ -3,7 +3,11 @@
 //! A walk replays a directory from here while its state still holds (one `stat` instead of
 //! reading it), so only changed directories are read again.
 
-use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::PathBuf};
+use std::{
+    ffi::OsStr,
+    os::unix::ffi::OsStrExt,
+    path::{Path, PathBuf},
+};
 
 use super::cache::{Reader, State, cache_file, put_bytes, put_path, put_u32, store};
 
@@ -22,20 +26,64 @@ pub(super) struct Cached {
     pub(super) dirs: Vec<CachedDir>,
 }
 
-impl Cached {
-    /// Same directories and names, whatever their states.
-    pub(super) fn same_listing(&self, other: &Self) -> bool {
-        self.dirs.len() == other.dirs.len()
-            && self
-                .dirs
-                .iter()
-                .zip(&other.dirs)
-                .all(|(a, b)| a.path == b.path && a.entries == b.entries)
+/// One directory as stored, before its entries are read with [`entry`].
+pub(super) struct Header<'a> {
+    pub(super) path: &'a Path,
+    pub(super) state: State,
+    pub(super) entries: usize,
+}
+
+impl<'a> Header<'a> {
+    /// The next directory while `left` counts any: `Some(None)` at the end, `None` when
+    /// the cache is damaged.
+    pub(super) fn take(reader: &mut Reader<'a>, left: &mut usize) -> Option<Option<Self>> {
+        if *left == 0 {
+            return Some(None);
+        }
+        *left -= 1;
+
+        Some(Some(Self {
+            path: reader.borrowed_path()?,
+            state: State::take(reader)?,
+            entries: reader.count()?,
+        }))
     }
 }
 
+/// The stored bytes, for [`decode`] and [`directories`].
+pub(super) fn read() -> Option<Vec<u8>> {
+    std::fs::read(cache_file(FILE)?).ok()
+}
+
 pub(super) fn load(roots: &[PathBuf]) -> Option<Cached> {
-    decode(&std::fs::read(cache_file(FILE)?).ok()?, roots)
+    decode(&read()?, roots)
+}
+
+/// A reader at the first directory, and how many follow. `None` for other roots.
+pub(super) fn directories<'a, 'r>(
+    blob: &'a [u8],
+    mut roots: impl ExactSizeIterator<Item = &'r Path>,
+) -> Option<(Reader<'a>, usize)> {
+    let mut reader = Reader::new(blob.strip_prefix(MAGIC)?);
+
+    if reader.count()? != roots.len() {
+        return None;
+    }
+
+    for _ in 0..roots.len() {
+        if Some(reader.borrowed_path()?) != roots.next() {
+            return None;
+        }
+    }
+
+    let count = reader.count()?;
+    Some((reader, count))
+}
+
+/// The next name of a directory and whether it is a directory itself.
+pub(super) fn entry<'a>(reader: &mut Reader<'a>) -> Option<(&'a OsStr, bool)> {
+    let is_directory = reader.u8()? != 0;
+    Some((OsStr::from_bytes(reader.bytes()?), is_directory))
 }
 
 pub(super) fn save(roots: &[PathBuf], cached: &Cached) {
@@ -65,29 +113,17 @@ pub(super) fn encode(roots: &[PathBuf], cached: &Cached) -> Vec<u8> {
 }
 
 pub(super) fn decode(blob: &[u8], roots: &[PathBuf]) -> Option<Cached> {
-    let mut reader = Reader::new(blob.strip_prefix(MAGIC)?);
-    let stored: Option<Vec<PathBuf>> = (0..reader.count()?).map(|_| reader.path()).collect();
-
-    if stored? != roots {
-        return None;
-    }
-
+    let (mut reader, mut left) = directories(blob, roots.iter().map(PathBuf::as_path))?;
     let mut dirs = Vec::new();
 
-    for _ in 0..reader.count()? {
-        let path = reader.path()?;
-        let state = State::take(&mut reader)?;
-        let mut entries = Vec::new();
-
-        for _ in 0..reader.count()? {
-            let is_directory = reader.u8()? != 0;
-            let name: Box<OsStr> = OsStr::from_bytes(reader.bytes()?).into();
-            entries.push((name, is_directory));
-        }
+    while let Some(header) = Header::take(&mut reader, &mut left)? {
+        let entries = (0..header.entries)
+            .map(|_| entry(&mut reader).map(|(name, is_directory)| (name.into(), is_directory)))
+            .collect::<Option<_>>()?;
 
         dirs.push(CachedDir {
-            path,
-            state,
+            path: header.path.to_path_buf(),
+            state: header.state,
             entries,
         });
     }

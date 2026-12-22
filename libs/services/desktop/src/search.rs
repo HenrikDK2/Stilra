@@ -236,6 +236,12 @@ impl Shared {
     }
 }
 
+/// Compares the persisted file index with the disk, for `benches/search.rs`.
+#[doc(hidden)]
+pub fn file_index_changed() -> bool {
+    files::FileNames::revalidate(files::FileNames::roots()).is_some()
+}
+
 fn first_file_published(files: &[PathMatch]) {
     static SEEN: AtomicBool = AtomicBool::new(false);
 
