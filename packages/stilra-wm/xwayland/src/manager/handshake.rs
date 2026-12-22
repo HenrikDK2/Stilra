@@ -13,6 +13,7 @@ impl Manager {
         self.replies
             .insert(self.conn.query_extension(b"Composite")?, Reply::Composite);
         self.query_root_render()?;
+        self.query_randr()?;
 
         for request in Atoms::intern(&mut self.conn) {
             let (sequence, index) = request?;

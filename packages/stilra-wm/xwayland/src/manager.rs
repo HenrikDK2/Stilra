@@ -35,6 +35,9 @@ enum Reply {
     FocusParent(u8),
     Property(u32, u32),
     Resources,
+    Randr,
+    Outputs,
+    OutputInfo(u32),
 }
 
 /// The `WM_PROTOCOLS` a window takes part in.
@@ -101,6 +104,7 @@ pub struct Manager {
     /// Our lines while the display's X resources are read.
     resources: String,
     root_cursor: root_cursor::RootCursor,
+    primary: primary::Primary,
 }
 
 /// Upper bound on tracked X11 windows to bound memory against rogue clients.
@@ -171,6 +175,7 @@ impl Manager {
             settings: dpi::Settings::new(cursor),
             resources: String::new(),
             root_cursor: Default::default(),
+            primary: Default::default(),
         };
 
         m.flush(poll)?;
@@ -215,6 +220,18 @@ impl Manager {
                     Some(Reply::Formats(extension)) => {
                         let format = stilra_x11::argb32_format(r.bytes());
                         self.formats_found(extension, format, host.cursor_units(), host)?;
+                    }
+                    Some(Reply::Randr) => {
+                        let extension = r.extension();
+                        self.randr_found(extension)?;
+                    }
+                    Some(Reply::Outputs) => {
+                        let outputs = stilra_x11::randr_outputs(r.bytes());
+                        self.outputs_listed(&outputs)?;
+                    }
+                    Some(Reply::OutputInfo(output)) => {
+                        let name = stilra_x11::randr_output_name(r.bytes()).map(<[u8]>::to_vec);
+                        self.output_named(output, name.as_deref())?;
                     }
                     Some(Reply::Fixes) => {
                         let ext = r.extension().ok_or(io::ErrorKind::Unsupported)?;
@@ -318,6 +335,7 @@ mod dpi;
 mod events;
 mod focus;
 mod handshake;
+mod primary;
 mod properties;
 mod requests;
 mod resources;

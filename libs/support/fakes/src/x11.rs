@@ -285,31 +285,29 @@ impl X {
 
         self.request(OP_GET_PROPERTY, u8::from(delete), &body)?;
 
+        let (head, mut extra) = self.whole_reply()?;
+        let kind = word(&head, 8);
+        extra.truncate(word(&head, 16) as usize * (head[1] as usize / 8));
+
+        Ok((kind != 0).then_some((kind, extra)))
+    }
+
+    /// The next reply and what follows its first 32 bytes; events before it wait for
+    /// [`Self::read32`]. An X error packet fails the call.
+    pub fn whole_reply(&mut self) -> io::Result<([u8; 32], Vec<u8>)> {
         loop {
             let mut head = [0u8; 32];
             self.stream.read_exact(&mut head)?;
+            let mut extra = Vec::new();
+
+            if head[0] == 1 || head[0] == 35 {
+                extra.resize(word(&head, 4) as usize * 4, 0);
+                self.stream.read_exact(&mut extra)?;
+            }
 
             match head[0] {
                 0 => return Err(io::Error::other(format!("X error {}", head[1]))),
-                1 => {
-                    let mut extra = vec![0u8; word(&head, 4) as usize * 4];
-                    self.stream.read_exact(&mut extra)?;
-                    let kind = word(&head, 8);
-
-                    if kind == 0 {
-                        return Ok(None);
-                    }
-
-                    let length = word(&head, 16) as usize * (head[1] as usize / 8);
-                    extra.truncate(length);
-
-                    return Ok(Some((kind, extra)));
-                }
-                35 => {
-                    let mut extra = vec![0u8; word(&head, 4) as usize * 4];
-                    self.stream.read_exact(&mut extra)?;
-                    self.events.push_back(head);
-                }
+                1 => return Ok((head, extra)),
                 _ => self.events.push_back(head),
             }
         }

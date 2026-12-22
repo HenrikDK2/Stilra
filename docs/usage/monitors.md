@@ -40,11 +40,11 @@ If one monitor claims every workspace, others borrow one until needed. If two cl
 
 ## Primary monitor
 
-Without `primary = yes`, it is the laptop's own screen, else the monitor that was connected first. While the chosen one is away, the next stands in.
+Without `primary = yes`, it is the laptop's own screen, else the monitor that was connected first. While the chosen one is away, the next stands in. X11 games open there.
 
 ## Unplug and return
 
-Windows stay on their workspaces, and you can open those on any other monitor. Pointer and focus move to the nearest monitor. A returning monitor shows the workspace it had before unless another shows that now. Owned workspaces always return.
+Windows stay on their workspaces, and you can open those on any other monitor. Pointer and focus go to the nearest. A returning monitor shows the workspace it had before unless another shows that now. Owned workspaces always return.
 
 At most ten monitors work at once, one per workspace.
 
