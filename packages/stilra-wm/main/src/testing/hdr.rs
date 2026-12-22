@@ -91,7 +91,7 @@ impl Fixture {
                 s.configure_keyboard_layouts(loaded.keyboard)
                     .expect("keyboard layouts");
                 s.reload(loaded.config);
-                Vec::new()
+                loaded.warnings
             }
             Err(errors) => errors,
         };

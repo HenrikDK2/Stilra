@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_panel">
-  <interface name="wm_panel_v1" version="13">
+  <interface name="wm_panel_v1" version="14">
     <description summary="workspace previews and drawer shortcuts">
       Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
       Binding sends all workspaces. Later batches replace only changed workspaces.
@@ -263,6 +263,20 @@
       </description>
       <arg name="id" type="uint"/>
       <arg name="app_id" type="string"/>
+    </event>
+    <event name="primary_output" since="14">
+      <description summary="the user's primary monitor">
+        Name of the wl_output that is the primary one now. Sent after binding
+        and whenever another output becomes primary.
+      </description>
+      <arg name="name" type="string"/>
+    </event>
+    <event name="focused_output" since="14">
+      <description summary="the monitor in use">
+        Name of the wl_output with the keyboard focus, after binding and on
+        each change. The launched notifications daemon receives it too.
+      </description>
+      <arg name="name" type="string"/>
     </event>
   </interface>
   <interface name="wm_launch_metadata_v1" version="1">

@@ -9,6 +9,9 @@ use wm_panel_v1::{Mode, Origin, SessionAction, WmPanelV1};
 
 mod icons;
 
+/// First protocol version with `primary_output`.
+const PRIMARY_VERSION: u32 = 14;
+
 pub(crate) mod capture;
 mod color;
 mod hold;
@@ -30,6 +33,8 @@ pub struct Panel {
     pub(crate) icons_dirty: bool,
     sketches: [Sketch; 10],
     live: capture::Live,
+    /// Primary output name sent last.
+    primary: String,
     launches: launch::Launches,
 }
 
@@ -49,7 +54,13 @@ impl State {
             Origin::Status
         };
 
-        let target = self.surfaces.iter().find(|surface| {
+        let outputs = &self.outputs;
+        let output = |index: usize| outputs.get(index).map(|output| output.id);
+        let wanted = [
+            output(self.model.focused_monitor()),
+            output(self.displays.monitors.primary(outputs)),
+        ];
+        let panels = self.surfaces.iter().filter(|surface| {
             surface.mapped
                 && surface.layer_shell.role.is_some()
                 && self
@@ -57,6 +68,13 @@ impl State {
                     .clients
                     .iter()
                     .any(|obj| obj.id().same_client_as(&surface.obj.id()))
+        });
+        // The focused monitor's panel, else the primary one's.
+        let target = panels.min_by_key(|surface| {
+            wanted
+                .iter()
+                .position(|output| *output == Some(surface.layer_shell.output))
+                .unwrap_or(wanted.len())
         });
 
         if let Some(target) = target
@@ -73,6 +91,27 @@ impl State {
 }
 
 impl State {
+    fn primary_output_name(&self) -> &str {
+        self.outputs
+            .get(self.displays.monitors.primary(&self.outputs))
+            .map_or("", |output| &output.name)
+    }
+
+    /// Tells the panel which output is the primary one when that changed.
+    pub(crate) fn announce_primary_output(&mut self) {
+        if self.panel.primary == self.primary_output_name() {
+            return;
+        }
+
+        self.panel.primary = self.primary_output_name().to_owned();
+
+        for obj in &self.panel.clients {
+            if obj.version() >= PRIMARY_VERSION {
+                obj.primary_output(self.panel.primary.clone());
+            }
+        }
+    }
+
     pub fn flush_panel(&mut self) {
         if !std::mem::take(&mut self.panel.dirty) {
             return;
@@ -158,6 +197,11 @@ impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
             );
         }
 
+        if obj.version() >= PRIMARY_VERSION {
+            obj.primary_output(state.primary_output_name().to_owned());
+        }
+
+        state.send_focused_output(&obj);
         state.send_panel_icons(&obj);
         state.panel.clients.push(obj);
         state.panel.icons_dirty = true;

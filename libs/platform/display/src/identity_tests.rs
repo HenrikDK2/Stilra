@@ -33,6 +33,20 @@ fn identity_uses_serial_and_falls_back_to_connector() {
 }
 
 #[test]
+fn a_description_names_make_model_and_serial_in_words_the_config_can_hold() {
+    let mut monitor = caps(42);
+    assert_eq!(monitor.description(), "SAM 7101 42");
+    monitor.name = Some(field(" Wide  {27\" = #1} ".to_owned()));
+    monitor.serial_text = Some(field("H4\u{0}ZR".to_owned()));
+    assert_eq!(monitor.description(), "SAM Wide 27 1 H4 ZR");
+    monitor.name = Some(field(" ".to_owned()));
+    monitor.serial_text = None;
+    monitor.serial = Some(field(0));
+    assert_eq!(monitor.description(), "SAM 7101");
+    assert_eq!(Capabilities::default().description(), "");
+}
+
+#[test]
 fn state_round_trips_and_rejects_corruption() {
     let state = MonitorState {
         white: Some(250),

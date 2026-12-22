@@ -129,6 +129,29 @@ impl<V: OutputModel> LayerViews<V> {
         self.outputs.get(id)
     }
 
+    /// Limits the views to the outputs `wanted` accepts: adds missing ones and returns the
+    /// others, for the caller to [`remove`](Self::remove).
+    pub fn choose(&mut self, wanted: impl Fn(&Output) -> bool) -> Vec<OutputId> {
+        let missing: Vec<_> = self
+            .outputs
+            .iter()
+            .filter(|output| {
+                output.announced() && wanted(output) && !self.screens.contains_key(&output.id())
+            })
+            .map(Output::id)
+            .collect();
+
+        for id in missing {
+            self.changed(id);
+        }
+
+        self.screens
+            .keys()
+            .copied()
+            .filter(|&id| self.outputs.get(id).is_some_and(|output| !wanted(output)))
+            .collect()
+    }
+
     /// Destroy the visible roles and recreate them on the next update.
     pub fn hide(&mut self) {
         for entry in self.screens.values_mut() {

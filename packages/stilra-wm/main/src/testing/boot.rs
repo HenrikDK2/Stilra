@@ -123,7 +123,8 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         .map_err(|e| stage("headless events", e))?;
     backend::initial_frame(&mut s, None, &mut headless, &poll)
         .map_err(|e| stage("initial frame", e))?;
-    let devices = input::Devices::add(&mut s, canvas);
+    let first_output = s.outputs[0].native_size();
+    let devices = input::Devices::add(&mut s, first_output);
     let hdr = hdr::Hooks::new(&poll, kms_options).map_err(|e| stage("hdr auto wake", e))?;
 
     Ok(Fixture {

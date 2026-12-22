@@ -3,5 +3,6 @@
 
 mod journey_background;
 mod journey_lock;
+mod journey_monitors;
 mod journey_motion;
 mod journey_transition;

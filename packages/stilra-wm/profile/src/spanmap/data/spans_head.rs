@@ -15,7 +15,7 @@ pub(super) const HEAD: &[Span] = &[
         "client-commit",
         &[
             (
-                "packages/stilra-wm/main/src/handlers/surface/subsurface_commit.rs",
+                "packages/stilra-wm/main/src/commit/subsurfaces.rs",
                 "commit",
             ),
             ("packages/stilra-wm/buffer/src/shm.rs", "copy_damage"),
@@ -26,7 +26,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "client-commit",
         &[(
-            "packages/stilra-wm/main/src/handlers/surface/commit_timing.rs",
+            "packages/stilra-wm/main/src/commit/timing.rs",
             "schedule_commits",
         )],
     ),
@@ -80,7 +80,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "compose",
         &[(
-            "packages/stilra-wm/main/src/state/scaled.rs",
+            "packages/stilra-wm/main/src/commit/scaled.rs",
             "finish_scaled_import",
         )],
     ),
@@ -128,7 +128,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "frame-callbacks",
         &[(
-            "packages/stilra-wm/main/src/state/frame_callbacks.rs",
+            "packages/stilra-wm/main/src/render/frame_callbacks.rs",
             "callbacks",
         )],
     ),
@@ -161,7 +161,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "surface-import",
         &[(
-            "packages/stilra-wm/main/src/handlers/surface/linux_dmabuf/yuv.rs",
+            "packages/stilra-wm/main/src/commit/dmabuf/yuv.rs",
             "import_yuv",
         )],
     ),
@@ -179,7 +179,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "surface-import",
         &[(
-            "packages/stilra-wm/main/src/handlers/surface/linux_dmabuf/import.rs",
+            "packages/stilra-wm/main/src/commit/dmabuf/import.rs",
             "profile_readback",
         )],
     ),

@@ -86,7 +86,7 @@ impl Params {
             ),
             SetPrimariesNamed { primaries } => set(
                 &mut self.primaries,
-                description::PRIMARIES
+                crate::commit::color::PRIMARIES
                     .iter()
                     .find(|(p, _)| WEnum::Value(*p) == primaries)
                     .ok_or(Error::InvalidPrimariesNamed)?

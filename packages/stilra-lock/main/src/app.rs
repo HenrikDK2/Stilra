@@ -2,7 +2,10 @@
 
 mod seat;
 
-use crate::auth::{Auth, Verdict};
+use crate::{
+    auth::{Auth, Verdict},
+    background::{Monitor, blurred},
+};
 
 use std::ops::ControlFlow;
 
@@ -223,6 +226,16 @@ impl App {
         };
 
         let background = self.painting.background();
+        let monitors: Vec<_> = self
+            .screens
+            .outputs()
+            .iter()
+            .map(|output| Monitor {
+                id: output.id(),
+                connector: output.name().to_owned(),
+                description: output.description().to_owned(),
+            })
+            .collect();
         let secret = &self.secret;
         let painted =
             self.screens
@@ -235,11 +248,10 @@ impl App {
                             &mut self.painting,
                             &view,
                             |width, height| {
-                                crate::background::blurred(
+                                blurred(
                                     self.compositor,
-                                    id,
-                                    width,
-                                    height,
+                                    monitors.iter().find(|monitor| monitor.id == id),
+                                    (width, height),
                                     background,
                                 )
                             },

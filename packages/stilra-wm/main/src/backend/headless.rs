@@ -94,18 +94,6 @@ fn no_frame() -> io::Error {
     io::Error::other("no Vulkan frame to dump (no renderer)")
 }
 
-/// `WM_TEST_FRAMES_CURSOR`: while this path exists, HDR frame dumps include the pointer,
-/// drawn by the GPU light pass, as on a plane-less KMS output.
-pub(crate) fn frames_cursor() -> bool {
-    #[cfg(feature = "testing")]
-    if crate::testing::frames_cursor() {
-        return true;
-    }
-
-    stilra_sys::test_var!("WM_TEST_FRAMES_CURSOR")
-        .is_some_and(|path| std::path::Path::new(&path).exists())
-}
-
 fn write_rgb(out: &mut impl Write, bgra: &[u8], rgb: &mut Vec<u8>) -> io::Result<()> {
     rgb.resize(bgra.len() / 4 * 3, 0);
 
@@ -149,34 +137,4 @@ pub fn arm_callbacks(
     }
 
     Ok(())
-}
-
-/// A frame whose client buffer presents directly (Vulkan composes nothing): plans the
-/// presentation and records the frame.
-pub fn present_direct(s: &mut crate::state::State) {
-    let changed = if s.outputs.len() > 1
-        && s.dirty.is_empty()
-        && s.direct.scanout.is_none()
-        && s.direct.path == Some(crate::render::direct::PresentPath::Compose)
-    {
-        false
-    } else {
-        s.prepare_present();
-        s.scan_out_fake();
-        s.compose()
-    };
-
-    if !s.clock.fake_kms {
-        s.sync.release.submit();
-        s.finish_dma_release();
-    }
-
-    if changed {
-        s.clock.seq += 1;
-        s.trace_frame(None, s.clock.seq, false);
-        // A fake KMS clock reports the frame with its flip instead.
-        if !s.clock.fake_kms {
-            s.lock_frame_shown(s.clock.seq);
-        }
-    }
 }

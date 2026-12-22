@@ -17,7 +17,7 @@ const HDR_POINTER: Meta = Meta {
     doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
-        "packages/stilra-wm/main/src/backend/sprite.rs",
+        "packages/stilra-wm/main/src/render/sprite.rs",
         "packages/stilra-wm/core/src/sprite.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/effects/src",

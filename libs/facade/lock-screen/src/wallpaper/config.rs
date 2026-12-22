@@ -50,8 +50,20 @@ pub struct Configured {
 }
 
 impl Configured {
-    /// Later settings win, as on the desktop. `wallpaper = off` shows neither picture nor color.
+    /// The settings for every monitor. Later ones win, as on the desktop. `wallpaper = off`
+    /// shows neither picture nor color.
     pub fn parse(source: &str, home: Option<&Path>) -> Self {
+        Self::for_monitor(source, home, "", "")
+    }
+
+    /// The settings for the monitor `description` (make, model and serial) on `connector`:
+    /// the shared ones, then the blocks that name the connector and the monitor.
+    pub fn for_monitor(
+        source: &str,
+        home: Option<&Path>,
+        connector: &str,
+        description: &str,
+    ) -> Self {
         let mut configured = Self {
             path: None,
             mode: Mode::Fill,
@@ -63,19 +75,12 @@ impl Configured {
             return configured;
         }
 
-        for (key, value) in stilra_config::block_settings(source, "wallpaper") {
-            match key {
-                "path" => {
-                    configured.path =
-                        (!value.is_empty() && value != "@default").then(|| below(home, value));
+        for block in [None, Some(connector), Some(description)] {
+            for (monitor, key, value) in stilra_config::monitor_block_settings(source, "wallpaper")
+            {
+                if monitor == block {
+                    configured.apply(home, key, value);
                 }
-                "mode" => configured.mode = Mode::parse(value).unwrap_or(configured.mode),
-                "color" => {
-                    configured.color = Color::parse(value, Alpha::Never)
-                        .map(Color::rgb)
-                        .or(configured.color);
-                }
-                _ => {}
             }
         }
 
@@ -84,6 +89,21 @@ impl Configured {
         }
 
         configured
+    }
+
+    fn apply(&mut self, home: Option<&Path>, key: &str, value: &str) {
+        match key {
+            "path" => {
+                self.path = (!value.is_empty() && value != "@default").then(|| below(home, value));
+            }
+            "mode" => self.mode = Mode::parse(value).unwrap_or(self.mode),
+            "color" => {
+                self.color = Color::parse(value, Alpha::Never)
+                    .map(Color::rgb)
+                    .or(self.color);
+            }
+            _ => {}
+        }
     }
 }
 

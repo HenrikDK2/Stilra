@@ -18,8 +18,23 @@ pub(super) fn setting(key: Word, errors: &mut Vec<Diagnostic>) {
     }
 }
 
+/// Adds the block to the wallpaper arguments. The shared block comes before the ones of
+/// single monitors, wherever it stands in the file, so that they override it.
+pub(super) fn finish(block: Block<'_>, config: &mut Config, errors: &mut Vec<Diagnostic>) {
+    let monitor = block.named.then(|| block.label.text.to_owned());
+    let settings = parse(block, errors);
+    let args = config.wallpaper.get_or_insert_default();
+
+    if let Some(monitor) = monitor {
+        args.extend(["--output".into(), monitor]);
+        args.extend(settings);
+    } else {
+        args.splice(..0, settings);
+    }
+}
+
 /// Validates the block and returns wallpaper arguments, one `--<key> <value>` pair per setting.
-pub(super) fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Option<Vec<String>> {
+fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Vec<String> {
     let mut args = Vec::new();
 
     for (key, value) in block.fields {
@@ -60,7 +75,7 @@ pub(super) fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Option<Ve
         }
     }
 
-    Some(args)
+    args
 }
 
 /// Requires a time with a unit; a zero interval is rejected.

@@ -3,7 +3,8 @@ use stilra_wlclient::layer::Anchor;
 
 impl State {
     pub(super) fn layout(&mut self, service: &Service, queue: &QueueHandle<Self>, now: u64) {
-        let Some(output) = self.outputs.iter().next() else {
+        let placed = self.placement.map(|(id, ..)| id);
+        let Some(output) = toast_output(&self.outputs, placed, &self.focused_output) else {
             return;
         };
 
@@ -101,6 +102,19 @@ impl State {
 
         self.placement = Some(request);
     }
+}
+
+/// Shown toasts stay on the output they are `placed` on; the first of a new stack goes to
+/// the one named `focused`, where the user is.
+fn toast_output<'a>(
+    outputs: &'a Outputs,
+    placed: Option<u32>,
+    focused: &str,
+) -> Option<&'a stilra_wlclient::Output> {
+    placed
+        .and_then(|id| outputs.get(id))
+        .or_else(|| outputs.iter().find(|output| output.name() == focused))
+        .or_else(|| outputs.iter().next())
 }
 
 fn logical_bounds(physical: (i32, i32), scale: Scale) -> (i32, i32) {

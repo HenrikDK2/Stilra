@@ -14,6 +14,7 @@ testing = []
 stilra-color = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
+stilra-sys-pixels = { workspace = true }
 stilra-sys-profiling = { workspace = true }
 stilra-sys-vulkan = { workspace = true }
 stilra-trace.workspace = true

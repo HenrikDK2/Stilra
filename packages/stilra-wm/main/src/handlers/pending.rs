@@ -1,5 +1,5 @@
 //! Which surface a client request leaves with pending state, for the callback-only
-//! commit fast path (`state/commit_fast.rs`).
+//! commit fast path (`commit/fast.rs`).
 //!
 //! Every request reaches [`note`] before its handler runs: the `requests!` wrapper calls
 //! it, and every hand-written server `Dispatch` impl calls it first. A request on an

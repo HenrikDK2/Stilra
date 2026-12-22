@@ -9,6 +9,7 @@ use stilra_samba_admin::{
     safety::{PRIVATE, Unsafe},
 };
 
+use super::folders::{Folder, Keeper};
 use super::{Action, Change, Error, Issued, People, Share, Status};
 use crate::devices::LocalShare;
 
@@ -17,6 +18,50 @@ static STATE: Mutex<(Option<Export>, Vec<Person>)> = Mutex::new((None, Vec::new(
 /// The journey's home folder, which the stand-in treats as the owner's.
 pub(super) fn home() -> Option<std::path::PathBuf> {
     stilra_sys::test_var!("WM_FILES_TEST_SHARING").map(Into::into)
+}
+
+/// What the stand-in shares or has invitations for.
+pub(super) fn folders() -> Vec<Folder> {
+    let Ok(state) = STATE.lock() else {
+        return Vec::new();
+    };
+    let (export, people) = &*state;
+    let shared = export.iter().map(|e| Folder {
+        name: e.name.clone(),
+        path: e.path.clone(),
+        keeper: Keeper::Helper,
+        people: e.people(),
+    });
+    let invited = people.iter().filter_map(|p| {
+        Some(Folder {
+            name: p.name.clone(),
+            path: p.pending.as_ref()?.into(),
+            keeper: Keeper::Invitation,
+            people: vec![p.account.clone()],
+        })
+    });
+    shared.chain(invited).collect()
+}
+
+/// As the helper: the share ends, and its people go with it.
+pub(super) fn withdraw(path: &Path) -> std::io::Result<()> {
+    let mut state = STATE.lock().map_err(|_| std::io::ErrorKind::Other)?;
+    let (export, people) = &mut *state;
+    if let Some(ended) = export.take_if(|e| e.path.starts_with(path)) {
+        people.retain(|p| !ended.people().contains(&p.account));
+    }
+    people.retain(|p| {
+        !p.pending
+            .as_ref()
+            .is_some_and(|f| Path::new(f).starts_with(path))
+    });
+    Ok(())
+}
+
+pub(super) fn prune() -> std::io::Result<()> {
+    let mut state = STATE.lock().map_err(|_| std::io::ErrorKind::Other)?;
+    state.0.take_if(|e| !e.path.exists());
+    Ok(())
 }
 
 /// The stand-in's export as Samba's share listing would show it.

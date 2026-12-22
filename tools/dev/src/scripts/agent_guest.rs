@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
 const SHM_TEST: &str =
-    "handlers::surface::shm::warm::tests::quiet_pools_are_unmapped_one_sweep_after_their_last_read";
+    "commit::shm_warm::tests::quiet_pools_are_unmapped_one_sweep_after_their_last_read";
 const ZIP_TEST: &str = "compress::tests::encrypted_zip_requires_the_matching_password";
 
 fn packages() -> Result<String> {

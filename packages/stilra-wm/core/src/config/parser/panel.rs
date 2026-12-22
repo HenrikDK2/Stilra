@@ -1,7 +1,7 @@
 //! Panel and theme blocks, read by the panel process; the compositor also consumes theme colors.
 
 use super::{BlockKind, Diagnostic, Word};
-use stilra_config::{Alpha, Theme, uncomment, uncomment_color_value};
+use stilra_config::{Alpha, MonitorChoice, Theme, uncomment, uncomment_color_value};
 
 const PANEL: &[&str] = &[
     "font",
@@ -16,6 +16,7 @@ const PANEL: &[&str] = &[
     "mic-mute-sound",
     "enabled",
     "do-not-disturb",
+    "outputs",
 ];
 
 /// Returns `source` without its comment. Color values begin with `#`, so a leading
@@ -52,6 +53,10 @@ pub(super) fn setting(
 
     if !known.contains(&key.text) {
         stilra_log::warn!("config", "Unknown {} setting '{}'.", kind.name(), key.text);
+    } else if kind == BlockKind::Panel && key.text == "outputs" {
+        if let Err(message) = MonitorChoice::parse(value.text) {
+            errors.push(value.error(message, "all, primary or monitors such as DP-1"));
+        }
     } else if kind == BlockKind::Theme && value.text != "@default" {
         if key.text == "frost" {
             if !matches!(value.text, "on" | "off") {

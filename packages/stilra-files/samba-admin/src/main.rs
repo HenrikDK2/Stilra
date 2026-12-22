@@ -9,9 +9,11 @@ mod person;
 mod policy;
 mod reconcile;
 mod samba;
+mod sessions;
 mod state;
 mod tools;
 mod units;
+mod withdraw;
 
 use std::{env, fs, process::ExitCode};
 use stilra_samba_admin::{Change, Error, account, installed};
@@ -46,13 +48,20 @@ fn run() -> Result<(), Error> {
         .ok()
         .and_then(|v| v.parse().ok())
         .ok_or(Error::Denied)?;
-    let (login, _) = account(uid).map_err(|_| Error::Denied)?;
+    let (login, home) = account(uid).map_err(|_| Error::Denied)?;
     let args: Vec<_> = env::args_os()
         .skip(1)
         .take(13)
         .map(|s| s.into_string().map_err(|_| Error::Invalid))
         .collect::<Result<_, _>>()?;
     let (operation, rest) = args.split_first().ok_or(Error::Invalid)?;
+    if operation == "restrict"
+        && matches!(rest.first().map(String::as_str), Some("withdraw" | "prune"))
+    {
+        check_program()?;
+        let _lock = state::wait_for_lock()?;
+        return withdraw::run(uid, &login, &home, rest);
+    }
     check_installation()?;
     // Read-only: no lock, no state.
     if operation == "inspect" {
@@ -80,11 +89,16 @@ fn publish() -> Result<(), Error> {
 }
 
 fn check_installation() -> Result<(), Error> {
+    check_program()?;
+    policy::configured()
+}
+
+fn check_program() -> Result<(), Error> {
     let running = env::current_exe()
         .and_then(fs::canonicalize)
         .map_err(|_| Error::Unavailable)?;
     if running != installed().map_err(|_| Error::Unavailable)? {
         return Err(Error::Unavailable);
     }
-    policy::configured()
+    Ok(())
 }

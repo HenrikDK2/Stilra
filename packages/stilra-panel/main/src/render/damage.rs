@@ -88,6 +88,7 @@ mod tests {
         let plan = Plan {
             numbers: vec![1, 2, 3, 4, 5],
             apps: Vec::new(),
+            ..Plan::default()
         };
         let rail = Rail::new(1080, plan, &Desktop::default(), &Demo);
         let cell = |i| bounds(i, &rail, 72, 1080, None);

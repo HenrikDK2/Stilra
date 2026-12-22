@@ -5,9 +5,9 @@
 
 mod pixels;
 
-use crate::handlers::protocol_trace::ProtocolEvent;
 use crate::handlers::*;
 use crate::trace::Event;
+use crate::trace::protocol::ProtocolEvent;
 use std::{
     collections::HashMap,
     sync::{

@@ -1,4 +1,5 @@
 use super::*;
+use crate::fileops::sharing::Sharing;
 use stilra_os::file_tree::Stage;
 
 #[test]
@@ -72,11 +73,15 @@ fn recreating_a_folder_refreshes_both_queued_renames() {
     }
     let cancel = AtomicBool::new(false);
     for _ in 0..3 {
-        history.replay(false, &cancel).unwrap();
+        history
+            .replay(false, &cancel, &mut Sharing::default())
+            .unwrap();
     }
     assert!(!a.exists() && !b.exists() && !c.exists());
     for _ in 0..3 {
-        history.replay(true, &cancel).unwrap();
+        history
+            .replay(true, &cancel, &mut Sharing::default())
+            .unwrap();
     }
     assert!(c.is_dir());
 }
@@ -95,11 +100,19 @@ fn recreate_file_and_replay_rename() {
         Entry::capture(&b).unwrap(),
     )]);
     let cancel = AtomicBool::new(false);
-    history.replay(false, &cancel).unwrap();
-    history.replay(false, &cancel).unwrap();
+    history
+        .replay(false, &cancel, &mut Sharing::default())
+        .unwrap();
+    history
+        .replay(false, &cancel, &mut Sharing::default())
+        .unwrap();
     fs::write(dir.path().join("unrelated"), b"x").unwrap();
-    history.replay(true, &cancel).unwrap();
-    history.replay(true, &cancel).unwrap();
+    history
+        .replay(true, &cancel, &mut Sharing::default())
+        .unwrap();
+    history
+        .replay(true, &cancel, &mut Sharing::default())
+        .unwrap();
     assert!(b.is_file());
 }
 #[test]
@@ -120,11 +133,17 @@ fn copied_move_then_undo_previous_rename() {
     let cancel = AtomicBool::new(false);
     let meta = direct::move_copy(&b, &c, &cancel, &|_| {}).unwrap();
     history.record(vec![Change::Move(b, c.clone(), meta)]);
-    history.replay(false, &cancel).unwrap();
-    history.replay(false, &cancel).unwrap();
+    history
+        .replay(false, &cancel, &mut Sharing::default())
+        .unwrap();
+    history
+        .replay(false, &cancel, &mut Sharing::default())
+        .unwrap();
     assert!(a.is_file());
     for _ in 0..2 {
-        history.replay(true, &cancel).unwrap();
+        history
+            .replay(true, &cancel, &mut Sharing::default())
+            .unwrap();
     }
     assert!(c.is_file());
 }
@@ -148,8 +167,12 @@ fn copied_move_of_different_hard_link_keeps_prior_rename() {
     let cancel = AtomicBool::new(false);
     let moved = direct::move_copy(&c, &d, &cancel, &|_| {}).unwrap();
     history.record(vec![Change::Move(c, d, moved)]);
-    history.replay(false, &cancel).unwrap();
-    history.replay(false, &cancel).unwrap();
+    history
+        .replay(false, &cancel, &mut Sharing::default())
+        .unwrap();
+    history
+        .replay(false, &cancel, &mut Sharing::default())
+        .unwrap();
     assert!(a.is_file());
 }
 #[test]
@@ -181,8 +204,14 @@ fn copied_move_under_renamed_parent() {
     let cancel = AtomicBool::new(false);
     let moved = direct::move_copy(&last.join("b"), &d, &cancel, &|_| {}).unwrap();
     history.record(vec![Change::Move(last.join("b"), d, moved)]);
-    history.replay(false, &cancel).unwrap();
-    history.replay(false, &cancel).unwrap();
-    history.replay(false, &cancel).unwrap();
+    history
+        .replay(false, &cancel, &mut Sharing::default())
+        .unwrap();
+    history
+        .replay(false, &cancel, &mut Sharing::default())
+        .unwrap();
+    history
+        .replay(false, &cancel, &mut Sharing::default())
+        .unwrap();
     assert!(a.is_file());
 }

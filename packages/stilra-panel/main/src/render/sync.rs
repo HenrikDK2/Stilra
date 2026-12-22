@@ -105,9 +105,10 @@ impl State {
             return;
         }
 
-        let plan = content.plan(&self.desktop);
+        let mut plan = content.plan(&self.desktop);
 
-        for (_, screen) in self.screens.iter_mut() {
+        for (output, screen) in self.screens.iter_mut() {
+            plan.output = Some(output);
             screen.update_desktop(&plan, &self.desktop, &content.services, content.measure);
             screen.layout_tray(content);
             screen.refresh_previews(&self.desktop);
@@ -135,6 +136,7 @@ impl State {
             .screens
             .iter()
             .any(|(_, screen)| screen.drawer.is_some() || screen.popup.is_some());
+        self.choose_outputs(&content.config.outputs);
         self.sync_zerotier_watch();
         let pointer = self.seat.pointer_focus();
         let mut cursor_changed = false;
@@ -157,7 +159,12 @@ impl State {
                 screen.check_app_menu();
                 screen.sync_live(&self.live);
                 screen.sync_zerotier(&self.zerotier);
-                screen.paint(frame, queue, content, (&self.desktop, &self.frost))?;
+                screen.paint(
+                    frame,
+                    queue,
+                    content,
+                    (&self.desktop, &self.frost, output.id()),
+                )?;
                 if let Some(key) = pointer.filter(|key| key.output == output.id()) {
                     cursor_changed = if key.popup {
                         screen.app_menu.is_some()

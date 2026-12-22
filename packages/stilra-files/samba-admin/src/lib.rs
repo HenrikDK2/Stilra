@@ -8,6 +8,7 @@ pub mod client;
 mod config;
 pub mod devices;
 pub mod fingerprint;
+pub mod folder;
 pub mod known;
 pub mod local_api;
 pub mod network;
@@ -111,6 +112,13 @@ pub fn enabled() -> bool {
 pub fn exports() -> io::Result<Vec<Export>> {
     let bytes = root_file(FILE, config::LIMIT)?;
     decode(&bytes).ok_or_else(|| io::ErrorKind::InvalidData.into())
+}
+
+/// Every share with the folder it was made for.
+pub fn records() -> io::Result<Vec<folder::Record>> {
+    // In this order: a share is listed after its folder is recorded.
+    let exports = exports()?;
+    Ok(folder::list::join(exports, &folder::list::read()?))
 }
 
 fn root_file(path: &str, limit: u64) -> io::Result<Vec<u8>> {

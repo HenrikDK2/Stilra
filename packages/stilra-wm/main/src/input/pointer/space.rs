@@ -17,10 +17,8 @@ impl State {
     }
 
     /// Canvas position after a logical motion delta from the pointer.
-    pub(crate) fn pointer_moved_by(&self, (dx, dy): (f64, f64)) -> (f64, f64) {
-        let (x, y) = self.canvas_to_logical(self.pointer.hover.position);
-
-        self.logical_to_canvas((x + dx, y + dy))
+    pub(crate) fn pointer_moved_by(&self, delta: (f64, f64)) -> (f64, f64) {
+        space::pointer_moved_by(&self.outputs, self.pointer.hover.position, delta)
     }
 
     /// Canvas delta between two canvas points in logical units of the output under `from`.

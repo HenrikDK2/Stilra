@@ -4,6 +4,7 @@
 mod args;
 mod backend;
 mod capture;
+mod commit;
 mod config;
 mod ctl;
 mod diagnostics;
@@ -37,7 +38,8 @@ pub fn default_config() -> &'static str {
 }
 
 /// Validates the settings file at `path`, else the default location; the errors on failure.
-pub fn check_config(path: Option<std::path::PathBuf>) -> Result<(), Vec<String>> {
+/// A valid file can still have warnings.
+pub fn check_config(path: Option<std::path::PathBuf>) -> Result<Vec<String>, Vec<String>> {
     config::check(path)
 }
 

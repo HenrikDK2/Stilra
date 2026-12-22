@@ -91,10 +91,12 @@ fn build_booted(
     let config::startup::Startup {
         path: config_path,
         watch,
-        loaded: config::Loaded {
-            mut config,
-            keyboard,
-        },
+        loaded:
+            config::Loaded {
+                mut config,
+                keyboard,
+                ..
+            },
         errors,
     } = startup;
     let args::Options {
@@ -230,7 +232,9 @@ fn configure_state(
     state.set_time_scale(scale);
     kms_options.start_color(state, plan, backend);
     state.apply_startup_config(config, keyboard)?;
-    state.show_errors(errors)?;
+    let mut problems = errors.to_vec();
+    problems.extend(state.displays.dark_outputs());
+    state.show_errors(&problems)?;
     state.x.keys = xkeys;
     Ok(fake_clock)
 }

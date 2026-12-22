@@ -83,7 +83,7 @@ fn wallpaper_replaces_only_a_fully_covered_backdrop_fill() {
         assert!(paint(state, &mut canvas, false, clip).1, "fading wallpaper");
         state.surfaces[0].material.effects.opacity = 100;
         state.surfaces[0].hints.color = Some(Box::new(
-            crate::handlers::color_management::SurfaceColor::described_for_test(
+            crate::commit::color::SurfaceColor::described_for_test(
                 stilra_color::ColorDescription::scrgb(),
             ),
         ));

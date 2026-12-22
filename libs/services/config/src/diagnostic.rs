@@ -11,7 +11,7 @@
 /// assert!(text.starts_with("config:2:8: 'fil' is not a mode."));
 /// assert!(text.contains("Did you mean 'fill'?"));
 /// ```
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Diagnostic {
     /// 1-based line number.
     pub line: usize,

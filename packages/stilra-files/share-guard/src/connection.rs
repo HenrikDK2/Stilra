@@ -4,6 +4,7 @@ use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
     attempt::Reason,
     devices::{self, Bans},
+    folder::{Place, Record},
 };
 use stilra_share_guard::{
     audit::{CHECK_IDENTIFIER, CheckKind},
@@ -29,25 +30,33 @@ fn client(text: &str) -> Option<IpAddr> {
     })
 }
 
-/// The folder as it is now: still its owner's, reached without links, not
-/// the home folder, hidden or holding keys.
-fn folder_safe(export: &stilra_samba_admin::Export) -> bool {
+/// The folder as it is now: the one that was shared, still its owner's,
+/// reached without links, not the home folder, hidden or holding keys. Files
+/// has the helper record the folder of an older share.
+fn folder_safe(record: &Record) -> bool {
+    let export = &record.export;
     let Some(uid) = stilra_samba_admin::uid_of(&export.owner) else {
         return false;
     };
     let Ok((_, home)) = stilra_samba_admin::account(uid) else {
         return false;
     };
-    stilra_samba_admin::target(uid, &export.path).is_ok()
+    Place::read(uid, &export.path, &home)
+        .is_ok_and(|now| record.place.is_none_or(|p| p.folder.same(now.folder)))
         && stilra_samba_admin::safety::check(&export.path, &home).is_ok()
 }
 
 fn decide(user: &str, ip: IpAddr, share: &str) -> Result<(check::Decision, Option<u32>), Reason> {
-    let exports = stilra_samba_admin::exports().map_err(|_| Reason::State)?;
-    let export = exports
+    let neighbour = tools::neighbour(ip);
+    // Read under the lock: whoever takes a person's devices away does it
+    // after their access ended, so a late connection can't pin one again.
+    let _lock = devices::lock().map_err(|_| Reason::State)?;
+    let records = stilra_samba_admin::records().map_err(|_| Reason::State)?;
+    let record = records
         .iter()
-        .find(|e| e.name.eq_ignore_ascii_case(share))
+        .find(|r| r.export.name.eq_ignore_ascii_case(share))
         .ok_or(Reason::Share)?;
+    let export = &record.export;
     let owner = stilra_samba_admin::uid_of(&export.owner);
     let state = || -> Option<_> {
         let people = stilra_samba_admin::people().ok()?;
@@ -60,7 +69,7 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Result<(check::Decision, Optio
         .and_then(|bytes| Allowed::decode(&bytes));
     let members = export.people();
     let state = State {
-        folder_safe: folder_safe(export),
+        folder_safe: folder_safe(record),
         people: &people,
         members: &members,
         allowed: allowed.as_ref(),
@@ -71,8 +80,6 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Result<(check::Decision, Optio
         ip,
         share,
     };
-    let neighbour = tools::neighbour(ip);
-    let _lock = devices::lock().map_err(|_| Reason::State)?;
     let mut pins =
         devices::decode_pins(&read(devices::PINS).ok_or(Reason::State)?).ok_or(Reason::State)?;
     let decision = check::decide(&request, &state, neighbour.as_ref(), &mut pins);

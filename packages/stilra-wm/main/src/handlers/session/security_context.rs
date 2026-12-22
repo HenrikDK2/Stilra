@@ -6,9 +6,9 @@
 //!
 //! The listener lives until its close fd hangs up, then it is dropped.
 use crate::capture::policy::Origin;
-use crate::handlers::protocol_trace::ProtocolEvent;
 use crate::handlers::*;
 use crate::trace::Event;
+use crate::trace::protocol::ProtocolEvent;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixListener;
 use std::sync::{Arc, Mutex};

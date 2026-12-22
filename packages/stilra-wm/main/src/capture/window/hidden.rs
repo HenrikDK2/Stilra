@@ -5,7 +5,7 @@
 //! (`docs/usage/display.md` `# Presentation feedback`).
 
 use super::{FrameObject, tree};
-use crate::{handlers::presentation, state::State};
+use crate::{render::presentation, state::State};
 
 impl State {
     /// Present hidden tree surfaces at stream rate: once per delivered frame,
