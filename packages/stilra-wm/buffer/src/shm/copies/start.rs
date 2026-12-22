@@ -126,7 +126,7 @@ impl ShmCopies {
         // that one commit copies on the event loop.
         let hash_only = (diff.is_some() && rows.proven()) || coalesce_proven;
         let to_copy: &[Rect] = if hash_only { &[] } else { &damage };
-        let bytes = to_copy.iter().map(rect_bytes).sum::<usize>();
+        let bytes = to_copy.iter().map(damage::rect_bytes).sum::<usize>();
         let canvas = canvas?;
 
         if self.bytes() + bytes > BYTES_LIMIT {
@@ -136,7 +136,7 @@ impl ShmCopies {
         let mut regions = Vec::with_capacity(to_copy.len());
 
         for &rect in to_copy {
-            match canvas.commit_detach(surface, rect_bytes(&rect)) {
+            match canvas.commit_detach(surface, damage::rect_bytes(&rect)) {
                 Ok(rows) => regions.push((rect, rows)),
                 Err(_) => {
                     give_back(&mut Some(canvas), surface, regions);

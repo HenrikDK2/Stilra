@@ -15,7 +15,7 @@ fn inline(
     buffer: &Buffer,
     map: &Mapping,
     bounds: Rect,
-) -> Result<Option<Vec<Rect>>, ()> {
+) -> Result<Option<Vec<Rect>>, rows::Unreadable> {
     history.bands(rows::PendingRows::Inline, &[bounds], bounds, buffer, || {
         Some(map)
     })

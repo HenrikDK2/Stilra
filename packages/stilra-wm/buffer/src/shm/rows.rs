@@ -13,7 +13,7 @@ mod hash;
 mod history;
 pub use hash::hash;
 use hash::hash_pair;
-pub use history::{PendingRows, RowHistory};
+pub use history::{PendingRows, RowHistory, Unreadable};
 use std::cell::RefCell;
 use std::sync::Arc;
 use stilra_sys::memory::Mapping;

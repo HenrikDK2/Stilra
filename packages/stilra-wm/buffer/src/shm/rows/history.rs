@@ -10,6 +10,10 @@ use stilra_sys::memory::Mapping;
 const DIFF_OFF: i8 = -3;
 const DIFF_RETRY: i8 = -64;
 
+/// The client's pool could not be read, or stopped being readable while it was hashed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unreadable;
+
 /// Work remaining after returning unused staging to the GPU.
 pub enum PendingRows {
     Inline,
@@ -129,7 +133,7 @@ impl RowHistory {
         bounds: Rect,
         buffer: &Buffer,
         read: impl FnOnce() -> Option<&'a Mapping>,
-    ) -> Result<Option<Vec<Rect>>, ()> {
+    ) -> Result<Option<Vec<Rect>>, Unreadable> {
         let (previous, previous_arc) = match pending {
             PendingRows::Copied => return Ok(None),
             PendingRows::Hashed(diff) if diff.epoch == self.epoch => return Ok(self.install(diff)),
@@ -149,7 +153,7 @@ impl RowHistory {
             }
         };
         let found = super::diff_with_abort(super::DiffParams {
-            map: read().ok_or(())?,
+            map: read().ok_or(Unreadable)?,
             source: buffer.offset,
             stride: buffer.stride,
             rect: bounds,
@@ -158,7 +162,7 @@ impl RowHistory {
             epoch: self.epoch,
             allow_abort: self.allow_abort(),
         });
-        Ok(self.install(found.ok_or(())?))
+        Ok(self.install(found.ok_or(Unreadable)?))
     }
 
     fn install(&mut self, diff: RowDiff) -> Option<Vec<Rect>> {

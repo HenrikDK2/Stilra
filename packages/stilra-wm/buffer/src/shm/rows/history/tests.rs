@@ -115,7 +115,7 @@ fn unchanged_hashes_still_supersede_older_copies_and_failed_reads_do_not_commit(
         let before = rows.hashes().to_vec();
         assert_eq!(
             rows.bands(PendingRows::Inline, &[bounds], bounds, buffer, || None),
-            Err(())
+            Err(Unreadable)
         );
         assert_eq!(rows.epoch(), epoch);
         rows.copied(Some(unchanged(rows, buffer, bounds)));

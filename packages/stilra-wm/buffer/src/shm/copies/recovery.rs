@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::shm::{
-    rows::{PendingRows, RowHistory},
+    rows::{PendingRows, RowHistory, Unreadable},
     tests::client,
 };
 use std::{borrow::Cow, os::unix::fs::FileExt};
@@ -16,7 +16,7 @@ fn inline(
     buffer: &Buffer,
     map: &Mapping,
     bounds: Rect,
-) -> Result<Option<Vec<Rect>>, ()> {
+) -> Result<Option<Vec<Rect>>, Unreadable> {
     history.bands(PendingRows::Inline, &[bounds], bounds, buffer, || Some(map))
 }
 
