@@ -4,7 +4,8 @@
 //! has nothing to draw on, but it must not end: that would end every open program. It opens
 //! its keyboards, so that a console switch still works, stays dark, and looks for an output
 //! on every DRM uevent and every [`wait::RETRY_NS`]. An output that refuses its first frame gets
-//! ever later attempts, up to [`wait::REFUSED_NS`] apart.
+//! ever later attempts, up to [`wait::REFUSED_NS`] apart, and so does a display that no session
+//! can be opened on at all.
 
 use super::{
     Options, Session, Start as _,
@@ -22,7 +23,9 @@ use std::{
 use stilra_sys::event::{Poll, StallWatchdog};
 use stilra_sys_display::drm::Card;
 
+mod left;
 mod wait;
+pub(super) use left::Left;
 pub(super) use wait::Wait;
 
 #[cfg(feature = "unit-tests")]
@@ -34,17 +37,23 @@ pub(super) const TOKEN: u64 = (1 << 55) + 7;
 
 /// Another session takes the display; its output is kept for [`resume`].
 pub(super) fn leave(
-    devices: &RefCell<Devices>,
+    (devices, poll): (&RefCell<Devices>, &Poll),
     kms: &mut Option<Session<'_>>,
     state: &mut State,
     cooperative: bool,
 ) -> Result<()> {
     let Some(mut active) = kms.take() else {
+        if let Some(last) = &mut devices.borrow_mut().last {
+            last.revoke()?;
+        }
         return Ok(());
     };
 
     active.pause(state, cooperative)?;
-    devices.borrow_mut().last = Some(active.plan.clone());
+    let plan = active.plan.clone();
+    // The descriptors it closes leave room for the timer.
+    drop(active);
+    devices.borrow_mut().last = Some(Left::new(plan, poll));
     state.scanout = None;
     state.planes = None;
     Ok(())
@@ -76,19 +85,41 @@ fn on_any_mode<T>(
     }
 }
 
-/// Opens the session that draws on the returned display, or a dark one that waits for it.
+/// logind gave the card back. A session that cannot be opened on it yet is tried again by
+/// [`step`]: ending here would end every open program.
 pub(super) fn resume<'a>(
-    (devices, poll, watchdog): (&'a RefCell<Devices>, &'a Poll, &'a StallWatchdog),
+    parts: (&'a RefCell<Devices>, &'a Poll, &'a StallWatchdog),
+    kms: &mut Option<Session<'a>>,
     options: &mut Options,
     state: &mut State,
-    fd: OwnedFd,
-) -> Result<Session<'a>> {
+    card: OwnedFd,
+) -> Result<()> {
     use wm_profile_report::frames::gauges;
 
     gauges::request(gauges::RESUME);
-    let last = devices.borrow_mut().last.take();
+    let opened = open(parts, options, state, &card);
+    let mut devices = parts.0.borrow_mut();
+
+    match (opened, &mut devices.last) {
+        (Ok(session), last) => {
+            *last = None;
+            *kms = Some(session);
+            Ok(())
+        }
+        (Err(error), Some(last)) => last.put_off(card, error),
+        (Err(error), None) => Err(error),
+    }
+}
+
+/// Opens the session that draws on the returned display, or a dark one that waits for it.
+fn open<'a>(
+    (devices, poll, watchdog): (&'a RefCell<Devices>, &'a Poll, &'a StallWatchdog),
+    options: &mut Options,
+    state: &mut State,
+    card: &OwnedFd,
+) -> Result<Session<'a>> {
     let output = on_any_mode(options, |options| {
-        devices.borrow().resume(options, fd.try_clone()?)
+        devices.borrow().resume(options, card.try_clone()?)
     });
     let found = output.and_then(|plan| {
         let planes = PreparedPlanes::new(options, state.render.gpu.is_some(), &plan)?;
@@ -103,15 +134,16 @@ pub(super) fn resume<'a>(
         Err(error) => error,
     };
 
-    let mut plan = last.ok_or(error).inspect(|plan| {
-        stilra_log::warn!("kms", output = plan.name, "no display to resume; waiting");
-    })?;
-    plan.card = Card::from_file(fd.into())?;
+    let last = devices.borrow().last.as_ref().map(|last| last.plan.clone());
+    let mut plan = last.ok_or(error)?;
+    let name = plan.name.clone();
+    plan.card = Card::from_file(card.try_clone()?.into())?;
     plan.card.atomic()?;
     let mut session = Session::new(plan, devices, poll, watchdog)?;
     session.wait_for_output(state)?;
     // Without a first frame nothing else opens the keyboards.
     session.reconcile_inputs(state)?;
+    stilra_log::warn!("kms", output = name, "no display to resume; waiting");
     Ok(session)
 }
 
@@ -134,16 +166,29 @@ fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes:
     state.trace.push(Event::Number("kms-resume", state.seq));
 }
 
-/// Looks for what the session still misses: an output or input devices. Runs every pass of
-/// the loop.
-pub(crate) fn step(
-    devices: Option<&RefCell<Devices>>,
-    kms: &mut Option<Session<'_>>,
+/// Looks for what the session still misses: an output, input devices or the session itself.
+/// Runs every pass of the loop.
+pub(crate) fn step<'a>(
+    (devices, poll, watchdog): (
+        Option<&'a RefCell<Devices>>,
+        &'a Poll,
+        Option<&'a StallWatchdog>,
+    ),
+    kms: &mut Option<Session<'a>>,
     options: &mut Options,
     state: &mut State,
 ) -> Result<()> {
-    let (Some(devices), Some(session)) = (devices, kms) else {
+    let (Some(devices), Some(watchdog)) = (devices, watchdog) else {
         return Ok(());
+    };
+    let Some(session) = kms else {
+        let mut held = devices.borrow_mut();
+        let due = held.last.as_mut().and_then(Left::take_due);
+        drop(held);
+        return match due {
+            Some(card) => resume((devices, poll, watchdog), kms, options, state, card),
+            None => Ok(()),
+        };
     };
 
     if session.wait.take_inputs(stilra_sys::time::monotonic_ns) {
@@ -183,10 +228,22 @@ impl Session<'_> {
         self.go_dark(state)
     }
 
-    /// Goes dark after the returned output refused its first frame.
-    pub(super) fn wait_after_refusal(&mut self, state: &mut State) -> Result<()> {
-        self.wait.refused(stilra_sys::time::monotonic_ns());
-        self.go_dark(state)
+    /// Whatever keeps the first frame off the returned display is tried again later; any
+    /// other failed frame ends the session.
+    pub(super) fn settle_frame(&mut self, drawn: Result<()>, state: &mut State) -> Result<()> {
+        let level = self.wait.warn_level();
+        let forgiven = self.wait.forgive(drawn, stilra_sys::time::monotonic_ns)?;
+
+        if let Some(error) = forgiven {
+            stilra_log::event!(
+                level,
+                "kms",
+                "the returned display refused its first frame: {error}"
+            );
+            self.go_dark(state)?;
+        }
+
+        Ok(())
     }
 
     fn go_dark(&mut self, state: &mut State) -> Result<()> {

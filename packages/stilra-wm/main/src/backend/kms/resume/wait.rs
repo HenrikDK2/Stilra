@@ -26,10 +26,6 @@ impl Wait {
         self.look_at.is_some()
     }
 
-    pub(in crate::backend::kms) fn returning(&self) -> bool {
-        self.returning
-    }
-
     pub(in crate::backend::kms) fn presented(&mut self) {
         self.returning = false;
         self.refusals = 0;
@@ -55,6 +51,10 @@ impl Wait {
         self.look_at.is_some_and(|at| at <= now())
     }
 
+    pub(super) fn stop(&mut self) {
+        self.look_at = None;
+    }
+
     pub(super) fn put_off(&mut self, now: u64) {
         self.look_at = Some(now.saturating_add(RETRY_NS));
     }
@@ -64,6 +64,22 @@ impl Wait {
         let delay = RETRY_NS << self.refusals.min(5);
         self.look_at = Some(now.saturating_add(delay.min(REFUSED_NS)));
         self.refusals = self.refusals.saturating_add(1);
+    }
+
+    /// The error of a first frame that gets another attempt; every other error stays one.
+    pub(super) fn forgive<E>(
+        &mut self,
+        drawn: std::result::Result<(), E>,
+        now: impl FnOnce() -> u64,
+    ) -> std::result::Result<Option<E>, E> {
+        match drawn {
+            Ok(()) => Ok(None),
+            Err(error) if self.returning => {
+                self.refused(now());
+                Ok(Some(error))
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub(in crate::backend::kms) fn put_off_inputs(&mut self, now: u64) {

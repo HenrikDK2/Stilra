@@ -24,17 +24,22 @@ fn a_session_without_an_output_looks_for_one_every_second_and_on_a_uevent() {
 #[stilra_unit::test]
 fn a_refused_first_frame_is_forgiven_until_the_display_shows_one() {
     let mut wait = Wait::default();
-    assert!(!wait.returning(), "a refusal at startup ends the session");
+    assert_eq!(wait.forgive(Err("startup"), || 0), Err("startup"));
     wait.put_off(1);
     wait.found();
-    assert!(!wait.active() && wait.returning());
+    assert!(!wait.active());
 
-    // The driver refused it, so the search starts again.
-    wait.refused(2);
-    assert!(wait.active() && wait.returning());
-    wait.found();
+    // The driver refused it, or what the frame needs could not be made: the search starts again.
+    for reason in ["commit", "buffers"] {
+        assert_eq!(wait.forgive(Err(reason), || 2), Ok(Some(reason)));
+        assert!(wait.active());
+        wait.found();
+    }
+
+    assert_eq!(wait.forgive::<&str>(Ok(()), || 3), Ok(None));
     wait.presented();
-    assert!(!wait.active() && !wait.returning());
+    assert!(!wait.active());
+    assert_eq!(wait.forgive(Err("later"), || 4), Err("later"));
 }
 
 /// A driver that never takes the frame must not cost a modeset and a warning every second.
