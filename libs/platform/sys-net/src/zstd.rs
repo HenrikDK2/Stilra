@@ -40,7 +40,7 @@ fn load() -> Option<Library> {
     // SAFETY: NUL-terminated name; the handle is kept for the process lifetime.
     let mut lib = unsafe { dlopen(c"libzstd.so.1".as_ptr(), RTLD_NOW) };
 
-    // The NixOS capability wrapper strips LD_LIBRARY_PATH; the package records the path.
+    // The packages set no LD_LIBRARY_PATH, which started programs would inherit.
     if lib.is_null()
         && let Some(path) = option_env!("STILRA_ZSTD_LIBRARY")
         && let Ok(path) = std::ffi::CString::new(path)

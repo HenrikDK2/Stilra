@@ -31,8 +31,8 @@ impl Library {
         }
 
         Self::load(c"libvulkan.so.1", c"vkGetInstanceProcAddr").or_else(|error| {
-            // The NixOS capability wrapper strips LD_LIBRARY_PATH; the package records the
-            // loader's store path at build time.
+            // The package records the loader's store path at build time. It sets no
+            // LD_LIBRARY_PATH: programs the compositor starts would inherit it.
             match option_env!("STILRA_VULKAN_LOADER").and_then(|path| CString::new(path).ok()) {
                 Some(path) => Self::load(&path, c"vkGetInstanceProcAddr"),
                 None => Err(error),

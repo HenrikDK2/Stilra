@@ -209,6 +209,8 @@ let
     pkgs.papirus-icon-theme pkgs.adwaita-icon-theme pkgs.hicolor-icon-theme
   ];
 
+  zstdLibrary = "${pkgs.zstd.out}/lib/libzstd.so.1";
+
   compositor = component {
     pname = "stilra-wm";
     crates = [ "stilra-wm" "wm-session" ];
@@ -220,13 +222,13 @@ let
       install -Dm644 libs/services/desktop/data/stilra-session.target "$out/lib/systemd/user/stilra-session.target"
       wrapProgram "$out/bin/stilra-wm" --run ${cursorEnvironment} \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon pkgs.xwayland ]} \
-        --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.libnotify ]} \
-        --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.zstd ]}
+        --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.libnotify ]}
       # `stilra config check` compiles named keyboard layouts with xkbcli.
       wrapProgram "$out/bin/stilra" --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon ]}
       # The NixOS capability wrapper execs the unwrapped compositor with an AT_SECURE-cleaned
-      # environment: the session passes its PATH and cursor settings, the binary records
-      # its libraries (STILRA_VULKAN_LOADER, STILRA_ZSTD_LIBRARY).
+      # environment: the session passes its PATH and cursor settings. The binary records its
+      # libraries (STILRA_VULKAN_LOADER, STILRA_ZSTD_LIBRARY): programs it starts would
+      # inherit an LD_LIBRARY_PATH.
       wrapProgram "$out/bin/stilra-session" \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon pkgs.xwayland ]} \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd pkgs.libnotify ]} \
@@ -236,7 +238,7 @@ let
     # Compiled against the revision-independent lock; the stamp swaps in the stamped one.
     compile.STILRA_LOCK_RECOVERY = "${lock.unstamped}/bin/stilra-lock";
     compile.STILRA_VULKAN_LOADER = "${pkgs.vulkan-loader}/lib/libvulkan.so.1";
-    compile.STILRA_ZSTD_LIBRARY = "${pkgs.zstd.out}/lib/libzstd.so.1";
+    compile.STILRA_ZSTD_LIBRARY = zstdLibrary;
     relink = [ { from = "${lock.unstamped}"; to = "${lock}"; } ];
   };
 
@@ -429,6 +431,8 @@ let
   stilra-profile = component {
     pname = "stilra-profile";
     crates = [ "stilra-profile" ];
+    # Session recordings are zstd frames.
+    compile.STILRA_ZSTD_LIBRARY = zstdLibrary;
     # perf records and binutils symbolizes; nothing else, no scripting runtime.
     postInstall = ''
       wrapProgram $out/bin/stilra-profile \
