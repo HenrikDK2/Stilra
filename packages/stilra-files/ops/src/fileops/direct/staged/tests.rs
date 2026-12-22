@@ -90,6 +90,10 @@ fn failed_retirement_preserves_published_copy_and_all_source_links() {
 struct Recorded {
     order: std::cell::RefCell<Vec<&'static str>>,
     fails: Option<&'static str>,
+    /// The destination folder takes files but cannot be read.
+    write_only: bool,
+    /// The filesystem cannot be flushed at once.
+    file_by_file: bool,
 }
 
 impl Recorded {
@@ -105,8 +109,16 @@ impl Recorded {
 impl Steps for Recorded {
     type Filesystem = ();
 
+    fn open_folder(&self, folder: &Path) -> io::Result<File> {
+        if self.write_only {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Native.open_folder(folder)
+    }
+
     fn open(&self, _: &Path) -> io::Result<Option<()>> {
-        self.step("open filesystem", || Ok(())).map(Some)
+        self.step("open filesystem", || Ok(()))
+            .map(|()| (!self.file_by_file).then_some(()))
     }
 
     fn sync_copy(&self, (): &()) -> io::Result<()> {
@@ -219,6 +231,58 @@ fn a_single_file_and_a_cancelled_flush_keep_the_same_guarantees() {
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
     assert_eq!(*steps.order.borrow(), ["open filesystem", "sync copy"]);
     assert!(folder.is_dir() && !other.exists());
+}
+
+#[test]
+fn a_move_into_a_folder_that_cannot_be_read_is_durable_or_refused() {
+    let area = Stage::with_prefix(&std::env::temp_dir(), ".staged-drop-box-").unwrap();
+    let cancel = AtomicBool::new(false);
+    let moved = |name: &str, steps: &Recorded| {
+        let source = area.path().join(name);
+        let destination = area.path().join(format!("{name}-moved"));
+        let result = move_with(&source, &destination, &cancel, steps, |payload, policy| {
+            copy_tree_with(&source, payload, false, &cancel, &|_| {}, policy)
+        });
+        (result, source.exists(), destination.exists())
+    };
+    let drop_box = |file_by_file| Recorded {
+        write_only: true,
+        file_by_file,
+        ..Recorded::default()
+    };
+    fs::write(area.path().join("file"), b"content").unwrap();
+    fs::create_dir(area.path().join("folder")).unwrap();
+
+    // Without another way to flush the new name, nothing is copied and the source stays.
+    let steps = drop_box(true);
+    let (result, source, destination) = moved("file", &steps);
+    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+    assert!(source && !destination);
+
+    // The last flush covers the new name, before the source goes.
+    let flushed: [(&str, &[&str]); 2] = [
+        (
+            "file",
+            &["open filesystem", "publish", "sync copy", "delete source"],
+        ),
+        (
+            "folder",
+            &[
+                "open filesystem",
+                "sync copy",
+                "publish",
+                "sync copy",
+                "delete source",
+            ],
+        ),
+    ];
+    for (name, order) in flushed {
+        let steps = drop_box(false);
+        let (result, source, destination) = moved(name, &steps);
+        result.unwrap();
+        assert!(!source && destination, "{name}");
+        assert_eq!(*steps.order.borrow(), order, "{name}");
+    }
 }
 
 #[test]
