@@ -43,6 +43,9 @@ pub(crate) fn draw(
         kms.draw(state, input)?
     } else if !kms_device {
         headless.draw(state, poll, input)?;
+    } else {
+        // Another session has the display.
+        state.release_without_frame();
     }
 
     #[cfg(feature = "testing")]
@@ -72,5 +75,32 @@ pub(crate) fn wait_batch(
     match watchdog {
         Some(watchdog) => watchdog.wait_batch(poll, out),
         None => poll.wait_batch(out),
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+
+    /// A console switch drops the KMS session, so nobody else releases buffers meanwhile.
+    #[stilra_unit::test]
+    fn buffers_replaced_while_another_session_has_the_display_are_released() {
+        let mut scene = crate::testing::scene::Scene::new(1);
+        let poll = Poll::new().unwrap();
+        let mut headless = headless::Events::new(&poll, 60, None, None, false).unwrap();
+
+        for _ in 0..3 {
+            let buffer = scene.test_buffer(0);
+            let id = wayland_server::Resource::id(&buffer).protocol_id();
+            scene.state.dma_release.retire(Some(buffer));
+            draw(
+                (&mut None, &mut headless),
+                (&mut scene.state, &poll),
+                true,
+                None,
+            )
+            .unwrap();
+            assert_eq!(scene.released(), [(0, id)]);
+        }
     }
 }

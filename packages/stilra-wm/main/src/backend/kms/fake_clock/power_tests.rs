@@ -14,6 +14,13 @@ fn fake() -> (wayland_server::Display<State>, State, Clock) {
     (display, state, clock(&options, 60).unwrap())
 }
 
+fn fake_with_surfaces() -> (wayland_server::Display<State>, State, Clock) {
+    let (display, state, _client) = crate::backend::kms::cursor_state();
+    let mut options = Options::default();
+    options.fake = Some("clock".parse().unwrap());
+    (display, state, clock(&options, 60).unwrap())
+}
+
 /// Blanks output 0 and composes its black frame; returns its canvas.
 fn blank(state: &mut State, clock: &mut Clock) -> wm_core::layout::Rect {
     let (id, canvas) = (state.outputs[0].id, state.outputs[0].canvas);
@@ -162,4 +169,29 @@ fn buffers_replaced_while_the_display_is_off_are_released() {
         assert!(clock.powered_off(), "no frame is drawn for it");
         assert_eq!(scene.released(), [(0, id)]);
     }
+}
+
+/// While another session has the display no refresh comes, for the frame in flight neither.
+#[stilra_unit::test]
+fn programs_go_on_while_another_session_has_the_display() {
+    let (_display, mut state, mut clock) = fake_with_surfaces();
+    let surface = &mut state.surfaces[0];
+    surface.rect = Some(wm_core::layout::Rect::new(0, 0, 16, 16));
+    surface.timing.submitted = true;
+    surface.submitted_callbacks = surface.committed_callbacks;
+    assert_eq!(surface.committed_callbacks, 1);
+
+    super::super::pause::note_pause(&mut state);
+    let surface = &mut state.surfaces[0];
+    assert!(!surface.timing.submitted, "its refresh never comes");
+    surface.timing.ready = true;
+    state.let_overdue_pass();
+    assert_eq!(state.surfaces[0].committed_callbacks, 0);
+    assert!(!state.surfaces[0].timing.ready);
+
+    // Back on this session a refresh answers again.
+    clock.resume(&mut state);
+    state.surfaces[0].timing.ready = true;
+    state.let_overdue_pass();
+    assert!(state.surfaces[0].timing.ready);
 }
