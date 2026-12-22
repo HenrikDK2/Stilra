@@ -32,7 +32,7 @@ Clickable labels (menus, rows, buttons) end in “…” only when truncated.
 
 Animate every interactive change with brief shared transitions: hover, press, focus, selection, toggles, loading, menus, disclosures/accordions, list entries, role switches and login/unlock. Never delay input, shift targets or reveal sensitive frames. Give immediate equivalents under reduced motion. Stop idle drawing.
 
-Match cursors to live hit tests. Use pointers for enabled clickable controls, default for disabled/inert content, I-beams for text and resize/drag cursors. Refresh on state changes.
+Match cursors to live hit tests. Use pointers for enabled clickable controls, default for disabled/inert content, I-beams for text and resize/drag cursors. Refresh on state changes. Repaint only what input changes: `ImageView::take_changed` reports it, and focus changes damage only the ring.
 
 ## Visual verification
 
