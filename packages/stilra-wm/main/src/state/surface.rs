@@ -44,6 +44,8 @@ pub struct Surface {
     pub(crate) entered: u32,
     /// The output its frames follow.
     pub output: Option<u32>,
+    /// The last such output, kept while nothing shows the surface.
+    pub(crate) last_output: Option<u32>,
     pub(crate) order: StackOrder,
     pub mapped: bool,
     pub map_generation: u64,
