@@ -2,6 +2,8 @@
 
 What only real monitors can show. Do these with a laptop or desktop and one or two extra monitors, best of different sizes and refresh rates. `journalctl -b -t stilra-wm` has the reasons for anything unexpected.
 
+Plugging and console switches also run on a [virtual card](../../nix/tests/desktop-monitors.nix), without a graphics card or KVM.
+
 - [ ] **Plug**: connect a monitor while a video plays. Expect: the new one lights in a few seconds with wallpaper and panel; the video neither flickers nor stops.
 - [ ] **Unplug**: pull the cable while dragging a window there. Expect: the other monitor goes on, pointer and focus are on it, the window is on its workspace.
 - [ ] **Unplug all, plug one**: Expect: programs still run.
