@@ -22,20 +22,28 @@ impl Surface {
         }
     }
 
+    /// The size limits the next commit applies.
+    pub(super) fn next_limits(&self) -> Limits {
+        if self.x.client.is_some() {
+            self.pending_limits
+        } else {
+            scaled(self.pending_limits, |size| {
+                self.scale.size_to_physical(size)
+            })
+        }
+    }
+
     /// Root surfaces place themselves; subsurfaces and popups follow their parent.
     pub(crate) fn is_child(&self) -> bool {
         self.sub.is_some() || self.popup.is_some()
     }
 }
 
-/// The limits a client set in logical pixels, moved from physical pixels at one scale to
-/// another; unset ones stay unset.
-fn rescaled(limits: Limits, from: Scale, to: Scale) -> Limits {
-    let moved = |size| to.size_to_physical(from.size_to_logical(size));
-
+/// Both limits through `convert`; unset ones stay unset.
+fn scaled(limits: Limits, convert: impl Fn((i32, i32)) -> (i32, i32)) -> Limits {
     Limits {
-        min: moved(limits.min),
-        max: moved(limits.max),
+        min: convert(limits.min),
+        max: convert(limits.max),
     }
 }
 
@@ -216,17 +224,22 @@ impl State {
     /// window geometry and size limits, resends the preferred scale and forgets
     /// the last configure, whose size was in the old logical units.
     fn change_surface_scale(&mut self, index: usize, scale: Scale) {
-        let from = std::mem::replace(&mut self.surfaces[index].scale, scale);
+        let surface = &mut self.surfaces[index];
+        let applied = surface.next_limits();
+        let staged = surface.limits.min != applied.min || surface.limits.max != applied.max;
+        let from = std::mem::replace(&mut surface.scale, scale);
         self.rescale_image(index);
 
         let surface = &mut self.surfaces[index];
 
-        // X11 limits follow the X screen's scale; reconciling sets them.
-        if surface.x.client.is_none() {
-            surface.limits = rescaled(surface.limits, from, scale);
-            surface.pending_limits = rescaled(surface.pending_limits, from, scale);
-        }
-
+        // New limits wait for their commit; the ones in force only move.
+        surface.limits = if staged {
+            scaled(surface.limits, |size| {
+                scale.size_to_physical(from.size_to_logical(size))
+            })
+        } else {
+            surface.next_limits()
+        };
         surface.blur.set_scale(scale);
         surface.refresh_geometry();
         surface.configured = None;
