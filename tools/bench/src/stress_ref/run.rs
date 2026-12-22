@@ -6,7 +6,46 @@ use super::paths::Paths;
 use super::{Work, artifacts, command, devenv, failure, revision, timing, wmlog};
 use std::fs;
 use std::io;
+use std::path::Path;
 use std::time::Instant;
+
+/// Fails a finished run whose worktree changed while it ran.
+fn verify_source(paths: &Paths, revision: &str, run: &mut Run) {
+    let started = Instant::now();
+    let checked = revision::check(paths, revision);
+    timing::record(
+        paths,
+        "verify-source",
+        Some(run.index),
+        started,
+        checked.is_ok(),
+    );
+    if let Err(error) = checked {
+        run.error = Some(error.to_string());
+    }
+}
+
+/// Copies what the run left behind to its directory and names the kind of a failure.
+fn keep_evidence(paths: &Paths, directory: &Path, run: &mut Run) -> io::Result<()> {
+    let started = Instant::now();
+    let collected = artifacts::collect(paths, run);
+    timing::record(
+        paths,
+        "collect",
+        Some(run.index),
+        started,
+        collected.is_ok(),
+    );
+    collected?;
+    wmlog::keep(directory);
+    run.failure_kind = failure::kind(
+        run.status,
+        run.error.as_deref(),
+        &failure::console_tail(&directory.join("console.log")),
+        run.captures,
+    );
+    Ok(())
+}
 
 pub(super) fn run_one(
     paths: &Paths,
@@ -59,37 +98,16 @@ pub(super) fn run_one(
         Err(error) => run.error = Some(error.to_string()),
     }
     if run.status.is_some_and(|status| status.success()) {
-        let started = Instant::now();
-        let checked = revision::check(paths, manifest.revision.as_deref().unwrap_or(""));
-        timing::record(
-            paths,
-            "verify-source",
-            Some(index),
-            started,
-            checked.is_ok(),
-        );
-        if let Err(error) = checked {
-            run.error = Some(error.to_string());
-        }
+        verify_source(paths, manifest.revision.as_deref().unwrap_or(""), run);
     } else {
         command::print_failure_tail(index, "console", &directory.join("console.log"));
     }
-    let started = Instant::now();
-    let collected = artifacts::collect(paths, run);
-    timing::record(paths, "collect", Some(index), started, collected.is_ok());
-    if let Err(error) = collected {
+    if let Err(error) = keep_evidence(paths, &directory, run) {
         work.incomplete = true;
         return Err(io::Error::other(format!(
             "run {index} evidence copy: {error}"
         )));
     }
-    wmlog::keep(&directory);
-    run.failure_kind = failure::kind(
-        run.status,
-        run.error.as_deref(),
-        &failure::console_tail(&directory.join("console.log")),
-        run.captures,
-    );
     let status = run.status;
     let launch_error = run.error.clone();
     manifest.write(paths)?;
