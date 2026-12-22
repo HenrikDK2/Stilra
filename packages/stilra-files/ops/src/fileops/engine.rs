@@ -85,17 +85,8 @@ impl Engine {
 
             let answer = job.answer.take();
 
-            if answer.is_none() && job.batches(&item) {
+            if answer.is_none() && (job.batches(&item) || job.batch.is_some()) {
                 if let Some(notice) = Self::batch(job, item) {
-                    return notice;
-                }
-                continue;
-            }
-
-            // The file or its name changed since the batch looked ahead at it.
-            if answer.is_none() && job.batch.is_some() {
-                job.pending.push_front(item);
-                if let Some(notice) = Self::settle(job) {
                     return notice;
                 }
                 continue;
@@ -151,6 +142,12 @@ impl Engine {
 
     /// Copies `item` into the open batch, and settles the batch when the next move cannot join.
     fn batch(job: &mut Job, item: Item) -> Option<Notice> {
+        // The file or its name changed since the batch looked ahead at it.
+        if !job.joins(&item) {
+            job.pending.push_front(item);
+            return Self::settle(job);
+        }
+
         match job.batch_move(&item) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {
