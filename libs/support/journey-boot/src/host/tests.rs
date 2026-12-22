@@ -251,6 +251,10 @@ fn a_binary_replaced_during_the_copy_is_copied() {
     executable(&from.join("steady"), "steady");
     // A rebuild removes this one until it ends, long after the copy gives up.
     std::os::unix::fs::symlink("/nonexistent", from.join("steady.d")).expect("link");
+    // The test build links these alone and may take its time; no session runs them.
+    for tool in ["launch-fixture-cargo", "stilra-launch"] {
+        std::os::unix::fs::symlink("/nonexistent", from.join(tool)).expect("link");
+    }
     fs::write(from.join(".cargo-lock"), "not executable").expect("write lock");
     let late = repo.0.join("late");
     std::os::unix::fs::symlink(&late, from.join("replaced")).expect("link");
