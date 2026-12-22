@@ -2,7 +2,7 @@
 
 ## Desktop
 
-[Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions.
+[Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, paces preview captures, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions.
 
 WM compacts hidden scaled images off-loop without timers. Occlusion culling. KMS flip recovery (three modesets), DPMS `link-status`, 250 ms outputless rescans. Hermetic fonts. Relative crash `file:line`.
 
@@ -28,7 +28,7 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 [Tool index](tool-index.md), [pinned ABIs](upstream-pins.md).
 
-[Host-tool launcher](launchers.md#host-tools) is std-only Rust. [Nightly pin](checks.md) brought lint fixes.
+[Host-tool launcher](launchers.md#host-tools) is std-only Rust. [Nightly pin](checks.md).
 
 Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`.
 
