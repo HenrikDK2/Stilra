@@ -43,6 +43,8 @@ pub struct Output {
     mode: Option<(i32, i32, i32)>,
     /// Name or scale changed since the last notification, or never notified.
     changed: bool,
+    /// The compositor sent the first complete description.
+    announced: bool,
 }
 
 impl Output {
@@ -62,6 +64,11 @@ impl Output {
     /// Make, model and serial as the config names the monitor; empty before version 4.
     pub fn description(&self) -> &str {
         &self.description
+    }
+
+    /// Whether the properties are known; false only right after the output appeared.
+    pub fn announced(&self) -> bool {
+        self.announced
     }
 
     /// Integer buffer scale, at least 1.
@@ -195,6 +202,7 @@ impl Outputs {
             rotated: false,
             mode: None,
             changed: true,
+            announced: false,
         });
     }
 
@@ -329,6 +337,7 @@ where
         }
 
         output.changed = false;
+        output.announced = true;
         state.output_changed(*id);
     }
 }

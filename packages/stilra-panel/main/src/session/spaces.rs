@@ -8,6 +8,14 @@ pub(super) struct SpaceSlot {
     pub(super) handle: Option<Space>,
     pub(super) index: Option<usize>,
     pub(super) flags: u32,
+    /// The group of the output it is on.
+    pub(super) group: Option<ObjectId>,
+}
+
+/// The workspaces of one output.
+pub(super) struct OutputGroup {
+    pub(super) handle: Group,
+    pub(super) output: Option<OutputId>,
 }
 
 impl Workspaces for Desktop {
@@ -20,6 +28,25 @@ impl Workspaces for Desktop {
 }
 
 impl Desktop {
+    /// State of workspace `index` as the panel of `output` shows it. One that another
+    /// output shows is not the active one here.
+    pub fn workspace_on(&self, output: Option<OutputId>, index: usize) -> Workspace {
+        match self.workspace(index) {
+            Workspace::Active
+                if output.is_some()
+                    && self.homes[index].is_some()
+                    && self.homes[index] != output =>
+            {
+                if self.urgent[index].is_empty() {
+                    Workspace::Occupied
+                } else {
+                    Workspace::Urgent
+                }
+            }
+            state => state,
+        }
+    }
+
     /// Workspace numbers (1..=10) the switcher shows: every occupied or active one, plus
     /// the lowest empty one as the slot to go to a new workspace.
     pub fn visible_workspaces(&self) -> Vec<usize> {
@@ -42,7 +69,49 @@ impl Desktop {
     }
 }
 
-delegate_noop!(State: ignore Group);
+impl Dispatch<Group, ()> for State {
+    fn event(
+        state: &mut Self,
+        handle: &Group,
+        event: group::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let desktop = &mut state.desktop;
+        let id = handle.id();
+
+        match event {
+            group::Event::OutputEnter { output } => {
+                let group = desktop.groups.entry(id).or_insert_with(|| OutputGroup {
+                    handle: handle.clone(),
+                    output: None,
+                });
+                group.output = output.data::<OutputId>().copied();
+            }
+            group::Event::OutputLeave { .. } => {
+                if let Some(group) = desktop.groups.get_mut(&id) {
+                    group.output = None;
+                }
+            }
+            group::Event::WorkspaceEnter { workspace } => {
+                desktop.spaces.entry(workspace.id()).or_default().group = Some(id);
+            }
+            group::Event::WorkspaceLeave { workspace } => {
+                if let Some(slot) = desktop.spaces.get_mut(&workspace.id())
+                    && slot.group == Some(id)
+                {
+                    slot.group = None;
+                }
+            }
+            group::Event::Removed => {
+                desktop.groups.remove(&id);
+                handle.destroy();
+            }
+            _ => {}
+        }
+    }
+}
 
 impl Dispatch<Manager, ()> for State {
     wayland_client::event_created_child!(State, Manager, [0 => (Group, ()), 1 => (Space, ())]);
@@ -58,6 +127,7 @@ impl Dispatch<Manager, ()> for State {
         if matches!(event, manager::Event::Done | manager::Event::Finished) {
             let desktop = &mut state.desktop;
             desktop.committed.fill(None);
+            desktop.homes.fill(None);
 
             if matches!(event, manager::Event::Done) {
                 for slot in desktop.spaces.values() {
@@ -65,6 +135,10 @@ impl Dispatch<Manager, ()> for State {
                         continue;
                     };
 
+                    desktop.homes[index] = slot
+                        .group
+                        .as_ref()
+                        .and_then(|group| desktop.groups.get(group)?.output);
                     desktop.committed[index] = Some(if flags & space::State::Active.bits() != 0 {
                         Workspace::Active
                     } else if flags & space::State::Hidden.bits() != 0 {

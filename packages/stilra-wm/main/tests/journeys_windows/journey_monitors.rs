@@ -1,7 +1,7 @@
 //! Workspaces on several monitors of different scale: numbered and free, with a monitor
 //! that goes and returns, and `stilra output`.
 
-use stilra_journey::{Control, Journey, Meta, Options};
+use stilra_journey::{Control, Journey, Meta, Options, monitors_in};
 
 const MONITORS_NUMBERED: Meta = Meta {
     name: "monitors_numbered",
@@ -47,26 +47,8 @@ fn options(outputs: usize, config: String) -> Options {
     }
 }
 
-/// Connector, number and workspace of each monitor that is on.
 fn shown(journey: &mut Journey) -> Vec<String> {
-    let status = journey.ctl("output status").expect("output status");
-    let word = |line: &str, key: &str| {
-        let found = line.split(' ').find_map(|word| word.strip_prefix(key));
-        found.unwrap_or("-").to_owned()
-    };
-
-    status
-        .lines()
-        .filter(|line| !line.ends_with(" off"))
-        .map(|line| {
-            let name = line.split_once(':').expect("a name").0;
-            format!(
-                "{name}#{}={}",
-                word(line, "number="),
-                word(line, "workspace=")
-            )
-        })
-        .collect()
+    monitors_in(&journey.ctl("output status").expect("output status"))
 }
 
 /// Index from the left of the monitor-wide column of the canvas the window is in.

@@ -1,3 +1,5 @@
+mod monitors;
+
 use crate::{Result, Screen, desktop, drawer, input, live, services};
 use std::path::PathBuf;
 use stilra_app::{Frost, LayerViews, Mailbox, Runtime};
@@ -33,6 +35,8 @@ pub(crate) struct State {
     pub(crate) zerotier: crate::zerotier::Service,
     pub(crate) live: live::Capture,
     pub(crate) panel: Option<stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1>,
+    /// Name of the primary output, as the compositor announced it.
+    pub(crate) primary: String,
     pub(crate) color: services::Color,
     pub(crate) session_actions: drawer::Header,
     pub(crate) resources: crate::resources::Resources,
@@ -77,6 +81,7 @@ impl State {
             zerotier: Default::default(),
             live: live::Capture::new(),
             panel: None,
+            primary: String::new(),
             color: Default::default(),
             session_actions: Default::default(),
             resources: Default::default(),

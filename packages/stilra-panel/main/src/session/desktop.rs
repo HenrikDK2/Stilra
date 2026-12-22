@@ -13,7 +13,7 @@ mod pending;
 mod spaces;
 pub use actions::WindowInfo;
 pub(crate) use launch::Launches;
-use spaces::SpaceSlot;
+use spaces::{OutputGroup, SpaceSlot};
 
 use crate::{
     State,
@@ -21,10 +21,11 @@ use crate::{
 };
 
 use std::collections::HashMap;
+use stilra_wlclient::OutputId;
 use stilra_wlclient::panel_protocol::panel::wm_panel_v1::{self as panel, WmPanelV1};
-use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, backend::ObjectId, delegate_noop};
+use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, backend::ObjectId};
 use wayland_protocols::ext::workspace::v1::client::{
-    ext_workspace_group_handle_v1::ExtWorkspaceGroupHandleV1 as Group,
+    ext_workspace_group_handle_v1::{self as group, ExtWorkspaceGroupHandleV1 as Group},
     ext_workspace_handle_v1::{self as space, ExtWorkspaceHandleV1 as Space},
     ext_workspace_manager_v1::{self as manager, ExtWorkspaceManagerV1 as Manager},
 };
@@ -60,10 +61,13 @@ pub(crate) struct RailUpdates {
 pub struct Desktop {
     pub(crate) launches: Launches,
     spaces: HashMap<ObjectId, SpaceSlot>,
+    groups: HashMap<ObjectId, OutputGroup>,
     manager: Option<Manager>,
     seat: Option<wayland_client::protocol::wl_seat::WlSeat>,
     next_seq: u64,
     committed: [Option<Workspace>; 10],
+    /// Output each workspace is on, as of the last commit.
+    homes: [Option<OutputId>; 10],
     pending_windows: HashMap<ObjectId, Toplevel<Option<String>>>,
     windows: HashMap<ObjectId, Toplevel>,
     pub(crate) window_icons: panel_events::WindowIcons,

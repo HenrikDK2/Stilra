@@ -126,6 +126,7 @@ mod tests {
             Plan {
                 numbers: vec![],
                 apps: vec![app],
+                ..Plan::default()
             },
             &desktop,
             &Demo,

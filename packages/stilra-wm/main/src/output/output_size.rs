@@ -115,6 +115,7 @@ impl State {
         }
 
         self.sync_output_gap_scales();
+        self.announce_primary_output();
     }
 
     /// Returns the ids of the outputs without a workspace.
