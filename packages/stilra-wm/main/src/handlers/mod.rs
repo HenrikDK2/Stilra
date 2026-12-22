@@ -210,6 +210,7 @@ pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::R
     capture::share::register(d);
     capture::share_launcher::register(d);
     session::session_lock::register(d);
+    desktop::panel::primary::register(d);
     surface::single_pixel_buffer::register(d);
     session::security_context::register(d);
     session::system_bell::register(d);
