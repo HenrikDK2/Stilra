@@ -82,6 +82,48 @@ fn cached_target_view_sets_skip_descriptor_updates_when_rotating() {
     assert_eq!(canvas.hdr.as_ref().unwrap().frame_sets.len(), 1);
 }
 
+/// Neither path may compile inside the frame that first switches to it.
+#[test]
+fn a_pq_output_prepares_the_path_it_has_not_used_between_frames() {
+    use OutputPipeline::{ColorPq, Encode};
+
+    for direct in [true, false] {
+        let Some(mut canvas) = open_canvas(32, 24) else {
+            return eprintln!("skipped: no Vulkan device");
+        };
+        let (used, other) = if direct {
+            (ColorPq, Encode)
+        } else {
+            (Encode, ColorPq)
+        };
+
+        run_hdr_frame(&mut canvas, direct);
+        let graphics = canvas.target.graphics.clone();
+        assert!(graphics.has_built(used));
+        assert!(!graphics.has_built(other), "one pipeline per frame");
+
+        for _ in 0..3 {
+            run_hdr_frame(&mut canvas, direct);
+        }
+        assert!(graphics.has_built(other));
+    }
+}
+
+#[test]
+fn an_sdr_output_never_builds_the_pq_paths() {
+    let Some(canvas) = open_canvas(32, 24) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    let graphics = canvas.target.graphics.clone();
+
+    for _ in 0..8 {
+        graphics.prebuild_step();
+    }
+    assert!(graphics.has_built(OutputPipeline::Shadow));
+    assert!(!graphics.has_built(OutputPipeline::ColorPq));
+    assert!(!graphics.has_built(OutputPipeline::Encode));
+}
+
 #[test]
 fn idle_light_image_evicts_after_direct_frames_and_reallocates_cleanly() {
     let (width, height) = (32, 24);
