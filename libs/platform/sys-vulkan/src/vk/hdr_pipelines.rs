@@ -80,21 +80,43 @@ impl QuadPipelines {
         Ok((self.output_pipeline(kind)?, layout))
     }
 
-    /// Builds one of the effect pipelines every desktop frame may need first (blur,
-    /// its float colour pass, shadow) per call, after a frame completed, so none is
-    /// first compiled inside a frame. A failed build is left to its first real use.
+    /// Builds one pipeline a later frame may need first per call, after a frame
+    /// completed, so none is first compiled inside a frame: the effects of every
+    /// desktop (blur, its float colour pass, shadow), then the counterpart of the PQ
+    /// path in use. A failed build is left to its first real use.
     pub(super) fn prebuild_step(&self) {
         use OutputPipeline::{Color, Frosted, Shadow};
         const EFFECTS: [OutputPipeline; 3] = [Frosted, Color, Shadow];
 
         let next = self.prebuilt.get();
-        let Some(kind) = EFFECTS.get(next) else {
+        let kind = match EFFECTS.get(next) {
+            Some(kind) => Some(*kind),
+            None if next == EFFECTS.len() => self.other_pq_path(),
+            None => None,
+        };
+        let Some(kind) = kind else {
             return;
         };
 
         self.prebuilt.set(next + 1);
         stilra_sys::opt_active!("vk-pipeline-prebuild");
-        let _ = self.output_pipeline(*kind);
+        let _ = self.output_pipeline(kind);
+    }
+
+    /// An uncalibrated PQ output switches between direct and blended frames, for example
+    /// when a menu opens. Outputs without PQ or with an ICC cube use neither pipeline.
+    fn other_pq_path(&self) -> Option<OutputPipeline> {
+        use OutputPipeline::{ColorPq, Encode};
+
+        match (self.has_built(ColorPq), self.has_built(Encode)) {
+            (true, false) => Some(Encode),
+            (false, true) => Some(ColorPq),
+            _ => None,
+        }
+    }
+
+    pub(super) fn has_built(&self, kind: OutputPipeline) -> bool {
+        !self.hdr.pipelines[kind as usize].get().is_null()
     }
 
     /// Build only the requested effect or correction. Keep each successful build
