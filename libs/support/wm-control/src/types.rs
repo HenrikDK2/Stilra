@@ -115,7 +115,7 @@ impl Frame {
         );
         let at = (row * self.width + column) * 4;
         let [blue, green, red, _] = self.bgra[at..at + 4] else {
-            unreachable!()
+            unreachable!("a pixel is four bytes")
         };
 
         [red, green, blue]

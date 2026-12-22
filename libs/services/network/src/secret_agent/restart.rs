@@ -98,7 +98,7 @@ impl Restart {
 impl SecretAgent {
     pub(super) fn query_activations(&mut self) -> io::Result<u32> {
         self.bus.send(Message::call(
-            self.owner.as_deref().unwrap(),
+            self.service(),
             "/org/freedesktop",
             "org.freedesktop.DBus.ObjectManager",
             "GetManagedObjects",
@@ -132,6 +132,7 @@ impl SecretAgent {
             return Ok(false);
         };
 
+        let service = self.service().to_owned();
         let cancel = &mut self.vpn_cancels[index];
 
         if !cancel.deactivating
@@ -141,9 +142,7 @@ impl SecretAgent {
                 .pop()
                 .and_then(|objects| Activation::find(objects, &cancel.path, profile::VPN))
         {
-            cancel.serial = self
-                .bus
-                .send(deactivate(self.owner.as_deref().unwrap(), activation.path))?;
+            cancel.serial = self.bus.send(deactivate(&service, activation.path))?;
             cancel.deactivating = true;
         } else {
             self.vpn_cancels.remove(index);
@@ -154,11 +153,13 @@ impl SecretAgent {
     }
 
     pub(super) fn restart_activation(&mut self, mut restart: Restart) -> io::Result<()> {
-        let activation = restart.activation.as_ref().unwrap();
-        restart.serial = self.bus.send(deactivate(
-            self.owner.as_deref().unwrap(),
-            activation.path.clone(),
-        ))?;
+        let activation = restart
+            .activation
+            .as_ref()
+            .expect("a new restart holds its activation");
+        restart.serial = self
+            .bus
+            .send(deactivate(self.service(), activation.path.clone()))?;
         self.restarts.push(restart);
 
         self.arm_restart_timer()
@@ -177,6 +178,7 @@ impl SecretAgent {
             return Ok(false);
         };
 
+        let service = self.service().to_owned();
         let restart = &mut self.restarts[index];
         let already_inactive = restart.activation.is_some()
             && reply.error_name.as_deref()
@@ -187,7 +189,7 @@ impl SecretAgent {
             self.arm_restart_timer()?;
         } else if let Some(activation) = restart.activation.take() {
             restart.serial = self.bus.send(Message::call(
-                self.owner.as_deref().unwrap(),
+                &service,
                 ROOT,
                 NM,
                 "ActivateConnection",

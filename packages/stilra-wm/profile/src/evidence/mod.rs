@@ -18,7 +18,7 @@ pub const SCHEMA_VERSION: i64 = 1;
 pub const CLOCK_DOMAIN: &str = "linux-clock-monotonic";
 const LOSS_FIELDS: [&str; 3] = ["dropped", "overwritten", "lane_exhausted"];
 
-/// Python `type(value) is int`.
+/// Whether the value is an integer; bools and floats are not.
 fn is_int(value: &Value) -> bool {
     matches!(value, Value::Int(_) | Value::Big(_))
 }
@@ -43,7 +43,7 @@ pub fn complete(coverage: &Value) -> bool {
             .all(|field| is_int(&loss[*field]) && loss[*field].i() == 0)
 }
 
-/// Python `unavailable(reason, status)`.
+/// Coverage that lacks something: why, and no loss counters.
 pub fn unavailable(reason: &str, status: &str) -> Value {
     obj! { "status" => status, "reason" => reason, "loss" => obj! {} }
 }
@@ -180,7 +180,7 @@ pub fn coverage(
     Value::Dict(sources)
 }
 
-/// contract.read_sidecar: the evidence document, or the Python error text.
+/// The evidence document, or why it was rejected.
 fn read_sidecar(path: &Path, capture_id: &Value, boot_id: &Value) -> Result<Value, String> {
     let shown = path.display();
 

@@ -50,7 +50,7 @@ impl Library {
         let driver = if render_node == 0 {
             "lvp"
         } else {
-            let (major, minor) = super::instance::device_numbers(render_node);
+            let (major, minor) = super::device_selection::device_numbers(render_node);
             let link = format!("/sys/dev/char/{major}:{minor}/device/driver");
             let kernel = fs::read_link(&link).map_err(|error| format!("{link}: {error}"))?;
             let kernel = kernel

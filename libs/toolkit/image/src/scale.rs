@@ -330,7 +330,7 @@ fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: us
     let mut parts = band
         .chunks_mut(rows_per_part * stride)
         .zip(scratch.chunks_exact_mut(scratch_per_part));
-    let (first, first_scratch) = parts.next().unwrap();
+    let (first, first_scratch) = parts.next().expect("at least one part");
 
     let complete = std::thread::scope(|scope| {
         for (index, (part, scratch)) in parts.enumerate() {

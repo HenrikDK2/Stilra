@@ -1,4 +1,4 @@
-//! Host facts and Python standard-library equivalents the capture side needs (`os`, `tempfile`,
+//! Host facts and small system helpers the capture side needs (`os`, `tempfile`,
 //! `uuid`, `datetime`, `shutil.which`, OSError text).
 
 use crate::json::Value;
@@ -208,7 +208,7 @@ pub fn which(name: &str) -> Option<PathBuf> {
     stilra_sys::fs::find_executable(name, std::env::split_paths(&path))
 }
 
-/// Python `str(PurePosixPath(text))`: `.` components and repeated separators dropped.
+/// `.` components and repeated separators dropped.
 pub fn normalized(path: &Path) -> PathBuf {
     let result: PathBuf = path
         .components()
@@ -222,7 +222,7 @@ pub fn normalized(path: &Path) -> PathBuf {
     }
 }
 
-/// Python `str(OSError)` without a file name: `[Errno N] text`.
+/// An OS error as `[Errno N] text`.
 pub fn errno_text(error: &io::Error) -> String {
     match error.raw_os_error() {
         Some(code) => {
@@ -237,7 +237,7 @@ pub fn errno_text(error: &io::Error) -> String {
     }
 }
 
-/// Re-label an OS error the way Python prints it with a file name:
+/// Add the file name to an OS error:
 /// `[Errno 2] No such file or directory: '/path'`.
 pub fn os_error(error: io::Error, path: &Path) -> io::Error {
     if error.raw_os_error().is_none() {
@@ -253,7 +253,7 @@ pub fn os_error(error: io::Error, path: &Path) -> io::Error {
     io::Error::new(error.kind(), text)
 }
 
-/// Python `ValueError(text)` as it reaches the CLI's `stilra-profile: {error}`.
+/// Invalid input, as the command line reports it: `stilra-profile: {error}`.
 pub fn value_error(text: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, text.into())
 }
@@ -273,7 +273,7 @@ pub fn remove_tree(path: &Path) {
     let _ = fs::remove_dir_all(path);
 }
 
-/// Python `time.sleep(seconds)` on a stilra-sys timer, so a virtual clock can skip it.
+/// Sleep on a stilra-sys timer, so a virtual clock can skip it.
 pub fn pause(duration: Duration) {
     let _ = stilra_sys::event::Timer::sleep(duration);
 }

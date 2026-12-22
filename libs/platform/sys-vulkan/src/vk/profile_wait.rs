@@ -87,7 +87,11 @@ impl ProbeWait {
         };
 
         let before = monotonic_ns();
-        let functions = self.device.profile_timeline.as_ref().unwrap();
+        let functions = self
+            .device
+            .profile_timeline
+            .as_ref()
+            .expect("only a device with a timeline is probed");
 
         // SAFETY: one host signal advances this live semaphore from zero to one.
         unsafe {

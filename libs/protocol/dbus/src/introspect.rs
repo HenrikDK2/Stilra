@@ -56,7 +56,7 @@ fn write_method(xml: &mut String, name: &str, input: &str, output: &str) {
     write!(xml, "<method name=\"{}\">", escape(name)).unwrap();
 
     for (signature, direction) in [(input, "in"), (output, "out")] {
-        for arg_type in Type::parse(signature).unwrap() {
+        for arg_type in Type::parse(signature).expect("signatures are validated on registration") {
             write!(
                 xml,
                 "<arg type=\"{}\" direction=\"{direction}\"/>",

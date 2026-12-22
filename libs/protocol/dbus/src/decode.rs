@@ -145,7 +145,7 @@ impl Reader<'_> {
     /// Read a variant: a signature holding exactly one type, then that value.
     fn variant(&mut self, depth: usize) -> Result<Value> {
         let Value::Signature(text) = self.value(&Type::Basic(code::SIGNATURE), depth)? else {
-            unreachable!()
+            unreachable!("a signature type decodes to a signature")
         };
 
         let contained_types = Type::parse(&text)?;

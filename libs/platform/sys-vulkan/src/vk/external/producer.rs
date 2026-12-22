@@ -157,7 +157,11 @@ impl Work {
         unsafe {
             std::ptr::copy_nonoverlapping(
                 pixels.as_ptr(),
-                self.host.as_ref().unwrap().pixels.cast(),
+                self.host
+                    .as_ref()
+                    .expect("the host buffer was created above")
+                    .pixels
+                    .cast(),
                 pixels.len(),
             );
         }

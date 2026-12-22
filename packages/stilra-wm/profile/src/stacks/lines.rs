@@ -16,7 +16,7 @@ fn chain(frames: &Value) -> String {
         .join(" → ")
 }
 
-/// Python `stack_lines(document)`.
+/// The report lines of the leading chains.
 fn stack_lines(document: &Value) -> Vec<String> {
     let mut lines = vec![String::new(), "## Function attribution".to_owned()];
 

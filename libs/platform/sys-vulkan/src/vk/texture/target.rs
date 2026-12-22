@@ -7,10 +7,9 @@ use super::super::constants::{
     VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED,
 };
 use super::super::ffi::*;
-use super::super::{Format, QuadPipelines, check};
+use super::super::{Format, QuadPipelines};
 use super::{Texture, color_range, record_image_barrier_stages};
 use std::io::Result;
-use std::ptr::null;
 use std::rc::Rc;
 
 impl Texture {
@@ -30,51 +29,18 @@ impl Texture {
         (width, height): (u32, u32),
         format: Format,
     ) -> Result<Self> {
-        let mut texture = Self::unallocated(graphics, (width, height, true), format, false)?;
-        texture.attachment = true;
+        let pass = if format.raw() == VK_FORMAT_A2R10G10B10_UNORM_PACK32 {
+            graphics.hdr.pass
+        } else {
+            graphics.layer_pass
+        };
 
-        texture.allocate()?;
-        texture.attach()?;
-        texture.bind()?;
-
-        Ok(texture)
+        Self::create(graphics, (width, height, true), format, false, Some(pass))
     }
 
     /// Whether this is a render target of `width` × `height` texels.
     pub(in super::super) fn is_target(&self, width: u32, height: u32) -> bool {
-        !self.framebuffer.is_null() && self.dimensions == (width, height, true)
-    }
-
-    fn attach(&mut self) -> Result<()> {
-        let (width, height, _) = self.dimensions;
-        let ten_bit = self.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32;
-        let info = FramebufferCreateInfo {
-            render_pass: if ten_bit {
-                self.graphics.hdr.pass
-            } else {
-                self.graphics.layer_pass
-            },
-            attachment_count: 1,
-            p_attachments: &self.view,
-            width,
-            height,
-            layers: 1,
-            ..Default::default()
-        };
-
-        // SAFETY: the view is a color attachment of this size whose format matches
-        // the chosen single-attachment GENERAL-layout pass.
-        unsafe {
-            check(
-                (self.graphics.functions.create_framebuffer)(
-                    self.graphics.device.device,
-                    &info,
-                    null(),
-                    &mut self.framebuffer,
-                ),
-                "vkCreateFramebuffer",
-            )
-        }
+        !self.framebuffer().is_null() && self.dimensions == (width, height, true)
     }
 
     /// Records the barrier around a pass drawing this target: `before` orders the
@@ -118,7 +84,13 @@ impl Texture {
         // SAFETY: callers record outside a render pass after `initialize` moved the
         // image to GENERAL, where it stays.
         unsafe {
-            record_image_barrier_stages(&self.graphics, command, src_stage, dst_stage, &barrier);
+            record_image_barrier_stages(
+                &self.storage.graphics,
+                command,
+                src_stage,
+                dst_stage,
+                &barrier,
+            );
         }
     }
 }

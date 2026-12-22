@@ -78,13 +78,14 @@ fn scaled_default_gutter_preserves_the_control_distance_in_both_orders() {
         visible: [("firefox", (8, 3)), (MANAGER, (2, 1278))].into(),
         ..Scene::default()
     };
-    let gap = inner_gap("1.15").unwrap();
+    let defaults = scene::defaults().unwrap();
+    let gap = inner_gap(defaults, "1.15").unwrap();
     assert_eq!(gap, 9);
-    assert_eq!(inner_gap("1.0"), Some(8));
-    assert_eq!(inner_gap("1.25"), Some(10));
-    assert_eq!(inner_gap("1.3333"), Some(11));
-    assert_eq!(inner_gap("NaN"), None);
-    assert_eq!(inner_gap("1.152"), None);
+    assert_eq!(inner_gap(defaults, "1.0"), Some(8));
+    assert_eq!(inner_gap(defaults, "1.25"), Some(10));
+    assert_eq!(inner_gap(defaults, "1.3333"), Some(11));
+    assert_eq!(inner_gap(defaults, "NaN"), None);
+    assert_eq!(inner_gap(defaults, "1.152"), None);
 
     let right = pair(&scene, gap).unwrap();
     assert_eq!(

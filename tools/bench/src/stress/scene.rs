@@ -55,41 +55,42 @@ pub(super) struct Scene {
     pub visible: BTreeMap<&'static str, (i64, i64)>,
 }
 
-pub(super) fn spec() -> String {
-    let keys = desktop_keys();
-    format!(
+const DEFAULT_CONFIG: &str = "packages/stilra-wm/core/src/config/default.conf";
+
+pub(super) fn spec() -> Result<String> {
+    let keys = desktop_keys()?;
+
+    Ok(format!(
         "{}|{}",
         ROLES.join(","),
         keys.keys().cloned().collect::<Vec<_>>().join(",")
-    )
+    ))
 }
 
 // Read fixtures from the checkout being measured, even when reusing the bench binary.
-pub(super) fn defaults() -> &'static str {
-    static DEFAULTS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    DEFAULTS.get_or_init(|| {
-        std::fs::read_to_string(
-            crate::common::repo::root().join("packages/stilra-wm/core/src/config/default.conf"),
-        )
-        .expect("read compositor defaults")
-    })
+pub(super) fn defaults() -> Result<&'static str> {
+    static DEFAULTS: std::sync::OnceLock<Result<String>> = std::sync::OnceLock::new();
+    let read = DEFAULTS.get_or_init(|| {
+        std::fs::read_to_string(crate::common::repo::root().join(DEFAULT_CONFIG))
+            .map_err(|error| format!("{DEFAULT_CONFIG}: {error}"))
+    });
+
+    read.as_deref().map_err(Clone::clone)
 }
 
-pub(super) fn desktop_keys() -> BTreeMap<String, &'static str> {
-    let config = defaults();
-    let entries = config
+pub(super) fn desktop_keys() -> Result<BTreeMap<String, &'static str>> {
+    let entries = defaults()?
         .split_once("keybinds {")
-        .expect("default keybinds")
-        .1
-        .split_once('}')
-        .expect("end of keybinds")
+        .and_then(|(_, rest)| rest.split_once('}'))
+        .ok_or_else(|| format!("{DEFAULT_CONFIG}: no keybinds block"))?
         .0;
-    entries
+
+    Ok(entries
         .lines()
         .filter_map(|row| row.split_once('='))
         .map(|(combo, action)| (combo.trim().replace("Mod+", "Super+"), action.trim()))
         .chain([("Alt+Tab".into(), "window next")])
-        .collect()
+        .collect())
 }
 
 fn parse(data: &str) -> Result<Scene> {

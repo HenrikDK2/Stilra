@@ -6,6 +6,7 @@ use std::{
     io::{BufRead, BufReader, Read},
     path::Path,
 };
+use stilra_os::programs::is_known;
 
 pub(super) fn config(path: &Path) -> Option<String> {
     let file = stilra_sys::fs::open_regular(path).ok()?;
@@ -94,44 +95,9 @@ pub(super) fn live(text: &str) -> String {
     out
 }
 
-fn component(name: &str) -> bool {
-    matches!(
-        name,
-        "wm" | "stilra-session"
-            | "panel"
-            | "wallpaper"
-            | "lock"
-            | "files"
-            | "osd"
-            | "screenshot"
-            | "wm-portal"
-            | "stilra-notify"
-            | "stilra-greeter"
-            | "stilra-polkit"
-            | "image-viewer"
-            | "task-manager"
-            | "seek"
-            | "stilra-seek"
-            | "stilra-task-manager"
-            | "stilra-notifications-daemon"
-            | "stilra-screenshot-editor"
-            | "wm-portal-picker"
-            // App logs under apps/ take the binary name.
-            | "stilra-wm"
-            | "stilra-panel"
-            | "stilra-wallpaper"
-            | "stilra-lock"
-            | "stilra-files"
-            | "stilra-osd"
-            | "stilra-screenshot"
-            | "stilra-portal"
-            | "stilra-image-viewer"
-    )
-}
-
 fn numbered(name: &str) -> bool {
     name.rsplit_once('-').is_some_and(|(source, id)| {
-        id.parse::<u32>().is_ok() && component(source.strip_suffix("-wrapped").unwrap_or(source))
+        id.parse::<u32>().is_ok() && is_known(source.strip_suffix("-wrapped").unwrap_or(source))
     })
 }
 
@@ -148,9 +114,9 @@ pub(super) fn log_name(name: &str) -> bool {
             && parts
                 .next()
                 .is_some_and(|stamp| stamp.parse::<u128>().is_ok())
-            && parts.next().is_some_and(component);
+            && parts.next().is_some_and(is_known);
     }
-    component(stem)
+    is_known(stem)
 }
 
 fn memory_checkpoint(name: &str) -> bool {
@@ -205,7 +171,7 @@ pub(super) fn attachment(name: &str, segments: bool) -> bool {
     };
     match kind {
         "heap.json" | "trace.json" | "cpu.json" | "wakeups.json" | "opt.json" => {
-            component(source) || numbered(source)
+            is_known(source) || numbered(source)
         }
         "evidence.json" => {
             matches!(

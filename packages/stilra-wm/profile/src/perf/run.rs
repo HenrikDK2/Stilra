@@ -1,5 +1,4 @@
-//! Subprocess runs with Python `subprocess.run` semantics: timeout, text decoding and
-//! `OSError` wording.
+//! Tool runs with a timeout, their output as text and failures as an exit status.
 
 use super::{TIMEOUT, tool_env};
 use crate::diagnostics::{self, Stage};
@@ -13,7 +12,7 @@ const MIB: usize = 1024 * 1024;
 /// Maximum stdout/stderr bytes retained from a single tool invocation.
 const MAX_OUTPUT: usize = 64 * MIB;
 
-/// Python `subprocess.CompletedProcess` as `command` returns it.
+/// What a finished tool left behind.
 #[derive(Debug, Default)]
 pub struct Completed {
     pub returncode: i32,
@@ -47,14 +46,14 @@ fn capture(mut pipe: impl Read, limit: usize) -> Captured {
     captured
 }
 
-/// Python `subprocess.run(..., text=True)` output decoding: universal newlines.
+/// Output as text, every line ending a newline.
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes)
         .replace("\r\n", "\n")
         .replace('\r', "\n")
 }
 
-/// Python `command(argv, input=...)`: run with a 60 s timeout; spawn failures and timeouts become
+/// Run with a 60 s timeout; spawn failures and timeouts become
 /// exit status 1 with the error as stderr.
 pub fn command<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>) -> Completed {
     command_within(argv, input, MAX_OUTPUT)
@@ -150,7 +149,7 @@ fn command_within<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>, limit: usize
     result
 }
 
-/// Python `Popen.returncode`: the exit code, or minus the terminating signal.
+/// The exit code, or minus the terminating signal.
 pub fn exit_code(status: std::process::ExitStatus) -> i32 {
     use std::os::unix::process::ExitStatusExt;
 
@@ -159,7 +158,7 @@ pub fn exit_code(status: std::process::ExitStatus) -> i32 {
         .unwrap_or_else(|| -status.signal().unwrap_or(0))
 }
 
-/// Python `str(OSError)` for a failed spawn: `[Errno 2] No such file or directory: 'perf'`.
+/// A failed start as text: `[Errno 2] No such file or directory: 'perf'`.
 pub fn os_error(error: &std::io::Error, program: &OsStr) -> String {
     let message = error.to_string();
     let message = message
