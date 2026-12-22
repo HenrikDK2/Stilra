@@ -6,6 +6,8 @@ mod layout;
 mod motion;
 mod paint;
 mod pan;
+#[cfg(test)]
+mod pointer_tests;
 mod swipe;
 #[cfg(test)]
 mod switch_tests;
@@ -131,6 +133,8 @@ pub struct ImageView {
     /// The scale a pinch started from, and the zoom to restore if it is cancelled.
     pinch: Option<(f64, Option<zoom::Place>)>,
     last_press: Option<(u64, (f64, f64))>,
+    /// Input may have changed the picture on screen since the last [`Self::take_changed`].
+    changed: bool,
     /// The output scale of the last paint, in 1/120 units. Zoom works in buffer
     /// pixels, so input converts logical pointer offsets with it.
     output: AtomicU32,
@@ -162,6 +166,7 @@ impl ImageView {
             pan: Pan::default(),
             pinch: None,
             last_press: None,
+            changed: false,
             output: AtomicU32::new(Scale::ONE.units()),
         }
     }
@@ -176,6 +181,13 @@ impl ImageView {
             ..ImageMotion::new(TransitionStyle::None, 0)
         };
         view
+    }
+
+    /// Whether input since the last call may have changed what [`Self::paint`] draws.
+    /// Loading and running glides have their own reports, [`Self::receive`] and
+    /// [`Self::animating`].
+    pub fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
     }
 
     /// The output scale the view was last drawn at.

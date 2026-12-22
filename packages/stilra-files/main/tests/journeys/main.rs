@@ -9,6 +9,7 @@ mod journey_desktop_launcher;
 mod journey_ease;
 mod journey_export;
 mod journey_file_chooser;
+mod journey_focus;
 mod journey_frost;
 mod journey_grid_clip;
 mod journey_grid_names;

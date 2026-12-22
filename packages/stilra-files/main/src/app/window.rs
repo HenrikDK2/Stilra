@@ -300,17 +300,8 @@ impl SeatHandler for App {
             menu.damage.add(menu.area);
         }
 
-        if role == Role::Main && !std::mem::replace(&mut self.input.keyboard_active, true) {
-            self.trace.emit(format_args!("files-keyboard-main"));
-            self.damage.add(self.layout.path);
-            self.damage.add(self.layout.list.area());
-
-            if self.input.sidebar_focused {
-                self.damage.add(self.layout.sidebar);
-            }
-
-            self.queue_space();
-            self.refresh_clipboard();
+        if role == Role::Main {
+            self.enter_keyboard();
         }
     }
 

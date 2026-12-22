@@ -67,9 +67,17 @@ impl App {
         }
     }
 
-    fn damage_item(&mut self, index: usize) {
+    pub(in crate::app) fn damage_item(&mut self, index: usize) {
         let view = self.layout.list;
-        self.damage
-            .add(view.cell(index, self.list.scroll).intersection(view.area()));
+        let shown = view.cell(index, self.list.scroll).intersection(view.area());
+
+        // Rows just out of sight may be drawn already and would scroll in unchanged.
+        if shown.is_empty()
+            && let Some(rows) = &mut self.window.viewport
+        {
+            rows.invalidate();
+        }
+
+        self.damage.add(shown);
     }
 }

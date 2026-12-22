@@ -22,6 +22,26 @@ impl ImageView {
         }
     }
 
+    /// The control drawn as hovered, enabled or not.
+    fn hovered(&self, layout: &Layout) -> Option<Control> {
+        let (x, y) = self.pointer?;
+
+        self.controls(layout)
+            .iter()
+            .find(|(_, area)| area.contains(x, y))
+            .map(|(control, _)| *control)
+    }
+
+    /// Of a pointer move, only a button's hover and a dragged picture are visible.
+    fn pointer_move(&mut self, layout: &Layout, x: f64, y: f64) {
+        let before = self.hovered(layout);
+        self.pointer = Some((x as i32, y as i32));
+        self.changed |= self.pan.drag.is_some() || self.hovered(layout) != before;
+
+        self.track_outside(layout, x, y);
+        self.stage_drag(layout, x, y);
+    }
+
     fn track_outside(&mut self, layout: &Layout, x: f64, y: f64) {
         if let Some((start_x, start_y)) = self.outside_press
             && (layout.card.contains(x as i32, y as i32) || (x - start_x).hypot(y - start_y) > 4.0)
@@ -61,6 +81,12 @@ impl ImageView {
         source: &mut impl ImageSource,
         event: ImageInput,
     ) -> Option<Control> {
+        if let ImageInput::Move(x, y) = event {
+            self.pointer_move(layout, x, y);
+            return None;
+        }
+
+        self.changed = true;
         let mut steps = 1;
         let control = match event {
             ImageInput::Key { sym, shift, ctrl } => match sym {
@@ -78,12 +104,6 @@ impl ImageView {
                     None
                 }
             },
-            ImageInput::Move(x, y) => {
-                self.pointer = Some((x as i32, y as i32));
-                self.track_outside(layout, x, y);
-                self.stage_drag(layout, x, y);
-                None
-            }
             ImageInput::Leave => {
                 self.pointer = None;
                 self.outside_press = None;
@@ -125,6 +145,7 @@ impl ImageView {
 
                 control
             }
+            ImageInput::Move(..) => None,
             ImageInput::PinchBegin(..)
             | ImageInput::Pinch(_)
             | ImageInput::PinchEnd

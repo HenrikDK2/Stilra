@@ -37,7 +37,13 @@ meta!(
     "the Files preview ignores the zoom keys or Ctrl+wheel, enlarges a small picture to fit, \
      or leaves the picture off the stage center while zooming"
 );
-stilra_journey::catalog!(SLIDE, FADE, NONE, ZOOM);
+meta!(
+    POINTER,
+    "viewer_pointer",
+    "moving the pointer over a preview redraws the whole Files window every time, or a \
+     preview button stops lighting up under it"
+);
+stilra_journey::catalog!(SLIDE, FADE, NONE, ZOOM, POINTER);
 
 const COLORS: [[u8; 3]; 4] = [
     [235, 21, 161],
@@ -215,6 +221,40 @@ fn viewer_zoom() {
         journey.key("Escape");
         journey.until("Files to close the preview", |j| {
             files_a::logged(j, viewer.app, "files-viewer-closed")
+        });
+    });
+}
+
+#[test]
+fn viewer_pointer() {
+    stilra_journey::run(&POINTER, Options::default(), |journey: &mut Journey| {
+        let (viewer, _) = open(journey, "none");
+        journey.pointer_to(viewer.center, viewer.mid);
+        // The grid behind the preview is still easing its caption open.
+        journey.frames(120);
+        let before = journey.frame();
+        let paints = files_a::scrolls(&journey.app(viewer.app).log()).len();
+
+        for step in 1..=10 {
+            journey.pointer_to(viewer.center + 8 * step, viewer.mid - 4 * step);
+            journey.frames(1);
+        }
+        journey.settle();
+        assert_eq!(
+            files_a::scrolls(&journey.app(viewer.app).log()).len(),
+            paints,
+            "a pointer move that changes nothing redrew Files"
+        );
+
+        let (x, y) = viewer.next;
+        let button = [x - 14, y - 14, 28, 28];
+        journey.pointer_to(x, y);
+        journey.until_frame("the button to light up", |frame| {
+            !files_a::same(frame, button, &before, button)
+        });
+        journey.pointer_to(viewer.center, viewer.mid);
+        journey.until_frame("the button to dim", |frame| {
+            files_a::same(frame, button, &before, button)
         });
     });
 }
