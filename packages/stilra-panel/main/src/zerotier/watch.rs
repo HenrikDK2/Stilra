@@ -1,6 +1,6 @@
 //! Tells the worker what the user is looking at.
 use super::Service;
-use crate::{State, popup::Detail};
+use crate::{State, dashboard::popup::Detail};
 use panel_system::zerotier::{Command, Snapshot, Watch};
 
 impl Service {

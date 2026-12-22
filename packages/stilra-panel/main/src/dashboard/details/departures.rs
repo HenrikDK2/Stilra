@@ -3,7 +3,7 @@
 //! actions, so geometry and scrolling stay stable and no click or key reaches it.
 
 use super::{Action, Kind, Options, Row, slide};
-use crate::drawer::Presence;
+use crate::dashboard::drawer::Presence;
 use std::ops::Range;
 use std::time::Instant;
 

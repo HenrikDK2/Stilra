@@ -3,7 +3,7 @@ use crate::{Content, State};
 impl State {
     /// Advances the queued icon loads by one bounded step on an idle turn; repaints the
     /// dock widgets and detail cards showing an icon once it is cached.
-    pub(super) fn load_icon(&mut self, content: &mut Content) {
+    pub(crate) fn load_icon(&mut self, content: &mut Content) {
         let start = std::time::Instant::now();
         let finished = content.icons.load_next();
         let elapsed = start.elapsed();
@@ -36,7 +36,7 @@ impl State {
     }
 
     /// Signals the benchmark once the icon queue drains and all its repaints are committed.
-    pub(super) fn report_icons_idle(&self, content: &mut Content) {
+    pub(crate) fn report_icons_idle(&self, content: &mut Content) {
         if content.report_icons_idle
             && !content.icons.has_pending()
             && self

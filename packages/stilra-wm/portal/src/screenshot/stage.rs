@@ -6,10 +6,10 @@ use super::{
 };
 
 use crate::{
+    capture::stream::resolve,
     capture::{CaptureEvent, CaptureSource, Key, Topology, WmRequest, memory},
-    grants::source::{Options, Selection, Source},
+    permissions::grants::source::{Options, Selection, Source},
     slot::SlotPixels,
-    stream::resolve,
 };
 
 use std::io;

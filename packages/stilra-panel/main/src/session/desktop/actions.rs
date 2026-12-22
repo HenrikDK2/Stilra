@@ -1,7 +1,7 @@
 //! Requests the panel sends for rail clicks: workspace switch, window activate and close.
 
 use super::{Desktop, Toplevel, Window};
-use crate::providers::{AppWindows, Workspace};
+use crate::status::providers::{AppWindows, Workspace};
 use stilra_wlclient::OutputId;
 use wayland_client::protocol::wl_seat::WlSeat;
 

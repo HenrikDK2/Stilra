@@ -264,7 +264,7 @@ impl GlobalShortcuts {
         };
         let body = vec![Value::Path(session.into()), shortcut_array(shortcuts)];
         let mut signal = Message::signal(
-            crate::portal::OBJECT_PATH,
+            crate::dbus::portal::OBJECT_PATH,
             super::INTERFACE,
             "ShortcutsChanged",
             body,

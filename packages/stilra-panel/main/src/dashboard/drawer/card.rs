@@ -1,19 +1,15 @@
 //! Geometry of the detail card that opens under a dashboard row.
 
-use crate::details::{Action, Kind, LevelTarget, Options, Prompt, Row, notices};
-use crate::popup::Control;
+use crate::dashboard::details::{Action, Kind, LevelTarget, Options, Prompt, Row, notices};
+use crate::dashboard::popup::Control;
 use stilra_ui::{Rect, widgets::DialogActions};
 
 pub(crate) use stilra_ui::widgets::ServiceCard;
-#[path = "card/rows.rs"]
 mod rows;
 use rows::row_height;
 pub use rows::{Overflow, row_tops};
-#[path = "card/history.rs"]
 mod history;
-#[path = "card/presence.rs"]
 mod presence;
-#[path = "card/window.rs"]
 mod window;
 pub use history::History;
 pub use presence::Presence;

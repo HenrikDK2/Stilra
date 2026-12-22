@@ -1,4 +1,4 @@
-use crate::{State, popup::Detail};
+use crate::{State, dashboard::popup::Detail};
 use rail::activate_rail;
 
 use stilra_ui::widgets::Slider;
@@ -132,8 +132,8 @@ impl State {
 
         let slider_grab = self.screens.get_mut(key.output).is_some_and(|screen| {
             screen.playback.drag.is_some()
-                || screen.slider_drag.is_some()
-                || screen.card_drag.is_some()
+                || screen.drawer_input.slider_drag.is_some()
+                || screen.drawer_input.card_drag.is_some()
         });
 
         if !slider_grab && self.field_pointer(key, event) {
@@ -272,16 +272,19 @@ impl State {
                 return;
             }
 
-            if let (Some((index, last)), Some((x, _))) = (screen.slider_drag, position) {
+            if let (Some((index, last)), Some((x, _))) = (screen.drawer_input.slider_drag, position)
+            {
                 let track = screen.drawer_layout().slider_track(index);
                 let percent = Slider::percent_at(track, x as i32);
 
                 if percent != last {
-                    screen.slider_drag = Some((index, percent));
-                    screen.commands.push(crate::drawer::Command::Level(
-                        crate::drawer::CONTROLS[index],
-                        percent,
-                    ));
+                    screen.drawer_input.slider_drag = Some((index, percent));
+                    screen
+                        .commands
+                        .push(crate::dashboard::drawer::Command::Level(
+                            crate::dashboard::drawer::CONTROLS[index],
+                            percent,
+                        ));
                 }
 
                 return;
@@ -328,9 +331,12 @@ impl State {
             }
 
             if workspace.is_some()
-                || matches!(screen.detail, Some(crate::popup::Detail::Workspace(_)))
+                || matches!(
+                    screen.detail,
+                    Some(crate::dashboard::popup::Detail::Workspace(_))
+                )
             {
-                screen.detail = workspace.map(crate::popup::Detail::Workspace);
+                screen.detail = workspace.map(crate::dashboard::popup::Detail::Workspace);
             }
         }
     }
@@ -345,5 +351,5 @@ fn middle_click(screen: &mut crate::Screen) {
 
     screen
         .rail_actions
-        .extend(crate::rail_actions::middle(rail, index));
+        .extend(crate::rail::rail_actions::middle(rail, index));
 }

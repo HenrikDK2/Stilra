@@ -19,7 +19,7 @@ use stilra_app::{LockViews, Mailbox, Runtime, lock_views};
 use stilra_lock_screen::{
     Painting,
     feel::Feel,
-    sign_in::{AccountMotion, Control, Screen},
+    sign_in::{Control, Screen},
 };
 
 use stilra_app::text_field::{Clipboard, ClipboardClient, Credential, Paste};
@@ -71,21 +71,12 @@ struct App {
     field_output: Option<OutputId>,
     time: LocalTime,
     clock_deadline_monotonic_ns: u64,
-    users: Vec<choices::User>,
-    user_labels: Vec<String>,
-    other: Option<choices::User>,
-    picker: Option<accounts::Picker>,
-    motion: AccountMotion,
+    accounts: accounts::Accounts,
     feel: Feel,
     remember: remember::Remember,
-    sessions: Vec<choices::Session>,
-    user: usize,
-    session: usize,
-    starting_session: Option<usize>,
+    sessions: choices::Sessions,
     /// `Shown` only once the final frame was presented before the exit.
     ending: stilra_login::greeter::Ending,
-    session_labels: Vec<String>,
-    menu: Option<usize>,
     suspend: bool,
     background: view::Background,
     appearance: Mailbox<(u64, view::Appearance)>,
@@ -113,8 +104,8 @@ impl ClipboardClient for App {
             return;
         }
 
-        let changed = if let Some(picker) = &mut self.picker {
-            picker.paste(paste, &self.users)
+        let changed = if let Some(picker) = &mut self.accounts.picker {
+            picker.paste(paste, &self.accounts.users)
         } else {
             self.answer_focused() && paste.apply(&mut self.secret)
         };
@@ -143,8 +134,8 @@ impl App {
             Control::User
         };
         self.failed = false;
-        self.menu = None;
-        self.picker = None;
+        self.sessions.menu = None;
+        self.accounts.picker = None;
         self.secret.clear();
         self.note.clear();
         self.screens.invalidate();
@@ -189,36 +180,35 @@ fn run() -> Result<i32> {
     run_greeter()
 }
 
-/// The remembered user (else the first) and that user's remembered session.
-fn remembered(
-    users: &[choices::User],
+/// Selects the remembered user (else the first) and that user's remembered session.
+fn recall_last(
     remember: &remember::Remember,
-    sessions: &[choices::Session],
-) -> (usize, usize) {
+    sessions: &mut choices::Sessions,
+) -> accounts::Accounts {
+    let users = choices::users();
     let user = users
         .iter()
         .position(|user| user.name == remember.last())
         .unwrap_or(0);
-    let remembered = users
-        .get(user)
+    let accounts = accounts::Accounts::new(users, user);
+    let remembered = accounts
+        .current()
         .and_then(|user| remember.session(&user.name));
-    let session = remembered
-        .and_then(|id| sessions.iter().position(|session| session.id == id))
-        .unwrap_or(0);
+    sessions.recall(remembered);
     stilra_log::info!(
         "session",
         remembered = remembered,
-        session = sessions[session].id,
+        session = sessions.current().id,
         "session default"
     );
-    (user, session)
+    accounts
 }
 
 fn run_greeter() -> Result<i32> {
     let handoff = stilra_login::greeter::Notification::inherited();
-    let (sessions, session_labels): (Vec<_>, Vec<_>) = choices::sessions().into_iter().unzip();
+    let mut sessions = choices::Sessions::installed();
 
-    if sessions.is_empty() {
+    if sessions.list.is_empty() {
         return Err(std::io::Error::other("No Wayland sessions found"));
     }
 
@@ -241,19 +231,8 @@ fn run_greeter() -> Result<i32> {
         }
     });
 
-    let users = choices::users();
     let remember = remember::Remember::load();
-    let (user, session) = remembered(&users, &remember, &sessions);
-    let user_labels = users
-        .iter()
-        .map(|user| {
-            if user.label == user.name {
-                user.label.clone()
-            } else {
-                format!("{} · {}", user.label, user.name)
-            }
-        })
-        .collect();
+    let accounts = recall_last(&remember, &mut sessions);
 
     let screens = greeter_screen_scale(LockViews::request(&globals, &queue)?);
     let mut app = App {
@@ -263,32 +242,23 @@ fn run_greeter() -> Result<i32> {
         queue,
         clipboard,
         stage: Stage::Locking,
-        starting_session: None,
         ending: stilra_login::greeter::Ending::TimedOut,
         focus: Control::Answer,
         painting: Painting::for_greeter(),
         field_output: None,
         time: LocalTime::now(),
         clock_deadline_monotonic_ns: 0,
-        users,
-        user_labels,
-        other: None,
-        picker: None,
-        motion: AccountMotion::new(user),
+        accounts,
         feel: Feel::new(|ms| {
             stilra_app::animations::duration(std::time::Duration::from_millis(ms))
         }),
         remember,
         sessions,
-        session_labels,
-        menu: None,
         suspend: false,
         background: view::Background::default(),
         appearance: runtime.model_mailbox(|app, (revision, assets)| {
             app.appearance_loaded(revision, assets);
         })?,
-        user,
-        session,
         secret: Credential::field(input::MAX_ANSWER * 4),
         caps: false,
         note: String::new(),

@@ -5,9 +5,9 @@ use super::{
 };
 
 use crate::{
-    grants::{self, Grant, Persist, source::Selection},
+    capture::streams::{StreamEvent, StreamInfo, StreamRequest},
+    permissions::grants::{self, Grant, Persist, source::Selection},
     picker::PickOutcome,
-    streams::{StreamEvent, StreamInfo, StreamRequest},
 };
 
 use std::io;

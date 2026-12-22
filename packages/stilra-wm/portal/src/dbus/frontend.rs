@@ -2,7 +2,7 @@
 //!
 //! The owner of `org.freedesktop.portal.Desktop` is followed with a `NameWatch`.
 //! Unknown owner: deny all.
-use crate::bus::Bus;
+use crate::dbus::bus::Bus;
 use std::io;
 use stilra_dbus::{Message, NameWatch};
 

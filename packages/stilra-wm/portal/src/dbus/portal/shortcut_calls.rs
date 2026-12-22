@@ -1,7 +1,7 @@
 //! Portal glue for [`GlobalShortcuts`]: calls, frontend changes and wm events.
 use super::Portal;
 use crate::{
-    frontend::ACCESS_DENIED,
+    dbus::frontend::ACCESS_DENIED,
     shortcuts::{self, Env, GlobalShortcuts},
 };
 

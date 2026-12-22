@@ -1,23 +1,14 @@
-use crate::popup::{Control, Detail};
-use stilra_ui::interact::{PointerHit, ResizeCursor};
+use crate::dashboard::popup::{Control, Detail};
+use stilra_ui::interact::{Focus, PointerFeedback, PointerHit, ResizeCursor};
 
-#[path = "drawer/actions.rs"]
 mod actions;
-#[path = "drawer/card.rs"]
 mod card;
-#[path = "drawer/expand.rs"]
 mod expand;
-#[path = "drawer/header.rs"]
 mod header;
-#[path = "drawer/layout.rs"]
 mod layout;
-#[path = "drawer/media.rs"]
 mod media;
-#[path = "drawer/slider_keys.rs"]
 mod slider_keys;
-#[path = "drawer/status.rs"]
 mod status;
-#[path = "drawer/tiles.rs"]
 mod tiles;
 
 pub(crate) use card::ServiceCard;
@@ -46,7 +37,7 @@ pub enum View {
 
 pub enum Command {
     Session(stilra_wlclient::panel_protocol::panel::wm_panel_v1::SessionAction),
-    Choose(crate::details::Action),
+    Choose(crate::dashboard::details::Action),
     Reply(u32, String),
     /// Connect to a secured Wi-Fi access point with this password.
     Connect(String, String),
@@ -59,9 +50,9 @@ pub enum Command {
     /// Scroll over a slider: one step up (1) or down (-1).
     Step(Control, i8),
     /// Volume of a source or playback stream, in percent.
-    CardLevel(crate::details::LevelTarget, u8),
+    CardLevel(crate::dashboard::details::LevelTarget, u8),
     /// Mute or unmute a source or playback stream.
-    CardMute(crate::details::LevelTarget, bool),
+    CardMute(crate::dashboard::details::LevelTarget, bool),
     /// Media card button.
     Transport(panel_media::Transport),
     FocusPlayer,
@@ -85,6 +76,21 @@ impl Command {
             Self::FocusPlayer => "focus-media-player",
         }
     }
+}
+
+/// Pointer and keyboard state of the open drawer; a drawer starts without any.
+#[derive(Default)]
+pub struct Input {
+    /// Dashboard control under the pointer.
+    pub hit: Option<Hit>,
+    pub pointer: PointerFeedback<Hit>,
+    pub focus: Focus,
+    /// Slider row held by the pointer, and the last level sent while dragging it.
+    pub slider_drag: Option<(usize, u8)>,
+    /// Part of the open detail card under the pointer.
+    pub card_hit: Option<CardHit>,
+    pub card_pointer: PointerFeedback<CardHit>,
+    pub card_drag: Option<(usize, crate::dashboard::details::LevelTarget, u8)>,
 }
 
 /// Part of a dashboard row under the pointer.
@@ -177,7 +183,7 @@ impl crate::Screen {
                 self.commands.push(Command::FocusPlayer);
             }
             Some(Zone::Track(percent)) => {
-                self.slider_drag = Some((index, percent));
+                self.drawer_input.slider_drag = Some((index, percent));
                 self.commands.push(Command::Level(control, percent));
             }
             Some(Zone::Icon) if control == Control::Brightness => {}
@@ -223,7 +229,7 @@ impl crate::Screen {
         self.detail = (self.detail != Some(detail)).then_some(detail);
 
         if self.detail.is_some() {
-            self.options.focus = crate::details::CardFocus::None;
+            self.options.focus = crate::dashboard::details::CardFocus::None;
         }
 
         if let Some(rail) = &self.rail {
@@ -285,7 +291,7 @@ impl crate::Screen {
         if let Some(View::Section(control)) = self.drawer {
             let anchor = self.rail.as_ref().and_then(|rail| {
                 rail.widgets.iter().find(|widget| {
-                    matches!(widget.kind, crate::widgets::Kind::Status(item)
+                    matches!(widget.kind, crate::rail::widgets::Kind::Status(item)
                         if Control::from_icon(item.icon) == Some(control))
                 })
             });

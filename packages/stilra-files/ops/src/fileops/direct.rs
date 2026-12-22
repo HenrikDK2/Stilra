@@ -58,7 +58,7 @@ pub(super) fn publish(
             file_tree::remove(source)?;
             Ok(vec![Change::Copy(copied)])
         }
-        _ => unreachable!(),
+        _ => unreachable!("only transfers have a destination"),
     }
 }
 

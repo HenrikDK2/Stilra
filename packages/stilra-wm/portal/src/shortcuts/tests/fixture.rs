@@ -1,10 +1,10 @@
 //! Private bus calls plus a scripted ownership verdict; process identity is not under test.
 use super::wm::Wm;
 use crate::{
-    bus::Bus,
+    compositor::wm::WmEvent,
+    dbus::bus::Bus,
     picker::{BindOutcome, BindRequest, PickOutcome, PickRequest, Picker},
     shortcuts::{Env, GlobalShortcuts, INTERFACE, MANAGE, store::Store},
-    wm::WmEvent,
 };
 use std::{collections::BTreeMap, os::fd::AsFd, time::Duration};
 use stilra_dbus::{

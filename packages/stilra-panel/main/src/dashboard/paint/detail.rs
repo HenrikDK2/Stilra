@@ -1,12 +1,13 @@
-use super::{Painter, Rect, Style};
 use crate::Content;
+use crate::render::text::Style;
 use stilra_ui::widgets::WorkspacePreview;
+use stilra_ui::{Painter, Rect};
 
 /// Rail tooltip on the dashboard popover surface, inside the revealed `visible` rectangle.
 pub fn app_tip(
     painter: &mut Painter,
     content: &mut Content,
-    tip: &crate::app_tip::Tip,
+    tip: &crate::rail::app_tip::Tip,
     visible: Rect,
 ) {
     let theme = &content.config.theme;
@@ -15,14 +16,14 @@ pub fn app_tip(
         .widgets(&mut content.text, theme)
         .shadowed_panel_glass(
             visible,
-            crate::drawer::POPOVER_RADIUS,
-            crate::drawer::POPOVER_SHADOW,
+            crate::dashboard::drawer::POPOVER_RADIUS,
+            crate::dashboard::drawer::POPOVER_SHADOW,
             theme.panel_popover(),
         );
     painter.set_clip(
         painter
             .clip()
-            .intersection(visible.inset(crate::drawer::POPOVER_RADIUS / 3)),
+            .intersection(visible.inset(crate::dashboard::drawer::POPOVER_RADIUS / 3)),
     );
     tip.widget()
         .dashboard_text(&mut painter.widgets(&mut content.text, theme), visible);
@@ -31,11 +32,11 @@ pub fn app_tip(
 pub fn detail(
     painter: &mut Painter,
     rect: Rect,
-    detail: crate::popup::Detail,
+    detail: crate::dashboard::popup::Detail,
     content: &mut Content,
-    desktop: &crate::desktop::Desktop,
+    desktop: &crate::session::desktop::Desktop,
 ) {
-    use crate::popup::Detail;
+    use crate::dashboard::popup::Detail;
     let theme = &content.config.theme;
     painter
         .widgets(&mut content.text, theme)

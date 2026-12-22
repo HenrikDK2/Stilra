@@ -21,8 +21,6 @@ use stilra_image::Image;
 
 mod access;
 mod bind;
-mod bind_keys;
-mod bind_ui;
 mod color_ui;
 mod consent;
 mod data;
@@ -30,25 +28,12 @@ mod feed;
 pub mod glob;
 mod hit;
 mod host;
-mod host_bind;
-mod host_color;
-mod host_configure;
-mod host_cursor;
-mod host_events;
-mod host_field;
-mod host_outcome;
-mod host_paint;
-mod host_region;
-mod host_timers;
-mod host_wm;
 mod images;
 mod input;
 mod keys;
 mod layout;
 mod model;
 mod paint;
-mod paint_side;
-mod paint_tabs;
 mod pointer;
 mod preselect;
 mod region_ui;
@@ -179,7 +164,7 @@ pub fn from_environment() -> Box<dyn Picker> {
             picked: Vec::new(),
             bind: bind::BindScript::default(),
         }),
-        None => Box::new(host_wm::Real(host::Host::new())),
+        None => Box::new(crate::host::wm::Real(host::Host::new())),
     }
 }
 

@@ -1,7 +1,7 @@
 //! Bluetooth pairing prompts inside the detail card list.
 
 use super::{Action, Prompt, Row};
-use crate::{screen::Screen, services::Services};
+use crate::{render::screen::Screen, status::services::Services};
 use panel_system::bluetooth::{DeviceAction, PairingPrompt};
 
 impl Screen {
@@ -42,9 +42,9 @@ impl Screen {
     /// The Bluetooth section is left: nobody sees what a scan would still find.
     pub fn end_bluetooth_scan(&mut self) {
         use crate::{
-            details::Action,
-            drawer::{Command, View},
-            popup::Control,
+            dashboard::details::Action,
+            dashboard::drawer::{Command, View},
+            dashboard::popup::Control,
         };
 
         if self.drawer == Some(View::Section(Control::Bluetooth)) {
@@ -75,10 +75,11 @@ impl Screen {
             return;
         }
 
-        self.commands.push(crate::drawer::Command::Pairing(
-            *serial,
-            accept.then(|| text.to_owned()),
-        ));
+        self.commands
+            .push(crate::dashboard::drawer::Command::Pairing(
+                *serial,
+                accept.then(|| text.to_owned()),
+            ));
         self.options.reply = None;
         self.damage_detail();
     }

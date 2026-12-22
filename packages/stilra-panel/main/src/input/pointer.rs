@@ -3,9 +3,9 @@
 use super::SurfaceKey;
 use crate::{
     State,
-    drawer::{Command, SLIDERS, has_chevron},
-    popup::{Control, Detail},
-    widgets::Kind,
+    dashboard::drawer::{Command, SLIDERS, has_chevron},
+    dashboard::popup::{Control, Detail},
+    rail::widgets::Kind,
 };
 
 impl State {
@@ -20,8 +20,8 @@ impl State {
             return;
         }
 
-        if let Some(hit) = screen.drawer_click {
-            if crate::drawer::CONTROLS
+        if let Some(hit) = screen.drawer_input.hit {
+            if crate::dashboard::drawer::CONTROLS
                 .get(hit.index)
                 .copied()
                 .is_some_and(has_chevron)
@@ -70,8 +70,10 @@ impl State {
             return;
         }
 
-        let control = match screen.drawer_click {
-            Some(hit) if SLIDERS.contains(&hit.index) => Some(crate::drawer::CONTROLS[hit.index]),
+        let control = match screen.drawer_input.hit {
+            Some(hit) if SLIDERS.contains(&hit.index) => {
+                Some(crate::dashboard::drawer::CONTROLS[hit.index])
+            }
             Some(_) => None,
             None => screen.hovered_control(),
         };

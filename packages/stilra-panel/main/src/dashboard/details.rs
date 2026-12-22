@@ -1,17 +1,12 @@
-#[path = "details/departures.rs"]
 mod departures;
-#[path = "details/notices.rs"]
 pub mod notices;
-#[path = "details/pairing.rs"]
 mod pairing;
-#[path = "details/rows.rs"]
 mod rows;
-#[path = "details/slide.rs"]
 pub(crate) mod slide;
 
 use crate::{
-    popup::{Control, Detail},
-    screen::Screen,
+    dashboard::popup::{Control, Detail},
+    render::screen::Screen,
 };
 
 use panel_system::bluetooth::{DeviceAction, PairingPrompt};
@@ -30,13 +25,13 @@ pub enum Prompt {
 
 /// What the rail popups paint besides the shared content.
 pub struct DetailData<'a> {
-    pub desktop: &'a crate::desktop::Desktop,
-    pub menu: Option<&'a mut crate::app_menu::AppMenu>,
-    pub tip: Option<&'a crate::app_tip::Tip>,
-    pub previews: Option<&'a crate::previews::Previews>,
-    pub calendar: &'a crate::calendar::Calendar,
+    pub desktop: &'a crate::session::desktop::Desktop,
+    pub menu: Option<&'a mut crate::rail::app_menu::AppMenu>,
+    pub tip: Option<&'a crate::rail::app_tip::Tip>,
+    pub previews: Option<&'a crate::rail::previews::Previews>,
+    pub calendar: &'a crate::dashboard::calendar::Calendar,
     pub zerotier: &'a mut crate::zerotier::Panel,
-    pub live: &'a mut crate::live::Capture,
+    pub live: &'a mut crate::dashboard::live::Capture,
 }
 
 #[derive(Clone, PartialEq)]
@@ -150,10 +145,32 @@ pub struct Options {
     pub slide: slide::Slide,
     /// First row shown after wheel scrolling; `None` follows the selection.
     pub scroll: Option<usize>,
-    pub history: crate::drawer::History,
+    pub history: crate::dashboard::drawer::History,
 }
 
 impl Options {
+    /// The selected row's place in new `rows`: the selection follows its row when the list
+    /// reorders, for example after a scan. An unfocused history has no selection to
+    /// preserve. Otherwise an arrival while opening can scroll the newest card out of view.
+    fn selected_in(&self, control: Option<Control>, rows: &[Row]) -> Option<usize> {
+        let old = self.rows.get(self.selected).filter(|_| {
+            control != Some(Control::Notifications)
+                || self.focus == CardFocus::Row
+                || self.reply.is_some()
+                || self.scroll.is_some()
+        })?;
+
+        rows.iter().position(|row| {
+            row.selectable()
+                && row.label == old.label
+                && row.action == old.action
+                && match (row.kind, old.kind) {
+                    (Kind::Level(target, ..), Kind::Level(previous, ..)) => target == previous,
+                    _ => true,
+                }
+        })
+    }
+
     pub fn applications(&self) -> bool {
         matches!(self.audio, AudioPage::Applications)
     }
@@ -172,7 +189,7 @@ impl Options {
 
     /// Each row's identity and top within the list, to tell where rows moved.
     fn keyed_tops(&self) -> Vec<((String, Option<Action>), i32)> {
-        crate::drawer::row_tops(self)
+        crate::dashboard::drawer::row_tops(self)
             .into_iter()
             .zip(&self.rows)
             .map(|(top, row)| ((row.label.clone(), row.action.clone()), top))
@@ -230,7 +247,8 @@ impl Screen {
             self.options.audio_device_height = 0;
         } else if let Some(page) = next_audio {
             if matches!(page, AudioPage::Applications) {
-                self.options.audio_device_height = crate::drawer::Card::height(&self.options);
+                self.options.audio_device_height =
+                    crate::dashboard::drawer::Card::height(&self.options);
             }
 
             self.options.audio = page;
@@ -256,30 +274,11 @@ impl Screen {
             return;
         }
 
-        // The selection follows its row when the list reorders, for example after a scan.
-        // An unfocused history has no selection to preserve. Otherwise an
-        // arrival while opening can scroll the newest card out of view.
-        let previous = self.options.rows.get(self.options.selected).filter(|_| {
-            control != Some(Control::Notifications)
-                || self.options.focus == CardFocus::Row
-                || self.options.reply.is_some()
-                || self.options.scroll.is_some()
-        });
-        let kept = previous.and_then(|old| {
-            rows.iter().position(|row| {
-                row.selectable()
-                    && row.label == old.label
-                    && row.action == old.action
-                    && match (row.kind, old.kind) {
-                        (Kind::Level(target, ..), Kind::Level(previous, ..)) => target == previous,
-                        _ => true,
-                    }
-            })
-        });
+        let kept = self.options.selected_in(control, &rows);
 
         // Sound devices glide when the default one moves to the top of its list.
         let animate = content.config.dock_motion == crate::config::DockMotion::Animate
-            && crate::drawer::animated();
+            && crate::dashboard::drawer::animated();
         let glide = !switched
             && control == Some(Control::Volume)
             && !self.options.applications()
@@ -296,8 +295,8 @@ impl Screen {
             Some(old) => slide::Slide::between(&old, &self.options.keyed_tops(), Instant::now()),
             None => Default::default(),
         };
-        self.card_hit = None;
-        self.card_pointer = Default::default();
+        self.drawer_input.card_hit = None;
+        self.drawer_input.card_pointer = Default::default();
         self.options.selected = pairing.unwrap_or_else(|| match (switched, kept) {
             (false, Some(index)) => index,
             _ => self.options.first_selectable(),
@@ -342,7 +341,7 @@ impl Screen {
 
         if let Kind::Level(target, _, muted) = row.kind {
             self.commands
-                .push(crate::drawer::Command::CardMute(target, !muted));
+                .push(crate::dashboard::drawer::Command::CardMute(target, !muted));
             return;
         }
 
@@ -364,7 +363,9 @@ impl Screen {
                     stilra_app::text_field::Credential::field(4096),
                 ));
             }
-            action => self.commands.push(crate::drawer::Command::Choose(action)),
+            action => self
+                .commands
+                .push(crate::dashboard::drawer::Command::Choose(action)),
         }
 
         self.damage_detail();

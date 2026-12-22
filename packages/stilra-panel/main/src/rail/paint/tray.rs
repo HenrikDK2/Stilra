@@ -1,13 +1,14 @@
-use super::{Painter, Rect, Style};
-use crate::widgets::{Colors, status::GLYPH};
+use crate::rail::widgets::{Colors, status::GLYPH};
+use crate::render::text::Style;
 use stilra_tray::{Icon, ItemId, Status, Tray};
 use stilra_ui::widgets::Badge;
+use stilra_ui::{Painter, Rect};
 
 /// Optical inset for full-bleed raster/app tray icons inside a `GLYPH` slot so their
 /// visual weight matches symbolic status glyphs, which carry built-in padding.
 const FULL_BLEED_INSET: i32 = 2;
 
-pub(super) fn tray_icon(
+pub(crate) fn tray_icon(
     painter: &mut Painter,
     tray: Option<&Tray>,
     (icons, text): (&mut stilra_icons::Icons, &mut stilra_ui::Text),

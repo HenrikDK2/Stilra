@@ -6,7 +6,7 @@
 use super::{State, WmEvent};
 use crate::{
     capture::{CaptureEvent, Key, ToplevelInfo, Topology},
-    protocol::share::{
+    compositor::protocol::share::{
         wm_share_picker_v1::{self, WmSharePickerV1},
         wm_share_v1::WmShareV1,
     },

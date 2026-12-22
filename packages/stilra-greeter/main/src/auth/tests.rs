@@ -12,8 +12,8 @@ use stilra_fakes::{
     greetd::{Conversation, Greetd, Reply as PeerReply},
 };
 
-// GREETD_SOCK belongs to the whole process. Each child runs one test with only
-// its private socket available, without changing the parent test environment.
+// GREETD_SOCK and dumpability belong to the whole process. Each child runs one test with
+// only its private socket available, without changing the parent test environment.
 fn isolated(name: &str) -> bool {
     if env::var("STILRA_GREETER_AUTH_TEST").as_deref() == Ok(name) {
         return false;
@@ -25,6 +25,8 @@ fn isolated(name: &str) -> bool {
         .env_clear()
         .env("STILRA_GREETER_AUTH_TEST", name)
         .env("GREETD_SOCK", "greetd")
+        .env("XDG_DATA_DIRS", "/dev/null")
+        .env("WAYLAND_DISPLAY", "/dev/null")
         .current_dir(&root)
         .arg("--exact")
         .arg(format!("auth::tests::{name}"))
@@ -45,7 +47,7 @@ fn connection() -> (Greetd, Client, Conversation) {
 fn create() -> Request {
     Request::Create {
         user: "fixture".into(),
-        password: Credential::field(32),
+        password: None,
     }
 }
 
@@ -192,4 +194,28 @@ fn start_acceptance_keeps_the_private_signal_out_of_greetd() {
     );
     let result = worker.recv_timeout(TIMEOUT).unwrap();
     assert!(matches!(result.outcome, Outcome::Started));
+}
+
+#[test]
+fn dump_protection_precedes_input_and_covers_authentication() {
+    use stilra_sys::secret::dumps_disabled;
+
+    if isolated("dump_protection_precedes_input_and_covers_authentication") {
+        return;
+    }
+    assert!(crate::run().is_err());
+    assert!(dumps_disabled().unwrap());
+    thread::spawn(|| {
+        let mut password = Credential::field(32);
+        password.insert('x');
+        assert!(dumps_disabled().unwrap());
+        let request = Request::Create {
+            user: "fixture".into(),
+            password: Some(password),
+        };
+        assert!(matches!(request.run(None).outcome, Outcome::Failed(_)));
+        assert!(dumps_disabled().unwrap());
+    })
+    .join()
+    .unwrap();
 }

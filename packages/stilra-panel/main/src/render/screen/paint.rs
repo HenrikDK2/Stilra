@@ -1,8 +1,10 @@
-#[path = "paint/measure.rs"]
 mod measure;
 
 use super::*;
-use crate::{Result, State};
+use crate::{
+    Result, State, dashboard,
+    session::desktop::{Desktop, Launches},
+};
 use stilra_app::ViewFrame;
 use stilra_wlclient::{BufferedFrame, SurfaceDamage};
 use wayland_client::QueueHandle;
@@ -14,7 +16,10 @@ impl Screen {
 
         // PERF: closing can precede the narrow configure. Reclaim drawer storage
         // only once the rail fits, unless the drawer has already reopened.
-        if shrinking && self.logical.0 == crate::paint::RAIL_WIDTH as u32 && self.drawer.is_none() {
+        if shrinking
+            && self.logical.0 == crate::rail::paint::RAIL_WIDTH as u32
+            && self.drawer.is_none()
+        {
             self.trim_idle_caches();
         }
     }
@@ -22,16 +27,17 @@ impl Screen {
     fn prepare_rail(
         &mut self,
         content: &mut Content,
-        (desktop, output): (&crate::desktop::Desktop, stilra_wlclient::OutputId),
+        (desktop, output): (&Desktop, stilra_wlclient::OutputId),
         len: usize,
     ) {
         if self.rail.is_none() {
             let rail = content.rail(self.logical.1 as i32, desktop, output);
-            self.tiles = crate::drawer::Tiles::from_services(
+            self.tiles = crate::dashboard::drawer::Tiles::from_services(
                 &content.services,
-                &crate::providers::Status::indicators(&content.services),
+                &crate::status::providers::Status::indicators(&content.services),
             );
-            self.dirty = vec![false; rail.widgets.len() + 4 + crate::drawer::CONTROLS.len()];
+            self.dirty =
+                vec![false; rail.widgets.len() + 4 + crate::dashboard::drawer::CONTROLS.len()];
             self.dirty[0] = true;
             self.rail = Some(rail);
             self.layout_tray(content);
@@ -46,7 +52,8 @@ impl Screen {
 
     /// Repaints the rail clock when the calendar popup opens or closes.
     fn sync_clock_tint(&mut self) {
-        let open = self.detail == Some(crate::popup::Detail::Calendar) || self.calendar_surface();
+        let open = self.detail == Some(crate::dashboard::popup::Detail::Calendar)
+            || self.calendar_surface();
 
         if open != self.clock_open {
             self.clock_open = open;
@@ -76,8 +83,8 @@ impl Screen {
 
         let drawer_moving = self.sync_drawer_feedback(content, sample)
             || enabled
-                && (self.drawer_pointer.moving(sample, |_| true)
-                    || self.card_pointer.moving(sample, |_| true));
+                && (self.drawer_input.pointer.moving(sample, |_| true)
+                    || self.drawer_input.card_pointer.moving(sample, |_| true));
 
         if self.pointer_paint.drawer_pending || drawer_moving {
             self.reflow.expose(self.glass);
@@ -86,7 +93,7 @@ impl Screen {
         (rail_moving, drawer_moving)
     }
 
-    fn launch_glow(&self, launches: Option<&crate::desktop::Launches>) -> stilra_ui::Damage {
+    fn launch_glow(&self, launches: Option<&Launches>) -> stilra_ui::Damage {
         let mut damage = stilra_ui::Damage::default();
 
         if let Some(launches) = launches
@@ -96,7 +103,7 @@ impl Screen {
                 if !widget.invisible()
                     && let Some(app) = rail.app_at(index)
                     && launches.contains(&app.key)
-                    && let Some(rect) = crate::paint::dock_tile_rect(
+                    && let Some(rect) = crate::rail::paint::dock_tile_rect(
                         &self.dock_preview,
                         index - rail.dock_start(),
                         widget.rect,
@@ -115,11 +122,7 @@ impl Screen {
         mut frame: ViewFrame<'_, State, Option<stilra_ui::Damage>>,
         queue: &QueueHandle<State>,
         content: &mut Content,
-        (desktop, frost, output): (
-            &crate::desktop::Desktop,
-            &stilra_app::Frost,
-            stilra_wlclient::OutputId,
-        ),
+        (desktop, frost, output): (&Desktop, &stilra_app::Frost, stilra_wlclient::OutputId),
     ) -> Result<()> {
         let size = frame.size();
         let len = (size.width as usize)
@@ -172,7 +175,7 @@ impl Screen {
         }
 
         let mut measurement = None;
-        let surface = self.surface.as_ref().unwrap().clone();
+        let surface = self.surface.clone().expect("a painted screen is mapped");
         let mut region = std::mem::take(&mut self.frost_region);
         let mut shapes = std::mem::take(&mut self.shapes);
         let painted = frame.paint_frame(
@@ -232,7 +235,7 @@ impl Screen {
         content: &mut Content,
         shapes: &mut Shapes,
         (launching, glow_damage, glass_damage): (
-            Option<(&crate::desktop::Launches, std::time::Instant)>,
+            Option<(&Launches, std::time::Instant)>,
             &[stilra_ui::Rect],
             Option<stilra_ui::Rect>,
         ),
@@ -243,11 +246,11 @@ impl Screen {
         let width = size.width as usize;
         let drawer = self.drawer.map(|_| self.drawer_layout());
         let body = drawer.map(|_| self.full_drawer_layout().glass);
-        let rail = self.rail.as_ref().unwrap();
+        let rail = self.rail.as_ref().expect("prepare_rail made it");
         let sample = rail.pointer_sample;
         let marks = self.drawer_marks(sample);
         let view = self.card_view(sample);
-        let surface = self.surface.as_ref().unwrap();
+        let surface = self.surface.as_ref().expect("a painted screen is mapped");
         let bounds = |index| damage::bounds(index, rail, w as i32, h as i32, drawer);
 
         let rows = |rect| stilra_ui::damage::pixel_rows(rect, self.scale, width);
@@ -278,7 +281,7 @@ impl Screen {
                     Painter::new(&mut self.pixels, (w as i32, h as i32), self.scale, shapes)
                         .with_clip(rect);
                 content.timed("rail", |content| {
-                    crate::paint::rail(
+                    crate::rail::paint::rail(
                         &mut painter,
                         (rail, h as i32),
                         content,
@@ -289,13 +292,13 @@ impl Screen {
                 });
 
                 if let Some(((layout, drawer), body)) = drawer.zip(self.drawer).zip(body) {
-                    crate::paint::drawer(&mut painter, content, layout, marks, (drawer, body));
+                    dashboard::paint::drawer(&mut painter, content, layout, marks, (drawer, body));
 
                     if let Some(view) = &view
                         && rect.intersects(view.card.rect)
                     {
                         painter.set_clip(rect.intersection(layout.glass.inset(2)));
-                        crate::paint::card(&mut painter, content, *view, &self.options, drawer);
+                        dashboard::paint::card(&mut painter, content, *view, &self.options, drawer);
                     }
                 }
             },
@@ -335,7 +338,10 @@ impl Screen {
 
         start.map(|start| {
             let edge = drawer.filter(|_| full).map(|layout| layout.glass.y);
-            surface.frame(queue, crate::protocol::MeasuredFrame::new(edge, self));
+            surface.frame(
+                queue,
+                crate::session::protocol::MeasuredFrame::new(edge, self),
+            );
             (start, backing_bytes)
         })
     }

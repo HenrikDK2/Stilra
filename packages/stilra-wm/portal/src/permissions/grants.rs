@@ -3,7 +3,6 @@
 //! The frontend owns tokens and app lifetime; this store only maps a grant id
 //! and app key to a selection. Permanent grants also live in the grants file;
 //! session grants live in memory, so a portal restart forgets them.
-#[path = "grants/file.rs"]
 mod file;
 pub(crate) use file::{escape, state_file, unescape, write_atomic};
 pub use wm_portal_picker::source;

@@ -257,34 +257,16 @@ fn uri_from_dirname(name: &str) -> (String, GvfsDeviceType) {
     for (scheme, dtype) in schemes {
         if let Some(rest) = name.strip_prefix(&format!("{scheme}:")) {
             let host = rest.strip_prefix("host=").unwrap_or(rest);
-            return (format!("{scheme}://{}/", decode_percent(host)), dtype);
+            return (format!("{scheme}://{}/", decoded(host)), dtype);
         }
     }
 
     (format!("file:///{name}"), GvfsDeviceType::Other)
 }
 
-fn decode_percent(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut idx = 0;
-
-    while idx < bytes.len() {
-        if bytes[idx] == b'%'
-            && idx + 2 < bytes.len()
-            && let Ok(hex) = std::str::from_utf8(&bytes[idx + 1..idx + 3])
-            && let Ok(val) = u8::from_str_radix(hex, 16)
-        {
-            out.push(val);
-            idx += 3;
-            continue;
-        }
-
-        out.push(bytes[idx]);
-        idx += 1;
-    }
-
-    String::from_utf8_lossy(&out).into_owned()
+/// The plain text of a percent-encoded name; one that is not valid text stays as it is.
+fn decoded(name: &str) -> String {
+    stilra_os::file_uri::decode_field(name).unwrap_or_else(|| name.to_owned())
 }
 
 fn human_name(name: &str, dtype: GvfsDeviceType) -> String {
@@ -293,7 +275,7 @@ fn human_name(name: &str, dtype: GvfsDeviceType) -> String {
         GvfsDeviceType::Afc => "iPhone".into(),
         GvfsDeviceType::Gphoto2 => "Digital Camera".into(),
         GvfsDeviceType::Smb => "Network Share".into(),
-        GvfsDeviceType::Other => decode_percent(name),
+        GvfsDeviceType::Other => decoded(name),
     }
 }
 

@@ -1,5 +1,18 @@
 //! The real picker: owns the overlay surfaces, drives the model from input
 //! and the data feed, and reports outcomes to the portal.
+
+mod bind;
+mod color;
+mod configure;
+mod cursor;
+mod events;
+mod field;
+mod outcome;
+mod paint;
+mod region;
+mod timers;
+pub(crate) mod wm;
+
 use super::{
     PickKind, PickOutcome, PickRequest,
     color_ui::ColorUi,
@@ -62,7 +75,7 @@ pub(super) struct ActiveConsent {
 
 pub(super) struct ActiveBind {
     pub ticket: u64,
-    pub ui: super::bind_ui::BindUi,
+    pub ui: crate::bind::ui::BindUi,
     pub motion: stilra_app::pointer::Motion,
     pub surface: Surface,
     pub frost: stilra_app::FrostRegion,
@@ -160,7 +173,7 @@ impl Host {
         self.clipboard_watched = false;
 
         if self.timer.is_some() {
-            let idle = Duration::from_secs(30) / super::host_wm::time_scale();
+            let idle = Duration::from_secs(30) / crate::host::wm::time_scale();
             state
                 .globals
                 .solid
