@@ -14,6 +14,7 @@ mod restore;
 mod rotation;
 mod snapshot;
 pub mod vrr;
+pub use discover::{Dark, Found, Wanted};
 pub use inputs::{ReadableInput, open_new_inputs, readable_inputs};
 use std::path::PathBuf;
 use stilra_sys_display::drm::{Card, Connector, Mode};

@@ -1,5 +1,5 @@
 //! The atomic properties of the initial modeset and what `--dry-run` prints about them.
-use super::{Choice, Planes};
+use super::heads::{Choice, Planes};
 use crate::plan::Result;
 use std::io;
 use stilra_sys_display::drm::{self, Properties};
@@ -9,7 +9,7 @@ pub(super) fn modeset_props(
     choice: &Choice<'_>,
     cp: &Properties,
     vrr: &crate::plan::vrr::Plan,
-    planes: &Planes,
+    planes: &Planes<'_>,
 ) -> Result<Vec<(u32, String, u32, u64)>> {
     let Choice {
         opts,
@@ -115,7 +115,7 @@ pub(super) fn modeset_props(
 pub(super) fn print_dry_run(
     choice: &Choice<'_>,
     cp: &Properties,
-    planes: &Planes,
+    planes: &Planes<'_>,
     props: &[(u32, String, u32, u64)],
 ) -> Result<()> {
     let Choice {
