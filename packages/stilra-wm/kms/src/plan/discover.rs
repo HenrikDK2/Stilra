@@ -31,7 +31,7 @@ struct Choice<'a> {
 fn reject_live_transforms(opts: &Options) -> Result<()> {
     if !opts.dry
         && opts.named.iter().any(|output| {
-            output.enabled
+            output.enabled != Some(false)
                 && output
                     .transform
                     .is_some_and(|t| t != stilra_scale::Transform::Normal)

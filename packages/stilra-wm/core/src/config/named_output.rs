@@ -58,7 +58,7 @@ pub struct NamedOutput {
     /// Connector, or make, model and serial.
     pub name: String,
     /// `enabled = no` turns the output off.
-    pub enabled: bool,
+    pub enabled: Option<bool>,
     /// Scale in 120ths.
     pub scale_120: Option<u32>,
     /// Top-left corner in the global logical space.
@@ -79,7 +79,7 @@ impl NamedOutput {
     pub fn new(name: &str) -> Self {
         Self {
             name: name.to_owned(),
-            enabled: true,
+            enabled: None,
             scale_120: None,
             position: None,
             mode: None,
@@ -97,7 +97,7 @@ impl NamedOutput {
     fn or(self, other: &Self) -> Self {
         Self {
             name: self.name,
-            enabled: self.enabled && other.enabled,
+            enabled: self.enabled.or(other.enabled),
             scale_120: self.scale_120.or(other.scale_120),
             position: self.position.or(other.position),
             mode: self.mode.or(other.mode),

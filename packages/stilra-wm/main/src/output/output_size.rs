@@ -4,6 +4,7 @@
 use super::outputs;
 use crate::render::Damage;
 use crate::state::{PixelStorage, State};
+use wm_core::focus::{ConnectedMonitor, WORKSPACES};
 
 impl State {
     pub(crate) fn frame_bytes(&self) -> usize {
@@ -88,13 +89,54 @@ impl State {
         self.arrange();
     }
 
-    pub(super) fn sync_output_monitors(&mut self) {
-        self.model.set_monitors(
-            self.outputs
+    /// Hands the connected outputs to the window model, which decides what each one shows.
+    /// Outputs it has no workspace for stay off.
+    pub(crate) fn sync_output_monitors(&mut self) {
+        let left_out = self.connect_monitors();
+
+        if !left_out.is_empty() {
+            let mut names = Vec::new();
+
+            while let Some(index) = self
+                .outputs
                 .iter()
-                .map(|output| (output.canvas, output.logical_rect())),
-        );
+                .position(|output| left_out.contains(&output.id))
+            {
+                names.push(self.take_output(index));
+            }
+
+            self.repack_outputs();
+            self.connect_monitors();
+            // The banner is placed for the size the canvas has now.
+            self.show_notice(&format!(
+                "No workspace is left for {}: {WORKSPACES} other monitors show one each.",
+                names.join(", ")
+            ));
+        }
+
         self.sync_output_gap_scales();
+    }
+
+    /// Returns the ids of the outputs without a workspace.
+    fn connect_monitors(&mut self) -> Vec<u32> {
+        let connected: Vec<_> = self
+            .outputs
+            .iter()
+            .map(|output| ConnectedMonitor {
+                id: output.id,
+                area: output.canvas,
+                logical: output.logical_rect(),
+                workspaces: self
+                    .displays
+                    .monitors
+                    .of(output)
+                    .map(|settings| settings.workspaces)
+                    .unwrap_or_default(),
+            })
+            .collect();
+        let rules = self.displays.monitors.rules(&self.outputs);
+
+        self.model.connect_monitors(&connected, &rules)
     }
 }
 

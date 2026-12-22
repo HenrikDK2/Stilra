@@ -18,6 +18,21 @@ fn set(numbers: &[usize]) -> WorkspaceSet {
     set
 }
 
+/// Connects monitors with these areas, which are their logical ones too.
+pub(in crate::focus) fn connect(model: &mut Desktop, areas: &[Rect]) {
+    let connected: Vec<_> = (1..)
+        .zip(areas)
+        .map(|(id, &area)| ConnectedMonitor {
+            id,
+            area,
+            logical: area,
+            workspaces: WorkspaceSet::default(),
+        })
+        .collect();
+    let off = model.connect_monitors(&connected, &WorkspaceRules::default());
+    assert!(off.is_empty());
+}
+
 impl Desk {
     fn new(mode: WorkspaceMode, connected: &str) -> Self {
         let mut desk = Self::before_startup(mode);

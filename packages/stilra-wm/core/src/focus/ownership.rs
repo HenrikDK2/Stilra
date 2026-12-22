@@ -347,4 +347,4 @@ fn distance(from: Rect, to: Rect) -> (i64, i64) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

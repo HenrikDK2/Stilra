@@ -203,9 +203,7 @@ mod tests {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         state.add_outputs(1);
         state.outputs[1].canvas.x = state.outputs[0].canvas.w;
-        state
-            .model
-            .set_monitors(state.outputs.iter().map(|o| (o.canvas, o.logical_rect())));
+        state.sync_output_monitors();
         let position = (state.outputs[1].canvas.x as f64 + 1.0, 1.0);
         state.pointer.hover.position = position;
         assert_eq!(state.output_at(position), 1);

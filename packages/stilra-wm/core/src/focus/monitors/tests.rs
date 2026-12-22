@@ -1,3 +1,4 @@
+use super::super::ownership::tests::connect;
 use super::*;
 use crate::{config::Config, keymap::Mods};
 
@@ -19,7 +20,7 @@ fn adopt_clears_stale_column_before_cross_monitor_retile() {
     let left = Rect::new(0, 0, 1920, 1080);
     let right = Rect::new(1920, 0, 1920, 1080);
     let mut model = Desktop::new(config.layouts, 1920, 1080);
-    model.set_monitors([(left, left), (right, right)].into_iter());
+    connect(&mut model, &[left, right]);
 
     // Switch monitor 1 to the 1-column layout while monitor 0 keeps the 3-column layout.
     model.focus_monitor(1);

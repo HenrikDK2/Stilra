@@ -166,9 +166,13 @@ pub fn returning(away: &[Output], monitor: &str, connector: &str) -> Option<usiz
 
 /// Index of the output whose canvas rectangle holds the point, else the
 /// nearest one.
-pub fn index_at(outputs: &[Output], (x, y): (f64, f64)) -> usize {
+pub fn index_at(outputs: &[Output], point: (f64, f64)) -> usize {
+    nearest(outputs, |output| output.canvas, point)
+}
+
+fn nearest(outputs: &[Output], area: impl Fn(&Output) -> Rect, (x, y): (f64, f64)) -> usize {
     let distance = |output: &Output| {
-        let r = output.canvas;
+        let r = area(output);
         let dx = (f64::from(r.x) - x)
             .max(x - f64::from(r.x + r.w - 1))
             .max(0.);
@@ -181,6 +185,11 @@ pub fn index_at(outputs: &[Output], (x, y): (f64, f64)) -> usize {
     (0..outputs.len())
         .min_by(|&a, &b| distance(&outputs[a]).total_cmp(&distance(&outputs[b])))
         .unwrap_or(0)
+}
+
+/// Like [`index_at`] for a point in the global logical space.
+pub fn index_at_logical(outputs: &[Output], point: (f64, f64)) -> usize {
+    nearest(outputs, Output::logical_rect, point)
 }
 
 /// Index of the output `rect` (canvas) overlaps most; `None` when it

@@ -1,7 +1,7 @@
 //! Outputs going away and coming back: `output NAME { enabled = no }` today,
 //! connector hotplug later. Both run the same path.
 
-use crate::state::State;
+use crate::state::{Output, State};
 use wayland_server::DisplayHandle;
 use wm_core::config::{Config, NamedOutput};
 
@@ -16,14 +16,15 @@ impl State {
         config: &Config,
         backend: &str,
     ) {
+        self.displays.monitors.configure(config);
         self.outputs[0].refresh_mhz = refresh_mhz;
         self.add_outputs(count - 1);
 
         if backend == "headless" {
             for output in &mut self.outputs {
-                let mode = config
-                    .named_output(&output.name)
-                    .and_then(|output| output.mode);
+                let mode = output
+                    .settings(&config.named_outputs)
+                    .and_then(|settings| settings.mode);
 
                 if let Some(mode) = mode {
                     output.set_native_size((mode.width, mode.height));
@@ -32,10 +33,7 @@ impl State {
             }
         }
 
-        if self.apply_output_states(&config.named_outputs) {
-            self.arrange();
-        }
-
+        let switched = self.switch_outputs(&config.named_outputs);
         self.displays.scaling.output_transforms = backend != "kms";
         crate::xwayland::set_acceleration(config.xwayland_acceleration);
         self.set_output_scales(
@@ -44,9 +42,30 @@ impl State {
             config.xwayland_scale,
             true,
         );
+
+        if switched {
+            self.arrange();
+        }
+
         self.dirty.add(self.bounds());
         self.trace_outputs();
         crate::handlers::output::register(display, self);
+    }
+
+    /// Applies the `output` blocks of a reloaded config.
+    pub(crate) fn reload_outputs(&mut self, config: &Config) {
+        let changed = self.displays.monitors.configure(config);
+        self.set_output_scales(
+            config.scale_120,
+            &config.named_outputs,
+            config.xwayland_scale,
+            false,
+        );
+
+        // `workspaces` and `primary` can change what the same outputs show.
+        if !self.apply_output_states(&config.named_outputs) && changed {
+            self.sync_output_monitors();
+        }
     }
 
     /// Unplugs outputs with `enabled = no` and plugs back unplugged outputs
@@ -57,56 +76,58 @@ impl State {
     /// surfaces of an unplugged output move to the primary output on the
     /// caller's next arrange. Returns whether the output set changed.
     pub fn apply_output_states(&mut self, named: &[NamedOutput]) -> bool {
-        let disabled = |name: &str| named.iter().any(|o| o.name == name && !o.enabled);
+        self.change_outputs(|state| state.switch_outputs(named))
+    }
+
+    /// Moves outputs between the plugged and the unplugged list as `enabled` says.
+    fn switch_outputs(&mut self, named: &[NamedOutput]) -> bool {
+        let disabled = |output: &Output| {
+            output
+                .settings(named)
+                .is_some_and(|settings| settings.enabled == Some(false))
+        };
         let mut changed = false;
 
         while let Some(index) = self
             .displays
             .unplugged
             .iter()
-            .position(|o| !disabled(&o.name))
+            .position(|output| !disabled(output))
         {
             let output = self.displays.unplugged.remove(index);
             let (id, text) = (output.id, format!("output-added {}", output.name));
             self.trace.push(crate::trace::Event::Text(text.into()));
-            self.outputs.push(output);
+            // Ids grow in the order of connecting, so automatic positions do not swap.
+            let place = self.outputs.partition_point(|other| other.id < id);
+            self.outputs.insert(place, output);
             self.follow_screen_off(id);
             changed = true;
         }
 
-        // Add the new monitor slots before removing old ones by index.
-        if changed {
-            self.sync_output_monitors();
-        }
-
         while self.outputs.len() > 1 {
-            let Some(index) = self.outputs.iter().position(|o| disabled(&o.name)) else {
+            let Some(index) = self.outputs.iter().position(disabled) else {
                 break;
             };
 
-            let mut output = self.outputs.remove(index);
-            output.headless_deadline_ns = 0;
-            self.forget_output_power(output.id);
-            self.model.remove_monitor(index);
-
-            let text = format!("output-removed {}", output.name);
-            self.trace.push(crate::trace::Event::Text(text.into()));
-            self.displays.unplugged.push(output);
+            self.take_output(index);
             changed = true;
         }
 
-        if !changed {
-            return false;
-        }
+        changed
+    }
 
-        self.repack_outputs();
-        self.lock_outputs_changed();
-        self.trace_outputs();
-        self.damage_output_layout(self.bounds());
-        self.announce_scale();
-        self.sync_output_monitors();
+    /// Moves the output at `index` to the unplugged ones and returns its name.
+    pub(super) fn take_output(&mut self, index: usize) -> String {
+        let mut output = self.outputs.remove(index);
+        output.headless_deadline_ns = 0;
+        self.forget_output_power(output.id);
 
-        true
+        let name = output.name.clone();
+        let text = format!("output-removed {name}");
+        self.trace.push(crate::trace::Event::Text(text.into()));
+        self.displays.unplugged.push(output);
+
+        name
     }
 
     /// Removes the globals of unplugged outputs and creates missing ones.
@@ -140,10 +161,10 @@ fn output_swap_switches_to_a_previously_disabled_monitor_in_one_reload() {
     state.add_outputs(1);
     let mut first = NamedOutput::new(&state.outputs[0].name);
     let mut second = NamedOutput::new(&state.outputs[1].name);
-    second.enabled = false;
+    second.enabled = Some(false);
     assert!(state.apply_output_states(std::slice::from_ref(&second)));
     assert_eq!(state.outputs[0].name, first.name);
-    first.enabled = false;
+    first.enabled = Some(false);
     assert!(state.apply_output_states(std::slice::from_ref(&first)));
     assert_eq!(state.outputs.len(), 1);
     assert_eq!(state.outputs[0].name, second.name);

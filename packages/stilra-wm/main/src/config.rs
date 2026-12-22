@@ -155,15 +155,9 @@ impl State {
             self.render.color_control.base(),
         );
 
-        self.model.replace_layouts(config.layouts);
         crate::xwayland::set_acceleration(config.xwayland_acceleration);
-        self.set_output_scales(
-            config.scale_120,
-            &config.named_outputs,
-            config.xwayland_scale,
-            false,
-        );
-        self.apply_output_states(&config.named_outputs);
+        self.reload_outputs(&config);
+        self.model.replace_layouts(config.layouts);
         self.set_named_hdr(&config.named_outputs, config.hdr, &color);
         crate::render::output_color::reload(self, color);
         let inactive_changed = self.style.theme.outline_inactive != config.theme.outline_inactive;

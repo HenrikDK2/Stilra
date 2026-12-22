@@ -1,7 +1,7 @@
 //! Monitors: each output shows one workspace (sway-like). Focus, workspace
 //! switches and window moves across outputs, and output add/remove.
 
-use super::{Desktop, FocusSelection, Monitor, OutputAspect, WORKSPACES, WorkspaceSet};
+use super::{Desktop, FocusSelection, OutputAspect, WORKSPACES};
 use crate::layout::Rect;
 
 impl OutputAspect {
@@ -55,6 +55,11 @@ impl Desktop {
 
     pub fn focused_monitor(&self) -> usize {
         self.focused
+    }
+
+    /// Id of the focused monitor's output.
+    pub fn focused_monitor_id(&self) -> u32 {
+        self.monitors[self.focused].id
     }
 
     /// Workspace shown on `monitor`.
@@ -278,53 +283,6 @@ impl Desktop {
         self.spaces[to].windows.push(window);
         self.retile(from);
         self.focus(id);
-    }
-
-    /// Drops `monitor` (its output was unplugged). Its workspace stays,
-    /// hidden, with its windows. The last monitor is never removed.
-    pub fn remove_monitor(&mut self, monitor: usize) {
-        if self.monitors.len() < 2 || monitor >= self.monitors.len() {
-            return;
-        }
-
-        self.monitors.remove(monitor);
-
-        if self.focused > monitor || self.focused == self.monitors.len() {
-            self.focused -= 1;
-        }
-    }
-
-    /// Sets each output's canvas and logical rectangles after an output change.
-    ///
-    /// A new monitor shows the lowest workspace no monitor shows. Workspaces
-    /// of removed monitors stay, hidden, with their windows; they fit the
-    /// focused monitor when shown again.
-    pub fn set_monitors(&mut self, outputs: impl ExactSizeIterator<Item = (Rect, Rect)> + Clone) {
-        assert!(outputs.len() != 0);
-        self.monitors.truncate(outputs.len());
-
-        for (area, logical) in outputs.clone().skip(self.monitors.len()) {
-            let workspace = (0..WORKSPACES)
-                .find(|&w| !self.shown(w))
-                .expect("more workspaces than monitors");
-            self.monitors.push(Monitor {
-                id: 0,
-                owned: WorkspaceSet::default(),
-                area,
-                logical,
-                workspace,
-                aspect: OutputAspect::for_size((logical.w, logical.h)),
-                gap_scale: self.gap_scale,
-            });
-        }
-
-        self.focused = self.focused.min(self.monitors.len() - 1);
-
-        for (index, (area, logical)) in outputs.enumerate() {
-            self.monitors[index].logical = logical;
-            self.monitors[index].aspect = OutputAspect::for_size((logical.w, logical.h));
-            self.set_monitor_area(index, area);
-        }
     }
 }
 

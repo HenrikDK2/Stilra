@@ -60,7 +60,7 @@ pub(super) fn named_setting(
     let result = match key.text {
         "enabled" => value
             .flag("an output state", "yes", "no")
-            .map(|enabled| output.enabled = enabled),
+            .map(|enabled| output.enabled = Some(enabled)),
         "vrr" => super::output::vrr(value).map(|policy| output.vrr = Some(policy)),
         "transform" => stilra_scale::Transform::parse(value.text)
             .ok_or_else(|| {
