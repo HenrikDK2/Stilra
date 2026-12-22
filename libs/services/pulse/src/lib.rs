@@ -1,13 +1,20 @@
 //! PulseAudio native protocol client for sinks, sources and playback streams.
 #![forbid(unsafe_code)]
 
+mod apps;
 mod command;
 pub mod cue;
 mod link;
+mod prime;
+mod restore;
 mod snapshot;
 mod source_mute;
+#[cfg(test)]
+mod test_server;
 mod wire;
+pub use apps::{AppClient, Identity};
 pub use link::{AudioEvent, LazyClient, Link};
+pub use restore::{Entry, entry_label};
 pub use snapshot::{Audio, Endpoint, volume_raw};
 use std::{
     collections::HashMap,
@@ -42,6 +49,7 @@ const FACILITY_MASK: u32 = 15;
 const FACILITY_SINK: u32 = 0;
 const FACILITY_SOURCE: u32 = 1;
 const FACILITY_SINK_INPUT: u32 = 2;
+const FACILITY_CLIENT: u32 = 5;
 const FACILITY_SERVER: u32 = 7;
 
 /// Subscription mask bits: sinks, sink inputs, server.
@@ -58,6 +66,11 @@ const INIT_ALL: u8 = INIT_SERVER | INIT_OUTPUTS | INIT_STREAMS | INIT_INPUTS;
 const APPLICATION_NAME_KEY: &str = "application.name";
 const APPLICATION_ICON_KEY: &str = "application.icon_name";
 const APPLICATION_BINARY_KEY: &str = "application.process.binary";
+const APPLICATION_ID_KEY: &str = "application.id";
+const APPLICATION_PID_KEY: &str = "application.process.id";
+const MEDIA_ROLE_KEY: &str = "media.role";
+/// Name under which the server keeps a stream's volume; both servers put it on the stream.
+const RESTORE_KEY: &str = "module-stream-restore.id";
 const CLIENT_NAME: &[u8] = b"panel\0";
 
 pub enum AudioCommand<'a> {
@@ -89,6 +102,8 @@ pub struct Client {
     wire: Wire,
     pending: HashMap<u32, u32>,
     source_mute: source_mute::Confirmation,
+    apps: apps::Watch,
+    prime: prime::Prime,
     /// `INIT_*` bits seen so far; the snapshot is available once all are set.
     initialized: u8,
     pub snapshot: Audio,
@@ -123,6 +138,8 @@ impl Client {
             wire: Wire::new(UnixStream::connect(path)?)?,
             pending: HashMap::new(),
             source_mute: source_mute::Confirmation::default(),
+            apps: apps::Watch::default(),
+            prime: prime::Prime::default(),
             initialized: 0,
             snapshot: Audio::default(),
         };
@@ -173,9 +190,20 @@ impl Client {
                 continue;
             }
 
+            if cmd == restore::EXTENSION {
+                self.entries_changed()?;
+                continue;
+            }
+
             let Some(request) = self.pending.remove(&tag) else {
                 continue;
             };
+
+            // Optional queries: a server may lack the extension or refuse the stream.
+            if apps::optional(request) {
+                changed |= self.optional_reply(request, (cmd == REPLY).then_some(&mut fields))?;
+                continue;
+            }
 
             if cmd != REPLY {
                 return Err(invalid());
@@ -199,6 +227,7 @@ impl Client {
             FACILITY_SINK => OUTPUTS,
             FACILITY_SOURCE => INPUTS,
             FACILITY_SINK_INPUT => STREAMS,
+            FACILITY_CLIENT if self.apps.on() => apps::CLIENTS,
             FACILITY_SERVER => SERVER,
             _ => return Ok(()),
         };
@@ -219,19 +248,20 @@ impl Client {
                 Ok(false)
             }
             SET_CLIENT_NAME => {
-                let mut mask = vec![];
-                number(&mut mask, SUBSCRIBE_MASK);
-                self.request(SUBSCRIBE, &mask)?;
+                self.subscribe()?;
 
                 for query in [SERVER, OUTPUTS, STREAMS, INPUTS] {
                     self.request(query, &[])?;
                 }
 
+                self.query_apps()?;
+
                 Ok(false)
             }
             SERVER => {
-                // Package name, version, user name and host name.
-                for _ in 0..4 {
+                self.apps.server = apps::Server::named(fields.text()?.unwrap_or_default());
+                // Version, user name and host name.
+                for _ in 0..3 {
                     fields.text()?;
                 }
 
@@ -255,8 +285,13 @@ impl Client {
                 Ok(true)
             }
             STREAMS => {
-                self.snapshot.streams = snapshot::sink_inputs(fields)?;
+                let (mut streams, carriers) = prime::split(snapshot::sink_inputs(fields)?);
+                if self.apps.server == apps::Server::PipeWire {
+                    snapshot::mark_unsettled(&mut streams, &self.snapshot.streams);
+                }
+                self.snapshot.streams = streams;
                 self.initialized |= INIT_STREAMS;
+                self.carriers_listed(&carriers)?;
 
                 Ok(true)
             }

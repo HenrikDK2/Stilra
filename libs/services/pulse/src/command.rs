@@ -1,18 +1,19 @@
 use super::{
     AudioCommand, Client, Endpoint, INPUTS, OUTPUTS,
+    snapshot::scaled,
     wire::{self, TAG_FALSE, TAG_NULL, TAG_TRUE, number, string},
 };
 
 use std::io;
 
 const SET_SINK_VOLUME: u32 = 36;
-const SET_STREAM_VOLUME: u32 = 37;
+pub(super) const SET_STREAM_VOLUME: u32 = 37;
 const SET_SOURCE_VOLUME: u32 = 38;
 const SET_SINK_MUTE: u32 = 39;
 pub(super) const SET_SOURCE_MUTE: u32 = 40;
 const SET_DEFAULT_SINK: u32 = 44;
 const SET_DEFAULT_SOURCE: u32 = 45;
-const SET_STREAM_MUTE: u32 = 69;
+pub(super) const SET_STREAM_MUTE: u32 = 69;
 
 impl Client {
     pub fn command(&mut self, cmd: AudioCommand) -> io::Result<()> {
@@ -123,7 +124,8 @@ impl Client {
 
         let mut args = vec![];
         number(&mut args, stream.index);
-        push_volume(&mut args, stream, volume);
+        // The app's own balance stays.
+        push_channels(&mut args, &scaled(&stream.volume, volume));
 
         Ok((SET_STREAM_VOLUME, args))
     }
@@ -165,12 +167,13 @@ fn default_request(devices: &[Endpoint], name: &str, command: u32) -> io::Result
 
 /// Appends a volume tag with `volume` for every channel of `endpoint`.
 fn push_volume(args: &mut Vec<u8>, endpoint: &Endpoint, volume: u32) {
-    args.push(wire::TAG_VOLUME);
-    args.push(endpoint.volume.len() as u8);
+    push_channels(args, &vec![volume; endpoint.volume.len()]);
+}
 
-    for _ in &endpoint.volume {
-        args.extend(volume.to_be_bytes());
-    }
+fn push_channels(args: &mut Vec<u8>, volume: &[u32]) {
+    args.push(wire::TAG_VOLUME);
+    args.push(volume.len() as u8);
+    args.extend(volume.iter().flat_map(|level| level.to_be_bytes()));
 }
 
 #[test]
@@ -181,6 +184,8 @@ fn source_volume_uses_requested_level_until_the_latest_readback() {
         wire: Wire::new(socket).unwrap(),
         pending: Default::default(),
         source_mute: Default::default(),
+        apps: Default::default(),
+        prime: Default::default(),
         initialized: super::INIT_ALL,
         snapshot: Audio {
             available: true,
@@ -188,11 +193,8 @@ fn source_volume_uses_requested_level_until_the_latest_readback() {
                 .into_iter()
                 .map(|index| Endpoint {
                     index,
-                    name: String::new(),
-                    label: String::new(),
-                    muted: false,
                     volume: vec![10, 10],
-                    icon: None,
+                    ..Endpoint::default()
                 })
                 .collect(),
             ..Audio::default()

@@ -2,12 +2,8 @@ use super::{Endpoint, volume_raw};
 
 fn endpoint(volume: &[u32]) -> Endpoint {
     Endpoint {
-        index: 0,
-        name: String::new(),
-        label: String::new(),
-        muted: false,
         volume: volume.to_vec(),
-        icon: None,
+        ..Endpoint::default()
     }
 }
 

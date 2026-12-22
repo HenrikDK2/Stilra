@@ -1,4 +1,8 @@
 use super::wire::{Fields, SAMPLE_SPEC_LEN, TAG_SAMPLE_SPEC, TAG_USEC, USEC_LEN};
+use super::{
+    apps::{AppClient, Identity},
+    restore::Entry,
+};
 use std::io;
 
 const VOLUME_UNITY: u64 = 65_536;
@@ -22,6 +26,11 @@ pub struct Audio {
     pub default_name: Option<String>,
     pub default_input_name: Option<String>,
     pub available: bool,
+    /// Programs connected to the server. Empty unless [`crate::Client::watch_apps`] is on.
+    pub clients: Vec<AppClient>,
+    /// Levels the server keeps for the next stream. `None` until read, and unless apps are
+    /// watched; empty when the server has no such list.
+    pub entries: Option<Vec<Entry>>,
 }
 
 impl Audio {
@@ -40,7 +49,7 @@ impl Audio {
 }
 
 /// One sink, source or playback stream.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Endpoint {
     pub index: u32,
     pub name: String,
@@ -50,6 +59,11 @@ pub struct Endpoint {
     pub volume: Vec<u32>,
     /// Icon name of a stream: the application's icon name, else its binary name.
     pub icon: Option<String>,
+    /// Who plays a stream; empty for devices.
+    pub app: Identity,
+    /// The server listed a new stream before it knew its level, which reads as zero until the
+    /// next list.
+    pub unsettled: bool,
 }
 
 impl Endpoint {
@@ -63,6 +77,28 @@ impl Endpoint {
         let percent = (u64::from(self.level()) * 100 + VOLUME_UNITY / 2) / VOLUME_UNITY;
 
         u16::try_from(percent).unwrap_or(u16::MAX)
+    }
+}
+
+/// `volume` with its loudest channel at `level` and the others in proportion.
+pub(super) fn scaled(volume: &[u32], level: u32) -> Vec<u32> {
+    let loudest = volume.iter().copied().max().unwrap_or(0);
+
+    volume
+        .iter()
+        .map(|&channel| match loudest {
+            0 => level,
+            _ => (u64::from(channel) * u64::from(level) / u64::from(loudest)) as u32,
+        })
+        .collect()
+}
+
+/// Marks streams that are new since `before` and still read zero. PipeWire lists a stream
+/// first and its level a moment later.
+pub(super) fn mark_unsettled(streams: &mut [Endpoint], before: &[Endpoint]) {
+    for stream in streams {
+        stream.unsettled =
+            stream.level() == 0 && !before.iter().any(|known| known.index == stream.index);
     }
 }
 
@@ -124,7 +160,7 @@ fn device(fields: &mut Fields) -> io::Result<(Endpoint, u32)> {
             label,
             volume,
             muted,
-            icon: None,
+            ..Endpoint::default()
         },
         related,
     ))
@@ -136,7 +172,7 @@ fn sink_input(fields: &mut Fields) -> io::Result<Endpoint> {
 
     // Owner module, client and sink indices.
     fields.num()?;
-    fields.num()?;
+    let client = fields.num()?;
     fields.num()?;
     fields.fixed(TAG_SAMPLE_SPEC, SAMPLE_SPEC_LEN)?;
     fields.channels()?;
@@ -149,9 +185,9 @@ fn sink_input(fields: &mut Fields) -> io::Result<Endpoint> {
     fields.text()?;
     fields.text()?;
     let muted = fields.boolean()?;
-    let properties = fields.app_properties()?;
-    let label = properties.name.unwrap_or_else(|| name.clone());
-    let icon = properties.icon.or(properties.binary);
+    let app = fields.app_properties()?.on_client(client);
+    let label = app.name.clone().unwrap_or_else(|| name.clone());
+    let icon = app.icon.clone().or_else(|| app.binary.clone());
 
     Ok(Endpoint {
         index,
@@ -160,6 +196,8 @@ fn sink_input(fields: &mut Fields) -> io::Result<Endpoint> {
         volume,
         muted,
         icon,
+        app,
+        unsettled: false,
     })
 }
 

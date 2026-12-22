@@ -1,0 +1,232 @@
+//! Who is connected to the sound server and who plays, followed only while someone looks.
+
+use super::{
+    APPLICATION_BINARY_KEY, APPLICATION_ICON_KEY, APPLICATION_ID_KEY, APPLICATION_NAME_KEY,
+    APPLICATION_PID_KEY, Client, MEDIA_ROLE_KEY, RESTORE_KEY, SUBSCRIBE, SUBSCRIBE_MASK, prime,
+    restore,
+    wire::{Fields, number},
+};
+use std::io;
+
+pub(super) const CLIENTS: u32 = 28;
+const SUBSCRIBE_CLIENTS: u32 = 1 << 5;
+
+/// Longest name kept; the server passes on whatever an app sends.
+pub(super) const NAME_BYTES: usize = 256;
+/// Most clients kept. A desktop has some dozens.
+const MAX_CLIENTS: usize = 512;
+
+/// The properties by which a stream or client names its application. Every field is what the
+/// app claims, cut to one bounded line without control characters.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Identity {
+    pub name: Option<String>,
+    pub icon: Option<String>,
+    pub binary: Option<String>,
+    /// `application.id`, usually a desktop file ID.
+    pub id: Option<String>,
+    /// Process as the app sees it; a sandboxed app reports the number inside its sandbox.
+    pub pid: Option<u32>,
+    pub role: Option<String>,
+    /// Name of the server's stored level for this stream, see [`crate::Entry`].
+    pub entry: Option<String>,
+    /// The client that owns a stream.
+    pub client: Option<u32>,
+    /// One of the panel's own carrier streams; never set on a listed stream.
+    pub carrier: bool,
+}
+
+impl Identity {
+    pub(super) fn read(&mut self, key: &str, value: Option<&str>) {
+        let field = match key {
+            APPLICATION_NAME_KEY => &mut self.name,
+            APPLICATION_ICON_KEY => &mut self.icon,
+            APPLICATION_BINARY_KEY => &mut self.binary,
+            APPLICATION_ID_KEY => &mut self.id,
+            MEDIA_ROLE_KEY => &mut self.role,
+            RESTORE_KEY => {
+                // A shortened entry name would address another entry.
+                self.entry = value
+                    .filter(|name| restore::usable(name))
+                    .map(str::to_owned);
+                return;
+            }
+            APPLICATION_PID_KEY => {
+                self.pid = value.and_then(|pid| pid.parse().ok());
+                return;
+            }
+            prime::CARRIER_KEY => {
+                self.carrier = true;
+                return;
+            }
+            _ => return,
+        };
+        *field = value.map(line).filter(|text| !text.is_empty());
+    }
+
+    pub(super) fn on_client(mut self, client: u32) -> Self {
+        self.client = (client != u32::MAX).then_some(client);
+        self
+    }
+}
+
+/// `text` as one line of at most [`NAME_BYTES`].
+fn line(text: &str) -> String {
+    text[..text.floor_char_boundary(NAME_BYTES)]
+        .chars()
+        .map(|letter| if letter.is_control() { ' ' } else { letter })
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+/// A program connected to the sound server, playing or not.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppClient {
+    pub index: u32,
+    pub app: Identity,
+}
+
+/// How this server takes the level of an app without a stream.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Server {
+    /// The stream restore extension writes the entry.
+    #[default]
+    Pulse,
+    /// The session manager stores what streams had; it ignores extension writes.
+    PipeWire,
+}
+
+impl Server {
+    pub fn named(package: &str) -> Self {
+        if package.contains("PipeWire") {
+            Self::PipeWire
+        } else {
+            Self::Pulse
+        }
+    }
+}
+
+/// What the client follows for the application list.
+#[derive(Default)]
+pub(super) struct Watch {
+    wanted: bool,
+    pub server: Server,
+}
+
+impl Watch {
+    pub fn on(&self) -> bool {
+        self.wanted
+    }
+}
+
+/// Requests whose refusal leaves the rest of the connection working.
+pub(super) fn optional(request: u32) -> bool {
+    matches!(
+        request,
+        CLIENTS
+            | restore::EXTENSION
+            | restore::READ_ENTRIES
+            | prime::CREATE_STREAM
+            | prime::CARRIER_WRITTEN
+    )
+}
+
+impl Client {
+    /// Follows clients and stored levels while `on`. Off, the subscription is the one the
+    /// panel always holds, so an app that starts or stops causes no wakeup here.
+    pub fn watch_apps(&mut self, on: bool) -> io::Result<()> {
+        if self.apps.wanted == on {
+            return Ok(());
+        }
+
+        self.apps.wanted = on;
+
+        if !on {
+            self.snapshot.clients = vec![];
+            self.snapshot.entries = None;
+        }
+
+        if !self.snapshot.available {
+            // The handshake subscribes and asks with the current wish.
+            return Ok(());
+        }
+
+        self.subscribe()?;
+        if !on {
+            self.close_carrier()?;
+            self.follow_entries(false)?;
+        }
+        self.query_apps()
+    }
+
+    pub(super) fn subscribe(&mut self) -> io::Result<()> {
+        let clients = if self.apps.wanted {
+            SUBSCRIBE_CLIENTS
+        } else {
+            0
+        };
+        let mut mask = vec![];
+        number(&mut mask, SUBSCRIBE_MASK | clients);
+
+        self.request(SUBSCRIBE, &mask)
+    }
+
+    pub(super) fn query_apps(&mut self) -> io::Result<()> {
+        if !self.apps.wanted {
+            return Ok(());
+        }
+
+        self.request(CLIENTS, &[])?;
+        self.follow_entries(true)?;
+        self.read_entries()
+    }
+
+    /// Applies an optional reply; `None` when the server refused the request.
+    pub(super) fn optional_reply(
+        &mut self,
+        request: u32,
+        fields: Option<&mut Fields>,
+    ) -> io::Result<bool> {
+        match (request, fields) {
+            (CLIENTS, Some(fields)) if self.apps.wanted => {
+                self.snapshot.clients = clients(fields)?;
+                Ok(true)
+            }
+            (restore::READ_ENTRIES, fields) if self.apps.wanted => {
+                self.snapshot.entries = Some(match fields {
+                    Some(fields) => restore::entries(fields)?,
+                    None => vec![],
+                });
+                Ok(true)
+            }
+            (prime::CREATE_STREAM, fields) => self.prime_created(fields).map(|()| false),
+            (prime::CARRIER_WRITTEN, fields) => {
+                self.carrier_written(fields.is_some()).map(|()| false)
+            }
+            _ => Ok(false),
+        }
+    }
+}
+
+fn clients(fields: &mut Fields) -> io::Result<Vec<AppClient>> {
+    let mut list = vec![];
+
+    while !fields.0.is_empty() {
+        let index = fields.num()?;
+        fields.text()?;
+        // Owner module and driver.
+        fields.num()?;
+        fields.text()?;
+        let app = fields.app_properties()?;
+
+        if list.len() < MAX_CLIENTS {
+            list.push(AppClient { index, app });
+        }
+    }
+
+    Ok(list)
+}
+
+#[cfg(test)]
+mod tests;
