@@ -3,8 +3,8 @@
 //! The monitor can be unplugged or replaced while another console shows. The session then
 //! has nothing to draw on, but it must not end: that would end every open program. It opens
 //! its keyboards, so that a console switch still works, stays dark, and looks for an output
-//! on every DRM uevent and every [`RETRY_NS`]. An output that refuses its first frame gets
-//! ever later attempts, up to [`REFUSED_NS`] apart.
+//! on every DRM uevent and every [`wait::RETRY_NS`]. An output that refuses its first frame gets
+//! ever later attempts, up to [`wait::REFUSED_NS`] apart.
 
 use super::{
     Options, Session, Start as _,
@@ -22,113 +22,15 @@ use std::{
 use stilra_sys::event::{Poll, StallWatchdog};
 use stilra_sys_display::drm::Card;
 
+mod wait;
+pub(super) use wait::Wait;
+
 #[cfg(feature = "unit-tests")]
 #[path = "resume_tests.rs"]
 mod tests;
 
 /// Wakeup of [`Session::arm_retry`].
 pub(super) const TOKEN: u64 = (1 << 55) + 7;
-
-/// The kernel can drop the uevent of a connector that a probe already saw.
-const RETRY_NS: u64 = 1_000_000_000;
-
-/// Longest time between two attempts on an output that keeps refusing its first frame.
-const REFUSED_NS: u64 = 30_000_000_000;
-
-/// What a session still waits for.
-#[derive(Default)]
-pub(super) struct Wait {
-    /// No output to show; the time of the next look for one.
-    look_at: Option<u64>,
-    /// Input devices could not be opened; the time of the next attempt.
-    inputs_at: Option<u64>,
-    /// What the timer is set to.
-    armed: Option<u64>,
-    /// No frame reached the screen since the resume.
-    returning: bool,
-    /// First frames refused since one reached the screen.
-    refusals: u32,
-}
-
-impl Wait {
-    pub(super) fn active(&self) -> bool {
-        self.look_at.is_some()
-    }
-
-    pub(super) fn returning(&self) -> bool {
-        self.returning
-    }
-
-    pub(super) fn presented(&mut self) {
-        self.returning = false;
-        self.refusals = 0;
-    }
-
-    /// The level of what goes wrong with a frame: once a display refused its first one, every
-    /// further attempt would only repeat the warning.
-    pub(super) fn warn_level(&self) -> stilra_log::Level {
-        if self.refusals == 0 {
-            stilra_log::Level::Warn
-        } else {
-            stilra_log::Level::Debug
-        }
-    }
-
-    pub(super) fn look_now(&mut self) {
-        if let Some(at) = &mut self.look_at {
-            *at = 0;
-        }
-    }
-
-    fn due(&self, now: impl FnOnce() -> u64) -> bool {
-        self.look_at.is_some_and(|at| at <= now())
-    }
-
-    fn put_off(&mut self, now: u64) {
-        self.look_at = Some(now.saturating_add(RETRY_NS));
-    }
-
-    /// The output refused its first frame: the next attempts come ever later.
-    fn refused(&mut self, now: u64) {
-        let delay = RETRY_NS << self.refusals.min(5);
-        self.look_at = Some(now.saturating_add(delay.min(REFUSED_NS)));
-        self.refusals = self.refusals.saturating_add(1);
-    }
-
-    pub(super) fn put_off_inputs(&mut self, now: u64) {
-        self.inputs_at = Some(now.saturating_add(RETRY_NS));
-    }
-
-    /// Whether to open input devices again; an attempt that fails puts off the next one.
-    fn take_inputs(&mut self, now: impl FnOnce() -> u64) -> bool {
-        let due = self.inputs_at.is_some_and(|at| at <= now());
-
-        if due {
-            self.inputs_at = None;
-        }
-
-        due
-    }
-
-    /// The time to set the timer to when it changed, 0 to stop it. Without it a still screen
-    /// sleeps through the next look.
-    fn rearm(&mut self) -> Option<u64> {
-        let next = self.look_at.into_iter().chain(self.inputs_at).min();
-
-        if next == self.armed {
-            return None;
-        }
-
-        self.armed = next;
-        // 0 stops the timer: a look that is due now gets the earliest time instead.
-        Some(next.map_or(0, |at| at.max(1)))
-    }
-
-    fn found(&mut self) {
-        self.look_at = None;
-        self.returning = true;
-    }
-}
 
 /// Another session takes the display; its output is kept for [`resume`].
 pub(super) fn leave(
