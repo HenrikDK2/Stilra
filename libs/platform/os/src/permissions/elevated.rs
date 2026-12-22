@@ -147,14 +147,14 @@ fn check_mounts(
     Ok(())
 }
 
+/// An opened target: its path, its parent directory and itself.
+type Opened = (PathBuf, File, File);
+
 /// Walk `path`'s ancestor chain via `O_PATH | O_DIRECTORY | O_NOFOLLOW` and open the
 /// target itself with `O_PATH | O_NOFOLLOW`. Refuses relative paths, `.`/`..`, `/`,
 /// symlinks in ancestors, and any mutable or non-root-owned ancestor (including
 /// non-root-owned children of the sticky Nix store).
-pub(super) fn verified_elevated_target(
-    path: &Path,
-    untrusted: &str,
-) -> io::Result<(PathBuf, File, File)> {
+pub(super) fn verified_elevated_target(path: &Path, untrusted: &str) -> io::Result<Opened> {
     let refuse = |why: &str| io::Error::other(format!("{}: {why}", path.display()));
     let unnamed = || refuse("Not a valid elevated target path");
 
@@ -211,11 +211,22 @@ fn verified_elevated_chown_target_with(
     mountinfo: impl FnOnce() -> io::Result<Vec<u8>>,
     policy: &SubtreePolicy<'_>,
 ) -> io::Result<PathBuf> {
-    let (target_path, parent_dir, target) = verified_elevated_target(
+    let opened = verified_elevated_target(
         path,
         "Refusing elevated ownership change under mutable or non-root ancestor",
     )?;
 
+    check_chown(opened, recursive, mountinfo, policy)
+}
+
+/// The rules for a target below trusted ancestors: with `recursive`, no mounts and a subtree that
+/// `policy` accepts.
+fn check_chown(
+    (target_path, parent_dir, target): Opened,
+    recursive: bool,
+    mountinfo: impl FnOnce() -> io::Result<Vec<u8>>,
+    policy: &SubtreePolicy<'_>,
+) -> io::Result<PathBuf> {
     if recursive {
         let parent_meta = parent_dir.metadata()?;
         let target_meta = target.metadata()?;
@@ -259,11 +270,21 @@ fn removable_with(
     seen: Seen,
     mountinfo: impl FnOnce() -> io::Result<Vec<u8>>,
 ) -> io::Result<PathBuf> {
-    let refuse = |why: &str| io::Error::other(format!("{}: {why}", path.display()));
-    let (target_path, dir, target) = verified_elevated_target(
+    let opened = verified_elevated_target(
         path,
         "Refusing elevated delete under mutable or non-root ancestor",
     )?;
+
+    check_removal(opened, seen, mountinfo)
+}
+
+/// The rules for a target below trusted ancestors: unchanged since `seen`, and no mounts.
+fn check_removal(
+    (target_path, dir, target): Opened,
+    seen: Seen,
+    mountinfo: impl FnOnce() -> io::Result<Vec<u8>>,
+) -> io::Result<PathBuf> {
+    let refuse = |why: &str| io::Error::other(format!("{}: {why}", target_path.display()));
     let target_meta = target.metadata()?;
     let now = Seen::from_metadata(&target_meta);
 

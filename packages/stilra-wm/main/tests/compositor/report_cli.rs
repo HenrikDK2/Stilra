@@ -7,6 +7,7 @@ use std::{
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Command,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 fn zips(dir: &Path) -> Vec<PathBuf> {
@@ -35,7 +36,9 @@ fn crash_burst_makes_one_zip_and_profile_adds_its_recording() {
     let recording = root.join("capture-abcdef");
     fs::create_dir_all(&logs).unwrap();
     fs::create_dir_all(&recording).unwrap();
-    fs::write(logs.join("crash-wm-1-2.log"), "panicked at profile.rs\n").unwrap();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let crash_log = format!("crash-wm-{}-2.log", now.as_nanos());
+    fs::write(logs.join(&crash_log), "panicked at profile.rs\n").unwrap();
     fs::write(logs.join("stilra-session.log"), "").unwrap();
     fs::write(recording.join("wm.trace.json"), "{}").unwrap();
     let stilra = root.join("stilra");
@@ -45,10 +48,7 @@ fn crash_burst_makes_one_zip_and_profile_adds_its_recording() {
         open(path);
     }
 
-    for file in [
-        logs.join("crash-wm-1-2.log"),
-        logs.join("stilra-session.log"),
-    ] {
+    for file in [logs.join(&crash_log), logs.join("stilra-session.log")] {
         open(&file);
     }
 
@@ -98,7 +98,7 @@ fn crash_burst_makes_one_zip_and_profile_adds_its_recording() {
     // Entry names are stored uncompressed in the zip directory.
     let bytes = fs::read(&crash[0]).unwrap();
     let has = |bytes: &[u8], name: &[u8]| bytes.windows(name.len()).any(|part| part == name);
-    assert!(has(&bytes, b"logs/crash-wm-1-2.log"));
+    assert!(has(&bytes, format!("logs/{crash_log}").as_bytes()));
     assert!(!has(&bytes, b"recording/"));
 
     assert!(run(&["report", "--profile", recording.to_str().unwrap()]).success());

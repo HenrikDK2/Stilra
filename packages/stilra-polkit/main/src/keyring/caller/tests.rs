@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use super::{
     elf::{nix_store_root, parse_elf64_dynamic, read_elf_capped},
-    maps::{maps_are_trusted, parse_dev, parse_map_line, trusted_mapped_file},
+    maps::{maps_are_trusted, parse_dev, trusted_mapped_file},
     *,
 };
 
@@ -147,42 +147,15 @@ fn real_proc_dev_encoding_mount_ns_and_elf_parser_work() {
     );
     assert_eq!(parse_dev("bad"), None);
 
-    // Verify trusted_mapped_file accepts a real root-owned file with matching
-    // dev+ino and rejects it when dev does not match.
-    let self_maps = fs::read_to_string("/proc/self/maps").unwrap();
-    let mut checked = false;
-    for line in self_maps.lines() {
-        if let Some((perms, _dev, _inode, path)) = parse_map_line(line)
-            && perms.contains('x')
-            && path.starts_with('/')
-            && !path.starts_with("/nix/store/")
-            && !path.ends_with(" (deleted)")
-            && let Ok(meta) = fs::symlink_metadata(path)
-            && meta.is_file()
-            && meta.uid() == 0
-            && meta.mode() & 0o022 == 0
-            && trusted_ancestors_strict(Path::new(path))
-        {
-            assert!(trusted_mapped_file(
-                Path::new(path),
-                meta.dev(),
-                meta.ino(),
-                &BTreeSet::new()
-            ));
-            assert!(!trusted_mapped_file(
-                Path::new(path),
-                meta.dev().wrapping_add(1),
-                meta.ino(),
-                &BTreeSet::new()
-            ));
-            checked = true;
-            break;
-        }
-    }
-    assert!(
-        checked,
-        "expected at least one root-owned executable mapping in /proc/self/maps"
-    );
+    // Verify trusted_mapped_file accepts a real root-owned file with matching dev+ino and rejects
+    // it when dev does not match. A sandbox maps only the id of the user who started it: for anyone
+    // but root the file belongs to nobody there, and must be rejected.
+    let passwd = Path::new("/etc/passwd");
+    let meta = fs::symlink_metadata(passwd).unwrap();
+    let trusted = |dev| trusted_mapped_file(passwd, dev, meta.ino(), &BTreeSet::new());
+    let of_root = ["/", "/etc", "/etc/passwd"].map(|path| fs::metadata(path).unwrap().uid());
+    assert_eq!(trusted(meta.dev()), of_root == [0; 3], "{of_root:?}");
+    assert!(!trusted(meta.dev().wrapping_add(1)));
 
     // Verify ELF64 parser reads our own test binary and rejects truncated/non-ELF bytes.
     let self_exe = fs::read_link("/proc/self/exe").unwrap();
