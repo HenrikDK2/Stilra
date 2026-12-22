@@ -125,7 +125,8 @@ impl Desk {
     }
 
     /// Starts `wm-portal` on wm's private portal connection, as wm spawns it, and
-    /// waits until it owns its bus name. `env` adds variables (`WM_TEST_*`).
+    /// waits until the compositor knows it is ready to ask for consent: a client that
+    /// captures before that is denied at once. `env` adds variables (`WM_TEST_*`).
     pub fn wm_portal<C: Compositor>(
         &mut self,
         journey: &mut Journey<C>,
@@ -135,6 +136,12 @@ impl Desk {
         let socket = journey.connect_portal();
         self.spawn(journey, exe, &[], env, Some(socket));
         self.until_owner(journey, WM_PORTAL);
+
+        // The portal learns that it owns the name, tells the compositor, then answers this.
+        let ping = Self::impl_call("org.freedesktop.DBus.Peer", "Ping", Vec::new());
+        let serial = self.send(ping);
+        self.reply(journey, serial);
+        journey.advance(Duration::ZERO);
     }
 
     /// Starts a backend process on the bus. With `socket`, it gets that compositor
