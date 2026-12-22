@@ -37,32 +37,29 @@ fn gate(fails: &str, flags: &[&str]) -> (Run, Vec<String>) {
 }
 
 #[test]
-fn the_ci_filters_are_checked_after_the_full_tests() {
+fn the_test_list_is_checked_after_the_full_tests() {
     let (run, calls) = gate("", &[]);
     assert_eq!(run.code, 0, "{}{}", run.stdout, run.stderr);
     let (last, first) = calls.split_last().unwrap();
     let mut first = first.to_vec();
     first.sort();
     assert_eq!(first, ["check-shipped", "lint", "test-crates"]);
-    assert_eq!(last, "check-ci-filters");
+    assert_eq!(last, "check-test-list");
 
     // Without the whole test build there is no list of all tests to compare with.
     for (fails, flags) in [("test-crates", &[][..]), ("", &["--changed"])] {
         let (_, calls) = gate(fails, flags);
-        assert!(!calls.contains(&"check-ci-filters".into()), "{calls:?}");
+        assert!(!calls.contains(&"check-test-list".into()), "{calls:?}");
     }
 }
 
 #[test]
 fn a_failure_of_either_new_stage_fails_the_gate() {
-    for (command, stage) in [
-        ("check-shipped", "shipped"),
-        ("check-ci-filters", "filters"),
-    ] {
+    for (command, stage) in [("check-shipped", "shipped"), ("check-test-list", "list")] {
         let (run, _) = gate(command, &[]);
         assert_eq!(run.code, 1, "{}", run.stdout);
         assert!(
-            run.stdout.contains(&format!("  {stage}  FAILED exit 1")),
+            run.stdout.contains(&format!("  {stage:8} FAILED exit 1")),
             "{}",
             run.stdout
         );
