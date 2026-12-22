@@ -85,3 +85,51 @@ fn child_windows_take_over_the_parent_of_a_closed_parent() {
     scene.state.remove_matching_surfaces(|s| s.id == root);
     assert_eq!(parent(&scene.state, other), None);
 }
+
+#[stilra_unit::test]
+fn a_burst_of_surfaces_gives_its_room_back() {
+    let mut scene = Scene::new(1);
+    let desktop: Vec<u32> = (4..14)
+        .map(|object| {
+            let index = scene.surface(0, object);
+            scene.state.surfaces[index].id
+        })
+        .collect();
+
+    for object in 14..150 {
+        scene.surface(0, object);
+    }
+    let burst = scene.state.surfaces.capacity();
+    assert!(burst >= 146);
+
+    // Their objects die, as with the client of a closed window.
+    let last = *desktop.last().unwrap();
+    let extra: Vec<_> = scene.state.surfaces[10..]
+        .iter()
+        .map(|surface| surface.obj.id())
+        .collect();
+    for id in extra {
+        let backend = scene.display.handle().backend_handle();
+        backend.destroy_object::<State>(&id).unwrap();
+    }
+    scene.state.remove_matching_surfaces(|s| s.id > last);
+    assert_eq!(scene.state.surfaces.len(), 10);
+    let room = scene.state.surfaces.capacity();
+    let bytes = |places: usize| places * size_of::<Surface>();
+    eprintln!(
+        "finding: {} -> {} bytes of surface list after a burst",
+        bytes(burst),
+        bytes(room)
+    );
+    assert!(room <= 10 + 16, "room for {room} surfaces");
+
+    // Popups that come and go do not move the list.
+    for object in 200..240 {
+        let index = scene.surface(0, object);
+        let popup = scene.state.surfaces[index].obj.id();
+        let backend = scene.display.handle().backend_handle();
+        backend.destroy_object::<State>(&popup).unwrap();
+        scene.state.remove_matching_surfaces(|s| s.id > last);
+        assert_eq!(scene.state.surfaces.capacity(), room);
+    }
+}

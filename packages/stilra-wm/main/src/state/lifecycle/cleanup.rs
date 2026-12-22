@@ -4,6 +4,9 @@ use super::*;
 use crate::profile::storage::Change;
 use std::collections::HashMap;
 
+/// Free places the surface list keeps when it shrinks. A place takes 5 KiB.
+const FREE_SURFACES: usize = 16;
+
 impl State {
     pub(crate) fn note_resource_loss(&mut self) {
         self.cleanup.destroyed = true;
@@ -204,6 +207,13 @@ impl State {
         });
 
         if !gone.is_empty() {
+            // A burst of windows and popups must not hold its room for the whole session.
+            let room = self.surfaces.len() + FREE_SURFACES;
+
+            if self.surfaces.capacity() > 2 * room {
+                self.surfaces.shrink_to(room);
+            }
+
             for s in &mut self.surfaces {
                 // Bounded: X11 windows name their own parents, so removed ones can form a cycle.
                 for _ in 0..gone.len() {
