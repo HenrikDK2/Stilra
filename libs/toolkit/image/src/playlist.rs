@@ -176,6 +176,7 @@ impl Playlist {
 
             match decoded {
                 Ok(image) => {
+                    stilra_trace::profile::phase("wallpaper:decoded");
                     self.last = Some(path.clone());
                     self.index += 1;
 

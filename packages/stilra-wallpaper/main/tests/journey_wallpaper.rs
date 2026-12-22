@@ -95,6 +95,18 @@ fn window(journey: &mut Journey) {
     journey.until("the window to map", |j| j.windows().len() == 1);
 }
 
+/// The blurred picture the wallpaper client leaves for the lock screen.
+fn lock_preview(journey: &Journey) -> Option<Vec<u8>> {
+    let entries = fs::read_dir(journey.root().join("runtime")).ok()?;
+
+    entries.flatten().find_map(|entry| {
+        let name = entry.file_name();
+        name.to_str()?
+            .starts_with("stilra-wallpaper-")
+            .then(|| fs::read(entry.path().join("current")).ok())?
+    })
+}
+
 fn launch(journey: &mut Journey, config: &Path) -> usize {
     let config = config.to_str().expect("utf-8 path");
 
@@ -239,6 +251,11 @@ fn wallpaper_webp_folder() {
         });
         journey.shot("webp-folder");
         assert!(desktop_is(&frame, green), "the folder scan skipped WebP");
+
+        // The lock screen's blur follows the picture instead of holding it back.
+        journey.until("the lock screen's copy of the picture", |j| {
+            lock_preview(j).is_some_and(|ppm| ppm.ends_with(&green))
+        });
     });
 }
 
