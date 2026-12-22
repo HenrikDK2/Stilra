@@ -32,8 +32,8 @@ idle {
 ```
 
 Screen-off blanks, then powers displays down; input wakes them, lock first
-when locked. Captured displays stay on, black. Monitors dropping off in standby
-keep their place. Hidden programs keep drawing once a second.
+when locked. Displays stay on, black, while captured. Monitors dropping off in standby
+keep their place. Hidden programs draw once a second.
 
 Visible surfaces can inhibit idle actions; an inhibitor created after one waits
 for the next wake. Input-only notifications track input during inhibition.

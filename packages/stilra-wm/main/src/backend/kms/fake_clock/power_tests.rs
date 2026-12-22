@@ -67,6 +67,40 @@ fn blank_powers_off_after_black_holds_without_flips_and_wakes_with_a_full_frame(
     );
 }
 
+/// A share or screenshot composes blanked outputs, so they stay on for that long only.
+#[stilra_unit::test]
+fn a_blanked_output_sleeps_again_after_a_capture() {
+    let (_display, mut state, mut clock) = fake();
+    blank(&mut state, &mut clock);
+    state.discard_blanked_damage();
+    assert!(clock.power_gate(&mut state));
+
+    state.capture.sessions.push(crate::capture::Session::new(
+        1,
+        None,
+        crate::capture::Content::Output { cursor: false },
+    ));
+    state.discard_blanked_damage();
+    assert!(!clock.power_gate(&mut state), "the capture needs frames");
+    state.note_black_composing();
+    state.seq += 1;
+    state.lock_frame_shown(state.seq);
+    state.dirty.clear();
+    state.discard_blanked_damage();
+    assert!(!clock.power_gate(&mut state));
+
+    state.capture.sessions.clear();
+    state.discard_blanked_damage();
+    assert!(!clock.power_gate(&mut state), "black is composed once more");
+    state.note_black_composing();
+    state.seq += 1;
+    state.lock_frame_shown(state.seq);
+    state.dirty.clear();
+    state.discard_blanked_damage();
+    assert!(clock.power_gate(&mut state));
+    assert!(clock.powered_off());
+}
+
 #[stilra_unit::test]
 fn a_locked_wake_draws_the_locked_scene_in_full() {
     let (_display, mut state, mut clock) = fake();
