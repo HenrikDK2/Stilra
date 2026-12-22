@@ -27,6 +27,11 @@ pub struct Capture<'a> {
 
 /// Run one collector command through a bounded pipeline; never longer than five seconds.
 pub fn run_command(arguments: &[String]) -> Value {
+    run_within(arguments, "3s")
+}
+
+/// [`run_command`] with the limit `timeout` gets, below five seconds.
+pub fn run_within(arguments: &[String], limit: &str) -> Value {
     let words: Vec<String> = arguments.iter().map(|word| quote(word)).collect();
     let pipeline = format!(
         "{} 2>&1 | stdbuf -o0 head -c {COMMAND_BYTES}",
@@ -35,7 +40,7 @@ pub fn run_command(arguments: &[String]) -> Value {
     let mut command = Command::new("timeout");
     command.args([
         "--kill-after=1s",
-        "3s",
+        limit,
         "bash",
         "-o",
         "pipefail",
