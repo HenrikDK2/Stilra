@@ -153,16 +153,60 @@ impl State {
             .any(|surface| surface.sub.as_ref().is_some_and(|sub| sub.parent == *root));
 
         if !has_direct_child {
-            if cached {
-                self.apply_cache(root, None);
-            } else {
-                self.commit_now(root, None, None);
-            }
-
-            self.position_children();
+            self.commit_alone(root, cached);
             return;
         }
 
+        let mut tree = self.take_tree(root);
+
+        if tree.members.is_empty() && tree.layout.is_empty() {
+            self.commit_alone(root, cached);
+            return;
+        }
+
+        let root_commits = !cached
+            || self
+                .surface_mut(root)
+                .is_some_and(|surface| surface.sub.as_ref().is_some_and(|sub| sub.cached));
+
+        if root_commits {
+            tree.members.insert(0, (root.clone(), Cell::new(false)));
+        }
+
+        let tree = Rc::new(tree);
+
+        if tree.members.is_empty() {
+            self.apply_tree_layout(&tree);
+            return;
+        }
+
+        for member in tree.members() {
+            if member == root && !cached {
+                self.commit_now(member, None, Some(&tree));
+            } else {
+                self.apply_cache(member, Some(&tree));
+            }
+        }
+
+        if Rc::strong_count(&tree) == 1 {
+            self.apply_tree_layout(&tree);
+        }
+    }
+
+    /// Commits `root` without other members of its tree.
+    fn commit_alone(&mut self, root: &WlSurface, cached: bool) {
+        if cached {
+            self.apply_cache(root, None);
+        } else {
+            self.commit_now(root, None, None);
+        }
+
+        self.position_children();
+    }
+
+    /// The descendants of `root` whose cached commits apply with it, and the subsurface
+    /// positions and ranks that become current; takes the latter from the surfaces.
+    fn take_tree(&mut self, root: &WlSurface) -> Tree {
         let mut pending = std::mem::take(&mut self.scratch.children);
         pending.push((root.clone(), false));
         let mut members = Vec::new();
@@ -215,44 +259,7 @@ impl State {
         self.scratch.arrange.children = children;
         self.scratch.children = pending;
 
-        if members.is_empty() && layout.is_empty() {
-            if cached {
-                self.apply_cache(root, None);
-            } else {
-                self.commit_now(root, None, None);
-            }
-
-            self.position_children();
-            return;
-        }
-
-        let root_commits = !cached
-            || self
-                .surface_mut(root)
-                .is_some_and(|surface| surface.sub.as_ref().is_some_and(|sub| sub.cached));
-
-        if root_commits {
-            members.insert(0, (root.clone(), Cell::new(false)));
-        }
-
-        let tree = Rc::new(Tree { members, layout });
-
-        if tree.members.is_empty() {
-            self.apply_tree_layout(&tree);
-            return;
-        }
-
-        for member in tree.members() {
-            if member == root && !cached {
-                self.commit_now(member, None, Some(&tree));
-            } else {
-                self.apply_cache(member, Some(&tree));
-            }
-        }
-
-        if Rc::strong_count(&tree) == 1 {
-            self.apply_tree_layout(&tree);
-        }
+        Tree { members, layout }
     }
 
     /// Whether a commit of `obj` (subsurface role `own`) applies no subsurface state:

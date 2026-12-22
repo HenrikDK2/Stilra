@@ -14,6 +14,7 @@ testing = ["stilra-sys/test-switches"]
 stilra-color = { workspace = true }
 stilra-display = { workspace = true }
 stilra-log.workspace = true
+stilra-login.workspace = true
 stilra-os = { workspace = true }
 stilra-scale.workspace = true
 stilra-sys = { workspace = true }

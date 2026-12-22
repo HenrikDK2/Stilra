@@ -29,46 +29,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     {
         rotated::dump(&mut out, s)?;
     } else if let Some(frame) = s.direct.presented.clone() {
-        let ten_bit = frame.ten_bit();
-        let mut row = vec![0; w as usize * 4];
-        writeln!(out, "P6\n{w} {h}\n{}", if ten_bit { 1023 } else { 255 })?;
-
-        // A GPU dma-buf on a KMS plane has no CPU view; the dump copies it on the GPU.
-        let gpu = frame
-            .is_gpu()
-            .then(|| s.read_lease(frame.buffer()).unwrap_or_default());
-        let source = frame.source();
-        let mut readable = true;
-
-        for y in 0..h as usize {
-            let width = row.len();
-
-            if let Some(pixels) = &gpu {
-                match pixels.get(y * width..(y + 1) * width) {
-                    Some(copied) => row.copy_from_slice(copied),
-                    None => row.fill(0),
-                }
-            } else if let Some(b) = &source
-                && readable
-                && !b.copy_rows((0, y), &mut row, width, width, 1)
-            {
-                frame.fault();
-                readable = false;
-                row.fill(0);
-            }
-
-            if ten_bit {
-                for p in row.as_chunks::<4>().0 {
-                    let word = u32::from_ne_bytes(*p);
-
-                    for shift in [20, 10, 0] {
-                        out.write_all(&(((word >> shift) & 1023) as u16).to_be_bytes())?;
-                    }
-                }
-            } else {
-                write_rgb(&mut out, &row, &mut rgb)?;
-            }
-        }
+        dump_presented(&mut out, s, &frame, &mut rgb)?;
     } else if s.render.output_color.is_some() {
         write!(out, "P6\n{w} {h}\n1023\n")?;
         // The Vulkan renderer keeps its PQ frame on the GPU.
@@ -87,6 +48,58 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     out.flush()?;
 
     std::fs::rename(tmp, path)
+}
+
+/// The client buffer shown without composition, as it would scan out.
+fn dump_presented(
+    out: &mut impl Write,
+    s: &mut crate::state::State,
+    frame: &crate::render::direct::DirectPresent,
+    rgb: &mut Vec<u8>,
+) -> io::Result<()> {
+    let (w, h) = (s.w, s.h);
+    let ten_bit = frame.ten_bit();
+    let mut row = vec![0; w as usize * 4];
+    writeln!(out, "P6\n{w} {h}\n{}", if ten_bit { 1023 } else { 255 })?;
+
+    // A GPU dma-buf on a KMS plane has no CPU view; the dump copies it on the GPU.
+    let gpu = frame
+        .is_gpu()
+        .then(|| s.read_lease(frame.buffer()).unwrap_or_default());
+    let source = frame.source();
+    let mut readable = true;
+
+    for y in 0..h as usize {
+        let width = row.len();
+
+        if let Some(pixels) = &gpu {
+            match pixels.get(y * width..(y + 1) * width) {
+                Some(copied) => row.copy_from_slice(copied),
+                None => row.fill(0),
+            }
+        } else if let Some(b) = &source
+            && readable
+            && !b.copy_rows((0, y), &mut row, width, width, 1)
+        {
+            frame.fault();
+            readable = false;
+            row.fill(0);
+        }
+
+        if ten_bit {
+            for p in row.as_chunks::<4>().0 {
+                let word = u32::from_ne_bytes(*p);
+
+                for shift in [20, 10, 0] {
+                    out.write_all(&(((word >> shift) & 1023) as u16).to_be_bytes())?;
+                }
+            }
+        } else {
+            write_rgb(out, &row, rgb)?;
+        }
+    }
+
+    Ok(())
 }
 
 /// A dump with no frame Vulkan composed: nothing drew the output.

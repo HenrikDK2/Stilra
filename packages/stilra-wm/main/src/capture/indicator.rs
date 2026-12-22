@@ -1,12 +1,14 @@
 //! Display-only screen-share decoration. Capture sources always read the clean scene.
 
 use super::{
+    Capture,
     source::{Desktop, Resolved},
     stream::Purpose,
+    window,
 };
 
 use crate::{
-    render::strips,
+    render::{Damage, strips},
     state::{State, Surface},
 };
 
@@ -91,6 +93,28 @@ pub(crate) struct Indicator {
     colors: [Pixels; 2],
 }
 
+impl Indicator {
+    /// Shows the collected strips instead of the old ones; damages those that differ.
+    fn show_next(&mut self, dirty: &mut Damage) {
+        for strip in &self.strips {
+            // perf-ok: a few strips each; a linear scan beats building an index
+            if !self.next.contains(strip) {
+                dirty.add(strip.rect);
+            }
+        }
+
+        for strip in &self.next {
+            // perf-ok: a few strips each; a linear scan beats building an index
+            if !self.strips.contains(strip) {
+                dirty.add(strip.rect);
+            }
+        }
+
+        std::mem::swap(&mut self.strips, &mut self.next);
+        self.next.clear();
+    }
+}
+
 impl State {
     /// Re-packs the indicator colors through the current output transform.
     pub(crate) fn refresh_indicator_colors(&mut self) {
@@ -122,86 +146,55 @@ impl State {
         };
 
         let bounds = self.bounds();
-        let indicator = &mut self.capture.indicator;
-
-        if self.consent.share.settings.border
+        let shown = self.consent.share.settings.border
             && !self.capture.private
-            && !self.session.lock.locked()
-        {
-            for stream in &self.capture.streams {
-                if stream.purpose != Purpose::Stream || stream.paused {
-                    continue;
-                }
+            && !self.session.lock.locked();
 
-                if let Some((id, generation)) = stream.source.window() {
-                    // perf-ok: one lookup per active window stream (a few), only while sharing.
-                    if let Some(surface) = desktop
-                        .surfaces
-                        .iter()
-                        .find(|surface| {
-                            surface.id == id
-                                && surface.map_generation == generation
-                                && surface.mapped
-                        })
-                        .filter(|surface| {
-                            self.capture
-                                .exclude
-                                .mode(surface, desktop.surfaces)
-                                .is_none()
-                        })
-                    {
-                        append_window(&mut indicator.next, surface, bounds, indicator.colors);
-                    }
-                } else if let Resolved::Area(area) = stream.source.resolve(&desktop) {
-                    append(&mut indicator.next, area, bounds, indicator.colors);
-                }
-            }
-
-            for session in &self.capture.sessions {
-                let Some(window) = session
-                    .window
-                    .as_ref()
-                    .filter(|_| session.is_sharing() && !session.held && !session.detached)
-                else {
-                    continue;
-                };
-
-                // perf-ok: one lookup per sharing session (a few), only while sharing.
-                if let Some(surface) = desktop.surfaces.iter().find(|surface| {
-                    surface.id == window.surface
-                        && surface.map_generation == window.generation
-                        && surface.mapped
-                }) {
-                    append_window(&mut indicator.next, surface, bounds, indicator.colors);
-                }
-            }
+        if shown {
+            self.capture.mark_shared(&desktop, bounds);
         }
 
-        if indicator.strips == indicator.next {
-            indicator.next.clear();
-            return;
-        }
-
-        for strip in &indicator.strips {
-            // perf-ok: small bounded `next`; linear scan beats building an index
-            if !indicator.next.contains(strip) {
-                self.dirty.add(strip.rect);
-            }
-        }
-
-        for strip in &indicator.next {
-            // perf-ok: small bounded `strips`; linear scan beats building an index
-            if !indicator.strips.contains(strip) {
-                self.dirty.add(strip.rect);
-            }
-        }
-
-        std::mem::swap(&mut indicator.strips, &mut indicator.next);
-        indicator.next.clear();
+        self.capture.indicator.show_next(&mut self.dirty);
 
         if idle {
-            indicator.strips = Vec::new();
-            indicator.next = Vec::new();
+            self.capture.indicator.strips = Vec::new();
+            self.capture.indicator.next = Vec::new();
+        }
+    }
+}
+
+impl Capture {
+    /// Collects the strips around everything streams and sharing sessions show.
+    fn mark_shared(&mut self, desktop: &Desktop<'_>, bounds: Rect) {
+        let indicator = &mut self.indicator;
+        // perf-ok: one lookup per window stream or session (a few), only while sharing.
+        let find = |key| window::find(desktop.surfaces, key).map(|index| &desktop.surfaces[index]);
+
+        for stream in &self.streams {
+            if stream.purpose != Purpose::Stream || stream.paused {
+                continue;
+            }
+
+            if let Some(key) = stream.source.window() {
+                if let Some(surface) = find(key)
+                    && self.exclude.mode(surface, desktop.surfaces).is_none()
+                {
+                    append_window(&mut indicator.next, surface, bounds, indicator.colors);
+                }
+            } else if let Resolved::Area(area) = stream.source.resolve(desktop) {
+                append(&mut indicator.next, area, bounds, indicator.colors);
+            }
+        }
+
+        for session in &self.sessions {
+            if session.is_sharing()
+                && !session.held
+                && !session.detached
+                && let Some(window) = &session.window
+                && let Some(surface) = find(window.key())
+            {
+                append_window(&mut indicator.next, surface, bounds, indicator.colors);
+            }
         }
     }
 }

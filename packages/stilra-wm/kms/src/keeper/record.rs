@@ -1,6 +1,7 @@
 //! No property names, arbitrary values or metadata blobs can be supplied.
 //! Only a previously untagged SDR output is eligible.
 use super::{HOLD, invalid};
+use crate::Plan;
 use std::{
     fs::File,
     io,
@@ -10,7 +11,6 @@ use std::{
     },
 };
 use stilra_sys_display::drm;
-use wm_kms::Plan;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Original {
@@ -123,7 +123,7 @@ impl Original {
         Self::live(plan, Self::saved_bpc(&plan.color)?)
     }
 
-    pub(super) fn saved_bpc(color: &wm_kms::plan::hdr::ConnectorPlan) -> io::Result<u8> {
+    pub(super) fn saved_bpc(color: &crate::plan::hdr::ConnectorPlan) -> io::Result<u8> {
         if color
             .settings
             .iter()

@@ -5,6 +5,9 @@ use crate::state::{State, Surface};
 use std::cell::Cell;
 use wm_core::layout::Rect;
 
+/// Layer and place in the window stack: orders surfaces from the bottom to the top.
+type StackKey = (i8, Option<usize>);
+
 #[derive(Clone, Copy, Debug)]
 struct HitCacheEntry {
     index: usize,
@@ -158,18 +161,10 @@ impl State {
         let px = x.floor() as i32;
         let py = y.floor() as i32;
         let point = Rect::new(px, py, 1, 1);
-        let stack_key = |surface: &Surface| {
-            (
-                surface.order.layer,
-                self.model
-                    .stack()
-                    .position(|id| Some(id) == surface.order.root),
-            )
-        };
 
         let mut modal: Option<Option<ModalBlocks>> = None;
         let mut best: Option<(usize, &Surface)> = None;
-        let mut best_key: Option<(i8, Option<usize>)> = None;
+        let mut best_key: Option<StackKey> = None;
 
         for (index, s) in self.surfaces.iter().enumerate() {
             if !s.rect.is_some_and(|r| r.clip(point) == point)
@@ -190,8 +185,8 @@ impl State {
             }
 
             if let Some((_, prev)) = best {
-                let prev_key = *best_key.get_or_insert_with(|| stack_key(prev));
-                let cur_key = stack_key(s);
+                let prev_key = *best_key.get_or_insert_with(|| self.stack_key(prev));
+                let cur_key = self.stack_key(s);
 
                 if cur_key >= prev_key {
                     best = Some((index, s));
@@ -213,30 +208,8 @@ impl State {
             && best_surface.regions.input.is_none()
             && let Some(surface_rect) = best_surface.rect
         {
-            let target_key = best_key.unwrap_or_else(|| stack_key(best_surface));
-            let mut valid = Some(surface_rect);
-
-            for other in &self.surfaces {
-                let Some(cur_valid) = valid else {
-                    break;
-                };
-                if other.id == best_surface.id || other.drag.role {
-                    continue;
-                }
-                let Some(other_rect) = other.rect else {
-                    continue;
-                };
-                if locked && !self.is_lock_input_surface(other) {
-                    continue;
-                }
-                let overlap = cur_valid.clip(other_rect);
-                if overlap.w <= 0 || overlap.h <= 0 {
-                    continue;
-                }
-                if stack_key(other) >= target_key {
-                    valid = clip_out_occluder(cur_valid, other_rect, (px, py));
-                }
-            }
+            let key = best_key.unwrap_or_else(|| self.stack_key(best_surface));
+            let valid = self.unoccluded_around((px, py), (best_surface.id, key), surface_rect);
 
             if let Some(valid_rect) = valid {
                 self.pointer.motion.hit_cache.entry.set(Some(HitCacheEntry {
@@ -252,6 +225,46 @@ impl State {
         }
 
         Some(best_surface)
+    }
+
+    fn stack_key(&self, surface: &Surface) -> StackKey {
+        let window = self
+            .model
+            .stack()
+            .position(|id| Some(id) == surface.order.root);
+
+        (surface.order.layer, window)
+    }
+
+    /// A part of `rect` around `point` that no surface above `target`, which shows there,
+    /// covers; `None` when one covers the point.
+    fn unoccluded_around(
+        &self,
+        point: (i32, i32),
+        (target, target_key): (u32, StackKey),
+        rect: Rect,
+    ) -> Option<Rect> {
+        let locked = self.session.lock.locked();
+        let mut valid = rect;
+
+        for other in &self.surfaces {
+            if other.id == target
+                || other.drag.role
+                || (locked && !self.is_lock_input_surface(other))
+            {
+                continue;
+            }
+
+            let Some(occluder) = other.rect else {
+                continue;
+            };
+
+            if !valid.clip(occluder).is_empty() && self.stack_key(other) >= target_key {
+                valid = clip_out_occluder(valid, occluder, point)?;
+            }
+        }
+
+        Some(valid)
     }
 }
 

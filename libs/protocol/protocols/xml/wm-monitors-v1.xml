@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="wm_monitors">
+  <copyright>
+    Private protocol of wm. Spec: docs/usage/monitors.md "Primary monitor".
+  </copyright>
+
+  <interface name="wm_monitors_v1" version="1">
+    <description summary="which monitor is the primary one">
+      For the lock and login screens, which show their content on the primary
+      monitor only. They need nothing else wm_panel_v1 tells about the desktop.
+    </description>
+
+    <request name="destroy" type="destructor"/>
+
+    <event name="primary">
+      <description summary="the user's primary monitor">
+        Name of the wl_output that is the primary one now. Sent at once on bind
+        and whenever another output becomes primary, which can be before the
+        client knows that output.
+      </description>
+      <arg name="name" type="string"/>
+    </event>
+  </interface>
+</protocol>
