@@ -42,6 +42,14 @@ const WALLPAPER_DEFAULT: Meta = Meta {
     ..Meta::DEFAULT
 };
 
+const PLAIN_MEMORY: Meta = Meta {
+    name: "wallpaper_plain_memory",
+    risk: "a large picture decoded before the outputs are known stays in memory although every \
+           output shows a plain colour",
+    replaces: "",
+    ..WALLPAPER_SLIDESHOW
+};
+
 const BLUE: [u8; 3] = [0x1e, 0x1e, 0x2e];
 const RED: [u8; 3] = [0xbe, 0x30, 0x24];
 /// A 60 px outer gap leaves the wallpaper visible around the tiled window.
@@ -259,9 +267,56 @@ fn wallpaper_webp_folder() {
     });
 }
 
+/// Resident memory in MiB of the process started with `argument`.
+fn resident(argument: &str) -> Option<u64> {
+    fs::read_dir("/proc").ok()?.flatten().find_map(|entry| {
+        let arguments = fs::read(entry.path().join("cmdline")).ok()?;
+        let ours = arguments
+            .split(|&byte| byte == 0)
+            .any(|part| part == argument.as_bytes());
+        let status = fs::read_to_string(entry.path().join("status")).ok()?;
+        let resident = status
+            .lines()
+            .find_map(|line| line.strip_prefix("VmRSS:"))?;
+        let kib: u64 = resident.trim().strip_suffix(" kB")?.parse().ok()?;
+
+        ours.then_some(kib >> 10)
+    })
+}
+
+#[test]
+fn wallpaper_plain_memory() {
+    let options = Options {
+        config: GAPS.into(),
+        ..Options::default()
+    };
+
+    stilra_journey::run(&PLAIN_MEMORY, options, |journey: &mut Journey| {
+        let picture = journey.root().join("large.ppm");
+        // 64 MiB once decoded.
+        ppm(&picture, 4096, 4096, &vec![RED; 4096 * 4096]);
+        let config = journey.root().join("plain.conf");
+        fs::write(
+            &config,
+            format!("wallpaper {{\npath = {}\n}}\n", picture.display()),
+        )
+        .expect("write the config");
+        let config = config.to_str().expect("utf-8 path").to_owned();
+        let plain = [
+            "--config", &config, "-o", "WM-1", "-m", "solid", "-c", "#1e1e2e",
+        ];
+        journey.launch(env!("CARGO_BIN_EXE_stilra-wallpaper"), &plain);
+        journey.until_frame("the plain colour", |frame| frame.rgb(10, 10) == BLUE);
+        journey.until("the unused picture to be freed", |_| {
+            resident(&config).is_some_and(|mib| mib < 40)
+        });
+    });
+}
+
 stilra_journey::catalog!(
     WALLPAPER_SLIDESHOW,
     WALLPAPER_CUT,
     WALLPAPER_DEFAULT,
-    WEBP_FOLDER
+    WEBP_FOLDER,
+    PLAIN_MEMORY
 );
