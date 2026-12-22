@@ -5,6 +5,7 @@ use std::{
     fmt::Write as _,
     fs,
     io::{self, Write},
+    os::unix::fs::MetadataExt,
     path::Path,
     sync::atomic::Ordering::Relaxed,
 };
@@ -41,6 +42,33 @@ pub fn write_status(mut out: impl Write) -> io::Result<()> {
     )
 }
 
+/// Put `source` at `target` by hard link, else copy, replacing what an earlier dump left there.
+fn place(source: &Path, target: &Path) -> io::Result<()> {
+    let recorded = fs::metadata(source)?;
+
+    // Writing through another name of the recorded file would truncate the recording.
+    if fs::metadata(target)
+        .is_ok_and(|there| (there.dev(), there.ino()) == (recorded.dev(), recorded.ino()))
+    {
+        return Ok(());
+    }
+
+    let mut partial = target.as_os_str().to_owned();
+    partial.push(".partial");
+    let partial = Path::new(&partial);
+    // An interrupted dump may have left this name as a link to a recorded file.
+    let _ = fs::remove_file(partial);
+    let placed = fs::hard_link(source, partial)
+        .or_else(|_| fs::copy(source, partial).map(drop))
+        .and_then(|()| fs::rename(partial, target));
+
+    if placed.is_err() {
+        let _ = fs::remove_file(partial);
+    }
+
+    placed
+}
+
 /// Hard-link (else copy) every segment into `destination/session-segments` with an index, so
 /// the profile zip carries the whole session while the originals keep rotating.
 pub fn link_segments(destination: &Path) -> io::Result<usize> {
@@ -63,12 +91,7 @@ pub fn link_segments(destination: &Path) -> io::Result<usize> {
             continue;
         };
 
-        let to = target.join(name);
-
-        if fs::hard_link(&segment.path, &to)
-            .or_else(|_| fs::copy(&segment.path, &to).map(drop))
-            .is_err()
-        {
+        if place(&segment.path, &target.join(name)).is_err() {
             continue;
         }
 
@@ -87,7 +110,7 @@ pub fn link_segments(destination: &Path) -> io::Result<usize> {
 
     index.push_str("]\n");
     fs::write(target.join("index.json"), index)?;
-    let _ = fs::copy(dir.join("pruned.json"), target.join("pruned.json"));
+    let _ = place(&dir.join("pruned.json"), &target.join("pruned.json"));
 
     Ok(linked)
 }
