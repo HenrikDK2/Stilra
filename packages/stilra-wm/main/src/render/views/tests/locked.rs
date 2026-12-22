@@ -101,3 +101,61 @@ fn a_lock_waits_for_the_locked_frame_of_every_monitor() {
     state.in_view(2, |state| state.lock_frame_shown(second));
     assert!(state.lock_presented());
 }
+
+/// The only monitor is turned off by its button, and the session locks before or after.
+#[stilra_unit::test]
+fn a_monitor_that_returns_to_a_locked_session_shows_nothing_of_the_desktop() {
+    for locked_first in [false, true] {
+        let mut scene = Scene::new(1);
+        scene.state.monitors_connected(&[connected(1, LEFT)]);
+        let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", LEFT) else {
+            return eprintln!("skipped: no Vulkan device");
+        };
+        scene.state.render.gpu = Some(crate::gpu::Renderer::new(renderer));
+        let index = scene.surface(0, 4);
+        let state = &mut scene.state;
+        let surface = &mut state.surfaces[index];
+        surface.mapped = true;
+        (surface.image.w, surface.image.h) = (48, 48);
+        paint(surface, 4);
+        let window = surface.id;
+        state.model.insert_with_geometry(window, None, None);
+        state.arrange();
+        let frame = |state: &mut State| {
+            state.prepare_present();
+            let image = draw(state).remove(0);
+            state.clock.seq += 1;
+            state.lock_frame_shown(state.clock.seq);
+            image
+        };
+        let image = frame(state);
+        assert!(!blank(state, &image));
+
+        let lock = |state: &mut State| {
+            state.session.lock.set_locked(true);
+            state.arrange();
+        };
+
+        if locked_first {
+            lock(state);
+            frame(state);
+            assert!(state.lock_presented());
+        }
+
+        state.monitors_connected(&[]);
+        state.display_left();
+
+        if !locked_first {
+            lock(state);
+            assert!(!state.lock_presented(), "nothing shows the lock yet");
+        }
+
+        state.display_replaced(1, LEFT, 60_000);
+        state.monitors_connected(&[connected(1, LEFT)]);
+        state.display_returned();
+        state.dirty.add(state.bounds());
+        let image = frame(state);
+        assert!(blank(state, &image), "locked first: {locked_first}");
+        assert!(state.lock_presented());
+    }
+}

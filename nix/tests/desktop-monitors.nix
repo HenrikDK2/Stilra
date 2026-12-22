@@ -1,5 +1,6 @@
 # The compositor on a real kernel with a virtual card, while monitors come and go and
 # another console takes the display. Needs no KVM and no graphics card.
+# The last line of its log is "desktop-monitors: PASS (7 steps)".
 #
 #   cargo build -p stilra-wm -p stilra-fakes
 #   nix build --impure --expr 'import ./nix/tests/desktop-monitors.nix {
@@ -129,4 +130,5 @@ pkgs.runCommand "stilra-desktop-monitors" { nativeBuildInputs = [ pkgs.qemu_test
     -append "console=ttyS0 quiet panic=-1 stage2=${stage2}" < /dev/null | tr -d '\r' | tee log
   grep -q "all steps passed" log
   grep "^ok: " log > $out
+  echo "desktop-monitors: PASS ($(wc -l < $out) steps)"
 ''
