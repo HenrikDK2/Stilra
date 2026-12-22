@@ -246,3 +246,39 @@ fn non_crossing_dense_vertex_row_is_budgeted() {
         "dense vertex row took {elapsed:?}, expected <100ms"
     );
 }
+
+/// Columns beside the path are neither cleared nor stored. A contour as wide as the mask but
+/// above it, which covers nothing, makes a fill visit all of them.
+#[test]
+fn a_fill_is_the_same_when_it_visits_every_column() {
+    let (width, height) = (61, 40);
+    let mut mask = Mask::new(width, height);
+    let mut all = Mask::new(width, height);
+
+    for (left, right, inked) in [
+        (5.3, 20., 5..20),
+        (0., 9.7, 0..10),
+        (41., 61., 41..61),
+        (-8., 3.2, 0..4),
+        (50.5, 90., 50..61),
+        (70., 80., 61..61),
+    ] {
+        let mut path = Path::new();
+        path.move_to(left, 3.2);
+        path.quad_to(right, 9., right, 31.7);
+        path.line_to(left + 0.5, 22.);
+        path.close();
+        let mut wide = Path::new();
+        wide.move_to(0., -9.);
+        wide.line_to(width as f32, -4.);
+        wide.line_to(0., -4.);
+        wide.close();
+        wide.commands.extend_from_slice(&path.commands);
+
+        assert_eq!(all.fill(&wide, FillRule::NonZero), 0..width);
+        assert_eq!(mask.fill(&path, FillRule::NonZero), inked);
+        assert!(mask.pixels == all.pixels, "{left}..{right}");
+        assert!((0..width * height).all(|i| mask.pixels[i] == 0 || inked.contains(&(i % width))));
+        assert!(inked.is_empty() || mask.pixels.contains(&255));
+    }
+}

@@ -76,3 +76,8 @@ required-features = ["ui"]
 name = "fills"
 harness = false
 required-features = ["ui"]
+
+[[bench]]
+name = "trends"
+harness = false
+required-features = ["ui"]

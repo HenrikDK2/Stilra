@@ -27,8 +27,11 @@ impl Sparkline {
         let rect = area.scaled(scale);
         let mut layers = [Vec::new(), Vec::new()];
         if !rect.is_empty() {
-            self.rasterize(rect, area.height, samples, |mask, stroke| {
-                layers[usize::from(stroke)].extend_from_slice(&mask.pixels);
+            self.rasterize(rect, area.height, 0, samples, |mask, top, stroke| {
+                let layer = &mut layers[usize::from(stroke)];
+                *layer = vec![0; rect.width as usize * rect.height as usize];
+                layer[top as usize * mask.width..][..mask.pixels.len()]
+                    .copy_from_slice(&mask.pixels);
             });
         }
         SparklineStrip {

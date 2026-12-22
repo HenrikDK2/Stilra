@@ -266,8 +266,9 @@ fn max_join_angle(radius: f64) -> f64 {
 }
 
 impl Mask {
-    /// Centered stroke with round joins. Closed contours ignore cap style.
-    pub fn stroke(&mut self, path: &Path, width: f32, cap: Cap) {
+    /// Centered stroke with round joins. Closed contours ignore cap style. Returns the
+    /// columns that can have coverage; the others are clear.
+    pub fn stroke(&mut self, path: &Path, width: f32, cap: Cap) -> std::ops::Range<usize> {
         let Scratch { stroke, scan, .. } = &mut **self.scratch.get_or_insert_default();
         let Stroke {
             points,
@@ -278,7 +279,7 @@ impl Mask {
 
         if scan.allowance == Some(0) {
             self.pixels.fill(0);
-            return;
+            return 0..0;
         }
 
         let radius = f64::from(width) * 0.5;
@@ -304,6 +305,6 @@ impl Mask {
         }
 
         let size = (self.width, self.height);
-        scan.fill(outline, FillRule::NonZero, size, size, &mut self.pixels);
+        scan.fill(outline, FillRule::NonZero, size, size, &mut self.pixels)
     }
 }

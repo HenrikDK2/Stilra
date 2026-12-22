@@ -1,6 +1,7 @@
 //! Row and strip scanline rasterization with bounded crossing-split work.
 
 use crate::FillRule;
+use std::ops::Range;
 
 use super::{
     Edge, Strip,
@@ -33,6 +34,8 @@ pub(super) struct Rasterizer<'a> {
     pub(super) active: &'a mut Vec<Edge>,
     pub(super) strips: &'a mut Vec<Strip>,
     pub(super) row: &'a mut [f64],
+    /// Columns of `row` that are read.
+    pub(super) inked: Range<usize>,
     pub(super) rule: FillRule,
     pub(super) height: usize,
     /// Shared work budget from `Scan::allowance`, or `None` for unbudgeted fills.
@@ -86,7 +89,7 @@ impl Rasterizer<'_> {
         let mut strip_top = row_top;
         let mut row_splits = 0;
         let mut sub_strips = 0usize;
-        self.row.fill(0.);
+        self.row[self.inked.clone()].fill(0.);
 
         loop {
             self.activate_edges(strip_top);

@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 /// Vector outline built from move, line, curve and close commands in device pixels.
 #[derive(Default, Debug)]
 pub struct Path {
@@ -120,7 +122,7 @@ impl Mask {
     }
 
     /// Horizontal bounds of pixels with at least the requested coverage.
-    pub fn horizontal_ink(&self, minimum: u8) -> Option<std::ops::Range<i32>> {
+    pub fn horizontal_ink(&self, minimum: u8) -> Option<Range<i32>> {
         let mut left = self.width;
         let mut right = 0;
 
@@ -165,16 +167,23 @@ impl Mask {
         self.scratch = None;
     }
 
-    pub fn fill(&mut self, path: &Path, rule: FillRule) {
-        self.fill_corners(path, rule, (self.width, self.height));
+    /// Fills `path` and returns the columns that can have coverage; the others are clear.
+    pub fn fill(&mut self, path: &Path, rule: FillRule) -> Range<usize> {
+        self.fill_corners(path, rule, (self.width, self.height))
     }
 
     /// Fills `path` as drawn in an `area` at least as large as this mask. The mask takes
     /// half of its columns from each side and half of its rows from the top and the bottom;
-    /// the middle is left out. For shapes that are straight there.
-    pub fn fill_corners(&mut self, path: &Path, rule: FillRule, area: (usize, usize)) {
+    /// the middle is left out. For shapes that are straight there. Returns the columns of the
+    /// area that can have coverage.
+    pub fn fill_corners(
+        &mut self,
+        path: &Path,
+        rule: FillRule,
+        area: (usize, usize),
+    ) -> Range<usize> {
         let scan = &mut self.scratch.get_or_insert_default().scan;
         let kept = (self.width, self.height);
-        scan.fill(path, rule, area, kept, &mut self.pixels);
+        scan.fill(path, rule, area, kept, &mut self.pixels)
     }
 }
