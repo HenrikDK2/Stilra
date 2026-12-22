@@ -46,7 +46,7 @@ impl State {
         self.surfaces
             .iter()
             .find(|surface| surface.id == id)
-            .map_or(Kind::None, |surface| surface.content_type.current())
+            .map_or(Kind::None, |surface| surface.hints.content_type.current())
     }
 
     /// Whether adaptive sync suits the surface: still images and fixed-rate
@@ -65,7 +65,7 @@ global!(manager::WpContentTypeManagerV1);
 surface_extension!(
     manager::WpContentTypeManagerV1,
     GetSurfaceContentType,
-    |surface| surface.content_type.claim(),
+    |surface| surface.hints.content_type.claim(),
     manager::Error::AlreadyConstructed,
     "surface already has a content type object",
 );
@@ -81,8 +81,8 @@ requests!(
         match req {
             content::Request::SetContentType {
                 content_type: WEnum::Value(kind),
-            } => surface.content_type.pending = Some(kind.into()),
-            content::Request::Destroy => surface.content_type.release(Kind::None),
+            } => surface.hints.content_type.pending = Some(kind.into()),
+            content::Request::Destroy => surface.hints.content_type.release(Kind::None),
             _ => {}
         }
     }

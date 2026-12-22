@@ -87,11 +87,16 @@ fn nested_popups_in_reverse_order_clear_on_lock_and_parent_hide() {
     let (_p2_surf, _p2_xdg, _p2_role) = make_popup(&wm_base, &compositor, &p1_xdg, &q);
     pump(&mut client, &mut state);
 
-    let top_id = state.surfaces.iter().find(|s| s.top.is_some()).unwrap().id;
+    let top_id = state
+        .surfaces
+        .iter()
+        .find(|s| s.window.toplevel.is_some())
+        .unwrap()
+        .id;
     let popups: Vec<u32> = state
         .surfaces
         .iter()
-        .filter(|s| s.popup.is_some())
+        .filter(|s| s.popups.xdg.is_some())
         .map(|s| s.id)
         .collect();
     let [p1_id, p2_id] = popups[..] else {
@@ -101,8 +106,8 @@ fn nested_popups_in_reverse_order_clear_on_lock_and_parent_hide() {
     state.model.insert_with_geometry(top_id, None, None);
     for s in &mut state.surfaces {
         s.mapped = true;
-        s.image_w = 100;
-        s.image_h = 80;
+        s.image.w = 100;
+        s.image.h = 80;
     }
     // Reverse order so nested child popup (p2) is visited before parent popup (p1).
     state.surfaces.reverse();
@@ -168,11 +173,16 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
     let _top_role = top_xdg.get_toplevel(&q, ());
     pump(&mut client, &mut state);
 
-    let top_id = state.surfaces.iter().find(|s| s.top.is_some()).unwrap().id;
+    let top_id = state
+        .surfaces
+        .iter()
+        .find(|s| s.window.toplevel.is_some())
+        .unwrap()
+        .id;
     state.model.insert_with_geometry(top_id, None, None);
     state.surfaces[0].mapped = true;
-    state.surfaces[0].image_w = 200;
-    state.surfaces[0].image_h = 200;
+    state.surfaces[0].image.w = 200;
+    state.surfaces[0].image.h = 200;
     state.arrange();
 
     // An uncommitted popup while unlocked must not receive configure on arrange().
@@ -197,7 +207,7 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
     let popups: Vec<u32> = state
         .surfaces
         .iter()
-        .filter(|s| s.popup.is_some())
+        .filter(|s| s.popups.xdg.is_some())
         .map(|s| s.id)
         .collect();
     let [uncommitted_id, committed_id] = popups[..] else {
@@ -224,7 +234,8 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
             .iter()
             .find(|s| s.id == uncommitted_id)
             .unwrap()
-            .configured
+            .configures
+            .sent
             .is_none(),
         "uncommitted popup must remain unconfigured across unlock"
     );

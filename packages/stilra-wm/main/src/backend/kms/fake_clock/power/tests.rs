@@ -211,21 +211,21 @@ fn programs_go_on_while_another_session_has_the_display() {
     let (_display, mut state, mut clock) = fake_with_surfaces();
     let surface = &mut state.surfaces[0];
     surface.rect = Some(wm_core::layout::Rect::new(0, 0, 16, 16));
-    surface.timing.submitted = true;
-    surface.submitted_callbacks = surface.committed_callbacks;
-    assert_eq!(surface.committed_callbacks, 1);
+    surface.frames.timing.submitted = true;
+    surface.frames.submitted = surface.frames.committed;
+    assert_eq!(surface.frames.committed, 1);
 
     super::super::pause::note_pause(&mut state);
     let surface = &mut state.surfaces[0];
-    assert!(!surface.timing.submitted, "its refresh never comes");
-    surface.timing.ready = true;
+    assert!(!surface.frames.timing.submitted, "its refresh never comes");
+    surface.frames.timing.ready = true;
     state.let_overdue_pass();
-    assert_eq!(state.surfaces[0].committed_callbacks, 0);
-    assert!(!state.surfaces[0].timing.ready);
+    assert_eq!(state.surfaces[0].frames.committed, 0);
+    assert!(!state.surfaces[0].frames.timing.ready);
 
     // Back on this session a refresh answers again.
     clock.resume(&mut state);
-    state.surfaces[0].timing.ready = true;
+    state.surfaces[0].frames.timing.ready = true;
     state.let_overdue_pass();
-    assert!(state.surfaces[0].timing.ready);
+    assert!(state.surfaces[0].frames.timing.ready);
 }

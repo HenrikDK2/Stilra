@@ -41,11 +41,11 @@ impl State {
         self.leave_lazy(index, buffer, bounds);
         let surface = &mut self.surfaces[index];
         let new_image = !surface.mapped
-            || width != surface.image_w
-            || height != surface.image_h
-            || buffer.alpha != surface.alpha
-            || buffer.ten_bit != surface.ten_bit
-            || surface.pixels_lost;
+            || width != surface.image.w
+            || height != surface.image.h
+            || buffer.alpha != surface.image.alpha
+            || buffer.ten_bit != surface.image.ten_bit
+            || surface.image.upload.lost;
 
         if new_image {
             if let Some(rect) = surface.rect {
@@ -77,11 +77,11 @@ impl State {
             }
 
             surface.held = Some(attachment.clone());
-            surface.hdr = None;
-            surface.image_w = width;
-            surface.image_h = height;
-            surface.alpha = buffer.alpha;
-            surface.ten_bit = buffer.ten_bit;
+            surface.image.hdr = None;
+            surface.image.w = width;
+            surface.image.h = height;
+            surface.image.alpha = buffer.alpha;
+            surface.image.ten_bit = buffer.ten_bit;
             return true;
         }
 
@@ -89,7 +89,7 @@ impl State {
         let skip_solid = surface.scaling.resample
             || (self.render.gpu.is_some()
                 && image_bytes >= crate::render::gpu::pinned::MIN_PINNED_BYTES);
-        surface.pixels_lost = false;
+        surface.image.upload.lost = false;
 
         if new_image && skip_solid && self.apply_prepared_pixels(index, buffer, bounds) {
             return true;
@@ -97,8 +97,8 @@ impl State {
 
         let surface = &mut self.surfaces[index];
 
-        if surface.pixels.len() != image_bytes {
-            surface.pixels.resize_for_full_overwrite(image_bytes);
+        if surface.image.pixels.len() != image_bytes {
+            surface.image.pixels.resize_for_full_overwrite(image_bytes);
         }
 
         if (!skip_solid && buffer.alpha) || !new_image {
@@ -112,7 +112,7 @@ impl State {
         surface.set_shm_image(bounds, buffer);
 
         if new_image && skip_solid {
-            surface.solid_rows.clear();
+            surface.image.solid_rows.clear();
         }
 
         self.copy_shm_damage(index, buffer, new_image)
@@ -133,9 +133,9 @@ impl State {
                 let surface = &mut self.surfaces[index];
                 let mut copy = surface.commit_copy_span(bounds, 2);
                 set_copied(&mut copy, area_px(&bounds));
-                surface.pixels = pixels;
+                surface.image.pixels = pixels;
                 surface.set_shm_image(bounds, buffer);
-                surface.solid_rows.clear();
+                surface.image.solid_rows.clear();
                 true
             }
             super::shm_copy::Prepared::Copied { regions, .. }
@@ -160,12 +160,12 @@ impl State {
     /// Copies the surface's damage from `buffer` into its pixels (or the output frame).
     fn copy_shm_damage(&mut self, index: usize, buffer: &Buffer, new_image: bool) -> bool {
         let surface = &mut self.surfaces[index];
-        let bounds = Rect::new(0, 0, surface.image_w, surface.image_h);
+        let bounds = Rect::new(0, 0, surface.image.w, surface.image.h);
         let mut copy = surface.commit_copy_span(bounds, 0);
         let mut copied_px = 0;
 
         // A surface whose diff failed tries again later: its content can change character.
-        surface.rows.retry();
+        surface.image.upload.rows.retry();
 
         // Damage rects that diffed to fewer changed rows replace the client's claim.
         let mut narrowed: Option<Vec<Rect>> = None;
@@ -187,13 +187,15 @@ impl State {
 
             let (y, rows) = (damage.y as usize, damage.h as usize);
             let diff = !new_image
-                && surface.rows.enabled()
+                && surface.image.upload.rows.enabled()
                 && damage.h >= crate::handlers::DIFF_MIN_ROWS
-                && surface.pixels.len() == bounds.w as usize * bounds.h as usize * 4
+                && surface.image.pixels.len() == bounds.w as usize * bounds.h as usize * 4
                 && self.shm.row_scratch.len() >= damage.w as usize * 4
                 && (!buffer.alpha
-                    || surface.solid_rows.is_empty()
-                    || surface.solid_rows[y..y + rows].iter().all(Option::is_none));
+                    || surface.image.solid_rows.is_empty()
+                    || surface.image.solid_rows[y..y + rows]
+                        .iter()
+                        .all(Option::is_none));
 
             if diff {
                 diffed = true;
@@ -201,8 +203,8 @@ impl State {
                 let Some(bands) = buffer.copy_changed(
                     map,
                     damage,
-                    (bounds.w as usize, &mut surface.pixels),
-                    &mut surface.solid_rows,
+                    (bounds.w as usize, &mut surface.image.pixels),
+                    &mut surface.image.solid_rows,
                     &mut self.shm.row_scratch,
                 ) else {
                     surface.obj.post_error(0u32, "unreadable shm buffer");
@@ -223,8 +225,8 @@ impl State {
                 new_image,
                 Image {
                     width: bounds.w as usize,
-                    pixels: &mut surface.pixels,
-                    solid_rows: &mut surface.solid_rows,
+                    pixels: &mut surface.image.pixels,
+                    solid_rows: &mut surface.image.solid_rows,
                 },
                 &mut self.shm.row_scratch,
             );
@@ -246,7 +248,11 @@ impl State {
                 surface.damage.add(rect);
             }
 
-            surface.rows.compared_pixels(kept * 2 <= diffed_area);
+            surface
+                .image
+                .upload
+                .rows
+                .compared_pixels(kept * 2 <= diffed_area);
         }
 
         true
@@ -280,12 +286,13 @@ impl Surface {
     }
 
     pub(super) fn set_shm_image(&mut self, bounds: Rect, buffer: &Buffer) {
-        self.solid_rows
+        self.image
+            .solid_rows
             .resize(if buffer.alpha { bounds.h as usize } else { 0 }, None);
-        self.image_w = bounds.w;
-        self.image_h = bounds.h;
-        self.alpha = buffer.alpha;
-        self.ten_bit = buffer.ten_bit;
+        self.image.w = bounds.w;
+        self.image.h = bounds.h;
+        self.image.alpha = buffer.alpha;
+        self.image.ten_bit = buffer.ten_bit;
     }
 }
 

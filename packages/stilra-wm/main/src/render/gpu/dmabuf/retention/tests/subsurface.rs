@@ -8,16 +8,16 @@ fn destroyed_subsurface_cached_attachment_survives_until_superseded() {
     let mut imports = Imports::default();
     imports.buffers.insert(buffer.clone(), (None, None));
     let object = state.surfaces[1].obj.clone();
-    state.surfaces[1].pending = Update::Set(buffer.clone());
+    state.surfaces[1].staged.buffer = Update::Set(buffer.clone());
     state.commit(&object);
-    assert!(state.surfaces[1].pending.is_preserved());
+    assert!(state.surfaces[1].staged.buffer.is_preserved());
     assert!(state.surfaces[1].sub.as_ref().unwrap().caches(&buffer));
 
     destroy(&display, &mut imports, &buffer);
     imports.reap_destroyed(&state.surfaces);
     imports.purge(&state.surfaces);
     assert_eq!(imports.buffers.len(), 1);
-    state.surfaces[1].pending = Update::Clear;
+    state.surfaces[1].staged.buffer = Update::Clear;
     state.commit(&object);
     imports.reap_destroyed(&state.surfaces);
     assert!(imports.buffers.is_empty());

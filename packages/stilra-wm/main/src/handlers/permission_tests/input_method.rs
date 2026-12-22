@@ -149,8 +149,8 @@ fn revoked_popup_cannot_return_with_a_new_registration() {
     let id = field.id;
     let popup = &mut seat.state.surfaces[1];
     popup.mapped = true;
-    popup.image_w = 20;
-    popup.image_h = 20;
+    popup.image.w = 20;
+    popup.image.h = 20;
     seat.state.change_focus(Some(id));
     seat.pump();
     input.enable();

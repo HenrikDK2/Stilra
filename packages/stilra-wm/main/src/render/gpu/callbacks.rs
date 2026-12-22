@@ -7,7 +7,7 @@ pub(super) fn submit(state: &mut State) {
     let overview = state.render.anim.overview.visible();
     let cursor = state.pointer.cursor.surface();
     let first = state.surfaces.iter_mut().position(|surface| {
-        if surface.rect.is_some() && surface.committed_callbacks != 0 {
+        if surface.rect.is_some() && surface.frames.committed != 0 {
             return true;
         }
 
@@ -32,13 +32,12 @@ pub(super) fn submit(state: &mut State) {
 }
 
 fn submit_surface(surface: &mut Surface, hidden: &[u32], overview: bool, pointer: bool) {
-    surface.submitted_callbacks = if surface.committed_callbacks != 0
-        && surface.callback_visible(hidden, overview, pointer)
-    {
-        surface.committed_callbacks
-    } else {
-        0
-    };
+    surface.frames.submitted =
+        if surface.frames.committed != 0 && surface.callback_visible(hidden, overview, pointer) {
+            surface.frames.committed
+        } else {
+            0
+        };
 
     if surface.rect.is_some() || pointer {
         // Vulkan composes every submitted frame.
@@ -66,10 +65,10 @@ pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
             surface.output,
             &mut state.trace,
         );
-        let count = std::mem::take(&mut surface.submitted_callbacks);
-        surface.completed_callbacks = surface.completed_callbacks.max(count);
+        let count = std::mem::take(&mut surface.frames.submitted);
+        surface.frames.completed = surface.frames.completed.max(count);
         // Eligibility belongs to the submitted frame, even after a later hide.
-        callbacks |= surface.completed_callbacks != 0;
+        callbacks |= surface.frames.completed != 0;
     }
 
     callbacks
@@ -87,23 +86,23 @@ pub(super) fn retire(state: &mut State, completed: bool) {
             surface.discard_submitted_feedback(&mut state.trace);
         }
 
-        surface.submitted_callbacks = 0;
-        surface.completed_callbacks = 0;
+        surface.frames.submitted = 0;
+        surface.frames.completed = 0;
     }
 }
 
 fn send_completed(surface: &mut Surface, now: u32) {
-    let count = std::mem::take(&mut surface.completed_callbacks);
+    let count = std::mem::take(&mut surface.frames.completed);
 
     if count == 0 {
         return;
     }
 
     crate::profile::surfaces::callback_sent(surface);
-    surface.submitted_callbacks = surface.submitted_callbacks.saturating_sub(count);
-    surface.committed_callbacks -= count;
+    surface.frames.submitted = surface.frames.submitted.saturating_sub(count);
+    surface.frames.committed -= count;
 
-    for callback in surface.callbacks.drain(..count) {
+    for callback in surface.frames.callbacks.drain(..count) {
         callback.done(now);
     }
 }
@@ -130,11 +129,11 @@ impl State {
         for surface in &self.surfaces {
             let pointer = cursor == Some(&surface.obj);
             let visible = surface.rect.is_some() || pointer;
-            if surface.completed_callbacks != 0
+            if surface.frames.completed != 0
                 || !busy
-                    && (surface.committed_callbacks != 0
+                    && (surface.frames.committed != 0
                         && surface.callback_visible(hidden.as_deref().unwrap(), overview, pointer)
-                        || visible && (surface.ready_feedback() || surface.timing.ready))
+                        || visible && (surface.ready_feedback() || surface.frames.timing.ready))
             {
                 pending |= output_bit(callback_output(surface, primary, pointer));
             }
@@ -197,14 +196,14 @@ impl State {
                 frame.complete_on(surface, &self.displays.wl, surface.output, &mut self.trace);
             }
 
-            if surface.committed_callbacks != 0
+            if surface.frames.committed != 0
                 && surface.callback_visible(hidden.as_deref().unwrap(), overview, pointer)
             {
                 crate::profile::surfaces::callback_sent(surface);
-                surface.submitted_callbacks = 0;
-                let count = std::mem::take(&mut surface.committed_callbacks);
+                surface.frames.submitted = 0;
+                let count = std::mem::take(&mut surface.frames.committed);
 
-                for callback in surface.callbacks.drain(..count) {
+                for callback in surface.frames.callbacks.drain(..count) {
                     callback.done(now);
                 }
             }

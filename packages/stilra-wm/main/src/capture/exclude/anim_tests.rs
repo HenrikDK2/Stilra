@@ -20,10 +20,10 @@ fn animated_rect_is_redacted_and_animating_surface_is_not_opaque() {
     let secret = {
         let s = &mut scene.state.surfaces[idx];
         s.mapped = true;
-        s.app_id = Some("secret".into());
+        s.window.app_id = Some("secret".into());
         s.rect = Some(Rect::new(0, 0, 80, 80));
-        s.image_w = 80;
-        s.image_h = 80;
+        s.image.w = 80;
+        s.image.h = 80;
         s.id
     };
     scene.state.model.insert_with_geometry(secret, None, None);

@@ -191,7 +191,7 @@ impl State {
 
         let Some(s) = self.surfaces.iter().find(|s| {
             Some(&s.obj) == self.pointer.hover.over.as_ref()
-                && (s.top.is_some() || s.x.window.is_some() && !s.x.floating)
+                && (s.window.toplevel.is_some() || s.x.window.is_some() && !s.x.floating)
         }) else {
             return false;
         };
@@ -238,15 +238,15 @@ impl State {
         let placed = grab.geometry.motion(
             grab.edge.point(x, y),
             grab.resize,
-            surface.limits,
+            surface.window.limits,
             surface.border_width(),
         );
         let old_buffer = surface.buffer_rect();
         let old_content = surface.content();
 
         if grab.resize {
-            surface.anchor_buffer = (grab.geometry.left, grab.geometry.top);
-            surface.prefer_size = false;
+            surface.window.anchor_buffer = (grab.geometry.left, grab.geometry.top);
+            surface.window.prefer_size = false;
         }
 
         let before = self.model.rect(grab.id);
@@ -260,7 +260,7 @@ impl State {
         }
 
         let wanted = self.model.rect(grab.id);
-        let new = wanted.map(|placed| surface.tile(placed, true, surface.border));
+        let new = wanted.map(|placed| surface.tile(placed, true, surface.decoration.border));
 
         if surface.rect == new {
             if grab.resize
@@ -268,7 +268,10 @@ impl State {
             {
                 // A wanted size change can leave the committed tile untouched.
                 // On one output only the toplevel configure then needs updating.
-                if self.outputs.len() == 1 && surface.top.is_some() && surface.border {
+                if self.outputs.len() == 1
+                    && surface.window.toplevel.is_some()
+                    && surface.decoration.border
+                {
                     surface.queue_arranged_toplevel(wanted, true, false);
                     self.cancel_workspace_swipe();
                 } else {

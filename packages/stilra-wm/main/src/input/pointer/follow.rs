@@ -25,7 +25,8 @@ impl Surface {
     /// Window id when this surface is a toplevel a hover may focus. Popups,
     /// layer surfaces and X11 override-redirect windows are not.
     pub(crate) fn focusable_window(&self) -> Option<u32> {
-        let is_window = self.top.is_some() || self.x.window.is_some() && !self.x.floating;
+        let is_window =
+            self.window.toplevel.is_some() || self.x.window.is_some() && !self.x.floating;
 
         is_window.then_some(self.id)
     }
@@ -175,10 +176,13 @@ impl State {
 
         self.surfaces.iter().any(|s| {
             let exclusive_layer = s.mapped
-                && s.layer.is_some()
-                && s.layer_layout.keyboard == KeyboardInteractivity::Exclusive;
-            let popup_grab =
-                s.rect.is_some() && s.popup.as_ref().is_some_and(|p| p.grabbed && !p.dismissed);
+                && s.layer_shell.role.is_some()
+                && s.layer_shell.layout.keyboard == KeyboardInteractivity::Exclusive;
+            let popup_grab = s.rect.is_some()
+                && s.popups
+                    .xdg
+                    .as_ref()
+                    .is_some_and(|p| p.grabbed && !p.dismissed);
 
             exclusive_layer || popup_grab
         })

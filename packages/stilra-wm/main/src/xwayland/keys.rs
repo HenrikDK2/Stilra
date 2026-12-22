@@ -103,7 +103,7 @@ impl crate::State {
             .find(|s| {
                 Some(&s.obj) == self.focused.as_ref()
                     && s.x.window.is_some()
-                    && (!exclusive || s.pass_combos.binary_search(&combo).is_ok())
+                    && (!exclusive || s.window.pass_combos.binary_search(&combo).is_ok())
             })
             .map(|s| s.x.owner);
         for i in 0..self.surfaces.len() {
@@ -114,7 +114,7 @@ impl crate::State {
             if down {
                 if !s.mapped
                     || Some(&s.obj) == self.focused.as_ref()
-                    || s.pass_combos.binary_search(&combo).is_err()
+                    || s.window.pass_combos.binary_search(&combo).is_err()
                 {
                     continue;
                 }

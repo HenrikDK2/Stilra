@@ -110,7 +110,7 @@ impl State {
             .as_ref()
             .map(|_| stilra_sys::scheduling::thread_cpu_ns());
         let callbacks_only = self.callbacks_only(index);
-        self.surfaces[index].pending_dirty = false;
+        self.surfaces[index].staged.dirty = false;
 
         if !callbacks_only {
             self.commit_staged(obj);

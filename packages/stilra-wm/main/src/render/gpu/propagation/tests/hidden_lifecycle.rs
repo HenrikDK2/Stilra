@@ -41,7 +41,7 @@ fn unplaced_animated_damage_uses_the_current_drawn_tile() {
             source.effect_geometry(GeometryMode::Animated).unwrap().tile,
             tile
         );
-        state.surfaces[1].effects.blur = 1;
+        state.surfaces[1].material.effects.blur = 1;
         let upper = state.surfaces[1].id;
         let (mut propagation, mut caches) = warm(state);
         commit(&mut propagation, state, Rect::new(3, 4, 1, 1));
@@ -66,8 +66,11 @@ fn unplaced_damage_resolves_after_the_tile_changes() {
         assert!(propagation.full_tiles.is_empty(), "this is an initial seed");
         assert!(propagation.unplaced.is_empty());
         propagation.apply(state, &mut caches);
-        let affected =
-            expand(tile, Grid::new(state.surfaces[1].effects.blur).halo()).clip(state.bounds());
+        let affected = expand(
+            tile,
+            Grid::new(state.surfaces[1].material.effects.blur).halo(),
+        )
+        .clip(state.bounds());
         assert!(
             cache::snapshot(&caches)[0]
                 .1
@@ -136,8 +139,8 @@ fn disabled_apply_clears_unplaced_damage_and_keeps_layout_history() {
 fn opacity_only_apply_consumes_unplaced_damage_without_filtering() {
     with_scene(1, |state| {
         resize(state, 128);
-        state.surfaces[1].effects.blur = 0;
-        state.surfaces[1].effects.opacity = 75;
+        state.surfaces[1].material.effects.blur = 0;
+        state.surfaces[1].material.effects.opacity = 75;
         assert!(state.render.effects_enabled);
         assert!(state.surfaces.iter().all(|s| !filtered(true, s)));
         let (mut propagation, mut caches) = warm(state);

@@ -32,7 +32,7 @@ fn size_limits_follow_a_scale_change() {
     toplevel.set_max_size(501, 0);
     pump(&mut client, &mut state);
     let limits = |state: &State| {
-        let limits = state.surfaces[0].limits;
+        let limits = state.surfaces[0].window.limits;
         (limits.min, limits.max)
     };
     assert!(state.surfaces[0].mapped);

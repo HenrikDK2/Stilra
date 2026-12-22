@@ -59,11 +59,11 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
         ];
         for (surface, (rect, color, stack)) in state.surfaces.iter_mut().zip(layers) {
             surface.rect = Some(rect);
-            surface.image_w = rect.w;
-            surface.image_h = rect.h;
-            surface.stack = stack;
-            surface.alpha = false;
-            surface.solid_pixel = Some(color);
+            surface.image.w = rect.w;
+            surface.image.h = rect.h;
+            surface.order.layer = stack;
+            surface.image.alpha = false;
+            surface.image.solid_pixel = Some(color);
         }
         let mut canvas = Canvas::new(graphics.clone(), WIDTH as u32, HEIGHT as u32).unwrap();
         state.dirty.add(bounds);

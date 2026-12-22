@@ -58,8 +58,8 @@ impl State {
             {
                 surf.x.window = Some(id);
                 surf.x.pid = w.pid;
-                w.titles.current().clone_into(&mut surf.title);
-                surf.app_id = std::str::from_utf8(&w.class)
+                w.titles.current().clone_into(&mut surf.window.title);
+                surf.window.app_id = std::str::from_utf8(&w.class)
                     .ok()
                     .filter(|id| !id.is_empty())
                     .map(str::to_owned);
@@ -93,18 +93,18 @@ impl State {
             // size hints delivered in the same X event batch.
             if std::mem::take(&mut w.class_changed) {
                 self.panel.dirty = true;
-                surf.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);
-                surf.settings = self
+                surf.window.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);
+                surf.material.settings = self
                     .style
                     .effects
-                    .resolve(&self.style.apps, surf.app_id.as_deref());
+                    .resolve(&self.style.apps, surf.window.app_id.as_deref());
                 surf.set_outline(self.style.outline);
-                surf.pass_combos.clear();
+                surf.window.pass_combos.clear();
 
                 if self.x.keys == crate::xwayland::Keys::Rules
                     && let Ok(class) = std::str::from_utf8(&w.class)
                 {
-                    surf.pass_combos.extend(
+                    surf.window.pass_combos.extend(
                         self.seat
                             .keys
                             .pass
@@ -112,8 +112,8 @@ impl State {
                             .filter(|r| r.matches(class))
                             .map(|r| r.combo),
                     );
-                    surf.pass_combos.sort_unstable();
-                    surf.pass_combos.dedup();
+                    surf.window.pass_combos.sort_unstable();
+                    surf.window.pass_combos.dedup();
                 }
             }
 
@@ -145,8 +145,8 @@ impl State {
                 x_index.get(&id).map(|&p| self.surfaces[p].id)
             });
             let surf = &mut self.surfaces[i];
-            let parent_changed = surf.parent_id != parent;
-            surf.parent_id = parent;
+            let parent_changed = surf.window.parent_id != parent;
+            surf.window.parent_id = parent;
             let resized = update_size(surf, w, xscale);
             if (resized || parent_changed)
                 && let Some(size) = surf.x.preferred
@@ -232,7 +232,7 @@ impl State {
             }
 
             let surf = &mut self.surfaces[i];
-            surf.parent_id = parent_id;
+            surf.window.parent_id = parent_id;
 
             if r != surf.rect {
                 if let Some(old) = surf.rect {
@@ -244,7 +244,7 @@ impl State {
                 }
 
                 surf.rect = r;
-                surf.border = false;
+                surf.decoration.border = false;
                 self.pointer.motion.invalidate_hit_cache();
             }
         }
@@ -328,8 +328,8 @@ fn update_size(surface: &mut Surface, w: &Window, scale: crate::scale::Scale) ->
         limits.min = size;
         limits.max = size;
     }
-    surface.limits = limits;
-    surface.pending_limits = limits;
+    surface.window.limits = limits;
+    surface.window.pending_limits = limits;
     std::mem::replace(&mut surface.x.preferred, preferred) != preferred
 }
 
@@ -342,7 +342,7 @@ fn first_map(
     if !surface.x.override_redirect
         && let Some(token) = window.startup_id.take()
     {
-        panel.launch_token_used(&token, surface.id, true, surface.app_id.as_deref());
+        panel.launch_token_used(&token, surface.id, true, surface.window.app_id.as_deref());
     }
 
     window.requested_full.take()

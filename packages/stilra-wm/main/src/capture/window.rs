@@ -53,7 +53,7 @@ pub(in crate::capture) fn find(
 }
 
 pub(in crate::capture) fn buffer_bounds(surface: &crate::state::Surface) -> Rect {
-    Rect::new(0, 0, surface.image_w.max(1), surface.image_h.max(1))
+    Rect::new(0, 0, surface.image.w.max(1), surface.image.h.max(1))
 }
 
 pub(super) struct Tree {

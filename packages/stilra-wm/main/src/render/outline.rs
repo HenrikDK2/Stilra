@@ -7,17 +7,17 @@ impl State {
     pub(crate) fn update_outline_corners(&mut self, index: usize, buffer: Option<&Buffer>) {
         let corners = self.detect_corners(index, buffer);
         let surface = &mut self.surfaces[index];
-        let changed = corners != surface.outline_corners;
+        let changed = corners != surface.decoration.corners;
 
         if changed {
-            surface.outline_corners = corners;
+            surface.decoration.corners = corners;
 
             if let Some(rect) = surface.rect {
                 self.dirty.add(rect);
             }
         }
 
-        if surface.popup.is_some() && surface.mapped {
+        if surface.popups.xdg.is_some() && surface.mapped {
             let content = surface.content();
             let geometry = surface.geometry_rect();
 
@@ -37,11 +37,13 @@ impl Corners {
     /// The committed geometry and how far in from each corner detection probes, or
     /// None when the surface shows no detected corners.
     pub(super) fn probe_area(surface: &Surface) -> Option<(Rect, i32)> {
-        if !surface.alpha
-            || surface.force_opaque
+        if !surface.image.alpha
+            || surface.material.force_opaque
             || surface.dma.current.is_some()
             || surface.held.is_some()
-            || (surface.top.is_none() && surface.x.window.is_none() && surface.popup.is_none())
+            || (surface.window.toplevel.is_none()
+                && surface.x.window.is_none()
+                && surface.popups.xdg.is_none())
         {
             return None;
         }
@@ -73,7 +75,7 @@ impl Corners {
             return Self::default();
         };
 
-        let pixels = surface.pixels.as_chunks::<4>().0;
+        let pixels = surface.image.pixels.as_chunks::<4>().0;
         // Vulkan can keep the SHM image unscaled and sample it during composition.
         let native = surface
             .native_scaled_image()
@@ -96,11 +98,12 @@ impl Corners {
 
             let (row, column) = (row as usize, column as usize);
             surface
+                .image
                 .solid_rows
                 .get(row)
                 .copied()
                 .flatten()
-                .or_else(|| pixels.get(row * surface.image_w as usize + column).copied())
+                .or_else(|| pixels.get(row * surface.image.w as usize + column).copied())
                 .map_or(0, |pixel| pixel[3])
         })
     }
@@ -168,13 +171,13 @@ pub(crate) struct Outline {
 impl Outline {
     pub fn for_surface(surface: &Surface, tile: Rect) -> Self {
         let content = surface.content_in(tile);
-        let corners = if surface.outline_corners.rounded()
-            && !surface.tiled_outline
-            && !surface.force_opaque
+        let corners = if surface.decoration.corners.rounded()
+            && !surface.decoration.tiled_outline
+            && !surface.material.force_opaque
             && surface.buffer_rect_in(content).clip(content) == content
             && (content.w, content.h) == (surface.geometry_rect().w, surface.geometry_rect().h)
         {
-            surface.outline_corners
+            surface.decoration.corners
         } else {
             Corners::default()
         };

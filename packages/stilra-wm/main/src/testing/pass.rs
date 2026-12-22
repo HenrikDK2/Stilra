@@ -85,7 +85,7 @@ impl PassHarness {
             .state
             .surfaces
             .iter()
-            .filter(|s| s.top.is_some())
+            .filter(|s| s.window.toplevel.is_some())
             .map(|s| s.id)
             .collect();
         assert_eq!(ids.len(), window_count);
@@ -116,24 +116,24 @@ impl PassHarness {
     }
 
     pub fn set_committed_callbacks(&mut self, index: usize, count: usize) {
-        self.state.surfaces[index].committed_callbacks = count;
+        self.state.surfaces[index].frames.committed = count;
     }
 
     pub fn set_opaque_surface(&mut self, index: usize, rect: Rect, stack: i8) {
         let s = &mut self.state.surfaces[index];
         s.rect = Some(rect);
-        s.image_w = rect.w;
-        s.image_h = rect.h;
-        s.alpha = false;
-        s.border = false;
-        s.stack = stack;
-        s.stack_root = None;
+        s.image.w = rect.w;
+        s.image.h = rect.h;
+        s.image.alpha = false;
+        s.decoration.border = false;
+        s.order.layer = stack;
+        s.order.root = None;
     }
 
     pub fn set_surface_stack(&mut self, index: usize, stack: i8, stack_root: Option<u32>) {
         let s = &mut self.state.surfaces[index];
-        s.stack = stack;
-        s.stack_root = stack_root;
+        s.order.layer = stack;
+        s.order.root = stack_root;
     }
 
     pub fn clear_dirty(&mut self) {

@@ -8,7 +8,7 @@ pub(crate) use crate::animation::Visual;
 pub(crate) struct Picture<'a> {
     pub pixels: &'a [u8],
     pub solid: Option<[u8; 4]>,
-    /// Rows of one color, which `pixels` may not hold (`Surface::solid_rows`).
+    /// Rows of one color, which `pixels` may not hold (`SurfaceImage::solid_rows`).
     pub solid_rows: &'a [Option<[u8; 4]>],
     pub width: i32,
     pub height: i32,
@@ -29,16 +29,19 @@ impl<'a> Picture<'a> {
         let content = surface.content_in(base);
 
         Self {
-            pixels: &surface.pixels,
-            solid: surface.solid_pixel,
-            solid_rows: &surface.solid_rows,
-            width: surface.image_w,
-            height: surface.image_h,
-            alpha: surface.alpha,
-            multiplier: surface.alpha_modifier.current(),
+            pixels: &surface.image.pixels,
+            solid: surface.image.solid_pixel,
+            solid_rows: &surface.image.solid_rows,
+            width: surface.image.w,
+            height: surface.image.h,
+            alpha: surface.image.alpha,
+            multiplier: surface.hints.alpha_modifier.current(),
             buffer: surface.buffer_rect_in(content),
             content,
-            border: surface.border.then_some(surface.border_color),
+            border: surface
+                .decoration
+                .border
+                .then_some(surface.decoration.border_color),
             outline: Outline::for_surface(surface, base),
         }
     }
@@ -139,7 +142,7 @@ pub(crate) fn project_damage(surface: &Surface, mut add: impl FnMut(Rect)) {
             return;
         };
         let clip = place.content.clip(place.tile);
-        if (place.image.w, place.image.h) != (surface.image_w, surface.image_h) {
+        if (place.image.w, place.image.h) != (surface.image.w, surface.image.h) {
             // Resampling may affect adjacent pixels beyond a rounded patch.
             add(place.image.clip(clip));
             return;

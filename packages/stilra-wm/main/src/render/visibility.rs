@@ -22,8 +22,8 @@ pub(crate) fn occluder(
 fn opaque_border(surface: &Surface, effects: bool) -> bool {
     // A backdrop uses the inactive outline, even on a focused window.
     // Shared coverage must also hold for the visible frame and callbacks.
-    !surface.border
-        || surface.border_color[3] == 255
+    !surface.decoration.border
+        || surface.decoration.border_color[3] == 255
             && !super::uses_rounded_outline(surface)
             && (!effects || surface.outline_color(false)[3] == 255)
 }
@@ -42,7 +42,7 @@ fn covers(state: &State, surface: &Surface, area: Rect, effects: bool) -> bool {
     let opaque_border = opaque_border(surface, effects);
 
     if !effects
-        && surface.stack_root.is_some()
+        && surface.order.root.is_some()
         && let Some(tile) = surface.rect
     {
         let inside = area.clip(surface.content());
@@ -53,12 +53,12 @@ fn covers(state: &State, surface: &Surface, area: Rect, effects: bool) -> bool {
                 || image_rect(surface).clip(inside) == inside && opaque_image(surface, inside));
     }
 
-    let opaque = !surface.alpha && (!effects || surface.full_opacity());
+    let opaque = !surface.image.alpha && (!effects || surface.full_opacity());
     opaque
         && surface.rect.is_some_and(|tile| {
             let image = image_rect(surface);
             image.clip(area) == area
-                || surface.border
+                || surface.decoration.border
                     && opaque_border
                     && tile.clip(area) == area
                     && image == tile.inset_by(surface.border_width())
@@ -79,9 +79,11 @@ pub(crate) fn project(
     let source = &surfaces[index];
 
     super::animated::project_damage(source, |rect| {
-        if source.stack == -2 || has_floats && source.stack_root.is_none() && source.stack <= 0 {
+        if source.order.layer == -2
+            || has_floats && source.order.root.is_none() && source.order.layer <= 0
+        {
             let occluders = Occluders { surfaces, hidden };
-            visible(dirty, rect, occluders, 0, source.stack == -2);
+            visible(dirty, rect, occluders, 0, source.order.layer == -2);
         } else {
             dirty.add(rect);
         }
@@ -109,9 +111,9 @@ fn visible(
     if depth < 16 {
         for (i, s) in surfaces.iter().enumerate() {
             let above = if background {
-                s.stack > -2
+                s.order.layer > -2
             } else {
-                s.stack_root.is_some()
+                s.order.root.is_some()
             };
 
             // Animated and peek-faded windows blend; they never cover (see `covers`).
@@ -167,12 +169,13 @@ fn visible(
 }
 
 pub(super) fn opaque_image(s: &Surface, image: Rect) -> bool {
-    if !s.alpha {
+    if !s.image.alpha {
         return true;
     }
 
     let b = s.buffer_rect();
 
-    s.opaque
+    s.regions
+        .opaque
         .covers(Rect::new(image.x - b.x, image.y - b.y, image.w, image.h))
 }

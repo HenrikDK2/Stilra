@@ -16,8 +16,8 @@ impl Image {
     /// ten-bit placeholder until the renderer samples the buffer.
     fn import_placeholder(&self, surface: &mut Surface, (w, h): (i32, i32)) -> bool {
         let stride = w as usize * 4;
-        if surface.pixels.len() != stride * h as usize {
-            surface.pixels = PixelStorage::new(stride * h as usize);
+        if surface.image.pixels.len() != stride * h as usize {
+            surface.image.pixels = PixelStorage::new(stride * h as usize);
         }
 
         surface.damage.clear();
@@ -37,12 +37,12 @@ impl crate::state::State {
             return;
         }
 
-        if surface.pixels.len() != pixels.len() {
-            surface.pixels = PixelStorage::new(pixels.len());
+        if surface.image.pixels.len() != pixels.len() {
+            surface.image.pixels = PixelStorage::new(pixels.len());
         }
 
-        surface.pixels.copy_from_slice(pixels);
-        surface.solid_rows.clear();
+        surface.image.pixels.copy_from_slice(pixels);
+        surface.image.solid_rows.clear();
 
         self.apply_restored(index, buffer, |_, surface, w, h, _| {
             surface.dma.replace_placeholder(false);

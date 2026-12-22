@@ -18,12 +18,12 @@ fn covered() -> Wire {
 fn cover_layout(wire: &mut Wire) {
     for (index, surface) in wire.state.surfaces.iter_mut().enumerate() {
         surface.rect = Some(Rect::new(0, 0, 16, 16));
-        surface.image_w = 16;
-        surface.image_h = 16;
-        surface.alpha = false;
-        surface.border = false;
-        surface.stack = index as i8;
-        surface.stack_root = None;
+        surface.image.w = 16;
+        surface.image.h = 16;
+        surface.image.alpha = false;
+        surface.decoration.border = false;
+        surface.order.layer = index as i8;
+        surface.order.root = None;
     }
 
     wire.state.dirty.clear();
@@ -39,9 +39,9 @@ fn fully_covered_waiters_do_not_arm_an_output_clock() {
 fn fully_covered_waiters_do_not_enter_a_gpu_submission() {
     let mut wire = covered();
     submit(&mut wire.state);
-    assert_eq!(wire.state.surfaces[0].submitted_callbacks, 0);
+    assert_eq!(wire.state.surfaces[0].frames.submitted, 0);
     assert!(!complete(&mut wire.state, Some(60)));
-    assert_eq!(wire.state.surfaces[0].completed_callbacks, 0);
+    assert_eq!(wire.state.surfaces[0].frames.completed, 0);
     assert!(wire.events().is_empty());
 }
 
@@ -50,7 +50,7 @@ fn fully_covered_waiters_do_not_complete_on_an_output_tick() {
     let mut wire = covered();
     wire.state.headless_tick_output(0);
     assert!(wire.events().is_empty());
-    assert_eq!(wire.state.surfaces[0].committed_callbacks, 1);
+    assert_eq!(wire.state.surfaces[0].frames.committed, 1);
 }
 
 #[stilra_unit::test]
@@ -71,7 +71,7 @@ fn an_unplaced_overview_window_keeps_its_callback_clock() {
         output_bit(wire.state.outputs[0].id)
     );
     submit(&mut wire.state);
-    assert_eq!(wire.state.surfaces[0].submitted_callbacks, 1);
+    assert_eq!(wire.state.surfaces[0].frames.submitted, 1);
     assert!(complete(&mut wire.state, Some(60)));
     wire.state.headless_tick_output(0);
     assert_eq!(wire.events(), [Event::Callback(1)]);
@@ -106,7 +106,7 @@ fn a_visible_submission_remains_deliverable_after_unplacing() {
     assert_ne!(wire.state.pending_headless_outputs(), 0);
     wire.state.headless_tick_output(0);
     assert_eq!(wire.events(), [Event::Callback(1)]);
-    assert_eq!(wire.state.surfaces[0].committed_callbacks, 0);
+    assert_eq!(wire.state.surfaces[0].frames.committed, 0);
 }
 
 #[stilra_unit::test]
@@ -122,7 +122,7 @@ fn a_completed_visible_prefix_does_not_include_new_covered_requests() {
     assert_ne!(wire.state.pending_headless_outputs(), 0);
     wire.state.headless_tick_output(0);
     assert_eq!(wire.events(), [Event::Callback(1)]);
-    assert_eq!(wire.state.surfaces[0].committed_callbacks, 1);
+    assert_eq!(wire.state.surfaces[0].frames.committed, 1);
     assert_eq!(wire.state.pending_headless_outputs(), 0);
 }
 
@@ -132,7 +132,7 @@ fn partial_and_translucent_cover_keep_callbacks_running() {
         let mut wire = covered();
 
         if translucent {
-            wire.state.surfaces[1].alpha = true;
+            wire.state.surfaces[1].image.alpha = true;
         } else {
             wire.state.surfaces[1].rect = Some(Rect::new(1, 0, 16, 16));
         }
@@ -155,21 +155,21 @@ fn covered_callbacks_do_not_throttle_presentation_or_fifo() {
         let hidden = wire.state.occluded_ids();
         assert_eq!(hidden, [wire.state.surfaces[0].id]);
         wire.state.callbacks.occlusion.recycle(hidden);
-        wire.state.surfaces[0].timing.ready = true;
+        wire.state.surfaces[0].frames.timing.ready = true;
         assert_ne!(wire.state.pending_headless_outputs(), 0);
 
         if composed {
             submit(&mut wire.state);
-            assert!(wire.state.surfaces[0].timing.submitted);
+            assert!(wire.state.surfaces[0].frames.timing.submitted);
             assert!(!complete(&mut wire.state, Some(60)));
         } else {
             wire.state.headless_tick_output(0);
         }
 
         assert_eq!(wire.events(), [Event::Sync(2), Event::Presented(2, 1)]);
-        assert_eq!(wire.state.surfaces[0].committed_callbacks, 1);
-        assert!(!wire.state.surfaces[0].timing.ready);
-        assert!(!wire.state.surfaces[0].timing.submitted);
+        assert_eq!(wire.state.surfaces[0].frames.committed, 1);
+        assert!(!wire.state.surfaces[0].frames.timing.ready);
+        assert!(!wire.state.surfaces[0].frames.timing.submitted);
         assert_eq!(wire.state.pending_headless_outputs(), 0);
     }
 }
@@ -179,13 +179,13 @@ fn feedback_without_callbacks_still_enters_and_completes_a_submission() {
     let mut wire = Wire::new();
     wire.feedback(0, 1);
     wire.commit(0);
-    wire.state.surfaces[0].timing.ready = true;
+    wire.state.surfaces[0].frames.timing.ready = true;
     submit(&mut wire.state);
-    assert!(wire.state.surfaces[0].timing.submitted);
-    assert_eq!(wire.state.surfaces[0].submitted_callbacks, 0);
+    assert!(wire.state.surfaces[0].frames.timing.submitted);
+    assert_eq!(wire.state.surfaces[0].frames.submitted, 0);
     assert!(!complete(&mut wire.state, Some(60)));
     assert_eq!(wire.events(), [Event::Sync(1), Event::Presented(1, 1)]);
-    assert!(!wire.state.surfaces[0].timing.submitted);
+    assert!(!wire.state.surfaces[0].frames.timing.submitted);
 }
 
 #[stilra_unit::test]
@@ -217,7 +217,7 @@ fn output_capture_exclusion_keeps_underlay_callbacks_running() {
     use wm_core::config::{ExcludeMatch, ExcludeMode, ExcludeRule};
 
     let mut wire = covered();
-    wire.state.surfaces[1].app_id = Some("excluded".into());
+    wire.state.surfaces[1].window.app_id = Some("excluded".into());
     wire.state
         .capture
         .sessions
@@ -275,11 +275,11 @@ fn hiding_resets_timing_but_keeps_captured_and_uncommitted_feedback() {
     let surface = &mut wire.state.surfaces[0];
     surface.rect = None;
     surface.captured = true;
-    surface.timing.ready = true;
-    surface.timing.submitted = true;
+    surface.frames.timing.ready = true;
+    surface.frames.timing.submitted = true;
     wire.state.flush_configures();
     let surface = &wire.state.surfaces[0];
-    assert!(!surface.timing.ready && !surface.timing.submitted);
+    assert!(!surface.frames.timing.ready && !surface.frames.timing.submitted);
     assert!(surface.ready_feedback() && surface.submitted_feedback());
     assert!(wire.events().is_empty());
 
@@ -287,5 +287,5 @@ fn hiding_resets_timing_but_keeps_captured_and_uncommitted_feedback() {
     wire.state.flush_configures();
     wire.state.flush_configures();
     assert_eq!(wire.events(), [Event::Discarded(2), Event::Discarded(1)]);
-    assert_eq!(wire.state.surfaces[0].presentation.pending.len(), 1);
+    assert_eq!(wire.state.surfaces[0].frames.presentation.pending.len(), 1);
 }

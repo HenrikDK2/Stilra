@@ -90,13 +90,13 @@ pub(in super::super) fn draw(
 
     let content = place.content.clip(clip);
 
-    if state.render.effects_enabled && surface.force_opaque && visible(content) {
+    if state.render.effects_enabled && surface.material.force_opaque && visible(content) {
         frame.fill(area(content), [0.0, 0.0, 0.0, 1.0])?;
     }
 
     let opacity = if state.render.effects_enabled {
-        place.opacity * f32::from(surface.effects.opacity) / 100.0
-            * (surface.alpha_modifier.current() as f32 / u32::MAX as f32)
+        place.opacity * f32::from(surface.material.effects.opacity) / 100.0
+            * (surface.hints.alpha_modifier.current() as f32 / u32::MAX as f32)
     } else {
         place.opacity
     };
@@ -130,11 +130,14 @@ pub(in super::super) fn draw(
     }
 
     // Draw the handle over the client image, without reserving any space.
-    if focus && color.is_some() && surface.handle_color[3] != 0 {
+    if focus && color.is_some() && surface.decoration.indicator.handle_color[3] != 0 {
         let bar = place.outline.handle_rect().clip(clip);
 
         if visible(bar) {
-            frame.fill(area(bar), premultiplied(surface.handle_color))?;
+            frame.fill(
+                area(bar),
+                premultiplied(surface.decoration.indicator.handle_color),
+            )?;
         }
     }
 
@@ -156,7 +159,7 @@ fn backdrop(
 ) -> Result<bool> {
     // A smooth or full-window live backdrop is part of the fading surface.
     // A separate opaque reconstruction would erase the scene below it.
-    if surface.backdrop.smooth() && place.opacity < 1.0 {
+    if surface.material.backdrop.smooth() && place.opacity < 1.0 {
         // Run the panel's blend pipeline on the transparent first frame,
         // before the presentation starts its clock. A cold pipeline can
         // otherwise stall for most of the fade on the first visible frame.
@@ -165,7 +168,7 @@ fn backdrop(
         }
         let shown = place.image.clip(place.content).clip(clip);
         if visible(shown)
-            && surface.solid_pixel.is_none()
+            && surface.image.solid_pixel.is_none()
             && !lazy::without_texture(surface)
             && let Some(blurred) = backdrops.get(&surface.id)
         {
@@ -174,7 +177,7 @@ fn backdrop(
             } else {
                 0.0
             };
-            if surface.backdrop.full_window() {
+            if surface.material.backdrop.full_window() {
                 if let Some(mut draw) = frame.frosted_client(blurred, surface.id, area(place.image))
                 {
                     draw.blend_piece(area(shown), place.opacity, client_opacity)?;
@@ -192,7 +195,7 @@ fn backdrop(
                     return Ok(false);
                 }
                 // Blit only the unfiltered parts so blurred pieces blend once.
-                if !surface.blur.covers_at(place.image, shown) {
+                if !surface.material.blur.covers_at(place.image, shown) {
                     for &rect in scratch.partition(shown) {
                         frame.blit(surface.id, area(place.image), area(rect), opacity)?;
                     }
@@ -218,7 +221,7 @@ fn backdrop(
         .ok_or_else(|| Error::other("backdrop not prepared"))?;
     if opacity == 1.0
         && surface.visual.is_none()
-        && surface.solid_pixel.is_none()
+        && surface.image.solid_pixel.is_none()
         && !lazy::without_texture(surface)
         && let Some(mut draw) = frame.frosted_client(blurred, surface.id, area(place.image))
     {
@@ -226,7 +229,7 @@ fn backdrop(
         // gaps between dock segments. Fused draws replace only blur pieces.
         let shown = place.image.clip(place.content);
         let scissor = shown.clip(clip);
-        if !surface.blur.covers_at(place.image, shown) && visible(scissor) {
+        if !surface.material.blur.covers_at(place.image, shown) && visible(scissor) {
             draw.blit_client(area(scissor))?;
         }
         for rect in pieces {
@@ -242,8 +245,8 @@ fn backdrop(
 }
 
 fn solid_color(state: &State, surface: &Surface) -> Option<[u8; 4]> {
-    let mut color = surface.solid_pixel?;
-    if state.render.effects_enabled && surface.force_opaque {
+    let mut color = surface.image.solid_pixel?;
+    if state.render.effects_enabled && surface.material.force_opaque {
         color[3] = 255;
     }
     Some(color)
@@ -265,12 +268,12 @@ fn record_draw(
     }
     let animated = surface.visual.is_some();
     let scaled = surface.scaling.placement.is_some()
-        || (place.image.w, place.image.h) != (surface.image_w, surface.image_h);
+        || (place.image.w, place.image.h) != (surface.image.w, surface.image.h);
     let solid = solid_color(state, surface).map(|color| color[3]);
     let alpha = match solid {
         Some(255) => 2,
         Some(_) => 1,
-        None if !surface.alpha => 0,
+        None if !surface.image.alpha => 0,
         None if !animated && !scaled && visibility::opaque_image(surface, area) => 3,
         None => 1,
     };
@@ -282,7 +285,7 @@ fn record_draw(
         | u64::from(state.capture.exclude.hides(surface.id)) << 5
         | u64::from(scaled) << 6
         | u64::from(place.image.clip(place.content) != place.image) << 7
-        | u64::from(surface.stack == -2) << 8
+        | u64::from(surface.order.layer == -2) << 8
         | u64::from(!focus) << 9
         | u64::from(effects::filtered(state.render.effects_enabled, surface)) << 10;
     span.set_arg(1, pixels(area));

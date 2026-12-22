@@ -58,13 +58,13 @@ pub(super) fn write(out: &mut impl Write, state: &State, spec: &str) -> io::Resu
         if surface.entered == 0 || !surface.rect.is_some_and(|r| r.w > 0 && r.h > 0) {
             continue;
         }
-        if surface.popup.is_some() {
+        if surface.popups.xdg.is_some() {
             writeln!(out, "popup {id}")?;
         }
-        let name = if surface.layer.is_some() {
-            &surface.layer_namespace
+        let name = if surface.layer_shell.role.is_some() {
+            &surface.layer_shell.namespace
         } else {
-            surface.app_id.as_deref().unwrap_or_default()
+            surface.window.app_id.as_deref().unwrap_or_default()
         };
         if name == "panel"
             && let Some(rect) = surface.rect

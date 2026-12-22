@@ -57,7 +57,7 @@ impl State {
         }
         let start = crate::profile::surfaces::owner_start_ticks(pid)?;
         let mut clients = self.surfaces.iter().filter_map(|surface| {
-            if !surface.mapped || surface.top.is_none() {
+            if !surface.mapped || surface.window.toplevel.is_none() {
                 return None;
             }
 

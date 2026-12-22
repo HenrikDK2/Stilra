@@ -73,10 +73,10 @@ impl Surface {
     /// Texture-only commits never produce row overrides. Retain the sized
     /// table for CPU fallback, but invalidate it only on transition.
     pub(super) fn enter_lazy(&mut self) {
-        if !self.lazy {
-            self.pixels = PixelStorage::default();
-            self.solid_rows.fill(None);
-            self.lazy = true;
+        if !self.image.upload.lazy {
+            self.image.pixels = PixelStorage::default();
+            self.image.solid_rows.fill(None);
+            self.image.upload.lazy = true;
             self.forget_row_hashes();
         }
     }
@@ -88,8 +88,8 @@ impl State {
         let mask = self.lazy_commit_gate(index, buffer, (bounds.w, bounds.h));
         let surface = &mut self.surfaces[index];
 
-        if surface.profile_lazy_gate != mask {
-            surface.profile_lazy_gate = mask;
+        if surface.trace.lazy_gate != mask {
+            surface.trace.lazy_gate = mask;
             crate::profile::surfaces::lazy_gate(surface.id, mask);
         }
 
@@ -103,7 +103,7 @@ impl State {
         let surface = &self.surfaces[index];
         let image = surface
             .native_scaled_image()
-            .map_or((surface.image_w, surface.image_h), |image| {
+            .map_or((surface.image.w, surface.image.h), |image| {
                 (image.width, image.height)
             });
         let mask = self.lazy_commit_gate(index, buffer, (buffer.w, buffer.h));
@@ -129,8 +129,8 @@ impl State {
         };
 
         let checks = [
-            (size != (surface.image_w, surface.image_h), gate::SIZE),
-            (buffer.alpha != surface.alpha, gate::ALPHA),
+            (size != (surface.image.w, surface.image.h), gate::SIZE),
+            (buffer.alpha != surface.image.alpha, gate::ALPHA),
             (buffer.ten_bit, gate::BUFFER_TEN_BIT),
         ];
 
@@ -161,23 +161,25 @@ impl State {
             // commits (`gpu::compose`) and readers read the texture back. One with
             // un-uploaded pixels keeps them until it shows.
             (
-                !surface.mapped || (!shown && !surface.lazy && !uploaded),
+                !surface.mapped || (!shown && !surface.image.upload.lazy && !uploaded),
                 gate::HIDDEN,
             ),
-            (surface.ten_bit, gate::TEN_BIT),
-            (surface.pixels_lost, gate::PIXELS_LOST),
+            (surface.image.ten_bit, gate::TEN_BIT),
+            (surface.image.upload.lost, gate::PIXELS_LOST),
             (surface.captured, gate::CAPTURED),
             // CPU resampling reads the buffer-size pixels; native sampling reads the texture.
             (surface.cpu_resampled(), gate::RESAMPLE),
-            (surface.solid_pixel.is_some(), gate::SOLID),
+            (surface.image.solid_pixel.is_some(), gate::SOLID),
             (color, gate::COLOR),
-            (surface.hdr.is_some(), gate::HDR),
+            (surface.image.hdr.is_some(), gate::HDR),
             (surface.held.is_some(), gate::HELD),
             (surface.dma.current.is_some(), gate::DMABUF),
             // Rounded-corner detection reads alpha pixels of windows and popups; it follows
             // the client buffer's corner blocks (`corner_key`) unless a transform hides them.
             (
-                surface.alpha && surface.has_pixel_corners() && !surface.corner_key_supported(),
+                surface.image.alpha
+                    && surface.has_pixel_corners()
+                    && !surface.corner_key_supported(),
                 gate::CORNERS,
             ),
             (
@@ -201,10 +203,11 @@ impl State {
     fn release_uploaded_pixels_with(&mut self, uploaded: impl Fn(&Surface) -> bool) {
         for index in 0..self.surfaces.len() {
             let surface = &self.surfaces[index];
-            let bytes = surface.image_w.max(0) as usize * surface.image_h.max(0) as usize * 4;
-            let held = surface.native_pixels_held() || (bytes > 0 && surface.pixels.len() == bytes);
+            let bytes = surface.image.w.max(0) as usize * surface.image.h.max(0) as usize * 4;
+            let held =
+                surface.native_pixels_held() || (bytes > 0 && surface.image.pixels.len() == bytes);
 
-            if (!surface.lazy || surface.native_pixels_held())
+            if (!surface.image.upload.lazy || surface.native_pixels_held())
                 && held
                 && self.texture_gate_with_upload(surface, uploaded(surface)) == 0
             {
@@ -227,7 +230,7 @@ impl State {
         surface.enter_lazy();
 
         // A surface whose diff failed tries again later: its content can change character.
-        surface.rows.retry();
+        surface.image.upload.rows.retry();
 
         // A deferred commit may bring its rows, copied off the event loop.
         let prepared = self.shm.applying.take_if(|(id, _)| *id == surface.id);
@@ -258,7 +261,7 @@ impl State {
                     // inline against the fresh row table here.
                     (regions, PendingRows::Inline)
                 } else {
-                    surface.rows.copied(diff);
+                    surface.image.upload.rows.copied(diff);
 
                     // A hash-only job brought no rows: the damage copies below.
                     if gpu.commit_prepared(surface.id, &mut regions) {
@@ -297,7 +300,12 @@ impl State {
                 .ok()
                 .map(|map| &***map)
         };
-        let Ok(bands) = surface.rows.bands(pending, &damages, bounds, buffer, read) else {
+        let Ok(bands) = surface
+            .image
+            .upload
+            .rows
+            .bands(pending, &damages, bounds, buffer, read)
+        else {
             return false;
         };
 
@@ -362,15 +370,15 @@ impl State {
         for index in 0..self.surfaces.len() {
             let surface = &mut self.surfaces[index];
 
-            if surface.lazy {
-                let bytes = surface.image_w.max(0) as usize * surface.image_h.max(0) as usize * 4;
-                surface.lazy = false;
-                surface.pixels_lost = true;
+            if surface.image.upload.lazy {
+                let bytes = surface.image.w.max(0) as usize * surface.image.h.max(0) as usize * 4;
+                surface.image.upload.lazy = false;
+                surface.image.upload.lost = true;
                 surface.forget_native_texture();
 
                 if !self.reimport_lost_pixels(index) {
                     let surface = &mut self.surfaces[index];
-                    surface.pixels = PixelStorage::new(bytes);
+                    surface.image.pixels = PixelStorage::new(bytes);
                     asked |= surface.request_repaint(&mut self.serial);
                 }
 
