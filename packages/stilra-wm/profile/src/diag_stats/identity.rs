@@ -1,9 +1,9 @@
 //! `build_identities`: surface id to app, pid, process and label.
 
-use super::{Context, Ordered, arg, argi, ordered::union_order};
+use super::{Context, Ordered, arg, argi};
 use crate::json::{Dict, Value};
 use crate::py::str_of;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 fn pid_key(value: &Value) -> Option<i128> {
     value.as_i128()
@@ -66,11 +66,10 @@ pub fn build(context: &Context) -> Ordered<i128, Value> {
         }
     }
 
-    let first: Vec<i128> = pids.keys().copied().collect();
-    let second: Vec<i128> = apps.keys().copied().collect();
+    let surfaces: BTreeSet<i128> = pids.keys().chain(apps.keys()).copied().collect();
     let mut rows = Ordered::default();
 
-    for surface in union_order(&first, &second) {
+    for surface in surfaces {
         let pid = pids.get(&surface).cloned().unwrap_or_default();
         let key = pid_key(&pid);
         let lookup = |table: &HashMap<i128, Value>| {
