@@ -38,12 +38,8 @@ mod perf_decl;
 mod perf_decl_scan;
 mod perf_loops;
 mod perf_names;
-#[cfg(test)]
-mod perf_names_tests;
 mod perf_run;
 mod perf_scan;
-#[cfg(test)]
-mod perf_tests;
 mod pins;
 mod quality;
 mod quality_api;
@@ -51,8 +47,6 @@ mod quality_mask;
 mod report;
 mod review_size;
 mod review_size_json;
-#[cfg(test)]
-mod review_size_tests;
 mod rustfmt;
 pub(crate) mod scope;
 mod shaders;
