@@ -8,6 +8,10 @@
 
 mod settle;
 
+/// Real time without a wakeup, CPU use or a running thread that makes the apps quiet. A round
+/// that waited a whole frame spent a quarter of all journey time confirming silence.
+const QUIET: Duration = Duration::from_millis(2);
+
 use crate::{
     App, Frame, Meta, activity::Activity, desktop, desktop::Desktop, input, remote::Remote, shot,
 };
@@ -206,7 +210,7 @@ impl<C: Compositor> Journey<C> {
 
     /// Serves the compositor until `ready` holds. The clock stays frozen while a
     /// wakeup is ready (child processes are talking) or while an app's process tree is
-    /// still working (a thread runs, or used CPU during the last frame of real time):
+    /// still working (a thread runs, or used CPU during the last [`QUIET`] of real time):
     /// it advances one frame only once everything is idle, so an app's deadlines never
     /// overtake work in flight however slow the machine. Fails after [`WAIT_LIMIT`]
     /// worth of quiet frames (no wakeup and no app CPU time: a starved app under load
@@ -247,7 +251,7 @@ impl<C: Compositor> Journey<C> {
 
             let before = self.activity();
             let busy = !self.apps.is_empty()
-                && wait_readable(self.fixture.wakeups(), self.frame).expect("wait for wakeups");
+                && wait_readable(self.fixture.wakeups(), QUIET).expect("wait for wakeups");
             let now = self.activity();
             let working = before.busy_since(&now);
             self.busy = before.busy_threads(&now);
@@ -261,7 +265,8 @@ impl<C: Compositor> Journey<C> {
                 waited += step;
             }
 
-            total += if working { self.frame } else { step };
+            // Real time for a working app, so a loaded machine gets as long as before.
+            total += if working { QUIET } else { step };
             self.fixture.advance(step);
         }
     }

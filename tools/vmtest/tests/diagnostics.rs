@@ -10,7 +10,7 @@ use stilra_tool_common::json::Json;
 use stilra_tool_common::rx::Regex;
 use stilra_tool_common::testing::TempDir;
 use stilra_vmtest::diagnostics::{
-    COMMAND_BYTES, Capture, MAX_THREADS, collect, process_state, run_command,
+    COMMAND_BYTES, Capture, MAX_THREADS, collect, process_state, run_command, run_within,
 };
 use stilra_vmtest::jsonout::Value;
 use stilra_vmtest::wait_event::{Outcome, failure_report, follow};
@@ -126,7 +126,7 @@ fn command_output_is_bounded() {
 
 #[test]
 fn command_timeout_is_bounded() {
-    let result = run_command(&words(&["sh", "-c", "echo started; sleep 60"]));
+    let result = run_within(&words(&["sh", "-c", "echo started; sleep 60"]), "0.3s");
 
     assert_eq!(result.get("status"), Some(&Value::Int(124)));
     assert!(matches!(result.get("text"), Some(Value::Str(text)) if text.contains("started")));
