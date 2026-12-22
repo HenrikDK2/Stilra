@@ -138,7 +138,7 @@ impl Manager {
             return Ok(());
         }
 
-        let atoms = self.atoms.as_ref().unwrap();
+        let atoms = interned(&self.atoms);
         self.conn
             .set_selection_owner(self.settings.owner, atoms.xsettings_selection, time)?;
         let sequence = self.conn.get_selection_owner(atoms.xsettings_selection)?;
@@ -153,7 +153,7 @@ impl Manager {
             return self.close_settings();
         }
 
-        let atoms = self.atoms.as_ref().unwrap();
+        let atoms = interned(&self.atoms);
         self.conn.client_message(
             self.root,
             STRUCTURE_NOTIFY,

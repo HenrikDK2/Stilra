@@ -122,6 +122,14 @@ pub(super) fn within_reply_cap(len: usize) -> bool {
     len < MAX_REPLIES
 }
 
+/// The atoms, where one is needed: events wait in `early_events` until all are interned, and
+/// no reply that needs them is asked for before.
+fn interned(atoms: &Option<Atoms>) -> &Atoms {
+    atoms
+        .as_ref()
+        .expect("events and replies wait for the atoms")
+}
+
 impl Manager {
     pub(super) fn window_entry(&mut self, window: u32) -> Option<&mut Window> {
         insert_window(&mut self.windows, window)
@@ -214,7 +222,7 @@ impl Manager {
                     }
                     Some(reply @ (Reply::Text(owner, time) | Reply::TextPart(owner, time))) => {
                         if owner == self.selection.remote && time == self.selection.timestamp {
-                            let atoms = self.atoms.as_ref().unwrap();
+                            let atoms = interned(&self.atoms);
                             let part = matches!(reply, Reply::TextPart(..));
                             let property = r.property()?;
                             let parts = &mut self.selection.parts;
@@ -237,7 +245,7 @@ impl Manager {
                     }
                     Some(Reply::FocusParent(depth)) => {
                         let sequence = r.sequence;
-                        let parent = u32::from_le_bytes(r.bytes()[12..16].try_into().unwrap());
+                        let parent = focus::tree_parent(&r)?;
                         self.checked_focus(sequence, parent, depth, host)?;
                     }
                     Some(Reply::Owner) => {
@@ -245,19 +253,14 @@ impl Manager {
                             return Err(io::Error::other("WM selection unavailable"));
                         }
 
-                        self.atoms.as_ref().unwrap().announce(
-                            &mut self.conn,
-                            self.root,
-                            self.owner,
-                            0,
-                        )?;
+                        interned(&self.atoms).announce(&mut self.conn, self.root, self.owner, 0)?;
                     }
                     Some(Reply::SettingsOwner(time)) => {
                         let owner = r.id();
                         self.announce_settings(owner, time)?;
                     }
                     Some(Reply::Property(w, atom)) => {
-                        let a = self.atoms.as_ref().unwrap();
+                        let a = interned(&self.atoms);
                         properties::apply_property(&mut self.windows, a, host, (w, atom), &r)?
                     }
                     Some(Reply::Resources) => {

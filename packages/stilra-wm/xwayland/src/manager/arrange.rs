@@ -56,7 +56,7 @@ impl Manager {
         }
 
         self.sync_focus(host)?;
-        let a = self.atoms.as_ref().unwrap();
+        let a = interned(&self.atoms);
         let time = host.x().focus.time();
 
         for id in host.x().close.drain(..) {
@@ -77,13 +77,14 @@ impl Manager {
     /// Lets the compositor pair and place surfaces, then configures the managed X windows
     /// to match. Returns the X window holding focus, zero for none.
     fn reconcile(&mut self, host: &mut impl XwmHost) -> io::Result<u32> {
-        let resource_mask = self.conn.setup().unwrap().resource_mask;
+        let setup = self.conn.setup().ok_or(io::ErrorKind::InvalidData)?;
+        let resource_mask = setup.resource_mask;
         let placement = host.reconcile(Reconcile {
             windows: &mut self.windows,
             peer: &self.peer,
             resource_mask,
         });
-        let a = self.atoms.as_ref().unwrap();
+        let a = interned(&self.atoms);
         let xscale = host.xscale();
 
         for managed in placement.managed {
