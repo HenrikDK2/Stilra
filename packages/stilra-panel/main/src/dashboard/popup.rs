@@ -1,7 +1,7 @@
 use crate::{Content, Result, Screen, State, scale::ScaleTarget};
 
 use stilra_ui::{Painter, Rect, Scale, Shapes};
-use stilra_wlclient::{BufferedSurface, Output, Scaling, Size, SurfaceDamage, SurfaceScale};
+use stilra_wlclient::{BufferedSurface, Output, Scaling, Size, SurfaceScale};
 
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, delegate_noop,
@@ -37,6 +37,8 @@ mod clip;
 mod control;
 #[path = "popup/paint.rs"]
 mod paint;
+#[path = "popup/shown.rs"]
+mod shown;
 #[path = "popup/state.rs"]
 mod state;
 pub use control::{Control, battery_glyph, battery_low, battery_power_name, battery_status};
@@ -57,6 +59,7 @@ pub struct Popup {
     target: BufferedSurface,
     frost_region: stilra_app::FrostRegion,
     pixels: Vec<u32>,
+    pub shown: shown::Shown,
     pointer_motion: stilra_app::pointer::Motion,
     motion: crate::drawer::Expand,
     /// Body height of a popup whose content height changes while it is open.
@@ -163,6 +166,7 @@ impl Screen {
                 .scale(scale)
                 .build(),
             pixels: Vec::new(),
+            shown: Default::default(),
             pointer_motion: Default::default(),
             motion: Default::default(),
             fit: {
@@ -244,17 +248,19 @@ impl Popup {
             },
         );
         slot.write_pixels(&self.pixels);
-        self.surface.damage(0, 0, width, height);
+        let previews = matches!(self.detail, Detail::Previews(_));
+        let damage = self.shown.damage(previews, size, &mut self.pixels);
         // The last Calendar frame requests one callback so teardown and clock tint
         // advance even when the compositor still owns the final buffer.
         let schedule = moving
             || self.fit.moving()
+            || previews
             || self.closing
                 && matches!(
                     self.detail,
                     Detail::Calendar | Detail::ZeroTier | Detail::AppTip(_)
                 );
-        slot.present_with(SurfaceDamage::None, schedule, |surface| {
+        slot.present_with(damage, schedule, |surface| {
             match self.detail {
                 Detail::Live => {
                     self.pointer_motion

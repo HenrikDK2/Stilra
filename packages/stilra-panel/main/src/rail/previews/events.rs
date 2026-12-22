@@ -1,8 +1,17 @@
 //! Route preview protocol events to their owning popup.
 
-use super::State;
+use super::{Previews, State};
 use stilra_share_protocol::client::{wm_share_pool_v1 as pool, wm_share_session_v1 as session};
 use wayland_client::{Connection, Dispatch, QueueHandle};
+
+impl Previews {
+    /// The popup has painted the latest pictures, so the windows may draw the next ones.
+    pub fn capture_next(&mut self) {
+        for (_, thumbnail) in &mut self.sources {
+            thumbnail.capture_next();
+        }
+    }
+}
 
 impl Dispatch<session::WmShareSessionV1, u32> for State {
     fn event(
@@ -42,8 +51,9 @@ impl Dispatch<pool::WmSharePoolV1, u32> for State {
                 .iter_mut()
                 .find(|(_, thumbnail)| thumbnail.owns_pool(object))
             && thumbnail.pool_event(object, event)
+            && let Some(popup) = screen.preview_popup()
         {
-            screen.dirty_previews();
+            popup.shown.outdated = true;
         }
     }
 }

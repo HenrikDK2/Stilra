@@ -17,6 +17,10 @@ const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 
 /// Retains the latest image and arms one capture at a time. Drop to stop capture.
 ///
+/// The captured window draws its next frame once a capture read this one. After each new
+/// image the host therefore calls [`Self::capture_next`] with its next painted frame, or
+/// a hidden window would draw faster than any screen.
+///
 /// ```no_run
 /// # use stilra_share_protocol::client::wm_share_session_v1::WmShareSessionV1;
 /// # use stilra_share_protocol::thumbnail::Thumbnail;
@@ -29,6 +33,8 @@ pub struct Thumbnail {
     session: WmShareSessionV1,
     pool: Option<WmSharePoolV1>,
     slots: [Option<Slot>; 2],
+    /// The slot to capture into once the host has painted the latest image.
+    next: Option<u32>,
     maximum: (u32, u32),
     pool_size: (u32, u32),
     xrgb: bool,
@@ -43,6 +49,7 @@ impl Thumbnail {
             session,
             pool: None,
             slots: [None, None],
+            next: None,
             maximum: (0, 0),
             pool_size: (0, 0),
             xrgb: false,
@@ -135,6 +142,7 @@ impl Thumbnail {
         }
 
         self.slots = [None, None];
+        self.next = None;
         self.pool_size = (0, 0);
     }
 
@@ -145,7 +153,17 @@ impl Thumbnail {
         std::mem::replace(&mut self.visible, false)
     }
 
-    /// Handle events on the pool; returns whether a new image can be painted.
+    /// The host painted the latest image: arm the capture of the one after it.
+    pub fn capture_next(&mut self) {
+        if let Some(slot) = self.next.take()
+            && let Some(pool) = &self.pool
+        {
+            pool.capture(slot);
+        }
+    }
+
+    /// Handle events on the pool; returns whether a new image can be painted. The next
+    /// capture then waits for [`Self::capture_next`].
     pub fn pool_event(&mut self, object: &WmSharePoolV1, event: pool::Event) -> bool {
         if self.pool.as_ref() != Some(object) {
             return false;
@@ -188,7 +206,13 @@ impl Thumbnail {
             } => {
                 let result =
                     !self.private && self.read(slot, (crop_x, crop_y), (crop_width, crop_height));
-                object.capture(slot);
+
+                if result {
+                    self.next = Some(slot);
+                } else {
+                    object.capture(slot);
+                }
+
                 return result;
             }
             _ => {}

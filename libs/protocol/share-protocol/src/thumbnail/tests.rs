@@ -114,3 +114,35 @@ fn read_rejects_slot_whose_stride_is_smaller_than_crop_row() {
     assert!(!preview.read(0, (0, 0), (100, 100)));
     assert!(preview.image().is_none());
 }
+
+#[test]
+fn only_a_new_image_holds_back_the_next_capture() {
+    use wayland_client::Proxy;
+
+    let ready = |width| pool::Event::Ready {
+        slot: 0,
+        crop_x: 0,
+        crop_y: 0,
+        crop_width: width,
+        crop_height: 100,
+        pts_hi: 0,
+        pts_lo: 0,
+        seq: 1,
+    };
+    let mut preview = thumbnail(160, 100);
+    let backend = preview.session.backend().clone();
+    let object = WmSharePoolV1::inert(backend);
+    preview.pool = Some(object.clone());
+
+    assert!(preview.pool_event(&object, ready(160)));
+    assert_eq!(preview.next, Some(0), "waits until the image was painted");
+    preview.capture_next();
+    assert_eq!(preview.next, None);
+
+    // Nothing will be painted for these, so waiting for that would stop the preview.
+    assert!(!preview.pool_event(&object, ready(161)));
+    assert_eq!(preview.next, None);
+    preview.private = true;
+    assert!(!preview.pool_event(&object, ready(160)));
+    assert_eq!(preview.next, None);
+}

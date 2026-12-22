@@ -229,7 +229,7 @@ impl Popup {
             && (self.dirty
                 || self.fit.moving()
                 || self.pointer_motion.frame_due()
-                || self.motion.moving() && self.target.ready())
+                || (self.motion.moving() || self.shown.outdated) && self.target.ready())
     }
 
     pub fn bounds(&self) -> Rect {
@@ -305,6 +305,8 @@ impl Screen {
             return Ok(());
         };
 
+        let next_frame = popup.target.ready();
+
         self.calendar.month.set_today(content.clock.local_date);
         self.calendar.week_numbers = content.config.iso;
 
@@ -318,6 +320,16 @@ impl Screen {
             zerotier: &mut self.zerotier,
         };
 
-        popup.paint(shm, queue, content, data, (&mut self.popup_shapes, frost))
+        popup.paint(shm, queue, content, data, (&mut self.popup_shapes, frost))?;
+
+        // Once per popup frame, together for all cards: they then arrive for the next one.
+        if next_frame
+            && !popup.shown.outdated
+            && let Some(previews) = &mut self.previews
+        {
+            previews.capture_next();
+        }
+
+        Ok(())
     }
 }
