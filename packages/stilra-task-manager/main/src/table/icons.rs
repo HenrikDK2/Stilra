@@ -41,6 +41,7 @@ impl App {
             names
                 .iter()
                 .map(|(themed, id)| (id.unwrap_or(themed.as_str()), side)),
+            |_| {},
         );
     }
 }
