@@ -289,6 +289,39 @@ impl Entries {
             self.visible.remove(index);
         }
 
+        self.reclaim_names();
+    }
+
+    /// Removes many entries in one pass over each index instead of one pass per entry.
+    pub fn remove_all(&mut self, ids: &[EntryId]) {
+        /// Up to here, single removals touch less memory than rebuilding the indexes.
+        const FEW: usize = 8;
+
+        if ids.len() <= FEW {
+            for &id in ids {
+                self.remove(id);
+            }
+            return;
+        }
+
+        for &id in ids {
+            let Some(index) = id.position(&self.entries) else {
+                continue;
+            };
+            self.dead_bytes += std::mem::take(&mut self.entries[index].length) as usize;
+            self.live -= 1;
+            self.selected.remove(&id);
+        }
+
+        let entries = &self.entries;
+        let live = |record: &RecordIndex| entries[record.0 as usize].length > 0;
+        self.by_name.retain(live);
+        self.ordered.retain(live);
+        self.visible.retain(|id| id.position(entries).is_some());
+        self.reclaim_names();
+    }
+
+    fn reclaim_names(&mut self) {
         if self.reclaim_records()
             || self.dead_bytes > COMPACT_THRESHOLD
             || self.dead_bytes > self.names.len() / 2

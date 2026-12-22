@@ -163,9 +163,10 @@ impl App {
                 Sizing {
                     known: self.navigation.size_cache.known(&path),
                 },
+                self.settings.sort,
             )
         } else {
-            Task::List(path.clone())
+            Task::List(path.clone(), self.settings.sort)
         };
 
         if self.lanes.load(next, device, Priority::Listing, task) {
