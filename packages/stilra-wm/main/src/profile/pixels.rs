@@ -44,11 +44,11 @@ fn pack_pair((w, h): (i32, i32)) -> u64 {
         | u64::from(h.clamp(0, i32::from(u16::MAX)) as u16)
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::pack_pair;
 
-    #[test]
+    #[stilra_unit::test]
     fn pack_pair_clamps_negative_values_without_corrupting_upper_bits() {
         assert_eq!(pack_pair((1920, -1)), 1920u64 << 16);
         assert_eq!(pack_pair((-5, 1080)), 1080);

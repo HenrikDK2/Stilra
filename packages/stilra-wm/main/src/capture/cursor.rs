@@ -7,8 +7,8 @@
 
 use super::{Content, policy::Verdict};
 
-use crate::handlers::cursor_shape::Cursor;
 use crate::state::{State, Surface};
+use wm_input::cursor::Cursor;
 
 use wayland_protocols::ext::image_copy_capture::v1::server::{
     ext_image_copy_capture_cursor_session_v1::ExtImageCopyCaptureCursorSessionV1 as CursorObject,

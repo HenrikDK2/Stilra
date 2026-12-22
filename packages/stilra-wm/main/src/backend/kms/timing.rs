@@ -166,9 +166,9 @@ fn send_callbacks(surface: &mut crate::state::Surface, count: usize, ns: u64) {
 #[cfg(feature = "unit-tests")]
 pub(crate) mod tests {
     use super::*;
-    use crate::commit::cursor_surface::Source;
     use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
     use wayland_server::Display;
+    use wm_input::cursor::Source;
 
     #[derive(Default)]
     struct Client {

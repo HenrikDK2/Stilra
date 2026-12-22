@@ -12,7 +12,6 @@ mod flip;
 use super::buffer::OwnedFramebuffer;
 use super::{CursorPlane, Plan, Session, plan::Result};
 use crate::cursor_theme::Image;
-use crate::handlers::cursor_shape::Cursor;
 use crate::render::output_color::OutputColor;
 pub(super) use color::ColorFacts;
 use color::{encode_sprite, probes};
@@ -20,6 +19,7 @@ use flip::{FlipState, commit_plane_visibility};
 use stilra_sys_display::drm;
 use wm_core::layout::Rect;
 use wm_core::sprite::sprite_rect;
+use wm_input::cursor::Cursor;
 
 /// Plane buffer size when the driver reports no cursor capability.
 const LEGACY_SIZE: (u32, u32) = (64, 64);

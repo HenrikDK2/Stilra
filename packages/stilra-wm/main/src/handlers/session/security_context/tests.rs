@@ -70,7 +70,7 @@ fn terminal_accept_error_removes_both_watches() {
         token: BASE,
         socket,
         close: close.into(),
-        sandbox: Arc::new(Sandbox::collect(&mut Pending::default())),
+        sandbox: Arc::new(super::sandbox(&mut Pending::default())),
     });
     peer.write_all(b"ready").unwrap();
 

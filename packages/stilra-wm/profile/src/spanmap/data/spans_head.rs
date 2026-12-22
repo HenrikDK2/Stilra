@@ -7,7 +7,7 @@ pub(super) const HEAD: &[Span] = &[
         "event-handler",
         "cpu",
         "dispatch",
-        &[("packages/stilra-wm/main/src/run.rs", "run")],
+        &[("packages/stilra-wm/main/src/run/live.rs", "pass")],
     ),
     (
         "client-commit",

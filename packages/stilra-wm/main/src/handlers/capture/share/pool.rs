@@ -6,7 +6,7 @@ use super::{
         wm_share_session_v1::{self as session, WmShareSessionV1},
         wm_share_v1::Memory,
     },
-    session::{PoolData, XRGB8888, fail_pending},
+    session::{PoolData, fail_pending},
 };
 
 use std::os::fd::AsFd;
@@ -18,6 +18,7 @@ use crate::{
         hdr_stream::XR30,
         jobs::Owner,
         ring::{ArmError, Ring, SLOT_RANGE},
+        stream::XRGB8888,
     },
     trace::Event,
 };
