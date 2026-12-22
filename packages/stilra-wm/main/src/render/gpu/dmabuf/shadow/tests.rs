@@ -1,5 +1,5 @@
 //! The GPU shadow of a converted dma-buf matches the CPU shadow the copier
-//! path draws (`render/hdr_mirror.rs`), and the sampling decision routes HDR
+//! path draws (`render/hdr_surface/mirror.rs`), and the sampling decision routes HDR
 //! and ten-bit buffers to it.
 mod scaled;
 

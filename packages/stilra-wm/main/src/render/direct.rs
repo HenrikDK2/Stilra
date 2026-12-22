@@ -335,5 +335,4 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "direct_tests.rs"]
 mod tests;

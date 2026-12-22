@@ -327,5 +327,4 @@ fn read_image(file: &File, size: u32) -> Option<Image> {
 }
 
 #[cfg(test)]
-#[path = "cursor_theme_tests.rs"]
 mod tests;

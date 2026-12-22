@@ -18,13 +18,10 @@ use wayland_protocols::wp::linux_drm_syncobj::v1::server::{
     wp_linux_drm_syncobj_timeline_v1 as timeline,
 };
 
-#[path = "linux_drm_syncobj_acquire.rs"]
 mod acquire;
-#[path = "linux_drm_syncobj_release.rs"]
 mod release;
 pub(crate) use release::Releases;
 
-#[path = "linux_drm_syncobj_surface.rs"]
 mod surface_requests;
 
 /// One timeline point named by a client.

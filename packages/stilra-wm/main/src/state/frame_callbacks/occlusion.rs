@@ -164,5 +164,4 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "occlusion_tests.rs"]
 mod tests;

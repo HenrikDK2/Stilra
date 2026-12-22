@@ -29,7 +29,6 @@ pub(super) use left::Left;
 pub(super) use wait::Wait;
 
 #[cfg(feature = "unit-tests")]
-#[path = "resume_tests.rs"]
 mod tests;
 
 /// Wakeup of [`Session::arm_retry`].

@@ -270,5 +270,4 @@ fn bytes(value: &Value) -> Option<OsString> {
 }
 
 #[cfg(test)]
-#[path = "request_tests.rs"]
 mod tests;

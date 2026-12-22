@@ -127,5 +127,4 @@ fn covered(dirty: &wm_core::damage::Damage, canvas: Rect) -> bool {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "blank_tests.rs"]
 mod tests;

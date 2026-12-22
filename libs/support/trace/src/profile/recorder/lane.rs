@@ -3,7 +3,6 @@ use super::Sample;
 use std::sync::Arc;
 pub(in crate::profile::recorder) use store::{Frozen, Store};
 
-#[path = "store.rs"]
 pub(in crate::profile::recorder) mod store;
 
 /// Above this many bytes a lane grows by this much at a time instead of doubling, so the

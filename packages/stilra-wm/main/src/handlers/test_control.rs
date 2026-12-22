@@ -19,7 +19,6 @@ use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, 
 use stilra_protocols::server::test_control::*;
 use stilra_test_control_v1::{Error, Request, StilraTestControlV1};
 
-#[path = "test_control/windows.rs"]
 mod windows;
 
 pub const SECRET_VARIABLE: &str = "STILRA_TEST_CONTROL_SECRET";

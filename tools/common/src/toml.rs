@@ -358,5 +358,4 @@ impl Parser {
 }
 
 #[cfg(test)]
-#[path = "toml_tests.rs"]
 mod tests;

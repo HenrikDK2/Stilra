@@ -29,7 +29,7 @@ pub(super) const TAIL: &[Span] = &[
         "wait",
         "client-commit",
         &[(
-            "packages/stilra-wm/main/src/handlers/surface/linux_dmabuf_fence.rs",
+            "packages/stilra-wm/main/src/handlers/surface/linux_dmabuf/fence.rs",
             "defer_dma",
         )],
     ),

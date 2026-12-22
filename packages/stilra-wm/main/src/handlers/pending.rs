@@ -66,5 +66,4 @@ fn bound_surface<I: Resource>(object: &I) -> Option<WlSurface> {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "pending_tests.rs"]
 mod tests;
