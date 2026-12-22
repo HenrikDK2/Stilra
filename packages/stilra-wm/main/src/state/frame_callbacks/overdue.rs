@@ -7,7 +7,7 @@
 
 use crate::handlers::presentation::discard;
 use crate::state::{State, Surface};
-use stilra_sys::{event::Timer, time::monotonic_ns};
+use stilra_sys::{event::Timer, file_limit::exhausted, time::monotonic_ns};
 use wayland_server::{Resource, backend::ObjectId};
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 23;
@@ -64,11 +64,17 @@ impl State {
             return Ok(());
         }
 
-        if self.overdue.timer.is_none() {
-            self.overdue.timer = Some(Timer::registered(&self.dma_poll, TOKEN)?);
-        }
+        let timer = match &self.overdue.timer {
+            Some(timer) => timer,
+            None => match Timer::registered(&self.dma_poll, TOKEN) {
+                Ok(timer) => self.overdue.timer.insert(timer),
+                // Nothing is armed, so the next pass tries again.
+                Err(error) if exhausted(&error) => return Ok(()),
+                Err(error) => return Err(error),
+            },
+        };
 
-        self.overdue.timer.as_ref().unwrap().set(PATIENCE_NS)?;
+        timer.set(PATIENCE_NS)?;
         self.overdue.armed = true;
 
         Ok(())
