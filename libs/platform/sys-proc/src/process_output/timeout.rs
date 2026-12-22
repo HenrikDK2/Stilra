@@ -101,6 +101,7 @@ fn guarded<T>(
     consume: impl FnOnce(&mut dyn Read) -> io::Result<T>,
 ) -> io::Result<(ExitStatus, T, Vec<u8>)> {
     command.process_group(0);
+    stilra_sys::event::restore_signals_in_child(&mut command);
     stilra_sys::event::unblock_termination_in_child(&mut command);
     stilra_sys::file_limit::restore_in_child(&mut command);
     if stop() {

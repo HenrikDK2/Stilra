@@ -5,7 +5,7 @@ use std::{
 
 use super::{
     EVENT_LOOP_SIGNALS, SIG_BLOCK, SIG_SETMASK, SIGRTMAX, SIGRTMIN, SignalSet, TERMINATION_SIGNALS,
-    change_mask,
+    change_mask, child,
 };
 
 /// Spawn a worker that leaves process signals to the application event loop.
@@ -36,6 +36,7 @@ pub fn spawn_signal_blocked<T: Send + 'static>(
 
     let mut previous = SignalSet::default();
     change_mask(SIG_BLOCK, &blocked, Some(&mut previous))?;
+    child::remember(previous);
     let worker = builder.spawn(run);
     change_mask(SIG_SETMASK, &previous, None)?;
 

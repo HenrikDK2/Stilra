@@ -95,10 +95,9 @@ pub fn change_owner(
         &["-h"][..]
     };
     let args = flags.iter().copied().chain(["--", &identity]);
-    let local = Command::new(&chown)
-        .args(args.clone())
-        .args(paths)
-        .output()?;
+    let mut command = Command::new(&chown);
+    stilra_sys::event::restore_signals_in_child(&mut command);
+    let local = command.args(args.clone()).args(paths).output()?;
 
     if local.status.success() {
         return Ok(());
@@ -111,7 +110,9 @@ pub fn change_owner(
     }
 
     let chown = verified_tool(&chown)?;
-    let elevated = Command::new(verified_tool(&find_tool("pkexec")?)?)
+    let mut command = Command::new(verified_tool(&find_tool("pkexec")?)?);
+    stilra_sys::event::restore_signals_in_child(&mut command);
+    let elevated = command
         .arg(chown)
         .args(args)
         .args(&verified_targets)

@@ -8,8 +8,8 @@ use std::{
 };
 
 use super::{
-    SIG_BLOCK, SIG_SETMASK, SIGCHLD, SIGHUP, SIGINT, SIGTERM, SignalSet, change_mask, read_signal,
-    restore_child_mask, signal_file,
+    SIG_BLOCK, SIG_SETMASK, SIGCHLD, SIGHUP, SIGINT, SIGTERM, SignalSet, change_mask, child,
+    read_signal, restore_child_mask, signal_file,
 };
 
 use crate::event::{Poll, Timer};
@@ -75,6 +75,7 @@ impl SignalWatch {
 
         let file = signal_file(&blocked)?;
         change_mask(SIG_BLOCK, &blocked, Some(&mut previous_mask))?;
+        child::remember(previous_mask);
 
         Ok(Self {
             file,

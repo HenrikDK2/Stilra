@@ -25,7 +25,8 @@ impl Session<'_> {
     /// with `reason`, and the frame is drawn again. Only for an HDR output.
     fn fall_back_to_sdr(&mut self, state: &mut State, reason: &str) -> Result<()> {
         let tuning = state.render.output_color.take().map(|color| color.tuning);
-        stilra_log::warn!(
+        stilra_log::event!(
+            self.wait.warn_level(),
             "kms",
             "HDR {reason}; retrying SDR with {}",
             self.plan.color.values(true)
@@ -224,11 +225,12 @@ impl Session<'_> {
         }
         match self.recover_modeset_cursor(state, (seq, reused), initial.unwrap(), error) {
             Err(error) if self.wait.returning() => {
-                stilra_log::warn!(
+                stilra_log::event!(
+                    self.wait.warn_level(),
                     "kms",
                     "the returned display refused its first frame: {error}"
                 );
-                self.wait_for_output(state)?;
+                self.wait_after_refusal(state)?;
                 Ok(true)
             }
             result => result.map(|()| false),
@@ -245,7 +247,8 @@ impl Session<'_> {
         let Some(p) = self.cursor_plane.take() else {
             return Err(error.into());
         };
-        stilra_log::warn!(
+        stilra_log::event!(
+            self.wait.warn_level(),
             "kms",
             "cursor plane rejected ({error}); using software cursor"
         );

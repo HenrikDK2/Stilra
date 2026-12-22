@@ -132,7 +132,9 @@ pub fn play(cue: Cue, environment: &Environment) -> io::Result<bool> {
         tone::write(&plan.file, cue)?;
     }
 
-    let child = Command::new(&plan.player)
+    let mut command = Command::new(&plan.player);
+    stilra_sys::event::restore_signals_in_child(&mut command);
+    let child = command
         .arg(&plan.file)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
