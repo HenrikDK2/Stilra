@@ -159,7 +159,7 @@ fn signal(buffer: Option<&WlBuffer>, point: &Point) {
 
 #[cfg(feature = "unit-tests")]
 #[path = "linux_drm_syncobj_bounds_tests.rs"]
-mod bounds_tests;
+pub(super) mod bounds_tests;
 #[cfg(feature = "unit-tests")]
 #[path = "linux_drm_syncobj_release_tests.rs"]
 mod tests;

@@ -199,21 +199,8 @@ impl State {
 
     /// Size of the image importers keep of a `buffer` for surface `index`.
     pub(crate) fn import_size(&self, index: usize, buffer: (i32, i32)) -> (i32, i32) {
-        self.kept_size(buffer, self.surfaces[index].scaling.resample)
-    }
-
-    /// The whole buffer, except that one drawn pixel for pixel loses the pixel a fractional
-    /// scale can round it past the output, so that it still fits the output exactly.
-    pub(super) fn kept_size(&self, buffer: (i32, i32), resample: bool) -> (i32, i32) {
-        let side = |length: i32, output: i32| {
-            if !resample && length == output.saturating_add(1) {
-                output
-            } else {
-                length.min(MAX_SIDE)
-            }
-        };
-
-        (side(buffer.0, self.w), side(buffer.1, self.h))
+        let resample = self.surfaces[index].scaling.resample;
+        kept_size(buffer, (self.w, self.h), resample)
     }
 
     /// After importing: resamples the damaged area into the physical image
@@ -310,6 +297,20 @@ impl State {
             .solid_rows
             .resize(if surface.alpha { height as usize } else { 0 }, None);
     }
+}
+
+/// The whole buffer, except that one drawn pixel for pixel loses the pixel a fractional scale
+/// can round it past the `output`, so that it still fits the output exactly.
+pub(crate) fn kept_size(buffer: (i32, i32), output: (i32, i32), resample: bool) -> (i32, i32) {
+    let side = |length: i32, output: i32| {
+        if !resample && length == output.saturating_add(1) {
+            output
+        } else {
+            length.min(MAX_SIDE)
+        }
+    };
+
+    (side(buffer.0, output.0), side(buffer.1, output.1))
 }
 
 /// Uniform rows were imported as a color only; scaling samples every texel.
