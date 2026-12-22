@@ -90,10 +90,7 @@ fn an_icon_that_stays_missing_leaves_room_for_new_ones() {
 
     disk.put(&wanted, Some((&fixture.source(), &raster())));
     disk.flush();
-    assert_eq!(
-        hit(fixture.open().get(&wanted)),
-        Some(raster().pixels.clone())
-    );
+    assert_eq!(hit(fixture.open().get(&wanted)), Some(raster().pixels));
 }
 
 #[test]
