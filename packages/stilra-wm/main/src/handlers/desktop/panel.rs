@@ -9,15 +9,13 @@ use wm_panel_v1::{Mode, Origin, SessionAction, WmPanelV1};
 
 mod icons;
 
-/// First protocol version with `primary_output`.
-const PRIMARY_VERSION: u32 = 14;
-
 pub(crate) mod capture;
 mod color;
 mod hold;
 mod keyboard;
 mod launch;
 mod peek;
+pub(crate) mod primary;
 mod sketch;
 
 use sketch::Sketch;
@@ -33,8 +31,7 @@ pub struct Panel {
     pub(crate) icons_dirty: bool,
     sketches: [Sketch; 10],
     live: capture::Live,
-    /// Primary output name sent last.
-    primary: String,
+    primary: primary::Primary,
     launches: launch::Launches,
 }
 
@@ -91,27 +88,6 @@ impl State {
 }
 
 impl State {
-    fn primary_output_name(&self) -> &str {
-        self.outputs
-            .get(self.displays.monitors.primary(&self.outputs))
-            .map_or("", |output| &output.name)
-    }
-
-    /// Tells the panel which output is the primary one when that changed.
-    pub(crate) fn announce_primary_output(&mut self) {
-        if self.panel.primary == self.primary_output_name() {
-            return;
-        }
-
-        self.panel.primary = self.primary_output_name().to_owned();
-
-        for obj in &self.panel.clients {
-            if obj.version() >= PRIMARY_VERSION {
-                obj.primary_output(self.panel.primary.clone());
-            }
-        }
-    }
-
     pub fn flush_panel(&mut self) {
         if !std::mem::take(&mut self.panel.dirty) {
             return;
@@ -197,10 +173,7 @@ impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
             );
         }
 
-        if obj.version() >= PRIMARY_VERSION {
-            obj.primary_output(state.primary_output_name().to_owned());
-        }
-
+        state.send_primary_output(&obj);
         state.send_focused_output(&obj);
         state.send_panel_icons(&obj);
         state.panel.clients.push(obj);
