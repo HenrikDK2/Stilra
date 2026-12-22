@@ -7,6 +7,7 @@ pub(super) use engine::Engine;
 #[path = "extract.rs"]
 pub mod extract;
 mod progress;
+mod relocate;
 pub mod terminal;
 mod transfer;
 pub(crate) mod trash;
@@ -23,6 +24,7 @@ use std::{
 
 use crate::compress::Compression;
 use extract::Extraction;
+use relocate::relocate;
 use stilra_os::file_tree::Stage;
 use transfer::{Conflict, Transfer};
 use undo::{Change, Created, History};

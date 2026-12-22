@@ -230,20 +230,6 @@ impl Screen {
         }
     }
 
-    /// The Bluetooth section is left: nobody sees what a scan would still find.
-    fn end_bluetooth_scan(&mut self) {
-        use crate::{
-            details::Action,
-            drawer::{Command, View},
-            popup::Control,
-        };
-
-        if self.drawer == Some(View::Section(Control::Bluetooth)) {
-            self.commands
-                .push(Command::Choose(Action::Discovery(false)));
-        }
-    }
-
     pub fn close_drawer(&mut self) {
         self.after_drawer = None;
 
