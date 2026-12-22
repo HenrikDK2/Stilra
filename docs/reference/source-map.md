@@ -5,7 +5,7 @@ Use `bin/agent find PATTERN [PATH]` to search text, `tools/devtools/dev-env peek
 ```text
 packages/<component>/<crate>/
   stilra-wm/         tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms, wm-ctl, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
-    main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State), stilra (report/shortcuts)
+    main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits), stilra (report/shortcuts)
     session/         wm-session: bin stilra-session (launcher)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
     core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
