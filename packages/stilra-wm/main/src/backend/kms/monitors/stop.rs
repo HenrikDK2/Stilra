@@ -44,6 +44,7 @@ impl Stops {
 
     /// Whether `crtc` may still show something.
     pub(super) fn waits_for(&self, crtc: u32) -> bool {
+        // perf-ok: small fixed list (a card has at most 32 CRTCs).
         self.0.iter().any(|stop| stop.crtcs.contains(&crtc))
     }
 
