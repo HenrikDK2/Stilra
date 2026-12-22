@@ -15,9 +15,12 @@ use super::{
     copy::{IncompleteRollback, Policy, copy_tree_with},
 };
 
+mod batch;
+pub(in crate::fileops) use batch::{Batch, Settled};
+
 /// The steps after the copy whose order keeps one durable copy at every moment. Separate, so
 /// tests can record the order and fail each step.
-trait Steps {
+pub(in crate::fileops) trait Steps {
     type Filesystem;
 
     /// Comes before the copy too: a folder that cannot be flushed must not cost the source.
@@ -44,7 +47,7 @@ trait Steps {
     }
 }
 
-struct Native;
+pub(in crate::fileops) struct Native;
 
 impl Steps for Native {
     type Filesystem = FilesystemFlush;
@@ -56,6 +59,18 @@ impl Steps for Native {
     fn sync_copy(&self, filesystem: &FilesystemFlush) -> io::Result<()> {
         filesystem.flush()
     }
+}
+
+/// Entries that appeared in the stage while a failed copy was undone are not ours to delete.
+fn keep_incomplete(mut error: io::Error, stage: Stage) -> io::Error {
+    if let Some(incomplete) = error
+        .get_mut()
+        .and_then(|inner| inner.downcast_mut::<IncompleteRollback>())
+    {
+        incomplete.recovery_at(stage.preserve());
+    }
+
+    error
 }
 
 pub(in crate::fileops) fn move_copy(
@@ -109,15 +124,7 @@ fn move_with(
     };
     let mut copies = match copy(&payload, Policy::native(options)) {
         Ok(copies) => copies,
-        Err(mut error) => {
-            if let Some(incomplete) = error
-                .get_mut()
-                .and_then(|inner| inner.downcast_mut::<IncompleteRollback>())
-            {
-                incomplete.recovery_at(stage.preserve());
-            }
-            return Err(error);
-        }
+        Err(error) => return Err(keep_incomplete(error, stage)),
     };
 
     if let Some(filesystem) = at_once {

@@ -17,8 +17,9 @@ const WAIT_BEFORE: u32 = 1;
 const WRITE: u32 = 2;
 
 /// Filesystems whose `syncfs` also empties the drive's own write cache: ext4, XFS, Btrfs and
-/// F2FS. Others, such as FAT and exFAT, need `fsync` on a file for that.
-const FLUSHES_DRIVE: [i64; 4] = [0xef53, 0x5846_5342, 0x9123_683e, 0xf2f5_2010];
+/// F2FS. Others, such as FAT and exFAT, need `fsync` on a file for that. The last one, tmpfs,
+/// has no drive: flushing a file there does nothing either.
+const FLUSHES_DRIVE: [i64; 5] = [0xef53, 0x5846_5342, 0x9123_683e, 0xf2f5_2010, 0x0102_1994];
 
 /// Makes everything written to one filesystem durable at once, instead of file by file.
 ///
