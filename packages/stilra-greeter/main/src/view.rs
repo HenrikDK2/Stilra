@@ -118,6 +118,7 @@ impl App {
             return self.finish_frame(now_ns, left);
         }
 
+        let read_ns = self.finish_reading(now_ns);
         self.update_clock(now_ns);
         let frame = self.motion.frame(now_ns);
         let typed = self.secret.value().chars().count();
@@ -145,7 +146,10 @@ impl App {
 
         let keyboard = self.seat.keyboard_focus();
         let caret_deadline_ns = self.advance_caret(now_ns, keyboard);
-        let mut deadline_ns = self.clock_deadline_monotonic_ns.min(caret_deadline_ns);
+        let mut deadline_ns = self
+            .clock_deadline_monotonic_ns
+            .min(caret_deadline_ns)
+            .min(read_ns);
         let animating = sample.moving || fading;
 
         if !self.screens.needs_paint(paced) {

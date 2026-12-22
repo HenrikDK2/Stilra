@@ -7,6 +7,7 @@ use crate::output::outputs;
 use crate::scale::Scale;
 use crate::trace::Event;
 use wayland_server::Resource;
+use wm_core::floating::Limits;
 
 impl Surface {
     /// Sends the surface scale as `wp_fractional_scale_v1.preferred_scale`
@@ -24,6 +25,17 @@ impl Surface {
     /// Root surfaces place themselves; subsurfaces and popups follow their parent.
     pub(crate) fn is_child(&self) -> bool {
         self.sub.is_some() || self.popup.is_some()
+    }
+}
+
+/// The limits a client set in logical pixels, moved from physical pixels at one scale to
+/// another; unset ones stay unset.
+fn rescaled(limits: Limits, from: Scale, to: Scale) -> Limits {
+    let moved = |size| to.size_to_physical(from.size_to_logical(size));
+
+    Limits {
+        min: moved(limits.min),
+        max: moved(limits.max),
     }
 }
 
@@ -201,13 +213,20 @@ impl State {
     }
 
     /// Moves surface `index` to `scale`: resamples its image, recomputes its
-    /// window geometry, resends the preferred scale and forgets the last
-    /// configure, whose size was in the old logical units.
+    /// window geometry and size limits, resends the preferred scale and forgets
+    /// the last configure, whose size was in the old logical units.
     fn change_surface_scale(&mut self, index: usize, scale: Scale) {
-        self.surfaces[index].scale = scale;
+        let from = std::mem::replace(&mut self.surfaces[index].scale, scale);
         self.rescale_image(index);
 
         let surface = &mut self.surfaces[index];
+
+        // X11 limits follow the X screen's scale; reconciling sets them.
+        if surface.x.client.is_none() {
+            surface.limits = rescaled(surface.limits, from, scale);
+            surface.pending_limits = rescaled(surface.pending_limits, from, scale);
+        }
+
         surface.blur.set_scale(scale);
         surface.refresh_geometry();
         surface.configured = None;

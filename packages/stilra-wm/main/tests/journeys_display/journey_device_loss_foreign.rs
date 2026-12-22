@@ -36,6 +36,18 @@ const DEVICE_LOSS_DRAWN_ONCE: Meta = Meta {
     ..Meta::DEFAULT
 };
 
+const DEVICE_LOSS_NO_LAVAPIPE: Meta = Meta {
+    name: "device_loss_no_lavapipe",
+    risk: "a GPU reset ends the session, and with it every open program, where Mesa's \
+           software driver is not installed",
+    doc: "docs/usage/display.md#renderer-selection-and-recovery",
+    paths: &[
+        "packages/stilra-wm/main/src/render/gpu",
+        "packages/stilra-wm/gpu/src",
+    ],
+    ..Meta::DEFAULT
+};
+
 /// Share of the window's middle that must show the pattern.
 const SHOWN: f64 = 0.99;
 /// Per-channel slack: software and Vulkan composition may round differently.
@@ -109,6 +121,33 @@ fn device_loss_foreign() {
             );
             painter.settle(journey);
             assert_eq!(painter.commits(), commits, "the painter drew nothing new");
+        },
+    );
+}
+
+#[test]
+fn device_loss_no_lavapipe() {
+    stilra_journey::run(
+        &DEVICE_LOSS_NO_LAVAPIPE,
+        Options::default(),
+        |journey: &mut Journey| {
+            let client = journey.add_client();
+            journey.client(client).create_window("window", 0x30_40_50);
+            journey.until_mapped("window");
+            let before = journey.frame();
+            journey.without_lavapipe();
+            journey.lose_device_on_next_submit();
+            journey.key("Super+2");
+            journey.until("the device loss to strike", |j| !j.device_loss_pending());
+            journey.frames(2);
+            assert!(journey.vulkan(), "the GPU opened again at once");
+            assert!(!journey.gpu_fallback());
+
+            journey.key("Super+1");
+            journey.until_frame("the window to show again", |frame| {
+                let all = [0, 0, frame.width as i32, frame.height as i32];
+                stilra_journey::frame::max_difference(frame, &before, all) <= 2
+            });
         },
     );
 }

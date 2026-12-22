@@ -102,7 +102,7 @@ libs/
     announce/        name a device announces (Bonjour/NetBIOS/LLMNR), asked of the device only, with a timeout; safe-name cleaning and the shared filter for untrusted names (`reorders`)
     bluetooth/       BlueZ mirror, borrowed adapters/devices, outgoing pairing agent
     upower/          battery aggregation/snapshot ownership
-    udisks/          filtered UDisks2 mirror, async mount, sequential unmount/power-off
+    udisks/          filtered UDisks2 mirror, async mount, sequential unmount/lock/power-off
     login/           accounts/session lookup, seat/device leases, sleep inhibitors/logind
     polkit/          authority/session registration, identity expansion, helper dialogue
     greetd/          framed greetd JSON requests/PAM replies

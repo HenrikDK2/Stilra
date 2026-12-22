@@ -45,6 +45,7 @@ atoms! {
     clipboard = "CLIPBOARD",
     targets = "TARGETS",
     transfer = "_WM_CLIPBOARD_TEXT",
+    incr = "INCR",
     dialog = "_NET_WM_WINDOW_TYPE_DIALOG",
     utility = "_NET_WM_WINDOW_TYPE_UTILITY",
     normal = "_NET_WM_WINDOW_TYPE_NORMAL",

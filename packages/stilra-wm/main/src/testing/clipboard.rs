@@ -107,7 +107,9 @@ impl Dispatch<WlDataSource, ()> for Handlers {
         _: &QueueHandle<Self>,
     ) {
         if let wl_data_source::Event::Send { fd, .. } = event {
-            let _ = std::fs::File::from(fd).write_all(&state.clipboard.text);
+            // The compositor on this thread reads a long text only after this returns.
+            let text = state.clipboard.text.clone();
+            std::thread::spawn(move || std::fs::File::from(fd).write_all(&text));
         }
     }
 }

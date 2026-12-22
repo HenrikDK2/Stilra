@@ -46,6 +46,10 @@ impl Session<'_> {
             return Ok(self.power_uevent()?);
         }
 
+        if token == super::resume::TOKEN {
+            return Ok(self.retry_fired()?);
+        }
+
         let Some(slot) = token
             .checked_sub(super::INPUT_TOKEN_BASE)
             .map(|slot| slot as usize)

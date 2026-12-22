@@ -10,7 +10,8 @@ use stilra_journey::{Frame, Journey, Meta, Options, Pixels};
 const PANEL_TRAY: Meta = Meta {
     name: "panel_tray",
     risk: "the panel hosts no watcher, shows a passive item, never paints an active item's \
-           pixmap, keeps a departed item, or treats a pending tray submenu as a parent",
+           pixmap, keeps a departed item, ignores a refused click, or treats a pending tray \
+           submenu as a parent",
     doc: "docs/usage/panel.md#tray",
     paths: &["packages/stilra-panel/main", "libs/services/tray"],
     replaces: "python journey panel_tray.py (registration, passive hiding and disconnect; \
@@ -178,6 +179,45 @@ fn switch_pending_submenu(journey: &mut Journey, peer: &mut ScriptedPeer, frame:
     });
 }
 
+/// An app without a primary action refuses the click. The panel then opens its menu, after it
+/// offered a token to bring a window forward with.
+fn refuse_a_click(journey: &mut Journey, peer: &mut ScriptedPeer, frame: &Frame) {
+    let (x, y, _) = frame
+        .pixels(RAIL)
+        .find(|&(_, _, pixel): &(i32, i32, [u8; 3])| {
+            stilra_journey::frame::distance(pixel, MAGENTA) < 6
+        })
+        .unwrap();
+    stilra_journey::panel::click(journey, (x + 4, y + 4), 272);
+    let mut calls = Vec::new();
+    journey.until("the click to reach the app", |_| {
+        let messages = peer.bus.poll_read().unwrap();
+        calls.extend(messages.into_iter().filter(|m| m.kind == Kind::Call));
+        calls
+            .iter()
+            .any(|call| call.member.as_deref() == Some("Activate"))
+    });
+    assert_eq!(
+        calls[0].member.as_deref(),
+        Some("ProvideXdgActivationToken")
+    );
+    let [Value::String(token)] = calls[0].body.as_slice() else {
+        panic!("no token: {:?}", calls[0].body);
+    };
+    assert!(!token.is_empty());
+
+    for call in calls {
+        let unknown = call.error("org.freedesktop.DBus.Error.UnknownMethod", "no such method");
+        peer.bus.send(unknown).unwrap();
+    }
+
+    open_page(journey, peer, frame, 0, 76);
+    journey.key("Escape");
+    journey.until_frame("the menu to close", |f| {
+        stilra_journey::frame::max_difference(f, frame, [76, 560, 140, 236]) < 40
+    });
+}
+
 #[test]
 fn panel_tray() {
     let options = Options {
@@ -223,6 +263,7 @@ fn panel_tray() {
         drop(second);
         let gone = journey.until_frame("the departed item to leave", |f| !shows(f, CYAN));
         assert!(shows(&gone, MAGENTA), "the remaining item stays");
+        refuse_a_click(journey, &mut first, &gone);
         switch_pending_submenu(journey, &mut first, &gone);
     });
 }

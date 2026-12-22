@@ -177,16 +177,22 @@ pub(super) fn wake_refused(
         .connector(plan.connector)
         .is_ok_and(|connector| connector.connection != 1);
     record_wake_refusal(power, state, stilra_sys::time::monotonic_ns(), gone, error);
-
-    if uevents.is_none() {
-        match DrmMonitor::subscribe()
-            .and_then(|monitor| poll.watch(monitor.as_fd(), TOKEN).map(|()| monitor))
-        {
-            Ok(monitor) => *uevents = Some(monitor),
-            Err(error) => stilra_log::warn!("kms", "connector watch: {error}"),
-        }
-    }
+    watch_connectors(uevents, poll);
     true
+}
+
+/// Without the watch the caller's retry timer still finds the connector.
+pub(super) fn watch_connectors(uevents: &mut Option<DrmMonitor>, poll: &Poll) {
+    if uevents.is_some() {
+        return;
+    }
+
+    match DrmMonitor::subscribe()
+        .and_then(|monitor| poll.watch(monitor.as_fd(), TOKEN).map(|()| monitor))
+    {
+        Ok(monitor) => *uevents = Some(monitor),
+        Err(error) => stilra_log::warn!("kms", "connector watch: {error}"),
+    }
 }
 
 impl Session<'_> {
@@ -256,23 +262,25 @@ impl Session<'_> {
         if !self.power.woke() {
             return;
         }
-        if let Some(monitor) = self.uevents.take() {
-            let _ = self.poll.unwatch(monitor.as_fd());
-        }
+        self.unwatch_connectors();
         state.trace.push(Event::Number("kms-power", 1));
         stilra_log::info!("kms", "display powered on");
     }
 
-    /// A DRM uevent while a wake waits: try again at the next draw.
+    pub(super) fn unwatch_connectors(&mut self) {
+        if let Some(monitor) = self.uevents.take() {
+            let _ = self.poll.unwatch(monitor.as_fd());
+        }
+    }
+
+    /// A DRM uevent while a wake or a resume waits: try again in this pass.
     pub(super) fn power_uevent(&mut self) -> io::Result<()> {
         let changed = match &self.uevents {
             Some(monitor) => match monitor.changed() {
                 Ok(changed) => changed,
                 Err(error) => {
                     stilra_log::warn!("kms", "connector watch read: {error}");
-                    if let Some(monitor) = self.uevents.take() {
-                        let _ = self.poll.unwatch(monitor.as_fd());
-                    }
+                    self.unwatch_connectors();
                     false
                 }
             },
@@ -283,6 +291,7 @@ impl Session<'_> {
                 wm_profile_report::frames::gauges::OUTPUT_HOTPLUG,
             );
             self.power.retry_at = None;
+            self.wait.look_now();
             self.cancel_repaint()?;
         }
         Ok(())

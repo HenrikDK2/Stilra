@@ -49,6 +49,7 @@ pub enum Want {
     AdaptiveSync,
 }
 
+#[derive(Clone)]
 pub struct Plan {
     policy: Policy,
     property: Option<u32>,

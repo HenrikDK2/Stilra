@@ -8,6 +8,7 @@ use stilra_display::{Capabilities, Overrides};
 use stilra_sys_display::drm::{self, Properties};
 
 /// Values used by the initial atomic request and by its restore request.
+#[derive(Clone)]
 pub struct Setting {
     pub key: &'static str,
     pub id: u32,
@@ -54,6 +55,7 @@ fn hex(bytes: &[u8]) -> String {
         })
 }
 
+#[derive(Clone)]
 pub struct ConnectorPlan {
     request: Request,
     pub hdr: Option<HdrPlan>,

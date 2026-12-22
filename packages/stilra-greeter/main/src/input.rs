@@ -191,6 +191,12 @@ impl SeatHandler for App {
 
         match event.key {
             KEY_TAB => self.traverse(event.mods.shift()),
+            KEY_ENTER | KEY_KEYPAD_ENTER if matches!(self.stage, Stage::Reading(_)) => {
+                // A held Enter is still the one that sent the password.
+                if !event.repeated {
+                    self.start_session();
+                }
+            }
             KEY_ENTER | KEY_KEYPAD_ENTER => self.activate(),
             KEY_SPACE if self.focus != Control::Answer => self.activate(),
             KEY_LEFT | KEY_RIGHT

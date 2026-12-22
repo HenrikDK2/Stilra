@@ -94,3 +94,27 @@ fn clients_of_both_listeners_in_one_batch_start_xwayland_once() {
     drop((named, unnamed, server));
     let _ = fs::remove_dir_all(&base);
 }
+
+/// Xwayland can end while the event loop cannot take a descriptor. That must not end the
+/// session, and X11 programs work again once it can.
+#[test]
+fn listeners_that_cannot_be_watched_are_watched_later() {
+    let base = std::env::temp_dir().join(format!("stilra-x11-watch-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    DirBuilder::new().mode(0o700).create(&base).unwrap();
+    let mut server = Server::reserve(&base, &base, false).unwrap();
+    let poll = Poll::new().unwrap();
+    // The kernel refuses to watch one descriptor twice.
+    poll.watch(server.listeners[1].as_fd(), READY).unwrap();
+
+    assert!(server.listen(&poll).is_err());
+    assert_eq!(server.watched, [true, false]);
+    assert!(server.listen(&poll).is_err());
+    assert_eq!(server.watched, [true, false]);
+
+    poll.unwatch(server.listeners[1].as_fd()).unwrap();
+    server.listen(&poll).unwrap();
+    assert_eq!(server.watched, [true; 2]);
+    drop(server);
+    let _ = fs::remove_dir_all(&base);
+}

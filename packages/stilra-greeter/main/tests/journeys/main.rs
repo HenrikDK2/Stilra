@@ -4,5 +4,6 @@
 mod journey_greeter;
 mod journey_handoff;
 mod journey_login;
+mod journey_messages;
 mod journey_motion;
 mod pointer;
