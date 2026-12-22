@@ -75,6 +75,12 @@
  0.617 stilra-greeter::journeys journey_login::login_no_black
  0.987 stilra-greeter::journeys journey_login::login_no_black_fallback
  2.862 stilra-greeter::journeys journey_login::login_no_black_hdr
+ 1.182 stilra-greeter::journeys journey_messages::greeter_message_before_password
+ 1.640 stilra-greeter::journeys journey_messages::greeter_message_before_success
+ 0.479 stilra-greeter::journeys journey_messages::greeter_messages
+ 0.007 stilra-greeter::journeys journey_messages::journey_catalog
+ 0.673 stilra-greeter::journeys journey_monitors::greeter_monitors
+ 0.007 stilra-greeter::journeys journey_monitors::journey_catalog
  0.846 stilra-greeter::journeys journey_motion::greeter_backdrop
  1.420 stilra-greeter::journeys journey_motion::greeter_crossfade
  0.684 stilra-greeter::journeys journey_motion::greeter_motion
@@ -93,6 +99,9 @@
  0.435 stilra-lock::journeys journey_lock::lock_keybind
  0.868 stilra-lock::journeys journey_lock::lock_password
  2.540 stilra-lock::journeys journey_lock::lock_takeover
+ 0.007 stilra-lock::journeys journey_monitors::journey_catalog
+ 1.343 stilra-lock::journeys journey_monitors::lock_monitors
+ 1.712 stilra-lock::journeys journey_monitors::lock_primary_monitor
  0.011 stilra-lock::journeys journey_motion::journey_catalog
  0.943 stilra-lock::journeys journey_motion::lock_motion
  0.006 stilra-lock::journeys journey_transition::journey_catalog
@@ -106,6 +115,8 @@
  0.502 stilra-notifications-daemon::journey_duplicate notification_duplicate
  0.008 stilra-notifications-daemon::journey_expiry journey_catalog
  0.598 stilra-notifications-daemon::journey_expiry notification_expiry
+ 0.007 stilra-notifications-daemon::journey_monitors journey_catalog
+ 0.613 stilra-notifications-daemon::journey_monitors notification_monitors
  0.007 stilra-notifications-daemon::journey_notifications journey_catalog
  0.623 stilra-notifications-daemon::journey_notifications notifications_delivery
  0.441 stilra-notifications-daemon::journey_notifications notifications_exclude_reload
@@ -127,6 +138,9 @@
  0.007 stilra-panel::journeys journey_icon_theme::journey_catalog
  0.009 stilra-panel::journeys journey_media::journey_catalog
  1.218 stilra-panel::journeys journey_media::panel_media
+ 0.007 stilra-panel::journeys journey_monitors::journey_catalog
+ 1.004 stilra-panel::journeys journey_monitors::panel_monitors
+ 6.748 stilra-panel::journeys journey_monitors::panel_monitors_late_icons
  0.013 stilra-panel::journeys journey_notice_card::journey_catalog
  2.024 stilra-panel::journeys journey_notice_card::panel_notice_card
  0.009 stilra-panel::journeys journey_rail::journey_catalog
@@ -136,6 +150,12 @@
  0.008 stilra-panel::journeys journey_sound::journey_catalog
  0.730 stilra-panel::journeys journey_sound::panel_microphone_cue
  0.891 stilra-panel::journeys journey_sound::panel_sound
+ 0.007 stilra-panel::journeys journey_sound_apps::journey_catalog
+ 1.276 stilra-panel::journeys journey_sound_apps::sound_silent_app
+ 1.007 stilra-panel::journeys journey_sound_apps::sound_silent_app_fallback
+ 1.037 stilra-panel::journeys journey_sound_apps::sound_unknown_level
+ 0.006 stilra-panel::journeys journey_sound_apps_focus::journey_catalog
+ 1.577 stilra-panel::journeys journey_sound_apps_focus::sound_silent_app_monitors
  0.006 stilra-panel::journeys journey_tray::journey_catalog
  1.067 stilra-panel::journeys journey_tray::panel_tray
  0.007 stilra-panel::journeys journey_wheel::journey_catalog
@@ -173,7 +193,10 @@
  0.747 stilra-portal::journey_portal_shortcuts portal_shortcut_mouse_chords
  0.829 stilra-portal::journey_portal_shortcuts portal_shortcut_pages
  1.182 stilra-screenshot::journey_capture capture_editor
+ 1.165 stilra-screenshot::journey_capture capture_editor_monitors
  0.011 stilra-screenshot::journey_capture journey_catalog
+ 0.007 stilra-seek::journey_monitors journey_catalog
+ 0.793 stilra-seek::journey_monitors seek_monitors
  0.014 stilra-seek::journey_placement journey_catalog
  0.653 stilra-seek::journey_placement seek_placement
  0.007 stilra-seek::journey_seek journey_catalog
@@ -190,6 +213,8 @@
  2.159 stilra-task-manager::journeys journey_task_manager::task_manager_priority
  0.009 stilra-task-manager::journeys journey_task_manager::task_manager_worker
  0.013 stilra-wallpaper::journey_wallpaper journey_catalog
+ 3.365 stilra-wallpaper::journey_wallpaper monitors::wallpaper_monitor_memory
+ 1.081 stilra-wallpaper::journey_wallpaper monitors::wallpaper_per_monitor
  1.369 stilra-wallpaper::journey_wallpaper wallpaper_cut
  0.560 stilra-wallpaper::journey_wallpaper wallpaper_default
  1.214 stilra-wallpaper::journey_wallpaper wallpaper_slideshow
@@ -248,6 +273,12 @@
  0.007 stilra-wm::journeys_windows journey_hidden_progress::journey_catalog
  0.006 stilra-wm::journeys_windows journey_issue_report::journey_catalog
  0.326 stilra-wm::journeys_windows journey_issue_report::report_key_and_cli_line_write_the_same_zip
+ 0.007 stilra-wm::journeys_windows journey_monitors::journey_catalog
+ 0.606 stilra-wm::journeys_windows journey_monitors::monitors_app_rule
+ 0.487 stilra-wm::journeys_windows journey_monitors::monitors_command
+ 0.606 stilra-wm::journeys_windows journey_monitors::monitors_free
+ 1.705 stilra-wm::journeys_windows journey_monitors::monitors_in_use
+ 0.721 stilra-wm::journeys_windows journey_monitors::monitors_numbered
  0.008 stilra-wm::journeys_windows journey_move_trails::journey_catalog
  0.781 stilra-wm::journeys_windows journey_move_trails::move_trails
  0.007 stilra-wm::journeys_windows journey_recorder::journey_catalog
@@ -296,6 +327,8 @@
  0.806 stilra-wm::journeys_xwayland journey_xwayland_clipboard_policy::xwayland_clipboard_background_read
  0.815 stilra-wm::journeys_xwayland journey_xwayland_clipboard_policy::xwayland_clipboard_background_set
  1.432 stilra-wm::journeys_xwayland journey_xwayland_clipboard_policy::xwayland_clipboard_locked
+ 0.007 stilra-wm::journeys_xwayland journey_xwayland_monitors::journey_catalog
+ 1.802 stilra-wm::journeys_xwayland journey_xwayland_monitors::xwayland_monitors
  0.007 stilra-wm::journeys_xwayland journey_xwayland_present::journey_catalog
  0.699 stilra-wm::journeys_xwayland journey_xwayland_present::xwayland_cursor
  0.610 stilra-wm::journeys_xwayland journey_xwayland_present::xwayland_dri3
