@@ -184,7 +184,6 @@ unsafe fn filter_ssse3<const SPLIT_INPUT: bool>(
         0x0100, 0x0100, 0x0100, 0x0100, 0x0302, 0x0302, 0x0302, 0x0302,
     );
     let high_indices = _mm_add_epi8(low_indices, _mm_set1_epi8(4));
-    let half = _mm_set1_epi16(128);
 
     for (block, out) in blocks.iter().zip(target) {
         // SAFETY: the source spans, masks and output have 16 bytes each.
@@ -209,9 +208,7 @@ unsafe fn filter_ssse3<const SPLIT_INPUT: bool>(
             let weights = _mm_loadl_epi64(block.weights.as_ptr().cast());
             let low = _mm_maddubs_epi16(_mm_shuffle_epi8(weights, low_indices), low);
             let high = _mm_maddubs_epi16(_mm_shuffle_epi8(weights, high_indices), high);
-            let low = _mm_srai_epi16::<8>(_mm_add_epi16(low, half));
-            let high = _mm_srai_epi16::<8>(_mm_add_epi16(high, half));
-            let pixels = _mm_packs_epi16(low, high);
+            let pixels = _mm_packs_epi16(_mm_srai_epi16::<8>(low), _mm_srai_epi16::<8>(high));
             _mm_storeu_si128(out.as_mut_ptr().cast(), _mm_xor_si128(pixels, bias));
         }
     }
@@ -268,7 +265,7 @@ unsafe fn filter_avx2<const SPLIT_INPUT: bool>(
     }
 }
 
-/// Interpolate matching rows with an exact weight out of 256 toward `next`, rounded.
+/// Interpolate matching rows with an exact weight out of 256 toward `next`.
 pub fn blend_rows(target: &mut [u8], first: &[u8], next: &[u8], weight: u8) {
     assert_eq!(target.len(), first.len());
     assert_eq!(target.len(), next.len());
@@ -304,7 +301,7 @@ pub fn blend_rows(target: &mut [u8], first: &[u8], next: &[u8], weight: u8) {
     // Wrapped multiplication retains the high correction byte modulo 256.
     for ((pixel, &first), &next) in target[vectorized..].iter_mut().zip(first).zip(next) {
         let difference = u16::from(next).wrapping_sub(u16::from(first));
-        let correction = (difference.wrapping_mul(u16::from(weight)).wrapping_add(128) >> 8) as u8;
+        let correction = (difference.wrapping_mul(u16::from(weight)) >> 8) as u8;
         *pixel = first.wrapping_add(correction);
     }
 }
@@ -326,8 +323,9 @@ fn blend_avx2<const MIDPOINT: bool>(
             let next = _mm256_loadu_si256(next.as_ptr().cast());
 
             let pixels = if MIDPOINT {
-                // AVX2 averages round a half up, as the weighted blend does.
-                _mm256_avg_epu8(first, next)
+                // AVX2 averages round up. Remove the carry where the sum is odd.
+                let odd = _mm256_and_si256(_mm256_xor_si256(first, next), _mm256_set1_epi8(1));
+                _mm256_sub_epi8(_mm256_avg_epu8(first, next), odd)
             } else {
                 let first = _mm256_xor_si256(first, bias);
                 let next = _mm256_xor_si256(next, bias);
@@ -343,11 +341,9 @@ fn blend_avx2<const MIDPOINT: bool>(
 #[target_feature(enable = "avx2")]
 fn mix_avx2(low: __m256i, high: __m256i, low_weights: __m256i, high_weights: __m256i) -> __m256i {
     // Signed samples are biased by -128. The weights sum to 256, so every
-    // product sum plus the half that rounds it fits i16.
-    let half = _mm256_set1_epi16(128);
-    let round = |sum| _mm256_srai_epi16::<8>(_mm256_add_epi16(sum, half));
-    let low = round(_mm256_maddubs_epi16(low_weights, low));
-    let high = round(_mm256_maddubs_epi16(high_weights, high));
+    // product sum fits i16 and shifting before removing the bias rounds down.
+    let low = _mm256_srai_epi16::<8>(_mm256_maddubs_epi16(low_weights, low));
+    let high = _mm256_srai_epi16::<8>(_mm256_maddubs_epi16(high_weights, high));
     let pixels = _mm256_packs_epi16(low, high);
 
     _mm256_xor_si256(pixels, _mm256_set1_epi8(i8::MIN))
