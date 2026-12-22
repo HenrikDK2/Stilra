@@ -92,6 +92,15 @@ impl Engine {
                 continue;
             }
 
+            // The file or its name changed since the batch looked ahead at it.
+            if answer.is_none() && job.batch.is_some() {
+                job.pending.push_front(item);
+                if let Some(notice) = Self::settle(job) {
+                    return notice;
+                }
+                continue;
+            }
+
             if answer == Some(Answer::Skip) {
                 job.archive_to_trash = None;
                 Self::completed(job);
