@@ -1,7 +1,7 @@
 //! Scrolling and keyboard reveal for detail cards with variable-height rows.
 use super::rows::{list_len, row_height};
 use super::{Card, ENTRY, trust};
-use crate::details::Options;
+use crate::dashboard::details::Options;
 
 impl Card {
     /// First row after one wheel step down (`down`) or up from the shown window.

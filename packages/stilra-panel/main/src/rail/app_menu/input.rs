@@ -1,5 +1,5 @@
 use super::{Kind, MenuAction, MenuInput, RailAction, Screen};
-use crate::popup::Detail;
+use crate::dashboard::popup::Detail;
 use stilra_input::keys::{KEY_ESC, KEY_LEFT};
 use stilra_wlclient::monotonic_ns;
 
@@ -66,10 +66,12 @@ impl Screen {
 
         if let MenuAction::Tray(action) = item.action {
             menu.stack.opening =
-                matches!(action, crate::tray::MenuAction::Page(_, Some(_))).then_some(row);
-            self.tray.commands.push(crate::tray::Command::Menu(action));
+                matches!(action, crate::rail::tray::MenuAction::Page(_, Some(_))).then_some(row);
+            self.tray
+                .commands
+                .push(crate::rail::tray::Command::Menu(action));
 
-            if matches!(action, crate::tray::MenuAction::Click(..)) {
+            if matches!(action, crate::rail::tray::MenuAction::Click(..)) {
                 self.close_app_menu();
             }
 
@@ -146,11 +148,9 @@ impl Screen {
         if back {
             let Some((id, _)) = menu.tray else { return };
             menu.stack.opening = None;
-            self.tray
-                .commands
-                .push(crate::tray::Command::Menu(crate::tray::MenuAction::Page(
-                    id, None,
-                )));
+            self.tray.commands.push(crate::rail::tray::Command::Menu(
+                crate::rail::tray::MenuAction::Page(id, None),
+            ));
             return;
         }
 

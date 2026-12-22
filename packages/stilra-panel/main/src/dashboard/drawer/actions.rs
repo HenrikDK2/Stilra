@@ -1,8 +1,8 @@
 //! Pointer input on the detail card and rail icons that open the dashboard.
 
 use super::{CONTROLS, CardHit, Command, Hit, View, Zone, has_chevron, slot_of};
-use crate::details::{CardFocus, Kind};
-use crate::popup::Control;
+use crate::dashboard::details::{CardFocus, Kind};
+use crate::dashboard::popup::Control;
 use stilra_ui::interact::{Change, PointerHit};
 
 impl crate::Screen {

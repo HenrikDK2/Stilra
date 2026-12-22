@@ -1,4 +1,4 @@
-use crate::{State, popup::Detail};
+use crate::{State, dashboard::popup::Detail};
 use rail::activate_rail;
 
 use stilra_ui::widgets::Slider;
@@ -279,10 +279,12 @@ impl State {
 
                 if percent != last {
                     screen.drawer_input.slider_drag = Some((index, percent));
-                    screen.commands.push(crate::drawer::Command::Level(
-                        crate::drawer::CONTROLS[index],
-                        percent,
-                    ));
+                    screen
+                        .commands
+                        .push(crate::dashboard::drawer::Command::Level(
+                            crate::dashboard::drawer::CONTROLS[index],
+                            percent,
+                        ));
                 }
 
                 return;
@@ -329,9 +331,12 @@ impl State {
             }
 
             if workspace.is_some()
-                || matches!(screen.detail, Some(crate::popup::Detail::Workspace(_)))
+                || matches!(
+                    screen.detail,
+                    Some(crate::dashboard::popup::Detail::Workspace(_))
+                )
             {
-                screen.detail = workspace.map(crate::popup::Detail::Workspace);
+                screen.detail = workspace.map(crate::dashboard::popup::Detail::Workspace);
             }
         }
     }
@@ -346,5 +351,5 @@ fn middle_click(screen: &mut crate::Screen) {
 
     screen
         .rail_actions
-        .extend(crate::rail_actions::middle(rail, index));
+        .extend(crate::rail::rail_actions::middle(rail, index));
 }

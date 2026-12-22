@@ -2,8 +2,8 @@
 
 use crate::{
     Screen, State,
-    desktop::{Desktop, WindowHandle, WindowInfo},
-    popup::Detail,
+    dashboard::popup::Detail,
+    session::desktop::{Desktop, WindowHandle, WindowInfo},
 };
 
 use stilra_share_protocol::thumbnail::Thumbnail;
@@ -19,11 +19,8 @@ use stilra_app::{ScrollDriver, ScrollFeed};
 use stilra_wlclient::{Output, monotonic_ns};
 use wayland_client::{Proxy, QueueHandle};
 
-#[path = "previews/events.rs"]
 mod events;
-#[path = "previews/input.rs"]
 mod input;
-#[path = "previews/peek.rs"]
 mod peek;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -318,9 +315,10 @@ impl Screen {
 
         if let Some((width, height)) = output.mode_size() {
             let logical = |physical| (physical as f32 / self.scale.factor()).floor() as i32;
-            previews
-                .layout
-                .resize((logical(width) - crate::paint::RAIL_WIDTH, logical(height)));
+            previews.layout.resize((
+                logical(width) - crate::render::paint::RAIL_WIDTH,
+                logical(height),
+            ));
 
             if previews.peek.keyboard
                 && !previews.scrolling_active()
@@ -333,7 +331,7 @@ impl Screen {
         if self
             .popup
             .as_ref()
-            .is_some_and(crate::popup::Popup::preview_configured)
+            .is_some_and(crate::dashboard::popup::Popup::preview_configured)
         {
             previews.sync_sources(panel, output.id(), self.scale, queue);
         }
@@ -345,7 +343,7 @@ impl Screen {
         }
     }
 
-    fn preview_popup(&mut self) -> Option<&mut crate::popup::Popup> {
+    fn preview_popup(&mut self) -> Option<&mut crate::dashboard::popup::Popup> {
         self.popup
             .as_mut()
             .filter(|popup| matches!(popup.detail, Detail::Previews(_)))

@@ -1,18 +1,19 @@
-use super::{Painter, Rect, Style};
 use crate::{
     Content,
-    drawer::{Hit, Layout, Zone},
-    popup::Control,
-    providers::Indicator,
+    dashboard::{
+        drawer::{self, BUTTONS, Hit, Layout, MediaFocus, MediaState, Zone},
+        popup::Control,
+    },
+    render::text::Style,
+    status::providers::Indicator,
 };
+use stilra_ui::{Painter, Rect};
 
-use crate::drawer::{BUTTONS, MediaFocus, MediaState};
 use stilra_ui::{
     interact::{PointerFeedback, State},
     widgets::{SettingsTile, Slider, Tooltip},
 };
 
-#[path = "drawer/header.rs"]
 mod header;
 
 /// Pointer, keyboard and expansion marks of the dashboard rows.
@@ -20,7 +21,7 @@ mod header;
 pub struct Marks {
     pub pointer: PointerFeedback<Hit>,
     pub title: f32,
-    pub active: [f32; crate::drawer::CONTROLS.len()],
+    pub active: [f32; drawer::CONTROLS.len()],
     pub keyboard: PointerFeedback<usize>,
     pub playback: MediaState,
     pub sample: u64,
@@ -31,7 +32,7 @@ pub struct Marks {
     /// Battery level and charging state for the header pill.
     pub battery: Option<(u8, bool)>,
     pub usage: Option<stilra_os::usage::Usage>,
-    pub actions: crate::drawer::Header,
+    pub actions: drawer::Header,
 }
 
 impl Marks {
@@ -46,7 +47,7 @@ pub fn drawer(
     content: &mut Content,
     layout: Layout,
     marks: Marks,
-    (view, body): (crate::drawer::View, Rect),
+    (view, body): (drawer::View, Rect),
 ) {
     let clip = painter.clip();
     if !clip.intersects(layout.glass) {
@@ -55,7 +56,7 @@ pub fn drawer(
 
     let theme = &content.config.theme;
 
-    let tint = if matches!(view, crate::drawer::View::Section(_)) {
+    let tint = if matches!(view, drawer::View::Section(_)) {
         theme.panel_detail()
     } else {
         theme.panel_popover()
@@ -64,13 +65,13 @@ pub fn drawer(
         .widgets(&mut content.text, theme)
         .shadowed_panel_glass(
             layout.glass,
-            crate::drawer::POPOVER_RADIUS,
-            crate::drawer::POPOVER_SHADOW,
+            drawer::POPOVER_RADIUS,
+            drawer::POPOVER_SHADOW,
             tint,
         );
     painter.set_clip(clip.intersection(layout.glass.inset(2)));
 
-    if let crate::drawer::View::Section(control) = view {
+    if let drawer::View::Section(control) = view {
         header::section_heading(painter, content, body, control);
 
         if control == Control::Battery {
@@ -89,7 +90,7 @@ pub fn drawer(
             layout.glass.x + 14,
             layout.glass.y + 14,
             layout.glass.width - 28,
-            crate::drawer::EMPTY_HEIGHT,
+            drawer::EMPTY_HEIGHT,
         );
 
         painter.widgets(&mut content.text, theme).label(
@@ -102,18 +103,14 @@ pub fn drawer(
         return;
     }
 
-    let indicators = crate::providers::Status::indicators(&content.services);
+    let indicators = crate::status::providers::Status::indicators(&content.services);
 
-    for (slot, (&control, rect)) in crate::drawer::CONTROLS
-        .iter()
-        .zip(layout.controls)
-        .enumerate()
-    {
+    for (slot, (&control, rect)) in drawer::CONTROLS.iter().zip(layout.controls).enumerate() {
         if !layout.tiles.shown(slot) || rect.height <= 0 || !clip.intersects(rect.inset(-2)) {
             continue;
         }
 
-        let indicator = crate::drawer::indicator(&content.services, &indicators, control);
+        let indicator = drawer::indicator(&content.services, &indicators, control);
         let state = State {
             focus: marks.focus == Some(slot),
             ..State::default()
@@ -131,10 +128,9 @@ pub fn drawer(
             marks,
         };
 
-        if crate::drawer::SLIDERS.contains(&slot) && matches!(view, crate::drawer::View::Section(_))
-        {
+        if drawer::SLIDERS.contains(&slot) && matches!(view, drawer::View::Section(_)) {
             header::section_slider(painter, content, row);
-        } else if crate::drawer::SLIDERS.contains(&slot) {
+        } else if drawer::SLIDERS.contains(&slot) {
             slider_row(painter, content, row);
         } else if matches!(control, Control::Media | Control::Notifications) {
             wide_row(painter, content, row, layout, view);
@@ -146,7 +142,7 @@ pub fn drawer(
     painter.set_clip(clip);
 
     if layout.glass == body
-        && let Some(slot) = crate::drawer::slot_of(Control::Media)
+        && let Some(slot) = drawer::slot_of(Control::Media)
         && layout.tiles.shown(slot)
         && marks.title > 0.
     {
@@ -163,17 +159,17 @@ pub fn drawer(
 }
 
 fn tile(painter: &mut Painter, content: &mut Content, row: Row) {
-    let control = crate::drawer::CONTROLS[row.slot];
+    let control = drawer::CONTROLS[row.slot];
     let (title, _) = control.description(&content.services);
     let subtitle = control.subtitle(&content.services);
     let icon = row
         .indicator
-        .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
+        .map_or_else(|| drawer::fallback_icon(control), |item| item.icon);
     let mut setting = SettingsTile::new(row.rect, title, &subtitle, icon, 100 + row.slot)
         .activation(row.marks.active[row.slot]);
 
-    if crate::drawer::has_chevron(control) {
-        setting = setting.expander(row.open, crate::drawer::is_split(control), 120 + row.slot);
+    if drawer::has_chevron(control) {
+        setting = setting.expander(row.open, drawer::is_split(control), 120 + row.slot);
     }
 
     setting
@@ -189,13 +185,13 @@ fn wide_row(
     content: &mut Content,
     row: Row,
     layout: Layout,
-    view: crate::drawer::View,
+    view: drawer::View,
 ) {
-    let control = crate::drawer::CONTROLS[row.slot];
+    let control = drawer::CONTROLS[row.slot];
     let (title, value) = control.description(&content.services);
     let icon = row
         .indicator
-        .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
+        .map_or_else(|| drawer::fallback_icon(control), |item| item.icon);
     let (first, second) = if value.is_empty() {
         (title, "")
     } else {
@@ -221,7 +217,7 @@ fn wide_row(
     }
     let mut setting =
         SettingsTile::new(row.rect, first, second, icon, 140 + row.slot * 3).transport(geometry);
-    if matches!(view, crate::drawer::View::Section(_)) {
+    if matches!(view, drawer::View::Section(_)) {
         setting = setting.flat();
     }
     let transport = BUTTONS.map(|action| row.tint(Zone::Transport(action)));
@@ -241,14 +237,14 @@ fn wide_row(
 }
 
 fn slider_row(painter: &mut Painter, content: &mut Content, row: Row) {
-    let control = crate::drawer::CONTROLS[row.slot];
+    let control = drawer::CONTROLS[row.slot];
     let icon = row
         .indicator
-        .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
+        .map_or_else(|| drawer::fallback_icon(control), |item| item.icon);
     let level = row.indicator.and_then(|item| item.percent);
     let mut slider = Slider::control(row.rect, icon, 100 + row.slot, level);
 
-    if crate::drawer::has_chevron(control) {
+    if drawer::has_chevron(control) {
         slider = slider.expander(row.open, 120 + row.slot);
     }
 

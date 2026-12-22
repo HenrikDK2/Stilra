@@ -1,30 +1,9 @@
-#[path = "../rail/paint/app_menu.rs"]
-mod app_menu;
-#[path = "../dashboard/paint/calendar.rs"]
-mod calendar;
-#[path = "../dashboard/paint/card.rs"]
-mod card;
-#[path = "../dashboard/paint/detail.rs"]
-mod detail;
-#[path = "../dashboard/paint/drawer.rs"]
-mod drawer;
-#[path = "../dashboard/paint/live.rs"]
-mod live;
-#[path = "../rail/paint/tray.rs"]
-mod tray;
-
 use crate::{
     Content,
-    providers::Workspace,
-    text::Style,
-    widgets::{Colors, Kind, Rail, Widget},
+    rail::widgets::{Colors, Kind, Rail, Widget},
+    render::text::Style,
+    status::providers::Workspace,
 };
-pub use app_menu::app_menu;
-pub use calendar::calendar_popup;
-pub use card::{CardView, card};
-pub use detail::{app_tip, detail};
-pub use drawer::{Marks, drawer};
-pub use live::live_popover;
 
 use stilra_color::Rgba;
 use stilra_raster::IconKind;
@@ -84,7 +63,7 @@ pub(crate) fn symmetric_tile(rect: Rect, scale: stilra_ui::Scale) -> Rect {
 }
 
 pub(crate) fn dock_tile_rect(
-    preview: &crate::dock_drop::Preview,
+    preview: &crate::rail::drop::Preview,
     index: usize,
     rect: Rect,
 ) -> Option<Rect> {
@@ -113,7 +92,7 @@ fn decoration(
         Kind::ZeroTier { .. } => Reading::new(IconKind::ZeroTier, index, None).paint_icon(
             painter,
             rect,
-            crate::widgets::status::GLYPH,
+            crate::rail::widgets::status::GLYPH,
             [colors.icon, colors.detail],
         ),
         Kind::Status(indicator) => {
@@ -124,7 +103,7 @@ fn decoration(
             let size = if matches!(glyph, IconKind::BatteryExternal { .. }) {
                 21
             } else {
-                crate::widgets::status::GLYPH
+                crate::rail::widgets::status::GLYPH
             };
             let percent = indicator.percent.map(|v| v.min(100) as u8);
             Reading::new(glyph, index, percent).paint_icon(
@@ -144,10 +123,10 @@ fn decoration(
 fn rail_colors(
     widget: &Widget,
     theme: &stilra_ui::Theme,
-    drawer: Option<crate::drawer::View>,
+    drawer: Option<crate::dashboard::drawer::View>,
     calendar_open: bool,
 ) -> Colors {
-    let drawer_open = drawer == Some(crate::drawer::View::Dashboard);
+    let drawer_open = drawer == Some(crate::dashboard::drawer::View::Dashboard);
     let mut colors = widget.colors(theme);
 
     let chevron = matches!(
@@ -159,9 +138,9 @@ fn rail_colors(
         colors.fill = theme.soft;
     }
 
-    if let (Kind::Status(indicator), Some(crate::drawer::View::Section(control))) =
+    if let (Kind::Status(indicator), Some(crate::dashboard::drawer::View::Section(control))) =
         (widget.kind, drawer)
-        && crate::popup::Control::from_icon(indicator.icon) == Some(control)
+        && crate::dashboard::popup::Control::from_icon(indicator.icon) == Some(control)
     {
         colors.fill = theme.occupied;
     }
@@ -173,14 +152,14 @@ pub fn rail(
     painter: &mut Painter,
     (rail, height): (&Rail, i32),
     content: &mut Content,
-    drawer: Option<crate::drawer::View>,
+    drawer: Option<crate::dashboard::drawer::View>,
     calendar_open: bool,
     (launching, preview): (
-        Option<(&crate::desktop::Launches, std::time::Instant)>,
-        &crate::dock_drop::Preview,
+        Option<(&crate::session::desktop::Launches, std::time::Instant)>,
+        &crate::rail::drop::Preview,
     ),
 ) {
-    let drawer_open = drawer == Some(crate::drawer::View::Dashboard);
+    let drawer_open = drawer == Some(crate::dashboard::drawer::View::Dashboard);
     let theme = &content.config.theme;
     // Flush with the screen edge: square glass, one border line on the inner edge.
     let glass = Rect::new(0, 0, RAIL_WIDTH, height);
@@ -256,7 +235,7 @@ pub fn rail(
         }
 
         if let Kind::Tray(id) = widget.kind {
-            tray::tray_icon(
+            crate::rail::paint::tray_icon(
                 painter,
                 content.services.tray.as_ref(),
                 (&mut content.icons, &mut content.text),
@@ -268,7 +247,13 @@ pub fn rail(
 
         decoration(painter, i, &widget, &colors, drawer_open);
 
-        live::live_chip(painter, &mut content.text, theme, &widget, rail.live_open);
+        crate::dashboard::paint::live_chip(
+            painter,
+            &mut content.text,
+            theme,
+            &widget,
+            rail.live_open,
+        );
 
         let mut brush = painter.widgets(&mut content.text, theme);
 
@@ -291,7 +276,7 @@ pub fn rail(
     dock_insert(painter, content, preview);
 }
 
-fn dock_insert(painter: &mut Painter, content: &mut Content, preview: &crate::dock_drop::Preview) {
+fn dock_insert(painter: &mut Painter, content: &mut Content, preview: &crate::rail::drop::Preview) {
     if let Some(bounds) = preview
         .ghost
         .filter(|bounds| painter.clip().intersects(*bounds))

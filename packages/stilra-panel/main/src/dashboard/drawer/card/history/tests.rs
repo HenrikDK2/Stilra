@@ -1,10 +1,10 @@
 use super::*;
 use crate::{
-    details::{
+    dashboard::details::{
         Action, Kind, Row,
         notices::{ACTIONS, GAP, HEAD, LINE},
     },
-    drawer::{CardHit, View, slot_of},
+    dashboard::drawer::{CardHit, View, slot_of},
     input::keyboard,
 };
 use stilra_wlclient::{KeyEvent, monotonic_ns, seat::ScrollSource};

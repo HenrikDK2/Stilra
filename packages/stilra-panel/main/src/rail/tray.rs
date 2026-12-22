@@ -2,9 +2,9 @@
 
 use crate::{
     Content, Screen, State,
-    app_menu::{AppMenu, MenuRow},
-    popup::Detail,
-    widgets::{Kind, Rail},
+    dashboard::popup::Detail,
+    rail::app_menu::{AppMenu, MenuRow},
+    rail::widgets::{Kind, Rail},
 };
 
 use stilra_tray::{Item, ItemId, Tray};
@@ -13,13 +13,10 @@ use stilra_wlclient::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, PointerEvent};
 
 pub const SLOTS: usize = 64;
 
-#[path = "tray_menu.rs"]
 mod menu;
-#[path = "tray_pointer.rs"]
 mod pointer;
 use pointer::Press;
 use pointer::{Gesture, gesture};
-#[path = "tray_click.rs"]
 mod click;
 pub(crate) use click::Click;
 
@@ -38,9 +35,7 @@ pub(crate) struct Input {
     press: Option<Press>,
     click: Option<Click>,
 }
-#[path = "tray_preferences.rs"]
 pub(crate) mod preferences;
-#[path = "tray_settings.rs"]
 mod settings;
 pub(crate) use settings::has_entries;
 
@@ -101,7 +96,7 @@ impl State {
         }
     }
 
-    pub(crate) fn apply_tray_commands(&mut self, services: &mut crate::services::Services) {
+    pub(crate) fn apply_tray_commands(&mut self, services: &mut crate::status::services::Services) {
         let focus = self.activation.as_ref().zip(self.seat.wl_seat());
 
         for (output, screen) in self.screens.iter_mut() {
@@ -336,7 +331,7 @@ fn tooltip(item: &Item) -> (&str, &str) {
 fn menu_row(label: String, action: MenuAction) -> MenuRow {
     MenuRow {
         label,
-        action: crate::app_menu::MenuAction::Tray(action),
+        action: crate::rail::app_menu::MenuAction::Tray(action),
         enabled: true,
         icon: None,
         symbol: Some(stilra_ui::IconKind::ChevronLeft),

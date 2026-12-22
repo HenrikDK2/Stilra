@@ -2,9 +2,9 @@
 
 use crate::{
     Content, Screen, State,
+    dashboard::popup::{Control, Detail},
     input::SurfaceKey,
-    popup::{Control, Detail},
-    widgets::Kind,
+    rail::widgets::Kind,
 };
 
 use std::{io, time::Duration};
@@ -72,7 +72,7 @@ impl Screen {
         let corridor = Rect::from_edges(
             tile.rect.x,
             tile.rect.y,
-            crate::paint::RAIL_WIDTH,
+            crate::render::paint::RAIL_WIDTH,
             tile.rect.bottom(),
         );
 
@@ -155,7 +155,12 @@ impl Screen {
     }
 
     /// Opens the tooltip of the hovered tile when no other rail popup is open.
-    fn show_tip(&mut self, content: &Content, desktop: &crate::desktop::Desktop, previews: bool) {
+    fn show_tip(
+        &mut self,
+        content: &Content,
+        desktop: &crate::session::desktop::Desktop,
+        previews: bool,
+    ) {
         let Some(index) = self.tip.hover.filter(|_| self.detail.is_none()) else {
             return;
         };
@@ -187,7 +192,10 @@ impl Screen {
             let windows = desktop.app_windows(&app.ids);
 
             if !windows.is_empty() {
-                self.previews = Some(crate::previews::Previews::new(app.key.clone(), windows));
+                self.previews = Some(crate::rail::previews::Previews::new(
+                    app.key.clone(),
+                    windows,
+                ));
                 self.detail = Some(Detail::Previews(index));
                 return;
             }
@@ -290,7 +298,7 @@ impl State {
 
 fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
     let (name, description) = match kind {
-        Kind::Clock if content.config.tray && crate::tray::has_entries(content) => {
+        Kind::Clock if content.config.tray && crate::rail::tray::has_entries(content) => {
             return Some((
                 "Calendar · Right-click for tray".into(),
                 content.clock.full_date.clone(),
@@ -321,7 +329,7 @@ fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
             {
                 return Some((
                     name.into(),
-                    crate::popup::battery_power_name(battery).into(),
+                    crate::dashboard::popup::battery_power_name(battery).into(),
                 ));
             }
 

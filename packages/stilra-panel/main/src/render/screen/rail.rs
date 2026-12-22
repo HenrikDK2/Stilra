@@ -1,8 +1,8 @@
 //! Rail pointer, keyboard and invalidation state of a screen.
 
 use super::*;
-use crate::drawer::{CONTROLS, MediaFocus, Zone};
-use crate::popup::Detail;
+use crate::dashboard::drawer::{CONTROLS, MediaFocus, Zone};
+use crate::dashboard::popup::Detail;
 use stilra_ui::interact::{Ease, PointerFeedback};
 
 #[derive(Default)]
@@ -43,7 +43,8 @@ impl Screen {
             .drawer_input
             .hit
             .is_some_and(|hit| hit.zone == Zone::MediaName)
-            || (focus == crate::drawer::slot_of(crate::popup::Control::Media)
+            || (focus
+                == crate::dashboard::drawer::slot_of(crate::dashboard::popup::Control::Media)
                 && self.playback.focus == MediaFocus::Title);
         moving |= ease(&mut feedback.title, title, sample);
         let drag = self.drawer_input.slider_drag.map(|(slot, _)| slot);
@@ -94,7 +95,8 @@ impl Screen {
     pub(super) fn sync_card(&mut self, motion: crate::config::DockMotion) -> bool {
         let wanted = self.wanted_card();
         // A section opens at its full height; later content changes animate.
-        if let (Some(crate::drawer::View::Section(_)), Some((slot, height))) = (self.drawer, wanted)
+        if let (Some(crate::dashboard::drawer::View::Section(_)), Some((slot, height))) =
+            (self.drawer, wanted)
             && (self.expand.slot != Some(slot) || self.section_motion.moving())
         {
             self.expand.snap(slot, height);
@@ -104,7 +106,8 @@ impl Screen {
         }
 
         let now = std::time::Instant::now();
-        let animate = motion == crate::config::DockMotion::Animate && crate::drawer::animated();
+        let animate =
+            motion == crate::config::DockMotion::Animate && crate::dashboard::drawer::animated();
         let moving = self.expand.step(wanted, now) | self.options.slide.step(now, animate);
 
         if moving && let Some(first) = self.dirty.first_mut() {
@@ -128,7 +131,7 @@ impl Screen {
         (!full).then(|| {
             previous
                 .union(glass)
-                .inset(-crate::drawer::POPOVER_SHADOW)
+                .inset(-crate::dashboard::drawer::POPOVER_SHADOW)
                 .intersection(stilra_ui::Rect::new(
                     0,
                     0,
@@ -138,8 +141,8 @@ impl Screen {
         })
     }
 
-    pub(super) fn drawer_marks(&self, sample: u64) -> crate::paint::Marks {
-        crate::paint::Marks {
+    pub(super) fn drawer_marks(&self, sample: u64) -> crate::dashboard::paint::Marks {
+        crate::dashboard::paint::Marks {
             pointer: self.drawer_input.pointer,
             playback: self.playback,
             title: self.pointer_paint.drawer.title.amount(sample),
@@ -166,13 +169,13 @@ impl Screen {
     }
 
     /// What the open detail card paints, while one shows.
-    pub(super) fn card_view(&self, sample: u64) -> Option<crate::paint::CardView> {
+    pub(super) fn card_view(&self, sample: u64) -> Option<crate::dashboard::paint::CardView> {
         let card = self.drawer.and(self.drawer_card())?;
         let slot = self.expand.slot?;
 
-        Some(crate::paint::CardView {
+        Some(crate::dashboard::paint::CardView {
             card,
-            control: crate::drawer::CONTROLS[slot],
+            control: crate::dashboard::drawer::CONTROLS[slot],
             pointer: self.drawer_input.card_pointer,
             sample,
             hit: self.drawer_input.card_hit,
@@ -199,7 +202,7 @@ impl Screen {
 
     /// Repaints the dock widgets and open detail card that show `app_id`.
     pub fn invalidate_app_icon(&mut self, app_id: &str) {
-        if self.options.control == Some(crate::popup::Control::Notifications)
+        if self.options.control == Some(crate::dashboard::popup::Control::Notifications)
             && self.options.rows.iter().any(|row| row.note == app_id)
         {
             self.options.refresh_art = true;
@@ -242,7 +245,7 @@ impl Screen {
             self.dirty[rail.widgets.len()] = true;
         }
 
-        if self.detail == Some(crate::popup::Detail::Calendar)
+        if self.detail == Some(crate::dashboard::popup::Detail::Calendar)
             && let Some(popup) = &mut self.popup
         {
             popup.dirty = true;
@@ -316,13 +319,10 @@ impl Screen {
 }
 
 #[cfg(test)]
-#[path = "rail/idle_tests.rs"]
-mod tests;
+mod idle_tests;
 
 #[cfg(test)]
-#[path = "rail/section_height_tests.rs"]
 mod section_height_tests;
 
 #[cfg(test)]
-#[path = "rail/glass_tests.rs"]
 mod glass_tests;

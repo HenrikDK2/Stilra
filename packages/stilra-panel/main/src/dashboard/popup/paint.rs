@@ -7,7 +7,7 @@ impl Detail {
         self,
         painter: &mut Painter,
         content: &mut Content,
-        data: &mut crate::details::DetailData<'_>,
+        data: &mut crate::dashboard::details::DetailData<'_>,
         (visible, body): (Rect, Rect),
         sample: u64,
     ) {
@@ -18,19 +18,31 @@ impl Detail {
                 visible,
             );
         } else if self == Detail::Live {
-            crate::paint::live_popover(painter, content, (visible, body), data.live, sample);
+            crate::dashboard::paint::live_popover(
+                painter,
+                content,
+                (visible, body),
+                data.live,
+                sample,
+            );
         } else if let (Detail::AppMenu(_), Some(menu)) = (self, data.menu.as_deref_mut()) {
             painter.set_clip(painter.clip().intersection(body));
-            crate::paint::app_menu(painter, body, menu, content, sample);
+            crate::rail::paint::app_menu(painter, body, menu, content, sample);
         } else if let (Detail::AppTip(_), Some(tip)) = (self, data.tip) {
-            crate::paint::app_tip(painter, content, tip, visible);
+            crate::dashboard::paint::app_tip(painter, content, tip, visible);
         } else if let (Detail::Previews(_), Some(previews)) = (self, data.previews) {
             let mut brush = painter.widgets(&mut content.text, &content.config.theme);
             previews.paint(&mut brush, &mut content.icons, sample);
         } else if self == Detail::Calendar {
-            crate::paint::calendar_popup(painter, content, data.calendar, (visible, body), sample);
+            crate::dashboard::paint::calendar_popup(
+                painter,
+                content,
+                data.calendar,
+                (visible, body),
+                sample,
+            );
         } else {
-            crate::paint::detail(painter, body, self, content, data.desktop);
+            crate::dashboard::paint::detail(painter, body, self, content, data.desktop);
         }
     }
 }
@@ -43,7 +55,7 @@ impl Popup {
         clip: &mut Option<clip::PanelClip>,
         (surface, size): (&WlSurface, (i32, i32)),
         (fit, detail): (i32, Detail),
-        data: &crate::details::DetailData<'_>,
+        data: &crate::dashboard::details::DetailData<'_>,
     ) {
         let shrink = if detail == Detail::Live {
             0

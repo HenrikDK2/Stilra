@@ -1,7 +1,7 @@
 //! Requests the panel sends for rail clicks: workspace switch, window activate and close.
 
 use super::{Desktop, Toplevel, Window};
-use crate::providers::{AppWindows, Workspace, Workspaces};
+use crate::status::providers::{AppWindows, Workspace, Workspaces};
 use wayland_client::protocol::wl_seat::WlSeat;
 
 /// One window of an app as the menu lists it.

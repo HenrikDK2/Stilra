@@ -1,17 +1,12 @@
-#[path = "details/departures.rs"]
 mod departures;
-#[path = "details/notices.rs"]
 pub mod notices;
-#[path = "details/pairing.rs"]
 mod pairing;
-#[path = "details/rows.rs"]
 mod rows;
-#[path = "details/slide.rs"]
 pub(crate) mod slide;
 
 use crate::{
-    popup::{Control, Detail},
-    screen::Screen,
+    dashboard::popup::{Control, Detail},
+    render::screen::Screen,
 };
 
 use panel_system::bluetooth::{DeviceAction, PairingPrompt};
@@ -30,13 +25,13 @@ pub enum Prompt {
 
 /// What the rail popups paint besides the shared content.
 pub struct DetailData<'a> {
-    pub desktop: &'a crate::desktop::Desktop,
-    pub menu: Option<&'a mut crate::app_menu::AppMenu>,
-    pub tip: Option<&'a crate::app_tip::Tip>,
-    pub previews: Option<&'a crate::previews::Previews>,
-    pub calendar: &'a crate::calendar::Calendar,
+    pub desktop: &'a crate::session::desktop::Desktop,
+    pub menu: Option<&'a mut crate::rail::app_menu::AppMenu>,
+    pub tip: Option<&'a crate::rail::app_tip::Tip>,
+    pub previews: Option<&'a crate::rail::previews::Previews>,
+    pub calendar: &'a crate::dashboard::calendar::Calendar,
     pub zerotier: &'a mut crate::zerotier::Panel,
-    pub live: &'a mut crate::live::Capture,
+    pub live: &'a mut crate::dashboard::live::Capture,
 }
 
 #[derive(Clone, PartialEq)]
@@ -150,7 +145,7 @@ pub struct Options {
     pub slide: slide::Slide,
     /// First row shown after wheel scrolling; `None` follows the selection.
     pub scroll: Option<usize>,
-    pub history: crate::drawer::History,
+    pub history: crate::dashboard::drawer::History,
 }
 
 impl Options {
@@ -194,7 +189,7 @@ impl Options {
 
     /// Each row's identity and top within the list, to tell where rows moved.
     fn keyed_tops(&self) -> Vec<((String, Option<Action>), i32)> {
-        crate::drawer::row_tops(self)
+        crate::dashboard::drawer::row_tops(self)
             .into_iter()
             .zip(&self.rows)
             .map(|(top, row)| ((row.label.clone(), row.action.clone()), top))
@@ -252,7 +247,8 @@ impl Screen {
             self.options.audio_device_height = 0;
         } else if let Some(page) = next_audio {
             if matches!(page, AudioPage::Applications) {
-                self.options.audio_device_height = crate::drawer::Card::height(&self.options);
+                self.options.audio_device_height =
+                    crate::dashboard::drawer::Card::height(&self.options);
             }
 
             self.options.audio = page;
@@ -282,7 +278,7 @@ impl Screen {
 
         // Sound devices glide when the default one moves to the top of its list.
         let animate = content.config.dock_motion == crate::config::DockMotion::Animate
-            && crate::drawer::animated();
+            && crate::dashboard::drawer::animated();
         let glide = !switched
             && control == Some(Control::Volume)
             && !self.options.applications()
@@ -345,7 +341,7 @@ impl Screen {
 
         if let Kind::Level(target, _, muted) = row.kind {
             self.commands
-                .push(crate::drawer::Command::CardMute(target, !muted));
+                .push(crate::dashboard::drawer::Command::CardMute(target, !muted));
             return;
         }
 
@@ -367,7 +363,9 @@ impl Screen {
                     stilra_app::text_field::Credential::field(4096),
                 ));
             }
-            action => self.commands.push(crate::drawer::Command::Choose(action)),
+            action => self
+                .commands
+                .push(crate::dashboard::drawer::Command::Choose(action)),
         }
 
         self.damage_detail();

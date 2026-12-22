@@ -1,7 +1,7 @@
 use super::*;
-use crate::drawer::{self, View};
-use crate::paint::RAIL_WIDTH;
-use crate::popup::Control;
+use crate::dashboard::drawer::{self, View};
+use crate::dashboard::popup::Control;
+use crate::render::paint::RAIL_WIDTH;
 
 const SECTION_WIDTH: i32 = drawer::SECTION_SURFACE + drawer::POPOVER_SHADOW;
 
@@ -89,7 +89,7 @@ fn idle_rail_releases_drawer_capacity_without_losing_painted_pixels() {
     let drawer = 574 * height;
     screen.pixels.resize(drawer, 0x80a1b2c3);
     screen.pixels.truncate(rail);
-    screen.drawer = Some(crate::drawer::View::Dashboard);
+    screen.drawer = Some(crate::dashboard::drawer::View::Dashboard);
     screen.trim_idle_caches();
     assert!(screen.pixels.capacity() >= drawer);
 
@@ -110,7 +110,7 @@ fn idle_trim_clears_shape_masks_only_when_overlays_are_closed() {
     assert!(screen.shapes.mask_bytes() > 0);
     assert!(screen.popup_shapes.mask_bytes() > 0);
 
-    screen.drawer = Some(crate::drawer::View::Dashboard);
+    screen.drawer = Some(crate::dashboard::drawer::View::Dashboard);
     screen.trim_idle_caches();
     assert!(screen.shapes.mask_bytes() > 0);
     assert_eq!(screen.popup_shapes.mask_bytes(), 0);
@@ -130,7 +130,7 @@ fn leaving_the_bluetooth_section_ends_its_scan() {
             .filter(|command| {
                 matches!(
                     command,
-                    drawer::Command::Choose(crate::details::Action::Discovery(false))
+                    drawer::Command::Choose(crate::dashboard::details::Action::Discovery(false))
                 )
             })
             .count()

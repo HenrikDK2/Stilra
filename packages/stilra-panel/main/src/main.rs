@@ -1,66 +1,19 @@
 //! Layer-shell panel binary.
 #![forbid(unsafe_code)]
-#[path = "rail/app_menu.rs"]
-mod app_menu;
-#[path = "rail/app_tip.rs"]
-mod app_tip;
-#[path = "dashboard/calendar.rs"]
-mod calendar;
-#[path = "status/clock.rs"]
-mod clock;
 mod config;
 mod content;
-#[path = "render/damage.rs"]
-mod damage;
-#[path = "session/desktop.rs"]
-mod desktop;
-#[path = "dashboard/details.rs"]
-mod details;
-#[path = "rail/drop.rs"]
-mod dock_drop;
-#[path = "dashboard/drawer.rs"]
-mod drawer;
-#[path = "rail/icon_idle.rs"]
-mod icon_idle;
+mod dashboard;
 mod input;
-#[path = "dashboard/live.rs"]
-mod live;
-#[path = "render/paint.rs"]
-mod paint;
-#[path = "rail/pin.rs"]
-mod pin;
-#[path = "dashboard/popup.rs"]
-mod popup;
-#[path = "rail/previews.rs"]
-mod previews;
 mod property;
-#[path = "session/protocol.rs"]
-mod protocol;
-#[path = "status/providers.rs"]
-mod providers;
-#[path = "rail/rail_actions.rs"]
-mod rail_actions;
-#[path = "dashboard/resources.rs"]
-mod resources;
-#[path = "render/scale.rs"]
-mod scale;
-#[path = "render/screen.rs"]
-mod screen;
-#[path = "status/services.rs"]
-mod services;
-#[path = "render/sync.rs"]
-mod sync;
-#[path = "render/text.rs"]
-mod text;
-#[path = "rail/tray.rs"]
-mod tray;
-#[path = "rail/widgets.rs"]
-mod widgets;
+mod rail;
+mod render;
+mod session;
+mod status;
 mod zerotier;
 
+use crate::render::screen::Screen;
+use crate::session::protocol::State;
 use content::Content;
-use protocol::State;
-use screen::Screen;
 use std::{cell::RefCell, path::Path, time::Duration};
 use stilra_app::{MinuteClock, Runtime, ServiceHandle};
 use stilra_sys::event::Signals;
@@ -81,7 +34,7 @@ fn run() -> Result<()> {
     let (mut runtime, globals) = Runtime::connect_profiled(sample_memory)?;
     let handle = runtime.queue();
     let dock_launches = State::watch_dock_launches(&mut runtime)?;
-    let resource_view = resources::Resources::watch(&mut runtime)?;
+    let resource_view = crate::dashboard::resources::Resources::watch(&mut runtime)?;
     let mut state = State::new(&globals, &handle, dock_launches)?;
     state.watch_zerotier(&mut runtime)?;
     runtime.on_fonts_ready(|state: &mut State| {
@@ -94,7 +47,7 @@ fn run() -> Result<()> {
     state.setup_dock_drop(&mut runtime, &globals)?;
     runtime.roundtrip(&mut state)?;
     let events = runtime.attach(
-        services::ServiceEvents(&content),
+        crate::status::services::ServiceEvents(&content),
         |state: &mut State, ()| {
             state.sync_service_events(&content.borrow());
             Ok(())
@@ -178,7 +131,7 @@ fn run() -> Result<()> {
 
 /// React to pending failures once, refreshing session-bus write interest only on delivery.
 fn network_deadline(
-    events: &ServiceHandle<services::ServiceEvents<'_>>,
+    events: &ServiceHandle<crate::status::services::ServiceEvents<'_>>,
     now: u64,
 ) -> Result<Option<u64>> {
     let deadline = events.state(|source| source.0.borrow().services.system.network_deadline());
@@ -219,7 +172,7 @@ fn watch_icons<'a>(
 fn watch_config<'a>(
     runtime: &mut Runtime<'a, State>,
     path: Option<&'a Path>,
-    events: ServiceHandle<services::ServiceEvents<'a>>,
+    events: ServiceHandle<crate::status::services::ServiceEvents<'a>>,
 ) -> Result<()> {
     let Some(path) = path else {
         return Ok(());

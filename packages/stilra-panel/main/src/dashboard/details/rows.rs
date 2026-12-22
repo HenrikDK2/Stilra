@@ -1,7 +1,7 @@
 //! Detail list rows built from the service snapshots, one function per control.
 
 use super::{Action, Kind, LevelTarget, Row};
-use crate::{popup::Control, services::Services};
+use crate::{dashboard::popup::Control, status::services::Services};
 use panel_system::bluetooth::DeviceAction;
 use stilra_raster::IconKind;
 

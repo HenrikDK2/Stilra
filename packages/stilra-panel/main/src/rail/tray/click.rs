@@ -3,7 +3,7 @@
 //! Many apps have only a menu and answer `Activate` with an error. Others open their window,
 //! which the compositor brings forward only with a token of the click.
 use super::{Command, Gesture, Kind, Screen, Tray, gesture};
-use crate::{State, app_menu::AppMenu, popup::Detail};
+use crate::{State, dashboard::popup::Detail, rail::app_menu::AppMenu};
 use stilra_tray::ItemId;
 use stilra_wlclient::activation::Activation;
 use wayland_client::protocol::wl_seat::WlSeat;

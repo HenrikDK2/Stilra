@@ -1,7 +1,9 @@
 //! Primary clicks and drag-to-reorder gestures share the rail's button feedback.
 
 use super::{ItemId, Kind, Screen, preferences::Edit};
-use crate::{app_menu::MenuAction, rail_actions::RailAction, widgets::drag_started};
+use crate::{
+    rail::app_menu::MenuAction, rail::rail_actions::RailAction, rail::widgets::drag_started,
+};
 use stilra_wlclient::{BUTTON_LEFT, BUTTON_RIGHT, PointerEvent};
 
 pub(crate) struct Press {

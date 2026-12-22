@@ -1,7 +1,7 @@
 use super::{CELL, CLOCK_BOTTOM, CLOCK_HEIGHT, MIN_TRAY_TOP, PITCH, SLOTS};
-use crate::desktop::Desktop;
-use crate::providers::{Indicator, Status};
-use crate::widgets::{Kind, Plan, Rail};
+use crate::rail::widgets::{Kind, Plan, Rail};
+use crate::session::desktop::Desktop;
+use crate::status::providers::{Indicator, Status};
 use stilra_desktop::AppGroup;
 use stilra_raster::IconKind;
 use stilra_tray::ItemId;
@@ -55,7 +55,7 @@ fn status_with(count: usize) -> TestStatus {
 fn set_tray(rail: &mut Rail, count: usize) {
     let start = rail.tray_start();
 
-    for offset in 0..crate::tray::SLOTS {
+    for offset in 0..crate::rail::tray::SLOTS {
         rail.widgets[start + offset].kind = if offset < count {
             Kind::Tray((offset + 1) as ItemId)
         } else {

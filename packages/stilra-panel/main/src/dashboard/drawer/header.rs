@@ -44,9 +44,10 @@ impl Header {
 impl crate::Screen {
     pub fn drawer_battery(&self) -> Option<(u8, bool)> {
         match self.drawer {
-            Some(super::View::Dashboard | super::View::Section(crate::popup::Control::Battery)) => {
-                self.battery
-            }
+            Some(
+                super::View::Dashboard
+                | super::View::Section(crate::dashboard::popup::Control::Battery),
+            ) => self.battery,
             _ => None,
         }
     }

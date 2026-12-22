@@ -1,5 +1,5 @@
 use super::{Command, SliderKey, View, Zone, tiles::MEDIA};
-use crate::popup::Control;
+use crate::dashboard::popup::Control;
 use panel_media::{Playback, Player, TrackId, Transport};
 use stilra_ui::{Rect, widgets::TransportLayout};
 use stilra_wlclient::monotonic_ns;
@@ -240,7 +240,7 @@ impl crate::State {
     /// and damage only the visible tile when the displayed second changes.
     pub fn media_deadline(
         &mut self,
-        services: &crate::services::Services,
+        services: &crate::status::services::Services,
         now: u64,
     ) -> Option<u64> {
         let mut deadline = None;
@@ -290,5 +290,4 @@ fn next_tick(at: i64, length: i64, rate: f64) -> Option<u64> {
 }
 
 #[cfg(test)]
-#[path = "media/tests.rs"]
 mod tests;

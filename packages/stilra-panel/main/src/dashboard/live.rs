@@ -3,9 +3,7 @@
 //!
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`, panel section.
 
-#[path = "live/popover.rs"]
 pub mod popover;
-#[path = "live/rail.rs"]
 mod rail;
 
 pub use popover::{Action, Popover, Tone};

@@ -1,4 +1,4 @@
-use crate::{State, popup::Detail};
+use crate::{State, dashboard::popup::Detail};
 use stilra_ui::interact::{PointerHit, ResizeCursor};
 use stilra_wlclient::{
     cursor_shapes::{

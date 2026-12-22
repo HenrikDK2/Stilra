@@ -1,7 +1,7 @@
 //! Visibility controls for registered, overflowed and hidden offline tray items.
 
 use super::{AppMenu, Detail, Item, MenuRow, Screen, State, Tray, menu_view, preferences, tooltip};
-use crate::{Content, app_menu::MenuAction};
+use crate::{Content, rail::app_menu::MenuAction};
 use stilra_ui::IconKind;
 
 const PAGE_SIZE: usize = 7;

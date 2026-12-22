@@ -2,7 +2,7 @@
 //! slides in from the right edge, a dismissed one slides out; the list glides over the gap
 //! with the shared row slide. Idle history holds no state and asks for no frames.
 
-use crate::details::{Action, Kind, Row};
+use crate::dashboard::details::{Action, Kind, Row};
 use stilra_app::motion::Transition;
 
 const ENTER_MS: u64 = 240;
@@ -14,7 +14,7 @@ const STAGGER_MS: u64 = 35;
 const STAGGER_CAP: u64 = 8;
 
 fn nanos(millis: u64) -> u64 {
-    crate::drawer::motion_time(millis).as_nanos() as u64
+    crate::dashboard::drawer::motion_time(millis).as_nanos() as u64
 }
 
 struct Span {

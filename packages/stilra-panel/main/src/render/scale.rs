@@ -1,6 +1,6 @@
 //! Fractional scale: which surface a preferred-scale event belongs to.
 
-use crate::{State, paint::Shapes};
+use crate::{State, render::paint::Shapes};
 use stilra_ui::Scale;
 use stilra_wlclient::ScaleHandler;
 

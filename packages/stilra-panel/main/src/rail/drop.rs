@@ -1,11 +1,9 @@
 //! Dock drop policy and its bridge to the panel's Wayland runtime.
 
-#[path = "drop/protocol.rs"]
 mod protocol;
-#[path = "drop/reorder.rs"]
 mod reorder;
 
-use crate::{Content, Result, State, pin::Edit};
+use crate::{Content, Result, State, rail::pin::Edit};
 use std::{
     path::{Path, PathBuf},
     sync::mpsc::Sender,

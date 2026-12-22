@@ -99,7 +99,7 @@ fn install_page(
                 name: row.icon_name.clone(),
                 pixels: row.icon_data.clone(),
             }),
-            action: crate::app_menu::MenuAction::Tray(action),
+            action: crate::rail::app_menu::MenuAction::Tray(action),
         });
     }
 

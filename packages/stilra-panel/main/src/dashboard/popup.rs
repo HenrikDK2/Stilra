@@ -1,4 +1,4 @@
-use crate::{Content, Result, Screen, State, scale::ScaleTarget};
+use crate::{Content, Result, Screen, State, render::scale::ScaleTarget};
 
 use stilra_ui::{Painter, Rect, Scale, Shapes};
 use stilra_wlclient::{BufferedSurface, Output, Scaling, Size, SurfaceScale};
@@ -31,15 +31,10 @@ pub enum Detail {
     AppMenu(usize),
 }
 
-#[path = "popup/clip.rs"]
 mod clip;
-#[path = "popup/control.rs"]
 mod control;
-#[path = "popup/paint.rs"]
 mod paint;
-#[path = "popup/shown.rs"]
 mod shown;
-#[path = "popup/state.rs"]
 mod state;
 pub use control::{Control, battery_glyph, battery_low, battery_power_name, battery_status};
 
@@ -61,9 +56,9 @@ pub struct Popup {
     pixels: Vec<u32>,
     pub shown: shown::Shown,
     pointer_motion: stilra_app::pointer::Motion,
-    motion: crate::drawer::Expand,
+    motion: crate::dashboard::drawer::Expand,
     /// Body height of a popup whose content height changes while it is open.
-    fit: crate::drawer::Expand,
+    fit: crate::dashboard::drawer::Expand,
     closing: bool,
     clip: Option<clip::PanelClip>,
 }
@@ -75,7 +70,7 @@ impl Screen {
         shell: &Option<xdg_wm_base::XdgWmBase>,
         (compositor, scaling, motion): (&WlCompositor, &Scaling, crate::config::DockMotion),
         queue: &QueueHandle<State>,
-        (live, text): (&mut crate::live::Capture, &mut stilra_ui::Text),
+        (live, text): (&mut crate::dashboard::live::Capture, &mut stilra_ui::Text),
     ) {
         if !matches!(self.detail, Some(Detail::AppMenu(_))) {
             self.app_menu = None;
@@ -179,7 +174,7 @@ impl Screen {
 /// Asks for the next frame of the pointer feedback that this popup's content shows.
 fn present_pointer(
     motion: &mut stilra_app::pointer::Motion,
-    (detail, data): (Detail, &crate::details::DetailData<'_>),
+    (detail, data): (Detail, &crate::dashboard::details::DetailData<'_>),
     sample: u64,
     (surface, queue): (&WlSurface, &QueueHandle<State>),
 ) {
@@ -226,13 +221,13 @@ impl Popup {
     }
 
     /// The body height of a popup that opens at its full surface `height`.
-    fn fitted(detail: Detail, height: i32) -> crate::drawer::Expand {
+    fn fitted(detail: Detail, height: i32) -> crate::dashboard::drawer::Expand {
         let shadow = if detail.reveals() {
-            2 * crate::drawer::POPOVER_SHADOW
+            2 * crate::dashboard::drawer::POPOVER_SHADOW
         } else {
             0
         };
-        let mut fit = crate::drawer::Expand::default();
+        let mut fit = crate::dashboard::drawer::Expand::default();
         fit.snap(0, height - shadow);
         fit
     }
@@ -242,7 +237,7 @@ impl Popup {
         shm: &WlShm,
         queue: &QueueHandle<State>,
         content: &mut Content,
-        mut data: crate::details::DetailData<'_>,
+        mut data: crate::dashboard::details::DetailData<'_>,
         (shapes, frost): (&mut Shapes, &stilra_app::Frost),
     ) -> Result<()> {
         if !self.repaint_due() {
@@ -321,7 +316,7 @@ impl Popup {
                     .previews
                     .filter(|_| matches!(self.detail, Detail::Previews(_)))
                     .map(|cards| (self.top, cards.hovering_image()));
-                surface.frame(queue, crate::protocol::PopupFrame(preview));
+                surface.frame(queue, crate::session::protocol::PopupFrame(preview));
             }
         });
         stilra_app::profiling::milestone("popup-painted", [0; 3]);
@@ -335,5 +330,4 @@ impl Popup {
     }
 }
 
-#[path = "popup/events.rs"]
 mod events;
