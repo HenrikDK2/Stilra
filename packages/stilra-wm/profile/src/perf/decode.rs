@@ -3,6 +3,7 @@
 mod build_ids;
 mod symbol_tree;
 
+use super::run::Completed;
 use super::{CPU_EVENT, command, data_file, parse, which};
 use symbol_tree::{TemporaryDirectory, symbol_tree};
 
@@ -117,6 +118,19 @@ fn selected_samples<'a>(
     (lines, dropped, rows)
 }
 
+/// The samples `perf script` finished printing before its output was cut.
+fn whole_samples(text: &str) -> &str {
+    text.rfind("\n\n").map_or("", |end| &text[..end + 1])
+}
+
+/// Say from when on the stacks are missing: `perf script` prints them in time order.
+fn cut_reason(problem: &str, rows: &[Sample]) -> String {
+    match rows.iter().map(|row| row.timestamp_ns).max() {
+        Some(last) => format!("{problem}: stacks after monotonic {last} ns are missing"),
+        None => format!("{problem}: its stacks are missing"),
+    }
+}
+
 fn with(status: &Value, entries: &[(&str, Value)]) -> Value {
     let mut dict = status.as_dict().cloned().unwrap_or_else(Dict::new);
 
@@ -125,6 +139,29 @@ fn with(status: &Value, entries: &[(&str, Value)]) -> Value {
     }
 
     Value::Dict(dict)
+}
+
+/// Every sample of `data` as text, its symbols looked up in `tree`.
+fn script(executable: &Path, data: &Path, tree: &Path) -> Completed {
+    let cache = tree.join("cache");
+    let argv = [
+        executable.as_os_str(),
+        OsStr::new("--buildid-dir"),
+        cache.as_os_str(),
+        OsStr::new("script"),
+        OsStr::new("-i"),
+        data.as_os_str(),
+        OsStr::new("--ns"),
+        OsStr::new("--no-inline"),
+        OsStr::new("--show-kernel-path"),
+        OsStr::new("--show-lost-events"),
+        OsStr::new("--symfs"),
+        tree.as_os_str(),
+        OsStr::new("-F"),
+        OsStr::new("comm,pid,tid,time,period,event,ip,sym,dso,dsoff"),
+    ];
+
+    command(&argv, None)
 }
 
 /// Python `decode(directory, source, status)`: the samples of one source and its coverage.
@@ -176,28 +213,13 @@ pub fn decode(
 
         let (mut problems, aliases, debug_files) =
             symbol_tree(&executable, &data, &tree.0, progress);
-        let cache = tree.0.join("cache");
-        let argv = [
-            executable.as_os_str(),
-            OsStr::new("--buildid-dir"),
-            cache.as_os_str(),
-            OsStr::new("script"),
-            OsStr::new("-i"),
-            data.as_os_str(),
-            OsStr::new("--ns"),
-            OsStr::new("--no-inline"),
-            OsStr::new("--show-kernel-path"),
-            OsStr::new("--show-lost-events"),
-            OsStr::new("--symfs"),
-            tree.0.as_os_str(),
-            OsStr::new("-F"),
-            OsStr::new("comm,pid,tid,time,period,event,ip,sym,dso,dsoff"),
-        ];
         let result = progress.run(Stage::PerfScript, || {
-            diagnostics::during(DiagnosticStage::PerfScript, || command(&argv, None))
+            diagnostics::during(DiagnosticStage::PerfScript, || {
+                script(&executable, &data, &tree.0)
+            })
         });
 
-        if result.returncode != 0 {
+        if result.returncode != 0 && !result.cut {
             let reason = Value::from(result.stderr.trim());
             return (
                 Vec::new(),
@@ -211,8 +233,24 @@ pub fn decode(
         // Retain the line index through symbolization, as before the stage wrapper.
         let (_lines, dropped, mut rows) = progress.run(Stage::PerfParse, || {
             let _parse = diagnostics::stage(DiagnosticStage::PerfParse);
-            selected_samples(&result.stdout, &aliases, source)
+            let text = if result.cut {
+                whole_samples(&result.stdout)
+            } else {
+                &result.stdout
+            };
+            selected_samples(text, &aliases, source)
         });
+        let status = if result.cut {
+            with(
+                &status,
+                &[
+                    ("status", "partial".into()),
+                    ("reason", cut_reason(&result.stderr, &rows).into()),
+                ],
+            )
+        } else {
+            status
+        };
         progress.run(Stage::SplitSymbols, || {
             let _symbols = diagnostics::stage(DiagnosticStage::SplitSymbols);
             resolve_split(&mut rows, &debug_files, &mut problems, progress);
