@@ -16,7 +16,7 @@ just build-dev
 
 ## Before you change code
 
-Read [style](coding-style.md), [architecture](architecture.md), [usage](../README.md) and [documentation rules](documentation.md). The [tool index](tool-index.md) lists commands for checks, tests and performance.
+Read [style](coding-style.md), [architecture](architecture.md), [usage](../README.md) and [documentation rules](documentation.md). Commands: [tool index](tool-index.md).
 
 ## Branches and pushing
 
@@ -34,23 +34,8 @@ Read [style](coding-style.md), [architecture](architecture.md), [usage](../READM
 
 [Sandbox sessions](testing.md#harness) use `just session start`, `just session dump` (frame path) and `just session stop`.
 
-## CI verification
+## CI
 
-[CI](../../.github/workflows/ci.yml) is one pipeline, run on `staging` pushes and manual dispatch; PR checks reuse that run on the same commit. [Its jobs and costs](ci-performance.md) use `nix develop .#ci` where needed.
-
-Jobs cover docs, policy, lints, tool and desktop tests, packages, portal settings, `just smoke-de` journeys in Bubblewrap, compositor reliability (Vulkan on Nix Mesa; apt's lacks semaphore fds), [WM pixels](wm-pixels.md), NixOS sessions, advisories and fuzzing.
-
-- Docs-only pushes run only the docs checks.
-- A running pipeline is never cancelled: a newer push waits and replaces any older waiting one.
-- The final `ci` job gates promotion to main.
-
-Outside this pipeline:
-
-- Verify scanout on [hardware](testing.md#hardware); owners run [hardware checks](hardware-checks.md).
-- A daily [drift run](upstream-pins.md) checks hand-written upstream ABIs against newer nixpkgs.
-- [Flaky tests](../../.github/workflows/flaky-tests.yml) reruns all tests nightly on `staging`, non-blocking.
-- The [stress VM](testing.md) (branch stress, [hidden windows](hidden-workspaces.md), memory) is not in CI.
-
-See also [hardening checks](hardening.md) (fuzzing, sanitizers, advisories) and the [build speed ledger](build-speed.md) (measured linker, profile and debug-info options).
+[What CI runs](ci.md) on `dev` and `staging`. See also [hardening checks](hardening.md) and the [build speed ledger](build-speed.md).
 
 Track subprocess-executing tests to avoid parallel `ETXTBSY` failures.

@@ -1,42 +1,36 @@
 # Desktop basics
 
-Windows, workspaces and focus. See also [panel](panel.md), [shortcuts](shortcuts.md).
-
-The panel fades in once on screen (login 300 ms, unlock 260 ms); `animations = off` skips both. Debuggers attach only after the privilege drop, never to the greeter.
-
-## Application search
-
-Earlier application directories win for matching XDG IDs (`vendor/editor.desktop` becomes `vendor-editor`). Menus honor `OnlyShowIn` and `NotShowIn`. Search rechecks nested directories and other launchers’ catalog updates. Partial sorting preserves ties for large unordered results.
-
-Calculator remainders use exact decimals within bounds. Oversized values and nonterminating quotients use floating point.
+Windows, workspaces and focus. See also [panel](panel.md) and [shortcuts](shortcuts.md).
 
 ## Workspaces
 
-Windows tile automatically across ten workspaces, which remember layouts. Opening and closing windows moves focus.
+Windows tile automatically across ten workspaces, which remember their layouts.
 
-Hover focuses after 28 ms within a window, even during motion. Clicks, scrolls and keys act immediately. `focus-follows-mouse = no` disables hover, across monitors too. Hold **Mod+W** for previews; select by mouse or Tab, then release. Escape cancels. **Mod+Tab** cycles layouts.
+- Hovering a window focuses it after 28 ms. `focus-follows-mouse = no` turns this off, across monitors too.
+- Hold **Mod+W** for previews, select by mouse or Tab, then release. Escape cancels.
+- **Mod+Tab** cycles layouts.
 
-Grabs persist outside windows until release. Hiding or closing cancels grabs and suppresses remaining releases. Pointer locks and confinement stop on lost focus or unusable content; persistent constraints can resume. Held keys and buttons release after the last device lets go, and a disconnect releases its input. Lock and session handoff cancel grabs and reset input. Input methods and shortcuts share held keys without duplicates.
+## Input safety
 
-## Floating
+A drag keeps its grab outside the window until release; hiding or closing the window cancels it. Pointer locks stop on lost focus or unusable content, and persistent ones can resume. Keys and buttons release when the last device lets go or disconnects. Locking and session handoff cancel grabs and reset input.
 
-**Mod+T** toggles floating. Hold Mod and drag left to move, right to resize. Dialogs and fixed-size windows may float; oversized ones keep their top visible. Shift toggles a tiling preview; drop to tile. Escape cancels.
+## Floating and window states
+
+- **Mod+T** toggles floating. Hold Mod and drag with the left button to move, the right to resize. Shift shows a tiling preview; drop to tile, or Escape to cancel.
+- Dialogs and fixed-size windows may float; oversized ones keep their top visible.
+- **Mod+F** toggles fullscreen and hides the panel on that output.
+- Restore minimized windows from the dock or Alt+Tab. Leaving fullscreen or floating restores the previous placement where possible.
 
 ## Focus indicator
 
-With multiple windows, input-driven changes fade in the handle. Hold Mod to keep it visible.
-Set `focus-indicator = always` or `off`, or choose `focus-indicator-style = outline`.
-Background apps can request attention without stealing focus.
+With several windows, keyboard and pointer changes fade in a handle on the focused one; hold Mod to keep it. Set `focus-indicator = always` or `off`, or `focus-indicator-style = outline`. Background apps can request attention without stealing focus.
 
-## Window states
+## X11 apps
 
-**Mod+F** toggles fullscreen, hiding the panel on its output. Restore minimized windows from the dock or Alt+Tab.
-Leaving fullscreen or floating restores previous placement where possible.
+XWayland starts on demand and shares workspaces, controls and the clipboard until its owner exits. A focused X11 app receives text restored by an [authorized clipboard manager](configuration.md#application-rules), subject to lock and clipboard rules. Exclusive prompts block shortcuts and X11 keys and buttons.
 
-## XWayland
+## Search and apps
 
-On-demand XWayland shares workspaces, controls and clipboard until its owner exits. Focused X11 apps receive text restored by [authorized clipboard managers](configuration.md#application-rules), under lock and clipboard rules. Exclusive prompts block shortcuts and X11 keys and buttons.
+Earlier application directories win for matching IDs (`vendor/editor.desktop` becomes `vendor-editor`), and menus honor `OnlyShowIn` and `NotShowIn`. Calculator results beyond exact decimals use floating point.
 
-## Editing and viewing
-
-Text fields reveal more text and mask dots as space grows; ellipses preserve emoji. Sliders round percentages and long filters have page buttons. The image viewer reserves Ctrl+wheel for zoom while loading and keeps panoramas visible. Files handles **Open** when installed.
+A debugger can attach only after the compositor drops its privilege, and never to the greeter. The panel fades in at login (300 ms) and unlock (260 ms); `animations = off` skips both.

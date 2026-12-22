@@ -1,8 +1,10 @@
 # Files
 
+Browse, share and manage files.
+
 ## Launch and picker
 
-Use **Mod+E**, dock or `files [path]`. Pickers revalidate selections. Save supports paste. Page through filters with arrows or wheel.
+Open with **Mod+E**, the dock or `files [path]`. Pickers recheck selections, and Save accepts paste.
 
 ## Selection and views
 
@@ -22,26 +24,24 @@ Requires GVfs with SMB support ([troubleshooting](troubleshooting.md#network-fol
 
 ## Moving and deleting
 
-Shared cuts paste once. Paste keeps queue order. **Shift** swaps **Move to Trash** with **Delete permanently** and **Extract** with **Extract and Trash Archive**. Permanent deletion (**Shift+Delete**) requires confirmation. Mount-containing folders stay protected. Files checks entries before confirmation, rejecting replacements during deletion and Trash cleanup. **Restore** preserves filename bytes without overwriting. Drop on sidebar **Trash** to trash items or confirm deletion inside Trash. Permission errors may prompt Polkit.
+Shared cuts paste once and pastes keep queue order. **Shift** swaps **Move to Trash** with **Delete permanently** and **Extract** with **Extract and Trash Archive**. Permanent deletion (**Shift+Delete**) requires confirmation. Mount-containing folders stay protected. Files checks entries before confirmation, rejecting replacements during deletion and Trash cleanup. **Restore** preserves filename bytes without overwriting. Drop on sidebar **Trash** to trash items or confirm deletion inside Trash. Permission errors may prompt Polkit.
 
-Cross-filesystem moves verify originals in private storage before deletion. Changes or unsafe cleanup restore originals or report recovery locations. Failed claims preserve both copies. Closing cancels operations.
+A move to another disk verifies the originals before deleting them; if something changed or cleanup is unsafe, they are restored or you are told where to recover them; if claiming a file fails, both copies are kept. Closing Files cancels operations.
 
 ## Opening files
 
-Enter opens selections. Executables, AppImages and copied launchers ask before running. For local executables, **Run in terminal** leaves a prompt open after exit. Custom file menus use `run-in-terminal`. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer). Closing the viewer frees prefetched images.
-In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy**.
-[Window tint](display.md#appearance) updates open Properties windows live.
+Enter opens selections. Executables, AppImages and copied launchers ask before running. For local executables, **Run in terminal** leaves a prompt open after exit. Custom file menus use `run-in-terminal`. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer). In Properties (**Alt+Enter**), hover or focus read-only values to reveal **Copy**.
 
 ## Archives
 
-**Compress** asks for name and **Format**. Large bsdtar selections use private lists. ZIP passwords encrypt contents (AES-256), leaving names and metadata visible. Free space before retrying extraction. Cancellation stays final.
+**Compress** asks for name and **Format**. ZIP passwords encrypt contents (AES-256), leaving names and metadata visible. Free space before retrying a failed extraction. A canceled job stays canceled.
 
 ## Previews
 
 Video thumbnails retry after two quiet seconds. Grid, Details and Properties show AppImage, `.exe`, `.dll` and Linux program icons without running programs. Type names **AppImage**, **Desktop app**, **Executable**.
 
-MIME associations honor character classes and per-type resets. URI commands accept schemes like `mailto:`. File commands receive local paths.
+URI commands accept schemes like `mailto:`; file commands get local paths.
 
-Local Linux programs use matching launchers, sibling icons (`tool.png` for `tool`), title-associated ELF artwork or executable icons.
+A local Linux program takes its icon from its launcher, a sibling file (`tool.png` for `tool`), its own artwork or the generic executable icon.
 
 See [contracts](../contracts/files.md) and [configuration](configuration.md#defaults).
