@@ -1,6 +1,6 @@
 # Greeter display handoff
 
-With the [NixOS greeter](nix.md#nixos), the display keeper is on by default.
+Keeps the picture on screen between the login screen and the desktop. With the [NixOS greeter](nix.md#nixos), the display keeper is on by default.
 The greeter ends on tty1 on a fresh copy of its last presented frame, not
 console SDR, so HDR sign-ins keep the link and picture. Unproven frames, such
 as a timed-out sign-in, end on black. Over a copy, the desktop skips its black
