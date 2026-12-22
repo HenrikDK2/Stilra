@@ -50,6 +50,7 @@ mod review_size_json;
 mod rustfmt;
 pub(crate) mod scope;
 mod shaders;
+mod shipped;
 mod stamp_sources;
 mod step_summary;
 mod structure;
@@ -167,6 +168,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-test-switches",
         help: "test switches stay out of shipped binaries [--release|--binaries F...|--self-test]",
         run: switches::run,
+    },
+    Command {
+        name: "check-shipped",
+        help: "every shipped program builds as its package does: release compiler, own features, no warnings",
+        run: shipped::run,
     },
     Command {
         name: "opt",

@@ -92,7 +92,10 @@ impl Fixture {
 
     fn run(&self, changed: bool, split: &str, extra: &[&str]) -> String {
         let mut command = Command::new(env!("CARGO_BIN_EXE_stilra-dev"));
-        command.args(["gate", "--skip", "lint", "--skip", "tests"]);
+        command.arg("gate");
+        for stage in ["lint", "shipped", "tests"] {
+            command.args(["--skip", stage]);
+        }
         if changed {
             command.arg("--changed");
         }
