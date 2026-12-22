@@ -14,7 +14,7 @@ use wm_capture::policy::{
     list, saved,
 };
 
-use crate::handlers::share::consent::Pending;
+use super::consent::Pending;
 
 use std::{
     collections::BTreeMap,

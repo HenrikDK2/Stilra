@@ -5,15 +5,15 @@
 
 use crate::capture::{
     Content, CursorSession, Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Source,
-    StopReason, fail_frame, policy::Verdict,
+    StopReason,
+    consent::{Held, Permission, Subject},
+    fail_frame,
+    policy::Verdict,
 };
 
 use crate::handlers::*;
 
-use super::share::{
-    consent::{Held, Permission, Subject},
-    protocol::wm_share_v1::SourceKind,
-};
+use super::share::protocol::wm_share_v1::SourceKind;
 
 use std::sync::atomic::AtomicBool;
 use wayland_protocols::ext::image_copy_capture::v1::server::{

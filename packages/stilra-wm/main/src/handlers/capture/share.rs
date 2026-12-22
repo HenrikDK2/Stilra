@@ -12,7 +12,7 @@ use crate::capture::{
 use crate::handlers::*;
 use std::sync::atomic::Ordering;
 
-pub(crate) mod consent;
+mod consent;
 mod pool;
 pub(crate) mod preview;
 mod session;
