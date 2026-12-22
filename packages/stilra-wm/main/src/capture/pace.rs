@@ -26,7 +26,7 @@ use super::{
 use crate::{handlers::share::negotiate, state::State, trace::Event};
 
 use copy::{Delivery, deliver};
-pub(super) use copy::{StreamCopy, StreamWrite, finish};
+pub(super) use copy::{StreamCopy, finish};
 use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
 use wm_core::layout::Rect;
 

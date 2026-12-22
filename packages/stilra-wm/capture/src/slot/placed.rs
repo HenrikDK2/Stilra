@@ -1,10 +1,10 @@
 //! Placed content writing, frost blur, and letterbox bar splitting for SDR slot writes.
 
 use super::{BARS, BYTES_PER_PIXEL, Picture};
-use crate::capture::{
+use crate::{
     copy::{self, Source},
+    placement::Placement,
     scale,
-    stream::Placement,
     target::Target,
 };
 use std::io;
@@ -51,7 +51,7 @@ fn blur(
     stride: usize,
     source: &Source<'_>,
 ) -> io::Result<()> {
-    use crate::capture::overlay::{FROST_BLOCK, mean};
+    use crate::overlay::{FROST_BLOCK, mean};
 
     let content = placement.content;
     let area = placement.source;

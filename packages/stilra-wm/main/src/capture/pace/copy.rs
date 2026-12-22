@@ -1,6 +1,7 @@
 //! Share worker writes and completion for one armed slot.
 
 mod complete;
+mod picture;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
@@ -12,28 +13,23 @@ use crate::capture::{
     copy::Source,
     cursor::{self, Draw, Placed},
     damage::FrameDamage,
-    hdr_stream::{self, XR30},
+    hdr_stream::XR30,
     jobs::{Jobs, Outcome},
-    slot_covered,
-    slot_write::{self, Picture},
     stream::{Placement, Purpose, Stream},
     stream_cursor::{self, Mode},
     target::Target,
 };
 
 use crate::state::PixelStorage;
-use std::{
-    io,
-    os::fd::{AsFd, OwnedFd},
-    sync::Arc,
-};
+use std::{io, os::fd::AsFd, sync::Arc};
 use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
 
 use stilra_sys::{event::Poll, memory::PixelLease, time::monotonic_ns};
-use wm_capture::overlay::Covered;
+use wm_capture::{
+    overlay::Covered,
+    slot::{self, Picture, StreamWrite, covered},
+};
 use wm_core::layout::Rect;
-
-const BYTES_PER_PIXEL: usize = 4;
 
 /// Bound the bytes and row writes performed on the compositor per dispatch.
 pub(super) const INLINE_BYTES: usize = 4096;
@@ -84,50 +80,6 @@ pub(crate) struct StreamCopy {
     composed_ns: u64,
     /// Main-thread time spent submitting the write.
     submit_ns: Option<u64>,
-}
-
-/// Owned source and destination for a portal slot write on the capture worker.
-pub(in crate::capture) struct StreamWrite {
-    lease: Option<PixelLease>,
-    pq: Option<Arc<Vec<u32>>>,
-    target: Arc<Target>,
-    damage: FrameDamage,
-    picture: Picture,
-    dmabuf: Option<Arc<OwnedFd>>,
-    stride: usize,
-    offset: usize,
-    protected: bool,
-    pub(in crate::capture) trace: bool,
-}
-
-impl StreamWrite {
-    pub(in crate::capture) fn run(self) -> io::Result<()> {
-        let Some(lease) = self.lease else {
-            let frame = self.pq.as_deref().map(Vec::as_slice);
-            return hdr_stream::write(
-                &self.target,
-                &self.damage,
-                &self.picture,
-                frame,
-                self.stride / BYTES_PER_PIXEL,
-            );
-        };
-
-        let source = Source {
-            frame: &lease.bytes()[self.offset..],
-            stride: self.stride,
-            pool: None,
-            lease: (!self.protected).then_some(&lease),
-        };
-
-        slot_write::write_sdr(
-            &self.target,
-            &self.damage,
-            &self.picture,
-            &source,
-            self.dmabuf.as_deref(),
-        )
-    }
 }
 
 /// Start filling the stream's oldest armed slot if it has damage; returns the trace event.
@@ -199,18 +151,9 @@ pub(super) fn deliver(
     let stride = ring.stride;
     let hdr = ring.fourcc == XR30;
 
-    let picture = Picture::build(
-        stream,
-        bounds,
-        stride,
-        delivery.locked,
-        delivery.mask,
-        delivery.exclusion,
-        delivery.covered,
-        draw,
-    );
+    let picture = picture::picture(stream, &delivery, bounds, stride, draw);
     if let Some(placement) = placement {
-        slot_covered::expand_damage(&mut damage, placement.content, bounds, &picture.covered);
+        covered::expand_damage(&mut damage, placement.content, bounds, &picture.covered);
     }
 
     let mut copy = StreamCopy {
@@ -278,5 +221,5 @@ fn write_inline(
         lease: None,
     };
 
-    slot_write::write_sdr(target, damage, picture, &source, None)
+    slot::write_sdr(target, damage, picture, &source, None)
 }

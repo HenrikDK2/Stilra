@@ -17,8 +17,6 @@ mod main_copy;
 mod pace;
 pub(crate) mod policy;
 mod session;
-mod slot_covered;
-mod slot_write;
 pub(crate) mod source;
 pub(crate) mod stream;
 mod times;
@@ -27,7 +25,7 @@ mod underlay;
 mod window;
 
 use wm_capture::{copy, damage, frame, overlay, scale, target};
-pub(crate) use wm_capture::{ring, stream_cursor};
+pub(crate) use wm_capture::{jobs::TOKEN, ring, stream_cursor};
 
 pub(crate) use cursor::CursorSession;
 pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};
@@ -43,9 +41,6 @@ use crate::render::Damage;
 
 /// Live sessions at most; more are stopped at creation. Bounds mappings per client buffer.
 pub(crate) const MAX_SESSIONS: usize = 16;
-
-/// Epoll token for write fences of busy dma-buf capture targets and capture worker completions.
-pub(crate) const TOKEN: u64 = 12;
 
 /// Epoll token for deferred release of idle capture buffer pages.
 pub(crate) const IDLE_PAGES: u64 = 19;

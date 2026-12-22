@@ -60,7 +60,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         12,
         "capture fence",
-        "packages/stilra-wm/main/src/capture/mod.rs",
+        "packages/stilra-wm/capture/src/jobs.rs",
         Some("TOKEN"),
     ),
     (

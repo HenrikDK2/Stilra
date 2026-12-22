@@ -1751,6 +1751,7 @@ dependencies = [
 name = "wm-capture"
 version = "0.1.0"
 dependencies = [
+ "stilra-color",
  "stilra-os",
  "stilra-protocols",
  "stilra-sys",

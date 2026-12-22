@@ -5,12 +5,13 @@
 //! areas before raw copies/scales so secret pixels never enter shared slot memory,
 //! and applies `Mask` fills or `Blur` frost means on the capture worker.
 
-use super::{
+use super::Picture;
+use crate::{
     copy::Source,
     damage::FrameDamage,
     overlay::{Covered, FROST_BLOCK, mean},
+    placement::Placement,
     scale,
-    stream::Placement,
     target::Target,
 };
 use std::io;
@@ -18,16 +19,16 @@ use wm_core::{config::ExcludeMode, layout::Rect};
 
 /// A covered excluded piece projected into slot pixels, with its clipped source rect.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) struct SlotCovered {
+pub struct SlotCovered {
     /// Clipped source rectangle inside `placement.source` (bounds frost sampling).
-    pub(super) source: Rect,
+    pub source: Rect,
     /// Outward-rounded projection in slot pixels, clipped to `placement.content` and ring bounds.
-    pub(super) slot: Rect,
-    pub(super) mode: ExcludeMode,
+    pub slot: Rect,
+    pub mode: ExcludeMode,
 }
 
 /// Project output-space `covered` rectangles into slot coordinates.
-pub(super) fn project(
+pub fn project(
     placement: Option<Placement>,
     bounds: Option<Rect>,
     covered: &[Covered],
@@ -58,7 +59,7 @@ pub(super) fn project(
 }
 
 /// Expand slot damage touching any frosted covered piece to whole `FROST_BLOCK` cells.
-pub(super) fn expand_damage(
+pub fn expand_damage(
     damage: &mut FrameDamage,
     content: Rect,
     bounds: Rect,
@@ -98,7 +99,7 @@ pub(super) fn expand_damage(
 }
 
 /// Subtract covered slot rectangles from `rects` before raw pixel copies.
-pub(super) fn subtract(rects: &[Rect], covered: &[SlotCovered]) -> Vec<Rect> {
+pub fn subtract(rects: &[Rect], covered: &[SlotCovered]) -> Vec<Rect> {
     let mut pieces = rects.to_vec();
     let mut next = Vec::with_capacity(pieces.len());
 
@@ -114,10 +115,10 @@ pub(super) fn subtract(rects: &[Rect], covered: &[SlotCovered]) -> Vec<Rect> {
 }
 
 /// Fill every damaged part of `picture.covered` with either `picture.mask` or a frosted block mean.
-pub(super) fn apply(
+pub fn apply(
     target: &Target,
     damage: &[Rect],
-    picture: &super::slot_write::Picture,
+    picture: &Picture,
     source: &Source<'_>,
 ) -> io::Result<()> {
     let Some(placement) = picture.placement else {
@@ -191,3 +192,6 @@ fn frost(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
