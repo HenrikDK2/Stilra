@@ -1,5 +1,6 @@
-//! Persistent `VkPipelineCache`: a restart reuses the driver's compiled pipelines
-//! instead of rebuilding every effect pipeline mid-frame. The file lives under
+//! Persistent `VkPipelineCache` for the pipelines built at startup: a restart reuses the
+//! driver's compiled code. The cache is saved and freed before the first frame, so pipelines
+//! built later (HDR, float blur) do not use it. The file lives under
 //! `$XDG_CACHE_HOME/stilra/` (else `$HOME/.cache/stilra/`) and is trusted only
 //! after the header matches this device, as the Vulkan spec requires.
 use super::QuadPipelines;

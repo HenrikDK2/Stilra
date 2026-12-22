@@ -22,6 +22,7 @@ pub(crate) mod source;
 pub(crate) mod stream;
 pub(crate) mod stream_cursor;
 mod target;
+mod times;
 mod trace;
 mod underlay;
 mod window;
@@ -71,8 +72,7 @@ pub(crate) struct Capture {
     /// Private mode: every stream shows the private card (`share private`).
     pub(crate) private: bool,
     next_id: u32,
-    /// CLOCK_MONOTONIC time of the last composed frame, reported as presentation time.
-    composed_ns: u64,
+    pub(crate) times: times::Times,
     /// The embedded sprite's last position, timing cursor-only frames.
     pointer: cursor::Pointer,
     /// `Cursor::generation` the cursor image bytes below were made from.
@@ -194,7 +194,7 @@ impl Capture {
             return;
         }
 
-        self.composed_ns = stilra_sys::time::monotonic_ns();
+        self.times.composed();
 
         for rect in dirty.iter() {
             // Window sessions take damage from their tree's commits instead.

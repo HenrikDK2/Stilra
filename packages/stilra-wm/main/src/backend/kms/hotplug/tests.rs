@@ -157,3 +157,13 @@ fn overflow_checks_everything() {
     assert!(changes.wants(&fixture.node("event9"), none_open));
     assert!(!changes.wants(&fixture.node("event9"), |_| true));
 }
+
+#[stilra_unit::test]
+fn a_mouse_with_keys_is_not_reported_as_only_a_keyboard() {
+    use super::{evdev, evdev_wakeup_name};
+
+    let name = evdev_wakeup_name;
+    assert_eq!(name(evdev::Kind::Keyboard, true), "evdev: keyboard+mouse");
+    assert_eq!(name(evdev::Kind::Keyboard, false), "evdev: keyboard");
+    assert_eq!(name(evdev::Kind::Mouse, true), "evdev: mouse");
+}

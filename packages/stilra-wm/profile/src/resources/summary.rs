@@ -8,8 +8,9 @@ use std::collections::HashMap;
 
 const IDLE_GAP_NS: i64 = 2_000_000_000;
 
-/// Python `spans_idle(frames, begin, end)`: the periods.
-fn spans_idle(frames: &[Value], begin: i64, end: i64) -> Vec<(i64, i64)> {
+/// Periods without a frame. `partial` frame rows leave out the oldest frames, so nothing is
+/// known about the time before the first row.
+fn spans_idle(frames: &[Value], begin: i64, end: i64, partial: bool) -> Vec<(i64, i64)> {
     let mut markers: Vec<i64> = frames
         .iter()
         .filter(|row| row["presented_ns"].truthy())
@@ -33,9 +34,10 @@ fn spans_idle(frames: &[Value], begin: i64, end: i64) -> Vec<(i64, i64)> {
         .filter(|stamp| begin < *stamp && *stamp < end)
         .collect();
     stamps.sort_unstable();
-    let mut edges = vec![begin];
+    let mut edges: Vec<i64> = (!partial).then_some(begin).into_iter().collect();
     edges.extend(stamps);
     edges.push(end);
+
     edges
         .windows(2)
         .filter(|pair| pair[1] - pair[0] >= IDLE_GAP_NS)
@@ -116,8 +118,13 @@ fn sort_descending(rows: &mut [Value], field: &str) {
     });
 }
 
-/// Key merged into the report data (`idle`).
-pub fn summarize_resources(samples: &[Value], frames: &[Value], ticks: &Value) -> Dict {
+/// Key merged into the report data (`idle`). `partial`: `frames` holds only the newest frames.
+pub fn summarize_resources(
+    samples: &[Value],
+    frames: &[Value],
+    ticks: &Value,
+    partial: bool,
+) -> Dict {
     let mut dict = Dict::new();
 
     let (Some(first), Some(last)) = (samples.first(), samples.last()) else {
@@ -131,7 +138,7 @@ pub fn summarize_resources(samples: &[Value], frames: &[Value], ticks: &Value) -
         return dict;
     };
 
-    let idle = spans_idle(frames, first["mono_ns"].i(), last["mono_ns"].i());
+    let idle = spans_idle(frames, first["mono_ns"].i(), last["mono_ns"].i(), partial);
     let mut latest: HashMap<Key, &Value> = HashMap::new();
 
     for process in samples

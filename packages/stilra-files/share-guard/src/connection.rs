@@ -1,5 +1,5 @@
 //! Samba's `root preexec` for every share connection. Any error refuses.
-use std::{fs::OpenOptions, net::IpAddr, os::unix::fs::OpenOptionsExt, path::Path};
+use std::{net::IpAddr, path::Path};
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
     attempt::Reason,
@@ -72,13 +72,7 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Result<(check::Decision, Optio
         share,
     };
     let neighbour = tools::neighbour(ip);
-    let lock = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .open(Path::new(devices::PINS).with_file_name("lock"))
-        .map_err(|_| Reason::State)?;
-    lock.lock().map_err(|_| Reason::State)?;
+    let _lock = devices::lock().map_err(|_| Reason::State)?;
     let mut pins =
         devices::decode_pins(&read(devices::PINS).ok_or(Reason::State)?).ok_or(Reason::State)?;
     let decision = check::decide(&request, &state, neighbour.as_ref(), &mut pins);

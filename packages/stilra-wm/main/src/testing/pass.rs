@@ -68,6 +68,11 @@ impl PassHarness {
         (self.display, self.state)
     }
 
+    #[cfg(feature = "unit-tests")]
+    pub(crate) fn state(&mut self) -> &mut State {
+        &mut self.state
+    }
+
     pub fn dispatch_and_flush(&mut self) {
         self.state
             .batch_motion(|state| self.display.dispatch_clients(state))

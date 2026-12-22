@@ -42,6 +42,7 @@ pub const KNOWN: &[&str] = &[
     "launcher-index-cache",
     "lead-excl-client-wait",
     "login-handoff-copy",
+    "motion-with-callbacks",
     "overlay-translucent-blend",
     "panel-minute-heap-trim",
     "profile-capture-spill",

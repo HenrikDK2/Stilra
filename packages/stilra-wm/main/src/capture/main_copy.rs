@@ -76,7 +76,7 @@ pub(super) fn copy_here(
         let report = frame.wait_for_damage;
         frame
             .object
-            .ready(damage, origin, report, delivery.composed_ns);
+            .ready(damage, origin, report, delivery.shown_ns);
     }
 
     delivery.trace.push(Event::Capture(CaptureEvent::Frame {

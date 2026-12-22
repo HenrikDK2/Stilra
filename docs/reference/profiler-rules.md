@@ -38,7 +38,7 @@ Process CPU comes separately from sampled counters.
 
 ## Episode detection
 
-Key, pointer and button dispatches include current spans and legacy markers. Sparse pointer activity also excludes idle. The detector classifies 0.5 s buckets and merges equal neighbors. Priority: `window-grab` (move/resize), `focus-change` or key/pointer delivery-surface change, pointer motion + held button (inferred drag), pointer motion, typing, steady single-surface commits (video/game), idle, compositor-only redraw, other client activity.
+Key, pointer and button dispatches include current spans and legacy markers. Sparse pointer activity also excludes idle. The detector classifies 0.5 s buckets and merges equal neighbors. Priority: `window-grab` (move/resize), `focus-change` or key/pointer delivery-surface change, pointer motion + held button (inferred drag), pointer motion, typing, steady single-surface commits (video/game), idle, compositor-only redraw, other client activity. `events not analysed` covers time before the newest events the report keeps; no rule runs on it.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
