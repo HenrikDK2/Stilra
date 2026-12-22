@@ -156,20 +156,25 @@ fn nextest_command(
         "--features",
         "stilra-sys/test-switches",
         "--locked",
-        "--no-fail-fast",
-        "--retries",
-        "0",
-        "--no-tests",
-        "pass",
-        "--test-threads",
     ]);
-    command.push(threads.to_string());
-    command.extend(strings(&[
-        "--status-level",
-        "retry",
-        "--final-status-level",
-        "fail",
-    ]));
+
+    // nextest refuses the options of a run beside `--no-run`.
+    if !filters.iter().any(|filter| filter == "--no-run") {
+        command.extend(strings(&[
+            "--no-fail-fast",
+            "--retries",
+            "0",
+            "--no-tests",
+            "pass",
+            "--test-threads",
+            threads,
+            "--status-level",
+            "retry",
+            "--final-status-level",
+            "fail",
+        ]));
+    }
+
     command.extend(scope);
     command.extend(extra);
     command.extend(filters.iter().cloned());

@@ -32,7 +32,7 @@ Require passing checks and approvals on latest revision. Merge by merge commit. 
 
 A daily [drift run](upstream-pins.md) checks hand-written upstream ABIs against newer nixpkgs. Docs-only pushes run only the docs checks. A running pipeline is never cancelled: a newer push waits and replaces any older waiting one. The final `ci` job gates promotion to main.
 
-[Flaky tests](../../.github/workflows/flaky-tests.yml) reruns unit tests nightly on `staging`, non-blocking.
+[Flaky tests](../../.github/workflows/flaky-tests.yml) reruns all tests nightly on `staging`, non-blocking.
 
 The [stress VM](testing.md) (branch stress, [hidden windows](hidden-workspaces.md), memory) is not in CI.
 

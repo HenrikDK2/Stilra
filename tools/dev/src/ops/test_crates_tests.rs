@@ -34,3 +34,15 @@ fn feature_package_is_added_and_filtered() {
             .contains("--workspace")
     );
 }
+
+#[test]
+fn building_only_leaves_out_the_options_of_a_run() {
+    let has_run_options = |filters: &[String]| {
+        nextest_command(&[], filters, &[], &[], "2", &[])
+            .iter()
+            .any(|argument| argument == "--no-fail-fast" || argument == "--test-threads")
+    };
+
+    assert!(has_run_options(&[]));
+    assert!(!has_run_options(&strings(&["--no-run"])));
+}
