@@ -35,6 +35,7 @@ impl Session<'_> {
         }
 
         self.vblank.cancel(state);
+        state.display_left();
     }
 
     fn release_inputs(&mut self, state: &mut State) {

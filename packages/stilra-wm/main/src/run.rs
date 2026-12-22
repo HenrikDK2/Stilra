@@ -200,7 +200,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
                 }
                 xwayland::LISTENER => {
                     evdev_only = false;
-                    session::xwayland_listener(xserver.as_mut().unwrap(), &poll, &s, &mut handle)?;
+                    session::xwayland_listener(xserver.as_mut().unwrap(), &poll, &s, &mut handle);
                 }
                 xwayland::READY => {
                     evdev_only = false;

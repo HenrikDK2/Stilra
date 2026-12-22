@@ -98,7 +98,7 @@ pub(crate) fn xwayland_listener(
     poll: &Poll,
     state: &State,
     handle: &mut DisplayHandle,
-) -> io::Result<()> {
+) {
     if let Err(error) = xserver.start(
         poll,
         &state.programs.signals,
@@ -106,10 +106,8 @@ pub(crate) fn xwayland_listener(
         &crate::xwayland::launch(),
     ) {
         stilra_log::warn!("app", "Xwayland startup failed: {error}");
-        xserver.reject_pending()?;
+        xserver.reject_pending();
     }
-
-    Ok(())
 }
 
 pub(crate) fn finish(
