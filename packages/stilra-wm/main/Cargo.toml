@@ -19,7 +19,7 @@ workspace = true
 # (`src/handlers/test_control.rs`); never in product builds.
 testing = ["stilra-sys/virtual-time-control", "stilra-sys-display/fake-timeline", "wm-buffer/testing", "wm-gpu/testing", "wm-kms/testing", "wm-capture/testing", "wm-session/testing", "dep:stilra-wlclient", "dep:stilra-wm-control"]
 # Unit tests compiled into the library and run by the `unit` test binary (`stilra-unit`).
-unit-tests = ["testing", "dep:stilra-unit", "dep:stilra-test", "dep:stilra-image", "dep:stilra-score"]
+unit-tests = ["testing", "stilra-share-protocol/client", "wayland-protocols-misc/client", "dep:stilra-unit", "dep:stilra-test", "dep:stilra-image", "dep:stilra-score"]
 input-trace = ["wm-core/input-trace", "wm-input/input-trace"]
 
 [dependencies]
