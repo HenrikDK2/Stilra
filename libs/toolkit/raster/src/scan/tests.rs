@@ -247,13 +247,45 @@ fn non_crossing_dense_vertex_row_is_budgeted() {
     );
 }
 
-/// Columns beside the path are neither cleared nor stored. A contour as wide as the mask but
-/// above it, which covers nothing, makes a fill visit all of them.
+/// The area of a simple polygon inside one pixel, as a mask byte: the polygon is cut at each of
+/// the pixel's sides. It shares nothing with the scanline fill.
+fn pixel_coverage(polygon: &[(f64, f64)], x: usize, y: usize) -> u8 {
+    let mut points = polygon.to_vec();
+    for (axis, bound, side) in [
+        (0, x as f64, 1.),
+        (0, x as f64 + 1., -1.),
+        (1, y as f64, 1.),
+        (1, y as f64 + 1., -1.),
+    ] {
+        let inside = |p: (f64, f64)| side * (if axis == 0 { p.0 } else { p.1 } - bound);
+        let previous = points.iter().cycle().skip(points.len().saturating_sub(1));
+        let mut kept = Vec::new();
+        for (&a, &b) in previous.zip(&points) {
+            let (from, to) = (inside(a), inside(b));
+            if (from < 0.) != (to < 0.) {
+                let t = from / (from - to);
+                kept.push((a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1)));
+            }
+            if to >= 0. {
+                kept.push(b);
+            }
+        }
+        points = kept;
+    }
+    let next = points.iter().cycle().skip(1);
+    let twice: f64 = points
+        .iter()
+        .zip(next)
+        .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+        .sum();
+    ((twice.abs() * 0.5).min(1.) * 255. + 0.5) as u8
+}
+
+/// Columns beside the path are neither cleared nor stored; every pixel still has its coverage.
 #[test]
-fn a_fill_is_the_same_when_it_visits_every_column() {
+fn a_fill_stores_the_coverage_of_every_column_it_inks() {
     let (width, height) = (61, 40);
     let mut mask = Mask::new(width, height);
-    let mut all = Mask::new(width, height);
 
     for (left, right, inked) in [
         (5.3, 20., 5..20),
@@ -263,22 +295,26 @@ fn a_fill_is_the_same_when_it_visits_every_column() {
         (50.5, 90., 50..61),
         (70., 80., 61..61),
     ] {
+        let corners: [(f32, f32); 4] = [(left, 3.2), (right, 9.), (right, 31.7), (left + 0.5, 22.)];
         let mut path = Path::new();
-        path.move_to(left, 3.2);
-        path.quad_to(right, 9., right, 31.7);
-        path.line_to(left + 0.5, 22.);
+        path.move_to(corners[0].0, corners[0].1);
+        for &(x, y) in &corners[1..] {
+            path.line_to(x, y);
+        }
         path.close();
-        let mut wide = Path::new();
-        wide.move_to(0., -9.);
-        wide.line_to(width as f32, -4.);
-        wide.line_to(0., -4.);
-        wide.close();
-        wide.commands.extend_from_slice(&path.commands);
+        let polygon = corners.map(|(x, y)| (f64::from(x), f64::from(y)));
 
-        assert_eq!(all.fill(&wide, FillRule::NonZero), 0..width);
+        // The mask is reused, so stale columns would show.
         assert_eq!(mask.fill(&path, FillRule::NonZero), inked);
-        assert!(mask.pixels == all.pixels, "{left}..{right}");
-        assert!((0..width * height).all(|i| mask.pixels[i] == 0 || inked.contains(&(i % width))));
+        for (i, &stored) in mask.pixels.iter().enumerate() {
+            let expected = pixel_coverage(&polygon, i % width, i / width);
+            assert!(
+                stored.abs_diff(expected) <= 1,
+                "{left}..{right} at {},{}: {stored} for {expected}",
+                i % width,
+                i / width
+            );
+        }
         assert!(inked.is_empty() || mask.pixels.contains(&255));
     }
 }

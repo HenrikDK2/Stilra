@@ -130,8 +130,8 @@ impl Client {
                 surface.damage(r.x, r.y, r.width, r.height);
             }
         });
-        // Pace slow trends separately from interactive transitions and wait
-        // for the compositor callback before arming another timer.
+        // Pace slow trends separately from interactive transitions. The next
+        // frame's timer stays armed while this one's callback is outstanding.
         let graph = self.app.motion.graphs_only;
         let follow = moving && !graph;
         self.hover_rows = self.app.motion.row_fades;

@@ -6,6 +6,7 @@ How to check the rendering and thumbnail optimizations. See [stress loop](stress
 
 Run `cargo test -p wm-core damage`; verify clips, capture and ICC on hardware.
 
+- Scanline fills convert only written columns. Task Manager graph timers stay armed awaiting frame callbacks.
 - CPU YUV imports decode damaged rows once. Beyond 64 rectangles, `damage-neighbors` checks 63 adjacent pairs when insertion wastes more than the added area.
 - SHM keeps at most 8 empty pending lists and 1 completed vector, each capped at 64 records. Staging budgets are separate.
 - `vk-clip-viewport` sets one viewport per SDR, HDR encode or downscale batch.
