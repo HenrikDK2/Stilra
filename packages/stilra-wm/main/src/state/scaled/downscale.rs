@@ -147,8 +147,9 @@ impl State {
 
     /// A quiet surface out of sight whose only image is a buffer-size texture worth
     /// downscaling, with the sizes for that. In sight it stays: a downscale rounds some
-    /// colours differently from the sampler that draws the buffer-size texture. The choice is otherwise made on commits, and a window that drew
-    /// once and went quiet makes none. Asked for frames that are drawn anyway: no timer.
+    /// colours differently from the sampler that draws the buffer-size texture. The choice
+    /// is otherwise made on commits, and a window that drew once and went quiet makes none.
+    /// Asked for frames that are drawn anyway: no timer.
     pub(crate) fn quiet_native_texture(
         &self,
         now: u64,
