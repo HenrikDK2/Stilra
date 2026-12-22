@@ -1,5 +1,5 @@
 //! `output NAME { }` blocks: a monitor is named by connector, or by make, model and serial.
-//! It can be the primary one and own workspaces.
+//! It can be the primary one, own workspaces and have its own wallpaper.
 
 use wm_core::{
     config::{Config, WorkspaceMode, monitor_settings},
@@ -129,4 +129,28 @@ fn a_block_that_names_the_monitor_wins_over_one_that_names_its_connector() {
     let other = settings("DP-1", "ACM Wide 43").unwrap();
     assert_eq!((other.scale_120, other.transform), (Some(240), None));
     assert_eq!(settings("DP-2", ""), None);
+}
+
+#[test]
+fn a_wallpaper_block_for_one_monitor_overrides_the_shared_one_in_any_order() {
+    let config = parse(
+        "wallpaper \"ACM Wide 42\" {\n color = #102030 # night\n}\nwallpaper {\n mode = fit\n}\nwallpaper DP-1 {\n path = @default\n mode = tile\n}\n",
+    );
+    let expected = [
+        "--mode",
+        "fit",
+        "--output",
+        "ACM Wide 42",
+        "--color",
+        "#102030",
+        "--output",
+        "DP-1",
+        "--mode",
+        "tile",
+    ];
+    assert_eq!(config.wallpaper.unwrap(), expected);
+    assert_eq!(parse("").wallpaper, None);
+
+    let errors = Config::parse("wallpaper DP-1 {\n mode = big\n}\n", Mods::SUPER);
+    assert_eq!(errors.err().unwrap()[0].line, 2);
 }

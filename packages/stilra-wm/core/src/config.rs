@@ -220,7 +220,8 @@ pub struct Config {
     /// `None`: no `panel` setting, so the panel starts when its binary exists.
     pub panel: Option<bool>,
     pub notifications: Option<bool>,
-    /// `None`: no `wallpaper` block, so the wallpaper starts with its defaults.
+    /// Arguments of the wallpaper, first for every monitor, then after `--output NAME` for
+    /// one. `None`: no `wallpaper` block, so the wallpaper starts with its defaults.
     pub wallpaper: Option<Vec<String>>,
     /// `wallpaper = off`.
     pub wallpaper_off: bool,

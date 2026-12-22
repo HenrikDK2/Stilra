@@ -1,6 +1,8 @@
 //! The wallpaper companion: slideshow slide and cut, the owner default block, and the
 //! background surviving workspace switches.
 
+mod monitors;
+
 use std::{fs, path::Path, time::Duration};
 use stilra_journey::{Control, Frame, Journey, Meta, Options, frame};
 
@@ -318,5 +320,6 @@ stilra_journey::catalog!(
     WALLPAPER_CUT,
     WALLPAPER_DEFAULT,
     WEBP_FOLDER,
-    PLAIN_MEMORY
+    PLAIN_MEMORY,
+    monitors::PER_MONITOR
 );

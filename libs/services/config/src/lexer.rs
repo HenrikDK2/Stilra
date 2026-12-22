@@ -139,24 +139,57 @@ pub fn block_settings<'a>(
     source: &'a str,
     name: &'a str,
 ) -> impl Iterator<Item = (&'a str, &'a str)> {
+    selected_settings(source, move |header| (header.trim() == name).then_some(()))
+        .map(|((), key, value)| (key, value))
+}
+
+/// Iterates the direct settings of every `kind` block (see [`monitor_header`]) as the
+/// monitor the block names, key and value. The shared block names none.
+///
+/// ```text
+/// let source = "wallpaper {\n mode = fit\n}\nwallpaper DP-1 {\n mode = tile\n}\n";
+/// assert_eq!(
+///     stilra_config::monitor_block_settings(source, "wallpaper").collect::<Vec<_>>(),
+///     [(None, "mode", "fit"), (Some("DP-1"), "mode", "tile")],
+/// );
+/// ```
+pub fn monitor_block_settings<'a>(
+    source: &'a str,
+    kind: &'a str,
+) -> impl Iterator<Item = (Option<&'a str>, &'a str, &'a str)> {
+    selected_settings(source, move |header| {
+        monitor_header(header)
+            .filter(|(found, _)| *found == kind)
+            .map(|(_, monitor)| monitor)
+    })
+}
+
+/// The direct settings of the top-level blocks whose header `select` accepts, each with
+/// what `select` returned for its block.
+fn selected_settings<'a, T: Copy>(
+    source: &'a str,
+    select: impl Fn(&'a str) -> Option<T>,
+) -> impl Iterator<Item = (T, &'a str, &'a str)> {
     let mut depth = 0usize;
-    let mut selected = false;
+    let mut selected = None;
 
     source.lines().filter_map(move |line| {
         let line = uncomment_color_value(line).trim();
 
         if let Some(header) = block_header(line) {
             if depth == 0 {
-                selected = header.trim() == name;
+                selected = select(header);
             }
 
             depth += usize::from(!line.ends_with('}'));
         } else if line == "}" {
             depth = depth.saturating_sub(1);
-        } else if depth == 1 && selected {
+        } else if depth == 1
+            && let Some(block) = selected
+        {
             return line
                 .split_once('=')
-                .map(|(key, value)| (key.trim(), value.trim()));
+                .map(|(key, value)| (block, key.trim(), value.trim()));
         }
 
         None

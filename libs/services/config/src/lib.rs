@@ -47,8 +47,8 @@ pub use file::{
 };
 
 pub use lexer::{
-    block_header, block_settings, first_word, monitor_header, uncomment, uncomment_color_value,
-    visit_entries,
+    block_header, block_settings, first_word, monitor_block_settings, monitor_header, uncomment,
+    uncomment_color_value, visit_entries,
 };
 #[cfg(feature = "watch")]
 pub use watch::WatchedConfig;

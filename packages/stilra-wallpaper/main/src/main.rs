@@ -102,7 +102,8 @@ impl State {
                 let size = (physical.width as usize, physical.height as usize);
 
                 if screen.settings.is_none() {
-                    screen.settings = Some(self.options.settings(output.name()));
+                    screen.settings =
+                        Some(self.options.settings(output.name(), output.description()));
                     screen.output = output.name().to_owned();
                     // A new session starts on the picture the last one showed.
                     screen.shown = screen
@@ -254,7 +255,7 @@ impl State {
 
 fn run(options: Options) -> Result<()> {
     let signals = Signals::new()?;
-    let mut pictures = prepare::ahead(&options.settings(""));
+    let mut pictures = prepare::ahead(&options.settings("", ""));
     let (mut runtime, globals) = stilra_app::Runtime::<State>::connect_profiled(|state| {
         for (output, screen) in state.screens.iter() {
             let bytes = screen

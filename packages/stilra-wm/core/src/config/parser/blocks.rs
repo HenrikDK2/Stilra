@@ -100,7 +100,7 @@ impl BlockKind {
     pub(super) fn accepts_name(self, named: bool) -> bool {
         match self {
             Self::Layout | Self::App | Self::Input => named,
-            Self::Output | Self::Exclude => true,
+            Self::Output | Self::Wallpaper | Self::Exclude => true,
             _ => !named,
         }
     }
@@ -108,7 +108,7 @@ impl BlockKind {
     /// The name in a block header, and whether the header has words this kind cannot take.
     /// A monitor's name may have spaces.
     pub(super) fn name_in(self, header: &str) -> (Option<&str>, bool) {
-        let takes_monitor = self == Self::Output;
+        let takes_monitor = matches!(self, Self::Output | Self::Wallpaper);
 
         if takes_monitor && let Some((_, name)) = stilra_config::monitor_header(header) {
             return (name, false);
@@ -266,7 +266,7 @@ impl<'a> Block<'a> {
             }
             BlockKind::Input => self.finish_input(config, errors),
             BlockKind::Gestures => self.finish_gestures(config, errors),
-            BlockKind::Wallpaper => config.wallpaper = super::wallpaper::parse(self, errors),
+            BlockKind::Wallpaper => super::wallpaper::finish(self, config, errors),
             BlockKind::Layout => self.finish_layout(config, errors),
             BlockKind::Exclude => self.finish_exclude(config, errors),
             _ => {}

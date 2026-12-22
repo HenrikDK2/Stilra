@@ -49,7 +49,7 @@ pub(super) const HEADER: (&str, &str) = (
     concat!(
         "layout <name> {, app <app-id> {, keybinds {, gaps {, window {, output {, ",
         "output NAME {, output \"Make Model Serial\" {, ",
-        "panel {, theme {, wallpaper {, animations {, idle {, screenshare {, ",
+        "panel {, theme {, wallpaper {, wallpaper NAME {, animations {, idle {, screenshare {, ",
         "or exclude [preset] { inside screenshare",
     ),
 );
