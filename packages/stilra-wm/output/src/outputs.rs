@@ -223,13 +223,30 @@ pub fn pack(outputs: &mut [Output]) -> (i32, i32) {
 }
 
 /// Places outputs at their configured position; the others right of every
-/// output before them in list order, top aligned at logical y 0.
+/// output before them in list order, top aligned at logical y 0. One that would cover
+/// another goes to the right of all, so that the pointer reaches each of them.
 pub fn place_in_row(outputs: &mut [Output]) {
     let mut x = 0;
 
-    for output in outputs {
+    for output in outputs.iter_mut() {
         output.position = output.configured_position.unwrap_or((x, 0));
         x = x.max(output.position.0 + output.logical_size().0);
+    }
+
+    let mut order: Vec<usize> = (0..outputs.len()).collect();
+    // perf-ok: stable order matters (positions the user chose settle first, in list order)
+    order.sort_by_key(|&i| outputs[i].configured_position.is_none());
+    let mut settled: Vec<Rect> = Vec::with_capacity(outputs.len());
+
+    for i in order {
+        let rect = outputs[i].logical_rect();
+
+        if settled.iter().any(|other| !other.clip(rect).is_empty()) {
+            let right = settled.iter().map(|other| other.x + other.w).max();
+            outputs[i].position = (right.unwrap_or(0), 0);
+        }
+
+        settled.push(outputs[i].logical_rect());
     }
 }
 
