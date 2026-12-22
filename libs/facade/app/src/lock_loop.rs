@@ -37,6 +37,9 @@ impl<'a, M: 'static> Runtime<'a, M> {
                 self.wait.roundtrip(model)?;
                 println!("drawn");
                 drawn(model, &mut self)?;
+                // The roundtrip may have delivered keyboard focus or the end of the lock,
+                // which would otherwise wait for the next wakeup.
+                continue;
             }
 
             match self.wait.wait(false)? {
