@@ -47,6 +47,6 @@ Pair `paint_checked_link` with `checked_link_height` for two-line destinations.
 `ScrollWindow::with_height` handles partial uniform rows. Use `ScrollDriver` for variable layouts. Share `scroll::thumb` for painting and dragging.
 `NotificationCard::reply_with_focus` preserves drafts across focus changes.
 Name key codes from `stilra-input`. Filter untrusted names with `stilra_announce`.
-`Icons::preload` and `Hold` cap icon waits at 100 ms. Misses reach disk once.
+`Icons::preload` and `Hold` cap icon waits at 100 ms. Misses persist once.
 
 Captures spill (`profile-capture-spill`). `PropertyRow` and `SettingsGroup::property` expose values. `CopyStatus` times `CopyFeedback` after `Clipboard::copy`. `Row::leading_insets` and `reserve_right` align columns. `Theme::positive()` and `Theme::error_text()` adapt colors. Panel services share `ServiceCard`.
