@@ -267,9 +267,15 @@ impl Selection {
             text,
         } = step?
         {
-            let now = stilra_sys::time::monotonic_ns();
-            self.parts.send(conn, self.incr, place, text, now)?;
-            let (requestor, property, target) = place;
+            let (requestor, mut property, target) = place;
+
+            if parts::reserved(conn, requestor) {
+                property = 0;
+            } else {
+                let now = stilra_sys::time::monotonic_ns();
+                self.parts.send(conn, self.incr, place, text, now)?;
+            }
+
             conn.selection_notify(requestor, selection, target, property, time)?;
         }
 

@@ -15,6 +15,15 @@ pub(super) struct Outgoing {
     moved_ns: u64,
 }
 
+/// Whether we listen to `window` for ourselves: a root, or a window we made. Selecting
+/// input for a reader there would replace the mask that manages X11 windows.
+pub(super) fn reserved(conn: &Connection, window: u32) -> bool {
+    conn.setup().is_none_or(|setup| {
+        window & !setup.resource_mask == setup.resource_base
+            || setup.screens.iter().any(|screen| screen.root == window)
+    })
+}
+
 #[derive(Default)]
 pub struct Parts {
     outgoing: Vec<Outgoing>,
