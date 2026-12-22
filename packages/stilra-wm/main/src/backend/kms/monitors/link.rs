@@ -7,36 +7,6 @@ use crate::{
 use std::cell::RefCell;
 use stilra_sys::time::monotonic_ns;
 
-/// The first pause between two trainings of a link that keeps failing.
-const PAUSE_NS: u64 = 2_000_000_000;
-
-/// How often a link was trained lately.
-#[derive(Default)]
-pub(in crate::backend::kms) struct Training {
-    failures: u32,
-    /// No training before this time.
-    next: u64,
-}
-
-impl Training {
-    /// The time to train again, or `None` to do it now. The pauses grow while the link
-    /// keeps failing soon after them.
-    fn put_off(&mut self, now: u64) -> Option<u64> {
-        if now < self.next {
-            return Some(self.next);
-        }
-
-        // It held for longer than the last pause.
-        if now > self.next.saturating_add(PAUSE_NS << self.failures.min(5)) {
-            self.failures = 0;
-        }
-
-        self.next = now.saturating_add(PAUSE_NS << self.failures.min(5));
-        self.failures += 1;
-        None
-    }
-}
-
 impl Session<'_> {
     /// Has the next frame of `output` set its mode again, which trains the link. The driver
     /// takes modes off the list that the link cannot carry any more.
@@ -52,11 +22,11 @@ impl Session<'_> {
             return;
         };
 
-        if let Some(at) = head.training.put_off(now) {
-            let returns = self.monitors.returns.map_or(at, |returns| returns.min(at));
-            self.monitors.returns = Some(returns);
-            return;
+        if let Some(at) = head.training.until(now) {
+            return self.monitors.look_at(at);
         }
+
+        head.training.failed(now);
 
         let Some(head) = self.head_of(output) else {
             return;
@@ -79,29 +49,4 @@ impl Session<'_> {
             head.power.lost_link();
         }
     }
-}
-
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
-fn a_link_that_keeps_failing_is_trained_ever_less_often() {
-    let mut training = Training::default();
-    let mut now = 1_000 * PAUSE_NS;
-    assert_eq!(
-        training.put_off(now),
-        None,
-        "the first loss is trained at once"
-    );
-    assert_eq!(training.put_off(now + 1), Some(now + PAUSE_NS));
-
-    for pause in [1, 2, 4, 8, 16, 32, 32] {
-        let next = now + pause * PAUSE_NS;
-        assert_eq!(training.put_off(next - 1), Some(next));
-        assert_eq!(training.put_off(next), None);
-        now = next;
-    }
-
-    // After a day without trouble it starts over.
-    let next_day = now + 40_000 * PAUSE_NS;
-    assert_eq!(training.put_off(next_day), None);
-    assert_eq!(training.put_off(next_day + 1), Some(next_day + PAUSE_NS));
 }

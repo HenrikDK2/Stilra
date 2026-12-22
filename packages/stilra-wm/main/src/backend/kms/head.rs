@@ -69,7 +69,8 @@ pub(super) struct Head<'a> {
     pub clips: damage_clips::Clips,
     pub shown: scanout::session::Shown,
     pub power: power::Power,
-    pub training: super::monitors::Training,
+    /// How often its link was trained lately.
+    pub training: super::monitors::Pauses,
     /// The level of what goes wrong with a frame; the first refusal is the one to tell.
     pub warn_level: stilra_log::Level,
     /// CRTC color tables carrying the SDR stage (`kms-hw-gamma`).

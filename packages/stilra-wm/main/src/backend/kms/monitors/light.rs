@@ -169,7 +169,8 @@ impl<'a> Session<'a> {
         let name = self.heads().find(|head| head.output == output);
         let name = name.map(|head| head.plan.name.clone()).unwrap_or_default();
         stilra_log::warn!("kms", output = name, "monitor turned off: {reason}");
-        self.monitors.try_later(monotonic_ns());
+        let tell = self.monitors.rests.failed(&name, reason, monotonic_ns());
+        self.monitors.look = true;
 
         if self.others.is_empty() {
             return self.lose_last(state);
@@ -177,7 +178,15 @@ impl<'a> Session<'a> {
 
         self.take_down(output, state);
         self.tell_desktop(Vec::new(), false, state);
-        state.show_notice(&format!("{name}: {reason}"));
+
+        if tell {
+            state.show_notice(&format!("{name}: {reason}"));
+        }
+
+        // As the next look finds it, which then has nothing to tell.
+        self.monitors.dark.retain(|(dark, _)| *dark != name);
+        self.monitors.dark.push((name, reason.to_owned()));
+        self.monitors.dark.sort_unstable();
 
         Ok(())
     }

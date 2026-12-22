@@ -14,14 +14,16 @@ use stilra_sys::{
 use wm_core::config::NamedOutput;
 use wm_kms::heads::{probe::Probe, settle::Settle};
 
+mod find;
 mod lid;
 mod light;
 mod link;
 mod look;
+mod rest;
 mod settings;
 mod stop;
 
-pub(super) use link::Training;
+pub(super) use rest::Pauses;
 
 /// Wakeup of the probe that ended.
 const PROBE: u64 = (1 << 55) + 8;
@@ -31,9 +33,6 @@ const LOOK: u64 = (1 << 55) + 9;
 
 /// Wakeup of a repaint timer: this plus the id of its output.
 const REPAINT: u64 = (1 << 55) + 64;
-
-/// Wait before a monitor that could not be added gets the next try.
-const RETRY_NS: u64 = 2_000_000_000;
 
 /// When to look for monitors.
 pub(super) struct Monitors<'a> {
@@ -48,8 +47,12 @@ pub(super) struct Monitors<'a> {
     returns: Option<u64>,
     /// When a monitor last came on or was asked to.
     woke: Option<u64>,
-    /// Looks in a row that failed.
-    failures: u32,
+    /// How often looking for new monitors failed lately.
+    tries: rest::Pauses,
+    /// Monitors that failed with their first pictures.
+    rests: rest::Rests,
+    /// Outputs of the desktop whose monitor was not lit in the last pass.
+    unlit: Vec<u32>,
     /// CRTCs to turn off.
     stops: stop::Stops,
     /// Monitors turned off, whose framebuffers the driver may still read until then.
@@ -62,7 +65,8 @@ pub(super) struct Monitors<'a> {
     lid: lid::Lid<'a>,
     /// Monitors that cannot light up and why, as the user was told.
     dark: Vec<(String, String)>,
-    /// `WM_TEST_KMS_FAULTS`: steps with a new monitor that fail once, `find,add`.
+    /// `WM_TEST_KMS_FAULTS`: steps with a new monitor that fail, each as
+    /// often as it is named: `find,add,frame,frame`.
     faults: String,
     /// The settings the lit monitors follow, from the first pass on.
     applied: Option<Vec<NamedOutput>>,
@@ -82,7 +86,9 @@ impl Monitors<'_> {
             armed: None,
             returns: None,
             woke: None,
-            failures: 0,
+            tries: Default::default(),
+            rests: Default::default(),
+            unlit: Vec::new(),
             stops: Default::default(),
             gone: Vec::new(),
             look: true,
@@ -147,11 +153,17 @@ impl Monitors<'_> {
         Err(io::Error::other("asked for by the test"))
     }
 
-    /// Something about a new monitor failed: the next try, ever later.
+    /// Looking for new monitors failed: the next try, ever later.
     fn try_later(&mut self, now: u64) {
-        let delay = RETRY_NS << self.failures.min(5);
-        let at = now.saturating_add(delay);
-        self.failures += 1;
+        self.tries.failed(now);
+
+        if let Some(at) = self.tries.until(now) {
+            self.look_at(at);
+        }
+    }
+
+    /// A look is due at `at` at the latest.
+    fn look_at(&mut self, at: u64) {
         self.returns = Some(self.returns.map_or(at, |returns| returns.min(at)));
     }
 
@@ -254,6 +266,8 @@ impl<'a> Session<'a> {
         mut input: Option<&mut wayland_server::Display<State>>,
     ) -> Result<Drawn> {
         let mut outcome = Drawn::Settled;
+        let mut fault = self.others.last().map(|head| head.output);
+        fault.take_if(|_| self.monitors.check_fault("frame").is_ok());
         // Commits taken with one monitor's frame can be for another one, once per monitor.
         let rounds = self.others.len() + 1;
 
@@ -267,6 +281,9 @@ impl<'a> Session<'a> {
                 });
 
                 match drawn.map_err(Into::into).and_then(|drawn| drawn) {
+                    Ok(_) if fault.take_if(|output| *output == head.output).is_some() => {
+                        failed.push((head.output, "asked for by the test".to_owned()));
+                    }
                     Ok(Drawn::Settled) => {}
                     Ok(Drawn::Lit) => outcome = Drawn::Lit,
                     Err(error) => failed.push((head.output, error.to_string())),
