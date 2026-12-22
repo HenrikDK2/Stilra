@@ -57,6 +57,7 @@ impl State {
             drag: Default::default(),
             scale,
             entered: 0,
+            last_output: None,
             output: None,
             order: Default::default(),
             mapped: false,

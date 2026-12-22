@@ -111,8 +111,24 @@ impl State {
         self.target_scale_in(index, None)
     }
 
+    /// Whether window `index` is hidden because the output it was on is away. It keeps its
+    /// scale: its client has no reason to draw again when that output returns.
+    fn waits_for_output(&self, index: usize) -> bool {
+        let surface = &self.surfaces[index];
+        let away = surface
+            .last_output
+            .is_some_and(|id| !self.outputs.iter().any(|output| output.id == id));
+
+        away && self.model.workspace_of(surface.id).is_some()
+            && self.model.window_monitor(surface.id).is_none()
+    }
+
     /// `target_scale`, with parent chains resolved through `parents` when given.
     fn target_scale_in(&self, index: usize, parents: Option<&SurfaceIndex>) -> Scale {
+        if self.waits_for_output(index) {
+            return self.surfaces[index].decoration.scale;
+        }
+
         if self.outputs.len() == 1 {
             return self.outputs[0].scale;
         }
