@@ -146,12 +146,12 @@ mod tests {
         .unwrap();
         let budget = json::parse(
             br#"{"cpu": [{"pid": 7, "samples": 1100, "cpu_s": 5.5,
-                "top": [{"function": "wm::commit::shm_copy::diff::diff", "self_cpu_s": 3.8}],
+                "top": [{"function": "wm_buffer::shm::rows::diff", "self_cpu_s": 3.8}],
                 "by_source": [
                   {"source": "thread .wm-wrapped", "cpu_s": 1.4,
                    "top": [{"function": "wm::run::run"}]},
                   {"source": "thread wm-shm-copy", "cpu_s": 3.9,
-                   "top": [{"function": "wm::commit::shm_copy::diff::diff"}]}]}]}"#,
+                   "top": [{"function": "wm_buffer::shm::rows::diff"}]}]}]}"#,
         )
         .unwrap();
 
@@ -161,14 +161,14 @@ mod tests {
         assert!(
             hot["symptom"]
                 .s()
-                .contains("diff::diff 3.80 s self = 69% of 5.50 s")
+                .contains("rows::diff 3.80 s self = 69% of 5.50 s")
         );
         assert!(hot["symptom"].s().ends_with("on thread wm-shm-copy"));
         assert_eq!(
             hot["entries"].items()[0].s(),
-            "commit/shm_copy/diff.rs::diff"
+            "buffer/src/shm/rows.rs::diff"
         );
-        assert!(hot["fix"].s().starts_with("Cut the work of diff::diff"));
+        assert!(hot["fix"].s().starts_with("Cut the work of rows::diff"));
         assert_eq!(findings.items()[1]["symptom"].s(), "x");
     }
 

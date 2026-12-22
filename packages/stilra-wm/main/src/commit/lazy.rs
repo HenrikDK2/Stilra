@@ -3,11 +3,14 @@
 //! A commit into an existing texture copies the client's damage straight into upload
 //! staging and the surface keeps no `Surface::pixels`. Readers that need the pixels
 //! call `materialize_pixels`, which reads the texture back.
-use super::shm_copy::{Prepared, diff::PendingRows};
 use super::{Damage, PixelStorage, Rect, State, Surface};
 use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
 use wm_buffer::shm::Buffer;
+use wm_buffer::shm::{
+    copies::{Prepared, clipped_rects},
+    rows::PendingRows,
+};
 
 /// Commits of one surface that may wait in staging before they merge into one copy.
 const COMMIT_LIMIT: usize = 32;
@@ -23,7 +26,7 @@ fn take_damage(
     waiting: usize,
     prepared: Option<&mut Prepared>,
 ) -> (Vec<Rect>, bool) {
-    let clipped = || super::shm_copy::clipped_rects(current.iter(), bounds);
+    let clipped = || clipped_rects(current.iter(), bounds);
     let Some(Prepared::Copied { damage, .. } | Prepared::Hashed { damage, .. }) = prepared else {
         return (clipped().collect(), false);
     };
@@ -54,7 +57,7 @@ fn copy_inline_damage<'a>(
         let row = damage.w as usize * 4;
         let source = buffer.offset + damage.y as usize * buffer.stride + damage.x as usize * 4;
         let Some(map) = read() else { return false };
-        if !crate::commit::shm_copy::copy_mapping(
+        if !wm_buffer::shm::packed::copy_mapping(
             map,
             &buffer.file,
             source,
@@ -77,7 +80,7 @@ impl Surface {
             self.image.pixels = PixelStorage::default();
             self.image.solid_rows.fill(None);
             self.image.upload.lazy = true;
-            self.forget_row_hashes();
+            self.image.upload.rows.discard();
         }
     }
 }
@@ -382,7 +385,7 @@ impl State {
                     asked |= surface.request_repaint(&mut self.serial);
                 }
 
-                self.surfaces[index].forget_row_hashes();
+                self.surfaces[index].image.upload.rows.discard();
             }
         }
 

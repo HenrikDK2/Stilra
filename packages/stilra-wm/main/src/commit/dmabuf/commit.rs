@@ -128,7 +128,7 @@ pub(super) struct Commit {
     /// without it (`defer_dma`).
     pub(super) fence_timeout: Option<std::rc::Rc<stilra_sys::event::Timer>>,
     /// The shm damage copy running off the event loop (`commit/shm_copy.rs`).
-    pub(super) shm_copy: Option<crate::commit::shm_copy::Ticket>,
+    pub(super) shm_copy: Option<wm_buffer::shm::copies::Ticket>,
     pub(super) acquire: AcquireFlags,
     pub(super) buffer: Update<WlBuffer>,
     pub(super) damage: Vec<wm_core::layout::Rect>,

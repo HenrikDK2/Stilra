@@ -18,7 +18,7 @@ mod lazy_leave;
 pub(crate) mod representation;
 pub(crate) mod scaled;
 mod shm;
-pub(crate) mod shm_copy;
+mod shm_copy;
 mod shm_gpu;
 pub(crate) mod shm_restore;
 pub(crate) mod shm_state;

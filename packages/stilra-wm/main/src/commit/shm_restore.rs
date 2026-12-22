@@ -11,11 +11,11 @@
 //! Rows with a known hash must still match the commit; the client may have reused the
 //! pool. Rows without one are taken as they are, as for a still-live wl_buffer.
 
-use super::{PixelStorage, Rect, State, Surface, shm_copy::diff};
+use super::{PixelStorage, Rect, State, Surface};
 use std::{os::unix::fs::MetadataExt, sync::Arc};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::{Resource, Weak};
-use wm_buffer::shm::Buffer;
+use wm_buffer::shm::{Buffer, rows};
 
 /// The last shm attachment, to read the whole image from again.
 pub(crate) struct Source {
@@ -156,14 +156,14 @@ fn matches_commit(pixels: &[u8], stride: usize, expected: &[u64]) -> bool {
         return true;
     }
 
-    let same = |(hash, &known): (u64, &u64)| known == diff::UNKNOWN || hash == known;
+    let same = |(hash, &known): (u64, &u64)| known == rows::UNKNOWN || hash == known;
     let mut hashes = Vec::with_capacity(expected.len());
     if stilra_sys_pixels::row_hash::append(pixels, stride, stride, &mut hashes) {
         hashes.into_iter().zip(expected).all(same)
     } else {
         pixels
             .chunks_exact(stride)
-            .map(diff::hash)
+            .map(rows::hash)
             .zip(expected)
             .all(same)
     }

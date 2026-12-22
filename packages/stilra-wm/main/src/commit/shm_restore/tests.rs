@@ -35,7 +35,7 @@ fn idle((w, h): (i32, i32), image: &[u8], known: Known) -> Idle {
     surface.image.upload.lazy = true;
 
     if !matches!(known, Known::Nothing) {
-        let rows = diff::diff(&buffer.map, 0, buffer.stride, bounds, &[], 0).unwrap();
+        let rows = rows::diff(&buffer.map, 0, buffer.stride, bounds, &[], 0).unwrap();
         surface.image.upload.rows.seed(rows.hashes);
     }
 
@@ -101,7 +101,7 @@ fn a_known_row_the_client_reused_is_not_shown() {
 #[stilra_unit::test]
 fn a_kept_pool_outlives_recovery_and_readback_but_not_its_image() {
     let mut idle = idle((32, 3), &[0x67; 32 * 4 * 3], Known::Every);
-    idle.state.surfaces[1].forget_row_hashes();
+    idle.state.surfaces[1].image.upload.rows.discard();
     idle.state.forget_lazy_pixels();
     assert!(
         idle.mapping.upgrade().is_some(),

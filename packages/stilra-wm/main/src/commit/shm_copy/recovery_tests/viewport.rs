@@ -1,4 +1,6 @@
+use super::super::pixel_copy::needs_full_copy;
 use super::*;
+use crate::commit::PixelStorage;
 
 #[stilra_unit::test]
 fn full_copy_tracks_the_retained_image_across_viewport_changes() {

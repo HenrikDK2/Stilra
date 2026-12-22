@@ -20,5 +20,5 @@ pub const DMABUF: u32 = 1 << 13;
 pub const CAPTURE_BLOCKS: u32 = 1 << 17;
 pub const TEXTURE: u32 = 1 << 18;
 // 1 << 19 was DIFF: a surface whose row diff paid kept its pixels to diff against.
-// Textured-only commits diff against a table of row hashes (`shm_copy::diff`).
+// Textured-only commits diff against a table of row hashes (`wm_buffer::shm::rows`).
 pub const CORNERS: u32 = 1 << 20;

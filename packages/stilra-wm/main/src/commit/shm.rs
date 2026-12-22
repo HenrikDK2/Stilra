@@ -125,7 +125,7 @@ impl State {
         };
 
         match self.shm.copies.take(&ticket) {
-            super::shm_copy::Prepared::Pixels {
+            wm_buffer::shm::copies::Prepared::Pixels {
                 width,
                 height,
                 pixels,
@@ -138,9 +138,9 @@ impl State {
                 surface.image.solid_rows.clear();
                 true
             }
-            super::shm_copy::Prepared::Copied { regions, .. }
-            | super::shm_copy::Prepared::Hashed { regions, .. }
-            | super::shm_copy::Prepared::Inline(regions) => {
+            wm_buffer::shm::copies::Prepared::Copied { regions, .. }
+            | wm_buffer::shm::copies::Prepared::Hashed { regions, .. }
+            | wm_buffer::shm::copies::Prepared::Inline(regions) => {
                 if let Some(gpu) = &mut self.render.gpu {
                     for (_, rows) in regions {
                         gpu.commit_return(id, rows);
@@ -149,9 +149,8 @@ impl State {
 
                 false
             }
-            super::shm_copy::Prepared::Pixels { .. } | super::shm_copy::Prepared::Superseded => {
-                false
-            }
+            wm_buffer::shm::copies::Prepared::Pixels { .. }
+            | wm_buffer::shm::copies::Prepared::Superseded => false,
         }
     }
 }

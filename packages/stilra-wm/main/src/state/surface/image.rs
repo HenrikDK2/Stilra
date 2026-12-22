@@ -1,7 +1,7 @@
 //! The committed image of a surface and the regions its client described.
 
 use super::super::PixelStorage;
-use crate::commit::{shm_copy, shm_restore};
+use crate::commit::shm_restore;
 use crate::effects::Region;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 
@@ -36,7 +36,7 @@ pub(crate) struct UploadState {
     /// Recovery source for the last shm attachment, independent of buffer release.
     pub(crate) source: Option<shm_restore::Source>,
     /// Texture baseline and the shared payoff of row comparisons.
-    pub(crate) rows: shm_copy::diff::RowHistory,
+    pub(crate) rows: wm_buffer::shm::rows::RowHistory,
 }
 
 /// Opaque and input regions, committed and pending.

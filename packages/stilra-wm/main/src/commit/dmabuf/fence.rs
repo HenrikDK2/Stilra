@@ -286,7 +286,7 @@ impl Pending {
     }
 
     /// The off-loop copy of the newest deferred commit, if it has one.
-    pub(crate) fn tail_copy(&self) -> Option<&crate::commit::shm_copy::Ticket> {
+    pub(crate) fn tail_copy(&self) -> Option<&wm_buffer::shm::copies::Ticket> {
         self.queue
             .back()
             .and_then(|commit| commit.shm_copy.as_ref())

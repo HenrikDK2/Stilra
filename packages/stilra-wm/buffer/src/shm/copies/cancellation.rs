@@ -28,31 +28,11 @@ fn job(id: u64) -> Job {
 }
 
 fn enqueue(copies: &mut ShmCopies, job: Job) -> Ticket {
-    let ready = Rc::new(Cell::new(false));
-    let ticket = Ticket {
-        id: job.id,
-        ready: ready.clone(),
-    };
-    copies.records.push(Record {
-        id: job.id,
-        surface: job.surface,
-        state: job.state.clone(),
-        ready,
-        joined: Vec::new(),
-        damage: Vec::new(),
-        regions: Vec::new(),
-        pixel_size: None,
-        pixels: None,
-        result: None,
-        plain: true,
-        superseded: false,
-        diff: None,
-    });
-    copies.worker.as_ref().unwrap().submit(job);
-    ticket
+    let record = Record::of(&job, true);
+    copies.submit(job, record).unwrap()
 }
 
-#[stilra_unit::test]
+#[test]
 fn queued_copy_releases_its_job_before_returning_staging() {
     let mut copies = ShmCopies::default();
     copies.worker = Some(Background::with_jobs("blocked-copy", blocked).unwrap());
@@ -77,16 +57,11 @@ fn queued_copy_releases_its_job_before_returning_staging() {
     assert_eq!(copies.in_flight(13), 1);
     drop(running);
     drop(gate);
-    let worker = copies.worker.as_ref().unwrap();
-    assert!(
-        stilra_sys::event::wait_readable(worker.as_fd(), std::time::Duration::from_secs(5))
-            .unwrap()
-    );
-    copies.collect(None);
+    copies.wait(None);
     assert!(copies.records.is_empty());
 }
 
-#[stilra_unit::test]
+#[test]
 fn truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers() {
     use std::os::unix::fs::FileExt;
 
@@ -103,19 +78,14 @@ fn truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers() {
     let mut copies = ShmCopies::default();
     copies.worker = Some(Background::with_jobs("truncated-copy", run).unwrap());
     let ticket = enqueue(&mut copies, copy);
-    let worker = copies.worker.as_ref().unwrap();
-    assert!(
-        stilra_sys::event::wait_readable(worker.as_fd(), std::time::Duration::from_secs(5))
-            .unwrap()
-    );
-    copies.collect(None);
+    copies.wait(None);
     assert!(matches!(copies.take(&ticket), Prepared::Inline(_)));
 
     let mut out = [0; 8];
     for stride in [8, 4, 8, 4] {
-        assert!(!copy_into(&map, &file, 0, stride, 4, &mut out));
+        assert!(!packed::copy_into(&map, &file, 0, stride, 4, &mut out));
     }
     file.write_all_at(b"abcd----efgh", 0).unwrap();
-    assert!(copy_into(&map, &file, 0, 8, 4, &mut out));
+    assert!(packed::copy_into(&map, &file, 0, 8, 4, &mut out));
     assert_eq!(&out, b"abcdefgh");
 }

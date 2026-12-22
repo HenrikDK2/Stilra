@@ -11,7 +11,7 @@ packages/<component>/<crate>/
     core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
     output/          outputs, scale/apply, surface placement/resampling
     effects/         blur grids/regions, paint order, backdrop damage history
-    buffer/          client shm/dma-buf/solid buffers: budgets, row diffs, dma-buf validation, CPU copies, Y'CbCr decode, staged values
+    buffer/          client shm/dma-buf/solid buffers: budgets, row hashes and diffs, copy worker, dma-buf validation, CPU copies, Y'CbCr decode, staged values
     gpu/             Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
     kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
     ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs

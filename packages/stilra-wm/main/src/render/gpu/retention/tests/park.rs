@@ -99,7 +99,7 @@ fn hidden_downscale_uploads_once_and_reveals_partial_commits() {
     state.surfaces[1].scaling.other.as_mut().unwrap().width += 1;
     assert!(!gpu.takes_commits(&state.surfaces[1]));
     state.surfaces[1].scaling.other.as_mut().unwrap().width -= 1;
-    let mut short = gpu.commit_detach(id, 4).unwrap();
+    let mut short = gpu.core.canvas.commit_detach(id, 4).unwrap();
     short.target().unwrap().bytes().fill(99);
     let mut regions = vec![(Rect::new(0, 0, 16, 16), short)];
     assert!(!gpu.commit_prepared(id, &mut regions));

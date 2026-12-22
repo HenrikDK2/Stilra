@@ -11,18 +11,18 @@
 
 mod hash;
 mod history;
-use super::Rect;
-use crate::state::Surface;
-pub(crate) use hash::{hash, hash_pair};
-pub(crate) use history::{PendingRows, RowHistory};
+pub use hash::hash;
+use hash::hash_pair;
+pub use history::{PendingRows, RowHistory};
 use std::cell::RefCell;
 use std::sync::Arc;
 use stilra_sys::memory::Mapping;
+use wm_core::layout::Rect;
 
 /// Unchanged rows between changed ones that still merge into one band.
 const GAP: usize = 4;
 /// A row whose content is not known to the table.
-pub(crate) const UNKNOWN: u64 = 0;
+pub const UNKNOWN: u64 = 0;
 
 thread_local! {
     /// Reused per-thread batch scratch so unchanged frames allocate zero heap memory.
@@ -40,22 +40,16 @@ pub(super) struct Request {
 }
 
 /// Outcome of diffing one commit against the surface's row table.
-pub(crate) struct RowDiff {
+pub struct RowDiff {
     /// Hash of every row of the committed buffer.
-    pub(crate) hashes: Arc<Vec<u64>>,
+    pub hashes: Arc<Vec<u64>>,
     /// Changed row bands when at most half the rows changed; None when the diff did
     /// not pay and the whole damage is copied.
-    pub(crate) bands: Option<Vec<Rect>>,
+    pub bands: Option<Vec<Rect>>,
     /// The table held a hash for every row: the outcome says whether diffing pays.
     known: bool,
     /// Generation of the table the rows were compared with.
     epoch: u32,
-}
-
-impl Surface {
-    pub(crate) fn forget_row_hashes(&mut self) {
-        self.image.upload.rows.discard();
-    }
 }
 
 /// Rows hashed per incremental comparison batch when early-exit or steady-state
@@ -64,7 +58,7 @@ const BATCH_ROWS: usize = 64;
 /// Matches `stilra_sys_pixels::row_hash` wide interleaving threshold.
 const INTERLEAVE_MIN_BYTES: usize = 16 * 1024 * 1024;
 
-pub(crate) struct DiffParams<'a> {
+pub struct DiffParams<'a> {
     pub map: &'a Mapping,
     pub source: usize,
     pub stride: usize,
@@ -79,8 +73,8 @@ pub(crate) struct DiffParams<'a> {
 /// them with `previous` (one hash per row of `rect`, or any other length when unknown).
 /// Aborts early once more than half of the known rows have changed.
 /// None when the pool is unreadable.
-#[cfg(any(test, feature = "unit-tests"))]
-pub(crate) fn diff(
+#[cfg(any(test, feature = "testing"))]
+pub fn diff(
     map: &Mapping,
     source: usize,
     stride: usize,
@@ -102,7 +96,7 @@ pub(crate) fn diff(
 
 /// Like `diff`, but only aborts early when `allow_abort` is true so callers keeping
 /// their baseline across a single dense frame (`score > 1`) retain complete hashes.
-pub(crate) fn diff_with_abort(params: DiffParams<'_>) -> Option<RowDiff> {
+pub fn diff_with_abort(params: DiffParams<'_>) -> Option<RowDiff> {
     diff_counted(params).0
 }
 
@@ -141,7 +135,7 @@ fn hash_batch(
 
 fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
     let (width, rows) = (params.rect.w as usize * 4, params.rect.h as usize);
-    let mut sample = wm_buffer::trace::Rows::begin(params.map, width, params.stride, rows, 1);
+    let mut sample = crate::trace::Rows::begin(params.map, width, params.stride, rows, 1);
     let known = params.previous.len() == rows;
     let known_rows = if known {
         params.previous.iter().filter(|&&h| h != UNKNOWN).count()
@@ -336,5 +330,5 @@ fn band(rect: Rect, start: usize, end: usize) -> Rect {
     )
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests;

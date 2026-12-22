@@ -1,7 +1,9 @@
 use super::*;
 use crate::render::direct::DirectPresent;
-use std::{borrow::Cow, os::unix::fs::FileExt, time::Duration};
+use std::{os::unix::fs::FileExt, rc::Rc};
+use stilra_sys::memory::Mapping;
 use wayland_server::protocol::wl_buffer::WlBuffer;
+use wm_buffer::shm::{packed, rows};
 
 mod viewport;
 
@@ -9,12 +11,12 @@ const WIDTH: i32 = 512;
 const HEIGHT: i32 = 512;
 
 fn inline(
-    rows: &mut diff::RowHistory,
+    history: &mut rows::RowHistory,
     buffer: &Buffer,
     map: &Mapping,
     bounds: Rect,
 ) -> Result<Option<Vec<Rect>>, ()> {
-    rows.bands(diff::PendingRows::Inline, &[bounds], bounds, buffer, || {
+    history.bands(rows::PendingRows::Inline, &[bounds], bounds, buffer, || {
         Some(map)
     })
 }
@@ -69,19 +71,9 @@ fn failed_full_image_worker_recovers_through_inline_buffer_import() {
     let ticket = state
         .submit_pixel_copy(id, buffer, (WIDTH, HEIGHT), true)
         .unwrap();
-    let worker = state.shm.copies.worker.as_ref().unwrap();
-    assert!(stilra_sys::event::wait_readable(worker.as_fd(), Duration::from_secs(5)).unwrap());
-    state.shm.copies.collect(None);
+    state.shm.copies.wait(None);
     assert!(ticket.ready());
-    let record = state
-        .shm
-        .copies
-        .records
-        .iter()
-        .find(|r| r.id == ticket.id)
-        .unwrap();
-    assert_eq!(record.result, Some(false));
-    assert_eq!(record.pixel_size, Some((WIDTH, HEIGHT)));
+    assert!(state.shm.copies.failed(&ticket));
     assert_poisoned(&buffer.map);
 
     restore(buffer);
@@ -92,7 +84,7 @@ fn failed_full_image_worker_recovers_through_inline_buffer_import() {
         state.shm.applying.is_none(),
         "the real Inline fallback was not consumed"
     );
-    assert!(state.shm.copies.records.is_empty());
+    assert_eq!(state.shm.copies.held(), 0);
     assert_poisoned(&buffer.map);
     assert!(
         copied,
@@ -109,91 +101,6 @@ fn failed_full_image_worker_recovers_through_inline_buffer_import() {
             .iter()
             .all(|&byte| byte == 83)
     );
-}
-
-#[stilra_unit::test]
-fn background_diff_job_recovers_before_hashing() {
-    let (_display, state, _client) = crate::backend::kms::cursor_state();
-    let buffer = pool(&state);
-    let bounds = Rect::new(0, 0, WIDTH, HEIGHT);
-    let expected = diff::diff(&buffer.map, 0, buffer.stride, bounds, &[], 7)
-        .unwrap()
-        .hashes;
-    poison(&buffer);
-    restore(&buffer);
-    let worker = Background::with_jobs("recover-diff", run).unwrap();
-    worker.submit(Job {
-        id: 1,
-        surface: state.surfaces[1].id,
-        state: Arc::new(AtomicU8::new(QUEUED)),
-        file: buffer.file.clone(),
-        map: buffer.map.clone(),
-        stride: buffer.stride,
-        parts: Vec::new(),
-        pixel_job: None,
-        diff: Some(diff::Request {
-            rect: bounds,
-            source: 0,
-            previous: expected.clone(),
-            epoch: 7,
-            allow_abort: false,
-        }),
-    });
-    assert!(stilra_sys::event::wait_readable(worker.as_fd(), Duration::from_secs(5)).unwrap());
-    let mut results = Vec::new();
-    worker.finished(&mut results);
-    assert_eq!(results.len(), 1);
-    let done = results.pop().unwrap();
-    assert!(done.ran && done.ok);
-    let diff = done.diff.unwrap();
-    assert_eq!(diff.hashes, expected);
-    assert_eq!(diff.bands, Some(Vec::new()));
-    assert_poisoned(&buffer.map);
-}
-
-#[stilra_unit::test]
-fn newly_faulted_diff_and_copy_view_fails_until_the_next_attempt() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    let buffer = pool(&state);
-    let bounds = Rect::new(0, 0, WIDTH, HEIGHT);
-    let view = buffer.read_mapping().unwrap();
-    assert!(matches!(view, Cow::Borrowed(_)));
-    assert_eq!(Arc::strong_count(&buffer.map), 1);
-    let surface = &mut state.surfaces[1];
-    assert!(inline(&mut surface.image.upload.rows, &buffer, &view, bounds).is_ok());
-
-    poison(&buffer);
-    restore(&buffer);
-    assert!(inline(&mut surface.image.upload.rows, &buffer, &view, bounds).is_err());
-    let mut pixels = vec![19; WIDTH as usize * HEIGHT as usize * 4];
-    assert!(!packed::copy_mapping(
-        &view,
-        &buffer.file,
-        0,
-        buffer.stride,
-        WIDTH as usize * 4,
-        &mut pixels,
-    ));
-    assert!(pixels.iter().all(|&byte| byte == 19));
-    drop(view);
-
-    let next = buffer.read_mapping().unwrap();
-    assert!(matches!(next, Cow::Owned(_)));
-    assert!(!Arc::ptr_eq(&next, &buffer.map));
-    assert_eq!(
-        inline(&mut surface.image.upload.rows, &buffer, &next, bounds).unwrap(),
-        Some(Vec::new()),
-    );
-    assert!(packed::copy_mapping(
-        &next,
-        &buffer.file,
-        0,
-        buffer.stride,
-        WIDTH as usize * 4,
-        &mut pixels,
-    ));
-    assert!(pixels.iter().all(|&byte| byte == 83));
-    assert_poisoned(&buffer.map);
 }
 
 #[stilra_unit::test]

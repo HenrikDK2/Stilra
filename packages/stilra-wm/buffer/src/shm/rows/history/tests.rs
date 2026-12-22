@@ -1,7 +1,8 @@
 use super::*;
-use crate::state::Surface;
+use crate::shm::tests::client;
+use wayland_server::Display;
 
-#[stilra_unit::test]
+#[test]
 fn unknown_rows_get_one_chance_to_recover_before_dense_backoff() {
     let mut surface = RowHistory::default();
     let tall = Rect::new(0, 0, 1, 8);
@@ -26,24 +27,19 @@ fn unknown_rows_get_one_chance_to_recover_before_dense_backoff() {
     assert_eq!(surface.score, DIFF_RETRY);
 }
 
-fn with_image(test: impl FnOnce(&mut Surface, &Buffer, Rect)) {
-    use wayland_server::Resource;
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    let surface = &mut state.surfaces[1];
-    let client = surface.obj.client().unwrap();
-    let buffer = Buffer::test_shm(&client, 512, 512);
+/// A buffer in a client's pool and the table of its rows.
+fn with_image(test: impl FnOnce(&mut RowHistory, &Buffer, Rect)) {
+    let display = Display::<()>::new().unwrap();
+    let buffer = Buffer::test_shm(&client(&display), 512, 512);
     let bounds = Rect::new(0, 0, buffer.w, buffer.h);
+    let mut rows = RowHistory::default();
     assert_eq!(
-        surface
-            .image
-            .upload
-            .rows
-            .bands(PendingRows::Inline, &[bounds], bounds, &buffer, || Some(
-                &buffer.map
-            )),
+        rows.bands(PendingRows::Inline, &[bounds], bounds, &buffer, || Some(
+            &buffer.map
+        )),
         Ok(None)
     );
-    test(surface, &buffer, bounds);
+    test(&mut rows, &buffer, bounds);
 }
 
 // Compute against the worker's snapshot and hold the reply until a later commit.
@@ -62,33 +58,28 @@ fn unchanged(rows: &RowHistory, buffer: &Buffer, bounds: Rect) -> RowDiff {
     result
 }
 
-#[stilra_unit::test]
+#[test]
 fn late_hash_only_work_cannot_skip_a_copy_after_partial_or_full_invalidation() {
     use std::os::unix::fs::FileExt;
     for full in [false, true] {
-        with_image(|surface, buffer, bounds| {
-            let epoch = surface.image.upload.rows.epoch();
-            let late = unchanged(&surface.image.upload.rows, buffer, bounds);
-            let before = surface.image.upload.rows.hashes().to_vec();
+        with_image(|rows, buffer, bounds| {
+            let epoch = rows.epoch();
+            let late = unchanged(rows, buffer, bounds);
+            let before = rows.hashes().to_vec();
             if full {
-                surface.forget_row_hashes();
-                assert!(surface.image.upload.rows.hashes().is_empty());
+                rows.discard();
+                assert!(rows.hashes().is_empty());
             } else {
-                surface
-                    .image
-                    .upload
-                    .rows
-                    .uploaded(&[Rect::new(30, 77, 12, 1)]);
+                rows.uploaded(&[Rect::new(30, 77, 12, 1)]);
                 let mut expected = before.clone();
                 expected[77] = UNKNOWN;
-                assert_eq!(surface.image.upload.rows.hashes(), expected);
+                assert_eq!(rows.hashes(), expected);
             }
-            assert_eq!(surface.image.upload.rows.epoch(), epoch + 1);
+            assert_eq!(rows.epoch(), epoch + 1);
             buffer
                 .file
                 .write_all_at(&[31], (77 * buffer.stride) as u64)
                 .unwrap();
-            let rows = &mut surface.image.upload.rows;
             assert_eq!(
                 rows.bands(PendingRows::Hashed(late), &[bounds], bounds, buffer, || {
                     Some(&buffer.map)
@@ -116,10 +107,9 @@ fn late_hash_only_work_cannot_skip_a_copy_after_partial_or_full_invalidation() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn unchanged_hashes_still_supersede_older_copies_and_failed_reads_do_not_commit() {
-    with_image(|surface, buffer, bounds| {
-        let rows = &mut surface.image.upload.rows;
+    with_image(|rows, buffer, bounds| {
         let epoch = rows.epoch();
         let late = unchanged(rows, buffer, bounds);
         let before = rows.hashes().to_vec();
@@ -144,12 +134,11 @@ fn unchanged_hashes_still_supersede_older_copies_and_failed_reads_do_not_commit(
     });
 }
 
-#[stilra_unit::test]
+#[test]
 fn unchanged_diff_reuses_baseline_arc_without_reallocating() {
     use std::os::unix::fs::FileExt;
 
-    with_image(|surface, buffer, bounds| {
-        let rows = &mut surface.image.upload.rows;
+    with_image(|rows, buffer, bounds| {
         let baseline_ptr = Arc::as_ptr(&rows.hashes);
 
         // Worker request shares the baseline Arc without cloning the Vec.

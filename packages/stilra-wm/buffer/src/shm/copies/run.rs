@@ -5,7 +5,7 @@ use super::*;
 /// Reads each part's rows from the pool file into its staging. A job with a row table
 /// hashes the rows first and skips the copy when the diff pays: the commit then copies
 /// only the changed bands when it applies. A job without parts only hashes.
-pub(super) fn run(mut job: Job) -> Done {
+pub fn run(mut job: Job) -> Done {
     if job
         .state
         .compare_exchange(QUEUED, RUNNING, Ordering::AcqRel, Ordering::Acquire)
@@ -39,7 +39,7 @@ pub(super) fn run(mut job: Job) -> Done {
 
     if ok && let Some(request) = &job.diff {
         let (rect, table) = (request.rect, &request.previous);
-        found = diff::diff_with_abort(diff::DiffParams {
+        found = rows::diff_with_abort(rows::DiffParams {
             map: &job.map,
             source: request.source,
             stride: job.stride,

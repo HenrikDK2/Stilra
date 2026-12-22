@@ -25,6 +25,11 @@ pub struct Renderer {
 }
 
 impl Renderer {
+    /// The Vulkan canvas, for whoever only stages texture uploads.
+    pub(crate) fn canvas(&mut self) -> Option<&mut stilra_sys_vulkan::vk::Canvas> {
+        self.gpu.as_mut().map(|gpu| &mut gpu.core.canvas)
+    }
+
     /// No Vulkan device yet and the default colours.
     pub(crate) fn new() -> std::io::Result<Self> {
         Ok(Self {

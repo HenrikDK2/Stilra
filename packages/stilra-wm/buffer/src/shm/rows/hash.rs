@@ -12,7 +12,7 @@ const LANES: [u64; 4] = [
 
 /// 64-bit hash of one row, four independent lanes of 8 bytes per step (the XXH64 round),
 /// so the multiplies overlap and the pass runs at memory speed. Never `UNKNOWN`.
-pub(crate) fn hash(row: &[u8]) -> u64 {
+pub fn hash(row: &[u8]) -> u64 {
     let mut lanes = LANES;
     let (blocks, _) = row.as_chunks::<32>();
 
@@ -25,7 +25,7 @@ pub(crate) fn hash(row: &[u8]) -> u64 {
 
 /// [`hash`] of two rows of one length at once: twice the independent multiply chains
 /// keep the core busy while the next lines load (about 25% faster from memory).
-pub(crate) fn hash_pair(first: &[u8], second: &[u8]) -> (u64, u64) {
+pub fn hash_pair(first: &[u8], second: &[u8]) -> (u64, u64) {
     let (mut one, mut two) = (LANES, LANES);
     let (blocks_one, _) = first.as_chunks::<32>();
     let (blocks_two, _) = second.as_chunks::<32>();

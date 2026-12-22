@@ -7,7 +7,7 @@ use wm_buffer::shm::Buffer;
 impl Surface {
     pub(crate) fn install_downscale_snapshot(&mut self, pixels: PixelStorage) {
         self.keep_source_rows();
-        self.forget_row_hashes();
+        self.image.upload.rows.discard();
         self.scaling.placement = None;
         self.scaling.downscale.snapshot_buffer = self
             .native_scaled_image()
@@ -83,7 +83,7 @@ impl State {
             surface.install_downscale_snapshot(pixels);
         } else {
             surface.keep_source_rows();
-            surface.forget_row_hashes();
+            surface.image.upload.rows.discard();
             surface.image.solid_rows.fill(None);
             surface.restore_pixels(pixels);
         }
@@ -123,7 +123,7 @@ impl State {
 
         let surface = &mut self.surfaces[index];
         surface.image.upload.lazy = false;
-        surface.forget_row_hashes();
+        surface.image.upload.rows.discard();
         surface.forget_native_texture();
     }
 

@@ -4,8 +4,8 @@ use stilra_sys::memory::Mapping;
 
 /// Copy complete rows, omitting any padding between them in the pool.
 /// The destination length is exactly the damaged rectangle's byte count.
-#[cfg(feature = "unit-tests")]
-pub(crate) fn copy_into(
+#[cfg(any(test, feature = "testing"))]
+pub fn copy_into(
     map: &Mapping,
     file: &File,
     offset: usize,
@@ -29,7 +29,7 @@ pub(crate) fn copy_into(
 
 /// Copy from the view already chosen for a whole import or worker job. A fault
 /// during that operation must fail every later part, even if the file regrows.
-pub(crate) fn copy_mapping(
+pub fn copy_mapping(
     map: &Mapping,
     file: &File,
     offset: usize,
@@ -50,7 +50,7 @@ pub(crate) fn copy_mapping(
             } else {
                 7
             };
-            wm_buffer::trace::Rows::begin(map, row, stride, dst.len() / row, backend)
+            crate::trace::Rows::begin(map, row, stride, dst.len() / row, backend)
         })
         .flatten();
 
@@ -88,13 +88,13 @@ pub(crate) fn copy_mapping(
     }
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::os::unix::fs::FileExt;
     use stilra_sys::memory::{anonymous_file, seal_size};
 
-    #[stilra_unit::test]
+    #[test]
     fn packed_and_pitched_copies_stop_at_the_last_visible_byte() {
         for sealed in [false, true] {
             let file = anonymous_file().unwrap();
@@ -117,7 +117,7 @@ mod tests {
         }
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn a_truncated_pitched_source_fails_the_copy() {
         let file = anonymous_file().unwrap();
         file.set_len(8192).unwrap();
@@ -129,7 +129,7 @@ mod tests {
         }
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn guarded_pitched_copies_match_each_source_byte() {
         for width in [4, 31, 4096] {
             for rows in [1, 2, 127, 128, 129, 257] {

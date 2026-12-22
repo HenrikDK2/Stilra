@@ -6,7 +6,7 @@ use super::*;
 impl State {
     pub(crate) fn ready_dma(&mut self) {
         self.sync.release.reap_copies();
-        self.shm.copies.collect(self.render.gpu.as_mut());
+        self.shm.copies.collect(self.render.canvas());
 
         for surface in &mut self.surfaces {
             // A later fence may wake epoll before the head of the queue.
@@ -255,7 +255,7 @@ impl State {
         self.apply_commit(index);
 
         if let Some((_, copy)) = self.shm.applying.take() {
-            self.shm.copies.forget(&copy, self.render.gpu.as_mut());
+            self.shm.copies.forget(&copy, self.render.canvas());
         }
 
         let surface = &mut self.surfaces[index];

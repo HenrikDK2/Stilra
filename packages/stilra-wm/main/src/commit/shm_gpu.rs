@@ -131,7 +131,7 @@ impl State {
             self.gpu_copy_eligible(has_damage)
         };
         let damage = if eligible.is_ok() {
-            super::shm_copy::clipped(self.surfaces[index].damage.iter(), bounds)
+            wm_buffer::shm::copies::clipped(self.surfaces[index].damage.iter(), bounds)
         } else {
             Vec::new()
         };

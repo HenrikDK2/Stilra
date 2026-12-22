@@ -237,7 +237,7 @@ fn copy_on_cpu(canvas: &mut Canvas, id: u32, held: &Held, damage: &[Rect]) {
             return;
         };
 
-        if !crate::commit::shm_copy::copy_mapping(
+        if !wm_buffer::shm::packed::copy_mapping(
             map,
             &buffer.file,
             source,

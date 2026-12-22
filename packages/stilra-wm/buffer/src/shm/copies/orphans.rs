@@ -29,43 +29,17 @@ fn job(id: u64, bytes: usize) -> Job {
 }
 
 fn enqueue(copies: &mut ShmCopies, job: Job) -> Ticket {
-    let ready = Rc::new(Cell::new(false));
-    let ticket = Ticket {
-        id: job.id,
-        ready: ready.clone(),
-    };
-    copies.records.push(Record {
-        id: job.id,
-        surface: job.surface,
-        state: job.state.clone(),
-        ready,
-        joined: Vec::new(),
-        damage: Vec::new(),
-        regions: Vec::new(),
-        pixel_size: job
-            .pixel_job
-            .as_ref()
-            .map(|pixels| (1024, (pixels.pixels.len() / 4096) as i32)),
-        pixels: None,
-        result: None,
-        plain: true,
-        superseded: false,
-        diff: None,
-    });
-    copies.worker.as_ref().unwrap().submit(job);
-    ticket
+    let mut record = Record::of(&job, true);
+    record.pixel_size = job
+        .pixel_job
+        .as_ref()
+        .map(|pixels| (1024, (pixels.pixels.len() / 4096) as i32));
+    copies.submit(job, record).unwrap()
 }
 
 fn finish(copies: &mut ShmCopies) {
     while copies.records.iter().any(Record::in_flight) {
-        assert!(
-            stilra_sys::event::wait_readable(
-                copies.worker.as_ref().unwrap().as_fd(),
-                std::time::Duration::from_secs(5),
-            )
-            .unwrap()
-        );
-        copies.collect(None);
+        copies.wait(None);
     }
 }
 
@@ -80,7 +54,7 @@ fn before_claim(job: Job) -> Done {
     run(job)
 }
 
-#[stilra_unit::test]
+#[test]
 fn sweep_withdraws_queued_pixels_but_keeps_a_job_popped_before_running() {
     let mut copies = ShmCopies::default();
     copies.worker = Some(Background::with_jobs("orphan-queued", before_claim).unwrap());
@@ -129,7 +103,7 @@ fn before_joined(job: Job) -> Done {
     run(job)
 }
 
-#[stilra_unit::test]
+#[test]
 fn sweep_preserves_live_tickets_and_superseded_waiters() {
     let mut copies = ShmCopies::default();
     copies.worker = Some(Background::with_jobs("orphan-joined", before_joined).unwrap());
@@ -180,7 +154,7 @@ fn before_completion(job: Job) -> Done {
     done
 }
 
-#[stilra_unit::test]
+#[test]
 fn sweep_keeps_running_bytes_until_completion_is_collected() {
     let mut copies = ShmCopies::default();
     copies.worker = Some(Background::with_jobs("orphan-running", before_completion).unwrap());
@@ -212,9 +186,9 @@ fn before_staging(job: Job) -> Done {
     run(job)
 }
 
-#[stilra_unit::test]
+#[test]
 fn sweep_returns_queued_staging_after_releasing_the_worker_target() {
-    use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
+    use stilra_sys_vulkan::vk::{Device, QuadPipelines};
 
     let device = match Device::open(0) {
         Ok(device) => device,
@@ -224,15 +198,14 @@ fn sweep_returns_queued_staging_after_releasing_the_worker_target() {
         }
     };
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
-    let canvas = Canvas::new(graphics, 1, 1).unwrap();
-    let mut gpu = crate::gpu::Renderer::new(wm_gpu::Renderer::new(canvas));
+    let mut canvas = Canvas::new(graphics, 1, 1).unwrap();
     let mut copies = ShmCopies::default();
     copies.worker = Some(Background::with_jobs("orphan-staging", before_staging).unwrap());
     let gate = STAGING_GATE.lock().unwrap();
     let first = enqueue(&mut copies, job(0, 0));
     STAGING_POPPED.wait();
 
-    let mut rows = gpu.commit_detach(13, PIXEL_BYTES).unwrap();
+    let mut rows = canvas.commit_detach(13, PIXEL_BYTES).unwrap();
     rows.target().unwrap().bytes().fill(0x5a);
     let mut queued = job(1, PIXEL_BYTES);
     queued.pixel_job = None;
@@ -246,10 +219,10 @@ fn sweep_returns_queued_staging_after_releasing_the_worker_target() {
     assert_eq!(copies.bytes(), PIXEL_BYTES);
 
     drop(ticket);
-    copies.sweep(Some(&mut gpu));
+    copies.sweep(Some(&mut canvas));
     assert_eq!(copies.bytes(), 0);
-    assert_eq!(gpu.core.canvas.memory().commit_capacities[3], PIXEL_BYTES);
-    let mut returned = gpu.commit_detach(13, PIXEL_BYTES).unwrap();
+    assert_eq!(canvas.memory().commit_capacities[3], PIXEL_BYTES);
+    let mut returned = canvas.commit_detach(13, PIXEL_BYTES).unwrap();
     assert!(
         returned
             .target()
@@ -258,7 +231,7 @@ fn sweep_returns_queued_staging_after_releasing_the_worker_target() {
             .iter()
             .all(|byte| *byte == 0x5a)
     );
-    gpu.commit_return(13, returned);
+    canvas.commit_return(13, returned);
 
     drop(first);
     drop(gate);

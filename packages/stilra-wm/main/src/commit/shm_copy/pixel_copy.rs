@@ -1,4 +1,6 @@
-use super::super::*;
+//! Copies of a whole image into fresh storage, for large resizes and first commits.
+
+use super::*;
 
 // begin_scaled_import restores the original buffer before import_shm_image
 // decides whether to take fresh pixels. Compare against that same geometry,
@@ -49,7 +51,7 @@ impl State {
 
         let bytes = width as usize * height as usize * 4;
 
-        if bytes < super::super::THRESHOLD {
+        if bytes < THRESHOLD {
             return None;
         }
 
@@ -58,7 +60,7 @@ impl State {
         }
 
         let id = surface.id;
-        self.shm.copies.collect(self.render.gpu.as_mut());
+        self.shm.copies.collect(self.render.canvas());
 
         if self.shm.copies.in_flight(id) > 0 {
             return None;
@@ -74,68 +76,18 @@ impl State {
         (width, height): (i32, i32),
         plain: bool,
     ) -> Option<Ticket> {
-        let bytes = width as usize * height as usize * 4;
-
-        if self.shm.copies.bytes() + bytes > BYTES_LIMIT {
-            return None;
-        }
-
-        let copies = &mut self.shm.copies;
-
-        if copies.worker.is_none() {
-            let worker = Background::with_jobs("shm-copy", run).ok()?;
-            self.sync
-                .poll
-                .watch(worker.as_fd(), crate::commit::dmabuf::fence::TOKEN)
-                .ok()?;
-            copies.worker = Some(worker);
-        }
-
-        let pixels = PixelStorage::new(bytes);
-        copies.next += 1;
-        let state = Arc::new(AtomicU8::new(QUEUED));
-        let ready = Rc::new(Cell::new(false));
-        let job = Job {
-            id: copies.next,
-            surface: id,
-            state: state.clone(),
-            file: buffer.file.clone(),
-            map: buffer.map.clone(),
-            stride: buffer.stride,
-            parts: Vec::new(),
-            pixel_job: Some(PixelJob {
-                source: buffer.offset,
-                row: width as usize * 4,
-                pixels,
-            }),
-            diff: None,
+        let wake = Wake {
+            poll: &self.sync.poll,
+            token: crate::commit::dmabuf::fence::TOKEN,
         };
+        let ticket = self
+            .shm
+            .copies
+            .copy_image(id, buffer, (width, height), plain, &wake)?;
 
-        copies.records.push(Record {
-            id: copies.next,
-            surface: id,
-            state,
-            ready: ready.clone(),
-            joined: Vec::new(),
-            damage: Vec::new(),
-            regions: Vec::new(),
-            pixel_size: Some((width, height)),
-            pixels: None,
-            result: None,
-            plain,
-            superseded: false,
-            diff: None,
-        });
-        let ticket_id = copies.next;
-        copies.worker.as_ref()?.submit(job);
-
-        self.trace
-            .push(crate::trace::Event::Number("shm-copy", id.into()));
+        self.trace.push(Event::Number("shm-copy", id.into()));
         self.trace_shm_copies();
 
-        Some(Ticket {
-            id: ticket_id,
-            ready,
-        })
+        Some(ticket)
     }
 }
