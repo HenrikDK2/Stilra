@@ -77,6 +77,22 @@ fn rasters_and_misses_survive_a_new_process_until_the_source_changes() {
     assert!(matches!(disk.get(&wanted), Cached::Unknown));
 }
 
+/// A panel asks for the same absent icon again whenever its miss expires.
+#[test]
+fn an_icon_that_stays_missing_leaves_room_for_new_ones() {
+    let fixture = Fixture::new();
+    let mut disk = fixture.open();
+    let wanted = key("a", 2, 1, true);
+
+    for _ in 0..super::WRITE_BUDGET {
+        disk.put(&key("absent", 2, 1, true), None);
+    }
+
+    disk.put(&wanted, Some((&fixture.source(), &raster())));
+    disk.flush();
+    assert_eq!(hit(fixture.open().get(&wanted)), Some(raster().pixels));
+}
+
 #[test]
 fn a_newly_installed_theme_starts_a_new_stamp() {
     let fixture = Fixture::new();

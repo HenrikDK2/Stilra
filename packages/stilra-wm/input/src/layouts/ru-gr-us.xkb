@@ -1,0 +1,8 @@
+xkb_keymap {
+xkb_keycodes { <AC01> = 38; };
+xkb_symbols { key <AC01> {
+    symbols[Group1] = [ Cyrillic_ef ],
+    symbols[Group2] = [ Greek_alpha ],
+    symbols[Group3] = [ a ]
+}; };
+};
