@@ -8,7 +8,7 @@ Review, test and profiling helpers in `bin/`. [Initialize the harness](agent-har
 
 ## Runner checks
 
-`bin/pre-review [--base REF]` runs `stilra-dev gate` via `bin/run`, then `bin/slowest --base REF` on success. It records worktree-local telemetry in `target/agent-metrics/pre-review.jsonl` and prints a diff summary and evidence template on success. Report actual results for the tested commit.
+`bin/pre-review [--base REF]` runs `stilra-dev gate`, the tests of `tools/devtools` and `bin/slowest --base REF`, stopping at a failure. It records worktree-local telemetry in `target/agent-metrics/pre-review.jsonl` and prints a diff summary and evidence template on success. Report actual results for the tested commit.
 
 ## One file's changes: bin/diff
 
