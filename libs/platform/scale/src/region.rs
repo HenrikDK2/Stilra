@@ -106,6 +106,9 @@ impl Region {
     // Return false when the cap truncates a split. Public subtraction keeps
     // the bounded prefix, whereas blend masks need the bounding-box fallback.
     fn subtract_into(&mut self, cut: Rect, scratch: &mut Self) -> bool {
+        #[cfg(test)]
+        tests::COMPARED.set(tests::COMPARED.get() + self.len());
+
         if !self.0.iter().any(|r| !r.clip(cut).is_empty()) {
             return true;
         }
@@ -124,46 +127,31 @@ impl Region {
 
     /// Cache output coverage on the opaque-region snapshot, outside the paint path.
     pub fn cache_coverage(&mut self, bounds: Rect) {
-        if bounds.w <= 0 || bounds.h <= 0 || self.covers(bounds) {
-            return;
+        let representable =
+            bounds.x.checked_add(bounds.w).is_some() && bounds.y.checked_add(bounds.h).is_some();
+
+        if !bounds.is_empty() && representable && !self.covers(bounds) && self.fills(bounds) {
+            self.0.push(bounds);
         }
+    }
 
-        let (Some(right), Some(bottom)) = (
-            bounds.x.checked_add(bounds.w),
-            bounds.y.checked_add(bounds.h),
-        ) else {
-            return;
-        };
-        let mut y = bounds.y;
+    /// Whether the rectangles cover `bounds` together. Says no when what is left splits into
+    /// more than `MAX_RECTS` pieces, which only costs an optimization.
+    fn fills(&self, bounds: Rect) -> bool {
+        let mut left = Self(vec![bounds]);
+        let mut scratch = Self::default();
 
-        while y < bottom {
-            let mut next_y = bottom;
-            let mut x = bounds.x;
-
-            while x < right {
-                let mut next_x = x;
-
-                for r in &self.0 {
-                    let end_y = r.y.saturating_add(r.h);
-
-                    if r.y <= y && y < end_y && r.x <= x && x < r.x.saturating_add(r.w) {
-                        next_x = next_x.max(r.x.saturating_add(r.w));
-                        next_y = next_y.min(end_y);
-                    }
-                }
-
-                if next_x == x {
-                    return;
-                }
-
-                x = next_x;
+        for &rect in &self.0 {
+            if !left.subtract_into(rect, &mut scratch) {
+                return false;
             }
 
-            // Every interval used above remains covered through this band.
-            y = next_y;
+            if left.is_empty() {
+                return true;
+            }
         }
 
-        self.0.push(bounds);
+        false
     }
 
     pub fn covers(&self, bounds: Rect) -> bool {
