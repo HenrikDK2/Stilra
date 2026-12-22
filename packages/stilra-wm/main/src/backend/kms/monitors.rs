@@ -114,6 +114,13 @@ impl Monitors<'_> {
         self.look = true;
     }
 
+    /// The session goes dark and looks by its own clock. What is plugged in from now on, or
+    /// was announced and waits for its probe, still brings a look.
+    pub(super) fn forget_look(&mut self) {
+        self.look = false;
+        self.coming = false;
+    }
+
     /// Whether `token` was a wakeup of this; the loop then runs [`Session::follow_monitors`].
     pub(super) fn woke(&mut self, token: u64) -> io::Result<bool> {
         match token {
@@ -266,7 +273,8 @@ impl<'a> Session<'a> {
 
         if let Err(error) = started {
             stilra_log::debug!("kms", "monitors not probed: {error}");
-            self.monitors.look = true;
+            // A dark session looks by its own clock.
+            self.monitors.look |= !self.waits_for_output();
         }
     }
 

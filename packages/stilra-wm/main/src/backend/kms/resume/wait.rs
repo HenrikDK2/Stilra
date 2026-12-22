@@ -65,7 +65,7 @@ impl Wait {
     }
 
     /// The output refused its first frame: the next attempts come ever later.
-    pub(super) fn refused(&mut self, now: u64) {
+    pub(in crate::backend::kms) fn refused(&mut self, now: u64) {
         let delay = RETRY_NS << self.refusals.min(5);
         self.look_at = Some(now.saturating_add(delay.min(REFUSED_NS)));
         self.refusals = self.refusals.saturating_add(1);

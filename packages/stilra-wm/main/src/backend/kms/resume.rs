@@ -147,6 +147,8 @@ fn open<'a>(
     plan.card.atomic()?;
     let mut session = Session::new(plan, devices, poll, watchdog)?;
     session.wait_for_output(state)?;
+    // Nobody listened to plugging meanwhile.
+    session.probe();
     // Without a first frame nothing else opens the keyboards.
     session.reconcile_inputs(state)?;
     stilra_log::warn!("kms", output = name, "no display to resume; waiting");
@@ -225,8 +227,8 @@ pub(crate) fn step<'a>(
         }
         Err(error) => {
             stilra_log::debug!("kms", "still no display: {error}");
+            // Plugging in is announced, and the connectors are probed then.
             session.wait_for_output(state)?;
-            session.probe();
         }
     }
 
@@ -297,6 +299,8 @@ impl Session<'_> {
     }
 
     fn go_dark(&mut self, state: &mut State) -> Result<()> {
+        // What asked for a look before would cut the wait short.
+        self.monitors.forget_look();
         self.head.cancel_repaint()?;
         self.arm_retry()?;
         state.display_left();

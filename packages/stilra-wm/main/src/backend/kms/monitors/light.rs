@@ -180,6 +180,9 @@ impl<'a> Session<'a> {
 
         if self.others.is_empty() {
             self.lose_last(state)?;
+            // It is there but refuses, so the next tries come ever later.
+            self.wait.refused(monotonic_ns());
+            self.arm_retry()?;
             return Ok(self.monitors.arm()?);
         }
 
