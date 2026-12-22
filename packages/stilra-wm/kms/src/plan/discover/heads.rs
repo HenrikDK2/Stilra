@@ -1,6 +1,6 @@
 //! The monitors of one card: what is connected, and a plan for each one that can light up.
 use super::{
-    connector_name,
+    Dark, Found, Wanted, connector_name,
     modeset::{modeset_props, print_dry_run},
 };
 use crate::{
@@ -8,31 +8,11 @@ use crate::{
     plan::{FORMAT, Options, Plan, Result, hdr, hz, select, vrr},
 };
 use std::{cell::RefCell, collections::HashMap, io, path::Path};
+use stilra_display::EdidIdentity;
 use stilra_sys_display::drm::{self, Card, Connector, Mode, Resources};
 
 /// The format of cursor sprites.
 const CURSOR_FORMAT: u32 = u32::from_le_bytes(*b"AR24");
-
-/// Which monitors to plan.
-pub struct Wanted<'a> {
-    /// Hardware of the monitors that already run. Their connectors are left out.
-    pub held: &'a [Route],
-    /// Most monitors to plan; discovery reads no connector after them.
-    pub limit: usize,
-}
-
-/// The monitors discovery found on a card.
-#[derive(Default)]
-pub struct Found {
-    pub lit: Vec<Plan>,
-    pub dark: Vec<Dark>,
-}
-
-/// A connected monitor that shows nothing, and why.
-pub struct Dark {
-    pub name: String,
-    pub reason: Box<dyn std::error::Error>,
-}
 
 /// A connected monitor before its hardware is chosen.
 struct Monitor {
@@ -75,7 +55,7 @@ pub(super) fn find(
     for connector in connected(opts, (card, &resources), wanted)? {
         let name = connector_name(&connector);
 
-        match monitor(opts, connector, name.clone()) {
+        match monitor((opts, wanted), connector, name.clone()) {
             Ok(monitor) => monitors.push(monitor),
             Err(reason) => found.dark.push(Dark { name, reason }),
         }
@@ -115,11 +95,12 @@ fn connected(
 ) -> io::Result<Vec<Connector>> {
     let mut connectors = Vec::new();
 
-    for &id in &resources.connectors {
+    for id in wanted.order(&resources.connectors) {
         if connectors.len() == wanted.limit {
             break;
         }
 
+        // perf-ok: small fixed list (the running monitors).
         if wanted.held.iter().any(|route| route.connector == id) {
             continue;
         }
@@ -140,7 +121,11 @@ fn connected(
     Ok(connectors)
 }
 
-fn monitor(opts: &Options, connector: Connector, name: String) -> Result<Monitor> {
+fn monitor(
+    (opts, wanted): (&Options, &Wanted<'_>),
+    connector: Connector,
+    name: String,
+) -> Result<Monitor> {
     // EDID is best-effort: a hostile or quirky sink must not abort discovery.
     let caps = connector.edid.as_deref().and_then(|bytes| {
         stilra_display::parse(bytes)
@@ -149,7 +134,10 @@ fn monitor(opts: &Options, connector: Connector, name: String) -> Result<Monitor
             })
             .ok()
     });
-    let mode = select(&connector.modes, caps.as_ref(), opts.mode.as_deref())?;
+    let mode = match wanted.only {
+        Some((_, mode)) => mode,
+        None => select(&connector.modes, caps.as_ref(), opts.mode.as_deref())?,
+    };
 
     if !(5..=8192).contains(&mode.hdisplay) || !(5..=8192).contains(&mode.vdisplay) {
         return Err("mode exceeds compositor output size range".into());
@@ -347,6 +335,11 @@ fn plan(
         pipe: route.pipe,
         connector: connector.id,
         name: name.clone(),
+        identity: caps.as_ref().map(EdidIdentity::of),
+        description: caps
+            .as_ref()
+            .map(stilra_display::Capabilities::description)
+            .unwrap_or_default(),
         color: planes.color,
         previous_metadata,
         crtc: route.crtc,

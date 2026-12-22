@@ -1,10 +1,11 @@
 mod heads;
 mod modeset;
+mod wanted;
 
 use super::{Options, Plan, Result, connector_name};
-pub use heads::{Dark, Found, Wanted};
 use std::{io, path::Path};
 use stilra_sys_display::{device, drm::Card};
+pub use wanted::{Dark, Found, Wanted};
 
 /// Rejects output transforms outside `--dry-run`, which the live path cannot apply yet.
 fn reject_live_transforms(opts: &Options) -> Result<()> {
@@ -50,9 +51,18 @@ impl Plan {
         opts: &Options,
         open: impl FnMut(&Path) -> io::Result<Card>,
     ) -> Result<Option<Self>> {
+        Self::discover_first(opts, None, open)
+    }
+
+    /// Like [`Self::discover`], preferring the monitor on `connector`.
+    pub fn discover_first(
+        opts: &Options,
+        connector: Option<u32>,
+        open: impl FnMut(&Path) -> io::Result<Card>,
+    ) -> Result<Option<Self>> {
         let wanted = Wanted {
-            held: &[],
-            limit: 1,
+            first: connector,
+            ..Wanted::ONE
         };
 
         let Some(mut found) = Self::discover_all(opts, &wanted, open)? else {

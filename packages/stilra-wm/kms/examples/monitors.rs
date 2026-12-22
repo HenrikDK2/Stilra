@@ -48,14 +48,7 @@ fn light(plan: Plan) -> Result<Lit> {
         drm::NONBLOCK | drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET,
         plan.crtc.into(),
     )?;
-    let route = Route {
-        connector: plan.connector,
-        crtc: plan.crtc,
-        pipe: plan.pipe,
-        primary: plan.plane,
-        cursor: plan.cursor,
-        overlays: Vec::new(),
-    };
+    let route = plan.route(Vec::new());
 
     Ok(Lit { plan, route })
 }
@@ -110,6 +103,7 @@ fn main() -> Result<()> {
     let first = Wanted {
         held: &[],
         limit: every,
+        ..Wanted::ONE
     };
     let found = Plan::discover_all(&options, &first, |path| Card::open(path, true))?
         .ok_or("no monitor connected")?;
@@ -146,6 +140,7 @@ fn main() -> Result<()> {
         let wanted = Wanted {
             held: &held,
             limit: every,
+            ..Wanted::ONE
         };
 
         if let Some(found) = Plan::discover_all(&options, &wanted, |_| Ok(card.clone()))? {

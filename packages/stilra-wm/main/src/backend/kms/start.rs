@@ -27,7 +27,7 @@ impl PreparedPlanes {
                 device: None,
             });
         }
-        let device = device_planes(&plan.card, plan.pipe, plan.plane, plan.cursor, &plan.mode)?;
+        let device = device_planes((&plan.card, &[]), plan.pipe, plan.plane, plan.cursor, &plan.mode)?;
         Ok(Self {
             scanout: Some(Scanout::new(device.planes, plan.crtc, &device.model)),
             planner: options.scanout.then(|| Planner::new(device.model)),

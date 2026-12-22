@@ -142,7 +142,7 @@ pub(super) fn print_dry_run(
     if opts.scanout {
         use crate::scanout::setup;
         let cursor_id = cursor.as_ref().map(|p| p.id);
-        let device = setup::device_planes(card, pipe, primary.id, cursor_id, mode)?;
+        let device = setup::device_planes((card, &[]), pipe, primary.id, cursor_id, mode)?;
         setup::print(&device);
     }
 

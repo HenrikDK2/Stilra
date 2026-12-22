@@ -95,6 +95,10 @@ pub struct Plan {
     pub name: String,
     pub color: hdr::ConnectorPlan,
     pub previous_metadata: Option<Vec<u8>>,
+    /// `None` without a readable EDID.
+    pub identity: Option<stilra_display::EdidIdentity>,
+    /// Make, model and serial; empty without EDID.
+    pub description: String,
     pub plane: u32,
     pub cursor: Option<u32>,
     pub mode: Mode,
@@ -171,6 +175,26 @@ fn select(
 }
 
 impl Plan {
+    /// The hardware it holds, for the plans of other monitors; `overlays` are its planes.
+    pub fn route(&self, overlays: Vec<u32>) -> crate::heads::routes::Route {
+        crate::heads::routes::Route {
+            connector: self.connector,
+            crtc: self.crtc,
+            pipe: self.pipe,
+            primary: self.plane,
+            cursor: self.cursor,
+            overlays,
+        }
+    }
+
+    /// How its monitor is told apart.
+    pub fn seen(&self) -> crate::heads::known::Seen {
+        crate::heads::known::Seen {
+            connector: self.name.clone(),
+            edid: self.identity.clone(),
+        }
+    }
+
     /// `--dry-run --kms-snapshot DIR`: prints the plan of the saved connectors (layout) or
     /// of one saved connector, without a device.
     pub fn print_snapshot(dir: &std::path::Path, opts: &Options) -> Result<()> {
