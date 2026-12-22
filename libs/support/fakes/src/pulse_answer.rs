@@ -1,5 +1,6 @@
 //! What the fake Pulse server answers to each native-protocol command.
 
+use crate::pulse_apps;
 use crate::pulse_state::State;
 use crate::pulse_wire::{event, number, string};
 
@@ -7,6 +8,7 @@ pub const GET_SERVER_INFO: u32 = 20;
 pub const GET_SINK_INFO_LIST: u32 = 22;
 pub const GET_SOURCE_INFO_LIST: u32 = 24;
 pub const GET_SINK_INPUT_INFO_LIST: u32 = 30;
+pub const GET_CLIENT_INFO_LIST: u32 = 28;
 pub const SUBSCRIBE: u32 = 35;
 pub const SET_SINK_VOLUME: u32 = 36;
 pub const SET_SINK_INPUT_VOLUME: u32 = 37;
@@ -14,6 +16,7 @@ pub const SET_SINK_MUTE: u32 = 39;
 pub const SET_SOURCE_MUTE: u32 = 40;
 pub const SET_DEFAULT_SOURCE: u32 = 45;
 pub const SET_SINK_INPUT_MUTE: u32 = 69;
+pub const EXTENSION: u32 = 87;
 
 /// A state change worth telling the test about.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +27,15 @@ pub enum Event {
     PlaybackVolume(u32),
     DefaultSource(String),
     PlaybackMuted(bool),
+    /// Level kept for the next stream of an application.
+    Entry {
+        name: String,
+        volume: u32,
+        muted: bool,
+    },
+    /// Level of a stream started with [`crate::pulse::Pulse::start_app`].
+    AppVolume(String, u32),
+    AppMuted(String, bool),
     /// The first source list read, with a `CLOCK_MONOTONIC` stamp.
     AudioSnapshot(u64),
     /// A command or argument the Python fake would have rejected with an assertion.
@@ -40,6 +52,13 @@ impl Event {
             Self::PlaybackVolume(volume) => format!("playback volume {volume}"),
             Self::DefaultSource(name) => format!("default source {name}"),
             Self::PlaybackMuted(muted) => format!("playback muted {}", u8::from(*muted)),
+            Self::Entry {
+                name,
+                volume,
+                muted,
+            } => format!("entry {name} volume {volume} muted {}", u8::from(*muted)),
+            Self::AppVolume(name, volume) => format!("app {name} volume {volume}"),
+            Self::AppMuted(name, muted) => format!("app {name} muted {}", u8::from(*muted)),
             Self::AudioSnapshot(stamp) => format!("audio_snapshot {stamp}"),
             Self::Unexpected(reason) => format!("unexpected {reason}"),
         }
@@ -56,6 +75,16 @@ fn tail_number(body: &[u8]) -> u32 {
         .map_or(0, u32::from_be_bytes)
 }
 
+/// `Err` text for a request the server answers with an error instead of recording it.
+pub const REFUSED: &str = "refused";
+
+/// Index of the application stream a request names.
+fn app_stream(state: &mut State, body: &[u8]) -> Option<u32> {
+    let index = u32::from_be_bytes(body.get(1..5)?.try_into().ok()?);
+
+    state.apps.stream(index).map(|stream| stream.index)
+}
+
 pub fn answer(state: &mut State, command: u32, body: &[u8]) -> Outcome {
     let config = state.config.clone();
     let none = |reply: Vec<u8>| Ok((reply, vec![], None));
@@ -67,7 +96,11 @@ pub fn answer(state: &mut State, command: u32, body: &[u8]) -> Outcome {
         GET_SINK_INFO_LIST => none(state.sinks()),
         GET_SOURCE_INFO_LIST => none(state.sources()),
         GET_SINK_INPUT_INFO_LIST => none(state.sink_inputs()),
-        SUBSCRIBE => none(vec![]),
+        GET_CLIENT_INFO_LIST => none(state.apps.list_clients()),
+        SUBSCRIBE => {
+            state.apps.mask = tail_number(body);
+            none(vec![])
+        }
         SET_SINK_VOLUME => {
             if body.len() < 10 || &body[body.len() - 10..body.len() - 8] != b"v\x02" {
                 return Err(format!("sink volume body {body:?}"));
@@ -105,6 +138,15 @@ pub fn answer(state: &mut State, command: u32, body: &[u8]) -> Outcome {
 
             let changed = event(0x11, 10);
             Ok((vec![], vec![changed], Some(Event::SourceMuted(state.muted))))
+        }
+        EXTENSION => pulse_apps::extension(state, body).unwrap_or(Err(REFUSED.into())),
+        SET_SINK_INPUT_VOLUME if app_stream(state, body).is_some() => {
+            let index = app_stream(state, body).expect("checked above");
+            pulse_apps::change_stream(state, index, Ok(tail_number(body)))
+        }
+        SET_SINK_INPUT_MUTE if app_stream(state, body).is_some() => {
+            let index = app_stream(state, body).expect("checked above");
+            pulse_apps::change_stream(state, index, Err(body.ends_with(b"1")))
         }
         SET_SINK_INPUT_VOLUME if config.dashboard => {
             if !body.starts_with(&[number(25), b"v\x02".to_vec()].concat()) || body.len() < 11 {
