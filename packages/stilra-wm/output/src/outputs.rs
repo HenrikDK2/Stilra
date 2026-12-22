@@ -44,8 +44,8 @@ impl Output {
         Self {
             id,
             name: format!("WM-{id}"),
-            description: format!("Stilra Virtual {id}"),
-            monitor: format!("Stilra-Virtual-{id}"),
+            description: format!("Stilra Virtual WM-{id}"),
+            monitor: format!("Stilra-Virtual-WM-{id}"),
             connected: true,
             canvas: Rect::new(0, 0, w, h),
             position: (0, 0),

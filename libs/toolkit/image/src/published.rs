@@ -27,7 +27,10 @@ use std::{
 use stilra_os::{AtomicWrite, xdg};
 use stilra_sys::{fs::open_regular, peercred};
 
+mod names;
+mod room;
 mod serve;
+pub use names::{lookup_names, name};
 pub use serve::{MAX_CLIENTS, Report, serve, sweep};
 
 /// The desktop's background color without a picture, as 0xRRGGBB.
@@ -38,7 +41,7 @@ const HEADER: usize = 12;
 /// An 8K output fits with room to spare.
 pub const MAX_EDGE: usize = 8192;
 pub const MAX_PIXELS: usize = 8192 * 4608;
-/// Frames kept per account; a new output name beyond this is refused.
+/// Frames kept per account; a new output name beyond this replaces the oldest frame.
 pub const MAX_OUTPUTS: usize = 8;
 /// Pixels an account's frames may hold together, bounding the greeter's memory and the disk.
 pub const MAX_ACCOUNT_PIXELS: usize = 2 * MAX_PIXELS;
@@ -223,13 +226,7 @@ fn store_as(stream: &UnixStream, directory: &Path, uid: u32) -> io::Result<()> {
     let account = account_directory(directory, uid, true)?;
     let target = account.join(&name);
 
-    if fs::symlink_metadata(&target).is_err() && stored(&account)?.len() >= MAX_OUTPUTS {
-        return Err(invalid("too many outputs"));
-    }
-
-    if pixels_of_others(&account, &name)? + width * height > MAX_ACCOUNT_PIXELS {
-        return Err(invalid("account total"));
-    }
+    room::make(&account, &name, width * height)?;
 
     AtomicWrite::private(&target)
         .without_sync()
@@ -308,18 +305,6 @@ fn stored(account: &Path) -> io::Result<Vec<String>> {
     names.sort_unstable();
 
     Ok(names)
-}
-
-/// Pixels held by the account's frames other than `name`, judged by file size.
-fn pixels_of_others(account: &Path, name: &str) -> io::Result<usize> {
-    let mut total = 0usize;
-
-    for other in stored(account)?.iter().filter(|other| *other != name) {
-        let size = fs::symlink_metadata(account.join(other))?.len() as usize;
-        total = total.saturating_add(size.saturating_sub(HEADER) / 4);
-    }
-
-    Ok(total)
 }
 
 /// Every frame published for `uid`, by output name. Unreadable or malformed frames are skipped.

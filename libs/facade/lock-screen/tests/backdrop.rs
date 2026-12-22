@@ -21,7 +21,7 @@ fn configure(home: &Path, block: &str) {
 }
 
 fn solid(wallpaper: &mut Wallpaper) -> Option<u32> {
-    let image = wallpaper.backdrop(None, (8, 8))?;
+    let image = wallpaper.backdrop(&[], (8, 8))?;
     ((image.width, image.height) == (1, 1)).then(|| image.pixels[0])
 }
 
@@ -85,12 +85,15 @@ fn published_frames_are_chosen_per_output() {
 
     let mut wallpaper = Wallpaper::load_published(&directory, uid).unwrap();
     assert!(wallpaper.is_published());
-    let pick = |wallpaper: &mut Wallpaper, output, size| {
-        wallpaper.backdrop(output, size).unwrap().pixels[0]
+    let pick = |wallpaper: &mut Wallpaper, names: &[&str], size| {
+        let names: Vec<_> = names.iter().map(|&name| name.to_owned()).collect();
+        wallpaper.backdrop(&names, size).unwrap().pixels[0]
     };
-    assert_eq!(pick(&mut wallpaper, Some("HDMI-A-1"), (4, 2)), 0xff44_5566);
-    assert_eq!(pick(&mut wallpaper, Some("eDP-1"), (2, 2)), 0xff44_5566);
-    assert_eq!(pick(&mut wallpaper, None, (9, 9)), 0xff11_2233);
+    assert_eq!(pick(&mut wallpaper, &["HDMI-A-1"], (4, 2)), 0xff44_5566);
+    assert_eq!(pick(&mut wallpaper, &["eDP-1"], (2, 2)), 0xff44_5566);
+    assert_eq!(pick(&mut wallpaper, &[], (9, 9)), 0xff11_2233);
+    let by_connector = ["ACM_42-DP-1", "ACM_42", "DP-1"];
+    assert_eq!(pick(&mut wallpaper, &by_connector, (2, 2)), 0xff11_2233);
 
     // Nothing published for another account, and a frame another account owns is refused.
     assert!(Wallpaper::load_published(&directory, uid + 1).is_none());

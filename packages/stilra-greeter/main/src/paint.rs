@@ -9,11 +9,12 @@ use stilra_lock_screen::{
 };
 use stilra_wlclient::OutputId;
 
-/// The output's name: published backdrops are stored per output name.
-fn output_name(names: &[(OutputId, String)], id: OutputId) -> Option<&str> {
+/// The names the output's published backdrop can have.
+fn backdrop_names(names: &[(OutputId, [String; 3])], id: OutputId) -> &[String] {
     names
         .iter()
-        .find_map(|(output, name)| (*output == id).then_some(name.as_str()))
+        .find(|(output, _)| *output == id)
+        .map_or(&[], |(_, names)| names)
 }
 
 fn account_row_entries<'a>(
@@ -33,11 +34,15 @@ fn account_row_entries<'a>(
 }
 
 impl App {
-    fn output_names(&mut self) -> Vec<(OutputId, String)> {
+    fn output_names(&mut self) -> Vec<(OutputId, [String; 3])> {
         self.screens
             .outputs()
             .iter()
-            .map(|output| (output.id(), output.name().to_owned()))
+            .map(|output| {
+                let names =
+                    stilra_image::published::lookup_names(output.name(), output.description());
+                (output.id(), names)
+            })
             .collect()
     }
 
@@ -127,7 +132,7 @@ impl App {
                         memory,
                         painting,
                         &view,
-                        (revision, wallpaper.as_mut(), output_name(&names, id)),
+                        (revision, wallpaper.as_mut(), backdrop_names(&names, id)),
                     );
                 };
                 if view.field_focused {

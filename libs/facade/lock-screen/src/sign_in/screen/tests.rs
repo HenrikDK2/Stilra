@@ -81,7 +81,8 @@ fn the_sharp_backdrop_is_ready_before_the_exit_and_not_kept_without_one() {
             size,
             scale: Scale::from_integer(1),
         };
-        let backdrop = (1, Some(&mut wallpaper), Some("DP-1"));
+        let names = ["DP-1".to_owned()];
+        let backdrop = (1, Some(&mut wallpaper), &names[..]);
         screen.draw(surface, &mut memory, &mut painting, &view(), backdrop);
         let mut shown = Vec::new();
         file.rewind().unwrap();

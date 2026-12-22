@@ -164,19 +164,58 @@ fn output_names_are_plain_file_names() {
     assert!(valid_name("HDMI-A-1") && valid_name("Virtual-1") && valid_name("wl_1.2"));
 }
 
+/// Named risk: frames of monitors that are long gone keep a new monitor from having one.
 #[test]
-fn an_account_keeps_at_most_eight_outputs() {
+fn a_ninth_output_replaces_the_oldest_frame() {
     let sandbox = Sandbox::new("published-count");
     let directory = sandbox.join("backdrops");
+    let account = directory.join(me().to_string());
     let frame = image(2, 2, 0xff00_ff00);
+    let age = |name: &str, seconds| {
+        let file = fs::File::options()
+            .append(true)
+            .open(account.join(name))
+            .unwrap();
+        let time = std::time::SystemTime::now() - Duration::from_secs(seconds);
+        file.set_modified(time).unwrap();
+    };
 
     for index in 0..MAX_OUTPUTS {
-        exchange(&directory, &format!("DP-{index}"), &frame).unwrap();
+        let name = format!("DP-{index}");
+        exchange(&directory, &name, &frame).unwrap();
+        age(&name, 100);
     }
 
-    assert!(exchange(&directory, "DP-99", &frame).is_err());
+    age("DP-5", 200);
     exchange(&directory, "DP-0", &frame).unwrap();
-    assert_eq!(read_account(&directory, me()).len(), MAX_OUTPUTS);
+    assert!(
+        account.join("DP-5").exists(),
+        "a known output needs no room"
+    );
+    exchange(&directory, "DP-99", &frame).unwrap();
+    let frames = read_account(&directory, me());
+    assert_eq!(frames.len(), MAX_OUTPUTS);
+    let has = |wanted: &str| frames.iter().any(|(name, _)| name == wanted);
+    assert!(has("DP-0") && has("DP-99") && !has("DP-5"));
+}
+
+#[test]
+fn names_follow_the_monitor_and_are_valid_file_names() {
+    let long = "x".repeat(200);
+    for (connector, description) in [
+        ("DP-1", "ACM Wide 27 42"),
+        ("DP-1", ".hidden/../é"),
+        ("DP-1", &long),
+        ("Virtual-1", ""),
+    ] {
+        for name in lookup_names(connector, description) {
+            assert!(valid_name(&name), "{name}");
+        }
+    }
+
+    let [twin, plain, connector] = lookup_names("DP-2", &long);
+    assert!(twin.ends_with("-DP-2") && twin != plain);
+    assert_eq!(connector, "DP-2");
 }
 
 /// Named risk: link tricks or loose files in the store reaching the greeter.
@@ -255,10 +294,14 @@ fn an_account_total_is_bounded_before_allocating() {
     let big = fs::File::create(account.join("DP-2")).unwrap();
     big.set_len((HEADER + MAX_ACCOUNT_PIXELS * 4) as u64)
         .unwrap();
-    assert!(exchange(&directory, "DP-3", &frame).is_err());
-    assert!(!account.join("DP-3").exists());
+    exchange(&directory, "DP-3", &frame).unwrap();
+    assert!(!account.join("DP-2").exists());
+    let held: usize = read_account(&directory, me())
+        .iter()
+        .map(|(_, image)| image.pixels.len())
+        .sum();
+    assert!(held <= MAX_ACCOUNT_PIXELS);
     // Replacing a frame counts only the others.
-    fs::remove_file(account.join("DP-2")).unwrap();
     exchange(&directory, "DP-1", &frame).unwrap();
 
     // The reader refuses a frame over its remaining budget without allocating it.
