@@ -61,7 +61,7 @@ only to apps needing them.
 
 ## Validation and reload
 
-With a reduced `on-battery` idle multiplier, power supply events trigger deadline recalculation without resetting the last input time.
+With a reduced `on-battery` idle multiplier, power supply events trigger deadline recalculation without resetting the last input time. A battery that charges, is full or holds its level counts as plugged in.
 
 `stilra config check [PATH]` validates settings without starting the desktop.
 Valid edits reload automatically; invalid edits preserve working settings.
