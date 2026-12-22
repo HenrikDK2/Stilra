@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::checks::perf_scan::re;
+use crate::checks::tool_lines::distinct_lines;
 
 fn rx(pattern: &regex_lite::Regex, line: &str) -> Vec<(usize, String)> {
     pattern
@@ -39,19 +40,7 @@ fn matchers_agree_with_the_regexes() {
         "a.contains(x) || b.c.iter() .find(|x| x) .iter().any(f) 9z.contains(",
         "x..contains(1) v.iter()\t.position(p) w.iter().map(f) .contains(1)",
     ];
-    let mut all: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
-    let mut stack = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..")];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.is_dir() && !path.ends_with(".target") {
-                stack.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                let text = std::fs::read_to_string(&path).unwrap_or_default();
-                all.extend(text.lines().map(str::to_string));
-            }
-        }
-    }
+    let all = distinct_lines(&lines);
     for line in all.iter().map(String::as_str) {
         let pairs = [
             (
