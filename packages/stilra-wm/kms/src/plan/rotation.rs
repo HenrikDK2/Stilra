@@ -19,11 +19,10 @@ pub fn configured(options: &Options, name: &str) -> Transform {
 
 /// What to tell about the monitor on `name` when the config turns it: a running display
 /// shows every monitor upright.
-pub fn refused(named: &[NamedOutput], name: &str, description: &str) -> Option<String> {
+pub fn refused(named: &[NamedOutput], name: &str, description: &str) -> Option<&'static str> {
     let turned = monitor_settings(named, name, description)?.transform?;
 
-    (turned != Transform::Normal)
-        .then(|| format!("{name}: it cannot be rotated yet and stays upright"))
+    (turned != Transform::Normal).then_some("it cannot be rotated yet and stays upright")
 }
 
 pub fn print(name: &str, transform: Transform, property: Option<&Property>) {

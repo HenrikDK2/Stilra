@@ -61,7 +61,7 @@ pub(super) struct Monitors<'a> {
     strays: bool,
     lid: lid::Lid<'a>,
     /// Monitors that cannot light up and why, as the user was told.
-    dark: Vec<String>,
+    dark: Vec<(String, String)>,
     /// `WM_TEST_KMS_FAULTS`: steps with a new monitor that fail once, `find,add`.
     faults: String,
     /// The settings the lit monitors follow, from the first pass on.

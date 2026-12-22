@@ -39,8 +39,10 @@ struct New {
     coming: Vec<Plan>,
     /// Turned off by the user.
     off: Vec<Plan>,
-    /// Why others stay dark.
-    dark: Vec<String>,
+    /// The names of others, and why they stay dark.
+    dark: Vec<(String, String)>,
+    /// One of them deserves another try once the driver is done.
+    again: bool,
 }
 
 fn line(head: &Head<'_>, now: u64) -> Line {
@@ -133,6 +135,7 @@ impl Session<'_> {
             coming,
             off,
             mut dark,
+            again,
         } = new;
         let ready_plan = ready.iter().map(Ready::plan);
         let plans: Vec<&Plan> = ready_plan.chain(&coming).chain(&off).collect();
@@ -153,7 +156,7 @@ impl Session<'_> {
 
             if let Err(error) = self.add(monitor, options, state) {
                 stilra_log::warn!("kms", output = name, "adding the monitor: {error}");
-                dark.push(format!("{name}: {error}"));
+                dark.push((name, error.to_string()));
                 self.tell_desktop(waiting, all_gone, state);
                 self.monitors.try_later(monotonic_ns());
             } else if self.monitors.returns.is_none() {
@@ -162,15 +165,23 @@ impl Session<'_> {
         }
 
         // The next one follows this one, or the change that is still under way.
-        self.monitors.coming = !coming.is_empty() && (self.others.len() > lit || !settled);
+        let changing = self.others.len() > lit || !settled;
+        self.monitors.coming = changing && again;
 
         dark.extend(self.heads().filter_map(|head| {
-            rotation::refused(&options.named, &head.plan.name, &head.plan.description)
+            let Plan {
+                name, description, ..
+            } = &head.plan;
+            let reason = rotation::refused(&options.named, name, description)?;
+            Some((name.clone(), reason.to_owned()))
         }));
 
         if dark != self.monitors.dark {
             if !dark.is_empty() {
-                state.show_notice(&dark.join("\n"));
+                let lines = dark
+                    .iter()
+                    .map(|(name, reason)| format!("{name}: {reason}"));
+                state.show_notice(&lines.collect::<Vec<_>>().join("\n"));
             }
 
             self.monitors.dark = dark;
@@ -278,19 +289,24 @@ impl Session<'_> {
             }
 
             if !settled || new.ready.is_some() {
-                new.coming.push(plan);
+                // One the driver refused before is not announced until it takes it.
+                match self.monitors.dark.iter().find(|(dark, _)| *dark == name) {
+                    Some(refused) => new.dark.push(refused.clone()),
+                    None => new.coming.push(plan),
+                }
+
+                new.again = true;
                 continue;
             }
 
             match self.ready(plan, devices, options, state) {
                 Ok(monitor) => new.ready = Some(monitor),
-                Err(reason) => new.dark.push(format!("{name}: {reason}")),
+                Err(reason) => new.dark.push((name, reason.to_string())),
             }
         }
 
         for refused in found.dark {
-            new.dark
-                .push(format!("{}: {}", refused.name, refused.reason));
+            new.dark.push((refused.name, refused.reason.to_string()));
         }
 
         new
