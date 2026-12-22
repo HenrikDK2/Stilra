@@ -233,13 +233,11 @@ fn removal(source: PathBuf, destination: Option<PathBuf>, orphan_record: bool) -
         return Err(changed());
     }
     Ok(Item {
-        source,
-        destination,
-        finishing_merge: false,
         removal: Some(Box::new(Removal {
             source: source_stamp,
             peer,
         })),
+        ..Item::new(source, destination)
     })
 }
 

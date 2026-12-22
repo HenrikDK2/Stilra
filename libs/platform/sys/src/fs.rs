@@ -175,6 +175,25 @@ unsafe extern "C" {
     #[link_name = "statvfs"]
     fn raw_statvfs(path: *const c_char, result: *mut RawSpace) -> i32;
     fn mkdirat(directory: i32, name: *const c_char, mode: u32) -> i32;
+    fn faccessat(directory: i32, path: *const c_char, mode: i32, flags: i32) -> i32;
+}
+
+/// Whether this process may remove entries from `directory`, as far as its permissions and
+/// its mount say. A sticky folder can still refuse entries of other users.
+///
+/// ```
+/// assert!(stilra_sys::fs::deletable_from(&std::env::temp_dir()));
+/// assert!(!stilra_sys::fs::deletable_from("/proc".as_ref()));
+/// ```
+pub fn deletable_from(directory: &Path) -> bool {
+    const AT_FDCWD: i32 = -100;
+    const AT_EACCESS: i32 = 0x200;
+    const WRITE_AND_SEARCH: i32 = 2 | 1;
+
+    CString::new(directory.as_os_str().as_bytes()).is_ok_and(|path| {
+        // SAFETY: `path` is a NUL-terminated string that lives through the call.
+        unsafe { faccessat(AT_FDCWD, path.as_ptr(), WRITE_AND_SEARCH, AT_EACCESS) == 0 }
+    })
 }
 
 /// Matches one filename against a shell glob using the system matcher.

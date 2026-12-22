@@ -13,6 +13,7 @@ impl Engine {
 
         if matches!(notice, Notice::Done(_)) {
             job.stage = None;
+            job.batch = None;
         }
 
         if matches!(notice, Notice::Done(_)) && !job.changes.is_empty() {
@@ -84,6 +85,13 @@ impl Engine {
 
             let answer = job.answer.take();
 
+            if answer.is_none() && job.batches(&item) {
+                if let Some(notice) = Self::batch(job, item) {
+                    return notice;
+                }
+                continue;
+            }
+
             if answer == Some(Answer::Skip) {
                 job.archive_to_trash = None;
                 Self::completed(job);
@@ -109,14 +117,7 @@ impl Engine {
                     return Notice::Done("cancel");
                 }
                 Err(error) => {
-                    stilra_log::warn!(
-                        "action",
-                        operation = job.kind.label(),
-                        path = item.source,
-                        destination = item.destination,
-                        errno = error.raw_os_error(),
-                        "file operation failed: {error}"
-                    );
+                    Self::log_failure(job.kind, &item, &error);
 
                     if job.note_failure(&item, &error) {
                         job.defer(item);
@@ -137,6 +138,59 @@ impl Engine {
         }
 
         Self::finish(job)
+    }
+
+    /// Copies `item` into the open batch, and settles the batch when the next move cannot join.
+    fn batch(job: &mut Job, item: Item) -> Option<Notice> {
+        match job.batch_move(&item) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                return Some(Notice::Done("cancel"));
+            }
+            // The single move finds the same problem and reports it.
+            Err(_) => job.pending.push_front(Item {
+                alone: true,
+                ..item
+            }),
+        }
+
+        if job.pending.front().is_some_and(|next| job.joins(next)) {
+            None
+        } else {
+            Self::settle(job)
+        }
+    }
+
+    /// Finishes the moves that wait for their shared flush.
+    fn settle(job: &mut Job) -> Option<Notice> {
+        let failed = match job.settle_moves() {
+            Ok(failed) => failed,
+            Err(_) => return Some(Notice::Done("cancel")),
+        };
+
+        for (item, error) in &failed {
+            Self::log_failure(job.kind, item, error);
+        }
+
+        let message = failed
+            .first()
+            .map(|(item, error)| format!("{}: {error}", item.source.display()));
+        for (item, _) in failed.into_iter().rev() {
+            job.pending.push_front(item);
+        }
+
+        message.map(Notice::Error)
+    }
+
+    fn log_failure(kind: Kind, item: &Item, error: &io::Error) {
+        stilra_log::warn!(
+            "action",
+            operation = kind.label(),
+            path = item.source,
+            destination = item.destination,
+            errno = error.raw_os_error(),
+            "file operation failed: {error}"
+        );
     }
 
     fn finish(job: &mut Job) -> Notice {
@@ -214,9 +268,6 @@ impl Engine {
     }
 
     fn completed(job: &mut Job) {
-        job.completed += 1;
-        job.progress
-            .completed
-            .store(job.completed, Ordering::Relaxed);
+        job.complete(1);
     }
 }
