@@ -199,7 +199,7 @@ impl Session<'_> {
             None
         };
         let result = transfer(
-            || crate::keeper::prepare(plan),
+            || wm_kms::keeper::prepare(plan),
             || {
                 let (frame, content) = neutral::frame(&mut Plane(plan), source, monotonic)?;
                 commit(plan, fb, vrr.as_ref(), &frame)?;

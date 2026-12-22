@@ -3,7 +3,8 @@
 //! plane planner ([`planes`]), plane caps and atomic plane requests with TEST_ONLY
 //! validation ([`scanout`]), GPU scanout target bookkeeping ([`gpu_target`]), vblank
 //! timing ([`timing`]), the simulated display's GPU time ([`gpu_model`]) and the per-monitor
-//! state file ([`persist`]). No `wm` types and no
+//! state file ([`persist`]) and the process that keeps the display between two sessions
+//! ([`keeper`]). No `wm` types and no
 //! `State`: the root's KMS session (`wm::backend::kms::Session`) drives these with plain
 //! data and keeps the State glue (frame submission, presentation callbacks, cursor,
 //! input devices, hotplug).
@@ -12,6 +13,7 @@
 
 pub mod gpu_model;
 pub mod gpu_target;
+pub mod keeper;
 pub mod persist;
 pub mod phase;
 pub mod plan;

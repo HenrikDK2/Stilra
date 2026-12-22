@@ -13,7 +13,7 @@ const LOGIN_NO_BLACK: Meta = Meta {
         "packages/stilra-wm/main/src/render/animation/login.rs",
         "packages/stilra-wm/main/src/render/animation/session.rs",
         "packages/stilra-wm/main/src/backend/kms/handoff",
-        "packages/stilra-wm/main/src/keeper.rs",
+        "packages/stilra-wm/kms/src/keeper.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT
