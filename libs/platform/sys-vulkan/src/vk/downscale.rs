@@ -14,11 +14,8 @@ use super::texture::Texture;
 use super::{Canvas, Format, Uploads};
 use crate::shaders;
 use std::io::{Error, Result};
-use std::ptr::{from_ref, null};
 use std::rc::Rc;
 
-/// `VK_SHADER_STAGE_FRAGMENT_BIT`: the stage reading the push constants.
-const STAGE_FRAGMENT: u32 = 0x10;
 /// Index of BLIT in the quad pipeline arrays.
 const BLIT_PIPELINE: usize = 1;
 
@@ -228,24 +225,8 @@ fn draw(
             VK_PIPELINE_BIND_POINT_GRAPHICS,
             graphics.opaque[BLIT_PIPELINE],
         );
-        (functions.bind_set)(
-            command,
-            VK_PIPELINE_BIND_POINT_GRAPHICS,
-            graphics.layout,
-            0,
-            1,
-            &set,
-            0,
-            null(),
-        );
-        (functions.push)(
-            command,
-            graphics.layout,
-            STAGE_FRAGMENT,
-            0,
-            size_of::<shaders::Blit>() as u32,
-            from_ref(&blit).cast(),
-        );
+        graphics.bind_sets(command, graphics.layout, &[set]);
+        graphics.push_fragment(command, graphics.layout, &blit);
     }
 
     let mut paint = Paint::new(canvas, (0, 0), extent);

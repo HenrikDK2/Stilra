@@ -8,14 +8,12 @@ use super::blur::begin;
 use super::ffi::*;
 use super::hdr_pipelines::OutputPipeline;
 use super::layers::{EffectImage, Kind, Stage};
-use super::pipelines::{VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT};
 
 use super::output_stage::Light;
 use super::{Area, Canvas, Format, Paint, Uploads};
 use crate::shaders::Color;
 use std::io::{Error, Result};
 use std::os::fd::OwnedFd;
-use std::ptr::{from_ref, null};
 
 /// What a light pass draws for SDR outputs after its code pass and the capture copy.
 #[derive(Default)]
@@ -178,25 +176,9 @@ impl Canvas {
         // Resources remain owned by the canvas until the frame completes.
         unsafe {
             output.bind_pipeline(pipeline);
-            (graphics.functions.bind_set)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                layout,
-                0,
-                2,
-                sets.as_ptr(),
-                0,
-                null(),
-            );
+            graphics.bind_sets(command, layout, &sets);
             output.invalidate_sets();
-            (graphics.functions.push)(
-                command,
-                layout,
-                VK_SHADER_STAGE_FRAGMENT_BIT,
-                0,
-                size_of::<Color>() as u32,
-                from_ref(transform).cast(),
-            );
+            graphics.push_fragment(command, layout, transform);
         }
 
         let full = Area {

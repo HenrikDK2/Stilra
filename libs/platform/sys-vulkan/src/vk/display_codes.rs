@@ -7,13 +7,9 @@ use super::canvas::{Area, Canvas, Paint};
 use super::constants::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
 use super::ffi::{Extent2D, Handle, Offset2D, Rect2D};
 use super::hdr_pipelines::OutputPipeline;
-use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
+use super::pipelines::QUAD_VERTEX_COUNT;
 use crate::shaders;
 use std::io::{Error, Result};
-use std::ptr::{from_ref, null};
-
-/// `VK_SHADER_STAGE_FRAGMENT_BIT`.
-const STAGE_FRAGMENT: u32 = 0x10;
 
 /// One display-only draw.
 #[derive(Clone, Copy)]
@@ -145,25 +141,9 @@ impl Paint<'_> {
             // SAFETY: the sets sample the canvas target and the light image (both in
             // GENERAL) and a live texture through completion; the push matches COLOR.
             unsafe {
-                (functions.bind_set)(
-                    command,
-                    VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    graphics.hdr.display_layout,
-                    0,
-                    3,
-                    sets.as_ptr(),
-                    0,
-                    null(),
-                );
+                graphics.bind_sets(command, graphics.hdr.display_layout, &sets);
                 self.invalidate_sets();
-                (functions.push)(
-                    command,
-                    graphics.hdr.display_layout,
-                    STAGE_FRAGMENT,
-                    0,
-                    size_of::<shaders::Color>() as u32,
-                    from_ref(&push).cast(),
-                );
+                graphics.push_fragment(command, graphics.hdr.display_layout, &push);
                 (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
             }
         }

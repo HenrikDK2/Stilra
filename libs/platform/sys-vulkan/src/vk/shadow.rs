@@ -10,11 +10,7 @@ use super::texture::Texture;
 use super::{Canvas, Uploads};
 use crate::shaders;
 use std::io::{Error, Result};
-use std::ptr::{from_ref, null};
 use std::rc::Rc;
-
-/// `VK_SHADER_STAGE_FRAGMENT_BIT`: the stage reading the push constants.
-const STAGE_FRAGMENT: u32 = 0x10;
 
 impl shaders::Color {
     /// Shows the whole source scaled to `area` of the attachment, each pixel taking the texel
@@ -174,24 +170,8 @@ pub(super) fn draw(
     unsafe {
         if drawn.is_ok() {
             (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            (functions.bind_set)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                graphics.layout,
-                0,
-                1,
-                &set,
-                0,
-                null(),
-            );
-            (functions.push)(
-                command,
-                graphics.layout,
-                STAGE_FRAGMENT,
-                0,
-                size_of::<shaders::Color>() as u32,
-                from_ref(transform).cast(),
-            );
+            graphics.bind_sets(command, graphics.layout, &[set]);
+            graphics.push_fragment(command, graphics.layout, transform);
             (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
         (functions.end_pass)(command);

@@ -13,10 +13,7 @@ use super::pipelines::VK_PIPELINE_BIND_POINT_GRAPHICS;
 use crate::shaders;
 use std::io::{Error, Result};
 use std::os::fd::OwnedFd;
-use std::ptr::{from_ref, null, null_mut};
-
-/// `VK_SHADER_STAGE_FRAGMENT_BIT`: the stage reading the push constants.
-const STAGE_FRAGMENT: u32 = 0x10;
+use std::ptr::null_mut;
 
 impl Light<'_> {
     /// Ends the light pass, PQ-encodes `damage`, records captures, draws the
@@ -151,6 +148,7 @@ impl Canvas {
 
         let cube = icc.map(|(texture, _)| self.textures[&texture].set(self.recording));
         let sets = [light, cube.unwrap_or(null_mut())];
+        let count = if cube.is_some() { 2 } else { 1 };
 
         let (pipeline, layout) = graphics.encode_pipeline(cube.is_some())?;
 
@@ -158,26 +156,10 @@ impl Canvas {
         // the finished light and the optional cube and live through submission.
         unsafe {
             (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            (functions.bind_set)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                layout,
-                0,
-                if cube.is_some() { 2 } else { 1 },
-                sets.as_ptr(),
-                0,
-                null(),
-            );
+            graphics.bind_sets(command, layout, &sets[..count]);
 
             if let Some((_, params)) = icc {
-                (functions.push)(
-                    command,
-                    layout,
-                    STAGE_FRAGMENT,
-                    0,
-                    size_of::<shaders::Color>() as u32,
-                    from_ref(params).cast(),
-                );
+                graphics.push_fragment(command, layout, params);
             }
         }
 

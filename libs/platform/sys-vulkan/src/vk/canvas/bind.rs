@@ -1,8 +1,11 @@
 //! Pipeline, descriptor-set, and viewport/scissor helpers within one active `Paint` pass.
+use super::super::QuadPipelines;
 use super::super::ffi::{Extent2D, Handle, Offset2D, Rect2D, Viewport};
-use super::super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
+use super::super::pipelines::{
+    QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
+};
 use super::{Area, Canvas, Error, Paint, Result};
-use std::ptr::{null, null_mut};
+use std::ptr::{from_ref, null, null_mut};
 
 fn clips(
     damage: impl IntoIterator<Item = Area>,
@@ -156,16 +159,10 @@ impl<'a> Paint<'a> {
         let command = self.canvas.slot.command;
         // SAFETY: upheld by caller; pass is active for `self`.
         unsafe {
-            (self.canvas.target.graphics.functions.bind_set)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                layout,
-                0,
-                1,
-                &set,
-                0,
-                null(),
-            );
+            self.canvas
+                .target
+                .graphics
+                .bind_sets(command, layout, &[set]);
         }
         self.bound_layout = layout;
         self.bound_set = set;
@@ -175,6 +172,60 @@ impl<'a> Paint<'a> {
     pub(in super::super) fn invalidate_sets(&mut self) {
         self.bound_layout = null_mut();
         self.bound_set = null_mut();
+    }
+}
+
+impl QuadPipelines {
+    /// Binds `sets` from set 0 of `layout` on.
+    ///
+    /// # Safety
+    ///
+    /// `command` must be recording on this device. `layout` and `sets` must be live and match,
+    /// and stay so until the command completes.
+    pub(in super::super) unsafe fn bind_sets(
+        &self,
+        command: Handle,
+        layout: Handle,
+        sets: &[Handle],
+    ) {
+        // SAFETY: upheld by the caller; no dynamic offsets are passed.
+        unsafe {
+            (self.functions.bind_set)(
+                command,
+                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                layout,
+                0,
+                sets.len() as u32,
+                sets.as_ptr(),
+                0,
+                null(),
+            );
+        }
+    }
+
+    /// Sets the fragment stage's push constants.
+    ///
+    /// # Safety
+    ///
+    /// `command` must be recording on this device, and `T` must have the layout of the
+    /// fragment push range of `layout`.
+    pub(in super::super) unsafe fn push_fragment<T>(
+        &self,
+        command: Handle,
+        layout: Handle,
+        constants: &T,
+    ) {
+        // SAFETY: upheld by the caller; the pointer and size describe `constants`.
+        unsafe {
+            (self.functions.push)(
+                command,
+                layout,
+                VK_SHADER_STAGE_FRAGMENT_BIT,
+                0,
+                size_of::<T>() as u32,
+                from_ref(constants).cast(),
+            );
+        }
     }
 }
 

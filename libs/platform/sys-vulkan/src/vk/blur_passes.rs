@@ -8,14 +8,11 @@ use super::blur::{BlurSpec, Blurred, Cells, LayerImage, begin, push};
 use super::canvas::{Area, Canvas};
 use super::ffi::*;
 use super::layers::{EffectImage, Kind, Stage};
-use super::pipelines::{
-    QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
-};
+use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
 
 use super::upload::Uploads;
 use crate::shaders;
 use std::io::{Error, Result};
-use std::ptr::{from_ref, null};
 
 mod input;
 use input::Input;
@@ -326,24 +323,8 @@ fn record(
             VK_PIPELINE_BIND_POINT_GRAPHICS,
             graphics.float_blur,
         );
-        (functions.bind_set)(
-            command,
-            VK_PIPELINE_BIND_POINT_GRAPHICS,
-            graphics.layout,
-            0,
-            1,
-            &source,
-            0,
-            null(),
-        );
-        (functions.push)(
-            command,
-            graphics.layout,
-            VK_SHADER_STAGE_FRAGMENT_BIT,
-            0,
-            size_of::<shaders::Blur>() as u32,
-            from_ref(push).cast(),
-        );
+        graphics.bind_sets(command, graphics.layout, &[source]);
+        graphics.push_fragment(command, graphics.layout, push);
         (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         (functions.end_pass)(command);
     }

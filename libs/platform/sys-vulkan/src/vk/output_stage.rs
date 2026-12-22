@@ -18,11 +18,8 @@ use super::pipelines::QUAD_VERTEX_COUNT;
 use super::QuadPipelines;
 use crate::shaders;
 use std::io::{Error, Result};
-use std::ptr::{from_ref, null, null_mut};
+use std::ptr::{null, null_mut};
 use std::rc::Rc;
-
-/// `VK_SHADER_STAGE_FRAGMENT_BIT`: the stage reading the push constants.
-const STAGE_FRAGMENT: u32 = 0x10;
 
 /// Consecutive direct-encode (`Paint::light_encoded`) frames without `Paint::light()`
 /// before releasing the RGBA16F light image (32–64 MiB VRAM at 1440p/4K).
@@ -370,17 +367,10 @@ impl Light<'_> {
         unsafe {
             self.paint.bind_pipeline(pipeline);
             self.paint.bind_set(layout, set);
-            let functions = &self.paint.canvas.target.graphics.functions;
+            let graphics = &self.paint.canvas.target.graphics;
             let command = self.paint.canvas.slot.command;
-            (functions.push)(
-                command,
-                layout,
-                STAGE_FRAGMENT,
-                0,
-                size_of::<shaders::Color>() as u32,
-                from_ref(transform).cast(),
-            );
-            (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+            graphics.push_fragment(command, layout, transform);
+            (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
 
         Ok(())
