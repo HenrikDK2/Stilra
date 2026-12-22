@@ -20,6 +20,11 @@ pub(super) struct PreparedPlanes {
 
 impl PreparedPlanes {
     pub(super) fn new(options: &Options, gpu: bool, plan: &Plan) -> Result<Self> {
+        Self::beside(options, gpu, plan, &[])
+    }
+
+    /// Without the overlay planes `taken` by other monitors.
+    pub(super) fn beside(options: &Options, gpu: bool, plan: &Plan, taken: &[u32]) -> Result<Self> {
         if !options.scanout && !gpu {
             return Ok(Self {
                 scanout: None,
@@ -27,7 +32,13 @@ impl PreparedPlanes {
                 device: None,
             });
         }
-        let device = device_planes((&plan.card, &[]), plan.pipe, plan.plane, plan.cursor, &plan.mode)?;
+        let device = device_planes(
+            (&plan.card, taken),
+            plan.pipe,
+            plan.plane,
+            plan.cursor,
+            &plan.mode,
+        )?;
         Ok(Self {
             scanout: Some(Scanout::new(device.planes, plan.crtc, &device.model)),
             planner: options.scanout.then(|| Planner::new(device.model)),

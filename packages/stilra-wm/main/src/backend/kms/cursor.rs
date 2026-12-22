@@ -17,7 +17,7 @@ use crate::handlers::cursor_shape::Cursor;
 use crate::render::output_color::OutputColor;
 pub(super) use color::ColorFacts;
 use color::{encode_sprite, probes};
-use flip::{FlipState, commit_plane_visibility};
+use flip::FlipState;
 pub(super) use plane::{CursorPlane, Pointer, Target, plane};
 use stilra_sys_display::drm;
 
@@ -144,7 +144,7 @@ impl Head<'_> {
     pub(super) fn note_cursor_image(&mut self, cursor: &Cursor) {
         if cursor.generation() != self.pointer.generation {
             self.pointer.generation = cursor.generation();
-            self.pointer.moved = true;
+            self.pointer.moved |= !self.pointer.away;
         }
     }
 
@@ -173,9 +173,9 @@ impl Head<'_> {
             || !plane.fits(&state.pointer.cursor)
             || !ColorFacts::allowed(state);
 
-        if software == plane.visible {
+        if software == plane.visible && !self.pointer.away {
             for buffer in &mut self.buffers {
-                buffer.damage.add(state.bounds());
+                buffer.damage.fill();
             }
         }
 

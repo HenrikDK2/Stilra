@@ -92,11 +92,13 @@ impl Head<'_> {
         let device = self.scanout_device.as_mut().expect("device created above");
         // A frame that draws the pointer itself (HDR, oversized sprite) must not also
         // plan the plane: its buffer still holds the last plane image, the white arrow.
-        let plane = self.pointer.plane.as_ref().filter(|_| !software_cursor);
+        let shown = !software_cursor && !self.pointer.away;
+        let plane = self.pointer.plane.as_ref().filter(|_| shown);
         let cursor = plane.map(|plane| CursorImage {
             fb: plane.images.fb(),
-            rect: state
-                .kms_cursor_rect((plane.images.size().0 as i32, plane.images.size().1 as i32)),
+            rect: state.on_monitor(
+                state.kms_cursor_rect((plane.images.size().0 as i32, plane.images.size().1 as i32)),
+            ),
         });
 
         let (client, gpu) =
@@ -106,7 +108,7 @@ impl Head<'_> {
             // Record direct-scanout damage clips before clearing dirty.
             self.clips.record(
                 super::super::damage_clips::ClipSource::Direct,
-                state.dirty.iter(),
+                state.dirty.iter().map(|rect| state.on_monitor(rect)),
             );
             // The composed buffers are hidden; leaving scanout repaints them in full.
             state.dirty.clear();
@@ -118,10 +120,10 @@ impl Head<'_> {
             self.clips
                 .commit_scratch(super::super::damage_clips::ClipSource::Gpu);
         } else if self.shown.client {
-            state.dirty.add(state.bounds());
+            state.dirty.add(state.drawn_area());
 
             for buffer in &mut self.buffers {
-                buffer.damage.add(state.bounds());
+                buffer.damage.fill();
             }
         }
 
@@ -143,8 +145,8 @@ impl Head<'_> {
             scanout.fences.clear();
         }
 
-        state.dirty.add(state.bounds());
-        let deadline = stilra_sys::time::monotonic_ns() + state.outputs[0].refresh_period_ns();
+        state.dirty.add(state.drawn_area());
+        let deadline = stilra_sys::time::monotonic_ns() + state.drawn_output().refresh_period_ns();
         self.pace.timer.set_at(deadline)?;
         self.pace.deadline = Some(deadline);
         Ok(())

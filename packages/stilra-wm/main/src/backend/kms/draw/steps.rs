@@ -1,6 +1,6 @@
 //! Named steps of one KMS frame: the early gate, the cursor path note and the bookkeeping.
 
-use super::super::{Head, Phase, frame_trace, pacing, plan::Result, timing};
+use super::super::{Head, Phase, frame_trace, head::Company, pacing, plan::Result, timing};
 use super::super::{blobs::Blobs, cursor::CursorPlane, plan::Plan, restore::ColorRestore};
 use super::paint_dumb;
 use crate::{render::direct::PresentPath, state::State, trace::Event};
@@ -60,17 +60,7 @@ impl Head<'_> {
             return Ok(None);
         }
 
-        // The seat also moves on pointer warps and survives a VT switch.
-        let position = (
-            state.pointer.hover.position.0 as i32,
-            state.pointer.hover.position.1 as i32,
-        );
-
-        if (self.pointer.rect.x, self.pointer.rect.y) != position {
-            (self.pointer.rect.x, self.pointer.rect.y) = position;
-            self.pointer.moved |= state.cursor_motion_needs_frame();
-        }
-
+        self.pointer.follow(state);
         self.note_cursor_image(&state.pointer.cursor);
 
         if !self.modeset && !changed {
@@ -87,6 +77,10 @@ impl Head<'_> {
             }
         }
 
+        if state.gpu_taken(self.poll) {
+            return Ok(None);
+        }
+
         self.cancel_repaint()?;
 
         if !changed && self.cursor_only(state, enabled) && self.commit_cursor(state)? {
@@ -101,6 +95,19 @@ impl Head<'_> {
         }
 
         Ok(Some((enabled, changed)))
+    }
+
+    /// Tries again later when the driver still works on the last change of this monitor.
+    pub(super) fn put_off(&mut self, state: &mut State, error: &std::io::Error) -> Result<bool> {
+        let busy = self.modeset
+            && self.company == Company::Beside
+            && error.raw_os_error() == Some(frame_trace::EBUSY);
+
+        if busy {
+            self.retry_repaint(state)?;
+        }
+
+        Ok(busy)
     }
 
     /// Records which path draws the cursor this frame.
@@ -141,11 +148,12 @@ impl Head<'_> {
 
         if self.modeset {
             self.modeset = false;
+            self.lit_since = Some(stilra_sys::time::monotonic_ns());
             self.power_woke(state);
         }
 
         self.pointer.moved = false;
-        state.trace_frame(Some(state.outputs[0].id), state.clock.seq, true);
+        state.trace_frame(Some(state.drawn_output().id), state.clock.seq, true);
         timing::submit_composed(state);
         self.pending = Some(state.clock.seq);
         self.shown.gpu = gpu;
@@ -254,7 +262,7 @@ pub(super) fn link_reused(
 /// Commits one atomic request (unless the link was reused) and reports the result to
 /// the colour restore and the scanout state.
 pub(super) fn commit_atomic(
-    (watchdog, restore, plan): (&StallWatchdog, &mut ColorRestore, &Plan),
+    (watchdog, restore, plan, company): (&StallWatchdog, &mut ColorRestore, &Plan, Company),
     state: &mut State,
     request: &drm::AtomicRequest,
     (seq, reused): (u64, bool),
@@ -264,13 +272,22 @@ pub(super) fn commit_atomic(
     } else {
         // Give the blocking modeset and the work following it separate deadlines.
         watchdog.restart();
-        let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET;
+        let queue = match company {
+            Company::Alone => 0,
+            Company::Beside => drm::NONBLOCK,
+        };
+        let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET | queue;
         let result = frame_trace::atomic(seq, false, || request.commit(flags, seq));
         watchdog.restart();
         result
     };
     restore.committed(&plan.color, &result);
-    state.scanout_modeset(plan.crtc, &result);
+
+    // A queued one keeps the old framebuffers on screen until the flip.
+    if company == Company::Alone {
+        state.scanout_modeset(plan.crtc, &result);
+    }
+
     result
 }
 

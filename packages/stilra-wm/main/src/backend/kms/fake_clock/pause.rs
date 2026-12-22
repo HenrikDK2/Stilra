@@ -65,7 +65,7 @@ impl Clock {
         self.phase = Phase::Active;
         state.display_returned();
         self.timing = timing::Timing::new(self.refresh_mhz);
-        state.dirty.add(state.bounds());
+        state.dirty.add(state.drawn_area());
         state
             .trace
             .push(Event::Number("kms-resume", state.clock.seq));

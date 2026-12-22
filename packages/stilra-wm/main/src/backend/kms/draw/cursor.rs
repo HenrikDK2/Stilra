@@ -75,25 +75,12 @@ impl Head<'_> {
     /// Re-commit the shown framebuffer with only the cursor plane changed: no GPU draw,
     /// swapchain acquire or render fence. `false` leaves the frame to the full path.
     pub(super) fn commit_cursor(&mut self, s: &mut State) -> Result<bool> {
+        let target = Target::of(&self.pointer, self.plan.crtc, false, s);
         let Some(plane) = &mut self.pointer.plane else {
             return Ok(false);
         };
 
-        let target = Target::of(self.pointer.rect, self.plan.crtc, false, s);
-        let image = s.pointer.cursor.image();
-        let sprite = crate::backend::sprite::sprite_rect(target.pointer, image);
-        plane
-            .images
-            .update(image, s.pointer.cursor.generation(), target.color)?;
-        plane
-            .request
-            .set(plane.id, &plane.fb, plane.images.fb().into())?;
-        plane
-            .request
-            .set(plane.id, &plane.crtc, target.crtc.into())?;
-        plane.visible = true;
-        plane.request.set(plane.id, &plane.x, sprite.x as u64)?;
-        plane.request.set(plane.id, &plane.y, sprite.y as u64)?;
+        plane.stage_alone(&target, &s.pointer.cursor)?;
         let seq = s.clock.seq + 1;
         self.watchdog.restart();
         let result = frame_trace::atomic(seq, false, || {
@@ -114,7 +101,7 @@ impl Head<'_> {
         frame_trace::planes(seq, false, true);
         self.pace.timing.cursor_only();
         self.pointer.moved = false;
-        s.trace_frame(Some(s.outputs[0].id), seq, true);
+        s.trace_frame(Some(s.drawn_output().id), seq, true);
         timing::submit(s);
         self.pending = Some(seq);
         self.pointer.flip = Some(seq);

@@ -25,15 +25,28 @@ fn submit_with(state: &mut State, early: bool) {
     state.submit_feedback();
 
     if early {
-        state.flush_motion_with_callbacks(|surface| surface.frames.committed);
+        let scope = state.frame_scope();
+        state.flush_motion_with_callbacks(|surface| {
+            if scope.shows(surface, false) {
+                surface.frames.committed
+            } else {
+                0
+            }
+        });
     }
 
     let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
     let cursor = state.pointer.cursor.surface();
+    let scope = state.frame_scope();
 
     for surface in &mut state.surfaces {
         let pointer = cursor == Some(&surface.obj);
+
+        if !scope.take(surface, pointer) {
+            continue;
+        }
+
         if !surface.callback_visible(&hidden, overview, pointer) {
             surface.frames.submitted = surface.frames.vblank;
         } else if early {
@@ -56,9 +69,13 @@ fn submit_with(state: &mut State, early: bool) {
 }
 
 pub(super) fn callbacks_only(state: &State) -> bool {
+    let scope = state.frame_scope();
+
     !state.sync.release.pending()
         && !state.surfaces.iter().any(|surface| {
-            surface.rect.is_some() && (surface.frames.timing.ready || surface.ready_feedback())
+            surface.rect.is_some()
+                && scope.shows(surface, false)
+                && (surface.frames.timing.ready || surface.ready_feedback())
         })
 }
 
@@ -66,11 +83,12 @@ pub(super) fn submit_callback_vblank(state: &mut State) {
     let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
     let cursor = state.pointer.cursor.surface();
+    let scope = state.frame_scope();
 
     for surface in &mut state.surfaces {
         let pointer = cursor == Some(&surface.obj);
 
-        if surface.callback_visible(&hidden, overview, pointer) {
+        if scope.take(surface, pointer) && surface.callback_visible(&hidden, overview, pointer) {
             surface.frames.vblank = surface.frames.committed;
             surface.frames.submitted = surface.frames.vblank;
         }
@@ -93,9 +111,20 @@ pub(super) fn complete_callback_vblank(state: &mut State, event: &FlipEvent) {
         state.clock.presentation_seq += u64::from(advance);
     }
 
-    state.flush_motion_with_callbacks(|surface| surface.frames.vblank);
+    let scope = state.frame_scope();
+    state.flush_motion_with_callbacks(|surface| {
+        if scope.took(surface) {
+            surface.frames.vblank
+        } else {
+            0
+        }
+    });
 
-    for surface in &mut state.surfaces {
+    for surface in state
+        .surfaces
+        .iter_mut()
+        .filter(|surface| scope.took(surface))
+    {
         let count = std::mem::take(&mut surface.frames.vblank);
         surface.frames.submitted -= count;
         send_callbacks(surface, count, ns);
@@ -103,7 +132,13 @@ pub(super) fn complete_callback_vblank(state: &mut State, event: &FlipEvent) {
 }
 
 pub(super) fn cancel_callback_vblank(state: &mut State) {
-    for surface in &mut state.surfaces {
+    let scope = state.frame_scope();
+
+    for surface in state
+        .surfaces
+        .iter_mut()
+        .filter(|surface| scope.took(surface))
+    {
         surface.frames.submitted -= std::mem::take(&mut surface.frames.vblank);
     }
 }
@@ -116,7 +151,7 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
         state.lock_frame_shown(event.user_data);
         state.trace.push(Event::Number("present", event.user_data));
         state.trace.push(Event::Number("present_kernel_ns", ns));
-        let period = state.outputs[0].refresh_period_ns();
+        let period = state.drawn_output().refresh_period_ns();
 
         if let Some((elapsed, missed)) = super::frame_trace::complete(event.user_data, ns, period) {
             let now = stilra_sys::time::monotonic_ns();
@@ -141,10 +176,31 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
     let _feedback =
         stilra_trace::profile::span!("presentation-feedback", [event.user_data, 0, 0, 0]);
 
-    state.flush_motion_with_callbacks(|surface| surface.frames.submitted);
+    let scope = state.frame_scope();
+    state.flush_motion_with_callbacks(|surface| {
+        if scope.took(surface) {
+            surface.frames.submitted
+        } else {
+            0
+        }
+    });
 
-    for surface in &mut state.surfaces {
-        frame.complete(surface, &state.displays.wl, &mut state.trace);
+    for surface in state
+        .surfaces
+        .iter_mut()
+        .filter(|surface| scope.took(surface))
+    {
+        if state.views.several() {
+            frame.complete_on(
+                surface,
+                &state.displays.wl,
+                surface.frames.monitor,
+                &mut state.trace,
+            );
+        } else {
+            frame.complete(surface, &state.displays.wl, &mut state.trace);
+        }
+
         let count = std::mem::take(&mut surface.frames.submitted);
         surface.frames.vblank = 0;
         if count > 0 {

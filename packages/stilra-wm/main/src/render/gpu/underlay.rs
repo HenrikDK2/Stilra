@@ -23,7 +23,7 @@ pub(super) fn patch(
     };
 
     for piece in &state.capture.exclude.layout.restored {
-        let part = piece.rect.clip(readback).clip(state.bounds());
+        let part = piece.rect.clip(readback).clip(state.drawn_area());
 
         if !visible(part) {
             continue;

@@ -1,0 +1,196 @@
+//! The monitors beside the one a session starts with, and how they come and go.
+//!
+//! The kernel only announces that something changed on a connector. After a burst of such
+//! news the connectors are probed on a thread, then [`Session::look`] compares what is
+//! connected with what is lit. A running monitor keeps its hardware; a new one gets what is
+//! left, or stays dark with a notice that says why.
+use super::{Head, Options, Session, devices::Devices, draw::Drawn, plan::Result};
+use crate::state::State;
+use std::{cell::RefCell, io, os::fd::AsFd};
+use stilra_sys::{
+    event::{Poll, Timer},
+    time::monotonic_ns,
+};
+use wm_kms::heads::{probe::Probe, settle::Settle};
+
+mod light;
+mod look;
+
+/// Wakeup of the probe that ended.
+const PROBE: u64 = (1 << 55) + 8;
+
+/// Wakeup of the time to look at the connectors.
+const LOOK: u64 = (1 << 55) + 9;
+
+/// Wakeup of a repaint timer: this plus the id of its output.
+const REPAINT: u64 = (1 << 55) + 64;
+
+/// When to look for monitors.
+pub(super) struct Monitors<'a> {
+    settle: Settle,
+    /// Without it the kernel's own knowledge has to do.
+    probe: Option<Probe>,
+    timer: Timer,
+    /// What the timer is set to.
+    armed: Option<u64>,
+    /// A monitor that dropped its line has until then to return.
+    returns: Option<u64>,
+    /// Monitors turned off, whose framebuffers the driver may still read until then.
+    gone: Vec<(u64, light::Gone<'a>)>,
+    look: bool,
+    /// Monitors that cannot light up and why, as the user was told.
+    dark: Vec<String>,
+}
+
+impl Monitors<'_> {
+    /// Looks once at the start, for the monitors beside the first.
+    pub(super) fn new(poll: &Poll) -> io::Result<Self> {
+        let probe = Probe::new()
+            .and_then(|probe| poll.watch(probe.as_fd(), PROBE).map(|()| probe))
+            .inspect_err(|error| stilra_log::warn!("kms", "monitor probe: {error}"));
+
+        Ok(Self {
+            settle: Settle::default(),
+            probe: probe.ok(),
+            timer: Timer::registered(poll, LOOK)?,
+            armed: None,
+            returns: None,
+            gone: Vec::new(),
+            look: true,
+            dark: Vec::new(),
+        })
+    }
+
+    /// The kernel announced a change.
+    pub(super) fn changed(&mut self) {
+        self.settle.event(monotonic_ns());
+    }
+
+    /// Whether `token` was a wakeup of this; the loop then runs [`Session::follow_monitors`].
+    pub(super) fn woke(&mut self, token: u64) -> io::Result<bool> {
+        match token {
+            PROBE => {
+                if let Some(probe) = &mut self.probe {
+                    self.look |= probe.finished()?;
+                }
+            }
+            LOOK => {
+                self.timer.expired()?;
+                self.armed = None;
+            }
+            _ => return Ok(false),
+        }
+
+        Ok(true)
+    }
+
+    /// Whether to look at the connectors now.
+    fn take_look(&mut self, now: u64) -> bool {
+        self.look |= self.returns.take_if(|returns| *returns <= now).is_some();
+        self.gone.retain(|(until, _)| *until > now);
+
+        std::mem::take(&mut self.look)
+    }
+
+    /// Wakes the loop for whatever comes next.
+    fn arm(&mut self) -> io::Result<()> {
+        let next = (self.settle.due().into_iter())
+            .chain(self.returns)
+            .chain(self.gone.iter().map(|(until, _)| *until))
+            .min();
+
+        if next != self.armed {
+            self.timer.set_at(next.map_or(0, |at| at.max(1)))?;
+            self.armed = next;
+        }
+
+        Ok(())
+    }
+}
+
+impl<'a> Session<'a> {
+    pub(super) fn heads(&self) -> impl Iterator<Item = &Head<'a>> {
+        std::iter::once(&self.head).chain(&self.others)
+    }
+
+    pub(super) fn heads_mut(&mut self) -> impl Iterator<Item = &mut Head<'a>> {
+        std::iter::once(&mut self.head).chain(&mut self.others)
+    }
+
+    /// Follows plugging and unplugging. Runs every pass of the loop.
+    pub(super) fn follow_monitors(
+        &mut self,
+        devices: &RefCell<Devices>,
+        options: &mut Options,
+        state: &mut State,
+    ) -> Result<()> {
+        let now = monotonic_ns();
+
+        if self.monitors.settle.take(now) {
+            self.probe();
+        }
+
+        if self.monitors.take_look(now) {
+            self.wait.look_now();
+
+            if !self.waits_for_output() {
+                self.look(devices, options, state)?;
+            }
+        }
+
+        Ok(self.monitors.arm()?)
+    }
+
+    /// Asks the monitors what they are; the look follows when they answered.
+    pub(super) fn probe(&mut self) {
+        let started = match &mut self.monitors.probe {
+            Some(probe) => probe.start(&self.head.plan.card),
+            None => Err(io::ErrorKind::Unsupported.into()),
+        };
+
+        if let Err(error) = started {
+            stilra_log::debug!("kms", "monitors not probed: {error}");
+            self.monitors.look = true;
+        }
+    }
+
+    /// Draws every monitor that has something new and is ready for it. None waits for the
+    /// refresh of another; one that fails goes dark alone.
+    pub(super) fn draw_monitors(
+        &mut self,
+        state: &mut State,
+        mut input: Option<&mut wayland_server::Display<State>>,
+    ) -> Result<Drawn> {
+        let mut outcome = Drawn::Settled;
+        // Commits taken with one monitor's frame can be for another one, once per monitor.
+        let rounds = self.others.len() + 1;
+
+        for _ in 0..rounds {
+            state.deal_damage();
+            let mut failed = None;
+
+            for head in self.heads_mut() {
+                let drawn = state.draw_view(head.output, |state| {
+                    head.draw_frame(state, input.as_deref_mut())
+                });
+
+                match drawn.map_err(Into::into).and_then(|drawn| drawn) {
+                    Ok(Drawn::Settled) => {}
+                    Ok(Drawn::Lit) => outcome = Drawn::Lit,
+                    Ok(Drawn::Refused) => failed = Some((head.output, "it refuses frames".into())),
+                    Err(error) => failed = Some((head.output, error.to_string())),
+                }
+            }
+
+            if let Some((output, reason)) = failed {
+                self.give_up(output, &reason, state)?;
+            }
+
+            if state.dirty.is_empty() {
+                break;
+            }
+        }
+
+        Ok(outcome)
+    }
+}

@@ -180,7 +180,7 @@ impl Head<'_> {
         if self.phase != Phase::Active {
             return Ok(false);
         }
-        let dark = state.output_may_sleep(state.outputs[0].id);
+        let dark = state.output_may_sleep(state.drawn_output().id);
         let settled = self.pending.is_none()
             && !self.retry_flip.pending()
             && !self.vblank.pending()
@@ -198,9 +198,9 @@ impl Head<'_> {
             Step::Wake => {
                 self.modeset = true;
                 self.pointer.moved = true;
-                state.dirty.add(state.bounds());
+                state.dirty.add(state.drawn_area());
                 for buffer in &mut self.buffers {
-                    buffer.damage.add(state.bounds());
+                    buffer.damage.fill();
                 }
                 Ok(false)
             }
@@ -220,6 +220,7 @@ impl Head<'_> {
             stilra_log::warn!("kms", "display power-off refused ({error}); showing black");
             return Ok(());
         }
+        self.lit_since = None;
         self.vblank.cancel(state);
         self.cancel_repaint()?;
         state.trace.push(Event::Number("kms-power", 0));
@@ -259,15 +260,29 @@ impl Head<'_> {
 impl Session<'_> {
     /// The connectors changed: a wake or a resume that waits tries again in this pass.
     pub(super) fn power_uevent(&mut self) -> io::Result<()> {
-        let waits = self.head.power.retry_at.is_some() || self.wait.active();
+        let waits = self.heads().any(|head| head.power.retry_at.is_some()) || self.wait.active();
 
-        if self.connectors.changed(self.poll) && waits {
+        if !self.connectors.changed(self.poll) {
+            return Ok(());
+        }
+
+        self.monitors.changed();
+
+        if waits {
             wm_profile_report::frames::gauges::request(
                 wm_profile_report::frames::gauges::OUTPUT_HOTPLUG,
             );
-            self.head.power.retry_at = None;
             self.wait.look_now();
-            self.head.cancel_repaint()?;
+
+            for head in self.heads_mut() {
+                if head.power.retry_at.take().is_some() {
+                    head.cancel_repaint()?;
+                }
+            }
+
+            if self.wait.active() {
+                self.head.cancel_repaint()?;
+            }
         }
         Ok(())
     }

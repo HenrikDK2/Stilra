@@ -17,6 +17,8 @@ pub(in crate::backend::kms) struct Pointer {
     pub rect: Rect,
     pub plane: Option<CursorPlane>,
     pub moved: bool,
+    /// The pointer is on another monitor; the plane is off here.
+    pub away: bool,
     /// `Cursor::generation` of the image drawn last.
     pub generation: u64,
     /// The flip in flight moves only the cursor plane; its scanout queue is untouched.
@@ -29,9 +31,30 @@ impl Pointer {
             rect: Rect::new(0, 0, 12, 20),
             plane,
             moved: false,
+            away: false,
             generation: 0,
             flip: None,
         }
+    }
+
+    /// Notes where the pointer is now. A new place needs a frame when it shows here.
+    pub(in crate::backend::kms) fn follow(&mut self, state: &crate::state::State) {
+        // The seat also moves on pointer warps and survives a VT switch.
+        let (x, y) = state.pointer.hover.position;
+        let position = (x as i32, y as i32);
+        let away = state.views.several() && {
+            let at = Rect::new(position.0, position.1, 1, 1);
+            let sprite = sprite_rect(at, state.pointer.cursor.image());
+            sprite.clip(state.drawn_area()).is_empty()
+        };
+
+        if (self.rect.x, self.rect.y) != position {
+            (self.rect.x, self.rect.y) = position;
+            self.moved |= state.cursor_motion_needs_frame() && !(away && self.away);
+        }
+
+        self.moved |= away != self.away;
+        self.away = away;
     }
 }
 
@@ -94,25 +117,26 @@ pub(in crate::backend::kms) fn plane(plan: &Plan) -> Result<Option<CursorPlane>>
 
 /// Where and how one frame shows the pointer.
 pub(in crate::backend::kms) struct Target<'a> {
+    /// In pixels of this display.
     pub pointer: Rect,
     pub crtc: u32,
-    /// The frame draws the pointer itself; the plane detaches.
-    pub software: bool,
+    /// The frame draws the pointer itself or has none; the plane detaches.
+    pub hidden: bool,
     /// HDR output colour the sprite is pre-encoded for.
     pub color: Option<&'a OutputColor>,
 }
 
 impl<'a> Target<'a> {
     pub(in crate::backend::kms) fn of(
-        pointer: Rect,
+        pointer: &Pointer,
         crtc: u32,
         software: bool,
         state: &'a crate::state::State,
     ) -> Self {
         Self {
-            pointer,
+            pointer: state.on_monitor(pointer.rect),
             crtc,
-            software,
+            hidden: software || pointer.away,
             color: state.render.output_color.as_deref(),
         }
     }
@@ -136,11 +160,11 @@ impl CursorPlane {
         let Target {
             pointer,
             crtc,
-            software,
+            hidden,
             color,
         } = target;
 
-        if software {
+        if hidden {
             if self.visible || self.flip_stale {
                 req.set(self.id, &self.fb, 0)?;
                 req.set(self.id, &self.crtc, 0)?;
@@ -160,6 +184,33 @@ impl CursorPlane {
 
         req.set(self.id, &self.x, sprite.x as u64)?;
         req.set(self.id, &self.y, sprite.y as u64)?;
+
+        Ok(())
+    }
+
+    /// Fills the plane's own request, for a flip that changes nothing else.
+    pub(in crate::backend::kms) fn stage_alone(
+        &mut self,
+        target: &Target<'_>,
+        cursor: &Cursor,
+    ) -> Result<()> {
+        self.visible = !target.hidden;
+
+        if target.hidden {
+            self.request.set(self.id, &self.fb, 0)?;
+            self.request.set(self.id, &self.crtc, 0)?;
+            return Ok(());
+        }
+
+        let image = cursor.image();
+        let sprite = sprite_rect(target.pointer, image);
+        self.images
+            .update(image, cursor.generation(), target.color)?;
+        self.request
+            .set(self.id, &self.fb, self.images.fb().into())?;
+        self.request.set(self.id, &self.crtc, target.crtc.into())?;
+        self.request.set(self.id, &self.x, sprite.x as u64)?;
+        self.request.set(self.id, &self.y, sprite.y as u64)?;
 
         Ok(())
     }

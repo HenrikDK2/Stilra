@@ -70,7 +70,7 @@ pub(crate) fn set_caps(state: &mut State, caps: Option<Caps>) {
 pub(crate) fn unpark(state: &mut State) {
     if let Some(parked) = state.render.sdr_hardware.parked.take() {
         state.render.sdr_output.get_or_insert(parked);
-        state.dirty.add(state.bounds());
+        state.dirty.add(state.drawn_area());
     }
 }
 
@@ -157,7 +157,7 @@ pub(crate) fn applied(state: &mut State, pending: &Pending, result: Result<(), S
         }
     }
 
-    state.dirty.add(state.bounds());
+    state.dirty.add(state.drawn_area());
 }
 
 /// A configuration change that must wait (a modeset frame): offered again next frame.
@@ -175,7 +175,7 @@ pub(crate) fn rollback(state: &mut State, prev_active: bool, pending: Pending) {
         state.render.sdr_hardware.parked = Some(stage);
     }
     defer(state, pending);
-    state.dirty.add(state.bounds());
+    state.dirty.add(state.drawn_area());
 }
 
 /// The simulated display (`--kms-fake clock`) with `WM_TEST_KMS_GAMMA_LUT=SIZE`: a CRTC

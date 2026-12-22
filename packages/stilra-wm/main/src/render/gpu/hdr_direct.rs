@@ -52,7 +52,7 @@ impl HdrScratch {
     pub(super) fn prepare(&mut self, state: &State, scene: &Scene<'_>, output: &OutputColor) {
         self.pq_areas.clear();
         if !state.mixed_hdr() {
-            self.pq_areas.push(state.bounds());
+            self.pq_areas.push(state.drawn_area());
         } else {
             self.pq_areas.extend(
                 state
@@ -128,7 +128,7 @@ impl HdrScratch {
                     .filter(|head| !head.hdr)
                     .map(|head| head.canvas),
             );
-            let bounds = state.bounds();
+            let bounds = state.drawn_area();
             for damage in state.dirty.iter() {
                 for &head in &self.sdr_areas {
                     let clipped = damage.clip(head).clip(bounds);

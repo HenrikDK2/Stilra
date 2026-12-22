@@ -22,7 +22,7 @@ impl Clock {
 
     /// Applies the power step before a draw; returns whether the draw stops here.
     pub(super) fn power_gate(&mut self, state: &mut State) -> bool {
-        let dark = state.output_may_sleep(state.outputs[0].id);
+        let dark = state.output_may_sleep(state.drawn_output().id);
         let settled = self.wake.is_none() && self.callback_at.is_none();
         let now = stilra_sys::time::monotonic_ns();
 
@@ -38,7 +38,7 @@ impl Clock {
                 self.power.woke();
                 // The modeset frame is a full one, cursor included.
                 self.cursor = None;
-                state.dirty.add(state.bounds());
+                state.dirty.add(state.drawn_area());
                 state.trace.push(Event::Number("kms-power", 1));
                 false
             }

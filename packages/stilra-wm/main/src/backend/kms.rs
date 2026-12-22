@@ -20,6 +20,7 @@ pub(crate) mod hdr_switch;
 mod head;
 mod hotplug;
 mod key_state;
+mod monitors;
 mod pacing;
 mod pause;
 mod power;
@@ -56,9 +57,12 @@ pub(crate) use target::Pixels;
 // Keep evdev slots below KMS control tokens and above fixed event-loop tokens.
 const INPUT_TOKEN_BASE: u64 = 1 << 54;
 
-/// The display: the monitor and the input devices of the console this session has.
+/// The display: the monitors and the input devices of the console this session has.
 pub struct Session<'a> {
     head: Head<'a>,
+    /// The monitors beside it, in the order they were added.
+    others: Vec<Head<'a>>,
+    monitors: monitors::Monitors<'a>,
     seat: Seat<'a>,
     poll: &'a Poll,
     wait: resume::Wait,
@@ -75,13 +79,16 @@ impl<'a> Session<'a> {
         watchdog: &'a StallWatchdog,
     ) -> Result<Self> {
         let seat = Seat::new(devices, poll)?;
-        let head = Head::new(plan, poll, watchdog)?;
+        let output = devices.borrow_mut().numbers(&[&plan])[0];
+        let head = Head::new((plan, output), poll, watchdog)?;
         // Made in advance: it is needed when descriptors run out.
         let retry = Timer::registered(poll, resume::TOKEN)?;
         poll.watch(head.plan.card.as_fd(), 6)?;
 
         Ok(Self {
             head,
+            others: Vec::new(),
+            monitors: monitors::Monitors::new(poll)?,
             seat,
             poll,
             wait: resume::Wait::default(),

@@ -14,6 +14,7 @@ use crate::{
 
 use std::os::fd::{AsRawFd, BorrowedFd};
 use stilra_sys_vulkan::vk::Canvas;
+use wm_core::layout::Rect;
 use wm_profile_report::gauges::scanout;
 
 mod adapt;
@@ -98,6 +99,13 @@ impl Composed {
         }
 
         self.frame = None;
+    }
+
+    /// The renderer that made the targets is gone; the next one negotiates its own, even if
+    /// this one could not use them.
+    pub(crate) fn lose_targets(&mut self) {
+        self.drop_targets();
+        self.off = false;
     }
 
     /// Current and already retired targets, to keep until a replacement modeset.
@@ -240,12 +248,10 @@ impl State {
         }
     }
 
-    /// The renderer is gone or replaced: retire its targets and allow the next renderer
-    /// to negotiate them again, even if the previous renderer could not use them.
+    /// The renderer or the size of its images changed.
     pub(crate) fn drop_gpu_targets(&mut self) {
         if let Some(scanout) = &mut self.direct.scanout {
-            scanout.gpu.drop_targets();
-            scanout.gpu.off = false;
+            scanout.gpu.lose_targets();
         }
     }
 
@@ -318,15 +324,18 @@ impl State {
 
     /// Run after scene damage is complete and before coalescing for paint.
     pub(crate) fn gpu_repair_damage(&mut self) {
+        let Rect { x, y, .. } = self.drawn_area();
         let Some(scanout) = &mut self.direct.scanout else {
             return;
         };
 
         if let (Some(index), Some(targets)) = (scanout.gpu.frame, &mut scanout.gpu.targets) {
-            targets.damage_others(index, &self.dirty);
+            let shown = |rect: Rect| Rect::new(rect.x - x, rect.y - y, rect.w, rect.h);
+            targets.damage_others(index, self.dirty.iter().map(shown));
 
             for rect in targets.stale(index) {
-                self.dirty.add(rect);
+                self.dirty
+                    .add(Rect::new(rect.x + x, rect.y + y, rect.w, rect.h));
             }
         }
     }

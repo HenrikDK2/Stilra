@@ -215,6 +215,12 @@ fn configure_state(
 ) -> Result<Option<backend::kms::fake_clock::Clock>, Box<dyn std::error::Error>> {
     state.session.greeter = restricted;
     state.clock.presentation = backend != "headless";
+
+    if let Some(plan) = plan {
+        state.outputs[0].name.clone_from(&plan.name);
+        state.outputs[0].description.clone_from(&plan.description);
+    }
+
     state.start_outputs(handle, refresh_mhz, outputs, &config, backend);
     // Companions load fonts and config while the renderer opens; the socket queues them.
     config::startup::Companions::start(&mut config, state, term, launch, config_path);

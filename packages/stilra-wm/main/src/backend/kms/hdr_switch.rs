@@ -60,11 +60,12 @@ fn candidate(
         .as_fd()
         .try_clone_to_owned()
         .map_err(|error| error.to_string())?;
+    let connector = Some(active.head.plan.connector);
     let plan = match request {
-        Some(request) => {
-            options.with_request(request, |options| devices.borrow().resume(options, fd))
-        }
-        None => devices.borrow().resume(options, fd),
+        Some(request) => options.with_request(request, |options| {
+            devices.borrow().resume(options, fd, connector)
+        }),
+        None => devices.borrow().resume(options, fd, connector),
     };
 
     let mut plan = plan.map_err(|error| error.to_string())?;

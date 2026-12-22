@@ -192,7 +192,7 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
         &mut output.native,
     );
     state.refresh_indicator_colors();
-    state.dirty.add(state.bounds());
+    state.dirty.add(state.drawn_area());
 }
 
 impl OutputColor {

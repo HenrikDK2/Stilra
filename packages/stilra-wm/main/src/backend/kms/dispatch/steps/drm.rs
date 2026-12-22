@@ -1,4 +1,6 @@
-use crate::backend::kms::{FlipMode, Head, Session, frame_trace, plan::Result, timing};
+use crate::backend::kms::{
+    FlipMode, Head, Session, frame_trace, head::Company, plan::Result, timing,
+};
 use crate::{state::State, trace::Event};
 use stilra_sys_display::drm::FlipEvent;
 
@@ -7,10 +9,16 @@ impl Session<'_> {
         &mut self,
         state: &mut State,
     ) -> Result<()> {
-        for event in self.head.plan.card.read_events(&mut [0; 4096])? {
+        let card = self.head.plan.card.clone();
+
+        for event in card.read_events(&mut [0; 4096])? {
             let event = event?;
 
-            self.head.drm_event(&event, state);
+            let Some(head) = self.heads_mut().find(|head| head.plan.crtc == event.crtc) else {
+                continue;
+            };
+
+            state.in_view(head.output, |state| head.drm_event(&event, state));
         }
 
         Ok(())
@@ -52,6 +60,10 @@ impl Head<'_> {
             // A cursor-plane commit queued nothing for the scanout to retire.
             if !cursor_only {
                 self.scanout_flipped(state);
+            }
+
+            if self.company == Company::Beside {
+                state.scanout_modeset(self.plan.crtc, &Ok(()));
             }
         }
 

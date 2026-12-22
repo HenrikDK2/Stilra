@@ -7,6 +7,16 @@ use std::io;
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
 use stilra_sys_display::drm;
 
+/// Wakeup of the repaint timer of the monitor a session starts with.
+pub(super) const REPAINT: u64 = 7;
+
+/// Whether a monitor runs beside others, which must not wait while it is turned on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Company {
+    Alone,
+    Beside,
+}
+
 /// Variable refresh of the CRTC.
 pub(super) struct Vrr {
     pub property: Option<drm::ScalarProperty>,
@@ -14,6 +24,13 @@ pub(super) struct Vrr {
 }
 
 pub(super) struct Head<'a> {
+    /// Id of the output its monitor is.
+    pub output: u32,
+    /// Wakeup of its repaint timer.
+    pub repaint: u64,
+    pub company: Company,
+    /// When the monitor last came on; `None` while it is off.
+    pub lit_since: Option<u64>,
     pub plan: Plan,
     pub poll: &'a Poll,
     pub watchdog: &'a StallWatchdog,
@@ -48,7 +65,26 @@ pub(super) struct Head<'a> {
 }
 
 impl<'a> Head<'a> {
-    pub(super) fn new(plan: Plan, poll: &'a Poll, watchdog: &'a StallWatchdog) -> Result<Self> {
+    pub(super) fn new(
+        (plan, output): (Plan, u32),
+        poll: &'a Poll,
+        watchdog: &'a StallWatchdog,
+    ) -> Result<Self> {
+        Self::of(
+            prepared::Prepared::new(plan)?,
+            (output, REPAINT),
+            poll,
+            watchdog,
+        )
+    }
+
+    /// `repaint` is the wakeup of its timer.
+    pub(super) fn of(
+        prepared: prepared::Prepared,
+        (output, repaint): (u32, u64),
+        poll: &'a Poll,
+        watchdog: &'a StallWatchdog,
+    ) -> Result<Self> {
         let prepared::Prepared {
             plan,
             buffers,
@@ -58,10 +94,14 @@ impl<'a> Head<'a> {
             fb,
             vrr,
             cursor_plane,
-        } = prepared::Prepared::new(plan)?;
+        } = prepared;
         let crtc_color = crtc_color::CrtcColor::new(&plan);
-        let timer = Timer::registered(poll, 7)?;
+        let timer = Timer::registered(poll, repaint)?;
         Ok(Self {
+            output,
+            repaint,
+            company: Company::Alone,
+            lit_since: None,
             poll,
             watchdog,
             phase: Phase::Active,

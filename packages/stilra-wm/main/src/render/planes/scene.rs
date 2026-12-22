@@ -105,7 +105,7 @@ impl State {
             return;
         };
 
-        let bounds = self.bounds();
+        let bounds = self.drawn_area();
         let scene = crate::effects::Scene {
             surfaces: &self.surfaces,
             model: &self.model,
@@ -135,7 +135,7 @@ impl State {
             }
 
             for surface in scene.paint_stage(stage, split) {
-                if !surface.mapped || surface.rect.is_none() {
+                if !surface.mapped || surface.rect.is_none() || !self.reaches_drawn(surface) {
                     continue;
                 }
 

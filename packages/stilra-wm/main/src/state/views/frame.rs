@@ -1,0 +1,136 @@
+//! What a frame is for: one monitor's part of the desktop, or all of it.
+use crate::{
+    render::Damage,
+    state::{Output, State, Surface},
+};
+use wm_core::layout::Rect;
+
+/// The surfaces whose callbacks and feedback follow the frames of one monitor: those it
+/// shows most of. Without views every frame is for all of them.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Scope {
+    output: Option<u32>,
+    primary: u32,
+    /// The output under the pointer.
+    pointer: u32,
+}
+
+impl Scope {
+    /// Whether the frame at hand shows `surface`. `pointer`: it is the pointer image.
+    pub(crate) fn shows(self, surface: &Surface, pointer: bool) -> bool {
+        let shown = if pointer {
+            self.pointer
+        } else {
+            surface.output.unwrap_or(self.primary)
+        };
+
+        self.output.is_none_or(|output| output == shown)
+    }
+
+    /// Like [`Self::shows`], and the frame reports to the surface once it is on screen.
+    pub(crate) fn take(self, surface: &mut Surface, pointer: bool) -> bool {
+        if !self.shows(surface, pointer) {
+            return false;
+        }
+
+        if surface.frames.monitor != self.output {
+            surface.frames.monitor = self.output;
+            surface.recall_feedback();
+        }
+
+        true
+    }
+
+    /// Whether the frame at hand was the last one to take `surface`.
+    pub(crate) fn took(self, surface: &Surface) -> bool {
+        self.output.is_none() || surface.frames.monitor == self.output
+    }
+}
+
+impl State {
+    /// The part of the desktop this frame draws: everything with one monitor.
+    pub(crate) fn drawn_area(&self) -> Rect {
+        self.views
+            .entered
+            .map_or_else(|| self.bounds(), |index| self.views.list[index].area)
+    }
+
+    /// `rect` of the desktop in pixels of the monitor this frame is for.
+    pub(crate) fn on_monitor(&self, rect: Rect) -> Rect {
+        let area = self.drawn_area();
+
+        Rect::new(rect.x - area.x, rect.y - area.y, rect.w, rect.h)
+    }
+
+    /// `rect` of the monitor this frame is for in pixels of the desktop.
+    pub(crate) fn on_desktop(&self, rect: Rect) -> Rect {
+        let area = self.drawn_area();
+
+        Rect::new(rect.x + area.x, rect.y + area.y, rect.w, rect.h)
+    }
+
+    /// The output this frame is for: the primary one unless several monitors are drawn.
+    pub(crate) fn drawn_output(&self) -> &Output {
+        self.views
+            .entered
+            .map(|index| self.views.list[index].output)
+            .and_then(|id| self.outputs.iter().find(|output| output.id == id))
+            .unwrap_or(&self.outputs[0])
+    }
+
+    /// Whether anything of `surface` can be on the monitor this frame is for.
+    pub(crate) fn reaches_drawn(&self, surface: &Surface) -> bool {
+        let Some(index) = self.views.entered else {
+            return true;
+        };
+
+        let area = self.views.list[index].area;
+        let mut painted = Damage::new(self.w, self.h);
+        let drawn = surface.visual.as_ref().map(|visual| visual.tile);
+
+        for tile in surface.rect.into_iter().chain(drawn) {
+            painted.window(surface, tile, tile);
+        }
+
+        painted.iter().any(|rect| !rect.clip(area).is_empty())
+    }
+
+    /// Which surfaces the frame at hand is for.
+    pub(crate) fn frame_scope(&self) -> Scope {
+        let Some(index) = self.views.entered else {
+            return Scope::default();
+        };
+
+        Scope {
+            output: Some(self.views.list[index].output),
+            primary: self.outputs[0].id,
+            pointer: self.outputs[self.output_at(self.pointer.hover.position)].id,
+        }
+    }
+
+    /// The areas of monitors whose latest frame is not in `State.frame` as the scene is
+    /// now: a client buffer is scanned out, or damage waits. Pending damage means the frame
+    /// lacks commits already imported into it, or predates capture mode.
+    pub(crate) fn stale_areas(&mut self) -> Vec<Rect> {
+        let stale = |state: &mut Self| {
+            let composed = state.direct.presented.is_none()
+                && state.dirty.is_empty()
+                && state.gpu_capture_ready();
+
+            (!composed).then(|| state.drawn_area())
+        };
+
+        if !self.views.several() {
+            return stale(self).into_iter().collect();
+        }
+
+        if !self.dirty.is_empty() {
+            return vec![self.bounds()];
+        }
+
+        let outputs = self.views.outputs().into_iter();
+        outputs
+            .filter_map(|output| self.in_view(output, stale))
+            .collect()
+    }
+}

@@ -40,6 +40,7 @@ pub use size_sync::SizeSync;
 pub use surface::Surface;
 pub(crate) use surface::{Decoration, FocusIndicator, InputRegionUpdate, Material, SurfaceImage};
 mod time_scale;
+mod views;
 mod window;
 
 use crate::{
@@ -87,6 +88,8 @@ pub struct State {
     /// Renderer state: Vulkan device, colour pipeline, animations, effects.
     pub(crate) render: Renderer,
     pub(crate) direct: crate::render::direct::DirectScanout,
+    /// The monitors while several are drawn; one of them has its parts in this struct.
+    pub(crate) views: views::Views,
     pub(crate) clock: clock::FrameClock,
     pub(crate) frame: PixelStorage,
     pub(crate) shm: shm_state::ShmState,

@@ -14,6 +14,8 @@ pub const CAPTURE: u64 = COMPLETE + 2;
 pub struct Readback {
     /// Render fence of the frame in flight; epoll watches it only while `watched`.
     fence: Option<OwnedFd>,
+    /// The canvas frame `fence` belongs to; another monitor may have drawn a later one.
+    frame: Option<u64>,
     watched: bool,
     damage: Option<Rect>,
     /// Scene damage, bounded by the source damage list plus any pending frame.
@@ -83,6 +85,18 @@ impl Readback {
     /// A capture waits for the frame in flight, with or without a pixel readback.
     pub fn pending(&self) -> bool {
         self.composition_pending || self.damage.is_some()
+    }
+
+    /// Whether the loop waited for the fence of this frame, and it is over.
+    pub fn woke(&self) -> bool {
+        self.watched
+            && self.signalled_ns.is_none()
+            && self.fence.as_ref().is_some_and(|fence| {
+                !matches!(
+                    stilra_sys_dmabuf::dmabuf::sync_file_ready(fence.as_fd()),
+                    Ok(false)
+                )
+            })
     }
 
     /// The fence of the frame in flight is held for its flip or readback.
@@ -171,13 +185,36 @@ impl Readback {
 pub struct CaptureTargets<'a> {
     /// A capture reads the composed frame.
     pub reads_frame: bool,
+    /// Size of `frame`: the whole desktop.
     pub size: (i32, i32),
+    /// Size of the monitor the frame was drawn for.
+    pub drawn: (i32, i32),
     pub frame: &'a mut PixelStorage,
     pub hdr_bytes: &'a mut Vec<u8>,
     pub stream: Option<&'a mut Arc<Vec<u32>>>,
 }
 
 impl Renderer {
+    /// Holds the fence of the frame just submitted until its flip or readback.
+    pub fn hold(&mut self, fence: OwnedFd, poll: &Poll) -> Result<()> {
+        self.capture.frame = Some(self.canvas.frame());
+        self.capture.hold(fence, poll)
+    }
+
+    /// Frees what the held frame used, unless a later frame still runs: beginning the
+    /// next one does it then.
+    fn reap_held(&mut self) -> Result<()> {
+        if self
+            .capture
+            .frame
+            .is_none_or(|frame| frame == self.canvas.frame())
+        {
+            self.canvas.reap_completed()?;
+        }
+
+        Ok(())
+    }
+
     /// When the render fence of the last KMS frame signalled, once; for pacing.
     /// Called when the flip lands: a fence nobody watches is read here.
     pub fn signalled(&mut self, poll: &Poll, sequence: u64) -> Result<Option<u64>> {
@@ -222,7 +259,7 @@ impl Renderer {
         }
 
         if signalled.is_some() {
-            self.canvas.reap_completed()?;
+            self.reap_held()?;
         }
         self.canvas.release_unused_upload();
         Ok(signalled)
@@ -246,7 +283,7 @@ impl Renderer {
         }
 
         self.publish_gpu_profile();
-        self.canvas.reap_completed()?;
+        self.reap_held()?;
         self.canvas.release_unused_upload();
         Ok(())
     }
@@ -259,7 +296,9 @@ impl Renderer {
 
         let (w, h) = targets.size;
 
-        if self.direct || !targets.reads_frame || self.canvas.size() != (w as u32, h as u32) {
+        let drawn = (targets.drawn.0 as u32, targets.drawn.1 as u32);
+
+        if self.direct || !targets.reads_frame || self.canvas.size() != drawn {
             return Ok(());
         }
 

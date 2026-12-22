@@ -145,6 +145,16 @@ impl Canvas {
         self.slot.wait()
     }
 
+    /// Whether no submitted frame is still running.
+    pub fn idle(&self) -> Result<bool> {
+        self.slot.ready()
+    }
+
+    /// Counts the frames begun on this canvas.
+    pub fn frame(&self) -> u64 {
+        self.recording
+    }
+
     /// Release resources removed by the last frame once the submission has finished.
     pub fn reap_completed(&mut self) -> Result<()> {
         self.slot.confirm_completion()?;

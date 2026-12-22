@@ -234,3 +234,24 @@ fn a_draw_outside_the_monitor_is_refused() {
     assert!(paint.fill(area(0, 0, 4, 4), [0.; 4]).is_err());
     assert!(paint.overwrite(RIGHT, [0.; 4]).is_ok());
 }
+
+/// The display can come back on another monitor while its scanout images exist.
+#[test]
+fn scanout_images_do_not_keep_the_size_of_the_last_monitor() {
+    let Some(mut canvas) = open(LEFT.width, LEFT.height) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    // As `make_scanout` leaves them, without export, which the software renderer lacks.
+    let graphics = canvas.target.graphics.clone();
+    let second = OutputTarget::new(graphics, LEFT.width, LEFT.height).unwrap();
+    canvas.chain = vec![None, Some(second)];
+
+    frame(&mut canvas, LEFT);
+    assert!(!canvas.show(LEFT).unwrap(), "nothing changed");
+
+    let taller = area(0, 0, 40, 48);
+    assert!(canvas.show(taller).unwrap());
+    assert_eq!(canvas.targets(), 0, "the old images are not shown again");
+    let (captured, _) = frame(&mut canvas, taller);
+    assert_eq!(captured.len(), 40 * 48 * 4);
+}

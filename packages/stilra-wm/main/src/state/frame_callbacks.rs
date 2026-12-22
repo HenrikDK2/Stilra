@@ -74,9 +74,14 @@ impl State {
 
         let overview = self.render.anim.overview.visible();
         let cursor = self.pointer.cursor.surface();
+        let scope = self.frame_scope();
         let mut waiting_placed = 0;
 
         for surface in &self.surfaces {
+            if !scope.shows(surface, cursor == Some(&surface.obj)) {
+                continue;
+            }
+
             if surface.frames.completed > 0 {
                 return true;
             }
@@ -100,7 +105,16 @@ impl State {
 
         let hidden = self.occluded_ids();
         // `occluded_ids` contains only placed surfaces with callbacks waiting.
-        let pending = hidden.len() < waiting_placed;
+        let covered = if self.views.several() {
+            self.surfaces
+                .iter()
+                .filter(|surface| scope.shows(surface, false))
+                .filter(|surface| hidden.binary_search(&surface.id).is_ok())
+                .count()
+        } else {
+            hidden.len()
+        };
+        let pending = covered < waiting_placed;
         self.callbacks.occlusion.recycle(hidden);
 
         pending

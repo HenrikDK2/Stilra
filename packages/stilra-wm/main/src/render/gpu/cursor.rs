@@ -37,7 +37,7 @@ impl Sprite {
             .pointer
             .cursor
             .pass
-            .map(|pointer| sprite_rect(pointer, image).clip(state.bounds()));
+            .map(|pointer| sprite_rect(pointer, image).clip(state.drawn_area()));
 
         // Whole-frame damage (modeset, scene changes) covers the sprite itself; the
         // sprite redraws whenever it intersects damage, so only its own changes count.
@@ -89,7 +89,7 @@ pub(super) fn shown(state: &State, damage: &[Rect], veil: u8, out: &mut Vec<Show
     };
 
     let sprite = sprite_rect(pointer, state.pointer.cursor.image());
-    let over_codes = !sdr_under(state, sprite.clip(state.bounds()));
+    let over_codes = !sdr_under(state, sprite.clip(state.drawn_area()));
 
     for &damage in damage {
         let clip = sprite.clip(damage);
@@ -121,7 +121,7 @@ pub(super) fn sdr_sprites(state: &State) -> Vec<(u32, Area, Area)> {
     let clips = state
         .dirty
         .iter()
-        .map(|damage| sprite.clip(damage.clip(state.bounds())));
+        .map(|damage| sprite.clip(damage.clip(state.drawn_area())));
 
     clips
         .filter(|clip| visible(*clip))

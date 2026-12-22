@@ -28,6 +28,13 @@ pub struct Screen {
     capture: Readback,
 }
 
+impl Screen {
+    /// Follows its monitor to another place on the desktop; the pixels stay as they are.
+    pub fn move_to(&mut self, x: i32, y: i32) {
+        self.origin = (x, y);
+    }
+}
+
 impl Canvas {
     /// Images for the monitor that shows `area` of the desktop.
     pub fn new_screen(&self, area: Area) -> Result<Screen> {

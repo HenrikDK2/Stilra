@@ -188,8 +188,16 @@ fn pruned_backdrop_updates_keep_pixels_and_sampling_borders() {
         if limited {
             // Resize discards effect images and coefficients together; the
             // retained WM cache must still be rebuilt when the GPU cache is new.
-            assert!(optimized.resize_offscreen(112, 56).unwrap());
-            assert!(optimized.resize_offscreen(96, 48).unwrap());
+            assert!(
+                optimized
+                    .show(super::area(Rect::new(0, 0, 112, 56)))
+                    .unwrap()
+            );
+            assert!(
+                optimized
+                    .show(super::area(Rect::new(0, 0, 96, 48)))
+                    .unwrap()
+            );
         }
 
         let full = old.entries[&id].key.area;

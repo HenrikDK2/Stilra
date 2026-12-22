@@ -197,7 +197,8 @@ pub(super) fn resume<'a>(
     gauges::request(gauges::RESUME);
     let last = devices.borrow_mut().last.take();
     let output = on_any_mode(options, |options| {
-        devices.borrow().resume(options, fd.try_clone()?)
+        let connector = last.as_ref().map(|plan| plan.connector);
+        devices.borrow().resume(options, fd.try_clone()?, connector)
     });
     let found = output.and_then(|plan| {
         let planes = PreparedPlanes::new(options, state.render.gpu.is_some(), &plan)?;
@@ -262,6 +263,8 @@ pub(crate) fn step(
         session.reconcile_inputs(state)?;
     }
 
+    session.follow_monitors(devices, options, state)?;
+
     if !session.wait.due(stilra_sys::time::monotonic_ns) {
         return Ok(session.arm_retry()?);
     }
@@ -277,6 +280,7 @@ pub(crate) fn step(
         Err(error) => {
             stilra_log::debug!("kms", "still no display: {error}");
             session.wait_for_output(state)?;
+            session.probe();
         }
     }
 
@@ -301,7 +305,14 @@ impl Session<'_> {
             return Ok(());
         }
 
-        match self.head.draw_frame(state, input)? {
+        let drawn = if self.others.is_empty() {
+            let output = self.head.output;
+            state.draw_view(output, |state| self.head.draw_frame(state, input))??
+        } else {
+            self.draw_monitors(state, input)?
+        };
+
+        match drawn {
             Drawn::Refused => self.wait_after_refusal(state)?,
             Drawn::Lit => self.reconcile_inputs(state)?,
             Drawn::Settled => {}
@@ -352,7 +363,9 @@ impl Session<'_> {
     ) -> Result<(Prepared, PreparedPlanes)> {
         let mut plan = on_any_mode(options, |options| {
             let card = self.head.plan.card.as_fd().try_clone_to_owned()?;
-            devices.borrow().resume(options, card)
+            devices
+                .borrow()
+                .resume(options, card, Some(self.head.plan.connector))
         })?;
         plan.card = self.head.plan.card.clone();
         let planes = PreparedPlanes::new(options, state.render.gpu.is_some(), &plan)?;

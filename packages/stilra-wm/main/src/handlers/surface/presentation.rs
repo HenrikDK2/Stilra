@@ -112,6 +112,19 @@ impl Surface {
         }
     }
 
+    /// The surface moved to another monitor before the frame it was submitted with was
+    /// shown: the next frame there reports its feedback.
+    pub(crate) fn recall_feedback(&mut self) {
+        let presentation = &mut self.frames.presentation;
+
+        if !presentation.submitted.is_empty() {
+            presentation.submitted.append(&mut presentation.ready);
+            std::mem::swap(&mut presentation.submitted, &mut presentation.ready);
+        }
+
+        self.frames.timing.ready |= std::mem::take(&mut self.frames.timing.submitted);
+    }
+
     /// Hand ready feedback of a hidden captured surface to the capture frame.
     pub(crate) fn submit_captured_feedback(&mut self) {
         if self.frames.presentation.submitted.is_empty() {
@@ -307,7 +320,14 @@ impl State {
     pub fn submit_feedback(&mut self) {
         let direct = self.present_path() == crate::render::direct::PresentPath::Direct;
 
+        let scope = self.frame_scope();
+        let cursor = self.pointer.cursor.surface();
+
         for surface in &mut self.surfaces {
+            if !scope.take(surface, cursor == Some(&surface.obj)) {
+                continue;
+            }
+
             // prepare_present retains only the client image backing this output.
             surface.submit_feedback(direct && surface.held.is_some());
         }

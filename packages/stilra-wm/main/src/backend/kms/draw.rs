@@ -53,7 +53,7 @@ impl Head<'_> {
         if let Some(tuning) = tuning {
             crate::render::sdr_output::configure(state, &tuning);
         }
-        state.dirty.add(state.bounds());
+        state.dirty.add(state.drawn_area());
 
         for p in &self.plan.color.settings {
             self.initial.set(
@@ -123,7 +123,7 @@ impl Head<'_> {
         req.set(self.plan.plane, &self.fb, b.fb_id().into())?;
         super::scanout::apply(self.scanout_device.as_ref(), state, self.modeset, req)?;
         // opt-switch: owner=lead since=2026-12-17
-        let primary = (self.plan.plane, state.bounds());
+        let primary = (self.plan.plane, state.on_monitor(state.drawn_area()));
         self.clips
             .attach(&self.plan.card, primary, req, self.modeset)?;
 
@@ -131,12 +131,9 @@ impl Head<'_> {
             req.set(self.plan.crtc, prop, enabled.into())?
         }
 
+        let target = Target::of(&self.pointer, self.plan.crtc, software, state);
         if let Some(p) = &mut self.pointer.plane {
-            p.place(
-                req,
-                Target::of(self.pointer.rect, self.plan.crtc, software, state),
-                &state.pointer.cursor,
-            )?;
+            p.place(req, target, &state.pointer.cursor)?;
         }
 
         let seq = state.clock.seq + 1;
@@ -153,7 +150,12 @@ impl Head<'_> {
 
         Self::note_cursor_path(state, seq, self.pointer.plane.is_some(), (software, vulkan));
         let mut commit = |request: &drm::AtomicRequest, state: &mut State| {
-            let parts = (self.watchdog, &mut self.restore_color, &self.plan);
+            let parts = (
+                self.watchdog,
+                &mut self.restore_color,
+                &self.plan,
+                self.company,
+            );
             commit_atomic(parts, state, request, (seq, reused))
         };
 
@@ -226,6 +228,9 @@ impl Head<'_> {
             self.arm_wake_retry()?;
             return Ok(Some(Drawn::Settled));
         }
+        if self.put_off(state, &error)? {
+            return Ok(Some(Drawn::Settled));
+        }
         if !self.modeset {
             return Err(super::flip::rejected(state, error));
         }
@@ -266,9 +271,14 @@ impl Head<'_> {
         software_cursor(&p, [req, &mut self.initial], state, paint)?;
         let fb = self.buffers[self.next].fb_id();
         req.set(self.plan.plane, &self.fb, fb.into())?;
-        let parts = (self.watchdog, &mut self.restore_color, &self.plan);
+        let parts = (
+            self.watchdog,
+            &mut self.restore_color,
+            &self.plan,
+            self.company,
+        );
         commit_atomic(parts, state, req, (seq, reused))?;
-        self.buffers[self.next ^ 1].damage.add(state.bounds());
+        self.buffers[self.next ^ 1].damage.fill();
         Ok(())
     }
 
@@ -326,8 +336,8 @@ fn software_cursor(
     detach_cursor_plane(plane, requests)?;
     state.direct.target = |_| PresentPath::Compose;
     state.prepare_present();
-    state.dirty.add(state.bounds());
-    buffers[next].damage.add(state.bounds());
+    state.dirty.add(state.drawn_area());
+    buffers[next].damage.fill();
     paint_dumb(
         buffers,
         next,

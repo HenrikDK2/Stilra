@@ -21,6 +21,8 @@ impl State {
             self.resize_canvas(w, h);
         }
 
+        self.place_views();
+
         self.scale = self.outputs[0].scale;
         self.follow_cursor_scale();
     }

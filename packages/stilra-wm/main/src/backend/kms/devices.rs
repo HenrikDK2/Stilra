@@ -1,4 +1,7 @@
-use super::{Options, Plan, plan::Result};
+use super::{
+    Options, Plan,
+    plan::{Found, Result, Wanted},
+};
 use std::{
     collections::HashMap,
     fs, io,
@@ -20,6 +23,8 @@ pub(crate) struct Devices {
     card: Option<DeviceId>,
     /// The output of the session that left the display.
     pub(super) last: Option<Plan>,
+    /// Every monitor seen so far, by the id of its output.
+    monitors: wm_kms::heads::known::Monitors,
     inputs: HashMap<DeviceId, Option<OwnedFd>>,
 }
 
@@ -44,6 +49,7 @@ impl Devices {
             _console: console,
             card: None,
             last: None,
+            monitors: Default::default(),
             inputs: HashMap::new(),
         })
     }
@@ -87,16 +93,47 @@ impl Devices {
         Ok(())
     }
 
-    pub fn resume(&self, options: &Options, fd: OwnedFd) -> Result<Plan> {
+    /// The monitor to go on with, `connector`'s if it is still there.
+    pub fn resume(&self, options: &Options, fd: OwnedFd, connector: Option<u32>) -> Result<Plan> {
+        Plan::discover_first(options, connector, self.reopen(fd))?
+            .ok_or_else(|| "no matching connected output".into())
+    }
+
+    /// The `wanted` monitors of the card in use.
+    pub(super) fn find(
+        &self,
+        options: &Options,
+        card: &Card,
+        wanted: &Wanted<'_>,
+    ) -> Result<Option<Found>> {
+        let fd = card.as_fd().try_clone_to_owned()?;
+        let mut found = Plan::discover_all(options, wanted, self.reopen(fd))?;
+
+        // All plans share one descriptor, whose events the loop reads.
+        for plan in found.iter_mut().flat_map(|found| &mut found.lit) {
+            plan.card = card.clone();
+        }
+
+        Ok(found)
+    }
+
+    /// Opens the card in use as `fd`, once, and no other one.
+    fn reopen(&self, fd: OwnedFd) -> impl FnMut(&Path) -> io::Result<Card> {
         let mut file = Some(fd);
-        Plan::discover(options, |path| {
+
+        move |path| {
             if Some(id(path)?) != self.card {
                 return Err(io::ErrorKind::NotFound.into());
             }
 
             Card::from_file(file.take().ok_or(io::ErrorKind::NotFound)?.into())
-        })?
-        .ok_or_else(|| "no matching connected output".into())
+        }
+    }
+
+    /// The output ids of the monitors that are connected now.
+    pub(super) fn numbers(&mut self, connected: &[&Plan]) -> Vec<u32> {
+        let seen: Vec<_> = connected.iter().map(|plan| plan.seen()).collect();
+        self.monitors.numbers(&seen)
     }
 
     pub fn input(&mut self, path: &Path) -> io::Result<Device> {

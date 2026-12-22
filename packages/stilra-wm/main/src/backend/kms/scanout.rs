@@ -211,7 +211,7 @@ impl State {
                     }
 
                     // The next frame composes the refused surface; its lease is imported then.
-                    self.dirty.add(self.bounds());
+                    self.dirty.add(self.drawn_area());
                     self.plan_planes();
                     None
                 }
@@ -337,7 +337,7 @@ impl State {
             if let Some(shown) = &shown {
                 // Omit on-screen `(x, y)` so 1px cursor moves do not trigger TEST_ONLY,
                 // while keeping size and edge-clipping distinct and Slot::Cursor in keys.
-                let bounds = self.bounds();
+                let bounds = self.on_monitor(self.drawn_area());
                 let clipped = shown.destination.clip(bounds) != shown.destination;
                 let destination = if clipped {
                     shown.destination

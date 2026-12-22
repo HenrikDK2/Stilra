@@ -128,7 +128,7 @@ fn configure_stage(state: &mut State, tuning: &ColorTuning) {
 
     if !wanted {
         if state.render.sdr_output.take().is_some() {
-            state.dirty.add(state.bounds());
+            state.dirty.add(state.drawn_area());
         }
 
         return;
@@ -148,7 +148,7 @@ fn configure_stage(state: &mut State, tuning: &ColorTuning) {
         temperature,
         profile,
     )));
-    state.dirty.add(state.bounds());
+    state.dirty.add(state.drawn_area());
 }
 
 /// Applies the night light color temperature and repaints the output.
@@ -178,7 +178,7 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
 
     // A fade step keeps the CRTC tables' sizes: no TEST_ONLY.
     super::sdr_hardware::offer(state, false);
-    state.dirty.add(state.bounds());
+    state.dirty.add(state.drawn_area());
 }
 
 /// Starts the stage when the night light leaves neutral and drops it when it
@@ -203,7 +203,7 @@ fn follow_temperature(state: &mut State, kelvin: Option<f32>) -> bool {
     state.render.sdr_output = started;
     // A started stage goes to the CRTC tables; a dropped one clears them.
     super::sdr_hardware::offer(state, false);
-    state.dirty.add(state.bounds());
+    state.dirty.add(state.drawn_area());
 
     true
 }

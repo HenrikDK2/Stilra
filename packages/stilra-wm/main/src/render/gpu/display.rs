@@ -15,7 +15,7 @@ pub(super) fn veil_after_capture(state: &State) -> bool {
 /// No damage means no frame, so the shown pixels stay as they are.
 pub(super) fn damage(state: &mut State) {
     if veil_after_capture(state) && !state.dirty.is_empty() {
-        state.dirty.add(state.bounds());
+        state.dirty.add(state.drawn_area());
     }
 }
 
@@ -25,7 +25,7 @@ pub(super) fn sdr_shade(state: &State) -> Vec<(Area, [f32; 4])> {
         return Vec::new();
     }
 
-    let damage = state.dirty.iter().map(|rect| rect.clip(state.bounds()));
+    let damage = state.dirty.iter().map(|rect| rect.clip(state.drawn_area()));
 
     damage
         .flat_map(move |rect| state.veil_areas(rect))

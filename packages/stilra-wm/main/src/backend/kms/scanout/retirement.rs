@@ -1,7 +1,7 @@
 //! Framebuffer ownership across runtime replacement of the KMS session.
 use super::Scanout;
 use crate::backend::kms::{Buffer, cursor::CursorPlane};
-use crate::state::State;
+use crate::{render::planes::Slot, state::State};
 use std::io;
 use stilra_sys_display::drm;
 
@@ -40,13 +40,8 @@ fn owned_modeset<T>(held: &mut Vec<Owned<T>>, crtc: u32, result: &io::Result<()>
 }
 
 fn hold<Card>(held: &mut Vec<Retired<Card>>, card: Card, scanout: Box<Scanout>) {
-    let Scanout {
-        imports, gpu, crtc, ..
-    } = *scanout;
-    let framebuffers: Vec<_> = imports
-        .into_framebuffers()
-        .chain(gpu.into_framebuffers())
-        .collect();
+    let crtc = scanout.crtc;
+    let framebuffers = scanout.into_framebuffers();
 
     if !framebuffers.is_empty() {
         held.push(Retired {
@@ -87,7 +82,33 @@ fn clear_held<Card>(held: &mut Vec<Retired<Card>>, mut remove: impl FnMut(&Card,
     }
 }
 
+impl Scanout {
+    /// Every framebuffer it made, shown or not.
+    pub(in crate::backend::kms) fn into_framebuffers(self) -> Vec<u32> {
+        let Self { imports, gpu, .. } = self;
+
+        imports
+            .into_framebuffers()
+            .chain(gpu.into_framebuffers())
+            .collect()
+    }
+}
+
 impl State {
+    /// The overlay planes the monitor at hand can use.
+    pub(in crate::backend::kms) fn overlay_planes(&self) -> Vec<u32> {
+        let planes = self
+            .direct
+            .scanout
+            .iter()
+            .flat_map(|scanout| &scanout.planes);
+
+        planes
+            .filter(|plane| matches!(plane.slot, Slot::Overlay(_)))
+            .map(|plane| plane.id)
+            .collect()
+    }
+
     pub(in crate::backend::kms) fn retire_scanout(&mut self, card: &drm::Card) {
         if let Some(scanout) = self.direct.scanout.take() {
             hold(&mut self.direct.retirement.held, card.clone(), scanout);

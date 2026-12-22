@@ -34,8 +34,8 @@ impl Session<'_> {
             return self.drm_events(s);
         }
 
-        if token == 7 {
-            return self.head.repaint_wake(s);
+        if let Some(head) = self.heads_mut().find(|head| head.repaint == token) {
+            return s.in_view(head.output, |s| head.repaint_wake(s));
         }
 
         if token == super::hotplug::TOKEN {
@@ -44,6 +44,10 @@ impl Session<'_> {
 
         if token == super::connectors::TOKEN {
             return Ok(self.power_uevent()?);
+        }
+
+        if self.monitors.woke(token)? {
+            return Ok(());
         }
 
         if token == super::resume::TOKEN {

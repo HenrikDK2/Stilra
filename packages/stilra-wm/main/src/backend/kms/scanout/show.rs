@@ -25,7 +25,8 @@ impl State {
             return Ok(None);
         };
 
-        let destination = layer.rect;
+        let shown = layer.rect;
+        let destination = self.on_monitor(shown);
         let format = layer.format;
 
         let Some(surface) = self.surfaces.iter().find(|surface| surface.id == id) else {
@@ -47,8 +48,8 @@ impl State {
 
         let origin = surface.buffer_rect();
         let source = Rect::new(
-            destination.x - origin.x,
-            destination.y - origin.y,
+            shown.x - origin.x,
+            shown.y - origin.y,
             destination.w,
             destination.h,
         );

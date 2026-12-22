@@ -32,6 +32,7 @@ pub(super) fn paint_dumb(
             return Err("no renderer to compose the dumb buffer".into());
         };
 
+        let damage: Vec<_> = damage.iter().map(|rect| state.on_monitor(*rect)).collect();
         clips.record(
             super::super::damage_clips::ClipSource::Dumb,
             damage.iter().copied(),
@@ -53,10 +54,10 @@ pub(super) fn paint_dumb(
 
     clips.record(
         super::super::damage_clips::ClipSource::Dumb,
-        state.dirty.iter(),
+        state.dirty.iter().map(|rect| state.on_monitor(rect)),
     );
 
-    for r in state.dirty.iter() {
+    for r in state.dirty.iter().map(|rect| state.on_monitor(rect)) {
         for b in buffers.iter_mut() {
             b.damage.add(r)
         }
