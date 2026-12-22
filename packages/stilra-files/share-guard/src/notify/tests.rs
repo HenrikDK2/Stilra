@@ -68,3 +68,43 @@ fn only_the_body_is_escaped() {
         message.body[4]
     );
 }
+
+#[test]
+fn only_the_daemon_that_shows_a_question_may_answer_it() {
+    let device = Device::Ip(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7)));
+    let mut questions = Questions::default();
+    questions.sent.insert(3, ("ada".into(), device));
+
+    let from = |sender: &str, mut message: Message| {
+        message.sender = Some(sender.into());
+        message
+    };
+    let mut request = Message::call(NAME, PATH, NAME, "Notify", vec![]);
+    request.serial = 3;
+    request.sender = Some(":1.4".into());
+    let shown = from(":1.7", request.reply(vec![Value::U32(5)]));
+    assert!(questions.follow(&shown).is_none());
+
+    let invoked = |sender, key: &str| {
+        let body = vec![Value::U32(5), Value::String(key.into())];
+        from(sender, Message::signal(PATH, NAME, "ActionInvoked", body))
+    };
+    let closed = |sender| {
+        let body = vec![Value::U32(5), Value::U32(2)];
+        from(
+            sender,
+            Message::signal(PATH, NAME, "NotificationClosed", body),
+        )
+    };
+    assert!(questions.follow(&invoked(":1.9", "allow")).is_none());
+    assert!(questions.follow(&closed(":1.9")).is_none());
+    assert!(
+        !questions.is_empty(),
+        "another program settled the question"
+    );
+
+    let real = invoked(":1.7", "block");
+    let ((account, _), key) = questions.follow(&real).unwrap();
+    assert_eq!((account.as_str(), key), ("ada", "block"));
+    assert!(questions.is_empty());
+}

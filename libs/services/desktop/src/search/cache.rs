@@ -184,12 +184,64 @@ pub(super) fn cache_file(name: &str) -> Option<PathBuf> {
 /// Replace `file` atomically; a failed write leaves the old cache. Only the user can read it:
 /// it names their files and apps.
 pub(super) fn store(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    sweep(file);
     AtomicWrite::private(file).without_sync().write(bytes)
+}
+
+/// Removes what writers of `file` left behind when their process ended in the middle: search
+/// threads do not outlive the app. Never touches the file of a running process.
+fn sweep(file: &Path) {
+    let (Some(dir), Some(name)) = (file.parent(), file.file_name().and_then(OsStr::to_str)) else {
+        return;
+    };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let prefix = format!(".{name}.tmp-");
+    let ended =
+        |pid: u32| Path::new("/proc/self").exists() && !Path::new(&format!("/proc/{pid}")).exists();
+
+    for entry in entries.flatten() {
+        let left = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.strip_prefix(&prefix)?.split_once('-')?.0.parse().ok())
+            .is_some_and(ended);
+
+        if left {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_removes_what_ended_processes_left() {
+        let dir = std::env::temp_dir().join(format!("stilra-cache-sweep-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        // A pid above the kernel's largest never runs; this process and pid 1 do.
+        let ended = dir.join(".files.tmp-4194305-0");
+        let kept = [
+            format!(".files.tmp-{}-900", std::process::id()),
+            ".files.tmp-1-0".into(),
+            ".files.tmp-x-0".into(),
+            ".index.bin.tmp-4194305-0".into(),
+        ]
+        .map(|name| dir.join(name));
+        for path in kept.iter().chain([&ended]) {
+            fs::write(path, b"half").unwrap();
+        }
+
+        store(&dir.join("files"), b"fresh").unwrap();
+        assert!(!ended.exists());
+        assert!(kept.iter().all(|path| path.exists()));
+        assert_eq!(fs::read(dir.join("files")).unwrap(), b"fresh");
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn store_retries_past_existing_temp_file_and_writes_atomically() {

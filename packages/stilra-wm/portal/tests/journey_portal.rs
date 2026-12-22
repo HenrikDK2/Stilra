@@ -80,18 +80,28 @@ fn portal_settings() {
         settings::check(journey, &mut desk);
 
         // Inhibit returns at once; the frontend's Request.Close releases it.
-        let inhibit = Desk::impl_call(
-            INHIBIT_IMPL,
-            "Inhibit",
-            vec![
-                handle("inhibit"),
-                s("org.stilra.JourneyCapture"),
-                s(""),
-                Value::U32(8),
-                options(vec![("reason", s("Presentation"))]),
-            ],
+        // A video player asks for suspend and idle together (4 | 8); suspend alone is refused.
+        let inhibit = |flags| {
+            Desk::impl_call(
+                INHIBIT_IMPL,
+                "Inhibit",
+                vec![
+                    handle("inhibit"),
+                    s("org.stilra.JourneyCapture"),
+                    s(""),
+                    Value::U32(flags),
+                    options(vec![("reason", s("Presentation"))]),
+                ],
+            )
+        };
+        let serial = desk.send(inhibit(4));
+        let reply = desk.reply(journey, serial);
+        assert_eq!(
+            reply.kind,
+            stilra_journey::portalshare::Kind::Error,
+            "{reply:?}"
         );
-        let serial = desk.send(inhibit);
+        let serial = desk.send(inhibit(12));
         let reply = desk.reply(journey, serial);
         assert_eq!(
             reply.kind,
