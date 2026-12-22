@@ -205,8 +205,11 @@ impl Connection {
                 std::mem::take(&mut self.input_fds),
                 packed_bytes,
             ) {
-                Ok(message) if self.pending.accept(&message) => messages.push(message),
-                Ok(_) => {}
+                Ok(mut message) => {
+                    if self.pending.accept(&mut message) {
+                        messages.push(message);
+                    }
+                }
                 Err(error) => {
                     self.undecodable += 1;
 
