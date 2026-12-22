@@ -4,6 +4,7 @@
 //! The protocol crate `libs/protocol/x11` keeps its request encoder private, so this client
 //! carries its own framing until that crate exposes a raw request.
 
+use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -31,6 +32,8 @@ pub type Auth = (Vec<u8>, Vec<u8>);
 
 pub struct X {
     stream: UnixStream,
+    /// Events that arrived before a reply.
+    events: VecDeque<[u8; 32]>,
     base: u32,
     ids: u32,
     pub root: u32,
@@ -125,6 +128,7 @@ impl X {
             root: word(&body, screen),
             white: word(&body, screen + 8),
             stream,
+            events: VecDeque::new(),
             ids: 0,
         })
     }
@@ -144,8 +148,16 @@ impl X {
         self.stream.write_all(&packet)
     }
 
-    /// Reads one 32-byte packet; a reply's extra words are discarded.
+    /// The next 32-byte packet, first those that came before a reply; a reply's extra words
+    /// are discarded.
     pub fn read32(&mut self) -> io::Result<[u8; 32]> {
+        match self.events.pop_front() {
+            Some(event) => Ok(event),
+            None => self.read_packet(),
+        }
+    }
+
+    fn read_packet(&mut self) -> io::Result<[u8; 32]> {
         let mut packet = [0u8; 32];
         self.stream.read_exact(&mut packet)?;
 
@@ -157,15 +169,16 @@ impl X {
         Ok(packet)
     }
 
-    /// The next reply, skipping events. An X error packet fails the call.
+    /// The next reply; events before it wait for [`Self::read32`]. An X error packet fails
+    /// the call.
     pub fn reply(&mut self) -> io::Result<[u8; 32]> {
         loop {
-            let packet = self.read32()?;
+            let packet = self.read_packet()?;
 
             match packet[0] {
                 1 => return Ok(packet),
                 0 => return Err(io::Error::other(format!("X error {}", packet[1]))),
-                _ => {}
+                _ => self.events.push_back(packet),
             }
         }
     }
@@ -295,8 +308,9 @@ impl X {
                 35 => {
                     let mut extra = vec![0u8; word(&head, 4) as usize * 4];
                     self.stream.read_exact(&mut extra)?;
+                    self.events.push_back(head);
                 }
-                _ => {}
+                _ => self.events.push_back(head),
             }
         }
     }
@@ -305,5 +319,33 @@ impl X {
     pub fn sync(&mut self) -> io::Result<()> {
         self.request(OP_GET_INPUT_FOCUS, 0, &[])?;
         self.reply().map(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A key can arrive while the client waits for a reply.
+    #[test]
+    fn events_before_a_reply_are_read_after_it() {
+        let (stream, mut server) = UnixStream::pair().unwrap();
+        let mut x = X {
+            stream,
+            events: VecDeque::new(),
+            base: 0,
+            ids: 0,
+            root: 1,
+            white: 0,
+        };
+        for kind in [2, 3, 1, 9] {
+            let mut packet = [0; 32];
+            packet[0] = kind;
+            server.write_all(&packet).unwrap();
+        }
+
+        x.sync().unwrap();
+        let order = [(); 3].map(|()| x.read32().unwrap()[0]);
+        assert_eq!(order, [2, 3, 9]);
     }
 }
