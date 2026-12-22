@@ -181,3 +181,20 @@ fn settings_resolve_like_the_desktop() {
     );
     assert_eq!(parse("path = a.png\nmode = solid").path, None);
 }
+
+#[test]
+fn a_block_for_one_monitor_overrides_the_shared_wallpaper() {
+    let source = "wallpaper \"ACM Wide 42\" {\n mode = tile\n}\nwallpaper DP-1 {\n path = b.png\n mode = fit\n}\nwallpaper {\n path = a.png\n color = #102030\n}\n";
+    let home = Path::new("/home/alice");
+    let settings = |connector, description| {
+        let monitor = Configured::for_monitor(source, Some(home), connector, description);
+        assert_eq!(monitor.color, Some(0x10_20_30));
+        (monitor.path.unwrap(), monitor.mode)
+    };
+    assert_eq!(settings("DP-2", ""), (home.join("a.png"), Mode::Fill));
+    assert_eq!(settings("DP-1", ""), (home.join("b.png"), Mode::Fit));
+    assert_eq!(
+        settings("DP-1", "ACM Wide 42"),
+        (home.join("b.png"), Mode::Tile)
+    );
+}
