@@ -70,8 +70,15 @@ impl Monitors<'_> {
     pub(super) fn woke(&mut self, token: u64) -> io::Result<bool> {
         match token {
             PROBE => {
-                if let Some(probe) = &mut self.probe {
-                    self.look |= probe.finished()?;
+                if let Some(probe) = &mut self.probe
+                    && probe.finished()?
+                {
+                    self.look = true;
+
+                    // The next pass probes once more.
+                    if probe.stale() {
+                        self.settle.event(0);
+                    }
                 }
             }
             LOOK => {
