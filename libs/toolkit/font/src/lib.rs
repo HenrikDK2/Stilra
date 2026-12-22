@@ -13,7 +13,7 @@ mod read;
 mod variation;
 
 pub use bitmap::Bitmap;
-pub use discovery::FontIndex;
+pub use discovery::{EMOJI, FontIndex};
 pub use emoji::{emoji_candidate, text_units};
 pub use face::Face;
 pub use glyph_cache::GlyphCache;

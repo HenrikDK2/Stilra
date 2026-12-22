@@ -50,6 +50,30 @@ impl DirStamp {
     fn is_current(&self) -> bool {
         fs::metadata(&self.path).is_ok_and(|meta| Self::new(self.path.clone(), &meta) == *self)
     }
+
+    /// From the fields of a stored line.
+    fn parse([path, device, inode, seconds, nanoseconds]: [&str; 5]) -> Option<Self> {
+        Some(Self {
+            path: path.into(),
+            device: device.parse().ok()?,
+            inode: inode.parse().ok()?,
+            modified: (seconds.parse().ok()?, nanoseconds.parse().ok()?),
+        })
+    }
+}
+
+/// Whether the file at `path` is still the one that `stamp` was taken of.
+fn is_file_current(path: &Path, stamp: &str) -> bool {
+    path.starts_with("/nix/store")
+        || fs::metadata(path).is_ok_and(|meta| super::file_stamp(&meta) == stamp)
+}
+
+/// Whether `dirs` holds every one of `roots` that exists.
+fn covers(dirs: &[DirStamp], roots: &[PathBuf]) -> bool {
+    roots.iter().all(|root| {
+        // perf-ok: small bounded `dirs`; linear scan beats building an index
+        dirs.iter().any(|dir| dir.path == *root) || fs::metadata(root).is_err()
+    })
 }
 
 /// Everything one scan learned.
@@ -74,21 +98,8 @@ impl Snapshot {
             match fields[..] {
                 ["R", root] => snapshot.roots.push(root.into()),
                 ["D", path, device, inode, seconds, nanoseconds] => {
-                    let numbers = (
-                        device.parse(),
-                        inode.parse(),
-                        seconds.parse(),
-                        nanoseconds.parse(),
-                    );
-
-                    if let (Ok(device), Ok(inode), Ok(seconds), Ok(nanoseconds)) = numbers {
-                        snapshot.dirs.push(DirStamp {
-                            path: path.into(),
-                            device,
-                            inode,
-                            modified: (seconds, nanoseconds),
-                        });
-                    }
+                    let fields = [path, device, inode, seconds, nanoseconds];
+                    snapshot.dirs.extend(DirStamp::parse(fields));
                 }
                 ["F", path, stamp, family, style, aliases] => {
                     snapshot.records.insert(
@@ -113,14 +124,57 @@ impl Snapshot {
     pub fn is_current(&self, roots: &[PathBuf]) -> bool {
         self.roots == roots
             && self.dirs.iter().all(DirStamp::is_current)
-            && self.records.iter().all(|(path, record)| {
-                path.starts_with("/nix/store")
-                    || fs::metadata(path).is_ok_and(|meta| super::file_stamp(&meta) == record.stamp)
-            })
-            && roots.iter().all(|root| {
-                // perf-ok: small bounded `dirs`; linear scan beats building an index
-                self.dirs.iter().any(|dir| dir.path == *root) || fs::metadata(root).is_err()
-            })
+            && self
+                .records
+                .iter()
+                .all(|(path, record)| is_file_current(path, &record.stamp))
+            && covers(&self.dirs, roots)
+    }
+
+    /// The snapshot at `path` with only the records that `wanted` takes by family and legacy
+    /// family name. `None` unless [`Self::is_current`] holds for all of it.
+    pub fn read_current(
+        path: &Path,
+        roots: &[PathBuf],
+        wanted: impl Fn(&str, &str) -> bool,
+    ) -> Option<Self> {
+        let content = fs::read_to_string(path).ok()?;
+        let mut snapshot = Self::default();
+
+        for line in content.lines() {
+            let mut fields = line.split('\t');
+            let mut field = || fields.next();
+
+            match field()? {
+                "R" => snapshot.roots.push(field()?.into()),
+                "D" => {
+                    let dir = DirStamp::parse([field()?, field()?, field()?, field()?, field()?])?;
+                    snapshot.dirs.push(dir);
+                }
+                "F" => {
+                    let (path, stamp) = (Path::new(field()?), field()?);
+                    let (family, style, aliases) = (field()?, field()?, field()?);
+
+                    if !is_file_current(path, stamp) {
+                        return None;
+                    }
+
+                    if wanted(family, aliases) {
+                        let record = Record {
+                            stamp: stamp.into(),
+                            family: family.into(),
+                            style: style.into(),
+                            aliases: aliases.into(),
+                        };
+                        snapshot.records.insert(path.into(), record);
+                    }
+                }
+                _ => return None,
+            }
+        }
+
+        let same = snapshot.roots == roots && snapshot.dirs.iter().all(DirStamp::is_current);
+        (same && covers(&snapshot.dirs, roots)).then_some(snapshot)
     }
 
     /// Write atomically through a temporary file. A name that cannot be
