@@ -180,8 +180,8 @@ impl crate::Screen {
                 self.drawer,
                 Some(View::Dashboard | View::Section(Control::Media))
             ) {
-                self.drawer_click = None;
-                self.drawer_pointer = Default::default();
+                self.drawer_input.hit = None;
+                self.drawer_input.pointer = Default::default();
                 self.dirty[0] = true;
             }
         }
@@ -202,15 +202,16 @@ impl crate::Screen {
         }
 
         self.dirty[0] = true;
-        self.drawer_click = None;
-        self.drawer_pointer = Default::default();
+        self.drawer_input.hit = None;
+        self.drawer_input.pointer = Default::default();
 
         if self
-            .drawer_focus
+            .drawer_input
+            .focus
             .current()
             .is_some_and(|slot| !tiles.shown(slot))
         {
-            self.drawer_focus.set(None);
+            self.drawer_input.focus.set(None);
         }
 
         let detail_slot = match self.detail {

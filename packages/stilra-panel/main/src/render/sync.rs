@@ -152,7 +152,7 @@ impl State {
                 screen.set_scale(frame.scale());
                 screen.set_session_actions(self.session_actions);
                 screen.set_resource_usage(self.resources.usage);
-                let previous = screen.card_hit;
+                let previous = screen.drawer_input.card_hit;
                 screen.refresh_details(content);
                 screen.check_app_menu();
                 screen.sync_live(&self.live);
@@ -162,7 +162,7 @@ impl State {
                     cursor_changed = if key.popup {
                         screen.app_menu.is_some()
                     } else {
-                        previous != screen.card_hit
+                        previous != screen.drawer_input.card_hit
                     };
                 }
                 screen.sync_previews(self.panel.as_ref(), output, queue);

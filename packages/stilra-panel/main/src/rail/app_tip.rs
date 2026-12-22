@@ -24,6 +24,15 @@ pub struct Tip {
     description: String,
 }
 
+#[derive(Default)]
+pub(crate) struct TipState {
+    /// App tile under the pointer, waiting for the tooltip delay.
+    pub(crate) hover: Option<usize>,
+    /// The tooltip timer must be restarted or cancelled.
+    arm: bool,
+    pub(crate) shown: Option<Tip>,
+}
+
 impl Tip {
     pub fn widget(&self) -> Tooltip<'_> {
         Tooltip::new(&self.name).detail(&self.description)
@@ -89,12 +98,12 @@ impl Screen {
             })
             .filter(|_| self.app_menu.is_none() && self.drawer.is_none());
 
-        if self.tip_hover == tile {
+        if self.tip.hover == tile {
             return;
         }
 
-        self.tip_hover = tile;
-        self.tip_arm = true;
+        self.tip.hover = tile;
+        self.tip.arm = true;
         self.close_tip();
     }
 
@@ -133,10 +142,11 @@ impl Screen {
 
         if self
             .tip
+            .shown
             .as_ref()
             .is_some_and(|tip| tip.name != name || tip.description != description)
         {
-            self.tip = Some(Tip { name, description });
+            self.tip.shown = Some(Tip { name, description });
 
             if let Some(popup) = &mut self.popup {
                 popup.dirty = true;
@@ -146,13 +156,13 @@ impl Screen {
 
     /// Opens the tooltip of the hovered tile when no other rail popup is open.
     fn show_tip(&mut self, content: &Content, desktop: &crate::desktop::Desktop, previews: bool) {
-        let Some(index) = self.tip_hover.filter(|_| self.detail.is_none()) else {
+        let Some(index) = self.tip.hover.filter(|_| self.detail.is_none()) else {
             return;
         };
 
         let Some(rail) = &self.rail else { return };
         let Some(widget) = rail.widgets.get(index) else {
-            self.tip_hover = None;
+            self.tip.hover = None;
             return;
         };
 
@@ -162,7 +172,7 @@ impl Screen {
             .or_else(|| indicator_tip(widget.kind, content))
             && (!name.trim().is_empty() || !description.trim().is_empty())
         {
-            self.tip = Some(Tip { name, description });
+            self.tip.shown = Some(Tip { name, description });
             self.detail = Some(Detail::AppTip(index));
             return;
         }
@@ -188,7 +198,7 @@ impl Screen {
             return;
         }
 
-        self.tip = Some(Tip {
+        self.tip.shown = Some(Tip {
             name: app.name.clone(),
             description: String::new(),
         });
@@ -246,7 +256,7 @@ impl State {
         let mut changed = false;
 
         for (_, screen) in self.screens.iter_mut() {
-            changed |= std::mem::take(&mut screen.tip_arm);
+            changed |= std::mem::take(&mut screen.tip.arm);
         }
 
         if !changed {
@@ -256,7 +266,7 @@ impl State {
         if self
             .screens
             .iter()
-            .any(|(_, screen)| screen.tip_hover.is_some())
+            .any(|(_, screen)| screen.tip.hover.is_some())
         {
             timer.reset(DELAY / stilra_os::time::scale())
         } else {

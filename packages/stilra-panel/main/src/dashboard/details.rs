@@ -296,8 +296,8 @@ impl Screen {
             Some(old) => slide::Slide::between(&old, &self.options.keyed_tops(), Instant::now()),
             None => Default::default(),
         };
-        self.card_hit = None;
-        self.card_pointer = Default::default();
+        self.drawer_input.card_hit = None;
+        self.drawer_input.card_pointer = Default::default();
         self.options.selected = pairing.unwrap_or_else(|| match (switched, kept) {
             (false, Some(index)) => index,
             _ => self.options.first_selectable(),

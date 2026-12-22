@@ -200,7 +200,7 @@ impl crate::Screen {
 
     /// Tab follows the actual buttons in visual order and finishes on a seekable track.
     pub fn step_media(&mut self, forward: bool) -> bool {
-        if self.drawer_focus.current() != Some(MEDIA) {
+        if self.drawer_input.focus.current() != Some(MEDIA) {
             return false;
         }
         let current = self.playback.focus;
@@ -219,7 +219,8 @@ impl crate::Screen {
     }
 
     pub fn media_key(&mut self, key: SliderKey) -> bool {
-        if self.drawer_focus.current() != Some(MEDIA) || self.playback.focus != MediaFocus::Timeline
+        if self.drawer_input.focus.current() != Some(MEDIA)
+            || self.playback.focus != MediaFocus::Timeline
         {
             return false;
         }

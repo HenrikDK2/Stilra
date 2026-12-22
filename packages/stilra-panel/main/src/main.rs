@@ -129,7 +129,7 @@ fn run() -> Result<()> {
             if state
                 .screens
                 .iter()
-                .any(|(_, screen)| !screen.commands.is_empty() || !screen.tray_commands.is_empty())
+                .any(|(_, screen)| !screen.commands.is_empty() || !screen.tray.commands.is_empty())
             {
                 events.command(|source| {
                     state.apply_commands(&mut source.0.borrow_mut().services);

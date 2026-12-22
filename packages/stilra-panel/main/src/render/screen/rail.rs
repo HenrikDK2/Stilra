@@ -3,7 +3,7 @@
 use super::*;
 use crate::drawer::{CONTROLS, MediaFocus, Zone};
 use crate::popup::Detail;
-use stilra_ui::interact::Ease;
+use stilra_ui::interact::{Ease, PointerFeedback};
 
 #[derive(Default)]
 pub(super) struct DrawerFeedback {
@@ -38,16 +38,18 @@ impl Screen {
             moving |= ease(value, target, sample);
         }
 
-        let focus = self.drawer_focus.current();
+        let focus = self.drawer_input.focus.current();
         let title = self
-            .drawer_click
+            .drawer_input
+            .hit
             .is_some_and(|hit| hit.zone == Zone::MediaName)
             || (focus == crate::drawer::slot_of(crate::popup::Control::Media)
                 && self.playback.focus == MediaFocus::Title);
         moving |= ease(&mut feedback.title, title, sample);
-        let drag = self.slider_drag.map(|(slot, _)| slot);
+        let drag = self.drawer_input.slider_drag.map(|(slot, _)| slot);
         let track = drag.or_else(|| {
-            self.drawer_click
+            self.drawer_input
+                .hit
                 .filter(|hit| matches!(hit.zone, Zone::Track(_) | Zone::Seek(_)))
                 .map(|hit| hit.index)
         });
@@ -138,7 +140,7 @@ impl Screen {
 
     pub(super) fn drawer_marks(&self, sample: u64) -> crate::paint::Marks {
         crate::paint::Marks {
-            pointer: self.drawer_pointer,
+            pointer: self.drawer_input.pointer,
             playback: self.playback,
             title: self.pointer_paint.drawer.title.amount(sample),
             active: self
@@ -150,7 +152,7 @@ impl Screen {
             keyboard: self.pointer_paint.drawer.focus,
             track: self.pointer_paint.drawer.track,
             sample,
-            focus: self.drawer_focus.current(),
+            focus: self.drawer_input.focus.current(),
             open: self.drawer.and(self.expand.slot).map(|slot| {
                 (
                     slot,
@@ -171,9 +173,9 @@ impl Screen {
         Some(crate::paint::CardView {
             card,
             control: crate::drawer::CONTROLS[slot],
-            pointer: self.card_pointer,
+            pointer: self.drawer_input.card_pointer,
             sample,
-            hit: self.card_hit,
+            hit: self.drawer_input.card_hit,
         })
     }
 

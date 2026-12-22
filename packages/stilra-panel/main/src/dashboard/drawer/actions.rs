@@ -13,7 +13,9 @@ impl crate::Screen {
             self.options.history.pointer = position;
         }
         let over = self.track_card(position);
-        if self.card_hit.and_then(CardHit::row).is_some() && self.options.focus != CardFocus::None {
+        if self.drawer_input.card_hit.and_then(CardHit::row).is_some()
+            && self.options.focus != CardFocus::None
+        {
             self.options.focus = CardFocus::None;
             self.damage_detail();
         }
@@ -35,13 +37,13 @@ impl crate::Screen {
         let over = hit.is_some();
         let hit = hit.flatten();
 
-        if hit.and_then(CardHit::row) != self.card_hit.and_then(CardHit::row) {
+        if hit.and_then(CardHit::row) != self.drawer_input.card_hit.and_then(CardHit::row) {
             self.damage_detail();
         }
 
-        self.card_hit = hit;
+        self.drawer_input.card_hit = hit;
 
-        if self.card_pointer.track(
+        if self.drawer_input.card_pointer.track(
             hit.and_then(|hit| hit.pointer_hit().action()),
             stilra_wlclient::monotonic_ns(),
         ) {
@@ -57,23 +59,24 @@ impl crate::Screen {
             |hit: Hit| matches!(hit.zone, Zone::Track(_) | Zone::Seek(_)).then_some(hit.index);
         let title = |hit: Hit| hit.zone == Zone::MediaName;
 
-        if self.drawer_click.is_some_and(title) != target.is_some_and(title) {
+        if self.drawer_input.hit.is_some_and(title) != target.is_some_and(title) {
             self.dirty[0] = true;
         }
 
-        let from = self.drawer_click.and_then(track);
+        let from = self.drawer_input.hit.and_then(track);
         let to = target.and_then(track);
 
         if from != to {
             self.mark_drawer(Some(Change { from, to }));
         }
 
-        self.drawer_click = target;
-        let before = self.drawer_pointer.hovered();
+        self.drawer_input.hit = target;
+        let before = self.drawer_input.pointer.hovered();
         let target = target.and_then(|hit| hit.pointer_hit().action());
 
         if self
-            .drawer_pointer
+            .drawer_input
+            .pointer
             .track(target, stilra_wlclient::monotonic_ns())
         {
             self.mark_drawer(Some(Change {
@@ -89,12 +92,12 @@ impl crate::Screen {
             return true;
         }
 
-        if self.card_drag.take().is_some() {
+        if self.drawer_input.card_drag.take().is_some() {
             self.damage_detail();
             return true;
         }
 
-        let Some((index, _)) = self.slider_drag.take() else {
+        let Some((index, _)) = self.drawer_input.slider_drag.take() else {
             return false;
         };
 
@@ -107,7 +110,7 @@ impl crate::Screen {
     }
 
     pub fn drag_card(&mut self, x: i32) -> bool {
-        let Some((index, target, last)) = self.card_drag else {
+        let Some((index, target, last)) = self.drawer_input.card_drag else {
             return false;
         };
 
@@ -120,7 +123,7 @@ impl crate::Screen {
         if !entry
             .is_some_and(|row| matches!(row.kind, Kind::Level(current, ..) if current == target))
         {
-            self.card_drag = None;
+            self.drawer_input.card_drag = None;
             return false;
         }
 
@@ -128,7 +131,7 @@ impl crate::Screen {
             let percent = stilra_ui::widgets::Slider::percent_at(super::level_track(rect), x);
 
             if percent != last {
-                self.card_drag = Some((index, target, percent));
+                self.drawer_input.card_drag = Some((index, target, percent));
                 self.commands.push(Command::CardLevel(target, percent));
             }
         }
@@ -156,15 +159,19 @@ impl crate::Screen {
             self.options.history.stop();
         }
         let now = stilra_wlclient::monotonic_ns();
-        let hit = self.card_hit.map_or(PointerHit::None, CardHit::pointer_hit);
-        let (changed, action) = self.card_pointer.button(hit, pressed, now);
+        let hit = self
+            .drawer_input
+            .card_hit
+            .map_or(PointerHit::None, CardHit::pointer_hit);
+        let (changed, action) = self.drawer_input.card_pointer.button(hit, pressed, now);
 
         if changed {
             self.damage_detail();
         }
 
         if let Some(hit) = action.or_else(|| {
-            self.card_hit
+            self.drawer_input
+                .card_hit
                 .filter(|hit| pressed && matches!(hit, CardHit::Level { .. }))
         }) {
             if let CardHit::Level {
@@ -173,16 +180,19 @@ impl crate::Screen {
                 percent,
             } = hit
             {
-                self.card_drag = Some((row, target, percent));
+                self.drawer_input.card_drag = Some((row, target, percent));
             }
 
             self.click_card(hit);
             return;
         }
 
-        let hit = self.drawer_click.map_or(PointerHit::None, Hit::pointer_hit);
-        let before = self.drawer_pointer.hovered();
-        let (changed, action) = self.drawer_pointer.button(hit, pressed, now);
+        let hit = self
+            .drawer_input
+            .hit
+            .map_or(PointerHit::None, Hit::pointer_hit);
+        let before = self.drawer_input.pointer.hovered();
+        let (changed, action) = self.drawer_input.pointer.button(hit, pressed, now);
 
         if changed {
             self.mark_drawer(Some(Change {
@@ -192,7 +202,8 @@ impl crate::Screen {
         }
 
         if let Some(hit) = action.or_else(|| {
-            self.drawer_click
+            self.drawer_input
+                .hit
                 .filter(|hit| pressed && matches!(hit.zone, Zone::Track(_) | Zone::Seek(_)))
         }) {
             if matches!(hit.zone, Zone::Track(_) | Zone::Seek(_)) {

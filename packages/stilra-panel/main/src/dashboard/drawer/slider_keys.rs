@@ -43,7 +43,8 @@ impl crate::Screen {
         }
 
         let Some(slot) = self
-            .drawer_focus
+            .drawer_input
+            .focus
             .current()
             .filter(|slot| SLIDERS.contains(slot))
         else {

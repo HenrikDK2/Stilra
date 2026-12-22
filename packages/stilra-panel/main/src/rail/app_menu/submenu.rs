@@ -35,7 +35,7 @@ impl Screen {
                 SubmenuIntent::Close if page == last => {
                     if let Some((id, _)) = menu.tray {
                         menu.stack.opening = None;
-                        self.tray_commands.push(crate::tray::Command::Menu(
+                        self.tray.commands.push(crate::tray::Command::Menu(
                             crate::tray::MenuAction::Page(id, None),
                         ));
                     }

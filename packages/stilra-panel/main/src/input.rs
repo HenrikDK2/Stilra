@@ -132,8 +132,8 @@ impl State {
 
         let slider_grab = self.screens.get_mut(key.output).is_some_and(|screen| {
             screen.playback.drag.is_some()
-                || screen.slider_drag.is_some()
-                || screen.card_drag.is_some()
+                || screen.drawer_input.slider_drag.is_some()
+                || screen.drawer_input.card_drag.is_some()
         });
 
         if !slider_grab && self.field_pointer(key, event) {
@@ -272,12 +272,13 @@ impl State {
                 return;
             }
 
-            if let (Some((index, last)), Some((x, _))) = (screen.slider_drag, position) {
+            if let (Some((index, last)), Some((x, _))) = (screen.drawer_input.slider_drag, position)
+            {
                 let track = screen.drawer_layout().slider_track(index);
                 let percent = Slider::percent_at(track, x as i32);
 
                 if percent != last {
-                    screen.slider_drag = Some((index, percent));
+                    screen.drawer_input.slider_drag = Some((index, percent));
                     screen.commands.push(crate::drawer::Command::Level(
                         crate::drawer::CONTROLS[index],
                         percent,

@@ -46,12 +46,13 @@ impl Screen {
             return Some(command);
         }
 
-        self.tray_input.click = None;
+        self.tray.input.click = None;
         let click = click.clone();
         activation.request_focus(seat, click.serial, move |state: &mut State, token| {
             if let Some(screen) = state.screens.get_mut(output) {
                 screen
-                    .tray_commands
+                    .tray
+                    .commands
                     .push(Command::Activate(click, Some(token.to_owned())));
             }
         });
@@ -65,7 +66,7 @@ impl Screen {
         token: Option<&str>,
     ) -> std::io::Result<()> {
         tray.activate(click.id, (click.x, click.y), click.secondary, token)?;
-        self.tray_input.click = (!click.secondary).then_some(click);
+        self.tray.input.click = (!click.secondary).then_some(click);
         Ok(())
     }
 
@@ -74,11 +75,12 @@ impl Screen {
 
         if refused.is_some()
             && let Some(click) = self
-                .tray_input
+                .tray
+                .input
                 .click
                 .take_if(|click| Some(click.id) == refused)
         {
-            self.tray_commands.push(Command::Refused(click));
+            self.tray.commands.push(Command::Refused(click));
         }
     }
 
@@ -95,6 +97,6 @@ impl Screen {
         menu.tray = Some((click.id, Vec::new()));
         self.app_menu = Some(menu);
         self.detail = Some(Detail::AppMenu(click.index));
-        self.tip_hover = None;
+        self.tip.hover = None;
     }
 }

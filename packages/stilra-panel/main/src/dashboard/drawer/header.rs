@@ -89,9 +89,9 @@ impl crate::Screen {
                 *full = true;
             }
 
-            self.drawer_click = None;
-            self.drawer_pointer = Default::default();
-            self.drawer_focus.set(None);
+            self.drawer_input.hit = None;
+            self.drawer_input.pointer = Default::default();
+            self.drawer_input.focus.set(None);
         }
     }
 

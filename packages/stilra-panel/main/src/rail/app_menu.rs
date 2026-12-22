@@ -325,6 +325,6 @@ impl State {
         menu.grab = self.seat.wl_seat().cloned().map(|seat| (seat, serial));
         screen.app_menu = Some(menu);
         screen.detail = Some(Detail::AppMenu(index));
-        screen.tip_hover = None;
+        screen.tip.hover = None;
     }
 }

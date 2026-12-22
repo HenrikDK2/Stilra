@@ -10,10 +10,7 @@ mod rail;
 mod reflow;
 use crate::{Content, config::Config, damage, widgets::Rail};
 
-use stilra_ui::{
-    Painter, Scale, Shapes,
-    interact::{Change, Focus, PointerFeedback},
-};
+use stilra_ui::{Painter, Scale, Shapes, interact::Change};
 
 use wayland_client::{Proxy, protocol::wl_surface::WlSurface};
 
@@ -23,13 +20,8 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 
 pub struct Screen {
     frost_region: stilra_app::FrostRegion,
-    /// Part of the open detail card under the pointer.
-    pub card_hit: Option<crate::drawer::CardHit>,
-    pub card_drag: Option<(usize, crate::details::LevelTarget, u8)>,
     pub options: crate::details::Options,
-    pub drawer_click: Option<crate::drawer::Hit>,
-    /// Slider row held by the pointer, and the last level sent while dragging it.
-    pub slider_drag: Option<(usize, u8)>,
+    pub drawer_input: crate::drawer::Input,
     pub playback: crate::drawer::MediaState,
     pub commands: Vec<crate::drawer::Command>,
     /// Rail clicks waiting for the main loop (workspace switch, app launch or focus).
@@ -47,22 +39,13 @@ pub struct Screen {
     pub(crate) section_closing: bool,
     /// Context menu of an app tile while its popup is open.
     pub app_menu: Option<crate::app_menu::AppMenu>,
-    pub tray_commands: Vec<crate::tray::Command>,
-    pub(crate) tray_input: crate::tray::Input,
-    pub tray_tips: Vec<(stilra_tray::ItemId, String, String)>,
-    /// App tile under the pointer, waiting for the tooltip delay.
-    pub tip_hover: Option<usize>,
-    /// The tooltip timer must be restarted or cancelled.
-    pub tip_arm: bool,
+    pub(crate) tray: crate::tray::Icons,
+    pub(crate) tip: crate::app_tip::TipState,
     /// Scroll distance gathered towards the next step.
     pub scroll_total: f64,
-    pub tip: Option<crate::app_tip::Tip>,
     pub previews: Option<crate::previews::Previews>,
     /// Toplevel handle the compositor was last asked to peek (0 = none).
     pub(crate) peek_sent: u32,
-    pub drawer_pointer: PointerFeedback<crate::drawer::Hit>,
-    pub card_pointer: PointerFeedback<crate::drawer::CardHit>,
-    pub drawer_focus: Focus,
     pub tiles: crate::drawer::Tiles,
     pub session_actions: crate::drawer::Header,
     /// The detail card under its dashboard row and its height animation.
@@ -104,11 +87,8 @@ impl Default for Screen {
     fn default() -> Self {
         Self {
             frost_region: Default::default(),
-            card_hit: None,
-            card_drag: None,
             options: Default::default(),
-            drawer_click: None,
-            slider_drag: None,
+            drawer_input: Default::default(),
             playback: Default::default(),
             commands: Vec::new(),
             rail_actions: Vec::new(),
@@ -125,18 +105,11 @@ impl Default for Screen {
             section_motion: Default::default(),
             section_closing: false,
             app_menu: None,
-            tray_commands: Vec::new(),
-            tray_input: Default::default(),
-            tray_tips: Vec::new(),
-            tip_hover: None,
-            tip_arm: false,
+            tray: Default::default(),
+            tip: Default::default(),
             scroll_total: 0.,
-            tip: None,
             previews: None,
             peek_sent: 0,
-            drawer_pointer: Default::default(),
-            card_pointer: Default::default(),
-            drawer_focus: Focus::default(),
             tiles: crate::drawer::Tiles::all(),
             session_actions: crate::drawer::Header::default(),
             expand: Default::default(),
@@ -214,13 +187,7 @@ impl Screen {
         self.section_motion = Default::default();
         self.section_closing = false;
         self.expand = Default::default();
-        self.drawer_focus = Focus::default();
-        self.drawer_pointer = Default::default();
-        self.card_pointer = Default::default();
-        self.card_hit = None;
-        self.card_drag = None;
-        self.drawer_click = None;
-        self.slider_drag = None;
+        self.drawer_input = Default::default();
         self.playback = Default::default();
 
         self.resize(view);
@@ -278,7 +245,7 @@ impl Screen {
     }
 
     pub fn reset(&mut self) {
-        self.tray_input = Default::default();
+        self.tray.input = Default::default();
         self.shapes = Shapes::default();
         self.popup_shapes = Shapes::default();
 

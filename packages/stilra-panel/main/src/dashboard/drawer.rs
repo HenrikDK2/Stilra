@@ -1,5 +1,5 @@
 use crate::popup::{Control, Detail};
-use stilra_ui::interact::{PointerHit, ResizeCursor};
+use stilra_ui::interact::{Focus, PointerFeedback, PointerHit, ResizeCursor};
 
 #[path = "drawer/actions.rs"]
 mod actions;
@@ -85,6 +85,21 @@ impl Command {
             Self::FocusPlayer => "focus-media-player",
         }
     }
+}
+
+/// Pointer and keyboard state of the open drawer; a drawer starts without any.
+#[derive(Default)]
+pub struct Input {
+    /// Dashboard control under the pointer.
+    pub hit: Option<Hit>,
+    pub pointer: PointerFeedback<Hit>,
+    pub focus: Focus,
+    /// Slider row held by the pointer, and the last level sent while dragging it.
+    pub slider_drag: Option<(usize, u8)>,
+    /// Part of the open detail card under the pointer.
+    pub card_hit: Option<CardHit>,
+    pub card_pointer: PointerFeedback<CardHit>,
+    pub card_drag: Option<(usize, crate::details::LevelTarget, u8)>,
 }
 
 /// Part of a dashboard row under the pointer.
@@ -177,7 +192,7 @@ impl crate::Screen {
                 self.commands.push(Command::FocusPlayer);
             }
             Some(Zone::Track(percent)) => {
-                self.slider_drag = Some((index, percent));
+                self.drawer_input.slider_drag = Some((index, percent));
                 self.commands.push(Command::Level(control, percent));
             }
             Some(Zone::Icon) if control == Control::Brightness => {}

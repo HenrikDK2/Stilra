@@ -20,7 +20,7 @@ impl State {
             return;
         }
 
-        if let Some(hit) = screen.drawer_click {
+        if let Some(hit) = screen.drawer_input.hit {
             if crate::drawer::CONTROLS
                 .get(hit.index)
                 .copied()
@@ -70,7 +70,7 @@ impl State {
             return;
         }
 
-        let control = match screen.drawer_click {
+        let control = match screen.drawer_input.hit {
             Some(hit) if SLIDERS.contains(&hit.index) => Some(crate::drawer::CONTROLS[hit.index]),
             Some(_) => None,
             None => screen.hovered_control(),

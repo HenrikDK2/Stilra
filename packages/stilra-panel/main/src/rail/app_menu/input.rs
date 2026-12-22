@@ -67,7 +67,7 @@ impl Screen {
         if let MenuAction::Tray(action) = item.action {
             menu.stack.opening =
                 matches!(action, crate::tray::MenuAction::Page(_, Some(_))).then_some(row);
-            self.tray_commands.push(crate::tray::Command::Menu(action));
+            self.tray.commands.push(crate::tray::Command::Menu(action));
 
             if matches!(action, crate::tray::MenuAction::Click(..)) {
                 self.close_app_menu();
@@ -146,7 +146,8 @@ impl Screen {
         if back {
             let Some((id, _)) = menu.tray else { return };
             menu.stack.opening = None;
-            self.tray_commands
+            self.tray
+                .commands
                 .push(crate::tray::Command::Menu(crate::tray::MenuAction::Page(
                     id, None,
                 )));

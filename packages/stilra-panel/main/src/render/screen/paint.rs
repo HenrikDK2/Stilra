@@ -76,8 +76,8 @@ impl Screen {
 
         let drawer_moving = self.sync_drawer_feedback(content, sample)
             || enabled
-                && (self.drawer_pointer.moving(sample, |_| true)
-                    || self.card_pointer.moving(sample, |_| true));
+                && (self.drawer_input.pointer.moving(sample, |_| true)
+                    || self.drawer_input.card_pointer.moving(sample, |_| true));
 
         if self.pointer_paint.drawer_pending || drawer_moving {
             self.reflow.expose(self.glass);

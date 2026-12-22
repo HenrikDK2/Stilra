@@ -181,7 +181,7 @@ impl Screen {
             Some(Detail::AppMenu(_)) => self.app_menu.as_mut().map_or((0, 0), |menu| {
                 menu.size(text, self.scale, self.logical.1 as i32)
             }),
-            Some(Detail::AppTip(_)) => self.tip.as_ref().map_or((0, 0), |tip| {
+            Some(Detail::AppTip(_)) => self.tip.shown.as_ref().map_or((0, 0), |tip| {
                 let (width, height) = tip.widget().size();
 
                 (
@@ -313,7 +313,7 @@ impl Screen {
         let data = crate::details::DetailData {
             desktop,
             menu: self.app_menu.as_mut(),
-            tip: self.tip.as_ref(),
+            tip: self.tip.shown.as_ref(),
             previews: self.previews.as_ref(),
             calendar: &self.calendar,
             live,

@@ -199,7 +199,7 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
     }
 
     if screen.drawer.is_some() {
-        let current = screen.drawer_focus.current();
+        let current = screen.drawer_input.focus.current();
         let Some(index) = current.or_else(|| screen.drawer_step(None, true)) else {
             return;
         };
@@ -212,13 +212,22 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
         }
 
         let change = match key {
-            KEY_TAB if shift => screen.drawer_focus.set(screen.drawer_step(current, false)),
-            KEY_UP | KEY_LEFT => screen.drawer_focus.set(screen.drawer_step(current, false)),
+            KEY_TAB if shift => screen
+                .drawer_input
+                .focus
+                .set(screen.drawer_step(current, false)),
+            KEY_UP | KEY_LEFT => screen
+                .drawer_input
+                .focus
+                .set(screen.drawer_step(current, false)),
             KEY_RIGHT => {
                 screen.drawer_detail(index);
                 return;
             }
-            KEY_DOWN | KEY_TAB => screen.drawer_focus.set(screen.drawer_step(current, true)),
+            KEY_DOWN | KEY_TAB => screen
+                .drawer_input
+                .focus
+                .set(screen.drawer_step(current, true)),
             KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE => {
                 screen.activate_control(index, None);
                 return;

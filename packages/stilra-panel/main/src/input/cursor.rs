@@ -63,8 +63,8 @@ impl State {
         } else if screen.app_menu.is_some() {
             PointerHit::None
         } else if screen.playback.drag.is_some()
-            || screen.slider_drag.is_some()
-            || screen.card_drag.is_some()
+            || screen.drawer_input.slider_drag.is_some()
+            || screen.drawer_input.card_drag.is_some()
         {
             PointerHit::Resize(ResizeCursor::Horizontal)
         } else if screen
@@ -74,9 +74,9 @@ impl State {
             .is_some_and(|(prompt, edit)| field::editable(prompt) && edit.pointer_over(x, y))
         {
             PointerHit::Text
-        } else if let Some(hit) = screen.card_hit {
+        } else if let Some(hit) = screen.drawer_input.card_hit {
             return stilra_app::pointer::shape(hit.pointer_hit());
-        } else if let Some(hit) = screen.drawer_click {
+        } else if let Some(hit) = screen.drawer_input.hit {
             return stilra_app::pointer::shape(hit.pointer_hit());
         } else if let Some(rail) = &screen.rail {
             return stilra_app::pointer::shape(rail.pointer_hit(x, y));
