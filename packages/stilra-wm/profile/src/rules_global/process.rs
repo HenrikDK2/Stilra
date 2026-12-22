@@ -34,7 +34,7 @@ fn key_of(process: &Value) -> String {
     format!("{}\0{}", repr(&process["pid"]), repr(&process["name"]))
 }
 
-/// Python `max(first, second)` / `min(first, second)` on floats: the first unless the second is
+/// The larger or smaller float: the first unless the second is
 /// strictly beyond.
 fn py_max(first: f64, second: f64) -> f64 {
     if second > first { second } else { first }

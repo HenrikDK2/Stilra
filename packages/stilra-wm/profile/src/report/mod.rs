@@ -33,7 +33,7 @@ fn analyzers() -> [(&'static [&'static str], AnalyzerFn); 4] {
     ]
 }
 
-/// Python `[json.loads(line) for line in path.open() if line.strip()]`.
+/// The JSON value on each non-blank line of a file.
 pub fn jsonl(path: &Path) -> io::Result<Vec<Value>> {
     Ok(json::parse_lines(
         &fs::read(path).map_err(|error| crate::host::os_error(error, path))?,

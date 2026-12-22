@@ -51,7 +51,7 @@ pub struct Sample {
     pub leaf_first: Vec<Frame>,
 }
 
-/// Python `samples(lines, aliases)`.
+/// Parse `perf script` output; only modules in `aliases` keep their function names.
 pub fn samples<'a>(
     lines: impl IntoIterator<Item = &'a str>,
     aliases: &HashSet<String>,
@@ -164,7 +164,7 @@ fn script(executable: &Path, data: &Path, tree: &Path) -> Completed {
     command(&argv, None)
 }
 
-/// Python `decode(directory, source, status)`: the samples of one source and its coverage.
+/// The samples of one source and its coverage.
 pub fn decode(
     directory: &Path,
     source: &str,

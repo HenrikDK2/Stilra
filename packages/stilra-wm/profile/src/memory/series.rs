@@ -4,7 +4,7 @@ use crate::json::{Dict, Value};
 use crate::{num, py};
 use std::collections::HashMap;
 
-/// Hashable rendering of one Python tuple member (`1 == 1.0`).
+/// Hashable rendering of one key member (`1` equals `1.0`).
 pub fn part(value: &Value) -> String {
     match value.as_i128() {
         Some(number) if value.is_number() => number.to_string(),
@@ -12,7 +12,7 @@ pub fn part(value: &Value) -> String {
     }
 }
 
-/// A Python dict of rows keyed by a tuple, rendered as a string.
+/// Rows by a key of several values, rendered as a string.
 #[derive(Default)]
 pub struct Series {
     index: HashMap<String, usize>,
@@ -30,7 +30,7 @@ impl Series {
             .map(|position| &mut self.rows[*position])
     }
 
-    /// Python `update(series, key, value, **labels)`; returns the row.
+    /// Record `value` in the row of `key`; returns the row.
     pub fn update(&mut self, key: &str, value: &Value, labels: &[(&str, Value)]) -> &mut Value {
         let next = self.rows.len();
         let position = *self.index.entry(key.to_owned()).or_insert(next);
@@ -59,7 +59,7 @@ impl Series {
         row
     }
 
-    /// Python `update_retained(series, key, value, stamp, idle_periods, **labels)`.
+    /// [`update`](Self::update), also noting what stays allocated through idle periods.
     pub fn update_retained(
         &mut self,
         key: &str,
@@ -122,7 +122,7 @@ impl Series {
         }
     }
 
-    /// Python `ranking(series)`: by descending peak, then source.
+    /// By descending peak, then source.
     pub fn ranking(&self) -> Vec<Value> {
         let mut rows = self.rows.clone();
         // perf-ok: stable order matters (ties keep input order)

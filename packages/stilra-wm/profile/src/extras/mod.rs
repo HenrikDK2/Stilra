@@ -55,7 +55,7 @@ pub(crate) fn glob(directory: &Path, suffix: &str) -> Vec<PathBuf> {
     paths
 }
 
-/// Python `read(path)`: parsed JSON, `None` when unreadable or invalid.
+/// Parsed JSON, `None` when unreadable or invalid.
 pub(crate) fn read(path: &Path) -> Value {
     fs::read(path)
         .ok()
