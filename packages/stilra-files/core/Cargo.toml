@@ -19,3 +19,7 @@ stilra-sys.workspace = true
 [[bench]]
 name = "metadata_batches"
 harness = false
+
+[[bench]]
+name = "listing"
+harness = false

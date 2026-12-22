@@ -6,7 +6,29 @@ use stilra_os::filename::{Filter, natural_cmp};
 
 impl Entries {
     pub fn view(&mut self, sort: Sort, hidden: bool, query: &str) {
+        self.order(sort);
         let filter = Filter::new(query);
+        let (names, entries) = (&self.names, &self.entries);
+
+        self.visible.clear();
+        self.visible.extend(self.ordered.iter().filter_map(|index| {
+            let entry = index.entry(entries);
+            entry.matches(names, hidden, &filter).then_some(entry.id)
+        }));
+    }
+
+    /// Indexes and sorts the listing, the slow part of `view`. A worker that lists a folder
+    /// calls this so the window only has to filter.
+    ///
+    /// ```text
+    /// use files_core::{Entries, Kind, Sort};
+    /// let mut entries = Entries::default();
+    /// let note = entries.push("note".as_ref(), Kind::File).unwrap();
+    /// entries.order(Sort::default());
+    /// assert!(entries.visible().is_empty());
+    /// assert_eq!(entries.find("note".as_ref()), Some(note));
+    /// ```
+    pub fn order(&mut self, sort: Sort) {
         let names = &self.names;
         let entries = &self.entries;
 
@@ -56,12 +78,6 @@ impl Entries {
             }
             self.sort = Some(sort);
         }
-
-        self.visible.clear();
-        self.visible.extend(self.ordered.iter().filter_map(|index| {
-            let entry = index.entry(entries);
-            entry.matches(names, hidden, &filter).then_some(entry.id)
-        }));
     }
 
     pub fn visible(&self) -> &[EntryId] {
@@ -210,4 +226,51 @@ fn one_final_sort_matches_a_sort_after_every_metadata_batch() {
         listing.visible().to_vec()
     };
     assert_eq!(build(true), build(false));
+}
+
+#[test]
+fn a_listing_ordered_by_its_worker_shows_what_the_window_would_sort() {
+    use std::fmt::Write;
+
+    let fill = || {
+        let mut listing = Entries::default();
+        let mut name = String::new();
+        for index in 0..300_u32 {
+            let kind = if index % 5 == 0 {
+                Kind::Directory
+            } else {
+                Kind::File
+            };
+            name.clear();
+            write!(name, "Item {}", index.wrapping_mul(7919) % 301).unwrap();
+            let id = listing.push(name.as_ref(), kind).unwrap();
+            listing.set_metadata(id, u64::from(index % 13), Some(i64::from(index % 7)));
+        }
+        listing
+    };
+
+    for column in [Column::Name, Column::Size, Column::Modified, Column::Type] {
+        let sort = Sort {
+            column,
+            ..Sort::default()
+        };
+        let (mut ahead, mut late) = (fill(), fill());
+        ahead.order(sort);
+        assert!(ahead.sort == Some(sort) && ahead.names_indexed);
+        ahead.view(sort, false, "1");
+        late.view(sort, false, "1");
+        assert_eq!(ahead.visible(), late.visible());
+
+        // Remembered folder sizes only move rows when the size decides their place.
+        let mut previous = fill();
+        let folder = previous.all().next().unwrap();
+        previous.set_directory_size(folder, Some(1 << 40));
+        ahead.inherit_directory_sizes(&previous);
+        assert_eq!(ahead.sort.is_none(), column == Column::Size);
+        late.inherit_directory_sizes(&previous);
+        late.sort = None;
+        ahead.view(sort, true, "");
+        late.view(sort, true, "");
+        assert_eq!(ahead.visible(), late.visible());
+    }
 }

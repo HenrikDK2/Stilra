@@ -49,7 +49,9 @@ impl Entries {
             }
         }
 
-        self.sort = None;
+        if self.sort.is_some_and(|sort| sort.column == Column::Size) {
+            self.sort = None;
+        }
     }
 
     pub fn reset_directory_size(&mut self, id: EntryId) {

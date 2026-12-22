@@ -202,3 +202,45 @@ fn shrinking_filtered_list_releases_indexes_and_preserves_duplicate_names() {
     assert_eq!(entries.visible(), [renamed]);
     assert!(entries.find("duplicate".as_ref()).is_none());
 }
+
+#[test]
+fn removing_a_batch_leaves_what_single_removals_leave() {
+    let fill = || {
+        let mut listing = Entries::default();
+        for index in 0..4000_u32 {
+            let name = format!("n{:04}", index.wrapping_mul(7919) % 4001);
+            listing.push(name.as_ref(), Kind::File).unwrap();
+        }
+        listing.view(Sort::default(), true, "");
+        listing
+    };
+
+    for keep in [2, 3, 1000] {
+        let (mut batch, mut single) = (fill(), fill());
+        let gone: Vec<_> = batch
+            .visible()
+            .iter()
+            .enumerate()
+            .filter_map(|(row, &id)| (row % keep != 0).then_some(id))
+            .collect();
+        for listing in [&mut batch, &mut single] {
+            listing.select(gone[0], true);
+        }
+
+        batch.remove_all(&gone);
+        for &id in &gone {
+            single.remove(id);
+        }
+        // A second removal of the same rows changes nothing.
+        batch.remove_all(&gone);
+
+        assert_eq!(batch.len(), single.len());
+        assert_eq!(batch.visible(), single.visible());
+        assert_eq!(batch.selection().count(), 0);
+        assert!(gone.iter().all(|&id| batch.name(id).is_none()));
+        for id in single.all() {
+            let name = single.name(id).unwrap();
+            assert_eq!((batch.name(id), batch.find(name)), (Some(name), Some(id)));
+        }
+    }
+}
