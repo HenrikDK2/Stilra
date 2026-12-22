@@ -79,7 +79,7 @@ impl Session<'_> {
 
         let target = Target::of(self.cursor, self.plan.crtc, false, s);
         let image = s.pointer.cursor.image();
-        let sprite = crate::backend::sprite::sprite_rect(target.pointer, image);
+        let sprite = crate::render::sprite::sprite_rect(target.pointer, image);
         plane
             .images
             .update(image, s.pointer.cursor.generation(), target.color)?;

@@ -96,11 +96,18 @@ pub(crate) fn content_on(s: &State, area: Rect) -> bool {
         })
 }
 
-pub(crate) fn visibility(s: &mut State) {
-    s.hdr.active = s
-        .surfaces
-        .iter()
-        .any(|w| w.rect.is_some() && w.image.hdr.as_ref().is_some_and(|h| hdr_content(&h.source)));
+impl State {
+    /// Notes whether a shown window has HDR content, once every window has its place.
+    pub(crate) fn note_hdr_visibility(&mut self) {
+        self.hdr.active = self.surfaces.iter().any(|surface| {
+            surface.rect.is_some()
+                && surface
+                    .image
+                    .hdr
+                    .as_ref()
+                    .is_some_and(|image| hdr_content(&image.source))
+        });
+    }
 }
 
 pub(crate) fn import(s: &mut State, index: usize) {

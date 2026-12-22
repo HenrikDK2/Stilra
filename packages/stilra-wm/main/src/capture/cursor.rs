@@ -7,9 +7,9 @@
 
 use super::{Content, copy::Source, damage::FrameDamage, policy::Verdict, target::Target};
 
-use crate::backend::sprite::{SPAN_PIXELS, blend_le_span, blend_row};
 use crate::cursor_theme::Image;
 use crate::handlers::cursor_shape::Cursor;
+use crate::render::sprite::{SPAN_PIXELS, blend_le_span, blend_row};
 use crate::state::{State, Surface};
 
 use std::io;

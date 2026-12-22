@@ -21,7 +21,7 @@ requests!(
     |s, pointer, req, _ud, _init| {
         use zwlr_virtual_pointer_v1::Request::*;
         if !access::can_inject(s, pointer) {
-            s.refresh_virtual_input(VirtualRefresh::Policy);
+            s.refresh_virtual_input(crate::input::ownership::Refresh::Policy);
             return;
         }
         s.serial = s.serial.wrapping_add(1);

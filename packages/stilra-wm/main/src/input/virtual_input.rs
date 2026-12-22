@@ -1,9 +1,10 @@
 //! Release only the input held by devices that lost permission or went away.
-use crate::{capture::policy::access, input::ownership::Source, state::State};
+use super::ownership::{Refresh, Source};
+use crate::state::State;
 use std::fs::File;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1 as Keyboard;
 use wayland_protocols_wlr::virtual_pointer::v1::server::zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1 as Pointer;
-use wayland_server::{Resource, protocol::wl_pointer::ButtonState};
+use wayland_server::protocol::wl_pointer::ButtonState;
 
 #[derive(Default)]
 pub(crate) struct VirtualInput {
@@ -11,25 +12,8 @@ pub(crate) struct VirtualInput {
     keymap: Option<(Keyboard, File, u32)>,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Refresh {
-    Disconnected,
-    Policy,
-    Lock,
-}
-
-impl Refresh {
-    pub(crate) fn expires(&self, device: &impl Resource) -> bool {
-        match self {
-            Self::Disconnected => !device.is_alive(),
-            Self::Policy => !device.client().as_ref().is_some_and(access::virtual_input),
-            Self::Lock => true,
-        }
-    }
-}
-
 impl State {
-    pub(super) fn virtual_key(&mut self, device: &Keyboard, time: u32, key: u32, down: bool) {
+    pub(crate) fn virtual_key(&mut self, device: &Keyboard, time: u32, key: u32, down: bool) {
         let id = self.trace.next_input_id();
         self.source_key(
             (time, key, down),
@@ -39,7 +23,7 @@ impl State {
         );
     }
 
-    pub(super) fn virtual_button(
+    pub(crate) fn virtual_button(
         &mut self,
         device: &Pointer,
         time: u32,
@@ -49,7 +33,7 @@ impl State {
         self.source_button((time, button, state), Source::Pointer(device.clone()), None);
     }
 
-    pub(super) fn virtual_modifiers(&mut self, device: &Keyboard, mods: [u32; 4]) {
+    pub(crate) fn virtual_modifiers(&mut self, device: &Keyboard, mods: [u32; 4]) {
         let saved = &mut self.seat.handlers.virtual_input.modifiers;
         let original = saved
             .as_ref()
@@ -58,7 +42,7 @@ impl State {
         self.source_modifiers(mods);
     }
 
-    pub(super) fn virtual_keymap(&mut self, device: &Keyboard, file: File, size: u32) {
+    pub(crate) fn virtual_keymap(&mut self, device: &Keyboard, file: File, size: u32) {
         let Ok(sealed) = copy_sealed_keymap(&file, size) else {
             return;
         };

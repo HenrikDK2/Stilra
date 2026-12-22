@@ -81,7 +81,7 @@ impl Dispatch<ZwlrScreencopyManagerV1, Sessions> for State {
             _ => return,
         };
 
-        let output_id = crate::handlers::output::output_id(&output);
+        let output_id = crate::output::outputs::output_id(&output);
         let output = state.outputs.iter().find(|output| output.id == output_id);
         let crop = output.map_or_else(Rect::default, |output| {
             region.map_or(output.canvas, |rect| {

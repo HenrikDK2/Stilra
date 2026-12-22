@@ -215,7 +215,7 @@ impl Frame {
             surface,
             outputs
                 .iter()
-                .filter(|output| Some(crate::handlers::output::output_id(output)) == id),
+                .filter(|output| Some(crate::output::outputs::output_id(output)) == id),
             trace,
         );
     }

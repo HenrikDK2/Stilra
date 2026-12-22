@@ -24,7 +24,7 @@ impl State {
         if outputs_changed {
             let outputs = &self.outputs;
             self.displays.wl.retain(|object| {
-                let id = crate::handlers::output::output_id(object);
+                let id = crate::output::outputs::output_id(object);
                 outputs.iter().any(|output| output.id == id)
             });
         }
@@ -32,7 +32,7 @@ impl State {
         self.flush_due_motion();
         self.flush_configures();
         #[cfg(feature = "testing")]
-        crate::handlers::test_control::flush(self);
+        self.flush_test_control();
         self.flush_foreign(display);
         self.recover_lock(display);
         if self.session.programs.lock_watcher_running() {

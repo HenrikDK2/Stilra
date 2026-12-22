@@ -1,35 +1,5 @@
 use super::*;
 
-fn damage_arrangement(
-    dirty: &mut Damage,
-    surface: &mut Surface,
-    rect: Option<Rect>,
-    border: bool,
-    active: bool,
-    floating: bool,
-) {
-    let tiled_outline = border && !floating;
-
-    if rect != surface.rect
-        || surface.decoration.border != border
-        || surface.decoration.tiled_outline != tiled_outline
-    {
-        for area in [surface.rect, rect].into_iter().flatten() {
-            dirty.window(surface, area, area);
-        }
-    } else if active != surface.active
-        && border
-        && let Some(area) = rect
-    {
-        // Handle mode keeps both outlines transparent across activation.
-        // Style transitions separately invalidate each retargeted mark.
-        crate::render::outline::Outline::for_surface(surface, area)
-            .damage_mark(dirty, surface.decoration.indicator.handle);
-    }
-
-    surface.decoration.tiled_outline = tiled_outline;
-}
-
 impl State {
     /// Places layer surfaces and picks who should hold keyboard focus: the lock
     /// surface while locked, else an exclusive layer surface, else the current window.
@@ -151,14 +121,7 @@ impl State {
                 x_touched = true;
             }
             s.decoration.indicator.handle = marks.1;
-            damage_arrangement(
-                &mut self.dirty,
-                s,
-                s.rect,
-                s.decoration.border,
-                active,
-                false,
-            );
+            s.damage_arrangement(&mut self.dirty, s.rect, s.decoration.border, active, false);
             if self
                 .render
                 .anim
@@ -265,7 +228,7 @@ impl State {
                 raised = Some(s.id);
             }
 
-            damage_arrangement(&mut self.dirty, s, rect, border, active, floating);
+            s.damage_arrangement(&mut self.dirty, rect, border, active, floating);
 
             if !locked
                 && let Some(kind) =
@@ -312,7 +275,7 @@ impl State {
         self.damage_raised_window(raised);
         self.position_input_popups();
         self.sync_surface_outputs();
-        crate::render::hdr_surface::visibility(self);
+        self.note_hdr_visibility();
         self.resolve_effects();
         let popup = self.grabbed_popup().filter(|_| !locked);
         self.change_focus(popup.or(focus));

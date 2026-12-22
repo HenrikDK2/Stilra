@@ -11,10 +11,10 @@ mod flip;
 
 use super::buffer::OwnedFramebuffer;
 use super::{CursorPlane, Plan, Session, plan::Result};
-use crate::backend::sprite::sprite_rect;
 use crate::cursor_theme::Image;
 use crate::handlers::cursor_shape::Cursor;
 use crate::render::output_color::OutputColor;
+use crate::render::sprite::sprite_rect;
 pub(super) use color::ColorFacts;
 use color::{encode_sprite, probes};
 use flip::{FlipState, commit_plane_visibility};
