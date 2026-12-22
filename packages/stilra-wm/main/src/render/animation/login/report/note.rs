@@ -1,6 +1,7 @@
 //! The lines a login tells in the log.
 
 use super::MS;
+use wm_session::report::sign_in;
 
 /// Why the first frame stopped waiting for a wallpaper.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +51,12 @@ pub(crate) enum Note {
     WallpaperReplacedPlain {
         output: u32,
         plain_ms: u64,
+        /// The wallpaper's first map after the first frame of this monitor.
+        map_after_commit_ms: Option<i64>,
+    },
+    /// The wallpaper came after a first frame that the fade from black covered.
+    WallpaperAfterBlack {
+        output: u32,
         /// The wallpaper's first map after the first frame of this monitor.
         map_after_commit_ms: Option<i64>,
     },
@@ -129,14 +136,20 @@ impl Note {
                 black = black,
                 kept_picture = kept_picture,
                 map_after_commit_ms = map_after_commit_ms,
-                "login first frame"
+                "{}",
+                match (wallpaper, black) {
+                    (true, _) => sign_in::FIRST_WALLPAPER,
+                    (false, true) => sign_in::FIRST_BLACK,
+                    (false, false) => sign_in::FIRST_PLAIN,
+                }
             ),
             Self::PlainBackground { output, waited_ms } => stilra_log::event!(
                 level,
                 "kms",
                 output = output,
                 waited_ms = waited_ms,
-                "login plain background"
+                "{}",
+                sign_in::PLAIN
             ),
             Self::WallpaperReplacedPlain {
                 output,
@@ -148,14 +161,27 @@ impl Note {
                 output = output,
                 plain_ms = plain_ms,
                 map_after_commit_ms = map_after_commit_ms,
-                "login wallpaper replaced plain background"
+                "{}",
+                sign_in::REPLACED
+            ),
+            Self::WallpaperAfterBlack {
+                output,
+                map_after_commit_ms,
+            } => stilra_log::event!(
+                level,
+                "kms",
+                output = output,
+                map_after_commit_ms = map_after_commit_ms,
+                "{}",
+                sign_in::AFTER_BLACK
             ),
             Self::WallpaperMissing { output, plain_ms } => stilra_log::event!(
                 level,
                 "kms",
                 output = output,
                 plain_ms = plain_ms,
-                "login wallpaper still missing"
+                "{}",
+                sign_in::MISSING
             ),
         }
     }

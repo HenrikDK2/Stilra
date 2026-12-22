@@ -187,11 +187,19 @@ impl State {
         let note = match plain_for {
             _ if wallpaper => {
                 watch.done = true;
-                plain_for.map(|plain_ms| Note::WallpaperReplacedPlain {
-                    output,
-                    plain_ms,
-                    map_after_commit_ms: mapped.map(|at| offset_ms(at, watch.first_at)),
-                })
+                let map_after_commit_ms = mapped.map(|at| offset_ms(at, watch.first_at));
+                match plain_for {
+                    Some(plain_ms) => Some(Note::WallpaperReplacedPlain {
+                        output,
+                        plain_ms,
+                        map_after_commit_ms,
+                    }),
+                    // Not the first frame, and none since was plain: the fade was black.
+                    None => known.map(|_| Note::WallpaperAfterBlack {
+                        output,
+                        map_after_commit_ms,
+                    }),
+                }
             }
             _ if !wanted => {
                 watch.done = true;

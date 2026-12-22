@@ -268,6 +268,26 @@ fn a_mapped_wallpaper_is_timed_by_the_map_hook() {
     assert!(lines.contains("map_after_commit_ms: Some("), "{lines}");
 }
 
+#[stilra_unit::test]
+fn a_wallpaper_that_arrives_during_the_black_fade_is_timed() {
+    let mut login = Login::new(true, 1, &[]);
+    login.frame(10);
+    login.wallpaper(0, 90);
+    login.frame(100);
+    login.frame(120);
+
+    assert_eq!(
+        login.told(),
+        (
+            0,
+            "[FirstFrame { output: 1, wallpaper: false, waited_ms: 10, wait: NotWaited, \
+             black: true, kept_picture: false, map_after_commit_ms: None }, \
+             WallpaperAfterBlack { output: 1, map_after_commit_ms: Some(80) }]"
+                .into()
+        )
+    );
+}
+
 /// A monitor plugged in long after the sign-in is no part of it.
 #[stilra_unit::test]
 fn a_frame_long_after_the_start_is_not_told() {

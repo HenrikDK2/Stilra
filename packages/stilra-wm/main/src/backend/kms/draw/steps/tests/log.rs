@@ -60,6 +60,23 @@ fn a_frame_drawn_after_the_login_screen_is_gone_warns_at_the_handoff() {
 }
 
 #[stilra_unit::test]
+fn a_wallpaper_that_maps_before_the_first_frame_is_timed_against_it() {
+    let Some(mut rig) = Rig::new(false) else {
+        return;
+    };
+    let output = rig.state.outputs[0].id;
+    rig.state.begin_login(&[output]);
+    rig.state.reveal_login();
+    rig.show_wallpaper();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    rig.wake(stilra_sys::time::monotonic_ns());
+
+    let lines = format!("{:?}", rig.state.login_notes());
+    assert!(lines.contains("wallpaper: true"), "{lines}");
+    assert!(lines.contains("map_after_commit_ms: Some(-"), "{lines}");
+}
+
+#[stilra_unit::test]
 fn a_hold_that_runs_out_is_told_once() {
     let Some(mut rig) = Rig::new(true) else {
         return;
