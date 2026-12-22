@@ -85,6 +85,10 @@ fn is_service_query(request: &[u8]) -> bool {
         .any(|window| window == b"_smb\x04" || window == b"\x0c_dev")
 }
 
+fn is_smb_query(request: &[u8]) -> bool {
+    request.windows(5).any(|window| window == b"_smb\x04")
+}
+
 #[test]
 fn the_machines_own_label_beats_netbios_and_reverse_names() {
     let (mdns, _, _) = responder(|request| {
@@ -109,86 +113,145 @@ fn the_machines_own_label_beats_netbios_and_reverse_names() {
     );
 }
 
+/// Ports where nobody listens, so only the sources a test replaces take any time.
+fn silent() -> Ports {
+    Ports {
+        netbios: silent_port(),
+        mdns: silent_port(),
+        llmnr: silent_port(),
+    }
+}
+
+/// A valid answer that names no service and no host: the lookup moves on without waiting. The
+/// two service questions follow each other, so a device silent to both costs two timeouts.
+const USELESS: &[&str] = &["_none"];
+
 #[test]
-fn each_method_alone_yields_its_own_source() {
+fn a_device_silent_about_a_service_still_yields_its_mdns_name() {
+    let (mdns, _, _) = responder(|request| {
+        if is_smb_query(request) {
+            Some(dns_reply(request, USELESS))
+        } else if is_service_query(request) {
+            None
+        } else {
+            Some(dns_reply(request, &["macbook", "local"]))
+        }
+    });
+    let ports = Ports { mdns, ..silent() };
+    assert_eq!(
+        lookup(ports).name(LOCAL),
+        Some(("macbook".into(), Via::Mdns))
+    );
+}
+
+#[test]
+fn netbios_alone_yields_its_own_source() {
     let (netbios, _, _) = responder(|request| Some(nbns_reply(request, "WINBOX")));
     let ports = Ports {
         netbios,
-        mdns: silent_port(),
-        llmnr: silent_port(),
+        ..silent()
     };
     assert_eq!(
         lookup(ports).name(LOCAL),
         Some(("WINBOX".into(), Via::NetBios))
     );
+}
 
+#[test]
+fn mdns_alone_yields_its_own_source() {
     let (mdns, _, _) = responder(|request| {
-        (!is_service_query(request)).then(|| dns_reply(request, &["macbook", "local"]))
+        Some(if is_service_query(request) {
+            dns_reply(request, USELESS)
+        } else {
+            dns_reply(request, &["macbook", "local"])
+        })
     });
-    let ports = Ports {
-        netbios: silent_port(),
-        mdns,
-        llmnr: silent_port(),
-    };
+    let ports = Ports { mdns, ..silent() };
     assert_eq!(
         lookup(ports).name(LOCAL),
         Some(("macbook".into(), Via::Mdns))
     );
+}
 
+#[test]
+fn llmnr_alone_yields_its_own_source() {
     let (llmnr, _, _) = responder(|request| Some(dns_reply(request, &["desktop"])));
-    let ports = Ports {
-        netbios: silent_port(),
-        mdns: silent_port(),
-        llmnr,
-    };
+    let ports = Ports { llmnr, ..silent() };
     assert_eq!(
         lookup(ports).name(LOCAL),
         Some(("desktop".into(), Via::Llmnr))
     );
 }
 
-#[test]
-fn the_device_is_never_asked_to_recurse() {
+/// The device behind the port `ports` puts into place is asked, and never to recurse.
+fn never_asked_to_recurse(ports: impl FnOnce(u16) -> Ports) {
     let wrong = Arc::new(AtomicUsize::new(0));
-    let (mdns_wrong, llmnr_wrong) = (wrong.clone(), wrong.clone());
-    let (mdns, mdns_seen, _) = responder(move |request| {
-        mdns_wrong.fetch_add(usize::from(request[2] & 1 != 0), Ordering::SeqCst);
-        None
+    let seen_wrong = wrong.clone();
+    let (port, seen, _) = responder(move |request| {
+        seen_wrong.fetch_add(usize::from(request[2] & 1 != 0), Ordering::SeqCst);
+        is_smb_query(request).then(|| dns_reply(request, USELESS))
     });
-    let (llmnr, llmnr_seen, _) = responder(move |request| {
-        llmnr_wrong.fetch_add(usize::from(request[2] & 1 != 0), Ordering::SeqCst);
-        None
-    });
-    let ports = Ports {
-        netbios: silent_port(),
-        mdns,
-        llmnr,
-    };
-    assert_eq!(lookup(ports).name(LOCAL), None);
-    assert!(mdns_seen.load(Ordering::SeqCst) > 0 && llmnr_seen.load(Ordering::SeqCst) > 0);
+    assert_eq!(lookup(ports(port)).name(LOCAL), None);
+    assert!(seen.load(Ordering::SeqCst) > 0);
     assert_eq!(wrong.load(Ordering::SeqCst), 0);
 }
 
 #[test]
-fn silence_wrong_transactions_and_junk_answer_nothing() {
-    let (mdns, _, _) = responder(|request| {
-        let mut wrong = dns_reply(request, &["spoofed", "local"]);
-        wrong[0] ^= 0xff;
-        Some(wrong)
-    });
-    let (netbios, _, _) = responder(|_| Some(vec![1, 2, 3]));
-    let (llmnr, _, _) = responder(|_| Some(vec![]));
-    let ports = Ports {
-        netbios,
-        mdns,
-        llmnr,
-    };
+fn the_device_is_never_asked_to_recurse_over_mdns() {
+    never_asked_to_recurse(|mdns| Ports { mdns, ..silent() });
+}
+
+#[test]
+fn the_device_is_never_asked_to_recurse_over_llmnr() {
+    never_asked_to_recurse(|llmnr| Ports { llmnr, ..silent() });
+}
+
+/// `ports` hold one device that answers nonsense: no name, and no longer than the timeouts.
+fn answers_nothing(ports: Ports) {
     let started = std::time::Instant::now();
     assert_eq!(lookup(ports).name(LOCAL), None);
     assert!(
         started.elapsed() < Duration::from_secs(2),
         "bounded by the timeout"
     );
+}
+
+/// The device spoofs every answer but those to the service question `honest` picks.
+fn spoofs_all_but(honest: fn(&[u8]) -> bool) {
+    let (mdns, _, _) = responder(move |request| {
+        if honest(request) {
+            return Some(dns_reply(request, USELESS));
+        }
+        let mut wrong = dns_reply(request, &["spoofed", "_smb", "_tcp", "local"]);
+        wrong[0] ^= 0xff;
+        Some(wrong)
+    });
+    answers_nothing(Ports { mdns, ..silent() });
+}
+
+#[test]
+fn an_answer_to_another_transaction_is_ignored() {
+    spoofs_all_but(is_smb_query);
+}
+
+#[test]
+fn an_smb_answer_to_another_transaction_is_ignored() {
+    spoofs_all_but(|request| is_service_query(request) && !is_smb_query(request));
+}
+
+#[test]
+fn a_junk_netbios_answer_is_ignored() {
+    let (netbios, _, _) = responder(|_| Some(vec![1, 2, 3]));
+    answers_nothing(Ports {
+        netbios,
+        ..silent()
+    });
+}
+
+#[test]
+fn an_empty_llmnr_answer_is_ignored() {
+    let (llmnr, _, _) = responder(|_| Some(vec![]));
+    answers_nothing(Ports { llmnr, ..silent() });
 }
 
 #[test]

@@ -138,7 +138,7 @@ pub(super) fn serve(fixture: &mut Fixture, token: u64) -> Result<bool> {
                 &launch,
             ) {
                 stilra_log::warn!("app", "Xwayland startup failed: {error}");
-                server.reject_pending()?;
+                server.reject_pending();
             }
         }
         x::READY => server.ready(&mut fixture.state, &fixture.poll)?,

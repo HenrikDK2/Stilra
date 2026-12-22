@@ -3,26 +3,26 @@
 //! is still loading into. The one exception, [`Journey::frame_unsettled`], names its
 //! reason and is allowlisted by `check-unsettled`.
 
-use super::{Journey, wait_limit};
+use super::{Journey, QUIET, wait_limit};
 use crate::Frame;
 use std::time::Duration;
 use stilra_sys::event::wait_readable;
 use stilra_wm_control::Compositor;
 
 impl<C: Compositor> Journey<C> {
-    /// Serves with the clock frozen until a frame of real time passes with no wakeup and
+    /// Serves with the clock frozen until [`QUIET`] real time passes with no wakeup and
     /// no app thread running or using CPU. No virtual time passes. Panics, naming the
     /// threads still busy, when the apps never go quiet within three times
-    /// the wait limit ([`crate::limits::wait`]) worth of frames.
+    /// the wait limit ([`crate::limits::wait`]) worth of rounds.
     pub fn settle(&mut self) {
-        // Each round counts a whole frame, as in `until`: no real-time read.
+        // Each round counts its longest wait: no real-time read.
         let mut spent = Duration::ZERO;
         let limit = wait_limit();
         self.fixture.advance(Duration::ZERO);
 
         while !self.apps.is_empty() {
             let before = self.activity();
-            let woke = wait_readable(self.fixture.wakeups(), self.frame).expect("wait for wakeups");
+            let woke = wait_readable(self.fixture.wakeups(), QUIET).expect("wait for wakeups");
             self.fixture.advance(Duration::ZERO);
             let now = self.activity();
 
@@ -31,7 +31,7 @@ impl<C: Compositor> Journey<C> {
             }
 
             self.busy = before.busy_threads(&now);
-            spent += self.frame;
+            spent += QUIET;
             assert!(
                 spent < 3 * limit,
                 "{}the apps never settled; still busy: {:?}",

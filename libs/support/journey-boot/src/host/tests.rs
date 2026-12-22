@@ -249,7 +249,9 @@ fn a_binary_replaced_during_the_copy_is_copied() {
     let (from, to) = (repo.0.join("from"), repo.0.join("to"));
     fs::create_dir(&from).expect("create source");
     executable(&from.join("steady"), "steady");
-    fs::write(from.join("steady.d"), "not executable").expect("write dep info");
+    // A rebuild removes this one until it ends, long after the copy gives up.
+    std::os::unix::fs::symlink("/nonexistent", from.join("steady.d")).expect("link");
+    fs::write(from.join(".cargo-lock"), "not executable").expect("write lock");
     let late = repo.0.join("late");
     std::os::unix::fs::symlink(&late, from.join("replaced")).expect("link");
     let linker = std::thread::spawn(move || {

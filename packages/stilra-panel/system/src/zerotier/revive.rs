@@ -6,7 +6,7 @@ use std::{io, time::Duration};
 
 use super::clock::Moment;
 
-const FIRST: Duration = Duration::from_secs(1);
+pub(super) const FIRST: Duration = Duration::from_secs(1);
 const LONGEST: Duration = Duration::from_secs(60);
 
 pub(super) struct Revive<T> {
@@ -14,13 +14,15 @@ pub(super) struct Revive<T> {
     source: Option<T>,
     /// When to rebuild, while broken.
     retry: Option<Moment>,
+    first: Duration,
     wait: Duration,
 }
 
 impl<T> Revive<T> {
-    /// Open `source` now; a failure is the first broken episode.
+    /// Open `source` now; a failure is the first broken episode. `first` is the first wait.
     pub(super) fn open(
         name: &'static str,
+        first: Duration,
         now: Moment,
         open: impl FnOnce() -> io::Result<T>,
     ) -> Self {
@@ -28,7 +30,8 @@ impl<T> Revive<T> {
             name,
             source: None,
             retry: None,
-            wait: FIRST,
+            first,
+            wait: first,
         };
         match open() {
             Ok(source) => revive.source = Some(source),
@@ -73,7 +76,7 @@ impl<T> Revive<T> {
                 stilra_log::info!("zerotier", "{} restored", self.name);
                 self.source = Some(source);
                 self.retry = None;
-                self.wait = FIRST;
+                self.wait = self.first;
                 true
             }
             Err(_) => {
@@ -96,7 +99,7 @@ mod tests {
     #[test]
     fn a_healthy_source_never_wakes_the_worker() {
         let now = Moment::now();
-        let mut source = Revive::open("bus", now, || Ok(1u8));
+        let mut source = Revive::open("bus", FIRST, now, || Ok(1u8));
         assert_eq!(source.get(), Some(&1));
         assert_eq!(source.deadline(), None);
         assert!(!source.revive(now + LONGEST, || Ok(2)));
@@ -106,7 +109,7 @@ mod tests {
     #[test]
     fn a_failing_source_backs_off_to_a_minute_and_recovers() {
         let start = Moment::now();
-        let mut source = Revive::open("bus", start, broken);
+        let mut source = Revive::open("bus", FIRST, start, broken);
         assert!(source.get().is_none());
         let mut waits = Vec::new();
         let mut now = start;

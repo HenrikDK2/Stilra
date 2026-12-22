@@ -132,8 +132,16 @@ fn serve(mut bus: Connection, directory: &Path) -> io::Result<()> {
             None
         }
     };
-    show(&mut bus, directory, &mut sent)?;
-    while !sent.is_empty() || !open.is_empty() {
+    loop {
+        // The last look comes after the last answer: a notice can arrive between the two.
+        if sent.is_empty() && open.is_empty() {
+            show(&mut bus, directory, &mut sent)?;
+
+            if sent.is_empty() {
+                return Ok(());
+            }
+        }
+
         poll.wait()?;
         if let Some(watch) = &mut watch
             && watch.changed()?
@@ -168,7 +176,6 @@ fn serve(mut bus: Connection, directory: &Path) -> io::Result<()> {
             }
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]

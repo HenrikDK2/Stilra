@@ -9,23 +9,29 @@ const GRACE: Duration = Duration::from_secs(2);
 /// A child that ends with its stdin pipe. Dropping closes the pipe and waits, so the
 /// child is gone before this process exits and its own peers (the session bus) can
 /// outlive it; a bare `Child` drop leaves it to race the bus teardown.
-pub struct Lifetime(Child);
+pub struct Lifetime {
+    child: Child,
+    grace: Duration,
+}
 
 impl Lifetime {
     pub fn new(child: Child) -> Self {
-        Self(child)
+        Self {
+            child,
+            grace: GRACE,
+        }
     }
 }
 
 impl Drop for Lifetime {
     fn drop(&mut self) {
-        drop(self.0.stdin.take());
-        let deadline = Instant::now() + GRACE;
+        drop(self.child.stdin.take());
+        let deadline = Instant::now() + self.grace;
 
-        while matches!(self.0.try_wait(), Ok(None)) {
+        while matches!(self.child.try_wait(), Ok(None)) {
             if Instant::now() >= deadline {
-                let _ = self.0.kill();
-                let _ = self.0.wait();
+                let _ = self.child.kill();
+                let _ = self.child.wait();
                 break;
             }
 
@@ -36,7 +42,7 @@ impl Drop for Lifetime {
 
 #[cfg(test)]
 mod tests {
-    use super::Lifetime;
+    use super::{Duration, Instant, Lifetime};
     use std::process::{Command, Stdio};
 
     fn child(script: &str) -> Lifetime {
@@ -67,8 +73,12 @@ mod tests {
 
     #[test]
     fn drop_kills_a_child_that_ignores_the_closed_pipe() {
-        let started = std::time::Instant::now();
-        drop(child("sleep 30"));
-        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        let grace = Duration::from_millis(100);
+        let mut guard = child("sleep 30");
+        guard.grace = grace;
+        let started = Instant::now();
+        drop(guard);
+        let took = started.elapsed();
+        assert!(took >= grace && took < Duration::from_secs(10), "{took:?}");
     }
 }

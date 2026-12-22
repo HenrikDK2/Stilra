@@ -47,10 +47,13 @@ fn desktop_launcher(journey: &mut Journey) {
     assert!(!marker.exists());
     files_a::click(journey, 600, 106);
     files_a::click(journey, 600, 106);
+    // The shell creates the file before it writes the line.
+    let mut line = String::new();
     journey.until("launcher to run without document arguments", |_| {
-        marker.exists()
+        line = std::fs::read_to_string(&marker).unwrap_or_default();
+        line.ends_with('\n')
     });
-    assert_eq!(std::fs::read_to_string(marker).unwrap().trim(), "alpha-0");
+    assert_eq!(line.trim(), "alpha-0");
 }
 
 fn copied_launcher(journey: &mut Journey) {

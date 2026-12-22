@@ -19,6 +19,8 @@ pub(crate) struct Overdue {
     armed: bool,
     /// The oldest unanswered callback of each waiting surface when the timer was armed.
     waiting: Vec<(u32, ObjectId)>,
+    /// Another session has the display.
+    away: bool,
 }
 
 impl Surface {
@@ -103,13 +105,40 @@ impl State {
         }
     }
 
-    /// Whether `surface` waits for a refresh of a display that is off.
+    /// Another session takes the display. What was submitted is never shown.
+    pub(crate) fn display_left(&mut self) {
+        self.overdue.away = true;
+
+        for surface in &mut self.surfaces {
+            surface.submitted_callbacks = 0;
+            surface.vblank_callbacks = 0;
+            surface.discard_submitted_feedback(&mut self.trace);
+        }
+    }
+
+    /// This session has the display again.
+    pub(crate) fn display_returned(&mut self) {
+        self.overdue.away = false;
+    }
+
+    /// One wait of `PATIENCE_NS`, without the wait.
+    #[cfg(feature = "unit-tests")]
+    pub(crate) fn let_overdue_pass(&mut self) {
+        self.overdue.armed = false;
+        self.watch_overdue_frames().unwrap();
+        if self.overdue.armed {
+            self.answer_overdue();
+        }
+    }
+
+    /// Whether `surface` waits for a refresh of a display that is off or another session's.
     fn waits_in_dark(&self, surface: &Surface) -> bool {
         (surface.timing.ready || surface.ready_feedback())
             && !surface.captured
-            && surface
-                .output
-                .is_some_and(|output| self.idle.outputs_off.contains(&output))
+            && (self.overdue.away
+                || surface
+                    .output
+                    .is_some_and(|output| self.idle.outputs_off.contains(&output)))
     }
 }
 

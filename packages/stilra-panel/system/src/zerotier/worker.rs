@@ -6,6 +6,7 @@ use std::{
         mpsc::{self, Receiver, SendError, Sender},
     },
     thread,
+    time::Duration,
 };
 
 use stilra_sys::{
@@ -78,6 +79,7 @@ pub fn watch(publish: impl FnMut(Snapshot) -> bool + Send + 'static) -> io::Resu
     let openers = Openers {
         units: Box::new(|poll| Units::system(poll, BUS)),
         links: Box::new(RouteMonitor::subscribe),
+        first_retry: super::revive::FIRST,
     };
     spawn(publish, openers)
 }
@@ -115,6 +117,7 @@ fn spawn(
 struct Openers {
     units: Box<dyn Fn(Arc<Poll>) -> io::Result<Units> + Send>,
     links: Box<dyn Fn() -> io::Result<RouteMonitor> + Send>,
+    first_retry: Duration,
 }
 
 /// Everything the worker sleeps on.
@@ -137,8 +140,13 @@ fn run(
         openers,
     } = sources;
     let open_units = || (openers.units)(poll.clone());
-    let mut units = Revive::open("system bus", Moment::now(), open_units);
-    let mut links = Revive::open("interface events", Moment::now(), &openers.links);
+    let mut units = Revive::open("system bus", openers.first_retry, Moment::now(), open_units);
+    let mut links = Revive::open(
+        "interface events",
+        openers.first_retry,
+        Moment::now(),
+        &openers.links,
+    );
     let poll = &*poll;
     let mut session = Session::new(Local, Nicknames::load());
     if !publish(session.start()) {

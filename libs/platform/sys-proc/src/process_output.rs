@@ -18,7 +18,8 @@ pub use timeout::{read_until, run_timeout, run_timeout_stdin};
 
 const SIGKILL: i32 = 9;
 const SIGTERM: i32 = 15;
-const KILL_GRACE: Duration = Duration::from_secs(1);
+/// From SIGTERM to SIGKILL. This crate's own tests wait it out, so they use a shorter one.
+const KILL_GRACE: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 1000 });
 const STOP_TICK: Duration = Duration::from_millis(25);
 const P_PID: i32 = 1;
 const WEXITED: i32 = 4;
