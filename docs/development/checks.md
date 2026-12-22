@@ -23,6 +23,7 @@ Docs and policy (these skip when nothing changed since they last passed):
 - `just tool check-shaders [--write]`: SPIR-V matches GLSL
 - `just tool check-dead-pub`: unused `pub` fn/type
 - `just tool check-structure`: `#[path]`, module layers
+- `just tool check-span-map`: profiler spans name existing functions
 - `just tool check-vclock`: real-time reads, stale exceptions
 - `just tool check-shipped`: every program with the release compiler and its own features
 - `just tool check-ci-filters`: every term of the CI test filters matches a test

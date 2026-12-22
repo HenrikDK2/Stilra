@@ -52,6 +52,7 @@ mod rustfmt;
 pub(crate) mod scope;
 mod shaders;
 mod shipped;
+mod span_map;
 mod stamp_sources;
 mod step_summary;
 mod structure;
@@ -174,6 +175,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-ci-filters",
         help: "every term of the workflows' nextest filters matches a test (after building the tests)",
         run: ci_filters::run,
+    },
+    Command {
+        name: "check-span-map",
+        help: "the profiler's span table names existing functions and matches docs/reference/trace.md",
+        run: span_map::run,
     },
     Command {
         name: "check-shipped",
