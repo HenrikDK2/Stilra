@@ -1,7 +1,9 @@
 //! Workspaces on several monitors of different scale: numbered and free, with a monitor
 //! that goes and returns, and `stilra output`.
 
-use stilra_journey::{Control, Journey, Meta, Options, monitors_in};
+use stilra_journey::{
+    BUTTON_LEFT, Control, Journey, KEY_LEFTMETA, Meta, Options, frame, monitors_in,
+};
 
 const MONITORS_NUMBERED: Meta = Meta {
     name: "monitors_numbered",
@@ -28,6 +30,15 @@ const MONITORS_COMMAND: Meta = Meta {
     risk: "`stilra output` changes another monitor, leaves the desktop without one, or its \
            setting does not last until the config changes",
     doc: "docs/usage/monitors.md#commands",
+    ..MONITORS_NUMBERED
+};
+
+const MONITORS_IN_USE: Meta = Meta {
+    name: "monitors_in_use",
+    risk: "unplugging a monitor with a fullscreen window, a window being dragged or the \
+           workspace overview on it loses the window, leaves the overview or the drag behind, \
+           or gives the window another size when the monitor returns",
+    doc: "docs/usage/monitors.md#unplug-and-return",
     ..MONITORS_NUMBERED
 };
 
@@ -144,6 +155,73 @@ fn monitors_free() {
     });
 }
 
+fn unplug_second(journey: &mut Journey) {
+    configure(journey, WITHOUT_SECOND);
+    journey.frames(5);
+    assert_eq!(shown(journey), ["WM-1#1=1", "WM-3#3=3"]);
+}
+
+fn plug_second_in(journey: &mut Journey) {
+    configure(journey, SCALES);
+    journey.frames(5);
+    assert_eq!(shown(journey), ["WM-1#1=1", "WM-2#2=2", "WM-3#3=3"]);
+}
+
+#[test]
+fn monitors_in_use() {
+    stilra_journey::run(&MONITORS_IN_USE, options(3, SCALES.into()), |journey| {
+        window(journey, "first");
+        journey.key("Super+2");
+        window(journey, "second");
+        let tile = journey.content("second");
+
+        journey.step("a fullscreen window");
+        journey.key("Super+f");
+        let whole = [SIZE.0, 0, SIZE.0, SIZE.1];
+        journey.until("the window to fill WM-2", |j| j.content("second") == whole);
+        unplug_second(journey);
+        journey.key("Super+2");
+        journey.until("it to fill the monitor that shows it now", |j| {
+            let [x, y, width, height] = j.content("second");
+            [x % SIZE.0, y, width, height] == [0, 0, SIZE.0, SIZE.1]
+        });
+        // It opened on WM-3, which shows its own workspace again.
+        journey.key("Super+3");
+        plug_second_in(journey);
+        journey.until("it to fill WM-2 again", |j| j.content("second") == whole);
+        journey.key("Super+2");
+        journey.key("Super+f");
+        journey.until("its tile", |j| j.content("second") == tile);
+
+        journey.step("a window being dragged");
+        journey.send_key(KEY_LEFTMETA, true);
+        journey.pointer_to(SIZE.0 + 300, 300);
+        journey.button(BUTTON_LEFT, true);
+        journey.pointer_to(SIZE.0 + 340, 330);
+        journey.frames(2);
+        unplug_second(journey);
+        journey.pointer_to(200, 200);
+        journey.button(BUTTON_LEFT, false);
+        journey.send_key(KEY_LEFTMETA, false);
+        plug_second_in(journey);
+        assert_eq!(column(journey, "second"), 1, "still on its workspace");
+
+        journey.step("the workspace overview");
+        journey.key("Super+2");
+        let desktop = journey.frame();
+        journey.send_key(KEY_LEFTMETA, true);
+        journey.key("w");
+        journey.until_frame("the overview", |frame| *frame != desktop);
+        unplug_second(journey);
+        journey.send_key(KEY_LEFTMETA, false);
+        plug_second_in(journey);
+        journey.key("Super+2");
+        journey.until_frame("the desktop without the overview", |frame| {
+            frame::whole_difference(frame, &desktop) <= 2
+        });
+    });
+}
+
 #[test]
 fn monitors_command() {
     stilra_journey::run(&MONITORS_COMMAND, options(2, SCALES.into()), |journey| {
@@ -198,4 +276,9 @@ fn monitors_command() {
     });
 }
 
-stilra_journey::catalog!(MONITORS_NUMBERED, MONITORS_FREE, MONITORS_COMMAND);
+stilra_journey::catalog!(
+    MONITORS_NUMBERED,
+    MONITORS_FREE,
+    MONITORS_IN_USE,
+    MONITORS_COMMAND
+);
