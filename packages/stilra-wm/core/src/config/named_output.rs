@@ -93,8 +93,22 @@ impl NamedOutput {
 }
 
 impl NamedOutput {
+    /// One setting as an `output` block would have it. The error is ready to show.
+    pub fn from_setting(key: &str, value: &str) -> Result<Self, super::Diagnostic> {
+        const NAME: &str = "any";
+        let source = format!("output {NAME} {{\n{key} = {value}\n}}\n");
+
+        match super::Config::parse(&source, crate::keymap::Mods::SUPER) {
+            Ok(config) => Ok(config
+                .named_output(NAME)
+                .cloned()
+                .unwrap_or_else(|| Self::new(NAME))),
+            Err(mut errors) => Err(errors.swap_remove(0)),
+        }
+    }
+
     /// These settings, with `other` for the ones unset here.
-    fn or(self, other: &Self) -> Self {
+    pub fn or(self, other: &Self) -> Self {
         Self {
             name: self.name,
             enabled: self.enabled.or(other.enabled),

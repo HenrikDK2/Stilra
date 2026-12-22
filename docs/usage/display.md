@@ -2,7 +2,7 @@
 
 ## Outputs
 
-Configure all outputs or one (`output DP-1`). EDID supports 1024×768@70Hz.
+Configure all outputs or one: [monitors](monitors.md). EDID supports 1024×768@70Hz.
 Connectors identify serial-less displays.
 See [greeter handoff](display-handoff.md).
 

@@ -21,16 +21,7 @@ impl State {
         self.add_outputs(count - 1);
 
         if backend == "headless" {
-            for output in &mut self.outputs {
-                let mode = output
-                    .settings(&config.named_outputs)
-                    .and_then(|settings| settings.mode);
-
-                if let Some(mode) = mode {
-                    output.set_native_size((mode.width, mode.height));
-                    output.refresh_mhz = mode.refresh_mhz.unwrap_or(refresh_mhz);
-                }
-            }
+            self.set_headless_modes();
         }
 
         let switched = self.switch_outputs(&config.named_outputs);
@@ -52,22 +43,6 @@ impl State {
         crate::handlers::output::register(display, self);
     }
 
-    /// Applies the `output` blocks of a reloaded config.
-    pub(crate) fn reload_outputs(&mut self, config: &Config) {
-        let changed = self.displays.monitors.configure(config);
-        self.set_output_scales(
-            config.scale_120,
-            &config.named_outputs,
-            config.xwayland_scale,
-            false,
-        );
-
-        // `workspaces` and `primary` can change what the same outputs show.
-        if !self.apply_output_states(&config.named_outputs) && changed {
-            self.sync_output_monitors();
-        }
-    }
-
     /// Unplugs outputs with `enabled = no` and plugs back unplugged outputs
     /// no longer disabled. One output always stays.
     ///
@@ -80,7 +55,7 @@ impl State {
     }
 
     /// Moves outputs between the plugged and the unplugged list as `enabled` says.
-    fn switch_outputs(&mut self, named: &[NamedOutput]) -> bool {
+    pub(super) fn switch_outputs(&mut self, named: &[NamedOutput]) -> bool {
         let disabled = |output: &Output| {
             output
                 .settings(named)
