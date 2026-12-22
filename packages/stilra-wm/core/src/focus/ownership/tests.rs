@@ -1,14 +1,14 @@
+mod plugging;
+
 use super::*;
 use crate::{config::Config, keymap::Mods};
 
-/// Three monitors side by side, connected by letter: a and c are 1920 wide, b is 1280.
+/// Monitors side by side, connected by letter: a and c are 1920 wide, b and the rest 1280.
 struct Desk {
     model: Desktop,
     rules: WorkspaceRules,
-    lists: [WorkspaceSet; 3],
+    lists: [WorkspaceSet; 12],
 }
-
-const WIDTHS: [i32; 3] = [1920, 1280, 1920];
 
 fn set(numbers: &[usize]) -> WorkspaceSet {
     let mut set = WorkspaceSet::default();
@@ -38,13 +38,23 @@ impl Desk {
         }
     }
 
-    fn connect(&mut self, letters: &str) {
+    /// Returns the letters of the monitors that stay off.
+    fn connect(&mut self, letters: &str) -> String {
         let mut x = 0;
         let connected: Vec<_> = letters
             .bytes()
             .map(|letter| {
                 let index = usize::from(letter - b'a');
-                let area = Rect::new(x, 0, WIDTHS[index], 1080);
+                let area = Rect::new(
+                    x,
+                    0,
+                    if matches!(letter, b'a' | b'c') {
+                        1920
+                    } else {
+                        1280
+                    },
+                    1080,
+                );
                 x += area.w;
                 ConnectedMonitor {
                     id: index as u32 + 1,
@@ -54,7 +64,10 @@ impl Desk {
                 }
             })
             .collect();
-        self.model.connect_monitors(&connected, &self.rules);
+        let off = self.model.connect_monitors(&connected, &self.rules);
+        off.into_iter()
+            .map(|id| char::from(b'a' + id as u8 - 1))
+            .collect()
     }
 
     /// Gives a monitor a list, as a reload would before it connects the monitors again.

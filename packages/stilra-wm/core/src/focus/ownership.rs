@@ -59,15 +59,24 @@ impl Desktop {
             .unwrap_or(self.focused)
     }
 
-    /// Takes the full list of connected monitors, at most one per workspace, after any
-    /// change to it or to the rules.
+    /// Takes the full list of connected monitors after any change to it or to the rules.
+    /// Returns the ids of those that cannot show anything, because the monitors with lower
+    /// numbers show every workspace. They are no monitors of the model. An empty list, as
+    /// with a closed lid and no other monitor, changes nothing.
     ///
     /// Windows stay on their workspaces. A monitor keeps what it shows unless another one
     /// owns that. A monitor that returns gets the workspace it showed before. The rest
     /// get one of their own, else the lowest one that is free. Focus on a monitor that
     /// left goes to the nearest one.
-    pub fn connect_monitors(&mut self, connected: &[ConnectedMonitor], rules: &WorkspaceRules) {
-        assert!((1..=WORKSPACES).contains(&connected.len()));
+    #[must_use]
+    pub fn connect_monitors(
+        &mut self,
+        connected: &[ConnectedMonitor],
+        rules: &WorkspaceRules,
+    ) -> Vec<u32> {
+        if connected.is_empty() {
+            return Vec::new();
+        }
 
         let startup = self.known.is_empty();
 
@@ -77,6 +86,8 @@ impl Desktop {
         }
 
         self.number(connected, rules);
+        let (connected, left_out) = self.admit(connected);
+        let connected = connected.as_slice();
         let focused = self.focus_after(connected);
         let before = std::mem::take(&mut self.monitors);
         let mut stayed = Vec::with_capacity(connected.len());
@@ -103,6 +114,23 @@ impl Desktop {
         for (index, monitor) in connected.iter().enumerate() {
             self.set_monitor_area(index, monitor.area);
         }
+
+        left_out
+    }
+
+    /// Splits off the monitors beyond one per workspace, the highest numbers first.
+    fn admit(&self, connected: &[ConnectedMonitor]) -> (Vec<ConnectedMonitor>, Vec<u32>) {
+        let mut by_number: Vec<_> = self
+            .known
+            .iter()
+            .map(|known| known.id)
+            .filter(|&id| connected.iter().any(|monitor| monitor.id == id))
+            .collect();
+        let left_out = by_number.split_off(by_number.len().min(WORKSPACES));
+        let mut admitted = connected.to_vec();
+        admitted.retain(|monitor| !left_out.contains(&monitor.id));
+
+        (admitted, left_out)
     }
 
     /// Numbers monitors in the order they connected, at startup from left to right, with
@@ -192,9 +220,10 @@ impl Desktop {
         });
 
         for index in unplaced {
-            let workspace = self.unshown(index, taken);
-            taken.insert(workspace);
-            self.show(index, workspace);
+            if let Some(workspace) = self.unshown(index, taken) {
+                taken.insert(workspace);
+                self.show(index, workspace);
+            }
         }
     }
 
@@ -207,8 +236,8 @@ impl Desktop {
 
     /// The best workspace outside `taken` for a monitor without a usable history: one of
     /// its own, else one nobody owns. Without either it borrows one, so that no list in
-    /// the config leaves a monitor dark.
-    fn unshown(&self, monitor: usize, taken: WorkspaceSet) -> usize {
+    /// the config leaves a monitor dark. `None` when all are taken.
+    fn unshown(&self, monitor: usize, taken: WorkspaceSet) -> Option<usize> {
         let free = || (0..WORKSPACES).filter(|&workspace| !taken.contains(workspace));
 
         free()
@@ -221,7 +250,6 @@ impl Desktop {
                     .find(|&w| !taken.contains(w))
             })
             .or_else(|| free().next_back())
-            .expect("no more monitors than workspaces")
     }
 
     fn history(&self, monitor: usize) -> &[usize] {
@@ -255,11 +283,13 @@ impl Desktop {
             }
         }
 
-        let workspace = self
+        if let Some(workspace) = self
             .shown_before(monitor, taken)
-            .unwrap_or_else(|| self.unshown(monitor, taken));
-        self.show(monitor, workspace);
-        self.fit(workspace, self.monitors[monitor]);
+            .or_else(|| self.unshown(monitor, taken))
+        {
+            self.show(monitor, workspace);
+            self.fit(workspace, self.monitors[monitor]);
+        }
     }
 
     /// Index in `connected` that has the focus: the focused monitor, or the nearest one
