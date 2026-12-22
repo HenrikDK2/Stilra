@@ -145,6 +145,7 @@ fn with_local(visit: impl FnOnce(&RefCell<[Lane; 2]>)) {
 struct Control {
     epoch: usize,
     started_ns: u64,
+    /// The stopped recording, without the events its segments still hold on disk.
     snapshot: Snapshot,
     stopped_rings: Option<(usize, usize, usize)>,
 }
@@ -214,16 +215,12 @@ pub fn stop() -> Snapshot {
             super::cpu::stop();
             // Preserve the recording's diagnostics before consuming the private lanes.
             control.stopped_rings = Some(live_ring_bytes());
-            let next = if session::capture::scoped() {
-                pending::collect_local(control.started_ns, false).finish_in_memory()
-            } else {
-                collect(control.started_ns)
-            };
+            let next = pending::collect_local(control.started_ns, false).finish_in_memory();
             previous = Some(std::mem::replace(&mut control.snapshot, next));
             pending::release_rings();
         }
 
-        (control.snapshot.clone(), previous)
+        (pending::stopped(control.snapshot.clone(), 0), previous)
     };
     drop(previous);
 
@@ -237,7 +234,7 @@ pub fn snapshot() -> Snapshot {
     if enabled() {
         collect(control.started_ns)
     } else {
-        control.snapshot.clone()
+        pending::stopped(control.snapshot.clone(), 0)
     }
 }
 
@@ -254,7 +251,7 @@ pub fn snapshot_since(cutoff: u64) -> Snapshot {
     if enabled() {
         collect(cutoff.max(control.started_ns))
     } else {
-        control.snapshot.clone().since(cutoff)
+        pending::stopped(control.snapshot.clone(), cutoff)
     }
 }
 

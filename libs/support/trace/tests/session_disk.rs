@@ -4,6 +4,7 @@
     unsafe_code,
     reason = "Sets the process environment before any thread exists."
 )]
+use std::path::Path;
 use stilra_test::Sandbox;
 use stilra_trace::profile;
 
@@ -14,6 +15,51 @@ fn status() -> String {
     profile::write_session_status(&mut text).unwrap();
 
     String::from_utf8(text).unwrap()
+}
+
+/// The number after `"key":` in a flat JSON text.
+fn number(text: &str, key: &str) -> u64 {
+    let (_, rest) = text.split_once(&format!("\"{key}\":")).unwrap();
+    let digits = rest.split(|c: char| !c.is_ascii_digit()).next().unwrap();
+
+    digits.parse().unwrap()
+}
+
+/// Wait until the writer has nothing left to do, so no segment appears or goes away.
+fn settle() {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+
+    loop {
+        let text = status();
+
+        if number(&text, "queued_bytes") < number(&text, "ram_flush_bytes") {
+            break;
+        }
+
+        assert!(std::time::Instant::now() < deadline, "writer busy: {text}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// Dump into `target` and check every file it names against the recording's marker.
+fn assert_whole_dump(target: &Path, marker: &str) {
+    assert!(profile::link_session_segments(target).unwrap() > 0);
+    let folder = target.join("session-segments");
+    let index = std::fs::read_to_string(folder.join("index.json")).unwrap();
+
+    for entry in index.split("{\"file\":\"").skip(1) {
+        let name = entry.split('"').next().unwrap();
+        let length = std::fs::metadata(folder.join(name)).unwrap().len();
+        assert_eq!(length, number(entry, "bytes"), "{name}");
+    }
+
+    let copied = std::fs::read_to_string(folder.join("pruned.json")).unwrap();
+    assert_eq!(copied, marker);
+
+    for entry in std::fs::read_dir(&folder).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        assert!(!name.ends_with(".partial"), "{name}");
+    }
 }
 
 #[test]
@@ -110,4 +156,18 @@ fn session_segments_grow_prune_and_merge_into_the_dump() {
     };
 
     assert!(!pruned.contains("\"pruned_segments\":0,"), "{pruned}");
+
+    // Dumping again, or into the recording itself, must not empty the recorded files.
+    settle();
+    let marker = std::fs::read_to_string(Path::new(directory).join("pruned.json")).unwrap();
+    let repeated = sandbox.join("repeated");
+    std::fs::create_dir(&repeated).unwrap();
+    assert_whole_dump(&repeated, &marker);
+    assert_whole_dump(&repeated, &marker);
+
+    let own = sandbox.join("own");
+    std::fs::create_dir(&own).unwrap();
+    std::os::unix::fs::symlink(directory, own.join("session-segments")).unwrap();
+    assert_whole_dump(&own, &marker);
+    assert_whole_dump(&repeated, &marker);
 }
