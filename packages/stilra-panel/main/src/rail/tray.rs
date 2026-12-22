@@ -17,8 +17,18 @@ pub const SLOTS: usize = 64;
 mod menu;
 #[path = "tray_pointer.rs"]
 mod pointer;
-pub(crate) use pointer::Press;
+use pointer::Press;
 use pointer::{Gesture, gesture};
+#[path = "tray_click.rs"]
+mod click;
+pub(crate) use click::Click;
+
+/// The primary button on a tray icon: held, then the click its app may still refuse.
+#[derive(Default)]
+pub(crate) struct Input {
+    press: Option<Press>,
+    click: Option<Click>,
+}
 #[path = "tray_preferences.rs"]
 pub(crate) mod preferences;
 #[path = "tray_settings.rs"]
@@ -38,13 +48,13 @@ pub struct MenuIcon {
 
 pub enum Command {
     Button {
-        id: ItemId,
-        index: usize,
         button: u32,
-        x: i32,
-        y: i32,
-        serial: u32,
+        click: Click,
     },
+    /// A click the app gets, with the token it may bring a window forward with.
+    Activate(Click, Option<String>),
+    /// The app refused the click.
+    Refused(Click),
     Scroll(ItemId, i32),
     Menu(MenuAction),
 }
@@ -83,14 +93,22 @@ impl State {
     }
 
     pub(crate) fn apply_tray_commands(&mut self, services: &mut crate::services::Services) {
-        for (_, screen) in self.screens.iter_mut() {
+        let focus = self.activation.as_ref().zip(self.seat.wl_seat());
+
+        for (output, screen) in self.screens.iter_mut() {
             let commands = std::mem::take(&mut screen.tray_commands);
 
             if let Some(tray) = &mut services.tray {
                 for command in commands {
-                    if screen
-                        .tray_command(tray, self.seat.wl_seat(), command)
-                        .is_err()
+                    let command = match focus {
+                        Some(focus) => screen.ask_for_token(tray, (output, focus), command),
+                        None => Some(command),
+                    };
+
+                    if let Some(command) = command
+                        && screen
+                            .tray_command(tray, self.seat.wl_seat(), command)
+                            .is_err()
                     {
                         services.tray = None;
                         screen.close_app_menu();
@@ -175,12 +193,15 @@ impl Screen {
             } => {
                 if pressed {
                     self.tray_commands.push(Command::Button {
-                        id,
-                        index,
                         button,
-                        x: x as i32,
-                        y: y as i32,
-                        serial,
+                        click: Click {
+                            id,
+                            index,
+                            x: x as i32,
+                            y: y as i32,
+                            serial,
+                            secondary: button == BUTTON_MIDDLE,
+                        },
                     });
                 }
 
@@ -225,6 +246,7 @@ impl Screen {
             }
         }
 
+        self.note_refused_click(tray);
         self.refresh_tray_menu(tray);
     }
 
@@ -235,30 +257,28 @@ impl Screen {
         command: Command,
     ) -> std::io::Result<()> {
         match command {
-            Command::Button {
-                id,
-                index,
-                button,
-                x,
-                y,
-                serial,
-            } => {
-                let item_is_menu = tray
-                    .items()
-                    .find(|item| item.handle == id)
-                    .is_some_and(|item| item.item_is_menu);
+            Command::Button { button, click } => {
+                self.tray_input.click = None;
+                let menu_only = click.menu_only(tray);
 
-                match gesture(button, item_is_menu, || tray.open_menu(id))? {
-                    Gesture::Menu => {
-                        let mut menu = AppMenu::with_rows(index, Vec::new());
-                        menu.grab = seat.cloned().map(|seat| (seat, serial));
-                        menu.tray = Some((id, Vec::new()));
-                        self.app_menu = Some(menu);
-                        self.detail = Some(Detail::AppMenu(index));
-                        self.tip_hover = None;
-                    }
-                    Gesture::Context => tray.context_menu(id, x, y)?,
-                    Gesture::Activate => tray.activate(id, x, y, button == BUTTON_MIDDLE)?,
+                match gesture(button, menu_only, || tray.open_menu(click.id))? {
+                    Gesture::Menu => self.show_tray_menu(&click, seat),
+                    Gesture::Context => tray.context_menu(click.id, click.x, click.y)?,
+                    Gesture::Activate => self.activate_tray(tray, click, None)?,
+                }
+            }
+            Command::Activate(click, token) => self.activate_tray(tray, click, token.as_deref())?,
+            Command::Refused(mut click) => {
+                // Other icons can come and go before the app answers.
+                let Some(index) = self.tray_index(click.id) else {
+                    return Ok(());
+                };
+                click.index = index;
+
+                if tray.open_menu(click.id)? {
+                    self.show_tray_menu(&click, seat);
+                } else {
+                    tray.context_menu(click.id, click.x, click.y)?;
                 }
             }
             Command::Scroll(id, delta) => tray.scroll(id, delta, false)?,

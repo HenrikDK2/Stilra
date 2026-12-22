@@ -76,6 +76,10 @@ impl Tray {
             return Ok(false);
         }
 
+        if let Some(changed) = self.click_answered(message) {
+            return Ok(changed);
+        }
+
         let mut changed = false;
 
         for entry in &mut self.registrations {
@@ -123,6 +127,23 @@ impl Tray {
         }
 
         Ok(changed)
+    }
+
+    /// Whether `message`, if it answers the last primary click, refused it.
+    fn click_answered(&mut self, message: &Message) -> Option<bool> {
+        let click = self.activation.as_mut().filter(|click| {
+            !click.refused
+                && message.reply_serial == Some(click.serial)
+                && message.is_reply_from(Some(&click.owner))
+        })?;
+        click.refused = message.kind == Kind::Error;
+
+        if !click.refused {
+            self.activation = None;
+            return Some(false);
+        }
+
+        Some(true)
     }
 
     fn signal(&mut self, member: &str, body: Vec<Value>) -> io::Result<()> {

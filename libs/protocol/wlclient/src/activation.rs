@@ -68,11 +68,7 @@ where
         (app_id, app_image): (&str, Option<&Path>),
         done: impl FnOnce(&mut D, &str) + Send + Sync + 'static,
     ) {
-        let token = self.protocol.get_activation_token(
-            &self.queue,
-            PendingActivation(Mutex::new(Some(Box::new(done)))),
-        );
-        token.set_serial(serial, seat);
+        let token = self.token(seat, serial, done);
         token.set_app_id(app_id.to_owned());
 
         if let Some(surface) = surface {
@@ -84,6 +80,30 @@ where
         }
 
         token.commit();
+    }
+
+    /// A token for an app that already runs, so nothing announces a launch.
+    pub fn request_focus(
+        &self,
+        seat: &WlSeat,
+        serial: u32,
+        done: impl FnOnce(&mut D, &str) + Send + Sync + 'static,
+    ) {
+        self.token(seat, serial, done).commit();
+    }
+
+    fn token(
+        &self,
+        seat: &WlSeat,
+        serial: u32,
+        done: impl FnOnce(&mut D, &str) + Send + Sync + 'static,
+    ) -> XdgActivationTokenV1 {
+        let token = self.protocol.get_activation_token(
+            &self.queue,
+            PendingActivation(Mutex::new(Some(Box::new(done)))),
+        );
+        token.set_serial(serial, seat);
+        token
     }
 }
 
