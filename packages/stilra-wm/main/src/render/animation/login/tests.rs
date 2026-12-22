@@ -72,3 +72,185 @@ fn the_wait_ends_as_soon_as_the_wallpaper_is_there() {
     map_wallpaper(&mut scene, 4, canvas);
     assert_eq!(scene.state.login_hold(start + 1), None);
 }
+
+const MS: u64 = 1_000_000;
+
+/// A desktop revealing itself over the outputs whose indices are in `copied`,
+/// told at `start` nanoseconds.
+struct Login {
+    scene: crate::testing::scene::Scene,
+    start: u64,
+}
+
+impl Login {
+    fn new(wallpaper: bool, outputs: usize, copied: &[usize]) -> Self {
+        let mut scene = crate::testing::scene::Scene::new(1);
+        let state = &mut scene.state;
+        state.add_outputs(outputs - 1);
+        // A change of size lays the outputs out beside each other.
+        state.display_replaced(1, (640, 480), 60_000);
+        state.render.anim.settings = Settings::default();
+        state.clock.presentation = true;
+
+        if wallpaper {
+            // No such program in a test: only the wish for it is kept.
+            state
+                .session
+                .programs
+                .wallpaper(Some(Vec::new()), None)
+                .expect("wish for a wallpaper");
+        }
+
+        let copied: Vec<_> = copied.iter().map(|&at| state.outputs[at].id).collect();
+        state.begin_login(&copied);
+        state.reveal_login();
+        let start = state.render.anim.login.report.started.unwrap();
+
+        Self { scene, start }
+    }
+
+    /// One wakeup: the login gate, then a committed frame of each output.
+    fn frame(&mut self, ms: u64) {
+        let state = &mut self.scene.state;
+        let now = self.start + ms * MS;
+
+        if state.login_hold(now).is_some() {
+            return;
+        }
+
+        let outputs: Vec<_> = state.outputs.iter().map(|output| output.id).collect();
+
+        for output in outputs {
+            state.login_frame_composed(output, now);
+        }
+    }
+
+    fn wallpaper(&mut self, output: usize) {
+        let canvas = self.scene.state.outputs[output].canvas;
+        map_wallpaper(&mut self.scene, 4 + output as u32, canvas);
+    }
+
+    /// How many lines warn, and all lines as text.
+    fn told(&self) -> (usize, String) {
+        let notes = self.scene.state.login_notes();
+        let warnings = notes.iter().filter(|note| note.warns()).count();
+
+        (warnings, format!("{notes:?}"))
+    }
+}
+
+#[stilra_unit::test]
+fn a_login_with_its_wallpaper_in_time_does_not_warn() {
+    let mut login = Login::new(true, 1, &[0]);
+    login.frame(0);
+    login.wallpaper(0);
+    login.frame(80);
+    login.frame(96);
+
+    assert_eq!(
+        login.told(),
+        (
+            0,
+            "[FirstFrame { output: 1, wallpaper: true, waited_ms: 80, wait: Wallpaper, \
+             black: false }]"
+                .into()
+        )
+    );
+}
+
+#[stilra_unit::test]
+fn a_login_without_a_wallpaper_configured_does_not_warn() {
+    for copied in [&[0][..], &[]] {
+        let mut login = Login::new(false, 1, copied);
+        login.frame(600);
+        login.scene.state.render.anim.session.clear();
+        login.frame(900);
+        assert_eq!(login.told().0, 0, "{}", login.told().1);
+    }
+}
+
+#[stilra_unit::test]
+fn a_late_wallpaper_warns_once_and_tells_how_long_it_was_plain() {
+    let mut login = Login::new(true, 1, &[0]);
+    login.frame(499);
+    assert_eq!(login.told().1, "[]", "still held");
+    login.frame(500);
+    login.frame(600);
+    login.wallpaper(0);
+    login.frame(720);
+    login.frame(900);
+
+    assert_eq!(
+        login.told(),
+        (
+            1,
+            "[FirstFrame { output: 1, wallpaper: false, waited_ms: 500, wait: TimedOut, \
+             black: false }, PlainBackground { output: 1, waited_ms: 500 }, \
+             WallpaperReplacedPlain { output: 1, plain_ms: 220 }]"
+                .into()
+        )
+    );
+}
+
+#[stilra_unit::test]
+fn a_missing_wallpaper_warns_once_and_is_given_up() {
+    let mut login = Login::new(true, 1, &[0]);
+
+    for ms in [500, 600, 30_000, 60_500, 61_000] {
+        login.frame(ms);
+    }
+
+    let (warnings, lines) = login.told();
+    assert_eq!(warnings, 1, "{lines}");
+    assert!(
+        lines.ends_with(
+            "PlainBackground { output: 1, waited_ms: 500 }, \
+             WallpaperMissing { output: 1, plain_ms: 60000 }]"
+        ),
+        "{lines}"
+    );
+}
+
+/// Without a copied picture the desktop fades in from black, which is meant.
+#[stilra_unit::test]
+fn the_black_fade_does_not_warn_but_a_plain_frame_after_it_does() {
+    let mut login = Login::new(true, 1, &[]);
+    login.frame(10);
+    login.frame(200);
+    assert_eq!(login.told().0, 0, "{}", login.told().1);
+    assert!(login.told().1.contains("wait: NotWaited, black: true"));
+
+    login.scene.state.render.anim.session.clear();
+    login.frame(320);
+    assert_eq!(login.told().0, 1, "{}", login.told().1);
+}
+
+#[stilra_unit::test]
+fn each_output_is_told_on_its_own() {
+    let mut login = Login::new(true, 2, &[0]);
+    let [one, two] = [0, 1].map(|at| login.scene.state.outputs[at].canvas);
+    assert!(one.clip(two).is_empty(), "beside each other");
+    // The second one had no copy, so it fades in from black.
+    login.scene.state.render.anim.session.clear();
+    login.wallpaper(0);
+    login.frame(80);
+    login.frame(96);
+    let (warnings, lines) = login.told();
+    assert_eq!(warnings, 1, "{lines}");
+    assert!(lines.contains("FirstFrame { output: 1, wallpaper: true"));
+    assert!(lines.contains("PlainBackground { output: 2, waited_ms: 80 }"));
+
+    login.wallpaper(1);
+    login.frame(200);
+    let (warnings, lines) = login.told();
+    assert_eq!(warnings, 1, "{lines}");
+    assert!(lines.ends_with("WallpaperReplacedPlain { output: 2, plain_ms: 120 }]"));
+}
+
+/// A monitor plugged in long after the sign-in is no part of it.
+#[stilra_unit::test]
+fn a_frame_long_after_the_start_is_not_told() {
+    let mut login = Login::new(true, 1, &[]);
+    login.frame(10_001);
+    assert_eq!(login.told().1, "[]");
+}

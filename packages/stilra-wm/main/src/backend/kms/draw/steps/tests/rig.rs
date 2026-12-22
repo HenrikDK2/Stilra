@@ -73,6 +73,8 @@ pub(super) struct Rig {
     screen: Vec<u8>,
     lock: Option<Lock>,
     scale: u32,
+    /// Off, the compositor draws as it did before it held for the greeter.
+    pub(super) hold: bool,
 }
 
 impl Rig {
@@ -101,6 +103,7 @@ impl Rig {
             screen: Vec::new(),
             lock: None,
             scale,
+            hold: true,
         };
         rig.pump();
         rig
@@ -122,7 +125,7 @@ impl Rig {
     /// One wakeup of the KMS loop: a new frame goes on screen unless nothing
     /// changed or the login gate holds the picture.
     pub(super) fn wake(&mut self, now: u64) -> Vec<u8> {
-        let held = held_by_login(&mut self.state, &mut self.pace, now).unwrap();
+        let held = self.hold && held_by_login(&mut self.state, &mut self.pace, now).unwrap();
 
         if !held && !self.state.dirty.is_empty() {
             self.state.headless_compose(&self.poll).expect("compose");
@@ -131,6 +134,8 @@ impl Rig {
                 self.state.gpu_complete(&self.poll, 60).expect("complete");
             }
             self.screen = presented(&mut self.state);
+            let output = self.state.outputs[0].id;
+            self.state.login_frame_composed(output, now);
         }
 
         self.screen.clone()

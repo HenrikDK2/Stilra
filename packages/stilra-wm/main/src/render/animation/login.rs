@@ -1,7 +1,10 @@
 //! Holds the picture across a login. The greeter's compositor keeps the login
 //! screen's last frame while the greeter ends. Outputs that still show it after a
 //! display handoff skip the black reveal and briefly wait for the wallpaper.
+mod report;
+
 use crate::state::State;
+use report::{HoldEnd, Note, Report, Wait};
 use std::collections::HashSet;
 use wayland_server::{
     Resource,
@@ -21,6 +24,7 @@ pub(crate) struct Login {
     content: HashSet<u32>,
     until: Option<u64>,
     screen: Screen,
+    report: Report,
 }
 
 /// The login screen, as the greeter's own compositor sees it.
@@ -30,8 +34,8 @@ enum Screen {
     Absent,
     /// A lock surface was mapped, drawn over this connection.
     Shown(Connection),
-    /// The connection closed: the last frame stays until then.
-    Leaving(u64),
+    /// The connection closed: the last frame stays from `since` `until` then.
+    Leaving { since: u64, until: u64 },
 }
 
 struct Connection {
@@ -82,18 +86,37 @@ impl State {
             .and_then(|id| self.surfaces.iter().find(|surface| surface.id == id))
             .and_then(|surface| Connection::of(&surface.obj));
         let screen = &mut self.render.anim.login.screen;
+        let mut note = None;
         *screen = match (shown, std::mem::take(screen)) {
             (Some(connection), _) => Screen::Shown(connection),
             (None, Screen::Shown(connection)) if connection.open() => Screen::Shown(connection),
-            (None, Screen::Shown(_)) => Screen::Leaving(now + EXIT_NS),
-            (None, Screen::Leaving(until)) if now < until => Screen::Leaving(until),
-            _ => Screen::Absent,
+            (None, Screen::Shown(_)) => {
+                note = Some(Note::HoldStarted);
+                Screen::Leaving {
+                    since: now,
+                    until: now + EXIT_NS,
+                }
+            }
+            (None, Screen::Leaving { since, until }) if now < until => {
+                Screen::Leaving { since, until }
+            }
+            (None, Screen::Leaving { since, .. }) => {
+                note = Some(Note::hold_ended(HoldEnd::TimedOut, since, now));
+                Screen::Absent
+            }
+            (None, Screen::Absent) => Screen::Absent,
         };
 
-        match *screen {
-            Screen::Leaving(until) => Some(until),
+        let until = match *screen {
+            Screen::Leaving { until, .. } => Some(until),
             _ => None,
+        };
+
+        if let Some(note) = note {
+            self.login_note(note);
         }
+
+        until
     }
 
     /// The deadline the next present may wait for: in the greeter's compositor
@@ -118,6 +141,11 @@ impl State {
             return Some(until);
         }
         self.render.anim.login.until = None;
+        self.render.anim.login.report.wait = Some(if waiting {
+            Wait::TimedOut
+        } else {
+            Wait::Wallpaper
+        });
         None
     }
 }

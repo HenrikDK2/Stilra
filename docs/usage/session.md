@@ -48,7 +48,7 @@ Nix supplies lock recovery. Standalone installs need a trusted `/usr/libexec/sti
 
 ## Greeter
 
-The NixOS greetd [login screen](greeter.md) selects the user and session.
+The NixOS greetd [login screen](greeter.md) selects the user and session. The [journal](display-handoff.md#read-the-log) tells what a sign-in showed.
 
 ## Polkit agent
 

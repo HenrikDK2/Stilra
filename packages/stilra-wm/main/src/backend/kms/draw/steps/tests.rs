@@ -3,6 +3,7 @@
 //!
 //! A `Head` needs a DRM card, so these call the gate `Head::frame_gate` calls.
 
+mod log;
 mod rig;
 
 use super::held_by_login;

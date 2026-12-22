@@ -101,6 +101,7 @@ impl State {
     /// Outputs still showing the greeter's own picture skip the black fade.
     pub(crate) fn reveal_login(&mut self) {
         if !self.session.greeter && !self.session.lock.locked() {
+            self.login_revealed(stilra_sys::time::monotonic_ns());
             let content = self.login_content();
             let motion = (self.render.anim.settings.open, Settings::default().open);
             self.reveal_outputs(Rgba::opaque(0, 0, 0), motion, LOGIN_MS, &content);

@@ -163,6 +163,7 @@ impl Head<'_> {
         }
 
         self.vrr.enabled = enabled;
+        state.login_frame_composed(self.output, stilra_sys::time::monotonic_ns());
 
         if self.modeset {
             self.modeset = false;
