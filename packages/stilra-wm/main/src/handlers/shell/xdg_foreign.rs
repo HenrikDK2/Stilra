@@ -34,7 +34,7 @@ requests!(
 
         let is_toplevel = state
             .surface_mut(&surface)
-            .is_some_and(|surface| surface.top.is_some());
+            .is_some_and(|surface| surface.window.toplevel.is_some());
 
         if !is_toplevel {
             object.post_error(exporter::Error::InvalidSurface, "surface is not a toplevel");
@@ -138,7 +138,7 @@ impl State {
             let child = self
                 .surfaces
                 .iter()
-                .find(|s| s.obj == child && s.top.is_some())?;
+                .find(|s| s.obj == child && s.window.toplevel.is_some())?;
 
             Some((parent.id, child.id))
         });
@@ -147,7 +147,7 @@ impl State {
             if !self
                 .surfaces
                 .iter()
-                .any(|s| s.obj == child && s.top.is_some())
+                .any(|s| s.obj == child && s.window.toplevel.is_some())
             {
                 object.post_error(imported::Error::InvalidSurface, "surface is not a toplevel");
             }
@@ -241,7 +241,7 @@ impl State {
             return;
         };
 
-        surface.parent_id = parent;
+        surface.window.parent_id = parent;
         self.shell.foreign.changed();
 
         if parent.is_some()

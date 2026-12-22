@@ -102,7 +102,7 @@ impl Dispatch<WlrHandle, Key> for State {
             Close => {
                 if let Some(xid) = surface.x.window {
                     state.x.close.push(xid);
-                } else if let Some(role) = &surface.top {
+                } else if let Some(role) = &surface.window.toplevel {
                     role.close();
                 }
             }
@@ -145,13 +145,13 @@ impl State {
         };
 
         let owner = if surface.x.floating {
-            surface.parent_id.unwrap_or(id)
+            surface.window.parent_id.unwrap_or(id)
         } else {
             id
         };
 
-        let visible_tile = surface.top.is_some()
-            && surface.tiled_outline
+        let visible_tile = surface.window.toplevel.is_some()
+            && surface.decoration.tiled_outline
             && surface.rect.is_some()
             && surface.visual.is_none();
 

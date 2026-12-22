@@ -15,7 +15,7 @@ fn window() -> (Display<State>, State, Client) {
     client.create_window("cleanup", 0);
     client.flush().unwrap();
     state.dispatch_clients(&mut display).unwrap();
-    assert!(state.surfaces[0].top.is_some());
+    assert!(state.surfaces[0].window.toplevel.is_some());
     assert!(!state.cleanup.destroyed);
     (display, state, client)
 }
@@ -39,7 +39,7 @@ fn separate_releases_and_role_loss_leave_the_surface_alive() {
     let window = client.window(WindowId(0));
     window.toplevel.destroy();
     dispatch();
-    assert!(state.surfaces[0].top.is_none());
+    assert!(state.surfaces[0].window.toplevel.is_none());
     assert!(state.surfaces[0].obj.is_alive());
     window.xdg.destroy();
     window.surface.destroy();

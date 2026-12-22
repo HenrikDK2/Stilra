@@ -99,7 +99,7 @@ requests!(
             let representation = init.init(id, surface.clone());
 
             if let Some(w) = s.surface_mut(&surface) {
-                let state = w.representation.get_or_insert_with(Default::default);
+                let state = w.hints.representation.get_or_insert_with(Default::default);
 
                 if state.object.is_some() {
                     obj.post_error(
@@ -123,7 +123,7 @@ requests!(
         let Some(state) = s
             .surface_mut(wl)
             .filter(|surface| surface.obj.is_alive())
-            .and_then(|surface| surface.representation.as_mut())
+            .and_then(|surface| surface.hints.representation.as_mut())
             .filter(|state| state.object.as_ref() == Some(obj))
         else {
             if !matches!(req, repr::Request::Destroy) {
@@ -216,20 +216,19 @@ impl Surface {
         };
 
         let attached = self
-            .pending
+            .staged
+            .buffer
             .or_cached(self.sub.as_ref().map(|sub| &sub.buffer));
 
         match attached {
             Update::Set(buffer) => !yuv(buffer),
             Update::Clear => false,
-            Update::Preserve => {
-                self.has_committed_buffer && !self.dma.current.as_ref().is_some_and(yuv)
-            }
+            Update::Preserve => self.image.committed && !self.dma.current.as_ref().is_some_and(yuv),
         }
     }
 
     pub fn validate_representation(&self, has_rgb: bool) -> bool {
-        if has_rgb && let Some(state) = &self.representation {
+        if has_rgb && let Some(state) = &self.hints.representation {
             let next = state.next();
 
             if let Some(object) = &state.object
@@ -248,7 +247,7 @@ impl Surface {
 
     /// Applies the pending or cached representation; true when it changed.
     pub fn apply_representation(&mut self, trace: &mut Trace) -> bool {
-        let Some(state) = &mut self.representation else {
+        let Some(state) = &mut self.hints.representation else {
             return false;
         };
 
@@ -274,7 +273,7 @@ impl Surface {
             && state.cached.is_none()
             && state.current == SurfaceRepresentation::default()
         {
-            self.representation = None;
+            self.hints.representation = None;
         }
 
         changed

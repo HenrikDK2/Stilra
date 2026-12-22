@@ -167,8 +167,8 @@ impl Wire {
         for (index, surface) in wire.state.surfaces.iter_mut().enumerate() {
             // Supply visible content without opening a renderer or client buffer.
             surface.mapped = true;
-            surface.image_w = 16;
-            surface.image_h = 16;
+            surface.image.w = 16;
+            surface.image.h = 16;
             surface.rect = Some(Rect::new(index as i32 * 32, 0, 16, 16));
             surface.output = Some(output);
         }

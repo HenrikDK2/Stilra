@@ -66,7 +66,9 @@ impl State {
             return false;
         }
         let Some(surface) = self.surfaces.iter().find(|s| {
-            Some(&s.obj) == self.focused.as_ref() && s.top.is_some() && s.x.client.is_none()
+            Some(&s.obj) == self.focused.as_ref()
+                && s.window.toplevel.is_some()
+                && s.x.client.is_none()
         }) else {
             return false;
         };

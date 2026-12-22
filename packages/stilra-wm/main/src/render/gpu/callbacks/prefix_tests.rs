@@ -17,10 +17,10 @@ fn tick(wire: &mut Wire, independent: bool, busy: bool) {
 fn counts(wire: &Wire) -> (usize, usize, usize, usize) {
     let surface = &wire.state.surfaces[0];
     (
-        surface.callbacks.len(),
-        surface.committed_callbacks,
-        surface.submitted_callbacks,
-        surface.completed_callbacks,
+        surface.frames.callbacks.len(),
+        surface.frames.committed,
+        surface.frames.submitted,
+        surface.frames.completed,
     )
 }
 

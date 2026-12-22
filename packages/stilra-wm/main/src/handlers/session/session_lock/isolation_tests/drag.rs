@@ -32,8 +32,8 @@ fn lock_cancels_touch_dnd_hides_drag_icon_and_blocks_live_commits_and_drops() {
     rig.state.surfaces[origin_idx].mapped = true;
     rig.state.surfaces[origin_idx].rect = Some(Rect::new(0, 0, 400, 400));
     rig.state.surfaces[icon_idx].mapped = true;
-    rig.state.surfaces[icon_idx].image_w = 24;
-    rig.state.surfaces[icon_idx].image_h = 24;
+    rig.state.surfaces[icon_idx].image.w = 24;
+    rig.state.surfaces[icon_idx].image.h = 24;
 
     rig.state.serial = rig.state.serial.wrapping_add(1);
     let serial = rig.state.serial;
@@ -49,8 +49,8 @@ fn lock_cancels_touch_dnd_hides_drag_icon_and_blocks_live_commits_and_drops() {
     rig.pump();
 
     assert!(rig.state.selection.drag_drop.is_some());
-    assert!(rig.state.surfaces[icon_idx].drag_icon);
-    assert_eq!(rig.state.surfaces[icon_idx].stack, 3);
+    assert!(rig.state.surfaces[icon_idx].drag.role);
+    assert_eq!(rig.state.surfaces[icon_idx].order.layer, 3);
     assert!(rig.state.surfaces[icon_idx].rect.is_some());
 
     // Direct cancel_touches() must cancel an active touch drag_drop without dropping.
@@ -102,7 +102,7 @@ fn lock_cancels_touch_dnd_hides_drag_icon_and_blocks_live_commits_and_drops() {
     assert!(rig.state.dirty.iter().any(|r| r == stale));
 
     rig.state.surfaces[icon_idx].rect = Some(stale);
-    rig.state.surfaces[icon_idx].pending_drag_offset = Some((4, 4));
+    rig.state.surfaces[icon_idx].drag.pending_offset = Some((4, 4));
     rig.state.commit_drag_icon(icon_idx);
     assert!(rig.state.surfaces[icon_idx].rect.is_none());
 }

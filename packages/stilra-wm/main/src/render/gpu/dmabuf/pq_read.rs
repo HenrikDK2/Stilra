@@ -78,7 +78,7 @@ impl Imports {
             return Ok(());
         };
 
-        let color = read_color(&shadow::source(surface), surface.alpha);
+        let color = read_color(&shadow::source(surface), surface.image.alpha);
         let native = super::super::hdr::native_texture(surface.id);
         // Readers resample the copy as they would the buffer, which may be shown scaled.
         let Some(size) = buffer

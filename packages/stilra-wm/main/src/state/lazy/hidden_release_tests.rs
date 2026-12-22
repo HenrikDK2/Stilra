@@ -9,10 +9,10 @@ fn hidden_uploaded_scaled_surface_drops_parked_pixels_without_gpu() {
     surface.mapped = true;
     surface.rect = None;
     surface.visual = None;
-    surface.alpha = false;
-    surface.lazy = false;
-    surface.image_w = 96;
-    surface.image_h = 96;
+    surface.image.alpha = false;
+    surface.image.upload.lazy = false;
+    surface.image.w = 96;
+    surface.image.h = 96;
     surface.scaling.other = Some(Box::new(Swapped {
         pixels: PixelStorage::new(native_bytes),
         width: 64,
@@ -23,7 +23,7 @@ fn hidden_uploaded_scaled_surface_drops_parked_pixels_without_gpu() {
     // Un-uploaded software damage keeps scaling.other.pixels intact.
     state.release_uploaded_pixels_with(|_| false);
     assert!(state.surfaces[1].native_pixels_held());
-    assert!(!state.surfaces[1].lazy);
+    assert!(!state.surfaces[1].image.upload.lazy);
 
     // Captured surfaces keep scaling.other.pixels even when uploaded.
     state.surfaces[1].captured = true;
@@ -34,7 +34,7 @@ fn hidden_uploaded_scaled_surface_drops_parked_pixels_without_gpu() {
     // Hidden mapped surface with uploaded GPU texture drops scaling.other.pixels to 0 B.
     state.release_uploaded_pixels_with(|_| true);
     let surface = &state.surfaces[1];
-    assert!(surface.lazy);
+    assert!(surface.image.upload.lazy);
     let parked = surface.scaling.other.as_deref().unwrap();
     assert!(parked.pixels.is_empty());
     assert_eq!(parked.pixels.backing_len(), 0);

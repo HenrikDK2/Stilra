@@ -5,7 +5,7 @@ fn distinct_scene(filters: usize, run: impl FnOnce(&mut State, Rect)) {
     with_scene(filters, |state| {
         resize(state, 1 << (filters + 3));
         for (index, surface) in state.surfaces.iter_mut().enumerate().skip(1) {
-            surface.effects.blur = (1_u16 << index) - 1;
+            surface.material.effects.blur = (1_u16 << index) - 1;
         }
         let center = state.w / 2;
         run(state, Rect::new(center, center, 1, 1));

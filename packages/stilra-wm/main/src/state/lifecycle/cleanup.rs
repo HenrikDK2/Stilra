@@ -81,7 +81,7 @@ impl State {
                     self.animate_close(index);
                 }
             } else {
-                has_alpha |= surface.mapped && surface.alpha;
+                has_alpha |= surface.mapped && surface.image.alpha;
             }
         }
 
@@ -113,10 +113,10 @@ impl State {
                 let alive = s.obj.is_alive();
 
                 if !alive
-                    && !s.callbacks.is_empty()
+                    && !s.frames.callbacks.is_empty()
                     && let Some(handle) = s.obj.handle().upgrade()
                 {
-                    for callback in s.callbacks.drain(..) {
+                    for callback in s.frames.callbacks.drain(..) {
                         // The client may outlive its surface and still own these IDs.
                         let _ = handle.destroy_object::<Self>(&callback.id());
                     }
@@ -151,17 +151,17 @@ impl State {
                     s.mapped = false;
                 }
 
-                s.configured = None;
-                s.next_configure = None;
-                s.has_committed_buffer = false;
-                s.image_w = 0;
-                s.image_h = 0;
-                s.pending_geometry = None;
-                s.window_geometry = None;
-                s.geometry = None;
-                s.hdr = None;
+                s.configures.sent = None;
+                s.configures.next = None;
+                s.image.committed = false;
+                s.image.w = 0;
+                s.image.h = 0;
+                s.content.pending = None;
+                s.content.committed = None;
+                s.content.pixels = None;
+                s.image.hdr = None;
                 s.held = None;
-                s.shm_source = None;
+                s.image.upload.source = None;
                 s.discard_image();
                 crate::profile::storage::backing(
                     s,
@@ -171,26 +171,26 @@ impl State {
                         Change::Destroy
                     },
                 );
-                s.popup = None;
-                s.ime_popup = None;
+                s.popups.xdg = None;
+                s.popups.input_method = None;
                 self.sync.release.retire(s.detach_subsurface());
 
-                if let Some(r) = &mut s.representation {
+                if let Some(r) = &mut s.hints.representation {
                     r.discard_cache();
                 }
 
-                s.pass_combos.clear();
-                crate::profile::remember_app_id(s.id, s.app_id.as_deref());
-                s.app_id = None;
-                s.tag = None;
-                s.title.clear();
+                s.window.pass_combos.clear();
+                crate::profile::remember_app_id(s.id, s.window.app_id.as_deref());
+                s.window.app_id = None;
+                s.window.tag = None;
+                s.window.title.clear();
                 s.xdg = None;
-                s.top = None;
-                s.layer = None;
+                s.window.toplevel = None;
+                s.layer_shell.role = None;
                 s.lock = None;
-                s.parent_id = None;
-                s.modal = false;
-                s.stack = 0;
+                s.window.parent_id = None;
+                s.window.modal = false;
+                s.order.layer = 0;
 
                 return alive;
             }
@@ -200,8 +200,8 @@ impl State {
 
         if !gone_ids.is_empty() {
             for s in &mut self.surfaces {
-                if s.parent_id.is_some_and(|id| gone_ids.contains(&id)) {
-                    s.parent_id = None;
+                if s.window.parent_id.is_some_and(|id| gone_ids.contains(&id)) {
+                    s.window.parent_id = None;
                 }
             }
         }

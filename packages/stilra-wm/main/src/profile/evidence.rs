@@ -133,15 +133,15 @@ pub(super) fn publish_clients(state: &State) {
 fn role(surface: &crate::state::Surface) -> String {
     if surface.lock.is_some() {
         "lock".into()
-    } else if surface.layer.is_some() {
-        format!("layer:{}", surface.layer_namespace)
-    } else if surface.top.is_some() {
+    } else if surface.layer_shell.role.is_some() {
+        format!("layer:{}", surface.layer_shell.namespace)
+    } else if surface.window.toplevel.is_some() {
         "toplevel".into()
-    } else if surface.popup.is_some() || surface.ime_popup.is_some() {
+    } else if surface.popups.xdg.is_some() || surface.popups.input_method.is_some() {
         "popup".into()
     } else if surface.sub.is_some() {
         "subsurface".into()
-    } else if surface.cursor_pixels.is_some() {
+    } else if surface.image.cursor_pixels.is_some() {
         "cursor".into()
     } else {
         "other".into()
@@ -167,7 +167,11 @@ pub(super) fn client_types(state: &State) -> std::collections::BTreeMap<u64, Str
                 .and_then(|client| client.get_data::<Origin>().map(|origin| origin.exe.clone()))
                 .and_then(|exe| exe.rsplit('/').next().map(str::to_owned))
                 .filter(|name| !name.is_empty());
-            let app_id = surface.app_id.clone().filter(|name| !name.is_empty());
+            let app_id = surface
+                .window
+                .app_id
+                .clone()
+                .filter(|name| !name.is_empty());
 
             (
                 u64::from(surface.id),
@@ -199,7 +203,11 @@ pub(super) fn identities(out: &mut impl Write, state: &State) -> io::Result<()> 
             pid
         };
         write!(out, r#"{{"id":{},"app_id":"#, surface.id)?;
-        let app_id = surface.app_id.as_deref().filter(|name| !name.is_empty());
+        let app_id = surface
+            .window
+            .app_id
+            .as_deref()
+            .filter(|name| !name.is_empty());
 
         match app_id {
             Some(name) => json_string(out, name)?,

@@ -34,7 +34,8 @@ impl Surface {
     pub(crate) fn drawn_blur_pieces(&self, area: Rect) -> impl Iterator<Item = Rect> + '_ {
         let (buffer, image) = self.drawn_image();
 
-        self.blur
+        self.material
+            .blur
             .pieces_at(buffer, buffer)
             .map(move |piece| crate::animation::map(piece, buffer, image).clip(area))
             .filter(|piece| piece.w > 0 && piece.h > 0)

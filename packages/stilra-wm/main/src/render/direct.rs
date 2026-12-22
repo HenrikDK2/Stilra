@@ -93,13 +93,14 @@ impl Surface {
 
         let bytes = stride * rows;
 
-        if self.pixels.len() != bytes {
-            self.pixels = crate::state::PixelStorage::new(bytes);
+        if self.image.pixels.len() != bytes {
+            self.image.pixels = crate::state::PixelStorage::new(bytes);
         }
 
-        self.solid_rows
+        self.image
+            .solid_rows
             .resize(if source.alpha { rows } else { 0 }, None);
-        if !source.copy_rows((0, 0), &mut self.pixels, stride, stride, rows) {
+        if !source.copy_rows((0, 0), &mut self.image.pixels, stride, stride, rows) {
             frame.fault();
         }
 
@@ -107,7 +108,7 @@ impl Surface {
             frame.shm().map.discard_resident_pages();
         }
 
-        self.solid_rows.fill(None);
+        self.image.solid_rows.fill(None);
 
         !frame.is_shm()
     }
@@ -147,10 +148,10 @@ impl State {
             .last()?;
 
         (surface.mapped
-            && !surface.border
+            && !surface.decoration.border
             && (!self.model.floating(surface.id) || self.model.fullscreen(surface.id))
             && surface.full_opacity()
-            && surface.effects == Default::default()
+            && surface.material.effects == Default::default()
             && surface.scaling.placement.is_none()
             && image_rect(surface) == bounds
             && surface.buffer_rect() == bounds)
@@ -188,7 +189,7 @@ impl State {
 
     pub(crate) fn retain_candidate(&self, index: usize) -> bool {
         let surface = &self.surfaces[index];
-        let Some(buffer) = surface.pending.as_set() else {
+        let Some(buffer) = surface.staged.buffer.as_set() else {
             return false;
         };
 
@@ -215,7 +216,7 @@ impl State {
         (source.readable || self.direct.scanout.is_some())
             && source.width == self.w
             && source.height == self.h
-            && (!source.alpha || surface.opaque.covers(self.bounds()))
+            && (!source.alpha || surface.regions.opaque.covers(self.bounds()))
             && self.matches_output(surface, source.ten_bit)
             && (!surface.mapped
                 || (self.top_candidate().is_some_and(|top| top.id == surface.id)
@@ -230,13 +231,13 @@ impl State {
 
         // A null attach unmaps: the leased pixels are never shown again, so skip the copy.
         let unmapping = matches!(
-            self.surfaces[index].pending,
+            self.surfaces[index].staged.buffer,
             crate::handlers::staged::Update::Clear
         );
 
         if unmapping {
             self.surfaces[index].held = None;
-        } else if !self.surfaces[index].pending.is_preserved() && self.restore_lease(index) {
+        } else if !self.surfaces[index].staged.buffer.is_preserved() && self.restore_lease(index) {
             trace_import(&mut self.trace, self.surfaces[index].id);
         }
     }
@@ -299,11 +300,11 @@ impl State {
         let async_flip = self.direct.allow_tearing
             && direct_index.is_some_and(|index| {
                 let surface = &self.surfaces[index];
-                let wants_async = surface.tearing.current
-                    || (!surface.tearing.requested()
-                        && surface.content_type.current() == Kind::Game);
+                let wants_async = surface.hints.tearing.current
+                    || (!surface.hints.tearing.requested()
+                        && surface.hints.content_type.current() == Kind::Game);
 
-                wants_async && !surface.timing.ready && self.model.fullscreen(surface.id)
+                wants_async && !surface.frames.timing.ready && self.model.fullscreen(surface.id)
             });
 
         if self.direct.path.is_none() || self.direct.async_flip != async_flip {
@@ -329,7 +330,7 @@ impl State {
                 // Restore the full current image without consuming damage already
                 // received for the next wl_surface.commit.
                 let surface = &mut self.surfaces[index];
-                let full = super::Damage::full(surface.image_w, surface.image_h);
+                let full = super::Damage::full(surface.image.w, surface.image.h);
                 let pending = std::mem::replace(&mut surface.damage, full);
                 super::hdr_surface::import(self, index);
                 self.surfaces[index].damage = pending;

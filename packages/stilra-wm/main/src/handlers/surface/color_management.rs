@@ -65,7 +65,7 @@ requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
             init.init(id, surface.clone());
 
             if let Some(w) = s.surface_mut(&surface) {
-                let color = w.color.get_or_insert_with(Default::default);
+                let color = w.hints.color.get_or_insert_with(Default::default);
 
                 if color.managed {
                     obj.post_error(manager::Error::SurfaceExists, "surface already managed");

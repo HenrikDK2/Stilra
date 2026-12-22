@@ -145,7 +145,7 @@ impl State {
 
             let handle = fade.handle;
             let color = mix_color(from, to, t);
-            if surface.active && surface.handle_style == handle {
+            if surface.active && surface.decoration.indicator.handle == handle {
                 // A reversed fade can start between the two endpoints.
                 let inactive = if handle {
                     surface.handle_target(false)
@@ -159,12 +159,12 @@ impl State {
                         .map(|(&a, b)| u16::from(a.abs_diff(b)))
                         .sum::<u16>()
                 };
-                let strength =
-                    f32::from(contrast(color)) / f32::from(contrast(surface.outline.active).max(1));
+                let strength = f32::from(contrast(color))
+                    / f32::from(contrast(surface.decoration.outline.active).max(1));
                 // Several switches may leave more than one previous mark fading.
                 // Keep the strongest handoff until the indicator itself fades.
                 let peak = &mut self.render.anim.indicator.strength;
-                *peak = if surface.marked {
+                *peak = if surface.decoration.indicator.marked {
                     peak.max(strength)
                 } else {
                     strength
@@ -172,19 +172,19 @@ impl State {
             }
 
             let shown = if handle {
-                surface.handle_color
+                surface.decoration.indicator.handle_color
             } else {
-                surface.border_color
+                surface.decoration.border_color
             };
 
             if color != shown {
                 if handle {
-                    surface.handle_color = color;
+                    surface.decoration.indicator.handle_color = color;
                 } else {
-                    surface.border_color = color;
+                    surface.decoration.border_color = color;
                 }
 
-                if surface.border
+                if surface.decoration.border
                     && let Some((r, _)) = drawn(surface)
                 {
                     crate::render::outline::Outline::for_surface(surface, r)

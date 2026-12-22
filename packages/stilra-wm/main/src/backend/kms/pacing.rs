@@ -93,7 +93,8 @@ pub(super) fn may_tear(state: &State) -> bool {
             && state.model.has_fullscreen()
             && state.surfaces.iter().any(|surface| {
                 surface.rect.is_some()
-                    && (surface.tearing.current || surface.content_type.current() == Kind::Game)
+                    && (surface.hints.tearing.current
+                        || surface.hints.content_type.current() == Kind::Game)
                     && state.model.fullscreen(surface.id)
             }))
 }

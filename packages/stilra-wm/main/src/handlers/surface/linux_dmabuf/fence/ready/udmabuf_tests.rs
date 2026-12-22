@@ -94,7 +94,7 @@ impl UdmabufRig {
         point: u64,
     ) -> bool {
         let surface = &mut self.state.surfaces[surface_index];
-        surface.pending = Update::Set(buffer.clone());
+        surface.staged.buffer = Update::Set(buffer.clone());
         let sync = surface.sync.get_or_insert_with(Default::default);
         sync.pending.acquire = Some(crate::handlers::linux_drm_syncobj::Point::for_test(
             timeline.clone(),

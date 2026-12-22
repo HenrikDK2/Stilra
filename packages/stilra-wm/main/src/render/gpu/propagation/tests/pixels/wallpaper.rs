@@ -5,7 +5,7 @@ use stilra_sys_vulkan::vk::sim_counters;
 fn paint(state: &State, canvas: &mut Canvas, texture_alpha: bool, source: Rect) -> (Vec<u8>, bool) {
     let mut uploads = canvas.uploads().unwrap();
     let wall = &state.surfaces[0];
-    let size = Rect::new(0, 0, wall.image_w, wall.image_h);
+    let size = Rect::new(0, 0, wall.image.w, wall.image.h);
     uploads
         .texture(wall.id, size.w as u32, size.h as u32, texture_alpha)
         .unwrap();
@@ -54,15 +54,15 @@ fn wallpaper_replaces_only_a_fully_covered_backdrop_fill() {
         resize(state, 96);
         let mut canvas = Canvas::new(graphics, 96, 96).unwrap();
         let client = &mut state.surfaces[1];
-        client.effects.blur = 0;
+        client.material.effects.blur = 0;
         client.rect = Some(Rect::new(25, 30, 20, 20));
-        client.image_w = 20;
-        client.image_h = 20;
-        client.solid_pixel = Some([19, 20, 26, 128]);
+        client.image.w = 20;
+        client.image.h = 20;
+        client.image.solid_pixel = Some([19, 20, 26, 128]);
         let clip = Rect::new(7, 11, 80, 60);
         let (reference, filled) = paint(state, &mut canvas, false, clip);
         assert!(filled);
-        state.surfaces[0].layer_namespace = "wallpaper".into();
+        state.surfaces[0].layer_shell.namespace = "wallpaper".into();
         let (candidate, filled) = paint(state, &mut canvas, false, clip);
         // opt-switch: owner=gpu since=2026-12-20
         assert_eq!(filled, !stilra_sys::opt!("vk-backdrop-fill"));
@@ -73,22 +73,22 @@ fn wallpaper_replaces_only_a_fully_covered_backdrop_fill() {
         assert_ne!(pixel(25, 30), pixel(7, 11));
 
         // A one-pixel gap at the clipped right edge must still show the desktop.
-        state.surfaces[0].image_w = 86;
+        state.surfaces[0].image.w = 86;
         let (gap, filled) = paint(state, &mut canvas, false, clip);
         assert!(filled);
         assert_eq!(&gap[(96 * 11 + 86) * 4..][..3], &state.desktop_pixel()[..3]);
-        state.surfaces[0].image_w = 96;
+        state.surfaces[0].image.w = 96;
         assert!(paint(state, &mut canvas, true, clip).1, "alpha texture");
-        state.surfaces[0].effects.opacity = 99;
+        state.surfaces[0].material.effects.opacity = 99;
         assert!(paint(state, &mut canvas, false, clip).1, "fading wallpaper");
-        state.surfaces[0].effects.opacity = 100;
-        state.surfaces[0].color = Some(Box::new(
+        state.surfaces[0].material.effects.opacity = 100;
+        state.surfaces[0].hints.color = Some(Box::new(
             crate::handlers::color_management::SurfaceColor::described_for_test(
                 stilra_color::ColorDescription::scrgb(),
             ),
         ));
         crate::render::hdr_surface::import(state, 0);
-        assert!(state.surfaces[0].hdr.is_some());
+        assert!(state.surfaces[0].image.hdr.is_some());
         assert!(paint(state, &mut canvas, false, clip).1, "HDR source");
     });
 }

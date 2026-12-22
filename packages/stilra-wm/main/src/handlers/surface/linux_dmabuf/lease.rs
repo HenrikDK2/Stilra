@@ -21,10 +21,10 @@ impl State {
     /// Until the copy lands the surface shows its previous pixels, or black.
     pub(crate) fn import_lease(&mut self, index: usize, buffer: &WlBuffer) {
         let surface = &mut self.surfaces[index];
-        let bytes = surface.image_w as usize * 4 * surface.image_h as usize;
+        let bytes = surface.image.w as usize * 4 * surface.image.h as usize;
 
-        if surface.pixels.len() != bytes {
-            surface.pixels = PixelStorage::new(bytes);
+        if surface.image.pixels.len() != bytes {
+            surface.image.pixels = PixelStorage::new(bytes);
         }
 
         // The landed copy repaints the whole image.
@@ -149,13 +149,13 @@ impl State {
             .ok()
             .filter(|placement| !placement.is_identity(size));
         if surface.scaling.placement.is_some() || next.is_some() {
-            (surface.image_w, surface.image_h) = size;
+            (surface.image.w, surface.image.h) = size;
         }
 
         surface.scaling.placement = next;
         surface.scaling.resample = surface.scaling.placement.is_some();
 
-        let (width, height) = (surface.image_w, surface.image_h);
+        let (width, height) = (surface.image.w, surface.image.h);
 
         // Restoration reads the current attachment without consuming the next commit's damage.
         let pending_damage = surface.damage.iter().collect::<Vec<_>>();

@@ -38,7 +38,7 @@ fn cursor_surface_committed_after_lock_is_not_drawn() {
     assert!(fixture.harness.state.session.lock.locked());
     let state = &mut fixture.harness.state;
     assert!(state.pointer.cursor.source.is_none());
-    state.surfaces[slot].cursor_pixels = Some(pixels());
+    state.surfaces[slot].image.cursor_pixels = Some(pixels());
     state.apply_client_cursor();
     assert!(!state.pointer.cursor.is_client());
 }
@@ -50,7 +50,7 @@ fn cursor_surface_of_a_client_without_pointer_focus_is_not_drawn() {
     fixture.focus(other);
     let slot = request_empty_cursor(&mut fixture, 0);
     let state = &mut fixture.harness.state;
-    state.surfaces[slot].cursor_pixels = Some(pixels());
+    state.surfaces[slot].image.cursor_pixels = Some(pixels());
     state.apply_client_cursor();
     assert!(!state.pointer.cursor.is_client());
 }

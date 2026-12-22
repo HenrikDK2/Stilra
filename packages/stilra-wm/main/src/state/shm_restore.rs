@@ -25,12 +25,12 @@ pub(super) enum Source {
 impl Surface {
     pub(super) fn note_shm_source(&mut self, buffer: &WlBuffer) {
         // A solid image is no texture and a ten-bit one is not restored from here.
-        let keep = self.solid_pixel.is_none()
+        let keep = self.image.solid_pixel.is_none()
             && buffer.is_alive()
             && buffer
                 .data::<Buffer>()
                 .is_some_and(|shm| !shm.ten_bit && shm.lease.roomy());
-        self.shm_source = Some(if keep {
+        self.image.upload.source = Some(if keep {
             Source::Kept(buffer.clone())
         } else {
             Source::Live(buffer.downgrade())
@@ -45,7 +45,7 @@ impl State {
         let mut buffers: Vec<&Buffer> = self
             .surfaces
             .iter()
-            .filter_map(|surface| match &surface.shm_source {
+            .filter_map(|surface| match &surface.image.upload.source {
                 Some(Source::Kept(buffer)) if !buffer.is_alive() => buffer.data::<Buffer>(),
                 _ => None,
             })
@@ -66,7 +66,7 @@ impl State {
     /// surface to the repaint request.
     pub(super) fn reimport_lost_pixels(&mut self, index: usize) -> bool {
         let surface = &self.surfaces[index];
-        let (resource, verify) = match &surface.shm_source {
+        let (resource, verify) = match &surface.image.upload.source {
             Some(Source::Live(weak)) => (weak.upgrade().ok(), false),
             Some(Source::Kept(buffer)) => (Some(buffer.clone()), true),
             None => return false,
@@ -76,10 +76,10 @@ impl State {
         };
 
         if self.import_size(index, (buffer.w, buffer.h)) != (buffer.w, buffer.h)
-            || buffer.alpha != surface.alpha
+            || buffer.alpha != surface.image.alpha
             || buffer.ten_bit
-            || surface.ten_bit
-            || surface.hdr.is_some()
+            || surface.image.ten_bit
+            || surface.image.hdr.is_some()
             || surface.held.is_some()
         {
             return false;
@@ -98,7 +98,7 @@ impl State {
             stride,
             stride,
             rows,
-        ) || (verify && !matches_commit(&pixels, stride, surface.rows.hashes()))
+        ) || (verify && !matches_commit(&pixels, stride, surface.image.upload.rows.hashes()))
         {
             return false;
         }
@@ -106,10 +106,10 @@ impl State {
         let surface = &mut self.surfaces[index];
         surface.scaling.other = None;
         surface.scaling.gpu_pixels = None;
-        surface.pixels = pixels;
-        surface.solid_rows.clear();
+        surface.image.pixels = pixels;
+        surface.image.solid_rows.clear();
         surface.set_shm_image(Rect::new(0, 0, buffer.w, buffer.h), buffer);
-        surface.pixels_lost = false;
+        surface.image.upload.lost = false;
         self.show_buffer_image(index);
 
         if let Some(rect) = self.surfaces[index].rect {

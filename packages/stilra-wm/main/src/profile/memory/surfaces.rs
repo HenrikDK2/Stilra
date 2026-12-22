@@ -3,9 +3,9 @@ use crate::state::Surface;
 use wayland_server::Resource;
 
 pub(super) fn visit(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
-    let size = (surface.image_w, surface.image_h);
+    let size = (surface.image.w, surface.image.h);
     // A row crop keeps the full buffer in the shown image's mapping.
-    let size = if surface.pixels.backing_len() > surface.pixels.len() {
+    let size = if surface.image.pixels.backing_len() > surface.image.pixels.len() {
         surface
             .scaling
             .other
@@ -24,7 +24,7 @@ pub(super) fn visit(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
         name,
         "resident_page_estimate",
         owner,
-        surface.pixels.resident_bytes(),
+        surface.image.pixels.resident_bytes(),
         size,
     ));
     emit(
@@ -32,7 +32,7 @@ pub(super) fn visit(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
             "memory:Surface pixel span",
             "logical_size",
             owner,
-            surface.pixels.backing_len(),
+            surface.image.pixels.backing_len(),
             size,
         )
         .detail(),
@@ -82,7 +82,7 @@ pub(super) fn visit(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
             .detail(),
         );
     }
-    if let Some(hdr) = surface.hdr.as_ref() {
+    if let Some(hdr) = surface.image.hdr.as_ref() {
         emit(Gauge::new(
             "memory:Surface HDR native image",
             "resident_page_estimate",
@@ -95,7 +95,7 @@ pub(super) fn visit(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
 }
 
 fn borrowed_buffers(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
-    let size = (surface.image_w, surface.image_h);
+    let size = (surface.image.w, surface.image.h);
     let owner = ("surface", surface.id);
     let spare = surface.dma.spare_bytes();
     if spare != 0 {

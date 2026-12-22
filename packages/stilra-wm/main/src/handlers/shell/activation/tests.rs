@@ -159,8 +159,8 @@ mod security_tests {
         state.model.insert_with_geometry(id_b, None, None);
         for s in &mut state.surfaces {
             s.mapped = true;
-            s.image_w = 200;
-            s.image_h = 200;
+            s.image.w = 200;
+            s.image.h = 200;
         }
         state.model.focus(id_a);
         state.arrange();
@@ -268,8 +268,8 @@ mod security_tests {
         state.switch_workspace(0);
         for s in &mut state.surfaces {
             s.mapped = true;
-            s.image_w = 200;
-            s.image_h = 200;
+            s.image.w = 200;
+            s.image.h = 200;
         }
         state.model.focus(id_a);
         state.arrange();

@@ -10,7 +10,10 @@ fn damage_arrangement(
 ) {
     let tiled_outline = border && !floating;
 
-    if rect != surface.rect || surface.border != border || surface.tiled_outline != tiled_outline {
+    if rect != surface.rect
+        || surface.decoration.border != border
+        || surface.decoration.tiled_outline != tiled_outline
+    {
         for area in [surface.rect, rect].into_iter().flatten() {
             dirty.window(surface, area, area);
         }
@@ -21,10 +24,10 @@ fn damage_arrangement(
         // Handle mode keeps both outlines transparent across activation.
         // Style transitions separately invalidate each retargeted mark.
         crate::render::outline::Outline::for_surface(surface, area)
-            .damage_mark(dirty, surface.handle_style);
+            .damage_mark(dirty, surface.decoration.indicator.handle);
     }
 
-    surface.tiled_outline = tiled_outline;
+    surface.decoration.tiled_outline = tiled_outline;
 }
 
 impl State {
@@ -112,9 +115,9 @@ impl State {
             s.id == new
                 && s.mapped
                 && s.rect.is_some()
-                && s.layer.is_none()
+                && s.layer_shell.role.is_none()
                 && !s.x.floating
-                && s.popup.is_none()
+                && s.popups.xdg.is_none()
         });
         if !new_ready {
             return false;
@@ -130,25 +133,32 @@ impl State {
         let mut x_touched = false;
 
         for s in &mut self.surfaces {
-            if s.layer.is_some()
-                || s.popup.is_some()
+            if s.layer_shell.role.is_some()
+                || s.popups.xdg.is_some()
                 || s.sub.is_some()
-                || s.drag_icon
+                || s.drag.role
                 || s.x.floating
             {
                 continue;
             }
             let active = s.id == new;
             let was_active = s.active;
-            let marked_changed = s.marked != marks.0;
+            let marked_changed = s.decoration.indicator.marked != marks.0;
             if active == was_active && !marked_changed {
                 continue;
             }
             if s.x.window.is_some() && (active || was_active) {
                 x_touched = true;
             }
-            s.handle_style = marks.1;
-            damage_arrangement(&mut self.dirty, s, s.rect, s.border, active, false);
+            s.decoration.indicator.handle = marks.1;
+            damage_arrangement(
+                &mut self.dirty,
+                s,
+                s.rect,
+                s.decoration.border,
+                active,
+                false,
+            );
             if self
                 .render
                 .anim
@@ -158,10 +168,10 @@ impl State {
             }
             s.active = active;
             if active != was_active
-                && s.top.is_some()
-                && let Some((w, h, _, full)) = s.next_configure.or(s.configured)
+                && s.window.toplevel.is_some()
+                && let Some((w, h, _, full)) = s.configures.next.or(s.configures.sent)
             {
-                s.next_configure = Some((w, h, active, full));
+                s.configures.next = Some((w, h, active, full));
             }
         }
 
@@ -198,7 +208,7 @@ impl State {
         self.prepare_arrange_scratch(&mut scratch);
 
         for s in &mut self.surfaces {
-            if s.x.floating || s.drag_icon || s.popup.is_some() {
+            if s.x.floating || s.drag.role || s.popups.xdg.is_some() {
                 if locked && let Some(old) = s.rect.take() {
                     self.dirty.add(old);
                 }
@@ -206,7 +216,7 @@ impl State {
                 continue;
             }
 
-            if s.sub.is_some() || s.ime_popup.is_some() {
+            if s.sub.is_some() || s.popups.input_method.is_some() {
                 continue;
             }
 
@@ -229,20 +239,21 @@ impl State {
                     .anim
                     .reveal_lock(s, lock_output, &self.style.theme);
                 lock_output
-            } else if s.layer.is_some() {
+            } else if s.layer_shell.role.is_some() {
                 Some(s.arranged_layer_rect())
             } else if let Some((id, area)) = full {
                 (s.id == id).then_some(area)
             } else {
                 info.map(|w| w.rect)
             };
-            let active = s.layer.as_ref().map_or(activated, |_| focus) == Some(s.id);
+            let active = s.layer_shell.role.as_ref().map_or(activated, |_| focus) == Some(s.id);
             let full = full.map(|(id, _)| id);
-            let border = (s.top.is_some() || s.x.window.is_some()) && full != Some(s.id);
+            let border =
+                (s.window.toplevel.is_some() || s.x.window.is_some()) && full != Some(s.id);
             // The configured size comes from `wanted`; the drawn tile may hug the buffer.
             let wanted = rect;
             // Client sizing and floating geometry must use the newly selected style.
-            s.handle_style = marks.1;
+            s.decoration.indicator.handle = marks.1;
             let floating = info.is_some_and(|w| w.floating);
             let rect = wanted.map(|r| s.tile(r, floating, border));
             s.configure_arranged_layer(rect, &mut self.serial);
@@ -267,9 +278,9 @@ impl State {
 
             // Relayout needs the old border. The fade targets the new one,
             // including the first decorated frame of a newly mapped window.
-            s.border = border;
+            s.decoration.border = border;
             if locked {
-                s.marked = marks.0;
+                s.decoration.indicator.marked = marks.0;
             } else if self
                 .render
                 .anim
@@ -282,15 +293,10 @@ impl State {
             s.rect = rect;
             s.active = active;
 
-            if let Some(wanted) = wanted
-                && s.top.is_some()
-            {
+            if let Some(wanted) = wanted {
                 s.queue_arranged_toplevel(wanted, border, full == Some(s.id));
-            } else if s.top.is_some()
-                && scratch.minimized.contains(&s.id)
-                && let Some((width, height, _, full)) = s.next_configure.or(s.configured)
-            {
-                s.next_configure = Some((width, height, false, full));
+            } else if scratch.minimized.contains(&s.id) {
+                s.queue_minimized_toplevel();
             }
         }
 
@@ -320,7 +326,7 @@ impl State {
         let Some(id) = raised else { return };
 
         for surface in &self.surfaces {
-            if surface.stack_root == Some(id)
+            if surface.order.root == Some(id)
                 && let Some(rect) = surface.rect
             {
                 self.dirty.add(rect);
@@ -334,7 +340,11 @@ impl State {
             .iter()
             .rev()
             .find(|s| {
-                s.rect.is_some() && s.popup.as_ref().is_some_and(|p| p.grabbed && !p.dismissed)
+                s.rect.is_some()
+                    && s.popups
+                        .xdg
+                        .as_ref()
+                        .is_some_and(|p| p.grabbed && !p.dismissed)
             })
             .map(|s| s.id)
     }

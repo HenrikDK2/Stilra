@@ -1,7 +1,9 @@
+mod host_copy;
+
 use super::Image;
 use crate::{
     render::direct::DirectPresent,
-    state::{PixelStorage, State, Surface},
+    state::{State, Surface},
     trace::Event,
 };
 
@@ -34,53 +36,6 @@ impl Image {
         );
     }
 
-    fn resize_pixels(&self, pixels: &mut PixelStorage, len: usize, full_host_copy: bool) {
-        if pixels.len() == len {
-            return;
-        }
-
-        if full_host_copy && self.map.is_none() && matches!(&self.format, b"AR24" | b"XR24") {
-            pixels.resize_for_full_overwrite(len);
-        } else {
-            *pixels = PixelStorage::new(len);
-        }
-    }
-
-    fn copy_packed_host_rows(
-        &self,
-        pixels: &mut PixelStorage,
-        solid_rows: &mut [Option<[u8; 4]>],
-        rect: Rect,
-        stride: usize,
-        copied: Option<(&[u8], usize)>,
-    ) -> bool {
-        let Some((source, pitch)) = copied else {
-            return false;
-        };
-
-        if self.map.is_some()
-            || self.inverted
-            || !matches!(&self.format, b"AR24" | b"XR24")
-            || pitch != stride
-            || rect.x != 0
-            || rect.w as usize * 4 != stride
-        {
-            return false;
-        }
-
-        let rows = rect.y as usize..(rect.y + rect.h) as usize;
-
-        // These rows are replaced in full, so any cached solid colors can be discarded.
-        if let Some(colors) = solid_rows.get_mut(rows.clone()) {
-            colors.fill(None);
-        }
-
-        let bytes = rows.start * stride..rows.end * stride;
-        pixels[bytes.clone()].copy_from_slice(&source[bytes]);
-
-        true
-    }
-
     pub(super) fn import_cpu(&self, surface: &mut Surface, w: i32, h: i32, new: bool) -> bool {
         let new_image = new;
         let stride = w as usize * 4;
@@ -91,7 +46,7 @@ impl Image {
             .and_then(|copy| Some((copy.pixels().ok()??, copy.stride())));
 
         self.resize_pixels(
-            &mut surface.pixels,
+            &mut surface.image.pixels,
             stride * h as usize,
             new_image && copied.is_some(),
         );
@@ -109,8 +64,9 @@ impl Image {
         }
 
         surface
+            .image
             .solid_rows
-            .resize(if surface.alpha { h as usize } else { 0 }, None);
+            .resize(if surface.image.alpha { h as usize } else { 0 }, None);
 
         // Y'CbCr without a mapping or a host copy shows the placeholder below.
         if let Some(yuv) = &self.yuv
@@ -137,65 +93,7 @@ impl Image {
                 continue;
             }
 
-            if self.copy_packed_host_rows(
-                &mut surface.pixels,
-                &mut surface.solid_rows,
-                rect,
-                stride,
-                copied,
-            ) {
-                continue;
-            }
-
-            expand_solid_rows(&mut surface.pixels, &mut surface.solid_rows, rect, stride);
-
-            // One kernel copy per rectangle: a call per row costs a syscall per row,
-            // 3.5 ms for a 1080p frame.
-            if let Some(map) = &self.map
-                && !self.inverted
-            {
-                let start = self.offset + self.stride * rect.y as usize + rect.x as usize * 4;
-                let dest = &mut surface.pixels[rect.y as usize * stride + rect.x as usize * 4..];
-                let width = rect.w as usize * 4;
-                let rows = rect.h as usize;
-                if map.copy_rows(start, self.stride, dest, stride, width, rows) {
-                    self.normalize_channels(dest, stride, width, rows);
-                } else {
-                    ok = false;
-                }
-
-                continue;
-            }
-
-            for y in rect.y..rect.y + rect.h {
-                let row = &mut surface.pixels[y as usize * stride..(y as usize + 1) * stride];
-                let dest = &mut row[rect.x as usize * 4..(rect.x + rect.w) as usize * 4];
-
-                let source_y = if self.inverted {
-                    self.height - 1 - y
-                } else {
-                    y
-                } as usize;
-
-                if let Some(map) = &self.map {
-                    let start = self.offset + self.stride * source_y + rect.x as usize * 4;
-                    if !map.copy_rows(start, self.stride, dest, stride, dest.len(), 1) {
-                        ok = false;
-                        continue;
-                    }
-                } else if let Some((pixels, pitch)) = copied {
-                    let start = source_y * pitch + rect.x as usize * 4;
-                    dest.copy_from_slice(&pixels[start..start + dest.len()]);
-                } else {
-                    dest.as_chunks_mut::<4>().0.fill(if surface.ten_bit {
-                        [0, 0, 0, 0xc0]
-                    } else {
-                        [0, 0, 0, 0xff]
-                    });
-                }
-
-                self.normalize_channels(dest, dest.len(), dest.len(), 1);
-            }
+            ok &= self.copy_rect(&mut surface.image, rect, stride, copied);
         }
 
         if self.map.is_some() {
@@ -203,59 +101,6 @@ impl Image {
         }
 
         ok
-    }
-}
-
-fn expand_solid_rows(
-    pixels: &mut PixelStorage,
-    colors: &mut [Option<[u8; 4]>],
-    rect: Rect,
-    stride: usize,
-) {
-    for y in rect.y as usize..(rect.y + rect.h) as usize {
-        if let Some(color) = colors.get_mut(y).and_then(Option::take) {
-            let row = &mut pixels[y * stride..(y + 1) * stride];
-            row.as_chunks_mut::<4>().0.fill(color);
-        }
-    }
-}
-
-impl Image {
-    /// Convert a copied RGB rectangle to the compositor's channel order.
-    /// Both Vulkan transfers and mapped reads preserve the client's bytes.
-    pub(crate) fn normalize_channels(
-        &self,
-        dst: &mut [u8],
-        stride: usize,
-        width: usize,
-        rows: usize,
-    ) {
-        if width == 0 {
-            return;
-        }
-
-        // ABGR2101010 words: exchange the red and blue fields.
-        if matches!(&self.format, b"AB30" | b"XB30") {
-            for row in dst.chunks_mut(stride).take(rows) {
-                for pixel in row[..width].as_chunks_mut::<4>().0 {
-                    let word = u32::from_le_bytes(*pixel);
-                    let (red, blue) = (word & 0x3ff, word >> 20 & 0x3ff);
-                    *pixel = (word & 0xc00f_fc00 | red << 20 | blue).to_le_bytes();
-                }
-            }
-
-            return;
-        }
-
-        if !matches!(&self.format, b"AB24" | b"XB24") {
-            return;
-        }
-
-        for row in dst.chunks_mut(stride).take(rows) {
-            for pixel in row[..width].as_chunks_mut::<4>().0 {
-                pixel.swap(0, 2);
-            }
-        }
     }
 }
 
@@ -275,22 +120,22 @@ impl State {
         let alpha = image.alpha();
         let ten_bit = image.ten_bit();
         let old_image = (
-            surface.image_w,
-            surface.image_h,
-            surface.alpha,
-            surface.ten_bit,
+            surface.image.w,
+            surface.image.h,
+            surface.image.alpha,
+            surface.image.ten_bit,
         );
         let new_image = !surface.mapped || old_image != (w, h, alpha, ten_bit);
-        surface.alpha = alpha;
-        surface.ten_bit = ten_bit;
-        surface.image_w = w;
-        surface.image_h = h;
+        surface.image.alpha = alpha;
+        surface.image.ten_bit = ten_bit;
+        surface.image.w = w;
+        surface.image.h = h;
 
         let retain_pixels = std::mem::take(&mut surface.dma.retain_pixels);
 
         let sampled = !retain && crate::gpu::dmabuf::sampled(&mut self.render.gpu, surface, buffer);
 
-        if old_image != (surface.image_w, surface.image_h, alpha, ten_bit)
+        if old_image != (surface.image.w, surface.image.h, alpha, ten_bit)
             && let Some(rect) = surface.rect
         {
             self.dirty.add(rect);
@@ -345,7 +190,7 @@ impl State {
             surface.damage.clear();
             surface
                 .damage
-                .add(Rect::new(0, 0, surface.image_w, surface.image_h));
+                .add(Rect::new(0, 0, surface.image.w, surface.image.h));
         }
 
         let replaced = surface
@@ -358,6 +203,6 @@ impl State {
         }
 
         surface.held = DirectPresent::from_dmabuf(buffer);
-        surface.hdr = None;
+        surface.image.hdr = None;
     }
 }

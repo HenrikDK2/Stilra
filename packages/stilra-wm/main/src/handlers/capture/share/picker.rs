@@ -89,7 +89,8 @@ pub(crate) struct Pickers {
 /// Toplevels the picker lists: mapped xdg toplevels and managed X11 windows.
 pub(super) fn listed(surface: &Surface) -> bool {
     surface.mapped
-        && (surface.top.is_some() || surface.x.window.is_some() && !surface.x.override_redirect)
+        && (surface.window.toplevel.is_some()
+            || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
 impl State {
@@ -222,7 +223,7 @@ impl State {
         };
 
         pickers.focus_counter += 1;
-        surface.picker_focus_serial = pickers.focus_counter;
+        surface.window.focus_serial = pickers.focus_counter;
     }
 
     fn view<'a>(&'a self, surface: &'a Surface) -> View<'a> {
@@ -236,7 +237,7 @@ impl State {
         let origin = output.map_or((0, 0), |output| (output.canvas.x, output.canvas.y));
         let rect = surface.rect.filter(|_| visible).map_or_else(
             || {
-                let (w, h) = scale.size_to_logical((surface.image_w, surface.image_h));
+                let (w, h) = scale.size_to_logical((surface.image.w, surface.image.h));
                 Rect::new(0, 0, w, h)
             },
             |rect| {
@@ -248,9 +249,9 @@ impl State {
 
         View {
             handle: surface.id,
-            focus_serial: surface.picker_focus_serial,
-            app_id: surface.app_id.as_deref().unwrap_or_default(),
-            title: &surface.title,
+            focus_serial: surface.window.focus_serial,
+            app_id: surface.window.app_id.as_deref().unwrap_or_default(),
+            title: &surface.window.title,
             workspace: workspace.map_or(0, |w| w as u32 + 1),
             visible,
             output: output.map_or("", |output| output.name.as_str()),

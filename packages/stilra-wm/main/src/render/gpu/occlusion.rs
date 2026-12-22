@@ -119,12 +119,12 @@ fn cover(
 
     // The matte and the prepared blur draw replace their destination, even
     // when the surface image blends. Use the same clips as scene::draw.
-    if enabled && surface.force_opaque {
+    if enabled && surface.material.force_opaque {
         return opaque_content(&place, place.content, clip);
     }
-    let opaque = surface.solid_pixel.map_or_else(
+    let opaque = surface.image.solid_pixel.map_or_else(
         || {
-            (!surface.alpha || declared_opaque_child(surface, &place))
+            (!surface.image.alpha || declared_opaque_child(surface, &place))
                 && !lazy::without_texture(surface)
         },
         |pixel| pixel[3] == 255,
@@ -141,7 +141,7 @@ fn cover(
 
     if effects::filtered(enabled, surface)
         && backdrops.contains_key(&surface.id)
-        && (!surface.backdrop.smooth() || place.opacity == 1.0)
+        && (!surface.material.backdrop.smooth() || place.opacity == 1.0)
     {
         return effects::pieces(surface, clip).max_by_key(|part| pixels(*part));
     }
@@ -150,8 +150,8 @@ fn cover(
     // surfaces for which the shared visibility path already trusts it.
     if surface.visual.is_none()
         && !enabled
-        && surface.stack_root.is_some()
-        && (surface.solid_pixel.is_some() || !lazy::without_texture(surface))
+        && surface.order.root.is_some()
+        && (surface.image.solid_pixel.is_some() || !lazy::without_texture(surface))
     {
         return visibility::occluder(state, surface, clip, enabled);
     }
@@ -162,16 +162,16 @@ fn cover(
 /// identity import can still use a logical viewport at fractional scale,
 /// so compare the declaration with its destination, never the pixel size.
 fn declared_opaque_child(surface: &Surface, place: &Placement) -> bool {
-    let size = (surface.image_w, surface.image_h);
+    let size = (surface.image.w, surface.image.h);
     let geometry = &surface.scaling.current;
     let logical = geometry.destination.unwrap_or(size);
     surface.sub.is_some()
-        && !surface.opaque.is_empty()
+        && !surface.regions.opaque.is_empty()
         && surface.mapped
         && surface.visual.is_none()
         && surface.full_opacity()
-        && surface.effects.blur == 0
-        && surface.effects.frost == 0
+        && surface.material.effects.blur == 0
+        && surface.material.effects.frost == 0
         && !surface.scaling.resample
         && surface.scaling.placement.is_none()
         && geometry.buffer_scale == 1
@@ -179,7 +179,10 @@ fn declared_opaque_child(surface: &Surface, place: &Placement) -> bool {
         && geometry.source.is_none()
         && surface.scale.size_to_physical(logical) == size
         && (place.image.w, place.image.h) == size
-        && surface.opaque.covers(Rect::new(0, 0, logical.0, logical.1))
+        && surface
+            .regions
+            .opaque
+            .covers(Rect::new(0, 0, logical.0, logical.1))
 }
 
 fn opaque_content(place: &Placement, content: Rect, clip: Rect) -> Option<Rect> {

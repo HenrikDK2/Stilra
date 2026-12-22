@@ -14,7 +14,7 @@ fn unplaced_cursor_uses_primary_cadence_even_with_an_assigned_output() {
     client.assert_done(&mut display, &[]);
     state.headless_tick_output(0);
     client.assert_done(&mut display, &[0]);
-    assert_eq!(state.surfaces[0].committed_callbacks, 0);
+    assert_eq!(state.surfaces[0].frames.committed, 0);
 }
 
 #[stilra_unit::test]
@@ -23,15 +23,15 @@ fn cursor_surface_callbacks_complete_in_gpu_callbacks() {
 
     assert_ne!(state.pending_headless_outputs(), 0);
     submit(&mut state);
-    assert_eq!(state.surfaces[0].submitted_callbacks, 1);
-    assert_eq!(state.surfaces[1].submitted_callbacks, 0);
+    assert_eq!(state.surfaces[0].frames.submitted, 1);
+    assert_eq!(state.surfaces[1].frames.submitted, 0);
     assert!(complete(&mut state, Some(60)));
-    assert_eq!(state.surfaces[0].completed_callbacks, 1);
+    assert_eq!(state.surfaces[0].frames.completed, 1);
     client.assert_done(&mut display, &[]);
     state.headless_tick_output(0);
-    assert_eq!(state.surfaces[0].committed_callbacks, 0);
-    assert!(state.surfaces[0].callbacks.is_empty());
-    assert_eq!(state.surfaces[1].committed_callbacks, 1);
+    assert_eq!(state.surfaces[0].frames.committed, 0);
+    assert!(state.surfaces[0].frames.callbacks.is_empty());
+    assert_eq!(state.surfaces[1].frames.committed, 1);
     client.assert_done(&mut display, &[0]);
 }
 
@@ -41,7 +41,7 @@ fn cursor_surface_callbacks_complete_without_gpu() {
 
     assert!(state.pending_callbacks());
     state.headless_tick(60);
-    assert_eq!(state.surfaces[0].committed_callbacks, 0);
-    assert_eq!(state.surfaces[1].committed_callbacks, 1);
+    assert_eq!(state.surfaces[0].frames.committed, 0);
+    assert_eq!(state.surfaces[1].frames.committed, 1);
     client.assert_done(&mut display, &[0]);
 }

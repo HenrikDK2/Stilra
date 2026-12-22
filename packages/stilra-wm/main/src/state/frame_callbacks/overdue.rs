@@ -26,21 +26,21 @@ pub(crate) struct Overdue {
 impl Surface {
     /// How many of the oldest callbacks a frame answers, either in flight or already done.
     fn answered_by_frames(&self) -> usize {
-        self.submitted_callbacks.max(self.completed_callbacks)
+        self.frames.submitted.max(self.frames.completed)
     }
 
     fn oldest_callback(&self) -> Option<ObjectId> {
-        self.callbacks[..self.committed_callbacks]
+        self.frames.callbacks[..self.frames.committed]
             .get(self.answered_by_frames())
             .map(Resource::id)
     }
 
     fn answer_callbacks(&mut self, now: u32) {
         crate::profile::surfaces::callback_sent(self);
-        let waiting = self.answered_by_frames()..self.committed_callbacks;
-        self.committed_callbacks = waiting.start;
+        let waiting = self.answered_by_frames()..self.frames.committed;
+        self.frames.committed = waiting.start;
 
-        for callback in self.callbacks.drain(waiting) {
+        for callback in self.frames.callbacks.drain(waiting) {
             callback.done(now);
         }
     }
@@ -107,8 +107,12 @@ impl State {
         for index in 0..self.surfaces.len() {
             if self.waits_in_dark(&self.surfaces[index]) {
                 let surface = &mut self.surfaces[index];
-                surface.timing.ready = false;
-                discard(&mut surface.presentation.ready, surface.id, &mut self.trace);
+                surface.frames.timing.ready = false;
+                discard(
+                    &mut surface.frames.presentation.ready,
+                    surface.id,
+                    &mut self.trace,
+                );
             }
         }
     }
@@ -118,8 +122,8 @@ impl State {
         self.callbacks.overdue.away = true;
 
         for surface in &mut self.surfaces {
-            surface.submitted_callbacks = 0;
-            surface.vblank_callbacks = 0;
+            surface.frames.submitted = 0;
+            surface.frames.vblank = 0;
             surface.discard_submitted_feedback(&mut self.trace);
         }
     }
@@ -141,7 +145,7 @@ impl State {
 
     /// Whether `surface` waits for a refresh of a display that is off or another session's.
     fn waits_in_dark(&self, surface: &Surface) -> bool {
-        (surface.timing.ready || surface.ready_feedback())
+        (surface.frames.timing.ready || surface.ready_feedback())
             && !surface.captured
             && (self.callbacks.overdue.away
                 || surface
