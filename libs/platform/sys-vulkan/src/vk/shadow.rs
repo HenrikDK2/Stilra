@@ -74,7 +74,7 @@ impl Uploads<'_> {
         if canvas
             .textures
             .get(&id)
-            .is_some_and(|texture| !texture.framebuffer.is_null())
+            .is_some_and(|texture| !texture.framebuffer().is_null())
         {
             canvas.remove_texture(id);
         }
@@ -100,7 +100,7 @@ impl Uploads<'_> {
         let texture = canvas
             .textures
             .get(&target)
-            .filter(|texture| !texture.framebuffer.is_null())
+            .filter(|texture| !texture.framebuffer().is_null())
             .cloned()
             .ok_or_else(|| Error::other("unknown shadow target"))?;
 
@@ -151,7 +151,7 @@ pub(super) fn draw(
     begin(
         canvas,
         pass,
-        texture.framebuffer,
+        texture.framebuffer(),
         Rect2D {
             offset: Offset2D::default(),
             extent,

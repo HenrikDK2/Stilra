@@ -9,9 +9,10 @@
 use super::blur::begin;
 use super::canvas::{Area, Canvas, Paint};
 use super::constants::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
+use super::device_image::{bind_general_view, point_set};
 use super::ffi::*;
 use super::hdr_pipelines::OutputPipeline;
-use super::layers::{EffectImage, Kind, Stage, bind_general_view, point_set};
+use super::layers::{EffectImage, Kind, Stage};
 use super::pipelines::QUAD_VERTEX_COUNT;
 
 use super::QuadPipelines;
@@ -95,7 +96,10 @@ impl OutputStage {
 
         if self.frame_sets.len() < MAX_CACHED_VIEWS {
             let (mut pool, mut set) = (null_mut(), null_mut());
-            if let Err(error) = bind_general_view(&self.graphics, view, &mut pool, &mut set) {
+            let sampler = self.graphics.sampler;
+            if let Err(error) =
+                bind_general_view(&self.graphics, view, sampler, &mut pool, &mut set)
+            {
                 if !pool.is_null() {
                     // SAFETY: `pool` was created for this device and failed before use.
                     unsafe {
@@ -114,7 +118,7 @@ impl OutputStage {
 
         let entry = &mut self.frame_sets[0];
         // SAFETY: `uploads` waited for the previous frame, the last user of the set.
-        unsafe { point_set(&self.graphics, entry.set, view) };
+        unsafe { point_set(&self.graphics, entry.set, view, self.graphics.sampler) };
         entry.view = view;
         Ok(entry.set)
     }
@@ -161,7 +165,7 @@ impl OutputStage {
 
     /// The set sampling the light image, once a frame allocated it.
     pub(super) fn light_set(&self) -> Option<Handle> {
-        self.light.as_ref().map(|light| light.set)
+        self.light.as_ref().map(|light| light.storage.set)
     }
 
     pub(super) fn light_image(&self) -> Option<&EffectImage> {
@@ -252,7 +256,7 @@ impl<'a> Paint<'a> {
             .sdr
             .as_ref()
             .filter(|_| canvas.scene_light)
-            .map(|scene| scene.set);
+            .map(|scene| scene.storage.set);
         let target_view = canvas.target.view;
         let stage = canvas.hdr.as_mut().unwrap();
         stage.frame = match scene_set {
@@ -286,7 +290,7 @@ impl<'a> Paint<'a> {
             }
             let light = stage.light.as_ref().unwrap();
             light.barrier(command, before(stage.lit));
-            let framebuffer = light.framebuffer;
+            let framebuffer = light.storage.framebuffer;
             let render_area = Rect2D {
                 offset: Offset2D::default(),
                 extent,

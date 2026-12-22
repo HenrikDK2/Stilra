@@ -20,6 +20,7 @@ mod commit_detach;
 mod commit_pool;
 pub use commit_detach::{DetachedRows, RowsTarget};
 mod commit_stats;
+mod device_image;
 mod dmabuf_frame;
 pub use dmabuf_frame::{DmabufDraw, WriteFence};
 mod dmabuf_texture;

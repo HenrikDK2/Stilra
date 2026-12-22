@@ -168,7 +168,7 @@ impl Canvas {
     pub(super) fn record_capture(&mut self) {
         if let (Some(staging), Some(area)) = (&self.capture, self.capture_area) {
             if let Some(scene) = &self.sdr {
-                self.record_codes(scene.image, staging, &self.capture_copies);
+                self.record_codes(scene.storage.image, staging, &self.capture_copies);
                 self.record_capture_patches(staging, area);
                 self.record_host_read_barrier();
                 self.slot.gpu_boundary("gpu-capture-readback");

@@ -50,7 +50,7 @@ impl Light<'_> {
                 stage.lit = true;
                 let light = stage.light_image().unwrap();
                 light.barrier(command, Stage::Written);
-                let light = light.set;
+                let light = light.storage.set;
                 // Keep arbitrary iterators single-pass. Buffer at most the usual
                 // damage budget, replaying the prefix even on full-area fallback.
                 let mut damage = damage.into_iter().fuse().peekable();
@@ -118,7 +118,7 @@ impl Canvas {
         let stage = self.hdr.as_ref().unwrap();
         let framebuffer = if let Some(codes) = &stage.codes {
             codes.barrier(self.slot.command, before(stage.written));
-            codes.framebuffer
+            codes.storage.framebuffer
         } else {
             self.acquire_pq();
             self.pq_chain[self.current].framebuffer
@@ -205,7 +205,7 @@ impl Canvas {
                 stage
                     .codes
                     .as_ref()
-                    .map(|codes| codes.image)
+                    .map(|codes| codes.storage.image)
                     .or_else(|| self.pq_chain.get(self.current).map(|target| target.image))
             })
     }

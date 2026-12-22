@@ -170,7 +170,7 @@ impl Uploads<'_> {
         begin(
             canvas,
             effect.kind.pass(&graphics),
-            effect.framebuffer,
+            effect.storage.framebuffer,
             render_area,
         );
 
@@ -199,12 +199,13 @@ impl Paint<'_> {
         };
 
         let set = match blurred.source {
-            Cells::Pool(index) => self.canvas.effects.get(index).set,
+            Cells::Pool(index) => self.canvas.effects.get(index).storage.set,
             Cells::Cache(id) => {
                 let cache = self.canvas.effects.cached(id);
                 cache
                     .ok_or_else(|| Error::other("dropped blur cache"))?
                     .image
+                    .storage
                     .set
             }
         };

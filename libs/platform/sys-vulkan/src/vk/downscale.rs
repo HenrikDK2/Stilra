@@ -211,7 +211,7 @@ fn draw(
     begin(
         canvas,
         graphics.layer_pass,
-        target.framebuffer,
+        target.framebuffer(),
         Rect2D {
             offset: Offset2D::default(),
             extent,
@@ -259,7 +259,7 @@ fn draw(
 
 /// Whether `texture` is a whole buffer-size image a downscale can start from.
 fn native(texture: &Texture, spec: &Downscale) -> bool {
-    texture.framebuffer.is_null()
+    texture.framebuffer().is_null()
         && !texture.windowed()
         && texture.dimensions == (spec.buffer.0, spec.buffer.1, spec.alpha)
         && texture.format == Format::AR24.raw()

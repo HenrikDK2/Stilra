@@ -104,7 +104,12 @@ impl Canvas {
             extent,
         };
 
-        begin(self, graphics.layer_pass, scene.framebuffer, render_area);
+        begin(
+            self,
+            graphics.layer_pass,
+            scene.storage.framebuffer,
+            render_area,
+        );
 
         Ok(Paint::new(self, (0, 0), extent))
     }
@@ -165,7 +170,7 @@ impl Canvas {
             .sdr
             .as_ref()
             .ok_or_else(|| Error::other("tuning without a scene image"))?;
-        let sets = [scene.set, lut];
+        let sets = [scene.storage.set, lut];
         let layout = graphics.hdr.two_set_layout;
         let mut output = self.begin_pass();
 

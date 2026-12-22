@@ -74,7 +74,7 @@ impl Canvas {
         }
 
         for patch in &self.capture_patches {
-            let image = self.effects.get(patch.image).image;
+            let image = self.effects.get(patch.image).storage.image;
             let barrier = ImageMemoryBarrier {
                 src_access_mask: VK_ACCESS_MEMORY_WRITE_BIT,
                 dst_access_mask: VK_ACCESS_TRANSFER_READ_BIT,
