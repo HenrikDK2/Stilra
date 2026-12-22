@@ -127,7 +127,7 @@ fn shrink(rect: Rect) -> Rect {
 
 impl State {
     pub(crate) fn tile_preview_zone(&self) -> Option<Zone> {
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             return None;
         }
 
@@ -150,7 +150,7 @@ impl State {
             .and_then(|drag| self.surfaces.iter().find(|surface| surface.id == drag.id));
         let origin = dragged.and_then(|surface| surface.rect);
         let radius = dragged
-            .map(|surface| surface.outline_corners.radius())
+            .map(|surface| surface.decoration.corners.radius())
             .filter(|&radius| radius > 0)
             .unwrap_or(DEFAULT_RADIUS);
 

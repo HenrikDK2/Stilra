@@ -32,23 +32,26 @@ impl Ghost {
     pub(super) fn take(surface: &mut crate::state::Surface, clock: Clock, path: Path) -> Self {
         stilra_trace::profile::instant!(
             "snapshot-storage",
-            [surface.id.into(), surface.pixels.len() as u64, 1, 0]
+            [surface.id.into(), surface.image.pixels.len() as u64, 1, 0]
         );
         Self {
             id: surface.id,
             clock,
             path,
             textured: false,
-            pixels: std::mem::take(&mut surface.pixels),
-            solid: surface.solid_pixel,
-            solid_rows: std::mem::take(&mut surface.solid_rows),
-            width: surface.image_w,
-            height: surface.image_h,
-            alpha: surface.alpha,
-            multiplier: surface.alpha_modifier.current(),
+            pixels: std::mem::take(&mut surface.image.pixels),
+            solid: surface.image.solid_pixel,
+            solid_rows: std::mem::take(&mut surface.image.solid_rows),
+            width: surface.image.w,
+            height: surface.image.h,
+            alpha: surface.image.alpha,
+            multiplier: surface.hints.alpha_modifier.current(),
             buffer: surface.buffer_rect(),
             content: surface.content(),
-            border: surface.border.then_some(surface.border_color),
+            border: surface
+                .decoration
+                .border
+                .then_some(surface.decoration.border_color),
             outline: crate::render::outline::Outline::for_surface(
                 surface,
                 surface.rect.unwrap_or_default(),

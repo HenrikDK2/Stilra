@@ -19,16 +19,16 @@ pub(super) fn owns(client: &ClientId, surface: Option<&WlSurface>) -> bool {
 
 impl State {
     pub(crate) fn focused_shortcut_key(&mut self, time: u32, combo: Combo) {
-        if !self.share.shortcuts.owners.is_empty() {
+        if !self.consent.share.shortcuts.owners.is_empty() {
             self.portal_shortcut_press(time, combo, Delivery::FocusedKey);
         }
     }
 
     /// The ordinary pointer route has settled and no modal or drag took this press.
     pub(crate) fn focused_shortcut_button(&mut self, time: u32, button: u32) {
-        if self.share.shortcuts.owners.is_empty()
+        if self.consent.share.shortcuts.owners.is_empty()
             || self.drag.is_some()
-            || self.drag_drop.is_some()
+            || self.selection.drag_drop.is_some()
             || self.shortcuts_inhibited()
         {
             return;
@@ -57,7 +57,7 @@ impl State {
         }
         let start = crate::profile::surfaces::owner_start_ticks(pid)?;
         let mut clients = self.surfaces.iter().filter_map(|surface| {
-            if !surface.mapped || surface.top.is_none() {
+            if !surface.mapped || surface.window.toplevel.is_none() {
                 return None;
             }
 
@@ -79,7 +79,7 @@ impl State {
         process: OwnedFd,
     ) {
         let client = self.shortcut_client(&process);
-        let owners = &mut self.share.shortcuts.owners;
+        let owners = &mut self.consent.share.shortcuts.owners;
         let known = owners
             .iter()
             .find(|owner| &owner.bind == bind && owner.session == session);

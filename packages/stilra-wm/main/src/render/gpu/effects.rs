@@ -27,8 +27,8 @@ pub(super) type Backdrops = HashMap<u32, Blurred>;
 pub(super) fn filtered(effects_enabled: bool, surface: &Surface) -> bool {
     effects_enabled
         && (surface.rect.is_some() || surface.visual.is_some())
-        && (surface.effects.blur != 0 || surface.effects.frost != 0)
-        && (surface.alpha || !surface.full_opacity())
+        && (surface.material.effects.blur != 0 || surface.material.effects.frost != 0)
+        && (surface.image.alpha || !surface.full_opacity())
 }
 
 /// Output rects of `clip` behind which `surface` shows its filtered backdrop where this
@@ -230,7 +230,7 @@ impl Frame<'_, '_, '_> {
 
     /// Filters the stale cells of `surface`'s cache and records its backdrop.
     fn backdrop(&mut self, surface: &Surface) -> Result<()> {
-        let grid = Grid::new(surface.effects.blur);
+        let grid = Grid::new(surface.material.effects.blur);
         let bounds = self.scene.bounds;
 
         // A blur region clamps samples to its bounds, like effects/cache.
@@ -239,11 +239,11 @@ impl Frame<'_, '_, '_> {
         let extent = surface.backdrop_extent().unwrap_or_default();
         let mut key = Key {
             background: self.state.desktop_pixel(),
-            inactive_outline: self.state.theme.outline_inactive,
+            inactive_outline: self.state.style.theme.outline_inactive,
             area: extent.clip(clamp),
             clamp,
-            radius: surface.effects.blur,
-            backdrop: surface.backdrop,
+            radius: surface.material.effects.blur,
+            backdrop: surface.material.backdrop,
         };
 
         // Filtering a whole window costs more than keeping a larger cache for the rest of
@@ -266,8 +266,8 @@ impl Frame<'_, '_, '_> {
             scale: grid.scale,
             sigma: grid.sigma(),
             reach: grid.reach(),
-            frost: surface.effects.frost,
-            smooth: surface.backdrop.smooth(),
+            frost: surface.material.effects.frost,
+            smooth: surface.material.backdrop.smooth(),
         };
 
         if !visible(key.area) {
@@ -300,7 +300,7 @@ impl Frame<'_, '_, '_> {
             }
 
             let source = expand(rect, grid.halo()).clip(clamp);
-            if surface.backdrop.full_window()
+            if surface.material.backdrop.full_window()
                 && spec.scale == 4
                 && let Some((id, image)) = scene::opaque_wallpaper(self.state, surface.id, source)
                 && self.uploads.blur_opaque_into(

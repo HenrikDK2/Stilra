@@ -27,17 +27,17 @@ pub(super) fn sampled(state: &mut State, index: usize) {
     };
 
     let w = &mut state.surfaces[index];
-    let full = Rect::new(0, 0, w.image_w, w.image_h);
+    let full = Rect::new(0, 0, w.image.w, w.image.h);
 
     if !converts || !w.mapped {
-        if w.hdr.take_if(|image| image.gpu).is_some() {
+        if w.image.hdr.take_if(|image| image.gpu).is_some() {
             w.damage.add(full);
         }
 
         return;
     }
 
-    let image = w.hdr.get_or_insert_with(|| {
+    let image = w.image.hdr.get_or_insert_with(|| {
         w.damage.add(full);
         Box::new(Image::new(src))
     });
@@ -60,5 +60,5 @@ pub(super) fn sampled(state: &mut State, index: usize) {
         w.damage.add(full);
     }
 
-    state.hdr_active |= hdr_content(&src);
+    state.hdr.active |= hdr_content(&src);
 }

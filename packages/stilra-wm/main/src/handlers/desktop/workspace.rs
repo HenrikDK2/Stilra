@@ -95,7 +95,7 @@ impl Subscription {
         let mut changed = false;
 
         for output in &state.outputs {
-            changed |= self.add_group(dh, output.id, &state.wl_outputs);
+            changed |= self.add_group(dh, output.id, &state.displays.wl);
         }
 
         for (index, workspace) in self.handles.iter_mut().enumerate() {
@@ -247,7 +247,7 @@ requests!(
     (Manager, usize),
     |state, obj, req, data, _init| {
         if matches!(req, space::Request::Activate)
-            && !state.session_lock.locked()
+            && !state.session.lock.locked()
             && obj.client().is_some_and(|client| {
                 crate::handlers::desktop::panel::is_trusted_panel(state, &client)
             })
@@ -281,7 +281,7 @@ impl Dispatch<Manager, ()> for State {
                     .and_then(|sub| sub.pending.take());
 
                 if let Some(i) = pending
-                    && !state.session_lock.locked()
+                    && !state.session.lock.locked()
                     && crate::handlers::desktop::panel::is_trusted_panel(state, client)
                 {
                     state

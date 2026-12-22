@@ -1,25 +1,32 @@
 use super::*;
-#[path = "dmabuf_feedback_client.rs"]
 mod feedback;
-#[path = "dmabuf_gpu_client.rs"]
 mod gpu;
-#[path = "dmabuf_rgba_client.rs"]
+mod misuse;
 mod rgba;
-#[path = "dmabuf_syncobj_client.rs"]
 mod syncobj;
-#[path = "dmabuf_yuv_client.rs"]
+mod window;
 mod yuv;
-use std::{fs::File, os::unix::fs::MetadataExt};
+use std::{
+    fs::File,
+    os::{
+        fd::{BorrowedFd, OwnedFd},
+        unix::fs::MetadataExt,
+    },
+};
 use wayland_client::{Proxy, globals::GlobalList};
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_v1 as manager,
 };
+use window::Window;
 
 use stilra_sys::memory::OutputMemory;
 use stilra_sys_dmabuf::dmabuf::{Access, Udmabuf, export_sync_file, import_sync_file};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const XR24: u32 = u32::from_le_bytes(*b"XR24");
+const AR24: u32 = u32::from_le_bytes(*b"AR24");
+const STRIDE: u32 = 320 * 4;
+const SIZE: usize = 320 * 240 * 4;
 delegate_noop!(Client: ignore manager::ZwpLinuxDmabufV1);
 impl Dispatch<params::ZwpLinuxBufferParamsV1, ()> for Client {
     fn event(
@@ -39,10 +46,6 @@ impl Dispatch<params::ZwpLinuxBufferParamsV1, ()> for Client {
     wayland_client::event_created_child!(Client,params::ZwpLinuxBufferParamsV1,[0=>(wl_buffer::WlBuffer,())]);
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "quality backlog: extract named steps"
-)]
 pub(super) fn exercise(
     mode: &str,
     client: &mut Client,
@@ -80,206 +83,58 @@ pub(super) fn exercise(
         return feedback::exercise(client, &manager, queue);
     }
 
-    let size = 320 * 240 * 4;
-    let (mut backing, mem) = OutputMemory::wayland_pool(size)?;
+    let (backing, mem) = OutputMemory::wayland_pool(SIZE)?;
 
     if mode == "dma-bad-descriptor" {
         let params = manager.create_params(q, ());
-        params.add(mem.as_fd(), 0, 0, 1280, 0, 0);
+        params.add(mem.as_fd(), 0, 0, STRIDE, 0, 0);
         params.create_immed(320, 240, XR24, params::Flags::empty(), q, ());
         assert!(queue.roundtrip(client).is_err());
         assert_eq!(conn.protocol_error().unwrap().code, 7);
         return Ok(());
     }
 
-    let fd = Udmabuf::open()?.create(mem.as_fd(), 0, size as u64)?;
+    let fd = Udmabuf::open()?.create(mem.as_fd(), 0, SIZE as u64)?;
+    let params = manager.create_params(q, ());
 
-    let p = manager.create_params(q, ());
-    let add = |idx, offset, stride, modifier| p.add(fd.as_fd(), idx, offset, stride, 0, modifier);
-    let stride = 1280;
-    let flags = params::Flags::empty();
-
-    let error = match mode {
-        "dma-index" => {
-            add(4, 0, stride, 0);
-            Some(1)
-        }
-        "dma-repeat" => {
-            add(0, 0, stride, 0);
-            add(0, 0, stride, 0);
-            Some(2)
-        }
-        "dma-mod" => {
-            add(0, 0, stride, 1);
-            Some(4)
-        }
-        "dma-empty" => {
-            p.create(1, 1, XR24, flags);
-            Some(3)
-        }
-        "dma-extra" => {
-            add(0, 0, stride, 0);
-            add(1, 0, stride, 0);
-            p.create(1, 1, XR24, flags);
-            Some(3)
-        }
-        "dma-used" => {
-            add(0, 0, stride, 0);
-            p.create(1, 1, XR24, flags);
-            add(0, 0, stride, 0);
-            Some(0)
-        }
-        "dma-format" => {
-            add(0, 0, stride, 0);
-            p.create(1, 1, 0, flags);
-            Some(4)
-        }
-        "dma-size" => {
-            add(0, 0, stride, 0);
-            p.create_immed(0, 1, XR24, flags, q, ());
-            Some(5)
-        }
-        "dma-offset" => {
-            add(0, u32::MAX, stride, 0);
-            p.create(1, 1, XR24, flags);
-            Some(6)
-        }
-        "dma-stride" => {
-            add(0, 0, 3, 0);
-            p.create(1, 1, XR24, flags);
-            Some(6)
-        }
-        "dma-flags" => {
-            add(0, 0, stride, 0);
-            p.create(1, 1, XR24, params::Flags::from_bits_retain(8));
-            Some(4)
-        }
-        "dma-pixels"
-        | "dma-fence"
-        | "dma-disconnect"
-        | "dma-fullscreen"
-        | "dma-fullscreen-fence" => None,
-        _ => return Err("unknown dma test".into()),
-    };
-
-    if let Some(code) = error {
+    if let Some(code) = misuse::provoke(mode, &params, fd.as_fd(), q)? {
         assert!(queue.roundtrip(client).is_err());
         let error = conn.protocol_error().unwrap();
         assert_eq!(
             (error.object_interface.as_str(), error.object_id, error.code),
-            ("zwp_linux_buffer_params_v1", p.id().protocol_id(), code)
+            (
+                "zwp_linux_buffer_params_v1",
+                params.id().protocol_id(),
+                code
+            )
         );
         return Ok(());
     }
 
-    let pixels = (0..size / 4)
-        .flat_map(|i| [i as u8, (i / 320) as u8, 95, 255])
-        .collect::<Vec<_>>();
-    backing.copy(0, &pixels)?;
-    let acquire = export_sync_file(fd.as_fd(), Access::Read)?;
-    import_sync_file(fd.as_fd(), Access::Write, acquire.as_fd())?;
-
-    if mode == "dma-fence" {
-        import_sync_file(fd.as_fd(), Access::Write, std::io::stdout().as_fd())?;
-    }
-
-    if mode == "dma-fullscreen" || mode == "dma-fullscreen-fence" {
-        // An output-sized opaque dma-buf on a fullscreen window can be presented directly.
-        role.ok_or("dma-fullscreen needs a toplevel")?
-            .set_fullscreen(None);
-        queue.roundtrip(client)?;
-    }
-
-    add(0, 0, stride, 0);
-    p.create(320, 240, XR24, flags);
-    queue.roundtrip(client)?;
-    p.destroy();
-    client.surface.attach(Some(&client.buffer), 0, 0);
-    client.surface.damage(0, 0, 320, 240);
-    client.surface.frame(q, ());
-    client.done = false;
-    client.surface.commit();
-    queue.roundtrip(client)?;
-    eprintln!("dma commit");
-
-    while !client.done {
-        queue.blocking_dispatch(client)?;
-    }
-
-    eprintln!("dma frame");
+    let mut window = Window {
+        mode,
+        client,
+        queue,
+        manager: &manager,
+    };
+    window.show_first(&params, backing, fd.as_fd(), role)?;
 
     if mode == "dma-disconnect" {
-        // Leave both live params and a committed buffer for disconnect cleanup.
-        let abandoned = manager.create_params(q, ());
-        abandoned.add(fd.as_fd(), 0, 0, stride, 0, 0);
-        queue.roundtrip(client)?;
-        eprintln!("dma live");
-        std::io::stdin().read_exact(&mut [0])?;
-        return Ok(());
+        return window.wait_with_live_params(fd.as_fd());
     }
 
-    let mut go = [0];
-    std::io::stdin().read_exact(&mut go)?;
-    let second = manager.create_params(q, ());
-    let (mut second_backing, second_mem) = OutputMemory::wayland_pool(size)?;
-    let next_fd = Udmabuf::open()?.create(second_mem.as_fd(), 0, size as u64)?;
-    second.add(next_fd.as_fd(), 0, 0, stride, 0, 0);
-    let replacement = second.create_immed(320, 240, XR24, flags, q, ());
-    second_backing.copy(1280 * 10 + 40, &[21, 22, 23, 255])?;
-    let fenced = mode == "dma-fullscreen-fence";
-
-    if fenced {
-        // The replacement's acquire fence stays pending until the flow signals it.
-        import_sync_file(next_fd.as_fd(), Access::Write, std::io::stdout().as_fd())?;
-        client.surface.frame(q, ());
-        client.done = false;
-    }
-
-    client.surface.attach(Some(&replacement), 0, 0);
-    client.surface.damage(10, 10, 1, 1);
-    client.surface.commit();
-    queue.roundtrip(client)?;
-
-    while fenced && !client.done {
-        queue.blocking_dispatch(client)?;
-    }
-
-    eprintln!("dma replaced");
-    std::io::stdin().read_exact(&mut go)?;
+    std::io::stdin().read_exact(&mut [0])?;
+    let (params, replacement, next) = window.replace()?;
+    std::io::stdin().read_exact(&mut [0])?;
 
     if mode == "dma-pixels" {
-        // Switch storage types without changing ARGB format or dimensions.
-        let alpha_params = manager.create_params(q, ());
-        alpha_params.add(next_fd.as_fd(), 0, 0, stride, 0, 0);
-        let alpha_dma =
-            alpha_params.create_immed(320, 240, u32::from_le_bytes(*b"AR24"), flags, q, ());
-        client.surface.attach(Some(&alpha_dma), 0, 0);
-        client.surface.damage(0, 0, 320, 240);
-        client.surface.commit();
-        queue.roundtrip(client)?;
-
-        let shm: wl_shm::WlShm = globals.bind(q, 1..=1, ())?;
-        let (mut shm_pixels, shm_file) = OutputMemory::wayland_pool(size)?;
-        shm_pixels.copy(20 * stride as usize, [[1, 2, 3, 255]; 320].as_flattened())?;
-        let pool = shm.create_pool(shm_file.as_fd(), size as i32, q, ());
-        let alpha_shm =
-            pool.create_buffer(0, 320, 240, stride as i32, wl_shm::Format::Argb8888, q, ());
-        // Establish a uniform row, then partially replace it using import scratch.
-        for width in [320, 1] {
-            client.surface.attach(Some(&alpha_shm), 0, 0);
-            client.surface.damage(0, 20, width, 1);
-            client.surface.commit();
-            queue.roundtrip(client)?;
-        }
-
-        eprintln!("shm patch shown");
-        std::io::stdin().read_exact(&mut go)?;
+        window.switch_storage(globals, next.as_fd())?;
     }
 
     replacement.destroy();
-    second.destroy();
-    client.surface.attach(None, 0, 0);
-    client.surface.commit();
-    queue.roundtrip(client)?;
+    params.destroy();
+    window.client.surface.attach(None, 0, 0);
+    window.client.surface.commit();
+    window.queue.roundtrip(window.client)?;
     Ok(())
 }

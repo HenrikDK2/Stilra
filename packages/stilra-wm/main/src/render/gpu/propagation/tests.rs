@@ -27,12 +27,12 @@ fn with_scene(filters: usize, run: impl FnOnce(&mut State)) {
     for (index, surface) in state.surfaces.iter_mut().enumerate() {
         surface.mapped = true;
         surface.rect = (index <= filters).then_some(bounds);
-        surface.image_w = bounds.w;
-        surface.image_h = bounds.h;
-        surface.alpha = index != 0;
-        surface.border = false;
-        surface.stack = if index == 0 { -2 } else { 0 };
-        surface.effects.blur = if index == 0 { 0 } else { 12 };
+        surface.image.w = bounds.w;
+        surface.image.h = bounds.h;
+        surface.image.alpha = index != 0;
+        surface.decoration.border = false;
+        surface.order.layer = if index == 0 { -2 } else { 0 };
+        surface.material.effects.blur = if index == 0 { 0 } else { 12 };
         surface.damage.clear();
     }
     state.render.effects_enabled = filters != 0;

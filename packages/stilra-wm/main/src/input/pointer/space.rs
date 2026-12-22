@@ -18,7 +18,7 @@ impl State {
 
     /// Canvas position after a logical motion delta from the pointer.
     pub(crate) fn pointer_moved_by(&self, (dx, dy): (f64, f64)) -> (f64, f64) {
-        let (x, y) = self.canvas_to_logical(self.hover.position);
+        let (x, y) = self.canvas_to_logical(self.pointer.hover.position);
 
         self.logical_to_canvas((x + dx, y + dy))
     }

@@ -6,18 +6,19 @@ mod steps;
 
 impl State {
     pub(crate) fn apply_commit(&mut self, index: usize) {
-        self.occlusion.commits = self.occlusion.commits.wrapping_add(1);
+        self.callbacks.occlusion.commits = self.callbacks.occlusion.commits.wrapping_add(1);
 
         self.sync_surface_scale(index);
 
         let bounds = self.bounds();
         let s = &self.surfaces[index];
-        let popup_rect = s.popup.as_ref().and_then(|_| self.popup_rect(s.id));
+        let popup_rect = s.popups.xdg.as_ref().and_then(|_| self.popup_rect(s.id));
         let staged = self.apply_staged(index);
 
         let s = &self.surfaces[index];
         let lease = s
-            .pending
+            .staged
+            .buffer
             .as_set()
             .and_then(crate::render::direct::DirectPresent::from_resource);
         self.leave_lazy_for_other_buffer(index, lease.is_some());

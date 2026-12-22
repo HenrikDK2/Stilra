@@ -32,7 +32,7 @@ impl State {
         }
 
         self.resolve_effects();
-        self.foreign.changed();
+        self.shell.foreign.changed();
 
         Placement { focus, managed }
     }
@@ -58,8 +58,8 @@ impl State {
             {
                 surf.x.window = Some(id);
                 surf.x.pid = w.pid;
-                w.titles.current().clone_into(&mut surf.title);
-                surf.app_id = std::str::from_utf8(&w.class)
+                w.titles.current().clone_into(&mut surf.window.title);
+                surf.window.app_id = std::str::from_utf8(&w.class)
                     .ok()
                     .filter(|id| !id.is_empty())
                     .map(str::to_owned);
@@ -75,7 +75,7 @@ impl State {
                 self.x.focus.reserve();
 
                 if surf.mapped && !surf.x.floating {
-                    surf.map_window(&mut self.model, &self.apps, bounds, &mut self.trace);
+                    surf.map_window(&mut self.model, &self.style.apps, bounds, &mut self.trace);
                     mapped = true;
                 }
 
@@ -93,15 +93,18 @@ impl State {
             // size hints delivered in the same X event batch.
             if std::mem::take(&mut w.class_changed) {
                 self.panel.dirty = true;
-                surf.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);
-                surf.settings = self.window.resolve(&self.apps, surf.app_id.as_deref());
-                surf.set_outline(self.outline);
-                surf.pass_combos.clear();
+                surf.window.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);
+                surf.material.settings = self
+                    .style
+                    .effects
+                    .resolve(&self.style.apps, surf.window.app_id.as_deref());
+                surf.set_outline(self.style.outline);
+                surf.window.pass_combos.clear();
 
                 if self.x.keys == crate::xwayland::Keys::Rules
                     && let Ok(class) = std::str::from_utf8(&w.class)
                 {
-                    surf.pass_combos.extend(
+                    surf.window.pass_combos.extend(
                         self.seat
                             .keys
                             .pass
@@ -109,8 +112,8 @@ impl State {
                             .filter(|r| r.matches(class))
                             .map(|r| r.combo),
                     );
-                    surf.pass_combos.sort_unstable();
-                    surf.pass_combos.dedup();
+                    surf.window.pass_combos.sort_unstable();
+                    surf.window.pass_combos.dedup();
                 }
             }
 
@@ -142,14 +145,14 @@ impl State {
                 x_index.get(&id).map(|&p| self.surfaces[p].id)
             });
             let surf = &mut self.surfaces[i];
-            let parent_changed = surf.parent_id != parent;
-            surf.parent_id = parent;
+            let parent_changed = surf.window.parent_id != parent;
+            surf.window.parent_id = parent;
             let resized = update_size(surf, w, xscale);
             if (resized || parent_changed)
                 && let Some(size) = surf.x.preferred
             {
                 geometry_changed |=
-                    surf.float_from_hint(&mut self.model, &self.apps, &mut self.trace)
+                    surf.float_from_hint(&mut self.model, &self.style.apps, &mut self.trace)
                         || self
                             .model
                             .resize_from_hint(surf.id, size, surf.border_width());
@@ -184,7 +187,7 @@ impl State {
             });
             let parent_id = parent.map(|surface| surface.id);
 
-            let base = if self.session_lock.locked() || self.surfaces[i].x.transient_minimized {
+            let base = if self.session.lock.locked() || self.surfaces[i].x.transient_minimized {
                 None
             } else {
                 parent.map_or_else(|| Some(self.bounds()), |p| p.rect)
@@ -220,7 +223,7 @@ impl State {
             let independent = w.parent.is_none() && keyboard_on_toplevel;
 
             if !w.override_redirect
-                && !self.session_lock.locked()
+                && !self.session.lock.locked()
                 && self.surfaces[i].rect.is_none()
                 && r.is_some()
                 && (parent_focused || independent)
@@ -229,7 +232,7 @@ impl State {
             }
 
             let surf = &mut self.surfaces[i];
-            surf.parent_id = parent_id;
+            surf.window.parent_id = parent_id;
 
             if r != surf.rect {
                 if let Some(old) = surf.rect {
@@ -241,8 +244,8 @@ impl State {
                 }
 
                 surf.rect = r;
-                surf.border = false;
-                self.motion_out.invalidate_hit_cache();
+                surf.decoration.border = false;
+                self.pointer.motion.invalidate_hit_cache();
             }
         }
 
@@ -265,7 +268,9 @@ impl State {
             if std::mem::take(&mut w.urgent_changed) {
                 let focused = self.focused.as_ref() == Some(&surf.obj);
 
-                self.activation.set_urgent(surf.id, w.urgent && !focused);
+                self.shell
+                    .activation
+                    .set_urgent(surf.id, w.urgent && !focused);
                 self.panel.dirty = true;
             }
 
@@ -323,8 +328,8 @@ fn update_size(surface: &mut Surface, w: &Window, scale: crate::scale::Scale) ->
         limits.min = size;
         limits.max = size;
     }
-    surface.limits = limits;
-    surface.pending_limits = limits;
+    surface.window.limits = limits;
+    surface.window.pending_limits = limits;
     std::mem::replace(&mut surface.x.preferred, preferred) != preferred
 }
 
@@ -337,7 +342,7 @@ fn first_map(
     if !surface.x.override_redirect
         && let Some(token) = window.startup_id.take()
     {
-        panel.launch_token_used(&token, surface.id, true, surface.app_id.as_deref());
+        panel.launch_token_used(&token, surface.id, true, surface.window.app_id.as_deref());
     }
 
     window.requested_full.take()

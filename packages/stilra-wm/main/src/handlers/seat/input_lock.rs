@@ -72,7 +72,7 @@ pub fn register(display: &DisplayHandle) {
 impl State {
     /// Keyboard focus changed: synchronize inhibitors and pointer constraints.
     pub(crate) fn input_lock_focus(&mut self) {
-        self.input_lock.focus(self.focused.as_ref());
+        self.pointer.lock.focus(self.focused.as_ref());
         self.input_lock_geometry();
     }
 
@@ -81,22 +81,25 @@ impl State {
     /// Whether only a client's inhibitor (not the greeter or a session lock) holds the shortcuts
     /// back, so the actions that survive it (`Action::survives_inhibitor`) still run.
     pub(crate) fn inhibitor_only(&self) -> bool {
-        !self.greeter && !self.session_lock.locked()
+        !self.session.greeter && !self.session.lock.locked()
     }
 
     /// Whether a mapped overlay-layer surface currently holds exclusive keyboard focus
     /// (such as a Polkit authentication prompt).
     pub(crate) fn exclusive_overlay(&self) -> bool {
         self.surfaces.iter().any(|s| {
-            s.mapped && s.layer.is_some() && s.layer_layout.stack == 2 && s.exclusive_keyboard()
+            s.mapped
+                && s.layer_shell.role.is_some()
+                && s.layer_shell.layout.stack == 2
+                && s.exclusive_keyboard()
         })
     }
 
     pub(crate) fn shortcuts_inhibited(&self) -> bool {
-        self.greeter
-            || self.session_lock.locked()
+        self.session.greeter
+            || self.session.lock.locked()
             || self.exclusive_overlay()
-            || self.input_lock.inhibited()
+            || self.pointer.lock.inhibited()
     }
 
     /// The surface whose pointer constraints and relative pointers may act: the one under the
@@ -104,8 +107,8 @@ impl State {
     /// while the session is locked (the lock client alone owns input).
     fn constraint_target(&self) -> Option<wl_surface::WlSurface> {
         constraint_surface(
-            self.session_lock.locked(),
-            self.hover.over.as_ref(),
+            self.session.lock.locked(),
+            self.pointer.hover.over.as_ref(),
             self.focused.as_ref(),
         )
         .cloned()
@@ -119,7 +122,7 @@ impl State {
 
     /// Keep relative-pointer routing independent of the content needed by a constraint.
     fn sync_constraint_geometry(&mut self, target: Option<&wl_surface::WlSurface>) -> Option<Rect> {
-        if self.input_lock.constraints.is_empty() {
+        if self.pointer.lock.constraints.is_empty() {
             return None;
         }
 
@@ -128,14 +131,15 @@ impl State {
             .filter(|surface| surface.mapped && surface.rect.is_some())
             .map(Surface::content)
             .filter(|rect| !rect.is_empty());
-        self.input_lock
+        self.pointer
+            .lock
             .sync_constraints(target.filter(|_| content.is_some()));
         content
     }
 
     /// The pointer left its surface: deactivate that surface's lock or confinement.
     pub(crate) fn input_lock_pointer_left(&mut self) {
-        self.input_lock.sync_constraints(None);
+        self.pointer.lock.sync_constraints(None);
     }
 
     /// Applies pointer constraints to real motion towards `(x, y)` and sends the motion
@@ -147,16 +151,17 @@ impl State {
         delta: (f64, f64),
         unaccelerated: (f64, f64),
     ) -> Motion {
-        if !self.input_lock.has_pointer_hooks() {
+        if !self.pointer.lock.has_pointer_hooks() {
             return Motion::To(x, y);
         }
 
         let over = self.constraint_target();
-        self.input_lock
+        self.pointer
+            .lock
             .relative_motion(over.as_ref(), time, delta, unaccelerated);
         let content = self.sync_constraint_geometry(over.as_ref());
 
-        let Some(kind) = self.input_lock.active_constraint() else {
+        let Some(kind) = self.pointer.lock.active_constraint() else {
             return Motion::To(x, y);
         };
 

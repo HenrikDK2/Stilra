@@ -131,8 +131,9 @@ impl Panel {
 
 impl State {
     pub(crate) fn notification_hold(&self) -> bool {
-        self.session_lock.locked()
-            || (self.share.settings.hide_notifications && !self.panel.live.started.is_empty())
+        self.session.lock.locked()
+            || (self.consent.share.settings.hide_notifications
+                && !self.panel.live.started.is_empty())
     }
 
     fn update_notification_hold(&mut self, was_held: bool) {

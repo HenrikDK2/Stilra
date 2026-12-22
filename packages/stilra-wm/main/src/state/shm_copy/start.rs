@@ -19,7 +19,7 @@ impl State {
 
         let surface = &self.surfaces[index];
         // Not a `DirectPresent`: dropping the last one releases the buffer.
-        let resource = surface.pending.as_set()?.clone();
+        let resource = surface.staged.buffer.as_set()?.clone();
         let buffer = resource.data::<Buffer>()?;
         let bounds = Rect::new(0, 0, buffer.w, buffer.h);
 
@@ -43,9 +43,9 @@ impl State {
         let surface = &self.surfaces[index];
         let id = surface.id;
         // Finished copies leave the per-surface bound before it is checked.
-        self.shm_copies.collect(self.render.gpu.as_mut());
+        self.shm.copies.collect(self.render.gpu.as_mut());
         let surface = &self.surfaces[index];
-        let copies = &mut self.shm_copies;
+        let copies = &mut self.shm.copies;
         let queued = copies.queued(id);
         let mut joined = Vec::new();
 
@@ -83,7 +83,7 @@ impl State {
             for rect in damage {
                 surface.damage.add(rect);
             }
-        } else if self.shm_copies.in_flight(id) > 1 {
+        } else if self.shm.copies.in_flight(id) > 1 {
             return None;
         }
 
@@ -105,17 +105,17 @@ impl State {
 
     /// Copies whose commit went with a destroyed surface give their staging back.
     pub(crate) fn sweep_shm_copies(&mut self) {
-        self.shm_copies.sweep(self.render.gpu.as_mut());
+        self.shm.copies.sweep(self.render.gpu.as_mut());
         self.trace_shm_copies();
     }
 
     /// Traces how many copies hold staging whenever that changes; flows check that it
     /// returns to zero.
     pub(crate) fn trace_shm_copies(&mut self) {
-        let held = self.shm_copies.records.len();
+        let held = self.shm.copies.records.len();
 
-        if held != self.shm_copies.reported {
-            self.shm_copies.reported = held;
+        if held != self.shm.copies.reported {
+            self.shm.copies.reported = held;
             self.trace
                 .push(crate::trace::Event::Number("shm-copy-held", held as u64));
         }
@@ -131,11 +131,15 @@ impl State {
     ) -> Option<Ticket> {
         let surface = &self.surfaces[index];
         let (id, bounds) = (surface.id, Rect::new(0, 0, buffer.w, buffer.h));
-        let in_flight = self.shm_copies.in_flight(id);
+        let in_flight = self.shm.copies.in_flight(id);
         // One commit at a time diffs: a second copy in flight would diff against rows
         // the first has not applied yet.
         let diff = if in_flight == 0 {
-            surface.rows.request(&damage, bounds, buffer.offset)
+            surface
+                .image
+                .upload
+                .rows
+                .request(&damage, bounds, buffer.offset)
         } else {
             None
         };
@@ -144,15 +148,19 @@ impl State {
         // full-buffer staging or running a stale-epoch hash. The queued job
         // coalesces any further burst commits via `cancel_queued` and diffs once
         // inline against the fresh row table when it applies (`state/lazy.rs`).
-        let coalesce_proven =
-            should_coalesce_proven(in_flight, surface.rows.proven(), &damage, bounds);
+        let coalesce_proven = should_coalesce_proven(
+            in_flight,
+            surface.image.upload.rows.proven(),
+            &damage,
+            bounds,
+        );
         // A surface whose diff has paid reserves no staging: its changed bands are
         // small and copy when the commit applies. Should most rows change after all,
         // that one commit copies on the event loop.
-        let hash_only = (diff.is_some() && surface.rows.proven()) || coalesce_proven;
+        let hash_only = (diff.is_some() && surface.image.upload.rows.proven()) || coalesce_proven;
         let to_copy: &[Rect] = if hash_only { &[] } else { &damage };
         let bytes = to_copy.iter().map(rect_bytes).sum::<usize>();
-        let copies = &mut self.shm_copies;
+        let copies = &mut self.shm.copies;
         let gpu = self.render.gpu.as_mut()?;
 
         if copies.bytes() + bytes > BYTES_LIMIT {
@@ -173,7 +181,8 @@ impl State {
 
         if copies.worker.is_none() {
             let worker = Background::with_jobs("shm-copy", run).ok()?;
-            self.dma_poll
+            self.sync
+                .poll
                 .watch(worker.as_fd(), crate::handlers::linux_dmabuf::fence::TOKEN)
                 .ok()?;
             copies.worker = Some(worker);

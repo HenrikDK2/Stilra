@@ -10,13 +10,13 @@ impl State {
             .surfaces
             .iter()
             .find(|s| Some(&s.obj) == self.focused.as_ref())
-            .filter(|s| s.x.window.is_some() || s.top.is_some());
+            .filter(|s| s.x.window.is_some() || s.window.toplevel.is_some());
         let target = match focused_toplevel {
             Some(surface) => Some(surface),
             None => self.model.current().and_then(|id| {
                 self.surfaces
                     .iter()
-                    .find(|s| s.id == id && (s.x.window.is_some() || s.top.is_some()))
+                    .find(|s| s.id == id && (s.x.window.is_some() || s.window.toplevel.is_some()))
             }),
         };
 
@@ -26,7 +26,7 @@ impl State {
 
         if let Some(id) = surface.x.window {
             self.x.close.push(id);
-        } else if let Some(top) = &surface.top {
+        } else if let Some(top) = &surface.window.toplevel {
             top.close()
         }
     }
@@ -36,7 +36,7 @@ impl State {
     pub fn execute(&mut self, action: Action) {
         // A locked session runs no command, whoever asks (keys, panel, portal). Only its
         // keyboard layout still switches: the password may need another one.
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             if action == Action::NextKeyboardLayout {
                 self.advance_keyboard_layout();
             }
@@ -66,9 +66,9 @@ impl State {
                 for (id, _) in self.model.workspace_windows(workspace) {
                     if let Some(at) = ids.find(&self.surfaces, id) {
                         let surface = &mut self.surfaces[at];
-                        surface.configured = None;
-                        surface.resize_serial = None;
-                        surface.prefer_size = false;
+                        surface.configures.sent = None;
+                        surface.window.resize_serial = None;
+                        surface.window.prefer_size = false;
                     }
                 }
 
@@ -76,13 +76,13 @@ impl State {
                 self.arrange()
             }
             Action::PanelClock | Action::PanelStatus => self.show_panel(action),
-            Action::Screenshot { full } => self.programs.request_screenshot(full),
+            Action::Screenshot { full } => self.session.programs.request_screenshot(full),
             Action::NextKeyboardLayout => self.next_keyboard_layout(),
             Action::SharePrivate | Action::ShareStop => self.share_action(action),
-            Action::Exit => self.exit = true,
-            Action::ProfileToggle => self.profile_capture.request_toggle(),
+            Action::Exit => self.session.exit = true,
+            Action::ProfileToggle => self.diagnostics.capture.request_toggle(),
             // Kept so existing configs work: same behavior as `profile toggle`.
-            Action::ProfileDump => self.profile_capture.request_toggle(),
+            Action::ProfileDump => self.diagnostics.capture.request_toggle(),
             Action::IssueReport => crate::profile::issue::hotkey(self),
             Action::Close => self.close_toplevel(),
             Action::NextWindow => {

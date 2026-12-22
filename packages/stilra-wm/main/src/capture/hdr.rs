@@ -18,7 +18,7 @@ impl State {
     pub(super) fn release_unused_hdr_bytes(&mut self) {
         if self.capture.hdr_bytes.capacity() != 0 && !self.capture.reads_frame() {
             let bytes = std::mem::take(&mut self.capture.hdr_bytes);
-            self.capture.jobs.release(&self.dma_poll, bytes);
+            self.capture.jobs.release(&self.sync.poll, bytes);
         }
     }
 

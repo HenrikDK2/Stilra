@@ -15,7 +15,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 pub(super) struct Found {
     /// Samples the trace does not hold.
     pub(super) fresh: i64,
-    last_ns: i64,
+    /// When the newest of them began.
+    last_fresh_ns: i64,
 }
 
 fn print(name: &str, thread: i64, stamp: i64, duration: Option<i128>) -> u64 {
@@ -64,11 +65,9 @@ impl Row {
         if samples.truthy() { samples.i() } else { 0 }
     }
 
-    fn last_ns(&self) -> i64 {
-        self.index["last_ns"]
-            .as_i64()
-            .or(self.found.map(|found| found.last_ns))
-            .unwrap_or(0)
+    /// When the newest sample of an unreadable segment began, by the index.
+    fn listed_last_ns(&self) -> i64 {
+        self.index["last_ns"].as_i64().unwrap_or(0)
     }
 }
 
@@ -97,7 +96,7 @@ impl Recording {
             };
             let mut found = Found {
                 fresh: 0,
-                last_ns: 0,
+                last_fresh_ns: 0,
             };
 
             // One sum per name of the segment, the last for records without a listed name.
@@ -105,13 +104,12 @@ impl Recording {
 
             for record in &records {
                 let name = name_of(&names, record);
-                found.last_ns = found.last_ns.max(record.stamp.cast_signed());
-
                 if !self.lacks(name, record) {
                     continue;
                 }
 
                 found.fresh += 1;
+                found.last_fresh_ns = found.last_fresh_ns.max(record.stamp.cast_signed());
                 let sum = &mut sums[(record.name as usize).min(names.len())];
                 sum[0] += 1;
                 sum[1] += match record.duration {
@@ -159,7 +157,7 @@ impl Recording {
         index
     }
 
-    /// End of the newest segment that holds events the analyzers never see; 0 without one.
+    /// When the newest event the analyzers never see began; 0 without one.
     fn complete_from(&self) -> i64 {
         let mut from = if self.pruned["pruned_segments"].truthy() {
             self.pruned["pruned_before_ns"].i()
@@ -174,15 +172,16 @@ impl Recording {
             }
 
             replayed += row.samples();
-            let missing = match row.found {
-                Some(found) => found.fresh > 0 && position < self.keep,
+            let missed = match row.found {
+                Some(found) if found.fresh > 0 && position < self.keep => found.last_fresh_ns,
                 // Unreadable here, but the dump replayed the newest segments itself.
-                None => replayed > self.budget,
+                None if replayed > self.budget => {
+                    let last = i128::from(row.listed_last_ns()).min(self.held_until_ns);
+                    i64::try_from(last).unwrap_or(0)
+                }
+                _ => continue,
             };
-
-            if missing {
-                from = from.max(row.last_ns());
-            }
+            from = from.max(missed);
         }
 
         from

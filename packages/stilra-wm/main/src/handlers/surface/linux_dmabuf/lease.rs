@@ -21,10 +21,10 @@ impl State {
     /// Until the copy lands the surface shows its previous pixels, or black.
     pub(crate) fn import_lease(&mut self, index: usize, buffer: &WlBuffer) {
         let surface = &mut self.surfaces[index];
-        let bytes = surface.image_w as usize * 4 * surface.image_h as usize;
+        let bytes = surface.image.w as usize * 4 * surface.image.h as usize;
 
-        if surface.pixels.len() != bytes {
-            surface.pixels = PixelStorage::new(bytes);
+        if surface.image.pixels.len() != bytes {
+            surface.image.pixels = PixelStorage::new(bytes);
         }
 
         // The landed copy repaints the whole image.
@@ -49,10 +49,13 @@ impl State {
 
         let spare = surface.dma.spare.take();
         let wait = !surface.dma.writes_dropped && !gate_passed();
-        surface.dma.active_copy =
-            self.render
-                .copier
-                .start(image, spare, &self.dma_poll, self.render.gpu.as_ref(), wait);
+        surface.dma.active_copy = self.render.copier.start(
+            image,
+            spare,
+            &self.sync.poll,
+            self.render.gpu.as_ref(),
+            wait,
+        );
         surface.dma.restoring = surface.dma.active_copy.is_some();
 
         let id = surface.id.into();
@@ -101,7 +104,7 @@ impl State {
             match sync_file_ready(copy.completion()) {
                 Ok(false) => return true,
                 Ok(true) => {
-                    let _ = self.dma_poll.unwatch(copy.completion());
+                    let _ = self.sync.poll.unwatch(copy.completion());
                 }
                 Err(_) => {
                     if self.render.copier.copy_failed(copy) {
@@ -146,13 +149,13 @@ impl State {
             .ok()
             .filter(|placement| !placement.is_identity(size));
         if surface.scaling.placement.is_some() || next.is_some() {
-            (surface.image_w, surface.image_h) = size;
+            (surface.image.w, surface.image.h) = size;
         }
 
         surface.scaling.placement = next;
         surface.scaling.resample = surface.scaling.placement.is_some();
 
-        let (width, height) = (surface.image_w, surface.image_h);
+        let (width, height) = (surface.image.w, surface.image.h);
 
         // Restoration reads the current attachment without consuming the next commit's damage.
         let pending_damage = surface.damage.iter().collect::<Vec<_>>();

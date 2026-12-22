@@ -7,10 +7,10 @@ impl crate::State {
     /// Only recheck the managed X window already holding the seat. A click
     /// elsewhere (including an override-redirect popup) grants no activation.
     pub(crate) fn check_clicked_xfocus(&mut self) {
-        let Some(over) = self.hover.over.as_ref() else {
+        let Some(over) = self.pointer.hover.over.as_ref() else {
             return;
         };
-        if self.focused.as_ref() != Some(over) || self.session_lock.locked() {
+        if self.focused.as_ref() != Some(over) || self.session.lock.locked() {
             return;
         }
 
@@ -103,7 +103,7 @@ impl crate::State {
             .find(|s| {
                 Some(&s.obj) == self.focused.as_ref()
                     && s.x.window.is_some()
-                    && (!exclusive || s.pass_combos.binary_search(&combo).is_ok())
+                    && (!exclusive || s.window.pass_combos.binary_search(&combo).is_ok())
             })
             .map(|s| s.x.owner);
         for i in 0..self.surfaces.len() {
@@ -114,7 +114,7 @@ impl crate::State {
             if down {
                 if !s.mapped
                     || Some(&s.obj) == self.focused.as_ref()
-                    || s.pass_combos.binary_search(&combo).is_err()
+                    || s.window.pass_combos.binary_search(&combo).is_err()
                 {
                     continue;
                 }

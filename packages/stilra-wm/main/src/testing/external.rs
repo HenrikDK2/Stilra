@@ -41,14 +41,14 @@ impl Fixture {
     /// Supply the built lock client and isolated authentication helper for
     /// the next supervised recovery. The compositor owns its child and socket.
     pub fn set_lock_recovery(&mut self, command: std::process::Command) {
-        self.state.session_lock.fixture = Some(command);
+        self.state.session.lock.fixture = Some(command);
     }
 
     /// Inserts a client served like any accepted one and returns the other end of
     /// its socket pair, for a child process (`WAYLAND_SOCKET`).
     pub fn connect_external(&mut self) -> UnixStream {
         let (server, client) = UnixStream::pair().expect("socket pair");
-        let origin = crate::capture::policy::Origin::new(&server, &self.state.policy);
+        let origin = crate::capture::policy::Origin::new(&server, &self.state.consent.policy);
         self.display
             .handle()
             .insert_client(server, Arc::new(origin))
@@ -69,10 +69,10 @@ impl Fixture {
             .state
             .surfaces
             .iter()
-            .filter(|surface| surface.layer.is_some() && surface.mapped)
+            .filter(|surface| surface.layer_shell.role.is_some() && surface.mapped)
             .map(|surface| LayerInfo {
                 id: surface.id,
-                namespace: surface.layer_namespace.clone(),
+                namespace: surface.layer_shell.namespace.clone(),
                 rect: surface.rect.map(|rect| [rect.x, rect.y, rect.w, rect.h]),
             })
             .collect();

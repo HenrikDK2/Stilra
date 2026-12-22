@@ -61,7 +61,7 @@ impl Entry {
 
         let mut changed = self.initial;
 
-        let title = wm_core::text::clamp(&surface.title);
+        let title = wm_core::text::clamp(&surface.window.title);
 
         if self.initial || self.title != title {
             title.clone_into(&mut self.title);
@@ -74,7 +74,7 @@ impl Entry {
             changed = true;
         }
 
-        let app_id = wm_core::text::clamp(surface.app_id.as_deref().unwrap_or_default());
+        let app_id = wm_core::text::clamp(surface.window.app_id.as_deref().unwrap_or_default());
 
         if self.initial || self.app_id != app_id {
             app_id.clone_into(&mut self.app_id);
@@ -96,7 +96,7 @@ impl Entry {
                 (Minimized, state.minimized(surface)),
                 (
                     Maximized,
-                    !full && !surface.prefer_size && state.model.tiled(surface.id),
+                    !full && !surface.window.prefer_size && state.model.tiled(surface.id),
                 ),
             ];
             let mask = flags
@@ -119,7 +119,7 @@ impl Entry {
                 handle,
                 &mut self.outputs,
                 surface.entered,
-                &state.wl_outputs,
+                &state.displays.wl,
             );
 
             let parent_key = parent.as_ref().map(|(key, _)| *key);

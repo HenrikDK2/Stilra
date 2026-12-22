@@ -16,10 +16,10 @@ pub(in super::super) fn warm(state: &State) -> BlurCaches {
         let key = Key {
             area: surface.buffer_rect().clip(surface.content()).clip(clamp),
             clamp,
-            radius: surface.effects.blur,
-            backdrop: surface.backdrop,
+            radius: surface.material.effects.blur,
+            backdrop: surface.material.backdrop,
             background: state.desktop_pixel(),
-            inactive_outline: state.theme.outline_inactive,
+            inactive_outline: state.style.theme.outline_inactive,
         };
         caches.entries.insert(
             surface.id,

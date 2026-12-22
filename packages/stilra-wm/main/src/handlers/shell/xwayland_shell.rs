@@ -25,12 +25,16 @@ requests!(shell::XwaylandShellV1, (), |s, obj, req, _ud, init| {
             return;
         };
 
-        if target.xrole || target.xdg.is_some() || target.layer.is_some() || target.sub.is_some() {
+        if target.xwayland.role
+            || target.xdg.is_some()
+            || target.layer_shell.role.is_some()
+            || target.sub.is_some()
+        {
             obj.post_error(shell::Error::Role, "surface already has a role");
             return;
         }
 
-        target.xrole = true;
+        target.xwayland.role = true;
         init.init(id, surface);
     }
 });
@@ -48,10 +52,10 @@ requests!(
 
             if serial == 0 {
                 obj.post_error(surface::Error::InvalidSerial, "zero serial");
-            } else if target.x.serial.is_some() || target.xpending.is_some() {
+            } else if target.x.serial.is_some() || target.xwayland.pending_serial.is_some() {
                 obj.post_error(surface::Error::AlreadyAssociated, "serial already set");
             } else {
-                target.xpending = Some(serial);
+                target.xwayland.pending_serial = Some(serial);
             }
         }
     }

@@ -28,7 +28,7 @@ impl State {
     }
 
     pub(crate) fn update_tile_preview_key(&mut self) {
-        if self.drag_drop.is_some() {
+        if self.selection.drag_drop.is_some() {
             return;
         }
 
@@ -41,7 +41,7 @@ impl State {
         current.placement.key_held = held;
 
         if held && !drag.placement.key_held {
-            current.placement.enabled = !drag.placement.enabled && !self.session_lock.locked();
+            current.placement.enabled = !drag.placement.enabled && !self.session.lock.locked();
             self.refresh_tile_preview();
         }
     }
@@ -67,9 +67,9 @@ impl State {
             return;
         }
 
-        let (x, y) = self.hover.position;
+        let (x, y) = self.pointer.hover.position;
         let target = if drag.placement.enabled
-            && !self.session_lock.locked()
+            && !self.session.lock.locked()
             && self.model.floating(drag.id)
         {
             self.model
@@ -98,10 +98,10 @@ impl State {
             .iter_mut()
             .find(|surface| surface.id == drag.id)
         {
-            surface.prefer_size = false;
-            surface.configured = None;
-            surface.anchor_buffer = (false, false);
-            surface.resize_serial = None;
+            surface.window.prefer_size = false;
+            surface.configures.sent = None;
+            surface.window.anchor_buffer = (false, false);
+            surface.window.resize_serial = None;
         }
 
         self.trace.push(Event::Float(drag.id, false));

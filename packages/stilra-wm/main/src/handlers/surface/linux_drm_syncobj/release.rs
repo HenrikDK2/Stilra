@@ -105,14 +105,14 @@ impl State {
     /// cached by a subsurface, read by a copy or waiting for a frame to retire it.
     /// Runs where wl_buffer.release is sent (`State::finish_dma_release`).
     pub(crate) fn signal_release_points(&mut self) {
-        if self.dma_release.syncobj.points.is_empty() {
+        if self.sync.release.syncobj.points.is_empty() {
             return;
         }
 
         let mut surface_holds =
             crate::handlers::linux_dmabuf::held::SurfaceHolds::new(&self.surfaces);
 
-        self.dma_release.signal_points(&mut surface_holds);
+        self.sync.release.signal_points(&mut surface_holds);
     }
 }
 

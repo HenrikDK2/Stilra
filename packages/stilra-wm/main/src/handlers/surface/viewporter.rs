@@ -59,13 +59,13 @@ impl Surface {
     pub(super) fn commit_viewport_damage(&mut self) {
         let geometry = self.scaling.pending;
         let damage = self.scaling.viewport_damage.take();
-        self.profile_viewport_damage = None;
+        self.trace.viewport_damage = None;
         let changed = geometry != self.scaling.current;
 
         if let Some(damage) = damage {
             let raw = damage;
             let cached = self.sub.as_ref().map(|sub| &sub.buffer);
-            let buffer = self.pending.or_cached(cached).as_set();
+            let buffer = self.staged.buffer.or_cached(cached).as_set();
 
             let size = match buffer {
                 Some(buffer) => buffer
@@ -80,7 +80,7 @@ impl Surface {
                     self.scaling
                         .other
                         .as_ref()
-                        .map_or((self.image_w, self.image_h), |image| {
+                        .map_or((self.image.w, self.image.h), |image| {
                             (image.width, image.height)
                         }),
                 ),
@@ -91,7 +91,7 @@ impl Surface {
             if !changed
                 && let Some(damage) = size.and_then(|size| geometry.viewport_damage(damage, size))
             {
-                self.profile_viewport_damage = Some((before, damage));
+                self.trace.viewport_damage = Some((before, damage));
                 self.damage.add(damage);
                 return;
             }

@@ -9,10 +9,10 @@ use super::{
 fn covers(wall: &Surface, place: &Placement, source: Rect) -> bool {
     wall.wallpaper_source()
         && wall.visual.is_none()
-        && !wall.alpha
+        && !wall.image.alpha
         && wall.full_opacity()
-        && wall.solid_pixel.is_none()
-        && !wall.force_opaque
+        && wall.image.solid_pixel.is_none()
+        && !wall.material.force_opaque
         && wall.dma.current.is_none()
         && !lazy::without_texture(wall)
         && place.border.is_none()
@@ -60,7 +60,7 @@ pub(in super::super) fn paint_below(
     // opt-switch: owner=gpu since=2026-12-20
     let covered = stilra_sys::opt!("vk-backdrop-fill")
         && lower.peek().is_some_and(|wall| {
-            wall.hdr.is_none()
+            wall.image.hdr.is_none()
                 && !state.overlay_shows(wall.id)
                 && Placement::of(wall).is_some_and(|place| covers(wall, &place, source))
                 && frame.opaque_blit(wall.id)

@@ -95,9 +95,9 @@ impl WarmPools {
 impl State {
     /// End of a loop turn: retire abandoned pools and time the release of quiet ones.
     pub(crate) fn settle_shm(&mut self) {
-        self.shm_retirement.submit();
+        self.shm.retirement.submit();
 
-        if !self.shm_warm.armed && stilra_sys::memory::take_pool_read() {
+        if !self.shm.warm.armed && stilra_sys::memory::take_pool_read() {
             self.arm_pool_release();
         }
     }
@@ -114,7 +114,7 @@ impl State {
     }
 
     fn release_quiet_pools(&mut self) {
-        let warm = &mut self.shm_warm;
+        let warm = &mut self.shm.warm;
         warm.armed = false;
 
         if let Some(timer) = &warm.timer
@@ -132,11 +132,11 @@ impl State {
     }
 
     fn arm_pool_release(&mut self) {
-        let warm = &mut self.shm_warm;
+        let warm = &mut self.shm.warm;
 
         let armed = match &warm.timer {
             Some(timer) => timer.set(PERIOD_NS),
-            None => Timer::registered(&self.dma_poll, TOKEN).and_then(|timer| {
+            None => Timer::registered(&self.sync.poll, TOKEN).and_then(|timer| {
                 timer.set(PERIOD_NS)?;
                 warm.timer = Some(timer);
                 Ok(())

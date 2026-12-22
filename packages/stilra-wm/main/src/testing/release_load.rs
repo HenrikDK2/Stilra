@@ -34,10 +34,10 @@ impl ReleaseLoad {
     /// One frame's release pass.
     pub fn pass(&mut self) {
         for buffer in &self.retired {
-            self.scene.state.dma_release.retire(Some(buffer.clone()));
+            self.scene.state.sync.release.retire(Some(buffer.clone()));
         }
 
-        self.scene.state.dma_release.submit();
+        self.scene.state.sync.release.submit();
         self.scene.state.finish_dma_release();
     }
 }

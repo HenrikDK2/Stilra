@@ -3,23 +3,23 @@ use super::*;
 impl Surface {
     /// Configured border color for a focus state.
     pub fn outline_color(&self, active: bool) -> [u8; 4] {
-        if active && self.marked && !self.handle_style {
-            self.outline.active
-        } else if self.handle_style {
+        if active && self.decoration.indicator.marked && !self.decoration.indicator.handle {
+            self.decoration.outline.active
+        } else if self.decoration.indicator.handle {
             // The handle marks focus; windows carry no inactive outline beside it.
-            let [r, g, b, _] = self.outline.inactive;
+            let [r, g, b, _] = self.decoration.outline.inactive;
 
             [r, g, b, 0]
         } else {
-            self.outline.inactive
+            self.decoration.outline.inactive
         }
     }
 
     /// Handle bar color for a focus state: the active color while marked, else clear.
     pub fn handle_target(&self, active: bool) -> [u8; 4] {
-        let [r, g, b, a] = self.outline.active;
+        let [r, g, b, a] = self.decoration.outline.active;
 
-        if active && self.marked && self.handle_style {
+        if active && self.decoration.indicator.marked && self.decoration.indicator.handle {
             [r, g, b, a]
         } else {
             [r, g, b, 0]
@@ -42,26 +42,31 @@ impl Surface {
         let dead = |id| handle.object_info(id).is_err();
 
         // Only wl_surface and xdg_toplevel notify cleanup of their destruction.
-        (check_tracked && (dead(self.obj.id()) || self.top.as_ref().is_some_and(|o| dead(o.id()))))
+        (check_tracked
+            && (dead(self.obj.id()) || self.window.toplevel.as_ref().is_some_and(|o| dead(o.id()))))
             || self.dead_sub()
-            || self.popup.as_ref().is_some_and(|p| dead(p.role.id()))
-            || self.ime_popup.as_ref().is_some_and(|p| dead(p.role.id()))
-            || self.layer.as_ref().is_some_and(|o| dead(o.id()))
+            || self.popups.xdg.as_ref().is_some_and(|p| dead(p.role.id()))
+            || self
+                .popups
+                .input_method
+                .as_ref()
+                .is_some_and(|p| dead(p.role.id()))
+            || self.layer_shell.role.as_ref().is_some_and(|o| dead(o.id()))
             || self.lock.as_ref().is_some_and(|o| !o.is_alive())
     }
 
     /// Applies current theme colors to the border.
     pub(crate) fn set_outline(&mut self, outline: wm_core::config::Outline) {
-        self.outline = outline;
-        self.border_color = self.outline_color(self.active);
-        self.handle_color = self.handle_target(self.active);
+        self.decoration.outline = outline;
+        self.decoration.border_color = self.outline_color(self.active);
+        self.decoration.indicator.handle_color = self.handle_target(self.active);
     }
 
     /// What app rules match this window by.
     pub(crate) fn window(&self) -> wm_core::config::Window<'_> {
         wm_core::config::Window {
-            app_id: self.app_id.as_deref(),
-            tag: self.tag.as_deref(),
+            app_id: self.window.app_id.as_deref(),
+            tag: self.window.tag.as_deref(),
         }
     }
 
@@ -90,27 +95,27 @@ impl Surface {
             .float_preference(
                 workspace,
                 wm_core::config::App::float_rule(apps, self.window()),
-                self.initial_float,
+                self.window.initial_float,
             )
             .unwrap_or_else(|| {
-                self.limits.starts_floating(
-                    self.parent_id.is_some(),
+                self.window.limits.starts_floating(
+                    self.window.parent_id.is_some(),
                     self.x.preferred.is_some() || self.is_dialog(),
                 )
             })
     }
 
-    /// Whether the surface has an assigned role (excluding an unparented `pending_popup`).
+    /// Whether the surface has an assigned role (excluding an unparented `popups.pending`).
     pub(crate) fn has_assigned_role(&self) -> bool {
-        self.drag_icon
-            || self.top.is_some()
-            || self.xrole
+        self.drag.role
+            || self.window.toplevel.is_some()
+            || self.xwayland.role
             || self.x.window.is_some()
-            || self.layer.is_some()
+            || self.layer_shell.role.is_some()
             || self.lock.is_some()
             || self.sub.is_some()
-            || self.popup.is_some()
-            || self.ime_popup.is_some()
+            || self.popups.xdg.is_some()
+            || self.popups.input_method.is_some()
     }
 
     /// Whether the surface plays a role: toplevel, popup (including unparented
@@ -119,7 +124,8 @@ impl Surface {
     pub(crate) fn has_role(&self) -> bool {
         self.has_assigned_role()
             || self
-                .pending_popup
+                .popups
+                .pending
                 .as_ref()
                 .is_some_and(wayland_server::Resource::is_alive)
     }
@@ -131,10 +137,10 @@ impl Surface {
     pub fn tile(&self, rect: Rect, floating: bool, border: bool) -> Rect {
         let hugs = floating
             && border
-            && self.top.is_some()
-            && self.has_committed_buffer
-            && self.image_w > 0
-            && self.image_h > 0;
+            && self.window.toplevel.is_some()
+            && self.image.committed
+            && self.image.w > 0
+            && self.image.h > 0;
 
         if !hugs {
             return rect;
@@ -145,13 +151,13 @@ impl Surface {
         let width = geometry.w + 2 * border;
         let height = geometry.h + 2 * border;
 
-        let x = if self.anchor_buffer.0 {
+        let x = if self.window.anchor_buffer.0 {
             rect.x + rect.w - width
         } else {
             rect.x
         };
 
-        let y = if self.anchor_buffer.1 {
+        let y = if self.window.anchor_buffer.1 {
             rect.y + rect.h - height
         } else {
             rect.y
@@ -161,9 +167,13 @@ impl Surface {
     }
 
     fn preferred_rect(&self, model: &Desktop, area: Rect) -> Rect {
-        let center = self.parent_id.and_then(|id| model.rect(id)).unwrap_or(area);
+        let center = self
+            .window
+            .parent_id
+            .and_then(|id| model.rect(id))
+            .unwrap_or(area);
         let geometry = self.geometry_rect();
-        let rect = self.limits.centered(
+        let rect = self.window.limits.centered(
             (center.x + center.w / 2, center.y + center.h / 2),
             self.x.preferred.unwrap_or((geometry.w, geometry.h)),
             self.border_width(),
@@ -179,7 +189,7 @@ impl Surface {
         apps: &[wm_core::config::App],
         trace: &mut Trace,
     ) -> bool {
-        if !self.mapped || self.ever_floated {
+        if !self.mapped || self.window.ever_floated {
             return false;
         }
         let Some(workspace) = model.workspace_of(self.id) else {
@@ -192,10 +202,10 @@ impl Surface {
         if !model.float_from_hint(self.id, rect) {
             return false;
         }
-        self.ever_floated = true;
-        self.prefer_size = self.top.is_some();
-        self.configured = None;
-        self.resize_serial = None;
+        self.window.ever_floated = true;
+        self.window.prefer_size = self.window.toplevel.is_some();
+        self.configures.sent = None;
+        self.window.resize_serial = None;
         trace.push(Event::Float(self.id, true));
         true
     }
@@ -226,8 +236,8 @@ impl Surface {
         self.apply_initial_fullscreen(model);
 
         if geometry.is_some() {
-            self.prefer_size = false;
-            self.ever_floated = true;
+            self.window.prefer_size = false;
+            self.window.ever_floated = true;
             trace.push(Event::Float(self.id, true));
         }
     }
@@ -239,7 +249,7 @@ impl State {
     pub(crate) fn client_set_floating(&mut self, id: u32, on: bool) {
         if on
             && self.surfaces.iter().find(|s| s.id == id).is_some_and(|s| {
-                wm_core::config::App::float_rule(&self.apps, s.window()) == Some(false)
+                wm_core::config::App::float_rule(&self.style.apps, s.window()) == Some(false)
             })
         {
             return;

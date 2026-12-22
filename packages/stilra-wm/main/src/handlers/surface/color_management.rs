@@ -59,13 +59,13 @@ requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
     match req {
         GetOutput { id, output } => {
             let output = crate::handlers::output::output_id(&output);
-            s.color_protocol.track_output(init.init(id, output));
+            s.displays.color.track_output(init.init(id, output));
         }
         GetSurface { id, surface } => {
             init.init(id, surface.clone());
 
             if let Some(w) = s.surface_mut(&surface) {
-                let color = w.color.get_or_insert_with(Default::default);
+                let color = w.hints.color.get_or_insert_with(Default::default);
 
                 if color.managed {
                     obj.post_error(manager::Error::SurfaceExists, "surface already managed");
@@ -75,7 +75,7 @@ requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
             }
         }
         GetSurfaceFeedback { id, surface } => {
-            s.color_protocol.track_feedback(init.init(id, surface));
+            s.displays.color.track_feedback(init.init(id, surface));
         }
         CreateParametricCreator { obj } => {
             init.init(obj, Mutex::new(creator::Params::default()));
@@ -198,7 +198,7 @@ impl OutputColor {
 
 impl State {
     pub fn set_output_color(&mut self, description: ColorDescription) {
-        let c = &mut self.color_protocol;
+        let c = &mut self.displays.color;
 
         if c.description == description {
             return;
@@ -210,22 +210,22 @@ impl State {
     }
 
     pub(crate) fn announce_output_color(&mut self) {
-        self.color_protocol.cleanup();
+        self.displays.color.cleanup();
 
-        for output in &self.color_protocol.outputs {
+        for output in &self.displays.color.outputs {
             output.image_description_changed();
         }
 
-        for out in &self.wl_outputs {
+        for out in &self.displays.wl {
             if out.is_alive() && out.version() >= 2 {
                 out.done();
             }
         }
 
-        let sdr = self.color_protocol.sdr_image().id;
-        let output = self.color_protocol.image().id;
+        let sdr = self.displays.color.sdr_image().id;
+        let output = self.displays.color.image().id;
 
-        for feedback in &self.color_protocol.feedback {
+        for feedback in &self.displays.color.feedback {
             let preferred = feedback
                 .data::<WlSurface>()
                 .and_then(|object| self.surfaces.iter().find(|surface| surface.obj == *object))
@@ -239,7 +239,7 @@ impl State {
     }
 
     fn sdr_description(&self, id: Option<u32>) -> bool {
-        self.per_output_hdr.is_some()
+        self.hdr.per_output.is_some()
             && self.render.output_color.is_some()
             && id
                 .and_then(|id| self.output_by_id(id))
@@ -248,9 +248,9 @@ impl State {
 
     fn output_description(&mut self, id: Option<u32>) -> Image {
         if self.sdr_description(id) {
-            self.color_protocol.sdr_image()
+            self.displays.color.sdr_image()
         } else {
-            self.color_protocol.image()
+            self.displays.color.image()
         }
     }
 }

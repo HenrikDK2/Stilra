@@ -12,14 +12,14 @@ impl Surface {
             || y < 0
             || width <= 0
             || height <= 0
-            || width != self.image_w
-            || height >= self.image_h
-            || y > self.image_h - height
+            || width != self.image.w
+            || height >= self.image.h
+            || y > self.image.h - height
             || placement.physical != (width, height)
             || !placement.transform.is_normal()
-            || self.ten_bit
-            || self.hdr.is_some()
-            || self.lazy
+            || self.image.ten_bit
+            || self.image.hdr.is_some()
+            || self.image.upload.lazy
             || self.held.is_some()
             || self.dma.current.is_some()
             || *self.current_color() != stilra_color::ColorDescription::default()
@@ -27,13 +27,14 @@ impl Surface {
             return false;
         }
         let stride = width as usize * 4;
-        if self.pixels.len() != stride * self.image_h as usize {
+        if self.image.pixels.len() != stride * self.image.h as usize {
             return false;
         }
 
         fill_solid_rows(self);
         let start = y as usize * stride;
-        self.pixels
+        self.image
+            .pixels
             .select_region(start..start + height as usize * stride);
         // begin_scaled_import invalidates the previous target on crop changes.
         let parked = self.scaling.other.get_or_insert_with(|| {
@@ -51,9 +52,9 @@ impl Surface {
         }
         parked.pixels = Default::default();
         parked.width = width;
-        parked.height = self.image_h;
-        self.image_h = height;
-        self.solid_rows.truncate(height as usize);
+        parked.height = self.image.h;
+        self.image.h = height;
+        self.image.solid_rows.truncate(height as usize);
         true
     }
 
@@ -61,15 +62,15 @@ impl Surface {
     /// The empty parked record holds the full geometry while the crop is shown.
     pub(super) fn restore_row_crop(&mut self) -> Option<Range<usize>> {
         let parked = self.scaling.other.as_deref_mut()?;
-        let bytes = self.pixels.backing_len();
+        let bytes = self.image.pixels.backing_len();
         if self.scaling.gpu_pixels.is_some()
             || !parked.pixels.is_empty()
-            || self.pixels.len() == bytes
+            || self.image.pixels.len() == bytes
         {
             return None;
         }
-        let region = self.pixels.select_region(0..bytes);
-        parked.pixels = std::mem::take(&mut self.pixels);
+        let region = self.image.pixels.select_region(0..bytes);
+        parked.pixels = std::mem::take(&mut self.image.pixels);
         Some(region)
     }
 }

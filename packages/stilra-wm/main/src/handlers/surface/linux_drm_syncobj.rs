@@ -183,7 +183,8 @@ requests!(
                 };
 
                 match s
-                    .dma_release
+                    .sync
+                    .release
                     .syncobj
                     .import_timeline_with(&client.id(), || device.import(fd.as_fd()))
                 {
@@ -220,7 +221,7 @@ impl Surface {
         };
 
         if sync.object.is_none() {
-            if self.sub.is_some() && !self.pending.is_preserved() {
+            if self.sub.is_some() && !self.staged.buffer.is_preserved() {
                 let cleared = std::mem::take(&mut sync.cached);
                 releases.signal_now(cleared.release);
             }
@@ -228,7 +229,7 @@ impl Surface {
         }
 
         let object = sync.object.as_ref().unwrap();
-        let buffer = self.pending.as_set();
+        let buffer = self.staged.buffer.as_set();
         let points = &sync.pending;
 
         let error = match buffer {
@@ -249,7 +250,7 @@ impl Surface {
         }
 
         let Some(buffer) = buffer else {
-            if self.sub.is_some() && matches!(self.pending, staged::Update::Clear) {
+            if self.sub.is_some() && matches!(self.staged.buffer, staged::Update::Clear) {
                 let cleared = std::mem::take(&mut sync.cached);
                 releases.signal_now(cleared.release);
             }
@@ -296,7 +297,7 @@ impl Surface {
     /// Records how the buffer of the commit being applied synchronizes; commits that
     /// keep the shown buffer change nothing.
     pub(crate) fn show_acquire(&mut self, acquire: ShownAcquire<OwnedFd>) {
-        if let Some(buffer) = self.pending.as_set() {
+        if let Some(buffer) = self.staged.buffer.as_set() {
             // Gated GPU buffers are never waited on again, explicit or implicit.
             self.dma.writes_dropped = buffer
                 .data::<Image>()

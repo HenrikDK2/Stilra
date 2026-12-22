@@ -2,6 +2,7 @@
 
 use crate::{Error, Image, JPEG_SOI, JpegScale, jpeg, webp};
 
+mod bars;
 mod icon;
 mod memory;
 mod png;
@@ -192,13 +193,18 @@ fn decode_jpeg(
     let metadata = crate::jpeg_metadata(bytes);
     let orientation = metadata.as_ref().and_then(|exif| exif.orientation);
 
+    let (width, height) = oriented(source, orientation);
+
     if let Some(embedded) = metadata.and_then(|exif| exif.thumbnail)
         && let Some(image) = embedded_preview(embedded, orientation, size, limit)
     {
-        return Ok(image);
+        let image = bars::cut(image, (width, height));
+
+        if image.width >= size.0 && image.height >= size.1 {
+            return Ok(image);
+        }
     }
 
-    let (width, height) = oriented(source, orientation);
     let ratio = (width / size.0).min(height / size.1);
 
     let scale = JpegScale::for_ratio(ratio);

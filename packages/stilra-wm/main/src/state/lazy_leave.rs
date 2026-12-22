@@ -14,14 +14,14 @@ impl Surface {
         self.scaling.other = None;
         self.scaling.gpu_pixels = None;
         self.scaling.downscale.active = false;
-        let rows = if self.alpha {
-            self.image_h.max(0) as usize
+        let rows = if self.image.alpha {
+            self.image.h.max(0) as usize
         } else {
             0
         };
-        self.solid_rows.clear();
-        self.solid_rows.resize(rows, None);
-        self.pixels = pixels;
+        self.image.solid_rows.clear();
+        self.image.solid_rows.resize(rows, None);
+        self.image.pixels = pixels;
     }
 }
 
@@ -41,7 +41,7 @@ impl State {
         gpu: &mut crate::gpu::Renderer,
         cause: Read,
     ) {
-        if !self.surfaces[index].lazy {
+        if !self.surfaces[index].image.upload.lazy {
             return;
         }
 
@@ -59,14 +59,14 @@ impl State {
             self.lose_downscale(index);
             return;
         }
-        let _read = storage::read(surface, self.seq, cause);
+        let _read = storage::read(surface, self.clock.seq, cause);
         let id = surface.id;
         let downscaled = surface.downscaled();
         // A native-scaled texture holds the buffer-size image; a downscale target the physical.
         let (width, height) = surface
             .native_scaled_image()
             .filter(|_| !downscaled)
-            .map_or((surface.image_w, surface.image_h), |image| {
+            .map_or((surface.image.w, surface.image.h), |image| {
                 (image.width, image.height)
             });
         let bytes = width.max(0) as usize * height.max(0) as usize * 4;
@@ -76,13 +76,13 @@ impl State {
         });
 
         let surface = &mut self.surfaces[index];
-        surface.lazy = false;
+        surface.image.upload.lazy = false;
         if downscaled {
             // The physical image becomes the surface's own; the next buffer imports whole.
             surface.install_downscale_snapshot(pixels);
         } else {
             surface.forget_row_hashes();
-            surface.solid_rows.fill(None);
+            surface.image.solid_rows.fill(None);
             surface.restore_pixels(pixels);
         }
         storage::backing(surface, storage::Change::Restore);
@@ -92,7 +92,7 @@ impl State {
     pub(super) fn leave_lazy(&mut self, index: usize, buffer: &Buffer, bounds: Rect) {
         let surface = &self.surfaces[index];
 
-        if !surface.lazy {
+        if !surface.image.upload.lazy {
             return;
         }
         if surface.scaling.downscale.active {
@@ -100,9 +100,9 @@ impl State {
             return;
         }
 
-        let same = (bounds.w, bounds.h) == (surface.image_w, surface.image_h)
-            && buffer.alpha == surface.alpha
-            && buffer.ten_bit == surface.ten_bit;
+        let same = (bounds.w, bounds.h) == (surface.image.w, surface.image.h)
+            && buffer.alpha == surface.image.alpha
+            && buffer.ten_bit == surface.image.ten_bit;
 
         if same {
             self.materialize_pixels(index, Read::Shm);
@@ -120,7 +120,7 @@ impl State {
         }
 
         let surface = &mut self.surfaces[index];
-        surface.lazy = false;
+        surface.image.upload.lazy = false;
         surface.forget_row_hashes();
         surface.forget_native_texture();
     }
@@ -130,13 +130,13 @@ impl State {
     pub(super) fn leave_lazy_for_other_buffer(&mut self, index: usize, shm: bool) {
         let s = &mut self.surfaces[index];
 
-        if shm || s.pending.is_preserved() {
+        if shm || s.staged.buffer.is_preserved() {
             return;
         }
 
-        s.shm_source = None;
+        s.image.upload.source = None;
 
-        if s.lazy && s.pending.as_set().is_some() {
+        if s.image.upload.lazy && s.staged.buffer.as_set().is_some() {
             self.materialize_pixels(index, Read::Replacement);
         }
     }
@@ -151,13 +151,13 @@ mod tests {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let surface = &mut state.surfaces[1];
         surface.mapped = true;
-        surface.lazy = true;
-        surface.has_committed_buffer = true;
-        surface.rows.seed(vec![47, 42]);
-        surface.pending = Update::Clear;
+        surface.image.upload.lazy = true;
+        surface.image.committed = true;
+        surface.image.upload.rows.seed(vec![47, 42]);
+        surface.staged.buffer = Update::Clear;
         state.apply_commit(1);
         let surface = &state.surfaces[1];
         assert!(!surface.mapped);
-        assert!(surface.rows.hashes().is_empty());
+        assert!(surface.image.upload.rows.hashes().is_empty());
     }
 }

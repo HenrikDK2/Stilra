@@ -114,12 +114,12 @@ impl State {
             .can_park(buffer, placement.physical, now)
             // Never put this optional transfer on a wake-up input event,
             // workspace transition or login animation. No follow-up is armed.
-            && !self.greeter
-            && !self.session_lock.locked()
-            && !self.idle.recent_input(now, 500_000_000)
+            && !self.session.greeter
+            && !self.session.lock.locked()
+            && !self.session.idle.recent_input(now, 500_000_000)
             && !self.render.anim.active()
             && !self.render.anim.moving()
-            && (surface.image_w, surface.image_h) == placement.physical
+            && (surface.image.w, surface.image.h) == placement.physical
             && surface.scaling.downscale.snapshot_buffer.is_none()
             && !surface.scaling.resample
             && !placement.fractional()
@@ -172,7 +172,7 @@ impl State {
             surface.damage.add(bounds);
         } else if want {
             surface.widen_downscale_damage(bounds);
-        } else if surface.lazy {
+        } else if surface.image.upload.lazy {
             self.lose_downscale(index);
         }
     }
@@ -182,7 +182,7 @@ impl State {
     pub(crate) fn lose_downscale(&mut self, index: usize) {
         self.drop_lazy(index);
         let surface = &mut self.surfaces[index];
-        surface.pixels_lost = true;
+        surface.image.upload.lost = true;
         surface.scaling.downscale.active = false;
     }
 }

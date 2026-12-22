@@ -119,7 +119,7 @@ impl State {
     /// The buffers a recorded frame copies from stay held until it completes.
     pub(in crate::render::gpu) fn retire_shm_copies(&mut self, gpu: &mut Renderer) {
         for attachment in gpu.shm_holds.copied.drain(..) {
-            self.dma_release.retire_shm(attachment);
+            self.sync.release.retire_shm(attachment);
         }
 
         gpu.shm_holds.sync_timer();

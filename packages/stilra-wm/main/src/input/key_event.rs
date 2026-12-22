@@ -117,7 +117,7 @@ impl State {
             .filter(|action| {
                 shortcuts
                     || self.inhibitor_only() && action.survives_inhibitor()
-                    || self.session_lock.locked() && *action == Action::NextKeyboardLayout
+                    || self.session.lock.locked() && *action == Action::NextKeyboardLayout
             });
         if self.seat.routes[i] == KeyRoute::Pass
             || (shortcuts

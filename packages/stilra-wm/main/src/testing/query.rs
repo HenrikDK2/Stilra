@@ -18,7 +18,8 @@ pub(super) fn windows(state: &State) -> Vec<WindowInfo> {
         background: [0; 4],
     };
 
-    let toplevel = |surface: &&crate::state::Surface| surface.top.is_some() && surface.mapped;
+    let toplevel =
+        |surface: &&crate::state::Surface| surface.window.toplevel.is_some() && surface.mapped;
     let mut order: Vec<u32> = scene
         .ordered()
         .filter(toplevel)
@@ -40,8 +41,8 @@ pub(super) fn windows(state: &State) -> Vec<WindowInfo> {
         .filter_map(|id| state.surfaces.iter().find(|surface| surface.id == id))
         .map(|surface| WindowInfo {
             id: surface.id,
-            app_id: surface.app_id.clone(),
-            title: surface.title.clone(),
+            app_id: surface.window.app_id.clone(),
+            title: surface.window.title.clone(),
             rect: surface.rect.map(array),
             content: surface.rect.map(|_| array(surface.content())),
             drawn: surface

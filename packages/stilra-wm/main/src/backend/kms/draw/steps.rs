@@ -18,7 +18,10 @@ impl Session<'_> {
             return Ok(None);
         }
 
-        if !self.retry_flip.ready(self.phase, self.due) || self.pending.is_some() || state.exit {
+        if !self.retry_flip.ready(self.phase, self.due)
+            || self.pending.is_some()
+            || state.session.exit
+        {
             return Ok(None);
         }
 
@@ -60,14 +63,17 @@ impl Session<'_> {
         }
 
         // The seat also moves on pointer warps and survives a VT switch.
-        let position = (state.hover.position.0 as i32, state.hover.position.1 as i32);
+        let position = (
+            state.pointer.hover.position.0 as i32,
+            state.pointer.hover.position.1 as i32,
+        );
 
         if (self.cursor.x, self.cursor.y) != position {
             (self.cursor.x, self.cursor.y) = position;
             self.cursor_moved |= state.cursor_motion_needs_frame();
         }
 
-        self.note_cursor_image(&state.cursor);
+        self.note_cursor_image(&state.pointer.cursor);
 
         if !self.modeset && !changed {
             if state.dirty.is_empty()
@@ -78,7 +84,7 @@ impl Session<'_> {
                 return Ok(None);
             }
 
-            if !pacing::may_tear(state) && self.wait_for_repaint(state.seq.wrapping_add(1))? {
+            if !pacing::may_tear(state) && self.wait_for_repaint(state.clock.seq.wrapping_add(1))? {
                 return Ok(None);
             }
         }
@@ -106,14 +112,14 @@ impl Session<'_> {
         plane: bool,
         (software, vulkan): (bool, bool),
     ) {
-        let cpu_cursor = software && !(vulkan && state.cursor.pass.is_some());
-        state.cursor.path = match (cpu_cursor, software) {
+        let cpu_cursor = software && !(vulkan && state.pointer.cursor.pass.is_some());
+        state.pointer.cursor.path = match (cpu_cursor, software) {
             (false, true) => "gpu-pass",
             (false, false) => "plane",
             _ => "cpu",
         };
         frame_trace::planes(seq, cpu_cursor, plane && !software);
-        crate::profile::motion::cursor_path(match state.cursor.path {
+        crate::profile::motion::cursor_path(match state.pointer.cursor.path {
             "plane" => crate::profile::motion::PATH_PLANE,
             "gpu-pass" => crate::profile::motion::PATH_GPU_PASS,
             _ => crate::profile::motion::PATH_CPU,
@@ -142,14 +148,14 @@ impl Session<'_> {
         }
 
         self.cursor_moved = false;
-        state.trace_frame(Some(state.outputs[0].id), state.seq, true);
+        state.trace_frame(Some(state.outputs[0].id), state.clock.seq, true);
         timing::submit_composed(state);
-        self.pending = Some(state.seq);
+        self.pending = Some(state.clock.seq);
         self.shown_gpu = gpu;
         let dumb = !gpu && !self.scanned_out;
         super::super::buffer::Record::presented(&mut self.buffers, self.next, dumb);
 
-        if let Some(scanout) = &mut state.scanout {
+        if let Some(scanout) = &mut state.direct.scanout {
             scanout.committed();
         }
 
@@ -196,7 +202,7 @@ impl Session<'_> {
         let allow = self.cursor_plane.is_some()
             && !software
             && self.buffers[self.next].matches_output(state);
-        state.direct_target = if allow {
+        state.direct.target = if allow {
             |_| PresentPath::DirectCopy
         } else {
             |_| PresentPath::Compose
@@ -204,7 +210,7 @@ impl Session<'_> {
 
         // A dma-buf presents directly only on the primary plane; a refused plane falls
         // back to copying it into the scanout buffer, which needs the same target.
-        state.direct_dmabuf = allow && state.planes.is_some();
+        state.direct.cpu_dmabuf = allow && state.direct.planes.is_some();
         state.prepare_present();
         let gpu = self.scan_out(state, software)?;
         let vulkan = gpu

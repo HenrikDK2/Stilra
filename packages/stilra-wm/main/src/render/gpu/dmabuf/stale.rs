@@ -36,21 +36,27 @@ impl Imports {
 
     /// Marks `surface.pixels` as not holding the sampled buffer, sized for it.
     pub(super) fn stale_pixels(&mut self, surface: &mut Surface, mode: Sampling) {
-        if self.stale.insert(surface.id, mode).is_none() || surface.pixels.touched() {
-            surface.solid_rows.clear();
+        if self.stale.insert(surface.id, mode).is_none() || surface.image.pixels.touched() {
+            surface.image.solid_rows.clear();
             // GPU frames resumed after a readback (capture, lease import, software
             // frame): the pages it filled and the host buffer are dead weight until the
             // next readback maps them again.
-            surface.pixels = PixelStorage::default();
+            surface.image.pixels = PixelStorage::default();
             surface.dma.drop_spare();
         }
 
         // A converted surface keeps the HDR image the renderer converts its buffer as.
-        if mode != Sampling::Convert || surface.hdr.as_ref().is_some_and(|image| !image.is_gpu()) {
-            surface.hdr = None;
+        if mode != Sampling::Convert
+            || surface
+                .image
+                .hdr
+                .as_ref()
+                .is_some_and(|image| !image.is_gpu())
+        {
+            surface.image.hdr = None;
         }
 
-        surface.resize_sampled((surface.image_w, surface.image_h));
+        surface.resize_sampled((surface.image.w, surface.image.h));
     }
 }
 
@@ -63,35 +69,35 @@ mod tests {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let mut imports = Imports::default();
         let surface = &mut state.surfaces[1];
-        surface.image_w = 64;
-        surface.image_h = 64;
+        surface.image.w = 64;
+        surface.image.h = 64;
 
         let mut pixels = PixelStorage::new(64 * 64 * 4);
         assert!(!pixels.touched());
         pixels[0] = 1;
         assert!(pixels.touched());
-        surface.pixels = pixels;
+        surface.image.pixels = pixels;
 
         imports.stale_pixels(surface, Sampling::Gain(1.0));
-        assert!(!surface.pixels.touched());
-        assert_eq!(surface.pixels.resident_bytes(), 0);
+        assert!(!surface.image.pixels.touched());
+        assert_eq!(surface.image.pixels.resident_bytes(), 0);
 
         // Repeat call on untouched mapping keeps it in place without mincore work.
-        let backing_before = surface.pixels.backing_len();
+        let backing_before = surface.image.pixels.backing_len();
         imports.stale_pixels(surface, Sampling::Gain(1.0));
-        assert!(!surface.pixels.touched());
-        assert_eq!(surface.pixels.backing_len(), backing_before);
+        assert!(!surface.image.pixels.touched());
+        assert_eq!(surface.image.pixels.backing_len(), backing_before);
 
         // Simulate fallback/readback refilling CPU pixels without clearing `stale`.
         let mut refilled = PixelStorage::new(64 * 64 * 4);
         refilled[0] = 2;
         assert!(refilled.touched());
-        surface.pixels = refilled;
+        surface.image.pixels = refilled;
 
         imports.stale_pixels(surface, Sampling::Gain(1.0));
-        assert!(!surface.pixels.touched());
+        assert!(!surface.image.pixels.touched());
         assert_eq!(
-            surface.pixels.resident_bytes(),
+            surface.image.pixels.resident_bytes(),
             0,
             "already-stale surface must still drop repopulated CPU pixels"
         );

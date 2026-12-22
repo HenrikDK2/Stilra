@@ -23,7 +23,7 @@ pub(super) struct Chrome(u64);
 
 impl Chrome {
     pub fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
-        if !state.render.anim.overview.visible() || state.session_lock.locked() {
+        if !state.render.anim.overview.visible() || state.session.lock.locked() {
             return Ok(());
         }
 
@@ -67,7 +67,7 @@ pub(super) fn prepare(
         amount,
     };
 
-    if amount <= 0.0 || state.session_lock.locked() {
+    if amount <= 0.0 || state.session.lock.locked() {
         return Ok(empty);
     }
 
@@ -200,7 +200,7 @@ fn paint_workspace(
         let opacity = place.opacity * (picture.multiplier as f32 / u32::MAX as f32);
         scene::border(frame, place.outline, clip, place.border)?;
 
-        if desktop.effects && surface.force_opaque {
+        if desktop.effects && surface.material.force_opaque {
             let content = place.content.clip(clip);
 
             if visible(content) {
@@ -210,7 +210,7 @@ fn paint_workspace(
 
         if let Some(color) = picture.solid {
             scene::solid(frame, &place, clip, color, opacity)
-        } else if surface.image_w > 0 && surface.image_h > 0 {
+        } else if surface.image.w > 0 && surface.image.h > 0 {
             scene::blit(frame, surface.id, &place, clip, opacity)
         } else {
             Ok(())

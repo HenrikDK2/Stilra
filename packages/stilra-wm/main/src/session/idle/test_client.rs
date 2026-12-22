@@ -59,7 +59,7 @@ impl Pair {
             suspend: None,
             ..IdleConfig::default()
         });
-        let second = peer::connect(&display, &state.policy);
+        let second = peer::connect(&display, &state.consent.policy);
         let mut pair = Self {
             state,
             display,
@@ -147,7 +147,13 @@ impl Pair {
     }
 
     pub fn expire(&mut self) {
-        assert!(wait_readable(self.state.idle.timer.as_fd(), Duration::from_secs(1)).unwrap());
+        assert!(
+            wait_readable(
+                self.state.session.idle.timer.as_fd(),
+                Duration::from_secs(1)
+            )
+            .unwrap()
+        );
         self.state.idle_timer_fired().unwrap();
         self.flush();
     }

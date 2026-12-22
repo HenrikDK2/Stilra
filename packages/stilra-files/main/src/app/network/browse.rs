@@ -47,6 +47,12 @@ impl App {
         }
 
         self.close_network();
+
+        // An operation's question waited behind the dialog that just closed.
+        if self.ops.overlays_list() {
+            return false;
+        }
+
         self.hide_menu();
         self.cancel_marquee();
         self.cancel_file_drag();
@@ -97,6 +103,7 @@ impl App {
         self.follow_owner_view(false);
 
         self.network.active = super::Active::Closed;
+        self.show_operation_question();
         self.invalidate();
         self.refresh_main_feedback();
     }

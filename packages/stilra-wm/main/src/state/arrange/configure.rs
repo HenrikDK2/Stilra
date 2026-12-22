@@ -16,45 +16,45 @@ impl State {
         // `any_anim_shows` outside the loop.
         for s in &mut self.surfaces {
             if s.rect.is_some() {
-                if !s.suspended && !s.resend_configure && s.next_configure.is_none() {
+                if !s.configures.suspended && !s.configures.resend && s.configures.next.is_none() {
                     continue;
                 }
             } else {
                 s.hide_feedback(&mut self.trace);
             }
 
-            if s.top.is_none() {
+            if s.window.toplevel.is_none() {
                 continue;
             }
 
-            if s.suspended && s.configured.is_none() {
-                s.suspended = false;
+            if s.configures.suspended && s.configures.sent.is_none() {
+                s.configures.suspended = false;
             }
 
             let suspended = s.should_suspend(overview)
                 && !(any_capture && self.capture.captures_toplevel(s))
                 && !(any_anim_shows && self.render.anim.shows(s.id));
-            let toggled = s.resend_configure || suspended != s.suspended;
-            if !toggled && s.next_configure.is_none() {
+            let toggled = s.configures.resend || suspended != s.configures.suspended;
+            if !toggled && s.configures.next.is_none() {
                 continue;
             }
 
-            s.resend_configure = false;
+            s.configures.resend = false;
 
             let Some(cfg) = s
                 .take_toplevel_configure(&self.model)
-                .or_else(|| s.configured.filter(|_| toggled))
+                .or_else(|| s.configures.sent.filter(|_| toggled))
             else {
                 continue;
             };
 
             let (w, h, active, full) = cfg;
 
-            if Some(cfg) == s.configured && !toggled {
+            if Some(cfg) == s.configures.sent && !toggled {
                 continue;
             }
 
-            let (Some(top), Some(xdg)) = (&s.top, &s.xdg) else {
+            let (Some(top), Some(xdg)) = (&s.window.toplevel, &s.xdg) else {
                 continue;
             };
 
@@ -75,7 +75,7 @@ impl State {
             let floating = visible_float
                 || (s.mapped && s.rect.is_none() && self.model.floating_anywhere(s.id));
 
-            if full || (!s.prefer_size && !floating) {
+            if full || (!s.window.prefer_size && !floating) {
                 states.extend((mode as u32).to_ne_bytes());
             }
 
@@ -87,15 +87,15 @@ impl State {
             top.configure(logical_w, logical_h, states);
             self.serial = self.serial.wrapping_add(1);
             xdg.configure(self.serial);
-            let size_changed = s.configured.is_none_or(|old| (old.0, old.1) != (w, h));
+            let size_changed = s.configures.sent.is_none_or(|old| (old.0, old.1) != (w, h));
             s.size.configured(size_changed, self.serial);
 
-            if visible_float && !(toggled && Some(cfg) == s.configured) {
-                s.resize_serial = Some(self.serial);
+            if visible_float && !(toggled && Some(cfg) == s.configures.sent) {
+                s.window.resize_serial = Some(self.serial);
             }
 
-            s.configured = Some(cfg);
-            s.suspended = suspended;
+            s.configures.sent = Some(cfg);
+            s.configures.suspended = suspended;
         }
     }
 }
@@ -105,29 +105,46 @@ impl Surface {
     /// overview, a capture, a preview or a slide or swipe into view. Callbacks wait for it
     /// (`State::callbacks`), and `suspended` tells the client to stop drawing.
     fn should_suspend(&self, overview: bool) -> bool {
-        self.top.is_some() && self.mapped && self.rect.is_none() && !self.captured && !overview
+        self.window.toplevel.is_some()
+            && self.mapped
+            && self.rect.is_none()
+            && !self.captured
+            && !overview
     }
 
     pub(crate) fn queue_arranged_toplevel(&mut self, wanted: Rect, border: bool, full: bool) {
+        if self.window.toplevel.is_none() {
+            return;
+        }
+
         let content = if border {
             wanted.inset_by(self.border_width())
         } else {
             wanted
         };
-        self.next_configure = Some((content.w.max(1), content.h.max(1), self.active, full));
+        self.configures.next = Some((content.w.max(1), content.h.max(1), self.active, full));
+    }
+
+    /// Tell a minimized toplevel that it is no longer active; its size stays.
+    pub(super) fn queue_minimized_toplevel(&mut self) {
+        if self.window.toplevel.is_some()
+            && let Some((width, height, _, full)) = self.configures.next.or(self.configures.sent)
+        {
+            self.configures.next = Some((width, height, false, full));
+        }
     }
 
     /// Asks the client for a new image without changing anything it was told: a layer
     /// surface gets its size again now, a toplevel gets `flush_configures` to resend.
     /// Whether the surface has a role that can be asked.
     pub(crate) fn request_repaint(&mut self, serial: &mut u32) -> bool {
-        match (&self.layer, self.configured) {
+        match (&self.layer_shell.role, self.configures.sent) {
             (Some(role), Some((w, h, _, _))) => {
                 *serial = serial.wrapping_add(1);
                 let (width, height) = self.scale.size_to_logical((w, h));
                 role.configure(*serial, width as u32, height as u32);
             }
-            (None, Some(_)) if self.top.is_some() => self.resend_configure = true,
+            (None, Some(_)) if self.window.toplevel.is_some() => self.configures.resend = true,
             _ => return false,
         }
 
@@ -135,17 +152,17 @@ impl Surface {
     }
 
     pub(super) fn configure_arranged_layer(&mut self, rect: Option<Rect>, serial: &mut u32) {
-        let (Some(role), Some(rect)) = (&self.layer, rect) else {
+        let (Some(role), Some(rect)) = (&self.layer_shell.role, rect) else {
             return;
         };
 
         let size = (rect.w, rect.h, false, false);
 
-        if self.configured != Some(size) {
+        if self.configures.sent != Some(size) {
             *serial = serial.wrapping_add(1);
             let (width, height) = self.scale.size_to_logical((rect.w, rect.h));
             role.configure(*serial, width as u32, height as u32);
-            self.configured = Some(size);
+            self.configures.sent = Some(size);
         }
     }
 }
@@ -158,13 +175,13 @@ fn flush_configures_skips_visible_quiet_surfaces_and_clears_hidden_timing() {
     let hidden = scene.surface(0, 2);
     scene.state.surfaces[visible].rect = Some(Rect::new(0, 0, 100, 100));
     scene.state.surfaces[hidden].rect = None;
-    scene.state.surfaces[hidden].timing.ready = true;
-    scene.state.surfaces[hidden].timing.submitted = true;
+    scene.state.surfaces[hidden].frames.timing.ready = true;
+    scene.state.surfaces[hidden].frames.timing.submitted = true;
     let serial_before = scene.state.serial;
 
     scene.state.flush_configures();
 
     assert_eq!(scene.state.serial, serial_before);
-    assert!(!scene.state.surfaces[hidden].timing.ready);
-    assert!(!scene.state.surfaces[hidden].timing.submitted);
+    assert!(!scene.state.surfaces[hidden].frames.timing.ready);
+    assert!(!scene.state.surfaces[hidden].frames.timing.submitted);
 }

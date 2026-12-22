@@ -85,7 +85,7 @@ fn hdr_content(source: &ColorDescription) -> bool {
 /// not the converted image, so it holds in SDR signalling and for dmabuf clients.
 /// A locked session shows none: the lock covers it.
 pub(crate) fn content_on(s: &State, area: Rect) -> bool {
-    !s.session_lock.locked()
+    !s.session.lock.locked()
         && s.surfaces.iter().any(|w| {
             if w.rect.is_none() || !w.mapped || w.x.client.is_some() {
                 return false;
@@ -97,10 +97,10 @@ pub(crate) fn content_on(s: &State, area: Rect) -> bool {
 }
 
 pub(crate) fn visibility(s: &mut State) {
-    s.hdr_active = s
+    s.hdr.active = s
         .surfaces
         .iter()
-        .any(|w| w.rect.is_some() && w.hdr.as_ref().is_some_and(|h| hdr_content(&h.source)));
+        .any(|w| w.rect.is_some() && w.image.hdr.as_ref().is_some_and(|h| hdr_content(&h.source)));
 }
 
 pub(crate) fn import(s: &mut State, index: usize) {
@@ -114,12 +114,12 @@ pub(crate) fn import(s: &mut State, index: usize) {
     // The default sRGB description (Firefox, GTK) is no description: nothing to convert.
     let default = w.x.client.is_some() || *w.current_color() == ColorDescription::default();
 
-    if w.hdr.is_none() && !w.ten_bit && default {
+    if w.image.hdr.is_none() && !w.image.ten_bit && default {
         return;
     }
 
     // The conversion below reads `Surface::pixels`; a textured-only surface has none.
-    if w.lazy {
+    if w.image.upload.lazy {
         s.materialize_pixels(index, crate::profile::storage::Read::Hdr);
     }
 
@@ -131,23 +131,23 @@ pub(crate) fn import(s: &mut State, index: usize) {
         // A half-float buffer's pixels are its PQ copy (`gpu::dmabuf::pq_read`).
         *crate::gpu::dmabuf::pixels_color(w)
     };
-    let pool = s.pixel_pool.as_ref();
+    let pool = s.shm.pool.as_ref();
     let surface = &mut s.surfaces[index];
     surface.materialize_scaled_pixels();
     surface.scaling.gpu_pixels = None;
-    finish(surface, src, &mut s.hdr_active, pool);
+    finish(surface, src, &mut s.hdr.active, pool);
 }
 
 // Restore the native image before shm applies possibly partial damage.
 pub(crate) fn begin(s: &mut Surface) {
-    if let Some(h) = &mut s.hdr {
+    if let Some(h) = &mut s.image.hdr {
         // opt-switch: owner=lead since=2026-12-16
         if stilra_sys::opt!("hdr-gpu-skip-swap") && h.is_gpu() {
             stilra_sys::opt_active!("hdr-gpu-skip-swap");
             return;
         }
 
-        h.swap(&mut s.pixels, &mut s.solid_rows);
+        h.swap(&mut s.image.pixels, &mut s.image.solid_rows);
     }
 }
 
@@ -155,7 +155,9 @@ pub(crate) fn begin(s: &mut Surface) {
 /// there through `begin` and make the native physical image the resample target,
 /// so the shadow never reaches importers or the resampled native image.
 pub(crate) fn park(surface: &mut Surface) {
-    let Some(h) = &mut surface.hdr else { return };
+    let Some(h) = &mut surface.image.hdr else {
+        return;
+    };
     let native = std::mem::take(&mut h.raw);
     let shadow = match surface.scaling.other.as_deref_mut() {
         Some(target) if target.pixels.len() == native.len() => {
@@ -164,27 +166,27 @@ pub(crate) fn park(surface: &mut Surface) {
         _ => PixelStorage::default(),
     };
 
-    h.raw = std::mem::replace(&mut surface.pixels, shadow);
-    std::mem::swap(&mut h.raw_rows, &mut surface.solid_rows);
+    h.raw = std::mem::replace(&mut surface.image.pixels, shadow);
+    std::mem::swap(&mut h.raw_rows, &mut surface.image.solid_rows);
 }
 
 fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Option<&Pool>) {
     if !s.mapped {
-        s.hdr = None;
+        s.image.hdr = None;
         return;
     }
 
-    let full = Rect::new(0, 0, s.image_w, s.image_h);
+    let full = Rect::new(0, 0, s.image.w, s.image.h);
 
-    if !s.ten_bit && src == ColorDescription::default() {
-        if s.hdr.take().is_some() {
+    if !s.image.ten_bit && src == ColorDescription::default() {
+        if s.image.hdr.take().is_some() {
             s.damage.add(full);
         }
 
         return;
     }
 
-    let image = s.hdr.get_or_insert_with(|| {
+    let image = s.image.hdr.get_or_insert_with(|| {
         s.damage.add(full);
         Box::new(Image::new(src))
     });
@@ -202,24 +204,24 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
         s.damage.add(full);
     }
 
-    image.swap(&mut s.pixels, &mut s.solid_rows);
-    let stride = s.image_w as usize;
+    image.swap(&mut s.image.pixels, &mut s.image.solid_rows);
+    let stride = s.image.w as usize;
 
-    if s.pixels.len() != image.raw.len() {
-        s.pixels = PixelStorage::new(image.raw.len());
+    if s.image.pixels.len() != image.raw.len() {
+        s.image.pixels = PixelStorage::new(image.raw.len());
         s.damage.add(full);
     }
 
-    s.solid_rows.resize(image.raw_rows.len(), None);
+    s.image.solid_rows.resize(image.raw_rows.len(), None);
 
     if !hdr_content(&src) || image.path.get() == Some("fallback") {
         for area in s.damage.iter() {
             let shadow = Shadow {
-                pixels: &mut s.pixels,
-                solid_rows: &mut s.solid_rows,
+                pixels: &mut s.image.pixels,
+                solid_rows: &mut s.image.solid_rows,
                 stride,
-                ten_bit: s.ten_bit,
-                alpha: s.alpha,
+                ten_bit: s.image.ten_bit,
+                alpha: s.image.alpha,
             };
 
             mirror(image, shadow, area.clip(full), pool);
@@ -232,7 +234,7 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
 }
 
 pub(crate) fn plan(s: &mut State) {
-    if !s.hdr_active || s.dirty.is_empty() {
+    if !s.hdr.active || s.dirty.is_empty() {
         return;
     }
 
@@ -248,7 +250,9 @@ pub(crate) fn plan(s: &mut State) {
     // Resolve upper paths first so lower HDR images can feed HDR overlays.
     for i in (0..scene.ordered().count()).rev() {
         let surface = scene.ordered().nth(i).unwrap();
-        let Some(h) = &surface.hdr else { continue };
+        let Some(h) = &surface.image.hdr else {
+            continue;
+        };
 
         if surface.rect.is_none() || !hdr_content(&h.source) {
             continue;
@@ -270,14 +274,15 @@ pub(crate) fn plan(s: &mut State) {
                     let overlap = tile.clip(area);
                     intersects(tile)
                         && !(image_rect(w).clip(overlap) == overlap
-                            && w.hdr.as_ref().is_some_and(|h| {
+                            && w.image.hdr.as_ref().is_some_and(|h| {
                                 matches!(h.path.get(), Some("over" | "direct" | "copy"))
                             }))
                 })
             });
         let effects_below = s.render.effects_enabled
             && scene.ordered().take_while(|w| w.id != surface.id).any(|w| {
-                w.rect.is_some_and(intersects) && (w.effects.blur > 0 || w.effects.frost > 0)
+                w.rect.is_some_and(intersects)
+                    && (w.material.effects.blur > 0 || w.material.effects.frost > 0)
             });
         let direct = s.render.output_color.is_some()
             && !s.render.anim.scene_overlay()
@@ -288,15 +293,19 @@ pub(crate) fn plan(s: &mut State) {
             && !effects_below
             && !covered
             && surface.full_opacity()
-            && surface.effects.blur == 0
-            && surface.effects.frost == 0
-            && !s.banner.as_ref().is_some_and(|b| intersects(b.rect))
+            && surface.material.effects.blur == 0
+            && surface.material.effects.frost == 0
+            && !s
+                .overlays
+                .banner
+                .as_ref()
+                .is_some_and(|b| intersects(b.rect))
             && !s.veil_active()
             && !s.capture.covers(area);
         let over = direct && !visibility::opaque_image(surface, area);
         let copy = direct
             && !over
-            && surface.ten_bit
+            && surface.image.ten_bit
             && s.model.fullscreen(surface.id)
             && s.render
                 .output_color
@@ -318,31 +327,41 @@ pub(crate) fn plan(s: &mut State) {
         }
     }
 
-    for w in &mut s.surfaces {
-        if w.hdr.as_ref().is_some_and(|h| h.path.get() == Some("over")) {
+    prepare_shadows(s);
+
+    s.hdr.active = active;
+}
+
+/// Clears the SDR rows under HDR overlays and redraws the SDR copy of HDR images that
+/// fall back to it.
+fn prepare_shadows(state: &mut State) {
+    for w in &mut state.surfaces {
+        if w.image
+            .hdr
+            .as_ref()
+            .is_some_and(|h| h.path.get() == Some("over"))
+        {
             // The SDR pass paints only the backdrop of a linear-light overlay.
-            w.solid_rows.fill(Some([0; 4]));
-            w.hdr.as_mut().unwrap().stale = true;
+            w.image.solid_rows.fill(Some([0; 4]));
+            w.image.hdr.as_mut().unwrap().stale = true;
         }
 
-        if let Some(h) = &mut w.hdr
+        if let Some(h) = &mut w.image.hdr
             && w.rect.is_some()
             && h.stale
             && h.path.get() == Some("fallback")
         {
             let shadow = Shadow {
-                pixels: &mut w.pixels,
-                solid_rows: &mut w.solid_rows,
-                stride: w.image_w as usize,
-                ten_bit: w.ten_bit,
-                alpha: w.alpha,
+                pixels: &mut w.image.pixels,
+                solid_rows: &mut w.image.solid_rows,
+                stride: w.image.w as usize,
+                ten_bit: w.image.ten_bit,
+                alpha: w.image.alpha,
             };
 
-            let full = Rect::new(0, 0, w.image_w, w.image_h);
-            mirror(h, shadow, full, s.pixel_pool.as_ref());
+            let full = Rect::new(0, 0, w.image.w, w.image.h);
+            mirror(h, shadow, full, state.shm.pool.as_ref());
             h.stale = false;
         }
     }
-
-    s.hdr_active = active;
 }

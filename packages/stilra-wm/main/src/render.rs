@@ -41,5 +41,7 @@ pub(super) fn image_rect(surface: &Surface) -> Rect {
 
 /// The surface draws its own rounded outline (not a tiled one).
 pub(super) fn uses_rounded_outline(surface: &Surface) -> bool {
-    surface.border && !surface.tiled_outline && surface.outline_corners.rounded()
+    surface.decoration.border
+        && !surface.decoration.tiled_outline
+        && surface.decoration.corners.rounded()
 }

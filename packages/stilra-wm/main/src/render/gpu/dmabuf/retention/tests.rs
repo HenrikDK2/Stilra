@@ -48,7 +48,7 @@ fn destroyed_current_and_pending_attachments_outlive_protocol_objects() {
     let mut imports = Imports::default();
     imports.buffers.insert(buffer.clone(), (None, None));
     state.surfaces[1].dma.current = Some(buffer.clone());
-    state.surfaces[0].pending = Update::Set(buffer.clone());
+    state.surfaces[0].staged.buffer = Update::Set(buffer.clone());
     destroy(&display, &mut imports, &buffer);
     imports.reap_destroyed(&state.surfaces);
     imports.purge(&state.surfaces);
@@ -62,7 +62,7 @@ fn destroyed_current_and_pending_attachments_outlive_protocol_objects() {
         1,
         "another surface still has a pending attachment"
     );
-    state.surfaces[0].pending = Update::Preserve;
+    state.surfaces[0].staged.buffer = Update::Preserve;
     imports.reap_destroyed(&state.surfaces);
     assert!(imports.buffers.is_empty());
     assert!(imports.destroyed.is_empty());
@@ -74,10 +74,10 @@ fn a_destroyed_queued_attachment_keeps_its_accepted_import_until_retired() {
     let buffer = buffer(&display, &state, 1);
     let mut imports = Imports::default();
     imports.buffers.insert(buffer.clone(), (None, None));
-    state.surfaces[1].pending = Update::Set(buffer.clone());
-    state.surfaces[1].timing.pending.at = Some(u64::MAX);
+    state.surfaces[1].staged.buffer = Update::Set(buffer.clone());
+    state.surfaces[1].frames.timing.pending.at = Some(u64::MAX);
     assert!(state.defer_dma(1, None, None));
-    assert!(state.surfaces[1].pending.is_preserved());
+    assert!(state.surfaces[1].staged.buffer.is_preserved());
     assert_eq!(state.surfaces[1].dma.queue_len(), 1);
 
     destroy(&display, &mut imports, &buffer);
@@ -85,7 +85,7 @@ fn a_destroyed_queued_attachment_keeps_its_accepted_import_until_retired() {
     imports.purge(&state.surfaces);
     assert_eq!(imports.buffers.len(), 1);
     let surface = &mut state.surfaces[1];
-    surface.retire_dma(&mut state.dma_release, &mut state.trace);
+    surface.retire_dma(&mut state.sync.release, &mut state.trace);
     imports.reap_destroyed(&state.surfaces);
     assert!(imports.buffers.is_empty());
 }

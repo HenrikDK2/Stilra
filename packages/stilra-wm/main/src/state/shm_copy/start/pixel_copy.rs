@@ -12,14 +12,14 @@ pub(super) fn needs_full_copy(
         .scaling
         .other
         .as_deref()
-        .map_or((surface.image_w, surface.image_h), |image| {
+        .map_or((surface.image.w, surface.image.h), |image| {
             (image.width, image.height)
         });
     !surface.mapped
         || size != current
-        || buffer.alpha != surface.alpha
-        || surface.ten_bit
-        || surface.pixels_lost
+        || buffer.alpha != surface.image.alpha
+        || surface.image.ten_bit
+        || surface.image.upload.lost
 }
 
 impl State {
@@ -58,9 +58,9 @@ impl State {
         }
 
         let id = surface.id;
-        self.shm_copies.collect(self.render.gpu.as_mut());
+        self.shm.copies.collect(self.render.gpu.as_mut());
 
-        if self.shm_copies.in_flight(id) > 0 {
+        if self.shm.copies.in_flight(id) > 0 {
             return None;
         }
 
@@ -76,15 +76,16 @@ impl State {
     ) -> Option<Ticket> {
         let bytes = width as usize * height as usize * 4;
 
-        if self.shm_copies.bytes() + bytes > BYTES_LIMIT {
+        if self.shm.copies.bytes() + bytes > BYTES_LIMIT {
             return None;
         }
 
-        let copies = &mut self.shm_copies;
+        let copies = &mut self.shm.copies;
 
         if copies.worker.is_none() {
             let worker = Background::with_jobs("shm-copy", run).ok()?;
-            self.dma_poll
+            self.sync
+                .poll
                 .watch(worker.as_fd(), crate::handlers::linux_dmabuf::fence::TOKEN)
                 .ok()?;
             copies.worker = Some(worker);

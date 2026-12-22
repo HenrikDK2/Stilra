@@ -30,13 +30,13 @@ impl Surface {
             "surface",
             surface = self.id,
             client = self.obj.client().map(|client| client.id()),
-            role = if self.top.is_some() {
+            role = if self.window.toplevel.is_some() {
                 "toplevel"
             } else {
                 "layer"
             },
-            app_id = self.app_id.as_deref(),
-            namespace = self.layer_namespace,
+            app_id = self.window.app_id.as_deref(),
+            namespace = self.layer_shell.namespace,
             "{message}"
         );
     }
@@ -44,18 +44,20 @@ impl Surface {
     pub(crate) fn log_first_map(&mut self, mapping: &mut Mapping) {
         self.cancel_map_timeout(mapping);
 
-        if self.map_generation == 1 && (self.top.is_some() || self.layer.is_some()) {
+        if self.map_generation == 1
+            && (self.window.toplevel.is_some() || self.layer_shell.role.is_some())
+        {
             self.log_role("first map");
 
-            if self.layer_namespace == "wallpaper" {
+            if self.layer_shell.namespace == "wallpaper" {
                 stilra_log::info!(
                     "surface",
                     surface = self.id,
                     output = self.output,
-                    lazy = self.lazy,
-                    ten_bit = self.ten_bit,
-                    solid = self.solid_pixel.is_some(),
-                    committed_buffer = self.has_committed_buffer,
+                    lazy = self.image.upload.lazy,
+                    ten_bit = self.image.ten_bit,
+                    solid = self.image.solid_pixel.is_some(),
+                    committed_buffer = self.image.committed,
                     "wallpaper surface state"
                 );
             }
@@ -63,7 +65,7 @@ impl Surface {
     }
 
     pub(crate) fn cancel_map_timeout(&mut self, mapping: &mut Mapping) {
-        mapping.changed |= self.log.deadline.take().is_some();
+        mapping.changed |= self.trace.log.deadline.take().is_some();
     }
 }
 
@@ -71,17 +73,21 @@ impl State {
     pub(crate) fn log_first_commit(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
 
-        if surface.log.committed || (surface.top.is_none() && surface.layer.is_none()) {
+        if surface.trace.log.committed
+            || (surface.window.toplevel.is_none() && surface.layer_shell.role.is_none())
+        {
             return;
         }
 
-        surface.log.committed = true;
+        surface.trace.log.committed = true;
         surface.log_role("first commit");
 
-        if surface.top.is_some() && stilra_log::enabled(stilra_log::Level::Warn, "surface") {
-            let delay = TIMEOUT_NS / u64::from(self.diagnostic_time_scale);
-            surface.log.deadline = Some(monotonic_ns() + delay);
-            self.mapping_log.changed = true;
+        if surface.window.toplevel.is_some()
+            && stilra_log::enabled(stilra_log::Level::Warn, "surface")
+        {
+            let delay = TIMEOUT_NS / u64::from(self.diagnostics.time_scale);
+            surface.trace.log.deadline = Some(monotonic_ns() + delay);
+            self.diagnostics.mapping.changed = true;
         }
     }
 
@@ -92,7 +98,7 @@ impl State {
     }
 
     fn refresh_map_timeout(&mut self) -> std::io::Result<()> {
-        let mapping = &mut self.mapping_log;
+        let mapping = &mut self.diagnostics.mapping;
 
         if !std::mem::take(&mut mapping.changed) {
             return Ok(());
@@ -101,13 +107,13 @@ impl State {
         let deadline = self
             .surfaces
             .iter()
-            .filter_map(|s| s.log.deadline)
-            .chain(self.frame_log.deadline())
+            .filter_map(|s| s.trace.log.deadline)
+            .chain(self.diagnostics.frames.deadline())
             .min();
 
         if deadline != mapping.armed {
             if mapping.timer.is_none() {
-                mapping.timer = Some(Timer::registered(&self.dma_poll, MAP_TIMEOUT)?);
+                mapping.timer = Some(Timer::registered(&self.sync.poll, MAP_TIMEOUT)?);
             }
 
             mapping
@@ -122,23 +128,28 @@ impl State {
     }
 
     pub(crate) fn map_timeout(&mut self) -> std::io::Result<()> {
-        let mapping = &mut self.mapping_log;
+        let mapping = &mut self.diagnostics.mapping;
         if !mapping.timer.as_ref().unwrap().expired()? {
             return Ok(());
         }
         mapping.armed = None;
         mapping.changed = true;
         let now = monotonic_ns();
-        self.frame_log.expire(now);
+        self.diagnostics.frames.expire(now);
 
         for surface in &mut self.surfaces {
-            if surface.log.deadline.is_some_and(|deadline| deadline <= now) {
-                surface.log.deadline = None;
+            if surface
+                .trace
+                .log
+                .deadline
+                .is_some_and(|deadline| deadline <= now)
+            {
+                surface.trace.log.deadline = None;
                 stilra_log::warn!(
                     "surface",
                     surface = surface.id,
                     client = surface.obj.client().map(|client| client.id()),
-                    app_id = surface.app_id.as_deref(),
+                    app_id = surface.window.app_id.as_deref(),
                     timeout_s = TIMEOUT_NS / 1_000_000_000,
                     "toplevel still unmapped after first commit"
                 );

@@ -1,7 +1,7 @@
 //! Borrowed metadata in a JPEG APP1 EXIF segment.
 
 use super::{
-    APP1, EOI, SOI, SOS,
+    APP1, EOI, SOS,
     bits::{marker, take, word},
 };
 
@@ -45,9 +45,7 @@ pub struct Exif<'a> {
 
 /// Reads EXIF without decoding the image or allocating. Stops at the first scan.
 pub fn jpeg_metadata(mut source: &[u8]) -> Option<Exif<'_>> {
-    if marker(&mut source).ok()? != SOI {
-        return None;
-    }
+    source = source.strip_prefix(crate::JPEG_SOI)?;
 
     while let Ok(tag) = marker(&mut source) {
         if matches!(tag, SOS | EOI) {
@@ -206,9 +204,7 @@ pub(crate) fn header_dimensions(mut bytes: &[u8]) -> Option<(u32, u32)> {
     use super::bits::byte;
     use super::{SOF0, SOF2};
 
-    if marker(&mut bytes).ok()? != SOI {
-        return None;
-    }
+    bytes = bytes.strip_prefix(crate::JPEG_SOI)?;
 
     loop {
         let tag = marker(&mut bytes).ok()?;

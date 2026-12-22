@@ -126,6 +126,7 @@ pub(crate) fn sdr_under(state: &crate::state::State, sprite: Rect) -> bool {
             && shown.w > 0
             && shown.h > 0
             && surface
+                .image
                 .hdr
                 .as_deref()
                 .and_then(Image::output_path)

@@ -37,9 +37,9 @@ pub(crate) use wm_profile_probe::app_ids::remember as remember_app_id;
 fn remember_live_app_ids(state: &State) {
     if profile::enabled() {
         for surface in &state.surfaces {
-            let namespace = surface.layer_namespace.as_str();
+            let namespace = surface.layer_shell.namespace.as_str();
             let fallback = (!namespace.is_empty()).then_some(namespace);
-            let name = surface.app_id.as_deref().or(fallback);
+            let name = surface.window.app_id.as_deref().or(fallback);
             remember_app_id(surface.id, name);
         }
     }
@@ -78,7 +78,7 @@ impl Control {
             Err(error) => return Err(error),
         }
 
-        let poll: &Poll = &state.dma_poll;
+        let poll: &Poll = &state.sync.poll;
         let socket = profile::Endpoint::bind(path.clone())?;
         profile::resources::set_component_socket(path.clone());
         evidence::name_wakeups();
@@ -189,7 +189,7 @@ impl Control {
     }
 
     pub(crate) fn apply_toggle(control: Option<&mut Self>, state: &mut State) {
-        if state.profile_capture.take_toggle()
+        if state.diagnostics.capture.take_toggle()
             && let Some(control) = control
         {
             control.toggle(state);
@@ -199,11 +199,11 @@ impl Control {
     /// The profile key. With `STILRA_PROFILE=1` the session is already recording: save all of
     /// it. Otherwise record until pressed again, which stops and saves.
     fn toggle(&mut self, state: &mut State) {
-        state.profile_capture.reset_misses();
+        state.diagnostics.capture.reset_misses();
 
         if SESSION.load(std::sync::atomic::Ordering::Relaxed) {
             remember_live_app_ids(state);
-            state.profile_capture.request_save(0, false);
+            state.diagnostics.capture.request_save(0, false);
             notify(state, &saving_notice("Saving the whole-session profile…"));
         } else if let Some(started) = self.window.take() {
             self.save_window(state, started);
@@ -222,7 +222,7 @@ impl Control {
     fn save_window(&mut self, state: &mut State, started: u64) {
         remember_live_app_ids(state);
         // `stilra-profile _rolling … stop` stops recording once the files are written.
-        state.profile_capture.request_save(started, true);
+        state.diagnostics.capture.request_save(started, true);
         notify(state, &saving_notice("Profile captured, saving…"));
     }
 
@@ -237,7 +237,10 @@ impl Control {
                 .outputs
                 .first()
                 .map_or(0, |head| head.refresh_period_ns());
-            state.profile_capture.frame(now, ns, period, ns > period);
+            state
+                .diagnostics
+                .capture
+                .frame(now, ns, period, ns > period);
         }
     }
 
@@ -270,7 +273,7 @@ fn notify(state: &mut State, message: &str) {
 fn announce(state: &mut State, category: &str, title: &str, message: &str) {
     stilra_log::info!(category, "{message}");
     let command = ["notify-send", "-a", "Stilra", "-t", "5000", title, message];
-    if let Err(error) = state.programs.run_session(&command) {
+    if let Err(error) = state.session.programs.run_session(&command) {
         stilra_log::warn!(category, "notify-send unavailable ({error}): {message}");
     }
 }
@@ -296,7 +299,7 @@ fn run_command(
             .into());
         }
         "start" => {
-            state.profile_capture.reset_misses();
+            state.diagnostics.capture.reset_misses();
             wm_profile_probe::app_ids::clear();
             start_recording();
             wm_gpu::profile_jobs::set_runtime(true);

@@ -34,7 +34,7 @@ impl State {
         }
 
         crate::profile::storage::backing(s, crate::profile::storage::Change::Commit);
-        s.committed_callbacks = s.callbacks.len();
+        s.frames.committed = s.frames.callbacks.len();
         s.damage.clear();
     }
 }

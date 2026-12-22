@@ -25,9 +25,9 @@ impl Surface {
     /// The size limits the next commit applies.
     pub(super) fn next_limits(&self) -> Limits {
         if self.x.client.is_some() {
-            self.pending_limits
+            self.window.pending_limits
         } else {
-            scaled(self.pending_limits, |size| {
+            scaled(self.window.pending_limits, |size| {
                 self.scale.size_to_physical(size)
             })
         }
@@ -35,7 +35,7 @@ impl Surface {
 
     /// Root surfaces place themselves; subsurfaces and popups follow their parent.
     pub(crate) fn is_child(&self) -> bool {
-        self.sub.is_some() || self.popup.is_some()
+        self.sub.is_some() || self.popups.xdg.is_some()
     }
 }
 
@@ -65,11 +65,11 @@ impl State {
         let surface = &self.surfaces[index];
         let focused = self.model.focused_monitor();
 
-        if surface.layer.is_some() {
+        if surface.layer_shell.role.is_some() {
             return self
                 .outputs
                 .iter()
-                .position(|output| output.id == surface.layer_output)
+                .position(|output| output.id == surface.layer_shell.output)
                 .unwrap_or(0);
         }
 
@@ -92,7 +92,7 @@ impl State {
                 .sub
                 .as_ref()
                 .map(|sub| &sub.parent)
-                .or_else(|| surface.popup.as_ref().map(|popup| &popup.parent));
+                .or_else(|| surface.popups.xdg.as_ref().map(|popup| &popup.parent));
             let parent = parent.and_then(|obj| self.surfaces.iter().position(|p| p.obj == *obj));
 
             let Some(parent) = parent else {
@@ -120,7 +120,7 @@ impl State {
         if let Some(output) = self.surfaces[index]
             .lock
             .as_ref()
-            .and_then(|lock| lock.output(&self.session_lock, &self.outputs))
+            .and_then(|lock| lock.output(&self.session.lock, &self.outputs))
         {
             return output.scale;
         }
@@ -130,7 +130,7 @@ impl State {
                 || self.root_of(index),
                 |parents| parents.root(&self.surfaces, index),
             );
-            return self.surfaces[root].decoration_scale;
+            return self.surfaces[root].decoration.scale;
         }
 
         self.outputs[self.root_output(index)].scale
@@ -154,10 +154,10 @@ impl State {
         };
         let surface = &mut self.surfaces[index];
 
-        if surface.decoration_scale != decoration_scale {
-            surface.decoration_scale = decoration_scale;
+        if surface.decoration.scale != decoration_scale {
+            surface.decoration.scale = decoration_scale;
 
-            if surface.border
+            if surface.decoration.border
                 && let Some(rect) = surface.rect
             {
                 self.dirty.add(rect);
@@ -180,7 +180,7 @@ impl State {
 
         // Scale changes leave the surface list and its parent links as they are.
         if self.surfaces.iter().any(Surface::is_child) {
-            let mut parents = std::mem::take(&mut self.arrange_scratch.parents);
+            let mut parents = std::mem::take(&mut self.scratch.arrange.parents);
             let multi_output = self.outputs.len() > 1;
             if multi_output {
                 parents.rebuild(&self.surfaces);
@@ -192,7 +192,7 @@ impl State {
                 }
             }
 
-            self.arrange_scratch.parents = parents;
+            self.scratch.arrange.parents = parents;
         }
     }
 
@@ -208,7 +208,7 @@ impl State {
             return;
         }
 
-        let mut parents = std::mem::take(&mut self.arrange_scratch.parents);
+        let mut parents = std::mem::take(&mut self.scratch.arrange.parents);
         parents.rebuild(&self.surfaces);
 
         for index in 0..self.surfaces.len() {
@@ -217,7 +217,7 @@ impl State {
             }
         }
 
-        self.arrange_scratch.parents = parents;
+        self.scratch.arrange.parents = parents;
     }
 
     /// Moves surface `index` to `scale`: resamples its image, recomputes its
@@ -226,23 +226,24 @@ impl State {
     fn change_surface_scale(&mut self, index: usize, scale: Scale) {
         let surface = &mut self.surfaces[index];
         let applied = surface.next_limits();
-        let staged = surface.limits.min != applied.min || surface.limits.max != applied.max;
+        let staged =
+            surface.window.limits.min != applied.min || surface.window.limits.max != applied.max;
         let from = std::mem::replace(&mut surface.scale, scale);
         self.rescale_image(index);
 
         let surface = &mut self.surfaces[index];
 
         // New limits wait for their commit; the ones in force only move.
-        surface.limits = if staged {
-            scaled(surface.limits, |size| {
+        surface.window.limits = if staged {
+            scaled(surface.window.limits, |size| {
                 scale.size_to_physical(from.size_to_logical(size))
             })
         } else {
             surface.next_limits()
         };
-        surface.blur.set_scale(scale);
+        surface.material.blur.set_scale(scale);
         surface.refresh_geometry();
-        surface.configured = None;
+        surface.configures.sent = None;
         surface.send_preferred_scale();
 
         if let Some(rect) = surface.rect {

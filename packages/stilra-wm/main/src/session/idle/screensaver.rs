@@ -18,7 +18,7 @@ pub(crate) const TOKEN: u64 = 1 << 58;
 
 pub(crate) fn dispatch(service: &mut Option<ScreenSaver>, state: &mut crate::State, poll: &Poll) {
     if let Some(mut connected) = service.take() {
-        state.idle.screensaver_inhibited = match connected.ready(poll) {
+        state.session.idle.screensaver_inhibited = match connected.ready(poll) {
             Ok(inhibited) => {
                 *service = Some(connected);
                 inhibited

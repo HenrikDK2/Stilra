@@ -76,7 +76,7 @@ pub type XWindow = (Option<String>, Option<[i32; 4]>, Option<usize>);
 
 impl Fixture {
     pub fn sprite(&self) -> Sprite {
-        let cursor = &self.state.cursor;
+        let cursor = &self.state.pointer.cursor;
         let image = cursor.image();
 
         Sprite {
@@ -105,7 +105,7 @@ impl Fixture {
                 let rect = surface.rect.map(|r| [r.x, r.y, r.w, r.h]);
                 let workspace = state.model.workspace_of(surface.id);
 
-                (surface.app_id.clone(), rect, workspace)
+                (surface.window.app_id.clone(), rect, workspace)
             })
             .collect()
     }
@@ -127,7 +127,7 @@ pub(super) fn serve(fixture: &mut Fixture, token: u64) -> Result<bool> {
 
     match token {
         x::LISTENER => {
-            let signals = &fixture.state.programs.signals;
+            let signals = &fixture.state.session.programs.signals;
 
             let launch = x::launch();
 

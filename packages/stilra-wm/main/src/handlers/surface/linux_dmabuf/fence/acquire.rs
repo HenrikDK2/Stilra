@@ -195,7 +195,7 @@ impl State {
     /// by a deferred commit. Unexpired timers stay lazily armed so back-to-back
     /// commits avoid per-commit `timerfd_settime` disarm/re-arm churn.
     pub(crate) fn settle_fence_timer(&mut self) {
-        let poll_id = self.dma_poll.id();
+        let poll_id = self.sync.poll.id();
         let expired = FENCE_TIMERS.with(|cell| {
             let mut pool = cell.borrow_mut();
             if pool.0 != poll_id {
@@ -217,7 +217,7 @@ impl State {
             any
         });
         if expired {
-            self.fence_timer = None;
+            self.sync.fence_timer = None;
         }
     }
 }
@@ -231,16 +231,16 @@ mod tests {
     fn persistent_fence_timer_reuses_fd_and_disarms_lazily_on_expiry() {
         let (harness, _client) = crate::testing::PassHarness::new(false);
         let (_display, mut state) = harness.into_parts();
-        let first = fence_timeout(&state.dma_poll, &mut state.fence_timer).unwrap();
+        let first = fence_timeout(&state.sync.poll, &mut state.sync.fence_timer).unwrap();
         let first_fd = first.as_fd().as_raw_fd();
         drop(first);
 
         // Unexpired timer stays lazily armed to avoid per-commit timerfd_settime churn.
         state.settle_fence_timer();
-        assert!(state.fence_timer.is_some());
+        assert!(state.sync.fence_timer.is_some());
 
         // Next commit reuses the exact same registered timerfd without recreating or re-arming it.
-        let second = fence_timeout(&state.dma_poll, &mut state.fence_timer).unwrap();
+        let second = fence_timeout(&state.sync.poll, &mut state.sync.fence_timer).unwrap();
         assert_eq!(second.as_fd().as_raw_fd(), first_fd);
         assert!(!sync_file_ready(second.as_fd()).unwrap());
 
@@ -252,7 +252,7 @@ mod tests {
         drop(second);
 
         state.settle_fence_timer();
-        assert!(state.fence_timer.is_none());
+        assert!(state.sync.fence_timer.is_none());
     }
 }
 
@@ -299,7 +299,8 @@ impl State {
         match acquire {
             Acquire::Fence(fence) => pending(fence.as_fd()),
             Acquire::Implicit => self.surfaces[index]
-                .pending
+                .staged
+                .buffer
                 .as_set()
                 .and_then(|buffer| buffer.data::<Image>())
                 .and_then(|image| export_write_fence(image).ok())

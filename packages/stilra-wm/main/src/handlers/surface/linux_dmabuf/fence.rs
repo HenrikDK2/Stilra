@@ -93,7 +93,8 @@ impl State {
         let shm_copy = self.start_shm_copy(index, plain);
         let surface = &mut self.surfaces[index];
         let image = surface
-            .pending
+            .staged
+            .buffer
             .as_set()
             .and_then(|buffer| buffer.data::<Image>());
         let (sdr, gpu) = (self.render.output_color.is_none(), &mut self.render.gpu);
@@ -110,10 +111,11 @@ impl State {
             && gpu_image.is_none()
             && image.is_some_and(|image| image.map.is_none())
             && !gpu_fence;
-        let (fence, shown) = pending_acquire(acquire, image, &self.dma_poll, gpu_reader);
+        let (fence, shown) = pending_acquire(acquire, image, &self.sync.poll, gpu_reader);
 
-        let fenceable = surface.mapped && surface.pending.as_set().is_some();
-        let fence = match delayed_acquire(fence, self.fake_kms_clock && fenceable, &self.dma_poll) {
+        let fenceable = surface.mapped && surface.staged.buffer.as_set().is_some();
+        let fence = match delayed_acquire(fence, self.clock.fake_kms && fenceable, &self.sync.poll)
+        {
             Ok(fence) => fence,
             Err(_) => {
                 surface
@@ -150,7 +152,7 @@ impl State {
                     surface.dma.active_copy = self.render.copier.start(
                         image,
                         surface.dma.spare.take(),
-                        &self.dma_poll,
+                        &self.sync.poll,
                         self.render.gpu.as_ref(),
                         !gate_passed(),
                     );
@@ -181,11 +183,11 @@ impl State {
         commit.fence_timeout = commit
             .fence
             .as_ref()
-            .and_then(|_| fence_timeout(&self.dma_poll, &mut self.fence_timer));
+            .and_then(|_| fence_timeout(&self.sync.poll, &mut self.sync.fence_timer));
         commit.tree = tree.cloned();
         commit.shm_copy = shm_copy;
         commit.timing_blocked |= tree.is_some();
-        commit.enqueue(surface, &mut self.commit_scheduler);
+        commit.enqueue(surface, &mut self.sync.scheduler);
 
         true
     }
@@ -211,7 +213,7 @@ impl State {
         }
 
         let shown = acquire
-            .wait(FenceWaiter::Reader, &self.dma_poll)
+            .wait(FenceWaiter::Reader, &self.sync.poll)
             .ok()
             .flatten()
             .map_or(ShownAcquire::Implicit, |explicit| explicit.shown);
@@ -234,12 +236,13 @@ impl State {
     fn latch_for_scanout(&mut self, index: usize) -> bool {
         let surface = &self.surfaces[index];
         let image = surface
-            .pending
+            .staged
+            .buffer
             .as_set()
             .and_then(|buffer| buffer.data::<Image>());
 
         let latch = image.is_some_and(|image| surface.mapped || image.map.is_none())
-            && self.scanout.is_some()
+            && self.direct.scanout.is_some()
             && surface.dma.queue.is_empty()
             && !surface.dma.restoring
             && surface.next_color() == *surface.current_color()
@@ -354,17 +357,17 @@ fn retains_pixels(
         && surface.next_color() == *surface.current_color()
         && !crate::gpu::dmabuf::samples_current(gpu, surface)
         && surface.damage.is_empty()
-        && (surface.image_w, surface.image_h) == size
-        && surface.pending.as_set() == surface.dma.current.as_ref()
+        && (surface.image.w, surface.image.h) == size
+        && surface.staged.buffer.as_set() == surface.dma.current.as_ref()
 }
 
 /// Whether the surface's timing holds the commit back (or a subsurface tree does), and
 /// whether the commit is plain: no tree, no timing wait.
 fn timing_state(surface: &crate::state::Surface, tree: bool) -> (bool, bool) {
-    let timing = surface.timing.constraint(surface.sub.is_some());
+    let timing = surface.frames.timing.constraint(surface.sub.is_some());
     let blocked = tree
         || timing
-            .deadline(&surface.timing, surface.rect.is_some())
+            .deadline(&surface.frames.timing, surface.rect.is_some())
             .is_some();
 
     (blocked, !tree && !timing.wait && timing.at.is_none())

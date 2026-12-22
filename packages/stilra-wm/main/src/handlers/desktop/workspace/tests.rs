@@ -136,7 +136,7 @@ fn untrusted_client_and_locked_panel_cannot_switch_workspace() {
         .bind_default::<LockManager>()
         .lock(&client.queue.handle(), ());
     pump(&mut client, &mut state);
-    assert!(state.session_lock.locked());
+    assert!(state.session.lock.locked());
 
     trusted_mgr.commit();
     pump(&mut client, &mut state);

@@ -41,7 +41,7 @@ impl Dispatch<pinch::ZwpPointerGesturePinchV1, ()> for Probe {
 fn a_gesture_ends_where_it_began() {
     let (harness, first) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    let second = peer::connect(&display, &state.policy);
+    let second = peer::connect(&display, &state.consent.policy);
     let mut peers = [first, second].map(|stream| Some(peer::Peer::<Probe>::new(stream)));
     let mut pump = |peers: &mut [Option<peer::Peer<Probe>>], state: &mut crate::state::State| {
         for _ in 0..2 {
@@ -75,10 +75,10 @@ fn a_gesture_ends_where_it_began() {
         scale: 1.5,
         rotation: 0.,
     };
-    state.hover.over = Some(one.clone());
+    state.pointer.hover.over = Some(one.clone());
     state.gesture_event(0, 1, 1, Input::PinchBegin { fingers: 2 });
     // A window opens under the resting pointer.
-    state.hover.over = Some(two);
+    state.pointer.hover.over = Some(two);
     state.gesture_event(0, 2, 2, update);
     state.gesture_event(0, 3, 3, Input::PinchEnd { cancelled: false });
     pump(&mut peers, &mut state);
@@ -88,10 +88,10 @@ fn a_gesture_ends_where_it_began() {
     assert_eq!(seen(&mut peers), [vec!["begin", "update", "end"], vec![]]);
 
     // Nothing reaches a client behind the lock screen.
-    state.hover.over = Some(one);
+    state.pointer.hover.over = Some(one);
     state.gesture_event(0, 4, 4, Input::PinchBegin { fingers: 2 });
-    state.session_lock.set_locked(true);
-    state.hover.over = None;
+    state.session.lock.set_locked(true);
+    state.pointer.hover.over = None;
     state.gesture_event(0, 5, 5, update);
     state.gesture_event(0, 6, 6, Input::PinchEnd { cancelled: false });
     pump(&mut peers, &mut state);

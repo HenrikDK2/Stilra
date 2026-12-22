@@ -131,14 +131,14 @@ fn connector(
     let canvas = state.outputs.first()?.canvas;
 
     if options.hdr_mode(held) != Some(HdrMode::Auto) {
-        state.hdr_auto.clear();
+        state.hdr.auto.clear();
         options.hdr_engaged = Engaged(false);
         return None;
     }
 
     let content = content_on(state, canvas);
-    state.hdr_auto.retain(|(name, _)| name == held);
-    let auto = entry(&mut state.hdr_auto, held);
+    state.hdr.auto.retain(|(name, _)| name == held);
+    let auto = entry(&mut state.hdr.auto, held);
     auto.sync(options.hdr_engaged.0);
 
     let Some(on) = auto.step(now, content) else {
@@ -154,27 +154,27 @@ fn connector(
         stilra_log::warn!("kms", "hdr auto kept the signalling: {reason}");
     }
 
-    *entry(&mut state.hdr_auto, &name) = moved;
+    *entry(&mut state.hdr.auto, &name) = moved;
     moved.deadline()
 }
 
 /// Outputs of the backends that switch HDR per output (headless).
 fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
-    state.per_output_hdr?;
+    state.hdr.per_output?;
 
     if !state
         .outputs
         .iter()
         .any(|output| state.hdr_mode(&output.name) == Some(HdrMode::Auto))
     {
-        state.hdr_auto.clear();
+        state.hdr.auto.clear();
         return None;
     }
 
     let mut due = None::<Instant>;
     let mut changed = false;
     // Keep hold deadlines by name across output reordering and discard stale modes.
-    let mut autos = std::mem::take(&mut state.hdr_auto);
+    let mut autos = std::mem::take(&mut state.hdr.auto);
     autos.retain(|(name, _)| {
         state.outputs.iter().any(|output| output.name == *name)
             && state.hdr_mode(name) == Some(HdrMode::Auto)
@@ -190,7 +190,7 @@ fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
         changed |= auto.step(now, content).is_some();
         due = due.into_iter().chain(auto.deadline()).min();
     }
-    state.hdr_auto = autos;
+    state.hdr.auto = autos;
 
     if changed && let Some(settings) = state.render.color_control.base().cloned() {
         state.reapply_hdr(&settings);
@@ -204,25 +204,25 @@ fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
 fn holds_follow_auto_outputs_across_reorder_override_and_removal() {
     let (_display, mut state, _client) = super::cursor_state();
     state.add_outputs(1);
-    state.per_output_hdr = Some(false);
-    state.global_hdr = Some(HdrMode::Auto);
+    state.hdr.per_output = Some(false);
+    state.hdr.global = Some(HdrMode::Auto);
     let first = state.outputs[0].name.clone();
     let second = state.outputs[1].name.clone();
     let now = Instant::now();
 
     assert_eq!(outputs(&mut state, now), None);
-    assert_eq!(state.hdr_auto.len(), 2);
-    entry(&mut state.hdr_auto, &first).sync(true);
+    assert_eq!(state.hdr.auto.len(), 2);
+    entry(&mut state.hdr.auto, &first).sync(true);
     let deadline = outputs(&mut state, now).expect("hold after content disappears");
     let now = now + Duration::from_millis(1);
     state.outputs.swap(0, 1);
     assert_eq!(outputs(&mut state, now), Some(deadline));
-    state.hdr_override.push((second, HdrMode::Off));
+    state.hdr.overrides.push((second, HdrMode::Off));
     assert_eq!(outputs(&mut state, now), Some(deadline));
-    assert_eq!(state.hdr_auto.len(), 1);
-    assert_eq!(state.hdr_auto[0].0, first);
+    assert_eq!(state.hdr.auto.len(), 1);
+    assert_eq!(state.hdr.auto[0].0, first);
 
     state.outputs.pop();
     assert_eq!(outputs(&mut state, now), None);
-    assert!(state.hdr_auto.is_empty());
+    assert!(state.hdr.auto.is_empty());
 }

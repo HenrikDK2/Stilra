@@ -85,7 +85,7 @@ impl State {
             stilra_sys::opt_active!("wm-cleanup-skip-empty");
             return;
         }
-        let seen = self.idle.input_seen;
+        let seen = self.session.idle.input_seen;
         self.retire_sources(0, |source| source.expires(reason));
         let mut held = std::mem::take(&mut self.seat.handlers.virtual_input);
         if held
@@ -105,7 +105,7 @@ impl State {
             self.set_keymap(original, size);
         }
         self.seat.handlers.virtual_input = held;
-        self.idle.input_seen = seen;
+        self.session.idle.input_seen = seen;
     }
 }
 

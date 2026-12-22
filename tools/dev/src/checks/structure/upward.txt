@@ -1,4 +1,5 @@
 # Compositor files that use a higher layer: FILE MODULE. Remove a line when the use is gone; add none.
+packages/stilra-wm/main/src/capture/consent.rs handlers
 packages/stilra-wm/main/src/capture/cursor.rs backend
 packages/stilra-wm/main/src/capture/cursor.rs handlers
 packages/stilra-wm/main/src/capture/cursor.rs state
@@ -53,6 +54,8 @@ packages/stilra-wm/main/src/render/corner_key.rs handlers
 packages/stilra-wm/main/src/render/corner_key.rs state
 packages/stilra-wm/main/src/render/direct.rs handlers
 packages/stilra-wm/main/src/render/direct.rs state
+packages/stilra-wm/main/src/render/direct/scanout.rs backend
+packages/stilra-wm/main/src/render/direct/scanout.rs handlers
 packages/stilra-wm/main/src/render/direct_source.rs handlers
 packages/stilra-wm/main/src/render/direct_source.rs state
 packages/stilra-wm/main/src/render/effects/animated.rs state
@@ -137,15 +140,14 @@ packages/stilra-wm/main/src/render/sdr_output.rs state
 packages/stilra-wm/main/src/render/tile_preview.rs state
 packages/stilra-wm/main/src/render/visibility.rs state
 packages/stilra-wm/main/src/render/white_ease.rs state
-packages/stilra-wm/main/src/state.rs backend
 packages/stilra-wm/main/src/state.rs handlers
+packages/stilra-wm/main/src/state/buffer_sync.rs handlers
 packages/stilra-wm/main/src/state/commit/attach.rs handlers
 packages/stilra-wm/main/src/state/commit/steps.rs handlers
 packages/stilra-wm/main/src/state/frame_callbacks.rs handlers
 packages/stilra-wm/main/src/state/frame_callbacks/overdue.rs handlers
 packages/stilra-wm/main/src/state/lazy.rs handlers
 packages/stilra-wm/main/src/state/lazy_leave.rs handlers
-packages/stilra-wm/main/src/state/lifecycle.rs handlers
 packages/stilra-wm/main/src/state/lifecycle/cleanup.rs handlers
 packages/stilra-wm/main/src/state/pass.rs handlers
 packages/stilra-wm/main/src/state/renderer.rs handlers
@@ -159,5 +161,10 @@ packages/stilra-wm/main/src/state/shm_copy/diff/history.rs handlers
 packages/stilra-wm/main/src/state/shm_copy/start.rs handlers
 packages/stilra-wm/main/src/state/shm_copy/start/pixel_copy.rs handlers
 packages/stilra-wm/main/src/state/shm_restore.rs handlers
+packages/stilra-wm/main/src/state/shm_state.rs handlers
 packages/stilra-wm/main/src/state/surface.rs handlers
+packages/stilra-wm/main/src/state/surface/frames.rs handlers
+packages/stilra-wm/main/src/state/surface/image.rs handlers
+packages/stilra-wm/main/src/state/surface/look.rs handlers
+packages/stilra-wm/main/src/state/surface/roles.rs handlers
 packages/stilra-wm/main/src/state/surface_outputs.rs handlers

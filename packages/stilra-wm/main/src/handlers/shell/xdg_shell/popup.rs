@@ -4,7 +4,13 @@ use wm_core::layout::Rect;
 
 impl State {
     pub fn popup_rect(&self, id: u32) -> Option<(Rect, Rect)> {
-        let popup = self.surfaces.iter().find(|s| s.id == id)?.popup.as_ref()?;
+        let popup = self
+            .surfaces
+            .iter()
+            .find(|s| s.id == id)?
+            .popups
+            .xdg
+            .as_ref()?;
 
         if popup.dismissed {
             return None;
@@ -37,7 +43,7 @@ impl State {
                 .surfaces
                 .iter()
                 .find(|s| s.obj == current)
-                .and_then(|s| s.popup.as_ref())
+                .and_then(|s| s.popups.xdg.as_ref())
                 .map(|p| p.parent.clone())
             else {
                 return false;
@@ -54,13 +60,13 @@ impl State {
     }
 
     pub fn position_popups(&mut self) {
-        if self.surfaces.iter().all(|s| s.popup.is_none()) {
+        if self.surfaces.iter().all(|s| s.popups.xdg.is_none()) {
             return;
         }
 
         self.invalidate_hit_cache();
 
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
 
         for _ in 0..self.surfaces.len() {
             let mut changed = false;
@@ -70,18 +76,18 @@ impl State {
                     continue;
                 };
 
-                if s.popup.is_none() {
+                if s.popups.xdg.is_none() {
                     continue;
                 }
 
-                let border = s.outline_corners.rounded();
+                let border = s.decoration.corners.rounded();
                 let placed = (!locked).then(|| self.popup_rect(s.id)).flatten();
 
                 // A popup whose initial commit arrived while locked (parent had no rect)
                 // receives its first configure once unlocked and its parent is placed.
                 if !s.mapped
-                    && s.configured.is_none()
-                    && s.popup.as_ref().is_some_and(|p| p.pending_configure)
+                    && s.configures.sent.is_none()
+                    && s.popups.xdg.as_ref().is_some_and(|p| p.pending_configure)
                     && let Some((parent, r)) = placed
                 {
                     let (local_x, local_y, w, h) = s.scale.rect_to_logical((
@@ -94,11 +100,11 @@ impl State {
                     let serial = self.serial;
                     let surf = &mut self.surfaces[i];
 
-                    if let (Some(p), Some(x)) = (&mut surf.popup, &surf.xdg) {
+                    if let (Some(p), Some(x)) = (&mut surf.popups.xdg, &surf.xdg) {
                         p.role.configure(local_x, local_y, w, h);
                         x.configure(serial);
                         p.pending_configure = false;
-                        surf.configured = Some((r.w, r.h, false, false));
+                        surf.configures.sent = Some((r.w, r.h, false, false));
                     }
                 }
 
@@ -112,7 +118,7 @@ impl State {
                     }
                 });
 
-                if s.rect != rect || s.border != border {
+                if s.rect != rect || s.decoration.border != border {
                     if let Some(old) = s.rect {
                         self.dirty.add(old)
                     }
@@ -122,7 +128,7 @@ impl State {
                     }
 
                     self.surfaces[i].rect = rect;
-                    self.surfaces[i].border = border;
+                    self.surfaces[i].decoration.border = border;
                     changed = true;
                 }
             }
@@ -138,7 +144,7 @@ impl State {
         for popup in self
             .surfaces
             .iter_mut()
-            .filter_map(|s| s.popup.as_mut())
+            .filter_map(|s| s.popups.xdg.as_mut())
             .filter(|p| p.grabbed && !p.dismissed)
         {
             popup.dismissed = true;
@@ -153,7 +159,11 @@ impl State {
         let Some(focused) = self.focused.as_ref().filter(|focused| {
             // perf-ok: one scan per pointer press.
             self.surfaces.iter().any(|s| {
-                s.obj == **focused && s.popup.as_ref().is_some_and(|p| p.grabbed && !p.dismissed)
+                s.obj == **focused
+                    && s.popups
+                        .xdg
+                        .as_ref()
+                        .is_some_and(|p| p.grabbed && !p.dismissed)
             })
         }) else {
             return false;
@@ -169,7 +179,7 @@ impl State {
                 .surfaces
                 .iter()
                 .find(|s| s.obj == child)
-                .and_then(|s| s.popup.as_ref())
+                .and_then(|s| s.popups.xdg.as_ref())
             else {
                 return false;
             };
@@ -192,13 +202,18 @@ impl State {
             .iter()
             .rev()
             .filter(|s| s.rect.is_some())
-            .filter(|s| s.popup.as_ref().is_some_and(|p| !p.grabbed && !p.dismissed))
+            .filter(|s| {
+                s.popups
+                    .xdg
+                    .as_ref()
+                    .is_some_and(|p| !p.grabbed && !p.dismissed)
+            })
             .map(|s| s.obj.clone())
             .find(|obj| self.inside_popup_grab(Some(obj)));
 
         let Some(popup) = nested
             .and_then(|obj| self.surface_mut(&obj))
-            .and_then(|s| s.popup.as_mut())
+            .and_then(|s| s.popups.xdg.as_mut())
         else {
             return self.dismiss_popup();
         };
@@ -216,7 +231,7 @@ impl State {
             .iter_mut()
             .rev()
             .filter(|s| s.rect.is_some())
-            .filter_map(|s| s.popup.as_mut())
+            .filter_map(|s| s.popups.xdg.as_mut())
             .find(|p| p.grabbed && !p.dismissed)
         {
             p.dismissed = true;

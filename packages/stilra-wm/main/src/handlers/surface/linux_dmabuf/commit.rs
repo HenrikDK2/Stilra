@@ -71,7 +71,7 @@ fn head_deadline(surface: &Surface, head: &Commit) -> Option<u64> {
     }
 
     head.timing
-        .deadline(&surface.timing, surface.rect.is_some())
+        .deadline(&surface.frames.timing, surface.rect.is_some())
 }
 
 #[derive(Default)]
@@ -148,11 +148,12 @@ impl Commit {
         needs_copy: bool,
         explicit: bool,
     ) -> Self {
-        let timing = surface.timing.constraint(surface.sub.is_some());
+        let timing = surface.frames.timing.constraint(surface.sub.is_some());
         let timed = timing.wait || timing.at.is_some();
 
         let shm_lease = surface
-            .pending
+            .staged
+            .buffer
             .as_set()
             .and_then(crate::render::direct::DirectPresent::from_resource);
         Self {
@@ -186,13 +187,16 @@ impl Commit {
             damage: Vec::new(),
             opaque: None,
             input_region: InputRegionUpdate::Preserve,
-            limits: surface.pending_limits,
-            layer: surface.pending_layer,
+            limits: surface.window.pending_limits,
+            layer: surface.layer_shell.pending_layout,
             serial: None,
             profile_received_ns: 0,
             callbacks: surface
+                .frames
                 .callbacks
-                .drain(surface.committed_callbacks..callbacks.unwrap_or(surface.callbacks.len()))
+                .drain(
+                    surface.frames.committed..callbacks.unwrap_or(surface.frames.callbacks.len()),
+                )
                 .collect(),
         }
     }
@@ -218,38 +222,47 @@ impl Commit {
     pub(super) fn swap(&mut self, surface: &mut Surface) {
         std::mem::swap(
             &mut self.profile_received_ns,
-            &mut surface.profile_received_ns,
+            &mut surface.trace.received_ns,
         );
-        std::mem::swap(&mut self.drag_offset, &mut surface.pending_drag_offset);
-        std::mem::swap(surface.timing.slot(surface.sub.is_some()), &mut self.timing);
-        std::mem::swap(&mut surface.pending_geometry, &mut self.geometry);
+        std::mem::swap(&mut self.drag_offset, &mut surface.drag.pending_offset);
+        std::mem::swap(
+            surface.frames.timing.slot(surface.sub.is_some()),
+            &mut self.timing,
+        );
+        std::mem::swap(&mut surface.content.pending, &mut self.geometry);
         std::mem::swap(&mut surface.scaling.pending, &mut self.scale);
 
         let feedback = if surface.sub.is_some() {
-            &mut surface.presentation.cached
+            &mut surface.frames.presentation.cached
         } else {
-            &mut surface.presentation.pending
+            &mut surface.frames.presentation.pending
         };
         std::mem::swap(feedback, &mut self.presentation);
         std::mem::swap(
-            surface.tearing.commit_slot(surface.sub.is_some()),
+            surface.hints.tearing.commit_slot(surface.sub.is_some()),
             &mut self.hint,
         );
         std::mem::swap(
-            surface.blur.commit_slot(surface.sub.is_some()),
+            surface.material.blur.commit_slot(surface.sub.is_some()),
             &mut self.blur,
         );
         std::mem::swap(
-            surface.alpha_modifier.commit_slot(surface.sub.is_some()),
+            surface
+                .hints
+                .alpha_modifier
+                .commit_slot(surface.sub.is_some()),
             &mut self.alpha,
         );
         std::mem::swap(
-            surface.content_type.commit_slot(surface.sub.is_some()),
+            surface
+                .hints
+                .content_type
+                .commit_slot(surface.sub.is_some()),
             &mut self.content,
         );
 
-        if surface.color.is_some() || !self.color.description.is_preserved() {
-            let color = surface.color.get_or_insert_with(Default::default);
+        if surface.hints.color.is_some() || !self.color.description.is_preserved() {
+            let color = surface.hints.color.get_or_insert_with(Default::default);
 
             let slot = if surface.sub.is_some() {
                 &mut color.cached
@@ -259,11 +272,14 @@ impl Commit {
             std::mem::swap(slot, &mut self.color.description);
         }
 
-        if surface.representation.is_some()
+        if surface.hints.representation.is_some()
             || self.color.pending.is_some()
             || self.color.cached.is_some()
         {
-            let repr = surface.representation.get_or_insert_with(Default::default);
+            let repr = surface
+                .hints
+                .representation
+                .get_or_insert_with(Default::default);
 
             if surface.sub.is_some() {
                 std::mem::swap(&mut repr.cached, &mut self.color.cached)
@@ -272,7 +288,7 @@ impl Commit {
             }
         }
 
-        std::mem::swap(&mut self.buffer, &mut surface.pending);
+        std::mem::swap(&mut self.buffer, &mut surface.staged.buffer);
         let damage = std::mem::take(&mut self.damage);
         self.damage.extend(surface.damage.iter());
         surface.damage.clear();
@@ -281,10 +297,10 @@ impl Commit {
             surface.damage.add(rect)
         }
 
-        std::mem::swap(&mut self.opaque, &mut surface.pending_opaque);
-        std::mem::swap(&mut self.input_region, &mut surface.pending_input_region);
-        std::mem::swap(&mut self.limits, &mut surface.pending_limits);
-        std::mem::swap(&mut self.layer, &mut surface.pending_layer);
-        std::mem::swap(&mut self.serial, &mut surface.xpending);
+        std::mem::swap(&mut self.opaque, &mut surface.regions.pending_opaque);
+        std::mem::swap(&mut self.input_region, &mut surface.regions.pending_input);
+        std::mem::swap(&mut self.limits, &mut surface.window.pending_limits);
+        std::mem::swap(&mut self.layer, &mut surface.layer_shell.pending_layout);
+        std::mem::swap(&mut self.serial, &mut surface.xwayland.pending_serial);
     }
 }

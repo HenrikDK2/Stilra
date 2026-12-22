@@ -5,10 +5,10 @@ use crate::render::gpu::test_client::{Event, Wire};
 fn counts(wire: &Wire) -> (usize, usize, usize, usize) {
     let surface = &wire.state.surfaces[0];
     (
-        surface.callbacks.len(),
-        surface.committed_callbacks,
-        surface.submitted_callbacks,
-        surface.completed_callbacks,
+        surface.frames.callbacks.len(),
+        surface.frames.committed,
+        surface.frames.submitted,
+        surface.frames.completed,
     )
 }
 
@@ -17,9 +17,9 @@ fn hidden_capture_waits_for_a_completed_display_prefix() {
     let mut wire = Wire::new();
     wire.callback(0, 1);
     wire.commit(0);
-    wire.state.presentation_seq = 41;
+    wire.state.clock.presentation_seq = 41;
     // The display fence completed, but its output timer has not fired.
-    wire.state.surfaces[0].completed_callbacks = 1;
+    wire.state.surfaces[0].frames.completed = 1;
 
     wire.feedback(0, 2);
     wire.callback(0, 2);

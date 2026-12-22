@@ -133,7 +133,12 @@ impl Events {
                     .count();
                 stilra_trace::profile::instant!(
                     "headless-motion",
-                    [state.seq + 1, retiles as u64, u64::from(motion.active()), 0]
+                    [
+                        state.clock.seq + 1,
+                        retiles as u64,
+                        u64::from(motion.active()),
+                        0
+                    ]
                 );
             }
             self.arm(state)?;
@@ -207,7 +212,7 @@ impl Events {
             "dump-wait:animation"
         } else if state.render.night.fading() || state.white_ease_active() {
             "dump-wait:ease"
-        } else if state.idle.veil.fading() {
+        } else if state.session.idle.veil.fading() {
             "dump-wait:veil"
         } else if state.gpu_busy() || state.lease_import_pending() {
             "dump-wait:gpu"
@@ -223,12 +228,15 @@ impl Events {
     /// Writes a requested dump once the frame is complete and animations rest.
     pub fn finish_dump(&mut self, state: &mut crate::State) -> io::Result<()> {
         if let Some(directory) = &self.record
-            && state.seq != self.recorded
+            && state.clock.seq != self.recorded
         {
-            self.recorded = state.seq;
+            self.recorded = state.clock.seq;
 
             if !self.record_pause.as_ref().is_some_and(|path| path.exists()) {
-                save(&directory.join(format!("{:05}.ppm", state.seq)), state);
+                save(
+                    &directory.join(format!("{:05}.ppm", state.clock.seq)),
+                    state,
+                );
             }
         }
 

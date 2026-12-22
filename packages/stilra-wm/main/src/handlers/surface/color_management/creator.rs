@@ -142,7 +142,7 @@ requests!(
             p.description().map(|color| {
                 Image {
                     color,
-                    id: s.color_protocol.next_id(),
+                    id: s.displays.color.next_id(),
                     information: false,
                 }
                 .ready(image_description, init)

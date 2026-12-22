@@ -129,10 +129,10 @@ impl Scene {
     fn hold(&mut self, time: u32, ago: u64) {
         let state = self.harness.state();
         // Far in the future while the motion arrives, so that it is held whatever the clock does.
-        state.motion_out.sent_at(monotonic_ns() + SECOND);
+        state.pointer.motion.sent_at(monotonic_ns() + SECOND);
         state.motion(time, 101.0, 100.0);
-        assert!(state.motion_out.held_since().is_some());
-        state.motion_out.sent_at(monotonic_ns() - ago);
+        assert!(state.pointer.motion.held_since().is_some());
+        state.pointer.motion.sent_at(monotonic_ns() - ago);
     }
 
     fn received(&mut self) -> Vec<Wire> {
@@ -153,18 +153,18 @@ fn a_held_motion_precedes_the_callback_that_wakes_its_client() {
     present(state, 1);
 
     assert_eq!(scene.received(), [Wire::Motion(7), Wire::Done]);
-    assert!(scene.harness.state().motion_out.held_since().is_none());
+    assert!(scene.harness.state().pointer.motion.held_since().is_none());
 }
 
 #[stilra_unit::test]
 fn the_early_motion_does_not_bring_the_next_one_forward() {
     let mut scene = Scene::new();
     scene.hold(7, INTERVAL * 3 / 4);
-    let due = scene.harness.state().motion_out.held_since().unwrap().1 + INTERVAL;
+    let due = scene.harness.state().pointer.motion.held_since().unwrap().1 + INTERVAL;
     let state = scene.harness.state();
     present(state, 1);
 
-    assert!(state.motion_out.last_sent() >= due - 1);
+    assert!(state.pointer.motion.last_sent() >= due - 1);
 }
 
 #[stilra_unit::test]
@@ -175,7 +175,8 @@ fn motion_stays_held_without_a_callback_or_too_soon() {
     scene
         .harness
         .state()
-        .motion_out
+        .pointer
+        .motion
         .sent_at(monotonic_ns() + SECOND);
     let state = scene.harness.state();
     present(state, 1);
@@ -185,7 +186,7 @@ fn motion_stays_held_without_a_callback_or_too_soon() {
     scene.hold(8, INTERVAL * 3 / 4);
     let state = scene.harness.state();
     present(state, 2);
-    assert!(state.motion_out.held_since().is_some());
+    assert!(state.pointer.motion.held_since().is_some());
 }
 
 #[stilra_unit::test]
@@ -195,6 +196,6 @@ fn the_switch_keeps_the_timer_path() {
         scene.hold(7, INTERVAL * 3 / 4);
         let state = scene.harness.state();
         present(state, 1);
-        assert!(state.motion_out.held_since().is_some());
+        assert!(state.pointer.motion.held_since().is_some());
     });
 }
