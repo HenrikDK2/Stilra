@@ -8,6 +8,7 @@
 use super::{
     APPLICATION_ID_KEY, APPLICATION_NAME_KEY, Client, Identity, STREAMS,
     command::{SET_STREAM_MUTE, SET_STREAM_VOLUME},
+    snapshot::spread,
     wire::{
         Fields, TAG_CHANNEL_MAP, TAG_NULL, TAG_PROPLIST, TAG_SAMPLE_SPEC, TAG_VOLUME, boolean,
         number, property,
@@ -95,11 +96,11 @@ fn addressable(app: &Identity) -> bool {
     app.id.is_some() || app.name.is_some()
 }
 
-/// The application's own channels, then its loudest level for those it may add.
-fn spread(volume: &[u32]) -> [u32; CHANNELS] {
-    let loudest = volume.iter().copied().max().unwrap_or(0);
+/// Levels for all channels of a carrier.
+fn carried(volume: &[u32]) -> [u32; CHANNELS] {
+    let mut channels = spread(volume);
 
-    std::array::from_fn(|channel| volume.get(channel).copied().unwrap_or(loudest))
+    std::array::from_fn(|_| channels.next().unwrap_or(0))
 }
 
 fn push_volume(args: &mut Vec<u8>, volume: &[u32; CHANNELS]) {
@@ -158,7 +159,7 @@ impl Client {
 
         let level = Level {
             app: app.clone(),
-            volume: spread(volume),
+            volume: carried(volume),
             muted,
         };
         self.prime.closing = !self.apps.on();

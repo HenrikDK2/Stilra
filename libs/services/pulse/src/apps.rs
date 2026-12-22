@@ -64,10 +64,30 @@ impl Identity {
         *field = value.map(line).filter(|text| !text.is_empty());
     }
 
+    /// PipeWire names the entry by media role, as PulseAudio does. Its session manager goes by
+    /// role for notification sounds only and otherwise by application, and it is the one that
+    /// keeps the level.
+    pub(super) fn stored_by_session(&mut self) {
+        if self.role.as_deref() != Some("event") {
+            let entry = app_entry(self.id.as_deref(), self.name.as_deref());
+            self.entry = entry
+                .filter(|name| restore::usable(name))
+                .or(self.entry.take());
+        }
+    }
+
     pub(super) fn on_client(mut self, client: u32) -> Self {
         self.client = (client != u32::MAX).then_some(client);
         self
     }
+}
+
+/// Entry name of an application's own name or ID.
+pub fn app_entry(id: Option<&str>, name: Option<&str>) -> Option<String> {
+    let by_id = id.map(|id| ("id", id));
+    let (kind, value) = by_id.or(name.map(|name| ("name", name)))?;
+
+    Some(format!("sink-input-by-application-{kind}:{value}"))
 }
 
 /// `text` as one line of at most [`NAME_BYTES`].
@@ -112,6 +132,8 @@ impl Server {
 pub(super) struct Watch {
     wanted: bool,
     pub server: Server,
+    /// The server refused to list its entries: it runs without the extension.
+    pub no_entries: bool,
 }
 
 impl Watch {
@@ -194,6 +216,7 @@ impl Client {
                 Ok(true)
             }
             (restore::READ_ENTRIES, fields) if self.apps.wanted => {
+                self.apps.no_entries = fields.is_none();
                 self.snapshot.entries = Some(match fields {
                     Some(fields) => restore::entries(fields)?,
                     None => vec![],

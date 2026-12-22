@@ -1,4 +1,5 @@
 use super::*;
+use crate::Kept;
 use crate::test_server::{TestServer, stream_entry};
 
 fn app(name: &str) -> Identity {
@@ -57,12 +58,8 @@ const SET: [u32; 2] = [SET_STREAM_VOLUME, SET_STREAM_MUTE];
 fn one_carrier_serves_a_whole_drag_and_closes_with_the_list() {
     let mut server = open();
     for volume in [100, 200, 300] {
-        assert!(
-            server
-                .client
-                .set_silent(&app("Firefox"), &[volume], false)
-                .unwrap()
-        );
+        let kept = server.client.set_silent(&app("Firefox"), &[volume], false);
+        assert_eq!(kept.unwrap(), Kept::Unsure);
     }
     assert_eq!(commands(&mut server), [CREATE_STREAM]);
     created(&mut server);
@@ -182,14 +179,17 @@ fn an_app_without_a_name_is_left_to_its_first_stream() {
         entry: Some("sink-input-by-media-name:Playback".into()),
         ..Identity::default()
     };
-    assert!(!server.client.set_silent(&nameless, &[100], false).unwrap());
+    assert_eq!(
+        server.client.set_silent(&nameless, &[100], false).unwrap(),
+        Kept::No
+    );
     assert!(commands(&mut server).is_empty());
 }
 
 #[test]
 fn balance_reaches_the_carrier_and_new_channels_are_as_loud_as_the_loudest() {
-    assert_eq!(spread(&[10, 40]), [10, 40, 40, 40, 40, 40, 40, 40]);
-    assert_eq!(spread(&[7]), [7; CHANNELS]);
-    assert_eq!(spread(&[]), [0; CHANNELS]);
-    assert_eq!(spread(&[3; 32]), [3; CHANNELS]);
+    assert_eq!(carried(&[10, 40]), [10, 40, 40, 40, 40, 40, 40, 40]);
+    assert_eq!(carried(&[7]), [7; CHANNELS]);
+    assert_eq!(carried(&[]), [0; CHANNELS]);
+    assert_eq!(carried(&[3; 32]), [3; CHANNELS]);
 }

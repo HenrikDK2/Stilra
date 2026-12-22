@@ -16,7 +16,7 @@ use stilra_os::xdg;
 
 /// Sound themes searched, in order.
 const THEMES: &[&str] = &["freedesktop"];
-/// Players tried in order; both take the sound file as their only argument.
+/// Players tried in order; both take the sound file as an argument.
 const PLAYERS: &[&str] = &["pw-play", "paplay"];
 const EXTENSIONS: &[&str] = &["oga", "ogg", "wav"];
 
@@ -133,6 +133,12 @@ pub fn play(cue: Cue, environment: &Environment) -> io::Result<bool> {
     }
 
     let mut command = Command::new(&plan.player);
+    // An event sound follows the volume of system sounds and is no application in a list.
+    // `paplay` reads the role from the environment, `pw-play` from its arguments.
+    command.env("PULSE_PROP", "media.role=event");
+    if plan.player.ends_with("pw-play") {
+        command.arg("--media-role=Notification");
+    }
     stilra_sys::event::restore_signals_in_child(&mut command);
     let child = command
         .arg(&plan.file)

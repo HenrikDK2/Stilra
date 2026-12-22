@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
-use stilra_pulse::{Audio, AudioCommand, Client, Endpoint, Identity, volume_raw};
+use stilra_pulse::{Audio, AudioCommand, Client, Endpoint, Identity, Kept, volume_raw};
 use stilra_sys::event::wait_readable;
 use stilra_test::{KillOnDrop, Sandbox, Watchdog, needs, needs::check, wait_ready};
 
@@ -229,11 +229,8 @@ fn assert_first_samples(kind: Kind, label: &str) {
     let mut client = Client::connect(&server.runtime().join("pulse/native")).unwrap();
     client.watch_apps(true).unwrap();
     until(&mut client, |audio| audio.entries.is_some());
-    assert!(
-        client
-            .set_silent(&identity("Firefox"), &[volume_raw(30)], false)
-            .unwrap()
-    );
+    let kept = client.set_silent(&identity("Firefox"), &[volume_raw(30)], false);
+    assert_ne!(kept.unwrap(), Kept::No);
     client.watch_apps(false).unwrap();
 
     let loudest = first_stream(&server, "Firefox").into_iter().max().unwrap();
@@ -278,11 +275,8 @@ fn pipewire_without_stream_restore_takes_the_level_on_the_first_stream() {
     client.watch_apps(true).unwrap();
     until(&mut client, |audio| audio.entries.is_some());
     // The server takes the level and forgets it: the caller still has to check the stream.
-    assert!(
-        client
-            .set_silent(&identity("Firefox"), &[volume_raw(30)], false)
-            .unwrap()
-    );
+    let kept = client.set_silent(&identity("Firefox"), &[volume_raw(30)], false);
+    assert_ne!(kept.unwrap(), Kept::No);
     client.watch_apps(false).unwrap();
 
     let _player = server.play("Firefox", 2);
@@ -314,7 +308,7 @@ fn pipewire_keeps_the_level_of_many_apps_changed_at_once() {
 
     for (app, _) in &apps {
         let kept = client.set_silent(&identity(app), &[volume_raw(30)], false);
-        assert!(kept.unwrap());
+        assert_eq!(kept.unwrap(), Kept::Unsure);
     }
     client.watch_apps(false).unwrap();
     drain(&mut client);

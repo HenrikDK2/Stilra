@@ -136,3 +136,37 @@ fn reply_and_event_numbers_do_not_collide_with_local_ids() {
         assert_ne!(id, restore::READ_ENTRIES);
     }
 }
+
+#[test]
+fn pipewire_entries_follow_the_session_manager_and_pulseaudio_the_role() {
+    let role = [
+        ("media.role", "music"),
+        ("module-stream-restore.id", "sink-input-by-media-role:music"),
+    ];
+    let event = [
+        ("media.role", "event"),
+        ("module-stream-restore.id", "sink-input-by-media-role:event"),
+    ];
+    for (package, extra, entry) in [
+        ("pulseaudio", role, "sink-input-by-media-role:music"),
+        (
+            "PulseAudio (on PipeWire 1.6.11)",
+            role,
+            "sink-input-by-application-name:mpv",
+        ),
+        (
+            "PulseAudio (on PipeWire 1.6.11)",
+            event,
+            "sink-input-by-media-role:event",
+        ),
+    ] {
+        let mut server = TestServer::ready(package);
+        server.event(2, 7);
+        server.answer(
+            crate::STREAMS,
+            &stream_entry(7, "mpv", &[1, 1], false, &extra),
+        );
+        let app = &server.client.snapshot.streams[0].app;
+        assert_eq!(app.entry.as_deref(), Some(entry), "{package}");
+    }
+}

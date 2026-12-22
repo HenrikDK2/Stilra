@@ -74,14 +74,27 @@ impl Endpoint {
 
     /// Level of the loudest channel in the nearest whole percent, above 100 when amplified.
     pub fn percent(&self) -> u16 {
-        let percent = (u64::from(self.level()) * 100 + VOLUME_UNITY / 2) / VOLUME_UNITY;
-
-        u16::try_from(percent).unwrap_or(u16::MAX)
+        volume_percent(self.level())
     }
 }
 
+/// Whole percent of a raw Pulse volume, to the nearest and above 100 when amplified.
+///
+/// ```
+/// assert_eq!(stilra_pulse::volume_percent(32_768), 50);
+/// ```
+pub fn volume_percent(level: u32) -> u16 {
+    let percent = (u64::from(level) * 100 + VOLUME_UNITY / 2) / VOLUME_UNITY;
+
+    u16::try_from(percent).unwrap_or(u16::MAX)
+}
+
 /// `volume` with its loudest channel at `level` and the others in proportion.
-pub(super) fn scaled(volume: &[u32], level: u32) -> Vec<u32> {
+///
+/// ```
+/// assert_eq!(stilra_pulse::scaled(&[100, 50], 40), [40, 20]);
+/// ```
+pub fn scaled(volume: &[u32], level: u32) -> Vec<u32> {
     let loudest = volume.iter().copied().max().unwrap_or(0);
 
     volume
@@ -93,10 +106,23 @@ pub(super) fn scaled(volume: &[u32], level: u32) -> Vec<u32> {
         .collect()
 }
 
+/// A kept level for a stream with any number of channels: the known ones, then the loudest.
+///
+/// ```
+/// let volume: Vec<u32> = stilra_pulse::spread(&[10, 40]).take(4).collect();
+/// assert_eq!(volume, [10, 40, 40, 40]);
+/// ```
+pub fn spread(volume: &[u32]) -> impl Iterator<Item = u32> {
+    let loudest = volume.iter().copied().max().unwrap_or(0);
+
+    volume.iter().copied().chain(std::iter::repeat(loudest))
+}
+
 /// Marks streams that are new since `before` and still read zero. PipeWire lists a stream
 /// first and its level a moment later.
 pub(super) fn mark_unsettled(streams: &mut [Endpoint], before: &[Endpoint]) {
     for stream in streams {
+        // perf-ok: a desktop plays some streams at once; a scan beats building an index
         stream.unsettled =
             stream.level() == 0 && !before.iter().any(|known| known.index == stream.index);
     }

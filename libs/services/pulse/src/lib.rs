@@ -12,10 +12,10 @@ mod source_mute;
 #[cfg(test)]
 mod test_server;
 mod wire;
-pub use apps::{AppClient, Identity};
+pub use apps::{AppClient, Identity, app_entry};
 pub use link::{AudioEvent, LazyClient, Link};
-pub use restore::{Entry, entry_label};
-pub use snapshot::{Audio, Endpoint, volume_raw};
+pub use restore::{Entry, Kept, entry_label};
+pub use snapshot::{Audio, Endpoint, scaled, spread, volume_percent, volume_raw};
 use std::{
     collections::HashMap,
     env, fs, io,
@@ -87,9 +87,15 @@ pub enum AudioCommand<'a> {
     Mute(bool),
     /// Set all channels to the given Pulse volume.
     Volume(u32),
+    /// Loudest channel of a stream; the others follow in proportion.
     StreamVolume {
         index: u32,
         volume: u32,
+    },
+    /// Every channel of a stream as given, see [`spread`].
+    StreamLevel {
+        index: u32,
+        volume: &'a [u32],
     },
     StreamMute {
         index: u32,
@@ -288,6 +294,9 @@ impl Client {
                 let (mut streams, carriers) = prime::split(snapshot::sink_inputs(fields)?);
                 if self.apps.server == apps::Server::PipeWire {
                     snapshot::mark_unsettled(&mut streams, &self.snapshot.streams);
+                    for stream in &mut streams {
+                        stream.app.stored_by_session();
+                    }
                 }
                 self.snapshot.streams = streams;
                 self.initialized |= INIT_STREAMS;

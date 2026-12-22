@@ -1,6 +1,6 @@
 use super::{
     AudioCommand, Client, Endpoint, INPUTS, OUTPUTS,
-    snapshot::scaled,
+    snapshot::{scaled, spread},
     wire::{self, TAG_FALSE, TAG_NULL, TAG_TRUE, number, string},
 };
 
@@ -39,7 +39,14 @@ impl Client {
                 self.device_request(Some(index), DeviceChange::Mute(mute))?
             }
             AudioCommand::StreamVolume { index, volume } => {
-                self.stream_volume_request(index, volume)?
+                let stream = self.stream(index)?;
+                // The app's own balance stays.
+                stream_volume(index, &scaled(&stream.volume, volume))
+            }
+            AudioCommand::StreamLevel { index, volume } => {
+                let channels = self.stream(index)?.volume.len();
+                let volume: Vec<u32> = spread(volume).take(channels).collect();
+                stream_volume(index, &volume)
             }
             AudioCommand::StreamMute { index, mute } => self.stream_mute_request(index, mute)?,
         };
@@ -119,17 +126,6 @@ impl Client {
         Ok((command, args))
     }
 
-    fn stream_volume_request(&self, index: u32, volume: u32) -> io::Result<(u32, Vec<u8>)> {
-        let stream = self.stream(index)?;
-
-        let mut args = vec![];
-        number(&mut args, stream.index);
-        // The app's own balance stays.
-        push_channels(&mut args, &scaled(&stream.volume, volume));
-
-        Ok((SET_STREAM_VOLUME, args))
-    }
-
     fn stream_mute_request(&self, index: u32, mute: bool) -> io::Result<(u32, Vec<u8>)> {
         self.stream(index)?;
 
@@ -147,6 +143,14 @@ impl Client {
             .find(|stream| stream.index == index)
             .ok_or_else(|| io::ErrorKind::NotFound.into())
     }
+}
+
+fn stream_volume(index: u32, volume: &[u32]) -> (u32, Vec<u8>) {
+    let mut args = vec![];
+    number(&mut args, index);
+    push_channels(&mut args, volume);
+
+    (SET_STREAM_VOLUME, args)
 }
 
 pub(super) enum DeviceChange {

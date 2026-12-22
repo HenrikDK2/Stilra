@@ -26,15 +26,14 @@ fn stored(name: &str, volume: &[u32], device: &[u8], muted: bool) -> Vec<u8> {
 fn written(entries: &[u8], volume: u32, muted: bool) -> Entry {
     let mut server = TestServer::ready("pulseaudio");
     server.client.watch_apps(true).unwrap();
-    assert!(!server.client.set_silent(&firefox(), &[1], false).unwrap());
+    assert_eq!(
+        server.client.set_silent(&firefox(), &[1], false).unwrap(),
+        Kept::No
+    );
     server.answer(READ_ENTRIES, entries);
     server.requests();
-    assert!(
-        server
-            .client
-            .set_silent(&firefox(), &[volume], muted)
-            .unwrap()
-    );
+    let kept = server.client.set_silent(&firefox(), &[volume], muted);
+    assert_eq!(kept.unwrap(), Kept::Yes);
 
     let requests = server.requests();
     let mut fields = Fields(&requests[0].1);

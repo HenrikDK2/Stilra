@@ -90,6 +90,8 @@ impl Service {
         };
 
         command
+            // No application in volume lists, and as loud as system sounds are set.
+            .env("PULSE_PROP", "media.role=event")
             .arg("--")
             .arg(format!("/proc/self/fd/{fd}"))
             .stdout(Stdio::null());

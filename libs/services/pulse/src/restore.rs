@@ -26,6 +26,17 @@ const MONO: &[u8] = &[0];
 const MAX_ENTRIES: usize = 1024;
 const PLAYBACK: &str = "sink-input-by-";
 
+/// What the server does with the level of an application without a stream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// It has no way to keep it: apply it to the first stream.
+    No,
+    /// It takes the level, but its settings can ignore it: check the first stream.
+    Unsure,
+    /// The first stream starts with it, or with what another mixer chose since.
+    Yes,
+}
+
 /// Stored level of an application without a stream.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -120,30 +131,33 @@ fn write(name: &str, known: Option<&Entry>, volume: u32, muted: bool) -> Vec<u8>
 
 impl Client {
     /// Sets the level an application without a stream starts its next one with. `app` has the
-    /// names its streams carry, `volume` one level per channel or one for all. Returns false when the server cannot keep the level; a kept one
-    /// can still be ignored by the server's settings, so check the first stream either way.
-    pub fn set_silent(&mut self, app: &Identity, volume: &[u32], muted: bool) -> io::Result<bool> {
+    /// names its streams carry, `volume` one level per channel or one for all.
+    pub fn set_silent(&mut self, app: &Identity, volume: &[u32], muted: bool) -> io::Result<Kept> {
         if !self.snapshot.available {
             return Err(io::ErrorKind::NotConnected.into());
         }
 
         let Some(name) = app.entry.as_deref().filter(|name| usable(name)) else {
-            return Ok(false);
+            return Ok(Kept::No);
         };
 
         match self.apps.server {
-            Server::PipeWire => self.prime(app, volume, muted),
+            Server::PipeWire => {
+                let taken = self.prime(app, volume, muted)?;
+                Ok(if taken { Kept::Unsure } else { Kept::No })
+            }
+            Server::Pulse if self.apps.no_entries => Ok(Kept::No),
             Server::Pulse => {
                 // Unread, a write could drop the output chosen for the app.
                 let Some(entries) = &self.snapshot.entries else {
-                    return Ok(false);
+                    return Ok(Kept::No);
                 };
                 let known = entries.iter().find(|entry| entry.name == name);
                 let loudest = volume.iter().copied().max().unwrap_or(0);
                 let args = write(name, known, loudest, muted);
                 self.request(EXTENSION, &args)?;
                 self.read_entries()?;
-                Ok(true)
+                Ok(Kept::Yes)
             }
         }
     }
