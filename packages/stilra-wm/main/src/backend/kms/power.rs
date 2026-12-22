@@ -7,9 +7,13 @@
 //! that finds the connector disconnected stays dark and retries on the next DRM uevent
 //! or after [`RETRY_NS`].
 
-use super::{Head, Phase, Plan, Session, draw::reuse::Device, plan::Result};
+use super::{
+    Head, Phase, Plan, Session, draw::reuse::Device, frame_trace::EBUSY, head::Company,
+    plan::Result,
+};
 use crate::{state::State, trace::Event};
 use std::io;
+use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
 
 #[cfg(feature = "unit-tests")]
@@ -17,6 +21,9 @@ mod tests;
 
 /// A refused wake retries at most this often without a uevent.
 const RETRY_NS: u64 = 1_000_000_000;
+
+/// Until a driver that is busy with another monitor is asked again.
+const BUSY_NS: u64 = 20_000_000;
 
 /// What the next draw does about display power.
 #[derive(Debug, PartialEq)]
@@ -103,16 +110,12 @@ impl Power {
     }
 }
 
-/// Commits the CRTC's `ACTIVE` alone; the mode, planes and signalling stay programmed.
-pub(super) fn set_active<D: Device>(
-    device: &D,
-    crtc: u32,
-    property: u32,
-    on: bool,
-) -> io::Result<()> {
+/// Clears the CRTC's `ACTIVE` alone; the mode, planes and signalling stay programmed.
+/// `queue` is `NONBLOCK` beside other monitors.
+pub(super) fn sleep<D: Device>(device: &D, crtc: u32, property: u32, queue: u32) -> io::Result<()> {
     let mut request = device.request();
-    device.set(&mut request, crtc, property, on.into())?;
-    device.commit(&request, drm::ALLOW_MODESET, 0)
+    device.set(&mut request, crtc, property, 0)?;
+    device.commit(&request, drm::ALLOW_MODESET | queue, 0)
 }
 
 /// Resets `link-status` to `Good` (0) in `request` when the connector exposes it.
@@ -177,7 +180,7 @@ pub(super) fn wake_refused(
         .card
         .connector(plan.connector)
         .is_ok_and(|connector| connector.connection != 1);
-    record_wake_refusal(power, state, stilra_sys::time::monotonic_ns(), gone, error);
+    record_wake_refusal(power, state, monotonic_ns(), gone, error);
     true
 }
 
@@ -192,12 +195,14 @@ impl Head<'_> {
             && !self.retry_flip.pending()
             && !self.vblank.pending()
             && !self.modeset;
-        match self
-            .power
-            .step(dark, settled, stilra_sys::time::monotonic_ns())
-        {
+        match self.power.step(dark, settled, monotonic_ns()) {
             Step::Run => Ok(false),
-            Step::Hold => Ok(true),
+            Step::Hold => {
+                if dark {
+                    self.lit_since = None;
+                }
+                Ok(true)
+            }
             Step::Off => {
                 self.power_off(state)?;
                 Ok(true)
@@ -217,10 +222,22 @@ impl Head<'_> {
     fn power_off(&mut self, state: &mut State) -> io::Result<()> {
         let result = self.active_property().and_then(|property| {
             self.watchdog.restart();
-            let result = set_active(&self.plan.card, self.plan.crtc, property, false);
+            let queue = self.company.queue();
+            let result = sleep(&self.plan.card, self.plan.crtc, property, queue);
             self.watchdog.restart();
             result
         });
+
+        // Another monitor changes at the moment; the next pass asks again.
+        if self.company == Company::Beside
+            && let Err(error) = &result
+            && error.raw_os_error() == Some(EBUSY)
+        {
+            self.pace.timer.set_at(monotonic_ns() + BUSY_NS)?;
+            self.pace.deadline = Some(monotonic_ns() + BUSY_NS);
+            return Ok(());
+        }
+
         self.power.powered_off(result.is_ok());
 
         if let Err(error) = result {
@@ -254,8 +271,11 @@ impl Head<'_> {
     }
 
     /// Arms the repaint timer for `RETRY_NS` after a refused DPMS wake so recovery
-    /// does not rely solely on DRM uevents.
+    /// does not rely solely on DRM uevents. A monitor that is gone has its time to return
+    /// from the first try on.
     pub(super) fn arm_wake_retry(&mut self) -> io::Result<()> {
+        self.lit_since.get_or_insert(monotonic_ns());
+
         if let Some(at) = self.power.retry_at() {
             self.pace.timer.set_at(at)?;
             self.pace.deadline = Some(at);

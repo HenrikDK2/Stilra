@@ -5,7 +5,8 @@ mod steps;
 
 use super::damage_clips::Clips;
 use dumb::paint_dumb;
-use steps::{commit_atomic, detach_cursor_plane, link_reused};
+use reuse::Link;
+use steps::{commit_atomic, detach_cursor_plane, reuse_link};
 use wm_core::layout::Rect;
 
 use super::{
@@ -136,10 +137,10 @@ impl Head<'_> {
         }
 
         let seq = state.clock.seq + 1;
-        let reused =
-            self.modeset && link_reused(self.watchdog, (&self.plan, &self.blobs), req, state, seq);
+        let parts = (self.watchdog, self.company, self.modeset);
+        let link = reuse_link(parts, (&self.plan, &self.blobs), req, state, seq);
 
-        if self.modeset && !reused {
+        if self.modeset && link == Link::NeedsModeset {
             match hdr_test_only(&mut self.power, &self.plan, state, req) {
                 HdrProbe::Accepted => {}
                 HdrProbe::Woke => return self.abort_probe_wake(state),
@@ -155,7 +156,7 @@ impl Head<'_> {
                 &self.plan,
                 self.company,
             );
-            commit_atomic(parts, state, request, (seq, reused))
+            commit_atomic(parts, state, request, (seq, link))
         };
 
         let result = if self.modeset {
@@ -205,7 +206,7 @@ impl Head<'_> {
 
         if let Err(e) = result
             && let Some(drawn) =
-                self.handle_commit_error(state, (seq, reused), initial.as_mut(), e)?
+                self.handle_commit_error(state, (seq, link), initial.as_mut(), e)?
         {
             return Ok(drawn);
         }
@@ -219,15 +220,16 @@ impl Head<'_> {
     fn handle_commit_error(
         &mut self,
         state: &mut State,
-        (seq, reused): (u64, bool),
+        (seq, link): (u64, Link),
         initial: Option<&mut drm::AtomicRequest>,
         error: std::io::Error,
     ) -> Result<Option<Drawn>> {
-        if self.modeset && super::power::wake_refused(&mut self.power, &self.plan, state, &error) {
-            self.arm_wake_retry()?;
+        // Another monitor's modeset says nothing about this one, not even while it wakes.
+        if self.put_off(state, &error)? {
             return Ok(Some(Drawn::Settled));
         }
-        if self.put_off(state, &error)? {
+        if self.modeset && super::power::wake_refused(&mut self.power, &self.plan, state, &error) {
+            self.arm_wake_retry()?;
             return Ok(Some(Drawn::Settled));
         }
         if !self.modeset {
@@ -238,14 +240,14 @@ impl Head<'_> {
                 .fall_back_to_sdr(state, &format!("modeset rejected ({error})"))
                 .map(Some);
         }
-        self.recover_modeset_cursor(state, (seq, reused), initial.unwrap(), error)?;
+        self.recover_modeset_cursor(state, (seq, link), initial.unwrap(), error)?;
         Ok(None)
     }
 
     fn recover_modeset_cursor(
         &mut self,
         state: &mut State,
-        (seq, reused): (u64, bool),
+        (seq, link): (u64, Link),
         req: &mut drm::AtomicRequest,
         error: std::io::Error,
     ) -> Result<()> {
@@ -267,7 +269,7 @@ impl Head<'_> {
             &self.plan,
             self.company,
         );
-        commit_atomic(parts, state, req, (seq, reused))?;
+        commit_atomic(parts, state, req, (seq, link))?;
         self.buffers[self.next ^ 1].damage.fill();
         Ok(())
     }

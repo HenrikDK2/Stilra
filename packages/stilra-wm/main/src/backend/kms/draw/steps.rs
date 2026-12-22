@@ -2,7 +2,7 @@
 
 use super::super::{Head, Phase, frame_trace, head::Company, pacing, plan::Result, timing};
 use super::super::{blobs::Blobs, cursor::CursorPlane, plan::Plan, restore::ColorRestore};
-use super::paint_dumb;
+use super::{paint_dumb, reuse::Link};
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm;
@@ -242,44 +242,47 @@ impl Head<'_> {
     }
 }
 
-/// Presents the preserved link when the plan allows it; `true` when the link was reused.
-pub(super) fn link_reused(
-    watchdog: &StallWatchdog,
+/// Presents the preserved link when the plan allows it. Asked only for a `modeset`.
+pub(super) fn reuse_link(
+    (watchdog, company, modeset): (&StallWatchdog, Company, bool),
     (plan, blobs): (&Plan, &Blobs),
     req: &drm::AtomicRequest,
     state: &mut State,
     seq: u64,
-) -> bool {
+) -> Link {
+    if !modeset {
+        return Link::NeedsModeset;
+    }
+
     watchdog.restart();
-    let presented = super::reuse::present(plan, blobs, req, seq);
+    let link = super::reuse::present(plan, blobs, req, (seq, company.queue()));
     watchdog.restart();
-    state
-        .trace
-        .push(Event::Number("kms-link-reused", u64::from(presented)));
-    presented
+    state.trace.push(Event::Number(
+        "kms-link-reused",
+        u64::from(link == Link::Kept),
+    ));
+    link
 }
 
-/// Commits one atomic request (unless the link was reused) and reports the result to
+/// Commits one atomic request (unless the live link took it) and reports the result to
 /// the colour restore and the scanout state.
 pub(super) fn commit_atomic(
     (watchdog, restore, plan, company): (&StallWatchdog, &mut ColorRestore, &Plan, Company),
     state: &mut State,
     request: &drm::AtomicRequest,
-    (seq, reused): (u64, bool),
+    (seq, link): (u64, Link),
 ) -> std::io::Result<()> {
-    let result = if reused {
-        Ok(())
-    } else {
-        // Give the blocking modeset and the work following it separate deadlines.
-        watchdog.restart();
-        let queue = match company {
-            Company::Alone => 0,
-            Company::Beside => drm::NONBLOCK,
-        };
-        let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET | queue;
-        let result = frame_trace::atomic(seq, false, || request.commit(flags, seq));
-        watchdog.restart();
-        result
+    let result = match link {
+        Link::Kept => Ok(()),
+        Link::Busy => Err(std::io::Error::from_raw_os_error(frame_trace::EBUSY)),
+        Link::NeedsModeset => {
+            // Give the blocking modeset and the work following it separate deadlines.
+            watchdog.restart();
+            let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET | company.queue();
+            let result = frame_trace::atomic(seq, false, || request.commit(flags, seq));
+            watchdog.restart();
+            result
+        }
     };
     restore.committed(&plan.color, &result);
 

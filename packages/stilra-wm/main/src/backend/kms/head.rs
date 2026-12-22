@@ -17,6 +17,16 @@ pub(super) enum Company {
     Beside,
 }
 
+impl Company {
+    /// The commit flag that keeps the loop from waiting for the driver.
+    pub fn queue(self) -> u32 {
+        match self {
+            Self::Alone => 0,
+            Self::Beside => drm::NONBLOCK,
+        }
+    }
+}
+
 /// Variable refresh of the CRTC.
 pub(super) struct Vrr {
     pub property: Option<drm::ScalarProperty>,
