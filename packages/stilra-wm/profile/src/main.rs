@@ -1,5 +1,6 @@
 //! `stilra-profile`: record and analyze Stilra desktop profiles.
 
+mod addr2line;
 mod analysis;
 mod attribution;
 mod bundle;

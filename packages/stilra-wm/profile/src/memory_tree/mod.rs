@@ -10,12 +10,14 @@ mod pixels;
 mod sites;
 mod symbols;
 
+use crate::addr2line::{Answers, Requests};
 use crate::json::{Dict, Value};
 use crate::{num, obj};
 use std::path::Path;
 
 pub use markdown::markdown;
-pub use sites::heap_sites;
+pub use sites::{heap_sites, locate_sites};
+pub use symbols::Located;
 
 const UNCLASSIFIED_LIMIT: f64 = 0.15;
 const HEAP_GROUP: &str = "Heap (brk + glibc arenas)";
@@ -110,12 +112,8 @@ fn or_default(dict: &Value, key: &str) -> Value {
 }
 
 /// Build the memory tree from a parsed `memory.snapshot.json`; `None` if it predates it.
-fn tree(snapshot: &Value) -> Value {
+fn tree(snapshot: &Value, located: Located, answers: &Answers) -> Value {
     let kernel = &snapshot["kernel"];
-
-    if !snapshot.truthy() || !kernel.truthy() {
-        return Value::Null;
-    }
 
     let classes = kernel["classes"].items();
     let rollup = &snapshot["heap"];
@@ -150,7 +148,7 @@ fn tree(snapshot: &Value) -> Value {
     )["pss_kib"]
         .clone();
     let in_use = kib(&or_default(allocator, "in_use_bytes"));
-    let Some(sites) = heap_sites(&snapshot["heap_sites"], Some(&kernel["modules"])) else {
+    let Some(sites) = heap_sites(&snapshot["heap_sites"], located, answers) else {
         return Value::Null;
     };
 
@@ -208,13 +206,35 @@ fn tree(snapshot: &Value) -> Value {
     }
 }
 
-/// report.json `memory.idle_budget`.
-pub fn load(directory: &Path) -> Value {
-    let Ok(bytes) = std::fs::read(directory.join("memory.snapshot.json")) else {
-        return Value::Null;
-    };
+/// The window manager's memory snapshot, its heap call sites waiting for their names.
+pub struct Snapshot {
+    data: Value,
+    located: Located,
+}
 
-    crate::json::parse(&bytes).map_or(Value::Null, |snapshot| tree(&snapshot))
+impl Snapshot {
+    /// `None` without a snapshot or from a compositor that did not record its kernel classes.
+    pub fn load(directory: &Path, requests: &mut Requests) -> Option<Self> {
+        let bytes = std::fs::read(directory.join("memory.snapshot.json")).ok()?;
+        let data = crate::json::parse(&bytes).ok()?;
+
+        if !data["kernel"].truthy() {
+            return None;
+        }
+
+        let located = locate_sites(
+            &data["heap_sites"],
+            Some(&data["kernel"]["modules"]),
+            requests,
+        )?;
+
+        Some(Self { data, located })
+    }
+
+    /// report.json `memory.idle_budget`.
+    pub fn tree(self, answers: &Answers) -> Value {
+        tree(&self.data, self.located, answers)
+    }
 }
 
 /// Python `mib(kib)`.

@@ -5,8 +5,9 @@ use crate::diagnostics::{self, Stage};
 use crate::events::{Analyzer, Events};
 use crate::json::{self, Dict, Style, Value};
 use crate::{
-    analysis, diag_stats, evidence, extras, gauges, glance, gpu_clients, idle_budget, idle_motion,
-    memory, memory_components, memory_diagnostics, memory_tree, obj, repaint, resources, trace,
+    addr2line, analysis, diag_stats, evidence, extras, gauges, glance, gpu_clients, idle_budget,
+    idle_motion, memory, memory_components, memory_diagnostics, memory_tree, obj, repaint,
+    resources, trace,
 };
 
 use std::io;
@@ -164,7 +165,16 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
     }
 
     data.set("extras", extras::load(directory));
-    data.set("idle_budget", idle_budget::summarize(directory, seconds));
+    // One lookup of all names: each run of addr2line takes seconds.
+    let mut requests = addr2line::Requests::default();
+    let dumps = idle_budget::Dumps::load(directory, &mut requests);
+    let snapshot = memory_tree::Snapshot::load(directory, &mut requests);
+    let components = memory_components::load(directory, &mut requests);
+    let answers = requests.answer();
+    data.set(
+        "idle_budget",
+        dumps.map_or(Value::Null, |dumps| dumps.summarize(seconds, &answers)),
+    );
     data.set("idle_motion", idle_motion::summarize(events));
     data.set(
         "gauges",
@@ -182,8 +192,14 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
         surfaces,
         &data["idle"]["periods"],
     );
-    memory_data.set("idle_budget", memory_tree::load(directory));
-    memory_data.set("component_heaps", memory_components::load(directory));
+    memory_data.set(
+        "idle_budget",
+        snapshot.map_or(Value::Null, |snapshot| snapshot.tree(&answers)),
+    );
+    memory_data.set(
+        "component_heaps",
+        memory_components::summarize(components, &answers),
+    );
     memory_data.set(
         "phase_diagnostics",
         memory_diagnostics::write(directory, samples, capture)?,

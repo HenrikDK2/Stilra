@@ -73,7 +73,7 @@ fn cpu_summary_labels_kernel_share_and_excluded_kernel_samples() {
         }
     };
     let text = |data: &Value| {
-        let cpu = cpu::summarize_cpu(data, &HashMap::new(), 10.0, &mut Vec::new());
+        let cpu = cpu::summarize_cpu(data, &HashMap::new(), &HashMap::new(), 10.0);
         markdown(&obj! {"cpu" => vec![cpu]}).join("\n")
     };
 

@@ -1,6 +1,7 @@
 //! Merge sampled heap sites by primary frame.
 
-use super::symbols::{Names, chain, primary, symbolize};
+use super::symbols::{Located, chain, locate, primary};
+use crate::addr2line::{Answers, Requests};
 use crate::json::{Dict, Value};
 use crate::{num, obj};
 use std::collections::{BTreeSet, HashMap};
@@ -55,12 +56,14 @@ fn merge_site(
     }
 }
 
-/// Python `heap_sites(snapshot, resolver)`; `None` where Python raises `KeyError`.
-pub fn heap_sites(heap: &Value, modules: Option<&Value>) -> Option<Value> {
-    let empty = Value::Dict(Dict::new());
-    let heap = if heap.truthy() { heap } else { &empty };
-    let sites = heap["sites"].items();
-    let wanted: BTreeSet<String> = sites
+/// Request the names of the call chains in `heap`; `None` where Python raises `KeyError`.
+pub fn locate_sites(
+    heap: &Value,
+    modules: Option<&Value>,
+    requests: &mut Requests,
+) -> Option<Located> {
+    let wanted: BTreeSet<String> = heap["sites"]
+        .items()
         .iter()
         .flat_map(|site| {
             site["frames"]
@@ -71,11 +74,19 @@ pub fn heap_sites(heap: &Value, modules: Option<&Value>) -> Option<Value> {
         .collect();
     let wanted: Vec<String> = wanted.into_iter().collect();
 
-    let names = if wanted.is_empty() {
-        Names::new()
-    } else {
-        symbolize(&wanted, modules?)
-    };
+    if wanted.is_empty() {
+        return Some(Located::default());
+    }
+
+    Some(locate(&wanted, modules?, requests))
+}
+
+/// Python `heap_sites(snapshot, resolver)`; `None` where Python raises `KeyError`.
+pub fn heap_sites(heap: &Value, located: Located, answers: &Answers) -> Option<Value> {
+    let empty = Value::Dict(Dict::new());
+    let heap = if heap.truthy() { heap } else { &empty };
+    let sites = heap["sites"].items();
+    let names = located.resolve(answers);
     let mut merged = Vec::new();
     let mut index = HashMap::new();
 
@@ -162,7 +173,8 @@ fn no_live_samples_do_not_establish_zero_retention() {
             "sampled",
         ),
     ] {
-        let row = heap_sites(&data, None).unwrap();
+        let located = locate_sites(&data, None, &mut Requests::default()).unwrap();
+        let row = heap_sites(&data, located, &Answers::default()).unwrap();
         assert_eq!(row["sample_status"].s(), status);
         assert_eq!(super::missing_samples(&row).is_none(), status == "sampled");
         if status == "no_live_samples" {

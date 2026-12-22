@@ -4,55 +4,75 @@
 //! process so panel, notifications, wallpaper, portal and files each show file:line owners of
 //! their heap.
 
+use crate::addr2line::{Answers, Requests};
 use crate::extras::glob;
 use crate::json::{Dict, Value};
-use crate::memory_tree::{heap_sites, mib};
+use crate::memory_tree::{Located, heap_sites, locate_sites, mib};
 use crate::num;
 use crate::py::str_of;
 use std::path::Path;
 
 const TOP_SITES: usize = 8;
 
-/// One row per component dump, in file-name order; unreadable files are skipped.
-pub fn load(directory: &Path) -> Value {
-    let mut rows = Vec::new();
+/// The dump of one component, its heap call sites waiting for their names.
+pub struct Component {
+    file: String,
+    data: Value,
+    located: Located,
+}
 
-    for path in glob(directory, ".heap.json") {
-        let Some(data) = std::fs::read(&path)
-            .ok()
-            .and_then(|bytes| crate::json::parse(&bytes).ok())
-        else {
-            continue;
-        };
+/// The component dumps in file-name order; unreadable files are skipped.
+pub fn load(directory: &Path, requests: &mut Requests) -> Vec<Component> {
+    glob(directory, ".heap.json")
+        .into_iter()
+        .filter_map(|path| {
+            let bytes = std::fs::read(&path).ok()?;
+            let data = crate::json::parse(&bytes).ok()?;
 
-        if !data.has("heap_sites") {
-            continue;
-        }
+            if !data.has("heap_sites") {
+                return None;
+            }
 
-        let modules = data.has("modules").then(|| &data["modules"]);
-        let Some(heap) = heap_sites(&data["heap_sites"], modules) else {
-            continue;
-        };
+            let modules = data.has("modules").then(|| &data["modules"]);
+            let located = locate_sites(&data["heap_sites"], modules, requests)?;
+            let file = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
 
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            Some(Component {
+                file,
+                data,
+                located,
+            })
+        })
+        .collect()
+}
+
+/// One row per component.
+pub fn summarize(components: Vec<Component>, answers: &Answers) -> Value {
+    let rows = components.into_iter().filter_map(|component| {
+        let Component {
+            file,
+            data,
+            located,
+        } = component;
+        let heap = heap_sites(&data["heap_sites"], located, answers)?;
         let mut row = Dict::new();
         row.insert(
             "component",
             if data.has("component") {
                 data["component"].clone()
             } else {
-                Value::from(name)
+                Value::from(file)
             },
         );
         row.insert("pid", data["pid"].clone());
         row.extend(heap.as_dict().cloned().unwrap_or_default());
-        rows.push(Value::Dict(row));
-    }
+        Some(Value::Dict(row))
+    });
 
-    Value::List(rows)
+    Value::List(rows.collect())
 }
 
 fn kib(value: &Value) -> Value {
