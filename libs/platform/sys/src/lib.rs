@@ -23,6 +23,7 @@ pub mod inotify;
 pub mod memory;
 pub mod oom;
 pub mod opt;
+pub mod own_env;
 pub mod passcred;
 pub mod peercred;
 pub mod privilege;

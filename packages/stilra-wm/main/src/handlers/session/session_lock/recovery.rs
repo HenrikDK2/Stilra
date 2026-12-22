@@ -44,6 +44,8 @@ impl Recovery {
             .env("WAYLAND_SOCKET", fd.to_string())
             .stdin(Stdio::null());
         signals.restore_in_child(&mut command);
+        // The one override that call can bring back into the cleared environment.
+        command.env_remove("VK_LOADER_LAYERS_DISABLE");
         let client = display.clone().insert_client(server, Arc::new(Peer))?;
         let child = inherit::spawn_bound(command)?;
         Ok(Self {
