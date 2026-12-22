@@ -390,7 +390,7 @@ switch = "launcher-index-cache"
 effect = "launcher answers app and file queries from the cache at once instead of parsing every .desktop file and walking the home tree on each start"
 risk = "stale answers until the worker revalidates (re-runs the query on change); mtime granularity, so stamps younger than 2 s are never trusted; extra stat per directory on a revalidating walk"
 workload = "launcher start, query typed right away"
-notes = "synthetic tree (400 desktop files, 31k files in 1.7k dirs), warm page cache, median of 15: apps 8.5 -> 1.4 ms, first file 25 -> 7.4 ms, walk complete 30 -> 6.5 ms; cold FS cache and bench-stress --startup never type a query, so only the new first-file mark and the stilra-desktop search bench show it"
+notes = "synthetic tree (400 desktop files, 31k files in 1.7k dirs), warm page cache, median of 15: apps 8.5 -> 1.4 ms, first file 25 -> 7.4 ms, walk complete 30 -> 6.5 ms; cold FS cache and bench-stress --startup never type a query, so only the new first-file mark and the stilra-desktop search bench show it. The later check compares the disk with the cache bytes and builds an index only on a difference: 24k names 13.1 -> 2.2 ms, 225k names 117 -> 40 ms; a home directory whose time alone moved no longer rewrites the cache"
 
 
 [[technique]]
