@@ -197,18 +197,41 @@ impl Desktop {
         window.rect != r
     }
 
+    /// Moves a floating window that the pointer on `monitor` holds. It may leave its own
+    /// monitor for another one, and stays reachable on one of them.
+    pub fn carry(&mut self, id: u32, rect: Rect, monitor: usize) {
+        let reachable = self
+            .monitors
+            .iter()
+            .any(|shown| bounded(rect, shown.area) == rect);
+        let rect = if reachable {
+            rect
+        } else {
+            bounded(rect, self.monitor_area(monitor))
+        };
+
+        if let Some(window) = self.floating_window(id) {
+            window.rect = rect;
+        }
+    }
+
     /// Moves a floating window, kept reachable on its own workspace.
     pub fn place(&mut self, id: u32, rect: Rect) {
         let Some(workspace) = self.workspace_of(id) else {
             return;
         };
-        let space = &mut self.spaces[workspace];
-        let area = space.area;
-        let Some(window) = space.windows.iter_mut().find(|w| w.id == id && w.floating) else {
-            return;
-        };
+        let area = self.spaces[workspace].area;
 
-        window.rect = bounded(rect, area);
+        if let Some(window) = self.floating_window(id) {
+            window.rect = bounded(rect, area);
+        }
+    }
+
+    fn floating_window(&mut self, id: u32) -> Option<&mut super::Window> {
+        self.spaces
+            .iter_mut()
+            .flat_map(|space| &mut space.windows)
+            .find(|window| window.id == id && window.floating)
     }
 }
 
