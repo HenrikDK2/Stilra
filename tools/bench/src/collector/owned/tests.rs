@@ -1,4 +1,4 @@
-use super::super::scan::{Seen, starting};
+use super::super::scan::{Seen, look_with, read, starting};
 use super::*;
 use std::fs;
 
@@ -25,19 +25,47 @@ fn marked(owned: &Owned) -> Child {
         .unwrap()
 }
 
+/// What one read returned, for a failure message. An environment may hold secrets: it is only
+/// measured and compared.
+fn describe(name: &str, result: &std::io::Result<Vec<u8>>) -> String {
+    let bytes = match result {
+        Ok(bytes) => bytes,
+        Err(error) => return format!("{name}: {error}"),
+    };
+    if name == "stat" {
+        return format!("stat: {}", String::from_utf8_lossy(bytes).trim_end());
+    }
+    let ours = fs::read("/proc/self/environ").is_ok_and(|own| own == *bytes);
+    let marked = bytes
+        .windows(OWNER.len())
+        .any(|window| window == OWNER.as_bytes());
+    format!(
+        "{name}: {} bytes, marker {marked}, ours {ours}",
+        bytes.len()
+    )
+}
+
 /// `spawn` returns while the kernel still sets the new program up.
 #[test]
 fn a_process_seen_right_after_its_start_is_never_taken_for_a_stranger() {
     let owned = Owned::new(Path::new("fresh"));
     let expected = format!("{OWNER}={}", owned.marker);
-    let mut strangers = 0;
+    let mut strangers = Vec::new();
     for _ in 0..200 {
         let mut child = marked(&owned);
-        strangers += u32::from(matches!(look(child.id(), expected.as_bytes()), Seen::Other));
+        let mut reads = Vec::new();
+        let seen = look_with(child.id(), expected.as_bytes(), &mut |name| {
+            let result = read(child.id(), name);
+            reads.push(describe(name, &result));
+            result
+        });
+        if matches!(seen, Seen::Other) {
+            strangers.push(reads);
+        }
         child.kill().unwrap();
         child.wait().unwrap();
     }
-    assert_eq!(strangers, 0, "of 200");
+    assert!(strangers.is_empty(), "of 200: {strangers:#?}");
 }
 
 #[test]

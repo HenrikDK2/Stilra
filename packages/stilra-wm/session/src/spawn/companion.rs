@@ -105,7 +105,11 @@ impl Companion {
         }
     }
 
+    /// Starts the program; one without arguments is switched off.
     fn start(&mut self, socket: &str, signals: &Signals) -> std::io::Result<()> {
+        let Some(args) = &self.args else {
+            return Ok(());
+        };
         let sibling = std::env::current_exe()?.with_file_name(self.name);
 
         let binary = if super::is_executable(&sibling) {
@@ -114,7 +118,7 @@ impl Companion {
             PathBuf::from(self.name)
         };
         let mut launch = Launch::new(binary)
-            .args(self.args.as_ref().unwrap())
+            .args(args)
             .envs(super::SESSION_ENV)
             .env("WAYLAND_DISPLAY", socket);
 

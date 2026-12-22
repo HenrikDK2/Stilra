@@ -26,6 +26,6 @@ The default creates 20 static SHM windows on workspace 1, idles on empty workspa
 
 To test `wm-downscale-scaled`: hide a small window, commit 4380 × 2504 pixels at buffer scale 2 on a 1.15× output, and after two seconds generate one unrelated frame. Compare matching idle intervals, reveal, partial updates, repeated reveal and output scale changes.
 
-The switch reuses a current texture or compacts one hidden image on a worker, outside login, lock, animations and 500 ms after input. Source and target limits are 48 and 16 MiB with ≥8 MiB savings; stale results are discarded and no extra frame is requested. Measure the first reveal's upload separately, then check that small native updates and repeated reveals reuse the target.
+The switch reuses a current texture or compacts one hidden image on a worker, outside login, lock, animations and 500 ms after input. Source and target limits are 48 and 16 MiB with ≥8 MiB savings; stale results are discarded and no extra frame is requested. Measure the first reveal's upload separately; small native updates and repeated reveals must then reuse the target. A scale change rereads the client's last buffer.
 
 Test full and bottom-right SHM updates after downscaling (damage is in source buffer coordinates), and a source size change at fixed physical size, which must rebuild the image.

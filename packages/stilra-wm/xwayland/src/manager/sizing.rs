@@ -10,6 +10,16 @@ const MWM_HINTS_FUNCTIONS: u32 = 1;
 const MWM_FUNC_ALL: u32 = 1;
 const MWM_FUNC_RESIZE: u32 = 2;
 
+/// What a window's properties say about where it belongs and whether it has one size.
+#[derive(Default)]
+pub(super) struct Hints {
+    dialog: bool,
+    pub(super) modal: bool,
+    /// The one size the window accepts.
+    fixed: Option<(i32, i32)>,
+    no_resize: bool,
+}
+
 impl Window {
     /// Client-drawn frame (shadow) extents, X units (left, right, top, bottom).
     pub fn extents(&self) -> Option<[i32; 4]> {
@@ -22,9 +32,10 @@ impl Window {
         atom: u32,
         value: Option<Metadata<'_>>,
     ) -> bool {
-        let old = (self.dialog, self.fixed, self.no_resize);
+        let hints = &mut self.hints;
+        let old = (hints.dialog, hints.fixed, hints.no_resize);
         if atom == atoms.normal_hints {
-            self.fixed = match value {
+            hints.fixed = match value {
                 Some(Metadata::NormalHints {
                     flags,
                     minimum,
@@ -42,7 +53,7 @@ impl Window {
         } else if atom == atoms.motif {
             // With ALL, the listed functions are exclusions. Decoration flags
             // alone (common on borderless games) say nothing about resizing.
-            self.no_resize = matches!(value, Some(Metadata::MotifHints { flags, functions, .. })
+            hints.no_resize = matches!(value, Some(Metadata::MotifHints { flags, functions, .. })
                 if flags & MWM_HINTS_FUNCTIONS != 0
                     && (functions & MWM_FUNC_ALL != 0) == (functions & MWM_FUNC_RESIZE != 0));
         } else if let Some(Metadata::WindowTypes(types)) = value {
@@ -58,18 +69,18 @@ impl Window {
                 atoms.combo,
             ];
             // EWMH orders types from most specific to fallback.
-            self.dialog = types
+            hints.dialog = types
                 .iter()
                 .find(|t| *t == atoms.normal || dialogs.contains(t))
                 .is_some_and(|t| t != atoms.normal);
         } else {
-            self.dialog = false;
+            hints.dialog = false;
         }
-        old != (self.dialog, self.fixed, self.no_resize)
+        old != (hints.dialog, hints.fixed, hints.no_resize)
     }
 
     pub(super) fn prefers_float(&self) -> bool {
-        self.dialog || self.modal || self.parent.is_some() || self.no_resize || self.fixed.is_some()
+        self.hints.dialog || self.hints.modal || self.parent.is_some() || self.fixed_size()
     }
 
     /// The client request precedes any WM-imposed tile. Subtract frame
@@ -78,14 +89,17 @@ impl Window {
         if self.override_redirect || !self.prefers_float() {
             return None;
         }
-        let (w, h) = self.fixed.unwrap_or((self.requested.w, self.requested.h));
+        let (w, h) = self
+            .hints
+            .fixed
+            .unwrap_or((self.requested.w, self.requested.h));
         let [left, right, top, bottom] = self.extents().unwrap_or_default();
         (w > left + right && h > top + bottom)
             .then(|| scale.size_to_physical((w - left - right, h - top - bottom)))
     }
 
     pub fn fixed_size(&self) -> bool {
-        self.fixed.is_some() || self.no_resize
+        self.hints.fixed.is_some() || self.hints.no_resize
     }
 }
 

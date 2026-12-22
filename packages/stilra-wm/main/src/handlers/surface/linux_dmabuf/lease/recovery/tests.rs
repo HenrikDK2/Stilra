@@ -1,9 +1,6 @@
 use super::*;
 use crate::{
-    handlers::{
-        linux_dmabuf::commit::{Commit, CopyState},
-        staged::Update,
-    },
+    handlers::linux_dmabuf::commit::{Commit, CopyState},
     state::PixelStorage,
 };
 use std::{
@@ -11,6 +8,7 @@ use std::{
     os::{fd::AsRawFd, unix::fs::FileExt},
 };
 use wayland_server::Display;
+use wm_buffer::staged::Update;
 use wm_core::layout::Rect;
 
 fn buffer(display: &Display<State>, state: &State) -> WlBuffer {
@@ -230,7 +228,7 @@ fn failed_image_readback_keeps_the_existing_retry_permission() {
     let (_display, mut state, buffer, _trace, _client) = fixture();
     state.surfaces[1].dma.request_recovery();
     let image = buffer.data::<Image>().unwrap();
-    assert!(image.import(&mut state.surfaces[1], 8, 4, false));
+    assert!(state.surfaces[1].import(image, 8, 4, false));
     assert!(state.surfaces[1].dma.placeholder());
     assert!(state.surfaces[1].dma.recovery_pending());
     state.surfaces[1].dma.cancel_recovery();

@@ -1,17 +1,19 @@
 use crate::handlers::*;
 use crate::{
-    handlers::staged::Update,
     state::Surface,
     trace::{Event, Trace},
 };
 
-pub use repr::{AlphaMode, ChromaLocation, Coefficients, Range};
 use std::fmt;
 use wayland_protocols::wp::color_representation::v1::server::{
     wp_color_representation_manager_v1 as manager, wp_color_representation_surface_v1 as repr,
 };
 
 use wl_surface::WlSurface;
+use wm_buffer::representation::{
+    AlphaMode, ChromaLocation, Coefficients, Range, SurfaceRepresentation,
+};
+use wm_buffer::staged::Update;
 
 const ALPHA_MODES: [AlphaMode; 2] = [AlphaMode::PremultipliedElectrical, AlphaMode::Straight];
 const COEFFICIENTS: [Coefficients; 4] = [
@@ -21,25 +23,6 @@ const COEFFICIENTS: [Coefficients; 4] = [
     Coefficients::Bt2020,
 ];
 const RANGES: [Range; 2] = [Range::Full, Range::Limited];
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct SurfaceRepresentation {
-    pub alpha_mode: AlphaMode,
-    pub coefficients: Coefficients,
-    pub range: Range,
-    pub chroma_location: Option<ChromaLocation>,
-}
-
-impl Default for SurfaceRepresentation {
-    fn default() -> Self {
-        Self {
-            alpha_mode: AlphaMode::PremultipliedElectrical,
-            coefficients: Coefficients::Identity,
-            range: Range::Full,
-            chroma_location: None,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct PendingRepresentation {
@@ -211,7 +194,7 @@ impl Surface {
     pub fn next_buffer_is_rgb(&self) -> bool {
         let yuv = |buffer: &wayland_server::protocol::wl_buffer::WlBuffer| {
             buffer
-                .data::<super::linux_dmabuf::Image>()
+                .data::<wm_buffer::dmabuf::Image>()
                 .is_some_and(|image| image.yuv.is_some())
         };
 

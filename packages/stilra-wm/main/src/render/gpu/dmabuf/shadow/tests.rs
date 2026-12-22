@@ -6,12 +6,12 @@ mod scaled;
 use super::super::Sampling;
 use super::super::color::decide;
 use super::{places, transform};
-use crate::handlers::linux_dmabuf::Image;
 use crate::scale::surface::{Placement, Transform as Orientation};
 use std::rc::Rc;
 use stilra_color::{ColorDescription, Luminance, Options, Primaries, Transfer, Transform};
 use stilra_sys_vulkan::shaders;
 use stilra_sys_vulkan::vk::{Area, Canvas, Device, Format, QuadPipelines};
+use wm_buffer::dmabuf::Image;
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 48;

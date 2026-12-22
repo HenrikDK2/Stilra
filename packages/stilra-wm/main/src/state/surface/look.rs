@@ -1,6 +1,6 @@
 //! How a surface is drawn: border, handle, effects and the client's colour hints.
 
-use crate::handlers::staged::Staged;
+use wm_buffer::staged::Staged;
 use wm_core::config::{Effects, Outline};
 
 /// Border and focus indicator.

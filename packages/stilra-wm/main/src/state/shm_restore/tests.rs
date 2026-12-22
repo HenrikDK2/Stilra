@@ -1,7 +1,7 @@
 use super::*;
-use crate::handlers::{Buffer, staged::Update};
 use std::{fs::File, os::unix::fs::FileExt, sync::Arc, sync::Weak as SyncWeak};
 use stilra_sys::memory::Mapping;
+use wm_buffer::{shm::Buffer, staged::Update};
 
 /// What the row table knows of the last commit.
 #[derive(Clone, Copy)]
@@ -131,7 +131,10 @@ fn a_client_short_of_budget_has_no_buffer_kept() {
         )
         .unwrap();
     surface.note_shm_source(&resource);
-    assert!(matches!(surface.image.upload.source, Some(Source::Live(_))));
+    assert!(matches!(
+        surface.image.upload.source.as_ref().unwrap().buffer,
+        Attachment::Live(_)
+    ));
 }
 
 #[stilra_unit::test]
@@ -143,4 +146,62 @@ fn only_pools_the_client_dropped_count_as_kept() {
     assert_eq!(state.kept_shm_bytes(), 0);
     drop(file);
     assert_eq!(state.kept_shm_bytes(), image.len());
+}
+
+/// `idle` at buffer scale 2 on an output of scale 1, drawn from the smaller copy of its image
+/// that a hidden or rarely drawn window keeps.
+fn shrunk((w, h): (i32, i32), image: &[u8], known: Known) -> Idle {
+    let mut idle = idle((w, h), image, known);
+    let surface = &mut idle.state.surfaces[1];
+    surface.image.upload.lazy = false;
+    surface.image.committed = true;
+    surface.scaling.current.buffer_scale = 2;
+    surface.scaling.other = Some(Box::new(crate::handlers::viewporter::Swapped {
+        pixels: PixelStorage::default(),
+        width: w,
+        height: h,
+    }));
+    surface.scaling.gpu_pixels = Some(Default::default());
+    (surface.image.w, surface.image.h) = (w / 2, h / 2);
+    let mut small = PixelStorage::new((w * h) as usize);
+    small.fill(0x55);
+    surface.install_downscale_snapshot(small);
+
+    idle
+}
+
+/// One dark and one bright column in turn: any scaling blurs them.
+fn stripes((w, h): (i32, i32)) -> Vec<u8> {
+    [[0u8; 4], [255; 4]].concat().repeat((w * h / 2) as usize)
+}
+
+#[stilra_unit::test]
+fn a_shrunk_window_is_sharp_again_when_the_scale_goes_up() {
+    let size = (32, 16);
+    for known in [Known::Every, Known::AllButFirst, Known::Nothing] {
+        let image = stripes(size);
+        let mut idle = shrunk(size, &image, known);
+        idle.state.surfaces[1].scale = crate::scale::Scale::from_120(240);
+        idle.state.rescale_image(1);
+        let surface = &idle.state.surfaces[1];
+        assert_eq!((surface.image.w, surface.image.h), size);
+        assert!(surface.physical_pixels()[..] == image[..], "blurred");
+        assert_eq!(surface.scaling.downscale.snapshot_buffer, None);
+    }
+}
+
+#[stilra_unit::test]
+fn a_shrunk_window_keeps_its_copy_when_the_client_reused_the_buffer() {
+    let size = (32, 16);
+    let image = stripes(size);
+    let mut idle = shrunk(size, &image, Known::Every);
+    idle.file
+        .write_all_at(&[0x99], image.len() as u64 - 1)
+        .unwrap();
+    idle.state.surfaces[1].scale = crate::scale::Scale::from_120(240);
+    idle.state.rescale_image(1);
+    let surface = &idle.state.surfaces[1];
+    assert_eq!((surface.image.w, surface.image.h), size);
+    assert!(surface.physical_pixels().iter().all(|&byte| byte == 0x55));
+    assert_eq!(surface.scaling.downscale.snapshot_buffer, Some(size));
 }

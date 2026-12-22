@@ -82,7 +82,7 @@ impl Manager {
         let (Event::Unmap { window, .. } | Event::Destroy { window, .. }) = event else {
             return Ok(());
         };
-        let a = self.atoms.as_ref().unwrap();
+        let a = interned(&self.atoms);
 
         if matches!(event, Event::Destroy { .. }) {
             self.windows.remove(&window);
@@ -112,7 +112,7 @@ impl Manager {
         else {
             return Ok(());
         };
-        let a = self.atoms.as_ref().unwrap();
+        let a = interned(&self.atoms);
 
         if host.visibility_request(a, window, kind, event) {
             return Ok(());

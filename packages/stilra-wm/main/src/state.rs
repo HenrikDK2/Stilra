@@ -22,7 +22,7 @@ pub use crate::output::outputs::Output;
 mod id_index;
 mod parents;
 pub(crate) use id_index::IdLookups;
-pub(crate) use parents::SurfaceIndex;
+pub(crate) use parents::{MAX_NESTING_DEPTH, NestingError, SurfaceIndex, check_nesting};
 mod pass;
 pub(crate) mod scaled;
 pub(crate) use scaled::Downscale;
@@ -38,7 +38,7 @@ pub(crate) use surface_outputs::output_bit;
 mod surface_scale;
 pub use size_sync::SizeSync;
 pub use surface::Surface;
-pub(crate) use surface::{Decoration, FocusIndicator, InputRegionUpdate, Material, SurfaceImage};
+pub(crate) use surface::{Decoration, FocusIndicator, InputRegionUpdate, Material};
 mod time_scale;
 mod window;
 

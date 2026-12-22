@@ -2,7 +2,7 @@
 
 use crate::common::Result;
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{self, Read};
 use std::time::Instant;
 
 pub(super) const OWNER: &str = "STILRA_BENCH_COLLECTOR_OWNER";
@@ -48,27 +48,37 @@ pub(super) fn starting(stat: &str) -> bool {
         && *end == "0"
 }
 
-fn environment(pid: u32) -> Option<Vec<u8>> {
+/// Reads the file `name` of one process in `/proc`.
+pub(super) fn read(pid: u32, name: &str) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    let file = File::open(format!("/proc/{pid}/environ")).ok()?;
-    file.take(4 * 1024 * 1024).read_to_end(&mut bytes).ok()?;
-    Some(bytes)
+    let file = File::open(format!("/proc/{pid}/{name}"))?;
+    file.take(4 * 1024 * 1024).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 pub(super) fn look(pid: u32, expected: &[u8]) -> Seen {
+    look_with(pid, expected, &mut |name| read(pid, name))
+}
+
+/// [`look`] through `read`, which returns a file of the process.
+pub(super) fn look_with(
+    pid: u32,
+    expected: &[u8],
+    read: &mut dyn FnMut(&str) -> io::Result<Vec<u8>>,
+) -> Seen {
     // Environment first: it is the one read every candidate needs, and a zombie has none.
-    let Some(mut bytes) = environment(pid) else {
+    let Ok(mut bytes) = read("environ") else {
         return Seen::Other;
     };
     if bytes.is_empty() {
-        let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        let Ok(stat) = read("stat") else {
             return Seen::Other;
         };
-        if starting(&stat) {
+        if starting(&String::from_utf8_lossy(&stat)) {
             return Seen::Starting;
         }
         // The start may have finished between the two reads.
-        bytes = environment(pid).unwrap_or_default();
+        bytes = read("environ").unwrap_or_default();
     }
     let marked = |bytes: &[u8]| {
         bytes
@@ -78,14 +88,15 @@ pub(super) fn look(pid: u32, expected: &[u8]) -> Seen {
     if !marked(&bytes) {
         return Seen::Other;
     }
-    let Some((state, started)) = generation(pid) else {
+    let stat = read("stat").unwrap_or_default();
+    let Some((state, started)) = parse_generation(&String::from_utf8_lossy(&stat)) else {
         return Seen::Other;
     };
     // A match is rare: confirm the same process still carries the marker after its
     // generation was read, so a recycled pid is never signalled.
-    match environment(pid) {
-        Some(bytes) if bytes.is_empty() && !matches!(state, 'Z' | 'X') => Seen::Starting,
-        Some(bytes) if marked(&bytes) && !matches!(state, 'Z' | 'X') => {
+    match read("environ") {
+        Ok(bytes) if bytes.is_empty() && !matches!(state, 'Z' | 'X') => Seen::Starting,
+        Ok(bytes) if marked(&bytes) && !matches!(state, 'Z' | 'X') => {
             Seen::Owner(Process { pid, started })
         }
         _ => Seen::Other,
@@ -93,8 +104,11 @@ pub(super) fn look(pid: u32, expected: &[u8]) -> Seen {
 }
 
 pub(super) fn generation(pid: u32) -> Option<(char, u64)> {
-    let text = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let mut fields = text.rsplit_once(") ")?.1.split_whitespace();
+    parse_generation(&fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)
+}
+
+fn parse_generation(stat: &str) -> Option<(char, u64)> {
+    let mut fields = stat.rsplit_once(") ")?.1.split_whitespace();
     let state = fields.next()?.chars().next()?;
     let started = fields.nth(18)?.parse().ok()?;
     Some((state, started))

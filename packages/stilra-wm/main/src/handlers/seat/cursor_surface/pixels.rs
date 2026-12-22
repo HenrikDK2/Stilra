@@ -1,7 +1,6 @@
 //! What a cursor candidate last committed: its pixels, and how the surface shows them.
 
 use crate::cursor_theme::Image;
-use crate::handlers::{Buffer, linux_dmabuf as dmabuf};
 use crate::scale::{
     Scale,
     resample::{Source, resample},
@@ -12,6 +11,7 @@ use std::os::fd::AsFd;
 use std::rc::Rc;
 use stilra_sys_dmabuf::dmabuf::{Access, sync_end, sync_start};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::{dmabuf, shm::Buffer};
 
 /// Largest cursor buffer side kept; bigger buffers are not cursors.
 const MAX_SIDE: i32 = 512;
@@ -111,8 +111,7 @@ fn read(surface: &Surface, buffer: &WlBuffer) -> Option<Rc<Image>> {
         return read_shm(shm);
     }
 
-    if let Some(pixel) = buffer.data::<crate::handlers::surface::single_pixel_buffer::SolidPixel>()
-    {
+    if let Some(pixel) = buffer.data::<wm_buffer::SolidPixel>() {
         return Some(image_from(&pixel.0, 1, 1, true));
     }
 

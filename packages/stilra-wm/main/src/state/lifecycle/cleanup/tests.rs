@@ -1,7 +1,7 @@
 use super::*;
-use crate::handlers::Buffer;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 use wayland_server::protocol::wl_buffer::WlBuffer;
+use wm_buffer::shm::Buffer;
 
 #[stilra_unit::test]
 fn output_bindings_can_outlive_all_surfaces() {
@@ -82,7 +82,7 @@ fn losing_a_role_keeps_the_surface_and_callbacks_until_object_destruction() {
 
 #[stilra_unit::test]
 fn null_attachment_and_role_loss_release_scaled_images() {
-    use crate::handlers::staged::Update;
+    use wm_buffer::staged::Update;
     for destroy_role in [false, true] {
         let (display, mut state, _client) = crate::backend::kms::cursor_state();
         let handle = display.handle();

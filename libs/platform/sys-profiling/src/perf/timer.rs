@@ -267,11 +267,12 @@ mod tests {
 
     static TEST_LOCK: Mutex<()> = Mutex::new(());
 
+    /// Burn `ms` of this thread's CPU time, however long a busy machine takes to grant it.
     fn spin(ms: u64) {
-        let start = std::time::Instant::now();
+        let start = stilra_sys::scheduling::thread_cpu_ns();
         let mut x = 1u64;
 
-        while start.elapsed().as_millis() < u128::from(ms) {
+        while stilra_sys::scheduling::thread_cpu_ns() - start < ms * 1_000_000 {
             x = std::hint::black_box(x.wrapping_mul(6364136223846793005).wrapping_add(1));
         }
     }

@@ -1,4 +1,11 @@
-use std::{collections::HashMap, io, os::fd::AsFd, os::unix::net::UnixStream};
+use std::{
+    collections::HashMap,
+    io,
+    os::{
+        fd::{AsFd, OwnedFd},
+        unix::net::UnixStream,
+    },
+};
 
 use stilra_sys::event::Poll;
 use stilra_x11::{Connection, Event, wm::Atoms};
@@ -8,7 +15,7 @@ use crate::XwmHost;
 mod parts;
 pub use parts::Parts;
 mod transfer;
-use transfer::{Step, Transfer, pending_write};
+use transfer::{Request, Step, Transfer, pending_write};
 
 pub const FIRST: u64 = 1 << 63;
 /// Text that fits into one X11 request.
@@ -46,25 +53,13 @@ impl Selection {
                 return true;
             }
 
-            if let Transfer::Receive { request, .. } = transfer {
-                refused.push(*request);
-            }
-
+            refused.extend(transfer.request());
             let _ = poll.unwatch(transfer.as_fd());
             false
         });
 
         for request in refused {
-            if let Event::SelectionRequest {
-                requestor,
-                selection,
-                target,
-                time,
-                ..
-            } = request
-            {
-                conn.selection_notify(requestor, selection, target, 0, time)?;
-            }
+            request.refuse(conn)?;
         }
 
         Ok(())
@@ -88,26 +83,15 @@ impl Selection {
         }
         let mut refused = Vec::new();
         self.transfers.retain(|_, (_, transfer)| {
-            let keep = !locked && !matches!(transfer, Transfer::Receive { .. });
+            let keep = !locked && transfer.request().is_none();
             if !keep {
-                if let Transfer::Receive { request, .. } = transfer {
-                    refused.push(*request);
-                }
+                refused.extend(transfer.request());
                 let _ = poll.unwatch(transfer.as_fd());
             }
             keep
         });
         for request in refused {
-            if let Event::SelectionRequest {
-                requestor,
-                selection,
-                target,
-                time,
-                ..
-            } = request
-            {
-                conn.selection_notify(requestor, selection, target, 0, time)?;
-            }
+            request.refuse(conn)?;
         }
         Ok(())
     }
@@ -127,7 +111,7 @@ impl Selection {
             + self
                 .transfers
                 .values()
-                .filter(|(_, t)| matches!(t, Transfer::Receive { .. }) == receive)
+                .filter(|(_, t)| t.request().is_some() == receive)
                 .count()
     }
 
@@ -187,51 +171,91 @@ impl Selection {
         else {
             return Ok(());
         };
-        let property = if property == 0 { target } else { property };
-        let mut accepted = 0;
+        let request = Request {
+            requestor,
+            selection,
+            target,
+            // Clients older than ICCCM name no property and look in the target's.
+            property: if property == 0 { target } else { property },
+            time,
+        };
         self.incr = atoms.incr;
 
         self.expire(conn, poll, stilra_sys::time::monotonic_ns())?;
 
-        if self.count(true) >= MAX_PER_DIRECTION {
-            conn.selection_notify(requestor, selection, target, 0, time)?;
-            return Ok(());
+        if self.count(true) >= MAX_PER_DIRECTION
+            || !host.x_clipboard_allowed()
+            || !host.has_native_text()
+        {
+            return request.refuse(conn);
         }
 
-        if host.x_clipboard_allowed() && host.has_native_text() {
-            if target == atoms.targets {
-                let mut bytes = [0; 8];
-                bytes[..4].copy_from_slice(&atoms.targets.to_le_bytes());
-                bytes[4..].copy_from_slice(&atoms.utf8.to_le_bytes());
-                conn.change_property(requestor, property, 4, 32, &bytes)?;
-                accepted = property;
-            } else if target == atoms.utf8 {
-                let (socket, out) = UnixStream::pair()?;
-                socket.set_nonblocking(true)?;
-                let token = self.token();
-                poll.watch(socket.as_fd(), token)?;
-                if !host.send_native_text(out.into()) {
-                    let _ = poll.unwatch(socket.as_fd());
-                    conn.selection_notify(requestor, selection, target, 0, time)?;
-                    return Ok(());
-                }
-                self.transfers.insert(
-                    token,
-                    (
-                        stilra_sys::time::monotonic_ns(),
-                        Transfer::Receive {
-                            socket,
-                            request: event,
-                            bytes: Vec::new(),
-                        },
-                    ),
-                );
-                return Ok(());
-            }
+        if target == atoms.targets {
+            let mut bytes = [0; 8];
+            bytes[..4].copy_from_slice(&atoms.targets.to_le_bytes());
+            bytes[4..].copy_from_slice(&atoms.utf8.to_le_bytes());
+            conn.change_property(requestor, request.property, 4, 32, &bytes)?;
+            return request.accept(conn);
         }
 
-        conn.selection_notify(requestor, selection, target, accepted, time)?;
-        Ok(())
+        if target != atoms.utf8 {
+            return request.refuse(conn);
+        }
+
+        self.answer(conn, request, poll, |out| host.send_native_text(out))
+    }
+
+    /// Answers `request` with the text that `send` writes; a failure, such as a lack of
+    /// descriptors, costs only this request.
+    fn answer(
+        &mut self,
+        conn: &mut Connection,
+        request: Request,
+        poll: &Poll,
+        send: impl FnOnce(OwnedFd) -> bool,
+    ) -> io::Result<()> {
+        let started = self.receive(request, poll, send).unwrap_or_else(|error| {
+            stilra_log::warn!("xwayland", "cannot pass the clipboard on: {error}");
+            false
+        });
+
+        if started {
+            Ok(())
+        } else {
+            request.refuse(conn)
+        }
+    }
+
+    /// Starts reading what `send` writes; false when it has nothing to write.
+    fn receive(
+        &mut self,
+        request: Request,
+        poll: &Poll,
+        send: impl FnOnce(OwnedFd) -> bool,
+    ) -> io::Result<bool> {
+        let (socket, out) = UnixStream::pair()?;
+        socket.set_nonblocking(true)?;
+        let token = self.token();
+        poll.watch(socket.as_fd(), token)?;
+
+        if !send(out.into()) {
+            let _ = poll.unwatch(socket.as_fd());
+            return Ok(false);
+        }
+
+        self.transfers.insert(
+            token,
+            (
+                stilra_sys::time::monotonic_ns(),
+                Transfer::Receive {
+                    socket,
+                    request,
+                    bytes: Vec::new(),
+                },
+            ),
+        );
+
+        Ok(true)
     }
 
     pub fn service(
@@ -246,9 +270,11 @@ impl Selection {
             return Ok(());
         };
 
-        if locked || (matches!(transfer, Transfer::Receive { .. }) && !allowed_receive) {
+        let request = transfer.request();
+
+        if locked || (request.is_some() && !allowed_receive) {
             let _ = poll.unwatch(transfer.as_fd());
-            return transfer.refuse_request(conn);
+            return request.map_or(Ok(()), |request| request.refuse(conn));
         }
 
         let step = transfer.service(conn);
@@ -260,23 +286,15 @@ impl Selection {
 
         let _ = poll.unwatch(transfer.as_fd());
 
-        if let Step::Parts {
-            selection,
-            time,
-            place,
-            text,
-        } = step?
-        {
-            let (requestor, mut property, target) = place;
-
-            if parts::reserved(conn, requestor) {
-                property = 0;
-            } else {
-                let now = stilra_sys::time::monotonic_ns();
-                self.parts.send(conn, self.incr, place, text, now)?;
+        if let Step::Parts { request, text } = step? {
+            if parts::reserved(conn, request.requestor) {
+                return request.refuse(conn);
             }
 
-            conn.selection_notify(requestor, selection, target, property, time)?;
+            let now = stilra_sys::time::monotonic_ns();
+            let place = (request.requestor, request.property, request.target);
+            self.parts.send(conn, self.incr, place, text, now)?;
+            request.accept(conn)?;
         }
 
         Ok(())

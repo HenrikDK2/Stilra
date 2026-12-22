@@ -71,7 +71,7 @@ impl Session {
                 .frame
                 .as_ref()
                 .and_then(|frame| frame.buffer.as_ref())
-                .and_then(|buffer| buffer.data::<crate::handlers::Buffer>())
+                .and_then(|buffer| buffer.data::<wm_buffer::shm::Buffer>())
                 .is_some_and(|shm| shm.ten_bit)
     }
 }

@@ -50,7 +50,7 @@ pub(crate) fn copy_mapping(
             } else {
                 7
             };
-            crate::profile::pixels::Rows::begin(map, row, stride, dst.len() / row, backend)
+            wm_buffer::trace::Rows::begin(map, row, stride, dst.len() / row, backend)
         })
         .flatten();
 

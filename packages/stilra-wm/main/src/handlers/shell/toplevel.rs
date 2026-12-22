@@ -223,7 +223,7 @@ tracked_requests!(
                             .find(|w| w.window.toplevel.as_ref() == Some(&p))
                             .map(|w| w.id)
                     })
-                    .filter(|&p| !s.parent_would_cycle(child_id, p));
+                    .filter(|&p| s.parent_allowed(child_id, p));
                 let top = &mut s.surfaces[index];
                 top.window.parent_id = parent;
 

@@ -56,8 +56,17 @@ impl Keyboard {
     }
 
     pub fn enable_routing(&mut self) {
+        self.routes();
+    }
+
+    fn routes(&mut self) -> &mut [Recipient; 768] {
         self.recipients
-            .get_or_insert_with(|| Box::new([Recipient::None; 768]));
+            .get_or_insert_with(|| Box::new([Recipient::None; 768]))
+    }
+
+    /// Remembers who gets the release of the pressed `key`.
+    pub(crate) fn route(&mut self, key: u32, recipient: Recipient) {
+        self.routes()[key as usize] = recipient;
     }
 
     /// Records an edge only at the keyboard's active surface.
@@ -139,8 +148,13 @@ pub fn release_window<D: Detail>(
             continue;
         }
 
+        let routed = |k: &Keyboard, key: usize| {
+            let recipients = k.recipients.as_ref();
+            recipients.is_some_and(|recipients| recipients[key].id() == Some(id))
+        };
+
         for key in 0..768 {
-            if k.recipients.as_ref().unwrap()[key].id() == Some(id)
+            if routed(k, key)
                 && let Some(id) = k.release_recipient(key as u32, focused)
             {
                 *serial = serial.wrapping_add(1);

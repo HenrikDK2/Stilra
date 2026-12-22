@@ -11,6 +11,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[(
         "wm-portal-picker",
         "wm-output",
         "wm-effects",
+        "wm-buffer",
         "wm-gpu",
         "wm-kms",
         "wm-ctl",

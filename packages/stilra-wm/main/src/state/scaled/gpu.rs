@@ -1,13 +1,14 @@
 use super::{fill_solid_rows, post_placement_error};
 use crate::{
     gpu::Renderer,
-    handlers::{linux_dmabuf::Image, viewporter::Swapped},
+    handlers::viewporter::Swapped,
     scale::{
         resample::{Source, resample},
         surface::Placement,
     },
     state::{PixelStorage, Rect, State, Surface},
 };
+use wm_buffer::dmabuf::Image;
 
 use wayland_server::Resource;
 

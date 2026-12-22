@@ -43,16 +43,13 @@ pub(super) fn combo(word: Word, modifier: crate::keymap::Mods) -> Result<Combo, 
 
 /// Explains why `word` is not a shortcut, checking its `+`-separated parts left to right.
 fn combo_error(word: Word, modifier: crate::keymap::Mods) -> Diagnostic {
-    let mut parts = word.text.split('+').peekable();
+    let (names, key) = match word.text.rsplit_once('+') {
+        Some((names, key)) => (Some(names), key),
+        None => (None, word.text),
+    };
     let mut seen_modifiers = BTreeSet::new();
 
-    while let Some(part) = parts.next() {
-        let is_key = parts.peek().is_none();
-
-        if is_key {
-            return unknown_key(word.part(part));
-        }
-
+    for part in names.into_iter().flat_map(|names| names.split('+')) {
         if !seen_modifiers.insert(canonical_modifier(part, modifier)) {
             return word.part(part).problem(DUP_MOD);
         }
@@ -65,7 +62,7 @@ fn combo_error(word: Word, modifier: crate::keymap::Mods) -> Diagnostic {
         }
     }
 
-    unreachable!("split always includes a final key")
+    unknown_key(word.part(key))
 }
 
 /// Lowercase modifier name with `mod` resolved, so `Mod+Super` counts as a repeat.

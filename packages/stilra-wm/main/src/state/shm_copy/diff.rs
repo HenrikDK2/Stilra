@@ -141,7 +141,7 @@ fn hash_batch(
 
 fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
     let (width, rows) = (params.rect.w as usize * 4, params.rect.h as usize);
-    let mut sample = crate::profile::pixels::Rows::begin(params.map, width, params.stride, rows, 1);
+    let mut sample = wm_buffer::trace::Rows::begin(params.map, width, params.stride, rows, 1);
     let known = params.previous.len() == rows;
     let known_rows = if known {
         params.previous.iter().filter(|&&h| h != UNKNOWN).count()

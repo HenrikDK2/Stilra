@@ -11,6 +11,19 @@ impl State {
         }
 
         self.materialize_native(index, false);
+
+        // The smaller copy a rarely drawn window keeps would show blurred: its client has no
+        // reason to draw again when its whole-number scale stays the same.
+        if self.surfaces[index]
+            .scaling
+            .downscale
+            .snapshot_buffer
+            .is_some()
+            && self.reimport_pixels(index)
+        {
+            return;
+        }
+
         let surface = &mut self.surfaces[index];
         let scale = surface.scale;
 
