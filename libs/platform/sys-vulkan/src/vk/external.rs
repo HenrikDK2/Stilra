@@ -108,7 +108,11 @@ impl Copy {
             return Ok(None);
         }
 
-        let mapping = self.work.host.as_ref().unwrap();
+        let mapping = self
+            .work
+            .host
+            .as_ref()
+            .expect("a copy owns its host buffer");
 
         // SAFETY: the completed copy wrote `len` initialized bytes at `pixels`. The
         // mapping and the imported allocation live in `self.work` and outlive the borrow.

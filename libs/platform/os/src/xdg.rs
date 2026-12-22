@@ -156,7 +156,7 @@ fn unescape_user_dir(value: &str) -> String {
 
     while let Some(character) = chars.next() {
         if character == '\\' && matches!(chars.peek(), Some('"' | '$' | '\\' | '`')) {
-            result.push(chars.next().unwrap());
+            result.push(chars.next().expect("peeked"));
         } else {
             result.push(character);
         }

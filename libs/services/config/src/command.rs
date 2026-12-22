@@ -15,7 +15,9 @@ pub fn command_words(line: &str) -> Result<Vec<String>, &'static str> {
     while let Some(character) = chars.next() {
         match character {
             '"' => quoted = !quoted,
-            '\\' if matches!(chars.peek(), Some('"' | '\\')) => word.push(chars.next().unwrap()),
+            '\\' if matches!(chars.peek(), Some('"' | '\\')) => {
+                word.push(chars.next().expect("peeked"))
+            }
             whitespace if whitespace.is_whitespace() && !quoted => {
                 if started {
                     words.push(std::mem::take(&mut word));

@@ -163,7 +163,11 @@ impl Queries {
     }
 
     pub fn begin(&mut self, command: Handle) {
-        let support = self.device.timestamps.as_ref().unwrap();
+        let support = self
+            .device
+            .timestamps
+            .as_ref()
+            .expect("queries exist only with support");
 
         // SAFETY: previous submission completed. Command records outside a render pass.
         unsafe {
@@ -181,7 +185,11 @@ impl Queries {
             return;
         }
 
-        let support = self.device.timestamps.as_ref().unwrap();
+        let support = self
+            .device
+            .timestamps
+            .as_ref()
+            .expect("queries exist only with support");
 
         // SAFETY: count indexes an unset query in this command buffer's timestamp pool.
         unsafe { (support.functions.stamp)(command, BOTTOM_OF_PIPE, self.pool, self.count as u32) };
@@ -194,7 +202,11 @@ impl Queries {
     }
 
     pub fn read(&mut self, mut report: impl FnMut(GpuTiming)) {
-        let support = self.device.timestamps.as_ref().unwrap();
+        let support = self
+            .device
+            .timestamps
+            .as_ref()
+            .expect("queries exist only with support");
         let mut ticks = [0_u64; QUERIES];
         // SAFETY: each query writes one u64 to ticks. No WAIT flag is set.
         let status = unsafe {
@@ -268,7 +280,11 @@ impl Queries {
 
 impl Drop for Queries {
     fn drop(&mut self) {
-        let support = self.device.timestamps.as_ref().unwrap();
+        let support = self
+            .device
+            .timestamps
+            .as_ref()
+            .expect("queries exist only with support");
 
         // SAFETY: Submission waits for its work before these queries are dropped.
         unsafe { (support.functions.destroy)(self.device.device, self.pool, null()) };

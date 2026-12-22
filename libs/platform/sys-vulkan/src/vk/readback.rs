@@ -248,7 +248,7 @@ impl Canvas {
 
             self.record_codes(
                 image,
-                self.capture_codes.as_ref().unwrap(),
+                self.capture_codes.as_ref().expect("created above"),
                 &[region_copy(0, 0, area)],
             );
             self.slot.gpu_boundary("gpu-capture-readback");

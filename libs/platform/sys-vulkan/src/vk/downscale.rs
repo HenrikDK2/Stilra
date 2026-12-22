@@ -114,7 +114,9 @@ impl Uploads<'_> {
                     (true, Some(window)) => clip(window, whole_buffer),
                     (true, None) => {
                         // Nothing to resample: the upload has nothing to write either.
-                        canvas.textures.insert(id, target.unwrap());
+                        canvas
+                            .textures
+                            .insert(id, target.expect("matched as present"));
                         return upload(self);
                     }
                     (false, _) => whole_buffer,

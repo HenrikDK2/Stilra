@@ -172,7 +172,7 @@ pub(super) fn prepare(control_thread: bool) -> bool {
 
     let spawned = std::thread::Builder::new()
         .name("profile-session".into())
-        .spawn(|| writer(SHARED.get().unwrap()));
+        .spawn(|| writer(SHARED.get().expect("set above")));
     ACTIVE.store(spawned.is_ok(), Relaxed);
 
     active()

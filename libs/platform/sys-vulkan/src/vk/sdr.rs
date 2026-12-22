@@ -88,7 +88,7 @@ impl Canvas {
             )?);
         }
 
-        let scene = self.sdr.as_ref().unwrap();
+        let scene = self.sdr.as_ref().expect("created above");
         scene.barrier(
             command,
             if fresh {
@@ -119,7 +119,10 @@ impl Canvas {
         // SAFETY: `begin_scene` began exactly one inline subpass.
         unsafe { (self.target.graphics.functions.end_pass)(command) };
         self.slot.gpu_boundary("gpu-sdr-scene");
-        self.sdr.as_ref().unwrap().barrier(command, Stage::Written);
+        self.sdr
+            .as_ref()
+            .expect("the scene pass created it")
+            .barrier(command, Stage::Written);
     }
 
     /// Runs the SDR output passes a light pass recorded (`Light::tune`), then submits.

@@ -255,7 +255,7 @@ impl<'a> Paint<'a> {
             .filter(|_| canvas.scene_light)
             .map(|scene| scene.storage.set);
         let target_view = canvas.target.view;
-        let stage = canvas.hdr.as_mut().unwrap();
+        let stage = canvas.hdr.as_mut().expect("created above");
         stage.frame = match scene_set {
             Some(set) => set,
             None => stage.select_target_view(target_view)?,
@@ -271,21 +271,21 @@ impl<'a> Paint<'a> {
 
         let extent = canvas.target.extent;
         let direct = if direct {
-            let stage = canvas.hdr.as_mut().unwrap();
+            let stage = canvas.hdr.as_mut().expect("created above");
             if stage.light.is_some() {
                 stage.idle_light_frames = stage.idle_light_frames.saturating_add(1);
             }
             Some(canvas.begin_codes(None))
         } else {
             let graphics = canvas.target.graphics.clone();
-            let stage = canvas.hdr.as_mut().unwrap();
+            let stage = canvas.hdr.as_mut().expect("created above");
             stage.idle_light_frames = 0;
             if stage.light.is_none() {
                 let light =
                     EffectImage::new(graphics.clone(), Kind::Float, extent.width, extent.height)?;
                 stage.light = Some(light);
             }
-            let light = stage.light.as_ref().unwrap();
+            let light = stage.light.as_ref().expect("created above");
             light.barrier(command, before(stage.lit));
             let framebuffer = light.storage.framebuffer;
             let render_area = Rect2D {
@@ -314,7 +314,13 @@ impl Light<'_> {
             height: extent.height,
         };
 
-        let set = self.paint.canvas.hdr.as_ref().unwrap().frame;
+        let set = self
+            .paint
+            .canvas
+            .hdr
+            .as_ref()
+            .expect("a light pass has a stage")
+            .frame;
 
         self.draw(set, output, clip, transform)
     }

@@ -300,8 +300,8 @@ fn signal_file(set: &SignalSet) -> io::Result<File> {
 fn read_signal(file: &mut File) -> io::Result<(u32, i32)> {
     let mut record = [0; SIGINFO_SIZE];
     file.read_exact(&mut record)?;
-    let signal = u32::from_ne_bytes(record[SIGINFO_SIGNO].try_into().unwrap());
-    let code = i32::from_ne_bytes(record[SIGINFO_CODE].try_into().unwrap());
+    let signal = u32::from_ne_bytes(record[SIGINFO_SIGNO].try_into().expect("four bytes"));
+    let code = i32::from_ne_bytes(record[SIGINFO_CODE].try_into().expect("four bytes"));
 
     Ok((signal, code))
 }

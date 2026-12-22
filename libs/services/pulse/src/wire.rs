@@ -78,7 +78,9 @@ impl<'a> Fields<'a> {
     }
 
     fn raw(&mut self) -> io::Result<u32> {
-        Ok(u32::from_be_bytes(self.take(4)?.try_into().unwrap()))
+        Ok(u32::from_be_bytes(
+            self.take(4)?.try_into().expect("four bytes"),
+        ))
     }
 
     pub fn num(&mut self) -> io::Result<u32> {
@@ -248,7 +250,8 @@ impl Wire {
 
             while self.input.len() - used >= FRAME_HEADER_LEN {
                 let frame = &self.input[used..];
-                let payload_len = u32::from_be_bytes(frame[..4].try_into().unwrap()) as usize;
+                let payload_len =
+                    u32::from_be_bytes(frame[..4].try_into().expect("four bytes")) as usize;
                 let is_control_frame =
                     frame[4..8] == FRAME_CHANNEL_CONTROL && frame[16..20] == FRAME_FLAGS_NONE;
 

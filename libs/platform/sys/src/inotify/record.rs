@@ -72,9 +72,10 @@ impl DirectoryEvent<'_> {
 pub(super) fn records(mut bytes: &[u8]) -> impl Iterator<Item = DirectoryEvent<'_>> {
     std::iter::from_fn(move || {
         let header = bytes.get(..EVENT_HEADER_SIZE)?;
-        let watch = i32::from_ne_bytes(header[EVENT_WATCH].try_into().unwrap());
-        let mask = u32::from_ne_bytes(header[EVENT_MASK].try_into().unwrap());
-        let length = u32::from_ne_bytes(header[EVENT_NAME_LENGTH].try_into().unwrap()) as usize;
+        let watch = i32::from_ne_bytes(header[EVENT_WATCH].try_into().expect("four bytes"));
+        let mask = u32::from_ne_bytes(header[EVENT_MASK].try_into().expect("four bytes"));
+        let length =
+            u32::from_ne_bytes(header[EVENT_NAME_LENGTH].try_into().expect("four bytes")) as usize;
         let (padded, remaining) = bytes[EVENT_HEADER_SIZE..].split_at_checked(length)?;
         let name = padded.split(|&byte| byte == 0).next().unwrap_or_default();
         bytes = remaining;

@@ -160,7 +160,9 @@ impl TimeZone {
         let type_records = &block[time_count * 9..];
         let offset_of_type = |type_index: usize| {
             let start = type_index * LOCAL_TIME_TYPE_LEN;
-            let offset_bytes = type_records[start..start + 4].try_into().unwrap();
+            let offset_bytes = type_records[start..start + 4]
+                .try_into()
+                .expect("four bytes");
 
             i32::from_be_bytes(offset_bytes)
         };

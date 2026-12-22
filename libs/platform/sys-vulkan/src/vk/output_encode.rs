@@ -43,9 +43,11 @@ impl Light<'_> {
             Some(framebuffer) => framebuffer,
             None => {
                 canvas.slot.gpu_boundary("gpu-hdr-light");
-                let stage = canvas.hdr.as_mut().unwrap();
+                let stage = canvas.hdr.as_mut().expect("a light pass has a stage");
                 stage.lit = true;
-                let light = stage.light_image().unwrap();
+                let light = stage
+                    .light_image()
+                    .expect("an indirect pass drew into the light image");
                 light.barrier(command, Stage::Written);
                 let light = light.storage.set;
                 // Keep arbitrary iterators single-pass. Buffer at most the usual
@@ -96,7 +98,11 @@ impl Light<'_> {
             );
         }
 
-        canvas.hdr.as_mut().unwrap().written = true;
+        canvas
+            .hdr
+            .as_mut()
+            .expect("a light pass has a stage")
+            .written = true;
         canvas.record_capture_codes()?;
         canvas.after_capture(framebuffer, extent, (frame, shown), overlay)?;
         canvas.release_pq();
@@ -112,7 +118,7 @@ impl Light<'_> {
 impl Canvas {
     /// A subarea applies only to the persistent code image after initialization.
     pub(super) fn begin_codes(&mut self, region: Option<Rect2D>) -> Handle {
-        let stage = self.hdr.as_ref().unwrap();
+        let stage = self.hdr.as_ref().expect("a light pass has a stage");
         let framebuffer = if let Some(codes) = &stage.codes {
             codes.barrier(self.slot.command, before(stage.written));
             codes.storage.framebuffer

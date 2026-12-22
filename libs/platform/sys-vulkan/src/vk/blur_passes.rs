@@ -129,7 +129,7 @@ impl Uploads<'_> {
         record(canvas, &cache.image, area, source, &push, stage);
         canvas.slot.gpu_boundary("gpu-blur-vertical");
         canvas.effects.recycle(horizontal);
-        canvas.effects.cached_mut(id).unwrap().written = true;
+        canvas.effects.cached_mut(id).expect("cached above").written = true;
 
         Ok(())
     }

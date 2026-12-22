@@ -270,7 +270,12 @@ pub(crate) fn wildcard_match(pattern: &str, text: &str) -> bool {
             Some('?') => {
                 text.next();
             }
-            Some('[') if class(&mut pattern, text.clone().next().unwrap()) => {
+            Some('[')
+                if class(
+                    &mut pattern,
+                    text.clone().next().expect("the text is not empty"),
+                ) =>
+            {
                 text.next();
             }
             Some(literal) if literal != '[' && text.next() == Some(literal) => {}
