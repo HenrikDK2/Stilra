@@ -93,8 +93,6 @@ pub struct Session<'a> {
     phase: Phase,
     inputs: Vec<Option<KeyboardPointer>>,
     hotplug: stilra_sys::inotify::DirectoryWatch,
-    /// When to look again for input devices that could not be opened.
-    inputs_at: Option<u64>,
     held: key_state::Held,
     vt_keys: u16,
     buffers: [Buffer; 2],
@@ -136,6 +134,8 @@ pub struct Session<'a> {
     cursor_generation: u64,
     power: power::Power,
     wait: resume::Wait,
+    /// Wakes the loop for `wait`. The repaint timer belongs to frames, which move it.
+    retry: Timer,
     /// DRM uevents while a wake or a resume waits for a connector.
     uevents: Option<stilra_sys_display::device::DrmMonitor>,
     /// CRTC color tables carrying the SDR stage (`kms-hw-gamma`).
@@ -170,6 +170,8 @@ impl<'a> Session<'a> {
         let card = &plan.card;
         let hotplug = hotplug::watch(poll)?;
         let timer = Timer::registered(poll, 7)?;
+        // Made in advance: it is needed when descriptors run out.
+        let retry = Timer::registered(poll, resume::TOKEN)?;
         poll.watch(card.as_fd(), 6)?;
         Ok(Self {
             poll,
@@ -178,7 +180,6 @@ impl<'a> Session<'a> {
             phase: Phase::Active,
             inputs: vec![],
             hotplug,
-            inputs_at: None,
             held: [0; evdev::KEY_COUNT],
             vt_keys: 0,
             buffers,
@@ -213,6 +214,7 @@ impl<'a> Session<'a> {
             cursor_generation: 0,
             power: power::Power::default(),
             wait: resume::Wait::default(),
+            retry,
             uevents: None,
             crtc_color,
             plan,

@@ -14,8 +14,6 @@ pub(super) use nodes::{Changes, Node, watch_nodes};
 
 pub(super) const TOKEN: u64 = 1 << 55;
 const DIRECTORY: &str = "/dev/input";
-/// Between two looks for devices that a shortage of descriptors kept closed.
-const RETRY_NS: u64 = 1_000_000_000;
 
 pub(super) fn watch(poll: &Poll) -> io::Result<DirectoryWatch> {
     watch_nodes(poll, Path::new(DIRECTORY), TOKEN)
@@ -97,20 +95,11 @@ impl Session<'_> {
 
     /// A device that was there could not be opened. No event announces it again.
     fn look_for_inputs_later(&mut self) {
-        self.inputs_at = Some(stilra_sys::time::monotonic_ns().saturating_add(RETRY_NS));
-    }
+        self.wait.put_off_inputs(stilra_sys::time::monotonic_ns());
 
-    /// Runs every pass of the loop.
-    pub(super) fn retry_inputs(&mut self, state: &mut State) -> plan::Result<()> {
-        if self
-            .inputs_at
-            .is_some_and(|at| at <= stilra_sys::time::monotonic_ns())
-        {
-            self.inputs_at = None;
-            self.reconcile_inputs(state)?;
+        if let Err(error) = self.arm_retry() {
+            stilra_log::warn!("input", "retry timer: {error}");
         }
-
-        Ok(())
     }
 
     pub(crate) fn open_inputs(&mut self, state: &mut State) -> plan::Result<()> {

@@ -10,7 +10,7 @@ fn a_session_without_an_output_looks_for_one_every_second_and_on_a_uevent() {
     wait.look_now();
     assert!(!wait.active());
 
-    assert_eq!(wait.put_off(5), 5 + RETRY_NS);
+    wait.put_off(5);
     assert!(wait.active());
     assert!(!wait.due(|| 4 + RETRY_NS));
     assert!(wait.due(|| 5 + RETRY_NS));
@@ -35,4 +35,33 @@ fn a_refused_first_frame_is_forgiven_until_the_display_shows_one() {
     wait.found();
     wait.presented();
     assert!(!wait.active() && !wait.returning());
+}
+
+/// A still screen without a keyboard has no other wakeup than this timer.
+#[stilra_unit::test]
+fn every_wait_sets_the_timer_to_the_next_look() {
+    let mut wait = Wait::default();
+    assert_eq!(wait.rearm(), None, "nothing to wait for");
+
+    wait.put_off_inputs(5);
+    assert_eq!(wait.rearm(), Some(5 + RETRY_NS));
+    assert_eq!(wait.rearm(), None, "it is set already");
+    wait.put_off(3);
+    assert_eq!(wait.rearm(), Some(3 + RETRY_NS), "the earlier look wins");
+
+    // The look for an output fails; the one for inputs is next, and fails too.
+    wait.put_off(3 + RETRY_NS);
+    assert_eq!(wait.rearm(), Some(5 + RETRY_NS));
+    assert!(!wait.take_inputs(|| 4 + RETRY_NS));
+    assert!(wait.take_inputs(|| 5 + RETRY_NS));
+    wait.put_off_inputs(5 + RETRY_NS);
+    assert_eq!(wait.rearm(), Some(3 + 2 * RETRY_NS));
+
+    // A uevent makes the look due at once, and both end with nothing left to wake for.
+    wait.look_now();
+    assert_eq!(wait.rearm(), Some(1));
+    wait.found();
+    assert!(wait.take_inputs(|| u64::MAX));
+    assert_eq!(wait.rearm(), Some(0), "the timer stops");
+    assert!(!wait.take_inputs(|| panic!("no clock without a wait")));
 }

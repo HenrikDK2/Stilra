@@ -12,6 +12,7 @@ use super::{
 use crate::{state::State, trace::Event};
 use std::{
     cell::RefCell,
+    io,
     os::fd::{AsFd, OwnedFd},
 };
 use stilra_sys::event::{Poll, StallWatchdog};
@@ -21,14 +22,21 @@ use stilra_sys_display::drm::Card;
 #[path = "resume_tests.rs"]
 mod tests;
 
+/// Wakeup of [`Session::arm_retry`].
+pub(super) const TOKEN: u64 = (1 << 55) + 7;
+
 /// The kernel can drop the uevent of a connector that a probe already saw.
 const RETRY_NS: u64 = 1_000_000_000;
 
-/// What a session that came back to the display still waits for.
+/// What a session still waits for.
 #[derive(Default)]
 pub(super) struct Wait {
     /// No output to show; the time of the next look for one.
     look_at: Option<u64>,
+    /// Input devices could not be opened; the time of the next attempt.
+    inputs_at: Option<u64>,
+    /// What the timer is set to.
+    armed: Option<u64>,
     /// No frame reached the screen since the resume.
     returning: bool,
 }
@@ -56,11 +64,37 @@ impl Wait {
         self.look_at.is_some_and(|at| at <= now())
     }
 
-    /// Returns when to look again.
-    fn put_off(&mut self, now: u64) -> u64 {
-        let at = now.saturating_add(RETRY_NS);
-        self.look_at = Some(at);
-        at
+    fn put_off(&mut self, now: u64) {
+        self.look_at = Some(now.saturating_add(RETRY_NS));
+    }
+
+    pub(super) fn put_off_inputs(&mut self, now: u64) {
+        self.inputs_at = Some(now.saturating_add(RETRY_NS));
+    }
+
+    /// Whether to open input devices again; an attempt that fails puts off the next one.
+    fn take_inputs(&mut self, now: impl FnOnce() -> u64) -> bool {
+        let due = self.inputs_at.is_some_and(|at| at <= now());
+
+        if due {
+            self.inputs_at = None;
+        }
+
+        due
+    }
+
+    /// The time to set the timer to when it changed, 0 to stop it. Without it a still screen
+    /// sleeps through the next look.
+    fn rearm(&mut self) -> Option<u64> {
+        let next = self.look_at.into_iter().chain(self.inputs_at).min();
+
+        if next == self.armed {
+            return None;
+        }
+
+        self.armed = next;
+        // 0 stops the timer: a look that is due now gets the earliest time instead.
+        Some(next.map_or(0, |at| at.max(1)))
     }
 
     fn found(&mut self) {
@@ -156,10 +190,12 @@ pub(crate) fn step(
         return Ok(());
     };
 
-    session.retry_inputs(state)?;
+    if session.wait.take_inputs(stilra_sys::time::monotonic_ns) {
+        session.reconcile_inputs(state)?;
+    }
 
     if !session.wait.due(stilra_sys::time::monotonic_ns) {
-        return Ok(());
+        return Ok(session.arm_retry()?);
     }
 
     match session.replacement(devices, options, state) {
@@ -175,7 +211,7 @@ pub(crate) fn step(
         }
     }
 
-    Ok(())
+    Ok(session.arm_retry()?)
 }
 
 impl Session<'_> {
@@ -186,12 +222,23 @@ impl Session<'_> {
     /// Goes dark until [`step`] finds an output.
     pub(super) fn wait_for_output(&mut self, state: &mut State) -> Result<()> {
         self.cancel_repaint()?;
-        let at = self.wait.put_off(stilra_sys::time::monotonic_ns());
+        self.wait.put_off(stilra_sys::time::monotonic_ns());
+        self.arm_retry()?;
         super::power::watch_connectors(&mut self.uevents, self.poll);
-        // The repaint timer only wakes the loop: no frame has a deadline here.
-        self.timer.set_at(at)?;
         state.display_left();
         Ok(())
+    }
+
+    /// Wakes the loop for the next look; [`step`] then runs in that pass.
+    pub(super) fn arm_retry(&mut self) -> io::Result<()> {
+        match self.wait.rearm() {
+            Some(at) => self.retry.set_at(at),
+            None => Ok(()),
+        }
+    }
+
+    pub(super) fn retry_fired(&mut self) -> io::Result<()> {
+        self.retry.expired().map(drop)
     }
 
     /// Everything a connected output needs, on the card this session has open.
