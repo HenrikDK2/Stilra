@@ -29,7 +29,9 @@ pub struct Wallpaper {
     published: Vec<(String, Still)>,
     /// What the configuration names, each different setting once.
     configured: Vec<Picture>,
-    /// Connectors with a setting of their own: where it is in `configured`.
+    /// Where the one for every monitor is, when it could be read.
+    shared: Option<usize>,
+    /// Where those of single monitors are, by connector.
     own: Vec<(String, usize)>,
 }
 
@@ -198,26 +200,28 @@ impl Wallpaper {
 
     /// The unblurred backdrop for one output of `size` physical pixels, placed as the desktop
     /// places it: the frame published under the first of `names` that has one, else the picture
-    /// configured for that monitor, else a published frame of the same size or the first one,
-    /// else the picture configured for every monitor. `names` ends with the connector.
+    /// configured for that monitor or for every one. Without any of them, a frame published for
+    /// another monitor, one of the same size first. `names` ends with the connector.
     pub fn backdrop(&mut self, names: &[String], size: (usize, usize)) -> Option<Cow<'_, Image>> {
         let own = self
             .own
             .iter()
             .find(|(connector, _)| Some(connector) == names.last())
             .map(|&(_, index)| index);
-        let frame = self.published_for(names).or_else(|| {
-            let sized =
-                |(_, still): &(String, Still)| (still.image.width, still.image.height) == size;
-            let any = || self.published.iter().position(sized).unwrap_or(0);
 
-            (own.is_none() && !self.published.is_empty()).then(any)
-        });
-
-        match frame {
-            Some(index) => Some(Cow::Borrowed(self.published[index].1.raster())),
-            None => self.configured.get_mut(own.unwrap_or(0))?.backdrop(size),
+        if let Some(frame) = self.published_for(names) {
+            return Some(Cow::Borrowed(self.published[frame].1.raster()));
         }
+
+        if let Some(index) = own.or(self.shared) {
+            return self.configured[index].backdrop(size);
+        }
+
+        let same_size =
+            |(_, still): &(String, Still)| (still.image.width, still.image.height) == size;
+        let frame = self.published.iter().position(same_size).unwrap_or(0);
+
+        Some(Cow::Borrowed(self.published.get_mut(frame)?.1.raster()))
     }
 }
 

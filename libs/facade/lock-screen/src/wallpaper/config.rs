@@ -142,8 +142,8 @@ fn below(home: Option<&Path>, value: &str) -> PathBuf {
     home.join(value.strip_prefix("~/").unwrap_or(value))
 }
 
-/// Adds what the config shows on `monitors` to `wallpaper`: the settings of those that have
-/// their own and, without published frames, the ones for every monitor.
+/// Adds what the config shows on `monitors` to `wallpaper`, each different setting once. Without
+/// monitors, and for those without a setting of their own, that is the one for every monitor.
 pub(super) fn load(
     wallpaper: &mut Wallpaper,
     home: Option<&Path>,
@@ -155,17 +155,7 @@ pub(super) fn load(
         return;
     };
     let shared = Configured::parse(&source, home);
-    // Settings with a picture in `wallpaper`, by their place there.
-    let mut loaded = Vec::new();
-
-    if wallpaper.published.is_empty()
-        && let Some(picture) = picture(&shared, confined)
-    {
-        wallpaper.configured.push(picture);
-        loaded.push(&shared);
-    }
-
-    let own: Vec<_> = monitors
+    let settings: Vec<_> = monitors
         .iter()
         .map(
             |Monitor {
@@ -176,16 +166,26 @@ pub(super) fn load(
                 (connector, own)
             },
         )
-        .filter(|(_, own)| *own != shared)
         .collect();
+    let add = |wallpaper: &mut Wallpaper, setting: &Configured| {
+        wallpaper.configured.push(picture(setting, confined)?);
+        Some(wallpaper.configured.len() - 1)
+    };
 
-    for (connector, own) in &own {
+    if settings.is_empty() || settings.iter().any(|(_, own)| *own == shared) {
+        wallpaper.shared = add(wallpaper, &shared);
+    }
+
+    // Settings that have a picture, with its place.
+    let mut loaded: Vec<(&Configured, usize)> = Vec::new();
+
+    for (connector, own) in settings.iter().filter(|(_, own)| *own != shared) {
         // perf-ok: one entry for each monitor with its own wallpaper
-        let known = loaded.iter().position(|known| *known == own);
-        let index = known.or_else(|| {
-            wallpaper.configured.push(picture(own, confined)?);
-            loaded.push(own);
-            Some(loaded.len() - 1)
+        let known = loaded.iter().find(|(setting, _)| *setting == own);
+        let index = known.map(|&(_, index)| index).or_else(|| {
+            let index = add(wallpaper, own)?;
+            loaded.push((own, index));
+            Some(index)
         });
 
         if let Some(index) = index {

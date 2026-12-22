@@ -101,8 +101,30 @@ fn what_the_desktop_showed_wins_and_other_monitors_keep_their_own() {
     let sandbox = account("wallpaper-shown");
     let store = sandbox.path().join("store");
     publish(&store, "DP-2");
-    // DP-2 was in use. DP-3 never was but has its own picture; DP-4 has nothing of its own.
+    // Only DP-2 was in use. DP-4 has nothing of its own: it gets the picture for every monitor,
+    // as on the desktop, not the one of DP-2.
     let monitors = [("DP-2", ""), ("DP-3", "ACM Wide 42"), ("DP-4", "")];
     let shown = colors(Some(&store), sandbox.path(), &monitors);
-    assert_eq!(shown, [WHITE, BLUE, WHITE]);
+    assert_eq!(shown, [WHITE, BLUE, RED]);
+
+    // The login screen cannot read the setting: a frame of the account is the last resort.
+    fs::remove_dir_all(sandbox.path().join(".config")).unwrap();
+    let shown = colors(Some(&store), sandbox.path(), &monitors);
+    assert_eq!(shown, [WHITE; 3]);
+}
+
+#[test]
+fn a_monitor_never_shows_the_picture_that_is_for_another_one() {
+    let sandbox = account("wallpaper-unreadable");
+    fs::remove_file(sandbox.path().join("red")).unwrap();
+    let known = [monitor(("DP-1", "")), monitor(("DP-2", ""))];
+    let mut wallpaper =
+        Wallpaper::find(None, Some(sandbox.path()), effective_uid(), &known).unwrap();
+    let mut shows = |connector: &str| {
+        let names = published::lookup_names(connector, "");
+        let image = wallpaper.backdrop(&names, (4, 4))?;
+        Some(image.pixels[0])
+    };
+    assert_eq!(shows("DP-2"), Some(GREEN));
+    assert_eq!(shows("DP-1"), None, "the plain gradient");
 }
