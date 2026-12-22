@@ -112,15 +112,12 @@ pub(super) fn attach(pid: u32, id: &str) -> io::Result<()> {
         &mut bus,
         Message::bus("AddMatch", vec![Value::String(rule)]),
     )?;
-    subscribe(&mut bus, manager("Subscribe", vec![]))?;
+    let systemd = subscribe(&mut bus, manager("Subscribe", vec![]))?;
 
     let result = wait_reply(&mut bus, start, TIMEOUT_NS, |serial, messages| {
         messages.into_iter().find(|message| {
             let failed = message.reply_serial == Some(serial) && message.kind == Kind::Error;
-            let scope_completed = message.interface.as_deref() == Some(MANAGER)
-                && message.member.as_deref() == Some(signal)
-                && matches!(&message.body[..], [_, _, Value::String(name), _] if name == &unit);
-            failed || scope_completed
+            failed || job_removed(message, &unit, systemd.as_deref())
         })
     })?;
 
@@ -131,7 +128,19 @@ pub(super) fn attach(pid: u32, id: &str) -> io::Result<()> {
     }
 }
 
-fn subscribe(bus: &mut Connection, call: Message) -> io::Result<()> {
+/// Whether systemd says that the job of `unit` is over. A signal sent straight to us passes
+/// every match rule, so only the `systemd` that answered before counts.
+fn job_removed(message: &Message, unit: &str, systemd: Option<&str>) -> bool {
+    message.kind == Kind::Signal
+        && systemd.is_some()
+        && message.sender.as_deref() == systemd
+        && message.interface.as_deref() == Some(MANAGER)
+        && message.member.as_deref() == Some("JobRemoved")
+        && matches!(&message.body[..], [_, _, Value::String(name), _] if name == unit)
+}
+
+/// Sends a setup call; returns who answered it.
+fn subscribe(bus: &mut Connection, call: Message) -> io::Result<Option<String>> {
     let reply = wait_reply(bus, call, TIMEOUT_NS, |serial, messages| {
         messages
             .into_iter()
@@ -139,8 +148,40 @@ fn subscribe(bus: &mut Connection, call: Message) -> io::Result<()> {
     })?;
 
     if reply.kind == Kind::Return {
-        Ok(())
+        Ok(reply.sender)
     } else {
         Err(io::Error::other("Systemd scope subscription unavailable"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_systemd_ends_the_wait_for_a_scope() {
+        let unit = "app-wm-editor-1.scope";
+        let ended = |sender: &str, unit: &str| {
+            let job = Value::Path("/org/freedesktop/systemd1/job/7".into());
+            let body = vec![
+                Value::U32(7),
+                job,
+                Value::String(unit.into()),
+                Value::String("done".into()),
+            ];
+            let mut signal =
+                Message::signal("/org/freedesktop/systemd1", MANAGER, "JobRemoved", body);
+            signal.sender = Some(sender.into());
+            signal
+        };
+
+        assert!(job_removed(&ended(":1.2", unit), unit, Some(":1.2")));
+        assert!(!job_removed(&ended(":1.9", unit), unit, Some(":1.2")));
+        assert!(!job_removed(&ended(":1.9", unit), unit, None));
+        assert!(!job_removed(
+            &ended(":1.2", "other.scope"),
+            unit,
+            Some(":1.2")
+        ));
     }
 }
