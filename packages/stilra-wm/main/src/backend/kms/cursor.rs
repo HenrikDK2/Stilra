@@ -10,7 +10,7 @@ mod color;
 mod flip;
 
 use super::buffer::OwnedFramebuffer;
-use super::{CursorPlane, Plan, Session, plan::Result};
+use super::{Head, Plan, plan::Result};
 use crate::backend::sprite::sprite_rect;
 use crate::cursor_theme::Image;
 use crate::handlers::cursor_shape::Cursor;
@@ -139,6 +139,23 @@ impl CursorImages {
     }
 }
 
+pub(super) struct CursorPlane {
+    pub id: u32,
+    pub fb: drm::ScalarProperty,
+    pub crtc: drm::ScalarProperty,
+    pub x: drm::ScalarProperty,
+    pub y: drm::ScalarProperty,
+    pub images: CursorImages,
+    /// Reused across cursor-only flips so updating properties is allocation-free.
+    pub request: drm::AtomicRequest,
+    /// The plane shows the cursor; false while the software cursor draws an image too large for it.
+    pub visible: bool,
+    /// Visibility staged for the in-flight atomic commit, applied only on commit success.
+    pub pending_visible: Option<bool>,
+    /// Set when a commit bypassed `self.flip` or failed, so `self.flip` must rewrite cursor props.
+    pub flip_stale: bool,
+}
+
 /// The cursor plane with its properties and images; `None` without a plane or
 /// when its buffers cannot be made (software cursor).
 pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane>> {
@@ -264,7 +281,7 @@ impl CursorPlane {
     }
 }
 
-impl Session<'_> {
+impl Head<'_> {
     /// A new cursor image redraws like a pointer move.
     pub(super) fn note_cursor_image(&mut self, cursor: &Cursor) {
         if cursor.generation() != self.cursor_generation {

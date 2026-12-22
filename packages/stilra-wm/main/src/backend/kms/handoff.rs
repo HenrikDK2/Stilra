@@ -8,7 +8,7 @@ mod tests;
 pub(super) use neutral::Image;
 
 use super::{
-    Buffer, Phase, Session,
+    Buffer, Head, Phase,
     buffer::OwnedFramebuffer,
     plan::{FORMAT, Result},
     prepared,
@@ -155,8 +155,8 @@ impl Device for Plane<'_> {
     }
 }
 
-impl Session<'_> {
-    pub(crate) fn handoff(&mut self, ending: Ending, state: &mut State) {
+impl Head<'_> {
+    pub(super) fn handoff(&mut self, ending: Ending, state: &mut State) {
         if !eligible(self.phase, self.first_presented, self.modeset) {
             return;
         }

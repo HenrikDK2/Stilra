@@ -1,6 +1,6 @@
 //! Framebuffer ownership across runtime replacement of the KMS session.
 use super::Scanout;
-use crate::backend::kms::{Buffer, CursorPlane};
+use crate::backend::kms::{Buffer, cursor::CursorPlane};
 use crate::state::State;
 use std::io;
 use stilra_sys_display::drm;

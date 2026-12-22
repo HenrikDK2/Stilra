@@ -1,5 +1,5 @@
 //! Pausing for VT handoff and disarming before a same-owner HDR replacement.
-use super::{Phase, Session, plan::Result};
+use super::{Head, Phase, Seat, Session, plan::Result};
 use crate::state::State;
 use std::{io, os::fd::AsFd};
 
@@ -25,7 +25,7 @@ pub(super) fn restore_for_pause(cooperative: bool, restore: impl FnOnce() -> io:
     }
 }
 
-impl Session<'_> {
+impl Head<'_> {
     fn begin_pause(&mut self, state: &mut State) {
         self.phase = Phase::Paused;
         self.retry_flip.cancel();
@@ -37,6 +37,14 @@ impl Session<'_> {
         state.display_left();
     }
 
+    /// HDR replaces only display resources; the card/input watches stay registered.
+    pub(super) fn disarm_for_replacement(&self) -> Result<()> {
+        disarm(self.deadline, || self.timer.set_at(0))?;
+        Ok(())
+    }
+}
+
+impl Seat<'_> {
     fn release_inputs(&mut self, state: &mut State) {
         for slot in 0..self.inputs.len() {
             if self.inputs[slot].is_some() {
@@ -49,27 +57,24 @@ impl Session<'_> {
             .trace
             .push(crate::trace::Event::Number("kms-pause", state.clock.seq));
     }
+}
 
+impl Session<'_> {
     pub fn pause(&mut self, state: &mut State, cooperative: bool) -> Result<()> {
-        restore_for_pause(cooperative, || self.restore_output());
+        restore_for_pause(cooperative, || self.head.restore_output());
 
-        self.begin_pause(state);
-        self.clips.reset(&self.plan.card);
-        state.clear_scanout(&self.plan.card);
+        self.head.begin_pause(state);
+        let card = self.head.plan.card.clone();
+        self.head.clips.reset(&card);
+        state.clear_scanout(&card);
         state.direct.planes = None;
-        if let Err(error) = self.poll.unwatch(self.plan.card.as_fd()) {
+        if let Err(error) = self.poll.unwatch(card.as_fd()) {
             stilra_log::warn!("kms", "pause: unwatch card failed: {error}");
         }
-        self.release_inputs(state);
-        if let Err(error) = self.cancel_repaint() {
+        self.seat.release_inputs(state);
+        if let Err(error) = self.head.cancel_repaint() {
             stilra_log::warn!("kms", "pause: cancel repaint failed: {error}");
         }
-        Ok(())
-    }
-
-    /// HDR replaces only display resources; the card/input watches stay registered.
-    pub(super) fn disarm_for_replacement(&self) -> Result<()> {
-        disarm(self.deadline, || self.timer.set_at(0))?;
         Ok(())
     }
 }

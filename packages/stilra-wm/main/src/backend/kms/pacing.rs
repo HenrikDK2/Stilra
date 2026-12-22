@@ -1,10 +1,10 @@
-use super::{Phase, Session, frame_trace, timing};
+use super::{Head, Phase, frame_trace, timing};
 use crate::{handlers::content_type::Kind, state::State};
 use std::io;
 use wm_kms::plan::vrr::Want;
 
-impl Session<'_> {
-    pub(crate) fn profile_wait(&self, state: &State) -> Option<stilra_trace::profile::Span> {
+impl Head<'_> {
+    pub(super) fn profile_wait(&self, state: &State) -> Option<stilra_trace::profile::Span> {
         stilra_trace::profile::span!(
             "repaint-wait",
             [

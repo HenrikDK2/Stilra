@@ -9,8 +9,8 @@ use steps::{commit_atomic, detach_cursor_plane, link_reused};
 use wm_core::layout::Rect;
 
 use super::{
-    Buffer, CursorPlane, Session,
-    cursor::Target,
+    Buffer, Head,
+    cursor::{CursorPlane, Target},
     frame_trace,
     plan::{self, Plan, Result},
     power::Power,
@@ -28,7 +28,7 @@ pub(super) enum Drawn {
     Refused,
 }
 
-impl Session<'_> {
+impl Head<'_> {
     /// The driver refused the HDR modeset: the connector and the plan become SDR
     /// with `reason`, and the frame is drawn again. Only for an HDR output.
     fn fall_back_to_sdr(&mut self, state: &mut State, reason: &str) -> Result<Drawn> {

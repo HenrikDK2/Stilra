@@ -4,7 +4,7 @@ mod tests;
 
 use super::{CardDevice, CursorImage, request::Assignment};
 use crate::{
-    backend::kms::{Session, plan::Result},
+    backend::kms::{Head, plan::Result},
     state::State,
 };
 
@@ -53,7 +53,7 @@ fn reset_for_modeset(state: &mut State, scanned_out: &mut bool) {
     *scanned_out = false;
 }
 
-impl Session<'_> {
+impl Head<'_> {
     /// Plans this frame's planes. While a client buffer is on the primary plane nothing
     /// is composed; the first composed frame after it repaints the whole output.
     pub(in crate::backend::kms) fn scan_out(

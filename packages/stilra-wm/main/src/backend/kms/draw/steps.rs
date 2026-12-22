@@ -1,13 +1,13 @@
 //! Named steps of one KMS frame: the early gate, the cursor path note and the bookkeeping.
 
-use super::super::{CursorPlane, blobs::Blobs, plan::Plan, restore::ColorRestore};
-use super::super::{Phase, Session, frame_trace, pacing, plan::Result, timing};
+use super::super::{Head, Phase, frame_trace, pacing, plan::Result, timing};
+use super::super::{blobs::Blobs, cursor::CursorPlane, plan::Plan, restore::ColorRestore};
 use super::paint_dumb;
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm;
 
-impl Session<'_> {
+impl Head<'_> {
     /// Whether this frame may proceed, with `(vrr enabled, vrr changed)`; `None` when
     /// nothing is to be drawn now (gated, waiting, or finished by a cursor-only commit).
     pub(super) fn frame_gate(&mut self, state: &mut State) -> Result<Option<(bool, bool)>> {

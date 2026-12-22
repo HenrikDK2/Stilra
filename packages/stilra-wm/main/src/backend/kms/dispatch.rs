@@ -35,7 +35,7 @@ impl Session<'_> {
         }
 
         if token == 7 {
-            return self.repaint_wake(s);
+            return self.head.repaint_wake(s);
         }
 
         if token == super::hotplug::TOKEN {
@@ -57,6 +57,6 @@ impl Session<'_> {
             return Ok(());
         };
 
-        self.read_input(slot, s)
+        self.seat.read_input(slot, s)
     }
 }

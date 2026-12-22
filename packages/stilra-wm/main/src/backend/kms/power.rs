@@ -7,7 +7,7 @@
 //! that finds the connector disconnected stays dark and retries on the next DRM uevent
 //! or after [`RETRY_NS`].
 
-use super::{Phase, Plan, Session, draw::reuse::Device, plan::Result};
+use super::{Head, Phase, Plan, Session, draw::reuse::Device, plan::Result};
 use crate::{state::State, trace::Event};
 use std::io;
 use stilra_sys_display::drm;
@@ -174,7 +174,7 @@ pub(super) fn wake_refused(
     true
 }
 
-impl Session<'_> {
+impl Head<'_> {
     /// Applies the power step before a draw; returns whether the draw stops here.
     pub(super) fn power_gate(&mut self, state: &mut State) -> Result<bool> {
         if self.phase != Phase::Active {
@@ -245,27 +245,29 @@ impl Session<'_> {
         stilra_log::info!("kms", "display powered on");
     }
 
-    /// The connectors changed: a wake or a resume that waits tries again in this pass.
-    pub(super) fn power_uevent(&mut self) -> io::Result<()> {
-        let waits = self.power.retry_at.is_some() || self.wait.active();
-
-        if self.connectors.changed(self.poll) && waits {
-            wm_profile_report::frames::gauges::request(
-                wm_profile_report::frames::gauges::OUTPUT_HOTPLUG,
-            );
-            self.power.retry_at = None;
-            self.wait.look_now();
-            self.cancel_repaint()?;
-        }
-        Ok(())
-    }
-
     /// Arms the repaint timer for `RETRY_NS` after a refused DPMS wake so recovery
     /// does not rely solely on DRM uevents.
     pub(super) fn arm_wake_retry(&mut self) -> io::Result<()> {
         if let Some(at) = self.power.retry_at() {
             self.timer.set_at(at)?;
             self.deadline = Some(at);
+        }
+        Ok(())
+    }
+}
+
+impl Session<'_> {
+    /// The connectors changed: a wake or a resume that waits tries again in this pass.
+    pub(super) fn power_uevent(&mut self) -> io::Result<()> {
+        let waits = self.head.power.retry_at.is_some() || self.wait.active();
+
+        if self.connectors.changed(self.poll) && waits {
+            wm_profile_report::frames::gauges::request(
+                wm_profile_report::frames::gauges::OUTPUT_HOTPLUG,
+            );
+            self.head.power.retry_at = None;
+            self.wait.look_now();
+            self.head.cancel_repaint()?;
         }
         Ok(())
     }

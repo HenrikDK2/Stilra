@@ -54,6 +54,7 @@ fn candidate(
     }
 
     let fd = active
+        .head
         .plan
         .card
         .as_fd()
@@ -67,7 +68,7 @@ fn candidate(
     };
 
     let mut plan = plan.map_err(|error| error.to_string())?;
-    plan.inherit_restore(&active.plan);
+    plan.inherit_restore(&active.head.plan);
 
     Ok(plan)
 }
@@ -99,12 +100,12 @@ pub(crate) fn probe(
 
 /// Whether the active session drives HDR.
 pub(crate) fn active(session: Option<&Session<'_>>) -> bool {
-    session.is_some_and(|session| session.plan.color.hdr.is_some())
+    session.is_some_and(|session| session.head.plan.color.hdr.is_some())
 }
 
 /// DRM connector name (`DP-1`) of the active session.
 pub(crate) fn connector(session: Option<&Session<'_>>) -> Option<String> {
-    session.map(|session| session.plan.name.clone())
+    session.map(|session| session.head.plan.name.clone())
 }
 
 /// Keep preparation separate from the infallible installation of ready resources.
@@ -141,7 +142,7 @@ fn apply(
 
     same_size(&plan, state)?;
 
-    if plan.color.same_signalling(&active.plan.color) {
+    if plan.color.same_signalling(&active.head.plan.color) {
         set(options);
         return Ok(());
     }
@@ -210,7 +211,7 @@ pub(crate) fn reload(
     let held = options.runtime_hdr;
     options.reload_hdr(config);
     let planned = candidate(parts.devices, active, options, None)
-        .map(|plan| (!plan.color.same_signalling(&active.plan.color)).then_some(plan));
+        .map(|plan| (!plan.color.same_signalling(&active.head.plan.color)).then_some(plan));
 
     let swapped = match planned {
         Ok(Some(plan)) => swap(parts, options, state, plan),
@@ -249,7 +250,7 @@ fn swap(
     same_size(&plan, state)?;
     let active = parts.session.as_ref().ok_or("display not active")?;
     let output = |plan: &Plan| (plan.connector, plan.crtc);
-    same_output(output(&active.plan), output(&plan))?;
+    same_output(output(&active.head.plan), output(&plan))?;
     let options: &Options = options;
     stage(
         parts.session,
@@ -257,7 +258,7 @@ fn swap(
         |active, state| {
             let mut plan = plan;
             // Same device and output: share the registered descriptor and property identity.
-            plan.card = active.plan.card.clone();
+            plan.card = active.head.plan.card.clone();
             let planes =
                 super::start::PreparedPlanes::new(options, state.render.gpu.is_some(), &plan)
                     .map_err(|error| error.to_string())?;
@@ -270,16 +271,17 @@ fn swap(
         },
         |active| {
             active
+                .head
                 .disarm_for_replacement()
                 .map_err(|error| error.to_string())
         },
         |active, state, (prepared, planes)| {
-            active.install(prepared, state);
+            active.head.install(prepared, state);
             planes.install(state);
             if state.render.output_color.take().is_some() {
                 state.set_output_color(Default::default());
             }
-            options.start_color(state, Some(&active.plan), "kms");
+            options.start_color(state, Some(&active.head.plan), "kms");
             state.dirty.add(state.bounds());
         },
     )?;

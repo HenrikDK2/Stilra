@@ -1,9 +1,9 @@
 //! Runtime MaxFALL: a brightness change re-commits `HDR_OUTPUT_METADATA` without a modeset.
 
-use super::Session;
+use super::Head;
 use stilra_sys_display::drm;
 
-impl Session<'_> {
+impl Head<'_> {
     /// Re-commits the InfoFrame at SDR white `white` nits (times the brightness
     /// percentage). The driver is asked first with a test-only commit and the
     /// commit never allows a modeset; a refusal leaves the blob as it was and

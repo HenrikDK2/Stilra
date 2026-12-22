@@ -5,14 +5,14 @@ mod drm;
 use drm::complete_kms_staging;
 
 use super::{chord, noop::is_noop, profile_input};
-use crate::backend::kms::{Session, key_state::Record, plan::Result};
+use crate::backend::kms::{Seat, key_state::Record, plan::Result};
 use crate::{state::State, trace::Event};
 use std::io;
 use stilra_sys_display::evdev;
 use wayland_server::protocol::wl_pointer::{Axis, ButtonState};
 use wm_core::trace::InputId;
 
-impl Session<'_> {
+impl Seat<'_> {
     pub(super) fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {
         let mut batch = [evdev::InputEvent::default(); 32];
         // opt-switch: owner=lead since=2026-12-17

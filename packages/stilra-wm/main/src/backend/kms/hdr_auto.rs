@@ -127,7 +127,7 @@ fn connector(
     if session.waits_for_output() {
         return None;
     }
-    let held = &session.plan.name;
+    let held = &session.head.plan.name;
     let canvas = state.outputs.first()?.canvas;
 
     if options.hdr_mode(held) != Some(HdrMode::Auto) {

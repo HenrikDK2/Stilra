@@ -1,13 +1,15 @@
 use crate::backend::kms::cursor::{ColorFacts, Target};
-use crate::backend::kms::{FlipMode, Session, frame_trace, pacing, plan::Result, timing};
+use crate::backend::kms::{FlipMode, Head, frame_trace, pacing, plan::Result, timing};
 use crate::profile::motion::{self, Refusal};
 use crate::state::State;
 use stilra_sys_display::drm;
 
-impl Session<'_> {
+impl Head<'_> {
     /// The initial request attaches the cursor plane with the built-in arrow: `place`
     /// must detach it again when the frame draws the pointer itself.
-    pub(super) fn reattached_cursor_plane(plane: &mut Option<crate::backend::kms::CursorPlane>) {
+    pub(super) fn reattached_cursor_plane(
+        plane: &mut Option<crate::backend::kms::cursor::CursorPlane>,
+    ) {
         if let Some(plane) = plane {
             plane.visible = true;
         }

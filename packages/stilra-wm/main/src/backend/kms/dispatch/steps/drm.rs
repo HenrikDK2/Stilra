@@ -1,4 +1,4 @@
-use crate::backend::kms::{FlipMode, Session, frame_trace, plan::Result, timing};
+use crate::backend::kms::{FlipMode, Head, Session, frame_trace, plan::Result, timing};
 use crate::{state::State, trace::Event};
 use stilra_sys_display::drm::FlipEvent;
 
@@ -7,18 +7,24 @@ impl Session<'_> {
         &mut self,
         state: &mut State,
     ) -> Result<()> {
-        for event in self.plan.card.read_events(&mut [0; 4096])? {
+        for event in self.head.plan.card.read_events(&mut [0; 4096])? {
             let event = event?;
 
-            if self.vblank.complete(&event) {
-                self.timing.observe_callback(timing::timestamp(&event));
-                timing::complete_callback_vblank(state, &event);
-            } else if self.pending == Some(event.user_data) {
-                self.flip_completed(&event, state);
-            }
+            self.head.drm_event(&event, state);
         }
 
         Ok(())
+    }
+}
+
+impl Head<'_> {
+    fn drm_event(&mut self, event: &FlipEvent, state: &mut State) {
+        if self.vblank.complete(event) {
+            self.timing.observe_callback(timing::timestamp(event));
+            timing::complete_callback_vblank(state, event);
+        } else if self.pending == Some(event.user_data) {
+            self.flip_completed(event, state);
+        }
     }
 
     fn flip_completed(&mut self, event: &FlipEvent, state: &mut State) {

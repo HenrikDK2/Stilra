@@ -153,7 +153,7 @@ pub(super) fn leave(
     };
 
     active.pause(state, cooperative)?;
-    devices.borrow_mut().last = Some(active.plan.clone());
+    devices.borrow_mut().last = Some(active.head.plan.clone());
     state.direct.scanout = None;
     state.direct.planes = None;
     Ok(())
@@ -226,7 +226,7 @@ pub(super) fn resume<'a>(
 
 /// The rest of the state follows the output that `session` drives from now on.
 fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes: PreparedPlanes) {
-    let plan = &session.plan;
+    let plan = &session.head.plan;
     let size = (plan.mode.hdisplay.into(), plan.mode.vdisplay.into());
 
     planes.install(state);
@@ -238,7 +238,7 @@ fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes:
 
     options.start_color(state, Some(plan), "kms");
     session.wait.found();
-    session.returning.found();
+    session.head.returning.found();
     state.display_returned();
     state.dirty.add(state.bounds());
     state
@@ -268,10 +268,10 @@ pub(crate) fn step(
 
     match session.replacement(devices, options, state) {
         Ok((prepared, planes)) => {
-            if session.returning.refusals == 0 {
+            if session.head.returning.refusals == 0 {
                 stilra_log::info!("kms", output = prepared.plan.name, "display found");
             }
-            session.install(prepared, state);
+            session.head.install(prepared, state);
             show(session, options, state, planes);
         }
         Err(error) => {
@@ -301,7 +301,7 @@ impl Session<'_> {
             return Ok(());
         }
 
-        match self.draw_frame(state, input)? {
+        match self.head.draw_frame(state, input)? {
             Drawn::Refused => self.wait_after_refusal(state)?,
             Drawn::Lit => self.reconcile_inputs(state)?,
             Drawn::Settled => {}
@@ -319,13 +319,13 @@ impl Session<'_> {
 
     /// Goes dark after the returned output refused its first frame.
     fn wait_after_refusal(&mut self, state: &mut State) -> Result<()> {
-        let delay = self.returning.refused();
+        let delay = self.head.returning.refused();
         self.wait.put_off(stilra_sys::time::monotonic_ns(), delay);
         self.go_dark(state)
     }
 
     fn go_dark(&mut self, state: &mut State) -> Result<()> {
-        self.cancel_repaint()?;
+        self.head.cancel_repaint()?;
         self.arm_retry()?;
         state.display_left();
         Ok(())
@@ -351,10 +351,10 @@ impl Session<'_> {
         state: &State,
     ) -> Result<(Prepared, PreparedPlanes)> {
         let mut plan = on_any_mode(options, |options| {
-            let card = self.plan.card.as_fd().try_clone_to_owned()?;
+            let card = self.head.plan.card.as_fd().try_clone_to_owned()?;
             devices.borrow().resume(options, card)
         })?;
-        plan.card = self.plan.card.clone();
+        plan.card = self.head.plan.card.clone();
         let planes = PreparedPlanes::new(options, state.render.gpu.is_some(), &plan)?;
         Ok((Prepared::new(plan)?, planes))
     }

@@ -3,7 +3,7 @@
 //! with TEST_ONLY; accepted values ride in the flip and initial requests, so they land
 //! with the first untuned frame and survive later modesets.
 
-use super::{Session, plan::Plan};
+use super::{Head, plan::Plan};
 use crate::render::sdr_hardware::{self, Caps, Pending};
 use crate::state::State;
 use stilra_sys_display::drm;
@@ -137,7 +137,7 @@ impl Drop for CrtcColor {
     }
 }
 
-impl Session<'_> {
+impl Head<'_> {
     /// Applies pending SDR tables before the frame composes. A modeset frame takes only
     /// fade steps; a configuration change waits for the next flip, with bypass tables
     /// meanwhile so the shader alone tunes the modeset frame.

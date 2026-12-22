@@ -1,5 +1,10 @@
 //! Display resources built without changing the active session or compositor state.
-use super::{Buffer, CursorPlane, Plan, Session, blobs::Blobs, cursor, plan::Result};
+use super::{
+    Buffer, Head, Plan,
+    blobs::Blobs,
+    cursor::{self, CursorPlane},
+    plan::Result,
+};
 use crate::State;
 use stilra_sys_display::drm;
 
@@ -124,7 +129,7 @@ pub(super) fn detach_others(
     Ok(())
 }
 
-impl Session<'_> {
+impl Head<'_> {
     /// Preparation and timer disarm succeeded; installation performs no fallible work.
     pub(super) fn install(&mut self, prepared: Prepared, state: &mut State) {
         self.vblank.cancel(state);
