@@ -3,6 +3,7 @@
 use super::{Devices, Spec};
 use crate::handlers::tablet::Hardware;
 use crate::input::ownership::Source;
+use crate::output::outputs;
 use crate::state::State;
 use stilra_input::{Event, Raw};
 use wayland_server::{
@@ -57,12 +58,8 @@ impl State {
                 | Event::Tablet(_) => {
                     self.pointer.motion.note_client_event();
                     self.note_input();
-                    let index = *output_index.get_or_insert_with(|| {
-                        self.outputs
-                            .iter()
-                            .position(|output| Some(output.name.as_str()) == devices_output)
-                            .unwrap_or(0)
-                    });
+                    let index = *output_index
+                        .get_or_insert_with(|| outputs::touched(&self.outputs, devices_output));
 
                     if let Event::Tablet(frame) = event {
                         self.tablet_frame(id, time, index, frame);

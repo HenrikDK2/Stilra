@@ -25,6 +25,18 @@ fn the_primary_is_the_chosen_one_then_the_built_in_one_then_the_first() {
     assert_eq!(primary(&outputs, &named), 1, "a stand-in while it is away");
 }
 
+#[test]
+fn touch_covers_the_named_output_else_the_built_in_one() {
+    let mut outputs = vec![monitor(1, "DP-1"), monitor(2, "eDP-1"), monitor(3, "DP-2")];
+    outputs[2].description = "ACM Pen 42".into();
+    assert_eq!(touched(&outputs, None), 1);
+    assert_eq!(touched(&outputs, Some("DP-1")), 0);
+    assert_eq!(touched(&outputs, Some("ACM Pen 42")), 2);
+    assert_eq!(touched(&outputs, Some("DP-9")), 1, "unplugged");
+    outputs.remove(1);
+    assert_eq!(touched(&outputs, None), 0);
+}
+
 fn placed(positions: &[Option<(i32, i32)>]) -> Vec<(i32, i32)> {
     let mut outputs: Vec<_> = (1..)
         .zip(positions)
