@@ -46,7 +46,17 @@ impl State {
                 .filter(|_| surface.mapped)
                 .map_or((0, None), |rect| overlaps(&self.outputs, rect));
 
-            if surface.output != primary
+            let several = self.views.several();
+
+            if surface.output != primary && several {
+                let color = |id| self.views.color_of(id, &self.render);
+
+                if color(surface.output) != color(primary) {
+                    self.displays
+                        .color
+                        .surface_preferred(&surface.obj, false, color(primary));
+                }
+            } else if surface.output != primary
                 && self.hdr.per_output.is_some()
                 && self.render.output_color.is_some()
             {
@@ -60,7 +70,7 @@ impl State {
                 if sdr(surface.output) != sdr(primary) {
                     self.displays
                         .color
-                        .surface_preferred(&surface.obj, sdr(primary));
+                        .surface_preferred(&surface.obj, sdr(primary), None);
                 }
             }
 

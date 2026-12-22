@@ -10,6 +10,7 @@ use super::{
 };
 use crate::state::State;
 use std::io;
+use stilra_color::ColorDescription;
 use wm_core::layout::Rect;
 
 mod frame;
@@ -103,6 +104,46 @@ impl Views {
             .any(super::white_ease::WhiteEase::active)
     }
 
+    /// The colours the monitor of `output` shows; `None` while one frame is for all. Outside
+    /// every monitor the first one counts.
+    pub(crate) fn color_of(
+        &self,
+        output: Option<u32>,
+        render: &super::Renderer,
+    ) -> Option<ColorDescription> {
+        let index = output.and_then(|output| self.index(output)).unwrap_or(0);
+
+        self.several().then(|| {
+            self.output_color(index, render)
+                .map_or_else(Default::default, |color| color.description)
+        })
+    }
+
+    /// The HDR stage of a monitor, in `State` or here.
+    fn output_color<'a>(
+        &'a self,
+        index: usize,
+        render: &'a super::Renderer,
+    ) -> Option<&'a OutputColor> {
+        let parts = |index: usize| self.list.get(index).and_then(|view| view.parts.as_deref());
+        // The monitor whose turn it is left the home parts in its place.
+        let held = match (self.entered, parts(index)) {
+            (Some(entered), _) if entered == index => None,
+            (Some(entered), None) => parts(entered),
+            (_, held) => held,
+        };
+
+        held.map_or(&render.output_color, |parts| &parts.color.output_color)
+            .as_deref()
+    }
+
+    /// Whether any monitor shows HDR.
+    pub(crate) fn any_hdr(&self, render: &super::Renderer) -> bool {
+        let others = self.list.iter().filter_map(|view| view.parts.as_deref());
+
+        render.output_color.is_some() || { others }.any(|parts| parts.color.output_color.is_some())
+    }
+
     /// The outputs drawn one at a time.
     pub(crate) fn outputs(&self) -> Vec<u32> {
         self.list.iter().map(|view| view.output).collect()
@@ -163,6 +204,11 @@ impl State {
         if self.views.list.len() == 1 {
             self.views.list.clear();
             self.dirty.add(self.bounds());
+
+            let color = self.render.output_color.as_ref();
+            let color = color.map_or_else(Default::default, |color| color.description);
+            self.set_output_color(color);
+            self.announce_output_color();
         }
     }
 

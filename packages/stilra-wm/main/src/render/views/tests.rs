@@ -3,6 +3,7 @@ use super::*;
 use crate::state::Surface;
 use crate::testing::scene::Scene;
 
+mod hdr;
 mod locked;
 
 const LEFT: (i32, i32) = (96, 64);

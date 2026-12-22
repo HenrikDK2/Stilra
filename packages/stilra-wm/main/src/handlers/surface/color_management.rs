@@ -45,6 +45,9 @@ const MAX_FEEDBACK_PER_CLIENT: usize = 64;
 /// Hard cap across all clients on tracked color-management surface-feedback objects.
 const MAX_TOTAL_FEEDBACK: usize = 512;
 
+/// Most descriptions of other monitors remembered for their identity.
+const MAX_DESCRIBED: usize = 32;
+
 fn client_count<R: Resource>(items: &[R], new: &R) -> usize {
     items
         .iter()
@@ -94,6 +97,8 @@ mod tests;
 pub struct OutputColor {
     description: ColorDescription,
     identity: u32,
+    /// Image descriptions of other monitors while several are lit, newest last.
+    others: Vec<(ColorDescription, u32)>,
     sdr_identity: u32,
     serial: u32,
     pending_done: Vec<info::WpImageDescriptionInfoV1>,
@@ -148,6 +153,32 @@ impl OutputColor {
         }
     }
 
+    /// The image of a monitor with the colours `color`, one identity for equal ones.
+    fn image_of(&mut self, color: ColorDescription) -> Image {
+        if color == self.description {
+            return self.image();
+        }
+
+        // perf-ok: small fixed list (`MAX_DESCRIBED`).
+        let known = self.others.iter().find(|(known, _)| *known == color);
+        let id = known.map(|(_, id)| *id).unwrap_or_else(|| {
+            let id = self.next_id();
+
+            if self.others.len() == MAX_DESCRIBED {
+                self.others.remove(0);
+            }
+
+            self.others.push((color, id));
+            id
+        });
+
+        Image {
+            color,
+            id,
+            information: true,
+        }
+    }
+
     fn sdr_image(&mut self) -> Image {
         if self.sdr_identity == 0 {
             self.sdr_identity = self.next_id();
@@ -180,11 +211,18 @@ impl OutputColor {
             .retain(|f| f.is_alive() && f.data::<WlSurface>().is_some_and(Resource::is_alive));
     }
 
-    pub(crate) fn surface_preferred(&mut self, surface: &WlSurface, sdr: bool) {
-        let id = if sdr {
-            self.sdr_image().id
-        } else {
-            self.image().id
+    /// The surface shows on another monitor. `sdr` is whether that one is an SDR part of an
+    /// HDR frame, `color` what it shows when each monitor has its own.
+    pub(crate) fn surface_preferred(
+        &mut self,
+        surface: &WlSurface,
+        sdr: bool,
+        color: Option<ColorDescription>,
+    ) {
+        let id = match color {
+            Some(color) => self.image_of(color).id,
+            None if sdr => self.sdr_image().id,
+            None => self.image().id,
         };
 
         for feedback in &self.feedback {
@@ -197,6 +235,11 @@ impl OutputColor {
 
 impl State {
     pub fn set_output_color(&mut self, description: ColorDescription) {
+        // Each monitor has its own; the views know them.
+        if self.views.several() {
+            return self.announce_output_color();
+        }
+
         let c = &mut self.displays.color;
 
         if c.description == description {
@@ -221,19 +264,13 @@ impl State {
             }
         }
 
-        let sdr = self.displays.color.sdr_image().id;
-        let output = self.displays.color.image().id;
-
-        for feedback in &self.displays.color.feedback {
-            let preferred = feedback
+        for index in 0..self.displays.color.feedback.len() {
+            let preferred = self.displays.color.feedback[index]
                 .data::<WlSurface>()
                 .and_then(|object| self.surfaces.iter().find(|surface| surface.obj == *object))
                 .and_then(|surface| surface.output);
-            feedback.preferred_changed(if self.sdr_description(preferred) {
-                sdr
-            } else {
-                output
-            });
+            let image = self.output_description(preferred).id;
+            self.displays.color.feedback[index].preferred_changed(image);
         }
     }
 
@@ -246,7 +283,9 @@ impl State {
     }
 
     fn output_description(&mut self, id: Option<u32>) -> Image {
-        if self.sdr_description(id) {
+        if let Some(color) = self.views.color_of(id, &self.render) {
+            self.displays.color.image_of(color)
+        } else if self.sdr_description(id) {
             self.displays.color.sdr_image()
         } else {
             self.displays.color.image()

@@ -1,0 +1,122 @@
+//! An HDR monitor beside an SDR one.
+use super::*;
+use crate::{
+    backend::kms::Pixels,
+    commit::color::SurfaceColor,
+    render::{
+        hdr_surface,
+        output_color::{start_sdr, start_with_target},
+    },
+};
+use stilra_color::Transfer;
+
+fn film() -> ColorDescription {
+    ColorDescription {
+        transfer: Transfer::Pq,
+        ..ColorDescription::scrgb()
+    }
+}
+
+/// [`desktop`] with a small HDR picture on each monitor.
+fn cinema() -> Option<Scene> {
+    let mut scene = desktop()?;
+
+    for (id, rect) in [
+        (7, Rect::new(30, 40, 16, 16)),
+        (8, Rect::new(LEFT.0 + 40, 60, 16, 16)),
+    ] {
+        let index = scene.surface(0, id);
+        let surface = &mut scene.state.surfaces[index];
+        surface.rect = Some(rect);
+        surface.mapped = true;
+        surface.decoration.border = false;
+        surface.image.w = rect.w;
+        surface.image.h = rect.h;
+        surface.image.alpha = false;
+        surface.order.layer = 2;
+        surface.hints.color = Some(Box::new(SurfaceColor::described_for_test(film())));
+        paint(surface, id);
+        surface.damage.add(Rect::new(0, 0, rect.w, rect.h));
+        hdr_surface::import(&mut scene.state, index);
+    }
+
+    scene.state.note_hdr_visibility();
+    Some(scene)
+}
+
+fn start_hdr(state: &mut State) {
+    start_with_target(state, plain_settings(), Pixels::Pending);
+}
+
+fn paths(state: &State) -> Vec<Option<&'static str>> {
+    let films = state.surfaces.iter();
+    films
+        .filter_map(|surface| surface.image.hdr.as_ref())
+        .map(|image| image.output_path())
+        .collect()
+}
+
+#[stilra_unit::test]
+fn an_hdr_monitor_and_an_sdr_one_each_show_a_film_their_way() {
+    let (Some(mut hdr), Some(mut sdr), Some(mut split)) = (cinema(), cinema(), cinema()) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    let ids: Vec<_> = split.state.outputs.iter().map(|output| output.id).collect();
+    start_hdr(&mut hdr.state);
+    start_sdr(&mut sdr.state, plain_settings());
+    let state = &mut split.state;
+    state.split_views(&ids);
+    state.in_view(ids[1], start_hdr);
+    state.in_view(ids[0], |state| start_sdr(state, plain_settings()));
+
+    let expected = [
+        draw(&mut sdr.state).swap_remove(0),
+        draw(&mut hdr.state).swap_remove(1),
+    ];
+    let shown = draw(state);
+
+    assert_eq!(paths(state), [None, Some("direct")]);
+    assert!(shown[0] == expected[0], "the SDR monitor");
+    assert!(shown[1] == expected[1], "the HDR monitor");
+
+    // One monitor's frame changes nothing for the other's.
+    state.dirty.add(state.outputs[0].canvas);
+    draw(state);
+    assert_eq!(paths(state), [None, Some("direct")]);
+    let idle = |state: &mut State, id| state.in_view(id, |state| state.dirty.is_empty());
+    assert!(idle(state, ids[1]));
+}
+
+#[stilra_unit::test]
+fn programs_learn_the_colours_of_their_monitor() {
+    let mut scene = Scene::new(1);
+    let state = &mut scene.state;
+    state.add_outputs(1);
+    state.display_replaced(LEFT, 60_000);
+    let ids: Vec<_> = state.outputs.iter().map(|output| output.id).collect();
+    let color = |state: &State, id| state.views.color_of(Some(id), &state.render);
+    assert_eq!(color(state, ids[0]), None);
+
+    state.split_views(&ids);
+    state.in_view(ids[1], start_hdr);
+    let hdr = color(state, ids[1]).unwrap();
+    assert_ne!(hdr, ColorDescription::default());
+    assert_eq!(color(state, ids[0]), Some(ColorDescription::default()));
+
+    // The same during any monitor's turn.
+    for turn in &ids {
+        state.in_view(*turn, |state| {
+            assert_eq!(color(state, ids[1]), Some(hdr));
+            assert_eq!(color(state, ids[0]), Some(ColorDescription::default()));
+            assert!(state.views.any_hdr(&state.render));
+        });
+    }
+
+    // The monitor that is left speaks for the whole desktop again.
+    state.drop_view(ids[0]);
+    assert_eq!(color(state, ids[1]), None);
+    assert_eq!(
+        state.render.output_color.as_ref().map(|c| c.description),
+        Some(hdr)
+    );
+}

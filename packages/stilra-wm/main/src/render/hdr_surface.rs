@@ -253,6 +253,8 @@ pub(crate) fn plan(s: &mut State) {
     };
 
     let mut active = false;
+    let drawn = s.drawn_area();
+    let several = s.views.several();
 
     // Resolve upper paths first so lower HDR images can feed HDR overlays.
     for i in (0..scene.ordered().count()).rev() {
@@ -267,6 +269,12 @@ pub(crate) fn plan(s: &mut State) {
 
         active = true;
         let area = image_rect(surface).clip(scene.bounds);
+
+        // The monitor that shows it decides.
+        if several && area.clip(drawn).is_empty() {
+            continue;
+        }
+
         let intersects = |r: Rect| {
             let a = area.clip(r);
             a.w > 0 && a.h > 0
@@ -291,7 +299,9 @@ pub(crate) fn plan(s: &mut State) {
                 w.rect.is_some_and(intersects)
                     && (w.material.effects.blur > 0 || w.material.effects.frost > 0)
             });
+        // One across several monitors takes the path all of them have.
         let direct = s.render.output_color.is_some()
+            && area.clip(drawn) == area
             && !s.render.anim.scene_overlay()
             && (!s.mixed_hdr()
                 || s.outputs
