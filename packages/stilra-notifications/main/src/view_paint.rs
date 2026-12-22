@@ -5,7 +5,7 @@ use stilra_ui::Theme;
 
 impl State {
     pub fn repaint(&mut self) {
-        self.last_tick = monotonic_ns();
+        self.pacing.repainted();
         self.bars.invalidate();
 
         if let Some(view) = &mut self.view {
@@ -23,7 +23,7 @@ impl State {
 
         if !self.bars.unchanged(fills) {
             view.invalidate_rect(area);
-            self.last_tick = monotonic_ns();
+            self.pacing.repainted();
         }
     }
 
@@ -42,8 +42,6 @@ impl State {
         let surface = view.surface().clone();
         let scale = view.scale();
         let size = view.size();
-        let clock = &mut self.clock;
-        let requested = &mut self.last_frame;
         let area = Rect::new(0, 0, size.width as i32, size.height as i32);
         let full = self.bars.full();
         let fading_fills = self
@@ -55,9 +53,8 @@ impl State {
         }
         let sprites = animating.then_some(&mut self.sprites);
         let painted = view.paint(&self.shm, queue, |physical, buffer| {
-            if animating && clock.ready() {
-                clock.request(&surface, queue);
-                *requested = now;
+            if animating {
+                self.pacing.request(&surface, queue, now);
             }
 
             let stride = physical.width as usize;

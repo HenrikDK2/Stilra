@@ -83,8 +83,7 @@ impl State {
             self.pointer = Interact::default();
             self.pointer_inside = false;
             self.tint = ActionTint::default();
-            self.last_frame = 0;
-            self.clock.reset();
+            self.pacing.new_surface();
 
             let layer = LayerSurface::builder(Layer::Overlay)
                 .namespace("notifications")
