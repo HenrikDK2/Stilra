@@ -27,6 +27,7 @@ mod dmabuf_texture;
 pub use dmabuf_texture::DmabufTexture;
 mod effect_pool;
 mod hdr_pipelines;
+mod host_import;
 mod host_pixels;
 mod layers;
 mod shm_probe;

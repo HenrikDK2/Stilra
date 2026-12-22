@@ -7,13 +7,10 @@
 
 use super::check;
 use super::ffi::*;
-use super::instance::Instance;
+use super::instance::{Instance, VK_API_VERSION_1_2};
 use super::loader::Library;
 use std::io::Result;
 use std::ptr::{null, null_mut};
-
-/// `VK_API_VERSION_1_2`: variant 0, major 1, minor 2, patch 0.
-const VK_API_VERSION_1_2: u32 = (1 << 22) | (2 << 12);
 
 impl Instance {
     /// Creates the instance on `driver` alone: no loader, no layers, no other ICD.
@@ -39,19 +36,8 @@ impl Instance {
             )?;
         }
 
-        let destructor = InstanceDestroy::load(get, handle)?;
-        let functions = InstanceFns::load(get, handle).inspect_err(|_| {
-            // SAFETY: live instance with no logical devices.
-            unsafe { (destructor.destroy)(handle, null()) }
-        })?;
-
-        Ok(Self {
-            _lib: lib,
-            _driver: None,
-            handle,
-            get,
-            functions,
-        })
+        // SAFETY: `handle` was just created and has no other owner.
+        unsafe { Self::adopt(lib, None, get, handle) }
     }
 }
 

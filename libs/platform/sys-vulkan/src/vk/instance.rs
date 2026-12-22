@@ -58,6 +58,22 @@ impl Instance {
             )?;
         }
 
+        // SAFETY: `handle` was just created and has no other owner.
+        unsafe { Self::adopt(lib, driver.map(|(library, _)| library), get, handle) }
+    }
+
+    /// Takes over the new instance `handle`; destroys it if its functions do not load.
+    ///
+    /// # Safety
+    ///
+    /// `handle` must be a live instance that `get`, a function of `lib` or `driver`, created.
+    /// Nothing else may own it.
+    pub(super) unsafe fn adopt(
+        lib: Library,
+        driver: Option<Library>,
+        get: GetProc,
+        handle: Handle,
+    ) -> Result<Self> {
         let destructor = InstanceDestroy::load(get, handle)?;
         let functions = InstanceFns::load(get, handle).inspect_err(|_| {
             // SAFETY: live instance with no logical devices.
@@ -66,7 +82,7 @@ impl Instance {
 
         Ok(Self {
             _lib: lib,
-            _driver: driver.map(|(library, _)| library),
+            _driver: driver,
             handle,
             get,
             functions,
