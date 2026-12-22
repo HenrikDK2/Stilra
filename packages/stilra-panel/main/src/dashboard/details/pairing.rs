@@ -39,6 +39,20 @@ impl Screen {
         None
     }
 
+    /// The Bluetooth section is left: nobody sees what a scan would still find.
+    pub fn end_bluetooth_scan(&mut self) {
+        use crate::{
+            details::Action,
+            drawer::{Command, View},
+            popup::Control,
+        };
+
+        if self.drawer == Some(View::Section(Control::Bluetooth)) {
+            self.commands
+                .push(Command::Choose(Action::Discovery(false)));
+        }
+    }
+
     pub fn answer_pairing(&mut self, accept: bool) {
         let Some((Prompt::Bluetooth(serial, kind), text)) = &self.options.reply else {
             return;

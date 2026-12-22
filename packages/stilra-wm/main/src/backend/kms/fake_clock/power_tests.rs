@@ -113,29 +113,6 @@ fn locked_idle_screen_off_wakes_on_input_back_to_lock_screen() {
     assert_eq!(state.veil_areas(canvas).count(), 0);
 }
 
-/// A program draws into the buffers it got back; without one it waits.
-#[stilra_unit::test]
-fn buffers_replaced_while_the_display_is_off_are_released() {
-    let mut scene = crate::testing::scene::Scene::new(1);
-    let mut options = Options::default();
-    options.fake = Some("clock".parse().unwrap());
-    let mut clock = clock(&options, 60).unwrap();
-    let timer = Timer::new().unwrap();
-    scene.state.dirty.clear();
-    blank(&mut scene.state, &mut clock);
-    scene.state.discard_blanked_damage();
-    assert!(clock.power_gate(&mut scene.state));
-
-    for _ in 0..3 {
-        let buffer = scene.test_buffer(0);
-        let id = wayland_server::Resource::id(&buffer).protocol_id();
-        scene.state.dma_release.retire(Some(buffer));
-        clock.draw(&mut scene.state, &timer, None).unwrap();
-        assert!(clock.powered_off(), "no frame is drawn for it");
-        assert_eq!(scene.released(), [(0, id)]);
-    }
-}
-
 /// Screen copies report when their frame reaches the screen, not when it was composed.
 #[stilra_unit::test]
 fn a_captured_frame_reports_the_refresh_it_is_shown_at() {
@@ -162,4 +139,27 @@ fn a_captured_frame_reports_the_refresh_it_is_shown_at() {
     clock.timing.clear_anchor();
     let (start, shown) = composed(&clock);
     assert_eq!(shown, start);
+}
+
+/// A program draws into the buffers it got back; without one it waits.
+#[stilra_unit::test]
+fn buffers_replaced_while_the_display_is_off_are_released() {
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let mut options = Options::default();
+    options.fake = Some("clock".parse().unwrap());
+    let mut clock = clock(&options, 60).unwrap();
+    let timer = Timer::new().unwrap();
+    scene.state.dirty.clear();
+    blank(&mut scene.state, &mut clock);
+    scene.state.discard_blanked_damage();
+    assert!(clock.power_gate(&mut scene.state));
+
+    for _ in 0..3 {
+        let buffer = scene.test_buffer(0);
+        let id = wayland_server::Resource::id(&buffer).protocol_id();
+        scene.state.dma_release.retire(Some(buffer));
+        clock.draw(&mut scene.state, &timer, None).unwrap();
+        assert!(clock.powered_off(), "no frame is drawn for it");
+        assert_eq!(scene.released(), [(0, id)]);
+    }
 }

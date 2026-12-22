@@ -49,20 +49,10 @@ fn preview_name(name: &OsStr) -> bool {
         return true;
     }
 
-    let Some(extension) = path.extension() else {
-        return false;
-    };
-
-    [
-        "png", "jpg", "jpeg", "jfif", "ppm", "pgm", "pnm", "gif", "bmp", "ico", "webp", "tif",
-        "tiff", "svg",
-    ]
-    .iter()
-    .any(|format| {
-        extension
-            .as_encoded_bytes()
-            .eq_ignore_ascii_case(format.as_bytes())
-    })
+    thumb::supported_path(path)
+        || path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("svg"))
 }
 
 #[cfg(test)]
@@ -89,6 +79,18 @@ mod tests {
         assert_eq!(lane(&entries, link, Priority::Prefetch), Some(Lane::Image));
         let pe = entries.push("Setup.ExE".as_ref(), Kind::File).unwrap();
         assert_eq!(lane(&entries, pe, Priority::Prefetch), Some(Lane::Image));
+    }
+
+    #[test]
+    fn every_image_format_files_can_decode_has_a_preview() {
+        for (format, extensions) in files_ops::thumb::FORMATS {
+            for extension in *extensions {
+                let name = format!("picture.{}", extension.to_uppercase());
+                assert!(preview_name(name.as_ref()), "{format}: {name}");
+            }
+        }
+        assert!(preview_name("drawing.svg".as_ref()));
+        assert!(!preview_name("notes.txt".as_ref()) && !preview_name("png".as_ref()));
     }
 
     #[test]

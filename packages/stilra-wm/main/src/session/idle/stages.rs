@@ -49,6 +49,22 @@ impl Stage {
     }
 }
 
+/// Apps left running write without limit, and nothing else wakes up to notice.
+fn trim_app_output() {
+    let trim = || {
+        if let Err(error) = stilra_log::trim_app_output() {
+            stilra_log::warn!("log", "trim app output: {error}");
+        }
+    };
+
+    if let Err(error) = std::thread::Builder::new()
+        .name("log-trim".into())
+        .spawn(trim)
+    {
+        stilra_log::warn!("log", "trim app output: {error}");
+    }
+}
+
 impl State {
     pub(super) fn run_idle_stage(&mut self, stage: Stage, now: u64) {
         // opt-switch: owner=lead since=2026-12-16
@@ -60,6 +76,7 @@ impl State {
 
         if matches!(stage, Stage::Dim | Stage::Lock) {
             stilra_sys::memory::release_unused_heap();
+            trim_app_output();
         }
 
         self.trace
