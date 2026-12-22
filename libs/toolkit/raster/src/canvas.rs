@@ -132,13 +132,33 @@ impl<'a> Canvas<'a> {
 
     /// Blends `color` through `mask` placed with its top-left corner at `(x, y)`.
     pub fn composite(&mut self, mask: &Mask, x: i32, y: i32, color: Color) {
-        let area = Rect::new(x, y, mask.width as u32, mask.height as u32);
-        self.composite_corners(mask, area, color);
+        let area = self
+            .clip
+            .intersect(Rect::new(x, y, mask.width as u32, mask.height as u32));
+        let width = area.width as usize;
+
+        if width == 0 {
+            return;
+        }
+
+        for dy in area.y..area.y + area.height as i32 {
+            let start = self.pixel_index(area.x, dy);
+            let source = (dy - y) as usize * mask.width + (area.x - x) as usize;
+            blend_row(
+                &mut self.pixels[start..start + width],
+                color,
+                &mask.pixels[source..source + width],
+            );
+        }
     }
 
     /// Blends `color` over `area` through the coverage of its corners, drawn with
     /// [`Mask::fill_corners`]. The middle columns and rows the mask lacks are fully covered.
     pub fn composite_corners(&mut self, mask: &Mask, area: Rect, color: Color) {
+        if (mask.width, mask.height) == (area.width as usize, area.height as usize) {
+            return self.composite(mask, area.x, area.y, color);
+        }
+
         let visible = self.clip.intersect(area);
         let width = visible.width as usize;
 
@@ -175,6 +195,7 @@ impl<'a> Canvas<'a> {
 }
 
 /// Blends `color` over a row of pixels through their `coverage`.
+#[inline]
 fn blend_row(dst: &mut [u32], color: Color, coverage: &[u8]) {
     // Uniform blocks, long through the center of panel masks, blend as one run.
     let mut run = (0, coverage.first().copied().unwrap_or(0));
