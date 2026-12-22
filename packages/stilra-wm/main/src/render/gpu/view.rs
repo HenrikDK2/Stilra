@@ -4,6 +4,9 @@ use std::io::Result;
 use stilra_sys_vulkan::vk;
 use wm_core::layout::Rect;
 
+#[cfg(feature = "unit-tests")]
+mod tests;
+
 /// The images, readback and lookup tables of a monitor that is not being drawn.
 pub(crate) struct View {
     screen: vk::Screen,

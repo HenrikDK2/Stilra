@@ -87,16 +87,19 @@ impl Readback {
         self.composition_pending || self.damage.is_some()
     }
 
+    /// Whether the GPU still works on this frame.
+    pub fn running(&self) -> bool {
+        self.fence.as_ref().is_some_and(|fence| {
+            matches!(
+                stilra_sys_dmabuf::dmabuf::sync_file_ready(fence.as_fd()),
+                Ok(false)
+            )
+        })
+    }
+
     /// Whether the loop waited for the fence of this frame, and it is over.
     pub fn woke(&self) -> bool {
-        self.watched
-            && self.signalled_ns.is_none()
-            && self.fence.as_ref().is_some_and(|fence| {
-                !matches!(
-                    stilra_sys_dmabuf::dmabuf::sync_file_ready(fence.as_fd()),
-                    Ok(false)
-                )
-            })
+        self.watched && self.signalled_ns.is_none() && self.fence.is_some() && !self.running()
     }
 
     /// The fence of the frame in flight is held for its flip or readback.

@@ -89,24 +89,26 @@ impl State {
         }
     }
 
-    /// Whether the frame of another monitor still runs on the GPU. The loop then wakes when
-    /// it is done.
+    /// Whether the frame of another monitor still runs on the GPU, which takes one at a
+    /// time. The loop then wakes when it is done.
     pub(crate) fn gpu_taken(&mut self, poll: &Poll) -> bool {
-        let gpu = self.render.gpu.as_ref();
-
-        if !self.views.several() || gpu.is_none_or(|gpu| gpu.core.canvas.idle().unwrap_or(true)) {
+        if !self.views.several() {
             return false;
         }
 
-        self.views.outputs().into_iter().any(|output| {
+        let taken = self.views.outputs().into_iter().any(|output| {
             self.in_view(output, |state| {
-                let gpu = state.render.gpu.as_mut();
-
-                gpu.is_some_and(|gpu| {
-                    gpu.core.capture.holds_fence() && gpu.core.capture.watch_held(poll).is_ok()
-                })
+                let capture = state.render.gpu.as_mut().map(|gpu| &mut gpu.core.capture);
+                capture.is_some_and(|held| held.running() && held.watch_held(poll).is_ok())
             })
-        })
+        });
+
+        // The device can be a moment behind the fence it signalled.
+        if !taken && let Some(gpu) = &self.render.gpu {
+            let _ = gpu.core.canvas.completed();
+        }
+
+        taken
     }
 
     fn finish_watched_frame(&mut self, poll: &Poll) {
