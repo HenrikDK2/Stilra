@@ -7,8 +7,9 @@
 //! SDR drawing operations, so exclusion rules turn the offer off.
 
 use super::{Formats, Session};
-use crate::{backend::kms::Pixels, state::State};
+use crate::state::State;
 use wayland_server::Resource;
+use wm_core::pixels::Pixels;
 
 #[cfg(feature = "unit-tests")]
 mod tests;

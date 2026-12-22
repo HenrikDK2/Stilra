@@ -154,3 +154,10 @@ pub fn describe(request: &[Assignment], planes: &[KmsPlane]) -> String {
 
     text
 }
+
+/// The compositor's cursor sprite framebuffer and where it is shown.
+#[derive(Clone, Copy)]
+pub struct CursorImage {
+    pub fb: u32,
+    pub rect: Rect,
+}
