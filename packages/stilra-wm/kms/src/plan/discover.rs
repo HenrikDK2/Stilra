@@ -43,7 +43,7 @@ fn open_card(
 }
 
 impl Plan {
-    /// The first usable monitor.
+    /// The first connected monitor; its failure is an error.
     pub fn discover(
         opts: &Options,
         open: impl FnMut(&Path) -> io::Result<Card>,
@@ -53,10 +53,17 @@ impl Plan {
             limit: 1,
         };
 
-        Ok(Self::discover_all(opts, &wanted, open)?.and_then(|mut found| found.lit.pop()))
+        let Some(mut found) = Self::discover_all(opts, &wanted, open)? else {
+            return Ok(None);
+        };
+
+        match found.dark.pop() {
+            Some(dark) => Err(dark.reason),
+            None => Ok(found.lit.pop()),
+        }
     }
 
-    /// The monitors of the first card that has one; `None` without any.
+    /// The monitors of the first card that has a wanted one connected; `None` without any.
     pub fn discover_all(
         opts: &Options,
         wanted: &Wanted<'_>,
@@ -86,7 +93,7 @@ impl Plan {
 
             let found = heads::find(opts, (&card, &node.node), wanted)?;
 
-            if !found.lit.is_empty() {
+            if !found.lit.is_empty() || !found.dark.is_empty() {
                 return Ok(Some(found));
             }
         }

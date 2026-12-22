@@ -227,6 +227,7 @@ impl Card {
         Ok(crtc)
     }
 
+    /// The connector with the modes and the EDID of its last probe; never blocks on it.
     pub fn connector(&self, id: u32) -> io::Result<Connector> {
         let mut query = ConnectorInfo {
             connector_id: id,
@@ -274,6 +275,19 @@ impl Card {
             properties,
             edid,
         })
+    }
+
+    /// Asks the monitor for its modes and EDID, which [`Self::connector`] then returns. The
+    /// kernel does this by itself only while no session holds the display. It takes as long
+    /// as the monitor needs to answer, so it does not belong on an event loop.
+    pub fn probe_connector(&self, id: u32) -> io::Result<()> {
+        // Room for zero modes is the request to probe.
+        let mut query = ConnectorInfo {
+            connector_id: id,
+            ..Default::default()
+        };
+
+        self.rw(DRM_IOCTL_MODE_GETCONNECTOR_NR, &mut query)
     }
 
     pub fn plane_ids(&self) -> io::Result<Vec<u32>> {

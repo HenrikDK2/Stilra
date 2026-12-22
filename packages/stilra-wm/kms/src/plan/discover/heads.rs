@@ -31,7 +31,7 @@ pub struct Found {
 /// A connected monitor that shows nothing, and why.
 pub struct Dark {
     pub name: String,
-    pub reason: String,
+    pub reason: Box<dyn std::error::Error>,
 }
 
 /// A connected monitor before its hardware is chosen.
@@ -61,8 +61,8 @@ pub(super) struct Planes<'a> {
     pub cursor: Option<&'a drm::Plane>,
 }
 
-/// Plans every wanted monitor of the card. With one monitor its failure is the result;
-/// beside others it only stays dark.
+/// Plans every wanted monitor of the card. One that cannot light up stays dark and holds
+/// up no other.
 pub(super) fn find(
     opts: &Options,
     (card, node): (&Card, &Path),
@@ -70,14 +70,6 @@ pub(super) fn find(
 ) -> Result<Found> {
     let resources = card.resources()?;
     let mut found = Found::default();
-    let mut first_error = None;
-    let mut refuse = |found: &mut Found, name: String, error: Box<dyn std::error::Error>| {
-        found.dark.push(Dark {
-            name,
-            reason: error.to_string(),
-        });
-        first_error.get_or_insert(error);
-    };
     let mut monitors = Vec::new();
 
     for connector in connected(opts, (card, &resources), wanted)? {
@@ -85,7 +77,7 @@ pub(super) fn find(
 
         match monitor(opts, connector, name.clone()) {
             Ok(monitor) => monitors.push(monitor),
-            Err(error) => refuse(&mut found, name, error),
+            Err(reason) => found.dark.push(Dark { name, reason }),
         }
     }
 
@@ -104,15 +96,15 @@ pub(super) fn find(
 
             match plan {
                 Ok(plan) => found.lit.push(plan),
-                Err(error) => refuse(&mut found, monitor.name.clone(), error),
+                Err(reason) => found.dark.push(Dark {
+                    name: monitor.name.clone(),
+                    reason,
+                }),
             }
         }
     }
 
-    match first_error {
-        Some(error) if found.lit.is_empty() => Err(error),
-        _ => Ok(found),
-    }
+    Ok(found)
 }
 
 /// The connectors with a monitor that may light up.
