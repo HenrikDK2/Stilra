@@ -213,7 +213,7 @@ impl Session {
             used: self.seq,
             resident: Residency::Empty,
             hdr: buffer
-                .data::<crate::handlers::Buffer>()
+                .data::<wm_buffer::shm::Buffer>()
                 .is_some_and(|shm| shm.ten_bit),
         };
 

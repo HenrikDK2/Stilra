@@ -3,6 +3,8 @@
 //! Pixels are copied out of the client's shm buffers at `add_buffer`, so the
 //! client may release them at once.
 
+mod pixels;
+
 use crate::handlers::protocol_trace::ProtocolEvent;
 use crate::handlers::*;
 use crate::trace::Event;
@@ -17,19 +19,20 @@ use wayland_protocols::xdg::toplevel_icon::v1::server::{
     xdg_toplevel_icon_manager_v1 as manager, xdg_toplevel_icon_v1 as icon,
 };
 use wayland_server::backend::ClientId;
+use wm_buffer::shm::Buffer;
 
 /// Icon sizes advertised to clients: the panel draws 32 px icons at scale 1 and 2.
 const PREFERRED_SIZES: [i32; 2] = [32, 64];
 
-/// Largest accepted image side, stored icon side, per-icon copy attempts, and per-client budget.
-const MAX_SIDE: i32 = 512;
+/// Stored icon side and per-client budget.
 const MAX_STORED_SIDE: i32 = 64;
-const MAX_COPY_ATTEMPTS: usize = 8;
 const MAX_CLIENT_ICON_BYTES: usize = 1024 * 1024;
 
 /// One square image: premultiplied ARGB8888 rows, `size * size` long.
 pub struct IconImage {
     pub size: i32,
+    /// Side of the client's buffer, larger than `size` when it was shrunk for storage.
+    buffer_size: i32,
     pub scale: i32,
     pub pixels: Vec<u32>,
 }
@@ -42,6 +45,26 @@ pub struct ToplevelIcon {
     pub images: Vec<IconImage>,
     budget: Option<Arc<AtomicUsize>>,
     charged_bytes: usize,
+}
+
+impl ToplevelIcon {
+    /// Adds a charged image; it replaces the one of the same buffer size and scale.
+    fn add(&mut self, image: IconImage) {
+        let same =
+            |old: &IconImage| (old.buffer_size, old.scale) == (image.buffer_size, image.scale);
+
+        let Some(old) = self.images.iter().position(same) else {
+            self.images.push(image);
+            return;
+        };
+        let replaced = std::mem::replace(&mut self.images[old], image);
+        let freed = replaced.pixels.len() * 4;
+        self.charged_bytes -= freed;
+
+        if let Some(budget) = &self.budget {
+            budget.fetch_sub(freed, Ordering::Relaxed);
+        }
+    }
 }
 
 impl Drop for ToplevelIcon {
@@ -219,14 +242,14 @@ impl Dispatch<icon::XdgToplevelIconV1, Mutex<IconDraft>> for State {
                 // Only the backing and shape are protocol requirements. Resource
                 // limits, unsupported formats and failed reads skip one variant.
                 match fits
-                    .then(|| read_image(shm, scale, &mut draft.copy_attempts))
+                    .then(|| pixels::read(shm, scale, &mut draft.copy_attempts))
                     .flatten()
                 {
                     Some(image) => {
                         let used = image.pixels.len() * 4;
                         budget.fetch_add(used, Ordering::Relaxed);
                         icon.charged_bytes += used;
-                        icon.images.push(image);
+                        icon.add(image);
                     }
                     None => draft.skipped_image = true,
                 }
@@ -234,83 +257,6 @@ impl Dispatch<icon::XdgToplevelIconV1, Mutex<IconDraft>> for State {
             _ => {}
         }
     }
-}
-
-/// Copy a square shm buffer's pixels, downscaling accepted variants larger than `MAX_STORED_SIDE`.
-fn read_image(shm: &Buffer, scale: i32, attempts: &mut usize) -> Option<IconImage> {
-    let _tag = stilra_sys_profiling::heap_profile::Tag::new(
-        stilra_sys_profiling::heap_profile::Subsystem::Icons,
-    );
-
-    let size = shm.w;
-
-    if !(1..=MAX_SIDE).contains(&size) || shm.ten_bit || *attempts >= MAX_COPY_ATTEMPTS {
-        return None;
-    }
-
-    // Charge before allocating, even if a truncated pool makes the copy fail.
-    *attempts += 1;
-    let map = shm.read_mapping().ok()?;
-    let row_bytes = size as usize * 4;
-    let mut bytes = vec![0; row_bytes * size as usize];
-
-    // The pool fd is a local file (checked at CreatePool); the kernel-mediated copy
-    // cannot SIGBUS if the client truncates it.
-    if !map.copy_rows(
-        shm.offset,
-        shm.stride,
-        &mut bytes,
-        row_bytes,
-        row_bytes,
-        size as usize,
-    ) {
-        return None;
-    }
-
-    let opaque = if shm.alpha { 0 } else { 0xff00_0000 };
-    let stored = size.min(MAX_STORED_SIDE);
-    let pixels = if stored < size {
-        downscale_square(&bytes, size as usize, stored as usize, opaque)
-    } else {
-        bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|pixel| u32::from_le_bytes(*pixel) | opaque)
-            .collect()
-    };
-
-    Some(IconImage {
-        size: stored,
-        scale: scale.max(1),
-        pixels,
-    })
-}
-
-fn downscale_square(source: &[u8], src_side: usize, dst_side: usize, opaque: u32) -> Vec<u32> {
-    let mut out = Vec::with_capacity(dst_side * dst_side);
-    for dy in 0..dst_side {
-        let y0 = dy * src_side / dst_side;
-        let y1 = ((dy + 1) * src_side / dst_side).max(y0 + 1).min(src_side);
-        for dx in 0..dst_side {
-            let x0 = dx * src_side / dst_side;
-            let x1 = ((dx + 1) * src_side / dst_side).max(x0 + 1).min(src_side);
-            let mut sum = [0u32; 4];
-            let mut count = 0u32;
-            for y in y0..y1 {
-                for x in x0..x1 {
-                    let off = (y * src_side + x) * 4;
-                    for (acc, &byte) in sum.iter_mut().zip(&source[off..off + 4]) {
-                        *acc += u32::from(byte);
-                    }
-                    count += 1;
-                }
-            }
-            let pixel = sum.map(|channel| (channel / count) as u8);
-            out.push(u32::from_le_bytes(pixel) | opaque);
-        }
-    }
-    out
 }
 
 impl State {

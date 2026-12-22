@@ -1,16 +1,21 @@
 //! Copy the damaged rows of a readable dma-buf into the compositor's own pixels.
 
-use super::super::Image;
-use crate::state::{PixelStorage, SurfaceImage};
-use wm_core::layout::Rect;
+use super::Image;
+use wm_core::{layout::Rect, pixels::PixelStorage};
+
+/// The retained pixels a copy writes, `stride` bytes per row.
+pub struct Retained<'a> {
+    pub pixels: &'a mut PixelStorage,
+    /// Cached colors of solid rows, whose pixels are stale; empty when not tracked.
+    pub solid_rows: &'a mut [Option<[u8; 4]>],
+    pub stride: usize,
+    pub ten_bit: bool,
+}
 
 impl Image {
-    pub(super) fn resize_pixels(
-        &self,
-        pixels: &mut PixelStorage,
-        len: usize,
-        full_host_copy: bool,
-    ) {
+    /// Makes `pixels` `len` bytes long. `full_host_copy`: a finished Vulkan transfer
+    /// replaces every byte.
+    pub fn resize_pixels(&self, pixels: &mut PixelStorage, len: usize, full_host_copy: bool) {
         if pixels.len() == len {
             return;
         }
@@ -57,15 +62,20 @@ impl Image {
         true
     }
 
-    /// Copy one damaged rectangle; `copied` holds the pixels of a finished Vulkan transfer.
-    pub(super) fn copy_rect(
+    /// Copy one damaged rectangle; `copied` holds the pixels and pitch of a finished
+    /// Vulkan transfer. False when client memory is unreadable.
+    pub fn copy_rect(
         &self,
-        image: &mut SurfaceImage,
+        retained: Retained<'_>,
         rect: Rect,
-        stride: usize,
         copied: Option<(&[u8], usize)>,
     ) -> bool {
-        let (pixels, solid_rows) = (&mut image.pixels, &mut image.solid_rows);
+        let Retained {
+            pixels,
+            solid_rows,
+            stride,
+            ten_bit,
+        } = retained;
 
         if self.copy_packed_host_rows(pixels, solid_rows, rect, stride, copied) {
             return true;
@@ -113,7 +123,7 @@ impl Image {
                 let start = source_y * pitch + rect.x as usize * 4;
                 dest.copy_from_slice(&source[start..start + dest.len()]);
             } else {
-                dest.as_chunks_mut::<4>().0.fill(if image.ten_bit {
+                dest.as_chunks_mut::<4>().0.fill(if ten_bit {
                     [0, 0, 0, 0xc0]
                 } else {
                     [0, 0, 0, 0xff]
@@ -144,13 +154,7 @@ fn expand_solid_rows(
 impl Image {
     /// Convert a copied RGB rectangle to the compositor's channel order.
     /// Both Vulkan transfers and mapped reads preserve the client's bytes.
-    pub(crate) fn normalize_channels(
-        &self,
-        dst: &mut [u8],
-        stride: usize,
-        width: usize,
-        rows: usize,
-    ) {
+    pub fn normalize_channels(&self, dst: &mut [u8], stride: usize, width: usize, rows: usize) {
         if width == 0 {
             return;
         }
@@ -179,3 +183,6 @@ impl Image {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

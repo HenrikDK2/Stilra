@@ -41,6 +41,11 @@ const SIZE: (i32, i32) = (1670, 939);
 const TILE: (i32, i32) = (515, 493);
 const SHARE: (i32, i32) = (1261, 643);
 
+/// PipeWire loads its X11 bell module, finds no X display here and stops the module's thread again.
+/// Now and then that thread misses the stop, and the daemon, whose socket is already open, waits for
+/// it forever. Nothing in this case rings the bell.
+const NO_BELL: &str = "{ module.x11.bell = false }";
+
 fn on_path(name: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?)
         .map(|dir| dir.join(name))
@@ -100,7 +105,7 @@ fn start_daemons(desk: &mut Desk, journey: &mut Journey, run: &Path) {
     // wireplumber exits (69) when it starts before the pipewire socket exists, so it
     // follows the socket rather than racing the daemon under load.
     for (name, args) in [
-        ("pipewire", &[][..]),
+        ("pipewire", &["-P", NO_BELL][..]),
         ("wireplumber", &["--profile", "policy"][..]),
     ] {
         let exe = on_path(name).expect("checked before the case");

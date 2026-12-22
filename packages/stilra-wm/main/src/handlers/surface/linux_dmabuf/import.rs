@@ -1,5 +1,3 @@
-mod host_copy;
-
 use super::Image;
 use crate::{
     render::direct::DirectPresent,
@@ -10,94 +8,99 @@ use crate::{
 use std::os::fd::AsFd;
 use stilra_sys_dmabuf::dmabuf::{Access, sync_end, sync_start};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::dmabuf::host_copy::Retained;
 use wm_core::layout::Rect;
 
-impl Image {
-    fn profile_readback(&self, surface: u32) -> Option<stilra_trace::profile::Span> {
-        stilra_trace::profile::span!(
-            "surface-readback",
-            [
-                surface.into(),
-                u32::from_le_bytes(self.format).into(),
-                self.modifier,
-                u64::from(self.map.is_none())
-            ]
-        )
-    }
+fn profile_readback(image: &Image, surface: u32) -> Option<stilra_trace::profile::Span> {
+    stilra_trace::profile::span!(
+        "surface-readback",
+        [
+            surface.into(),
+            u32::from_le_bytes(image.format).into(),
+            image.modifier,
+            u64::from(image.map.is_none())
+        ]
+    )
+}
 
-    fn warn_copy(&self, surface: u32, reason: &str) {
-        stilra_log::warn!(
-            "dmabuf",
-            surface = surface,
-            format = self.format,
-            modifier = self.modifier,
-            planes = self.metadata.len() + 1,
-            "dma-buf copy failed: {reason}"
-        );
-    }
+fn warn_copy(image: &Image, surface: u32, reason: &str) {
+    stilra_log::warn!(
+        "dmabuf",
+        surface = surface,
+        format = image.format,
+        modifier = image.modifier,
+        planes = image.metadata.len() + 1,
+        "dma-buf copy failed: {reason}"
+    );
+}
 
-    pub(super) fn import_cpu(&self, surface: &mut Surface, w: i32, h: i32, new: bool) -> bool {
-        let new_image = new;
+impl Surface {
+    /// Copies the damaged pixels of `image` into the surface's own; `new` replaces them
+    /// all. False when client memory is unreadable.
+    pub(super) fn import_cpu(&mut self, image: &Image, w: i32, h: i32, new: bool) -> bool {
         let stride = w as usize * 4;
-        let copied = surface
+        let copied = self
             .dma
             .active_copy
             .as_ref()
             .and_then(|copy| Some((copy.pixels().ok()??, copy.stride())));
 
-        self.resize_pixels(
-            &mut surface.image.pixels,
+        image.resize_pixels(
+            &mut self.image.pixels,
             stride * h as usize,
-            new_image && copied.is_some(),
+            new && copied.is_some(),
         );
-        let _readback = copied.and_then(|_| self.profile_readback(surface.id));
-        let fallback = self.map.is_none() && copied.is_none();
-        let recovered = surface.dma.fallback.replace(fallback);
+        let _readback = copied.and_then(|_| profile_readback(image, self.id));
+        let fallback = image.map.is_none() && copied.is_none();
+        let recovered = self.dma.fallback.replace(fallback);
 
         if fallback && !recovered {
-            self.warn_copy(surface.id, "no readable mapping or completed host copy");
+            warn_copy(image, self.id, "no readable mapping or completed host copy");
         }
 
-        if new_image || fallback || recovered {
-            surface.damage.clear();
-            surface.damage.add(Rect::new(0, 0, w, h));
+        if new || fallback || recovered {
+            self.damage.clear();
+            self.damage.add(Rect::new(0, 0, w, h));
         }
 
-        surface
-            .image
+        self.image
             .solid_rows
-            .resize(if surface.image.alpha { h as usize } else { 0 }, None);
+            .resize(if self.image.alpha { h as usize } else { 0 }, None);
 
         // Y'CbCr without a mapping or a host copy shows the placeholder below.
-        if let Some(yuv) = &self.yuv
-            && !fallback
-        {
-            let copy = surface.dma.active_copy.take();
+        if image.yuv.is_some() && !fallback {
+            let copy = self.dma.active_copy.take();
             let pixels = copy.as_ref().and_then(|copy| copy.pixels().ok()?);
-            let ok = self.import_yuv(yuv, surface, (w, h), pixels);
-            surface.dma.active_copy = copy;
+            let ok = self.import_yuv(image, (w, h), pixels);
+            self.dma.active_copy = copy;
 
             return ok;
         }
 
-        if self.map.is_some() && sync_start(self.fd.as_fd(), Access::Read).is_err() {
+        if image.map.is_some() && sync_start(image.fd.as_fd(), Access::Read).is_err() {
             return false;
         }
 
         let mut ok = true;
 
-        for rect in surface.damage.iter() {
+        for rect in self.damage.iter() {
             let rect = rect.clip(Rect::new(0, 0, w, h));
 
             if rect.w == 0 || rect.h == 0 {
                 continue;
             }
 
-            ok &= self.copy_rect(&mut surface.image, rect, stride, copied);
+            let retained = Retained {
+                pixels: &mut self.image.pixels,
+                solid_rows: &mut self.image.solid_rows,
+                stride,
+                ten_bit: self.image.ten_bit,
+            };
+            ok &= image.copy_rect(retained, rect, copied);
         }
 
-        if self.map.is_some() {
-            ok &= sync_end(self.fd.as_fd(), Access::Read).is_ok()
+        if image.map.is_some() {
+            ok &= sync_end(image.fd.as_fd(), Access::Read).is_ok()
         }
 
         ok
@@ -152,8 +155,8 @@ impl State {
                     .push(Event::Number("dmabuf-gpu-color", surface.id.into()));
             }
         } else if !retain_pixels {
-            if !image.import(surface, w, h, new_image) {
-                image.warn_copy(surface.id, "buffer or synchronization is unreadable");
+            if !surface.import(image, w, h, new_image) {
+                warn_copy(image, surface.id, "buffer or synchronization is unreadable");
                 surface.obj.post_error(0u32, "unreadable dma-buffer");
                 return false;
             }

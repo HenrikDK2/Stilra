@@ -37,12 +37,23 @@ enum Reply {
     Resources,
 }
 
+/// The `WM_PROTOCOLS` a window takes part in.
 #[derive(Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "quality backlog: group state flags"
-)]
+struct Protocols {
+    delete: bool,
+    take_focus: bool,
+}
+
+/// What changed since the compositor last looked at the window.
+#[derive(Default)]
+pub struct Changes {
+    pub class: bool,
+    pub urgent: bool,
+    pub extents: bool,
+}
+
 /// A tracked top-level X window: what its properties and requests said.
+#[derive(Default)]
 pub struct Window {
     pub pid: u32,
     pub serial: Option<u64>,
@@ -52,12 +63,8 @@ pub struct Window {
     pub override_redirect: bool,
     pub requested: Rect,
     pub parent: Option<u32>,
-    dialog: bool,
-    modal: bool,
-    fixed: Option<(i32, i32)>,
-    no_resize: bool,
-    pub delete: bool,
-    pub take_focus: bool,
+    hints: sizing::Hints,
+    protocols: Protocols,
     pub fullscreen: bool,
     pub iconic: Option<bool>,
     pub maximized: Option<bool>,
@@ -67,14 +74,12 @@ pub struct Window {
     pub titles: crate::XTitles,
     pub class: Vec<u8>,
     pub startup_id: Option<String>,
-    pub class_changed: bool,
     /// WM_HINTS asks for attention.
     pub urgent: bool,
-    pub urgent_changed: bool,
     /// X units (left, right, top, bottom).
     pub gtk_extents: Option<[i32; 4]>,
     pub net_extents: Option<[i32; 4]>,
-    pub extents_changed: bool,
+    pub changed: Changes,
 }
 
 pub struct Manager {
@@ -120,6 +125,14 @@ pub(super) fn insert_window(
 
 pub(super) fn within_reply_cap(len: usize) -> bool {
     len < MAX_REPLIES
+}
+
+/// The atoms, where one is needed: events wait in `early_events` until all are interned, and
+/// no reply that needs them is asked for before.
+fn interned(atoms: &Option<Atoms>) -> &Atoms {
+    atoms
+        .as_ref()
+        .expect("events and replies wait for the atoms")
 }
 
 impl Manager {
@@ -214,7 +227,7 @@ impl Manager {
                     }
                     Some(reply @ (Reply::Text(owner, time) | Reply::TextPart(owner, time))) => {
                         if owner == self.selection.remote && time == self.selection.timestamp {
-                            let atoms = self.atoms.as_ref().unwrap();
+                            let atoms = interned(&self.atoms);
                             let part = matches!(reply, Reply::TextPart(..));
                             let property = r.property()?;
                             let parts = &mut self.selection.parts;
@@ -237,7 +250,7 @@ impl Manager {
                     }
                     Some(Reply::FocusParent(depth)) => {
                         let sequence = r.sequence;
-                        let parent = u32::from_le_bytes(r.bytes()[12..16].try_into().unwrap());
+                        let parent = focus::tree_parent(&r)?;
                         self.checked_focus(sequence, parent, depth, host)?;
                     }
                     Some(Reply::Owner) => {
@@ -245,19 +258,14 @@ impl Manager {
                             return Err(io::Error::other("WM selection unavailable"));
                         }
 
-                        self.atoms.as_ref().unwrap().announce(
-                            &mut self.conn,
-                            self.root,
-                            self.owner,
-                            0,
-                        )?;
+                        interned(&self.atoms).announce(&mut self.conn, self.root, self.owner, 0)?;
                     }
                     Some(Reply::SettingsOwner(time)) => {
                         let owner = r.id();
                         self.announce_settings(owner, time)?;
                     }
                     Some(Reply::Property(w, atom)) => {
-                        let a = self.atoms.as_ref().unwrap();
+                        let a = interned(&self.atoms);
                         properties::apply_property(&mut self.windows, a, host, (w, atom), &r)?
                     }
                     Some(Reply::Resources) => {
@@ -277,7 +285,7 @@ impl Manager {
 
     pub fn rematch_classes(&mut self) {
         for window in self.windows.values_mut() {
-            window.class_changed = true;
+            window.changed.class = true;
         }
     }
 

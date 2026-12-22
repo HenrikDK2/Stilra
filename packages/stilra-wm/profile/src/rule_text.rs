@@ -85,7 +85,7 @@ pub(crate) const RULES: &[(&str, &str, &str)] = &[
     (
         "process-cpu",
         "process CPU hot spot",
-        "Profile the named process (record --perf); the split lists every busy process.",
+        "Profile the named process (start --perf); the split lists every busy process.",
     ),
     (
         "profiler-overhead",

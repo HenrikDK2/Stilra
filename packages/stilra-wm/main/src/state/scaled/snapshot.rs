@@ -114,7 +114,8 @@ impl Surface {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::{handlers::staged::Update, scale::surface::Transform, state::PixelStorage};
+    use crate::{scale::surface::Transform, state::PixelStorage};
+    use wm_buffer::staged::Update;
 
     #[stilra_unit::test]
     fn hidden_downscale_recrops_retained_pixels_in_client_coordinates() {

@@ -12,7 +12,7 @@ struct Zone {
 #[derive(Default)]
 pub(crate) struct Zones {
     columns: Vec<Zone>,
-    vertical: Option<Spacing>,
+    vertical: Spacing,
 }
 
 impl Zones {
@@ -60,7 +60,7 @@ impl Zones {
             layout.column_spans::<true, _>(area.w, gaps, columns, &mut place);
         }
 
-        self.vertical = Some(vertical);
+        self.vertical = vertical;
     }
 
     pub(crate) fn closest(&self, x: i32) -> Option<usize> {
@@ -107,7 +107,7 @@ impl Zones {
     }
 
     pub(crate) fn next_row(&mut self, column: usize) -> Rect {
-        let vertical = self.vertical.as_ref().unwrap();
+        let vertical = &self.vertical;
         let zone = &mut self.columns[column];
         let span = ColumnSpan {
             x: zone.rect.x,

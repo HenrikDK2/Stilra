@@ -3,12 +3,12 @@ mod scanout;
 pub(crate) use scanout::DirectScanout;
 
 use super::{State, Surface, direct_source::BufferInfo, image_rect, visibility};
-use crate::handlers::Buffer;
 use crate::handlers::content_type::Kind;
 use crate::trace::Event;
 use std::sync::atomic::Ordering;
 use stilra_color::{ColorDescription, Transfer};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::shm::Buffer;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PresentPath {
@@ -204,9 +204,7 @@ impl State {
         }
 
         // KMS overlay planes show dma-bufs as they are; the planner checked the colour.
-        let dmabuf = buffer
-            .data::<crate::handlers::linux_dmabuf::Image>()
-            .is_some();
+        let dmabuf = buffer.data::<wm_buffer::dmabuf::Image>().is_some();
 
         if dmabuf && surface.mapped && self.overlay_shows(surface.id) {
             return true;
@@ -232,7 +230,7 @@ impl State {
         // A null attach unmaps: the leased pixels are never shown again, so skip the copy.
         let unmapping = matches!(
             self.surfaces[index].staged.buffer,
-            crate::handlers::staged::Update::Clear
+            wm_buffer::staged::Update::Clear
         );
 
         if unmapping {

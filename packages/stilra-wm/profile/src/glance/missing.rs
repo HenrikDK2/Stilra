@@ -54,7 +54,7 @@ pub fn missing(context: &Context, data: &Value, directory: &Path) -> Vec<Value> 
         rows.push((
             "resource samples: wm vs client CPU split, memory mappings, off-CPU, kernel stacks"
                 .into(),
-            "samples.jsonl is empty; use `stilra-profile record DURATION` (sampler on) \
+            "samples.jsonl is empty; use `stilra-profile start` and `stop` (sampler on) \
              or a dump from a build with resource history"
                 .into(),
         ));
@@ -88,7 +88,7 @@ pub fn missing(context: &Context, data: &Value, directory: &Path) -> Vec<Value> 
     if !directory.join("perf-status.json").exists() {
         rows.push((
             "call stacks for the hot span".into(),
-            "`stilra-profile record --perf DURATION`".into(),
+            "`stilra-profile start --perf`, then `stop`".into(),
         ));
     }
 

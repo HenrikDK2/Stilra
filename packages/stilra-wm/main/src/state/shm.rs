@@ -1,7 +1,7 @@
 use super::{PixelStorage, Rect, State, Surface};
-use crate::handlers::{Buffer, Image};
 use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
+use wm_buffer::shm::{Buffer, DIFF_MIN_ROWS, Image};
 
 impl State {
     pub(super) fn import_shm(
@@ -188,7 +188,7 @@ impl State {
             let (y, rows) = (damage.y as usize, damage.h as usize);
             let diff = !new_image
                 && surface.image.upload.rows.enabled()
-                && damage.h >= crate::handlers::DIFF_MIN_ROWS
+                && damage.h >= DIFF_MIN_ROWS
                 && surface.image.pixels.len() == bounds.w as usize * bounds.h as usize * 4
                 && self.shm.row_scratch.len() >= damage.w as usize * 4
                 && (!buffer.alpha

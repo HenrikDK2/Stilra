@@ -1,6 +1,5 @@
 //! A compositor `State` with test clients on socket pairs, for tests that need real
 //! `wl_buffer` and `wl_surface` resources, and the `wl_buffer.release` events clients receive.
-use crate::handlers::single_pixel_buffer::SolidPixel;
 #[cfg(feature = "unit-tests")]
 use std::io::Read;
 use std::os::unix::net::UnixStream;
@@ -8,6 +7,7 @@ use std::os::unix::net::UnixStream;
 use wayland_server::Resource;
 use wayland_server::protocol::{wl_buffer::WlBuffer, wl_surface::WlSurface};
 use wayland_server::{Client, Display};
+use wm_buffer::SolidPixel;
 
 pub(crate) struct Scene {
     pub(crate) display: Display<crate::state::State>,

@@ -49,7 +49,7 @@ impl State {
             return;
         }
 
-        let Some(target) = self.prepare(&surface) else {
+        let Some(target) = self.reset_for_role(&surface) else {
             role.post_error(0u32, "missing surface");
             return;
         };

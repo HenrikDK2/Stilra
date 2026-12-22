@@ -48,4 +48,4 @@ remain inline. Cancelled or stale work cannot notify.
 
 Confirm absence before disabling actions or reporting missing tools. Reloads keep results of unchanged programs; changed ones invalidate results and late replies. Extraction rechecks executables. Lookup ignores relative PATH entries.
 
-Owner-approved **Create archive** R3 shows source, size when known and archive icon. **Format** opens upward. Keep errors and collisions inline. Encryption locks ZIP. Preserve grouped masked passwords, submission and cancellation.
+**Create archive** shows source, size when known and archive icon. **Format** opens upward. Keep errors and collisions inline. Encryption locks ZIP. Preserve grouped masked passwords, submission and cancellation.

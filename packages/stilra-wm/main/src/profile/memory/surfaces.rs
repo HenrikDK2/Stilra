@@ -111,7 +111,7 @@ fn borrowed_buffers(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
         .dma
         .current
         .as_ref()
-        .and_then(|buffer| buffer.data::<crate::handlers::linux_dmabuf::Image>());
+        .and_then(|buffer| buffer.data::<wm_buffer::dmabuf::Image>());
     if let Some(image) = dma
         && let Some(mapping) = image.map.as_ref()
     {
@@ -126,7 +126,7 @@ fn borrowed_buffers(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
     let shm = surface
         .held
         .as_ref()
-        .and_then(|held| held.buffer().data::<crate::handlers::Buffer>());
+        .and_then(|held| held.buffer().data::<wm_buffer::shm::Buffer>());
     if let Some(buffer) = shm {
         emit(Gauge::new(
             "memory:Surface held SHM buffer",

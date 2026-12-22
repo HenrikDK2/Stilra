@@ -22,7 +22,6 @@
 //! more than any other normal thread.
 
 use super::{PixelStorage, Rect, State};
-use crate::handlers::Buffer;
 use std::{
     cell::Cell,
     fs::File,
@@ -33,6 +32,7 @@ use std::{
         atomic::{AtomicU8, Ordering},
     },
 };
+use wm_buffer::shm::Buffer;
 
 use stilra_sys::memory::Mapping;
 use stilra_sys_dmabuf::pool::Background;

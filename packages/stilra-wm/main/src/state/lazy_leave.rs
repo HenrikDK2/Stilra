@@ -1,11 +1,12 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
 
 use super::{PixelStorage, Rect, State, Surface};
-use crate::handlers::Buffer;
 use crate::profile::storage::{self, Read};
+use wm_buffer::shm::Buffer;
 
 impl Surface {
     pub(crate) fn install_downscale_snapshot(&mut self, pixels: PixelStorage) {
+        self.keep_source_rows();
         self.forget_row_hashes();
         self.scaling.placement = None;
         self.scaling.downscale.snapshot_buffer = self
@@ -81,6 +82,7 @@ impl State {
             // The physical image becomes the surface's own; the next buffer imports whole.
             surface.install_downscale_snapshot(pixels);
         } else {
+            surface.keep_source_rows();
             surface.forget_row_hashes();
             surface.image.solid_rows.fill(None);
             surface.restore_pixels(pixels);
@@ -144,7 +146,7 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::handlers::staged::Update;
+    use wm_buffer::staged::Update;
 
     #[stilra_unit::test]
     fn detach_without_a_renderer_forgets_the_old_texture_hashes() {

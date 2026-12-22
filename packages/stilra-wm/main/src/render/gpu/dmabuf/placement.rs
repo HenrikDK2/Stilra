@@ -1,10 +1,10 @@
 //! Which placements the renderer draws a sampled buffer at.
 use super::{Imports, Sampling, shadow};
 use crate::gpu::Renderer;
-use crate::handlers::linux_dmabuf::Image;
 use crate::scale::surface::Placement;
 use crate::state::Surface;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::dmabuf::Image;
 
 impl Imports {
     /// Whether the imported `buffer` can be drawn in `mode` as `placement` (none: 1:1).

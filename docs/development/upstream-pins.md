@@ -1,6 +1,6 @@
 # Upstream pins
 
-Stilra hand-writes a few upstream formats instead of linking the C library. Each is listed in
+Keep hand-written upstream formats in step with their releases. Stilra hand-writes a few upstream formats instead of linking the C library. Each is listed in
 [`nix/upstream-pins.toml`](../../nix/upstream-pins.toml) with the release it was written against
 (`pinned`), the oldest it accepts (`min`) and the newest a live run passed with (`verified`).
 

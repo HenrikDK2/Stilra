@@ -7,12 +7,12 @@
 //! surface commits. A commit of the shown cursor surface updates the pointer.
 
 use crate::cursor_theme::Image;
-use crate::handlers::linux_dmabuf as dmabuf;
 use crate::handlers::protocol_trace::ProtocolEvent;
 use crate::state::{State, Surface};
 use crate::trace::Event;
 use wayland_server::Resource;
 use wayland_server::protocol::{wl_pointer, wl_surface::WlSurface};
+use wm_buffer::dmabuf;
 
 mod pixels;
 pub(crate) use pixels::{CursorPixels, candidate};
@@ -137,7 +137,7 @@ impl State {
         }
 
         match &surface.staged.buffer {
-            crate::handlers::staged::Update::Set(buffer) => {
+            wm_buffer::staged::Update::Set(buffer) => {
                 surface.image.cursor_pixels = CursorPixels::read(surface, buffer);
 
                 // Only the copied pixels can outlive a role-less commit.
@@ -147,8 +147,8 @@ impl State {
 
                 self.trim_client_cursor_cache(index, MAX_CLIENT_CURSOR_BYTES);
             }
-            crate::handlers::staged::Update::Clear => surface.image.cursor_pixels = None,
-            crate::handlers::staged::Update::Preserve => {
+            wm_buffer::staged::Update::Clear => surface.image.cursor_pixels = None,
+            wm_buffer::staged::Update::Preserve => {
                 if let Some(pixels) = &mut surface.image.cursor_pixels {
                     pixels.set_geometry(surface.scaling.pending);
                 }

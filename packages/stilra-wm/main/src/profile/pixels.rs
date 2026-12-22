@@ -1,65 +1,6 @@
-//! Numeric evidence for SHM and scale work. No clocks or image reads off capture.
+//! Numeric evidence for scale work. No clocks or image reads off capture.
 use crate::{scale::surface::Placement, state::Surface};
-use stilra_sys::{memory::Mapping, scheduling::thread_cpu_ns};
 use stilra_trace::profile::{self, Span};
-
-pub(crate) struct Rows {
-    span: Span,
-    rows: u64,
-    cpu: u64,
-    flags: u64,
-}
-
-impl Rows {
-    pub(crate) fn begin(
-        map: &Mapping,
-        row: usize,
-        stride: usize,
-        rows: usize,
-        backend: u64,
-    ) -> Option<Self> {
-        let mut flags = backend;
-        let span = profile::span!("shm-rows", {
-            flags |= u64::from(map.recently_read()) << 8;
-            [
-                (row as u64) << 32 | stride as u64,
-                (rows as u64) << 32,
-                flags,
-                0,
-            ]
-        })?;
-        let cpu = if row.saturating_mul(rows) >= 64 * 1024 {
-            thread_cpu_ns()
-        } else {
-            0
-        };
-        Some(Self {
-            span,
-            rows: rows as u64,
-            cpu,
-            flags,
-        })
-    }
-
-    pub(crate) fn changed(&mut self, count: usize) {
-        self.span.set_arg(1, self.rows << 32 | (count as u64 + 1));
-    }
-
-    pub(crate) fn backend(&mut self, backend: u64) {
-        self.flags = (self.flags & !255) | backend;
-        self.span.set_arg(2, self.flags);
-    }
-}
-
-impl Drop for Rows {
-    fn drop(&mut self) {
-        if self.cpu != 0
-            && let Some(delta) = thread_cpu_ns().checked_sub(self.cpu)
-        {
-            self.span.set_arg(3, delta + 1);
-        }
-    }
-}
 
 pub(crate) fn scaling(
     surface: &Surface,
@@ -74,7 +15,7 @@ pub(crate) fn scaling(
                 .dma
                 .current
                 .as_ref()
-                .and_then(|b| b.data::<crate::handlers::linux_dmabuf::Image>())
+                .and_then(|b| b.data::<wm_buffer::dmabuf::Image>())
                 .map_or((0, 0), |image| (image.width, image.height))
         } else {
             size

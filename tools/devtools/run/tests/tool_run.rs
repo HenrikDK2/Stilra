@@ -1,5 +1,6 @@
 //! `tools/scripts/dev/stilra-dev` with a stand-in launcher: an older build runs at once and is
-//! refreshed behind the caller, after every edit and also after a refresh that died.
+//! refreshed behind the caller, after every edit and also after a refresh that died. A command that
+//! gives a verdict waits for the refresh instead.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -11,12 +12,18 @@ type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 const SCRIPTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/dev");
 /// Logs each refresh, waits while `hold` exists, and ends like `stilra-dev --help`: usage, exit 2.
+/// With `rebuilds` it replaces the tool by a build that knows the changed rule.
 const LAUNCHER: &str = r#"#!/bin/sh
 root=$1
 echo "$2 $3" >> "$root/refreshes"
 while [ -e "$root/hold" ]; do sleep 0.01; done
 [ ! -e "$root/broken" ] || exit 101
-[ ! -e "$root/rebuilds" ] || touch "$root/.target/debug/stilra-dev"
+if [ -e "$root/rebuilds" ]; then
+  new=$root/.target/debug/stilra-dev.new
+  printf '#!/bin/sh\necho "new build ran $1"\n' > "$new"
+  chmod 755 "$new"
+  mv "$new" "$root/.target/debug/stilra-dev"
+fi
 echo usage
 exit 2
 "#;
@@ -69,9 +76,9 @@ impl Checkout {
         fs::File::open(path)?.set_modified(SystemTime::now() - ago)
     }
 
-    fn start(&self) -> std::io::Result<Child> {
+    fn start(&self, command: &str) -> std::io::Result<Child> {
         Command::new(self.0.join("tools/scripts/dev/stilra-dev"))
-            .arg("lint")
+            .arg(command)
             .env_remove("CARGO_TARGET_DIR")
             .env_remove("STILRA_DEV_BIN")
             .stdout(Stdio::piped())
@@ -79,10 +86,10 @@ impl Checkout {
             .spawn()
     }
 
-    /// One call: it must run the existing build, whatever the refresh does.
+    /// One lookup: it must run the existing build, whatever the refresh does.
     fn call(&self) -> std::io::Result<()> {
-        let out = self.start()?.wait_with_output()?;
-        assert_eq!(String::from_utf8_lossy(&out.stdout), "ran lint\n");
+        let out = self.start("doc-budget")?.wait_with_output()?;
+        assert!(out.stdout.ends_with(b"ran doc-budget\n"), "{out:?}");
         assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
         Ok(())
     }
@@ -161,6 +168,53 @@ fn callers_never_wait_and_share_one_refresh() -> Outcome {
     wait("a refresh started", || checkout.refreshes() == 1);
     checkout.call()?;
     fs::remove_file(checkout.0.join("hold"))?;
+    checkout.settled(1);
+    Ok(())
+}
+
+/// An older build does not know a rule that its sources now have, so it may not judge the tree.
+#[test]
+fn a_verdict_comes_from_the_current_sources() -> Outcome {
+    let checkout = Checkout::new("verdict")?;
+    fs::write(checkout.0.join("rebuilds"), "")?;
+    checkout.edit("tools/dev/src/main.rs", Duration::ZERO)?;
+    for command in ["lint", "check-lines"] {
+        let out = checkout.start(command)?.wait_with_output()?;
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            format!("new build ran {command}\n")
+        );
+        assert!(out.status.success(), "{out:?}");
+    }
+    assert_eq!(checkout.refreshes(), 1, "one build serves both");
+    Ok(())
+}
+
+#[test]
+fn a_failed_build_gives_no_verdict() -> Outcome {
+    let checkout = Checkout::new("failed")?;
+    fs::write(checkout.0.join("broken"), "")?;
+    checkout.edit("tools/dev/src/main.rs", Duration::ZERO)?;
+    for command in ["gate", "check-docs"] {
+        let out = checkout.start(command)?.wait_with_output()?;
+        assert!(!out.status.success() && out.stdout.is_empty(), "{out:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("the build failed"));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_verdict_waits_for_a_refresh_that_is_already_running() -> Outcome {
+    let checkout = Checkout::new("running")?;
+    fs::write(checkout.0.join("rebuilds"), "")?;
+    fs::write(checkout.0.join("hold"), "")?;
+    checkout.edit("tools/dev/src/main.rs", Duration::ZERO)?;
+    checkout.call()?;
+    wait("a refresh started", || checkout.refreshes() == 1);
+    let lint = checkout.start("lint")?;
+    fs::remove_file(checkout.0.join("hold"))?;
+    let out = lint.wait_with_output()?;
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "new build ran lint\n");
     checkout.settled(1);
     Ok(())
 }

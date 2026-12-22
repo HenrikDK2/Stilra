@@ -1,62 +1,57 @@
-//! Popup placement, grab containment, cycle detection, and dismissal.
+//! Popup placement, grab containment, nesting limits, and dismissal.
 use crate::handlers::*;
+use crate::state::{NestingError, Surface, SurfaceIndex, check_nesting};
 use wm_core::layout::Rect;
 
 impl State {
+    /// The content area of popup `id`'s parent and where the popup sits on it, both on screen.
     pub fn popup_rect(&self, id: u32) -> Option<(Rect, Rect)> {
-        let popup = self
-            .surfaces
-            .iter()
-            .find(|s| s.id == id)?
-            .popups
-            .xdg
-            .as_ref()?;
+        let popup = self.surfaces.iter().find(|s| s.id == id)?;
+        let parent = &popup.popups.xdg.as_ref()?.parent;
+        let parent = self.surfaces.iter().find(|s| s.obj == *parent)?;
 
-        if popup.dismissed {
-            return None;
-        }
-
-        let parent = self
-            .surfaces
-            .iter()
-            .find(|s| s.obj == popup.parent && s.rect.is_some())?;
-
-        let content = parent.content();
-
-        Some((content, popup.placed(content, parent.scale, self.bounds())?))
+        self.popup_rect_on(popup, parent)
     }
 
-    /// Whether making `parent` the popup parent of `surface` would create a
-    /// self-parenting or ancestor cycle.
-    pub(super) fn popup_parent_creates_cycle(
+    /// `popup_rect` of a popup whose parent is not on screen: as if it filled the output's corner.
+    pub(super) fn hidden_popup_rect(
+        &self,
+        surface: &wl_surface::WlSurface,
+    ) -> Option<(Rect, Rect)> {
+        let popup = self.surfaces.iter().find(|s| s.obj == *surface)?;
+        let role = popup.popups.xdg.as_ref()?;
+        let parent = self.surfaces.iter().find(|s| s.obj == role.parent)?;
+        let size = parent.geometry_rect();
+        let content = Rect::new(0, 0, size.w, size.h);
+
+        Some((content, role.placed(content, parent.scale, self.bounds())?))
+    }
+
+    fn popup_rect_on(&self, popup: &Surface, parent: &Surface) -> Option<(Rect, Rect)> {
+        parent.rect?;
+        let content = parent.content();
+        let placed = popup
+            .popups
+            .xdg
+            .as_ref()?
+            .placed(content, parent.scale, self.bounds())?;
+
+        Some((content, placed))
+    }
+
+    /// Whether `parent` may become the popup parent of `surface`.
+    pub(super) fn check_popup_parent(
         &self,
         surface: &wl_surface::WlSurface,
         parent: &wl_surface::WlSurface,
-    ) -> bool {
-        if surface == parent {
-            return true;
-        }
-
-        let mut current = parent.clone();
-        for _ in 0..self.surfaces.len() {
-            let Some(next) = self
-                .surfaces
-                .iter()
-                .find(|s| s.obj == current)
-                .and_then(|s| s.popups.xdg.as_ref())
-                .map(|p| p.parent.clone())
-            else {
-                return false;
-            };
-
-            if next == *surface {
-                return true;
-            }
-
-            current = next;
-        }
-
-        true
+    ) -> Result<(), NestingError> {
+        check_nesting(
+            &self.surfaces,
+            surface,
+            parent,
+            |s| &s.obj,
+            |s| s.popups.xdg.as_ref().map(|popup| &popup.parent),
+        )
     }
 
     pub fn position_popups(&mut self) {
@@ -67,76 +62,81 @@ impl State {
         self.invalidate_hit_cache();
 
         let locked = self.session.lock.locked();
+        let mut parents = std::mem::take(&mut self.scratch.arrange.parents);
+        let mut popups = std::mem::take(&mut self.scratch.arrange.popups);
+        parents.rebuild(&self.surfaces);
+        parents.popups_after_parents(&self.surfaces, &mut popups);
 
-        for _ in 0..self.surfaces.len() {
-            let mut changed = false;
+        for &index in &popups {
+            let popup = &self.surfaces[index];
+            let placed = parents
+                .parent(popup)
+                .filter(|_| !locked)
+                .and_then(|parent| self.popup_rect_on(popup, &self.surfaces[parent]));
 
-            for i in 0..self.surfaces.len() {
-                let Some(s) = self.surfaces.get(i) else {
-                    continue;
-                };
-
-                if s.popups.xdg.is_none() {
-                    continue;
-                }
-
-                let border = s.decoration.corners.rounded();
-                let placed = (!locked).then(|| self.popup_rect(s.id)).flatten();
-
-                // A popup whose initial commit arrived while locked (parent had no rect)
-                // receives its first configure once unlocked and its parent is placed.
-                if !s.mapped
-                    && s.configures.sent.is_none()
-                    && s.popups.xdg.as_ref().is_some_and(|p| p.pending_configure)
-                    && let Some((parent, r)) = placed
-                {
-                    let (local_x, local_y, w, h) = s.scale.rect_to_logical((
-                        r.x.saturating_sub(parent.x),
-                        r.y.saturating_sub(parent.y),
-                        r.w,
-                        r.h,
-                    ));
-                    self.serial = self.serial.wrapping_add(1);
-                    let serial = self.serial;
-                    let surf = &mut self.surfaces[i];
-
-                    if let (Some(p), Some(x)) = (&mut surf.popups.xdg, &surf.xdg) {
-                        p.role.configure(local_x, local_y, w, h);
-                        x.configure(serial);
-                        p.pending_configure = false;
-                        surf.configures.sent = Some((r.w, r.h, false, false));
-                    }
-                }
-
-                let s = &self.surfaces[i];
-                let rect = placed.filter(|_| s.mapped).map(|(_, placed)| {
-                    if border {
-                        let size = s.geometry_rect();
-                        Rect::new(placed.x, placed.y, size.w, size.h).inset_by(-s.border_width())
-                    } else {
-                        placed
-                    }
-                });
-
-                if s.rect != rect || s.decoration.border != border {
-                    if let Some(old) = s.rect {
-                        self.dirty.add(old)
-                    }
-
-                    if let Some(new) = rect {
-                        self.dirty.add(new)
-                    }
-
-                    self.surfaces[i].rect = rect;
-                    self.surfaces[i].decoration.border = border;
-                    changed = true;
-                }
+            if let Some((parent, rect)) = placed {
+                self.configure_waiting_popup(index, parent, rect);
             }
 
-            if !changed {
-                break;
-            }
+            self.place_popup(index, placed.map(|(_, rect)| rect));
         }
+
+        self.scratch.arrange.parents = parents;
+        self.scratch.arrange.popups = popups;
+    }
+
+    /// A popup whose initial commit arrived while locked (parent had no rect)
+    /// receives its first configure once unlocked and its parent is placed.
+    fn configure_waiting_popup(&mut self, index: usize, parent: Rect, rect: Rect) {
+        let surface = &mut self.surfaces[index];
+
+        if surface.mapped || surface.configures.sent.is_some() {
+            return;
+        }
+
+        let Some(popup) = surface.popups.xdg.as_mut().filter(|p| p.pending_configure) else {
+            return;
+        };
+
+        let (local_x, local_y, w, h) = surface.scale.rect_to_logical((
+            rect.x.saturating_sub(parent.x),
+            rect.y.saturating_sub(parent.y),
+            rect.w,
+            rect.h,
+        ));
+        self.serial = self.serial.wrapping_add(1);
+
+        if let Some(xdg) = &surface.xdg {
+            popup.role.configure(local_x, local_y, w, h);
+            xdg.configure(self.serial);
+            popup.pending_configure = false;
+            surface.configures.sent = Some((rect.w, rect.h, false, false));
+        }
+    }
+
+    /// Moves popup `index` to `placed`, its content area; `None` takes it off the screen.
+    fn place_popup(&mut self, index: usize, placed: Option<Rect>) {
+        let surface = &mut self.surfaces[index];
+        let border = surface.decoration.corners.rounded();
+        let rect = placed.filter(|_| surface.mapped).map(|placed| {
+            if border {
+                let size = surface.geometry_rect();
+                Rect::new(placed.x, placed.y, size.w, size.h).inset_by(-surface.border_width())
+            } else {
+                placed
+            }
+        });
+
+        if surface.rect == rect && surface.decoration.border == border {
+            return;
+        }
+
+        for area in [surface.rect, rect].into_iter().flatten() {
+            self.dirty.add(area);
+        }
+
+        surface.rect = rect;
+        surface.decoration.border = border;
     }
 
     /// Ends every active popup grab (`popup_done`) without rearranging.
@@ -152,11 +152,9 @@ impl State {
         }
     }
 
-    /// Whether `surface` is a popup nested under the focused grabbing popup.
-    /// A client may map a submenu without its own grab; pressing it stays
-    /// inside the grab instead of dismissing the menu chain.
-    pub(crate) fn inside_popup_grab(&self, surface: Option<&wl_surface::WlSurface>) -> bool {
-        let Some(focused) = self.focused.as_ref().filter(|focused| {
+    /// The popup holding both the keyboard focus and an active grab.
+    fn focused_grab(&self) -> Option<&wl_surface::WlSurface> {
+        self.focused.as_ref().filter(|focused| {
             // perf-ok: one scan per pointer press.
             self.surfaces.iter().any(|s| {
                 s.obj == **focused
@@ -165,56 +163,54 @@ impl State {
                         .as_ref()
                         .is_some_and(|p| p.grabbed && !p.dismissed)
             })
-        }) else {
+        })
+    }
+
+    /// Whether `surface` hangs from the focused grabbing popup, as a subsurface of it or as
+    /// a popup below it. A client may map a submenu without its own grab; pressing it stays
+    /// inside the grab instead of dismissing the menu chain.
+    pub(crate) fn inside_popup_grab(&self, surface: Option<&wl_surface::WlSurface>) -> bool {
+        let (Some(grab), Some(surface)) = (self.focused_grab(), surface) else {
             return false;
         };
-        let mut current = surface.cloned();
+        let parents = SurfaceIndex::build(&self.surfaces);
 
-        for _ in 0..self.surfaces.len() {
-            let Some(child) = current else {
-                return false;
-            };
-            // perf-ok: popup chain of one surface, a few hops deep.
-            let Some(popup) = self
-                .surfaces
-                .iter()
-                .find(|s| s.obj == child)
-                .and_then(|s| s.popups.xdg.as_ref())
-            else {
-                return false;
-            };
+        parents
+            .position(surface)
+            .is_some_and(|index| self.hangs_from(&parents, index, grab))
+    }
 
-            if popup.parent == *focused {
-                return true;
-            }
-
-            current = Some(popup.parent.clone());
-        }
-
-        false
+    fn hangs_from(
+        &self,
+        parents: &SurfaceIndex,
+        index: usize,
+        ancestor: &wl_surface::WlSurface,
+    ) -> bool {
+        parents
+            .ancestors(&self.surfaces, index)
+            .any(|above| self.surfaces[above].obj == *ancestor)
     }
 
     /// Escape closes the innermost popup first: a submenu mapped without its
     /// own grab under the grabbing popup, otherwise the grabbing popup.
     pub(crate) fn dismiss_innermost_popup(&mut self) -> bool {
-        let nested = self
-            .surfaces
-            .iter()
-            .rev()
-            .filter(|s| s.rect.is_some())
-            .filter(|s| {
-                s.popups
-                    .xdg
-                    .as_ref()
-                    .is_some_and(|p| !p.grabbed && !p.dismissed)
-            })
-            .map(|s| s.obj.clone())
-            .find(|obj| self.inside_popup_grab(Some(obj)));
+        let nested = self.focused_grab().and_then(|grab| {
+            let parents = SurfaceIndex::build(&self.surfaces);
 
-        let Some(popup) = nested
-            .and_then(|obj| self.surface_mut(&obj))
-            .and_then(|s| s.popups.xdg.as_mut())
-        else {
+            (0..self.surfaces.len()).rev().find(|&index| {
+                let surface = &self.surfaces[index];
+
+                surface.rect.is_some()
+                    && surface
+                        .popups
+                        .xdg
+                        .as_ref()
+                        .is_some_and(|p| !p.grabbed && !p.dismissed)
+                    && self.hangs_from(&parents, index, grab)
+            })
+        });
+
+        let Some(popup) = nested.and_then(|index| self.surfaces[index].popups.xdg.as_mut()) else {
             return self.dismiss_popup();
         };
 

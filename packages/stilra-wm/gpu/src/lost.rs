@@ -200,12 +200,12 @@ impl Recovery {
             return Ok(());
         }
 
-        if self.timer.is_none() {
-            let timer = Timer::registered(poll, RETRY)?;
-            self.timer = Some(timer);
-        }
+        let timer = match &self.timer {
+            Some(timer) => timer,
+            None => self.timer.insert(Timer::registered(poll, RETRY)?),
+        };
 
-        self.timer.as_ref().unwrap().set(self.delay_ns.max(1))
+        timer.set(self.delay_ns.max(1))
     }
 }
 

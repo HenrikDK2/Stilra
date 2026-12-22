@@ -1,5 +1,7 @@
 # Troubleshooting
 
+Diagnose and report.
+
 ## First checks
 
 | Problem | Check |
@@ -59,7 +61,7 @@ for performance issues.
 
 ## Known limitations
 
-Stilra is early software; check [display limitations](display.md) when diagnosing
-hardware problems. Headless and software-rendering tests cannot establish physical
+Stilra is early software; check [display limitations](display.md) for hardware
+problems. Headless and software-rendering tests cannot establish physical
 display latency or hardware GPU behavior. Recheck problems on the current revision;
 earlier captures do not establish current behavior.

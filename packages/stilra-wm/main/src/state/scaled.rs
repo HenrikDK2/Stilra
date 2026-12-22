@@ -7,14 +7,15 @@ mod error;
 use error::post_placement_error;
 mod gpu;
 mod rescale;
-mod sampling;
+pub(crate) mod sampling;
 mod snapshot;
 mod texture;
 
 use super::{PixelStorage, Rect, State};
-use crate::handlers::{single_pixel_buffer::SolidPixel, viewporter::Swapped};
+use crate::handlers::viewporter::Swapped;
 use crate::scale::resample::{Source, resample};
 use wayland_server::Resource;
+use wm_buffer::SolidPixel;
 
 /// Largest buffer side imported for resampling.
 pub(crate) const MAX_SIDE: i32 = 8192;
@@ -54,7 +55,7 @@ impl State {
     fn pending_buffer_size(&self, index: usize) -> Option<(i32, i32)> {
         let buffer = self.surfaces[index].staged.buffer.as_set()?;
 
-        if let Some(shm) = buffer.data::<crate::handlers::Buffer>() {
+        if let Some(shm) = buffer.data::<wm_buffer::shm::Buffer>() {
             return Some((shm.w, shm.h));
         }
 
@@ -62,7 +63,7 @@ impl State {
             return Some((1, 1));
         }
 
-        let image = buffer.data::<crate::handlers::linux_dmabuf::Image>()?;
+        let image = buffer.data::<wm_buffer::dmabuf::Image>()?;
 
         Some((image.width, image.height))
     }

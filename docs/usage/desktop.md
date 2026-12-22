@@ -1,9 +1,8 @@
 # Desktop basics
 
-Wayland tiling includes ten workspaces, a [panel](panel.md), apps and [shortcuts](shortcuts.md). Parent commits apply subsurface stacking order.
+Windows, workspaces and focus. See also [panel](panel.md), [shortcuts](shortcuts.md).
 
-Panel fades start at presentation (login 300 ms, unlock 260 ms). `animations = off` skips both.
-Debuggers attach after the privilege drop, never greeter.
+The panel fades in once on screen (login 300 ms, unlock 260 ms); `animations = off` skips both. Debuggers attach only after the privilege drop, never to the greeter.
 
 ## Application search
 
@@ -13,15 +12,11 @@ Calculator remainders use exact decimals within bounds. Oversized values and non
 
 ## Workspaces
 
-Windows tile automatically. Workspaces remember layouts. Opening and closing windows transfers focus. Hover focuses after 28 ms within a window, even during motion. Clicks, scrolls and keys act immediately. `focus-follows-mouse = no` disables hover across monitors too.
+Windows tile automatically across ten workspaces, which remember layouts. Opening and closing windows moves focus.
 
-Grabs persist outside windows until release. Hiding or closing cancels grabs and suppresses remaining releases.
+Hover focuses after 28 ms within a window, even during motion. Clicks, scrolls and keys act immediately. `focus-follows-mouse = no` disables hover, across monitors too. Hold **Mod+W** for previews; select by mouse or Tab, then release. Escape cancels. **Mod+Tab** cycles layouts.
 
-Pointer locks and confinement stop on lost focus or unusable content. Persistent constraints can resume.
-
-Held keys and buttons release after the last device lets go. Disconnect releases its input. Lock and session handoff cancel grabs and reset input. Input methods and shortcuts share held keys without duplicates.
-
-Hold **Mod+W** for previews. Select by mouse or Tab, then release. Escape cancels. **Mod+Tab** cycles layouts.
+Grabs persist outside windows until release. Hiding or closing cancels grabs and suppresses remaining releases. Pointer locks and confinement stop on lost focus or unusable content; persistent constraints can resume. Held keys and buttons release after the last device lets go, and a disconnect releases its input. Lock and session handoff cancel grabs and reset input. Input methods and shortcuts share held keys without duplicates.
 
 ## Floating
 
@@ -40,10 +35,8 @@ Leaving fullscreen or floating restores previous placement where possible.
 
 ## XWayland
 
-On-demand XWayland shares workspaces, controls and clipboard until its owner exits. Focused X11 apps receive [authorized clipboard managers’](configuration.md#application-rules) restored text under lock and clipboard rules. Exclusive prompts block shortcuts, X11 keys and buttons.
-
-Wayland generates blur, panel and launcher bindings in `libs/protocol/protocols`.
+On-demand XWayland shares workspaces, controls and clipboard until its owner exits. Focused X11 apps receive text restored by [authorized clipboard managers](configuration.md#application-rules), under lock and clipboard rules. Exclusive prompts block shortcuts and X11 keys and buttons.
 
 ## Editing and viewing
 
-Fields reveal text and mask dots as space grows. Ellipses preserve emoji. Sliders round percentages. Long filters have page buttons. The viewer reserves Ctrl+wheel for zoom while loading and keeps panoramas visible. Files handles **Open** when installed.
+Text fields reveal more text and mask dots as space grows; ellipses preserve emoji. Sliders round percentages and long filters have page buttons. The image viewer reserves Ctrl+wheel for zoom while loading and keeps panoramas visible. Files handles **Open** when installed.

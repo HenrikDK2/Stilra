@@ -1,21 +1,23 @@
-# Sourced by the tool wrappers: tool_run TOOL ARGS... Never waits on a compile when an older build exists.
-# Order: built binary (stale: refresh in the background, still run it) > prebuilt download for this
-# source key > launcher build. The background refresh tries the download first.
+# Sourced by the tool wrappers: tool_run TOOL ARGS... An older build answers at once and is refreshed
+# in the background, except for a command that gives a verdict: it waits, because an older build may
+# not know a rule that its sources now have.
+# Order: built binary > prebuilt download for this source key > launcher build. A refresh tries the
+# download first.
 tool_run() {
   local tool=$1; shift
-  local root=$_tr_root bin srcs newer
+  local root=$_tr_root bin
   bin=${CARGO_TARGET_DIR:-$root/.target}/debug/stilra-$tool
-  srcs=(tools/dev/src tools/dev/Cargo.toml tools/common libs/platform/file-uri Cargo.lock)
-  srcs=("${srcs[@]/#/$root/}")
   if [[ -x $bin ]]; then
-    newer=(-newer "$bin")
-    # The launcher keeps a binary whose sources only got a new mtime; the stamp ends that search.
-    [[ ! -f $bin.refreshed ]] || newer+=(-newer "$bin.refreshed")
-    if [[ -n ${1:-} && -n $(find "${srcs[@]}" -type f "${newer[@]}" -print -quit 2>/dev/null) ]]; then
-      # One refresh at a time. The lock ends with its holder, so a killed refresh blocks no later one.
-      # No output: a caller that captures this tool would wait for the refresh to close its pipe.
-      ( tool_refresh "$tool" "$root" "$bin" ) 9>"$bin.refresh-lock" </dev/null >/dev/null 2>&1 &
-      disown
+    if [[ -n ${1:-} ]] && tool_stale "$root" "$bin"; then
+      if tool_judges "$1"; then
+        tool_wait "$tool" "$root" "$bin" || exit 1
+      else
+        # One refresh at a time. The lock ends with its holder, so a killed refresh blocks no later one.
+        # No output: a caller that captures this tool would wait for the refresh to close its pipe.
+        ( flock -n 9 && tool_refresh "$tool" "$root" "$bin" ) \
+          9>"$bin.refresh-lock" </dev/null >/dev/null 2>&1 &
+        disown
+      fi
     fi
     exec "$bin" "$@"
   fi
@@ -26,14 +28,43 @@ tool_run() {
   exec "$root/tools/scripts/dev/lib/launcher" "$root" "stilra-$tool" "$@"
 }
 
+# Commands whose exit code says whether the tree is good.
+tool_judges() {
+  case $1 in
+    check | check-* | clippy-scoped | de-smoke | fmt-check | gate | health | lint | lint-touched | \
+      opt | opt-verify | package-scope | package-source | prepush | test-crates | verdict | wm-pixels) ;;
+    *) return 1 ;;
+  esac
+}
+
+# Whether a source is newer than the binary and its last refresh. The launcher keeps a binary whose
+# sources only got a new mtime; the stamp ends that search.
+tool_stale() {
+  local root=$1 bin=$2 srcs newer
+  srcs=(tools/dev/src tools/dev/Cargo.toml tools/common libs/platform/file-uri Cargo.lock)
+  newer=(-newer "$bin")
+  [[ ! -f $bin.refreshed ]] || newer+=(-newer "$bin.refreshed")
+  [[ -n $(find "${srcs[@]/#/$root/}" -type f "${newer[@]}" -print -quit 2>/dev/null) ]]
+}
+
+# Refresh in the foreground, after a refresh that is already running.
+tool_wait() {
+  local tool=$1 root=$2 bin=$3 log
+  echo "stilra-$tool: its sources changed; building it first" >&2
+  if ! log=$( { flock 9; ! tool_stale "$root" "$bin" || tool_refresh "$tool" "$root" "$bin"; } \
+    9>"$bin.refresh-lock" </dev/null 2>&1); then
+    printf '%s\nstilra-%s: the build failed, and an older one gives no verdict\n' "$log" "$tool" >&2
+    return 1
+  fi
+}
+
 # Holds descriptor 9 as the lock. Edits made during the refresh stay newer than its stamp.
 tool_refresh() {
   local tool=$1 root=$2 bin=$3 started code=0
-  flock -n 9 || return 0
   started=$(date +%s.%N)
   unset RUSTC_WRAPPER CARGO_INCREMENTAL
   "$root/tools/scripts/dev/lib/tool-fetch" "$tool" "$root" "$bin" ||
     "$root/tools/scripts/dev/lib/launcher" "$root" "stilra-$tool" --help || code=$?
   # `--help` prints the usage and exits 2; the launcher and Cargo fail with other codes.
-  if [[ $code == 0 || $code == 2 ]]; then touch -d "@$started" "$bin.refreshed"; fi
+  [[ $code == 0 || $code == 2 ]] && touch -d "@$started" "$bin.refreshed"
 }

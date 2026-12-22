@@ -1,6 +1,6 @@
 # Quality gates
 
-Automated systems that turn recurring review rejects into zero-token compiler and tool errors.
+Turn a review reject that keeps coming back into a compiler or tool error, so nobody has to remember it.
 
 ## Rule of Two
 1. **1st reject** of a bug class: log in [common rejects](../agents/checklists/rejects.md) or its domain checklist.

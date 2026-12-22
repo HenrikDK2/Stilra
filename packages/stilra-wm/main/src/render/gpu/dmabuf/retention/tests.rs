@@ -1,6 +1,6 @@
 use super::*;
-use crate::handlers::{Buffer, staged::Update};
 use wayland_server::Display;
+use wm_buffer::{shm::Buffer, staged::Update};
 
 fn buffer(display: &Display<State>, state: &State, index: usize) -> WlBuffer {
     let client = state.surfaces[index].obj.client().unwrap();

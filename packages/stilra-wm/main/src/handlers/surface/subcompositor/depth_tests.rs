@@ -1,8 +1,7 @@
 //! H29: `wl_subcompositor.get_subsurface` must enforce total tree depth
-//! (`ancestor_depth + descendant_depth <= MAX_SUBSURFACE_DEPTH`) and reject cycles.
+//! (`ancestor_depth + descendant_depth <= MAX_NESTING_DEPTH`) and reject cycles.
 
-use super::super::MAX_SUBSURFACE_DEPTH;
-use crate::state::State;
+use crate::state::{MAX_NESTING_DEPTH, State};
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
 use wayland_server::Display;
@@ -99,32 +98,32 @@ impl SubRig {
 #[stilra_unit::test]
 fn bottom_up_subsurface_chaining_is_capped_at_max_depth() {
     let mut rig = SubRig::new();
-    let surfaces = rig.surfaces(MAX_SUBSURFACE_DEPTH + 2);
+    let surfaces = rig.surfaces(MAX_NESTING_DEPTH + 2);
     rig.pump().unwrap();
 
-    // Build a chain of exactly MAX_SUBSURFACE_DEPTH edges bottom-up:
+    // Build a chain of exactly MAX_NESTING_DEPTH edges bottom-up:
     // surfaces[0] under surfaces[1], surfaces[1] under surfaces[2], ...,
     // surfaces[MAX-1] under surfaces[MAX]. Every parent is a fresh root!
-    for i in 0..MAX_SUBSURFACE_DEPTH {
+    for i in 0..MAX_NESTING_DEPTH {
         rig.attach(&surfaces[i], &surfaces[i + 1]);
     }
     rig.pump().unwrap();
 
     // Cap + 1: attaching surfaces[MAX] under surfaces[MAX + 1] creates depth MAX + 1.
     rig.attach(
-        &surfaces[MAX_SUBSURFACE_DEPTH],
-        &surfaces[MAX_SUBSURFACE_DEPTH + 1],
+        &surfaces[MAX_NESTING_DEPTH],
+        &surfaces[MAX_NESTING_DEPTH + 1],
     );
     assert!(
         rig.pump().is_err(),
-        "bottom-up chain exceeding MAX_SUBSURFACE_DEPTH must be rejected with BadParent"
+        "bottom-up chain exceeding MAX_NESTING_DEPTH must be rejected with BadParent"
     );
 }
 
 #[stilra_unit::test]
 fn combining_two_subsurface_chains_over_max_depth_is_rejected() {
     let mut rig = SubRig::new();
-    let half = MAX_SUBSURFACE_DEPTH / 2;
+    let half = MAX_NESTING_DEPTH / 2;
     let chain_a = rig.surfaces(half + 1);
     let chain_b = rig.surfaces(half + 1);
     rig.pump().unwrap();
@@ -140,14 +139,14 @@ fn combining_two_subsurface_chains_over_max_depth_is_rejected() {
     rig.attach(&chain_b[0], &chain_a[half]);
     assert!(
         rig.pump().is_err(),
-        "joining two subtrees whose combined depth exceeds MAX_SUBSURFACE_DEPTH must fail"
+        "joining two subtrees whose combined depth exceeds MAX_NESTING_DEPTH must fail"
     );
 }
 
 #[stilra_unit::test]
 fn combining_two_subsurface_chains_at_exact_max_depth_succeeds() {
     let mut rig = SubRig::new();
-    let half = MAX_SUBSURFACE_DEPTH / 2;
+    let half = MAX_NESTING_DEPTH / 2;
     let chain_a = rig.surfaces(half + 1);
     let chain_b = rig.surfaces(half);
     rig.pump().unwrap();

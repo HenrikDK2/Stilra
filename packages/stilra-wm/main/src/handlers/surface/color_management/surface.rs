@@ -1,9 +1,9 @@
 use super::*;
-use crate::handlers::staged::Update;
 use crate::{
     state::Surface,
     trace::{Event, Trace},
 };
+use wm_buffer::staged::Update;
 
 use std::{fmt, sync::LazyLock};
 
@@ -17,7 +17,7 @@ fn undescribed(
     use wayland_server::Resource;
 
     let half = buffer
-        .and_then(|buffer| buffer.data::<crate::handlers::linux_dmabuf::Image>())
+        .and_then(|buffer| buffer.data::<wm_buffer::dmabuf::Image>())
         .is_some_and(|image| image.half_float());
 
     if half { &SCRGB } else { &SDR }

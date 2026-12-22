@@ -8,7 +8,7 @@
 use crate::state::State;
 use std::rc::Rc;
 use std::sync::Arc;
-use stilra_color::{IccGrid, IccProfile, IccSdr, Rows, Transform};
+use stilra_color::{IccGrid, IccProfile, IccSdr, Transform};
 use wm_kms::sdr::read_profile;
 pub(crate) use wm_kms::sdr::{needed, needed_now, transform};
 
@@ -19,13 +19,10 @@ pub(crate) struct SdrOutput {
     profile: Option<IccProfile>,
     /// Night light color temperature in kelvin; `None` is neutral.
     temperature: Option<f32>,
-    rows: Rows,
     pub(crate) transform: Transform,
+    /// Device code of each converted code, per channel (ICC tone response).
     pub(crate) lut: Rc<[u8; 1024]>,
-    icc: Option<IccSdr>,
-    /// Per channel remap from converted codes to device codes (ICC tone response).
-    correction: Option<[[u8; 256]; 3]>,
-    codes: Option<[[u8; 4]; 256]>,
+    icc: Option<Arc<IccGrid>>,
 }
 
 impl SdrOutput {
@@ -46,15 +43,13 @@ impl SdrOutput {
             }
         }));
 
-        let rows = transform.rows();
-        let icc = profile.as_ref().and_then(|p| IccSdr::new(p, &transform));
-        let codes = independent_codes(&rows, correction.as_ref());
+        let icc = profile
+            .as_ref()
+            .and_then(|p| IccSdr::new(p, &transform))
+            .map(|icc| icc.grid().clone());
 
         Self {
-            rows,
             transform,
-            correction,
-            codes,
             lut,
             icc,
             tuning,
@@ -64,7 +59,7 @@ impl SdrOutput {
     }
 
     pub(crate) fn icc_grid(&self) -> Option<&Arc<IccGrid>> {
-        self.icc.as_ref().map(IccSdr::grid)
+        self.icc.as_ref()
     }
 
     /// CRTC tables showing this stage at its current temperature, when `caps` can.
@@ -82,20 +77,6 @@ impl SdrOutput {
     pub(crate) fn is_config(&self, (tuning, profile): &(ColorTuning, Option<IccProfile>)) -> bool {
         self.tuning == *tuning && self.profile == *profile
     }
-}
-
-fn independent_codes(rows: &Rows, correction: Option<&[[u8; 256]; 3]>) -> Option<[[u8; 4]; 256]> {
-    let mut codes = rows.opaque_sdr_lut()?;
-
-    if let Some(correction) = correction {
-        for entry in &mut codes {
-            for (device, code) in correction.iter().rev().zip(entry) {
-                *code = device[usize::from(*code)];
-            }
-        }
-    }
-
-    Some(codes)
 }
 
 /// Starts, updates or stops the stage for `tuning`; PQ outputs never use it.
@@ -169,12 +150,6 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
 
     output.temperature = kelvin;
     output.transform = transform(&output.tuning, kelvin, &output.profile);
-    output.rows = output.transform.rows();
-    output.codes = independent_codes(&output.rows, output.correction.as_ref());
-
-    if let Some(icc) = &mut output.icc {
-        icc.set_transform(&output.transform);
-    }
 
     // A fade step keeps the CRTC tables' sizes: no TEST_ONLY.
     super::sdr_hardware::offer(state, false);
