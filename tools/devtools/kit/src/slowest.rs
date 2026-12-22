@@ -9,7 +9,7 @@ use std::process::Command;
 
 use crate::{Outcome, cargo, changed, code_byte, journeys, root, say, sayln, spawn, timing};
 
-/// Log lines shown when a run fails.
+/// Log lines shown when a run fails, of each failed test or else of the whole run.
 const TAIL: usize = 30;
 
 #[derive(Debug, PartialEq)]
@@ -143,11 +143,11 @@ fn judge(root: &Path, ran: &Pair, nextest: &[String]) -> Result<(journeys::Verdi
 }
 
 fn show_failure((code, log, text): &(i32, &str, String), out: &mut String) -> u8 {
-    say!(
-        out,
-        "slowest: a run exited {code}; log {log}\n{}",
-        spawn::tail(text, TAIL)
-    );
+    let mut shown = timing::failures(text, TAIL);
+    if shown.is_empty() {
+        shown = spawn::tail(text, TAIL);
+    }
+    say!(out, "slowest: a run exited {code}; log {log}\n{shown}");
     code_byte(*code)
 }
 
