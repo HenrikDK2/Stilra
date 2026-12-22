@@ -56,12 +56,12 @@ impl Session<'_> {
         }
 
         if self.plan.color.sdr_format == drm::XR30 {
-            return self.draw(state, None);
+            return self.draw_frame(state, None);
         }
 
         let sdr = super::Buffer::pair(&self.plan, super::plan::FORMAT)?;
         let old_buffers = std::mem::replace(&mut self.buffers, sdr);
-        self.draw(state, None)?;
+        self.draw_frame(state, None)?;
 
         drop(old_buffers);
 
@@ -88,6 +88,15 @@ impl Session<'_> {
     }
 
     pub fn draw(
+        &mut self,
+        state: &mut State,
+        input: Option<&mut wayland_server::Display<State>>,
+    ) -> Result<()> {
+        let drawn = self.draw_frame(state, input);
+        self.settle_frame(drawn, state)
+    }
+
+    fn draw_frame(
         &mut self,
         state: &mut State,
         input: Option<&mut wayland_server::Display<State>>,
@@ -223,18 +232,8 @@ impl Session<'_> {
             self.fall_back_to_sdr(state, &format!("modeset rejected ({error})"))?;
             return Ok(true);
         }
-        match self.recover_modeset_cursor(state, (seq, reused), initial.unwrap(), error) {
-            Err(error) if self.wait.returning() => {
-                stilra_log::event!(
-                    self.wait.warn_level(),
-                    "kms",
-                    "the returned display refused its first frame: {error}"
-                );
-                self.wait_after_refusal(state)?;
-                Ok(true)
-            }
-            result => result.map(|()| false),
-        }
+        self.recover_modeset_cursor(state, (seq, reused), initial.unwrap(), error)?;
+        Ok(false)
     }
 
     fn recover_modeset_cursor(

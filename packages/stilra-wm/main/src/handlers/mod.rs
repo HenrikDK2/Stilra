@@ -162,6 +162,7 @@ pub(crate) use session::session_lock;
 pub(crate) use session::system_bell;
 pub(crate) use shell::ShellState;
 pub(crate) use shell::toplevel_icon;
+pub(crate) use shell::xdg_dialog::ModalBlocks;
 pub(crate) use surface::alpha_modifier;
 pub(crate) use surface::color_management;
 pub(crate) use surface::color_representation;

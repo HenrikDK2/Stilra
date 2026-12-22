@@ -131,7 +131,9 @@ impl Desktop {
             return false;
         };
 
-        let mut window = self.spaces[source].remove(id).unwrap();
+        let Some(mut window) = self.spaces[source].remove(id) else {
+            return false;
+        };
         window.floating = false;
         window.placed_by_drop = true;
         window.saved = Some(window.rect);

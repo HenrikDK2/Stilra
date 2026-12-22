@@ -2,7 +2,7 @@
 use super::{Resource, State, Tree};
 use std::collections::{HashMap, HashSet};
 
-// The attachment check bounds recursion by MAX_SUBSURFACE_DEPTH.
+// The attachment check bounds recursion by MAX_NESTING_DEPTH.
 fn flatten(root: usize, branches: &HashMap<usize, Vec<usize>>, order: &mut Vec<usize>) {
     if let Some(children) = branches.get(&root) {
         for &child in children {

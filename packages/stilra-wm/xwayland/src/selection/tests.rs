@@ -13,6 +13,7 @@ fn connection() -> (Connection, UnixStream) {
     (Connection::new(socket, None).unwrap(), peer)
 }
 
+mod descriptors;
 mod reserved;
 
 pub(super) fn ready_connection() -> (Connection, UnixStream) {
@@ -37,6 +38,14 @@ pub(super) fn ready_connection() -> (Connection, UnixStream) {
     (conn, peer)
 }
 
+const REQUEST: Request = Request {
+    requestor: 20,
+    selection: 30,
+    target: 40,
+    property: 50,
+    time: 60,
+};
+
 fn watched_receive(selection: &mut Selection, poll: &Poll) -> (UnixStream, UnixStream) {
     let (socket, writer) = UnixStream::pair().unwrap();
     socket.set_nonblocking(true).unwrap();
@@ -48,14 +57,7 @@ fn watched_receive(selection: &mut Selection, poll: &Poll) -> (UnixStream, UnixS
             0,
             Transfer::Receive {
                 socket,
-                request: Event::SelectionRequest {
-                    owner: 10,
-                    requestor: 20,
-                    selection: 30,
-                    target: 40,
-                    property: 50,
-                    time: 60,
-                },
+                request: REQUEST,
                 bytes: Vec::new(),
             },
         ),

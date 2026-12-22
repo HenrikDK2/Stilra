@@ -22,7 +22,7 @@ pub use crate::output::outputs::Output;
 mod id_index;
 mod parents;
 pub(crate) use id_index::IdLookups;
-pub(crate) use parents::SurfaceIndex;
+pub(crate) use parents::{MAX_NESTING_DEPTH, NestingError, SurfaceIndex, check_nesting};
 mod pass;
 pub(crate) mod scaled;
 pub(crate) use scaled::Downscale;
