@@ -6,7 +6,7 @@ use std::{
     process::Command,
     sync::{
         Mutex, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -77,6 +77,8 @@ const ENOBUFS: i32 = 105;
 /// A descriptor held back so one connection can be accepted and dropped when
 /// the process runs out of descriptors.
 static SPARE: Mutex<Option<File>> = Mutex::new(None);
+/// The spare descriptor is in use elsewhere; [`restock`] opens another.
+static SPENT: AtomicBool = AtomicBool::new(false);
 /// Seconds since the epoch of the last logged shed, to rate-limit the log.
 static LAST_LOGGED: AtomicU64 = AtomicU64::new(0);
 
@@ -103,6 +105,7 @@ pub fn shed<T>(accept: impl FnOnce() -> io::Result<T>) -> io::Result<bool> {
     // Dropping the accepted connection returns its descriptor before the spare is rebuilt.
     let accepted = accept().map(drop);
     *spare = File::open("/dev/null").ok();
+    SPENT.store(spare.is_none(), Ordering::Relaxed);
     accepted?;
 
     let now = SystemTime::now()
@@ -110,6 +113,47 @@ pub fn shed<T>(accept: impl FnOnce() -> io::Result<T>) -> io::Result<bool> {
         .map_or(0, |elapsed| elapsed.as_secs());
 
     Ok(LAST_LOGGED.swap(now, Ordering::Relaxed) != now)
+}
+
+/// Run `open`, which takes one descriptor, once more on the spare one if it fails.
+/// For a descriptor the process cannot go on without; call [`restock`] afterwards.
+///
+/// ```
+/// use stilra_sys::file_limit::with_spare;
+/// assert!(with_spare(|| std::fs::File::open("/dev/null")).is_ok());
+/// ```
+pub fn with_spare<T>(mut open: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let error = match open() {
+        Ok(opened) => return Ok(opened),
+        Err(error) => error,
+    };
+
+    if SPARE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+        .is_none()
+    {
+        return Err(error);
+    }
+
+    SPENT.store(true, Ordering::Relaxed);
+    open()
+}
+
+/// Hold a descriptor back again after [`with_spare`] used it. Costs one load otherwise.
+pub fn restock() {
+    if !SPENT.load(Ordering::Relaxed) {
+        return;
+    }
+
+    let mut spare = SPARE.lock().unwrap_or_else(PoisonError::into_inner);
+
+    if spare.is_none() {
+        *spare = File::open("/dev/null").ok();
+    }
+
+    SPENT.store(spare.is_none(), Ordering::Relaxed);
 }
 
 /// Current soft `RLIMIT_NOFILE`.
@@ -145,6 +189,43 @@ pub fn restore_in_child(command: &mut Command) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_needed_descriptor_uses_the_spare_and_restocking_waits_for_a_free_one() {
+        const CHILD: &str = "STILRA_SPARE_FILE_CHILD";
+
+        if std::env::var_os(CHILD).is_none() {
+            let result = Command::new("sh")
+                .args(["-c", "ulimit -n 64 && exec \"$@\"", "spare-file"])
+                .arg(std::env::current_exe().unwrap())
+                .args(["spare_and_restocking", "--test-threads=1"])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let output = String::from_utf8_lossy(&result.stdout);
+            assert!(output.contains("running 1 test"), "{output}");
+            assert!(result.status.success(), "{output}");
+            return;
+        }
+
+        raise_to_hard().unwrap();
+        let open = || File::open("/dev/null");
+        let mut held = Vec::new();
+        while let Ok(file) = open() {
+            held.push(file);
+        }
+
+        let needed = with_spare(open).unwrap();
+        assert!(exhausted(&with_spare(open).unwrap_err()));
+        restock();
+        assert!(with_spare(open).is_err(), "there is nothing to hold back");
+
+        drop(needed);
+        restock();
+        assert!(open().is_err(), "the freed descriptor is held back");
+        with_spare(open).unwrap();
+        drop(held);
+    }
 
     #[test]
     fn children_get_the_original_soft_limit_back() {

@@ -1,5 +1,6 @@
 //! Command buffer recording, queue submission with sync_file fences, and teardown.
 use super::*;
+use crate::vk::result::export_sync_file;
 
 /// Wait stage for the producer fence. ALL_COMMANDS includes the queue family
 /// ownership acquire barrier.
@@ -142,15 +143,8 @@ impl Work {
             ..Default::default()
         };
 
-        let mut fd = -1;
-
         // SAFETY: `outgoing` has a pending signal operation, as SYNC_FD export requires.
-        unsafe {
-            check(
-                (dev.functions.export)(dev.device, &get, &mut fd),
-                "vkGetSemaphoreFdKHR",
-            )?;
-        }
+        let fd = export_sync_file(|fd| unsafe { (dev.functions.export)(dev.device, &get, fd) })?;
 
         if fd < 0 {
             return Err(Error::other("missing sync_file"));

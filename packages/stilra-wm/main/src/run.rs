@@ -300,6 +300,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
         s.settle_shm();
         s.settle_fence_timer();
         s.watch_overdue_frames()?;
+        stilra_sys::file_limit::restock();
     }
 
     if let Some(ending) = greeter

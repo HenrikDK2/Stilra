@@ -210,9 +210,12 @@ pub fn is_lost(error: &io::Error) -> bool {
     error.kind() == ErrorKind::BrokenPipe
 }
 
-/// Only a real device loss can heal by reopening Vulkan; other renderer errors repeat.
+/// A lost device heals by reopening Vulkan, and a shortage of memory or descriptors or a
+/// fence that came too late can pass. Other renderer errors repeat.
 pub fn retryable(cause: &Error) -> bool {
     is_lost(cause)
+        || matches!(cause.kind(), ErrorKind::OutOfMemory | ErrorKind::TimedOut)
+        || stilra_sys::file_limit::exhausted(cause)
 }
 
 #[cfg(test)]
@@ -220,8 +223,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_device_loss_is_retried() {
+    fn only_causes_that_can_pass_are_retried() {
         assert!(retryable(&import_error()));
+        assert!(retryable(&ErrorKind::OutOfMemory.into()));
+        assert!(retryable(&ErrorKind::TimedOut.into()));
+        assert!(retryable(&Error::from_raw_os_error(24)));
         assert!(!retryable(&Error::other(
             "invalid surface texture dimensions"
         )));
