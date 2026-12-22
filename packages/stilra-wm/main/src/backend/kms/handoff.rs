@@ -8,7 +8,7 @@ mod tests;
 pub(super) use neutral::Image;
 
 use super::{
-    Buffer, Head, Phase,
+    Buffer, Head, Phase, Session,
     buffer::OwnedFramebuffer,
     plan::{FORMAT, Result},
     prepared,
@@ -155,10 +155,28 @@ impl Device for Plane<'_> {
     }
 }
 
-impl Head<'_> {
-    pub(super) fn handoff(&mut self, ending: Ending, state: &mut State) {
-        if !eligible(self.phase, self.first_presented, self.modeset) {
+impl Session<'_> {
+    /// The desktop takes over every monitor. The keeper holds the card open, so frames of the
+    /// others stay as well; one in HDR goes back to the console's signalling.
+    pub(crate) fn handoff(&mut self, ending: Ending, state: &mut State) {
+        if !self.head.handoff(ending, true, state) {
             return;
+        }
+
+        for head in &mut self.others {
+            if head.plan.color.hdr.is_none() {
+                state.in_view(head.output, |state| head.handoff(ending, false, state));
+            }
+        }
+    }
+}
+
+impl Head<'_> {
+    /// Leaves a neutral frame that outlives this session; `false` when the display is
+    /// restored instead. One monitor's is announced to the `keeper`.
+    fn handoff(&mut self, ending: Ending, keeper: bool, state: &mut State) -> bool {
+        if !eligible(self.phase, self.first_presented, self.modeset) {
+            return false;
         }
         // Only the greeter's presented final frame may carry over; its timeout
         // exit, a client direct scanout, or a released/unreadable frame hand off black.
@@ -198,14 +216,14 @@ impl Head<'_> {
             None
         };
         let result = transfer(
-            || crate::keeper::prepare(plan),
+            || keeper.then(|| crate::keeper::prepare(plan)).transpose(),
             || {
                 let (frame, content) = neutral::frame(&mut Plane(plan), source, monotonic)?;
                 commit(plan, fb, vrr.property.as_ref(), &frame)?;
                 Ok((frame, content))
             },
             OwnedFramebuffer::close,
-            |held, id, content| held.confirm(id, content),
+            |held, id, content| held.map_or(Ok(()), |held| held.confirm(id, content)),
         );
         match result {
             Ok(content) => {
@@ -218,9 +236,11 @@ impl Head<'_> {
                     content = content,
                     "greeter neutral scanout handed off"
                 );
+                true
             }
             Err(error) => {
                 stilra_log::warn!("kms", "restoring greeter display after handoff: {error}");
+                false
             }
         }
     }

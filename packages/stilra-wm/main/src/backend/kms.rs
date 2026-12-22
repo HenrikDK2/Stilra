@@ -101,10 +101,6 @@ impl<'a> Session<'a> {
         self.head.inherit_link()
     }
 
-    pub(crate) fn handoff(&mut self, ending: stilra_login::greeter::Ending, state: &mut State) {
-        self.head.handoff(ending, state);
-    }
-
     pub(crate) fn profile_wait(&self, state: &State) -> Option<stilra_trace::profile::Span> {
         self.head.profile_wait(state)
     }
