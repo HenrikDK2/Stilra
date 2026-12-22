@@ -63,9 +63,10 @@ requests!(
     |state, manager, request, _data, init| {
         if let manager::Request::GetRelativePointer { id, .. } = request {
             let object = init.init(id, ());
-            state.input_lock.relative.retain(Resource::is_alive);
+            state.pointer.lock.relative.retain(Resource::is_alive);
             let count = state
-                .input_lock
+                .pointer
+                .lock
                 .relative
                 .iter()
                 .filter(|pointer| pointer.id().same_client_as(&object.id()))
@@ -74,7 +75,7 @@ requests!(
                 manager.post_error(0u32, "too many relative pointers");
                 return;
             }
-            state.input_lock.relative.push(object);
+            state.pointer.lock.relative.push(object);
         }
     }
 );
@@ -98,7 +99,7 @@ impl Dispatch<relative::ZwpRelativePointerV1, ()> for State {
         object: &relative::ZwpRelativePointerV1,
         _: &(),
     ) {
-        state.input_lock.relative.retain(|known| known != object);
+        state.pointer.lock.relative.retain(|known| known != object);
     }
 }
 

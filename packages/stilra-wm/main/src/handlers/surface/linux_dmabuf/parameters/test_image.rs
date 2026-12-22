@@ -30,7 +30,7 @@ fn mapped_rgba_images_can_be_retained_for_direct_present() {
     let client = state.surfaces[1].obj.client().unwrap();
     let bounds = state.bounds();
     state.surfaces[1].opaque.add(bounds);
-    state.direct_dmabuf = true;
+    state.direct.cpu_dmabuf = true;
 
     for format in [*b"XB24", *b"AB24"] {
         let mut image = Image::unmapped_for_test();

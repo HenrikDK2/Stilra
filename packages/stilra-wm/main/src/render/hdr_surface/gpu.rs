@@ -60,5 +60,5 @@ pub(super) fn sampled(state: &mut State, index: usize) {
         w.damage.add(full);
     }
 
-    state.hdr_active |= hdr_content(&src);
+    state.hdr.active |= hdr_content(&src);
 }

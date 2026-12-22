@@ -8,7 +8,7 @@ macro_rules! invalidate_on_destroy {
             _: &$interface,
             _: &$data,
         ) {
-            state.foreign.changed();
+            state.shell.foreign.changed();
         }
     };
 }
@@ -26,14 +26,14 @@ macro_rules! manager_requests {
                 _: &mut DataInit<'_, Self>,
             ) {
                 if matches!(request, $module::Request::Stop)
-                    && let Some(sub) = state.foreign.subscriptions.iter_mut().find(|sub| {
+                    && let Some(sub) = state.shell.foreign.subscriptions.iter_mut().find(|sub| {
                         matches!(&sub.manager, Manager::$variant(manager) if manager == list)
                     })
                     && !sub.stopped
                 {
                     sub.stopped = true;
                     list.finished();
-                    state.foreign.changed();
+                    state.shell.foreign.changed();
                 }
             }
 
@@ -77,7 +77,7 @@ impl Dispatch<WlrHandle, Key> for State {
             return;
         }
 
-        if state.session_lock.locked() {
+        if state.session.lock.locked() {
             return;
         }
 
@@ -136,7 +136,7 @@ impl State {
 
     /// Show and focus toplevel `id`, switching to its workspace.
     pub(crate) fn activate_toplevel(&mut self, id: u32) {
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             return;
         }
 

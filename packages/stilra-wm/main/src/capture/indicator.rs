@@ -100,7 +100,9 @@ impl State {
             .as_ref()
             .map(|color| color.frame_transform());
 
-        self.capture.indicator.configure(&self.theme, transform);
+        self.capture
+            .indicator
+            .configure(&self.style.theme, transform);
     }
 
     pub(crate) fn prepare_share_indicator(&mut self) {
@@ -122,7 +124,10 @@ impl State {
         let bounds = self.bounds();
         let indicator = &mut self.capture.indicator;
 
-        if self.share.settings.border && !self.capture.private && !self.session_lock.locked() {
+        if self.consent.share.settings.border
+            && !self.capture.private
+            && !self.session.lock.locked()
+        {
             for stream in &self.capture.streams {
                 if stream.purpose != Purpose::Stream || stream.paused {
                     continue;

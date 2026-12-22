@@ -67,20 +67,20 @@ requests!(
             manager::Request::GetDevice { id, .. } => {
                 let device = init.init(id, ());
 
-                if super::mimes::too_many_devices(&s.clipboard.primary.devices, &device) {
+                if super::mimes::too_many_devices(&s.selection.clipboard.primary.devices, &device) {
                     device.post_error(0u32, "too many primary selection devices");
                     return;
                 }
 
                 if s.is_focused_client(&device.id()) {
-                    if s.session_lock.locked() {
+                    if s.session.lock.locked() {
                         device.selection(None);
                     } else {
-                        s.clipboard.primary.offer(&device);
+                        s.selection.clipboard.primary.offer(&device);
                     }
                 }
 
-                s.clipboard.primary.devices.push(device);
+                s.selection.clipboard.primary.devices.push(device);
             }
             _ => {}
         }
@@ -107,7 +107,7 @@ requests!(
     (),
     |s, dev, req, _ud, _init| {
         if let device::Request::SetSelection { source, .. } = req
-            && !s.session_lock.locked()
+            && !s.session.lock.locked()
             && s.is_focused_client(&dev.id())
         {
             s.replace_primary(source, None);
@@ -120,12 +120,12 @@ requests!(
     Snapshot,
     |s, obj, req, snapshot, _init| {
         if let offer::Request::Receive { mime_type, fd } = req
-            && !s.session_lock.locked()
-            && s.clipboard.primary.generation == snapshot.generation
+            && !s.session.lock.locked()
+            && s.selection.clipboard.primary.generation == snapshot.generation
             && s.is_focused_client(&obj.id())
             && let Some(owner) = &snapshot.owner
         {
-            owner.send(&mime_type, fd, &mut s.clipboard.writes);
+            owner.send(&mime_type, fd, &mut s.selection.clipboard.writes);
         }
     }
 );
@@ -185,7 +185,7 @@ impl State {
         source: Option<PrimarySource>,
         control: Option<Arc<dyn ControlSource>>,
     ) {
-        let primary = &mut self.clipboard.primary;
+        let primary = &mut self.selection.clipboard.primary;
 
         let same_source = source.is_some() && source == primary.source;
         let same_control = control.is_some()
@@ -222,25 +222,32 @@ impl State {
 
     /// Tells every data-control device the primary selection changed.
     fn announce_primary_controls(&mut self) {
-        self.clipboard.controls.retain(|device| device.is_alive());
-        self.clipboard.primary.control_generation =
-            self.clipboard.primary.control_generation.wrapping_add(1);
+        self.selection
+            .clipboard
+            .controls
+            .retain(|device| device.is_alive());
+        self.selection.clipboard.primary.control_generation = self
+            .selection
+            .clipboard
+            .primary
+            .control_generation
+            .wrapping_add(1);
 
-        let generation = self.clipboard.primary.control_generation;
-        let owner = self.clipboard.primary.owner();
+        let generation = self.selection.clipboard.primary.control_generation;
+        let owner = self.selection.clipboard.primary.owner();
 
-        for device in &self.clipboard.controls {
+        for device in &self.selection.clipboard.controls {
             device.announce_primary(owner.as_ref(), generation);
         }
     }
 
     /// Offers the current primary selection to the focused client's devices.
     pub fn primary_focus(&mut self) {
-        let generation = self.clipboard.primary.generation;
-        self.clipboard.primary.generation = generation.wrapping_add(1);
-        let locked = self.session_lock.locked();
+        let generation = self.selection.clipboard.primary.generation;
+        self.selection.clipboard.primary.generation = generation.wrapping_add(1);
+        let locked = self.session.lock.locked();
 
-        for device in &self.clipboard.primary.devices {
+        for device in &self.selection.clipboard.primary.devices {
             if !device.is_alive() {
                 continue;
             }
@@ -248,14 +255,14 @@ impl State {
             if locked {
                 device.selection(None);
             } else if self.is_focused_client(&device.id()) {
-                self.clipboard.primary.offer(device);
+                self.selection.clipboard.primary.offer(device);
             }
         }
     }
 
     /// Drops dead devices; clears the selection when its owner died.
     pub fn primary_cleanup(&mut self, policy_changed: bool) {
-        let primary = &mut self.clipboard.primary;
+        let primary = &mut self.selection.clipboard.primary;
         primary.devices.retain(Resource::is_alive);
 
         let source_died = primary.source.as_ref().is_some_and(|s| !s.is_alive());

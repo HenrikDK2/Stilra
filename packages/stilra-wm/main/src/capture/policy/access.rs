@@ -129,8 +129,8 @@ pub(crate) fn virtual_input(client: &Client) -> bool {
 }
 
 pub(crate) fn can_inject(state: &crate::state::State, object: &impl Resource) -> bool {
-    !state.greeter
-        && !state.session_lock.locked()
+    !state.session.greeter
+        && !state.session.lock.locked()
         && object.client().as_ref().is_some_and(virtual_input)
 }
 

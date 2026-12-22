@@ -79,9 +79,9 @@ impl State {
         surface.log_role("first commit");
 
         if surface.top.is_some() && stilra_log::enabled(stilra_log::Level::Warn, "surface") {
-            let delay = TIMEOUT_NS / u64::from(self.diagnostic_time_scale);
+            let delay = TIMEOUT_NS / u64::from(self.diagnostics.time_scale);
             surface.log.deadline = Some(monotonic_ns() + delay);
-            self.mapping_log.changed = true;
+            self.diagnostics.mapping.changed = true;
         }
     }
 
@@ -92,7 +92,7 @@ impl State {
     }
 
     fn refresh_map_timeout(&mut self) -> std::io::Result<()> {
-        let mapping = &mut self.mapping_log;
+        let mapping = &mut self.diagnostics.mapping;
 
         if !std::mem::take(&mut mapping.changed) {
             return Ok(());
@@ -102,12 +102,12 @@ impl State {
             .surfaces
             .iter()
             .filter_map(|s| s.log.deadline)
-            .chain(self.frame_log.deadline())
+            .chain(self.diagnostics.frames.deadline())
             .min();
 
         if deadline != mapping.armed {
             if mapping.timer.is_none() {
-                mapping.timer = Some(Timer::registered(&self.dma_poll, MAP_TIMEOUT)?);
+                mapping.timer = Some(Timer::registered(&self.sync.poll, MAP_TIMEOUT)?);
             }
 
             mapping
@@ -122,14 +122,14 @@ impl State {
     }
 
     pub(crate) fn map_timeout(&mut self) -> std::io::Result<()> {
-        let mapping = &mut self.mapping_log;
+        let mapping = &mut self.diagnostics.mapping;
         if !mapping.timer.as_ref().unwrap().expired()? {
             return Ok(());
         }
         mapping.armed = None;
         mapping.changed = true;
         let now = monotonic_ns();
-        self.frame_log.expire(now);
+        self.diagnostics.frames.expire(now);
 
         for surface in &mut self.surfaces {
             if surface.log.deadline.is_some_and(|deadline| deadline <= now) {

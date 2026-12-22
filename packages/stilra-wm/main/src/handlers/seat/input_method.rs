@@ -215,7 +215,7 @@ impl State {
         let focused = self
             .focused
             .as_ref()
-            .filter(|_| !self.greeter && !self.session_lock.locked());
+            .filter(|_| !self.session.greeter && !self.session.lock.locked());
         self.ime.focus(focused);
         self.position_input_popups();
     }

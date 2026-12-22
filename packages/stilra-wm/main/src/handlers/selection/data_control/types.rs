@@ -65,16 +65,17 @@ impl ControlOffer {
         mime: &str,
         fd: OwnedFd,
     ) {
-        if state.session_lock.locked() {
+        if state.session.lock.locked() {
             return;
         }
         let current = if self.primary {
-            state.clipboard.primary.control_generation
+            state.selection.clipboard.primary.control_generation
         } else {
-            state.clipboard.control_generation
+            state.selection.clipboard.control_generation
         };
         if current == self.generation {
-            self.owner.send(mime, fd, &mut state.clipboard.writes);
+            self.owner
+                .send(mime, fd, &mut state.selection.clipboard.writes);
         }
     }
 }
@@ -201,7 +202,7 @@ mod tests {
         let (display, state) = harness.into_parts();
         let mut handle = display.handle();
         let (server, _client_peer) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
         let client = handle.insert_client(server, Arc::new(origin)).unwrap();
         let surf = client
             .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, ())

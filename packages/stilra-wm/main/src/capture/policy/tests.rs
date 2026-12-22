@@ -46,11 +46,11 @@ fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let (stream, _peer) = UnixStream::pair().unwrap();
-    let origin = Origin::new(&stream, &state.policy);
+    let origin = Origin::new(&stream, &state.consent.policy);
     let path = sandbox.join("share-direct");
-    state.policy.file = Some(path.clone());
-    state.policy.saved.clear();
-    state.policy.save(&origin);
+    state.consent.policy.file = Some(path.clone());
+    state.consent.policy.saved.clear();
+    state.consent.policy.save(&origin);
     let initial = std::fs::read(&path).unwrap();
     let mut share = Screenshare {
         direct: Some(Direct::Ask),
@@ -62,33 +62,33 @@ fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
     };
     state.apply_apps(Vec::new(), share.clone());
     assert!(matches!(
-        state.policy.verdict(Some(&origin), Grant::Capture),
+        state.consent.policy.verdict(Some(&origin), Grant::Capture),
         Verdict::Ask
     ));
-    state.policy.saved.clear();
-    state.policy.save(&origin);
-    assert!(state.policy.saved.is_empty());
-    state.policy.saved = saved_records(std::str::from_utf8(&initial).unwrap()).collect();
+    state.consent.policy.saved.clear();
+    state.consent.policy.save(&origin);
+    assert!(state.consent.policy.saved.is_empty());
+    state.consent.policy.saved = saved_records(std::str::from_utf8(&initial).unwrap()).collect();
     assert_eq!(std::fs::read(&path).unwrap(), initial);
-    assert_eq!(state.policy.saved.len(), 1);
+    assert_eq!(state.consent.policy.saved.len(), 1);
     let mut app = App::default();
     app.pattern = origin.exe.rsplit('/').next().unwrap().to_owned();
     app.share_direct = Some(Direct::Deny);
     state.apply_apps(vec![app], share.clone());
     assert!(matches!(
-        state.policy.verdict(Some(&origin), Grant::Capture),
+        state.consent.policy.verdict(Some(&origin), Grant::Capture),
         Verdict::Deny
     ));
     share.settings.remember = Remember::Ask;
     state.apply_apps(Vec::new(), share.clone());
     assert!(matches!(
-        state.policy.verdict(Some(&origin), Grant::Capture),
+        state.consent.policy.verdict(Some(&origin), Grant::Capture),
         Verdict::Allow
     ));
     share.settings.remember = Remember::Never;
     state.apply_apps(Vec::new(), share);
     assert!(matches!(
-        state.policy.verdict(Some(&origin), Grant::Capture),
+        state.consent.policy.verdict(Some(&origin), Grant::Capture),
         Verdict::Ask
     ));
 }

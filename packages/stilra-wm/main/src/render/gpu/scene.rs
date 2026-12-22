@@ -101,7 +101,7 @@ fn record_cover(state: &State, damage: Rect, uncovered: &[Rect]) {
             total,
             total.saturating_sub(open),
             open,
-            state.seq.wrapping_add(1),
+            state.clock.seq.wrapping_add(1),
         ]
     });
 }
@@ -222,7 +222,7 @@ fn paint_rects(
                     continue;
                 }
 
-                let _paint_time = state.frame_log.time_surface(surface.id);
+                let _paint_time = state.diagnostics.frames.time_surface(surface.id);
 
                 for &piece in pieces {
                     painted += surface.rect.map_or(0, |tile| pixels(tile.clip(piece)));

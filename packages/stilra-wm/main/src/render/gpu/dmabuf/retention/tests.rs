@@ -85,7 +85,7 @@ fn a_destroyed_queued_attachment_keeps_its_accepted_import_until_retired() {
     imports.purge(&state.surfaces);
     assert_eq!(imports.buffers.len(), 1);
     let surface = &mut state.surfaces[1];
-    surface.retire_dma(&mut state.dma_release, &mut state.trace);
+    surface.retire_dma(&mut state.sync.release, &mut state.trace);
     imports.reap_destroyed(&state.surfaces);
     assert!(imports.buffers.is_empty());
 }

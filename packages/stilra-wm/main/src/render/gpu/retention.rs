@@ -80,7 +80,7 @@ impl Retention {
                 || self.texture(id) == Some(true)
                 || ghost::ghost_shown(state, id)
                 || hdr::native_shown(state, id)
-                || (id == cursor::TEXTURE && state.cursor.pass.is_some())
+                || (id == cursor::TEXTURE && state.pointer.cursor.pass.is_some())
                 || (id == banner::TEXTURE && banner::Texture::shown(state).is_some())
         }
     }

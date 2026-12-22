@@ -264,7 +264,7 @@ impl State {
 
     /// Starts the open animation at a window's first buffer.
     pub(crate) fn animate_open(&mut self, id: u32) {
-        if self.session_lock.locked() || self.model.fullscreen(id) {
+        if self.session.lock.locked() || self.model.fullscreen(id) {
             return;
         }
 

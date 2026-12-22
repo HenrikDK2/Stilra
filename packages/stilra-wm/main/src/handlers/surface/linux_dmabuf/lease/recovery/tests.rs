@@ -66,7 +66,7 @@ fn queue(state: &mut State, buffer: Update<WlBuffer>, copy: CopyState, blocked: 
     surface.timing.pending.at = blocked.then_some(u64::MAX);
     let mut commit = Commit::snapshot(surface, None, None, false, false);
     commit.copy = copy;
-    commit.enqueue(surface, &mut state.commit_scheduler);
+    commit.enqueue(surface, &mut state.sync.scheduler);
 }
 
 fn failed_then_blocked(state: &mut State, buffer: &WlBuffer, next: Update<WlBuffer>) {
@@ -202,7 +202,7 @@ fn retiring_the_surface_cancels_pending_recovery_and_queued_state() {
     let (_display, mut state, current, trace, _client) = fixture();
     failed_then_blocked(&mut state, &current, Update::Preserve);
     let surface = &mut state.surfaces[1];
-    surface.retire_dma(&mut state.dma_release, &mut state.trace);
+    surface.retire_dma(&mut state.sync.release, &mut state.trace);
     assert!(surface.dma.current.is_none());
     assert!(surface.dma.queue_empty());
     assert!(!surface.dma.recovery_pending());
@@ -301,7 +301,7 @@ fn leaving_a_plane_preserves_uncommitted_client_damage() {
         if let Some(rect) = damage {
             surface.damage.add(rect);
         }
-        state.present_path = Some(PresentPath::Direct);
+        state.direct.path = Some(PresentPath::Direct);
         state.prepare_present();
 
         let surface = &state.surfaces[1];

@@ -64,7 +64,7 @@ impl Fixture {
 
     /// A notice or error banner is on screen.
     pub fn banner_shown(&self) -> bool {
-        self.state.banner.is_some()
+        self.state.overlays.banner.is_some()
     }
 }
 

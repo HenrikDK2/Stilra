@@ -148,19 +148,22 @@ impl Clock {
         state.discard_blanked_damage();
 
         if matches!(self.wake, Some(Wake::Fence)) && !state.gpu_busy() {
-            stilra_trace::profile::instant!("frame-gpu-fence", [state.seq, 0, 0, 0]);
+            stilra_trace::profile::instant!("frame-gpu-fence", [state.clock.seq, 0, 0, 0]);
 
             // The fake loop sees the render fence here, where a KMS loop sees `CAPTURE`.
             if state.render.gpu.is_some() {
                 let now = monotonic_ns();
-                if self.sim_wait(state.seq, timer, now, true)? {
+                if self.sim_wait(state.clock.seq, timer, now, true)? {
                     return Ok(());
                 }
-                stilra_trace::profile::instant!("frame-fence-signalled", [state.seq, now, 0, 0]);
+                stilra_trace::profile::instant!(
+                    "frame-fence-signalled",
+                    [state.clock.seq, now, 0, 0]
+                );
                 self.timing.gpu_done(now);
             }
 
-            return self.commit_flip(state.seq, timer, true);
+            return self.commit_flip(state.clock.seq, timer, true);
         }
 
         if self.held(state) || self.phase != Phase::Active || self.wake.is_some() {
@@ -170,7 +173,7 @@ impl Clock {
         let enabled = self.vrr.enabled(super::pacing::vrr_wants(state));
         let flip = enabled != self.enabled
             || !state.dirty.is_empty()
-            || self.cursor_generation != state.cursor.generation()
+            || self.cursor_generation != state.pointer.cursor.generation()
             || self.cursor.is_none()
             || (self.cursor != Some(state.kms_cursor_rect((0, 0)))
                 && state.cursor_motion_needs_frame());
@@ -202,7 +205,7 @@ impl Clock {
             && let Some(at) = self.repaint_deadline(monotonic_ns())
         {
             timer.set_at(self.repaint_timer_at(at))?;
-            super::frame_trace::scheduled(state.seq.wrapping_add(1), at, self.timing.lead());
+            super::frame_trace::scheduled(state.clock.seq.wrapping_add(1), at, self.timing.lead());
             self.wake = Some(Wake::Repaint(at));
             return Ok(());
         }
@@ -229,7 +232,7 @@ impl Clock {
             }
 
             let cursor = state.kms_cursor_rect((0, 0));
-            let generation = state.cursor.generation();
+            let generation = state.pointer.cursor.generation();
             let cursor_only = enabled == self.enabled
                 && state.dirty.is_empty()
                 && self.cursor != Some(cursor)
@@ -275,10 +278,10 @@ impl Clock {
             // The renderer finished inside compose (lavapipe): the fence was already signalled
             // when first observed, which is now.
             self.timing.compose_done(now);
-            if self.sim_wait(state.seq, timer, now, true)? {
+            if self.sim_wait(state.clock.seq, timer, now, true)? {
                 return Ok(());
             }
-            stilra_trace::profile::instant!("frame-fence-signalled", [state.seq, now, 0, 0]);
+            stilra_trace::profile::instant!("frame-fence-signalled", [state.clock.seq, now, 0, 0]);
             self.timing.gpu_done(now);
         }
 
@@ -286,13 +289,13 @@ impl Clock {
         // simulated one signals.
         if full_frame
             && state.render.gpu.is_none()
-            && self.sim_wait(state.seq, timer, now, false)?
+            && self.sim_wait(state.clock.seq, timer, now, false)?
         {
             self.timing.compose_done(now);
             return Ok(());
         }
 
-        self.commit_flip(state.seq, timer, flip)
+        self.commit_flip(state.clock.seq, timer, flip)
     }
 
     fn arm_flip(&mut self, timer: &Timer, flip: bool, submitted: u64) -> io::Result<()> {
@@ -326,7 +329,7 @@ impl Clock {
             Some(Wake::Repaint(at)) => {
                 self.timing.wake(at);
                 self.timing.woke(monotonic_ns());
-                super::frame_trace::wake(state.seq.wrapping_add(1), at, || {
+                super::frame_trace::wake(state.clock.seq.wrapping_add(1), at, || {
                     self.timing.next_vblank(at)
                 });
                 state.trace.push(Event::Number("kms-repaint-deadline", at));
@@ -343,7 +346,7 @@ impl Clock {
                     seat.presented();
                 }
 
-                let event = self.event(state.seq, at, flip);
+                let event = self.event(state.clock.seq, at, flip);
 
                 self.timing.observe_event(&event, self.enabled);
                 let refresh = if self.enabled { 0 } else { self.refresh_mhz };

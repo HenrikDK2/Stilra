@@ -56,7 +56,7 @@ impl ClipboardCase {
         let (display, mut state) = harness.into_parts();
         let mut handle = display.handle();
         let (server, client_peer) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
         let client = handle.insert_client(server, Arc::new(origin)).unwrap();
         let object = client
             .create_resource::<WlDataSource, _, State>(&handle, 3, Mutex::new(Source::default()))
@@ -153,7 +153,7 @@ fn x_text_is_not_announced_or_sent_back_to_x() {
     case.state.announce_native_text();
     assert!(!case.state.take_native_changed());
     assert_eq!(case.send(), None);
-    assert!(case.state.clipboard.writes.is_empty());
+    assert!(case.state.selection.clipboard.writes.is_empty());
 }
 
 #[stilra_unit::test]
@@ -161,10 +161,14 @@ fn ordinary_wayland_text_remains_available_to_x() {
     let mut case = ClipboardCase::new(&["text/plain"]);
     case.state.control_select(None);
     source(&case.owner.object).lock().unwrap().mimes = vec!["text/plain".to_owned()];
-    case.state.clipboard.source = Some(case.owner.object.clone());
+    case.state.selection.clipboard.source = Some(case.owner.object.clone());
     assert!(case.state.has_native_text());
     assert_eq!(
-        case.state.clipboard.native_text().map(|(_, mime)| mime),
+        case.state
+            .selection
+            .clipboard
+            .native_text()
+            .map(|(_, mime)| mime),
         Some("text/plain".to_owned())
     );
 }
@@ -189,7 +193,7 @@ fn data_control_receive_rejects_stale_and_locked_clipboard_and_primary_offers() 
     use std::os::fd::OwnedFd;
 
     let mut case = ClipboardCase::new(&["text/plain"]);
-    let clip_gen = case.state.clipboard.control_generation;
+    let clip_gen = case.state.selection.clipboard.control_generation;
     let clip_offer = ControlOffer {
         owner: Owner::XText(Arc::from(TEXT)),
         generation: clip_gen,
@@ -197,52 +201,53 @@ fn data_control_receive_rejects_stale_and_locked_clipboard_and_primary_offers() 
     };
 
     // Locked session rejects Receive even on current generation.
-    case.state.session_lock.set_locked(true);
+    case.state.session.lock.set_locked(true);
     let (w, _r) = UnixStream::pair().unwrap();
     clip_offer.receive(&mut case.state, "text/plain", OwnedFd::from(w));
-    assert!(case.state.clipboard.writes.is_empty());
-    case.state.session_lock.set_locked(false);
+    assert!(case.state.selection.clipboard.writes.is_empty());
+    case.state.session.lock.set_locked(false);
 
     // Stale clipboard generation rejects Receive after announce_controls bumps it.
     case.state.announce_controls();
     let (w, _r) = UnixStream::pair().unwrap();
     clip_offer.receive(&mut case.state, "text/plain", OwnedFd::from(w));
-    assert!(case.state.clipboard.writes.is_empty());
+    assert!(case.state.selection.clipboard.writes.is_empty());
 
     // Current clipboard generation succeeds when unlocked.
     let fresh_clip = ControlOffer {
         owner: Owner::XText(Arc::from(TEXT)),
-        generation: case.state.clipboard.control_generation,
+        generation: case.state.selection.clipboard.control_generation,
         primary: false,
     };
     let (w, _r) = UnixStream::pair().unwrap();
     fresh_clip.receive(&mut case.state, "text/plain", OwnedFd::from(w));
-    assert_eq!(case.state.clipboard.writes.len(), 1);
-    case.state.clipboard.writes.clear();
+    assert_eq!(case.state.selection.clipboard.writes.len(), 1);
+    case.state.selection.clipboard.writes.clear();
 
     // Primary lane: stale primary generation and locked state both reject Receive.
     let stale_primary = ControlOffer {
         owner: Owner::XText(Arc::from(TEXT)),
-        generation: case.state.clipboard.primary.control_generation,
+        generation: case.state.selection.clipboard.primary.control_generation,
         primary: true,
     };
-    case.state.clipboard.primary.control_generation = case
+    case.state.selection.clipboard.primary.control_generation = case
         .state
+        .selection
         .clipboard
         .primary
         .control_generation
         .wrapping_add(1);
     let (w, _r) = UnixStream::pair().unwrap();
     stale_primary.receive(&mut case.state, "text/plain", OwnedFd::from(w));
-    assert!(case.state.clipboard.writes.is_empty());
+    assert!(case.state.selection.clipboard.writes.is_empty());
 
     let fresh_primary = ControlOffer {
         owner: Owner::XText(Arc::from(TEXT)),
-        generation: case.state.clipboard.primary.control_generation,
+        generation: case.state.selection.clipboard.primary.control_generation,
         primary: true,
     };
-    case.state.session_lock.set_locked(true);
+    case.state.session.lock.set_locked(true);
     let (w, _r) = UnixStream::pair().unwrap();
     fresh_primary.receive(&mut case.state, "text/plain", OwnedFd::from(w));
-    assert!(case.state.clipboard.writes.is_empty());
+    assert!(case.state.selection.clipboard.writes.is_empty());
 }

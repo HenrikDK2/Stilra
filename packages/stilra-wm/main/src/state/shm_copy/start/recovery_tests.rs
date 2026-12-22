@@ -67,12 +67,13 @@ fn failed_full_image_worker_recovers_through_inline_buffer_import() {
     let ticket = state
         .submit_pixel_copy(id, buffer, (WIDTH, HEIGHT), true)
         .unwrap();
-    let worker = state.shm_copies.worker.as_ref().unwrap();
+    let worker = state.shm.copies.worker.as_ref().unwrap();
     assert!(stilra_sys::event::wait_readable(worker.as_fd(), Duration::from_secs(5)).unwrap());
-    state.shm_copies.collect(None);
+    state.shm.copies.collect(None);
     assert!(ticket.ready());
     let record = state
-        .shm_copies
+        .shm
+        .copies
         .records
         .iter()
         .find(|r| r.id == ticket.id)
@@ -82,14 +83,14 @@ fn failed_full_image_worker_recovers_through_inline_buffer_import() {
     assert_poisoned(&buffer.map);
 
     restore(buffer);
-    state.applying_copy = Some((id, ticket));
+    state.shm.applying = Some((id, ticket));
     let attachment = DirectPresent::from_resource(&resource).unwrap();
     let copied = state.import_shm(1, &attachment, false);
     assert!(
-        state.applying_copy.is_none(),
+        state.shm.applying.is_none(),
         "the real Inline fallback was not consumed"
     );
-    assert!(state.shm_copies.records.is_empty());
+    assert!(state.shm.copies.records.is_empty());
     assert_poisoned(&buffer.map);
     assert!(
         copied,

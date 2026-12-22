@@ -99,7 +99,7 @@ fn mixed_output_cursor_and_indicator_guards_remain_independent() {
     state.capture.sessions.pop();
 
     state.capture.streams[0].purpose = Purpose::Stream;
-    state.share.settings.border = true;
+    state.consent.share.settings.border = true;
     state.prepare_share_indicator();
     assert!(!state.capture.indicator.strips.is_empty());
     assert!(state.capture.blocks_direct());
@@ -144,7 +144,7 @@ fn finish_copy(state: &mut State) {
         if state.capture.streams[0].copying.is_none() {
             return;
         }
-        state.dma_poll.wait_timeout(10).unwrap();
+        state.sync.poll.wait_timeout(10).unwrap();
     }
     panic!("the capture worker did not finish");
 }
@@ -178,7 +178,7 @@ fn crossing_source_change(change: fn(&mut State), expected: [u8; 4]) {
     state
         .capture
         .jobs
-        .spawn(&state.dma_poll, Owner::Release, move || {
+        .spawn(&state.sync.poll, Owner::Release, move || {
             started.send(()).unwrap();
             held.recv().unwrap();
             Ok(())

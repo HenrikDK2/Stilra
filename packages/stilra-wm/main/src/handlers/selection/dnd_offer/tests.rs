@@ -80,7 +80,7 @@ fn hover_and_left_offer_disposal_does_not_finish_the_drag() {
                 offer.destroy();
                 pair.pump();
             }
-            assert!(pair.state.drag_drop.is_some());
+            assert!(pair.state.selection.drag_drop.is_some());
             assert!(pair.events().is_empty());
             pair.release();
             assert_eq!(pair.events(), [Cancelled]);

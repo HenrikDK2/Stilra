@@ -28,7 +28,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
         .any(|output| output.transform != stilra_scale::Transform::Normal)
     {
         rotated::dump(&mut out, s)?;
-    } else if let Some(frame) = s.presented.clone() {
+    } else if let Some(frame) = s.direct.presented.clone() {
         let ten_bit = frame.ten_bit();
         let mut row = vec![0; w as usize * 4];
         writeln!(out, "P6\n{w} {h}\n{}", if ten_bit { 1023 } else { 255 })?;
@@ -156,8 +156,8 @@ pub fn arm_callbacks(
 pub fn present_direct(s: &mut crate::state::State) {
     let changed = if s.outputs.len() > 1
         && s.dirty.is_empty()
-        && s.scanout.is_none()
-        && s.present_path == Some(crate::render::direct::PresentPath::Compose)
+        && s.direct.scanout.is_none()
+        && s.direct.path == Some(crate::render::direct::PresentPath::Compose)
     {
         false
     } else {
@@ -166,17 +166,17 @@ pub fn present_direct(s: &mut crate::state::State) {
         s.compose()
     };
 
-    if !s.fake_kms_clock {
-        s.dma_release.submit();
+    if !s.clock.fake_kms {
+        s.sync.release.submit();
         s.finish_dma_release();
     }
 
     if changed {
-        s.seq += 1;
-        s.trace_frame(None, s.seq, false);
+        s.clock.seq += 1;
+        s.trace_frame(None, s.clock.seq, false);
         // A fake KMS clock reports the frame with its flip instead.
-        if !s.fake_kms_clock {
-            s.lock_frame_shown(s.seq);
+        if !s.clock.fake_kms {
+            s.lock_frame_shown(s.clock.seq);
         }
     }
 }

@@ -12,7 +12,7 @@ const POINTING_HAND: u32 = 4;
 
 impl State {
     pub(crate) fn overview_key(&mut self, key: u32, down: bool) -> bool {
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             return false;
         }
 
@@ -61,7 +61,8 @@ impl State {
     }
 
     pub(crate) fn cycle_overview(&mut self) {
-        if self.drag_drop.is_some() || self.drag.is_some() && !self.holding_window_move() {
+        if self.selection.drag_drop.is_some() || self.drag.is_some() && !self.holding_window_move()
+        {
             return;
         }
 
@@ -210,7 +211,7 @@ impl State {
         // includes the last nanoseconds of a fade-out that already rounds to hidden.
         let changed = overview.animating() && now > overview.now;
         overview.now = now.max(overview.now);
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
 
         if locked {
             overview.session = None;
@@ -268,11 +269,11 @@ impl State {
     pub(crate) fn overview_pointer(&mut self) -> bool {
         let overview = &self.render.anim.overview;
 
-        if self.session_lock.locked() || !overview.session.is_some_and(|session| session.enabled) {
+        if self.session.lock.locked() || !overview.session.is_some_and(|session| session.enabled) {
             return false;
         }
 
-        let (x, y) = self.hover.position;
+        let (x, y) = self.pointer.hover.position;
         let hit = overview
             .cards
             .and_then(|cards| cards.hit((x as i32, y as i32)));
@@ -313,7 +314,7 @@ impl State {
         let owned = overview.buttons & mask != 0;
 
         if !owned
-            && (self.session_lock.locked()
+            && (self.session.lock.locked()
                 || !overview.session.is_some_and(|session| session.enabled))
         {
             return false;

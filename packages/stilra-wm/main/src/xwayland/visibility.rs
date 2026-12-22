@@ -69,7 +69,7 @@ pub(super) fn handle_visibility_request(
     let id = surface.id;
 
     // Never allow X11 clients to mutate window visibility, focus, or urgency behind the lock.
-    if state.session_lock.locked() {
+    if state.session.lock.locked() {
         return true;
     }
 
@@ -95,10 +95,10 @@ pub(super) fn handle_visibility_request(
         );
 
         if focus {
-            state.activation.set_urgent(id, false);
+            state.shell.activation.set_urgent(id, false);
             state.activate_toplevel(id);
         } else {
-            state.panel.dirty |= state.activation.set_urgent(id, true);
+            state.panel.dirty |= state.shell.activation.set_urgent(id, true);
         }
 
         return true;
@@ -115,7 +115,7 @@ pub(super) fn handle_visibility_request(
 /// connection (`owner`, the server-assigned resource-ID base — never the
 /// client-spoofable `_NET_WM_PID`).
 fn x11_may_activate(state: &State, id: u32) -> bool {
-    if state.session_lock.locked() || state.screenshot_overlay_active() {
+    if state.session.lock.locked() || state.screenshot_overlay_active() {
         return false;
     }
 
@@ -155,7 +155,7 @@ mod tests {
         let (display, state) = harness.into_parts();
         let mut handle = display.handle();
         let (server, client_peer) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
         let client = handle.insert_client(server, Arc::new(origin)).unwrap();
         (display, state, client, [peer, client_peer])
     }
@@ -223,8 +223,8 @@ mod tests {
         assert!(!x11_may_activate(&state, x_b_id));
 
         // While locked, even same-owner X11 activation and iconify/hidden requests are blocked.
-        state.session_lock.set_locked(true);
-        assert!(state.session_lock.locked());
+        state.session.lock.set_locked(true);
+        assert!(state.session.lock.locked());
         assert!(!x11_may_activate(&state, x_a2_id));
 
         let ids: Vec<u32> = (1..=Atoms::NAMES.len() as u32).collect();
@@ -242,6 +242,6 @@ mod tests {
             atoms.active,
             active_event,
         ));
-        assert!(!state.activation.is_urgent(x_a2_id));
+        assert!(!state.shell.activation.is_urgent(x_a2_id));
     }
 }

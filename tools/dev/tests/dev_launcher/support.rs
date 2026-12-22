@@ -146,6 +146,11 @@ impl Fixture {
         fixture
     }
 
+    /// Use the compiler on `PATH` with its own sysroot, as a real checkout does.
+    pub fn real_toolchain(&self) {
+        fs::remove_file(self.base.join("bin/rustc")).unwrap();
+    }
+
     fn empty() -> Self {
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
@@ -160,14 +165,18 @@ impl Fixture {
         );
         fs::create_dir_all(&outside).unwrap();
         fs::create_dir_all(&proxy).unwrap();
-        std::os::unix::fs::symlink(
-            source.join("tools/launch/tests/fixtures/launcher-cargo.sh"),
-            proxy.join("cargo"),
-        )
-        .unwrap();
+        for name in ["cargo", "rustc"] {
+            let script = format!("tools/launch/tests/fixtures/launcher-{name}.sh");
+            std::os::unix::fs::symlink(source.join(script), proxy.join(name)).unwrap();
+        }
         let path = std::env::var("PATH").unwrap();
-        let real_cargo =
-            which("cargo", &path).expect("Cargo is required by the launcher regression");
+        let [real_cargo, real_rustc] = ["cargo", "rustc"].map(|name| {
+            which(name, &path).unwrap_or_else(|| panic!("the launcher regression needs {name}"))
+        });
+        let sysroot = base.join("sysroot");
+        fs::create_dir_all(sysroot.join("lib/rustlib")).unwrap();
+        fs::write(sysroot.join("lib/librustc_driver.so"), "driver").unwrap();
+        fs::write(sysroot.join("lib/rustlib/components"), "rustc\n").unwrap();
         let mut env: Env = std::env::vars()
             .filter(|(k, _)| {
                 !["CARGO_", "RUSTC", "RUSTFLAGS", "STILRA_"]
@@ -200,6 +209,14 @@ impl Fixture {
         env.insert(
             "LAUNCHER_TEST_CARGO".into(),
             real_cargo.display().to_string(),
+        );
+        env.insert(
+            "LAUNCHER_TEST_COMPILER".into(),
+            real_rustc.display().to_string(),
+        );
+        env.insert(
+            "LAUNCHER_TEST_SYSROOT".into(),
+            sysroot.display().to_string(),
         );
         let log = base.join("cargo.log");
         let real_cargo = real_cargo.display().to_string();

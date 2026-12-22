@@ -28,7 +28,7 @@ impl State {
     /// Sends `locked` now if the locked scene is shown, else after it is.
     pub(super) fn announce_lock(&mut self, object: lock::ExtSessionLockV1) {
         let dark = self.all_outputs_dark();
-        let presentation = &mut self.session_lock.presentation;
+        let presentation = &mut self.session.lock.presentation;
         // Nothing is displayed without outputs, and every later frame is locked.
         presentation.shown |= self.outputs.is_empty() || dark;
         if presentation.shown {
@@ -48,26 +48,26 @@ impl State {
     }
 
     pub(super) fn reset_lock_presentation(&mut self) {
-        self.session_lock.presentation = Presentation::default();
+        self.session.lock.presentation = Presentation::default();
     }
 
     /// The compositor showed the locked scene: owner may unlock and `D` may follow.
     pub(crate) fn lock_presented(&self) -> bool {
-        self.session_lock.locked && self.session_lock.presentation.shown
+        self.session.lock.locked && self.session.lock.presentation.shown
     }
 
     /// The frame about to be composed is `seq + 1`.
     pub(crate) fn lock_composing(&mut self) {
-        let presentation = &mut self.session_lock.presentation;
-        if self.session_lock.locked && !presentation.shown && presentation.frame.is_none() {
-            presentation.frame = Some(self.seq.wrapping_add(1));
+        let presentation = &mut self.session.lock.presentation;
+        if self.session.lock.locked && !presentation.shown && presentation.frame.is_none() {
+            presentation.frame = Some(self.clock.seq.wrapping_add(1));
         }
     }
 
     /// An output appeared or went away: its pixels need a later locked frame.
     pub(crate) fn lock_outputs_changed(&mut self) {
-        if !self.session_lock.presentation.shown {
-            self.session_lock.presentation.frame = None;
+        if !self.session.lock.presentation.shown {
+            self.session.lock.presentation.frame = None;
         }
     }
 
@@ -75,16 +75,16 @@ impl State {
     pub(crate) fn lock_frame_shown(&mut self, sequence: u64) {
         self.black_frame_shown(sequence);
         let dark = self.all_outputs_dark();
-        let presentation = &mut self.session_lock.presentation;
+        let presentation = &mut self.session.lock.presentation;
         let by_frame = presentation.frame.is_some_and(|frame| sequence >= frame);
-        if !self.session_lock.locked || presentation.shown || !(by_frame || dark) {
+        if !self.session.lock.locked || presentation.shown || !(by_frame || dark) {
             return;
         }
         presentation.shown = true;
         self.trace
             .push(Event::Number("session-lock-shown", sequence));
         if let Some(object) = presentation.waiting.take()
-            && self.session_lock.owns(&object)
+            && self.session.lock.owns(&object)
             && object.is_alive()
         {
             object.locked();

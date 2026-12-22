@@ -24,12 +24,12 @@ requests!(
                 return;
             }
 
-            object.mode(if !state.idle.outputs_off.contains(&output) {
+            object.mode(if !state.session.idle.outputs_off.contains(&output) {
                 power::Mode::On
             } else {
                 power::Mode::Off
             });
-            state.idle.power_objects.push(object);
+            state.session.idle.power_objects.push(object);
         }
     }
 );
@@ -39,13 +39,13 @@ requests!(
     u32,
     |state, object, request, data, _init| {
         if let power::Request::SetMode { mode } = request
-            && state.idle.power_objects.contains(object)
+            && state.session.idle.power_objects.contains(object)
         {
             match mode {
-                WEnum::Value(power::Mode::On) if !state.session_lock.locked() => {
+                WEnum::Value(power::Mode::On) if !state.session.lock.locked() => {
                     state.set_output_power(*data, true)
                 }
-                WEnum::Value(power::Mode::Off) if !state.session_lock.locked() => {
+                WEnum::Value(power::Mode::Off) if !state.session.lock.locked() => {
                     state.set_output_power(*data, false)
                 }
                 WEnum::Value(power::Mode::On | power::Mode::Off) => {}
@@ -57,8 +57,8 @@ requests!(
 
 impl State {
     pub(crate) fn forget_output_power(&mut self, id: u32) {
-        self.idle.outputs_off.retain(|held| *held != id);
-        self.idle.power_objects.retain(|object| {
+        self.session.idle.outputs_off.retain(|held| *held != id);
+        self.session.idle.power_objects.retain(|object| {
             if object.data::<u32>() == Some(&id) {
                 object.failed();
                 return false;
@@ -110,47 +110,47 @@ mod tests {
         let mgr: ClientManager = client.bind_default();
         let pwr = mgr.get_output_power(&output, &client.queue.handle(), ());
         pump(&mut client, &mut state);
-        assert!(state.idle.outputs_off.is_empty());
+        assert!(state.session.idle.outputs_off.is_empty());
 
         // While locked, SetMode(Off) must be ignored so the lock screen cannot be blacked out.
         let lock = client
             .bind_default::<LockManager>()
             .lock(&client.queue.handle(), ());
         pump(&mut client, &mut state);
-        assert!(state.session_lock.locked());
+        assert!(state.session.lock.locked());
 
         pwr.set_mode(Mode::Off);
         pump(&mut client, &mut state);
         assert!(
-            state.idle.outputs_off.is_empty(),
+            state.session.idle.outputs_off.is_empty(),
             "SetMode(Off) while locked must not power off output"
         );
 
         // Once unlocked, SetMode(Off) works normally.
         state.prepare_present();
-        state.seq += 1;
-        let seq = state.seq;
+        state.clock.seq += 1;
+        let seq = state.clock.seq;
         state.lock_frame_shown(seq);
         pump(&mut client, &mut state);
         lock.unlock_and_destroy();
         pump(&mut client, &mut state);
-        assert!(!state.session_lock.locked());
+        assert!(!state.session.lock.locked());
 
         pwr.set_mode(Mode::Off);
         pump(&mut client, &mut state);
-        assert_eq!(state.idle.outputs_off.len(), 1);
+        assert_eq!(state.session.idle.outputs_off.len(), 1);
 
         // While locked again, SetMode(On) is also ignored.
         let _lock2 = client
             .bind_default::<LockManager>()
             .lock(&client.queue.handle(), ());
         pump(&mut client, &mut state);
-        assert!(state.session_lock.locked());
+        assert!(state.session.lock.locked());
 
         pwr.set_mode(Mode::On);
         pump(&mut client, &mut state);
         assert_eq!(
-            state.idle.outputs_off.len(),
+            state.session.idle.outputs_off.len(),
             1,
             "SetMode(On) while locked must also be ignored"
         );

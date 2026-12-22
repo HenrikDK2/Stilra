@@ -47,11 +47,11 @@ fn active(poll: &Poll) -> (Option<Active>, UnixStream, UnixStream) {
 
 fn configured(state: &mut State) {
     let model = "default".parse().unwrap();
-    state.scanout = Some(kms::scanout::Scanout::fake(
+    state.direct.scanout = Some(kms::scanout::Scanout::fake(
         "default".parse().unwrap(),
         &model,
     ));
-    state.planes = Some(Planner::new(model));
+    state.direct.planes = Some(Planner::new(model));
     kms::Options::default().start_color(state, None, "kms");
 }
 
@@ -69,8 +69,8 @@ fn a_preparation_refusal_preserves_the_active_owner_planes_color_and_readiness()
     let reason = "preparation rejected";
     let (_display, mut state, _client) = kms::cursor_state();
     configured(&mut state);
-    let scanout = std::ptr::from_ref(state.scanout.as_deref().unwrap());
-    let planner = std::ptr::from_ref(state.planes.as_deref().unwrap());
+    let scanout = std::ptr::from_ref(state.direct.scanout.as_deref().unwrap());
+    let planner = std::ptr::from_ref(state.direct.planes.as_deref().unwrap());
     let color = std::ptr::from_ref(state.render.color_control.base().unwrap());
     let poll = Poll::new().unwrap();
     let (mut owner, mut card_peer, mut input_peer) = active(&poll);
@@ -96,11 +96,11 @@ fn a_preparation_refusal_preserves_the_active_owner_planes_color_and_readiness()
         (deadline, Some(41), 3, 1)
     );
     assert_eq!(
-        std::ptr::from_ref(state.scanout.as_deref().unwrap()),
+        std::ptr::from_ref(state.direct.scanout.as_deref().unwrap()),
         scanout
     );
     assert_eq!(
-        std::ptr::from_ref(state.planes.as_deref().unwrap()),
+        std::ptr::from_ref(state.direct.planes.as_deref().unwrap()),
         planner
     );
     assert_eq!(

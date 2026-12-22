@@ -44,12 +44,12 @@ impl State {
 
     /// Switches and shows the new layout; refused while locked, where nothing may start.
     pub(crate) fn next_keyboard_layout(&mut self) {
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             return;
         }
 
         if let Some(index) = self.advance_keyboard_layout() {
-            self.programs.show_layout(index);
+            self.session.programs.show_layout(index);
         }
     }
 

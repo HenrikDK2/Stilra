@@ -105,29 +105,29 @@ impl crate::state::State {
     pub(super) fn watch_supplies(&mut self) {
         use std::os::fd::AsFd;
         use stilra_sys_display::device::PowerSupplyMonitor;
-        if self.idle.config.on_battery >= 1.0 {
-            self.idle.supply = None;
-        } else if self.idle.supply.is_none() {
+        if self.session.idle.config.on_battery >= 1.0 {
+            self.session.idle.supply = None;
+        } else if self.session.idle.supply.is_none() {
             let supply = PowerSupplyMonitor::subscribe().and_then(|monitor| {
-                self.dma_poll.watch(monitor.as_fd(), super::SUPPLY_TOKEN)?;
+                self.sync.poll.watch(monitor.as_fd(), super::SUPPLY_TOKEN)?;
                 Ok(monitor)
             });
             match supply {
-                Ok(monitor) => self.idle.supply = Some(monitor),
+                Ok(monitor) => self.session.idle.supply = Some(monitor),
                 Err(error) => stilra_log::warn!("idle", "power supply events unavailable: {error}"),
             }
         }
     }
 
     pub(crate) fn idle_supply_changed(&mut self) {
-        let Some(watch) = &self.idle.supply else {
+        let Some(watch) = &self.session.idle.supply else {
             return;
         };
         match watch.changed() {
             Ok(false) => return,
             Ok(true) => {}
             Err(error) => {
-                self.idle.supply = None;
+                self.session.idle.supply = None;
                 stilra_log::warn!("idle", "power supply events stopped: {error}");
             }
         }

@@ -21,6 +21,7 @@ const BUILD: &[&str] = &[
 fn drives_journey_wm(packages: &[Package], selected: &[String]) -> bool {
     packages
         .iter()
+        // perf-ok: the few names given on the command line
         .filter(|p| selected.is_empty() || selected.contains(&p.name))
         .any(|p| p.dependencies.iter().any(|d| d.name == "stilra-journey"))
 }

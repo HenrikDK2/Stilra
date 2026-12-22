@@ -55,7 +55,7 @@ impl Live<'_, '_> {
             return Some("KMS display control unavailable".to_owned());
         }
 
-        (self.state.per_output_hdr.is_none())
+        (self.state.hdr.per_output.is_none())
             .then(|| "this backend has no runtime HDR switch".to_owned())
     }
 
@@ -97,7 +97,7 @@ impl Live<'_, '_> {
 impl Target for Live<'_, '_> {
     fn outputs(&mut self) -> Vec<OutputStatus> {
         let incapable = self.incapable();
-        let shared = self.state.per_output_hdr.is_none();
+        let shared = self.state.hdr.per_output.is_none();
         let settings = self.settings();
         let runtime = self.state.render.color_control.white();
 
@@ -161,7 +161,8 @@ impl Target for Live<'_, '_> {
                 peak,
                 overridden: self
                     .state
-                    .hdr_override
+                    .hdr
+                    .overrides
                     .iter()
                     .any(|(n, _)| *n == output.name),
                 gamut: gamut.clone(),
@@ -222,7 +223,7 @@ impl Target for Live<'_, '_> {
 
     fn clear_override(&mut self, name: &str) {
         let key = self.key(name);
-        self.state.hdr_override.retain(|(held, _)| *held != key);
+        self.state.hdr.overrides.retain(|(held, _)| *held != key);
         self.options.runtime_hdr = None;
     }
 

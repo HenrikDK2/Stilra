@@ -3,7 +3,7 @@ use super::*;
 #[stilra_unit::test]
 fn a_missing_paint_root_is_only_hidden_by_a_blanked_output() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    state.cursor.source = None;
+    state.pointer.cursor.source = None;
 
     for (index, surface) in state.surfaces.iter_mut().enumerate() {
         surface.rect = Some(Rect::new(0, 0, 16, 16));
@@ -17,7 +17,7 @@ fn a_missing_paint_root_is_only_hidden_by_a_blanked_output() {
 
     for blanked in [false, true] {
         if blanked {
-            state.idle.outputs_off.push(state.outputs[0].id);
+            state.session.idle.outputs_off.push(state.outputs[0].id);
         }
 
         let mut expected = state
@@ -37,7 +37,7 @@ fn a_missing_paint_root_is_only_hidden_by_a_blanked_output() {
 
             let actual = state.occluded_ids();
             assert_eq!(actual, expected);
-            state.occlusion.recycle(actual);
+            state.callbacks.occlusion.recycle(actual);
             assert_eq!(state.pending_callbacks(), !blanked);
         }
     }
@@ -46,7 +46,7 @@ fn a_missing_paint_root_is_only_hidden_by_a_blanked_output() {
 #[stilra_unit::test]
 fn indexed_coverage_matches_full_stack_search_across_order_and_visibility() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    state.cursor.source = None;
+    state.pointer.cursor.source = None;
 
     for surface in &state.surfaces {
         state
@@ -57,10 +57,10 @@ fn indexed_coverage_matches_full_stack_search_across_order_and_visibility() {
     for scenario in 0..64 {
         state.surfaces.reverse();
         state.model.focus(state.surfaces[0].id);
-        state.idle.outputs_off.clear();
+        state.session.idle.outputs_off.clear();
 
         if scenario & 32 != 0 {
-            state.idle.outputs_off.push(state.outputs[0].id);
+            state.session.idle.outputs_off.push(state.outputs[0].id);
         }
 
         for (index, surface) in state.surfaces.iter_mut().enumerate() {
@@ -108,7 +108,7 @@ fn indexed_coverage_matches_full_stack_search_across_order_and_visibility() {
 
             let actual = state.occluded_ids();
             assert_eq!(actual, expected, "scenario={scenario} dirty={dirty}");
-            state.occlusion.recycle(actual);
+            state.callbacks.occlusion.recycle(actual);
         }
     }
 }

@@ -36,7 +36,7 @@ impl State {
             self.arrange();
         }
 
-        self.scaling.output_transforms = backend != "kms";
+        self.displays.scaling.output_transforms = backend != "kms";
         crate::xwayland::set_acceleration(config.xwayland_acceleration);
         self.set_output_scales(
             config.scale_120,
@@ -60,8 +60,13 @@ impl State {
         let disabled = |name: &str| named.iter().any(|o| o.name == name && !o.enabled);
         let mut changed = false;
 
-        while let Some(index) = self.unplugged.iter().position(|o| !disabled(&o.name)) {
-            let output = self.unplugged.remove(index);
+        while let Some(index) = self
+            .displays
+            .unplugged
+            .iter()
+            .position(|o| !disabled(&o.name))
+        {
+            let output = self.displays.unplugged.remove(index);
             let (id, text) = (output.id, format!("output-added {}", output.name));
             self.trace.push(crate::trace::Event::Text(text.into()));
             self.outputs.push(output);
@@ -86,7 +91,7 @@ impl State {
 
             let text = format!("output-removed {}", output.name);
             self.trace.push(crate::trace::Event::Text(text.into()));
-            self.unplugged.push(output);
+            self.displays.unplugged.push(output);
             changed = true;
         }
 
@@ -109,7 +114,7 @@ impl State {
     pub(crate) fn sync_output_globals(&mut self, display: &DisplayHandle) -> bool {
         let mut changed = false;
 
-        for output in &mut self.unplugged {
+        for output in &mut self.displays.unplugged {
             if let Some(global) = output.global.take() {
                 display.remove_global::<State>(global);
                 changed = true;

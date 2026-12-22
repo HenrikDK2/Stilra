@@ -74,6 +74,14 @@ impl SurfaceIndex {
     }
 }
 
+/// Buffers kept between frames so their work allocates nothing.
+#[derive(Default)]
+pub(crate) struct Scratch {
+    /// Child surfaces a tree commit has yet to visit.
+    pub(crate) children: Vec<(super::WlSurface, bool)>,
+    pub(crate) arrange: ArrangeScratch,
+}
+
 /// Reusable per-frame scratch buffers for `arrange`, `drag_motion`, and `commit_tree`.
 #[derive(Default)]
 pub(crate) struct ArrangeScratch {

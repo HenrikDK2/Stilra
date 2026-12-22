@@ -262,5 +262,4 @@ pub fn exclusion(ids: &[&str]) -> String {
 }
 
 #[cfg(test)]
-#[path = "test_cache_tests.rs"]
 mod tests;

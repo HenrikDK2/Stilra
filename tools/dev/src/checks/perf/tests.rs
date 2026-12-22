@@ -1,4 +1,4 @@
-use super::perf::rules;
+use super::rules;
 
 fn ids(source: &str) -> Vec<&'static str> {
     rules(source).1.iter().map(|hit| hit.id).collect()

@@ -110,10 +110,11 @@ impl State {
             && gpu_image.is_none()
             && image.is_some_and(|image| image.map.is_none())
             && !gpu_fence;
-        let (fence, shown) = pending_acquire(acquire, image, &self.dma_poll, gpu_reader);
+        let (fence, shown) = pending_acquire(acquire, image, &self.sync.poll, gpu_reader);
 
         let fenceable = surface.mapped && surface.pending.as_set().is_some();
-        let fence = match delayed_acquire(fence, self.fake_kms_clock && fenceable, &self.dma_poll) {
+        let fence = match delayed_acquire(fence, self.clock.fake_kms && fenceable, &self.sync.poll)
+        {
             Ok(fence) => fence,
             Err(_) => {
                 surface
@@ -150,7 +151,7 @@ impl State {
                     surface.dma.active_copy = self.render.copier.start(
                         image,
                         surface.dma.spare.take(),
-                        &self.dma_poll,
+                        &self.sync.poll,
                         self.render.gpu.as_ref(),
                         !gate_passed(),
                     );
@@ -181,11 +182,11 @@ impl State {
         commit.fence_timeout = commit
             .fence
             .as_ref()
-            .and_then(|_| fence_timeout(&self.dma_poll, &mut self.fence_timer));
+            .and_then(|_| fence_timeout(&self.sync.poll, &mut self.sync.fence_timer));
         commit.tree = tree.cloned();
         commit.shm_copy = shm_copy;
         commit.timing_blocked |= tree.is_some();
-        commit.enqueue(surface, &mut self.commit_scheduler);
+        commit.enqueue(surface, &mut self.sync.scheduler);
 
         true
     }
@@ -211,7 +212,7 @@ impl State {
         }
 
         let shown = acquire
-            .wait(FenceWaiter::Reader, &self.dma_poll)
+            .wait(FenceWaiter::Reader, &self.sync.poll)
             .ok()
             .flatten()
             .map_or(ShownAcquire::Implicit, |explicit| explicit.shown);
@@ -239,7 +240,7 @@ impl State {
             .and_then(|buffer| buffer.data::<Image>());
 
         let latch = image.is_some_and(|image| surface.mapped || image.map.is_none())
-            && self.scanout.is_some()
+            && self.direct.scanout.is_some()
             && surface.dma.queue.is_empty()
             && !surface.dma.restoring
             && surface.next_color() == *surface.current_color()

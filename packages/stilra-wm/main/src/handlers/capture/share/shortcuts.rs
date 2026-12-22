@@ -86,7 +86,7 @@ impl State {
         trigger: &str,
         scope: Scope,
     ) {
-        let shortcuts = &mut self.share.shortcuts;
+        let shortcuts = &mut self.consent.share.shortcuts;
 
         // A new trigger replaces the old one even when it is then rejected.
         shortcuts
@@ -142,7 +142,7 @@ impl State {
 
     /// `unbind_shortcuts`: drops every shortcut of one session of this portal.
     pub(super) fn unbind_shortcuts(&mut self, bind: &WmShareV1, session: &str) {
-        let shortcuts = &mut self.share.shortcuts;
+        let shortcuts = &mut self.consent.share.shortcuts;
         shortcuts
             .owners
             .retain(|owner| !(&owner.bind == bind && owner.session == session));
@@ -164,7 +164,7 @@ impl State {
         let key = combo.key;
         let num_lock = self.seat.mods[2] & crate::input::NUM_LOCK_MODIFIER != 0;
 
-        let shortcuts = &mut self.share.shortcuts;
+        let shortcuts = &mut self.consent.share.shortcuts;
         if let Some(held) = shortcuts.held.iter().find(|held| held.key == key) {
             return held.owner.is_none();
         }
@@ -179,7 +179,7 @@ impl State {
                     }
                     (Delivery::FocusedButton, Some(client)) => {
                         owner::owns(client, self.focused.as_ref())
-                            && owner::owns(client, self.hover.over.as_ref())
+                            && owner::owns(client, self.pointer.hover.over.as_ref())
                     }
                     _ => false,
                 }
@@ -213,8 +213,8 @@ impl State {
     /// drag, a locked session or a shortcut inhibitor, as for keys.
     pub(crate) fn portal_shortcut_button(&mut self, time: u32, button: u32) -> bool {
         if self.drag.is_some()
-            || self.drag_drop.is_some()
-            || self.session_lock.locked()
+            || self.selection.drag_drop.is_some()
+            || self.session.lock.locked()
             || self.shortcuts_inhibited()
         {
             return false;
@@ -230,14 +230,14 @@ impl State {
 
     /// A key or button went up: ends its activation. Only global bindings consume releases.
     pub(crate) fn portal_shortcut_release(&mut self, time: u32, key: u32) -> bool {
-        let held = &mut self.share.shortcuts.held;
+        let held = &mut self.consent.share.shortcuts.held;
 
         let Some(index) = held.iter().position(|held| held.key == key) else {
             return false;
         };
 
         let mut held = held.remove(index);
-        let release_time = if self.session_lock.locked() { 0 } else { time };
+        let release_time = if self.session.lock.locked() { 0 } else { time };
         held.end(release_time);
 
         if self.trace.enabled() {
@@ -252,6 +252,7 @@ impl State {
     /// Input state reset (focus loss, lock): ends every held shortcut.
     pub(crate) fn portal_shortcuts_release_all(&mut self) {
         let keys: Vec<u32> = self
+            .consent
             .share
             .shortcuts
             .held
@@ -292,16 +293,16 @@ mod tests {
         };
         state.bind_shortcut(&bind, "s1".into(), "a".into(), "a", Scope::Global);
         assert!(state.global_shortcut_press(1234, combo));
-        assert_eq!(state.share.shortcuts.held.len(), 1);
+        assert_eq!(state.consent.share.shortcuts.held.len(), 1);
 
         // Real lock transition path (`session_changed`) must release all held shortcuts.
-        state.session_lock.set_locked(true);
+        state.session.lock.set_locked(true);
         state.session_changed();
-        assert!(state.share.shortcuts.held.is_empty());
+        assert!(state.consent.share.shortcuts.held.is_empty());
         assert!(!state.portal_shortcut_release(9999, 30));
 
         // Defense-in-depth: even if a held entry existed while locked, release must send time == 0.
-        state.share.shortcuts.held.push(Held {
+        state.consent.share.shortcuts.held.push(Held {
             key: 30,
             bind: bind.clone(),
             session: "s1".into(),

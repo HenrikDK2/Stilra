@@ -21,6 +21,7 @@ mod journey_menu_shift;
 mod journey_network;
 mod journey_open;
 mod journey_ops;
+mod journey_permission;
 mod journey_picker;
 mod journey_removable;
 mod journey_restart;
