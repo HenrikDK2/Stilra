@@ -6,24 +6,58 @@ use crate::{
     sign_in::{self, Layout},
 };
 use stilra_app::Size;
+use stilra_sys::memory::{pixel_bytes, pixel_bytes_mut};
 use stilra_ui::{Rect, Scale};
 
-/// Linear mix of two opaque pixels by `amount` (0 keeps `base`, 1 keeps `top`).
-pub(crate) fn mix(base: u32, top: u32, amount: u32) -> u32 {
-    // Red and blue share one word and green another, so a channel pair mixes per multiply.
-    let (rb, green) = (0x00ff_00ff, 0x0000_ff00);
-    let pair = |mask: u32| (base & mask) * (256 - amount) + (top & mask) * amount;
+/// Write the opaque pixels of `base` to `target`, moved towards those of `top` by `level`
+/// (0 shows `base`, 1 shows `top`).
+fn mix(target: &mut [u32], base: &[u32], top: &[u32], level: f32) {
+    let weight = (level.clamp(0.0, 1.0) * 256.0) as u16;
+    let sources = pixel_bytes(base).iter().zip(pixel_bytes(top));
 
-    0xff00_0000 | ((pair(rb) >> 8) & rb) | ((pair(green) >> 8) & green)
+    // PERF: one plain loop over bytes, which the compiler turns into sixteen channels per step.
+    for (out, (base, top)) in pixel_bytes_mut(target).iter_mut().zip(sources) {
+        *out = ((u16::from(*base) * (256 - weight) + u16::from(*top) * weight) >> 8) as u8;
+    }
 }
 
-/// Mix each row of `pixels` (`width` wide) from its gradient colour (0) to its own pixels (1).
-pub(crate) fn crossfade(pixels: &mut [u32], width: usize, rows: &[u32], amount: f32) {
-    let amount = (amount * 256.0) as u32;
+/// Write `pixels` (`width` wide) to `target`, each row coming in over its gradient colour.
+fn crossfade(
+    target: &mut [u32],
+    (pixels, width): (&[u32], usize),
+    colors: &[u32],
+    level: f32,
+    line: &mut Vec<u32>,
+) {
+    let rows = target.chunks_mut(width).zip(pixels.chunks(width));
 
-    for (row, color) in pixels.chunks_mut(width).zip(rows) {
-        for pixel in row {
-            *pixel = mix(*color, *pixel, amount);
+    for ((target, pixels), color) in rows.zip(colors) {
+        line.clear();
+        line.resize(target.len(), *color);
+        mix(target, line, pixels, level);
+    }
+}
+
+/// Write rows of the `blurred` wallpaper (`width` wide) to `target`: over the colours of a
+/// `gradient` while it comes in, and towards the `sharp` picture while the blur clears.
+pub(crate) fn wallpaper(
+    target: &mut [u32],
+    (blurred, width): (&[u32], usize),
+    gradient: Option<(&[u32], f32)>,
+    sharp: Option<(&[u32], f32)>,
+    scratch: &mut Vec<u32>,
+) {
+    match (gradient, sharp) {
+        (None, None) => target.copy_from_slice(blurred),
+        (None, Some((sharp, level))) => mix(target, blurred, sharp, level),
+        (Some((colors, level)), sharp) => {
+            crossfade(target, (blurred, width), colors, level, scratch);
+
+            if let Some((sharp, level)) = sharp {
+                scratch.clear();
+                scratch.extend_from_slice(target);
+                mix(target, scratch, sharp, level);
+            }
         }
     }
 }
@@ -73,20 +107,21 @@ pub fn paint_band(
             continue;
         }
 
+        // The backdrop of the zone, then room for one painted row.
         scratch.clear();
         scratch.extend_from_slice(slice);
+        scratch.resize(slice.len() + width, 0);
+        let (backdrop, painted) = scratch.split_at_mut(slice.len());
         paint(slice, rows, &layout);
-        let amount = (level.clamp(0.0, 1.0) * 256.0) as u32;
 
         // Rows the paint left alone (most of a zone) already show the backdrop.
         for (row, base) in slice
             .chunks_mut(width.max(1))
-            .zip(scratch.chunks(width.max(1)))
+            .zip(backdrop.chunks(width.max(1)))
         {
             if row != base {
-                for (pixel, base) in row.iter_mut().zip(base) {
-                    *pixel = mix(*base, *pixel, amount);
-                }
+                painted.copy_from_slice(row);
+                mix(row, base, painted, level);
             }
         }
     }
@@ -97,10 +132,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mix_blends_channels_and_keeps_alpha_opaque() {
-        assert_eq!(mix(0xff00_0000, 0xffff_ffff, 0), 0xff00_0000);
-        assert_eq!(mix(0xff00_0000, 0xffff_ffff, 256), 0xffff_ffff);
-        assert_eq!(mix(0xff00_0000, 0xff80_80ff, 128), 0xff40_407f);
+    fn every_channel_mixes_as_a_rounded_down_share_and_stays_opaque() {
+        let opaque = |value: u32| 0xff00_0000 | (value * 0x01_01_01);
+        let base: Vec<u32> = (0..=255).map(opaque).collect();
+        let mut mixed = vec![0; base.len()];
+
+        for weight in 0..=256 {
+            for value in [0, 1, 127, 128, 254, 255] {
+                mix(
+                    &mut mixed,
+                    &base,
+                    &vec![opaque(value); base.len()],
+                    weight as f32 / 256.0,
+                );
+                let share = |base: u32| (base * (256 - weight) + value * weight) >> 8;
+                assert!((0..=255).map(share).map(opaque).eq(mixed.iter().copied()));
+            }
+        }
+    }
+
+    #[test]
+    fn a_crossfade_starts_on_each_rows_gradient_colour() {
+        let (pixels, colors) = (vec![0xff80_80ff; 6], [0xff00_0000, 0xff40_4040]);
+        let mut target = vec![0; 6];
+        let mut fade = |level| {
+            crossfade(&mut target, (&pixels, 3), &colors, level, &mut Vec::new());
+            [target[0], target[2], target[3], target[5]]
+        };
+
+        assert_eq!(fade(0.0), [colors[0], colors[0], colors[1], colors[1]]);
+        assert_eq!(
+            fade(0.5),
+            [0xff40_407f, 0xff40_407f, 0xff60_609f, 0xff60_609f]
+        );
+        assert_eq!(fade(1.0), [pixels[0]; 4]);
     }
 
     #[test]

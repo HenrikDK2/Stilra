@@ -2,6 +2,7 @@
 
 use super::App;
 use std::{path::PathBuf, thread};
+use stilra_app::motion::Transition;
 use stilra_lock_screen::{Identity, sign_in::AccountRow, wallpaper::Wallpaper};
 
 /// The gradient hands over to a wallpaper that arrives after the first frame.
@@ -21,9 +22,52 @@ pub(crate) struct Background {
     revision: u64,
     loading: bool,
     /// The wallpaper replacing the gradient after the first paint.
-    pub(crate) fade: Option<stilra_app::motion::Transition>,
+    fade: Fade,
     /// A frame has been painted, so a late wallpaper crossfades instead of popping.
-    pub(super) shown: bool,
+    shown: bool,
+}
+
+/// How a wallpaper that arrives late replaces the gradient.
+#[derive(Clone, Copy, Default)]
+enum Fade {
+    #[default]
+    None,
+    /// The next paint blurs the wallpaper, which takes many frames' time on a large output, and
+    /// still shows only the gradient. The fade of this many nanoseconds starts after it.
+    Blurring(u64),
+    Running(Transition),
+}
+
+impl Background {
+    /// How far the wallpaper has replaced the gradient.
+    pub(crate) fn mix(&self, now_ns: u64) -> f32 {
+        match self.fade {
+            Fade::None => 1.0,
+            Fade::Blurring(_) => 0.0,
+            Fade::Running(fade) => fade.ease_out(now_ns),
+        }
+    }
+
+    /// A paint finished at `now_ns`.
+    pub(crate) fn painted(&mut self, now_ns: u64) {
+        self.shown = true;
+
+        if let Fade::Blurring(ns) = self.fade {
+            self.fade = Fade::Running(Transition::new(now_ns, ns));
+        }
+    }
+
+    /// Whether the fade still needs frames, and whether this is the first one after it.
+    pub(super) fn advance(&mut self, now_ns: u64) -> (bool, bool) {
+        match self.fade {
+            Fade::None => (false, false),
+            Fade::Running(fade) if !fade.active(now_ns) => {
+                self.fade = Fade::None;
+                (false, true)
+            }
+            _ => (true, false),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -113,9 +157,11 @@ impl App {
                     && wallpaper.is_some()
                 {
                     let ns = stilra_app::animations::duration(BACKDROP_FADE);
-                    self.background.fade = (ns > 0).then(|| {
-                        stilra_app::motion::Transition::new(stilra_wlclient::monotonic_ns(), ns)
-                    });
+                    self.background.fade = if ns > 0 {
+                        Fade::Blurring(ns)
+                    } else {
+                        Fade::None
+                    };
                 }
 
                 self.background.home = Some(home);
@@ -127,5 +173,32 @@ impl App {
         }
 
         self.screens.invalidate();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_late_wallpaper_fades_for_its_whole_time_after_it_was_blurred() {
+        let mut background = Background {
+            fade: Fade::Blurring(250),
+            ..Background::default()
+        };
+
+        // However long the blur takes, the paint that makes it still shows the gradient.
+        assert_eq!(background.mix(1_000), 0.0);
+        assert_eq!(background.advance(1_000), (true, false));
+        background.painted(1_170);
+        assert_eq!(background.mix(1_170), 0.0);
+        assert!((0.1..0.9).contains(&background.mix(1_230)));
+        background.painted(1_230);
+        assert_eq!(background.advance(1_419), (true, false));
+
+        // One paint at full wallpaper, then nothing.
+        assert_eq!(background.advance(1_420), (false, true));
+        assert_eq!(background.mix(1_420), 1.0);
+        assert_eq!(background.advance(1_430), (false, false));
     }
 }

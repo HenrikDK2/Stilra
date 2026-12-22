@@ -124,19 +124,10 @@ impl App {
         let typed = self.secret.value().chars().count();
         let sample = self.feel.sample(now_ns, typed);
 
-        let mut fading = false;
+        let (fading, faded) = self.background.advance(now_ns);
 
-        if let Some(fade) = self.background.fade {
-            if fade.active(now_ns) {
-                fading = true;
-            } else {
-                // One more paint at full wallpaper, then nothing.
-                self.background.fade = None;
-                self.screens.invalidate();
-            }
-        }
-
-        if sample.moving || sample.frame.repaint || fading {
+        // After the fade: one more paint at full wallpaper, then nothing.
+        if sample.moving || sample.frame.repaint || fading || faded {
             self.screens.invalidate();
         }
 
@@ -162,8 +153,6 @@ impl App {
         }
 
         let painted = self.paint_sign_in(now_ns, (frame.position, paced), keyboard, &sample)?;
-
-        self.background.shown |= painted;
 
         // Start the entrance once content is on screen, then draw its first moving frame.
         let started = painted && self.feel.begin(now_ns);

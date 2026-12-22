@@ -48,6 +48,16 @@ enum Stage {
     Exit(i32),
 }
 
+impl Stage {
+    /// Leaving, or greetd has an answer whose success is followed by the exit.
+    fn leaving_soon(self) -> bool {
+        matches!(
+            self,
+            Self::Busy | Self::Reading(_) | Self::Leaving | Self::Finishing(_)
+        )
+    }
+}
+
 /// The UI owns each conversation; one request at a time borrows the socket.
 struct App {
     screens: LockViews<Self, Screen>,

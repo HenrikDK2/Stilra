@@ -42,7 +42,8 @@ pub struct Screen {
     fade: (f32, bool),
     /// How far the blur has cleared: 0 blurred and dimmed, 1 the sharp backdrop.
     unblur: f32,
-    /// The sharp backdrop at the buffer's size, made on the first unblurred paint.
+    leaving_soon: bool,
+    /// The sharp backdrop at the buffer's size, only while leaving or about to.
     sharp: Option<Vec<u32>>,
 }
 
@@ -69,11 +70,17 @@ impl Screen {
         self.unblur = amount.clamp(0.0, 1.0);
     }
 
-    /// Make the sharp backdrop once the blur starts clearing over a wallpaper.
+    /// The blur may clear soon: have the sharp backdrop ready, which takes longer than a frame,
+    /// so the exit does not lose time to it. `false` frees it unless the blur is clearing.
+    pub fn expect_unblur(&mut self, expected: bool) {
+        self.leaving_soon = expected;
+    }
+
+    /// Make the sharp backdrop over a wallpaper once the blur clears or is about to.
     fn make_sharp(&mut self, wallpaper: Option<&mut Wallpaper>, output: Option<&str>, size: Size) {
-        if self.unblur > 0.0
-            && self.sharp.is_none()
-            && matches!(self.background, Some(Background::Wallpaper(_)))
+        if self.unblur == 0.0 && !self.leaving_soon {
+            self.sharp = None;
+        } else if self.sharp.is_none() && matches!(self.background, Some(Background::Wallpaper(_)))
         {
             let size = (size.width as usize, size.height as usize);
             self.sharp =
@@ -186,24 +193,17 @@ impl Screen {
                         self.pixels.copy_from_slice(&sharp[offset..end * width]);
                     }
                     sharp => {
-                        self.pixels.copy_from_slice(&pixels[offset..end * width]);
+                        let rows = offset..end * width;
+                        let gradient = (&self.gradient[first..end], mix);
+                        let sharp = sharp.as_ref().filter(|_| self.unblur > 0.0);
 
-                        if mix < 1.0 {
-                            stage::crossfade(
-                                &mut self.pixels,
-                                width,
-                                &self.gradient[first..end],
-                                mix,
-                            );
-                        }
-
-                        if let Some(sharp) = sharp {
-                            let amount = (self.unblur * 256.0) as u32;
-
-                            for (pixel, clear) in self.pixels.iter_mut().zip(&sharp[offset..]) {
-                                *pixel = stage::mix(*pixel, *clear, amount);
-                            }
-                        }
+                        stage::wallpaper(
+                            &mut self.pixels,
+                            (&pixels[rows.clone()], width),
+                            (mix < 1.0).then_some(gradient),
+                            sharp.map(|sharp| (&sharp[rows], self.unblur)),
+                            &mut self.scratch,
+                        );
                     }
                 },
             }
@@ -247,3 +247,7 @@ fn gradient(rows: usize, base: Rgba, tint: Rgba) -> Vec<u32> {
         })
         .collect()
 }
+
+#[cfg(test)]
+#[path = "screen_tests.rs"]
+mod tests;
