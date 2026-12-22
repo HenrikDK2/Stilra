@@ -11,7 +11,9 @@ use stilra_os::file_tree::{self, CopyOptions, Stage};
 use stilra_sys::rename::exclusive;
 
 use super::{
-    Answer, Kind, Progress, direct, trash,
+    Answer, Kind, Progress, direct,
+    sharing::Sharing,
+    trash,
     undo::{Change, Copied, Entry},
 };
 
@@ -59,6 +61,7 @@ pub(super) struct Transfer<'a> {
     destination: &'a Path,
     progress: &'a Progress,
     cache: &'a mut super::batch_cache::BatchCache,
+    sharing: &'a mut Sharing,
     metadata: Metadata,
 }
 
@@ -69,6 +72,7 @@ impl<'a> Transfer<'a> {
         destination: &'a Path,
         progress: &'a Progress,
         cache: &'a mut super::batch_cache::BatchCache,
+        sharing: &'a mut Sharing,
     ) -> io::Result<Self> {
         let metadata = fs::symlink_metadata(source)?;
         let parent = destination
@@ -88,6 +92,7 @@ impl<'a> Transfer<'a> {
             destination,
             progress,
             cache,
+            sharing,
             metadata,
         })
     }
@@ -168,6 +173,7 @@ impl<'a> Transfer<'a> {
             .cache
             .is_either_virtual_fs(self.source, self.destination)
         {
+            self.sharing.before_removing(self.destination, || Ok(()))?;
             return direct::replace(self.kind, self.source, self.destination, self.progress)
                 .map(Conflict::Changed);
         }
@@ -184,6 +190,8 @@ impl<'a> Transfer<'a> {
         } else {
             None
         };
+        // What takes the folder's place must not take over its people.
+        self.sharing.before_removing(self.destination, || Ok(()))?;
         let backup = trash::put_cached(self.destination, &self.progress.cancel, self.cache)?;
 
         let result = if let Some(stage) = &stage {
@@ -205,6 +213,10 @@ impl<'a> Transfer<'a> {
     }
 
     fn publish(&mut self, destination: &Path) -> io::Result<Vec<Change>> {
+        if matches!(self.kind, Kind::Move | Kind::Rename) {
+            self.sharing.before_moving(self.source)?;
+        }
+
         if self.cache.is_either_virtual_fs(self.source, destination) {
             return direct::publish(self.kind, self.source, destination, self.progress);
         }

@@ -7,7 +7,7 @@ use std::{
 
 use files_core::UndoLog;
 
-use super::{direct, transfer, trash};
+use super::{direct, sharing::Sharing, transfer, trash};
 mod entry;
 pub(super) use entry::Entry;
 
@@ -108,6 +108,34 @@ fn stage_detach(path: &Path, parent: &Path) -> io::Result<PathBuf> {
 }
 
 impl Change {
+    /// Sharing ends before a replay takes a shared folder away.
+    fn end_sharing(&self, forward: bool, sharing: &mut Sharing) -> io::Result<()> {
+        match self {
+            Self::Move(source, destination, _) => {
+                sharing.before_moving(if forward { source } else { destination })
+            }
+            // The other direction creates the folder.
+            Self::Directory(_, created, _) if forward == *created => Ok(()),
+            Self::Directory(path, true, entry) => sharing.before_removing(path, || {
+                entry.verify(path)?;
+                // Undo refuses a folder that has something in it by now.
+                match fs::read_dir(path)?.next() {
+                    Some(_) => Err(io::ErrorKind::DirectoryNotEmpty.into()),
+                    None => Ok(()),
+                }
+            }),
+            // Its contents were merged into another folder.
+            Self::Directory(path, false, _) => sharing.before_moving(path),
+            Self::Trash(stored) if forward => {
+                sharing.before_removing(&stored.source, || stored.entry.verify(&stored.source))
+            }
+            Self::Copy(copied) if !forward => {
+                sharing.before_removing(&copied.path, || copied.entry.verify(&copied.path))
+            }
+            Self::Trash(_) | Self::Copy(_) | Self::File(_) => Ok(()),
+        }
+    }
+
     pub fn apply(&self, forward: bool, cancel: &AtomicBool) -> io::Result<()> {
         transfer::checkpoint(cancel)?;
 
@@ -203,10 +231,16 @@ impl History {
         });
     }
 
-    pub fn replay(&mut self, forward: bool, cancel: &AtomicBool) -> io::Result<()> {
+    pub fn replay(
+        &mut self,
+        forward: bool,
+        cancel: &AtomicBool,
+        sharing: &mut Sharing,
+    ) -> io::Result<()> {
         if forward {
             if let Some(batch) = self.0.redo() {
                 for change in &batch.changes[batch.applied.get()..] {
+                    change.end_sharing(true, sharing)?;
                     change.apply(true, cancel)?;
                     batch.applied.set(batch.applied.get() + 1);
                 }
@@ -215,6 +249,7 @@ impl History {
             }
         } else if let Some(batch) = self.0.undo() {
             for change in batch.changes[..batch.applied.get()].iter().rev() {
+                change.end_sharing(false, sharing)?;
                 change.apply(false, cancel)?;
                 batch.applied.set(batch.applied.get() - 1);
             }

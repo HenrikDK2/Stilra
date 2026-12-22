@@ -6,7 +6,7 @@
 use stilra_journey::appsmisc::rows::{BUTTON_RIGHT, ROW_Y, click};
 use stilra_journey::files_a::until_logged;
 use stilra_journey::files_b::settled;
-use stilra_journey::{Journey, Meta, Options};
+use stilra_journey::{BUTTON_LEFT, Journey, Meta, Options};
 
 const SHARING: Meta = Meta {
     name: "sharing_popover",
@@ -18,6 +18,19 @@ const SHARING: Meta = Meta {
         "packages/stilra-files/main/src/app/network/sharing.rs",
         "packages/stilra-files/main/src/app/network/sharing",
         "packages/stilra-files/ops/src/devices/local/sharing",
+    ],
+    replaces: "",
+    ..Meta::DEFAULT
+};
+
+const SHARED_FOLDER_GOES: Meta = Meta {
+    name: "shared_folder_goes",
+    risk: "Trashing a shared folder or deleting a parent of one leaves it shared, so a new \
+           folder of that name is open to the same people, or nothing says that sharing ended",
+    doc: "docs/usage/samba.md",
+    paths: &[
+        "packages/stilra-files/ops/src/fileops/sharing.rs",
+        "packages/stilra-files/ops/src/devices/local/sharing/folders.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT
@@ -164,5 +177,60 @@ fn sharing_popover() {
         );
         journey.key("Escape");
         settled(journey);
+    });
+}
+
+/// Shares the folder in `row` from its popover and closes it.
+fn share(journey: &mut Journey, app: usize, row: usize, opened: usize) {
+    share_menu(journey, row);
+    let closed = "files-sharing shared=false people=0 refused=false";
+    until_count(journey, app, closed, opened);
+    journey.key("space");
+    until_count(journey, app, "files-sharing shared=true people=0", opened);
+    journey.key("Escape");
+    until_count(journey, app, "files-local-shares n=1", opened);
+}
+
+#[test]
+fn shared_folder_goes() {
+    stilra_journey::run(&SHARED_FOLDER_GOES, Options::default(), |journey| {
+        let home = journey.home();
+        let trips = home.join("Pictures/Trips");
+        for name in ["Album", "Beach"] {
+            std::fs::create_dir_all(trips.join(name)).expect("folder");
+        }
+        let app = journey.launch_env(
+            env!("CARGO_BIN_EXE_stilra-files"),
+            &[trips.to_str().expect("utf-8")],
+            &[
+                ("WM_FILES_TRACE", "1"),
+                ("WM_TEST_ANIMATIONS", "off"),
+                ("WM_FILES_TEST_SHARING", home.to_str().expect("utf-8")),
+            ],
+        );
+        journey.until_mapped("files");
+        settled(journey);
+
+        share(journey, app, 0, 1);
+        click(journey, ROW_Y[0], BUTTON_LEFT);
+        journey.key("Delete");
+        until_logged(journey, app, "files-op-done kind=trash status=ok");
+        until_logged(journey, app, "Sharing of “Album” ended.");
+        until_count(journey, app, "files-local-shares n=0", 1);
+        assert!(!trips.join("Album").exists(), "not trashed");
+        journey.shot("trashed-shared-folder");
+
+        share(journey, app, 0, 2);
+        journey.key("Alt+Up");
+        settled(journey);
+        click(journey, ROW_Y[0], BUTTON_LEFT);
+        journey.key("Shift+Delete");
+        settled(journey);
+        journey.key("Right");
+        journey.key("Return");
+        until_logged(journey, app, "files-op-done kind=delete status=ok");
+        until_logged(journey, app, "Sharing of “Beach” ended.");
+        until_count(journey, app, "files-local-shares n=0", 2);
+        assert!(!trips.exists(), "not deleted");
     });
 }

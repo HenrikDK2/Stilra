@@ -184,6 +184,13 @@ impl App {
                     self.queue_places();
                 }
 
+                if job.ended_sharing() {
+                    self.schedule_mount_refresh();
+                }
+                if let Some(line) = job.sharing_summary() {
+                    self.report(line);
+                }
+
                 if job.kind == Kind::Extract {
                     if let Some(message) = job.archive_warning {
                         self.report(message);

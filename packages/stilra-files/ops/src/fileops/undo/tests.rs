@@ -92,7 +92,9 @@ fn history_replay_honors_cancellation() {
     )]);
 
     let cancelled = AtomicBool::new(true);
-    let err = history.replay(false, &cancelled).unwrap_err();
+    let err = history
+        .replay(false, &cancelled, &mut Sharing::default())
+        .unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::Interrupted);
     assert!(b.exists(), "cancelled undo must not move file");
 
