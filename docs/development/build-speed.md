@@ -1,6 +1,6 @@
 # Build speed ledger
 
-Incremental `cargo flow-test -p CRATE --no-run` after appending a comment to the crate's
+Build options already measured; check here before trying one again. Method: incremental `cargo flow-test -p CRATE --no-run` after appending a comment to the crate's
 `lib.rs`; median of 5 after a warm-up; 4 cores, stable 1.100.1, mold 2.30 baseline. Evidence: integrated.
 
 | Option | Before | After | Verdict |

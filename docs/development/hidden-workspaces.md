@@ -1,6 +1,6 @@
 # Measure hidden-window retention
 
-Follow [performance methodology](performance.md) and [memory](profiling.md#memory).
+Measure what hidden windows cost in memory and CPU. Follow [performance methodology](performance.md) and [memory](profiling.md#memory).
 
 ## Run
 

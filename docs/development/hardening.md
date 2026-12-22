@@ -1,6 +1,6 @@
 # Hardening checks
 
-Detection tools for security and bug fixes. Tools run on the pinned toolchain through `tools/scripts/dev/dev`; none downloads another toolchain.
+Find security and bug problems before users do. Tools run on the pinned toolchain through `tools/scripts/dev/dev`; none downloads another toolchain.
 
 ## Fuzzing
 
