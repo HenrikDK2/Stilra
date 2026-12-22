@@ -4,7 +4,7 @@
 use super::outputs;
 use crate::render::Damage;
 use crate::state::{PixelStorage, State};
-use wm_core::focus::{ConnectedMonitor, WORKSPACES};
+use wm_core::focus::ConnectedMonitor;
 
 impl State {
     pub(crate) fn frame_bytes(&self) -> usize {
@@ -93,25 +93,25 @@ impl State {
     /// Outputs it has no workspace for stay off.
     pub(crate) fn sync_output_monitors(&mut self) {
         let left_out = self.connect_monitors();
+        self.displays.dark.clear();
 
         if !left_out.is_empty() {
-            let mut names = Vec::new();
-
             while let Some(index) = self
                 .outputs
                 .iter()
                 .position(|output| left_out.contains(&output.id))
             {
-                names.push(self.take_output(index));
+                let name = self.take_output(index);
+                self.displays.dark.push(name);
             }
 
             self.repack_outputs();
             self.connect_monitors();
+
             // The banner is placed for the size the canvas has now.
-            self.show_notice(&format!(
-                "No workspace is left for {}: {WORKSPACES} other monitors show one each.",
-                names.join(", ")
-            ));
+            if let Some(message) = self.displays.dark_outputs() {
+                self.show_notice(&message);
+            }
         }
 
         self.sync_output_gap_scales();

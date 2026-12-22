@@ -78,7 +78,14 @@ fn config(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [word, rest @ ..] if word == "check" && rest.len() <= 1 => {
-            wm::check_config(rest.first().map(PathBuf::from)).map_err(|errors| errors.join("\n"))
+            let warnings = wm::check_config(rest.first().map(PathBuf::from))
+                .map_err(|errors| errors.join("\n"))?;
+
+            for warning in warnings {
+                eprintln!("warning: {warning}");
+            }
+
+            Ok(())
         }
         _ => Err(USAGE.into()),
     }

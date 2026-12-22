@@ -99,6 +99,8 @@ fn an_eleventh_output_stays_off_and_the_banner_names_it() {
         .collect();
     assert_eq!(dark, ["WM-11", "WM-12"]);
     assert!(state.overlays.banner.is_some());
+    let message = state.displays.dark_outputs().unwrap();
+    assert!(message.contains("WM-11, WM-12"), "{message}");
     let shown = (0..10).filter_map(|monitor| state.model.workspace_on(monitor));
     assert_eq!(shown.count(), 10);
 }
