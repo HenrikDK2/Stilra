@@ -119,7 +119,7 @@ impl Entry {
                 handle,
                 &mut self.outputs,
                 surface.entered,
-                &state.wl_outputs,
+                &state.displays.wl,
             );
 
             let parent_key = parent.as_ref().map(|(key, _)| *key);

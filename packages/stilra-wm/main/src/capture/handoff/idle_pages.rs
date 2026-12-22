@@ -67,7 +67,7 @@ impl State {
         for session in &mut capture.sessions {
             if let Some(deadline) = session.release_at {
                 if deadline <= now {
-                    release_idle_pages(session, &mut capture.jobs, &self.dma_poll);
+                    release_idle_pages(session, &mut capture.jobs, &self.sync.poll);
                 } else {
                     next = Some(next.map_or(deadline, |at: u64| at.min(deadline)));
                 }
@@ -75,11 +75,11 @@ impl State {
         }
 
         if let Some(deadline) = next
-            && capture.idle_pages.arm(&self.dma_poll, deadline).is_err()
+            && capture.idle_pages.arm(&self.sync.poll, deadline).is_err()
         {
             for session in &mut capture.sessions {
                 if session.release_at.is_some() {
-                    release_idle_pages(session, &mut capture.jobs, &self.dma_poll);
+                    release_idle_pages(session, &mut capture.jobs, &self.sync.poll);
                 }
             }
         }

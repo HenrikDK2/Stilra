@@ -32,7 +32,7 @@ fn live(locked: bool, text_input_active: bool) -> bool {
 impl State {
     fn ime_grab_live(&self) -> bool {
         live(
-            self.greeter || self.session_lock.locked(),
+            self.session.greeter || self.session.lock.locked(),
             self.ime.active.is_some(),
         )
     }

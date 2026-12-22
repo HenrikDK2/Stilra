@@ -157,10 +157,10 @@ fn frame_resources_follow_overview_and_cursor_without_becoming_mapped() {
         mapped: vec![(id, true)],
         ..Default::default()
     };
-    state.cursor.pass = None;
+    state.pointer.cursor.pass = None;
     assert!(!retention.for_frame(&state)(cursor::TEXTURE));
     assert!(!retention.for_frame(&state)(overview::CHROME_TEXTURE));
-    state.cursor.pass = Some(Rect::new(0, 0, 20, 20));
+    state.pointer.cursor.pass = Some(Rect::new(0, 0, 20, 20));
     state.model.insert_with_geometry(id, None, None);
     state.cycle_overview();
     let keep = retention.for_frame(&state);

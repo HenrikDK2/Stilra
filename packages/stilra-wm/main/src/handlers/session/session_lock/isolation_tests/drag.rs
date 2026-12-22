@@ -48,7 +48,7 @@ fn lock_cancels_touch_dnd_hides_drag_icon_and_blocks_live_commits_and_drops() {
     device.start_drag(Some(&source), &origin, Some(&icon), serial);
     rig.pump();
 
-    assert!(rig.state.drag_drop.is_some());
+    assert!(rig.state.selection.drag_drop.is_some());
     assert!(rig.state.surfaces[icon_idx].drag_icon);
     assert_eq!(rig.state.surfaces[icon_idx].stack, 3);
     assert!(rig.state.surfaces[icon_idx].rect.is_some());
@@ -56,7 +56,7 @@ fn lock_cancels_touch_dnd_hides_drag_icon_and_blocks_live_commits_and_drops() {
     // Direct cancel_touches() must cancel an active touch drag_drop without dropping.
     rig.state.cancel_touches();
     rig.pump();
-    assert!(rig.state.drag_drop.is_none());
+    assert!(rig.state.selection.drag_drop.is_none());
     assert!(rig.state.surfaces[icon_idx].rect.is_none());
     assert_eq!(rig.peer(0).probe.source_cancelled, 1);
     assert_eq!(rig.peer(0).probe.source_dropped, 0);
@@ -82,12 +82,12 @@ fn lock_cancels_touch_dnd_hides_drag_icon_and_blocks_live_commits_and_drops() {
     );
     device.start_drag(Some(&source2), &origin, Some(&icon), serial2);
     rig.pump();
-    assert!(rig.state.drag_drop.is_some());
+    assert!(rig.state.selection.drag_drop.is_some());
     assert!(rig.state.surfaces[icon_idx].rect.is_some());
 
     let (_lock, _role, _lock_id) = rig.lock_with_surface(1);
-    assert!(rig.state.session_lock.locked());
-    assert!(rig.state.drag_drop.is_none());
+    assert!(rig.state.session.lock.locked());
+    assert!(rig.state.selection.drag_drop.is_none());
     assert!(rig.state.seat.handlers.grab_press.is_none());
     assert!(rig.state.surfaces[icon_idx].rect.is_none());
     assert_eq!(rig.peer(0).probe.source_cancelled, 2);
@@ -135,13 +135,13 @@ fn lock_cancels_pointer_dnd_without_spurious_desktop_pointer_enter() {
     let serial = rig.peer(0).probe.pointer_serial;
     device.start_drag(Some(&source), &origin, None, serial);
     rig.pump();
-    assert!(rig.state.drag_drop.is_some());
+    assert!(rig.state.selection.drag_drop.is_some());
 
     let enters_before_lock = rig.peer(0).probe.pointer_enters;
     let _lock = rig.lock_only(1);
 
-    assert!(rig.state.session_lock.locked());
-    assert!(rig.state.drag_drop.is_none());
+    assert!(rig.state.session.lock.locked());
+    assert!(rig.state.selection.drag_drop.is_none());
     assert_eq!(rig.peer(0).probe.source_cancelled, 1);
     assert_eq!(rig.peer(0).probe.source_dropped, 0);
     assert_eq!(
@@ -189,18 +189,18 @@ fn lock_cancels_window_drag_and_does_not_swallow_lock_pointer_input() {
         .unwrap()
         .obj
         .clone();
-    assert_eq!(rig.state.hover.over.as_ref(), Some(&lock_obj));
+    assert_eq!(rig.state.pointer.hover.over.as_ref(), Some(&lock_obj));
 
     // Defense-in-depth: start_interactive is refused while locked, and drag_motion
     // cancels any stale drag without swallowing pointer input.
     rig.state.start_interactive(win_id, 272, false, true);
     assert!(rig.state.drag.is_none());
 
-    rig.state.session_lock.set_locked(false);
+    rig.state.session.lock.set_locked(false);
     rig.state.arrange();
     rig.state.start_interactive(win_id, 272, false, true);
     assert!(rig.state.drag.is_some());
-    rig.state.session_lock.set_locked(true);
+    rig.state.session.lock.set_locked(true);
     assert!(!rig.state.drag_motion(120, 120));
     assert!(rig.state.drag.is_none());
 }

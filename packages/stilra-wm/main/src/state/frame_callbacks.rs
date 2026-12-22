@@ -5,6 +5,14 @@ use wm_core::layout::Rect;
 mod occlusion;
 pub(crate) mod overdue;
 
+/// Which surfaces get frame callbacks: the hidden ones, and those waiting too long.
+#[derive(Default)]
+pub(crate) struct FrameCallbacks {
+    /// Occluded surfaces, kept while nothing they depend on changes.
+    pub(crate) occlusion: Occlusion,
+    pub(crate) overdue: overdue::Overdue,
+}
+
 /// The occluded surfaces of the last frame, keyed by what they depend on.
 #[derive(Default)]
 pub(crate) struct Occlusion {
@@ -55,17 +63,17 @@ impl Surface {
 
 impl State {
     pub fn pending_callbacks(&self) -> bool {
-        if self.dma_release.pending()
+        if self.sync.release.pending()
             // Running animations advance on the frame clock.
             || self.render.anim.active()
             || self.white_ease_active()
-            || self.idle.veil.fading()
+            || self.session.idle.veil.fading()
         {
             return true;
         }
 
         let overview = self.render.anim.overview.visible();
-        let cursor = self.cursor.surface();
+        let cursor = self.pointer.cursor.surface();
         let mut waiting_placed = 0;
 
         for surface in &self.surfaces {
@@ -93,7 +101,7 @@ impl State {
         let hidden = self.occluded_ids();
         // `occluded_ids` contains only placed surfaces with callbacks waiting.
         let pending = hidden.len() < waiting_placed;
-        self.occlusion.recycle(hidden);
+        self.callbacks.occlusion.recycle(hidden);
 
         pending
     }
@@ -108,7 +116,7 @@ impl State {
     ///
     /// Pass the result to `Occlusion::recycle` when done with it.
     pub(crate) fn occluded_ids(&self) -> Vec<u32> {
-        let mut hidden = self.occlusion.scratch.take();
+        let mut hidden = self.callbacks.occlusion.scratch.take();
         hidden.clear();
 
         if self.render.anim.moving() || self.render.anim.active() {
@@ -126,7 +134,7 @@ impl State {
         // so dirty frames (e.g. 120 Hz scrolling/drawing) hit the cache instead of rebuilding
         // `occluded_where` on every frame; see `dirty_frames_hit_occlusion_cache_without_rebuilding`.
         let key = self.occlusion_key();
-        let mut cache = self.occlusion.cached.borrow_mut();
+        let mut cache = self.callbacks.occlusion.cached.borrow_mut();
 
         if cache.as_ref().is_none_or(|(cached, _)| *cached != key) {
             let mut all: Vec<_> = self
@@ -159,14 +167,14 @@ impl State {
     fn occlusion_key(&self) -> u64 {
         let bounds = self.bounds();
         let mut key = Mix::default();
-        key.add(self.occlusion.commits);
+        key.add(self.callbacks.occlusion.commits);
         key.add(u64::from(self.render.effects_enabled));
         key.rect(Some(bounds));
 
         for output in self
             .outputs
             .iter()
-            .filter(|output| self.idle.outputs_off.contains(&output.id))
+            .filter(|output| self.session.idle.outputs_off.contains(&output.id))
         {
             key.add(u64::from(output.id) | 1 << 40);
             key.rect(Some(output.canvas));
@@ -210,8 +218,10 @@ impl State {
         // arg1 is `callbacks-throttled`: callbacks held back this tick (hidden surfaces).
         let mut callbacks = stilra_trace::profile::span!("frame-callbacks");
         let mut throttled = 0_u64;
-        let frame =
-            crate::handlers::presentation::Frame::software(&mut self.presentation_seq, headless_hz);
+        let frame = crate::handlers::presentation::Frame::software(
+            &mut self.clock.presentation_seq,
+            headless_hz,
+        );
         let now = (frame.ns / 1_000_000) as u32;
         let overview = self.render.anim.overview.visible();
 
@@ -220,10 +230,10 @@ impl State {
         }
 
         let hidden = self.occluded_ids();
-        let cursor = self.cursor.surface();
+        let cursor = self.pointer.cursor.surface();
 
         for s in &mut self.surfaces {
-            frame.complete_on(s, &self.wl_outputs, s.output, &mut self.trace);
+            frame.complete_on(s, &self.displays.wl, s.output, &mut self.trace);
             let pointer = cursor == Some(&s.obj);
 
             if s.callback_visible(&hidden, overview, pointer) {
@@ -257,7 +267,7 @@ impl State {
             }
         }
 
-        self.occlusion.recycle(hidden);
+        self.callbacks.occlusion.recycle(hidden);
 
         if let Some(span) = &mut callbacks {
             span.set_arg(1, throttled);

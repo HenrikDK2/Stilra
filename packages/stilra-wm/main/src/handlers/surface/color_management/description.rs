@@ -86,7 +86,7 @@ requests!(
                 i.target_max_fall(max.round() as u32);
             }
 
-            s.color_protocol.pending_done.push(i);
+            s.displays.color.pending_done.push(i);
         }
     }
 );

@@ -43,9 +43,9 @@ impl State {
         let surface = &self.surfaces[index];
         let id = surface.id;
         // Finished copies leave the per-surface bound before it is checked.
-        self.shm_copies.collect(self.render.gpu.as_mut());
+        self.shm.copies.collect(self.render.gpu.as_mut());
         let surface = &self.surfaces[index];
-        let copies = &mut self.shm_copies;
+        let copies = &mut self.shm.copies;
         let queued = copies.queued(id);
         let mut joined = Vec::new();
 
@@ -83,7 +83,7 @@ impl State {
             for rect in damage {
                 surface.damage.add(rect);
             }
-        } else if self.shm_copies.in_flight(id) > 1 {
+        } else if self.shm.copies.in_flight(id) > 1 {
             return None;
         }
 
@@ -105,17 +105,17 @@ impl State {
 
     /// Copies whose commit went with a destroyed surface give their staging back.
     pub(crate) fn sweep_shm_copies(&mut self) {
-        self.shm_copies.sweep(self.render.gpu.as_mut());
+        self.shm.copies.sweep(self.render.gpu.as_mut());
         self.trace_shm_copies();
     }
 
     /// Traces how many copies hold staging whenever that changes; flows check that it
     /// returns to zero.
     pub(crate) fn trace_shm_copies(&mut self) {
-        let held = self.shm_copies.records.len();
+        let held = self.shm.copies.records.len();
 
-        if held != self.shm_copies.reported {
-            self.shm_copies.reported = held;
+        if held != self.shm.copies.reported {
+            self.shm.copies.reported = held;
             self.trace
                 .push(crate::trace::Event::Number("shm-copy-held", held as u64));
         }
@@ -131,7 +131,7 @@ impl State {
     ) -> Option<Ticket> {
         let surface = &self.surfaces[index];
         let (id, bounds) = (surface.id, Rect::new(0, 0, buffer.w, buffer.h));
-        let in_flight = self.shm_copies.in_flight(id);
+        let in_flight = self.shm.copies.in_flight(id);
         // One commit at a time diffs: a second copy in flight would diff against rows
         // the first has not applied yet.
         let diff = if in_flight == 0 {
@@ -152,7 +152,7 @@ impl State {
         let hash_only = (diff.is_some() && surface.rows.proven()) || coalesce_proven;
         let to_copy: &[Rect] = if hash_only { &[] } else { &damage };
         let bytes = to_copy.iter().map(rect_bytes).sum::<usize>();
-        let copies = &mut self.shm_copies;
+        let copies = &mut self.shm.copies;
         let gpu = self.render.gpu.as_mut()?;
 
         if copies.bytes() + bytes > BYTES_LIMIT {
@@ -173,7 +173,8 @@ impl State {
 
         if copies.worker.is_none() {
             let worker = Background::with_jobs("shm-copy", run).ok()?;
-            self.dma_poll
+            self.sync
+                .poll
                 .watch(worker.as_fd(), crate::handlers::linux_dmabuf::fence::TOKEN)
                 .ok()?;
             copies.worker = Some(worker);

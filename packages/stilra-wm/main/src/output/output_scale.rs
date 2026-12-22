@@ -9,7 +9,7 @@ use wm_output::apply::{Applied, ScaleContext, ScaleRequest, apply_scales};
 impl State {
     /// X root units use one scale across the packed canvas.
     pub fn xscale(&self) -> Scale {
-        self.scaling.xscale(self.scale)
+        self.displays.scaling.xscale(self.scale)
     }
 
     /// Applies each output's configured scale, position and transform (see
@@ -22,13 +22,13 @@ impl State {
         xwayland: XwaylandScale,
         startup: bool,
     ) {
-        let scope_damage = !startup && !self.presentation_clock && self.outputs.len() > 1;
+        let scope_damage = !startup && !self.clock.presentation && self.outputs.len() > 1;
         let prior_canvas = self.bounds();
 
         let context = ScaleContext {
-            policy: &mut self.scaling,
+            policy: &mut self.displays.scaling,
             outputs: &mut self.outputs,
-            unplugged: &mut self.unplugged,
+            unplugged: &mut self.displays.unplugged,
         };
 
         let request = ScaleRequest {
@@ -90,11 +90,11 @@ impl State {
         global: Option<wm_core::config::HdrMode>,
         settings: &crate::render::output_color::Settings,
     ) {
-        self.named_hdr = named
+        self.hdr.named = named
             .iter()
             .filter_map(|output| Some((output.name.clone(), output.hdr?)))
             .collect();
-        self.global_hdr = global;
+        self.hdr.global = global;
         self.reapply_hdr(settings);
     }
 
@@ -106,16 +106,16 @@ impl State {
                 .map(|(_, mode)| *mode)
         };
 
-        lookup(&self.hdr_override)
-            .or_else(|| lookup(&self.named_hdr))
-            .or(self.global_hdr)
+        lookup(&self.hdr.overrides)
+            .or_else(|| lookup(&self.hdr.named))
+            .or(self.hdr.global)
     }
 
     /// Re-evaluates every output's HDR switch: runtime mode, then config, then default.
     pub(crate) fn reapply_hdr(&mut self, settings: &crate::render::output_color::Settings) {
         use wm_core::config::HdrMode;
 
-        let Some(default) = self.per_output_hdr else {
+        let Some(default) = self.hdr.per_output else {
             return;
         };
 
@@ -123,18 +123,19 @@ impl State {
 
         let plugged = self.outputs.len();
 
-        for index in 0..plugged + self.unplugged.len() {
+        for index in 0..plugged + self.displays.unplugged.len() {
             let output = if index < plugged {
                 &self.outputs[index]
             } else {
-                &self.unplugged[index - plugged]
+                &self.displays.unplugged[index - plugged]
             };
 
             let hdr = match self.hdr_mode(&output.name) {
                 Some(HdrMode::On) => true,
                 Some(HdrMode::Off) => false,
                 Some(HdrMode::Auto) => self
-                    .hdr_auto
+                    .hdr
+                    .auto
                     .iter()
                     .any(|(held, auto)| *held == output.name && auto.engaged()),
                 None => default,
@@ -143,7 +144,7 @@ impl State {
             let output = if index < plugged {
                 &mut self.outputs[index]
             } else {
-                &mut self.unplugged[index - plugged]
+                &mut self.displays.unplugged[index - plugged]
             };
 
             if output.hdr != hdr {
@@ -164,7 +165,7 @@ impl State {
     pub(crate) fn sync_per_output_hdr(&mut self, settings: &crate::render::output_color::Settings) {
         use crate::render::output_color::{self, start_with_target};
 
-        if self.per_output_hdr.is_none() {
+        if self.hdr.per_output.is_none() {
             return;
         }
 
@@ -182,7 +183,7 @@ impl State {
     }
 
     pub(crate) fn mixed_hdr(&self) -> bool {
-        self.per_output_hdr.is_some()
+        self.hdr.per_output.is_some()
             && self.render.output_color.is_some()
             && self.outputs.iter().any(|output| !output.hdr)
     }
@@ -202,18 +203,18 @@ impl State {
 
     /// Loads cursor images for the scale of the output under the pointer.
     pub(crate) fn follow_cursor_scale(&mut self) {
-        let index = self.output_at(self.hover.position);
+        let index = self.output_at(self.pointer.hover.position);
         let scale = self.outputs[index].scale;
 
-        if scale == self.cursor.scale() {
+        if scale == self.pointer.cursor.scale() {
             return;
         }
 
-        let client_cursor = self.cursor.source.clone();
-        self.cursor.set_scale(scale);
+        let client_cursor = self.pointer.cursor.source.clone();
+        self.pointer.cursor.set_scale(scale);
 
         if client_cursor.is_some() {
-            self.cursor.source = client_cursor;
+            self.pointer.cursor.source = client_cursor;
             self.apply_client_cursor();
         }
     }

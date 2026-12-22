@@ -35,7 +35,7 @@ impl State {
 
         !surface.pending_dirty
             && quiet(surface)
-            && self.shm_copies.in_flight(surface.id) == 0
+            && self.shm.copies.in_flight(surface.id) == 0
             && self.scale_settled(index)
             && self.tile_settled(surface)
             && self.subsurfaces_settled(&surface.obj, surface.sub.as_deref())

@@ -16,7 +16,12 @@ impl State {
         plane: &KmsPlane,
         id: u32,
     ) -> Result<Option<Shown>, Refused> {
-        let Some(layer) = self.planes.as_ref().and_then(|planner| planner.layer(id)) else {
+        let Some(layer) = self
+            .direct
+            .planes
+            .as_ref()
+            .and_then(|planner| planner.layer(id))
+        else {
             return Ok(None);
         };
 

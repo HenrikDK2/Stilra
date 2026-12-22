@@ -151,7 +151,7 @@ impl Dispatch<lock::ExtSessionLockV1, ()> for State {
             } => {
                 let role = init.init(id, surface.clone());
 
-                if state.session_lock.owns(object) {
+                if state.session.lock.owns(object) {
                     state.attach_lock_surface(
                         object,
                         role,
@@ -162,7 +162,7 @@ impl Dispatch<lock::ExtSessionLockV1, ()> for State {
             }
             lock::Request::UnlockAndDestroy => state.unlock_from(object),
             // Before `locked` the owner may abandon the lock; it stays locked.
-            lock::Request::Destroy if state.session_lock.owns(object) && state.lock_presented() => {
+            lock::Request::Destroy if state.session.lock.owns(object) && state.lock_presented() => {
                 object.post_error(
                     lock::Error::InvalidDestroy,
                     "destroy while locked; use unlock_and_destroy",
@@ -179,8 +179,8 @@ impl Dispatch<lock::ExtSessionLockV1, ()> for State {
         _: &(),
     ) {
         // A crashed or erroring lock client never unlocks: stay locked.
-        if state.session_lock.owns(object) {
-            state.session_lock.owner = None;
+        if state.session.lock.owns(object) {
+            state.session.lock.owner = None;
             state.trace.push(Event::Number("lock-client", 0));
             state.arrange();
         }
@@ -213,11 +213,12 @@ impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, wl_surface::WlSurface> for 
 impl State {
     /// Initial locks are public. Recovery requires the current private connection.
     fn take_lock(&mut self, object: lock::ExtSessionLockV1) {
-        let was_locked = self.session_lock.locked;
+        let was_locked = self.session.lock.locked;
         if was_locked
-            && (self.session_lock.owner.is_some()
+            && (self.session.lock.owner.is_some()
                 || !self
-                    .session_lock
+                    .session
+                    .lock
                     .recovery
                     .as_ref()
                     .is_some_and(|child| child.accepts(&object)))
@@ -228,10 +229,10 @@ impl State {
         if !was_locked {
             self.refresh_virtual_input(crate::handlers::VirtualRefresh::Lock);
         }
-        self.session_lock.locked = true;
+        self.session.lock.locked = true;
         // Drop any client cursor: only the lock client may draw one now.
         self.set_cursor_shape(crate::handlers::cursor_shape::DEFAULT);
-        self.session_lock.owner = Some(object.clone());
+        self.session.lock.owner = Some(object.clone());
         self.trace.push(Event::Number("lock-client", 1));
 
         if !was_locked {
@@ -248,7 +249,7 @@ impl State {
 
     /// The owner asked to unlock.
     fn unlock_from(&mut self, object: &lock::ExtSessionLockV1) {
-        if !self.session_lock.owns(object) {
+        if !self.session.lock.owns(object) {
             return;
         }
         if !self.lock_presented() {
@@ -256,7 +257,7 @@ impl State {
             return;
         }
 
-        if let Some(child) = &mut self.session_lock.recovery {
+        if let Some(child) = &mut self.session.lock.recovery {
             if child.accepts(object) {
                 child.requested = true;
             }
@@ -267,15 +268,15 @@ impl State {
     }
 
     fn finish_unlock(&mut self) {
-        self.session_lock.attempts = 0;
-        self.session_lock.quick = 0;
-        self.session_lock.locked = false;
+        self.session.lock.attempts = 0;
+        self.session.lock.quick = 0;
+        self.session.lock.locked = false;
         self.reveal_desktop();
         self.panel_capture_changed();
-        self.session_lock.owner = None;
+        self.session.lock.owner = None;
         self.reset_lock_presentation();
         self.capture_lock_changed();
-        self.foreign.changed();
+        self.shell.foreign.changed();
         self.trace.push(Event::Number("session-lock", 0));
         self.session_changed();
     }
@@ -326,7 +327,7 @@ impl State {
             .find(|s| {
                 s.mapped
                     && s.lock.as_ref().is_some_and(|lock| {
-                        lock.output(&self.session_lock, &self.outputs).is_some()
+                        lock.output(&self.session.lock, &self.outputs).is_some()
                     })
             })
             .map(|s| s.id)
@@ -349,7 +350,7 @@ impl State {
             self.primary_focus();
         }
         self.pointer_leave();
-        let (x, y) = self.hover.position;
+        let (x, y) = self.pointer.hover.position;
         self.repoint(0, x, y);
         self.idle_session_lock_changed();
     }

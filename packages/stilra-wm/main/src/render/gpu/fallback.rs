@@ -42,10 +42,12 @@ impl State {
                 renderer = "lavapipe",
                 "Vulkan rebuilt on lavapipe until the GPU returns"
             );
-            self.trace.push(Event::Number("gpu-fallback", self.seq));
+            self.trace
+                .push(Event::Number("gpu-fallback", self.clock.seq));
         } else {
             stilra_log::warn!("renderer", "no lavapipe to stand in; the GPU opened again");
-            self.trace.push(Event::Number("gpu-restored", self.seq));
+            self.trace
+                .push(Event::Number("gpu-restored", self.clock.seq));
         }
 
         self.render.gpu = Some(Renderer::new(renderer));
@@ -80,7 +82,7 @@ impl State {
             if let Some(fence) = old.core.pending.take() {
                 let _ = poll.unwatch(fence.as_fd());
 
-                if !self.fake_kms_clock {
+                if !self.clock.fake_kms {
                     self.finish_dma_release();
                     callbacks::retire(self, completed);
                 }

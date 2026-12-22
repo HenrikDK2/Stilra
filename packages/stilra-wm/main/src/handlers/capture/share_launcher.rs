@@ -20,7 +20,7 @@ impl Dispatch<WmShareLauncherV1, ()> for State {
         _: &mut DataInit<'_, State>,
     ) {
         if let wm_share_launcher_v1::Request::EnsurePortal = request
-            && let Err(e) = state.programs.ensure_portal(&mut handle.clone())
+            && let Err(e) = state.session.programs.ensure_portal(&mut handle.clone())
         {
             stilra_log::warn!("app", "wm-portal start failed: {e}");
         }

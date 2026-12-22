@@ -7,7 +7,7 @@ impl State {
         self.finish_surface_motion();
         self.seat.pointer_focus.grab.cancel();
 
-        if let Some(old) = &self.hover.over
+        if let Some(old) = &self.pointer.hover.over
             && old.is_alive()
         {
             for pointer in self.pointer_targets() {
@@ -16,7 +16,7 @@ impl State {
             }
         }
 
-        self.hover.over = None;
+        self.pointer.hover.over = None;
         self.seat.handlers.wheel_remainders.fill([0; 2]);
         self.input_lock_pointer_left();
         self.set_cursor_shape(crate::handlers::cursor_shape::DEFAULT);
@@ -39,7 +39,7 @@ impl State {
 
     pub(super) fn record_pointer_press(&mut self, button: u32) {
         if self.pointer_targets().next().is_some()
-            && let Some(target) = self.hover.over.clone()
+            && let Some(target) = self.pointer.hover.over.clone()
         {
             self.seat.pointer_focus.grab.press(&target, button);
         }

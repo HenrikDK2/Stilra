@@ -32,7 +32,7 @@ impl Pair {
     pub fn new(source_version: u32, target_version: u32) -> Self {
         let (harness, first) = PassHarness::new(false);
         let (display, state) = harness.into_parts();
-        let second = peer::connect(&display, &state.policy);
+        let second = peer::connect(&display, &state.consent.policy);
         let mut pair = Self {
             state,
             display,
@@ -90,7 +90,7 @@ impl Pair {
             peer.probe.press_serial,
         );
         self.pump();
-        assert!(self.state.drag_drop.is_some());
+        assert!(self.state.selection.drag_drop.is_some());
         self.state.motion(2, 700.0, 100.0);
         self.pump();
         self.peers[1]
@@ -127,7 +127,7 @@ impl Pair {
     pub fn release(&mut self) {
         self.button(false);
         assert!(
-            self.state.drag_drop.is_none(),
+            self.state.selection.drag_drop.is_none(),
             "completion outlives the input grab"
         );
     }

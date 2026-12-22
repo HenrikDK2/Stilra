@@ -28,9 +28,10 @@ requests!(
         };
 
         let object = init.init(id, ());
-        state.idle.cleanup();
+        state.session.idle.cleanup();
 
         let count = state
+            .session
             .idle
             .watches
             .iter()
@@ -41,10 +42,10 @@ requests!(
             return;
         }
 
-        let timeout_ns = state.idle.watch_timeout_ns(timeout);
+        let timeout_ns = state.session.idle.watch_timeout_ns(timeout);
         let now = stilra_sys::time::monotonic_ns();
 
-        state.idle.watches.push(Watch {
+        state.session.idle.watches.push(Watch {
             object,
             timeout_ms: timeout,
             timeout_ns,

@@ -53,7 +53,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
         config::commands(c, &terminal, &launcher, Some(search))
     };
 
-    let poll = s.dma_poll.clone();
+    let poll = s.sync.poll.clone();
     let mut profile = profile::Control::new(runtime.as_ref(), name, &s, restricted, &backend)?;
     let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;
     let mut reload = config::Reload::for_watch(watch, &poll)?;
@@ -86,7 +86,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
     let mut greeter = session::greeter::Greeter::launch(
         greeter_binary.as_deref(),
         &mut handle,
-        &s.programs.signals,
+        &s.session.programs.signals,
     )?;
     let (mut latency, launcher_link) = session::ready(name, xserver.as_ref())?;
     stilra_trace::profile::instant!("wm-startup", [5, 0, 0, 0]);
@@ -97,7 +97,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
 
     let mut batch = [0u64; 64];
 
-    'events: while !s.exit {
+    'events: while !s.session.exit {
         latency.tick();
         let repaint_wait = kms.as_ref().and_then(|session| session.profile_wait(&s));
         // PERF: park `profile-resources` when the compositor blocks idle with no
@@ -116,8 +116,8 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
         drop(repaint_wait);
 
         let serial = s.serial;
-        let seq = s.seq;
-        s.motion_out.clear_coalesced_in_place();
+        let seq = s.clock.seq;
+        s.pointer.motion.clear_coalesced_in_place();
         let mut evdev_only = count > 0;
         let (mut last_token, mut x_sync) = (0, false);
 
@@ -167,7 +167,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
                 }
                 spawn::PORTAL_TOKEN => {
                     evdev_only = false;
-                    s.programs.portal_fired(&mut handle);
+                    s.session.programs.portal_fired(&mut handle);
                 }
                 9 => break 'events,
                 8 => {
@@ -265,7 +265,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
 
             drop(handler);
             stilra_sys::event::handler_done(token, wake_began);
-            if s.exit {
+            if s.session.exit {
                 break;
             }
         }

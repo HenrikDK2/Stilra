@@ -137,7 +137,7 @@ fn owner_observation_does_not_change_compositor_state() {
         state.frame.len(),
         state.surfaces.len(),
         state.dirty.is_empty(),
-        state.shm_warm.memory_spans(),
+        state.shm.warm.memory_spans(),
     );
     let observation = Observation::read(1, &state).unwrap();
     assert_eq!(
@@ -146,7 +146,7 @@ fn owner_observation_does_not_change_compositor_state() {
             state.frame.len(),
             state.surfaces.len(),
             state.dirty.is_empty(),
-            state.shm_warm.memory_spans()
+            state.shm.warm.memory_spans()
         )
     );
     assert_eq!(observation.pid, std::process::id());

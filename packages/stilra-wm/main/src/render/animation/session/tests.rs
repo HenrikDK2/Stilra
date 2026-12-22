@@ -4,18 +4,18 @@ fn state() -> State {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     state.render.anim.settings = Settings::default();
-    state.presentation_clock = true;
+    state.clock.presentation = true;
     state
 }
 
 #[stilra_unit::test]
 fn login_waits_for_first_new_flip_even_after_a_startup_stall() {
     let mut state = state();
-    state.greeter = true;
+    state.session.greeter = true;
     state.reveal_login();
     assert!(!state.render.anim.scene_overlay());
-    state.greeter = false;
-    state.seq = 5;
+    state.session.greeter = false;
+    state.clock.seq = 5;
     state.reveal_login();
     state.render.anim.session_presented(5);
     state.advance_session(stilra_sys::time::monotonic_ns() + 2_000_000_000);
@@ -27,7 +27,7 @@ fn login_waits_for_first_new_flip_even_after_a_startup_stall() {
     assert!(state.pending_callbacks());
     state.prepare_present();
     // A rejected modeset can also skip the original sequence altogether.
-    state.seq = 6;
+    state.clock.seq = 6;
     state.prepare_present();
     state.render.anim.session_presented(7);
     let start = state.render.anim.session[0].clock.start;
@@ -43,8 +43,8 @@ fn login_waits_for_first_new_flip_even_after_a_startup_stall() {
 #[stilra_unit::test]
 fn unlock_respects_scrim_speed_and_relock() {
     let mut state = state();
-    state.presentation_clock = false;
-    state.fake_kms_clock = true;
+    state.clock.presentation = false;
+    state.clock.fake_kms = true;
     state.render.anim.settings.speed = 2.;
     state.reveal_desktop();
     let run = &state.render.anim.session[0];
@@ -53,14 +53,14 @@ fn unlock_respects_scrim_speed_and_relock() {
     assert!(matches!(run.start, Start::OnComposition));
     state.cancel_animations_for_lock();
     assert!(!state.render.anim.active());
-    state.theme.lock_scrim = Rgba::from_u32(0x00000000);
+    state.style.theme.lock_scrim = Rgba::from_u32(0x00000000);
     state.reveal_desktop();
     assert!(!state.render.anim.active());
-    state.theme.lock_scrim = Rgba::from_u32(0x234567ab);
+    state.style.theme.lock_scrim = Rgba::from_u32(0x234567ab);
     state.render.anim.settings.close.duration = Duration::from_millis(80);
     state.reveal_desktop();
     let run = &state.render.anim.session[0];
-    assert_eq!(run.from, state.theme.lock_scrim);
+    assert_eq!(run.from, state.style.theme.lock_scrim);
     assert_eq!(run.clock.duration, 40_000_000);
     state.outputs.clear();
     state.advance_session(0);
@@ -98,7 +98,7 @@ fn panel_state() -> (crate::testing::scene::Scene, u32, Rect) {
         .unwrap();
     let output_id = scene.state.outputs[0].id;
     scene.state.render.anim.settings = Settings::default();
-    scene.state.presentation_clock = true;
+    scene.state.clock.presentation = true;
     let surface = &mut scene.state.surfaces[idx];
     surface.layer = Some(role);
     surface.layer_namespace = "panel".into();
@@ -126,7 +126,7 @@ fn panel_login_map_fades_over_handoff_and_stops_at_rest() {
     let state = &mut scene.state;
     let output = state.outputs[0].id;
     state.begin_login(&[output]);
-    state.seq = 3;
+    state.clock.seq = 3;
     state.reveal_login();
     assert!(
         !state.render.anim.scene_overlay(),
@@ -162,7 +162,7 @@ fn panel_login_map_fades_over_handoff_and_stops_at_rest() {
 
     // A GPU frame composed before the panel mapped can finish with a *new*
     // sequence. Even a long stall on that frame must leave the panel invisible.
-    state.seq = 4;
+    state.clock.seq = 4;
     state.render.anim.session_presented(4);
     state.advance_session(stilra_sys::time::monotonic_ns() + 2_000_000_000);
     assert!(state.pending_callbacks());
@@ -172,7 +172,7 @@ fn panel_login_map_fades_over_handoff_and_stops_at_rest() {
     state.prepare_present();
     // A modeset can retry with a software cursor after reserving the
     // sequence. Repainting must not force a second flip.
-    state.seq = 5;
+    state.clock.seq = 5;
     state.prepare_present();
     state.render.anim.session_presented(5);
     let start = state.render.anim.panel_fades[0].clock.start;
@@ -207,12 +207,12 @@ fn panel_login_map_fades_over_handoff_and_stops_at_rest() {
 fn panel_fade_on_map_respects_lock_and_unlock_transition() {
     let (mut scene, id, rect) = panel_state();
     let state = &mut scene.state;
-    state.seq = 10;
+    state.clock.seq = 10;
     state.fade_panel_on_map(id);
     assert!(state.render.anim.active());
 
     // Locking cancels any in-progress panel fade and hides the panel.
-    state.session_lock.set_locked(true);
+    state.session.lock.set_locked(true);
     state.cancel_animations_for_lock();
     state.surfaces.iter_mut().find(|s| s.id == id).unwrap().rect = None;
     assert!(!state.render.anim.active());
@@ -228,7 +228,7 @@ fn panel_fade_on_map_respects_lock_and_unlock_transition() {
 
     // Unlocking starts the 260 ms unlock fade (scaled by speed) in sync with reveal_desktop.
     state.render.anim.settings.speed = 2.0;
-    state.session_lock.set_locked(false);
+    state.session.lock.set_locked(false);
     state.reveal_desktop();
     // Arrange restores panel rect right after reveal_desktop().
     state.surfaces.iter_mut().find(|s| s.id == id).unwrap().rect = Some(rect);

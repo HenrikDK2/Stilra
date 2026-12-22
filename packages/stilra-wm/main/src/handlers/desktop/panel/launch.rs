@@ -66,7 +66,7 @@ impl State {
                 && obj.client().is_some_and(|client| {
                     client
                         .get_data::<Origin>()
-                        .is_some_and(|origin| origin.is_panel(self.programs.panel_pid()))
+                        .is_some_and(|origin| origin.is_panel(self.session.programs.panel_pid()))
                 })
             {
                 obj.launch_app_image_started(id, app_id.to_owned(), path.to_vec());

@@ -66,13 +66,17 @@ impl Clock {
         state.display_returned();
         self.timing = timing::Timing::new(self.refresh_mhz);
         state.dirty.add(state.bounds());
-        state.trace.push(Event::Number("kms-resume", state.seq));
+        state
+            .trace
+            .push(Event::Number("kms-resume", state.clock.seq));
         eprintln!("fake KMS resumed");
     }
 }
 
 pub(super) fn note_pause(state: &mut State) {
     state.display_left();
-    state.trace.push(Event::Number("kms-pause", state.seq));
+    state
+        .trace
+        .push(Event::Number("kms-pause", state.clock.seq));
     eprintln!("fake KMS paused");
 }

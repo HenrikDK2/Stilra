@@ -21,7 +21,7 @@ impl State {
     pub(crate) fn set_private(&mut self, on: bool) {
         self.capture.private = on;
 
-        for bind in &self.share.binds {
+        for bind in &self.consent.share.binds {
             bind.private(on.into());
         }
 
@@ -70,9 +70,9 @@ impl State {
             return;
         }
 
-        let queue = &mut self.share.pending_scopes;
+        let queue = &mut self.consent.share.pending_scopes;
 
-        if self.programs.portal_running() && queue.len() < MAX_PENDING_SCOPES {
+        if self.session.programs.portal_running() && queue.len() < MAX_PENDING_SCOPES {
             queue.push((pid, stilra_desktop::scope::escape(label)));
         }
     }
@@ -83,7 +83,7 @@ impl State {
             return;
         };
 
-        for (pid, desktop_id) in std::mem::take(&mut self.share.pending_scopes) {
+        for (pid, desktop_id) in std::mem::take(&mut self.consent.share.pending_scopes) {
             bind.scope_request(pid, desktop_id);
         }
     }
@@ -104,7 +104,7 @@ mod tests {
         let (display, mut state) = harness.into_parts();
         let mut handle = display.handle();
         let (server, _client_peer) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
         let client = handle.insert_client(server, Arc::new(origin)).unwrap();
         let object = client
             .create_resource::<ExtImageCopyCaptureCursorSessionV1, _, State>(

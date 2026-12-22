@@ -1,4 +1,7 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
+mod scanout;
+pub(crate) use scanout::DirectScanout;
+
 use super::{State, Surface, direct_source::BufferInfo, image_rect, visibility};
 use crate::handlers::Buffer;
 use crate::handlers::content_type::Kind;
@@ -118,12 +121,12 @@ pub(crate) fn trace_import(trace: &mut crate::trace::Trace, id: u32) {
 
 impl State {
     pub(crate) fn present_path(&self) -> PresentPath {
-        self.present_path.unwrap_or(PresentPath::Compose)
+        self.direct.path.unwrap_or(PresentPath::Compose)
     }
 
     fn top_candidate(&self) -> Option<&Surface> {
         if self.bell_flash_rect().is_some()
-            || self.banner.is_some()
+            || self.overlays.banner.is_some()
             || self.veil_active()
             || self.render.anim.moving()
         {
@@ -209,7 +212,7 @@ impl State {
         }
 
         // GPU dma-bufs have no CPU view; only a KMS plane presents them.
-        (source.readable || self.scanout.is_some())
+        (source.readable || self.direct.scanout.is_some())
             && source.width == self.w
             && source.height == self.h
             && (!source.alpha || surface.opaque.covers(self.bounds()))
@@ -257,21 +260,24 @@ impl State {
     pub(crate) fn prepare_present(&mut self) {
         self.show_renderer_notice();
         self.lock_composing();
-        self.render.anim.session_composing(self.seq.wrapping_add(1));
+        self.render
+            .anim
+            .session_composing(self.clock.seq.wrapping_add(1));
         self.note_black_composing();
 
         // Every scene change adds output damage, including a newly held buffer
         // (`State::import_shm`), so a clean frame keeps the last plan.
         let cursor_changed = self
+            .direct
             .planes
             .as_ref()
-            .is_some_and(|planner| planner.cursor_changed(self.cursor.generation()));
+            .is_some_and(|planner| planner.cursor_changed(self.pointer.cursor.generation()));
 
-        if self.planes.is_some() && (!self.dirty.is_empty() || cursor_changed) {
+        if self.direct.planes.is_some() && (!self.dirty.is_empty() || cursor_changed) {
             self.plan_planes();
         }
 
-        if self.present_path == Some(PresentPath::Compose)
+        if self.direct.path == Some(PresentPath::Compose)
             && self.surfaces.iter().all(|surface| surface.held.is_none())
         {
             return;
@@ -290,7 +296,7 @@ impl State {
             );
         }
 
-        let async_flip = self.allow_tearing
+        let async_flip = self.direct.allow_tearing
             && direct_index.is_some_and(|index| {
                 let surface = &self.surfaces[index];
                 let wants_async = surface.tearing.current
@@ -300,15 +306,15 @@ impl State {
                 wants_async && !surface.timing.ready && self.model.fullscreen(surface.id)
             });
 
-        if self.present_path.is_none() || self.async_flip != async_flip {
+        if self.direct.path.is_none() || self.direct.async_flip != async_flip {
             self.trace.push(Event::Flip(async_flip));
-            self.async_flip = async_flip;
+            self.direct.async_flip = async_flip;
         }
 
-        if self.present_path.is_none() || self.present_path() != path {
+        if self.direct.path.is_none() || self.present_path() != path {
             self.dirty.add(self.bounds());
             self.trace.push(Event::Present(path));
-            self.present_path = Some(path);
+            self.direct.path = Some(path);
         }
 
         for index in 0..self.surfaces.len() {
@@ -330,7 +336,7 @@ impl State {
             }
         }
 
-        self.presented = direct_index.and_then(|index| self.surfaces[index].held.clone());
+        self.direct.presented = direct_index.and_then(|index| self.surfaces[index].held.clone());
     }
 }
 

@@ -60,7 +60,7 @@ impl State {
 
         self.invalidate_hit_cache();
 
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
 
         for _ in 0..self.surfaces.len() {
             let mut changed = false;

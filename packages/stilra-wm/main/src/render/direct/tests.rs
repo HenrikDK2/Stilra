@@ -37,7 +37,7 @@ fn leaving_direct_present_preserves_damage_for_the_next_commit() {
         if let Some(rect) = damage {
             surface.damage.add(rect);
         }
-        state.present_path = Some(PresentPath::Direct);
+        state.direct.path = Some(PresentPath::Direct);
         state.prepare_present();
 
         let surface = &state.surfaces[1];

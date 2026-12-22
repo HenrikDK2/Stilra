@@ -239,7 +239,7 @@ impl Frame<'_, '_, '_> {
         let extent = surface.backdrop_extent().unwrap_or_default();
         let mut key = Key {
             background: self.state.desktop_pixel(),
-            inactive_outline: self.state.theme.outline_inactive,
+            inactive_outline: self.state.style.theme.outline_inactive,
             area: extent.clip(clamp),
             clamp,
             radius: surface.effects.blur,

@@ -120,7 +120,7 @@ impl State {
         if let Some(output) = self.surfaces[index]
             .lock
             .as_ref()
-            .and_then(|lock| lock.output(&self.session_lock, &self.outputs))
+            .and_then(|lock| lock.output(&self.session.lock, &self.outputs))
         {
             return output.scale;
         }
@@ -180,7 +180,7 @@ impl State {
 
         // Scale changes leave the surface list and its parent links as they are.
         if self.surfaces.iter().any(Surface::is_child) {
-            let mut parents = std::mem::take(&mut self.arrange_scratch.parents);
+            let mut parents = std::mem::take(&mut self.scratch.arrange.parents);
             let multi_output = self.outputs.len() > 1;
             if multi_output {
                 parents.rebuild(&self.surfaces);
@@ -192,7 +192,7 @@ impl State {
                 }
             }
 
-            self.arrange_scratch.parents = parents;
+            self.scratch.arrange.parents = parents;
         }
     }
 
@@ -208,7 +208,7 @@ impl State {
             return;
         }
 
-        let mut parents = std::mem::take(&mut self.arrange_scratch.parents);
+        let mut parents = std::mem::take(&mut self.scratch.arrange.parents);
         parents.rebuild(&self.surfaces);
 
         for index in 0..self.surfaces.len() {
@@ -217,7 +217,7 @@ impl State {
             }
         }
 
-        self.arrange_scratch.parents = parents;
+        self.scratch.arrange.parents = parents;
     }
 
     /// Moves surface `index` to `scale`: resamples its image, recomputes its

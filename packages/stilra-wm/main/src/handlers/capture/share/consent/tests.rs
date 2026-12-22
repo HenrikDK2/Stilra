@@ -23,10 +23,10 @@ impl ConsentCase {
     fn new() -> Self {
         let (harness, peer) = crate::testing::PassHarness::new(false);
         let (display, mut state) = harness.into_parts();
-        state.policy.default = wm_core::config::Direct::Ask;
+        state.consent.policy.default = wm_core::config::Direct::Ask;
         let mut handle = display.handle();
         let (server, client_peer) = UnixStream::pair().unwrap();
-        let origin = Origin::new(&server, &state.policy);
+        let origin = Origin::new(&server, &state.consent.policy);
         let client = handle.insert_client(server, Arc::new(origin)).unwrap();
         let (server, portal_peer) = UnixStream::pair().unwrap();
         let portal = handle
@@ -37,7 +37,7 @@ impl ConsentCase {
         let bind = portal
             .create_resource::<WmShareV1, _, State>(&handle, 5, data)
             .unwrap();
-        state.share.binds.push(bind);
+        state.consent.share.binds.push(bind);
 
         Self {
             display,
@@ -82,7 +82,7 @@ impl ConsentCase {
     }
 
     fn allow_first(&mut self) {
-        let consent = self.state.policy.pending[0].consent.clone();
+        let consent = self.state.consent.policy.pending[0].consent.clone();
         self.state.finish_consent(&consent, Answer::Once, true);
     }
 
@@ -113,7 +113,7 @@ fn allow_once_keeps_same_title_windows_and_remapped_sources_held() {
         case.allow_first();
         assert!(!case.held(approved));
         assert!(case.held(separate), "another window needs its own answer");
-        assert_eq!(case.state.policy.pending.len(), 1);
+        assert_eq!(case.state.consent.policy.pending.len(), 1);
     }
 }
 
@@ -141,7 +141,7 @@ fn allow_once_for_an_untitled_window_does_not_release_the_toplevel_list() {
     case.allow_first();
     assert!(!case.held(approved));
     assert!(
-        !case.state.policy.lists(&list),
+        !case.state.consent.policy.lists(&list),
         "listing is a separate permission"
     );
 }
@@ -161,12 +161,12 @@ fn one_answer_releases_repeated_requests_for_the_exact_source() {
         !case.held(renamed),
         "a changed title is still the same source"
     );
-    assert!(case.state.policy.pending.is_empty());
+    assert!(case.state.consent.policy.pending.is_empty());
 }
 
 impl ConsentCase {
     fn answer_first(&mut self, answer: Answer) {
-        let consent = self.state.policy.pending[0].consent.clone();
+        let consent = self.state.consent.policy.pending[0].consent.clone();
         self.state.finish_consent(&consent, answer, true);
     }
 }
@@ -179,7 +179,7 @@ fn list_answers_never_allow_pixel_capture() {
         case.answer_first(answer);
 
         assert!(
-            case.state.policy.lists(&list),
+            case.state.consent.policy.lists(&list),
             "the answer releases the list"
         );
         let client = case.client.clone();
@@ -196,9 +196,12 @@ fn list_answers_never_allow_pixel_capture() {
             "listing windows must not grant the pointer"
         );
         let later = case.list();
-        assert!(case.state.policy.lists(&later), "a later list is not gated");
         assert!(
-            case.state.policy.pending.is_empty(),
+            case.state.consent.policy.lists(&later),
+            "a later list is not gated"
+        );
+        assert!(
+            case.state.consent.policy.pending.is_empty(),
             "nor asked about again"
         );
     }
@@ -248,11 +251,11 @@ fn capture_session_answer_still_covers_listing_and_pointer() {
 fn ending_held_session_cancels_zombie_consent_modal() {
     let mut case = ConsentCase::new();
     let id = case.capture(Source::Output(1), "Output");
-    assert_eq!(case.state.policy.pending.len(), 1);
+    assert_eq!(case.state.consent.policy.pending.len(), 1);
 
     case.state.end_capture(id, StopReason::Client);
     assert!(
-        case.state.policy.pending.is_empty(),
+        case.state.consent.policy.pending.is_empty(),
         "consent modal must not outlive its only held session"
     );
 }
@@ -271,10 +274,13 @@ fn pending_lists_are_deduplicated_and_capped() {
         case.state
             .hold(&case.client, &handle, Held::List(first.clone()), &subject);
     }
-    assert_eq!(case.state.policy.pending[0].lists.len(), 1);
+    assert_eq!(case.state.consent.policy.pending[0].lists.len(), 1);
 
     for _ in 0..(MAX_PENDING_LISTS + 8) {
         let _ = case.list();
     }
-    assert_eq!(case.state.policy.pending[0].lists.len(), MAX_PENDING_LISTS);
+    assert_eq!(
+        case.state.consent.policy.pending[0].lists.len(),
+        MAX_PENDING_LISTS
+    );
 }

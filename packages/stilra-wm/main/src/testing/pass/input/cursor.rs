@@ -19,7 +19,7 @@ fn request_empty_cursor(fixture: &mut Fixture, index: usize) -> usize {
     let id = fixture.add_surface(index);
     let state = &mut fixture.harness.state;
     let slot = state.surfaces.iter().position(|s| s.id == id).unwrap();
-    state.cursor.source = Some(Source {
+    state.pointer.cursor.source = Some(Source {
         surface: Some(state.surfaces[slot].obj.clone()),
         hotspot: (0, 0),
     });
@@ -35,12 +35,12 @@ fn cursor_surface_committed_after_lock_is_not_drawn() {
         .bind_default::<Manager>()
         .lock(&peer.queue.handle(), ());
     fixture.pump();
-    assert!(fixture.harness.state.session_lock.locked());
+    assert!(fixture.harness.state.session.lock.locked());
     let state = &mut fixture.harness.state;
-    assert!(state.cursor.source.is_none());
+    assert!(state.pointer.cursor.source.is_none());
     state.surfaces[slot].cursor_pixels = Some(pixels());
     state.apply_client_cursor();
-    assert!(!state.cursor.is_client());
+    assert!(!state.pointer.cursor.is_client());
 }
 
 #[stilra_unit::test]
@@ -52,5 +52,5 @@ fn cursor_surface_of_a_client_without_pointer_focus_is_not_drawn() {
     let state = &mut fixture.harness.state;
     state.surfaces[slot].cursor_pixels = Some(pixels());
     state.apply_client_cursor();
-    assert!(!state.cursor.is_client());
+    assert!(!state.pointer.cursor.is_client());
 }

@@ -93,7 +93,7 @@ fn input_method_needs_approval_and_never_grabs_locked_presses() {
     assert_eq!(seat.probe.activations, 2);
     let _lock = seat.bind::<ExtSessionLockManagerV1>().lock(q, ());
     seat.pump();
-    assert!(seat.state.session_lock.locked());
+    assert!(seat.state.session.lock.locked());
     assert!(!seat.state.ime_grab_key(4, 48, true, seat.state.seat.mods));
     seat.pump();
     assert_eq!(seat.probe.keys, 2);

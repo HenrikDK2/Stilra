@@ -59,7 +59,7 @@ impl State {
             self.lose_downscale(index);
             return;
         }
-        let _read = storage::read(surface, self.seq, cause);
+        let _read = storage::read(surface, self.clock.seq, cause);
         let id = surface.id;
         let downscaled = surface.downscaled();
         // A native-scaled texture holds the buffer-size image; a downscale target the physical.

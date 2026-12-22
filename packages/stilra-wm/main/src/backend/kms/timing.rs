@@ -20,8 +20,8 @@ pub(super) fn submit_composed(state: &mut State) {
 
 fn submit_with(state: &mut State, early: bool) {
     let now = stilra_sys::time::monotonic_ns();
-    let seq = state.seq;
-    state.dma_release.submit();
+    let seq = state.clock.seq;
+    state.sync.release.submit();
     state.submit_feedback();
 
     if early {
@@ -30,7 +30,7 @@ fn submit_with(state: &mut State, early: bool) {
 
     let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
-    let cursor = state.cursor.surface();
+    let cursor = state.pointer.cursor.surface();
 
     for surface in &mut state.surfaces {
         let pointer = cursor == Some(&surface.obj);
@@ -52,11 +52,11 @@ fn submit_with(state: &mut State, early: bool) {
         }
     }
 
-    state.occlusion.recycle(hidden);
+    state.callbacks.occlusion.recycle(hidden);
 }
 
 pub(super) fn callbacks_only(state: &State) -> bool {
-    !state.dma_release.pending()
+    !state.sync.release.pending()
         && !state.surfaces.iter().any(|surface| {
             surface.rect.is_some() && (surface.timing.ready || surface.ready_feedback())
         })
@@ -65,7 +65,7 @@ pub(super) fn callbacks_only(state: &State) -> bool {
 pub(super) fn submit_callback_vblank(state: &mut State) {
     let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
-    let cursor = state.cursor.surface();
+    let cursor = state.pointer.cursor.surface();
 
     for surface in &mut state.surfaces {
         let pointer = cursor == Some(&surface.obj);
@@ -76,7 +76,7 @@ pub(super) fn submit_callback_vblank(state: &mut State) {
         }
     }
 
-    state.occlusion.recycle(hidden);
+    state.callbacks.occlusion.recycle(hidden);
 }
 
 pub(super) fn complete_callback_vblank(state: &mut State, event: &FlipEvent) {
@@ -85,10 +85,12 @@ pub(super) fn complete_callback_vblank(state: &mut State, event: &FlipEvent) {
     state.signal_release_points();
 
     // The flip can complete first at the same refresh.
-    let advance = event.sequence.wrapping_sub(state.presentation_seq as u32);
+    let advance = event
+        .sequence
+        .wrapping_sub(state.clock.presentation_seq as u32);
 
     if advance <= i32::MAX as u32 {
-        state.presentation_seq += u64::from(advance);
+        state.clock.presentation_seq += u64::from(advance);
     }
 
     state.flush_motion_with_callbacks(|surface| surface.vblank_callbacks);
@@ -118,7 +120,10 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
 
         if let Some((elapsed, missed)) = super::frame_trace::complete(event.user_data, ns, period) {
             let now = stilra_sys::time::monotonic_ns();
-            state.profile_capture.frame(now, elapsed, period, missed);
+            state
+                .diagnostics
+                .capture
+                .frame(now, elapsed, period, missed);
         }
     } else {
         state.trace.push(Event::Number("kms-vblank-ns", ns));
@@ -127,7 +132,7 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
     let frame = Frame::kms(
         ns,
         event.sequence,
-        &mut state.presentation_seq,
+        &mut state.clock.presentation_seq,
         refresh_mhz,
         event.page_flip,
         asynchronous,
@@ -139,7 +144,7 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
     state.flush_motion_with_callbacks(|surface| surface.submitted_callbacks);
 
     for surface in &mut state.surfaces {
-        frame.complete(surface, &state.wl_outputs, &mut state.trace);
+        frame.complete(surface, &state.displays.wl, &mut state.trace);
         let count = std::mem::take(&mut surface.submitted_callbacks);
         surface.vblank_callbacks = 0;
         if count > 0 {
@@ -258,7 +263,7 @@ pub(crate) mod tests {
         display.dispatch_clients(&mut state).unwrap();
 
         let obj = state.surfaces[0].obj.clone();
-        state.cursor.source = Some(Source {
+        state.pointer.cursor.source = Some(Source {
             surface: Some(obj),
             hotspot: (0, 0),
         });

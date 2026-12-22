@@ -46,15 +46,15 @@ fn shown(scale: Scale, geometry: impl FnOnce(&Client, &WlSurface)) -> (u32, u32,
     pump(&mut client, &mut state, &mut display);
 
     let object = state.surfaces[0].obj.clone();
-    state.cursor.set_scale(scale);
-    state.hover.over = Some(object.clone());
-    state.cursor.source = Some(Source {
+    state.pointer.cursor.set_scale(scale);
+    state.pointer.hover.over = Some(object.clone());
+    state.pointer.cursor.source = Some(Source {
         surface: Some(object),
         hotspot: (0, 0),
     });
     state.apply_client_cursor();
-    assert!(state.cursor.is_client());
-    let image = state.cursor.image();
+    assert!(state.pointer.cursor.is_client());
+    let image = state.pointer.cursor.image();
     (image.width, image.height, image.pixels.clone())
 }
 

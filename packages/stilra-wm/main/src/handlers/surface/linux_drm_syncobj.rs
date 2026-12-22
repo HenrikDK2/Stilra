@@ -183,7 +183,8 @@ requests!(
                 };
 
                 match s
-                    .dma_release
+                    .sync
+                    .release
                     .syncobj
                     .import_timeline_with(&client.id(), || device.import(fd.as_fd()))
                 {

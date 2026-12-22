@@ -183,7 +183,7 @@ impl State {
     }
 
     fn swipe_action(&self, fingers: u32, dx: f64, dy: f64) -> SwipeAction {
-        if self.session_lock.locked() || dx.abs() <= dy.abs() {
+        if self.session.lock.locked() || dx.abs() <= dy.abs() {
             return SwipeAction::Client;
         }
 
@@ -248,8 +248,8 @@ impl State {
     /// The surface an event of a client's gesture belongs to: the one under the pointer when
     /// the gesture began. A gesture that a lock screen covers stays unfinished, as unseen.
     fn gesture_surface(&mut self, step: Step) -> Option<wl_surface::WlSurface> {
-        let over = &self.hover.over;
-        let locked = self.session_lock.locked();
+        let over = &self.pointer.hover.over;
+        let locked = self.session.lock.locked();
         let target = &mut self.seat.handlers.gestures.target;
 
         if step == Step::Begin {

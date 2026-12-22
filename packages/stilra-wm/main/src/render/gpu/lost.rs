@@ -57,12 +57,13 @@ impl State {
     pub(super) fn gpu_lost(&mut self, mut gpu: Renderer, cause: Error, poll: &Poll) {
         stilra_log::warn!("renderer", "Vulkan device lost: {cause}");
         let lost_gpu = !gpu.core.lavapipe();
-        self.trace.push(Event::Number("gpu-device-lost", self.seq));
+        self.trace
+            .push(Event::Number("gpu-device-lost", self.clock.seq));
 
         if let Some(fence) = gpu.core.pending.take() {
             let _ = poll.unwatch(fence.as_fd());
 
-            if !self.fake_kms_clock {
+            if !self.clock.fake_kms {
                 self.finish_dma_release();
                 callbacks::retire(self, false);
             }
@@ -150,7 +151,8 @@ impl State {
         match Selection::open_vulkan(backend, (self.w, self.h)) {
             Ok(renderer) => {
                 stilra_log::info!("app", "gpu: Vulkan restored");
-                self.trace.push(Event::Number("gpu-restored", self.seq));
+                self.trace
+                    .push(Event::Number("gpu-restored", self.clock.seq));
                 recovery.fallback = false;
                 self.gpu_replace(Renderer::new(renderer), poll);
                 let _ = notify_fixture(b"gpu-restored");
