@@ -114,7 +114,7 @@ fn request_fullscreen(s: &mut State, index: usize, role: &Toplevel, on: bool) {
         role.initial_fullscreen.store(on, Relaxed);
 
         if top.configured.is_some() || top.next_configure.is_some() {
-            top.queue_initial_toplevel_configure(&s.model, bounds, &s.apps);
+            top.queue_initial_toplevel_configure(&s.model, bounds, &s.style.apps);
         }
 
         return;
@@ -201,9 +201,9 @@ tracked_requests!(
                 }
 
                 top.app_id = Some(app_id);
-                top.settings = s.window.resolve(&s.apps, top.window());
-                top.set_outline(s.outline);
-                s.foreign.changed();
+                top.settings = s.style.effects.resolve(&s.style.apps, top.window());
+                top.set_outline(s.style.outline);
+                s.shell.foreign.changed();
 
                 if top.mapped {
                     s.panel.dirty = true;
@@ -211,8 +211,8 @@ tracked_requests!(
                 }
             }
             xdg_toplevel::Request::SetParent { parent } => {
-                s.foreign_links.forget_child(surface);
-                s.foreign.changed();
+                s.shell.links.forget_child(surface);
+                s.shell.foreign.changed();
                 let child_id = s.surfaces[index].id;
                 let parent = parent
                     .and_then(|p| {
@@ -225,7 +225,9 @@ tracked_requests!(
                 let top = &mut s.surfaces[index];
                 top.parent_id = parent;
 
-                if parent.is_some() && top.float_from_hint(&mut s.model, &s.apps, &mut s.trace) {
+                if parent.is_some()
+                    && top.float_from_hint(&mut s.model, &s.style.apps, &mut s.trace)
+                {
                     s.arrange_after_hint();
                 }
             }
@@ -277,7 +279,7 @@ tracked_requests!(
             }
             xdg_toplevel::Request::SetTitle { title } if top.title != title => {
                 top.title = wm_core::text::clamp(&title).to_owned();
-                s.foreign.changed();
+                s.shell.foreign.changed();
             }
             _ => {}
         }

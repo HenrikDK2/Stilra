@@ -1,6 +1,7 @@
 //! Git queries.
 
 use super::{Result, process};
+use std::collections::BTreeSet;
 
 /// Prefer the local branch, never a similarly named tag.
 pub const MAIN_REFS: [&str; 2] = ["refs/heads/main", "refs/remotes/origin/main"];
@@ -39,6 +40,26 @@ pub fn working_files(roots: &[&str]) -> Result<Vec<String>> {
                 })
         })
         .cloned()
+        .collect())
+}
+
+/// Tracked and untracked-unignored files under `paths` (pathspecs) with a line matching the extended regular expression.
+pub fn files_matching(pattern: &str, paths: &[&str]) -> Result<BTreeSet<String>> {
+    let mut args = vec!["grep", "--untracked", "-lzE", pattern, "--"];
+    args.extend(paths);
+    let output = process::capture("git", &args)?;
+
+    // Exit 1 means no match.
+    if !matches!(output.status.code(), Some(0 | 1)) {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("git grep: {}", stderr.trim()));
+    }
+
+    Ok(output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|name| !name.is_empty())
+        .map(|name| String::from_utf8_lossy(name).into_owned())
         .collect())
 }
 

@@ -11,7 +11,7 @@ const NOTIFICATION_HOLD: u16 = 17;
 /// A second client of the harness with its own stream.
 fn extra_client(handle: &wayland_server::DisplayHandle, state: &State) -> (Client, UnixStream) {
     let (server, peer) = UnixStream::pair().unwrap();
-    let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+    let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
     let mut handle = handle.clone();
     let client = handle
         .insert_client(server, std::sync::Arc::new(origin))
@@ -51,10 +51,10 @@ fn companion_receives_hold_on_bind_and_on_lock_changes() {
     let object = obj.id().protocol_id();
 
     state.add_holder(obj);
-    state.session_lock.set_locked(true);
+    state.session.lock.set_locked(true);
     state.panel_capture_changed();
     state.flush_panel();
-    state.session_lock.set_locked(false);
+    state.session.lock.set_locked(false);
     state.panel_capture_changed();
     state.flush_panel();
     state.flush_client_events(&mut display).unwrap();

@@ -33,7 +33,7 @@ pub(super) fn paint_overlays(
     {
         frame.fill(
             area(flash),
-            premultiplied(state.theme.bell_flash.to_u32().to_be_bytes()),
+            premultiplied(state.style.theme.bell_flash.to_u32().to_be_bytes()),
         )?;
     }
 

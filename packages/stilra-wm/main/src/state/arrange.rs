@@ -33,7 +33,7 @@ impl State {
     fn keyboard_target(&mut self, current: Option<u32>) -> Option<u32> {
         let layer_focus = self.arrange_layers();
 
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             self.lock_surface_id()
         } else {
             layer_focus.or(current)
@@ -96,7 +96,7 @@ impl State {
     /// for native Wayland windows, and unrelated-surface dirtying.
     /// Returns `false` if a full `arrange()` is required.
     pub(crate) fn arrange_focus_only(&mut self, old: Option<u32>, new: u32) -> bool {
-        if self.session_lock.locked()
+        if self.session.lock.locked()
             || self.drag.is_some()
             || self.render.anim.overview.visible()
             || self.model.floating(new)
@@ -165,7 +165,7 @@ impl State {
             }
         }
 
-        self.foreign.changed();
+        self.shell.foreign.changed();
         self.panel.dirty = true;
         if x_touched {
             self.x.windows_changed = true;
@@ -178,11 +178,11 @@ impl State {
         self.invalidate_hit_cache();
         self.cancel_workspace_swipe();
         self.assign_surface_scales();
-        self.foreign.changed();
+        self.shell.foreign.changed();
         self.panel.dirty = true;
         self.x.windows_changed = true;
         let current = self.model.current();
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
         let hold_notifications = self.notification_hold();
         let focus = self.keyboard_target(transient.or(current));
         // A layer overlay holding the keyboard leaves the current window activated.
@@ -194,7 +194,7 @@ impl State {
         let mut raised = None;
         let marks = self.indicator_marks(current);
         let focused_monitor = self.model.focused_monitor();
-        let mut scratch = std::mem::take(&mut self.arrange_scratch);
+        let mut scratch = std::mem::take(&mut self.scratch.arrange);
         self.prepare_arrange_scratch(&mut scratch);
 
         for s in &mut self.surfaces {
@@ -219,13 +219,15 @@ impl State {
             let lock_output = s
                 .lock
                 .as_mut()
-                .and_then(|lock| lock.arrange(&self.session_lock, &self.outputs, &mut self.serial));
+                .and_then(|lock| lock.arrange(&self.session.lock, &self.outputs, &mut self.serial));
 
             let rect = if !s.mapped {
                 None
             } else if locked || s.lock.is_some() {
                 // Locked: only lock surfaces show. Unlocked: lock surfaces are gone.
-                self.render.anim.reveal_lock(s, lock_output, &self.theme);
+                self.render
+                    .anim
+                    .reveal_lock(s, lock_output, &self.style.theme);
                 lock_output
             } else if s.layer.is_some() {
                 Some(s.arranged_layer_rect())
@@ -292,7 +294,7 @@ impl State {
             }
         }
 
-        self.arrange_scratch = scratch;
+        self.scratch.arrange = scratch;
         self.finish_arrangement(raised, focus, locked);
     }
 

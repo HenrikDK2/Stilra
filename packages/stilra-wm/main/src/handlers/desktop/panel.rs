@@ -114,8 +114,9 @@ pub(crate) fn is_trusted_panel(state: &State, client: &Client) -> bool {
         .get_data::<crate::capture::policy::Origin>()
         .is_some_and(|origin| {
             state
+                .consent
                 .policy
-                .panel_allowed(origin, state.programs.panel_pid())
+                .panel_allowed(origin, state.session.programs.panel_pid())
         })
 }
 
@@ -152,8 +153,8 @@ impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
 
         if obj.version() >= 6 {
             obj.session_actions(
-                state.programs.has_spawn(LOCK_COMMAND).into(),
-                state.programs.has_spawn(POWER_COMMAND).into(),
+                state.session.programs.has_spawn(LOCK_COMMAND).into(),
+                state.session.programs.has_spawn(POWER_COMMAND).into(),
             );
         }
 
@@ -227,14 +228,14 @@ impl Dispatch<WmPanelV1, ()> for State {
             wm_panel_v1::Request::NextKeyboardLayout => state.next_keyboard_layout(),
             wm_panel_v1::Request::RunSessionAction {
                 action: WEnum::Value(action),
-            } if !state.session_lock.locked() => {
+            } if !state.session.lock.locked() => {
                 let command = match action {
                     SessionAction::Lock => LOCK_COMMAND,
                     SessionAction::Power => POWER_COMMAND,
                     _ => return,
                 };
 
-                let _ = state.programs.spawn(command);
+                let _ = state.session.programs.spawn(command);
             }
             _ => {}
         }

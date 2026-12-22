@@ -70,7 +70,7 @@ impl Chrome {
 
 impl State {
     pub(crate) fn prepare_overview(&mut self) {
-        if !self.render.anim.overview.visible() || self.session_lock.locked() {
+        if !self.render.anim.overview.visible() || self.session.lock.locked() {
             self.render.anim.overview.chrome.release();
             return;
         }
@@ -81,7 +81,7 @@ impl State {
 
         self.sync_overview_cards();
 
-        let theme = &self.theme;
+        let theme = &self.style.theme;
         let overview = &mut self.render.anim.overview;
         let Some(cards) = overview.cards else {
             return;

@@ -101,13 +101,13 @@ impl Scheduler {
 
 impl State {
     pub(crate) fn timing_wake(&mut self) -> std::io::Result<()> {
-        if let Some(timer) = &self.commit_scheduler.timer
+        if let Some(timer) = &self.sync.scheduler.timer
             && !timer.expired()?
         {
             return Ok(());
         }
 
-        self.commit_scheduler.armed = None;
+        self.sync.scheduler.armed = None;
 
         Ok(())
     }
@@ -115,7 +115,7 @@ impl State {
     pub(crate) fn schedule_commits(&mut self) -> std::io::Result<()> {
         let _schedule = stilra_trace::profile::span!("commit-schedule");
 
-        if !self.commit_scheduler.queued {
+        if !self.sync.scheduler.queued {
             return Ok(());
         }
 
@@ -130,9 +130,9 @@ impl State {
             }
         }
 
-        self.commit_scheduler.queued = queued;
+        self.sync.scheduler.queued = queued;
 
-        self.commit_scheduler.arm(&self.dma_poll, deadline)
+        self.sync.scheduler.arm(&self.sync.poll, deadline)
     }
 }
 

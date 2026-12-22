@@ -71,7 +71,7 @@ fn setup_proven_gpu_surface(
     drop(uploads.paint().submit().unwrap());
     canvas.reap_completed().unwrap();
     state.render.gpu = Some(crate::gpu::Renderer::new(wm_gpu::Renderer::new(canvas)));
-    state.shm_copies.worker = Some(Background::with_jobs("burst-test", blocked).unwrap());
+    state.shm.copies.worker = Some(Background::with_jobs("burst-test", blocked).unwrap());
 
     let surface = &mut state.surfaces[1];
     surface.set_shm_image(bounds, &buffer);
@@ -87,10 +87,10 @@ fn setup_proven_gpu_surface(
 }
 
 fn drain_in_flight(state: &mut State, id: u32) {
-    while state.shm_copies.in_flight(id) > 0 {
-        let fd = state.shm_copies.worker.as_ref().unwrap().as_fd();
+    while state.shm.copies.in_flight(id) > 0 {
+        let fd = state.shm.copies.worker.as_ref().unwrap().as_fd();
         assert!(stilra_sys::event::wait_readable(fd, std::time::Duration::from_secs(5)).unwrap());
-        state.shm_copies.collect(state.render.gpu.as_mut());
+        state.shm.copies.collect(state.render.gpu.as_mut());
     }
 }
 
@@ -213,23 +213,24 @@ fn proven_burst_commits_coalesce_without_staging_or_discarding_row_hashes() {
         .submit_shm_copy(1, &buffer, vec![bounds], true, &mut joined)
         .unwrap();
     POPPED.wait();
-    assert_eq!(state.shm_copies.in_flight(id), 1);
+    assert_eq!(state.shm.copies.in_flight(id), 1);
 
     // Job #2: arrives while Job #1 is running -> must coalesce without detaching staging.
     let t2 = state
         .submit_shm_copy(1, &buffer, vec![bounds], true, &mut joined)
         .unwrap();
-    assert_eq!(state.shm_copies.in_flight(id), 2);
+    assert_eq!(state.shm.copies.in_flight(id), 2);
     assert_eq!(
-        state.shm_copies.bytes(),
+        state.shm.copies.bytes(),
         0,
         "proven burst commit must not detach 44 MiB staging"
     );
 
     // Job #3 cancels queued Job #2 so intermediate commits never hash/copy.
-    assert!(state.shm_copies.cancel_queued(t2.id));
+    assert!(state.shm.copies.cancel_queued(t2.id));
     let rec2 = state
-        .shm_copies
+        .shm
+        .copies
         .records
         .iter_mut()
         .find(|r| r.id == t2.id)
@@ -239,8 +240,8 @@ fn proven_burst_commits_coalesce_without_staging_or_discarding_row_hashes() {
     let t3 = state
         .submit_shm_copy(1, &buffer, vec![bounds], true, &mut joined)
         .unwrap();
-    assert_eq!(state.shm_copies.in_flight(id), 2);
-    assert_eq!(state.shm_copies.bytes(), 0);
+    assert_eq!(state.shm.copies.in_flight(id), 2);
+    assert_eq!(state.shm.copies.bytes(), 0);
 
     drop(gate);
     drain_in_flight(&mut state, id);
@@ -258,13 +259,13 @@ fn proven_burst_commits_coalesce_without_staging_or_discarding_row_hashes() {
 
     state.surfaces[1].damage.clear();
     state.surfaces[1].damage.add(bounds);
-    state.applying_copy = Some((id, t1));
+    state.shm.applying = Some((id, t1));
     assert!(state.commit_lazily(1, buffer, bounds));
     assert!(state.surfaces[1].damage.is_empty());
 
     state.surfaces[1].damage.clear();
     state.surfaces[1].damage.add(bounds);
-    state.applying_copy = Some((id, t2));
+    state.shm.applying = Some((id, t2));
     assert!(state.commit_lazily(1, buffer, bounds));
 
     // Mutate one row before Job #3 applies to prove real pixel changes are never dropped.
@@ -278,7 +279,7 @@ fn proven_burst_commits_coalesce_without_staging_or_discarding_row_hashes() {
         .unwrap();
     state.surfaces[1].damage.clear();
     state.surfaces[1].damage.add(bounds);
-    state.applying_copy = Some((id, t3));
+    state.shm.applying = Some((id, t3));
     assert!(state.commit_lazily(1, buffer, bounds));
     assert!(state.surfaces[1].rows.proven());
     assert_eq!(

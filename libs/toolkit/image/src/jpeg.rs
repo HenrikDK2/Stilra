@@ -11,12 +11,10 @@ pub use exif::{Exif, jpeg_metadata};
 pub use options::{JpegScale, decode_jpeg};
 
 use crate::{Error, Image, dimensions};
-use bits::{byte, marker, take, word};
+use bits::{byte, marker, take, without_stray_bytes, word};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
 
-/// Start of image.
-const SOI: u8 = 0xd8;
 /// End of image.
 const EOI: u8 = 0xd9;
 /// Start of frame, baseline DCT.
@@ -132,7 +130,7 @@ pub(super) fn decode_oriented(
     _workers: usize,
     orientation: Option<u8>,
 ) -> Result<Image, Error> {
-    let header = frame(source).map_err(|_| "missing JPEG SOI")?;
+    let header = frame(source)?;
 
     if header.precision != SAMPLE_PRECISION || !matches!(header.components, 1 | 3) {
         return Err("unsupported JPEG frame");
@@ -168,7 +166,8 @@ pub(super) fn decode_oriented(
         .set_max_width(header.width)
         .set_max_height(header.height)
         .jpeg_set_out_colorspace(ColorSpace::RGB);
-    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(source), options);
+    let tidy = without_stray_bytes(source);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(&*tidy), options);
     let rgb = decoder.decode().map_err(|_| "invalid JPEG data")?;
     let (width, height) = decoder.dimensions().ok_or("invalid JPEG data")?;
 

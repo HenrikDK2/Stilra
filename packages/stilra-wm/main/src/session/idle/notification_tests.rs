@@ -12,10 +12,10 @@ fn notification_minimum_timeout_starts_at_its_creation() {
     for input_only in [false, true] {
         let mut pair = Pair::new();
         let last_input = monotonic_ns().saturating_sub(60_000 * NANOS_PER_MILLISECOND);
-        pair.state.idle.last_input_ns = last_input;
+        pair.state.session.idle.last_input_ns = last_input;
         let timeout = 10_000;
         let watch = pair.watch(0, timeout, input_only);
-        assert_eq!(pair.state.idle.last_input_ns, last_input);
+        assert_eq!(pair.state.session.idle.last_input_ns, last_input);
         assert!(pair.events(&watch).is_empty());
         let timeout_ns = u64::from(timeout) * NANOS_PER_MILLISECOND;
         pair.evaluate(watch.before + timeout_ns - 1);
@@ -30,12 +30,12 @@ fn notification_minimum_timeout_starts_at_its_creation() {
 fn staggered_notifications_keep_independent_creation_deadlines() {
     let mut pair = Pair::new();
     let last_input = monotonic_ns();
-    pair.state.idle.last_input_ns = last_input;
+    pair.state.session.idle.last_input_ns = last_input;
     let timeout = 100_000;
     let first = pair.watch(0, timeout, false);
     let second = pair.watch(0, timeout, true);
     assert!(second.before > first.after);
-    assert_eq!(pair.state.idle.last_input_ns, last_input);
+    assert_eq!(pair.state.session.idle.last_input_ns, last_input);
     let timeout_ns = u64::from(timeout) * NANOS_PER_MILLISECOND;
     pair.evaluate(first.after + timeout_ns);
     assert_eq!(pair.events(&first), [Idled]);
@@ -63,7 +63,7 @@ fn zero_timeout_notifications_alternate_when_input_resumes() {
 fn input_restarts_a_nonzero_notification_timeout() {
     for input_only in [false, true] {
         let mut pair = Pair::new();
-        pair.state.idle.last_input_ns = monotonic_ns();
+        pair.state.session.idle.last_input_ns = monotonic_ns();
         let watch = pair.watch(0, 20, input_only);
         assert!(pair.events(&watch).is_empty());
         pair.expire();
@@ -95,7 +95,7 @@ fn sandboxed_client_cannot_see_idle_notifier_global() {
     let (harness, unrestricted_stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     let (server, sandboxed_stream) = UnixStream::pair().unwrap();
-    let origin = Origin::new(&server, &state.policy).sandboxed(Arc::new(Sandbox {
+    let origin = Origin::new(&server, &state.consent.policy).sandboxed(Arc::new(Sandbox {
         engine: "flatpak".into(),
         app_id: "org.example.Sandboxed".into(),
         instance_id: "1".into(),
@@ -125,18 +125,18 @@ fn idle_watches_are_suppressed_while_locked_or_in_greeter() {
 
     for greeter in [false, true] {
         let mut pair = Pair::new();
-        pair.state.idle.config.dim = Some(Duration::from_millis(1));
-        pair.state.idle.config.on_battery = 1.;
+        pair.state.session.idle.config.dim = Some(Duration::from_millis(1));
+        pair.state.session.idle.config.on_battery = 1.;
         let zero = pair.watch(0, 0, true);
         let timed = pair.watch(0, 20, false);
         assert_eq!(pair.events(&zero), [Idled]);
         assert!(pair.events(&timed).is_empty());
 
         if greeter {
-            pair.state.greeter = true;
+            pair.state.session.greeter = true;
             pair.state.idle_session_lock_changed();
         } else {
-            pair.state.session_lock.set_locked(true);
+            pair.state.session.lock.set_locked(true);
             pair.state.idle_session_lock_changed();
         }
         pair.pump();
@@ -144,18 +144,18 @@ fn idle_watches_are_suppressed_while_locked_or_in_greeter() {
         // While locked or in greeter, input and elapsed deadlines emit zero watch events,
         // while built-in idle stages still fire and wake on input.
         pair.evaluate(monotonic_ns() + 100 * NANOS_PER_MILLISECOND);
-        assert!(pair.state.idle.veil.active());
+        assert!(pair.state.session.idle.veil.active());
         assert_eq!(pair.events(&zero), [Idled]);
         assert!(pair.events(&timed).is_empty());
 
         pair.input();
         pair.pump();
-        assert!(!pair.state.idle.veil.active());
+        assert!(!pair.state.session.idle.veil.active());
         assert_eq!(pair.events(&zero), [Idled]);
         assert!(pair.events(&timed).is_empty());
 
         if !greeter {
-            pair.state.session_lock.set_locked(false);
+            pair.state.session.lock.set_locked(false);
             pair.state.idle_session_lock_changed();
             pair.pump();
             assert_eq!(pair.events(&zero), [Idled, Resumed]);
@@ -173,17 +173,17 @@ fn per_client_idle_watch_cap_rejects_excess_watches() {
     for _ in 0..16 {
         watches.push(pair.watch(0, 10_000, false));
     }
-    assert_eq!(pair.state.idle.watches.len(), 16);
+    assert_eq!(pair.state.session.idle.watches.len(), 16);
 
     // Destroying one frees a slot before the cap is exceeded.
     watches.pop().unwrap().object.destroy();
     pair.pump();
-    assert_eq!(pair.state.idle.watches.len(), 15);
+    assert_eq!(pair.state.session.idle.watches.len(), 15);
     watches.push(pair.watch(0, 10_000, false));
-    assert_eq!(pair.state.idle.watches.len(), 16);
+    assert_eq!(pair.state.session.idle.watches.len(), 16);
 
     // A 17th live watch from the same client is rejected with a protocol error.
     let err = pair.watch_expect_error(0, 10_000);
     assert!(err, "17th watch must trigger a protocol error");
-    assert!(pair.state.idle.watches.len() <= 16);
+    assert!(pair.state.session.idle.watches.len() <= 16);
 }

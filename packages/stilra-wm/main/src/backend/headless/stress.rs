@@ -19,7 +19,7 @@ pub(super) fn write(out: &mut impl Write, state: &State, spec: &str) -> io::Resu
     writeln!(
         out,
         "scene {} {} {} {} {} {} {} {}",
-        state.seq,
+        state.clock.seq,
         model.active_workspace() + 1,
         model.current().unwrap_or(0),
         group,

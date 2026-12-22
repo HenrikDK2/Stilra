@@ -23,7 +23,7 @@ pub(super) struct Chrome(u64);
 
 impl Chrome {
     pub fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
-        if !state.render.anim.overview.visible() || state.session_lock.locked() {
+        if !state.render.anim.overview.visible() || state.session.lock.locked() {
             return Ok(());
         }
 
@@ -67,7 +67,7 @@ pub(super) fn prepare(
         amount,
     };
 
-    if amount <= 0.0 || state.session_lock.locked() {
+    if amount <= 0.0 || state.session.lock.locked() {
         return Ok(empty);
     }
 

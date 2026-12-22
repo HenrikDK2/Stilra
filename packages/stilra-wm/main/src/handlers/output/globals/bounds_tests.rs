@@ -71,7 +71,7 @@ fn xdg_output_enforces_cap_and_prunes_on_disconnect() {
     display.dispatch_clients(&mut state).unwrap();
     display.flush_clients().unwrap();
     crate::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
-    assert_eq!(state.xdg_outputs.len(), MAX_OUTPUTS_PER_CLIENT);
+    assert_eq!(state.displays.xdg.len(), MAX_OUTPUTS_PER_CLIENT);
 
     // Cap + 1 must be rejected.
     let _extra = manager.get_xdg_output(&output, &handle, ());
@@ -86,7 +86,7 @@ fn xdg_output_enforces_cap_and_prunes_on_disconnect() {
     // Disconnect must prune xdg_outputs immediately on dispatch without announce_scale.
     drop((objs, client, queue, connection));
     display.dispatch_clients(&mut state).unwrap();
-    assert!(state.xdg_outputs.is_empty());
+    assert!(state.displays.xdg.is_empty());
 }
 
 #[stilra_unit::test]
@@ -115,14 +115,14 @@ fn wl_output_enforces_cap_and_prunes_on_disconnect() {
     display.dispatch_clients(&mut state).unwrap();
     display.flush_clients().unwrap();
     crate::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
-    assert_eq!(state.wl_outputs.len(), MAX_OUTPUTS_PER_CLIENT);
+    assert_eq!(state.displays.wl.len(), MAX_OUTPUTS_PER_CLIENT);
 
     // Cap + 1 bind must post a protocol error without growing wl_outputs.
     let _extra = registry.bind::<wl_output::WlOutput, _, _>(global, 4, &handle, ());
     connection.flush().unwrap();
     display.dispatch_clients(&mut state).unwrap();
     display.flush_clients().unwrap();
-    assert_eq!(state.wl_outputs.len(), MAX_OUTPUTS_PER_CLIENT);
+    assert_eq!(state.displays.wl.len(), MAX_OUTPUTS_PER_CLIENT);
     assert!(
         crate::testing::wayland::dispatch_available(&mut queue, &mut client).is_err(),
         "cap + 1 wl_output bind must disconnect client"
@@ -131,5 +131,5 @@ fn wl_output_enforces_cap_and_prunes_on_disconnect() {
     // Disconnect must prune tracked wl_outputs on dispatch_clients.
     drop((outputs, registry, client, queue, connection));
     state.dispatch_clients(&mut display).unwrap();
-    assert!(state.wl_outputs.is_empty());
+    assert!(state.displays.wl.is_empty());
 }

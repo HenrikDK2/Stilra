@@ -24,7 +24,7 @@ fn floated(
     state.scale = Scale::from_120(138);
 
     if let Some(rule) = rule {
-        state.apps = wm_core::config::Config::parse(rule, wm_core::keymap::Mods::SUPER)
+        state.style.apps = wm_core::config::Config::parse(rule, wm_core::keymap::Mods::SUPER)
             .unwrap()
             .apps;
     }

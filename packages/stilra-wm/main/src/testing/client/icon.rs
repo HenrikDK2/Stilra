@@ -65,7 +65,7 @@ fn oversized_square_icon_preserves_previous_and_next_images() {
             .expect("an unsupported icon must not disconnect the application");
         assert!(client.synced(sync));
 
-        let current = state.toplevel_icons.get(state.surfaces[0].id);
+        let current = state.shell.icons.get(state.surfaces[0].id);
         let images = current.map_or(&[][..], |icon| icon.images.as_slice());
         assert_eq!(images.len(), usize::from(expected.is_some()));
         if let Some(size) = expected {
@@ -124,5 +124,5 @@ fn failed_icon_reads_consume_the_copy_budget() {
     client.dispatch().unwrap();
     let id = wm.surface_id(0);
     let (_, state) = wm.into_parts();
-    assert_eq!(state.toplevel_icons.get(id).unwrap().images.len(), 7);
+    assert_eq!(state.shell.icons.get(id).unwrap().images.len(), 7);
 }

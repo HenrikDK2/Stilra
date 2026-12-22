@@ -82,7 +82,7 @@ struct Pair {
 impl Pair {
     fn new() -> Self {
         let (harness, first) = PassHarness::new(false);
-        let second = peer::connect(&harness.display, &harness.state.policy);
+        let second = peer::connect(&harness.display, &harness.state.consent.policy);
         let mut pair = Self {
             harness,
             clients: [first, second].map(|stream| Some(Peer::new(stream))),
@@ -156,7 +156,7 @@ impl Pair {
     fn over(&self, client: usize) -> bool {
         self.harness.state.surfaces.iter().any(|surface| {
             surface.id == self.windows[client]
-                && self.harness.state.hover.over.as_ref() == Some(&surface.obj)
+                && self.harness.state.pointer.hover.over.as_ref() == Some(&surface.obj)
         })
     }
 }

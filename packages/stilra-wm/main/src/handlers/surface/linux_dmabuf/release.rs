@@ -87,8 +87,8 @@ impl State {
             .as_ref()
             .is_some_and(|gpu| gpu.core.pending.is_some() || gpu.core.capture.holds_fence());
 
-        if self.dma_release.pending() && !drawing {
-            self.dma_release.submit();
+        if self.sync.release.pending() && !drawing {
+            self.sync.release.submit();
             self.finish_dma_release();
         }
     }
@@ -106,48 +106,48 @@ impl State {
     pub(super) fn finish_dma_release_old(&mut self) {
         let mut held = held::SurfaceHolds::new(&self.surfaces);
 
-        for b in self.dma_release.submitted.drain(..) {
+        for b in self.sync.release.submitted.drain(..) {
             if b.is_alive()
                 && !held.holds(&b)
                 // perf-ok: small bounded `orphans`; linear scan beats building an index
                 && !self
                     // perf-ok: small bounded `orphans`; linear scan beats building an index
-                    .dma_release
+                    .sync.release
                     // perf-ok: small bounded `orphans`; linear scan beats building an index
                     .orphans
                     .iter()
                     .any(|(_, buffer)| buffer == &b)
                 // perf-ok: small bounded `next`; linear scan beats building an index
-                && !self.dma_release.next.contains(&b)
+                && !self.sync.release.next.contains(&b)
             {
                 b.release()
             }
         }
 
-        self.dma_release.submitted_shm.clear();
+        self.sync.release.submitted_shm.clear();
         self.signal_release_points();
     }
 
     /// `finish_dma_release` with one surface snapshot shared by the buffer and syncobj
     /// passes. Nothing mutates the surfaces or release state between its build and last query.
     pub(super) fn finish_dma_release_once(&mut self) {
-        let mut scratch = std::mem::take(&mut self.dma_release.holds_scratch);
+        let mut scratch = std::mem::take(&mut self.sync.release.holds_scratch);
         let mut held = held::Snapshot::new(&self.surfaces, &mut scratch);
 
-        for b in self.dma_release.submitted.drain(..) {
+        for b in self.sync.release.submitted.drain(..) {
             if b.is_alive()
                 && !held::Held::holds(&mut held, &b)
                 // perf-ok: small bounded `orphans`; linear scan beats building an index
-                && !self.dma_release.orphans.iter().any(|(_, buffer)| buffer == &b)
+                && !self.sync.release.orphans.iter().any(|(_, buffer)| buffer == &b)
                 // perf-ok: small bounded `next`; linear scan beats building an index
-                && !self.dma_release.next.contains(&b)
+                && !self.sync.release.next.contains(&b)
             {
                 b.release()
             }
         }
 
-        self.dma_release.submitted_shm.clear();
-        self.dma_release.signal_points(&mut held);
-        self.dma_release.holds_scratch = scratch;
+        self.sync.release.submitted_shm.clear();
+        self.sync.release.signal_points(&mut held);
+        self.sync.release.holds_scratch = scratch;
     }
 }

@@ -257,3 +257,6 @@ pub fn rules(source: &str) -> (Scan<'_>, Vec<Hit>) {
     hits.sort_by_key(|hit| (hit.line, hit.id));
     (scan, hits)
 }
+
+#[cfg(test)]
+mod tests;

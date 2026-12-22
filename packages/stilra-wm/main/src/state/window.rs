@@ -239,7 +239,7 @@ impl State {
     pub(crate) fn client_set_floating(&mut self, id: u32, on: bool) {
         if on
             && self.surfaces.iter().find(|s| s.id == id).is_some_and(|s| {
-                wm_core::config::App::float_rule(&self.apps, s.window()) == Some(false)
+                wm_core::config::App::float_rule(&self.style.apps, s.window()) == Some(false)
             })
         {
             return;

@@ -47,7 +47,7 @@ impl State {
                 .map_or((0, None), |rect| overlaps(&self.outputs, rect));
 
             if surface.output != primary
-                && self.per_output_hdr.is_some()
+                && self.hdr.per_output.is_some()
                 && self.render.output_color.is_some()
             {
                 let sdr = |id| {
@@ -58,7 +58,8 @@ impl State {
                 };
 
                 if sdr(surface.output) != sdr(primary) {
-                    self.color_protocol
+                    self.displays
+                        .color
                         .surface_preferred(&surface.obj, sdr(primary));
                 }
             }
@@ -70,7 +71,7 @@ impl State {
                 continue;
             }
 
-            for object in &self.wl_outputs {
+            for object in &self.displays.wl {
                 if !object.is_alive() || !object.id().same_client_as(&surface.obj.id()) {
                     continue;
                 }
@@ -87,7 +88,7 @@ impl State {
             surface.entered = mask;
 
             // Foreign toplevel handles report the same outputs.
-            self.foreign.changed();
+            self.shell.foreign.changed();
         }
     }
 

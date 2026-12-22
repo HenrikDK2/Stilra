@@ -157,7 +157,7 @@ impl State {
         let mut watches = std::mem::take(&mut self.render.copier.watches);
         let table = self.render.copier.table(&linear);
         let accepted = self.render.copier.accepted_formats();
-        let target = self.scanout_device.map_or_else(
+        let target = self.direct.device.map_or_else(
             || table.device.clone(),
             |device| device.to_ne_bytes().to_vec(),
         );

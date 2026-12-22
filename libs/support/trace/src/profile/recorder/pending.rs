@@ -42,7 +42,7 @@ enum PendingState {
         ended_ns: u64,
         copy_ns: u64,
     },
-    /// Recording had stopped: trim the stored snapshot to `cutoff` on finish.
+    /// Recording had stopped: read its segments and trim it to `cutoff` on finish.
     Stopped { snapshot: Snapshot, cutoff: u64 },
 }
 
@@ -86,16 +86,15 @@ impl Pending {
         self.finish_with(true)
     }
 
-    /// [`finish`](Self::finish) without decoding the segments a spilling recording wrote: the
-    /// snapshot of a stopped capture would otherwise hold the whole window in memory until the
-    /// next start. A dump taken before the stop already carries them.
+    /// [`finish`](Self::finish) without decoding the segments a spilling recording wrote: a
+    /// stopped recording would otherwise stay in memory whole until the next start.
     pub(super) fn finish_in_memory(self) -> Snapshot {
         self.finish_with(false)
     }
 
     fn finish_with(self, from_disk: bool) -> Snapshot {
         match self.state {
-            PendingState::Stopped { snapshot, cutoff } => snapshot.since(cutoff),
+            PendingState::Stopped { snapshot, cutoff } => stopped(snapshot, cutoff),
             PendingState::Live {
                 mut samples,
                 frozen,
@@ -141,23 +140,9 @@ impl Pending {
                 if from_disk {
                     super::session::append_to(&mut samples, &window);
                 }
-                merge::sort_events(&mut samples);
-                // A block sealed while the lanes were copied appears in both places.
-                samples.dedup_by(|b, a| {
-                    (a.timestamp_ns, a.thread, a.name, a.args, a.duration_ns)
-                        == (b.timestamp_ns, b.thread, b.name, b.args, b.duration_ns)
-                });
-
-                let samples = samples.into_boxed_slice();
-                // opt-switch: owner=lead since=2026-12-16
-                if stilra_sys::opt!("profile-dump-trim") {
-                    stilra_sys::opt_active!("profile-dump-trim");
-                    // PERF: box first so freed merge slack is returned to the OS by malloc_trim.
-                    stilra_sys::memory::release_unused_heap();
-                }
 
                 Snapshot {
-                    samples: std::sync::Arc::new(samples),
+                    samples: Arc::new(in_order(samples)),
                     dropped: self.dropped,
                     overwritten: self.overwritten,
                     started_ns,
@@ -166,6 +151,48 @@ impl Pending {
                 }
             }
         }
+    }
+}
+
+/// Sort collected events, dropping what was collected twice.
+fn in_order(mut samples: Vec<Sample>) -> Box<[Sample]> {
+    merge::sort_events(&mut samples);
+    // A block sealed while the lanes were copied appears in both places.
+    samples.dedup_by(|b, a| {
+        (a.timestamp_ns, a.thread, a.name, a.args, a.duration_ns)
+            == (b.timestamp_ns, b.thread, b.name, b.args, b.duration_ns)
+    });
+
+    let samples = samples.into_boxed_slice();
+    // opt-switch: owner=lead since=2026-12-16
+    if stilra_sys::opt!("profile-dump-trim") {
+        stilra_sys::opt_active!("profile-dump-trim");
+        // PERF: box first so freed merge slack is returned to the OS by malloc_trim.
+        stilra_sys::memory::release_unused_heap();
+    }
+
+    samples
+}
+
+/// The events of a stopped recording from `cutoff` on, those in its segments included.
+pub(super) fn stopped(snapshot: Snapshot, cutoff: u64) -> Snapshot {
+    if !super::session::capture::outlives_stop() {
+        return snapshot.since(cutoff);
+    }
+
+    let begun = monotonic_ns();
+    let window = snapshot.started_ns.max(cutoff)..snapshot.ended_ns;
+    let mut samples = Vec::new();
+    append_window(&mut samples, &snapshot.samples, &window);
+    super::session::append_to(&mut samples, &window);
+
+    Snapshot {
+        samples: Arc::new(in_order(samples)),
+        started_ns: window.start,
+        copy_ns: snapshot
+            .copy_ns
+            .saturating_add(monotonic_ns().saturating_sub(begun)),
+        ..snapshot
     }
 }
 

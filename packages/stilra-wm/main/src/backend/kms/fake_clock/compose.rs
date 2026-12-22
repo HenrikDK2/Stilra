@@ -13,12 +13,12 @@ impl Clock {
         cursor_only: bool,
     ) -> io::Result<()> {
         crate::render::sdr_hardware::simulate(state, self.gamma_lut);
-        let sequence = state.seq.wrapping_add(1);
+        let sequence = state.clock.seq.wrapping_add(1);
         state.capture.times.aims_for(self.timing.predicted());
         let compose = super::super::frame_trace::begin(state, enabled, || self.profile_target());
 
         if cursor_only {
-            state.seq = sequence;
+            state.clock.seq = sequence;
             profile::instant!("frame-cursor-only", [sequence, 0, 0, 0]);
             state.trace_frame(Some(state.outputs[0].id), sequence, true);
         } else {
@@ -49,6 +49,6 @@ impl Clock {
             state.dirty.add(state.bounds());
         }
 
-        state.headless_compose(&state.dma_poll.clone())
+        state.headless_compose(&state.sync.poll.clone())
     }
 }

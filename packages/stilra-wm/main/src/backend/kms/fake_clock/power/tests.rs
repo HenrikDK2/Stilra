@@ -30,8 +30,8 @@ fn blank(state: &mut State, clock: &mut Clock) -> wm_core::layout::Rect {
     assert!(!clock.powered_off());
     // The black frame is composed and its flip completes.
     state.note_black_composing();
-    state.seq += 1;
-    state.lock_frame_shown(state.seq);
+    state.clock.seq += 1;
+    state.lock_frame_shown(state.clock.seq);
     state.dirty.clear();
     canvas
 }
@@ -83,8 +83,8 @@ fn a_blanked_output_sleeps_again_after_a_capture() {
     state.discard_blanked_damage();
     assert!(!clock.power_gate(&mut state), "the capture needs frames");
     state.note_black_composing();
-    state.seq += 1;
-    state.lock_frame_shown(state.seq);
+    state.clock.seq += 1;
+    state.lock_frame_shown(state.clock.seq);
     state.dirty.clear();
     state.discard_blanked_damage();
     assert!(!clock.power_gate(&mut state));
@@ -93,8 +93,8 @@ fn a_blanked_output_sleeps_again_after_a_capture() {
     state.discard_blanked_damage();
     assert!(!clock.power_gate(&mut state), "black is composed once more");
     state.note_black_composing();
-    state.seq += 1;
-    state.lock_frame_shown(state.seq);
+    state.clock.seq += 1;
+    state.lock_frame_shown(state.clock.seq);
     state.dirty.clear();
     state.discard_blanked_damage();
     assert!(clock.power_gate(&mut state));
@@ -104,7 +104,7 @@ fn a_blanked_output_sleeps_again_after_a_capture() {
 #[stilra_unit::test]
 fn a_locked_wake_draws_the_locked_scene_in_full() {
     let (_display, mut state, mut clock) = fake();
-    state.session_lock.set_locked(true);
+    state.session.lock.set_locked(true);
     let canvas = blank(&mut state, &mut clock);
     state.discard_blanked_damage();
     assert!(clock.power_gate(&mut state));
@@ -114,7 +114,7 @@ fn a_locked_wake_draws_the_locked_scene_in_full() {
     assert!(!clock.power_gate(&mut state));
     // The first frame repaints every pixel while still locked: only lock surfaces and
     // the lock fill have a place in it, never a frame of the desktop.
-    assert!(state.session_lock.locked());
+    assert!(state.session.lock.locked());
     assert_eq!(state.dirty.iter().next().unwrap().clip(canvas), canvas);
 }
 
@@ -122,21 +122,21 @@ fn a_locked_wake_draws_the_locked_scene_in_full() {
 fn locked_idle_screen_off_wakes_on_input_back_to_lock_screen() {
     let (_display, mut state, mut clock) = fake();
     let canvas = state.outputs[0].canvas;
-    state.idle.config.dim = Some(std::time::Duration::from_secs(240));
-    state.idle.config.lock = Some(std::time::Duration::from_secs(300));
-    state.idle.config.screen_off = Some(std::time::Duration::from_secs(600));
-    state.idle.config.on_battery = 1.;
-    state.session_lock.set_locked(true);
+    state.session.idle.config.dim = Some(std::time::Duration::from_secs(240));
+    state.session.idle.config.lock = Some(std::time::Duration::from_secs(300));
+    state.session.idle.config.screen_off = Some(std::time::Duration::from_secs(600));
+    state.session.idle.config.on_battery = 1.;
+    state.session.lock.set_locked(true);
     let after_screen_off = stilra_sys::time::monotonic_ns().saturating_add(601_000_000_000);
     state.idle_evaluate(after_screen_off);
-    assert!(!state.idle.outputs_off.is_empty());
+    assert!(!state.session.idle.outputs_off.is_empty());
 
     // Compose and present the black frame, then power off.
     state.discard_blanked_damage();
     assert!(!clock.power_gate(&mut state));
     state.note_black_composing();
-    state.seq += 1;
-    state.lock_frame_shown(state.seq);
+    state.clock.seq += 1;
+    state.lock_frame_shown(state.clock.seq);
     state.dirty.clear();
     state.discard_blanked_damage();
     assert!(clock.power_gate(&mut state));
@@ -148,8 +148,8 @@ fn locked_idle_screen_off_wakes_on_input_back_to_lock_screen() {
     state.discard_blanked_damage();
     assert!(!clock.power_gate(&mut state));
     assert!(!clock.powered_off());
-    assert!(state.session_lock.locked(), "wake returns to lock screen");
-    assert!(state.idle.outputs_off.is_empty());
+    assert!(state.session.lock.locked(), "wake returns to lock screen");
+    assert!(state.session.idle.outputs_off.is_empty());
     assert_eq!(state.dirty.iter().next().unwrap().clip(canvas), canvas);
     assert_eq!(state.veil_areas(canvas).count(), 0);
 }
@@ -198,7 +198,7 @@ fn buffers_replaced_while_the_display_is_off_are_released() {
     for _ in 0..3 {
         let buffer = scene.test_buffer(0);
         let id = wayland_server::Resource::id(&buffer).protocol_id();
-        scene.state.dma_release.retire(Some(buffer));
+        scene.state.sync.release.retire(Some(buffer));
         clock.draw(&mut scene.state, &timer, None).unwrap();
         assert!(clock.powered_off(), "no frame is drawn for it");
         assert_eq!(scene.released(), [(0, id)]);

@@ -67,8 +67,8 @@ impl LockPeer {
     /// Composes one frame of the current scene; returns its sequence.
     pub(crate) fn compose(&mut self) -> u64 {
         self.state.prepare_present();
-        self.state.seq += 1;
-        self.state.seq
+        self.state.clock.seq += 1;
+        self.state.clock.seq
     }
 
     /// Exchanges pending requests and events; reports a protocol error.

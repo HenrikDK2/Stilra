@@ -75,12 +75,12 @@ fn fake_device_committed_keeps_request_for_headless_cursor_moves() {
 fn modeset_reset_clears_request_fences_tested_and_scanned_out() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
-    state.scanout = Some(staged_scanout(None));
+    state.direct.scanout = Some(staged_scanout(None));
     let mut scanned_out = true;
 
     reset_for_modeset(&mut state, &mut scanned_out);
 
-    let scanout = state.scanout.as_ref().unwrap();
+    let scanout = state.direct.scanout.as_ref().unwrap();
     assert!(scanout.request().is_empty());
     assert!(scanout.fences.is_empty());
     assert!(scanout.tested.is_none());
@@ -91,7 +91,7 @@ fn modeset_reset_clears_request_fences_tested_and_scanned_out() {
 fn modeset_skips_scanout_apply_even_with_staged_request() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
-    state.scanout = Some(staged_scanout(None));
+    state.direct.scanout = Some(staged_scanout(None));
 
     let mut applied = Vec::new();
     apply_with(&state, true, |req| {
@@ -118,7 +118,7 @@ fn scan_out_fake_preserves_cursor_plane_for_move_fake_cursor_plane() {
     let (_display, mut state) = harness.into_parts();
     let model: PlaneModel = "default".parse().unwrap();
     let device: FakeDevice = "default".parse().unwrap();
-    state.scanout = Some(Scanout::fake(device, &model));
+    state.direct.scanout = Some(Scanout::fake(device, &model));
 
     state.scan_out_fake();
 

@@ -101,7 +101,7 @@ impl State {
 
     /// Replans the output's planes from the current scene; traces each new plan.
     pub(crate) fn plan_planes(&mut self) {
-        let Some(mut planner) = self.planes.take() else {
+        let Some(mut planner) = self.direct.planes.take() else {
             return;
         };
 
@@ -158,7 +158,7 @@ impl State {
         }
 
         // The banner, bell flash, veil, ghosts, and scene overlays compose above every window.
-        if self.banner.is_some()
+        if self.overlays.banner.is_some()
             || self.bell_flash_rect().is_some()
             || self.veil_active()
             || self.render.anim.scene_overlay()
@@ -176,31 +176,31 @@ impl State {
             });
         }
 
-        let image = self.cursor.image();
+        let image = self.pointer.cursor.image();
         let cursor = Cursor {
             rect: Rect::new(0, 0, image.width as i32, image.height as i32),
             format: CURSOR_FORMAT,
         };
 
-        if let Some(next) = planner.finish(bounds, cursor, self.cursor.generation()) {
+        if let Some(next) = planner.finish(bounds, cursor, self.pointer.cursor.generation()) {
             self.trace.push(Event::Planes(next));
         }
 
         self.update_surface_feedback(&planner);
-        self.planes = Some(planner);
+        self.direct.planes = Some(planner);
     }
 
     /// A new cursor image can move the cursor between its plane and composition:
     /// damage one pixel so the next frame replans (a no-op without the planner).
     pub(crate) fn cursor_image_changed(&mut self) {
-        if self.planes.is_some() {
+        if self.direct.planes.is_some() {
             self.dirty.add(Rect::new(0, 0, 1, 1));
         }
     }
 
     /// False when the plane planner runs and keeps surface `id` off the primary plane.
     pub(crate) fn primary_allows(&self, id: u32) -> bool {
-        self.planes.as_ref().is_none_or(|planner| {
+        self.direct.planes.as_ref().is_none_or(|planner| {
             planner
                 .current()
                 .is_some_and(|plan| plan.primary == Primary::Scanout(id))

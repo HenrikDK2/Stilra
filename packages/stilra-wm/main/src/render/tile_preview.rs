@@ -23,7 +23,7 @@ impl Colors {
 
 impl crate::state::State {
     pub(crate) fn tile_preview_colors(&self) -> Colors {
-        Colors::of(&self.theme)
+        Colors::of(&self.style.theme)
     }
 }
 

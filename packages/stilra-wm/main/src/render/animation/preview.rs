@@ -127,7 +127,7 @@ fn shrink(rect: Rect) -> Rect {
 
 impl State {
     pub(crate) fn tile_preview_zone(&self) -> Option<Zone> {
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             return None;
         }
 

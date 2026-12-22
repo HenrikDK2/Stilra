@@ -17,7 +17,7 @@ fn finished(state: &mut State) -> Vec<Finished> {
     state
         .capture
         .jobs
-        .spawn(&state.dma_poll, marker, || Ok(()))
+        .spawn(&state.sync.poll, marker, || Ok(()))
         .unwrap();
     let mut results = Vec::new();
 
@@ -26,7 +26,7 @@ fn finished(state: &mut State) -> Vec<Finished> {
         if results.iter().any(|done| done.owner == marker) {
             return results;
         }
-        state.dma_poll.wait_timeout(10).unwrap();
+        state.sync.poll.wait_timeout(10).unwrap();
     }
     panic!("capture worker did not finish");
 }
@@ -115,7 +115,7 @@ fn unused_hdr_release_waits_behind_busy_capture_work() {
     state
         .capture
         .jobs
-        .spawn(&state.dma_poll, blocker, move || {
+        .spawn(&state.sync.poll, blocker, move || {
             started.send(()).unwrap();
             held.recv_timeout(Duration::from_secs(2)).unwrap();
             Ok(())

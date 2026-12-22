@@ -74,7 +74,7 @@ fn visit(state: &State, emit: &mut impl FnMut(Gauge)) {
         "memory:Toplevel icons",
         "capacity",
         process,
-        state.toplevel_icons.retained_bytes(),
+        state.shell.icons.retained_bytes(),
         size,
     ));
 
@@ -88,7 +88,7 @@ fn visit(state: &State, emit: &mut impl FnMut(Gauge)) {
             });
     }
     output_buffers(state, size, emit);
-    let (mapped, recent) = state.shm_warm.memory_spans();
+    let (mapped, recent) = state.shm.warm.memory_spans();
     for (name, bytes) in [
         ("memory:SHM pool mappings", mapped),
         ("memory:SHM recently read pool mappings", recent),

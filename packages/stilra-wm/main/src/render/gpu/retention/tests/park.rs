@@ -76,12 +76,12 @@ fn hidden_downscale_uploads_once_and_reveals_partial_commits() {
     draw(&mut gpu, &mut state);
     assert!(state.surfaces[1].native_pixels_held());
     assert_eq!(
-        state.dma_poll.wait_timeout(5000).unwrap(),
+        state.sync.poll.wait_timeout(5000).unwrap(),
         Some(crate::gpu::HIDDEN_SNAPSHOT)
     );
     state.render.gpu = Some(gpu);
     state.collect_hidden_snapshot();
-    assert_eq!(state.dma_poll.wait_timeout(0).unwrap(), None);
+    assert_eq!(state.sync.poll.wait_timeout(0).unwrap(), None);
     let mut gpu = state.render.gpu.take().unwrap();
     assert_compacted(&state);
     draw(&mut gpu, &mut state);
@@ -195,7 +195,7 @@ fn hidden_downscale_waits_for_quiet_frames_after_input() {
     state.idle_after_dispatch();
     assert!(!eligible(&state, now + 499_000_000));
     assert!(eligible(&state, u64::MAX));
-    state.greeter = true;
+    state.session.greeter = true;
     assert!(!eligible(&state, u64::MAX));
 }
 
@@ -210,7 +210,7 @@ fn hidden_downscale_discards_stale_results_and_revokes_on_write() {
     retention.start_snapshot(&state, 1).unwrap();
     state.surfaces[1].commit_generation += 1;
     assert_eq!(
-        state.dma_poll.wait_timeout(5000).unwrap(),
+        state.sync.poll.wait_timeout(5000).unwrap(),
         Some(crate::gpu::HIDDEN_SNAPSHOT)
     );
     assert!(retention.finished_snapshot(&state).is_none());
@@ -227,7 +227,7 @@ fn hidden_downscale_discards_stale_results_and_revokes_on_write() {
         .unwrap();
     state.surfaces[1].dma.current = Some(replacement);
     assert_eq!(
-        state.dma_poll.wait_timeout(5000).unwrap(),
+        state.sync.poll.wait_timeout(5000).unwrap(),
         Some(crate::gpu::HIDDEN_SNAPSHOT)
     );
     assert!(retention.finished_snapshot(&state).is_none());
@@ -237,7 +237,7 @@ fn hidden_downscale_discards_stale_results_and_revokes_on_write() {
     state.surfaces[1].scaling.other.as_mut().unwrap().pixels[0] = 45;
     state.surfaces[1].rect = Some(state.bounds());
     assert_eq!(
-        state.dma_poll.wait_timeout(5000).unwrap(),
+        state.sync.poll.wait_timeout(5000).unwrap(),
         Some(crate::gpu::HIDDEN_SNAPSHOT)
     );
     assert!(retention.finished_snapshot(&state).is_none());

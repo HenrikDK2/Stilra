@@ -51,7 +51,7 @@ impl State {
     /// When the render fence of the last KMS frame signalled, once; for pacing.
     /// Called when the flip lands: a fence nobody watches is read here.
     pub(crate) fn gpu_signalled(&mut self, poll: &Poll) -> Option<u64> {
-        let sequence = self.seq;
+        let sequence = self.clock.seq;
 
         match self.render.gpu.as_mut()?.core.signalled(poll, sequence) {
             Ok(signalled) => signalled,
@@ -69,7 +69,7 @@ impl State {
     }
 
     pub(crate) fn gpu_capture_wake(&mut self, poll: &Poll) {
-        let sequence = self.seq;
+        let sequence = self.clock.seq;
 
         if let Some(gpu) = &mut self.render.gpu
             && let Err(error) = gpu.core.capture_signalled(sequence)

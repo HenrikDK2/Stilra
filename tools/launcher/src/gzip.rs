@@ -78,3 +78,6 @@ pub fn gunzip(data: &[u8]) -> Result<Vec<u8>, &'static str> {
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests;

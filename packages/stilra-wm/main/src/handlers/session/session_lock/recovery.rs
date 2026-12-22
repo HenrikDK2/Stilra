@@ -100,7 +100,7 @@ fn packaged() -> io::Result<Command> {
 impl State {
     fn recovery_command(&mut self) -> io::Result<Command> {
         #[cfg(feature = "testing")]
-        if let Some(command) = self.session_lock.fixture.take() {
+        if let Some(command) = self.session.lock.fixture.take() {
             return Ok(command);
         }
 
@@ -110,11 +110,11 @@ impl State {
     /// SIGCHLD and Wayland dispatch both run before this pass. The lock
     /// client roundtrips its unlock before returning PAM success to the OS.
     pub(crate) fn recover_lock(&mut self, display: &DisplayHandle) {
-        if !self.session_lock.locked || self.greeter {
+        if !self.session.lock.locked || self.session.greeter {
             return;
         }
         let mapped = self.lock_surface_id().is_some();
-        if let Some(recovery) = &mut self.session_lock.recovery {
+        if let Some(recovery) = &mut self.session.lock.recovery {
             if mapped && recovery.mapped.is_none() {
                 recovery.mapped = Some(monotonic_ns());
             }
@@ -127,15 +127,15 @@ impl State {
             if let Some(lived) = recovery.mapped.map(elapsed_since) {
                 // A replacement that drew a lock screen worked: a later crash
                 // gets fresh attempts, with a delay while it keeps dying fast.
-                self.session_lock.attempts = 0;
-                self.session_lock.quick = if lived < QUICK {
-                    self.session_lock.quick + 1
+                self.session.lock.attempts = 0;
+                self.session.lock.quick = if lived < QUICK {
+                    self.session.lock.quick + 1
                 } else {
                     0
                 };
             }
-            self.session_lock.recovery = None;
-            self.session_lock.owner = None;
+            self.session.lock.recovery = None;
+            self.session.lock.owner = None;
             if granted {
                 self.finish_unlock();
                 return;
@@ -144,26 +144,27 @@ impl State {
         }
 
         // Retry one crashed replacement. Never spin on a missing helper.
-        if self.session_lock.owner.is_some() || self.session_lock.attempts >= 2 {
+        if self.session.lock.owner.is_some() || self.session.lock.attempts >= 2 {
             return;
         }
-        let looping = self.session_lock.quick >= QUICK_LIMIT
+        let looping = self.session.lock.quick >= QUICK_LIMIT
             && self
-                .session_lock
+                .session
+                .lock
                 .started
                 .is_some_and(|at| elapsed_since(at) < BACKOFF);
         if looping {
             return;
         }
-        self.session_lock.attempts += 1;
-        self.session_lock.started = Some(monotonic_ns());
+        self.session.lock.attempts += 1;
+        self.session.lock.started = Some(monotonic_ns());
         match self
             .recovery_command()
-            .and_then(|command| Recovery::start(command, display, &self.programs.signals))
+            .and_then(|command| Recovery::start(command, display, &self.session.programs.signals))
         {
-            Ok(child) => self.session_lock.recovery = Some(child),
+            Ok(child) => self.session.lock.recovery = Some(child),
             Err(error) => {
-                self.session_lock.attempts = 2;
+                self.session.lock.attempts = 2;
                 stilra_log::warn!("app", "lock recovery unavailable: {error}");
             }
         }

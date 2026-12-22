@@ -27,7 +27,7 @@ impl State {
     ) {
         let trusted = client
             .get_data::<Origin>()
-            .is_some_and(|origin| origin.is_panel(self.programs.panel_pid()));
+            .is_some_and(|origin| origin.is_panel(self.session.programs.panel_pid()));
 
         if !trusted
             || !(1..=320).contains(&max_width)

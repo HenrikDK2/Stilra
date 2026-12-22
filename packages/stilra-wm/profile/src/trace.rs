@@ -286,7 +286,7 @@ fn export(
         if !pid.is_null() && recording.is_some() {
             let all = source.all()?;
 
-            recording.count_trace(&all);
+            recording.count_trace(&all, provenance["end_ns"].as_i64());
             history = Box::new(recording.events(pid.i()));
 
             parsed = Some(all);

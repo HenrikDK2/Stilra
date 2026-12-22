@@ -118,7 +118,7 @@ fn nested_popups_in_reverse_order_clear_on_lock_and_parent_hide() {
     // 1) Locking clears both parent and nested child popup rects and blocks popup_rect().
     let lock = client.bind_default::<LockManager>().lock(&q, ());
     pump(&mut client, &mut state);
-    assert!(state.session_lock.locked());
+    assert!(state.session.lock.locked());
     assert!(rect_of(&state, p1_id).is_none(), "parent cleared on lock");
     assert!(rect_of(&state, p2_id).is_none(), "child cleared on lock");
     assert!(state.popup_rect(p2_id).is_none());
@@ -126,13 +126,13 @@ fn nested_popups_in_reverse_order_clear_on_lock_and_parent_hide() {
     // 2) Unlock restores both; hiding the toplevel while unlocked clears nested child
     //    in a single position_popups() call (proves fixed-point convergence).
     state.prepare_present();
-    state.seq += 1;
-    let seq = state.seq;
+    state.clock.seq += 1;
+    let seq = state.clock.seq;
     state.lock_frame_shown(seq);
     pump(&mut client, &mut state);
     lock.unlock_and_destroy();
     pump(&mut client, &mut state);
-    assert!(!state.session_lock.locked());
+    assert!(!state.session.lock.locked());
     assert!(rect_of(&state, p2_id).is_some());
 
     state
@@ -189,7 +189,7 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
     // Lock session, then create and commit a second popup while locked.
     let lock = client.bind_default::<LockManager>().lock(&q, ());
     pump(&mut client, &mut state);
-    assert!(state.session_lock.locked());
+    assert!(state.session.lock.locked());
 
     let (p_surf, _p_xdg, _p_role) = make_popup(&wm_base, &compositor, &top_xdg, &q);
     p_surf.commit();
@@ -207,13 +207,13 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
 
     // Unlock: only the committed popup receives its deferred initial configure.
     state.prepare_present();
-    state.seq += 1;
-    let seq = state.seq;
+    state.clock.seq += 1;
+    let seq = state.clock.seq;
     state.lock_frame_shown(seq);
     pump(&mut client, &mut state);
     lock.unlock_and_destroy();
     pump(&mut client, &mut state);
-    assert!(!state.session_lock.locked());
+    assert!(!state.session.lock.locked());
     assert_eq!(
         client.probe.popup_configures, 1,
         "only the committed popup must receive its configure after unlock"

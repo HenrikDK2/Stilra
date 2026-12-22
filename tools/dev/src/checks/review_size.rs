@@ -299,3 +299,6 @@ pub fn run(args: &[String]) -> ExitCode {
         Err(message) => usage_error(&message),
     }
 }
+
+#[cfg(test)]
+mod tests;

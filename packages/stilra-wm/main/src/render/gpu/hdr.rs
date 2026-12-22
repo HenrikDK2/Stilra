@@ -187,9 +187,10 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
             }
 
             let pointer = state
+                .pointer
                 .cursor
                 .pass
-                .map(|at| sprite_rect(at, state.cursor.image()));
+                .map(|at| sprite_rect(at, state.pointer.cursor.image()));
             let veil = pointer.and_then(|rect| state.veil_areas(rect.clip(state.bounds())).next());
             pointer_veil = veil.map_or(0, |(_, alpha)| alpha);
         }

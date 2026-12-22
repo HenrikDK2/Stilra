@@ -32,9 +32,9 @@ impl Bisect {
         self.timer.set(0)?;
 
         if let Some((revision, original)) = self.restore.take()
-            && revision == state.profile_capture.revision
+            && revision == state.diagnostics.capture.revision
         {
-            state.profile_capture.force_software_cursor(false);
+            state.diagnostics.capture.force_software_cursor(false);
             state.reload(original);
             state.dirty = crate::render::Damage::full(state.w, state.h);
         }
@@ -50,7 +50,8 @@ impl Bisect {
     ) -> io::Result<&'static str> {
         self.restore(state)?;
 
-        if case == "renderer" || case == "cursor-plane" && !state.profile_capture.cursor_plane() {
+        if case == "renderer" || case == "cursor-plane" && !state.diagnostics.capture.cursor_plane()
+        {
             return Ok("ok unavailable");
         }
 
@@ -83,9 +84,10 @@ impl Bisect {
         }
 
         self.timer.set(30_000_000_000)?;
-        self.restore = Some((state.profile_capture.revision, original));
+        self.restore = Some((state.diagnostics.capture.revision, original));
         state
-            .profile_capture
+            .diagnostics
+            .capture
             .force_software_cursor(case == "cursor-plane");
         state.reload(variant);
         state.dirty = crate::render::Damage::full(state.w, state.h);

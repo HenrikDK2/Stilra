@@ -38,7 +38,7 @@ impl State {
             output.resize_memory(w, h);
         }
 
-        self.presented = None;
+        self.direct.presented = None;
         self.dirty = Damage::new(w, h);
 
         for surface in &mut self.surfaces {
@@ -46,12 +46,12 @@ impl State {
         }
 
         // Notice banners are placed for the old size.
-        self.banner = None;
-        self.notice.previous = None;
+        self.overlays.banner = None;
+        self.overlays.notice.previous = None;
 
-        let x = self.hover.position.0.clamp(0.0, f64::from(w - 1));
-        let y = self.hover.position.1.clamp(0.0, f64::from(h - 1));
-        self.hover.position = (x, y);
+        let x = self.pointer.hover.position.0.clamp(0.0, f64::from(w - 1));
+        let y = self.pointer.hover.position.1.clamp(0.0, f64::from(h - 1));
+        self.pointer.hover.position = (x, y);
     }
 
     /// The KMS output came back, possibly on another monitor.
@@ -64,7 +64,7 @@ impl State {
 
         output.refresh_mhz = refresh_mhz;
         output.set_native_size(size);
-        self.share.refresh_mhz = refresh_mhz as u32;
+        self.consent.share.refresh_mhz = refresh_mhz as u32;
         self.repack_outputs();
         self.lock_outputs_changed();
         self.trace_outputs();
@@ -110,7 +110,7 @@ fn a_replaced_display_keeps_its_windows_and_pointer_on_screen() {
     let corner = wm_core::layout::Rect::new(1500, 800, 400, 250);
     assert!(state.model.set_float(8, true, corner));
     state.arrange();
-    state.hover.position = (1900.0, 1070.0);
+    state.pointer.hover.position = (1900.0, 1070.0);
     let before = state.model.rect(7).unwrap();
     assert!(before.w > 1280, "the window fills the first display");
 
@@ -124,7 +124,7 @@ fn a_replaced_display_keeps_its_windows_and_pointer_on_screen() {
         let after = state.model.rect(window).unwrap();
         assert_eq!(after.clip(bounds), after, "window {window}");
     }
-    assert_eq!(state.hover.position, (1279.0, 719.0));
+    assert_eq!(state.pointer.hover.position, (1279.0, 719.0));
     assert_eq!(state.dirty.iter().next(), Some(bounds));
 
     // The same display changes nothing.

@@ -98,7 +98,7 @@ fn lock_focus_cannot_receive_an_old_key_release_during_reset() {
         .bind_default::<Manager>()
         .lock(&peer.queue.handle(), ());
     fixture.pump();
-    assert!(fixture.harness.state.session_lock.locked());
+    assert!(fixture.harness.state.session.lock.locked());
     fixture.harness.state.reset_input();
     fixture.pump();
     assert_eq!(fixture.keys(0), [(KEY, true)]);
