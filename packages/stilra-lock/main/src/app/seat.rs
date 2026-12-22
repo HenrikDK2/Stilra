@@ -37,7 +37,9 @@ impl SeatHandler for App {
     }
 
     fn pointer_event(&mut self, output: OutputId, event: PointerEvent) {
-        let editable = self.stage == Stage::Ready && self.seat.keyboard_focus() == Some(output);
+        let editable = self.stage == Stage::Ready
+            && self.seat.keyboard_focus().is_some()
+            && self.screens.content() == Some(output);
 
         if editable && self.painting.text_pointer(&mut self.secret, event) {
             self.redraw();

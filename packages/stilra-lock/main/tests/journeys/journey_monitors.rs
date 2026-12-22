@@ -1,5 +1,6 @@
 //! The lock screen on two monitors, one of them plugged in while the session is locked.
 
+use stilra_journey::lockgreet::{clock, commits};
 use stilra_journey::{Frame, Journey, Meta, Options, Pixels, frame, lockgreet};
 
 const LOCK_MONITORS: Meta = Meta {
@@ -16,9 +17,12 @@ const LOCK_MONITORS: Meta = Meta {
     ..Meta::DEFAULT
 };
 
-const LOCK_FOCUSED_MONITOR: Meta = Meta {
-    name: "lock_focused_monitor",
-    risk: "the text cursor waits on another monitor than the one that was in use",
+const LOCK_PRIMARY_MONITOR: Meta = Meta {
+    name: "lock_primary_monitor",
+    risk: "the clock and the password field show on another monitor than the primary one, on \
+           several or, for a frame, on the wrong one; typed text is lost when they move; the \
+           other monitors are drawn again for every key",
+    doc: "docs/usage/monitors.md#primary-monitor",
     ..LOCK_MONITORS
 };
 
@@ -97,43 +101,89 @@ fn lock_monitors() {
     });
 }
 
-/// The password field and its ring on the monitor in `column`.
-fn field(frame: &Frame, column: i32) -> Vec<[u8; 3]> {
-    let left = column * WIDTH;
-    let pixels = (300..370).flat_map(|y| (240..560).map(move |x| (left + x, y)));
-    pixels
-        .map(|(x, y)| frame.rgb(x as usize, y as usize))
+/// Pixels of the monitor in `column`.
+fn picture(frame: &Frame, column: i32) -> Vec<[u8; 3]> {
+    let left = (column * WIDTH) as usize;
+    (0..SIZE.1 as usize)
+        .flat_map(|y| (left..left + WIDTH as usize).map(move |x| (x, y)))
+        .map(|(x, y)| frame.rgb(x, y))
         .collect()
 }
 
 #[test]
-fn lock_focused_monitor() {
+fn lock_primary_monitor() {
     let options = Options {
         size: SIZE,
         outputs: 2,
         ..Options::default()
     };
-    stilra_journey::run(&LOCK_FOCUSED_MONITOR, options, |journey: &mut Journey| {
+    stilra_journey::run(&LOCK_PRIMARY_MONITOR, options, |journey: &mut Journey| {
         let helper = lockgreet::lock_helper(&journey.home());
         let env = lockgreet::lock_env(&helper);
-        let mut fields = Vec::new();
-        for monitor in ["1", "2"] {
-            journey.key(&format!("Super+{monitor}"));
+        let mut pictures = Vec::new();
+        for in_use in ["1", "2"] {
+            journey.key(&format!("Super+{in_use}"));
             let lock = lockgreet::launch(journey, env!("CARGO_BIN_EXE_stilra-lock"), &env);
             journey.until("the lock to draw", |journey| {
+                assert!(
+                    !clock(&journey.frame(), WIDTH),
+                    "never on the other monitor"
+                );
                 lockgreet::printed(journey.app(lock), "drawn") > 0
             });
-            let frame = journey.until_frame("one focused field", |frame| {
-                field(frame, 0) != field(frame, 1)
-            });
-            fields.push([field(&frame, 0), field(&frame, 1)]);
-            journey.text("journey");
-            journey.key("Return");
-            assert!(journey.until_exit(lock), "the lock exits 0 once PAM grants");
+            let frame = journey.until_frame("the clock on the primary", |f| clock(f, 0));
+            journey.frames(5);
+            assert_eq!(frame, journey.frame(), "it rests");
+            pictures.push([picture(&frame, 0), picture(&frame, 1)]);
+
+            if in_use == "1" {
+                journey.text("journey");
+                journey.key("Return");
+                assert!(journey.until_exit(lock), "the lock exits 0 once PAM grants");
+            }
         }
-        fields[1].reverse();
-        assert!(fields[0] == fields[1], "the focused field changes monitor");
+        assert!(pictures[0] == pictures[1], "whichever monitor was in use");
+        let [_, backdrop] = &pictures[0];
+        // The second lock still holds. Both monitors have the same wallpaper.
+        let lock = 1;
+
+        journey.step("keys and clicks");
+        let drawn = commits(&journey.app(lock).log(), "WM-2");
+        journey.pointer_to(WIDTH + 400, 325);
+        journey.click(WIDTH + 400, 325);
+        journey.text("jour");
+        let typed = journey.until_frame("four dots on the primary", |frame| {
+            let dots = [300, 320, 60, 12];
+            frame
+                .pixels(dots)
+                .filter(|(_, _, rgb)| rgb[0] > 150)
+                .count()
+                > 40
+        });
+        assert!(picture(&typed, 1) == *backdrop, "nothing changes there");
+        assert_eq!(commits(&journey.app(lock).log(), "WM-2"), drawn);
+        journey.shot_frame("typed", &typed);
+
+        journey.step("another primary");
+        let content = picture(&typed, 0);
+        let moved = |frame: &Frame| {
+            assert!(!(clock(frame, 0) && clock(frame, WIDTH)), "never on both");
+            picture(frame, 1) == content && picture(frame, 0) == *backdrop
+        };
+        journey.ctl("output primary WM-2").expect("a new primary");
+        journey.until_frame("the content with its typed text on WM-2", moved);
+        journey.ctl("output off WM-2").expect("unplugged");
+        journey.until_frame("the content on the monitor that is left", |frame| {
+            frame.width == WIDTH as usize && picture(frame, 0) == content
+        });
+        journey.ctl("output on WM-2").expect("plugged in again");
+        journey.until_frame("the content back on WM-2", |frame| {
+            frame.width == 2 * WIDTH as usize && moved(frame)
+        });
+        journey.text("ney");
+        journey.key("Return");
+        assert!(journey.until_exit(lock), "the whole password was typed");
     });
 }
 
-stilra_journey::catalog!(LOCK_MONITORS, LOCK_FOCUSED_MONITOR);
+stilra_journey::catalog!(LOCK_MONITORS, LOCK_PRIMARY_MONITOR);

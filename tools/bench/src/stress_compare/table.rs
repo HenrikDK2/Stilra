@@ -39,7 +39,7 @@ fn column(header: &[&str], name: &str) -> Option<usize> {
     header.iter().position(|cell| *cell == name)
 }
 
-/// Collect wm CPU, PSS and lag p95 per phase, and peer CPU and wakeups per phase and process.
+/// Collect wm CPU, PSS and lag per phase, and peer CPU and wakeups per phase and process.
 pub fn parse(markdown: &str) -> Rows {
     let mut rows = Rows::new();
     let mut visits = Visits::default();
@@ -76,6 +76,8 @@ pub fn parse(markdown: &str) -> Rows {
                 ("wm CPU s", "cpu_s"),
                 ("PSS MiB", "pss_mib"),
                 ("p95", "lag_p95_ms"),
+                ("probes", "lag_probes"),
+                ("> 50 ms", "lag_slow"),
             ] {
                 if let Some(v) = value(name) {
                     entry.insert(metric, v);

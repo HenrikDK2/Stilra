@@ -2,7 +2,8 @@
 
 use super::{Session, track};
 use crate::common::Result;
-use std::fs;
+use std::fs::{self, File};
+use std::io;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -66,23 +67,45 @@ impl Session {
 }
 
 fn process_state(pid: u32) -> Result<Option<(char, u32)>> {
-    let text = match fs::read_to_string(format!("/proc/{pid}/stat")) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(format!("client state {pid}: {error}")),
+    let stat = File::open(format!("/proc/{pid}/stat"));
+    let Some(text) = read_stat(stat).map_err(|error| format!("client state {pid}: {error}"))?
+    else {
+        return Ok(None);
     };
+    parse_state(&text)
+}
+
+/// State and process group from the text of a `/proc/PID/stat`.
+fn parse_state(text: &str) -> Result<Option<(char, u32)>> {
     let (_, fields) = text.rsplit_once(") ").ok_or("invalid process stat")?;
     let mut fields = fields.split_whitespace();
     let state = fields
         .next()
         .and_then(|value| value.chars().next())
         .ok_or("missing process state")?;
-    let group = fields
-        .nth(1)
-        .ok_or("missing process group")?
-        .parse()
-        .map_err(|e| format!("process group: {e}"))?;
+    let group = fields.nth(1).ok_or("missing process group")?;
+    // The kernel reports this for a process it is just releasing.
+    if group == "-1" {
+        return Ok(None);
+    }
+    let group = group.parse().map_err(|e| format!("process group: {e}"))?;
     Ok(Some((state, group)))
+}
+
+/// What reading `/proc/PID/stat` reports when the process ended after it was opened.
+const ESRCH: i32 = 3;
+
+/// The text of a `/proc/PID/stat`, or `None` when the process is gone.
+fn read_stat(stat: io::Result<File>) -> io::Result<Option<String>> {
+    match stat.and_then(io::read_to_string) {
+        Ok(text) => Ok(Some(text)),
+        Err(error)
+            if error.kind() == io::ErrorKind::NotFound || error.raw_os_error() == Some(ESRCH) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 fn group_alive(group: u32) -> Result<bool> {
@@ -184,6 +207,23 @@ mod tests {
                 .terminate_client(pid, Duration::from_secs(2))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_process_that_ends_between_opening_and_reading_its_state_is_gone() {
+        let mut child = Command::new("sleep").arg("30").spawn().unwrap();
+        let stat = File::open(format!("/proc/{}/stat", child.id()));
+        assert!(stat.is_ok());
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert_eq!(read_stat(stat).unwrap(), None);
+    }
+
+    #[test]
+    fn a_process_being_released_has_no_group_and_is_gone() {
+        assert_eq!(parse_state("7 (a) b) S 1 7 7 0").unwrap(), Some(('S', 7)));
+        assert_eq!(parse_state("7 (sleep) X 0 -1 -1 0").unwrap(), None);
+        assert!(parse_state("7 (sleep) S 1 seven").is_err());
     }
 
     fn empty_session(root: &Scratch) -> Session {

@@ -102,6 +102,7 @@ fn preflight(mode: &str, rules: &mut Rules) {
         ("ui home", "check-ui-home"),
         ("line limit", "check-lines"),
         ("module structure", "check-structure"),
+        ("span map", "check-span-map"),
         ("guard rails", "check-guards"),
     ] {
         rules.tool(name, &[command]);

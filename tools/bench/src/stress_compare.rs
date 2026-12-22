@@ -3,7 +3,8 @@
 //! Each side needs two or more runs; `judge` decides whether a metric changed. Every metric is
 //! lower-is-better. Owner acceptance: total wm+panel CPU seconds gain at least 2% (quick
 //! iterations), or with `--confirm` (full release run) wm and panel CPU per composed frame each
-//! gain at least 2%; no input-lag p95 or PSS regression anywhere. Evidence that is too weak
+//! gain at least 2%; no input-lag regression of the whole run, no phase that lags clearly more,
+//! and no PSS regression anywhere. Evidence that is too weak
 //! either way, or frames that got dearer, leave it inconclusive; missing evidence is an error.
 
 mod accept;
@@ -14,7 +15,7 @@ mod load;
 mod table;
 
 use crate::common::{Result, finish};
-use accept::Acceptance;
+use accept::{Acceptance, PHASE_P95, phase_lags};
 use judge::{Evidence, judge};
 pub(crate) use load::Rows;
 use load::capture;
@@ -33,6 +34,8 @@ const METRICS: &[(&str, &str)] = &[
     ("compose_p50_ms", "compose p50 ms"),
     ("wakeups_s", "wakeups/s"),
     ("lag_p95_ms", "lag p95 ms"),
+    ("lag_middle_ms", "middle phase's lag p95 ms"),
+    ("lag_slow_pct", "lag over 50 ms %"),
     ("pss_mib", "PSS MiB"),
     ("scene_px", "scene px"),
     ("scale_damage_px", "scale-damage px"),
@@ -208,7 +211,13 @@ pub(crate) fn compare(
         let (process, phase, metric) = key;
         let j = judge(b, h);
         acceptance.add((process, phase, metric), label(metric), &j);
-        if all || phase == "all" || process == "wm" && j.evidence >= Evidence::Likely {
+        let word = match (*metric == PHASE_P95, phase_lags(phase, metric, &j)) {
+            (true, true) => "lags more",
+            (true, false) => "-",
+            (false, _) => j.word(),
+        };
+        let moved = word != "-" && j.evidence >= Evidence::Likely || word == "lags more";
+        if all || phase == "all" || process == "wm" && moved {
             lines.push(format!(
                 "| {process} | {phase} | {} | {:.3} | {:.3} | {:+.1}% | ±{:.1}% | {} |",
                 label(metric),
@@ -216,7 +225,7 @@ pub(crate) fn compare(
                 j.head,
                 j.delta,
                 j.spread,
-                j.word()
+                word
             ));
         }
     }

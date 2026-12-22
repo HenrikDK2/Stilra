@@ -40,6 +40,8 @@ pub(crate) struct Content {
     pub(crate) clock: ClockReading,
     pub(crate) text: Text,
     pub(crate) icons: stilra_icons::Icons,
+    /// Icons a new panel loaded before its first frame, until the other panels repaint them.
+    pub(crate) preloaded_icons: Vec<(stilra_wlclient::OutputId, String)>,
     pub(crate) dock: AppGroups,
     pub(crate) measure: bool,
     profile: bool,
@@ -64,6 +66,7 @@ impl Content {
                 &config.icon_theme,
                 stilra_desktop::icon_lookup(),
             ),
+            preloaded_icons: Vec::new(),
             dock: AppGroups::default(),
             config,
             clock: timer.start(&services.system.clock)?,

@@ -74,6 +74,27 @@ fn max_of(left: Option<f64>, right: Option<f64>) -> Option<f64> {
     }
 }
 
+/// The whole run's lag. A phase has 3 to 88 probes, so its p95 is close to its highest value and
+/// the worst phase of a run says little; the middle phase and all probes together say more.
+fn lag(rows: &mut Rows, windows: &[(String, f64, f64)]) {
+    let (mut p95, mut probes, mut slow) = (Vec::new(), 0.0, 0.0);
+    for (phase, ..) in windows {
+        let Some(row) = rows.get(&("wm".to_owned(), phase.clone())) else {
+            continue;
+        };
+        p95.extend(row.get("lag_p95_ms").copied());
+        probes += row.get("lag_probes").copied().unwrap_or(0.0);
+        slow += row.get("lag_slow").copied().unwrap_or(0.0);
+    }
+    let all = rows.entry(("wm".into(), "all".into())).or_default();
+    if !p95.is_empty() {
+        all.insert("lag_middle_ms", summary(&p95).0);
+    }
+    if probes > 0.0 {
+        all.insert("lag_slow_pct", 100.0 * slow / probes);
+    }
+}
+
 fn per(rows: &mut Rows, process: &str, phase: &str, metric: &'static str, cpu: f64, count: f64) {
     if count > 0.0
         && let Some(entry) = rows.get_mut(&(process.to_owned(), phase.to_owned()))
@@ -101,6 +122,7 @@ pub fn capture(dir: &Path) -> Result<Rows> {
     let mut rows = table::parse(&read(&dir.join("stress.md"))?);
     let frames = frames(&read(&dir.join("frames.jsonl"))?, &windows)?;
     aggregate(&mut rows, &windows, &frames.counts);
+    lag(&mut rows, &windows);
     if !frames.durations_ms.is_empty() {
         rows.entry(("wm".into(), "all".into()))
             .or_default()
@@ -230,6 +252,20 @@ mod tests {
         assert!(!all("bar").contains_key("wakeups_s"));
         assert!(all("single").is_empty());
         assert_eq!(all("wm")["cpu_ms_per_frame"], 100.);
+    }
+    #[test]
+    fn the_whole_runs_lag_is_its_middle_phase_and_all_its_probes() {
+        let windows: Vec<_> = ["a", "b", "idle", "c"].map(|n| (n.into(), 0., 1.)).into();
+        let mut rows = table::parse(
+            "| phase | wm CPU s | probes | p95 | max | > 50 ms |\n|---|---|---|---|---|---|\n|a|1|3|7.5|7.5|0|\n|b|1|17|300|300|6|\n|idle|1|0|-|-|0|\n|c|1|80|40|90|4|\n",
+        );
+        lag(&mut rows, &windows);
+        let all = &rows[&("wm".to_owned(), "all".to_owned())];
+        assert_eq!((all["lag_middle_ms"], all["lag_slow_pct"]), (40., 10.));
+
+        let mut quiet = table::parse("| phase | wm CPU s |\n|---|---|\n|a|1|\n");
+        lag(&mut quiet, &windows);
+        assert!(quiet[&("wm".to_owned(), "all".to_owned())].is_empty());
     }
     #[test]
     fn composed_frames_inside_the_phases_give_counts_and_durations() {

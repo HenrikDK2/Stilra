@@ -1,0 +1,67 @@
+use super::*;
+
+fn owned(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| word.to_string()).collect()
+}
+
+#[test]
+fn test_functions_are_read_with_their_modules() {
+    let source = parse(
+        r##"
+        //! #[test] fn in_a_comment() {}
+        const TEXT: &str = "#[test] fn in_a_string() {}";
+        macro_rules! case { ($name:ident) => { #[test] fn $name() {} #[test] fn catalog() {} }; }
+        #[cfg(test)]
+        mod tests {
+            #[test]
+            #[ignore = "slow [really]"]
+            fn ignored() { if true { } }
+            mod deep { #[stilra_unit::test] pub(crate) fn unit() {} }
+            #[cfg(test)] fn helper() {}
+            #[test_case(1)] fn other_attribute() {}
+        }
+        #[path = "elsewhere/mod.rs"]
+        mod here;
+        mod plain;
+        #[test] async fn root() {}
+        "##,
+    );
+    assert_eq!(
+        source,
+        Source {
+            functions: vec![
+                owned(&["tests", "ignored"]),
+                owned(&["tests", "deep", "unit"]),
+                owned(&["root"]),
+            ],
+            renamed: vec![("elsewhere/mod.rs".into(), "here".into())],
+        }
+    );
+}
+
+#[test]
+fn a_test_counts_only_under_its_own_modules() {
+    let names = BTreeSet::from(["state::tests::known", "journey_a::slide", "alone"]);
+    let has = |file: &str, function: &[&str]| listed(&names, &modules(file), &owned(function));
+    assert!(has("p/src/state.rs", &["tests", "known"]));
+    assert!(has("p/src/state/tests.rs", &["known"]));
+    assert!(has("p/tests/journeys/journey_a.rs", &["slide"]));
+    assert!(has("p/tests/alone.rs", &["alone"]));
+    // A library without tests of its own compiles none of these.
+    assert!(!has("p/src/session.rs", &["tests", "known"]));
+    assert!(!has("p/src/state.rs", &["tests", "unknown"]));
+}
+
+#[test]
+fn a_module_from_another_place_has_the_name_its_parent_gives_it() {
+    let renamed = [
+        Renamed::new("p/tests/outer.rs", ("shared/mod.rs".into(), "inner".into())),
+        Renamed::new("p/tests/shared/mod.rs", ("../far.rs".into(), "near".into())),
+    ];
+    let paths = |file: &str| module_paths(modules(file), &renamed);
+    assert_eq!(
+        paths("p/tests/shared/part.rs")[1],
+        owned(&["p", "tests", "outer", "inner", "part"])
+    );
+    assert!(paths("p/tests/far.rs").contains(&owned(&["p", "tests", "outer", "inner", "near"])));
+}

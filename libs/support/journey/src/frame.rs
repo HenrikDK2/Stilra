@@ -137,14 +137,19 @@ impl Pixels for Frame {
     }
 
     fn rows_with_run(&self, rect: Rect, color: [u8; 3], tolerance: u8, run: usize) -> Vec<i32> {
-        let mut near = near(color, tolerance);
+        // Cases call this many times per full frame, so it keeps its own comparison: calling
+        // `near` made `appimage_icons` half a second slower.
+        let [red, green, blue] = color;
         let mut matches = Vec::new();
 
         for (_, row, quads) in rows(self, rect) {
             let mut length = 0;
 
-            for quad in quads {
-                length = if near(*quad) { length + 1 } else { 0 };
+            for &[b, g, r, _] in quads {
+                let near = r.abs_diff(red) <= tolerance
+                    && g.abs_diff(green) <= tolerance
+                    && b.abs_diff(blue) <= tolerance;
+                length = if near { length + 1 } else { 0 };
 
                 if length >= run {
                     matches.push(row);
@@ -158,16 +163,18 @@ impl Pixels for Frame {
 }
 
 /// Whether a pixel is within `tolerance` of `color`. Most pixels repeat the one before, whose
-/// answer then stands.
+/// answer then stands. Compares channel by channel: tests run without optimization, where a
+/// call per pixel costs more than the rest of the scan.
 fn near([red, green, blue]: [u8; 3], tolerance: u8) -> impl FnMut([u8; 4]) -> bool {
-    let color = [blue, green, red, 0];
-    let mut last = color;
+    let mut last = (blue, green, red);
     let mut answer = true;
 
-    move |quad| {
-        if quad != last {
-            last = quad;
-            answer = bgra_distance(quad, color) <= tolerance;
+    move |[b, g, r, _]| {
+        if b != last.0 || g != last.1 || r != last.2 {
+            last = (b, g, r);
+            answer = r.abs_diff(red) <= tolerance
+                && g.abs_diff(green) <= tolerance
+                && b.abs_diff(blue) <= tolerance;
         }
 
         answer

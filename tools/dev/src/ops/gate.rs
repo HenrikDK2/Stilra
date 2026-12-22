@@ -1,9 +1,9 @@
-//! `gate`: lint, affected tests and journeys in parallel slots, one summary (port of gate.py).
+//! `gate`: lint, shipped builds, affected tests and journeys in parallel slots, one summary.
 //!
 //! `--changed` limits tests to crates the branch affects and runs the tier-2 `journey-boot gate`
 //! when session code or shared build inputs changed. A clean tree that already passed a stage
-//! with the same inputs skips it (`gate_cache`); `--no-cache` forces every stage. Output is at most
-//! five lines; failure excerpts go to `.target/logs/gate-summary.log`, stage logs to
+//! with the same inputs skips it (`gate_cache`); `--no-cache` forces every stage. Output is one
+//! line per stage and one for the failures; failure excerpts go to `.target/logs/gate-summary.log`, stage logs to
 //! `.target/logs/gate-*.log`.
 
 use super::gate_cache::{GateCache, LINT_COMMAND};
@@ -32,6 +32,9 @@ const BOOT_PREFIXES: [&str; 11] = [
     "Cargo.lock",
     "rust-toolchain.toml",
 ];
+
+/// The stages of a normal gate that run side by side, in the order of its summary.
+const STAGES: [&str; 4] = ["lint", "shipped", "tests", "journey"];
 
 type Plan = Vec<(&'static str, Vec<String>)>;
 
@@ -95,7 +98,8 @@ fn build_plan(narrow: bool, skip: &[&str]) -> Result<Plan> {
     }
 
     let lint = LINT_COMMAND.iter().map(|s| s.to_string()).collect();
-    let mut plan: Plan = vec![("lint", lint), ("tests", tests)];
+    let shipped = vec![LINT_COMMAND[0].to_string(), "check-shipped".to_string()];
+    let mut plan: Plan = vec![("lint", lint), ("shipped", shipped), ("tests", tests)];
 
     if journey_needed(&changes) {
         plan.push(("journey", vec!["just".into(), "journey".into()]));
@@ -105,6 +109,13 @@ fn build_plan(narrow: bool, skip: &[&str]) -> Result<Plan> {
     plan.retain(|(name, _)| !skip.contains(name));
 
     Ok(plan)
+}
+
+/// What runs after green full tests: it reads the names of all tests from their build.
+fn list_plan() -> Plan {
+    let command = [LINT_COMMAND[0], "check-test-list"].map(str::to_string);
+
+    vec![("list", command.into())]
 }
 
 /// Run every stage of `plan` that the cache cannot answer; results in plan order.
@@ -212,10 +223,7 @@ fn gate(args: &[String]) -> Result<i32> {
         return Err("--full runs everything: drop --changed".into());
     }
 
-    if let Some(bad) = skip
-        .iter()
-        .find(|s| !["lint", "tests", "journey"].contains(s))
-    {
+    if let Some(bad) = skip.iter().find(|s| !STAGES.contains(s)) {
         return Err(format!("--skip: invalid choice: {bad}"));
     }
 
@@ -224,6 +232,12 @@ fn gate(args: &[String]) -> Result<i32> {
     let cache = GateCache::new(target_dir().join("gate-cache"), !parsed.flag("--no-cache"));
     let plan = build_plan(narrow, &skip)?;
     let mut ordered = run_plan(&plan, &cache);
+
+    let tested = |(name, stage): &(String, Stage)| name == "tests" && stage.code == 0;
+
+    if !narrow && ordered.iter().any(tested) {
+        ordered.extend(run_plan(&list_plan(), &cache));
+    }
 
     if full && ordered.iter().all(|(_, stage)| stage.code == 0) {
         ordered.extend(run_full_stages());
@@ -234,7 +248,7 @@ fn gate(args: &[String]) -> Result<i32> {
         .map(|(_, s)| s.code)
         .find(|c| *c != 0)
         .unwrap_or(0);
-    let skipped: Vec<&str> = ["lint", "tests", "journey"]
+    let skipped: Vec<&str> = STAGES
         .into_iter()
         .filter(|name| !plan.iter().any(|(known, _)| known == name))
         .collect();
@@ -278,11 +292,25 @@ mod tests {
     /// This executable's own path ends in ` (deleted)` once a refresh or build replaced it.
     #[test]
     fn the_tests_stage_starts_through_the_wrapper() {
-        let plan = build_plan(false, &["lint", "journey"]).unwrap();
+        let plan = build_plan(false, &["lint", "shipped", "journey"]).unwrap();
         assert_eq!(
             plan,
             [("tests", vec![LINT_COMMAND[0].into(), "test-crates".into()])]
         );
+    }
+
+    #[test]
+    fn shipped_builds_are_checked_whatever_changed() {
+        for narrow in [false, true] {
+            let plan = build_plan(narrow, &[]).unwrap();
+            assert!(
+                plan.contains(&(
+                    "shipped",
+                    vec![LINT_COMMAND[0].into(), "check-shipped".into()]
+                )),
+                "{plan:?}"
+            );
+        }
     }
 
     #[test]

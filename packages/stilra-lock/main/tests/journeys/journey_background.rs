@@ -1,6 +1,7 @@
-//! Without a wallpaper companion, explicit solid mode still overrides the image.
-use std::fs;
-use stilra_journey::{Desktop, Meta, Options, lockgreet};
+//! What is behind the lock screen: the desktop's current picture of each monitor, else what the
+//! config names.
+use std::{fs, path::Path};
+use stilra_journey::{Desktop, Frame, Journey, Meta, Options, lockgreet};
 
 const LOCK_BACKGROUND: Meta = Meta {
     name: "lock_background",
@@ -45,7 +46,7 @@ fn lock_background() {
         );
     });
 }
-stilra_journey::catalog!(LOCK_BACKGROUND, LOCK_CURRENT_SLIDE);
+stilra_journey::catalog!(LOCK_BACKGROUND, LOCK_CURRENT_SLIDE, LOCK_WALLPAPERS);
 
 const LOCK_CURRENT_SLIDE: Meta = Meta {
     name: "lock_current_slide",
@@ -130,5 +131,126 @@ fn lock_current_slide() {
             blue > 100 && red < 8 && green < 8,
             "expected shaded blue, got {red},{green},{blue}"
         );
+    });
+}
+
+const LOCK_WALLPAPERS: Meta = Meta {
+    name: "lock_wallpapers",
+    risk: "a monitor shows another one's wallpaper behind the lock screen, a stretched copy, \
+           the wallpaper from before a change, or none when it is plugged in while locked",
+    doc: "docs/usage/monitors.md#primary-monitor",
+    paths: &[
+        "packages/stilra-lock/main",
+        "packages/stilra-wallpaper/main",
+        "libs/toolkit/image/src/wallpaper.rs",
+        "libs/facade/lock-screen/src",
+    ],
+    ..LOCK_BACKGROUND
+};
+
+const RED: [u8; 3] = [230, 20, 20];
+const GREEN: [u8; 3] = [20, 200, 20];
+const BLUE: [u8; 3] = [20, 20, 230];
+
+/// Twelve by six pixels: `edges` on the outer sixths, `middle` between them.
+fn picture(path: &Path, edges: [u8; 3], middle: [u8; 3]) -> String {
+    let row: Vec<_> = (0..12)
+        .flat_map(|x| if (2..10).contains(&x) { middle } else { edges })
+        .collect();
+    let mut bytes = b"P6\n12 6\n255\n".to_vec();
+    bytes.extend(row.repeat(6));
+    fs::write(path, bytes).expect("write a picture");
+
+    path.display().to_string()
+}
+
+/// The strongest channel at `x` in the middle row: which of the three colours is there.
+fn color(frame: &Frame, x: usize) -> usize {
+    let rgb = frame.rgb(x, 300);
+    let strongest = (0..3).max_by_key(|&channel| rgb[channel]).expect("three");
+    let others = (0..3).filter(|&channel| channel != strongest);
+    let clear = others
+        .map(|channel| rgb[channel])
+        .all(|other| other + 25 < rgb[strongest]);
+    assert!(clear, "a mix at {x}: {rgb:?}");
+
+    strongest
+}
+
+fn lock(journey: &mut Journey) -> usize {
+    let helper = lockgreet::lock_helper(&journey.home());
+    let env = lockgreet::lock_env(&helper);
+    let lock = lockgreet::launch(journey, env!("CARGO_BIN_EXE_stilra-lock"), &env);
+    journey.until("the lock to draw", |journey| {
+        lockgreet::printed(journey.app(lock), "drawn") > 0
+    });
+    lock
+}
+
+#[test]
+fn lock_wallpapers() {
+    let options = Options {
+        size: (800, 600),
+        outputs: 3,
+        desktop: Desktop::Own(
+            "the case gives each monitor its own picture and restarts the wallpaper app for it",
+        ),
+        ..Options::default()
+    };
+    let wallpaper = stilra_journey::wallpaper_app();
+    stilra_journey::run(&LOCK_WALLPAPERS, options, |journey: &mut Journey| {
+        let root = journey.root().to_owned();
+        let shared = picture(&root.join("shared.ppm"), RED, BLUE);
+        let green = picture(&root.join("green.ppm"), GREEN, GREEN);
+        let start = |journey: &mut Journey, more: &str| {
+            let config = root.join("wallpaper.conf");
+            let text = format!("wallpaper {{\n path = {shared}\n}}\n{more}");
+            fs::write(&config, text).expect("write the wallpaper config");
+            let config = config.to_str().expect("utf-8 path");
+            let exe = wallpaper.to_str().expect("utf-8 path");
+            journey.launch(exe, &["--config", config])
+        };
+        journey.ctl("output off WM-3").expect("unplugged");
+        journey
+            .ctl("output mode 1200x600 WM-2")
+            .expect("a wide monitor");
+        let shown = start(journey, "");
+        // The picture is twice as wide as high: only the wide monitor shows its edges.
+        let edges = |frame: &Frame| [10, 400, 810, 1400].map(|x| color(frame, x));
+        journey.until_frame("the shared picture on both", |frame| {
+            frame.width == 2000 && frame.rgb(400, 300) == BLUE && frame.rgb(810, 300) == RED
+        });
+
+        journey.step("each monitor's own crop");
+        let first = lock(journey);
+        let frame = journey.frame();
+        journey.shot_frame("crops", &frame);
+        assert_eq!(edges(&frame), [2, 2, 0, 2]);
+        journey.text("journey");
+        journey.key("Return");
+        assert!(journey.until_exit(first));
+
+        journey.step("a picture of its own");
+        journey.app(shown).kill();
+        let blocks = format!(
+            "wallpaper \"Stilra Virtual WM-2\" {{\n path = {green}\n}}\n\
+             wallpaper WM-3 {{\n path = {green}\n}}\n"
+        );
+        start(journey, &blocks);
+        journey.until_frame("the green one on WM-2 only", |frame| {
+            frame.rgb(400, 300) == BLUE && frame.rgb(1400, 300) == GREEN
+        });
+        lock(journey);
+        let frame = journey.frame();
+        journey.shot_frame("own", &frame);
+        assert_eq!(edges(&frame), [2, 2, 1, 1]);
+
+        journey.step("plugged in while locked");
+        journey.ctl("output on WM-3").expect("plugged in");
+        let frame = journey.until_frame("the third monitor's own picture", |frame| {
+            frame.width == 2800 && frame.rgb(2400, 300)[1] > 60
+        });
+        assert_eq!(edges(&frame), [2, 2, 1, 1]);
+        assert_eq!([2010, 2400, 2790].map(|x| color(&frame, x)), [1; 3]);
     });
 }

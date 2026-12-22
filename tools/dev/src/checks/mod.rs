@@ -50,12 +50,15 @@ mod review_size_json;
 mod rustfmt;
 pub(crate) mod scope;
 mod shaders;
+mod shipped;
+mod span_map;
 mod stamp_sources;
 mod step_summary;
 mod structure;
 mod switches;
 mod switches_bin;
 mod techniques;
+mod test_list;
 #[cfg(test)]
 mod tool_lines;
 mod uihome;
@@ -167,6 +170,21 @@ pub const COMMANDS: &[Command] = &[
         name: "check-test-switches",
         help: "test switches stay out of shipped binaries [--release|--binaries F...|--self-test]",
         run: switches::run,
+    },
+    Command {
+        name: "check-test-list",
+        help: "every test function runs, and every term of the CI test filters matches one (builds the tests)",
+        run: test_list::run,
+    },
+    Command {
+        name: "check-span-map",
+        help: "the profiler's span table names existing functions and matches docs/reference/trace.md",
+        run: span_map::run,
+    },
+    Command {
+        name: "check-shipped",
+        help: "every shipped program builds as its package does: release compiler, own features, no warnings",
+        run: shipped::run,
     },
     Command {
         name: "opt",

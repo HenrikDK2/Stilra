@@ -46,14 +46,14 @@ pub(super) fn profile_refusal(scanout: &Scanout, current: u64) -> Refused {
     refusal
 }
 
-#[cfg(test)]
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
     use crate::backend::kms::scanout::{Key, device, key_index};
     use crate::render::planes::PlaneModel;
     use wm_core::layout::Rect;
 
-    #[test]
+    #[stilra_unit::test]
     fn cursor_refusal_blames_cursor_before_composed_gpu_targets() {
         let model: PlaneModel = "default".parse().unwrap();
         let mut scanout = Scanout::new(device::fake_planes(&model), 7, &model);
@@ -88,7 +88,7 @@ mod tests {
         assert_eq!(surface, None);
     }
 
-    #[test]
+    #[stilra_unit::test]
     fn client_overlay_and_primary_carry_their_surface_id() {
         let model: PlaneModel = "default".parse().unwrap();
         let mut scanout = Scanout::new(device::fake_planes(&model), 7, &model);

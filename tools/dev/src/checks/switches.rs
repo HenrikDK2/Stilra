@@ -148,7 +148,7 @@ fn source_problems(sources: &[Source], names: &BTreeSet<String>) -> Vec<String> 
     issues
 }
 
-fn shipped_crates() -> Result<BTreeSet<String>> {
+pub(super) fn shipped_crates() -> Result<BTreeSet<String>> {
     let text = std::fs::read_to_string(repo::root().join("nix/packages.nix"))
         .map_err(|e| format!("nix/packages.nix: {e}"))?;
     let group = re(r"crates = \[([^\]]*)\]");

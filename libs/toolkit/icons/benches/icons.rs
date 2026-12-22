@@ -70,7 +70,7 @@ fn main() {
 
     bench.run("first-load/common12", || {
         let mut icons = Icons::default();
-        icons.preload(COMMON.iter().copied());
+        icons.preload(COMMON.iter().copied(), |_| {});
         while icons.has_pending() {
             icons.load_next();
         }

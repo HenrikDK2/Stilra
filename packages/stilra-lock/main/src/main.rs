@@ -10,6 +10,7 @@
 mod app;
 mod auth;
 mod background;
+mod late;
 use stilra_app::lock_watch as watch;
 
 const USAGE: &str = "stilra-lock [--watch [--sleep on|off]]";
