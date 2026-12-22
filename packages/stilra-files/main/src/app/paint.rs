@@ -149,7 +149,7 @@ impl App {
         })
     }
 
-    fn list_focus(&self) -> Option<usize> {
+    pub(super) fn list_focus(&self) -> Option<usize> {
         if self.input.keyboard_navigation()
             && !self.input.sidebar_focused
             && self.pathbar.edit.is_none()

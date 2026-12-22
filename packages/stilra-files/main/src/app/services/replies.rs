@@ -187,9 +187,12 @@ impl App {
                     path.display(),
                     space.available
                 ));
-                self.sidebar.spaces.insert(path, space);
-                self.damage.add(self.layout.sidebar);
-                self.damage.add(self.layout.footer);
+
+                // Every focus change asks again, usually for the same answer.
+                if self.sidebar.spaces.insert(path, space) != Some(space) {
+                    self.damage.add(self.layout.sidebar);
+                    self.damage.add(self.layout.footer);
+                }
             }
             Loaded::SourcesMeasured(request, size) => self.compress_measured(request, size),
             _ => {}

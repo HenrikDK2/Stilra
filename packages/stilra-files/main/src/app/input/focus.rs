@@ -47,9 +47,10 @@ impl App {
         };
 
         if self.input.navigation != mode {
+            // Only one of the two modes shows the ring, and only that call finds it.
+            self.damage_focus_ring();
             self.input.navigation = mode;
-            self.damage.add(self.layout.sidebar);
-            self.damage.add(self.layout.list.area());
+            self.damage_focus_ring();
         }
     }
 
