@@ -1,5 +1,10 @@
 //! Several monitors on one card, decided without a device: which CRTC and planes drive
-//! each connector ([`routes`]) and which modes a refused monitor tries next ([`ladder`]).
+//! each connector ([`routes`]), which modes a refused monitor tries next ([`ladder`]),
+//! which monitor a connector shows ([`known`]), when a burst of hotplug events is over
+//! ([`settle`]) and when a missing monitor counts as unplugged ([`absence`]).
 
+pub mod absence;
+pub mod known;
 pub mod ladder;
 pub mod routes;
+pub mod settle;

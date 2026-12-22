@@ -12,7 +12,7 @@ packages/<component>/<crate>/
     output/          outputs, scale/apply, surface placement/resampling
     effects/         blur grids/regions, paint order, backdrop damage history
     gpu/             Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
-    kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence
+    kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence; heads: CRTC/plane routes, fallback modes, monitor identity and hotplug settling for several monitors
     ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs
     capture/         client-buffer views/function-pointer FD resolver, damage/copies/downscale, exclusion overlays, share rings/frames/trace
     session/         resolve/spawn/respawn/reap commands/companions; report writes session logs/facts/config as DEFLATE ZIP
