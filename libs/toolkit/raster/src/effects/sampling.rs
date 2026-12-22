@@ -1,7 +1,10 @@
 //! Bilinear sampling for straight and premultiplied ARGB images.
 
+mod lanes;
+
 use super::blit_pixel;
 use crate::{Canvas, Rect};
+use lanes::Stripe;
 
 /// Reuse horizontal coordinates down each stripe without allocating for the image width.
 const COLUMNS: usize = 128;
@@ -56,6 +59,20 @@ fn sample_axis(
         near,
         far: (near + 1).min(source_length - 1),
         far_weight: source_position.fract(),
+    }
+}
+
+/// A row-major image and how its pixels become premultiplied.
+struct Source<'a, P> {
+    pixels: &'a [u32],
+    width: usize,
+    premultiply: P,
+}
+
+impl<P> Source<'_, P> {
+    #[inline]
+    fn row(&self, index: usize) -> &[u32] {
+        &self.pixels[index * self.width..][..self.width]
     }
 }
 
@@ -131,6 +148,14 @@ impl Canvas<'_> {
             return;
         }
 
+        let image = Source {
+            pixels: source,
+            width: source_width,
+            premultiply,
+        };
+        let premultiply = &image.premultiply;
+        let mut stripe = Stripe::new();
+        let mut blended = [0; COLUMNS];
         let mut columns = [AxisSample::default(); COLUMNS];
         for left in (clip.x..clip.x + clip.width as i32).step_by(COLUMNS) {
             let count = ((clip.x + clip.width as i32 - left) as usize).min(COLUMNS);
@@ -144,6 +169,9 @@ impl Canvas<'_> {
                 );
             }
 
+            stripe.start(columns);
+            let unscaled = columns.iter().all(|column| column.far_weight == 0.0);
+
             for y in clip.y..clip.y + clip.height as i32 {
                 let row = sample_axis(
                     y,
@@ -151,25 +179,37 @@ impl Canvas<'_> {
                     (region.y, region.height),
                     source_height,
                 );
-                let top = &source[row.near * source_width..][..source_width];
-                let bottom = &source[row.far * source_width..][..source_width];
+                let top = image.row(row.near);
                 let start = self.pixel_index(left, y);
                 let pixels = &mut self.pixels[start..][..count];
 
-                for (out, column) in pixels.iter_mut().zip(columns.iter()) {
-                    let top_left = premultiply(top[column.near]);
-                    let pixel = if column.far_weight == 0.0 && row.far_weight == 0.0 {
-                        top_left
-                    } else {
-                        let colors = Neighborhood {
-                            top_left,
-                            top_right: premultiply(top[column.far]),
-                            bottom_left: premultiply(bottom[column.near]),
-                            bottom_right: premultiply(bottom[column.far]),
-                        };
-                        bilinear(&colors, column.far_weight, row.far_weight)
+                if unscaled && row.far_weight == 0.0 {
+                    for (out, column) in pixels.iter_mut().zip(columns.iter()) {
+                        blit_pixel(out, premultiply(top[column.near]), opacity);
+                    }
+                    continue;
+                }
+
+                let unsure = |index: usize| {
+                    let (column, bottom) = (columns[index], image.row(row.far));
+                    let colors = Neighborhood {
+                        top_left: premultiply(top[column.near]),
+                        top_right: premultiply(top[column.far]),
+                        bottom_left: premultiply(bottom[column.near]),
+                        bottom_right: premultiply(bottom[column.far]),
                     };
-                    blit_pixel(out, pixel, opacity);
+                    bilinear(&colors, column.far_weight, row.far_weight)
+                };
+                stripe.blend(columns, row, &image, unsure, &mut blended);
+                let blended = &blended[..count];
+                let opaque = blended.iter().fold(u32::MAX, |all, pixel| all & pixel) >> 24 == 255;
+
+                if opacity == 255 && opaque {
+                    pixels.copy_from_slice(blended);
+                } else {
+                    for (out, &pixel) in pixels.iter_mut().zip(blended) {
+                        blit_pixel(out, pixel, opacity);
+                    }
                 }
             }
         }
@@ -204,4 +244,71 @@ fn a_region_crops_the_source_and_fills_the_destination() {
 
     canvas.blit_premultiplied_region(&source, (3, 1), region, Rect::new(0, 0, 2, 1), 255);
     assert_eq!(pixels, [0xff00_00ff, 0xffff_0000]);
+}
+
+/// The lanes must agree with the `f64` blend for every pixel, whatever the zoom.
+#[test]
+fn stripes_match_the_direct_blend_at_any_zoom_and_transparency() {
+    let mut state = 0x9e37_79b9_u32;
+    let mut random = || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state
+    };
+    let size = (61, 23);
+    let noise: Vec<u32> = (0..size.0 * size.1).map(|_| random()).collect();
+    // One-step differences put many blends on and beside exact ties.
+    let ties = noise
+        .iter()
+        .map(|p| 0xff80_8080 | p & 0x0001_0101)
+        .collect();
+
+    for source in [noise, ties] {
+        for (x, y, width, height) in [
+            (0.0, 0.0, 61.0, 23.0),
+            (3.0, 2.0, 40.0, 13.5),
+            (0.3, 0.7, 55.1, 19.9),
+            (10.0, 5.0, 25.0, 9.0),
+            (7.125, 3.5, 12.5, 4.5),
+        ] {
+            let region = Region {
+                x,
+                y,
+                width,
+                height,
+            };
+
+            for (out_width, out_height) in [(200, 72), (100, 36), (50, 18), (300, 54), (61, 23)] {
+                let destination = Rect::new(-3, 1, out_width, out_height);
+                let mut pixels = vec![0x4455_6677; 290 * 80];
+                let mut canvas = Canvas::new(&mut pixels, 290, 80, 290);
+                canvas.blit_premultiplied_region(&source, size, region, destination, 255);
+
+                for (index, &pixel) in pixels.iter().enumerate() {
+                    let (px, py) = ((index % 290) as i32, (index / 290) as i32);
+                    let mut expected = 0x4455_6677;
+                    if destination.intersect(Rect::new(px, py, 1, 1)).width == 1
+                        && destination.intersect(Rect::new(px, py, 1, 1)).height == 1
+                    {
+                        let column = sample_axis(px, (-3, out_width), (x, width), size.0);
+                        let row = sample_axis(py, (1, out_height), (y, height), size.1);
+                        let at = |x: usize, y: usize| source[y * size.0 + x];
+                        let colors = Neighborhood {
+                            top_left: at(column.near, row.near),
+                            top_right: at(column.far, row.near),
+                            bottom_left: at(column.near, row.far),
+                            bottom_right: at(column.far, row.far),
+                        };
+                        let color = bilinear(&colors, column.far_weight, row.far_weight);
+                        blit_pixel(&mut expected, color, 255);
+                    }
+                    assert_eq!(
+                        pixel, expected,
+                        "{px},{py} {region:?} {out_width}x{out_height}"
+                    );
+                }
+            }
+        }
+    }
 }

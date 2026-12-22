@@ -5,7 +5,7 @@ use stilra_ui::{
     widgets::{Badge, CropFrame, Menu},
 };
 
-use stilra_wlclient::{SurfaceDamage, still::Still};
+use stilra_wlclient::still::Still;
 
 use super::{
     Mode, Selection, Size, Tool, Topology,
@@ -16,6 +16,10 @@ use super::{
     selection::{logical_rect, pixel_rect},
     toolbar::{self, Toolbar},
 };
+
+pub(super) mod damage;
+mod partial;
+pub(super) use partial::{Shown, repaint};
 
 pub(super) struct Model<'a> {
     pub frames: &'a std::collections::BTreeMap<String, std::sync::Arc<Still>>,
@@ -40,47 +44,6 @@ pub(super) struct Model<'a> {
     pub notice: Option<&'a str>,
 }
 
-pub(super) fn damage(previous: &[u32], next: &[u32], size: Size) -> SurfaceDamage {
-    if previous.len() != next.len() {
-        return SurfaceDamage::Full;
-    }
-
-    let rows = previous
-        .chunks_exact(size.width as usize)
-        .zip(next.chunks_exact(size.width as usize));
-    let mut dirty = Rect::default();
-
-    for (y, (before, after)) in rows.enumerate() {
-        if before == after {
-            continue;
-        }
-
-        let mut changed = before.iter().zip(after);
-        let first = changed
-            .clone()
-            .position(|(a, b)| a != b)
-            .expect("different row");
-        let last = changed.rposition(|(a, b)| a != b).expect("different row");
-        dirty = dirty.union(Rect::new(
-            first as i32,
-            y as i32,
-            (last - first + 1) as i32,
-            1,
-        ));
-    }
-
-    if dirty.is_empty() {
-        SurfaceDamage::None
-    } else {
-        SurfaceDamage::Buffer {
-            x: dirty.x,
-            y: dirty.y,
-            width: dirty.width,
-            height: dirty.height,
-        }
-    }
-}
-
 impl Model<'_> {
     #[expect(
         clippy::too_many_arguments,
@@ -101,11 +64,7 @@ impl Model<'_> {
     ) {
         let selection = self.selection.filter(|selection| selection.output == id);
         let crop = selection.and_then(|selection| selection.crop.rect());
-        let pointer = self
-            .pointer
-            .filter(|(output, _)| *output == id)
-            .map(|(_, p)| p);
-        let candidate = crop.or_else(|| self.hover_candidate(id, name, bounds, pointer));
+        let candidate = self.candidate(id, name, bounds);
 
         if let Some(frame) = self.frames.get(name) {
             let visible = candidate
@@ -171,8 +130,25 @@ impl Model<'_> {
             pixels.fill(0xff12_1212);
         }
 
-        let mut canvas = Painter::new(pixels, (bounds.width, bounds.height), scale, shapes);
-        let mut brush = canvas.widgets(text, &look.theme);
+        self.draw_overlays((id, name), (bounds, scale), pixels, (shapes, text, look));
+    }
+
+    /// The dimmable area: the selection, or what a click would select.
+    fn candidate(&self, id: u32, name: &str, bounds: Rect) -> Option<Rect> {
+        self.selection
+            .filter(|selection| selection.output == id)
+            .and_then(|selection| selection.crop.rect())
+            .or_else(|| self.hover_candidate(id, name, bounds, self.pointer_on(id)))
+    }
+
+    fn pointer_on(&self, id: u32) -> Option<Point> {
+        self.pointer
+            .filter(|(output, _)| *output == id)
+            .map(|(_, point)| point)
+    }
+
+    fn toolbar(&self, id: u32, bounds: Rect) -> (Toolbar, toolbar::Controls) {
+        let selection = self.selection.filter(|selection| selection.output == id);
         let mut controls = self.controls;
 
         if selection.is_none() {
@@ -181,11 +157,31 @@ impl Model<'_> {
 
         let selected_tool = selection.and_then(|s| s.marks.selected().map(|(_, tool)| tool));
         let tool = selected_tool.unwrap_or(self.tool);
-        let toolbar = Toolbar::new(bounds, controls, tool, self.mode_widths);
 
-        if let Some(area) = candidate.filter(|rect| !rect.is_empty()) {
-            let obstruction = toolbar.readout_obstruction();
-            self.paint_crop(&mut brush, (name, selection), bounds, area, obstruction);
+        (
+            Toolbar::new(bounds, controls, tool, self.mode_widths),
+            controls,
+        )
+    }
+
+    pub fn draw_overlays(
+        &self,
+        (id, name): (u32, &str),
+        (bounds, scale): (Rect, Scale),
+        pixels: &mut [u32],
+        (shapes, text, look): (&mut Shapes, &mut Text, &Look),
+    ) {
+        let selection = self.selection.filter(|selection| selection.output == id);
+        let mut canvas = Painter::new(pixels, (bounds.width, bounds.height), scale, shapes);
+        let mut brush = canvas.widgets(text, &look.theme);
+        let (toolbar, controls) = self.toolbar(id, bounds);
+
+        if let Some(area) = self
+            .candidate(id, name, bounds)
+            .filter(|rect| !rect.is_empty())
+        {
+            self.crop_frame((name, selection), bounds, area, &toolbar)
+                .paint(&mut brush);
         }
 
         let feedback = |action| self.feedback.amount((id, Hit::Toolbar(action)), self.now);
@@ -196,7 +192,9 @@ impl Model<'_> {
                 tool: self.tool,
                 color: self.color,
                 width: self.width,
-                pointer: pointer.filter(|_| self.context.is_none() && self.typing.is_none()),
+                pointer: self
+                    .pointer_on(id)
+                    .filter(|_| self.context.is_none() && self.typing.is_none()),
                 feedback: &feedback,
                 focus: self.focus.filter(|_| self.focused_output == Some(id)),
                 history: selection
@@ -231,35 +229,32 @@ impl Model<'_> {
         }
     }
 
-    fn paint_crop(
+    fn crop_frame<'n>(
         &self,
-        brush: &mut stilra_ui::Brush<'_, '_>,
-        source: (&str, Option<&Selection>),
+        (name, selection): (&'n str, Option<&Selection>),
         bounds: Rect,
         area: Rect,
-        obstruction: Rect,
-    ) {
-        let (name, selection) = source;
+        toolbar: &Toolbar,
+    ) -> CropFrame<'n> {
         let confirmed = selection.is_some_and(|selection| selection.confirmed);
         let crop = CropFrame::new(bounds, area)
             .resizable(confirmed)
             .fixed_target(self.mode != Mode::Region);
+        let Some(frame) = self.frames.get(name) else {
+            return crop;
+        };
 
-        if let Some(frame) = self.frames.get(name) {
-            let (source_area, source) =
-                selection.map_or((bounds, frame.as_ref()), |s| s.source(bounds, frame));
-            let rect = pixel_rect(area, source_area, source);
-            let connector = (self.mode == Mode::Output).then_some(name);
-            let mark = selection
-                .and_then(|s| s.marks.selected())
-                .map(|(outline, _)| logical_rect(outline, source_area, source));
-            crop.readout(rect, connector)
-                .avoid_for_readout(obstruction)
-                .mark(mark)
-                .paint(brush);
-        } else {
-            crop.paint(brush);
-        }
+        let (source_area, source) =
+            selection.map_or((bounds, frame.as_ref()), |s| s.source(bounds, frame));
+        let rect = pixel_rect(area, source_area, source);
+        let connector = (self.mode == Mode::Output).then_some(name);
+        let mark = selection
+            .and_then(|s| s.marks.selected())
+            .map(|(outline, _)| logical_rect(outline, source_area, source));
+
+        crop.readout(rect, connector)
+            .avoid_for_readout(toolbar.readout_obstruction())
+            .mark(mark)
     }
 
     fn draw_dialogs(

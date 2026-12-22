@@ -27,8 +27,9 @@ use stilra_wlclient::{
 use annotations::{Point, Tool};
 use selection::Selection;
 use stilra_app::text_field::{Clipboard, ClipboardClient, Paste};
-use stilra_app::{LayerViews, OutputModel, Runtime, Size};
+use stilra_app::{LayerViews, Runtime, Size};
 use topology::Topology;
+use view::Display;
 
 mod annotations;
 mod capture;
@@ -183,32 +184,6 @@ enum Mode {
     Region,
     Window,
     Output,
-}
-
-#[derive(Default)]
-struct Display {
-    bounds: Rect,
-    scale: stilra_ui::Scale,
-    revision: u64,
-    dirty: bool,
-    animated: bool,
-    transparent: bool,
-    pixels: Vec<u32>,
-    previous: Vec<u32>,
-    scratch: Vec<u32>,
-}
-
-impl OutputModel for Display {
-    type History = stilra_wlclient::SurfaceDamage;
-
-    fn reset(&mut self) {
-        self.revision = 0;
-        self.transparent = false;
-        self.dirty = true;
-        self.animated = false;
-        self.previous.clear();
-        self.scratch.clear();
-    }
 }
 
 struct Editor {

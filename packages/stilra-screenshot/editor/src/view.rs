@@ -1,4 +1,7 @@
+mod display;
 mod upload;
+
+pub(super) use display::Display;
 use stilra_wlclient::{
     LayerSurface,
     layer::{Anchor, KeyboardInteractivity, Layer},
@@ -194,6 +197,27 @@ fn render_display(
     (caret, revision): (Option<stilra_ui::Rect>, u64),
     (shapes, text, look): (&mut stilra_ui::Shapes, &mut stilra_ui::Text, &super::Look),
 ) -> stilra_wlclient::SurfaceDamage {
+    let shown = model.shown(id, name, display.bounds, size, scale);
+    if let (Some(last), Some(next)) = (&display.shown, &shown) {
+        // In place: the caller swaps the buffers back.
+        std::mem::swap(&mut display.previous, &mut display.pixels);
+        let damage = paint::repaint(
+            (last, next),
+            &mut display.pixels,
+            &mut display.scratch,
+            |pixels| {
+                let view = (display.bounds, scale);
+                model.draw_overlays((id, name), view, pixels, (shapes, text, look));
+            },
+        );
+        if let Some(damage) = damage {
+            display.shown = shown;
+            return damage;
+        }
+        std::mem::swap(&mut display.previous, &mut display.pixels);
+    }
+    display.shown = shown;
+
     display.pixels.resize(size.area(), 0);
     model.draw(
         id,
@@ -210,7 +234,7 @@ fn render_display(
     caret
         .filter(|_| display.revision == revision && !display.dirty && !display.animated)
         .map_or_else(
-            || paint::damage(&display.previous, &display.pixels, size),
+            || paint::damage::between(&display.previous, &display.pixels, size),
             |rect| stilra_app::buffer_damage(rect, scale),
         )
 }
@@ -231,6 +255,7 @@ fn wait_transparent(
             |surface| surface.set_input_region(Some(empty_input)),
         )?;
         display.previous.clear();
+        display.shown = None;
         display.dirty = true;
     }
     Ok(())
