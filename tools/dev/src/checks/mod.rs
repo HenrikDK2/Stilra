@@ -6,7 +6,6 @@ mod allowlist;
 mod audited_hashes;
 mod build_shape;
 mod cargo_runs;
-mod ci_filters;
 mod ci_summary;
 mod crate_line_report;
 mod crates;
@@ -59,6 +58,7 @@ mod structure;
 mod switches;
 mod switches_bin;
 mod techniques;
+mod test_list;
 #[cfg(test)]
 mod tool_lines;
 mod uihome;
@@ -172,9 +172,9 @@ pub const COMMANDS: &[Command] = &[
         run: switches::run,
     },
     Command {
-        name: "check-ci-filters",
-        help: "every term of the workflows' nextest filters matches a test (after building the tests)",
-        run: ci_filters::run,
+        name: "check-test-list",
+        help: "every test function runs, and every term of the CI test filters matches one (builds the tests)",
+        run: test_list::run,
     },
     Command {
         name: "check-span-map",

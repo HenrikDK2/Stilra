@@ -112,10 +112,10 @@ fn build_plan(narrow: bool, skip: &[&str]) -> Result<Plan> {
 }
 
 /// What runs after green full tests: it reads the names of all tests from their build.
-fn filter_plan() -> Plan {
-    let command = [LINT_COMMAND[0], "check-ci-filters"].map(str::to_string);
+fn list_plan() -> Plan {
+    let command = [LINT_COMMAND[0], "check-test-list"].map(str::to_string);
 
-    vec![("filters", command.into())]
+    vec![("list", command.into())]
 }
 
 /// Run every stage of `plan` that the cache cannot answer; results in plan order.
@@ -236,7 +236,7 @@ fn gate(args: &[String]) -> Result<i32> {
     let tested = |(name, stage): &(String, Stage)| name == "tests" && stage.code == 0;
 
     if !narrow && ordered.iter().any(tested) {
-        ordered.extend(run_plan(&filter_plan(), &cache));
+        ordered.extend(run_plan(&list_plan(), &cache));
     }
 
     if full && ordered.iter().all(|(_, stage)| stage.code == 0) {
