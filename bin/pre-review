@@ -1,5 +1,6 @@
 #!/bin/sh
-# pre-review [--base REF]: run Stilra gate + slowest tests, log telemetry, print DONE evidence block.
+# pre-review [--base REF]: run the gate, the tests of tools/devtools and the slowest tests,
+# log telemetry, print DONE evidence block.
 set -eu
 
 case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
@@ -15,7 +16,8 @@ while [ $# -gt 0 ]; do
             ;;
         -h | --help)
             echo "usage: bin/pre-review [--base REF]"
-            echo "Runs Stilra gate (tools/scripts/dev/stilra-dev gate via bin/run) and bin/slowest (--base REF),"
+            echo "Runs Stilra gate (tools/scripts/dev/stilra-dev gate via bin/run), the tests of tools/devtools"
+            echo "and bin/slowest (--base REF),"
             echo "logs JSONL telemetry, and prints commit + diff stat + DONE evidence template."
             exit 0
             ;;
@@ -45,16 +47,31 @@ if "$here/run" "$root/tools/scripts/dev/stilra-dev" gate; then
     gate_ok=0
 fi
 
-# The gate's table with one more row, so that it never reads as green when this step fails.
+# The gate's table with one more row, so that it never reads as green when a later step fails.
 row() {
     line=$(printf '  %-8s %-14s %7s s  %s' "$1" "$2" "$3" "$4")
     echo "$line"
     echo "$line" >>"$root/.target/logs/gate-summary.log"
 }
 
+# tools/devtools is a workspace of its own, which the gate does not test.
+tools_ok=1
+tools_out=""
+if [ "$gate_ok" -eq 0 ]; then
+    tools_start=$(date +%s)
+    tools_code=0
+    tools_out=$("$here/run" cargo test --quiet --locked --manifest-path "$root/tools/devtools/Cargo.toml" 2>&1) || tools_code=$?
+    tools_state="FAILED exit $tools_code"
+    if [ "$tools_code" -eq 0 ]; then
+        tools_ok=0
+        tools_state=ok
+    fi
+    row devtools "$tools_state" "$(($(date +%s) - tools_start))" "tools/devtools"
+fi
+
 slow_ok=1
 slow_out=""
-if [ "$gate_ok" -eq 0 ]; then
+if [ "$tools_ok" -eq 0 ]; then
     slow_start=$(date +%s)
     slow_code=0
     slow_out=$("$here/slowest" --base "$base" 2>&1) || slow_code=$?
@@ -74,15 +91,21 @@ if [ -n "$(git -C "$root" status --porcelain 2>/dev/null)" ]; then
 fi
 ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-printf '{"ts":"%s","branch":"%s","commit":"%s","base":"%s","gate_pass":%s,"slowest_pass":%s,"dirty":%s}\n' \
+printf '{"ts":"%s","branch":"%s","commit":"%s","base":"%s","gate_pass":%s,"devtools_pass":%s,"slowest_pass":%s,"dirty":%s}\n' \
     "$ts" "$branch" "$commit" "$base" \
     "$([ "$gate_ok" -eq 0 ] && echo true || echo false)" \
+    "$([ "$tools_ok" -eq 0 ] && echo true || echo false)" \
     "$([ "$slow_ok" -eq 0 ] && echo true || echo false)" \
     "$([ "$dirty" -eq 1 ] && echo true || echo false)" \
     >> "$metrics_dir/pre-review.jsonl"
 
 if [ "$gate_ok" -ne 0 ]; then
     echo "pre-review: FAIL gate" >&2
+    exit 1
+fi
+if [ "$tools_ok" -ne 0 ]; then
+    printf '%s\n' "$tools_out" >&2
+    echo "pre-review: FAIL devtools" >&2
     exit 1
 fi
 if [ "$slow_ok" -ne 0 ]; then
