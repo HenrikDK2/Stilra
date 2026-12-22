@@ -83,8 +83,11 @@ fn wallpaper_monitor_memory() {
         journey.ctl("output off WM-3").expect("unplugged");
         journey.frames(10);
         journey.ctl("output on WM-3").expect("plugged in again");
-        journey.until_frame("the picture on the monitor that returned", |frame| {
-            frame.width == 3 * 800 && frame.rgb(2 * 800 + 10, 10) == RED
+        // The desktop's own wallpaper returns there too, over or under this one.
+        journey.until("both wallpapers on the monitor that returned", |j| {
+            let layers = j.layers().into_iter();
+            let there = layers.filter(|layer| layer.rect == Some([1600, 0, 800, 600]));
+            there.filter(|layer| layer.namespace == "wallpaper").count() == 2
         });
         journey.until("the picture to be freed again", freed);
     });
