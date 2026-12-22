@@ -53,7 +53,10 @@ impl Session<'_> {
                 Default::default()
             }
         };
-        found.lit.sort_by_key(|plan| built_in(&plan.name));
+        let rests = &self.monitors.rests;
+        found
+            .lit
+            .sort_by_key(|plan| (rests.failed_before(&plan.name), built_in(&plan.name)));
         let mut new = New::default();
         let settled = self.settled();
 

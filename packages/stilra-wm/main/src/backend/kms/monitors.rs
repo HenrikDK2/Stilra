@@ -168,7 +168,7 @@ impl Monitors<'_> {
     }
 
     /// Wakes the loop for whatever comes next.
-    fn arm(&mut self) -> io::Result<()> {
+    pub(super) fn arm(&mut self) -> io::Result<()> {
         let next = (self.settle.due().into_iter())
             .chain(self.returns)
             .chain(self.gone.iter().map(|(until, _)| *until))

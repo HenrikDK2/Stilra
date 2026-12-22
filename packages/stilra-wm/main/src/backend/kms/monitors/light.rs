@@ -173,7 +173,8 @@ impl<'a> Session<'a> {
         self.monitors.look = true;
 
         if self.others.is_empty() {
-            return self.lose_last(state);
+            self.lose_last(state)?;
+            return Ok(self.monitors.arm()?);
         }
 
         self.take_down(output, state);
@@ -188,7 +189,8 @@ impl<'a> Session<'a> {
         self.monitors.dark.push((name, reason.to_owned()));
         self.monitors.dark.sort_unstable();
 
-        Ok(())
+        // This runs while drawing: without it the loop could sleep through what is due.
+        Ok(self.monitors.arm()?)
     }
 
     /// Turns off the monitor of `output`, which is not the only one.

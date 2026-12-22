@@ -73,6 +73,11 @@ impl Rests {
         Some((&rest.reason, rest.pauses.until(now)?))
     }
 
+    /// Whether the monitor on `name` failed since it was plugged in. Others go before it.
+    pub(super) fn failed_before(&self, name: &str) -> bool {
+        self.0.iter().any(|rest| rest.name == name)
+    }
+
     /// One that was unplugged starts over.
     pub(super) fn keep(&mut self, connected: impl Fn(&str) -> bool) {
         self.0.retain(|rest| connected(&rest.name));
@@ -113,6 +118,8 @@ fn a_monitor_rests_alone_and_is_told_about_once() {
     );
     assert_eq!(rests.resting("DP-2", 1), None, "others go on");
     assert_eq!(rests.resting("DP-1", PAUSE_NS), None);
+    assert!(rests.failed_before("DP-1"), "it waits behind the others");
+    assert!(!rests.failed_before("DP-2"));
 
     // Every frame has another number in its message.
     assert!(!rests.failed("DP-1", "frame 9 refused", PAUSE_NS + 1));
