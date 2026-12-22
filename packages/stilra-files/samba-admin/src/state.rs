@@ -16,6 +16,19 @@ use stilra_samba_admin::{
 };
 
 pub(super) fn lock() -> Result<File, Error> {
+    let file = lock_file()?;
+    file.try_lock().map_err(|_| Error::Changed)?;
+    Ok(file)
+}
+
+/// Taking access away waits for a change in progress instead of failing.
+pub(super) fn wait_for_lock() -> Result<File, Error> {
+    let file = lock_file()?;
+    file.lock().map_err(|_| Error::Unavailable)?;
+    Ok(file)
+}
+
+fn lock_file() -> Result<File, Error> {
     let directory = Path::new(DIRECTORY);
     for path in directory.ancestors() {
         let meta = fs::symlink_metadata(path).map_err(|_| Error::Unavailable)?;
@@ -40,7 +53,6 @@ pub(super) fn lock() -> Result<File, Error> {
     if metadata.uid() != 0 || metadata.mode() & 0o077 != 0 || metadata.nlink() != 1 {
         return Err(Error::Unavailable);
     }
-    file.try_lock().map_err(|_| Error::Changed)?;
     Ok(file)
 }
 
@@ -161,6 +173,7 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
     if inspect()? != current {
         return Err(Error::Changed);
     }
+    crate::sessions::announce(&crate::sessions::narrowed(&before, &after))?;
     commit(
         Path::new(FILE),
         &old,
@@ -182,7 +195,10 @@ pub(super) fn apply(uid: u32, change: &Change) -> Result<(), Error> {
     )?;
     let shared = !next.is_empty();
     crate::reconcile::finish(
-        || crate::person::activate(uid, &after).map_err(|_| Fault::Activate),
+        || {
+            crate::sessions::end().map_err(|_| Fault::Units)?;
+            crate::person::activate(uid, &after).map_err(|_| Fault::Activate)
+        },
         || crate::units::sync(shared),
         |fault| crate::reconcile::undo(&old, !current.is_empty(), fault),
     )

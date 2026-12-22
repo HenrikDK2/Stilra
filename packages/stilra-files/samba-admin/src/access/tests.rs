@@ -1,4 +1,47 @@
 use super::*;
+use stilra_os::file_tree::Stage;
+
+#[test]
+fn a_removed_person_leaves_no_pinned_or_waiting_device() {
+    let stage = Stage::with_prefix(Path::new("/tmp"), ".samba-access-").unwrap();
+    let path = stage.path().join("waiting.json");
+    forget_in(&path, "anna-k7f3").unwrap();
+    assert!(!path.exists());
+    let device = Device::Mac([2, 0, 0, 0, 0, 1]);
+    let mut pins: Pins = [
+        ("anna-k7f3".into(), vec![device]),
+        ("bob-2222".into(), vec![device]),
+    ]
+    .into();
+    write(&path, devices::encode_pins(&pins)).unwrap();
+    forget_in(&path, "anna-k7f3").unwrap();
+    pins.remove("anna-k7f3");
+    assert_eq!(devices::decode_pins(&read(&path).unwrap()), Some(pins));
+    std::fs::write(&path, "damaged").unwrap();
+    assert_eq!(forget_in(&path, "anna-k7f3"), Err(Error::Unavailable));
+}
+
+#[test]
+fn attempts_go_with_their_share_and_owner() {
+    let stage = Stage::with_prefix(Path::new("/tmp"), ".samba-access-").unwrap();
+    let path = stage.path().join("attempts.json");
+    let tried = |owner, share: &str| attempt::Attempt {
+        owner,
+        share: share.into(),
+        peer: "192.0.2.7".parse().unwrap(),
+        at: 1,
+        reason: attempt::Reason::WrongPassword,
+    };
+    let list = [
+        tried(1000, "photos"),
+        tried(1000, "music"),
+        tried(1000, ""),
+        tried(1001, "photos"),
+    ];
+    write(&path, Some(attempt::encode(&list))).unwrap();
+    keep_attempts_in(&path, 1000, &["music".into()]).unwrap();
+    assert_eq!(attempt::decode(&read(&path).unwrap()).unwrap(), list[1..]);
+}
 
 #[test]
 fn lifting_a_ban_keeps_other_owners_bans() {

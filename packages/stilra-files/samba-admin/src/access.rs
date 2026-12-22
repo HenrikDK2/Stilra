@@ -1,9 +1,9 @@
 //! Trusted networks, pinned devices and bans. Granting access needs an
 //! administrator; `restrict` operations only take access away.
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
-    Error, Network,
+    Error, Network, attempt,
     devices::{self, Bans, Device, Pins},
     trust::{self, Trusted},
 };
@@ -228,12 +228,44 @@ pub(super) fn restrict(owner: u32, args: &[String]) -> Result<(), Error> {
     }
 }
 
-/// Forget a removed person's devices.
+/// Forget a removed person's devices, pinned and waiting.
 pub(super) fn forget(account: &str) -> Result<(), Error> {
-    with_pins(|pins| {
-        pins.remove(account);
-        Ok(())
-    })
+    let _lock = devices::lock().map_err(|_| Error::Unavailable)?;
+    for path in [devices::PINS, devices::WAITING] {
+        forget_in(Path::new(path), account)?;
+    }
+    Ok(())
+}
+
+fn forget_in(path: &Path, account: &str) -> Result<(), Error> {
+    let mut pins = devices::decode_pins(&read(path)?).ok_or(Error::Unavailable)?;
+    if pins.remove(account).is_none() {
+        return Ok(());
+    }
+    write(path, devices::encode_pins(&pins))
+}
+
+/// Drop recorded attempts on shares `owner` no longer has. `shares` are
+/// lowercase, like the names in the file.
+pub(super) fn keep_attempts(owner: u32, shares: &[String]) -> Result<(), Error> {
+    let _lock = devices::lock().map_err(|_| Error::Unavailable)?;
+    keep_attempts_in(Path::new(attempt::ATTEMPTS), owner, shares)
+}
+
+fn keep_attempts_in(path: &Path, owner: u32, shares: &[String]) -> Result<(), Error> {
+    let bytes = read(path)?;
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    let shares: BTreeSet<_> = shares.iter().collect();
+    // Only shown, never decided on: an unreadable list starts empty.
+    let old = attempt::decode(&bytes);
+    let mut list = old.clone().unwrap_or_default();
+    list.retain(|a| a.owner != owner || a.share.is_empty() || shares.contains(&a.share));
+    if old.as_ref() == Some(&list) {
+        return Ok(());
+    }
+    write(path, Some(attempt::encode(&list)))
 }
 
 #[cfg(test)]

@@ -22,6 +22,16 @@ pub(super) fn reload() -> Result<(), Error> {
     .map(|_| ())
 }
 
+/// Drop everyone connected to `share`, which may be gone from the settings.
+pub(super) fn close(share: &str) -> Result<(), Error> {
+    tool(
+        "close a share",
+        option_env!("STILRA_SMBCONTROL"),
+        &["-s", CONFIG, "smbd", "close-share", share],
+    )
+    .map(|_| ())
+}
+
 fn catalog(text: &str) -> Result<Catalog, Error> {
     let mut rows = Catalog::new();
     let mut current = None;
