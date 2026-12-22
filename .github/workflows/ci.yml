@@ -180,8 +180,8 @@ jobs:
           cargo test --locked --no-run --timings \
             -p stilra-dev -p stilra-tool-common -p stilra-login -p stilra-bench -p stilra-profile \
             -p stilra-trace -p stilra-microbench \
-            -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app -p stilra-icons -p stilra-image \
-            -p stilra-network -p stilra-samba-admin -p files-ops -p stilra-files -p stilra-seek \
+            -p stilra-sys -p stilra-sys-proc -p stilra-sys-net -p stilra-os -p stilra-wlclient -p stilra-app \
+            -p stilra-icons -p stilra-image -p stilra-network -p stilra-samba-admin -p files-ops -p stilra-files -p stilra-seek \
             -p stilra-screenshot-editor -p stilra-task-manager -p stilra-ui -p stilra-ui-core -p wm-portal-picker \
             -p stilra-lock -p stilra-panel -p stilra-notifications-daemon -p stilra-polkit-agent \
             -p stilra-greeter -p stilra-polkit -p stilra-mpris -p stilra-bluetooth -p panel-system \
@@ -309,9 +309,9 @@ jobs:
         shell: bash tools/scripts/dev/run --tee ci-verify-process-transfer-and-asset-owners -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo nextest run --locked --lib \
-            -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app -p stilra-icons -p stilra-image \
-            --features "$DEV_FEATURES" -E '
-              (package(stilra-sys) & (test(process_output::) | test(fs::)))
+            -p stilra-sys -p stilra-sys-proc -p stilra-os -p stilra-wlclient -p stilra-app -p stilra-icons \
+            -p stilra-image --features "$DEV_FEATURES" -E '
+              (package(stilra-sys) & test(fs::)) | (package(stilra-sys-proc) & test(process_output::))
               | (package(stilra-os) & test(file_tree::tests::)) | package(stilra-wlclient)
               | (package(stilra-app) & test(timed_overlay::)) | package(stilra-icons)
               | (package(stilra-image) & test(thumbnail::disk::tests))'
@@ -326,8 +326,9 @@ jobs:
                 | test(app::picker::tests) | test(app::pathbar::tests)))
               | (binary_id(stilra-seek::bin/stilra-seek) & test(model::tests))
               | binary_id(stilra-screenshot-editor)
-              | (binary_id(stilra-task-manager::bin/stilra-task-manager) & (test(actions::tests::)
-                | test(runtime::control::tests::) | test(runtime::authorize::tests::)))'
+              | (binary_id(stilra-task-manager) & test(actions::tests::))
+              | (binary_id(stilra-task-manager::bin/stilra-task-manager)
+                & (test(runtime::control::tests::) | test(runtime::authorize::tests::)))'
       - name: Verify scrolling, reply focus and lock clock updates
         shell: bash tools/scripts/dev/run --tee ci-verify-scrolling-and-focus -- bash --noprofile --norc -euo pipefail {0}
         run: |
@@ -542,19 +543,21 @@ jobs:
             export VK_LOADER_LAYERS_DISABLE="*"
             cargo nextest run --locked -p stilra-sys --lib -E "test(memory::)" --success-output immediate
             cargo nextest run --locked -p stilra-wm --test unit --run-ignored all --no-capture -E \
-              "test(state::shm_copy::start::recovery_tests)"
-            cargo nextest run --locked -p stilra-wm --test unit --no-capture -E "test(render::direct_source::tests)
-              | test(truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers)"
-            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-sys-vulkan -p wm-gpu --success-output immediate -E "
+              "test(commit::shm_copy::recovery_tests)"
+            cargo nextest run --locked -p stilra-wm --test unit --no-capture -E "test(render::direct_source::tests)"
+            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-sys-vulkan -p wm-gpu -p wm-buffer \
+              --success-output immediate -E "
               (binary_id(stilra-sys-vulkan) & (test(vk::effect_pool::tests::) | test(vk::commit_pool::tests::)
                 | test(vk::dmabuf_frame::tests)))
               | (binary_id(wm-gpu) & test(capture::tests)) | binary_id(wm-gpu::readback)
+              | (binary_id(wm-buffer) & (test(shm::copies::orphans)
+                | test(truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers)))
               | binary_id(stilra-sys-vulkan::vk_blit) | binary_id(stilra-sys-vulkan::vk_blur)
               | binary_id(stilra-sys-vulkan::vk_capture) | binary_id(stilra-sys-vulkan::vk_commit_copy)
               | binary_id(stilra-sys-vulkan::vk_retention)"
             cargo nextest run --locked --features stilra-sys/test-switches -p stilra-wm --test unit --no-capture -E "
-              test(render::gpu::retention::tests) | test(state::shm_copy::orphans)
-              | test(handlers::capture::share::session::tests) | test(capture::hdr::tests)"
+              test(render::gpu::retention::tests) | test(handlers::capture::share::session::tests)
+              | test(capture::hdr::tests)"
             cargo nextest run --locked -p stilra-trace -p stilra-sys-profiling --lib
             cargo nextest run --locked -p stilra-profile -E "test(resources::)"
           ' 2>&1 | tee "$RUNNER_TEMP/wm-resources.log"
@@ -609,8 +612,8 @@ jobs:
         shell: bash tools/scripts/dev/run --tee ci-verify-native-input-geometry-and-socket-boundaries -- bash --noprofile --norc -euo pipefail {0}
         run: |
           vulkaninfo --summary > "$RUNNER_TEMP/wm-vulkan.log" 2>&1
-          cargo nextest run --locked -p stilra-input -p stilra-scale -p stilra-sys --success-output immediate -E \
-            'binary_id(stilra-input) | package(stilra-scale) | (binary_id(stilra-sys) & test(socket::tests::))' \
+          cargo nextest run --locked -p stilra-input -p stilra-scale -p stilra-sys-net --success-output immediate -E \
+            'binary_id(stilra-input) | package(stilra-scale) | (binary_id(stilra-sys-net) & test(socket::tests::))' \
             2>&1 | tee "$RUNNER_TEMP/wm-boundaries.log"
       - name: Verify Vulkan boundaries on the Nix Mesa
         shell: bash tools/scripts/dev/run --tee ci-verify-vulkan-boundaries-on-nix-mesa -- bash --noprofile --norc -euo pipefail {0}
@@ -715,7 +718,7 @@ jobs:
         shell: bash tools/scripts/dev/run --tee ci-verify-font-settings-response -- bash --noprofile --norc -euo pipefail {0}
         run: |
           $ND cargo nextest run --locked --features stilra-sys/test-switches -p stilra-portal --lib --no-capture \
-            -E 'test(=portal::settings::tests::gtk_read_all_includes_font_defaults)' \
+            -E 'test(=dbus::portal::settings::tests::gtk_read_all_includes_font_defaults)' \
             2>&1 | tee "$RUNNER_TEMP/portal-settings-unit.log"
           # nextest counts filtered-out tests as skipped in its Starting and Summary lines.
           if grep -Ev '^ *(Starting|Summary) ' "$RUNNER_TEMP/portal-settings-unit.log" | grep -Eiw 'skip|skipped|skipping'; then exit 1; fi
