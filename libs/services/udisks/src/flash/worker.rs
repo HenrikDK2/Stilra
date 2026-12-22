@@ -79,7 +79,7 @@ pub(super) fn run(
                     }
                 }
             }
-            _ => unreachable!(),
+            _ => unreachable!("no other token is watched"),
         }
 
         poll.interest(service.bus.as_fd(), BUS, true, service.bus.wants_write())?;
@@ -192,7 +192,7 @@ impl Worker<'_> {
         self.cancel.check()?;
         self.operation
             .as_mut()
-            .unwrap()
+            .expect("an operation is running")
             .advance(&mut self.bus, &self.client.mirror)
     }
 
@@ -225,7 +225,11 @@ impl Worker<'_> {
             self.updates.send(Update::Ejected);
         } else {
             let target = operation.take_file(message, &self.client.mirror)?;
-            let image = self.image.as_ref().unwrap().clone();
+            let image = self
+                .image
+                .as_ref()
+                .expect("flashing starts with an image")
+                .clone();
             let updates = self.updates.clone();
             let commands = self.commands.clone();
             let cancel = self.cancel.clone();

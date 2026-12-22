@@ -61,17 +61,20 @@ fn stamp(event: &Json) -> Option<i64> {
     Some((event.get("ts").as_f64()? * 1000.).round() as i64)
 }
 
+/// An event with its time in nanoseconds.
+type Stamped<'a> = (i64, &'a Json);
+
 fn instant(event: &Json, name: &str) -> bool {
     event.get("name").as_str() == Some(name) && event.get("ph").as_str() == Some("i")
 }
 
 pub(super) fn observe(phase: &Phase, events: &[Json], pair: &Pair) -> Observed {
     let mut result = Observed::default();
-    let mut relevant = Vec::new();
+    let mut relevant: Vec<Stamped> = Vec::new();
     for event in events {
-        if !stamp(event).is_some_and(|at| phase.window.contains(&at)) {
+        let Some(at) = stamp(event).filter(|at| phase.window.contains(at)) else {
             continue;
-        }
+        };
         match event.get("name").as_str() {
             Some("pointer-motion") => result.motions += 1,
             Some("focus-change") => result.changes += 1,
@@ -79,7 +82,7 @@ pub(super) fn observe(phase: &Phase, events: &[Json], pair: &Pair) -> Observed {
             Some("pointer-dispatch") if event.get("args").get("arg1").as_f64() == Some(1.) => {}
             _ => continue,
         }
-        relevant.push(event);
+        relevant.push((at, event));
     }
 
     // The injector waits for a Wayland roundtrip before sending the next move.
@@ -91,22 +94,24 @@ pub(super) fn observe(phase: &Phase, events: &[Json], pair: &Pair) -> Observed {
         let mut interval = relevant
             .iter()
             .copied()
-            .filter(|event| stamp(event).is_some_and(|at| (start..=reply).contains(&at)));
-        let Some(motion) = interval.next().filter(|e| instant(e, "pointer-motion")) else {
+            .filter(|(at, _)| (start..=reply).contains(at));
+        let Some((moved, _)) = interval
+            .next()
+            .filter(|(_, e)| instant(e, "pointer-motion"))
+        else {
             continue;
         };
-        let Some(dispatch) = interval.next().filter(|e| {
+        let Some((dispatched, _)) = interval.next().filter(|(at, e)| {
             e.get("name").as_str() == Some("pointer-dispatch")
                 && e.get("ph").as_str() == Some("X")
                 && e.get("args").get("arg0").as_f64() == Some(f64::from((sent / 1_000_000) as u32))
-                && stamp(e) >= stamp(motion)
+                && *at >= moved
         }) else {
             continue;
         };
-        result
-            .dispatch_ms
-            .push((stamp(dispatch).unwrap() - start) as f64 / 1e6);
-        let Some(change) = interval.next().filter(|e| instant(e, "focus-change")) else {
+        result.dispatch_ms.push((dispatched - start) as f64 / 1e6);
+        let Some((changed, change)) = interval.next().filter(|(_, e)| instant(e, "focus-change"))
+        else {
             continue;
         };
         let args = change.get("args");
@@ -118,12 +123,10 @@ pub(super) fn observe(phase: &Phase, events: &[Json], pair: &Pair) -> Observed {
         if args.get("arg0").as_f64() == Some(from as f64)
             && args.get("arg1").as_f64() == Some(to as f64)
             && args.get("arg2").as_f64() == Some(2.)
-            && stamp(change) >= stamp(dispatch)
+            && changed >= dispatched
             && interval.next().is_none()
         {
-            result
-                .latency_ms
-                .push((stamp(change).unwrap() - start) as f64 / 1e6);
+            result.latency_ms.push((changed - start) as f64 / 1e6);
         }
     }
     result

@@ -115,7 +115,7 @@ impl Paint<'_> {
 
             // Preserve the order of different colors where share rings overlap.
             while count < rects.len() && overlay.peek().is_some_and(|&(_, next)| color == next) {
-                let (area, _) = overlay.next().unwrap();
+                let (area, _) = overlay.next().expect("peeked");
                 rects[count] = paint.clear_rect(area)?;
                 count += 1;
             }

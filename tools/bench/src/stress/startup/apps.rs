@@ -129,7 +129,7 @@ impl Lane {
 
     fn start(&mut self, extra_config: &str) -> Result<()> {
         let cache = self.cache.display().to_string();
-        let spec = scene::spec();
+        let spec = scene::spec()?;
         let path = format!(
             "{}:{}",
             self.bin.display(),

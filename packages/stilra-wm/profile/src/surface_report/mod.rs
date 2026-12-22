@@ -50,7 +50,7 @@ fn fallback(reason: i128) -> String {
     }
 }
 
-/// Python `Counter` with first-touch key order.
+/// Counts in first-touch order.
 #[derive(Default, Debug)]
 pub struct Counter<K> {
     pub entries: Vec<(K, i128)>,

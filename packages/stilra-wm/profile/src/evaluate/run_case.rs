@@ -1,5 +1,5 @@
 //! Run every corpus case through `report` and check its diagnosis. Cases run on parallel threads; a panicking report counts as
-//! `report failed` like the Python exception handler.
+//! `report failed`.
 
 use super::case_table::{CASES, Case};
 use super::corpus_rows::Scratch;
@@ -13,7 +13,7 @@ use std::thread;
 
 const MAX_REPORT_LINES: usize = 200;
 
-/// Python `top and top[field]`: the field's repr-free text, `None` without a top finding.
+/// The field's repr-free text, `None` without a top finding.
 fn top_field(top: Option<&Value>, field: &str) -> String {
     top.map_or_else(|| "None".to_owned(), |top| str_of(&top[field]))
 }

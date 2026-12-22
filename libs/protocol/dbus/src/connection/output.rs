@@ -95,7 +95,7 @@ impl Connection {
     /// Call on writable readiness while wants_write() is true.
     pub fn flush(&mut self) -> Result<()> {
         while self.wants_write() {
-            let front = self.output.front().unwrap();
+            let front = self.output.front().expect("output is pending");
 
             let bytes = &front.bytes[self.offset..];
 

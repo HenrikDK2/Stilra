@@ -80,7 +80,7 @@ fn record(
     row
 }
 
-/// Python `perf_records(directory)`: stack samples inside the attach window, and coverage.
+/// Stack samples inside the attach window, and coverage.
 fn perf_records(directory: &Path, progress: &Scope<'_>) -> io::Result<(Vec<Value>, Dict)> {
     let path = directory.join("perf-status.json");
 
@@ -179,7 +179,7 @@ fn perf_records(directory: &Path, progress: &Scope<'_>) -> io::Result<(Vec<Value
     Ok((records, coverage))
 }
 
-/// Python `analyze(directory, capture_id, boot_id, records, rejected)`.
+/// Join the stacks with `records` and write both report files.
 fn write(
     directory: &Path,
     capture_id: &Value,
@@ -266,7 +266,7 @@ fn write(
     })
 }
 
-/// Python `capture_stacks`: writes `stacks.evidence.json` and `stacks.md`.
+/// Writes `stacks.evidence.json` and `stacks.md`.
 pub fn analyze(
     directory: &Path,
     events: &Analyzer,

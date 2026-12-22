@@ -131,7 +131,7 @@ impl Recording {
         }
     }
 
-    /// Python `bool(recording)`: the index lists segments.
+    /// The index lists segments.
     pub fn is_some(&self) -> bool {
         !self.rows.is_empty()
     }

@@ -1,10 +1,10 @@
-//! Compositor events bucketed by the trace merge for the analyzers (Python `attribution`).
+//! Compositor events bucketed by the trace merge for the analyzers.
 
 use crate::json::Value;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-/// A bucketed event, shared by every bucket it falls in (Python keeps one dict per event).
+/// A bucketed event, shared by every bucket it falls in.
 pub type Event = Rc<Value>;
 
 /// Event lists by bucket name (`"repaint"`, `"diagnosis"`, `"memory"`, `"flow"`,
@@ -15,14 +15,14 @@ pub struct Events {
     pub analyzer: Analyzer,
 }
 
-/// Python `events["analyzer_events"]`: registered analyzer kinds by event name.
+/// Registered analyzer kinds by event name.
 #[derive(Default, Debug)]
 pub struct Analyzer {
     buckets: HashMap<String, Vec<Event>>,
 }
 
 impl Analyzer {
-    /// Python `events.get(name, ())`.
+    /// Events of `name`, none when it never occurred.
     pub fn get(&self, name: &str) -> &[Event] {
         self.buckets.get(name).map_or(&[], Vec::as_slice)
     }
@@ -33,7 +33,7 @@ impl Analyzer {
 }
 
 impl Events {
-    /// Python `events.get(name, ())`.
+    /// Events of `name`, none when it never occurred.
     pub fn get(&self, name: &str) -> &[Event] {
         self.buckets.get(name).map_or(&[], Vec::as_slice)
     }

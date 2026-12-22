@@ -56,7 +56,7 @@ fn merge_site(
     }
 }
 
-/// Request the names of the call chains in `heap`; `None` where Python raises `KeyError`.
+/// Request the names of the call chains in `heap`; `None` when a field is missing.
 pub fn locate_sites(
     heap: &Value,
     modules: Option<&Value>,
@@ -81,7 +81,7 @@ pub fn locate_sites(
     Some(locate(&wanted, modules?, requests))
 }
 
-/// Python `heap_sites(snapshot, resolver)`; `None` where Python raises `KeyError`.
+/// The heap sites of a snapshot with their names; `None` when a field is missing.
 pub fn heap_sites(heap: &Value, located: Located, answers: &Answers) -> Option<Value> {
     let empty = Value::Dict(Dict::new());
     let heap = if heap.truthy() { heap } else { &empty };

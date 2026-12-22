@@ -1,4 +1,4 @@
-//! Python `exclusive_spans`: CPU samples attributed to the innermost known span per thread.
+//! CPU samples attributed to the innermost known span per thread.
 
 use super::{THREAD, WINDOWS, end, key, start, valid_span};
 use crate::json::{Dict, Value};
@@ -10,7 +10,7 @@ fn zero(value: &Value) -> bool {
         || matches!(value, Value::Float(number) if *number == 0.0)
 }
 
-/// Python `exclusive_spans`: each CPU sample to one innermost known span, or unattributed.
+/// Each CPU sample to one innermost known span, or unattributed.
 pub fn exclusive_spans(records: &[Value], evidence: &[Value]) -> Vec<Value> {
     let mut partitions: HashMap<String, Vec<&Value>> = HashMap::new();
     let mut by_thread: Ordered<Vec<&Value>> = Ordered::new();

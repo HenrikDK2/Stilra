@@ -86,7 +86,7 @@ impl Reading {
         ];
         let start = usize::from(percent < 100) + usize::from(percent < 10);
 
-        std::str::from_utf8(&storage[start..]).unwrap()
+        std::str::from_utf8(&storage[start..]).expect("ASCII digits")
     }
 }
 

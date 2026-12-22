@@ -1,7 +1,8 @@
-//! `statx` relative to an open directory: one name lookup instead of a walk of the full path.
+//! `statx` of an open file, or of a name in an open directory: at most one name lookup instead
+//! of a walk of the full path.
 
 use std::{
-    ffi::{CString, OsStr, c_char},
+    ffi::{CStr, CString, OsStr, c_char},
     io,
     mem::MaybeUninit,
     os::{fd::AsRawFd, fd::BorrowedFd, unix::ffi::OsStrExt},
@@ -10,6 +11,7 @@ use std::{
 use crate::syscall::check;
 
 const AT_SYMLINK_NOFOLLOW: i32 = 0x100;
+const AT_EMPTY_PATH: i32 = 0x1000;
 const STATX_TYPE: u32 = 1;
 const STATX_MTIME: u32 = 0x40;
 const STATX_SIZE: u32 = 0x200;
@@ -74,14 +76,24 @@ impl Stat {
 /// ```
 pub fn stat_at(directory: BorrowedFd<'_>, name: &OsStr) -> io::Result<Stat> {
     let name = CString::new(name.as_bytes())?;
+
+    stat(directory, &name, AT_SYMLINK_NOFOLLOW)
+}
+
+/// Stats the open file itself, whatever became of its name.
+pub fn stat_open(file: BorrowedFd<'_>) -> io::Result<Stat> {
+    stat(file, c"", AT_EMPTY_PATH)
+}
+
+fn stat(descriptor: BorrowedFd<'_>, name: &CStr, flags: i32) -> io::Result<Stat> {
     let mut out = MaybeUninit::<RawStatx>::zeroed();
 
     // SAFETY: name is NUL terminated, out has the size of struct statx, fd is borrowed.
     unsafe {
         check(statx(
-            directory.as_raw_fd(),
+            descriptor.as_raw_fd(),
             name.as_ptr(),
-            AT_SYMLINK_NOFOLLOW,
+            flags,
             STATX_TYPE | STATX_SIZE | STATX_MTIME,
             out.as_mut_ptr(),
         ))?;
@@ -110,6 +122,9 @@ fn matches_std_for_files_and_links() {
     let want = fs::symlink_metadata(dir.join("f")).unwrap();
     assert!(file.is_file() && file.size == 3);
     assert!(link.is_symlink());
+    let open = fs::File::open(dir.join("f")).unwrap();
+    assert_eq!(stat_open(open.as_fd()).unwrap(), file);
+    assert!(stat_open(handle.as_fd()).unwrap().is_directory());
     assert_eq!(
         u64::try_from(file.modified).unwrap(),
         std::os::unix::fs::MetadataExt::mtime(&want) as u64

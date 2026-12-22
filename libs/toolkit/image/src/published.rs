@@ -102,7 +102,8 @@ fn parse_header(bytes: &[u8; HEADER]) -> io::Result<(usize, usize)> {
         return Err(invalid("magic"));
     }
 
-    let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+    let word =
+        |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes")) as usize;
     let (width, height) = (word(4), word(8));
     pixels(width, height)?;
 

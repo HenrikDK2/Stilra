@@ -27,14 +27,14 @@ const INSTANT_KINDS: &[&str] = &[
     "profile-auto-trigger",
 ];
 
-/// Python `name in diag_stats.KINDS` (spanmap SPANS | OPTIONAL | INSTANT_KINDS).
+/// Whether the diagnosis reads events called `name`.
 pub fn is_kind(name: &str) -> bool {
     spanmap::known(name)
         || spanmap::OPTIONAL.iter().any(|row| row.0 == name)
         || INSTANT_KINDS.contains(&name)
 }
 
-/// Python `round(x * 1000)` of a trace microsecond field: nanoseconds.
+/// A trace field in microseconds, as whole nanoseconds.
 pub fn micros(value: &Value) -> i64 {
     match value {
         Value::Int(number) => number * 1000,
@@ -49,7 +49,7 @@ pub fn stamp(event: &Value) -> i64 {
 
 const ARGS: [&str; 4] = ["arg0", "arg1", "arg2", "arg3"];
 
-/// Python `event.get("args", {}).get(f"arg{index}", 0) or 0`.
+/// Argument `index` of an event, 0 when absent.
 pub fn arg(event: &Value, index: usize) -> &Value {
     static ZERO: Value = Value::Int(0);
     let value = event["args"].get(ARGS[index]);
@@ -228,7 +228,7 @@ impl<'a> Context<'a> {
     }
 }
 
-/// Python `Counter(tid of event-handler spans).most_common(1)`.
+/// The thread with the most event-handler spans.
 fn main_thread<'a>(spans: &[&'a Value]) -> Option<&'a Value> {
     let mut counts: Vec<(&Value, usize)> = Vec::new();
 

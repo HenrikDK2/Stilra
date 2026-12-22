@@ -38,7 +38,7 @@ Pair `MenuStack::size_in` with `scroll_at`.
 | Window / desktop surface | `App::window` / `App::layer` |
 | Multiple surfaces | `Runtime`, `LayerViews` |
 | Reusable viewer | `ImageLoader`, `cancel` on close |
-| Settings | `app.config` |
+| Settings | `Runtime::watch_config` |
 | Services | [D-Bus helpers](../../libs/facade/app/src/system_bus.rs) |
 
 [`stilra-ui`](../../libs/toolkit/ui/src) owns widgets, layout, paint, input, focus, selection and transitions. Apps own [state/actions](design.md). [`stilra-ui-core`](../../libs/toolkit/ui-core/src) provides painting, text and input through `stilra-ui` re-exports.
