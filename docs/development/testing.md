@@ -35,4 +35,4 @@ KVM [CI](ci.md) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot.
 
 ## Hardware
 
-Headless tests cannot prove GPU, display or input; live KMS is single-display. Configure [NixOS](../usage/nix.md), run [`tty-check`](../../tools/scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT, no graphics, SysRq (`kernel.sysrq=1`), SSH and confirmed login from another device. Recovery: `loginctl terminate-session ID` over SSH or another TTY. Checklist: [hardware checks](hardware-checks.md).
+Headless tests cannot prove GPU, display or input. Configure [NixOS](../usage/nix.md), run [`tty-check`](../../tools/scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT, no graphics, SysRq (`kernel.sysrq=1`), SSH and confirmed login from another device. Recovery: `loginctl terminate-session ID` over SSH or another TTY. Checklist: [hardware checks](hardware-checks.md).

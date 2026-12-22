@@ -8,7 +8,7 @@ It comes with an animated lock screen and greeter, a launcher, animated notifica
 
 ## Try it
 
-You need x86_64 Linux, Nix with flakes, and Vulkan (GPU or lavapipe). Live hardware supports one display.
+You need x86_64 Linux, Nix with flakes, and Vulkan (GPU or lavapipe).
 
 ```sh
 nix profile install github:HenrikDK2/Stilra#desktop

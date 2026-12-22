@@ -8,7 +8,7 @@ Install Stilra and start it for the first time.
 - Nix with `nix-command` and flakes enabled
 - A local graphics session
 - Vulkan, through a GPU or Mesa's lavapipe software renderer
-- One connected display (live hardware currently supports no more)
+- One or more connected [monitors](monitors.md)
 
 ## Install
 
