@@ -26,9 +26,16 @@ pub(super) fn composite(
     members: &[Member],
 ) {
     for rect in damage {
-        fill(canvas, *rect);
+        // A bottom surface that covers the rectangle replaces it in one pass.
+        let covering = members.first().is_some_and(|bottom| {
+            rect.clip(bottom.image) == *rect && readable(&surfaces[bottom.index])
+        });
 
-        for member in members {
+        if !covering {
+            fill(canvas, *rect);
+        }
+
+        for (index, member) in members.iter().enumerate() {
             let area = rect.clip(member.image);
             let surface = &surfaces[member.index];
 
@@ -36,9 +43,32 @@ pub(super) fn composite(
                 continue;
             }
 
-            paint(canvas, area, surface, member.image);
+            let over = if covering && index == 0 {
+                Over::Empty
+            } else {
+                Over::Canvas
+            };
+            paint(canvas, area, surface, member.image, over);
         }
     }
+}
+
+/// What a surface is blended over.
+#[derive(Clone, Copy)]
+enum Over {
+    /// [`EMPTY`], whatever the canvas holds.
+    Empty,
+    Canvas,
+}
+
+/// Whether `surface` surely provides every pixel of its image. A client buffer may be
+/// truncated and then leaves the rest of its area as it was.
+fn readable(surface: &Surface) -> bool {
+    let bytes = surface.image_w as usize * surface.image_h as usize * BYTES_PER_PIXEL;
+    let client_buffer = surface.held.as_ref().and_then(DirectPresent::source);
+
+    surface.solid_pixel.is_some()
+        || client_buffer.is_none() && surface.physical_pixels().len() >= bytes
 }
 
 fn fill(canvas: &mut Canvas<'_>, rect: Rect) {
@@ -49,10 +79,14 @@ fn fill(canvas: &mut Canvas<'_>, rect: Rect) {
 }
 
 /// Composite `area` (window coordinates) of `surface`, whose image lies at `image`.
-fn paint(canvas: &mut Canvas<'_>, area: Rect, surface: &Surface, image: Rect) {
+fn paint(canvas: &mut Canvas<'_>, area: Rect, surface: &Surface, image: Rect, over: Over) {
     if let Some(color) = surface.solid_pixel {
         for y in area.y..area.y + area.h {
-            blend_color(canvas_row(canvas, area, y).as_chunks_mut::<4>().0, color);
+            blend_color(
+                canvas_row(canvas, area, y).as_chunks_mut::<4>().0,
+                color,
+                over,
+            );
         }
 
         return;
@@ -99,22 +133,31 @@ fn paint(canvas: &mut Canvas<'_>, area: Rect, surface: &Surface, image: Rect) {
 
         let target = row.as_chunks_mut::<BYTES_PER_PIXEL>().0;
 
+        let source = source.as_chunks::<BYTES_PER_PIXEL>().0;
+
         // Uniform rows are stored as one color; their `pixels` row may be stale.
-        match surface.solid_rows.get(line).copied().flatten() {
-            Some(color) => blend_color(target, color),
-            None => stilra_sys_pixels::blend::blend_argb(
-                target,
-                source.as_chunks::<BYTES_PER_PIXEL>().0,
-                None,
-            ),
+        match (surface.solid_rows.get(line).copied().flatten(), over) {
+            (Some(color), _) => blend_color(target, color, over),
+            (None, Over::Empty) => {
+                for (target, &source) in target.iter_mut().zip(source) {
+                    *target = over_empty(source);
+                }
+            }
+            (None, Over::Canvas) => stilra_sys_pixels::blend::blend_argb(target, source, None),
         }
     }
 }
 
+/// A premultiplied `color` over [`EMPTY`]: nothing of the black shows, only its alpha.
+fn over_empty(color: [u8; 4]) -> [u8; 4] {
+    let [blue, green, red, _] = color;
+    [blue, green, red, EMPTY[3]]
+}
+
 /// Premultiplied `color` over every pixel of `row`.
-fn blend_color(row: &mut [[u8; 4]], color: [u8; 4]) {
-    if color[3] == u8::MAX {
-        row.fill(color);
+fn blend_color(row: &mut [[u8; 4]], color: [u8; 4], over: Over) {
+    if color[3] == u8::MAX || matches!(over, Over::Empty) {
+        row.fill(over_empty(color));
         return;
     }
 
@@ -173,3 +216,7 @@ impl Image {
         }
     }
 }
+
+#[cfg(feature = "unit-tests")]
+#[path = "window_composite_tests.rs"]
+mod tests;

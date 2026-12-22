@@ -14,3 +14,4 @@ Run before a release PR merges. Record GPU, display, driver, commit and `stilra 
 - [ ] **Samba fingerprint prompt**: change the router key or fingerprint. Expect: shares stay closed and Stilra asks to trust the network again.
 - [ ] **Samba spoofed network**: join a network imitating the trusted router. Expect: not trusted, shares closed; sign-ins in `journalctl -t stilra-share-check`.
 - [ ] **Animations**: send a toast with `stilra-notify`, then Mod+L. Expect: toast and lock/greeter motion fade and rise without stutter; wrong password shakes ([motion](../usage/greeter.md#motion)); `animations = off` makes all immediate.
+- [ ] **Frame deadline at 60 Hz**: set a 60 Hz mode without variable refresh, type in a terminal, [profile](profiling.md) it. Expect: each `page-flip` at the vblank its `frame-repaint-wake` names (third value), rarely one refresh later. Repeat at the native rate.

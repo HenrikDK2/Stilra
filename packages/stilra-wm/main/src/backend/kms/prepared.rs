@@ -1,5 +1,5 @@
 //! Display resources built without changing the active session or compositor state.
-use super::{Buffer, CursorPlane, Plan, Session, blobs::Blobs, cursor, plan::Result, timing};
+use super::{Buffer, CursorPlane, Plan, Session, blobs::Blobs, cursor, plan::Result};
 use crate::State;
 use stilra_sys_display::drm;
 
@@ -148,7 +148,7 @@ impl Session<'_> {
         }
         self.flip_mode = super::FlipMode::Vsync;
         self.retry_flip.cancel();
-        self.timing = timing::Timing::new(self.plan.refresh_mhz());
+        self.timing = self.plan.timing();
         self.deadline = None;
         self.due = true;
         self.cursor_moved = true;
