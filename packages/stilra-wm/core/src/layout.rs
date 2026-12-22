@@ -26,6 +26,7 @@ struct GapSizes {
 }
 
 /// Gap placement along one axis.
+#[derive(Default)]
 struct Spacing {
     /// Full length before gaps.
     length: i32,
