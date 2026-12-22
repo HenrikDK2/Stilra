@@ -42,6 +42,13 @@ const MONITORS_IN_USE: Meta = Meta {
     ..MONITORS_NUMBERED
 };
 
+const MONITORS_APP_RULE: Meta = Meta {
+    name: "monitors_app_rule",
+    risk: "an app rule opens a window on another monitor than the one its workspace belongs to, \
+           or loses the window while that monitor is unplugged",
+    ..MONITORS_NUMBERED
+};
+
 const SIZE: (i32, i32) = (800, 600);
 const SCALES: &str = "output WM-2 {\n scale = 1.5\n}\noutput WM-3 {\n scale = 2\n}\n";
 /// The same with WM-2 unplugged.
@@ -223,6 +230,28 @@ fn monitors_in_use() {
 }
 
 #[test]
+fn monitors_app_rule() {
+    let rules = "app early {\n workspace = 2\n}\napp late {\n workspace = 2\n}\n";
+    let config = format!("{NUMBERED}{SCALES}{rules}");
+    let without_second = format!("{NUMBERED}{WITHOUT_SECOND}{rules}");
+    stilra_journey::run(&MONITORS_APP_RULE, options(3, config.clone()), |journey| {
+        window(journey, "early");
+        assert_eq!(column(journey, "early"), 1);
+
+        configure(journey, &without_second);
+        journey.key("Super+1");
+        let client = journey.add_client();
+        journey.client(client).create_window("late", 0x30_40_50);
+        journey.frames(5);
+        configure(journey, &config);
+        assert_eq!(shown(journey), ["WM-1#1=1", "WM-2#2=2", "WM-3#3=3"]);
+        journey.frames(5);
+        assert_eq!(column(journey, "late"), 1);
+        assert_eq!(column(journey, "early"), 1);
+    });
+}
+
+#[test]
 fn monitors_command() {
     stilra_journey::run(&MONITORS_COMMAND, options(2, SCALES.into()), |journey| {
         let line = |journey: &mut Journey, words: &str| {
@@ -280,5 +309,6 @@ stilra_journey::catalog!(
     MONITORS_NUMBERED,
     MONITORS_FREE,
     MONITORS_IN_USE,
+    MONITORS_APP_RULE,
     MONITORS_COMMAND
 );

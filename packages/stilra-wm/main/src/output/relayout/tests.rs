@@ -63,6 +63,25 @@ fn the_pointer_stays_on_its_output_or_goes_to_the_nearest_with_the_focus() {
 }
 
 #[stilra_unit::test]
+fn the_cursor_image_has_the_scale_of_the_output_it_is_on() {
+    let (_display, mut state) = three_outputs();
+    let mut large = NamedOutput::new(&state.outputs[1].name);
+    large.scale_120 = Some(240);
+    let named = [large];
+    state.set_output_scales(None, &named, Default::default(), false);
+    let second = state.outputs[1].canvas;
+    let scale = |state: &State| state.pointer.cursor.scale().units_120();
+    assert_eq!(scale(&state), 120);
+
+    state.motion(1, f64::from(second.x) + 30.0, 40.0);
+    state.flush_motion();
+    assert_eq!(scale(&state), 240);
+    let second_off = off(&state, &[1]);
+    assert!(state.apply_output_states(&second_off));
+    assert_eq!(scale(&state), 120, "on the nearest output");
+}
+
+#[stilra_unit::test]
 fn a_window_held_over_an_output_that_goes_ends_up_on_its_own_monitor() {
     let (_display, mut state) = three_outputs();
     let width = state.outputs[0].canvas.w;
