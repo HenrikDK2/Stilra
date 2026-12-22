@@ -272,7 +272,8 @@ pub(crate) struct InFlight {
     pub(crate) damage: FrameDamage,
     /// Where the copy draws the cursor sprite, in buffer crop terms.
     pub(crate) cursor: Option<super::cursor::Drawn>,
-    pub(crate) composed_ns: u64,
+    /// The presentation time to report.
+    pub(crate) shown_ns: u64,
     /// Main-thread time spent submitting the copy.
     pub(crate) submit_ns: u64,
 }

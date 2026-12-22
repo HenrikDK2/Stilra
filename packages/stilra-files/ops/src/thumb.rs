@@ -8,7 +8,10 @@ use std::{
 use stilra_app::program_artwork::{Access, Lookup, allowed};
 pub use stilra_app::program_artwork::{Limits, Scope, is_pe_name, native_candidate};
 use stilra_image::thumbnail::{DiskCache, Key};
-pub use stilra_image::thumbnail::{Tile, TileCache};
+pub use stilra_image::{
+    FORMATS, supported_path,
+    thumbnail::{Tile, TileCache},
+};
 use stilra_os::xdg;
 use stilra_sys::time::monotonic_ns;
 

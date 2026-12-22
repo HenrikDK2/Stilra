@@ -1,5 +1,6 @@
 mod folder_sizes;
 mod metadata;
+mod missed;
 mod size_cache;
 
 use std::{
@@ -47,7 +48,7 @@ pub(super) struct Navigation {
     /// Dirty names stay owned until their reply, including across an interrupted visit.
     inflight_changes: BTreeSet<OsString>,
     retired: HashSet<WatchId>,
-    during_listing: HashSet<WatchId>,
+    during_listing: missed::Missed,
 }
 
 pub(super) struct Visit {
@@ -77,7 +78,7 @@ impl Navigation {
             metadata_start: 0,
             inflight_changes: BTreeSet::new(),
             retired: HashSet::new(),
-            during_listing: HashSet::new(),
+            during_listing: missed::Missed::default(),
         }
     }
 
@@ -162,9 +163,10 @@ impl App {
                 Sizing {
                     known: self.navigation.size_cache.known(&path),
                 },
+                self.settings.sort,
             )
         } else {
-            Task::List(path.clone())
+            Task::List(path.clone(), self.settings.sort)
         };
 
         if self.lanes.load(next, device, Priority::Listing, task) {
@@ -269,8 +271,6 @@ impl App {
         self.cancel_marquee();
         self.navigation.retired.extend(self.navigation.watch);
         self.navigation.watch = watch;
-        self.navigation.rescan |=
-            watch.is_some_and(|id| self.navigation.during_listing.contains(&id));
         let time = visit.start;
 
         if self.picker.is_none() && !matches!(visit.direction, Direction::Reload) {
@@ -283,6 +283,7 @@ impl App {
         }
 
         self.navigation.show(visit);
+        self.navigation.catch_up();
         self.list.reset_for_visit(entries, reload);
         self.reset_thumbnails();
         self.filter.clear();
@@ -311,25 +312,7 @@ impl App {
             self.queue_places();
         }
 
-        if self.navigation.pending.is_some()
-            && (event.name.is_some() || event.directory_changed())
-            && self.navigation.during_listing.len() < 32
-        {
-            self.navigation.during_listing.extend(event.watch);
-        }
-
-        if event.watch != self.navigation.watch {
-            return;
-        }
-
-        if event.directory_changed() {
-            self.navigation.rescan = true;
-        } else if let Some(name) = event.name {
-            if self.navigation.changed.len() == BATCH {
-                self.navigation.rescan = true;
-            } else {
-                self.navigation.changed.insert(name.to_owned());
-            }
-        }
+        self.navigation
+            .notice(event.watch, event.directory_changed(), event.name);
     }
 }

@@ -1,6 +1,6 @@
 //! Image selection for one output: directory scan, ordering and decoding.
 
-use crate::Mode;
+use crate::{Mode, Pictures};
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -148,47 +148,28 @@ impl Playlist {
         crate::scale::render_owned(image, width, height, self.mode, self.color).ok()
     }
 
-    /// Render the next image at `width` x `height`.
+    /// Render the next image at `size`. With `keep`, `pictures` holds its decoded pixels
+    /// for another output that opens on the same file.
     ///
     /// Unreadable files are dropped. With no files left, renders the solid color.
     pub fn next(
         &mut self,
-        width: usize,
-        height: usize,
+        size: (usize, usize),
         mut resume: Option<PathBuf>,
+        pictures: &mut Pictures,
+        keep: bool,
         mut skipped: impl FnMut(&Path, &str),
     ) -> Result<Vec<u32>, String> {
         while !self.files.is_empty() {
             self.choose_index(resume.take());
             let path = &self.files[self.index];
-            let bytes = {
-                let _read = stilra_trace::profile::span!("service:image-read");
-                std::fs::read(path)
-            };
 
-            let decoded = bytes.map_err(|error| error.to_string()).and_then(|bytes| {
-                let _decode = stilra_trace::profile::span!(
-                    "wallpaper-decode",
-                    [bytes.len() as u64, bytes.capacity() as u64, 0, 0]
-                );
-                crate::decode(&bytes).map_err(String::from)
-            });
-
-            match decoded {
-                Ok(image) => {
+            match pictures.decode(path) {
+                Ok(picture) => {
                     self.last = Some(path.clone());
                     self.index += 1;
-
-                    let _place = stilra_trace::profile::span!(
-                        "wallpaper-place",
-                        [
-                            image.pixels.capacity() as u64 * 4,
-                            width as u64 * height as u64 * 4,
-                            self.mode as u64,
-                            0
-                        ]
-                    );
-                    return crate::scale::render_owned(image, width, height, self.mode, self.color)
+                    return pictures
+                        .place(picture, keep, size, self.mode, self.color)
                         .map_err(String::from);
                 }
                 Err(error) => {
@@ -198,7 +179,7 @@ impl Playlist {
             }
         }
 
-        crate::render(None, width, height, Mode::Solid, self.color).map_err(String::from)
+        crate::render(None, size.0, size.1, Mode::Solid, self.color).map_err(String::from)
     }
 }
 

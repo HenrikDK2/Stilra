@@ -166,6 +166,7 @@ impl Session<'_> {
         enabled: bool,
     ) -> Result<(bool, bool, bool)> {
         state.flush_before_compose(input)?;
+        state.capture.times.aims_for(self.timing.predicted());
         let compose = frame_trace::begin(state, enabled, || self.timing.predicted());
         let software = self.cursor_in_software(state);
         let allow = self.cursor_plane.is_some()

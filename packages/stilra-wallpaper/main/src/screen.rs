@@ -1,6 +1,6 @@
 //! Per-output state: layer surface, buffers, playlist and transition progress.
 
-use crate::{Result, State, options::Settings};
+use crate::{Result, State, options::Settings, prepare::Shown};
 use stilra_app::{OutputModel, ViewFrame};
 use stilra_image::{
     Playlist,
@@ -27,6 +27,8 @@ pub struct Screen {
     /// Prepared pixels waiting for the next paint.
     pub next: Option<Vec<u32>>,
     pub next_preview: Option<Preview>,
+    /// `next` came without a preview: blur it once it is on screen.
+    pub preview_later: bool,
     presented: Option<Presented>,
     /// The image worker holds a job for this screen.
     pub working: bool,
@@ -52,6 +54,7 @@ impl OutputModel for Screen {
         self.reload = false;
         self.next = None;
         self.next_preview = None;
+        self.preview_later = false;
         self.presented = None;
         self.transition = Transition::default();
         self.working = false;
@@ -59,7 +62,18 @@ impl OutputModel for Screen {
 }
 
 impl Screen {
-    /// Draw the next frame of the transition from `current` to `next`.
+    /// No picture is shown, prepared or requested yet.
+    pub fn needs_first(&self) -> bool {
+        self.current.is_none() && self.next.is_none() && !self.working
+    }
+
+    /// Let the lock screen use the blur of the picture on screen.
+    pub fn present_preview(&mut self, preview: Option<Preview>) {
+        self.presented = preview.and_then(Preview::present);
+    }
+
+    /// Draw the next frame of the transition from `current` to `next`. Returns a picture that
+    /// is now shown but still needs its preview.
     ///
     /// Requires `settings`, `layer` and `next`. Does nothing while both
     /// buffers are held by the compositor.
@@ -70,7 +84,7 @@ impl Screen {
         now: u64,
         measure: bool,
         solids: Option<&crate::WpSinglePixelBufferManagerV1>,
-    ) -> Result<()> {
+    ) -> Result<Option<Shown>> {
         let size = view.size();
         let width = size.width as usize;
         let settings = self.settings.as_ref().unwrap();
@@ -89,10 +103,10 @@ impl Screen {
         {
             publish(&self.output, None, (1, 1), vec![settings.color]);
             self.finish_transition(now, effect, duration, interval);
-            return Ok(());
+            return Ok(None);
         }
         let Some(new) = self.next.as_deref() else {
-            return Ok(());
+            return Ok(None);
         };
         let slide = Slide {
             old: self.current.as_deref().filter(|pixels| !pixels.is_empty()),
@@ -126,7 +140,17 @@ impl Screen {
             view.free_memory();
             let shown = self.playlist.as_ref().and_then(|list| list.last.clone());
             let size = (width, size.height as usize);
-            let unused = self.finish_transition(now, effect, duration, interval);
+            let preview_later = std::mem::take(&mut self.preview_later);
+            let mut unused = self.finish_transition(now, effect, duration, interval);
+
+            if preview_later && let Some(pixels) = unused.take() {
+                return Ok(Some(Shown {
+                    path: shown,
+                    size,
+                    pixels,
+                }));
+            }
+
             let socket = stilra_image::published::socket();
             let should_send = stilra_image::published::valid_name(&self.output) && socket.exists();
 
@@ -142,7 +166,7 @@ impl Screen {
             }
         }
 
-        Ok(())
+        Ok(None)
     }
 
     /// The new image is fully shown: promote it and schedule the next change.
@@ -154,7 +178,8 @@ impl Screen {
         duration: u64,
         interval: u64,
     ) -> Option<Vec<u32>> {
-        self.presented = self.next_preview.take().and_then(Preview::present);
+        let preview = self.next_preview.take();
+        self.present_preview(preview);
         self.shown = self.playlist.as_ref().and_then(|list| list.last.clone());
         let next = self.next.take().unwrap_or_default();
         self.deadline = now.saturating_add(interval);
@@ -178,7 +203,7 @@ impl Screen {
 
 /// Remember the file on screen and hand the finished frame to the login screen's backdrop
 /// service, off the main thread. Skipped where no service runs.
-fn publish(
+pub fn publish(
     output: &str,
     shown: Option<std::path::PathBuf>,
     size: (usize, usize),

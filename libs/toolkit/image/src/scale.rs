@@ -3,7 +3,7 @@
 mod raster;
 
 use crate::{Error, Image, dimensions};
-use raster::{Axis, Raster, TapTable};
+use raster::{Axis, Raster, Sample, TapTable, Taps};
 
 const OPAQUE: u32 = 0xff00_0000;
 
@@ -85,7 +85,6 @@ pub fn render(
 }
 
 /// Source origin when the canvas is covered by one unscaled crop.
-#[cfg(feature = "slideshow")]
 fn crop_origin(image: &Image, width: usize, height: usize, mode: Mode) -> Option<(usize, usize)> {
     let extra_x = image.width.checked_sub(width)?;
     let extra_y = image.height.checked_sub(height)?;
@@ -161,12 +160,19 @@ pub fn render_with_workers(
         return Err("invalid source raster");
     }
 
-    if source.width == w && source.height == h {
-        return Ok(source
-            .pixels
-            .iter()
-            .map(|&pixel| composite(pixel, color))
-            .collect());
+    if let Some((left, top)) = crop_origin(source, w, h, mode) {
+        let rows = source.pixels.chunks_exact(source.width.max(1));
+        let mut pixels = Vec::with_capacity(pixel_count);
+
+        for row in rows.skip(top).take(h) {
+            pixels.extend(
+                row[left..][..w]
+                    .iter()
+                    .map(|&pixel| composite(pixel, color)),
+            );
+        }
+
+        return Ok(pixels);
     }
 
     let pixels = match mode {
@@ -298,33 +304,35 @@ fn worker_count(pixels: usize, limit: usize) -> usize {
 fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: usize) {
     let width = raster.scaled_width;
     let stride = raster.stride;
-    let taps = TapTable::new(&raster.x_axis, width);
+    let taps = Taps::new(TapTable::new(&raster.x_axis, width));
 
     let workers = worker_count(width * rows, limit);
     let exact_pairs = raster.exact_pairs();
     // The exact pair path keeps its own integer rows.
-    let scratch_per_part = if exact_pairs { 1 } else { 3 * width };
+    let scratch_per_part = if exact_pairs { 1 } else { taps.scratch(width) };
+    let paint = |part: &mut [u32], first_y, scratch: &mut [Sample]| {
+        if exact_pairs {
+            raster.rows_exact_pairs(part, first_y, taps.columns());
+        } else {
+            raster.rows_blended(part, first_y, &taps, scratch);
+        }
+    };
 
     if workers == 1 {
-        let mut scratch = vec![[0.; 3]; scratch_per_part];
-        raster.rows(band, 0, &taps, &mut scratch, exact_pairs);
+        paint(band, 0, &mut vec![[0.; 4]; scratch_per_part]);
         return;
     }
 
     let rows_per_part = rows.div_ceil(workers);
     let part_count = rows.div_ceil(rows_per_part);
 
-    let mut scratch = vec![[0.; 3]; part_count * scratch_per_part];
+    let mut scratch = vec![[0.; 4]; part_count * scratch_per_part];
     let mut parts = band
         .chunks_mut(rows_per_part * stride)
         .zip(scratch.chunks_exact_mut(scratch_per_part));
     let (first, first_scratch) = parts.next().unwrap();
 
     let complete = std::thread::scope(|scope| {
-        let paint = |part: &mut [u32], first_y, scratch: &mut [[f64; 3]]| {
-            raster.rows(part, first_y, &taps, scratch, exact_pairs);
-        };
-
         for (index, (part, scratch)) in parts.enumerate() {
             let first_y = (index + 1) * rows_per_part;
             let work = Box::new(move || paint(part, first_y, scratch));
@@ -340,12 +348,6 @@ fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: us
 
     // Thread creation failed: paint everything on this thread.
     if !complete {
-        raster.rows(
-            band,
-            0,
-            &taps,
-            &mut scratch[..scratch_per_part],
-            exact_pairs,
-        );
+        paint(band, 0, &mut scratch[..scratch_per_part]);
     }
 }

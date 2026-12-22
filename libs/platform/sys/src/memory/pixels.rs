@@ -7,7 +7,7 @@
 mod lease;
 mod pin;
 use lease::Leases;
-pub use lease::PixelLease;
+pub use lease::{PixelLease, pixel_lease_waits};
 pub use pin::{PixelPin, PixelRead};
 
 use super::{MAP_FAILED, Mapping, mmap};

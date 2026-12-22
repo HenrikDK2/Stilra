@@ -16,6 +16,8 @@ use std::{
     process::{Command, Stdio},
 };
 
+use stilra_sys::fs::open_directory;
+
 use super::trusted::{find_tool, trusted_dir, verified_tool};
 
 mod subtree;
@@ -110,13 +112,6 @@ fn open_path(path: &Path, flags: i32) -> io::Result<File> {
     OpenOptions::new()
         .read(true)
         .custom_flags(O_PATH | O_NOFOLLOW | flags)
-        .open(path)
-}
-
-fn open_dir_nofollow(path: &Path) -> io::Result<File> {
-    OpenOptions::new()
-        .read(true)
-        .custom_flags(O_DIRECTORY | O_NOFOLLOW)
         .open(path)
 }
 

@@ -5,8 +5,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use files_core::Entries;
 use files_core::bookmarks::Bookmark;
+use files_core::{Entries, Sort};
 use stilra_app::{
     profiling::Request as ProfileRequest,
     ui::{Text, text::Style},
@@ -99,9 +99,10 @@ pub enum Task {
     Clipboard(Clipboard, Request),
     TimeZone,
     PrepareText(String, String, &'static str, Style),
-    List(PathBuf),
+    /// Lists a folder in the order its view will ask for.
+    List(PathBuf, Sort),
     /// Lists with metadata and remembered folder sizes, for a size-sorted view.
-    ListSized(PathBuf, listing::Sizing),
+    ListSized(PathBuf, listing::Sizing, Sort),
     RememberFolder(PathBuf),
     ExpandPath(PathBuf, PathQuery),
     Complete(PathBuf, PathQuery),
@@ -172,6 +173,14 @@ fn resolve_file_action(path: &Path, archive_only: bool) -> FileAction {
     }
 }
 
+/// Sorting a huge folder here keeps the window responsive.
+fn ordered(listing: io::Result<Entries>, sort: Sort) -> io::Result<Entries> {
+    listing.map(|mut entries| {
+        entries.order(sort);
+        entries
+    })
+}
+
 impl Task {
     pub(crate) fn run(
         self,
@@ -217,16 +226,16 @@ impl Task {
                 thumbnails.lock().unwrap().flush();
                 Loaded::ThumbnailsFlushed
             }
-            Self::List(path) => {
+            Self::List(path, sort) => {
                 let id = watch.add(&path).ok();
                 profile.measure("service:files-enumerate", || {
-                    Loaded::Listed(listing::list(&path), id)
+                    Loaded::Listed(ordered(listing::list(&path), sort), id)
                 })
             }
-            Self::ListSized(path, sizing) => {
+            Self::ListSized(path, sizing, sort) => {
                 let id = watch.add(&path).ok();
                 profile.measure("service:files-enumerate", || {
-                    Loaded::Listed(listing::list_sized(&path, &sizing), id)
+                    Loaded::Listed(ordered(listing::list_sized(&path, &sizing), sort), id)
                 })
             }
             Self::RememberFolder(path) => {

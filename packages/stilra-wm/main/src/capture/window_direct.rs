@@ -234,7 +234,7 @@ impl State {
             cursor,
             overlay: (!exclusion.covered.is_empty()).then_some(&overlay),
             masked: locked,
-            composed_ns: start,
+            shown_ns: start,
             prepare_ns,
             trace: &mut self.trace,
             poll: &self.dma_poll,

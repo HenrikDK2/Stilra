@@ -14,6 +14,13 @@ fn fake() -> (wayland_server::Display<State>, State, Clock) {
     (display, state, clock(&options, 60).unwrap())
 }
 
+fn fake_with_surfaces() -> (wayland_server::Display<State>, State, Clock) {
+    let (display, state, _client) = crate::backend::kms::cursor_state();
+    let mut options = Options::default();
+    options.fake = Some("clock".parse().unwrap());
+    (display, state, clock(&options, 60).unwrap())
+}
+
 /// Blanks output 0 and composes its black frame; returns its canvas.
 fn blank(state: &mut State, clock: &mut Clock) -> wm_core::layout::Rect {
     let (id, canvas) = (state.outputs[0].id, state.outputs[0].canvas);
@@ -113,6 +120,34 @@ fn locked_idle_screen_off_wakes_on_input_back_to_lock_screen() {
     assert_eq!(state.veil_areas(canvas).count(), 0);
 }
 
+/// Screen copies report when their frame reaches the screen, not when it was composed.
+#[stilra_unit::test]
+fn a_captured_frame_reports_the_refresh_it_is_shown_at() {
+    let (_display, mut state, mut clock) = fake();
+    let session =
+        crate::capture::Session::new(1, None, crate::capture::Content::Output { cursor: false });
+    state.capture.sessions.push(session);
+    let damage = wm_core::damage::Damage::full(state.w, state.h);
+    let mut composed = |clock: &Clock| {
+        // The commit itself needs a renderer: only the frame's times matter here.
+        clock.compose_frame(&mut state, false, true).unwrap();
+        state.capture.record(&damage);
+        state.capture.times.last()
+    };
+    clock
+        .timing
+        .observe(stilra_sys::time::monotonic_ns(), false);
+    let expected = clock.timing.predicted();
+    let (start, shown) = composed(&clock);
+    assert!(start < expected);
+    assert_eq!(shown, expected);
+
+    // Without a known refresh the compose time is all there is.
+    clock.timing.clear_anchor();
+    let (start, shown) = composed(&clock);
+    assert_eq!(shown, start);
+}
+
 /// A program draws into the buffers it got back; without one it waits.
 #[stilra_unit::test]
 fn buffers_replaced_while_the_display_is_off_are_released() {
@@ -134,4 +169,29 @@ fn buffers_replaced_while_the_display_is_off_are_released() {
         assert!(clock.powered_off(), "no frame is drawn for it");
         assert_eq!(scene.released(), [(0, id)]);
     }
+}
+
+/// While another session has the display no refresh comes, for the frame in flight neither.
+#[stilra_unit::test]
+fn programs_go_on_while_another_session_has_the_display() {
+    let (_display, mut state, mut clock) = fake_with_surfaces();
+    let surface = &mut state.surfaces[0];
+    surface.rect = Some(wm_core::layout::Rect::new(0, 0, 16, 16));
+    surface.timing.submitted = true;
+    surface.submitted_callbacks = surface.committed_callbacks;
+    assert_eq!(surface.committed_callbacks, 1);
+
+    super::super::pause::note_pause(&mut state);
+    let surface = &mut state.surfaces[0];
+    assert!(!surface.timing.submitted, "its refresh never comes");
+    surface.timing.ready = true;
+    state.let_overdue_pass();
+    assert_eq!(state.surfaces[0].committed_callbacks, 0);
+    assert!(!state.surfaces[0].timing.ready);
+
+    // Back on this session a refresh answers again.
+    clock.resume(&mut state);
+    state.surfaces[0].timing.ready = true;
+    state.let_overdue_pass();
+    assert!(state.surfaces[0].timing.ready);
 }

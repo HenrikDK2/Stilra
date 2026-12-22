@@ -12,7 +12,7 @@ mod app;
 mod rotation;
 mod sink;
 
-pub use app::capture_app_output;
+pub use app::{capture_app_output, trim_app_output};
 
 use std::{
     backtrace::Backtrace,

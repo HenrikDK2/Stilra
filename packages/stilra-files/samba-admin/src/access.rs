@@ -1,6 +1,6 @@
 //! Trusted networks, pinned devices and bans. Granting access needs an
 //! administrator; `restrict` operations only take access away.
-use std::{fs::OpenOptions, os::unix::fs::OpenOptionsExt, path::Path};
+use std::path::Path;
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
     Error, Network,
@@ -25,13 +25,7 @@ fn write(path: &Path, text: Option<String>) -> Result<(), Error> {
 
 /// Samba's connection check pins first devices under the same lock.
 fn with_pins<T>(change: impl FnOnce(&mut Pins) -> Result<T, Error>) -> Result<T, Error> {
-    let lock = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .open(Path::new(devices::PINS).with_file_name("lock"))
-        .map_err(|_| Error::Unavailable)?;
-    lock.lock().map_err(|_| Error::Unavailable)?;
+    let _lock = devices::lock().map_err(|_| Error::Unavailable)?;
     let path = Path::new(devices::PINS);
     let mut pins = devices::decode_pins(&read(path)?).ok_or(Error::Unavailable)?;
     let value = change(&mut pins)?;
@@ -42,13 +36,7 @@ fn with_pins<T>(change: impl FnOnce(&mut Pins) -> Result<T, Error>) -> Result<T,
 /// Allow or Block answers a waiting device for `accounts` (`None`: all).
 /// With `own`, the device must be pinned or waiting for one of them.
 fn settle(accounts: Option<&[String]>, device: Device, own: bool) -> Result<(), Error> {
-    let lock = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .open(Path::new(devices::PINS).with_file_name("lock"))
-        .map_err(|_| Error::Unavailable)?;
-    lock.lock().map_err(|_| Error::Unavailable)?;
+    let _lock = devices::lock().map_err(|_| Error::Unavailable)?;
     let pins = devices::decode_pins(&read(Path::new(devices::PINS))?).ok_or(Error::Unavailable)?;
     let path = Path::new(devices::WAITING);
     let mut waiting = devices::decode_pins(&read(path)?).unwrap_or_default();

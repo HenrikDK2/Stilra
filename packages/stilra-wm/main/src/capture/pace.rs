@@ -190,7 +190,7 @@ impl State {
                 stride: frame_stride,
                 pointer,
                 locked: self.session_lock.locked(),
-                composed_ns: stream_composed_ns(self.capture.composed_ns, stream.window.is_some()),
+                composed_ns: self.capture.times.pts(stream.window.is_some()),
                 jobs: &mut self.capture.jobs,
                 poll: &self.dma_poll,
             };
@@ -317,14 +317,6 @@ fn slot_pointer(
     }
 
     stream_cursor::in_slot(placement?, pointer?, mode)
-}
-
-fn stream_composed_ns(composed_ns: u64, is_window: bool) -> u64 {
-    if is_window || composed_ns == 0 {
-        stilra_sys::time::monotonic_ns()
-    } else {
-        composed_ns
-    }
 }
 
 fn stream_covered<T>(is_output: bool, covered: &[T]) -> &[T] {

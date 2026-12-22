@@ -208,6 +208,7 @@ impl Screen {
 
         self.tip_hovered(None);
         self.answer_pairing(false);
+        self.end_bluetooth_scan();
         self.detail = None;
         self.drawer = view;
         self.section_motion = Default::default();

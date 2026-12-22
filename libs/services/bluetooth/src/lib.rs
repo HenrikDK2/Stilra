@@ -112,12 +112,15 @@ impl Bluetooth {
         self.set_bool(bus, &path, ADAPTER, "Powered", powered)
     }
 
+    /// Start or stop looking for devices. While an earlier call is unanswered, the last wish
+    /// is carried out after its reply.
     pub fn set_discovery(&mut self, bus: &mut Connection, start: bool) -> io::Result<()> {
         if self
             .pending
             .values()
             .any(|pending| matches!(pending, Pending::Discovery(..)))
         {
+            self.bluetooth_agent.wanted = Some(start);
             return Ok(());
         }
 

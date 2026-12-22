@@ -3,6 +3,68 @@
 //! zerotier-one is stopped, so the guard sends the root token only to a
 //! listener that root owns, and accepts only ZeroTier tap names.
 
+use std::{
+    io::{Read, Write},
+    net::{SocketAddr, TcpStream},
+    time::Duration,
+};
+
+const PORT: &str = "/var/lib/zerotier-one/zerotier-one.port";
+const TOKEN: &str = "/var/lib/zerotier-one/authtoken.secret";
+const REPLY_LIMIT: u64 = 1 << 20;
+
+/// What asking ZeroTier for the joined networks came to.
+pub enum Networks {
+    /// No service, no token or a listener root does not own.
+    Absent,
+    /// ZeroTier answers but cannot be read.
+    Unreadable,
+    /// The body of `GET /network`.
+    Listed(Vec<u8>),
+}
+
+/// Asks the local ZeroTier service for its networks. The token goes only to a listener, and
+/// then only to a peer, that root owns.
+pub fn networks() -> Networks {
+    let Some(stream) = connect() else {
+        return Networks::Absent;
+    };
+    let Ok(token) = std::fs::read_to_string(TOKEN) else {
+        return Networks::Absent;
+    };
+
+    request(stream, token.trim()).map_or(Networks::Unreadable, Networks::Listed)
+}
+
+fn tables() -> [String; 2] {
+    ["/proc/net/tcp", "/proc/net/tcp6"]
+        .map(|path| std::fs::read_to_string(path).unwrap_or_default())
+}
+
+fn connect() -> Option<TcpStream> {
+    let port = port(std::fs::read_to_string(PORT).ok().as_deref());
+    trusted(&tables().each_ref().map(String::as_str), port).then_some(())?;
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    let stream = TcpStream::connect_timeout(&address, Duration::from_secs(2)).ok()?;
+    let (local, peer) = (stream.local_addr().ok()?, stream.peer_addr().ok()?);
+
+    trusted_peer(&tables().each_ref().map(String::as_str), local, peer).then_some(stream)
+}
+
+fn request(mut stream: TcpStream, token: &str) -> Option<Vec<u8>> {
+    stream.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
+    let request =
+        format!("GET /network HTTP/1.0\r\nHost: 127.0.0.1\r\nX-ZT1-Auth: {token}\r\n\r\n");
+    stream.write_all(request.as_bytes()).ok()?;
+    let mut reply = Vec::new();
+    stream.take(REPLY_LIMIT).read_to_end(&mut reply).ok()?;
+    let split = reply.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let head = std::str::from_utf8(&reply[..split]).ok()?;
+    head.lines().next()?.contains(" 200 ").then_some(())?;
+
+    Some(reply[split + 4..].to_vec())
+}
+
 /// ZeroTier's default API port.
 pub const DEFAULT_PORT: u16 = 9993;
 

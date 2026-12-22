@@ -35,7 +35,7 @@ pub(super) fn apply_metadata_rows(
     mut on_event: impl FnMut(RowEvent),
     mut on_visible: impl FnMut(EntryId, usize, bool),
 ) -> BatchOutcome {
-    let mut removed = false;
+    let mut removed = Vec::new();
     let mut reorder =
         !ctx.scanning && !ctx.change && matches!(ctx.column, Column::Size | Column::Modified);
 
@@ -59,8 +59,7 @@ pub(super) fn apply_metadata_rows(
             if ctx.change
                 && let Some(id) = id
             {
-                entries.remove(id);
-                removed = true;
+                removed.push(id);
             }
             continue;
         };
@@ -93,7 +92,13 @@ pub(super) fn apply_metadata_rows(
         }
     }
 
-    BatchOutcome { reorder, removed }
+    // Every name in a batch is different, so no later row needs these gone sooner.
+    entries.remove_all(&removed);
+
+    BatchOutcome {
+        reorder,
+        removed: !removed.is_empty(),
+    }
 }
 
 pub(super) fn sort_key_changed(

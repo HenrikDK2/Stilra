@@ -4,6 +4,11 @@ use stilra_app::{ui::widgets::MenuAction, wl::KeyEvent};
 
 use super::{super::App, MenuKind};
 
+/// Keys an open submenu survives while the parent has the keyboard: Right, Enter and Space open it.
+fn opens_submenu(key: u32) -> bool {
+    matches!(key, 106 | 28 | 96 | 57)
+}
+
 impl App {
     /// Route a key to the open menu; returns whether a menu took it.
     pub(in crate::app) fn menu_key(&mut self, event: KeyEvent) -> bool {
@@ -16,9 +21,9 @@ impl App {
                 return true;
             }
 
-            // A submenu opened by hover has no keyboard focus. Any key but Right, Enter or
-            // Space dismisses it, and Left or Escape stop there.
-            if root.child.is_some() && !root.focus_child && !matches!(event.key, 106 | 28 | 57) {
+            // A submenu opened by hover has no keyboard focus. Any key that does not open it
+            // dismisses it, and Left or Escape stop there.
+            if root.child.is_some() && !root.focus_child && !opens_submenu(event.key) {
                 root.child = None;
                 root.open = None;
                 root.damage.add(root.area);
@@ -52,5 +57,22 @@ impl App {
         }
 
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::opens_submenu;
+    use stilra_app::ui::widgets::{Menu, MenuAction};
+
+    /// The submenu a key would open must not be dismissed by that key first.
+    #[test]
+    fn every_key_that_activates_a_row_keeps_its_submenu() {
+        for key in 0..=0xff {
+            let activates =
+                Menu::actions(1, |_| true).key_action(key, 1, |_| true) == MenuAction::Activate(0);
+
+            assert!(!activates || opens_submenu(key), "key {key}");
+        }
     }
 }

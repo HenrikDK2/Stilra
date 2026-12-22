@@ -6,13 +6,15 @@
 #![forbid(unsafe_code)]
 
 mod options;
+mod prepare;
 mod protocol;
 mod screen;
 
-use options::{Options, Settings};
+use options::Options;
+use prepare::{Finished, Job, Ready, Reply, Work, preview_can_wait};
 use screen::Screen;
-use std::{path::PathBuf, sync::mpsc::Sender};
-use stilra_image::{Image, Playlist, wallpaper::Preview};
+use std::sync::mpsc::Sender;
+use stilra_image::Playlist;
 
 use stilra_app::LayerViews;
 use stilra_wlclient::{
@@ -33,30 +35,6 @@ const MIN_PREFETCH_LEAD_NS: u64 = 1_000_000_000;
 /// Prefetch lead as a multiple of the last preparation time.
 const PREFETCH_LEAD_FACTOR: u64 = 2;
 
-/// Request for the image worker to prepare one screen's next image.
-struct Job {
-    compositor: Option<u32>,
-    id: u32,
-    generation: u64,
-    size: (usize, usize),
-    settings: Settings,
-    playlist: Option<Playlist>,
-    /// Decode the file on screen again as the transition's old image.
-    reload: bool,
-    resume: Option<PathBuf>,
-}
-
-/// The worker's answer to a `Job`.
-struct Ready {
-    preparation_ns: u64,
-    id: u32,
-    generation: u64,
-    playlist: Playlist,
-    previous_pixels: Option<Vec<u32>>,
-    preview: Option<Preview>,
-    pixels: std::result::Result<Vec<u32>, String>,
-}
-
 struct State {
     compositor: Option<u32>,
     options: Options,
@@ -64,7 +42,7 @@ struct State {
     /// Request frame callbacks for flow measurements.
     measure: bool,
     screens: LayerViews<Screen>,
-    jobs: Sender<Job>,
+    jobs: Sender<Work>,
 }
 
 /// Both globals are required to stretch a single-pixel fill.
@@ -105,6 +83,7 @@ impl State {
     /// Returns the earliest time a timer must wake the loop.
     fn update(&mut self, queue: &QueueHandle<Self>, now: u64) -> Result<Option<u64>> {
         let mut earliest: Option<u64> = None;
+        let mut waiting = self.screens.iter().filter(|(_, s)| s.needs_first()).count();
 
         self.screens.update(
             queue,
@@ -138,7 +117,20 @@ impl State {
 
                 if (screen.next.is_some() && paint_due) || (solid_ready && screen.current.is_none())
                 {
-                    screen.paint(&mut view, queue, now, self.measure, self.solids.as_ref())?;
+                    let shown =
+                        screen.paint(&mut view, queue, now, self.measure, self.solids.as_ref())?;
+
+                    if let Some(shown) = shown {
+                        self.jobs
+                            .send(Work::Finish(Finished {
+                                compositor: self.compositor,
+                                id,
+                                generation: screen.generation,
+                                output: screen.output.clone(),
+                                shown,
+                            }))
+                            .map_err(std::io::Error::other)?;
+                    }
                 }
 
                 let settings = screen.settings.as_ref().unwrap();
@@ -151,10 +143,13 @@ impl State {
                         .is_none()
                         .then(|| screen.shown.clone())
                         .flatten();
+                    waiting = waiting.saturating_sub(usize::from(screen.needs_first()));
 
                     self.jobs
-                        .send(Job {
+                        .send(Work::Image(Job {
                             compositor: self.compositor,
+                            preview_later: screen.current.is_none() && preview_can_wait(interval),
+                            shared: screen.current.is_none() && waiting > 0,
                             id,
                             generation: screen.generation,
                             size,
@@ -162,7 +157,7 @@ impl State {
                             resume,
                             playlist: screen.playlist.take(),
                             reload: std::mem::take(&mut screen.reload),
-                        })
+                        }))
                         .map_err(std::io::Error::other)?;
                     screen.working = true;
                 }
@@ -176,6 +171,24 @@ impl State {
         )?;
 
         Ok(earliest)
+    }
+
+    fn accept(&mut self, reply: Reply) -> Result<()> {
+        match reply {
+            Reply::Image(ready) => self.accept_ready(ready),
+            Reply::Preview {
+                id,
+                generation,
+                preview,
+            } => {
+                if let Some(screen) = self.screens.get_mut(id)
+                    && screen.generation == generation
+                {
+                    screen.present_preview(preview);
+                }
+                Ok(())
+            }
+        }
     }
 
     /// Store a finished job's pixels unless the screen was reset meanwhile.
@@ -198,6 +211,7 @@ impl State {
         }
 
         screen.next_preview = ready.preview;
+        screen.preview_later = ready.preview_later;
         screen.next = Some(ready.pixels.map_err(std::io::Error::other)?);
         stilra_app::profiling::wire_milestone("wallpaper-preload", || {
             [
@@ -215,66 +229,9 @@ impl State {
     }
 }
 
-/// Run image jobs until either channel closes, waking the main loop after each.
-fn prepare_image(job: Job) -> Ready {
-    let started = monotonic_ns();
-    let settings = &job.settings;
-    let mut playlist = job.playlist.unwrap_or_else(|| {
-        Playlist::new(
-            settings.path.as_deref(),
-            settings.mode,
-            settings.color,
-            settings.sorted,
-        )
-    });
-    let (width, height) = job.size;
-    // Before `next` moves `last` on to the new file.
-    let previous_pixels = job
-        .reload
-        .then(|| {
-            stilra_app::profiling::stage(
-                "service:wallpaper-reload",
-                [job.generation, u64::from(job.id), 0],
-                || playlist.reload_last(width, height),
-            )
-        })
-        .flatten();
-    let pixels = stilra_app::profiling::stage(
-        "service:wallpaper-prepare",
-        [job.generation, u64::from(job.id), 0],
-        || {
-            playlist.next(width, height, job.resume, |path, error| {
-                stilra_log::warn!("app", "wallpaper: {}: {error}", path.display());
-            })
-        },
-    );
-
-    let mut preview = None;
-    let pixels = pixels.map(|pixels| {
-        let image = Image {
-            width,
-            height,
-            pixels,
-        };
-        preview = job
-            .compositor
-            .and_then(|pid| Preview::prepare(pid, job.id, &image));
-        image.pixels
-    });
-
-    Ready {
-        preview,
-        preparation_ns: monotonic_ns() - started,
-        id: job.id,
-        generation: job.generation,
-        playlist,
-        previous_pixels,
-        pixels,
-    }
-}
-
 fn run(options: Options) -> Result<()> {
     let signals = Signals::new()?;
+    let mut pictures = prepare::ahead(&options.settings(""));
     let (mut runtime, globals) = stilra_app::Runtime::<State>::connect_profiled(|state| {
         for (output, screen) in state.screens.iter() {
             let bytes = screen
@@ -291,8 +248,8 @@ fn run(options: Options) -> Result<()> {
     let jobs = stilra_app::worker(
         &mut runtime,
         "wallpaper-image",
-        prepare_image,
-        State::accept_ready,
+        move |work| prepare::perform(&mut pictures, work),
+        State::accept,
     )?;
 
     let mut state = State {

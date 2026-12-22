@@ -38,7 +38,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    fn defaults() -> Self {
+    pub fn defaults() -> Self {
         Self {
             path: None,
             mode: Mode::Fill,

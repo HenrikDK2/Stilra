@@ -133,3 +133,14 @@ fn a_client_short_of_budget_has_no_buffer_kept() {
     surface.note_shm_source(&resource);
     assert!(matches!(surface.shm_source, Some(Source::Live(_))));
 }
+
+#[stilra_unit::test]
+fn only_pools_the_client_dropped_count_as_kept() {
+    let image = vec![7; 64 * 64 * 4];
+    let Idle { state, file, .. } = idle((64, 64), &image, Known::Nothing);
+
+    // Somebody else still holds the pool: keeping it costs nothing.
+    assert_eq!(state.kept_shm_bytes(), 0);
+    drop(file);
+    assert_eq!(state.kept_shm_bytes(), image.len());
+}
