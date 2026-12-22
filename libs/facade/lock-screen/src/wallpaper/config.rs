@@ -1,6 +1,6 @@
 //! The account's configured wallpaper: path, placement mode and color, as the desktop reads them.
 
-use super::Wallpaper;
+use super::{Monitor, Picture, Still, Wallpaper};
 use std::{
     fs::{self, File},
     io::Read,
@@ -22,13 +22,20 @@ pub(super) struct Confined {
     uid: u32,
 }
 
-pub(super) fn load_confined(home: &Path, uid: u32) -> Option<Wallpaper> {
-    let confined = Confined {
-        home: home.canonicalize().ok()?,
-        uid,
-    };
-
-    load(Some(home), Some(&confined))
+pub(super) fn load_confined(
+    wallpaper: &mut Wallpaper,
+    home: &Path,
+    uid: u32,
+    monitors: &[Monitor],
+) {
+    if let Ok(real) = home.canonicalize() {
+        load(
+            wallpaper,
+            Some(home),
+            Some(&Confined { home: real, uid }),
+            monitors,
+        );
+    }
 }
 
 /// The desktop's wallpaper settings, as the lock and login screens show them.
@@ -135,14 +142,64 @@ fn below(home: Option<&Path>, value: &str) -> PathBuf {
     home.join(value.strip_prefix("~/").unwrap_or(value))
 }
 
-pub(super) fn load(home: Option<&Path>, confined: Option<&Confined>) -> Option<Wallpaper> {
+/// Adds what the config shows on `monitors` to `wallpaper`, each different setting once. Without
+/// monitors, and for those without a setting of their own, that is the one for every monitor.
+pub(super) fn load(
+    wallpaper: &mut Wallpaper,
+    home: Option<&Path>,
+    confined: Option<&Confined>,
+    monitors: &[Monitor],
+) {
     let config_home = home.map(|home| home.join(".config"));
-    let source = stilra_config::read_user_config(config_home.as_deref(), 1024 * 1024).ok()?;
-    let Configured { path, mode, color } = Configured::parse(&source, home);
+    let Ok(source) = stilra_config::read_user_config(config_home.as_deref(), 1024 * 1024) else {
+        return;
+    };
+    let shared = Configured::parse(&source, home);
+    let settings: Vec<_> = monitors
+        .iter()
+        .map(
+            |Monitor {
+                 connector,
+                 description,
+             }| {
+                let own = Configured::for_monitor(&source, home, connector, description);
+                (connector, own)
+            },
+        )
+        .collect();
+    let add = |wallpaper: &mut Wallpaper, setting: &Configured| {
+        wallpaper.configured.push(picture(setting, confined)?);
+        Some(wallpaper.configured.len() - 1)
+    };
+
+    if settings.is_empty() || settings.iter().any(|(_, own)| *own == shared) {
+        wallpaper.shared = add(wallpaper, &shared);
+    }
+
+    // Settings that have a picture, with its place.
+    let mut loaded: Vec<(&Configured, usize)> = Vec::new();
+
+    for (connector, own) in settings.iter().filter(|(_, own)| *own != shared) {
+        // perf-ok: one entry for each monitor with its own wallpaper
+        let known = loaded.iter().find(|(setting, _)| *setting == own);
+        let index = known.map(|&(_, index)| index).or_else(|| {
+            let index = add(wallpaper, own)?;
+            loaded.push((own, index));
+            Some(index)
+        });
+
+        if let Some(index) = index {
+            wallpaper.own.push(((*connector).clone(), index));
+        }
+    }
+}
+
+fn picture(configured: &Configured, confined: Option<&Confined>) -> Option<Picture> {
+    let Configured { path, mode, color } = configured;
     let color = color.unwrap_or(DEFAULT_COLOR);
 
     let Some(path) = path else {
-        return Some(Wallpaper::solid(color));
+        return Some(Picture::Solid(color));
     };
 
     // Without a home, a relative path names no account's file.
@@ -164,18 +221,18 @@ pub(super) fn load(home: Option<&Path>, confined: Option<&Confined>) -> Option<W
                 Path::new(&format!("/proc/self/fd/{}", dir_fd.as_raw_fd())),
                 &real,
             )?;
-            files.iter().find_map(|file| picture(file, Some(confined)))
+            files.iter().find_map(|file| decoded(file, Some(confined)))
         } else {
-            picture(&real, Some(confined))
+            decoded(&real, Some(confined))
         }
     } else if path.is_dir() {
-        let files = list_dir_entries(&path, &path)?;
-        files.iter().find_map(|file| picture(file, None))
+        let files = list_dir_entries(path, path)?;
+        files.iter().find_map(|file| decoded(file, None))
     } else {
-        picture(&path, None)
+        decoded(path, None)
     }?;
 
-    Some(Wallpaper::picture(image, mode, color))
+    Some(Picture::Placed(Still::new(image), *mode, color))
 }
 
 fn list_dir_entries(read_path: &Path, base: &Path) -> Option<Vec<PathBuf>> {
@@ -200,7 +257,7 @@ fn verify_opened_fd(file: &File, confined: &Confined) -> bool {
     file.metadata().is_ok_and(|meta| meta.uid() == confined.uid)
 }
 
-fn picture(path: &Path, confined: Option<&Confined>) -> Option<stilra_image::Image> {
+fn decoded(path: &Path, confined: Option<&Confined>) -> Option<stilra_image::Image> {
     match confined {
         None => decode(&super::read(path, 64 * 1024 * 1024)?),
         Some(confined) => decode_within(

@@ -25,7 +25,7 @@ impl App {
         self.stage = Stage::Busy;
         self.note = "Requesting power action…".into();
         self.failed = false;
-        self.screens.invalidate();
+        self.screens.invalidate_content();
         let mail = self.power.clone();
 
         RequestKind::Power {

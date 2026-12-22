@@ -59,7 +59,7 @@ impl App {
     fn advance_caret(&mut self, monotonic_now_ns: u64, keyboard: Option<OutputId>) -> u64 {
         if self.field_output != keyboard {
             self.field_output = keyboard;
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
 
         let answering = self.answer_focused();
@@ -76,8 +76,8 @@ impl App {
             )
         };
 
-        if let (Some(output), Some(rect)) = (keyboard, damage) {
-            self.screens.invalidate_rect(output, rect);
+        if let Some(rect) = damage {
+            self.screens.invalidate_rect(rect);
         }
 
         caret_deadline_monotonic_ns.unwrap_or(u64::MAX)
@@ -88,7 +88,7 @@ impl App {
             self.time = LocalTime::now();
             let remaining_minute_ns = (60 - u64::from(self.time.second)) * 1_000_000_000;
             self.clock_deadline_monotonic_ns = monotonic_now_ns + remaining_minute_ns;
-            self.screens.invalidate_regions(sign_in::clock_region);
+            self.screens.invalidate_region(sign_in::clock_region);
         }
     }
 
@@ -127,15 +127,21 @@ impl App {
 
         let (fading, faded) = self.background.advance(now_ns);
 
-        // After the fade: one more paint at full wallpaper, then nothing.
-        if sample.moving || sample.frame.repaint || fading || faded {
+        // Every monitor's backdrop fades in and sharpens on exit. After the fade: one more
+        // paint at full wallpaper, then nothing.
+        let sharpen = self.background.expect_exit(self.stage.leaving_soon());
+
+        if fading || faded || sharpen || sample.frame.levels.leaving {
             self.screens.invalidate();
+        } else if sample.moving || sample.frame.repaint {
+            self.screens.invalidate_content();
         }
 
         self.refresh_sign_in_cursor();
         let pointer_moving = self.advance_pointer_feedback(now_ns, frame.changed);
         let paced = frame.moving || pointer_moving || sample.moving || fading;
 
+        // Whichever monitor's surface has the keyboard: the content takes what is typed.
         let keyboard = self.seat.keyboard_focus();
         let caret_deadline_ns = self.advance_caret(now_ns, keyboard);
         let mut deadline_ns = self
@@ -153,12 +159,14 @@ impl App {
             return Ok(ControlFlow::Continue((deadline_ns, false)));
         }
 
-        let painted = self.paint_sign_in(now_ns, (frame.position, paced), keyboard, &sample)?;
+        self.follow_monitors();
+        let painted =
+            self.paint_sign_in(now_ns, (frame.position, paced), keyboard.is_some(), &sample)?;
 
         // Start the entrance once content is on screen, then draw its first moving frame.
-        let started = painted && self.feel.begin(now_ns);
+        let started = painted && self.screens.content().is_some() && self.feel.begin(now_ns);
         if started {
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
 
         deadline_ns = deadline_ns.min(animation_deadline(
@@ -187,7 +195,7 @@ impl App {
             |app| app.screens.invalidate(),
             |app| {
                 if app.screens.needs_paint(true) {
-                    app.paint_sign_in(now_ns, (frame.position, true), None, &sample)
+                    app.paint_sign_in(now_ns, (frame.position, true), false, &sample)
                 } else {
                     Ok(false)
                 }
@@ -200,7 +208,7 @@ impl App {
 
     fn advance_pointer_feedback(&mut self, monotonic_now_ns: u64, motion_changed: bool) -> bool {
         if motion_changed || self.pointer.moving {
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
 
         self.pointer.moving =

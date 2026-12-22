@@ -1,10 +1,12 @@
 //! The lock client: Wayland state, input handling and the event loop.
 
+mod paint;
 mod seat;
 
 use crate::{
     auth::{Auth, Verdict},
-    background::{Monitor, blurred},
+    background::explicit,
+    late::Late,
 };
 
 use std::ops::ControlFlow;
@@ -57,6 +59,8 @@ pub struct App {
     clipboard: Option<Clipboard>,
     screens: LockViews<Self, Screen>,
     compositor: Option<u32>,
+    /// Absent in tests that choose the picture.
+    late: Option<Late>,
     secret: TextEdit<Credential>,
     auth: Auth,
     verdicts: stilra_app::Mailbox<Verdict>,
@@ -64,7 +68,8 @@ pub struct App {
     painting: Painting,
     clock: clock::Clock,
     displayed_minute: Option<LocalTime>,
-    field_output: Option<OutputId>,
+    /// Whether the password field showed the keyboard's focus in the last frame.
+    field_focused: bool,
     caps: bool,
     note: Option<String>,
     feel: Feel,
@@ -167,7 +172,7 @@ impl App {
     }
 
     fn redraw(&mut self) {
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 
     fn unlock(&mut self) {
@@ -179,7 +184,7 @@ impl App {
     fn update(&mut self, now: u64) -> Result<(u64, bool)> {
         let time = self.clock.read();
         if clock_changed(&mut self.displayed_minute, time) {
-            self.screens.invalidate_regions(sign_in::clock_region);
+            self.screens.invalidate_region(sign_in::clock_region);
         }
 
         if self.stage == Stage::Leaving && self.feel.left(now) {
@@ -195,77 +200,24 @@ impl App {
             self.redraw();
         }
 
-        let output = self
-            .seat
-            .keyboard_focus()
-            .filter(|_| self.stage == Stage::Ready);
-        let focused = output.is_some();
+        // Whichever output's surface has the keyboard: what is typed goes to the field.
+        let focused = self.seat.keyboard_focus().is_some() && self.stage == Stage::Ready;
 
-        if self.field_output != output {
-            self.field_output = output;
+        if self.field_focused != focused {
+            self.field_focused = focused;
             self.redraw();
         }
 
         let (caret_due, damage) = text_field::advance(&mut self.secret, focused, now);
 
-        if let (Some(output), Some(rect)) = (output, damage) {
-            self.screens.invalidate_rect(output, rect);
+        if let Some(rect) = damage {
+            self.screens.invalidate_rect(rect);
         }
 
-        let mut view = View {
-            identity: &self.identity,
-            time: &time,
-            edit: &self.secret,
-            focused,
-            caps: self.caps,
-            note: self.note.as_deref(),
-            failed: self.feel.shaking() || self.note.as_deref() == Some("Wrong password"),
-            shake: motion.shake,
-            pop: motion.pop,
-            levels: motion.frame.levels,
-        };
-
-        let background = self.painting.background();
-        let monitors: Vec<_> = self
-            .screens
-            .outputs()
-            .iter()
-            .map(|output| Monitor {
-                id: output.id(),
-                connector: output.name().to_owned(),
-                description: output.description().to_owned(),
-            })
-            .collect();
-        let secret = &self.secret;
-        let painted =
-            self.screens
-                .paint_rows(motion.moving, |id, screen, size, scale, memory, rows| {
-                    view.focused = output == Some(id);
-                    let draw = || {
-                        screen.draw_rows(
-                            (sign_in::Surface { size, scale }, rows),
-                            memory,
-                            &mut self.painting,
-                            &view,
-                            |width, height| {
-                                blurred(
-                                    self.compositor,
-                                    monitors.iter().find(|monitor| monitor.id == id),
-                                    (width, height),
-                                    background,
-                                )
-                            },
-                        );
-                    };
-                    if view.focused {
-                        draw();
-                    } else {
-                        secret.preserve_pointer_layout(draw);
-                    }
-                })?;
+        let painted = self.paint(&time, focused, &motion)?;
 
         // Start the entrance once content is on screen, then draw its first moving frame.
-        let started = painted > 0 && self.feel.begin(now);
+        let started = painted > 0 && self.screens.content().is_some() && self.feel.begin(now);
 
         if started {
             self.redraw();
@@ -294,7 +246,7 @@ impl App {
 
         // Logs the compositor's confirmation; `drawn` follows with the next frame.
         println!("locked");
-        self.redraw();
+        self.screens.invalidate();
     }
 
     fn finished(&mut self) {
@@ -324,6 +276,14 @@ pub fn run() -> Result<i32> {
     let preference = stilra_app::motion::MotionPreference::session();
     let identity = Identity::load(auth.user());
     let screens = LockViews::request(&globals, &queue)?.native_scale();
+    let late = explicit().is_none().then(Late::new).transpose()?;
+    if let Some(late) = &late {
+        runtime.on_readable(late.folders(), |app, folders| {
+            folders.drain(|_| {})?;
+            app.show_arrived();
+            Ok(true)
+        })?;
+    }
     let mut app = App {
         stage: Stage::Locking,
         seat,
@@ -332,6 +292,7 @@ pub fn run() -> Result<i32> {
         clipboard,
         screens,
         compositor: globals.compositor_pid(),
+        late,
         secret: Credential::field(PASSWORD_CAPACITY),
         auth,
         verdicts: runtime.model_mailbox(App::verdict)?,
@@ -339,7 +300,7 @@ pub fn run() -> Result<i32> {
         painting: Painting::new(),
         clock: Default::default(),
         displayed_minute: None,
-        field_output: None,
+        field_focused: false,
         caps: false,
         note: None,
         feel: Feel::new(|ms| preference.duration_ns(ms)),

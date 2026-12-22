@@ -3,7 +3,7 @@
 use super::{Painting, View};
 use crate::wallpaper::Wallpaper;
 use crate::{motion::Levels, stage};
-use std::ops::Range;
+use std::{ops::Range, rc::Rc};
 use stilra_app::{OutputMemory, Size, wl::Scale};
 use stilra_image::{BackdropBlur, Mode, render};
 use stilra_ui::{Rect, Rgba};
@@ -49,7 +49,8 @@ pub struct Screen {
 
 enum Background {
     Gradient(Vec<u32>),
-    Wallpaper(Vec<u32>),
+    /// Shared by the outputs that show the same.
+    Wallpaper(Rc<Vec<u32>>),
 }
 
 impl Screen {
@@ -101,21 +102,21 @@ impl Screen {
         view: &View,
         backdrop: (u64, Option<&mut Wallpaper>, &[String]),
     ) {
-        self.draw_rows((surface, None), memory, painting, view, backdrop);
+        self.draw_rows((surface, None), memory, painting, Some(view), backdrop);
     }
 
-    /// Repaint the given logical rows of an initialized slot, or the full slot.
+    /// Repaint the given logical rows of an initialized slot, or the full slot. Without a
+    /// `view` the output shows its backdrop only.
     pub fn draw_rows(
         &mut self,
         target: (Surface, Option<Range<i32>>),
         memory: &mut OutputMemory,
         painting: &mut Painting,
-        view: &View,
+        view: Option<&View>,
         backdrop: (u64, Option<&mut Wallpaper>, &[String]),
     ) {
         self.account_position = view
-            .row
-            .as_ref()
+            .and_then(|view| view.row.as_ref())
             .map(stilra_ui::widgets::sign_in::AccountRow::position);
         let (Surface { size, scale }, rows) = target;
         let physical = Size::new(
@@ -143,7 +144,7 @@ impl Screen {
             self.background = Some(match blurred {
                 Some(mut pixels) if !pixels.is_empty() => {
                     stilra_ui::wash(&mut pixels, theme.lock_scrim);
-                    Background::Wallpaper(pixels)
+                    Background::Wallpaper(painting.backdrops.keep(pixels))
                 }
                 _ => Background::Gradient(self.gradient.clone()),
             });
@@ -168,7 +169,9 @@ impl Screen {
         let mix = 1.0 - gradient_share;
         self.fade.1 = false;
 
-        if changed || mix_changed || mix < 1.0 || self.unblur > 0.0 || !self.levels.settled() {
+        let moving = view.is_some() && !self.levels.settled();
+
+        if changed || mix_changed || mix < 1.0 || self.unblur > 0.0 || moving {
             rows = 0..height;
         }
 
@@ -208,14 +211,19 @@ impl Screen {
                 },
             }
 
-            stage::paint_band(
-                &mut self.pixels,
-                (band, scale),
-                (size, view.sleep),
-                self.levels,
-                &mut self.scratch,
-                |pixels, area, layout| painting.sign_in_region(pixels, area, scale, view, layout),
-            );
+            if let Some(view) = view {
+                stage::paint_band(
+                    &mut self.pixels,
+                    (band, scale),
+                    (size, view.sleep),
+                    self.levels,
+                    &mut self.scratch,
+                    |pixels, area, layout| {
+                        painting.sign_in_region(pixels, area, scale, view, layout);
+                    },
+                );
+            }
+
             memory.copy_pixels(offset, &self.pixels);
         }
     }

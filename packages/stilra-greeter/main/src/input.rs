@@ -56,7 +56,7 @@ impl App {
             _ => {}
         }
 
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 
     pub(super) fn traverse(&mut self, backwards: bool) {
@@ -76,7 +76,7 @@ impl App {
             self.focus = control;
         }
 
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 
     fn edit(&mut self, event: KeyEvent) {
@@ -99,7 +99,7 @@ impl App {
                 self.stage == Stage::Prompt(Prompt::Visible),
             )
         {
-            self.screens.invalidate();
+            self.screens.invalidate_content();
             return;
         }
 
@@ -113,7 +113,7 @@ impl App {
         }
 
         if text_field::key(&mut self.secret, event) {
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
     }
 
@@ -137,7 +137,7 @@ impl App {
             _ => return,
         }
 
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 
     pub(super) fn select_session(&mut self, index: usize) {
@@ -156,7 +156,7 @@ impl App {
                 self.focus = Control::Answer;
             }
 
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
     }
 }
@@ -212,7 +212,7 @@ impl SeatHandler for App {
     fn modifiers_changed(&mut self, _: OutputId, mods: KeyMods) {
         if self.caps != mods.caps() {
             self.caps = mods.caps();
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
     }
 
@@ -223,7 +223,7 @@ impl SeatHandler for App {
             picker.field().stop_caret();
         }
 
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 
     fn pointer_event(&mut self, output: OutputId, event: PointerEvent) {

@@ -192,11 +192,12 @@ fn lock_output_change() {
         let config = "output {\n scale = 2\n}\nanimations {\n open = linear 1s\n}\nwallpaper {\n mode = solid\n color = #346fcb\n}\n";
         assert!(journey.configure(config).is_empty());
         let helper = lockgreet::lock_helper(&journey.home());
-        let lock = lockgreet::launch(
-            journey,
-            env!("CARGO_BIN_EXE_stilra-lock"),
-            &lockgreet::lock_env(&helper),
-        );
+        // The running wallpaper app does not follow the case's config.
+        let picture = journey.root().join("blue.ppm");
+        std::fs::write(&picture, "P3 1 1 255 52 111 203").expect("blue picture");
+        let mut env = lockgreet::lock_env(&helper);
+        env.push(("LOCK_WALLPAPER", picture.display().to_string()));
+        let lock = lockgreet::launch(journey, env!("CARGO_BIN_EXE_stilra-lock"), &env);
         journey.until("lock drawn", |j| {
             lockgreet::printed(j.app(lock), "drawn") > 0
         });
