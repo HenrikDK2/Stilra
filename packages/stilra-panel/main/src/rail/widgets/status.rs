@@ -1,7 +1,7 @@
 //! Placement of the adaptive tray and status groups.
 
 use super::{Rail, Widget};
-use crate::render::paint::RAIL_WIDTH;
+use crate::rail::paint::RAIL_WIDTH;
 use stilra_ui::Rect;
 
 pub const GLYPH: i32 = 20;

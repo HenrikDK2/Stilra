@@ -1,8 +1,8 @@
 use crate::{
     Screen,
     rail::drop::Item,
+    rail::paint::RAIL_WIDTH,
     rail::widgets::{TILE_HEIGHT, TILE_PITCH},
-    render::paint::RAIL_WIDTH,
 };
 
 use stilra_ui::Rect;

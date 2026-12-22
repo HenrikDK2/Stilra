@@ -316,7 +316,7 @@ impl Screen {
         if let Some((width, height)) = output.mode_size() {
             let logical = |physical| (physical as f32 / self.scale.factor()).floor() as i32;
             previews.layout.resize((
-                logical(width) - crate::render::paint::RAIL_WIDTH,
+                logical(width) - crate::rail::paint::RAIL_WIDTH,
                 logical(height),
             ));
 

@@ -128,7 +128,7 @@ impl Screen {
         Some(Rect::new(
             0,
             widget.rect.y,
-            crate::render::paint::RAIL_WIDTH,
+            crate::rail::paint::RAIL_WIDTH,
             widget.rect.height,
         ))
     }

@@ -1,7 +1,7 @@
 use super::*;
 use crate::dashboard::drawer::{self, View};
 use crate::dashboard::popup::Control;
-use crate::render::paint::RAIL_WIDTH;
+use crate::rail::paint::RAIL_WIDTH;
 
 const SECTION_WIDTH: i32 = drawer::SECTION_SURFACE + drawer::POPOVER_SHADOW;
 

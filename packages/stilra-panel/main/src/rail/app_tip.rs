@@ -72,7 +72,7 @@ impl Screen {
         let corridor = Rect::from_edges(
             tile.rect.x,
             tile.rect.y,
-            crate::render::paint::RAIL_WIDTH,
+            crate::rail::paint::RAIL_WIDTH,
             tile.rect.bottom(),
         );
 

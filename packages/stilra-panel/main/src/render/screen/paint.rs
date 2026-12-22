@@ -17,7 +17,7 @@ impl Screen {
         // PERF: closing can precede the narrow configure. Reclaim drawer storage
         // only once the rail fits, unless the drawer has already reopened.
         if shrinking
-            && self.logical.0 == crate::render::paint::RAIL_WIDTH as u32
+            && self.logical.0 == crate::rail::paint::RAIL_WIDTH as u32
             && self.drawer.is_none()
         {
             self.trim_idle_caches();
@@ -98,7 +98,7 @@ impl Screen {
                 if !widget.invisible()
                     && let Some(app) = rail.app_at(index)
                     && launches.contains(&app.key)
-                    && let Some(rect) = crate::render::paint::dock_tile_rect(
+                    && let Some(rect) = crate::rail::paint::dock_tile_rect(
                         &self.dock_preview,
                         index - rail.dock_start(),
                         widget.rect,
@@ -276,7 +276,7 @@ impl Screen {
                     Painter::new(&mut self.pixels, (w as i32, h as i32), self.scale, shapes)
                         .with_clip(rect);
                 content.timed("rail", |content| {
-                    crate::render::paint::rail(
+                    crate::rail::paint::rail(
                         &mut painter,
                         (rail, h as i32),
                         content,
