@@ -43,18 +43,18 @@ impl State {
         crate::handlers::output::register(display, self);
     }
 
-    /// Unplugs outputs with `enabled = no` and plugs back unplugged outputs
-    /// no longer disabled. One output always stays.
-    ///
-    /// Windows stay on their workspaces: workspaces of an unplugged output
-    /// become hidden and can be switched to on the remaining outputs. Layer
-    /// surfaces of an unplugged output move to the primary output on the
-    /// caller's next arrange. Returns whether the output set changed.
-    pub fn apply_output_states(&mut self, named: &[NamedOutput]) -> bool {
+    /// Applies only the `enabled` settings of `named`; returns whether the outputs changed.
+    #[cfg(feature = "unit-tests")]
+    pub(crate) fn apply_output_states(&mut self, named: &[NamedOutput]) -> bool {
         self.change_outputs(|state| state.switch_outputs(named))
     }
 
-    /// Moves outputs between the plugged and the unplugged list as `enabled` says.
+    /// Unplugs outputs with `enabled = no` and plugs back unplugged outputs no longer
+    /// disabled. One output always stays. Returns whether the lists changed.
+    ///
+    /// Windows stay on their workspaces: workspaces of an unplugged output become hidden
+    /// and can be switched to on the remaining outputs. Layer surfaces of an unplugged
+    /// output move to the primary output on the next arrange.
     pub(super) fn switch_outputs(&mut self, named: &[NamedOutput]) -> bool {
         let disabled = |output: &Output| {
             output
