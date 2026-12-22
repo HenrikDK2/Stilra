@@ -169,6 +169,12 @@ impl Plan {
         snapshot::print(dir, opts)
     }
 
+    /// Frame pacing for this mode, before any flip.
+    pub fn timing(&self) -> crate::timing::Timing {
+        crate::timing::Timing::new(self.refresh_mhz())
+            .blanking(self.mode.vdisplay, self.mode.vtotal)
+    }
+
     pub fn refresh_mhz(&self) -> i32 {
         let mhz = (hz(&self.mode) * 1000.).round();
         if mhz.is_finite() && mhz >= 1.0 {

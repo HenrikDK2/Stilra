@@ -189,7 +189,7 @@ impl<'a> Session<'a> {
             flip_mode: FlipMode::Vsync,
             retry_flip: flip::Retry::default(),
             enabled: false,
-            timing: timing::Timing::new(plan.refresh_mhz()),
+            timing: plan.timing(),
             deadline: None,
             timer,
             due: false,

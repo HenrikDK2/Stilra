@@ -10,6 +10,9 @@ pub struct Timing {
     last_flip: Option<u64>,
     variable: bool,
     period: u64,
+    /// How long before the timestamp of a flip the display took its frame, on a fixed grid.
+    /// It takes one when the blanking starts; the kernel's timestamp is where that ends.
+    blank: u64,
     lead: Option<Lead>,
     gpu_baseline: GpuBaseline,
     armed: Option<u64>,
@@ -40,6 +43,7 @@ impl Timing {
             last_flip: None,
             variable: false,
             period: 1_000_000_000_000 / refresh_mhz.max(1) as u64,
+            blank: 0,
             lead: None,
             gpu_baseline: GpuBaseline::default(),
             armed: None,
@@ -51,6 +55,26 @@ impl Timing {
         }
     }
 
+    /// Sets the blanking from the lines a mode shows and scans. Counts that make no sense
+    /// give none. Interlaced and repeated lines change both alike.
+    pub fn blanking(mut self, visible: u16, total: u16) -> Self {
+        self.blank = if visible == 0 || visible >= total {
+            0
+        } else {
+            self.period * u64::from(total - visible) / u64::from(total)
+        };
+        self
+    }
+
+    /// The next time after `now` that the display takes a frame, on a fixed grid. `anchor`
+    /// may lie ahead of `now` by up to the blanking.
+    fn next_latch(&self, now: u64, anchor: u64) -> u64 {
+        let taken = anchor.saturating_sub(self.blank);
+        let now = now.max(taken);
+
+        now.saturating_add(self.period - (now - taken) % self.period)
+    }
+
     pub fn lead(&self) -> u64 {
         self.lead
             .as_ref()
@@ -60,7 +84,12 @@ impl Timing {
     /// The repaint timer fired for `deadline`.
     pub fn wake(&mut self, deadline: u64) {
         self.armed = Some(deadline);
-        self.expected = Some(self.next_vblank(deadline));
+        self.expected = Some(match self.anchor {
+            Some(anchor) if self.period != 0 => {
+                self.next_latch(deadline, anchor).saturating_add(self.blank)
+            }
+            _ => self.next_vblank(deadline),
+        });
         self.ready = None;
         self.contended = false;
     }
@@ -162,7 +191,7 @@ impl Timing {
 
     /// A flip landing a refresh late means the lead was too short, whatever we
     /// measured. With `kms-lead-tail` only a frame whose own compose or GPU time
-    /// ran up to the vblank counts; a frame the compositor finished in time was
+    /// ran up to the blanking counts; a frame the compositor finished in time was
     /// held back by a client, GFX-ring contention or a buffer that was not ready.
     pub fn flip_landed(&mut self, timestamp: u64) {
         // The fence report never arrived (it signals before the flip); keep the CPU
@@ -182,12 +211,13 @@ impl Timing {
             if tail {
                 stilra_sys::opt_active!("kms-lead-tail");
             }
+            let latch = expected.saturating_sub(if self.variable { 0 } else { self.blank });
             let own = !tail
                 || ready.is_none_or(|ready| {
                     if contended {
-                        ready > expected
+                        ready > latch
                     } else {
-                        ready.saturating_add(MARGIN_NS) > expected
+                        ready.saturating_add(MARGIN_NS) > latch
                     }
                 });
             if own {
@@ -233,7 +263,7 @@ impl Timing {
         self.observe(timestamp(event), variable);
     }
 
-    /// Repaint ahead of the next vblank (or VRR earliest flip), or immediately inside
+    /// Repaint ahead of the next blanking (or VRR earliest flip), or immediately inside
     /// its lead window or once past the VRR minimum period.
     pub fn deadline(&self, now: u64) -> Option<u64> {
         self.deadline_with_lead(now, self.lead())
@@ -247,9 +277,8 @@ impl Timing {
         if self.period == 0 {
             return None;
         }
-        let elapsed = now.saturating_sub(anchor);
-        let vblank = now.saturating_add(self.period - elapsed % self.period);
-        let deadline = vblank.saturating_sub(lead_ns.min(cap(self.period)));
+        let latch = self.next_latch(now, anchor);
+        let deadline = latch.saturating_sub(lead_ns.min(cap(self.period)));
 
         (deadline > now).then_some(deadline)
     }
@@ -325,6 +354,8 @@ pub fn note_flip_event(event: &FlipEvent) {
 
 #[cfg(test)]
 mod fake_display;
+#[cfg(test)]
+mod flip_tests;
 #[cfg(test)]
 mod pacing_tests;
 #[cfg(test)]
