@@ -2,7 +2,6 @@ use crate::handlers::*;
 use crate::render::Damage;
 use crate::state::{NestingError, Surface, check_nesting};
 use wl_surface::WlSurface;
-use wm_buffer::staged;
 
 #[cfg(feature = "unit-tests")]
 mod caching;
@@ -11,58 +10,8 @@ mod depth_tests;
 mod place;
 #[cfg(feature = "unit-tests")]
 mod place_tests;
-
-pub struct Subsurface {
-    pub role: wl_subsurface::WlSubsurface,
-    pub parent: WlSurface,
-    pub(crate) sync: bool,
-    pub(super) offset: (i32, i32),
-    pub(super) next_offset: Option<(i32, i32)>,
-    /// Pending sibling rank relative to the parent (zero), bounded by sibling count.
-    pub(super) place: Option<isize>,
-    pub(super) place_dirty: bool,
-    pub(super) cached: bool,
-    scale: crate::scale::surface::Geometry,
-    opaque: Option<crate::effects::Region>,
-    input_region: crate::state::InputRegionUpdate,
-    pub(super) buffer: staged::Update<wl_buffer::WlBuffer>,
-    lease: Option<crate::render::direct::DirectPresent>,
-    damage: Damage,
-    callbacks: usize,
-}
-
-impl Subsurface {
-    /// Position relative to the parent surface, as last applied by a parent commit.
-    pub(crate) fn offset(&self) -> (i32, i32) {
-        self.offset
-    }
-
-    /// The buffer the cached commit attaches (a commit moves it here before it applies).
-    pub(crate) fn cached_buffer(&self) -> Option<&wl_buffer::WlBuffer> {
-        self.buffer.as_set()
-    }
-
-    /// Whether a cached commit waiting for the parent attaches `buffer`.
-    pub(crate) fn caches(&self, buffer: &wl_buffer::WlBuffer) -> bool {
-        self.buffer.as_set() == Some(buffer)
-    }
-
-    fn replace_buffer(&mut self, next: staged::Update<wl_buffer::WlBuffer>) {
-        if next.is_preserved() || self.buffer == next {
-            return;
-        }
-
-        self.lease = next
-            .as_set()
-            .and_then(crate::render::direct::DirectPresent::from_resource);
-        if let staged::Update::Set(old) = std::mem::replace(&mut self.buffer, next)
-            && old.data::<wm_buffer::dmabuf::Image>().is_some()
-            && old.is_alive()
-        {
-            old.release();
-        }
-    }
-}
+mod role;
+pub use role::Subsurface;
 
 global!(wl_subcompositor::WlSubcompositor);
 requests!(
