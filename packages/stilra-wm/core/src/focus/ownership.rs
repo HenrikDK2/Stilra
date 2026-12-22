@@ -103,6 +103,12 @@ impl Desktop {
         }
 
         self.focused = focused;
+
+        if startup {
+            let primary = connected.iter().position(|m| m.id == rules.primary);
+            self.focused = primary.unwrap_or(focused);
+        }
+
         self.divide(connected, rules);
 
         if startup && let Some(own) = self.monitors[0].owned.iter().next() {

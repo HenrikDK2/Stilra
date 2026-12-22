@@ -56,6 +56,10 @@ impl Dispatch<WmPanelV1, ()> for State {
                 0,
             ]
         });
+        if let wm_panel_v1::Event::FocusedOutput { name } = &event {
+            state.focused_output.clone_from(name);
+        }
+
         if let wm_panel_v1::Event::NotificationHold { held } = event {
             state.privacy = held != 0;
             if state.privacy {

@@ -271,6 +271,13 @@
       </description>
       <arg name="name" type="string"/>
     </event>
+    <event name="focused_output" since="14">
+      <description summary="the monitor in use">
+        Name of the wl_output with the keyboard focus, after binding and on
+        each change. The launched notifications daemon receives it too.
+      </description>
+      <arg name="name" type="string"/>
+    </event>
   </interface>
   <interface name="wm_launch_metadata_v1" version="1">
     <description summary="describe the executable for an activation request"/>

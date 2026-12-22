@@ -214,14 +214,12 @@ impl LayerLayout {
 
 /// Whether a fullscreen window is current on top-layer surface `s`'s output.
 pub(super) fn under_fullscreen(model: &Desktop, outputs: &[Output], surface: &Surface) -> bool {
-    let index = outputs
-        .iter()
-        .position(|o| o.id == surface.layer_shell.output);
-
     surface.layer_shell.role.is_some()
         && surface.order.layer == 1
-        && model
-            .current_on(index.unwrap_or(0))
+        && outputs
+            .iter()
+            .position(|output| output.id == surface.layer_shell.output)
+            .and_then(|index| model.current_on(index))
             .is_some_and(|id| model.fullscreen(id))
 }
 
@@ -303,11 +301,8 @@ impl State {
         let mut area = bounds;
         let mut focus = None;
 
-        // Layer surfaces of removed outputs stay on the primary output.
-        let on_output = |s: &Surface| {
-            let output = outputs.iter().position(|o| o.id == s.layer_shell.output);
-            output.unwrap_or(0) == index
-        };
+        let id = outputs[index].id;
+        let on_output = |s: &Surface| s.layer_shell.output == id;
 
         if !self
             .surfaces

@@ -1,4 +1,5 @@
-//! `notification_hold` for the notifications daemon: the one panel event it may see.
+//! `notification_hold` and `focused_output` for the notifications daemon: the panel events
+//! it may see.
 //!
 //! The daemon binds `wm_panel_v1` like the panel but is never trusted with requests or the
 //! other events. It hides its toasts while the session is locked or a share hides
@@ -10,12 +11,16 @@ use wayland_server::Resource;
 
 /// First protocol version with `notification_hold`.
 const HOLD_VERSION: u32 = 7;
+/// First protocol version with `focused_output`.
+const FOCUS_VERSION: u32 = 14;
 
 #[derive(Default)]
 pub(super) struct Holders {
     objects: Vec<WmPanelV1>,
     /// Last value sent to every object.
     sent: bool,
+    /// Id of the focused output sent last.
+    focused: u32,
 }
 
 impl State {
@@ -35,7 +40,37 @@ impl State {
     fn add_holder(&mut self, obj: WmPanelV1) {
         if obj.version() >= HOLD_VERSION {
             obj.notification_hold(self.notification_hold().into());
+
+            self.send_focused_output(&obj);
             self.panel.holders.objects.push(obj);
+        }
+    }
+
+    pub(super) fn send_focused_output(&self, obj: &WmPanelV1) {
+        if obj.version() >= FOCUS_VERSION
+            && let Some(output) = self.outputs.get(self.model.focused_monitor())
+        {
+            obj.focused_output(output.name.clone());
+        }
+    }
+
+    /// Tells the daemon which output its next toasts belong on, and the panel.
+    pub(crate) fn announce_focused_output(&mut self) {
+        let Some(output) = self.outputs.get(self.model.focused_monitor()) else {
+            return;
+        };
+        let holders = &mut self.panel.holders;
+
+        if holders.focused == output.id {
+            return;
+        }
+
+        holders.focused = output.id;
+
+        for obj in holders.objects.iter().chain(&self.panel.clients) {
+            if obj.version() >= FOCUS_VERSION && obj.is_alive() {
+                obj.focused_output(output.name.clone());
+            }
         }
     }
 
