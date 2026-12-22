@@ -215,7 +215,10 @@ fn monitors_in_use() {
 
         journey.step("the workspace overview");
         journey.key("Super+2");
-        let desktop = journey.frame();
+        let desktop = journey.until_frame("the wallpaper to be back on WM-2", |frame| {
+            let [_, second, third] = [0, 1, 2].map(|column| frame.rgb(column * 800 + 730, 460));
+            second == third && second != frame.rgb(400, 300)
+        });
         journey.send_key(KEY_LEFTMETA, true);
         journey.key("w");
         journey.until_frame("the overview", |frame| *frame != desktop);

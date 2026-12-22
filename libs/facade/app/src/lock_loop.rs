@@ -37,8 +37,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
                 self.wait.roundtrip(model)?;
                 println!("drawn");
                 drawn(model, &mut self)?;
-                // The roundtrip may have delivered keyboard focus or the end of the lock,
-                // which would otherwise wait for the next wakeup.
+                // The round trip may have dispatched events that nothing announces again.
                 continue;
             }
 
@@ -52,5 +51,78 @@ impl<'a, M: 'static> Runtime<'a, M> {
                 _ => {}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wl::{Source, wayland_client};
+    use std::{
+        io::{Read, Write},
+        os::unix::net::UnixStream,
+    };
+    use wayland_client::{
+        Connection, Dispatch, QueueHandle,
+        protocol::wl_callback::{self, WlCallback},
+    };
+
+    /// Set by an event, as the keyboard focus is.
+    #[derive(Default)]
+    struct Model {
+        changed: bool,
+    }
+
+    impl Dispatch<WlCallback, ()> for Model {
+        fn event(
+            model: &mut Self,
+            _: &WlCallback,
+            _: wl_callback::Event,
+            (): &(),
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+            model.changed = true;
+        }
+    }
+
+    /// Answers two `wl_display.sync` requests in one packet, and hangs up on a third.
+    fn answer(mut peer: UnixStream) {
+        let mut requests = [0; 24];
+        peer.read_exact(&mut requests).unwrap();
+        let done = |request: usize| {
+            let id = requests[request * 12 + 8..].first_chunk::<4>().unwrap();
+            [u32::from_ne_bytes(*id), 12 << 16, 0].map(u32::to_ne_bytes)
+        };
+        let answers = [done(0), done(1)].concat();
+        peer.write_all(answers.as_flattened()).unwrap();
+        peer.read_exact(&mut requests[..12]).unwrap();
+    }
+
+    #[test]
+    fn a_change_that_arrives_with_the_first_frame_s_answer_is_drawn_at_once() {
+        let (peer, socket) = UnixStream::pair().unwrap();
+        let connection = Connection::from_socket(socket).unwrap();
+        let queue = connection.new_event_queue::<Model>();
+        connection.display().sync(&queue.handle(), ());
+        let server = std::thread::spawn(move || answer(peer));
+
+        let runtime = Runtime::new(Source::from_queue(connection, queue)).unwrap();
+        let mut first = None;
+        let status = runtime.run_lock(
+            &mut Model::default(),
+            |model, now| {
+                let deadline = *first.get_or_insert(now + 200_000_000);
+                Ok(if model.changed {
+                    ControlFlow::Break(i32::from(now >= deadline))
+                } else {
+                    ControlFlow::Continue((deadline, true))
+                })
+            },
+            |_, _| Ok(()),
+        );
+
+        assert_eq!(status.unwrap(), 0, "it waited for the next deadline");
+        server.join().unwrap();
     }
 }
