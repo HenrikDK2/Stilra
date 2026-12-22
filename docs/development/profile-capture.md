@@ -14,9 +14,7 @@ The text is stored as `workload` in `capture.json` and `report.txt`, and shown u
 
 Every recording (start, hotkey, `STILRA_PROFILE=1`) samples live heap call sites in the compositor (512 KiB mean interval) and in each component (16 KiB). `STILRA_HEAP_SAMPLE_KIB` overrides; `0` turns it off.
 
-Cost: one thread-local compare per allocation; tables sit in static storage and only touch used pages.
-
-`session.recording.json` is not the heap sampler. It reports the disk-backed recording; `{"enabled":false}` there means the events stayed in RAM.
+`session.recording.json` reports the disk-backed recording, not the heap sampler; `{"enabled":false}` means events stayed in RAM.
 
 ## Lost events
 

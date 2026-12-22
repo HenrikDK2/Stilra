@@ -4,15 +4,7 @@ Rules for writing and updating these pages.
 
 ## Structure
 
-`README.md` introduces Stilra. Link each guide from the [docs index](../README.md), directly or through its section. [Vision](../vision.md) records owner-approved principles.
-
-| Folder under `docs/` | Holds |
-| --- | --- |
-| `usage/` | Installation and desktop behavior |
-| `development/` | Pages for contributors |
-| `agents/` | [Stilra harness extensions](agent-harness.md) |
-| `reference/` | Machine inputs |
-| `contracts/` | Observable guarantees |
+`README.md` introduces Stilra. Link each guide from the [docs index](../README.md), directly or through its section. Under `docs/`: `usage/` (installing and using), `development/` (contributors), `agents/` ([harness extensions](agent-harness.md)), `reference/` (machine inputs), `contracts/` (observable guarantees). [Vision](../vision.md) records owner-approved principles.
 
 ## Rules
 
