@@ -1,12 +1,12 @@
 use crate::handlers::*;
-use crate::{render::Damage, state::Surface};
+use crate::render::Damage;
+use crate::state::{NestingError, Surface, check_nesting};
 use wl_surface::WlSurface;
 
-/// Deepest subsurface chain a client may build; every commit walks the tree.
-pub(crate) const MAX_SUBSURFACE_DEPTH: usize = 64;
 #[cfg(feature = "unit-tests")]
 mod caching;
-mod depth;
+#[cfg(feature = "unit-tests")]
+mod depth_tests;
 mod place;
 #[cfg(feature = "unit-tests")]
 mod place_tests;
@@ -78,7 +78,7 @@ requests!(
             // DataInit::post_error only handles global binds.
             let role = init.init(id, surface.clone());
 
-            let nesting = depth::check_nesting(
+            let nesting = check_nesting(
                 &s.surfaces,
                 &surface,
                 &parent,
@@ -88,11 +88,11 @@ requests!(
 
             match nesting {
                 Ok(()) => {}
-                Err(depth::NestingError::Cycle) => {
+                Err(NestingError::Cycle) => {
                     obj.post_error(wl_subcompositor::Error::BadParent, "cyclic subsurface");
                     return;
                 }
-                Err(depth::NestingError::TooDeep) => {
+                Err(NestingError::TooDeep) => {
                     obj.post_error(
                         wl_subcompositor::Error::BadParent,
                         "subsurface chain too deep",

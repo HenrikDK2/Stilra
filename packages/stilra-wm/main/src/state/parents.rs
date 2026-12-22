@@ -1,5 +1,8 @@
 //! Parent chains of subsurfaces and popups, resolved through one index.
 
+mod nesting;
+pub(crate) use nesting::{MAX_NESTING_DEPTH, NestingError, check_nesting};
+
 use super::Surface;
 use std::collections::{HashMap, HashSet};
 use wayland_server::Resource;
