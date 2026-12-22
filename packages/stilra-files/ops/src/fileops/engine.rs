@@ -78,16 +78,31 @@ impl Engine {
             }
         }
 
+        if let Some(notice) = Self::run_items(job) {
+            return notice;
+        }
+
+        if job.has_deferred()
+            && let Some(notice) = job.flush_elevated()
+        {
+            return notice;
+        }
+
+        Self::finish(job)
+    }
+
+    /// Works through the pending items until one needs an answer or ends the job.
+    fn run_items(job: &mut Job) -> Option<Notice> {
         while let Some(item) = job.pending.pop_front() {
             if job.checkpoint().is_err() {
-                return Notice::Done("cancel");
+                return Some(Notice::Done("cancel"));
             }
 
             let answer = job.answer.take();
 
             if answer.is_none() && (job.batches(&item) || job.batch.is_some()) {
                 if let Some(notice) = Self::batch(job, item) {
-                    return notice;
+                    return Some(notice);
                 }
                 continue;
             }
@@ -100,7 +115,7 @@ impl Engine {
 
             if job.elevate_answer(answer) {
                 if let Some(notice) = job.elevate_now(item) {
-                    return notice;
+                    return Some(notice);
                 }
 
                 continue;
@@ -111,10 +126,10 @@ impl Engine {
                 Ok(Some(mut conflict)) => {
                     conflict.other_conflicts = Self::other_conflicts(job, &conflict);
                     job.pending.push_front(item);
-                    return Notice::Conflict(conflict);
+                    return Some(Notice::Conflict(conflict));
                 }
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {
-                    return Notice::Done("cancel");
+                    return Some(Notice::Done("cancel"));
                 }
                 Err(error) => {
                     Self::log_failure(job.kind, &item, &error);
@@ -126,18 +141,12 @@ impl Engine {
 
                     let message = format!("{}: {error}", item.source.display());
                     job.pending.push_front(item);
-                    return Notice::Error(message);
+                    return Some(Notice::Error(message));
                 }
             }
         }
 
-        if job.has_deferred()
-            && let Some(notice) = job.flush_elevated()
-        {
-            return notice;
-        }
-
-        Self::finish(job)
+        None
     }
 
     /// Copies `item` into the open batch, and settles the batch when the next move cannot join.

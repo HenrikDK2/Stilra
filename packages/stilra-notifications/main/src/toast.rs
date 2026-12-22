@@ -4,7 +4,7 @@ use crate::{
     motion::Pose,
 };
 
-use stilra_notifications::Notifications;
+use stilra_notifications::{Notification, Notifications};
 use stilra_ui::{Rect, Text};
 
 pub use stilra_ui::widgets::{NOTICE_APP as APP, NOTICE_TITLE as TITLE};
@@ -101,102 +101,113 @@ impl Stack {
         let total = history.toasts().count();
 
         for item in history.toasts().take(limit) {
-            let top = if stack.height == 0 {
-                0
-            } else {
-                stack.height + GAP
-            };
-
-            let reserved = if total > stack.cards.len() + 1 {
-                MORE_HEIGHT + GAP
-            } else {
-                0
-            };
-
-            let inset = if item.image.is_some() && width >= 176 {
-                ART + PAD
-            } else {
-                0
-            };
-            let content = Rect::new(PAD + inset, top + PAD, width - 2 * PAD - inset, 0);
+            let more = total > stack.cards.len() + 1;
+            let reserved = if more { MORE_HEIGHT + GAP } else { 0 };
             let is_reply = reply == Some(item.id) && Self::allows_reply(item);
-            let choices = Self::choices(item, is_reply, width - 2 * PAD);
-            let row_height = if choices.is_empty() { 0 } else { ROW };
 
-            let app_height = if item.app.is_empty() {
-                0
-            } else {
-                APP.line() + 2
-            };
-            let title = text
-                .wrap(&item.summary, TITLE, content.width - CLOSE, 2)
-                .to_vec();
-            let title_height = TITLE.line() * title.len() as i32;
-            // Each extra row owns the gap above it, including an inline reply.
-            let reply_height = if is_reply { ROW + GAP } else { 0 };
-            let progress_height = if item.progress.is_some() {
-                APP.line() + GAP
-            } else {
-                0
-            };
-            let extra =
-                reply_height + progress_height + if choices.is_empty() { 0 } else { ROW + GAP };
-            let available =
-                (room - top - reserved - 2 * PAD - extra - app_height - title_height - 4).max(0)
-                    / BODY.line();
-            let body = body_lines(item, text, content.width, available);
-            let copy_height = app_height
-                + title_height
-                + if body.is_empty() {
-                    0
-                } else {
-                    4 + BODY.line() * body.len() as i32
-                };
-            let area = Rect::new(
-                0,
-                top,
-                width,
-                2 * PAD + copy_height.max(if inset > 0 { ART } else { 0 }) + extra,
-            );
-
-            if area.bottom() > room {
+            if !stack.add(item, text, (room, reserved), is_reply, config.progress_bar) {
                 break;
             }
-
-            let row = Rect::new(
-                PAD,
-                area.bottom() - PAD - row_height,
-                width - 2 * PAD,
-                row_height,
-            );
-            let mut top = area.bottom() - PAD - extra;
-            let progress = item.progress.map(|_| {
-                let line = Rect::new(PAD, top + GAP, row.width - 44, APP.line());
-                top += progress_height;
-                line.place(line.width, 4, 0., 0.5)
-            });
-            let reply = is_reply.then(|| Rect::new(PAD, top + GAP, row.width, ROW));
-            let timer = (config.progress_bar && item.deadline.is_some())
-                .then(|| Rect::new(PAD, area.y + 1, width - 2 * PAD, 2));
-            stack.actions(item, area, row, choices);
-
-            stack.height = area.bottom();
-            stack.cards.push(Card {
-                id: item.id,
-                area,
-                content,
-                title,
-                body,
-                reply,
-                progress,
-                more: None,
-                alpha: 255,
-                timer,
-            });
         }
 
         stack.collapse(total);
         stack
+    }
+
+    /// Adds a card below the others; its body leaves `reserved` rows free. False without room.
+    fn add(
+        &mut self,
+        item: &Notification,
+        text: &mut Text,
+        (room, reserved): (i32, i32),
+        is_reply: bool,
+        progress_bar: bool,
+    ) -> bool {
+        let width = self.width;
+        let top = if self.height == 0 {
+            0
+        } else {
+            self.height + GAP
+        };
+        let inset = if item.image.is_some() && width >= 176 {
+            ART + PAD
+        } else {
+            0
+        };
+        let content = Rect::new(PAD + inset, top + PAD, width - 2 * PAD - inset, 0);
+        let choices = Self::choices(item, is_reply, width - 2 * PAD);
+        let row_height = if choices.is_empty() { 0 } else { ROW };
+
+        let app_height = if item.app.is_empty() {
+            0
+        } else {
+            APP.line() + 2
+        };
+        let title = text
+            .wrap(&item.summary, TITLE, content.width - CLOSE, 2)
+            .to_vec();
+        let title_height = TITLE.line() * title.len() as i32;
+        // Each extra row owns the gap above it, including an inline reply.
+        let reply_height = if is_reply { ROW + GAP } else { 0 };
+        let progress_height = if item.progress.is_some() {
+            APP.line() + GAP
+        } else {
+            0
+        };
+        let extra = reply_height + progress_height + if choices.is_empty() { 0 } else { ROW + GAP };
+        let available = (room - top - reserved - 2 * PAD - extra - app_height - title_height - 4)
+            .max(0)
+            / BODY.line();
+        let body = body_lines(item, text, content.width, available);
+        let copy_height = app_height
+            + title_height
+            + if body.is_empty() {
+                0
+            } else {
+                4 + BODY.line() * body.len() as i32
+            };
+        let area = Rect::new(
+            0,
+            top,
+            width,
+            2 * PAD + copy_height.max(if inset > 0 { ART } else { 0 }) + extra,
+        );
+
+        if area.bottom() > room {
+            return false;
+        }
+
+        let row = Rect::new(
+            PAD,
+            area.bottom() - PAD - row_height,
+            width - 2 * PAD,
+            row_height,
+        );
+        let mut top = area.bottom() - PAD - extra;
+        let progress = item.progress.map(|_| {
+            let line = Rect::new(PAD, top + GAP, row.width - 44, APP.line());
+            top += progress_height;
+            line.place(line.width, 4, 0., 0.5)
+        });
+        let reply = is_reply.then(|| Rect::new(PAD, top + GAP, row.width, ROW));
+        let timer = (progress_bar && item.deadline.is_some())
+            .then(|| Rect::new(PAD, area.y + 1, width - 2 * PAD, 2));
+        self.actions(item, area, row, choices);
+        self.height = area.bottom();
+        self.cards.push(Card {
+            id: item.id,
+            area,
+            content,
+            title,
+            body,
+            reply,
+            progress,
+            more: None,
+            alpha: 255,
+            timer,
+        });
+
+        true
     }
 
     /// Add the "+N more" card when `total` popups exceed the shown cards.

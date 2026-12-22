@@ -113,20 +113,10 @@ impl Screen {
 
         let position = Self::positioner(shell, queue, detail, anchor, (width, height));
 
-        if (matches!(detail, Detail::Live | Detail::ZeroTier | Detail::AppMenu(_))
-            || self
-                .app_menu
-                .as_ref()
-                .is_some_and(|menu| menu.tray.is_some() || menu.is_tray_settings()))
-            && let Some(popup) = self.popup.as_mut()
-            && popup.detail == detail
-            && popup.anchor == anchor
-            && popup.role.version() >= 3
+        if self.popup_resizes(detail)
+            && let Some(popup) = &mut self.popup
+            && popup.reposition(&position, detail, anchor, (width, height))
         {
-            popup.role.reposition(&position, 0);
-            popup.requested = (width, height);
-            popup.configured =
-                !matches!(detail, Detail::Live | Detail::ZeroTier) && popup.configured;
             position.destroy();
             return;
         }
@@ -169,27 +159,84 @@ impl Screen {
             shown: Default::default(),
             pointer_motion: Default::default(),
             motion: Default::default(),
-            fit: {
-                let mut fit = crate::drawer::Expand::default();
-                fit.snap(
-                    0,
-                    height
-                        - if detail.reveals() {
-                            2 * crate::drawer::POPOVER_SHADOW
-                        } else {
-                            0
-                        },
-                );
-                fit
-            },
+            fit: Popup::fitted(detail, height),
             closing: false,
             clip: matches!(detail, Detail::ZeroTier | Detail::Live)
                 .then(|| clip::PanelClip::new(compositor, queue)),
         });
     }
+
+    /// Whether an open popup of this kind changes size in place.
+    fn popup_resizes(&self, detail: Detail) -> bool {
+        matches!(detail, Detail::Live | Detail::ZeroTier | Detail::AppMenu(_))
+            || self
+                .app_menu
+                .as_ref()
+                .is_some_and(|menu| menu.tray.is_some() || menu.is_tray_settings())
+    }
+}
+
+/// Asks for the next frame of the pointer feedback that this popup's content shows.
+fn present_pointer(
+    motion: &mut stilra_app::pointer::Motion,
+    (detail, data): (Detail, &crate::details::DetailData<'_>),
+    sample: u64,
+    (surface, queue): (&WlSurface, &QueueHandle<State>),
+) {
+    match detail {
+        Detail::Live => motion.present(&data.live.pointer, sample, surface, queue),
+        Detail::Calendar => motion.present(&data.calendar.pointer, sample, surface, queue),
+        Detail::Previews(_) => {
+            if let Some(previews) = &data.previews {
+                motion.present(&previews.feedback, sample, surface, queue);
+            }
+        }
+        Detail::AppMenu(_) => {
+            if let Some(menu) = &data.menu {
+                let top = &menu.stack.top().feedback;
+                let feedback = std::iter::once(top)
+                    .chain(menu.stack.feedbacks())
+                    .find(|feedback| feedback.moving(sample, |_| true))
+                    .unwrap_or(top);
+                motion.present(feedback, sample, surface, queue);
+            }
+        }
+        _ => {}
+    }
 }
 
 impl Popup {
+    /// Moves or resizes the open popup in place. False when it needs a new surface.
+    fn reposition(
+        &mut self,
+        position: &xdg_positioner::XdgPositioner,
+        detail: Detail,
+        anchor: Rect,
+        size: (i32, i32),
+    ) -> bool {
+        if self.detail != detail || self.anchor != anchor || self.role.version() < 3 {
+            return false;
+        }
+
+        self.role.reposition(position, 0);
+        self.requested = size;
+        self.configured = !matches!(detail, Detail::Live | Detail::ZeroTier) && self.configured;
+
+        true
+    }
+
+    /// The body height of a popup that opens at its full surface `height`.
+    fn fitted(detail: Detail, height: i32) -> crate::drawer::Expand {
+        let shadow = if detail.reveals() {
+            2 * crate::drawer::POPOVER_SHADOW
+        } else {
+            0
+        };
+        let mut fit = crate::drawer::Expand::default();
+        fit.snap(0, height - shadow);
+        fit
+    }
+
     pub fn paint(
         &mut self,
         shm: &WlShm,
@@ -261,34 +308,12 @@ impl Popup {
                     Detail::Calendar | Detail::ZeroTier | Detail::AppTip(_)
                 );
         slot.present_with(damage, schedule, |surface| {
-            match self.detail {
-                Detail::Live => {
-                    self.pointer_motion
-                        .present(&data.live.pointer, sample, surface, queue)
-                }
-                Detail::Calendar => {
-                    self.pointer_motion
-                        .present(&data.calendar.pointer, sample, surface, queue)
-                }
-                Detail::Previews(_) => {
-                    if let Some(previews) = data.previews {
-                        self.pointer_motion
-                            .present(&previews.feedback, sample, surface, queue);
-                    }
-                }
-                Detail::AppMenu(_) => {
-                    if let Some(menu) = data.menu {
-                        let top = &menu.stack.top().feedback;
-                        let feedback = std::iter::once(top)
-                            .chain(menu.stack.feedbacks())
-                            .find(|feedback| feedback.moving(sample, |_| true))
-                            .unwrap_or(top);
-                        self.pointer_motion
-                            .present(feedback, sample, surface, queue);
-                    }
-                }
-                _ => {}
-            }
+            present_pointer(
+                &mut self.pointer_motion,
+                (self.detail, &data),
+                sample,
+                (surface, queue),
+            );
 
             if start.is_some() {
                 // The reply tells flows the compositor presented this commit.

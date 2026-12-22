@@ -154,6 +154,28 @@ pub struct Options {
 }
 
 impl Options {
+    /// The selected row's place in new `rows`: the selection follows its row when the list
+    /// reorders, for example after a scan. An unfocused history has no selection to
+    /// preserve. Otherwise an arrival while opening can scroll the newest card out of view.
+    fn selected_in(&self, control: Option<Control>, rows: &[Row]) -> Option<usize> {
+        let old = self.rows.get(self.selected).filter(|_| {
+            control != Some(Control::Notifications)
+                || self.focus == CardFocus::Row
+                || self.reply.is_some()
+                || self.scroll.is_some()
+        })?;
+
+        rows.iter().position(|row| {
+            row.selectable()
+                && row.label == old.label
+                && row.action == old.action
+                && match (row.kind, old.kind) {
+                    (Kind::Level(target, ..), Kind::Level(previous, ..)) => target == previous,
+                    _ => true,
+                }
+        })
+    }
+
     pub fn applications(&self) -> bool {
         matches!(self.audio, AudioPage::Applications)
     }
@@ -256,26 +278,7 @@ impl Screen {
             return;
         }
 
-        // The selection follows its row when the list reorders, for example after a scan.
-        // An unfocused history has no selection to preserve. Otherwise an
-        // arrival while opening can scroll the newest card out of view.
-        let previous = self.options.rows.get(self.options.selected).filter(|_| {
-            control != Some(Control::Notifications)
-                || self.options.focus == CardFocus::Row
-                || self.options.reply.is_some()
-                || self.options.scroll.is_some()
-        });
-        let kept = previous.and_then(|old| {
-            rows.iter().position(|row| {
-                row.selectable()
-                    && row.label == old.label
-                    && row.action == old.action
-                    && match (row.kind, old.kind) {
-                        (Kind::Level(target, ..), Kind::Level(previous, ..)) => target == previous,
-                        _ => true,
-                    }
-            })
-        });
+        let kept = self.options.selected_in(control, &rows);
 
         // Sound devices glide when the default one moves to the top of its list.
         let animate = content.config.dock_motion == crate::config::DockMotion::Animate
