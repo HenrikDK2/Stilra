@@ -2,6 +2,7 @@
 
 mod client;
 mod events;
+mod monitors;
 
 use client::{Harness, Opened, Source};
 use stilra_test::{HANG_TIMEOUT, Watchdog};

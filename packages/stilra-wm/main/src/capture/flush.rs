@@ -60,8 +60,9 @@ impl State {
         let stale = self.stale_areas();
         let composed = stale.is_empty();
 
-        if composed {
-            self.flush_streams(pointer.as_ref());
+        // One monitor shows every share, so all wait for its frame.
+        if composed || self.views.several() {
+            self.flush_streams(pointer.as_ref(), &stale);
         }
 
         let hdr_ready = composed && !locked && self.hdr_wanted() && self.fill_hdr_bytes();
