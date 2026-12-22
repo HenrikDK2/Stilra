@@ -68,7 +68,8 @@ pub(super) struct Monitors<'a> {
     /// Monitors that cannot light up and why, as the user was told.
     dark: Vec<(String, String)>,
     /// `WM_TEST_KMS_FAULTS`: steps with a new monitor that fail, each as
-    /// often as it is named: `find,add,frame,frame`.
+    /// often as it is named: `find,add,frame,frame`. `first` is the first picture of a
+    /// display that came back.
     faults: String,
     /// The settings the lit monitors follow, from the first pass on.
     applied: Option<Vec<NamedOutput>>,
@@ -155,7 +156,7 @@ impl Monitors<'_> {
         std::mem::take(&mut self.look)
     }
 
-    fn check_fault(&mut self, step: &str) -> io::Result<()> {
+    pub(super) fn check_fault(&mut self, step: &str) -> io::Result<()> {
         if !self.faults.contains(step) {
             return Ok(());
         }
@@ -270,10 +271,11 @@ impl<'a> Session<'a> {
     }
 
     /// Draws every monitor that has something new and is ready for it. None waits for the
-    /// refresh of another; one that fails goes dark alone.
+    /// refresh of another; one that fails goes dark alone. A test can have `refused` fail.
     pub(super) fn draw_monitors(
         &mut self,
         state: &mut State,
+        mut refused: Option<u32>,
         mut input: Option<&mut wayland_server::Display<State>>,
     ) -> Result<Drawn> {
         let mut outcome = Drawn::Settled;
@@ -287,6 +289,11 @@ impl<'a> Session<'a> {
             let mut failed = Vec::new();
 
             for head in self.heads_mut() {
+                if refused.take_if(|output| *output == head.output).is_some() {
+                    failed.push((head.output, "asked for by the test".to_owned()));
+                    continue;
+                }
+
                 let drawn = state.draw_view(head.output, |state| {
                     head.draw_frame(state, input.as_deref_mut())
                 });

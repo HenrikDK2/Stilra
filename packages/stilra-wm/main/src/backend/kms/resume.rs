@@ -252,12 +252,15 @@ impl Session<'_> {
         }
 
         self.head.warn_level = self.wait.warn_level();
-        let drawn = if !state.views.several() {
+        let fault = self.wait.returning() && self.monitors.check_fault("first").is_err();
+        let drawn = if state.views.several() {
+            self.draw_monitors(state, fault.then_some(self.head.output), input)
+        } else if fault {
+            Err("asked for by the test".into())
+        } else {
             let output = self.head.output;
             let drawn = state.draw_view(output, |state| self.head.draw_frame(state, input));
             drawn.map_err(Into::into).and_then(|drawn| drawn)
-        } else {
-            self.draw_monitors(state, input)
         };
 
         if self.settle_frame(drawn, state)? == Drawn::Lit {

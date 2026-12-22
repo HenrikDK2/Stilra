@@ -26,6 +26,11 @@ impl Wait {
         self.look_at.is_some()
     }
 
+    /// Whether no frame reached the screen since the display was found.
+    pub(super) fn returning(&self) -> bool {
+        self.returning
+    }
+
     pub(in crate::backend::kms) fn presented(&mut self) {
         self.returning = false;
         self.refusals = 0;
