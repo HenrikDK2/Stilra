@@ -154,3 +154,6 @@ impl Dispatch<wl_buffer::WlBuffer, Image> for State {
         state.forget_dmabuf_import(buffer);
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

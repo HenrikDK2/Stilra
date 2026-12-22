@@ -3,8 +3,9 @@ use super::Image;
 
 #[stilra_unit::test]
 fn mapped_rgba_images_can_be_retained_for_direct_present() {
-    use crate::{handlers::staged::Update, state::State};
+    use crate::state::State;
     use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+    use wm_buffer::staged::Update;
 
     let (display, mut state, _connection) = crate::backend::kms::cursor_state();
     let client = state.surfaces[1].obj.client().unwrap();
