@@ -267,19 +267,21 @@ impl State {
 
     /// Places layer surfaces on their outputs, reserves their exclusive
     /// zones from each monitor's usable area and returns the layer surface
-    /// that takes keyboard focus, if any.
+    /// that takes keyboard focus, if any: of equals the one on the focused monitor.
     pub(super) fn arrange_layers(&mut self) -> Option<u32> {
+        let focused = self.model.focused_monitor();
         let mut focus = None;
         let mut priority = None;
 
         for index in 0..self.outputs.len() {
             let (area, candidate) = self.arrange_output_layers(index);
 
-            if let Some((id, rank)) = candidate
-                && priority.is_none_or(|old| rank >= old)
-            {
-                focus = Some(id);
-                priority = Some(rank);
+            if let Some((id, rank)) = candidate {
+                let rank = (rank, index == focused);
+                if priority.is_none_or(|old| rank >= old) {
+                    focus = Some(id);
+                    priority = Some(rank);
+                }
             }
 
             self.model.set_monitor_area(index, area);

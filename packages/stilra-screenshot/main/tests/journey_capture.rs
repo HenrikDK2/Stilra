@@ -5,7 +5,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use stilra_journey::{BUTTON_LEFT, Meta, Options};
+use stilra_journey::{BUTTON_LEFT, Control, Journey, Meta, Options};
 
 const CAPTURE_EDITOR: Meta = Meta {
     name: "capture_editor",
@@ -161,4 +161,46 @@ fn capture_editor() {
     });
 }
 
-stilra_journey::catalog!(CAPTURE_EDITOR);
+const CAPTURE_EDITOR_MONITORS: Meta = Meta {
+    name: "capture_editor_monitors",
+    risk: "with several monitors the editor takes its keys on another monitor than the one \
+           in use",
+    ..CAPTURE_EDITOR
+};
+
+/// Column of the monitor whose editor surface has the keyboard.
+fn keyboard_column(journey: &Journey) -> Option<i32> {
+    let focused = journey.focused()?;
+    let layers = journey.layers();
+    let editor = layers.iter().find(|layer| layer.id == focused)?;
+    assert_eq!(editor.namespace, "screenshot");
+    Some(editor.rect?[0] / editor.rect?[2])
+}
+
+#[test]
+fn capture_editor_monitors() {
+    let options = Options {
+        outputs: 3,
+        size: (800, 600),
+        ..options()
+    };
+    stilra_journey::run(&CAPTURE_EDITOR_MONITORS, options, |journey| {
+        for monitor in 1..=3 {
+            journey.key(&format!("Super+{monitor}"));
+            let editor = journey.launch(env!("CARGO_BIN_EXE_stilra-screenshot"), &[]);
+            journey.until("an overlay on every monitor", |journey| {
+                let layers = journey.layers();
+                layers
+                    .iter()
+                    .filter(|l| l.namespace == "screenshot")
+                    .count()
+                    == 3
+            });
+            assert_eq!(keyboard_column(journey), Some(monitor - 1));
+            journey.key("Escape");
+            assert!(journey.until_exit(editor), "the editor exits cleanly");
+        }
+    });
+}
+
+stilra_journey::catalog!(CAPTURE_EDITOR, CAPTURE_EDITOR_MONITORS);
