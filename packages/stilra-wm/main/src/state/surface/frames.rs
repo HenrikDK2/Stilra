@@ -6,6 +6,8 @@ use wm_core::layout::Rect;
 /// Frame callbacks from the commit that asked to the frame that showed it. The counts are
 /// prefixes of `callbacks`.
 pub(crate) struct SurfaceFrames {
+    /// The output whose frame took the surface last; `None` when one frame is for all.
+    pub(crate) monitor: Option<u32>,
     pub(crate) callbacks: Vec<WlCallback>,
     pub(crate) committed: usize,
     pub(crate) submitted: usize,
@@ -18,6 +20,7 @@ pub(crate) struct SurfaceFrames {
 impl Default for SurfaceFrames {
     fn default() -> Self {
         Self {
+            monitor: None,
             callbacks: Vec::with_capacity(4),
             committed: 0,
             submitted: 0,

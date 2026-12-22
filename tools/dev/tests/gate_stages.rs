@@ -9,15 +9,26 @@ use support::{Repo, Run};
 /// Writes down each call; the command named in `.target/fails` fails.
 const STAGE: &str = r#"#!/bin/sh
 echo "$1" >> .target/calls
+echo "$1 of $(cat .target/round 2>/dev/null)"
+case $1 in test-crates) cat .target/round > .target/logs/test-crates.log 2>/dev/null ;; esac
 test "$1" != "$(cat .target/fails 2>/dev/null)"
 "#;
 
-/// A gate without journeys, and the commands of its stages in the order they started.
-fn gate(fails: &str, flags: &[&str]) -> (Run, Vec<String>) {
+fn checkout() -> Repo {
     let repo = Repo::new("main", "gate");
     let tool = repo.dir.join("tools/scripts/dev/stilra-dev");
     repo.write("tools/scripts/dev/stilra-dev", STAGE);
     fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+
+    repo
+}
+
+/// A gate without journeys, and the commands of its stages in the order they started.
+fn gate(fails: &str, flags: &[&str]) -> (Run, Vec<String>) {
+    run(&checkout(), fails, flags)
+}
+
+fn run(repo: &Repo, fails: &str, flags: &[&str]) -> (Run, Vec<String>) {
     repo.write(".target/fails", fails);
     let output = Command::new(env!("CARGO_BIN_EXE_stilra-dev"))
         .args(["gate", "--no-cache", "--skip", "journey"])
@@ -64,4 +75,36 @@ fn a_failure_of_either_new_stage_fails_the_gate() {
             run.stdout
         );
     }
+}
+
+#[test]
+fn the_logs_of_a_failed_gate_stay_until_the_next_failure() {
+    let repo = checkout();
+    let kept =
+        |name: &str| fs::read_to_string(repo.dir.join(".target/logs/failed-gate").join(name));
+    // Not of this gate: no evidence.
+    repo.write(".target/logs/test-crates-doc.log", "old");
+    let old = fs::File::options()
+        .write(true)
+        .open(repo.dir.join(".target/logs/test-crates-doc.log"))
+        .unwrap();
+    old.set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
+
+    repo.write(".target/round", "first");
+    let (first, _) = run(&repo, "test-crates", &[]);
+    assert!(first.stdout.contains("failed-gate"), "{}", first.stdout);
+    repo.write(".target/round", "second");
+    let (second, _) = run(&repo, "", &[]);
+    assert_eq!(second.code, 0, "{}", second.stdout);
+    assert!(!second.stdout.contains("failed-gate"), "{}", second.stdout);
+
+    assert_eq!(kept("test-crates.log").unwrap(), "first");
+    assert_eq!(kept("gate-tests.log").unwrap(), "test-crates of first\n");
+    assert!(kept("gate-summary.log").unwrap().contains("gate FAILED"));
+    assert!(kept("gate-list.log").is_err() && kept("test-crates-doc.log").is_err());
+
+    repo.write(".target/round", "third");
+    run(&repo, "check-test-list", &[]);
+    assert_eq!(kept("test-crates.log").unwrap(), "third");
+    assert!(kept("gate-list.log").is_ok());
 }

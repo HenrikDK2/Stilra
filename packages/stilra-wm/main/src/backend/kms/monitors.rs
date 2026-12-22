@@ -1,0 +1,291 @@
+//! The monitors beside the one a session starts with, and how they come and go.
+//!
+//! The kernel only announces that something changed on a connector. After a burst of such
+//! news the connectors are probed on a thread, then [`Session::look`] compares what is
+//! connected with what is lit. A running monitor keeps its hardware; a new one gets what is
+//! left, or stays dark with a notice that says why.
+use super::{Head, Options, Session, devices::Devices, draw::Drawn, plan::Result};
+use crate::state::State;
+use std::{cell::RefCell, io, os::fd::AsFd};
+use stilra_sys::{
+    event::{Poll, Timer},
+    time::monotonic_ns,
+};
+use wm_core::config::NamedOutput;
+use wm_kms::heads::{probe::Probe, settle::Settle};
+
+mod lid;
+mod light;
+mod link;
+mod look;
+mod settings;
+mod stop;
+
+pub(super) use link::Training;
+
+/// Wakeup of the probe that ended.
+const PROBE: u64 = (1 << 55) + 8;
+
+/// Wakeup of the time to look at the connectors.
+const LOOK: u64 = (1 << 55) + 9;
+
+/// Wakeup of a repaint timer: this plus the id of its output.
+const REPAINT: u64 = (1 << 55) + 64;
+
+/// Wait before a monitor that could not be added gets the next try.
+const RETRY_NS: u64 = 2_000_000_000;
+
+/// When to look for monitors.
+pub(super) struct Monitors<'a> {
+    settle: Settle,
+    /// Without it the kernel's own knowledge has to do.
+    probe: Option<Probe>,
+    timer: Timer,
+    /// What the timer is set to.
+    armed: Option<u64>,
+    /// A monitor that dropped its line has until then to return, and one that failed gets
+    /// another try.
+    returns: Option<u64>,
+    /// When a monitor last came on or was asked to.
+    woke: Option<u64>,
+    /// Looks in a row that failed.
+    failures: u32,
+    /// CRTCs to turn off.
+    stops: stop::Stops,
+    /// Monitors turned off, whose framebuffers the driver may still read until then.
+    gone: Vec<(u64, light::Gone<'a>)>,
+    look: bool,
+    /// More monitors wait until the last one runs.
+    coming: bool,
+    /// Something from before this session may still run, once the monitors are lit.
+    strays: bool,
+    lid: lid::Lid<'a>,
+    /// Monitors that cannot light up and why, as the user was told.
+    dark: Vec<(String, String)>,
+    /// `WM_TEST_KMS_FAULTS`: steps with a new monitor that fail once, `find,add`.
+    faults: String,
+    /// The settings the lit monitors follow, from the first pass on.
+    applied: Option<Vec<NamedOutput>>,
+}
+
+impl Monitors<'_> {
+    /// Looks once at the start, for the monitors beside the first.
+    pub(super) fn new(poll: &Poll) -> io::Result<Self> {
+        let probe = Probe::new()
+            .and_then(|probe| poll.watch(probe.as_fd(), PROBE).map(|()| probe))
+            .inspect_err(|error| stilra_log::warn!("kms", "monitor probe: {error}"));
+
+        Ok(Self {
+            settle: Settle::default(),
+            probe: probe.ok(),
+            timer: Timer::registered(poll, LOOK)?,
+            armed: None,
+            returns: None,
+            woke: None,
+            failures: 0,
+            stops: Default::default(),
+            gone: Vec::new(),
+            look: true,
+            coming: false,
+            strays: false,
+            lid: Default::default(),
+            dark: Vec::new(),
+            faults: stilra_sys::test_string!("WM_TEST_KMS_FAULTS").unwrap_or_default(),
+            applied: None,
+        })
+    }
+
+    /// The kernel announced a change.
+    pub(super) fn changed(&mut self) {
+        self.settle.event(monotonic_ns());
+    }
+
+    pub(super) fn look_now(&mut self) {
+        self.look = true;
+    }
+
+    /// Whether `token` was a wakeup of this; the loop then runs [`Session::follow_monitors`].
+    pub(super) fn woke(&mut self, token: u64) -> io::Result<bool> {
+        match token {
+            PROBE => {
+                if let Some(probe) = &mut self.probe
+                    && probe.finished()?
+                {
+                    self.look = true;
+
+                    // The next pass probes once more.
+                    if probe.stale() {
+                        self.settle.event(0);
+                    }
+                }
+            }
+            LOOK => {
+                self.timer.expired()?;
+                self.armed = None;
+            }
+            lid::TOKEN => self.look |= self.lid.moved(),
+            _ => return Ok(false),
+        }
+
+        Ok(true)
+    }
+
+    /// Whether to look at the connectors now.
+    fn take_look(&mut self, now: u64) -> bool {
+        self.look |= self.returns.take_if(|returns| *returns <= now).is_some();
+        self.gone.retain(|(until, _)| *until > now);
+
+        std::mem::take(&mut self.look)
+    }
+
+    fn check_fault(&mut self, step: &str) -> io::Result<()> {
+        if !self.faults.contains(step) {
+            return Ok(());
+        }
+
+        self.faults = self.faults.replacen(step, "", 1);
+        Err(io::Error::other("asked for by the test"))
+    }
+
+    /// Something about a new monitor failed: the next try, ever later.
+    fn try_later(&mut self, now: u64) {
+        let delay = RETRY_NS << self.failures.min(5);
+        let at = now.saturating_add(delay);
+        self.failures += 1;
+        self.returns = Some(self.returns.map_or(at, |returns| returns.min(at)));
+    }
+
+    /// Wakes the loop for whatever comes next.
+    fn arm(&mut self) -> io::Result<()> {
+        let next = (self.settle.due().into_iter())
+            .chain(self.returns)
+            .chain(self.gone.iter().map(|(until, _)| *until))
+            .chain(self.stops.next())
+            .chain(self.look.then_some(1))
+            .min();
+
+        if next != self.armed {
+            self.timer.set_at(next.map_or(0, |at| at.max(1)))?;
+            self.armed = next;
+        }
+
+        Ok(())
+    }
+}
+
+impl<'a> Session<'a> {
+    pub(super) fn heads(&self) -> impl Iterator<Item = &Head<'a>> {
+        std::iter::once(&self.head).chain(&self.others)
+    }
+
+    pub(super) fn heads_mut(&mut self) -> impl Iterator<Item = &mut Head<'a>> {
+        std::iter::once(&mut self.head).chain(&mut self.others)
+    }
+
+    /// The monitor of `output`, if it is lit.
+    pub(super) fn head_of(&self, output: u32) -> Option<&Head<'a>> {
+        self.heads().find(|head| head.output == output)
+    }
+
+    pub(super) fn head_of_mut(&mut self, output: u32) -> Option<&mut Head<'a>> {
+        self.heads_mut().find(|head| head.output == output)
+    }
+
+    /// Follows plugging and unplugging. Runs every pass of the loop.
+    pub(super) fn follow_monitors(
+        &mut self,
+        devices: &RefCell<Devices>,
+        options: &mut Options,
+        state: &mut State,
+    ) -> Result<()> {
+        let now = monotonic_ns();
+
+        if self.monitors.settle.take(now) {
+            self.probe();
+        }
+
+        if !self.waits_for_output() {
+            self.follow_settings(devices, options, state);
+        }
+
+        // One can have been unplugged while the screens were off.
+        let woke = self.heads().filter_map(|head| head.lit_since).max();
+
+        if std::mem::replace(&mut self.monitors.woke, woke) != woke {
+            self.monitors.look |= !self.others.is_empty();
+        }
+
+        self.monitors.look |= self.monitors.coming && self.settled();
+
+        if self.monitors.take_look(now) {
+            self.wait.look_now();
+
+            // The monitors that run go on whatever happened to another one.
+            if !self.waits_for_output()
+                && let Err(error) = self.look(devices, options, state)
+            {
+                stilra_log::warn!("kms", "looking for monitors: {error}");
+            }
+        }
+
+        self.stop_crtcs();
+
+        Ok(self.monitors.arm()?)
+    }
+
+    /// Asks the monitors what they are; the look follows when they answered.
+    pub(super) fn probe(&mut self) {
+        let started = match &mut self.monitors.probe {
+            Some(probe) => probe.start(&self.head.plan.card),
+            None => Err(io::ErrorKind::Unsupported.into()),
+        };
+
+        if let Err(error) = started {
+            stilra_log::debug!("kms", "monitors not probed: {error}");
+            self.monitors.look = true;
+        }
+    }
+
+    /// Draws every monitor that has something new and is ready for it. None waits for the
+    /// refresh of another; one that fails goes dark alone.
+    pub(super) fn draw_monitors(
+        &mut self,
+        state: &mut State,
+        mut input: Option<&mut wayland_server::Display<State>>,
+    ) -> Result<Drawn> {
+        let mut outcome = Drawn::Settled;
+        // Commits taken with one monitor's frame can be for another one, once per monitor.
+        let rounds = self.others.len() + 1;
+
+        for _ in 0..rounds {
+            state.deal_damage();
+            let mut failed = Vec::new();
+
+            for head in self.heads_mut() {
+                let drawn = state.draw_view(head.output, |state| {
+                    head.draw_frame(state, input.as_deref_mut())
+                });
+
+                match drawn.map_err(Into::into).and_then(|drawn| drawn) {
+                    Ok(Drawn::Settled) => {}
+                    Ok(Drawn::Lit) => outcome = Drawn::Lit,
+                    Err(error) => failed.push((head.output, error.to_string())),
+                }
+            }
+
+            for (output, reason) in failed {
+                self.give_up(output, &reason, state)?;
+            }
+
+            if self.waits_for_output() {
+                break;
+            }
+
+            if state.dirty.is_empty() {
+                break;
+            }
+        }
+
+        Ok(outcome)
+    }
+}

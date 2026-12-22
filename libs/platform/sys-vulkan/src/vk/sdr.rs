@@ -109,7 +109,8 @@ impl Canvas {
             render_area,
         );
 
-        Ok(Paint::new(self, (0, 0), extent))
+        let origin = self.origin;
+        Ok(Paint::new(self, origin, extent))
     }
 
     /// Ends the scene pass and makes the scene image readable.
@@ -156,7 +157,7 @@ impl Canvas {
     ) -> Result<Paint<'_>> {
         let graphics = self.target.graphics.clone();
         let command = self.slot.command;
-        let extent = self.target.extent;
+        let full = self.visible();
         let Some(texture) = self.textures.get(&lut) else {
             return Err(Error::other("missing SDR correction texture"));
         };
@@ -183,13 +184,6 @@ impl Canvas {
             output.invalidate_sets();
             graphics.push_fragment(command, layout, transform);
         }
-
-        let full = Area {
-            x: 0,
-            y: 0,
-            width: extent.width,
-            height: extent.height,
-        };
 
         // SAFETY: the pipeline and sets above remain bound throughout this pass.
         unsafe { output.draw_clips(full, damage)? };

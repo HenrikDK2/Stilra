@@ -58,6 +58,11 @@ impl MonitorSettings {
         output.settings(&self.named)
     }
 
+    /// The blocks in force, changes made at runtime included.
+    pub(crate) fn named(&self) -> &[NamedOutput] {
+        &self.named
+    }
+
     /// Name of the config block that decides about `output`.
     pub(crate) fn block_of<'a>(&self, output: &'a Output) -> &'a str {
         let by_monitor = |named: &NamedOutput| named.name == output.description;
@@ -142,16 +147,27 @@ impl State {
         changed
     }
 
-    fn apply_monitor_settings(&mut self, changed: bool) {
+    /// Runs `update`, which tells whether it changed an output, with the settings of every
+    /// monitor applied to the outputs that stay, go and come. Returns whether any did.
+    pub(super) fn follow_monitor_settings(
+        &mut self,
+        update: impl FnOnce(&mut Self) -> bool,
+    ) -> bool {
         let settings = &self.displays.monitors;
         let (scale, xwayland) = (settings.scale_120, settings.xwayland);
         let named = settings.named.clone();
         self.set_output_scales(scale, &named, xwayland, false);
 
-        let resized = self.change_outputs(|state| {
-            // KMS plans its own modes.
-            let resized = !state.clock.presentation && state.set_headless_modes();
-            state.switch_outputs(&named) || resized
+        self.change_outputs(|state| {
+            let updated = update(state);
+            state.switch_outputs(&named) || updated
+        })
+    }
+
+    fn apply_monitor_settings(&mut self, changed: bool) {
+        // KMS plans its own modes.
+        let resized = self.follow_monitor_settings(|state| {
+            !state.clock.presentation && state.set_headless_modes()
         });
 
         // `workspaces` and `primary` can change what the same outputs show.

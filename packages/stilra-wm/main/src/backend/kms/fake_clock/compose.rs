@@ -20,7 +20,7 @@ impl Clock {
         if cursor_only {
             state.clock.seq = sequence;
             profile::instant!("frame-cursor-only", [sequence, 0, 0, 0]);
-            state.trace_frame(Some(state.outputs[0].id), sequence, true);
+            state.trace_frame(Some(state.drawn_output().id), sequence, true);
         } else {
             self.compose(state)?;
         }
@@ -46,7 +46,7 @@ impl Clock {
         }
 
         if state.dirty.is_empty() {
-            state.dirty.add(state.bounds());
+            state.dirty.add(state.drawn_area());
         }
 
         state.headless_compose(&state.sync.poll.clone())

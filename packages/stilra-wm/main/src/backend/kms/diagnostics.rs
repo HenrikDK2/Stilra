@@ -1,6 +1,6 @@
 //! KMS facts for `stilra hdr report`: live property values and the committed metadata.
 
-use super::Session;
+use super::Head;
 use crate::ctl::report::{Facts, hex};
 use stilra_sys_display::drm::{self, Properties};
 
@@ -28,9 +28,9 @@ fn rows(card: &drm::Card, props: &Properties) -> Vec<String> {
         .collect()
 }
 
-impl Session<'_> {
+impl Head<'_> {
     /// Fills the KMS part of an HDR report from the device, read-only.
-    pub(crate) fn report_facts(&self, facts: &mut Facts) {
+    pub(super) fn report_facts(&self, facts: &mut Facts) {
         let plan = &self.plan;
         let card = &plan.card;
         facts.output.clone_from(&plan.name);

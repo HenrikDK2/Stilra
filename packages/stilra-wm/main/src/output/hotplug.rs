@@ -1,11 +1,87 @@
-//! Outputs going away and coming back: `output NAME { enabled = no }` today,
-//! connector hotplug later. Both run the same path.
+//! Outputs going away and coming back: `output NAME { enabled = no }` and monitors that
+//! are plugged and unplugged. Both run the same path.
 
 use crate::state::{Output, State};
 use wayland_server::DisplayHandle;
 use wm_core::config::{Config, NamedOutput};
 
+/// A monitor that is plugged in, as the display backend found it.
+#[derive(Clone)]
+pub(crate) struct Connected {
+    /// The same for a monitor that comes back.
+    pub(crate) id: u32,
+    /// The connector.
+    pub(crate) name: String,
+    /// Make, model and serial; empty without EDID.
+    pub(crate) description: String,
+    pub(crate) size: (i32, i32),
+    pub(crate) refresh_mhz: i32,
+}
+
+impl Connected {
+    /// Whether `output` has to change to show this monitor.
+    fn update(&self, output: &mut Output) -> bool {
+        output.connected = true;
+        output.name.clone_from(&self.name);
+        output.description.clone_from(&self.description);
+
+        if (output.native_size(), output.refresh_mhz) == (self.size, self.refresh_mhz) {
+            return false;
+        }
+
+        output.set_native_size(self.size);
+        output.refresh_mhz = self.refresh_mhz;
+        true
+    }
+}
+
 impl State {
+    /// `monitors` are all that are plugged in now. Those turned off in the config stay off.
+    /// The last output stays when nothing is connected, so that windows keep a place.
+    pub(crate) fn monitors_connected(&mut self, monitors: &[Connected]) {
+        for monitor in monitors {
+            let known = |output: &Output| output.id == monitor.id;
+
+            if !self
+                .outputs
+                .iter()
+                .chain(&self.displays.unplugged)
+                .any(known)
+            {
+                let mut output = Output::new(monitor.id, monitor.size.0, monitor.size.1);
+                monitor.update(&mut output);
+                self.displays.unplugged.push(output);
+            }
+        }
+
+        for output in self.outputs.iter_mut().chain(&mut self.displays.unplugged) {
+            // perf-ok: small fixed list (the connected monitors).
+            output.connected = monitors.iter().any(|monitor| monitor.id == output.id);
+        }
+
+        let changed = self.follow_monitor_settings(|state| {
+            let mut changed = false;
+
+            for monitor in monitors {
+                let outputs = state
+                    .outputs
+                    .iter_mut()
+                    .chain(&mut state.displays.unplugged);
+
+                for output in outputs.filter(|output| output.id == monitor.id) {
+                    changed |= monitor.update(output);
+                }
+            }
+
+            changed
+        });
+
+        if changed {
+            self.consent.share.refresh_mhz = self.outputs[0].refresh_mhz as u32;
+            self.arrange();
+        }
+    }
+
     /// Startup output set: `count` outputs at `refresh_mhz`, the disabled
     /// ones turned off, then one global per output.
     pub fn start_outputs(
@@ -50,17 +126,18 @@ impl State {
         self.change_outputs(|state| state.switch_outputs(named))
     }
 
-    /// Unplugs outputs with `enabled = no` and plugs back unplugged outputs no longer
-    /// disabled. One output always stays. Returns whether the lists changed.
+    /// Takes away outputs that are unplugged or have `enabled = no`, and brings back those
+    /// that are plugged in and enabled. One output always stays. Returns whether the lists changed.
     ///
     /// Windows stay on their workspaces: workspaces of an unplugged output become hidden
     /// and can be switched to on the remaining outputs. Layer surfaces of an unplugged
     /// output are closed.
     pub(super) fn switch_outputs(&mut self, named: &[NamedOutput]) -> bool {
-        let disabled = |output: &Output| {
-            output
-                .settings(named)
-                .is_some_and(|settings| settings.enabled == Some(false))
+        let away = |output: &Output| {
+            !output.connected
+                || output
+                    .settings(named)
+                    .is_some_and(|settings| settings.enabled == Some(false))
         };
         let mut changed = false;
 
@@ -68,7 +145,7 @@ impl State {
             .displays
             .unplugged
             .iter()
-            .position(|output| !disabled(output))
+            .position(|output| !away(output))
         {
             let output = self.displays.unplugged.remove(index);
             let (id, text) = (output.id, format!("output-added {}", output.name));
@@ -81,7 +158,7 @@ impl State {
         }
 
         while self.outputs.len() > 1 {
-            let Some(index) = self.outputs.iter().position(disabled) else {
+            let Some(index) = self.outputs.iter().position(away) else {
                 break;
             };
 
@@ -128,6 +205,9 @@ impl State {
         changed
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;
 
 #[cfg(feature = "unit-tests")]
 #[stilra_unit::test]

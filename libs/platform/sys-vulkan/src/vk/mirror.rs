@@ -48,6 +48,7 @@ impl Uploads<'_> {
     ) -> Result<&[Area]> {
         let canvas = &mut self.canvas;
         let extent = canvas.target.extent;
+        let visible = canvas.visible();
         let mirror = &mut canvas.mirror;
         mirror.regions.clear();
 
@@ -62,23 +63,13 @@ impl Uploads<'_> {
         }
 
         if !mirror.ready {
-            mirror.regions.push(Area {
-                x: 0,
-                y: 0,
-                width: extent.width,
-                height: extent.height,
-            });
+            mirror.regions.push(visible);
 
             return Ok(&mirror.regions);
         }
 
         for area in regions.filter(|area| area.width > 0 && area.height > 0) {
-            let inside = area.x >= 0
-                && area.y >= 0
-                && area.width <= extent.width.saturating_sub(area.x as u32)
-                && area.height <= extent.height.saturating_sub(area.y as u32);
-
-            if !inside {
+            if !super::readback::inside(area, visible) {
                 return Err(Error::other("mirror region outside the output"));
             }
 
@@ -136,8 +127,9 @@ impl Canvas {
             .regions
             .iter()
             .map(|area| {
+                let area = self.local(*area);
                 let offset = (area.y as u64 * u64::from(width) + area.x as u64) * BYTES as u64;
-                region_copy(offset, width, *area)
+                region_copy(offset, width, area)
             })
             .collect();
 

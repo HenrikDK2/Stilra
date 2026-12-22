@@ -1,15 +1,13 @@
-use super::{Renderer, Result, State};
+use super::{Renderer, Result, State, scene};
 
 impl Renderer {
-    pub(super) fn resize_headless(&mut self, state: &mut State) -> Result<()> {
-        if self
-            .core
-            .canvas
-            .resize_offscreen(state.w as u32, state.h as u32)?
-        {
+    /// Gives the images the size of the monitor this frame is for. Client buffers stay.
+    pub(super) fn fit(&mut self, state: &mut State) -> Result<()> {
+        if self.core.canvas.show(scene::area(state.drawn_area()))? {
             self.propagation.clear();
             self.caches.clear();
-            state.dirty.add(state.bounds());
+            state.drop_gpu_targets();
+            state.dirty.add(state.drawn_area());
         }
 
         Ok(())

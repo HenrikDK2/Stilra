@@ -5,7 +5,12 @@ mod attach;
 mod steps;
 
 impl State {
+    /// Applies a commit with the planes and colours of the monitor that shows the surface.
     pub(crate) fn apply_commit(&mut self, index: usize) {
+        self.in_view_of(index, |state| state.apply_commit_here(index));
+    }
+
+    fn apply_commit_here(&mut self, index: usize) {
         self.callbacks.occlusion.commits = self.callbacks.occlusion.commits.wrapping_add(1);
 
         self.sync_surface_scale(index);

@@ -13,7 +13,7 @@ use std::io::{Error, Result};
 use std::rc::Rc;
 
 impl shaders::Color {
-    /// Shows the whole source scaled to `area` of the attachment, each pixel taking the texel
+    /// Shows the whole source scaled to `area` of the frame, each pixel taking the texel
     /// that CPU resampling picks for ten-bit images (`texel.glsl`), without filtering.
     pub fn stepped(mut self, area: Area) -> Self {
         // Whole numbers of this size are exact in f32. DISPLAY, the only shader that gives
@@ -22,6 +22,16 @@ impl shaders::Color {
         self.rows[1][3] = area.height as f32;
         self.rows[2][3] = area.x as f32;
         self.dst[3] = area.y as f32;
+        self
+    }
+
+    /// The same for an attachment whose top-left pixel is at `origin` of the frame.
+    pub(super) fn seen_from(mut self, origin: (i32, i32)) -> Self {
+        if self.rows[0][3] > 0. {
+            self.rows[2][3] -= origin.0 as f32;
+            self.dst[3] -= origin.1 as f32;
+        }
+
         self
     }
 }

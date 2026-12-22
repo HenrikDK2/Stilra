@@ -98,6 +98,7 @@ impl State {
             drop(old);
             self.drop_textured_ghosts();
             self.drop_gpu_targets();
+            self.forget_view_images();
         }
 
         self.render.gpu = Some(next);

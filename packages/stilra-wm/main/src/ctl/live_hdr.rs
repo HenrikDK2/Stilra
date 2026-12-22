@@ -12,16 +12,17 @@ impl Live<'_, '_> {
     /// Sets the runtime HDR mode of the output named `name`.
     pub(super) fn apply_mode(&mut self, name: &str, mode: HdrMode) -> Result<(), String> {
         self.refuse_blind()?;
-        let key = self.key(name);
         let white = self.state.render.color_control.white();
 
         if let Some(mut parts) = self.kms.take() {
-            let content = self
-                .state
-                .outputs
-                .first()
-                .is_some_and(|output| content_on(self.state, output.canvas));
-            let result = hdr_switch::set_mode(&mut parts, self.options, self.state, mode, content);
+            let output = self.state.outputs.iter().find(|output| output.name == name);
+            let output = output.map(|output| (output.id, content_on(self.state, output.canvas)));
+            let result = output
+                .ok_or_else(|| "display not active".to_owned())
+                .and_then(|(output, content)| {
+                    let control = (&mut *self.options, &mut *self.state);
+                    hdr_switch::set_mode(&mut parts, output, control, mode, content)
+                });
             self.kms = Some(parts);
             result?;
 
@@ -30,8 +31,8 @@ impl Live<'_, '_> {
             }
         } else {
             let settings = self.settings().ok_or("color settings not ready")?;
-            self.state.hdr.overrides.retain(|(held, _)| *held != key);
-            self.state.hdr.overrides.push((key, mode));
+            self.state.hdr.overrides.retain(|(held, _)| held != name);
+            self.state.hdr.overrides.push((name.to_owned(), mode));
 
             if mode == HdrMode::Auto {
                 hdr_auto::step(None, self.options, self.state, hdr_auto::now());
@@ -41,8 +42,8 @@ impl Live<'_, '_> {
             return Ok(());
         }
 
-        self.state.hdr.overrides.retain(|(held, _)| *held != key);
-        self.state.hdr.overrides.push((key, mode));
+        self.state.hdr.overrides.retain(|(held, _)| held != name);
+        self.state.hdr.overrides.push((name.to_owned(), mode));
 
         Ok(())
     }

@@ -9,7 +9,7 @@ impl State {
     /// caches no longer describe the target, which repaints whole on return.
     fn enter_direct_frame(&mut self, gpu: &mut crate::gpu::Renderer) {
         if !gpu.core.direct {
-            self.dirty.add(self.bounds());
+            self.dirty.add(self.drawn_area());
             gpu.caches.clear();
             gpu.propagation.clear();
         }
@@ -37,6 +37,13 @@ impl State {
             && (self.render.output_color.is_none() || self.render.sdr_output.is_none());
         let eligible =
             (!software_cursor || in_pass) && self.direct.presented.is_none() && !gpu.imports.lost;
+
+        // The monitor may have moved on the desktop, or come back as another one.
+        if eligible && let Err(error) = gpu.fit(self) {
+            self.gpu_lost(gpu, error, &self.sync.poll.clone());
+            return (self.scan_out(device, cursor).is_some(), false);
+        }
+
         let client = if eligible {
             self.gpu_scan_out(device, &mut gpu.core.canvas, cursor)
         } else {
@@ -45,7 +52,7 @@ impl State {
 
         if eligible && !client && self.has_gpu_target() {
             if gpu.core.direct {
-                self.dirty.add(self.bounds());
+                self.dirty.add(self.drawn_area());
             }
 
             gpu.cursor.sync(self, in_pass);
@@ -60,14 +67,14 @@ impl State {
 
                     if self.has_gpu_target() {
                         // Watched only for a capture; the flip reads the signal time.
-                        if let Err(error) = gpu.core.capture.hold(fence, &self.sync.poll) {
+                        if let Err(error) = gpu.core.hold(fence, &self.sync.poll) {
                             self.gpu_lost(gpu, error, &self.sync.poll.clone());
                             return self.recover_hold_error(device, cursor);
                         }
 
                         gpu.core.direct = false;
                         clips_damage.clear();
-                        clips_damage.extend(self.dirty.iter());
+                        clips_damage.extend(self.dirty.iter().map(|rect| self.on_monitor(rect)));
                         self.dirty.clear();
                         self.render.gpu = Some(gpu);
                         let submit_id = self.gpu_profile_submit_id().unwrap_or(0);

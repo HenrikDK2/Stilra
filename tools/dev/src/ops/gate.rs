@@ -3,21 +3,21 @@
 //! `--changed` limits tests to crates the branch affects and runs the tier-2 `journey-boot gate`
 //! when session code or shared build inputs changed. A clean tree that already passed a stage
 //! with the same inputs skips it (`gate_cache`); `--no-cache` forces every stage. Output is one
-//! line per stage and one for the failures; failure excerpts go to `.target/logs/gate-summary.log`, stage logs to
-//! `.target/logs/gate-*.log`.
+//! line per stage and two for the failures; failure excerpts go to `.target/logs/gate-summary.log`, stage logs to
+//! `.target/logs/gate-*.log`, and those of the last failed gate stay in `.target/logs/failed-gate`.
 
 use super::gate_cache::{GateCache, LINT_COMMAND};
-use super::gate_full;
 use super::gate_run::{Cpus, pinned, run_logged};
 use super::gate_summary::{Stage, render};
 use super::scope::{branch_changes, session_input};
 use super::util::{allowed_cpus, logs_dir, record_timing, target_dir};
+use super::{gate_evidence, gate_full};
 use crate::common::Result;
 use crate::common::args::Args;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 const BOOT_PREFIXES: [&str; 11] = [
     "libs/support/journey-boot/",
@@ -227,7 +227,7 @@ fn gate(args: &[String]) -> Result<i32> {
         return Err(format!("--skip: invalid choice: {bad}"));
     }
 
-    let start = Instant::now();
+    let (start, began) = (Instant::now(), SystemTime::now());
     // A ref movement while planning must invalidate cache use and publication.
     let cache = GateCache::new(target_dir().join("gate-cache"), !parsed.flag("--no-cache"));
     let plan = build_plan(narrow, &skip)?;
@@ -270,6 +270,14 @@ fn gate(args: &[String]) -> Result<i32> {
     all.extend(detail);
     std::fs::write(&details, all.join("\n") + "\n").map_err(|e| e.to_string())?;
     println!("{}", lines.join("\n"));
+
+    if status != 0 {
+        // Without the copy the verdict still stands.
+        match gate_evidence::keep(&logs_dir(), &ordered, began) {
+            Ok(folder) => println!("  kept until the next failure: {}", folder.display()),
+            Err(error) => eprintln!("gate: logs not kept: {error}"),
+        }
+    }
 
     Ok(status)
 }

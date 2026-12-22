@@ -7,7 +7,7 @@ impl Live<'_, '_> {
     /// The facts that come from the display itself: the KMS session, else the fixture EDID.
     pub(super) fn facts(&self) -> Facts {
         let mut facts = Facts {
-            output: self.connector(self.state.outputs.first().map_or("-", |o| o.name.as_str())),
+            output: (self.state.outputs.first()).map_or("-".to_owned(), |o| o.name.clone()),
             ..Facts::default()
         };
 

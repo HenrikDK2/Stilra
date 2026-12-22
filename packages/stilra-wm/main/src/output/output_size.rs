@@ -23,6 +23,8 @@ impl State {
             self.resize_canvas(w, h);
         }
 
+        self.place_views();
+
         self.scale = self.outputs[0].scale;
         self.follow_cursor_scale();
 
@@ -59,8 +61,10 @@ impl State {
     }
 
     /// The KMS output came back, possibly on another monitor.
-    pub(crate) fn display_replaced(&mut self, size: (i32, i32), refresh_mhz: i32) {
-        let output = &mut self.outputs[0];
+    pub(crate) fn display_replaced(&mut self, id: u32, size: (i32, i32), refresh_mhz: i32) {
+        // Of several outputs the display comes back with one; the others follow.
+        let known = self.outputs.iter().position(|output| output.id == id);
+        let output = &mut self.outputs[known.unwrap_or(0)];
 
         if output.native_size() == size && output.refresh_mhz == refresh_mhz {
             return;
@@ -68,7 +72,7 @@ impl State {
 
         output.refresh_mhz = refresh_mhz;
         output.set_native_size(size);
-        self.consent.share.refresh_mhz = refresh_mhz as u32;
+        self.consent.share.refresh_mhz = self.outputs[0].refresh_mhz as u32;
         if self.repack_outputs() {
             self.stop_direct_captures();
         }
@@ -152,7 +156,7 @@ impl State {
 fn a_replaced_display_keeps_its_windows_and_pointer_on_screen() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
-    state.display_replaced((1920, 1080), 60_000);
+    state.display_replaced(1, (1920, 1080), 60_000);
     state.model.insert_with_geometry(7, None, None);
     state.model.insert_with_geometry(8, None, None);
     let corner = wm_core::layout::Rect::new(1500, 800, 400, 250);
@@ -163,7 +167,7 @@ fn a_replaced_display_keeps_its_windows_and_pointer_on_screen() {
     assert!(before.w > 1280, "the window fills the first display");
 
     state.dirty.clear();
-    state.display_replaced((1280, 720), 144_000);
+    state.display_replaced(1, (1280, 720), 144_000);
     let bounds = wm_core::layout::Rect::new(0, 0, 1280, 720);
     assert_eq!(state.bounds(), bounds);
     assert_eq!(state.outputs[0].native_size(), (1280, 720));
@@ -177,6 +181,6 @@ fn a_replaced_display_keeps_its_windows_and_pointer_on_screen() {
 
     // The same display changes nothing.
     state.dirty.clear();
-    state.display_replaced((1280, 720), 144_000);
+    state.display_replaced(1, (1280, 720), 144_000);
     assert!(state.dirty.is_empty());
 }

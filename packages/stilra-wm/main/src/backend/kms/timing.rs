@@ -25,15 +25,28 @@ fn submit_with(state: &mut State, early: bool) {
     state.submit_feedback();
 
     if early {
-        state.flush_motion_with_callbacks(|surface| surface.frames.committed);
+        let scope = state.frame_scope();
+        state.flush_motion_with_callbacks(|surface| {
+            if scope.shows(surface, false) {
+                surface.frames.committed
+            } else {
+                0
+            }
+        });
     }
 
     let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
     let cursor = state.pointer.cursor.surface();
+    let scope = state.frame_scope();
 
     for surface in &mut state.surfaces {
         let pointer = cursor == Some(&surface.obj);
+
+        if !scope.take(surface, pointer) {
+            continue;
+        }
+
         if !surface.callback_visible(&hidden, overview, pointer) {
             surface.frames.submitted = surface.frames.vblank;
         } else if early {
@@ -56,9 +69,13 @@ fn submit_with(state: &mut State, early: bool) {
 }
 
 pub(super) fn callbacks_only(state: &State) -> bool {
+    let scope = state.frame_scope();
+
     !state.sync.release.pending()
         && !state.surfaces.iter().any(|surface| {
-            surface.rect.is_some() && (surface.frames.timing.ready || surface.ready_feedback())
+            surface.rect.is_some()
+                && scope.shows(surface, false)
+                && (surface.frames.timing.ready || surface.ready_feedback())
         })
 }
 
@@ -66,11 +83,12 @@ pub(super) fn submit_callback_vblank(state: &mut State) {
     let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
     let cursor = state.pointer.cursor.surface();
+    let scope = state.frame_scope();
 
     for surface in &mut state.surfaces {
         let pointer = cursor == Some(&surface.obj);
 
-        if surface.callback_visible(&hidden, overview, pointer) {
+        if scope.take(surface, pointer) && surface.callback_visible(&hidden, overview, pointer) {
             surface.frames.vblank = surface.frames.committed;
             surface.frames.submitted = surface.frames.vblank;
         }
@@ -93,9 +111,20 @@ pub(super) fn complete_callback_vblank(state: &mut State, event: &FlipEvent) {
         state.clock.presentation_seq += u64::from(advance);
     }
 
-    state.flush_motion_with_callbacks(|surface| surface.frames.vblank);
+    let scope = state.frame_scope();
+    state.flush_motion_with_callbacks(|surface| {
+        if scope.took(surface) {
+            surface.frames.vblank
+        } else {
+            0
+        }
+    });
 
-    for surface in &mut state.surfaces {
+    for surface in state
+        .surfaces
+        .iter_mut()
+        .filter(|surface| scope.took(surface))
+    {
         let count = std::mem::take(&mut surface.frames.vblank);
         surface.frames.submitted -= count;
         send_callbacks(surface, count, ns);
@@ -103,7 +132,13 @@ pub(super) fn complete_callback_vblank(state: &mut State, event: &FlipEvent) {
 }
 
 pub(super) fn cancel_callback_vblank(state: &mut State) {
-    for surface in &mut state.surfaces {
+    let scope = state.frame_scope();
+
+    for surface in state
+        .surfaces
+        .iter_mut()
+        .filter(|surface| scope.took(surface))
+    {
         surface.frames.submitted -= std::mem::take(&mut surface.frames.vblank);
     }
 }
@@ -116,7 +151,7 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
         state.lock_frame_shown(event.user_data);
         state.trace.push(Event::Number("present", event.user_data));
         state.trace.push(Event::Number("present_kernel_ns", ns));
-        let period = state.outputs[0].refresh_period_ns();
+        let period = state.drawn_output().refresh_period_ns();
 
         if let Some((elapsed, missed)) = super::frame_trace::complete(event.user_data, ns, period) {
             let now = stilra_sys::time::monotonic_ns();
@@ -141,10 +176,31 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
     let _feedback =
         stilra_trace::profile::span!("presentation-feedback", [event.user_data, 0, 0, 0]);
 
-    state.flush_motion_with_callbacks(|surface| surface.frames.submitted);
+    let scope = state.frame_scope();
+    state.flush_motion_with_callbacks(|surface| {
+        if scope.took(surface) {
+            surface.frames.submitted
+        } else {
+            0
+        }
+    });
 
-    for surface in &mut state.surfaces {
-        frame.complete(surface, &state.displays.wl, &mut state.trace);
+    for surface in state
+        .surfaces
+        .iter_mut()
+        .filter(|surface| scope.took(surface))
+    {
+        if state.views.several() {
+            frame.complete_on(
+                surface,
+                &state.displays.wl,
+                surface.frames.monitor,
+                &mut state.trace,
+            );
+        } else {
+            frame.complete(surface, &state.displays.wl, &mut state.trace);
+        }
+
         let count = std::mem::take(&mut surface.frames.submitted);
         surface.frames.vblank = 0;
         if count > 0 {
@@ -164,171 +220,7 @@ fn send_callbacks(surface: &mut crate::state::Surface, count: usize, ns: u64) {
 }
 
 #[cfg(feature = "unit-tests")]
-pub(crate) mod tests {
-    use super::*;
-    use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
-    use wayland_server::Display;
-    use wm_input::cursor::Source;
-
-    #[derive(Default)]
-    struct Client {
-        compositor: Option<wl_compositor::WlCompositor>,
-        completed: Vec<usize>,
-    }
-
-    pub(crate) struct CursorClient {
-        queue: EventQueue<Client>,
-        client: Client,
-    }
-
-    impl CursorClient {
-        pub(crate) fn assert_done(&mut self, display: &mut Display<State>, expected: &[usize]) {
-            display.flush_clients().unwrap();
-            self.receive();
-            assert_eq!(self.client.completed, expected);
-        }
-
-        // Both socket ends live on this thread. A roundtrip would wait for a
-        // server that cannot dispatch the sync request until the wait ends.
-        fn receive(&mut self) {
-            crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.client)
-                .unwrap_or_else(|error| panic!("read cursor events: {error}"));
-        }
-    }
-
-    impl Dispatch<wl_registry::WlRegistry, ()> for Client {
-        fn event(
-            state: &mut Self,
-            registry: &wl_registry::WlRegistry,
-            event: wl_registry::Event,
-            _: &(),
-            _: &Connection,
-            qh: &QueueHandle<Self>,
-        ) {
-            if let wl_registry::Event::Global {
-                name,
-                interface,
-                version,
-            } = event
-                && interface == "wl_compositor"
-            {
-                state.compositor = Some(registry.bind(name, version.min(6), qh, ()));
-            }
-        }
-    }
-
-    wayland_client::delegate_noop!(Client: ignore wl_compositor::WlCompositor);
-    wayland_client::delegate_noop!(Client: ignore wl_surface::WlSurface);
-    impl Dispatch<wl_callback::WlCallback, usize> for Client {
-        fn event(
-            state: &mut Self,
-            _: &wl_callback::WlCallback,
-            _: wl_callback::Event,
-            id: &usize,
-            _: &Connection,
-            _: &QueueHandle<Self>,
-        ) {
-            state.completed.push(*id);
-        }
-    }
-
-    pub(crate) fn cursor_state() -> (Display<State>, State, CursorClient) {
-        let (harness, client_sock) = crate::testing::PassHarness::new(false);
-        let (mut display, mut state) = harness.into_parts();
-        let conn = Connection::from_socket(client_sock).unwrap();
-        let queue = conn.new_event_queue();
-        let qh = queue.handle();
-        let mut client = CursorClient {
-            queue,
-            client: Client::default(),
-        };
-
-        let _registry = conn.display().get_registry(&qh, ());
-        conn.flush().unwrap();
-        display.dispatch_clients(&mut state).unwrap();
-        display.flush_clients().unwrap();
-        client.receive();
-
-        let compositor = client.client.compositor.as_ref().unwrap();
-
-        // Only the first role-less surface is the current pointer image.
-        // An unrelated role-less surface must stay throttled.
-        for id in 0_usize..2 {
-            let surface = compositor.create_surface(&qh, ());
-            let _callback = surface.frame(&qh, id);
-            surface.commit();
-        }
-
-        conn.flush().unwrap();
-        display.dispatch_clients(&mut state).unwrap();
-
-        let obj = state.surfaces[0].obj.clone();
-        state.pointer.cursor.source = Some(Source {
-            surface: Some(obj),
-            hotspot: (0, 0),
-        });
-        assert_eq!(state.surfaces.len(), 2);
-
-        for surface in &state.surfaces {
-            assert_eq!(surface.frames.committed, 1);
-            assert!(surface.rect.is_none());
-        }
-
-        (display, state, client)
-    }
-
-    /// Queues frame `seq` and lands its flip.
-    pub(crate) fn present(state: &mut State, seq: u32) {
-        let event = FlipEvent {
-            sequence: seq,
-            seconds: 1,
-            microseconds: 0,
-            crtc: 0,
-            user_data: seq.into(),
-            page_flip: true,
-        };
-
-        submit_composed(state);
-        complete(state, &event, 120_000, false);
-    }
-
-    #[stilra_unit::test]
-    fn cursor_surface_callbacks_complete_on_kms_flip_and_vblank() {
-        let event = FlipEvent {
-            sequence: 1,
-            seconds: 1,
-            microseconds: 0,
-            crtc: 0,
-            user_data: 1,
-            page_flip: true,
-        };
-
-        let (mut display, mut state, mut client) = cursor_state();
-        submit(&mut state);
-        assert_eq!(state.surfaces[0].frames.submitted, 1);
-        assert_eq!(state.surfaces[1].frames.submitted, 0);
-        complete(&mut state, &event, 60_000, false);
-        assert_eq!(state.surfaces[0].frames.committed, 0);
-        assert!(state.surfaces[0].frames.callbacks.is_empty());
-        assert_eq!(state.surfaces[1].frames.committed, 1);
-        client.assert_done(&mut display, &[0]);
-
-        let (mut display, mut state, mut client) = cursor_state();
-        let event = FlipEvent {
-            page_flip: false,
-            ..event
-        };
-
-        submit_callback_vblank(&mut state);
-        assert_eq!(state.surfaces[0].frames.vblank, 1);
-        assert_eq!(state.surfaces[1].frames.vblank, 0);
-        complete_callback_vblank(&mut state, &event);
-        assert_eq!(state.surfaces[0].frames.committed, 0);
-        assert!(state.surfaces[0].frames.callbacks.is_empty());
-        assert_eq!(state.surfaces[1].frames.committed, 1);
-        client.assert_done(&mut display, &[0]);
-    }
-}
+pub(crate) mod tests;
 
 #[cfg(feature = "unit-tests")]
 mod early_tests;

@@ -296,8 +296,10 @@ impl<'a> Paint<'a> {
             None
         };
 
+        let origin = canvas.origin;
+
         Ok(Light {
-            paint: Paint::new(canvas, (0, 0), extent),
+            paint: Paint::new(canvas, origin, extent),
             direct,
         })
     }
@@ -306,14 +308,7 @@ impl<'a> Paint<'a> {
 impl Light<'_> {
     /// Replaces the light inside `clip` with the SDR frame converted by `transform`.
     pub fn frame(&mut self, clip: Area, transform: &shaders::Color) -> Result<()> {
-        let extent = self.paint.extent;
-        let output = Area {
-            x: 0,
-            y: 0,
-            width: extent.width,
-            height: extent.height,
-        };
-
+        let output = self.paint.canvas.visible();
         let set = self
             .paint
             .canvas
@@ -375,7 +370,8 @@ impl Light<'_> {
             self.paint.bind_set(layout, set);
             let graphics = &self.paint.canvas.target.graphics;
             let command = self.paint.canvas.slot.command;
-            graphics.push_fragment(command, layout, transform);
+            let transform = transform.seen_from(self.paint.canvas.origin);
+            graphics.push_fragment(command, layout, &transform);
             (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
 

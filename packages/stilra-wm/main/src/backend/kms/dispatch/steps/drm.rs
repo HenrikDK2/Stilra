@@ -1,4 +1,6 @@
-use crate::backend::kms::{FlipMode, Session, frame_trace, plan::Result, timing};
+use crate::backend::kms::{
+    FlipMode, Head, Session, frame_trace, head::Company, plan::Result, timing,
+};
 use crate::{state::State, trace::Event};
 use stilra_sys_display::drm::FlipEvent;
 
@@ -7,18 +9,36 @@ impl Session<'_> {
         &mut self,
         state: &mut State,
     ) -> Result<()> {
-        for event in self.plan.card.read_events(&mut [0; 4096])? {
+        let card = self.head.plan.card.clone();
+
+        for event in card.read_events(&mut [0; 4096])? {
             let event = event?;
 
-            if self.vblank.complete(&event) {
-                self.timing.observe_callback(timing::timestamp(&event));
-                timing::complete_callback_vblank(state, &event);
-            } else if self.pending == Some(event.user_data) {
-                self.flip_completed(&event, state);
+            let Some(head) = self.heads_mut().find(|head| head.plan.crtc == event.crtc) else {
+                continue;
+            };
+
+            state.in_view(head.output, |state| head.drm_event(&event, state));
+
+            let landed = event.crtc == self.head.plan.crtc && self.head.pending.is_none();
+
+            if event.page_flip && landed {
+                self.wait.presented();
             }
         }
 
         Ok(())
+    }
+}
+
+impl Head<'_> {
+    fn drm_event(&mut self, event: &FlipEvent, state: &mut State) {
+        if self.vblank.complete(event) {
+            self.pace.timing.observe_callback(timing::timestamp(event));
+            timing::complete_callback_vblank(state, event);
+        } else if self.pending == Some(event.user_data) {
+            self.flip_completed(event, state);
+        }
     }
 
     fn flip_completed(&mut self, event: &FlipEvent, state: &mut State) {
@@ -31,44 +51,50 @@ impl Session<'_> {
 
         // The fence signals before the flip it gates, so its time is known here.
         if let Some(signalled) = state.gpu_signalled(&state.sync.poll.clone()) {
-            self.timing
+            self.pace
+                .timing
                 .gpu_done_after(signalled, state.gpu_client_wait());
         }
 
-        let cursor_only = self.cursor_flip.take() == Some(event.user_data);
+        let cursor_only = self.pointer.flip.take() == Some(event.user_data);
 
         if event.page_flip {
             self.first_presented = true;
-            self.wait.presented();
             self.displayed = state.direct.presented.clone();
 
             // A cursor-plane commit queued nothing for the scanout to retire.
             if !cursor_only {
                 self.scanout_flipped(state);
             }
+
+            if self.company == Company::Beside {
+                state.scanout_modeset(self.plan.crtc, &Ok(()));
+            }
         }
 
         let asynchronous = event.page_flip && self.flip_mode == FlipMode::Async;
 
-        let refresh = if self.enabled {
+        let refresh = if self.vrr.enabled {
             0
         } else {
             self.plan.refresh_mhz()
         };
 
         if event.page_flip {
-            self.timing.flip_landed(timing::timestamp(event));
+            self.pace.timing.flip_landed(timing::timestamp(event));
         }
 
         if asynchronous {
-            self.timing.clear_anchor();
+            self.pace.timing.clear_anchor();
         } else {
-            self.timing.observe(timing::timestamp(event), self.enabled);
+            self.pace
+                .timing
+                .observe(timing::timestamp(event), self.vrr.enabled);
         }
         timing::complete(state, event, refresh, asynchronous);
         complete_kms_staging(
             state,
-            !state.dirty.is_empty() || self.due || self.deadline.is_some(),
+            !state.dirty.is_empty() || self.pace.due || self.pace.deadline.is_some(),
         );
     }
 
@@ -81,19 +107,19 @@ impl Session<'_> {
         &mut self,
         state: &mut State,
     ) -> Result<()> {
-        if !self.timer.expired()? {
+        if !self.pace.timer.expired()? {
             return Ok(());
         }
 
-        if let Some(deadline) = self.deadline.take() {
-            self.due = true;
+        if let Some(deadline) = self.pace.deadline.take() {
+            self.pace.due = true;
             // This wake starts the frame's composition: the flip event paced it,
             // the deadline lets later commits and pointer motion into the frame.
             stilra_sys::event::note_work();
-            self.timing.wake(deadline);
-            self.timing.woke(stilra_sys::time::monotonic_ns());
+            self.pace.timing.wake(deadline);
+            self.pace.timing.woke(stilra_sys::time::monotonic_ns());
             frame_trace::wake(state.clock.seq.wrapping_add(1), deadline, || {
-                self.timing.next_vblank(deadline)
+                self.pace.timing.next_vblank(deadline)
             });
             state
                 .trace

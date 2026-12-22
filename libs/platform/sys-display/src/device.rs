@@ -106,6 +106,23 @@ pub fn inputs() -> io::Result<Vec<Input>> {
     Ok(inputs)
 }
 
+/// The evdev nodes that report the lid of a laptop.
+pub fn lid_switches() -> io::Result<Vec<PathBuf>> {
+    let lid = |name: &String| {
+        let path = Path::new(SYSFS_INPUT).join(name);
+        let switches = fs::read_to_string(path.join("device/capabilities/sw"));
+        switches.is_ok_and(|text| {
+            capability_word(&text, 0).is_ok_and(|word| word & (1 << crate::evdev::SW_LID) != 0)
+        })
+    };
+
+    Ok(entries(SYSFS_INPUT)?
+        .into_iter()
+        .filter(|name| numbered(name, "event") && lid(name))
+        .map(|name| Path::new(DEV_INPUT).join(name))
+        .collect())
+}
+
 /// Describe `/dev/input/<event_name>` from its sysfs attributes.
 fn read_input(event_name: &str) -> io::Result<Input> {
     let device = Path::new(SYSFS_INPUT).join(event_name).join("device");

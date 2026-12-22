@@ -5,9 +5,10 @@ use crate::plan::Result;
 
 use stilra_sys_display::drm;
 
-/// Reads every plane of `card` and models those of the CRTC at `pipe`.
+/// Reads every plane of `card` but the `taken` ones of other monitors, and models those of
+/// the CRTC at `pipe`.
 pub fn device_planes(
-    card: &drm::Card,
+    (card, taken): (&drm::Card, &[u32]),
     pipe: u32,
     primary: u32,
     cursor: Option<u32>,
@@ -16,6 +17,8 @@ pub fn device_planes(
     let planes = card
         .plane_ids()?
         .into_iter()
+        // perf-ok: small fixed list (the overlay planes of the other monitors).
+        .filter(|id| !taken.contains(id))
         .map(|id| card.plane(id))
         .collect::<std::io::Result<Vec<_>>>()?;
 

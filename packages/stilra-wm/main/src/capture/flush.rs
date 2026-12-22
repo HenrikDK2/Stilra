@@ -39,6 +39,12 @@ impl State {
         self.flush_active_capture();
     }
 
+    /// PQ copies take no sprite or mask: excluded content turns them off per frame,
+    /// whatever was offered when the session started. A locked session reads none.
+    fn hdr_wanted(&self) -> bool {
+        self.capture.exclude.is_empty() && self.capture.sessions.iter().any(Session::wants_hdr)
+    }
+
     fn flush_active_capture(&mut self) {
         let bounds = Rect::new(0, 0, self.w, self.h);
         self.refresh_cursor_sprite();
@@ -51,22 +57,15 @@ impl State {
         self.report_cursors(pointer.as_ref());
         self.flush_window_capture();
 
-        // A direct-scanned frame is not in `State.frame`. Pending damage means the
-        // frame lacks commits already imported into it, or predates capture mode.
-        let composed =
-            self.direct.presented.is_none() && self.dirty.is_empty() && self.gpu_capture_ready();
+        let stale = self.stale_areas();
+        let composed = stale.is_empty();
 
-        if composed {
-            self.flush_streams(pointer.as_ref());
+        // One monitor shows every share, so all wait for its frame.
+        if composed || self.views.several() {
+            self.flush_streams(pointer.as_ref(), &stale);
         }
 
-        // PQ copies take no sprite or mask: excluded content turns them off per frame,
-        // whatever was offered when the session started. A locked session reads none.
-        let hdr_ready = composed
-            && !locked
-            && self.capture.exclude.is_empty()
-            && self.capture.sessions.iter().any(Session::wants_hdr)
-            && self.fill_hdr_bytes();
+        let hdr_ready = composed && !locked && self.hdr_wanted() && self.fill_hdr_bytes();
 
         let hdr = Source {
             frame: &self.capture.hdr_bytes,
@@ -120,7 +119,11 @@ impl State {
                     None,
                     None,
                 ),
-                Content::Output { .. } if !composed => continue,
+                Content::Output { .. }
+                    if stale.iter().any(|area| !area.clip(bounds).is_empty()) =>
+                {
+                    continue;
+                }
                 Content::Output { cursor } => {
                     let cursor = cursor.then_some(pointer.as_ref()).flatten();
                     let cursor = cursor.filter(|placed| placed.within(bounds)).cloned();

@@ -1,8 +1,8 @@
 //! Display power steps, and the commits they make on a fake KMS device.
 
-use super::{Power, Step, set_active};
+use super::{Power, Step, sleep};
 use crate::backend::kms::draw::reuse::{
-    Device, Route,
+    Device, Link, Route,
     fake::{self, CONNECTOR, CRTC, Driver, Fake, PLANE},
     keep,
 };
@@ -56,6 +56,21 @@ fn a_wake_without_its_connector_retries_later_or_on_a_uevent() {
     assert!(power.woke());
 }
 
+#[stilra_unit::test]
+fn a_lost_link_is_trained_by_the_next_frame() {
+    let mut power = Power::default();
+    assert_eq!(power.step(false, true, 0), Step::Run);
+    power.lost_link();
+    assert_eq!(power.step(false, true, 1), Step::Wake);
+    assert!(power.waking, "the modeset resets the link status");
+    // A driver that cannot do it yet is asked again.
+    power.wake_refused(1);
+    assert_eq!(power.step(false, true, 2), Step::Hold);
+    assert_eq!(power.step(false, true, 1 + super::RETRY_NS), Step::Wake);
+    assert!(power.woke());
+    assert_eq!(power.step(false, true, 3 + super::RETRY_NS), Step::Run);
+}
+
 /// The full modeset request of the running session: the mode, VRR, color signalling,
 /// HDR metadata and the frame (as `Prepared` builds it).
 fn session(device: &Fake, vrr: bool) -> (Route, fake::Request) {
@@ -93,7 +108,8 @@ fn lit(vrr: bool) -> (Fake, Route, fake::Request) {
 
 /// The wake path of `draw`: the kept link is refused, the full modeset commits.
 fn wake(device: &Fake, route: Route, request: &fake::Request) {
-    assert!(!keep(device, route, request, 2, |_, commit| commit()));
+    let link = keep(device, route, request, (2, 0), |_, commit| commit());
+    assert_eq!(link, Link::NeedsModeset);
     device
         .commit(request, drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET, 2)
         .unwrap();
@@ -103,7 +119,7 @@ fn wake(device: &Fake, route: Route, request: &fake::Request) {
 fn screen_off_commits_active_zero_and_keeps_the_programmed_mode() {
     let (device, ..) = lit(true);
     let mode = device.value("MODE_ID");
-    set_active(&device, CRTC, fake::id("ACTIVE"), false).unwrap();
+    sleep(&device, CRTC, fake::id("ACTIVE"), 0).unwrap();
     let log = device.log.take();
     assert_eq!(log.len(), 1);
     assert_eq!(log[0].flags, drm::ALLOW_MODESET, "blocking, no flip event");
@@ -116,7 +132,7 @@ fn screen_off_commits_active_zero_and_keeps_the_programmed_mode() {
 #[stilra_unit::test]
 fn wake_modesets_active_with_vrr_hdr_and_a_new_frame() {
     let (device, route, mut request) = lit(true);
-    set_active(&device, CRTC, fake::id("ACTIVE"), false).unwrap();
+    sleep(&device, CRTC, fake::id("ACTIVE"), 0).unwrap();
     // The modeset frame is a newly composed buffer.
     request.insert((PLANE, fake::id("FB_ID")), 9);
     device.log.take();
@@ -139,7 +155,7 @@ fn wake_modesets_active_with_vrr_hdr_and_a_new_frame() {
 #[stilra_unit::test]
 fn wake_after_a_standby_hotplug_retrains_a_bad_link() {
     let (device, route, mut request) = lit(false);
-    set_active(&device, CRTC, fake::id("ACTIVE"), false).unwrap();
+    sleep(&device, CRTC, fake::id("ACTIVE"), 0).unwrap();
     // The sink dropped and returned in standby: the kernel marked the link bad.
     let bad = [((CONNECTOR, fake::id(drm::LINK_STATUS)), 1)].into();
     device.commit(&bad, drm::ALLOW_MODESET, 0).unwrap();

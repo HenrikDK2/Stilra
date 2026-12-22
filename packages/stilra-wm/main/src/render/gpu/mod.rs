@@ -33,8 +33,10 @@ mod scene;
 pub(crate) mod shm_holds;
 mod sim;
 mod underlay;
+mod view;
 use crate::{state::State, trace::Event};
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
+pub(crate) use view::View;
 pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
 use wm_gpu::{coalesce, profile_jobs, profile_probe, shm_import};
@@ -231,7 +233,7 @@ impl State {
             let client = !direct && self.gpu_scan_out_fake(&mut gpu.core.canvas);
 
             if gpu.core.direct != direct {
-                self.dirty.add(self.bounds());
+                self.dirty.add(self.drawn_area());
                 gpu.core.direct = direct;
             }
 
@@ -248,8 +250,7 @@ impl State {
                     gpu.request_mirror(self);
                 }
 
-                let (fd, refiltered) = match gpu.resize_headless(self).and_then(|()| gpu.draw(self))
-                {
+                let (fd, refiltered) = match gpu.fit(self).and_then(|()| gpu.draw(self)) {
                     Ok(frame) => frame,
                     Err(cause) => return self.gpu_lost_compose(gpu, cause, poll, retry),
                 };

@@ -1,7 +1,7 @@
-use crate::{backend::kms::Session, state::State};
+use crate::{backend::kms::Seat, state::State};
 use wayland_server::protocol::wl_pointer::ButtonState;
 
-impl Session<'_> {
+impl Seat<'_> {
     pub(in crate::backend::kms) fn release_pressed(&mut self, slot: usize, s: &mut State) {
         self.forget_routed(slot, s);
 

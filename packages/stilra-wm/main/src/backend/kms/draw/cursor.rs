@@ -1,13 +1,15 @@
 use crate::backend::kms::cursor::{ColorFacts, Target};
-use crate::backend::kms::{FlipMode, Session, frame_trace, pacing, plan::Result, timing};
+use crate::backend::kms::{FlipMode, Head, frame_trace, pacing, plan::Result, timing};
 use crate::profile::motion::{self, Refusal};
 use crate::state::State;
 use stilra_sys_display::drm;
 
-impl Session<'_> {
+impl Head<'_> {
     /// The initial request attaches the cursor plane with the built-in arrow: `place`
     /// must detach it again when the frame draws the pointer itself.
-    pub(super) fn reattached_cursor_plane(plane: &mut Option<crate::backend::kms::CursorPlane>) {
+    pub(super) fn reattached_cursor_plane(
+        plane: &mut Option<crate::backend::kms::cursor::CursorPlane>,
+    ) {
         if let Some(plane) = plane {
             plane.visible = true;
         }
@@ -28,7 +30,7 @@ impl Session<'_> {
 
     /// The first reason moving the plane alone cannot show this frame.
     pub(super) fn cursor_refusal(&self, state: &State, variable: bool) -> Option<Refusal> {
-        let Some(plane) = &self.cursor_plane else {
+        let Some(plane) = &self.pointer.plane else {
             return Some(Refusal::NoPlane);
         };
 
@@ -39,10 +41,10 @@ impl Session<'_> {
         });
 
         [
-            (!self.cursor_moved, Refusal::NotMoved),
+            (!self.pointer.moved, Refusal::NotMoved),
             (!state.dirty.is_empty(), Refusal::Dirty),
-            (!self.shown_gpu, Refusal::NotGpuFrame),
-            (self.scanned_out, Refusal::ScannedOut),
+            (!self.shown.gpu, Refusal::NotGpuFrame),
+            (self.shown.client, Refusal::ScannedOut),
             (self.modeset, Refusal::Modeset),
             (
                 variable
@@ -73,25 +75,12 @@ impl Session<'_> {
     /// Re-commit the shown framebuffer with only the cursor plane changed: no GPU draw,
     /// swapchain acquire or render fence. `false` leaves the frame to the full path.
     pub(super) fn commit_cursor(&mut self, s: &mut State) -> Result<bool> {
-        let Some(plane) = &mut self.cursor_plane else {
+        let target = Target::of(&self.pointer, self.plan.crtc, false, s);
+        let Some(plane) = &mut self.pointer.plane else {
             return Ok(false);
         };
 
-        let target = Target::of(self.cursor, self.plan.crtc, false, s);
-        let image = s.pointer.cursor.image();
-        let sprite = wm_core::sprite::sprite_rect(target.pointer, image);
-        plane
-            .images
-            .update(image, s.pointer.cursor.generation(), target.color)?;
-        plane
-            .request
-            .set(plane.id, &plane.fb, plane.images.fb().into())?;
-        plane
-            .request
-            .set(plane.id, &plane.crtc, target.crtc.into())?;
-        plane.visible = true;
-        plane.request.set(plane.id, &plane.x, sprite.x as u64)?;
-        plane.request.set(plane.id, &plane.y, sprite.y as u64)?;
+        plane.stage_alone(&target, &s.pointer.cursor)?;
         let seq = s.clock.seq + 1;
         self.watchdog.restart();
         let result = frame_trace::atomic(seq, false, || {
@@ -110,12 +99,12 @@ impl Session<'_> {
         stilra_trace::profile::instant!("frame-cursor-only", [seq, 0, 0, 0]);
         motion::cursor_path(motion::PATH_PLANE);
         frame_trace::planes(seq, false, true);
-        self.timing.cursor_only();
-        self.cursor_moved = false;
-        s.trace_frame(Some(s.outputs[0].id), seq, true);
+        self.pace.timing.cursor_only();
+        self.pointer.moved = false;
+        s.trace_frame(Some(s.drawn_output().id), seq, true);
         timing::submit(s);
         self.pending = Some(seq);
-        self.cursor_flip = Some(seq);
+        self.pointer.flip = Some(seq);
 
         Ok(true)
     }
