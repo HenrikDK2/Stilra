@@ -43,6 +43,8 @@ pub struct Area {
 /// Fields drop in order: drain the command slot before freeing referenced resources.
 pub struct Canvas {
     pub(super) slot: Submission,
+    /// Desktop coordinate of the target's top-left pixel; nonzero on a second monitor.
+    pub(super) origin: (i32, i32),
     pub(super) target: OutputTarget,
     pub(super) effects: EffectImages,
     /// Scanout swapchain: the other targets, by index; `target` is `chain[current]`,
@@ -101,6 +103,7 @@ impl Canvas {
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
         Ok(Self {
             slot: Submission::new(graphics.clone())?,
+            origin: (0, 0),
             uploads: UploadRing::new(&graphics)?,
             commits: CommitCopies::default(),
             target: OutputTarget::new(graphics, width, height)?,
@@ -233,8 +236,8 @@ impl Canvas {
             )
         };
 
-        let extent = self.target.extent;
-        Paint::new(self, (0, 0), extent)
+        let (origin, extent) = (self.origin, self.target.extent);
+        Paint::new(self, origin, extent)
     }
 
     /// Records a full memory barrier moving the attachment between layouts.

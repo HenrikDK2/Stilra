@@ -72,7 +72,8 @@ impl Light<'_> {
                         count += 1;
                     }
                     if damage.peek().is_none() {
-                        area::bounds(extent, graphics.hdr.granularity, &clips[..count])
+                        let local = clips.map(|clip| canvas.local(clip));
+                        area::bounds(extent, graphics.hdr.granularity, &local[..count])
                     } else {
                         None
                     }
@@ -169,15 +170,8 @@ impl Canvas {
             }
         }
 
-        let extent = self.target.extent;
-        let mut paint = Paint::new(self, (0, 0), extent);
-
-        let output = Area {
-            x: 0,
-            y: 0,
-            width: extent.width,
-            height: extent.height,
-        };
+        let (origin, extent, output) = (self.origin, self.target.extent, self.visible());
+        let mut paint = Paint::new(self, origin, extent);
 
         // SAFETY: the pipeline and sets above remain bound throughout this pass.
         unsafe { paint.draw_clips(output, damage)? };

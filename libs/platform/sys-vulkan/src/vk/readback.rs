@@ -145,12 +145,12 @@ impl Uploads<'_> {
 
         let extent = canvas.target.extent;
 
-        if !inside(area, canvas.full_readback_area()) {
+        if !inside(area, canvas.visible()) {
             return Err(Error::other("readback damage outside the output"));
         }
 
         if canvas.capture.staging.is_none() {
-            area = canvas.full_readback_area();
+            area = canvas.visible();
             canvas.capture.staging = Some(Staging::readback(
                 canvas.target.graphics.clone(),
                 extent.width as usize * extent.height as usize * BYTES_PER_CODE,
@@ -170,17 +170,6 @@ impl Uploads<'_> {
 }
 
 impl Canvas {
-    fn full_readback_area(&self) -> Area {
-        let extent = self.target.extent;
-
-        Area {
-            x: 0,
-            y: 0,
-            width: extent.width,
-            height: extent.height,
-        }
-    }
-
     fn record_download(
         &self,
         image: Handle,
@@ -205,7 +194,8 @@ impl Canvas {
     pub(super) fn record_capture(&mut self) {
         if let (Some(staging), Some(area)) = (&self.capture.staging, self.capture.area) {
             if let Some(scene) = &self.sdr {
-                self.record_codes(scene.storage.image, staging, &self.capture.copies);
+                let copies = self.local_copies(&self.capture.copies);
+                self.record_codes(scene.storage.image, staging, &copies);
                 self.record_capture_patches(staging, area);
                 self.record_host_read_barrier();
                 self.slot.gpu_boundary("gpu-capture-readback");
@@ -220,7 +210,7 @@ impl Canvas {
                 self.target.image,
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 staging,
-                &self.capture.copies,
+                &self.local_copies(&self.capture.copies),
             );
             self.transition(
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -275,7 +265,7 @@ impl Canvas {
                 (&self.capture.staging, self.code_image(), self.capture.area)
         {
             if self.capture.codes.is_none() {
-                area = self.full_readback_area();
+                area = self.visible();
                 self.capture.codes = Some(Staging::readback(
                     self.target.graphics.clone(),
                     staging.len(),
@@ -286,7 +276,7 @@ impl Canvas {
             self.record_codes(
                 image,
                 self.capture.codes.as_ref().expect("created above"),
-                &[region_copy(0, 0, area)],
+                &[region_copy(0, 0, self.local(area))],
             );
             self.slot.gpu_boundary("gpu-capture-readback");
             self.capture.codes_area = Some(area);
