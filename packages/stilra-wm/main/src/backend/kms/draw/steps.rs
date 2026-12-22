@@ -9,6 +9,22 @@ use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm;
 
+/// Whether the login keeps the last picture on the plane: the greeter's own
+/// while the greeter ends, or its copy until the wallpaper maps, briefly. `pace`
+/// then wakes the loop when the wait ends.
+fn held_by_login(state: &mut State, pace: &mut pacing::Pace, now: u64) -> std::io::Result<bool> {
+    let Some(until) = state.login_hold(now) else {
+        return Ok(false);
+    };
+
+    if pace.deadline.is_none() {
+        pace.timer.set_at(until)?;
+        pace.deadline = Some(until);
+    }
+
+    Ok(true)
+}
+
 impl Head<'_> {
     /// Whether this frame may proceed, with `(vrr enabled, vrr changed)`; `None` when
     /// nothing is to be drawn now (gated, waiting, or finished by a cursor-only commit).
@@ -26,12 +42,7 @@ impl Head<'_> {
             return Ok(None);
         }
 
-        // The greeter's picture stays on the plane until the wallpaper maps, briefly.
-        if let Some(until) = state.login_hold(stilra_sys::time::monotonic_ns()) {
-            if self.pace.deadline.is_none() {
-                self.pace.timer.set_at(until)?;
-                self.pace.deadline = Some(until);
-            }
+        if held_by_login(state, &mut self.pace, stilra_sys::time::monotonic_ns())? {
             return Ok(None);
         }
 
@@ -313,3 +324,6 @@ pub(super) fn detach_cursor_plane(
 
     Ok(())
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;
