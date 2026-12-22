@@ -6,7 +6,7 @@ use super::support::{
 };
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use stilra_tool_common::json::Json;
 
 const BUILD: [&str; 5] = [
@@ -76,18 +76,24 @@ pub fn unchanged(protected: &Protected) -> bool {
         .all(|(path, record)| identity(path) == *record)
 }
 
+/// Let `stilra-dev` print which stand-in compiled it.
+fn print_compiler(fx: &Fixture) {
+    let path = fx.root.join("tools/dev/src/main.rs");
+    let main = read(&path);
+    let probe = "fn main() {\nprintln!(\"compiler={}\", if cfg!(launcher_compiler_changed) { \"new\" } else { \"old\" });";
+    fs::write(&path, main.replacen("fn main() {", probe, 1)).unwrap();
+}
+
 fn prepare(fx: &Fixture, env: &Env) -> Protected {
     let root = &fx.root;
-    let paths = ["tools/unrelated/Cargo.toml", "tools/dev/src/main.rs"].map(|n| root.join(n));
-    let main = read(&paths[1]);
-    let probe = "fn main() {\nprintln!(\"compiler={}\", if cfg!(launcher_compiler_changed) { \"new\" } else { \"old\" });";
-    fs::write(&paths[1], main.replacen("fn main() {", probe, 1)).unwrap();
+    let manifest = root.join("tools/unrelated/Cargo.toml");
+    print_compiler(fx);
     let legacy = root.join("tools/regex-old");
     fs::create_dir_all(legacy.join("src")).unwrap();
     fs::write(legacy.join("Cargo.toml"), "[package]\nname=\"regex-lite\"\nversion=\"0.1.8\"\nedition=\"2024\"\n[lints]\nworkspace=true\n").unwrap();
     fs::write(legacy.join("src/lib.rs"), "pub const LEGACY: usize = 8;\n").unwrap();
-    let unrelated = read(&paths[0]);
-    fs::write(&paths[0], format!("{unrelated}\n[dependencies]\nregex-old = {{ package=\"regex-lite\", path=\"../regex-old\" }}\n")).unwrap();
+    let unrelated = read(&manifest);
+    fs::write(&manifest, format!("{unrelated}\n[dependencies]\nregex-old = {{ package=\"regex-lite\", path=\"../regex-old\" }}\n")).unwrap();
     fx.cargo(root, env, &["generate-lockfile", "--quiet", "--offline"]);
     protect(fx, root, env)
 }
@@ -203,8 +209,7 @@ fn opaque(fx: &Fixture, settings: &Env, proxy: &Path) {
     fs::write(&lock, original.1).unwrap();
 }
 
-fn redirected(fx: &Fixture, settings: &Env) {
-    let proxy = fx.base.join("compiler-proxy");
+fn redirected(fx: &Fixture, settings: &Env, proxy: &Path) {
     let config = fx.root.join(".cargo/config.toml");
     let original = read(&config);
     for mode in ["environment", "config"] {
@@ -222,7 +227,7 @@ fn redirected(fx: &Fixture, settings: &Env) {
             let line = format!("[build]\nrustc=\"{}\"", proxy.join("rustc").display());
             fs::write(&config, original.replace("[build]", &line)).unwrap();
         }
-        install(fx, &proxy, "v1", true);
+        install(fx, proxy, "v1", true);
         assert_eq!(fx.call("dev").envs(&options).run().field("compiler"), "old");
         let saved = stamp_of(&target, "dev");
         assert!(
@@ -239,7 +244,7 @@ fn redirected(fx: &Fixture, settings: &Env) {
                 .iter()
                 .all(|(_, value)| matches!(value.get("compiler"), Json::Null))
         );
-        install(fx, &proxy, "v2", true);
+        install(fx, proxy, "v2", true);
         let result = fx.call("dev").envs(&options).status(1).run();
         assert!(
             result
@@ -253,8 +258,8 @@ fn redirected(fx: &Fixture, settings: &Env) {
     fs::write(&config, original).unwrap();
 }
 
-#[test]
-fn a_changed_compiler_rebuilds_related_units_only() {
+/// A fixture whose compiler is the `v1` stand-in at `compiler-proxy/rustc`, logging its calls.
+fn with_stand_in() -> (Fixture, Env, PathBuf, PathBuf) {
     let fx = Fixture::new();
     let proxy = fx.base.join("compiler-proxy");
     fs::create_dir_all(&proxy).unwrap();
@@ -267,10 +272,23 @@ fn a_changed_compiler_rebuilds_related_units_only() {
         ("LAUNCHER_TEST_RUSTC_LOG", &log.display().to_string()),
     ]);
     install(&fx, &proxy, "v1", false);
+
+    (fx, settings, proxy, log)
+}
+
+#[test]
+fn a_changed_compiler_rebuilds_related_units_only() {
+    let (fx, settings, proxy, log) = with_stand_in();
     let protected = prepare(&fx, &merged(&fx.env, &settings));
     replacement(&fx, &proxy, &settings, &log, &protected);
     super::native::check(&fx, &settings);
     opaque(&fx, &settings, &proxy);
     assert!(unchanged(&protected));
-    redirected(&fx, &settings);
+}
+
+#[test]
+fn a_changed_redirected_compiler_is_refused() {
+    let (fx, settings, proxy, _) = with_stand_in();
+    print_compiler(&fx);
+    redirected(&fx, &settings, &proxy);
 }
