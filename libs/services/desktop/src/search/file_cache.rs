@@ -5,6 +5,7 @@
 
 use std::{
     ffi::OsStr,
+    ops::Range,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
@@ -14,16 +15,34 @@ use super::cache::{Reader, State, cache_file, put_bytes, put_path, put_u32, stor
 const MAGIC: &[u8; 4] = b"SFN1";
 const FILE: &str = "files";
 
-/// One directory in visit order; entries in index order as `(name, is_directory)`.
-pub(super) struct CachedDir {
+/// One directory of a stored index, in visit order.
+pub(super) struct StoredDir {
     pub(super) path: PathBuf,
     pub(super) state: State,
-    pub(super) entries: Vec<(Box<OsStr>, bool)>,
+    pub(super) entries: Entries,
 }
 
-/// A whole index. `roots` are the walk's starting points; a cache from other roots is unusable.
-pub(super) struct Cached {
-    pub(super) dirs: Vec<CachedDir>,
+/// The names of a stored directory that were not read yet, in index order.
+#[derive(Clone, Copy)]
+pub(super) struct Entries {
+    at: usize,
+    left: usize,
+}
+
+impl Entries {
+    pub(super) fn len(&self) -> usize {
+        self.left
+    }
+
+    /// The place of the next name in `blob`, and whether it is a directory itself.
+    pub(super) fn next(&mut self, blob: &[u8]) -> Option<(Range<usize>, bool)> {
+        self.left = self.left.checked_sub(1)?;
+        let mut reader = Reader::new(blob.get(self.at..)?);
+        let (name, is_directory) = entry(&mut reader)?;
+        self.at = blob.len() - reader.left();
+
+        Some((self.at - name.len()..self.at, is_directory))
+    }
 }
 
 /// One directory as stored, before its entries are read with [`entry`].
@@ -55,10 +74,6 @@ pub(super) fn read() -> Option<Vec<u8>> {
     std::fs::read(cache_file(FILE)?).ok()
 }
 
-pub(super) fn load(roots: &[PathBuf]) -> Option<Cached> {
-    decode(&read()?, roots)
-}
-
 /// A reader at the first directory, and how many follow. `None` for other roots.
 pub(super) fn directories<'a, 'r>(
     blob: &'a [u8],
@@ -86,25 +101,33 @@ pub(super) fn entry<'a>(reader: &mut Reader<'a>) -> Option<(&'a OsStr, bool)> {
     Some((OsStr::from_bytes(reader.bytes()?), is_directory))
 }
 
-pub(super) fn save(roots: &[PathBuf], cached: &Cached) {
+pub(super) fn save(blob: &[u8]) {
     if let Some(file) = cache_file(FILE) {
-        let _ = store(&file, &encode(roots, cached));
+        let _ = store(&file, blob);
     }
 }
 
-pub(super) fn encode(roots: &[PathBuf], cached: &Cached) -> Vec<u8> {
+/// The stored form of an index from its directories in visit order, each with its names in
+/// index order. `roots` are the walk's starting points; a cache from other roots is unusable.
+pub(super) fn encode<'a, N>(
+    roots: &[PathBuf],
+    dirs: impl ExactSizeIterator<Item = (&'a Path, &'a State, N)>,
+) -> Vec<u8>
+where
+    N: ExactSizeIterator<Item = (&'a OsStr, bool)>,
+{
     let mut out = MAGIC.to_vec();
     put_u32(&mut out, roots.len());
     roots.iter().for_each(|root| put_path(&mut out, root));
-    put_u32(&mut out, cached.dirs.len());
+    put_u32(&mut out, dirs.len());
 
-    for dir in &cached.dirs {
-        put_path(&mut out, &dir.path);
-        dir.state.put(&mut out);
-        put_u32(&mut out, dir.entries.len());
+    for (path, state, entries) in dirs {
+        put_path(&mut out, path);
+        state.put(&mut out);
+        put_u32(&mut out, entries.len());
 
-        for (name, is_directory) in &dir.entries {
-            out.push(u8::from(*is_directory));
+        for (name, is_directory) in entries {
+            out.push(u8::from(is_directory));
             put_bytes(&mut out, name.as_bytes());
         }
     }
@@ -112,21 +135,27 @@ pub(super) fn encode(roots: &[PathBuf], cached: &Cached) -> Vec<u8> {
     out
 }
 
-pub(super) fn decode(blob: &[u8], roots: &[PathBuf]) -> Option<Cached> {
+/// Every directory of `blob`. `None` for a damaged cache or one from other roots.
+pub(super) fn decode(blob: &[u8], roots: &[PathBuf]) -> Option<Vec<StoredDir>> {
     let (mut reader, mut left) = directories(blob, roots.iter().map(PathBuf::as_path))?;
-    let mut dirs = Vec::new();
+    let mut dirs = Vec::with_capacity(left);
 
     while let Some(header) = Header::take(&mut reader, &mut left)? {
-        let entries = (0..header.entries)
-            .map(|_| entry(&mut reader).map(|(name, is_directory)| (name.into(), is_directory)))
-            .collect::<Option<_>>()?;
+        let entries = Entries {
+            at: blob.len() - reader.left(),
+            left: header.entries,
+        };
 
-        dirs.push(CachedDir {
+        for _ in 0..header.entries {
+            entry(&mut reader)?;
+        }
+
+        dirs.push(StoredDir {
             path: header.path.to_path_buf(),
             state: header.state,
             entries,
         });
     }
 
-    reader.done().then_some(Cached { dirs })
+    reader.done().then_some(dirs)
 }

@@ -239,7 +239,9 @@ impl Shared {
 /// Compares the persisted file index with the disk, for `benches/search.rs`.
 #[doc(hidden)]
 pub fn file_index_changed() -> bool {
-    files::FileNames::revalidate(files::FileNames::roots()).is_some()
+    files::FileNames::stored()
+        .and_then(|stored| files::FileNames::revalidate(files::FileNames::roots(), stored))
+        .is_some()
 }
 
 fn first_file_published(files: &[PathMatch]) {

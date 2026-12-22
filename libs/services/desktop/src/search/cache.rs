@@ -172,6 +172,11 @@ impl<'a> Reader<'a> {
         self.u32().filter(|count| *count <= self.data.len())
     }
 
+    /// Bytes not read yet.
+    pub(super) fn left(&self) -> usize {
+        self.data.len()
+    }
+
     pub(super) fn done(&self) -> bool {
         self.data.is_empty()
     }
