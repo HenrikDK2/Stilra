@@ -4,19 +4,26 @@ use std::path::{Path, PathBuf};
 use stilra_image::{BackdropBlur, Image, Mode, render, wallpaper};
 use stilra_lock_screen::{Backdrop, wallpaper::Configured};
 
+/// The output a background is for.
+pub struct Monitor {
+    pub id: u32,
+    pub connector: String,
+    /// Make, model and serial.
+    pub description: String,
+}
+
 /// Opaque lock pixels. Use the already placed, blurred desktop slide whenever
 /// possible. The lock surface can be smaller than the wallpaper's pixel buffer.
 pub fn blurred(
     compositor: Option<u32>,
-    output: u32,
-    w: usize,
-    h: usize,
+    monitor: Option<&Monitor>,
+    (w, h): (usize, usize),
     fallback: u32,
 ) -> Backdrop {
     let explicit = stilra_sys::test_var!("LOCK_WALLPAPER").map(PathBuf::from);
 
     if explicit.is_none()
-        && let Some(image) = compositor.and_then(|pid| wallpaper::current(pid, output))
+        && let Some(image) = compositor.and_then(|pid| wallpaper::current(pid, monitor?.id))
     {
         return render(Some(&image), w, h, Mode::Stretch, fallback)
             .map(Backdrop::Image)
@@ -29,7 +36,7 @@ pub fn blurred(
             mode: Mode::Fill,
             color: None,
         },
-        None => configured(),
+        None => configured(monitor),
     };
     let color = color.unwrap_or(fallback);
 
@@ -83,12 +90,22 @@ fn load(path: &Path, fit: (usize, usize)) -> Option<Image> {
         .find_map(|file| wallpaper::still_for(file, Some(fit)))
 }
 
-fn configured() -> Configured {
+fn configured(monitor: Option<&Monitor>) -> Configured {
     let source =
         stilra_config::read_user_config(stilra_os::xdg::config_home().as_deref(), 1024 * 1024)
             .unwrap_or_default();
 
-    Configured::parse(&source, stilra_os::xdg::home().as_deref())
+    let home = stilra_os::xdg::home();
+
+    match monitor {
+        Some(monitor) => Configured::for_monitor(
+            &source,
+            home.as_deref(),
+            &monitor.connector,
+            &monitor.description,
+        ),
+        None => Configured::parse(&source, home.as_deref()),
+    }
 }
 
 #[test]

@@ -27,7 +27,11 @@ impl State {
                 let id = crate::output::outputs::output_id(object);
                 outputs.iter().any(|output| output.id == id)
             });
+            // After the globals: a client told to close must not try the same output again.
+            self.close_layers_without_output();
         }
+
+        self.announce_focused_output();
 
         self.flush_due_motion();
         self.flush_configures();
@@ -50,6 +54,21 @@ impl State {
         // Last: exclusions follow the surface state the flushes above settled.
         self.prepare_capture();
         self.prepare_share_indicator();
+    }
+
+    /// Closes the layer surfaces of outputs that are gone, such as their panel and an open
+    /// launcher. Their client can create them again elsewhere.
+    fn close_layers_without_output(&mut self) {
+        for index in 0..self.surfaces.len() {
+            let layer = &self.surfaces[index].layer_shell;
+
+            if self.output_by_id(layer.output).is_none()
+                && let Some(role) = &layer.role
+            {
+                role.closed();
+                self.unmap_surface(index);
+            }
+        }
     }
 
     /// Key, button and focus delivery advance the serial. Configures can also

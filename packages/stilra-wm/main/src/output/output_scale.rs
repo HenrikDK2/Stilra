@@ -24,6 +24,7 @@ impl State {
     ) {
         let scope_damage = !startup && !self.clock.presentation && self.outputs.len() > 1;
         let prior_canvas = self.bounds();
+        let pointer = self.pointer_spot();
 
         let context = ScaleContext {
             policy: &mut self.displays.scaling,
@@ -45,6 +46,7 @@ impl State {
         }
 
         self.repack_outputs();
+        self.keep_pointer(&pointer);
         self.trace_scale();
 
         if startup {

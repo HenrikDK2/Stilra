@@ -50,7 +50,7 @@ fn output_change_during_the_wait_needs_a_later_frame() {
     peer.lock();
     let before = peer.compose();
     let mut off = NamedOutput::new(&second);
-    off.enabled = false;
+    off.enabled = Some(false);
     assert!(peer.state.apply_output_states(&[off]));
     peer.state.lock_frame_shown(before);
     peer.pump();

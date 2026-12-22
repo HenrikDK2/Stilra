@@ -53,7 +53,7 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
 
         if out.version() >= 4 {
             out.name(output.name.clone());
-            out.description(format!("wm output {}", output.name));
+            out.description(output.public_description().to_owned());
         }
 
         if out.version() >= 2 {
@@ -206,7 +206,7 @@ fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1, initial: bo
 
     if initial && object.version() >= 2 {
         object.name(output.name.clone());
-        object.description(format!("wm output {}", output.name));
+        object.description(output.public_description().to_owned());
     }
 }
 

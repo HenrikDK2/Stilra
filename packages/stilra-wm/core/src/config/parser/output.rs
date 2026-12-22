@@ -1,7 +1,7 @@
 //! Output block: HDR luminance settings and the output scale.
 
 use super::*;
-use crate::config::{HdrMetadata, SdrGamut};
+use crate::config::{HdrMetadata, SdrGamut, WorkspaceMode};
 
 /// Reference white accepted by the output color pipeline, in nits.
 const REFERENCE_WHITE_NITS: std::ops::RangeInclusive<u16> = 80..=1000;
@@ -15,6 +15,7 @@ const OUTPUT_SETTINGS: &[&str] = &[
     "vrr",
     "min",
     "scale",
+    "workspaces",
     "xwayland-scale",
     "xwayland-acceleration",
     "vividness",
@@ -155,6 +156,10 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
         return;
     }
 
+    if key.text == "workspaces" {
+        return workspace_mode(value, config, errors);
+    }
+
     if key.text == "xwayland-scale" {
         match value.text {
             "native" => config.xwayland_scale = XwaylandScale::Native,
@@ -206,6 +211,18 @@ fn hdr_setting(key: Word, value: Word, config: &mut Config, errors: &mut Vec<Dia
 pub(super) fn hdr_mode(value: Word) -> Result<crate::config::HdrMode, Diagnostic> {
     crate::config::HdrMode::parse(value.text)
         .ok_or_else(|| value.error("Invalid HDR setting.", crate::config::HdrMode::WORDS))
+}
+
+fn workspace_mode(value: Word, config: &mut Config, errors: &mut Vec<Diagnostic>) {
+    let modes = [
+        ("free", WorkspaceMode::Free),
+        ("numbered", WorkspaceMode::Numbered),
+    ];
+
+    match value.choice("a workspace mode", &modes) {
+        Ok(mode) => config.workspaces = mode,
+        Err(problem) => errors.push(problem),
+    }
 }
 
 fn acceleration(value: Word, config: &mut Config, errors: &mut Vec<Diagnostic>) {

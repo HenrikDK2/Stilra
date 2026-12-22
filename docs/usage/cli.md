@@ -14,10 +14,11 @@ See [configuration](configuration.md) for file locations, syntax and reload beha
 
 ## Desktop commands
 
-Run HDR and shortcut commands inside Stilra:
+Run these inside Stilra:
 
 | Command | Purpose |
 | --- | --- |
+| `stilra output` | List [monitors](monitors.md#commands), or change one. |
 | `stilra hdr status [OUTPUT]` | Show HDR status. |
 | `stilra hdr auto` | Switch for visible HDR content. |
 | `stilra hdr on` / `off` / `toggle` | Select HDR explicitly. |

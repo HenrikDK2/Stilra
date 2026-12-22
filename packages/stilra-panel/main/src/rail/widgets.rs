@@ -30,6 +30,8 @@ pub struct Plan {
     /// Workspace numbers (1..=10) of the switcher pills.
     pub numbers: Vec<usize>,
     pub apps: Vec<AppGroup>,
+    /// The output the rail is on.
+    pub output: Option<stilra_wlclient::OutputId>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -114,7 +116,7 @@ impl Rail {
                     CELL_SIZE.0,
                     CELL_SIZE.1,
                 ),
-                Kind::Cell(desktop.workspace(number - 1)),
+                Kind::Cell(desktop.workspace_on(plan.output, number - 1)),
             )
         }
 
@@ -252,7 +254,7 @@ impl Rail {
                 Kind::Cell(_) => (
                     self.plan.numbers[index],
                     numbers[index],
-                    Kind::Cell(desktop.workspace(numbers[index] - 1)),
+                    Kind::Cell(desktop.workspace_on(self.plan.output, numbers[index] - 1)),
                 ),
                 Kind::Dock(_) => (
                     index,

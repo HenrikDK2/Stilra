@@ -167,8 +167,9 @@ impl<'a> Parser<'a> {
             }
         }
 
-        let named = header.split_whitespace().nth(1).is_some();
-        let label = self.check_header(word, first, header, nested);
+        let (name, extra_words) = kind.name_in(header);
+        let named = name.is_some();
+        let label = self.check_header(word, first, (name, extra_words), nested);
 
         if !(kind.repeats_unnamed() && !named) {
             self.check_unique(first, label);
@@ -199,23 +200,19 @@ impl<'a> Parser<'a> {
         &mut self,
         word: Word<'a>,
         first: &'a str,
-        header: &'a str,
+        (name, extra_words): (Option<&'a str>, bool),
         nested: bool,
     ) -> Word<'a> {
-        let mut parts = header.split_whitespace();
-        let kind = parts.next();
-        let name = parts.next();
+        let kind = BlockKind::from_name(first);
         let label = word.part(name.unwrap_or(first));
 
-        match (kind.map(BlockKind::from_name), name, parts.next()) {
-            (Some(kind), _, _) if kind.nested_only() && !nested => {
-                self.errors.push(word.part(first).problem(NESTED_ONLY));
-            }
-            (Some(kind), _, None) if kind.is_known() && kind.accepts_name(name.is_some()) => {}
-            (Some(kind), _, _) if kind.is_known() => self.errors.push(word.problem(HEADER)),
-            _ => self
-                .errors
-                .push(word.part(first).unknown(BLOCK, BLOCK_NAMES)),
+        if !kind.is_known() {
+            self.errors
+                .push(word.part(first).unknown(BLOCK, BLOCK_NAMES));
+        } else if kind.nested_only() && !nested {
+            self.errors.push(word.part(first).problem(NESTED_ONLY));
+        } else if extra_words || !kind.accepts_name(name.is_some()) {
+            self.errors.push(word.problem(HEADER));
         }
 
         label

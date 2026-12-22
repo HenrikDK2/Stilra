@@ -89,7 +89,7 @@ fn read_head(row: &str, options: &Options) -> Result<Option<Head>> {
         .output
         .as_deref()
         .is_some_and(|output| output != name)
-        || config.is_some_and(|output| !output.enabled)
+        || config.is_some_and(|output| output.enabled == Some(false))
     {
         return Ok(None);
     }

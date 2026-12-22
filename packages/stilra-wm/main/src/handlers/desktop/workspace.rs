@@ -14,7 +14,15 @@ pub(super) struct Subscription {
     manager: Manager,
     groups: Vec<OutputGroup>,
     handles: Vec<Workspace>,
-    pending: Option<usize>,
+    pending: Activation,
+}
+
+/// What the next commit does.
+#[derive(Clone, Copy, Default)]
+struct Activation {
+    workspace: Option<usize>,
+    /// Workspace and the id of the output it should open on.
+    assigned: Option<(usize, u32)>,
 }
 
 struct OutputGroup {
@@ -208,11 +216,11 @@ impl GlobalDispatch<Manager, ()> for State {
             manager: manager.clone(),
             groups: Vec::with_capacity(state.outputs.len()),
             handles: Vec::with_capacity(10),
-            pending: None,
+            pending: Activation::default(),
         };
 
         let capabilities = if crate::handlers::desktop::panel::is_trusted_panel(state, client) {
-            space::WorkspaceCapabilities::Activate
+            space::WorkspaceCapabilities::Activate | space::WorkspaceCapabilities::Assign
         } else {
             space::WorkspaceCapabilities::empty()
         };
@@ -246,8 +254,10 @@ requests!(
     space::ExtWorkspaceHandleV1,
     (Manager, usize),
     |state, obj, req, data, _init| {
-        if matches!(req, space::Request::Activate)
-            && !state.session.lock.locked()
+        if matches!(
+            req,
+            space::Request::Activate | space::Request::Assign { .. }
+        ) && !state.session.lock.locked()
             && obj.client().is_some_and(|client| {
                 crate::handlers::desktop::panel::is_trusted_panel(state, &client)
             })
@@ -257,7 +267,12 @@ requests!(
                 .iter_mut()
                 .find(|sub| sub.manager == data.0)
         {
-            sub.pending = Some(data.1);
+            if let space::Request::Assign { workspace_group } = req {
+                let group = sub.groups.iter().find(|g| g.handle == workspace_group);
+                sub.pending.assigned = group.map(|group| (data.1, group.id));
+            } else {
+                sub.pending.workspace = Some(data.1);
+            }
         }
     }
 );
@@ -278,9 +293,10 @@ impl Dispatch<Manager, ()> for State {
                     .groups
                     .iter_mut()
                     .find(|sub| sub.manager == *obj)
-                    .and_then(|sub| sub.pending.take());
+                    .map(|sub| std::mem::take(&mut sub.pending))
+                    .unwrap_or_default();
 
-                if let Some(i) = pending
+                if let Some(i) = pending.workspace
                     && !state.session.lock.locked()
                     && crate::handlers::desktop::panel::is_trusted_panel(state, client)
                 {
@@ -288,6 +304,13 @@ impl Dispatch<Manager, ()> for State {
                         .trace
                         .push(crate::trace::Event::Action(Action::Workspace(i).name()));
                     state.focus_by_pointer();
+
+                    if let Some((_, output)) = pending.assigned.filter(|(w, _)| *w == i)
+                        && let Some(monitor) = state.outputs.iter().position(|o| o.id == output)
+                    {
+                        state.model.focus_monitor(monitor);
+                    }
+
                     state.execute(Action::Workspace(i));
                     state.focus_by_other();
                 }

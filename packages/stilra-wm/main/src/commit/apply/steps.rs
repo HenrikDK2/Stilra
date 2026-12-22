@@ -153,11 +153,15 @@ impl State {
                 p.pending_configure = true;
             } else if let Some(role) = &s.layer_shell.role {
                 // The first configure is sized for the surface's own output.
-                let monitor = self
+                let Some(monitor) = self
                     .outputs
                     .iter()
                     .position(|output| output.id == s.layer_shell.output)
-                    .unwrap_or(0);
+                else {
+                    // The output went away before the client heard of it.
+                    role.closed();
+                    return;
+                };
                 let area = if s.layer_shell.layout.zone < 0 {
                     self.outputs[monitor].canvas
                 } else {

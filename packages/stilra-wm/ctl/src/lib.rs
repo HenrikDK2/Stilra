@@ -3,6 +3,7 @@
 
 mod command;
 pub mod hdr;
+pub mod output;
 
 use std::{
     ffi::OsStr,
@@ -110,7 +111,10 @@ impl Drop for Endpoint {
 
 /// Parses `line` and runs it on `target`. `report` is no `stilra` word: the profile
 /// bundler asks for it on the socket and the compositor keeps the last text for crash zips.
-pub fn run(target: &mut impl hdr::Target, line: &str) -> Result<String, Refusal> {
+pub fn run(
+    target: &mut (impl hdr::Target + output::Monitors),
+    line: &str,
+) -> Result<String, Refusal> {
     if line == "report" {
         return Ok(target.report());
     }
@@ -119,6 +123,10 @@ pub fn run(target: &mut impl hdr::Target, line: &str) -> Result<String, Refusal>
         "issue-facts" => return Ok(target.issue_facts()),
         "issue-report" => return target.issue_report().map_err(Refusal),
         _ => {}
+    }
+
+    if let Some(words) = line.strip_prefix("output") {
+        return output::handle(target, &output::parse(words)?);
     }
 
     hdr::handle(target, &command::parse(line)?)

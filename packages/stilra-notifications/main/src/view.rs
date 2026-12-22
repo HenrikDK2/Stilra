@@ -64,6 +64,8 @@ pub struct State {
     pub config: Option<Config>,
     pub changed: bool,
     pub privacy: bool,
+    /// Name of the output with the keyboard focus, once the compositor told it.
+    pub(crate) focused_output: String,
     pub commands: std::collections::VecDeque<Command>,
     pub seat: Seat<u32>,
     /// Painted and hit-tested cards at their animated positions.
@@ -112,12 +114,13 @@ delegate_noop!(State: ignore WpCursorShapeDeviceV1);
 impl State {
     pub fn new(globals: &Globals, queue: &QueueHandle<Self>) -> Result<Self> {
         let compositor = globals.bind(queue, 6)?;
-        let panel = globals.try_bind(queue, 7);
+        let panel = globals.try_bind(queue, 14);
 
         Ok(Self {
             config: None,
             changed: true,
             privacy: false,
+            focused_output: String::new(),
             commands: std::collections::VecDeque::new(),
             seat: Seat::<u32>::builder()
                 .pointer()

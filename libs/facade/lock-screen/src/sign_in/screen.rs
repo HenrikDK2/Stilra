@@ -26,7 +26,7 @@ pub struct Surface {
 /// Per-output sign-in canvas and wallpaper cache.
 ///
 /// ```ignore
-/// screen.draw(surface, memory, &mut painting, &view, (revision, wallpaper, Some("DP-1")));
+/// screen.draw(surface, memory, &mut painting, &view, (revision, wallpaper, &names));
 /// ```
 #[derive(Default)]
 pub struct Screen {
@@ -77,14 +77,14 @@ impl Screen {
     }
 
     /// Make the sharp backdrop over a wallpaper once the blur clears or is about to.
-    fn make_sharp(&mut self, wallpaper: Option<&mut Wallpaper>, output: Option<&str>, size: Size) {
+    fn make_sharp(&mut self, wallpaper: Option<&mut Wallpaper>, names: &[String], size: Size) {
         if self.unblur == 0.0 && !self.leaving_soon {
             self.sharp = None;
         } else if self.sharp.is_none() && matches!(self.background, Some(Background::Wallpaper(_)))
         {
             let size = (size.width as usize, size.height as usize);
             self.sharp =
-                wallpaper.and_then(|wallpaper| sharp(&*wallpaper.backdrop(output, size)?, size));
+                wallpaper.and_then(|wallpaper| sharp(&*wallpaper.backdrop(names, size)?, size));
         }
     }
 
@@ -99,7 +99,7 @@ impl Screen {
         memory: &mut OutputMemory,
         painting: &mut Painting,
         view: &View,
-        backdrop: (u64, Option<&mut Wallpaper>, Option<&str>),
+        backdrop: (u64, Option<&mut Wallpaper>, &[String]),
     ) {
         self.draw_rows((surface, None), memory, painting, view, backdrop);
     }
@@ -111,7 +111,7 @@ impl Screen {
         memory: &mut OutputMemory,
         painting: &mut Painting,
         view: &View,
-        backdrop: (u64, Option<&mut Wallpaper>, Option<&str>),
+        backdrop: (u64, Option<&mut Wallpaper>, &[String]),
     ) {
         self.account_position = view
             .row
@@ -122,7 +122,7 @@ impl Screen {
             scale.physical(size.width as i32) as u32,
             scale.physical(size.height as i32) as u32,
         );
-        let (revision, mut wallpaper, output) = backdrop;
+        let (revision, mut wallpaper, names) = backdrop;
         let theme = &painting.look.theme;
 
         let changed = self.key != (physical, revision);
@@ -136,7 +136,7 @@ impl Screen {
             let blurred = wallpaper.as_deref_mut().and_then(|wallpaper| {
                 BackdropBlur::default()
                     .background(base.premultiplied_argb())
-                    .render(&*wallpaper.backdrop(output, size)?, size)
+                    .render(&*wallpaper.backdrop(names, size)?, size)
                     .ok()
             });
             self.gradient = gradient(physical.height as usize, base, theme.text3);
@@ -149,7 +149,7 @@ impl Screen {
             });
         }
 
-        self.make_sharp(wallpaper, output, physical);
+        self.make_sharp(wallpaper, names, physical);
 
         let Some(background) = &self.background else {
             return;

@@ -63,6 +63,7 @@ pub use stilra_test::needs;
 pub use stilra_wm_control::{
     AnimationState, Codes, Compositor, Control, Input, LayerInfo, WindowInfo,
 };
+pub use window::monitors_in;
 
 /// Runs `case` against a freshly booted `journey-wm` compositor in this process's private
 /// case environment. Case wall time is nextest's per-test duration. Start processes

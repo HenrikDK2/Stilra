@@ -34,7 +34,7 @@ pub struct Screen {
     pub working: bool,
     /// File on screen, used to resume after a reset and at the next session start.
     pub shown: Option<std::path::PathBuf>,
-    /// Output name; the login screen shows the frame published under it.
+    /// The monitor's name for remembered and published pictures.
     pub output: String,
     /// Monotonic time of the next image change, in nanoseconds.
     pub deadline: u64,

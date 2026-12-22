@@ -3,6 +3,9 @@
 //! ```text
 //! stilra hdr on|auto|off|toggle [OUTPUT] [--persist]
 //! stilra hdr status [OUTPUT]
+//! stilra output [status [MONITOR]]     list the monitors
+//! stilra output on|off|primary MONITOR [--persist]
+//! stilra output scale|position|mode VALUE MONITOR [--persist]
 //! stilra config check [PATH]            validate a settings file without a compositor
 //! stilra config default                print the default settings
 //! stilra report [--crash | --profile DIR]   issue-report zip in HOME
@@ -25,6 +28,9 @@ mod shortcuts;
 const USAGE: &str = concat!(
     "usage: stilra hdr on|auto|off|toggle [OUTPUT] [--persist]\n",
     "       stilra hdr status [OUTPUT]\n",
+    "       stilra output [status [MONITOR]]\n",
+    "       stilra output on|off|primary MONITOR [--persist]\n",
+    "       stilra output scale|position|mode VALUE MONITOR [--persist]\n",
     "       stilra config check [PATH]\n",
     "       stilra config default\n",
     "       stilra report [--crash | --profile DIR]\n",
@@ -78,7 +84,14 @@ fn config(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [word, rest @ ..] if word == "check" && rest.len() <= 1 => {
-            wm::check_config(rest.first().map(PathBuf::from)).map_err(|errors| errors.join("\n"))
+            let warnings = wm::check_config(rest.first().map(PathBuf::from))
+                .map_err(|errors| errors.join("\n"))?;
+
+            for warning in warnings {
+                eprintln!("warning: {warning}");
+            }
+
+            Ok(())
         }
         _ => Err(USAGE.into()),
     }
@@ -86,7 +99,7 @@ fn config(args: &[String]) -> Result<(), String> {
 
 fn run(args: &[String]) -> Result<(), String> {
     match args {
-        [hdr, ..] if hdr == "hdr" => {
+        [word, ..] if word == "hdr" || word == "output" => {
             println!("{}", request(&args.join(" "))?);
             Ok(())
         }

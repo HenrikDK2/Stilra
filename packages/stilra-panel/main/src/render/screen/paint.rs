@@ -22,11 +22,11 @@ impl Screen {
     fn prepare_rail(
         &mut self,
         content: &mut Content,
-        desktop: &crate::desktop::Desktop,
+        (desktop, output): (&crate::desktop::Desktop, stilra_wlclient::OutputId),
         len: usize,
     ) {
         if self.rail.is_none() {
-            let rail = content.rail(self.logical.1 as i32, desktop);
+            let rail = content.rail(self.logical.1 as i32, desktop, output);
             self.tiles = crate::drawer::Tiles::from_services(
                 &content.services,
                 &crate::providers::Status::indicators(&content.services),
@@ -115,14 +115,18 @@ impl Screen {
         mut frame: ViewFrame<'_, State, Option<stilra_ui::Damage>>,
         queue: &QueueHandle<State>,
         content: &mut Content,
-        (desktop, frost): (&crate::desktop::Desktop, &stilra_app::Frost),
+        (desktop, frost, output): (
+            &crate::desktop::Desktop,
+            &stilra_app::Frost,
+            stilra_wlclient::OutputId,
+        ),
     ) -> Result<()> {
         let size = frame.size();
         let len = (size.width as usize)
             .checked_mul(size.height as usize)
             .filter(|n| *n <= i32::MAX as usize / 4)
             .ok_or_else(|| std::io::Error::other("panel too large"))?;
-        self.prepare_rail(content, desktop, len);
+        self.prepare_rail(content, (desktop, output), len);
         self.sync_clock_tint();
         let card_moving = self.sync_card(content.config.dock_motion);
         let section_moving = self.drawer.is_some()

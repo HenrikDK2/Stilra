@@ -18,6 +18,27 @@ fn commented_braces_and_quoted_names_keep_edits_within_one_output() {
 }
 
 #[test]
+fn a_monitor_named_by_make_model_and_serial_is_edited_in_place_or_added() {
+    let dir = Sandbox::new("config-outputs");
+    let path = dir.join("config");
+    let before = "output \"ACM Wide 27 42\" {\n    hdr = no\n}\n";
+    fs::write(&path, before).unwrap();
+    let changes = [("ACM Wide 27 42", "yes"), ("ACM Wide 27 43", "auto")];
+    assert!(edit_outputs(&path, "hdr", &changes).unwrap());
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        format!(
+            "{}output \"ACM Wide 27 43\" {{\n    hdr = auto\n}}\n",
+            before.replace("no", "yes")
+        )
+    );
+
+    for name in ["DP-1 {", "a\"b", "a b\" {", "a\nb", " ", "a = b"] {
+        assert!(edit_outputs(&path, "hdr", &[(name, "yes")]).is_err());
+    }
+}
+
+#[test]
 fn invalid_second_output_does_not_publish_partial_changes() {
     let dir = Sandbox::new("config-outputs");
     let path = dir.join("config");

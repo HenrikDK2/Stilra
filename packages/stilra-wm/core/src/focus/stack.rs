@@ -251,6 +251,7 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
+    use super::super::ownership::tests::connect;
     use super::*;
     use crate::{
         config::{App, Config},
@@ -287,7 +288,7 @@ mod tests {
         let mut model = Desktop::new(config.layouts, 1920, 1080);
         let left = Rect::new(0, 0, 1920, 1080);
         let right = Rect::new(1920, 0, 1280, 720);
-        model.set_monitors([(left, left), (right, right)].into_iter());
+        connect(&mut model, &[left, right]);
         model.focus_monitor(1);
         model.insert_with_geometry(7, None, None);
         let tile = model.rect(7).unwrap();
@@ -312,7 +313,7 @@ mod tests {
         let mut model = Desktop::new(config.layouts, 1920, 1080);
         let right = Rect::new(1920, 0, 1280, 720);
         let left = Rect::new(0, 0, 1920, 1080);
-        model.set_monitors([(left, left), (right, right)].into_iter());
+        connect(&mut model, &[left, right]);
         model.focus_monitor(1);
         model.insert_with_geometry(7, None, Some(Rect::new(2100, 100, 300, 200)));
         model.focus_monitor(0);
