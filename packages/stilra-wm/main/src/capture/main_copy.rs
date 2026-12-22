@@ -74,9 +74,8 @@ pub(super) fn copy_here(
     if let Some(frame) = session.frame.take() {
         let origin = Rect::new(crop.x, crop.y, 0, 0);
         let report = frame.wait_for_damage;
-        frame
-            .object
-            .ready(damage, origin, report, delivery.shown_ns);
+        let time = session.report_time(delivery.shown_ns);
+        frame.object.ready(damage, origin, report, time);
     }
 
     delivery.trace.push(Event::Capture(CaptureEvent::Frame {

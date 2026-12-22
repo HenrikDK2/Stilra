@@ -60,3 +60,54 @@ fn a_refresh_barrier_is_given_up_only_while_the_display_is_off() {
     state.answer_overdue();
     assert!(!state.surfaces[0].timing.ready);
 }
+
+/// Both timers are made when first needed, on every pass of the main loop: an error there ends
+/// the session.
+#[stilra_unit::test]
+fn a_timer_that_cannot_be_made_waits_for_a_free_descriptor() {
+    const CHILD: &str = "STILRA_TIMER_NOFILES_CHILD";
+
+    if std::env::var_os(CHILD).is_none() {
+        let name = concat!(
+            module_path!(),
+            "::a_timer_that_cannot_be_made_waits_for_a_free_descriptor"
+        );
+        let (_, name) = name.split_once("::").unwrap();
+        let result = std::process::Command::new("sh")
+            .args(["-c", "ulimit -n 128 && exec \"$@\"", "timer-limit"])
+            .arg(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--test-threads=1"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let output = String::from_utf8_lossy(&result.stdout);
+        assert!(output.contains("running 1 test"), "{output}");
+        assert!(
+            result.status.success(),
+            "{output}\n{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        return;
+    }
+
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let surface = &mut state.surfaces[0];
+    surface.rect = Some(Rect::new(0, 0, 16, 16));
+    surface.timing.ready = true;
+    state.display_left();
+    let mut held = Vec::new();
+    while let Ok(file) = std::fs::File::open("/dev/null") {
+        held.push(file);
+    }
+
+    let watched = state.watch_overdue_frames();
+    let scheduled = state.commit_scheduler.arm(&state.dma_poll, Some(1));
+    let armed = state.overdue.armed;
+    drop(held);
+    watched.unwrap();
+    scheduled.unwrap();
+    assert!(!armed);
+
+    state.watch_overdue_frames().unwrap();
+    assert!(state.overdue.armed, "the next pass makes it");
+}

@@ -1,5 +1,9 @@
 use crate::handlers::*;
-use stilra_sys::{event::Timer, time::monotonic_ns};
+use stilra_sys::{
+    event::{Poll, Timer},
+    file_limit::exhausted,
+    time::monotonic_ns,
+};
 use wayland_protocols::wp::{
     commit_timing::v1::server::{
         wp_commit_timer_v1 as timer, wp_commit_timing_manager_v1 as timing,
@@ -67,6 +71,34 @@ pub(crate) struct Scheduler {
     armed: Option<u64>,
 }
 
+impl Scheduler {
+    pub(crate) fn arm(&mut self, poll: &Poll, deadline: Option<u64>) -> std::io::Result<()> {
+        if deadline == self.armed {
+            return Ok(());
+        }
+
+        if let Some(deadline) = deadline {
+            let timer = match &self.timer {
+                Some(timer) => timer,
+                None => match Timer::registered(poll, TOKEN) {
+                    Ok(timer) => self.timer.insert(timer),
+                    // Nothing is armed, so the next pass tries again.
+                    Err(error) if exhausted(&error) => return Ok(()),
+                    Err(error) => return Err(error),
+                },
+            };
+
+            timer.set_at(deadline)?;
+        } else if let Some(timer) = &self.timer {
+            timer.set_at(0)?;
+        }
+
+        self.armed = deadline;
+
+        Ok(())
+    }
+}
+
 impl State {
     pub(crate) fn timing_wake(&mut self) -> std::io::Result<()> {
         if let Some(timer) = &self.commit_scheduler.timer
@@ -98,25 +130,9 @@ impl State {
             }
         }
 
-        let scheduler = &mut self.commit_scheduler;
-        scheduler.queued = queued;
+        self.commit_scheduler.queued = queued;
 
-        if deadline != scheduler.armed {
-            if let Some(deadline) = deadline {
-                if scheduler.timer.is_none() {
-                    let timer = Timer::registered(&self.dma_poll, TOKEN)?;
-                    scheduler.timer = Some(timer);
-                }
-
-                scheduler.timer.as_ref().unwrap().set_at(deadline)?;
-            } else if let Some(timer) = &scheduler.timer {
-                timer.set_at(0)?;
-            }
-
-            scheduler.armed = deadline;
-        }
-
-        Ok(())
+        self.commit_scheduler.arm(&self.dma_poll, deadline)
     }
 }
 
