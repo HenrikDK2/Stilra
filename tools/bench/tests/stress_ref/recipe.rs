@@ -61,13 +61,14 @@ fn just(root: &TempDir, args: &[&str], failure: &str) -> std::process::Output {
     let repository = repository();
     executable(&root.join("bin/cargo"), COMMAND);
     executable(&root.join("tools/scripts/dev/sandbox"), COMMAND);
-    // The run wrapper compiles its sources from lib/ on first use.
-    for name in ["run", "lib/run.rs", "lib/run_digest.rs"] {
-        executable(
-            &root.join("tools/scripts/dev").join(name),
-            &fs::read_to_string(repository.join("tools/scripts/dev").join(name)).unwrap(),
-        );
-    }
+    // The real run wrapper: a copy would compile its sources again for every test.
+    executable(
+        &root.join("tools/scripts/dev/run"),
+        &format!(
+            "#!/bin/bash\nexec {} \"$@\"\n",
+            quote(&repository.join("tools/scripts/dev/run"))
+        ),
+    );
     Command::new("just")
         .arg("--justfile")
         .arg(repository.join(".justfile"))
@@ -79,6 +80,8 @@ fn just(root: &TempDir, args: &[&str], failure: &str) -> std::process::Output {
         .env("STILRA_BENCH_PROFILE", "release")
         .env("RECIPE_FAIL", failure)
         .env("REAL_CARGO", env!("CARGO"))
+        // Where the wrapper keeps its binary: a sandbox starts with an empty cache of its own.
+        .env("XDG_CACHE_HOME", env!("CARGO_TARGET_TMPDIR"))
         .output()
         .unwrap()
 }
@@ -233,7 +236,9 @@ fn release_build_selects_each_shipped_package_alone() {
     for call in calls.iter().filter(|call| call[1] == "build") {
         let selected: Vec<_> = call.iter().skip_while(|word| *word != "-p").collect();
         assert_eq!(selected.len(), 3, "one -p PACKAGE --bins: {call:?}");
-        assert!(call.contains(&"--release".to_owned()), "{call:?}");
+        for flag in ["--release", "--locked"] {
+            assert!(call.contains(&flag.to_owned()), "{flag}: {call:?}");
+        }
         packages.push(selected[1].as_str());
     }
 

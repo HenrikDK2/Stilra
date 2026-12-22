@@ -2,6 +2,7 @@
 
 use crate::json::{self, Json};
 use crate::py;
+use crate::realpath::Links;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 
@@ -73,11 +74,16 @@ pub fn stat_identity(meta: &std::fs::Metadata) -> Vec<Json> {
 
 /// `lstat` identity; a symlink adds its text, resolution and the target's identity.
 pub fn identity(value: &[u8]) -> io::Result<Json> {
+    identity_among(value, &mut Links::default())
+}
+
+/// [`identity`] of one of many files, which share the links to their directories.
+pub fn identity_among(value: &[u8], links: &mut Links) -> io::Result<Json> {
     let meta = std::fs::symlink_metadata(py::path(value))?;
     let mut result = stat_identity(&meta);
     if meta.file_type().is_symlink() {
         result.push(Json::Str(py::readlink(value)?));
-        result.push(Json::Str(py::realpath(value)?));
+        result.push(Json::Str(links.realpath(value)?));
         match std::fs::metadata(py::path(value)) {
             Ok(target) => result.extend(stat_identity(&target)),
             Err(error) if error.raw_os_error() == Some(2) => result.push(Json::Null),
@@ -137,14 +143,15 @@ pub fn current(saved: &Json, root: &[u8], environment: &Env) -> bool {
 }
 
 fn unchanged(saved: &Json) -> Option<bool> {
+    let mut links = Links::default();
     for (path, record) in saved.get("files")?.as_obj()? {
-        if identity(path).ok()? != *record.as_arr()?.first()? {
+        if identity_among(path, &mut links).ok()? != *record.as_arr()?.first()? {
             return Some(false);
         }
     }
     for (path, record) in saved.get("directories")?.as_obj()? {
         let record = record.as_arr()?;
-        if identity(path).ok()? != *record.first()? {
+        if identity_among(path, &mut links).ok()? != *record.first()? {
             return Some(false);
         }
         if Json::strs(py::listdir(path).ok()?) != *record.get(1)? {

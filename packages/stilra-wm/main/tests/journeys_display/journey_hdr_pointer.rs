@@ -106,19 +106,24 @@ fn over_backdrop([r, g, b, a]: [u8; 4]) -> [u16; 3] {
 fn placed(codes: &Codes, [x, y, w, h]: [i32; 4]) -> Vec<(i32, i32, [u8; 4])> {
     let images = images();
     let inside = |px: i32, py: i32| (x..x + w).contains(&px) && (y..y + h).contains(&py);
-    let fits = |image: &Image, hx: i32, hy: i32| {
-        image.opaque().all(|(dx, dy, rgb)| {
+    // The codes once per image: the search compares them at every hotspot.
+    let images = images.iter().map(|image| {
+        let opaque = image.opaque();
+        let wanted = opaque.map(|(dx, dy, rgb)| (dx, dy, capture::expected(rgb, true)));
+        (image, wanted.collect::<Vec<_>>())
+    });
+    let images: Vec<_> = images.filter(|(_, wanted)| wanted.len() > 20).collect();
+    let fits = |wanted: &[(i32, i32, [u16; 3])], hx: i32, hy: i32| {
+        wanted.iter().all(|&(dx, dy, want)| {
             let (px, py) = (hx + dx, hy + dy);
-            let want = capture::expected(rgb, true);
             inside(px, py) && !far(codes.at(px as usize, py as usize), want, 1)
         })
     };
 
     let hotspots = (y - 48..y + h).flat_map(|hy| (x - 48..x + w).map(move |hx| (hx, hy)));
-    let (image, (hx, hy)) = hotspots
+    let ((image, _), (hx, hy)) = hotspots
         .flat_map(|at| images.iter().map(move |image| (image, at)))
-        .filter(|(image, _)| image.opaque().count() > 20)
-        .find(|(image, (hx, hy))| fits(image, *hx, *hy))
+        .find(|((_, wanted), (hx, hy))| fits(wanted, *hx, *hy))
         .unwrap_or_else(|| panic!("no theme image of {SHAPE:?} fits the frame's pointer"));
     let at = image
         .0
@@ -140,19 +145,14 @@ fn assert_frame(codes: &Codes, area: [i32; 4], hdr: &[bool]) {
     }
 
     let mut off = Vec::new();
+    let backdrop = [widened(BACKDROP), capture::expected(BACKDROP, true)];
 
     for y in 0..codes.height {
         for x in 0..codes.width {
             let output = x / SIZE.0 as usize;
-
-            let backdrop = match hdr[output] {
-                true => capture::expected(BACKDROP, true),
-                false => widened(BACKDROP),
-            };
-
             let (got, expect) = (
                 codes.at(x, y),
-                want[y * codes.width + x].unwrap_or(backdrop),
+                want[y * codes.width + x].unwrap_or(backdrop[usize::from(hdr[output])]),
             );
 
             if far(got, expect, hdr::TOLERANCE.into()) {

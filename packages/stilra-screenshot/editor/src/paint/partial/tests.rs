@@ -143,8 +143,10 @@ impl Session {
             if found.is_some() {
                 pair.repainted += 1;
                 pair.touched = pair.saved.len();
-                let wrong = pair.pixels.iter().zip(&full).position(|(a, b)| a != b);
-                assert_eq!(wrong, None, "{step}: first wrong pixel");
+                if pair.pixels != full {
+                    let wrong = pair.pixels.iter().zip(&full).position(|(a, b)| a != b);
+                    panic!("{step}: first wrong pixel {wrong:?}");
+                }
                 assert_eq!(found.map(edges), Some(edges(expected)), "{step}: damage");
             } else {
                 assert!(before == pair.pixels, "{step}: a refusal changes nothing");
