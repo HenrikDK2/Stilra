@@ -7,6 +7,7 @@ use super::{
 
 use std::time::{Duration, Instant};
 use stilra_app::PixelCanvas;
+use stilra_sys::time::instant;
 
 impl Host {
     /// Subjects whose thumbnails the current tab shows.
@@ -49,9 +50,7 @@ impl Host {
     }
 
     pub(super) fn tick_thumbs(&mut self) {
-        let due = self
-            .next_tick
-            .is_some_and(|at| std::time::Instant::now() >= at);
+        let due = self.next_tick.is_some_and(|at| instant() >= at);
 
         if let (true, Some(link)) = (due, &mut self.link) {
             link.state.thumbs.tick();
@@ -90,8 +89,7 @@ impl Host {
         model.scroll = offset;
 
         if more {
-            self.scroll_due =
-                Some(Instant::now() + Duration::from_nanos(stilra_app::SCROLL_FRAME_NS));
+            self.scroll_due = Some(instant() + Duration::from_nanos(stilra_app::SCROLL_FRAME_NS));
         }
 
         moved
@@ -99,7 +97,7 @@ impl Host {
 
     /// Arms the single timer for the earliest pending deadline.
     pub(super) fn schedule(&mut self) {
-        let now = Instant::now();
+        let now = instant();
         let thumbs_active = self
             .link
             .as_ref()
@@ -155,9 +153,7 @@ impl Host {
     }
 
     pub(super) fn arm_consent(&mut self) {
-        let due = self
-            .arm_at
-            .is_some_and(|at| std::time::Instant::now() >= at);
+        let due = self.arm_at.is_some_and(|at| instant() >= at);
 
         if let (true, Some(consent)) = (due, &mut self.consent) {
             consent.consent.arm();

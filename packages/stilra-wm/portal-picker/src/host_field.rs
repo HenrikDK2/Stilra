@@ -1,7 +1,4 @@
-use std::{
-    os::fd::AsFd,
-    time::{Duration, Instant},
-};
+use std::{os::fd::AsFd, time::Duration};
 
 use stilra_app::text_field;
 use stilra_ui::{FieldPointer, TextEdit};
@@ -65,7 +62,7 @@ impl Host {
             }
         }
 
-        let instant = Instant::now();
+        let instant = stilra_sys::time::instant();
         let now = stilra_wlclient::monotonic_ns();
         self.field_due = None;
 

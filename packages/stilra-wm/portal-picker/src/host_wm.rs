@@ -11,10 +11,7 @@ use stilra_share_protocol::client::{
 
 use stilra_wlclient::wayland_client::Connection;
 
-use std::{
-    os::fd::BorrowedFd,
-    time::{Duration, Instant},
-};
+use std::{os::fd::BorrowedFd, time::Duration};
 
 use stilra_image::Image;
 
@@ -154,8 +151,10 @@ impl Host {
             surface,
             frost: stilra_app::FrostRegion::default(),
         });
-        self.arm_at =
-            Some(Instant::now() + Duration::from_millis(super::consent::ARM_MS) / time_scale());
+        self.arm_at = Some(
+            stilra_sys::time::instant()
+                + Duration::from_millis(super::consent::ARM_MS) / time_scale(),
+        );
         let _ = link.connection.flush();
         self.schedule();
     }
