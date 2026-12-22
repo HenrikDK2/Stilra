@@ -5,12 +5,12 @@
 //! input event costs no syscall. The timer is never pulled forward or pushed back on input: it
 //! fires at its old deadline, re-checks the last input time and re-arms.
 
-mod battery;
 mod blank;
 mod evaluate;
 mod logind;
 pub(crate) mod screensaver;
 mod stages;
+mod supply;
 mod veil;
 
 #[cfg(feature = "unit-tests")]

@@ -5,8 +5,9 @@ use std::io;
 use wayland_server::Resource;
 use wm_core::config::Idle as IdleConfig;
 
-use super::{battery, stages::Stage};
+use super::stages::Stage;
 use crate::{state::State, trace::Event};
+use wm_session::idle::battery;
 
 /// Keeps the earlier of two deadlines.
 fn earliest(next: &mut Option<u64>, due: u64) {

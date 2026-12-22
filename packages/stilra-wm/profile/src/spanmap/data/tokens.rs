@@ -168,7 +168,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         288230376151711744,
         "screensaver bus",
-        "packages/stilra-wm/main/src/session/idle/screensaver.rs",
+        "packages/stilra-wm/session/src/idle/screensaver.rs",
         Some("TOKEN"),
     ),
     (
