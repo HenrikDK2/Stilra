@@ -192,7 +192,7 @@ fn say(text: &str) {
     let _ = writeln!(std::io::stdout(), "{text}");
 }
 
-fn main() -> ExitCode {
+pub fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let Some(args) = parse(&words) else {
         eprintln!("{USAGE}\nThe grace is {GRACE} ms unless given.");
