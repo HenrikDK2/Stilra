@@ -6,7 +6,6 @@ use std::io;
 use stilra_sys_display::drm;
 
 #[cfg(feature = "unit-tests")]
-#[path = "retirement_tests.rs"]
 mod tests;
 
 /// Kept on State until a replacement modeset succeeds, including across refusals.

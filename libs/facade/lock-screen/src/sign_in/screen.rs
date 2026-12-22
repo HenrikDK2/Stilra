@@ -249,5 +249,4 @@ fn gradient(rows: usize, base: Rgba, tint: Rgba) -> Vec<u32> {
 }
 
 #[cfg(test)]
-#[path = "screen_tests.rs"]
 mod tests;

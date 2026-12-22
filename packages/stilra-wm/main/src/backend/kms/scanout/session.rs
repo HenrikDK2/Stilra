@@ -1,6 +1,5 @@
 //! KMS session glue: builds the plane request each frame and merges it into the commit.
 #[cfg(feature = "unit-tests")]
-#[path = "session_tests.rs"]
 mod tests;
 
 use super::{CardDevice, CursorImage, request::Assignment};

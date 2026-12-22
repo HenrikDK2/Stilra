@@ -80,5 +80,4 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "layouts_tests.rs"]
 mod tests;

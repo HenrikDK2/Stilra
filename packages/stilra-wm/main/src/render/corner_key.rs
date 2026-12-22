@@ -393,5 +393,4 @@ fn copy_region(buffer: &Buffer, map: &Mapping, region: Rect) -> Option<Vec<u8>> 
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "corner_key_tests.rs"]
 mod tests;

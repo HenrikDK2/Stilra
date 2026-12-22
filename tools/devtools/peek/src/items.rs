@@ -325,5 +325,4 @@ pub fn items(source: &str) -> Vec<Item> {
 }
 
 #[cfg(test)]
-#[path = "items_tests.rs"]
 mod tests;

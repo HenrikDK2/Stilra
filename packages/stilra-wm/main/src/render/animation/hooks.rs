@@ -292,5 +292,4 @@ impl State {
     }
 }
 
-#[path = "close.rs"]
 mod close;

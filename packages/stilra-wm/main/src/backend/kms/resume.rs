@@ -23,7 +23,6 @@ use stilra_sys::event::{Poll, StallWatchdog};
 use stilra_sys_display::drm::Card;
 
 #[cfg(feature = "unit-tests")]
-#[path = "resume_tests.rs"]
 mod tests;
 
 /// Wakeup of [`Session::arm_retry`].

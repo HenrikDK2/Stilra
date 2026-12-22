@@ -93,8 +93,6 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/main/src/handlers/session", SESSION),
     ("packages/stilra-wm/main/src/session", SESSION),
     ("packages/stilra-wm/main/src/session.rs", SESSION),
-    ("packages/stilra-wm/main/src/bin/stilra-session.rs", SESSION),
-    ("packages/stilra-wm/main/src/bin/stilra-session", SESSION),
     ("packages/stilra-wm/main/src/capture", &[CAPTURE]),
     ("packages/stilra-wm/main/src/xwayland", &[WINDOWING]),
     ("packages/stilra-wm/main/src/xwayland.rs", &[WINDOWING]),

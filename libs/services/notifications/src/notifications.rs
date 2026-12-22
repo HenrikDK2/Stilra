@@ -2,9 +2,7 @@ use crate::image::Image;
 use std::collections::VecDeque;
 use std::time::Instant;
 use stilra_dbus::{Message, Value};
-#[path = "protocol.rs"]
 mod protocol;
-#[path = "snapshot.rs"]
 mod snapshot;
 
 pub const NAME: &str = "org.freedesktop.Notifications";

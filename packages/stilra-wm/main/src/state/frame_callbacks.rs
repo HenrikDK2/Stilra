@@ -266,11 +266,9 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "frame_callbacks/tests.rs"]
 mod tests;
 
 #[cfg(feature = "unit-tests")]
-#[path = "frame_callbacks/cache_tests.rs"]
 mod cache_tests;
 
 #[cfg(feature = "unit-tests")]

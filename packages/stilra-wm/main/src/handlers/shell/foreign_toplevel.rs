@@ -10,7 +10,6 @@ use wayland_protocols_wlr::foreign_toplevel::v1::server::{
     zwlr_foreign_toplevel_handle_v1 as wlr_handle, zwlr_foreign_toplevel_manager_v1 as wlr_list,
 };
 
-#[path = "foreign_toplevel_events.rs"]
 mod events;
 use events::Entry;
 
@@ -272,7 +271,6 @@ impl GlobalDispatch<wlr_list::ZwlrForeignToplevelManagerV1, ()> for State {
     }
 }
 
-#[path = "foreign_toplevel_requests.rs"]
 mod requests;
 
 #[cfg(feature = "unit-tests")]

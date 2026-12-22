@@ -160,7 +160,7 @@ pub struct Surface {
     pub geometry: Option<Rect>,
     pub alpha: bool,
     /// In a captured toplevel's tree: while hidden, its frame callbacks and presentation
-    /// feedback follow the capture stream (`capture/window_hidden.rs`).
+    /// feedback follow the capture stream (`capture/window/hidden.rs`).
     pub(crate) captured: bool,
     pub(crate) next_configure: Option<(i32, i32, bool, bool)>,
     pub(crate) configured: Option<(i32, i32, bool, bool)>,

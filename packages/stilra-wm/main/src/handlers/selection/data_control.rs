@@ -3,7 +3,6 @@
 //! Both protocols are the same requests on different interfaces, so one macro implements them
 //! (`ext_data_control.rs`, `wlr_data_control.rs` invoke it). Data-control clients are unfocused:
 //! they see every selection and primary selection change and may set either at any time.
-#[path = "data_control_types.rs"]
 mod types;
 
 #[cfg(feature = "unit-tests")]

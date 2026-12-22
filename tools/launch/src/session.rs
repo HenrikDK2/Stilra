@@ -3,9 +3,7 @@
 //! Without pidfds the process is identified by pid plus its /proc start token, checked before
 //! every signal. `WM_SESSION_DIR` selects another session.
 
-#[path = "session_process.rs"]
 mod process;
-#[path = "session_publication.rs"]
 mod publication;
 
 use process::{exited, signal, start_token, wait_exit, which};

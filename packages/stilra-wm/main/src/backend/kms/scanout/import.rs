@@ -14,7 +14,6 @@ use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 #[cfg(feature = "unit-tests")]
-#[path = "import_tests.rs"]
 mod tests;
 
 /// Imports kept beyond this are freed oldest first once off screen. A client swapchain

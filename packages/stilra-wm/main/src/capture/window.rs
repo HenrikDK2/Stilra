@@ -6,16 +6,11 @@
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`
 //! and `docs/usage/display.md` `# Presentation feedback`.
 
-#[path = "window_composite.rs"]
 mod composite;
-#[path = "window_hidden.rs"]
 mod hidden;
-#[path = "window_damage.rs"]
 mod intake;
-#[path = "window_tree.rs"]
 mod tree;
 
-#[path = "window_direct.rs"]
 mod direct;
 
 use super::{FrameObject, damage::FrameDamage, exclude::Layout};

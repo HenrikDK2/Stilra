@@ -280,5 +280,4 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
 }
 
 #[cfg(test)]
-#[path = "backing_tests.rs"]
 mod tests;

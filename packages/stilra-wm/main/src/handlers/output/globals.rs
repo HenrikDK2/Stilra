@@ -262,5 +262,4 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "bounds_tests.rs"]
 mod bounds_tests;

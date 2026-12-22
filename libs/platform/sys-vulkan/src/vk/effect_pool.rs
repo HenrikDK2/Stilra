@@ -225,5 +225,4 @@ impl EffectImages {
 }
 
 #[cfg(test)]
-#[path = "effect_pool_tests.rs"]
 mod tests;
