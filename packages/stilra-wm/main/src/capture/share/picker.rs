@@ -3,16 +3,17 @@
 //! Data flows only while a picker object exists. Each loop pass with a picker
 //! compares the toplevels with what was sent and sends only the changes.
 
-use super::protocol::wm_share_picker_v1::{self as picker, ToplevelState, WmSharePickerV1};
-
-use crate::handlers::*;
 use crate::{
     capture::{OUTPUT_NAME, Purpose, source::ShareSource},
-    state::Surface,
+    state::{State, Surface},
 };
 
 use std::collections::{HashMap, HashSet};
+use stilra_protocols::server::share::wm_share_picker_v1::{
+    EVT_FOCUSED_OUTPUT_SINCE, ToplevelState, WmSharePickerV1,
+};
 use stilra_share_protocol::picker::Outputs;
+use wayland_server::{Resource, protocol::wl_surface};
 use wm_core::layout::Rect;
 
 mod output;
@@ -87,14 +88,14 @@ pub(crate) struct Pickers {
 }
 
 /// Toplevels the picker lists: mapped xdg toplevels and managed X11 windows.
-pub(super) fn listed(surface: &Surface) -> bool {
+pub(crate) fn listed(surface: &Surface) -> bool {
     surface.mapped
         && (surface.window.toplevel.is_some()
             || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
 impl State {
-    pub(super) fn open_picker(&mut self, object: WmSharePickerV1) {
+    pub(crate) fn open_picker(&mut self, object: WmSharePickerV1) {
         let mut outputs = Outputs::default();
         output::sync(&mut outputs, self, std::slice::from_ref(&object));
         let region = &self.consent.share.picker.last_region;
@@ -104,7 +105,7 @@ impl State {
         }
 
         send_region(&object, region.as_ref());
-        if object.version() >= picker::EVT_FOCUSED_OUTPUT_SINCE
+        if object.version() >= EVT_FOCUSED_OUTPUT_SINCE
             && let Some(focused) = self.outputs.get(self.model.focused_monitor())
         {
             object.focused_output(focused.name.clone());
@@ -265,7 +266,7 @@ impl State {
     }
 
     /// Thumbnails end with the picker: stop them once the client has none left.
-    pub(super) fn close_picker(
+    pub(crate) fn close_picker(
         &mut self,
         client: &wayland_server::backend::ClientId,
         object: &WmSharePickerV1,
@@ -331,28 +332,6 @@ fn send_toplevel(object: &WmSharePickerV1, toplevel: &View<'_>) {
         toplevel.rect.h as u32,
         String::new(),
     );
-}
-
-impl Dispatch<WmSharePickerV1, ()> for State {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &WmSharePickerV1,
-        _: picker::Request,
-        _: &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-    }
-
-    fn destroyed(
-        state: &mut Self,
-        client: wayland_server::backend::ClientId,
-        object: &WmSharePickerV1,
-        _: &(),
-    ) {
-        state.close_picker(&client, object);
-    }
 }
 
 #[cfg(feature = "unit-tests")]

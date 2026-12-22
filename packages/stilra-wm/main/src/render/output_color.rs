@@ -1,9 +1,10 @@
 use super::{hdr_icc::HdrIcc, output_icc::load_profile};
 
-use crate::{backend::kms::Pixels, state::State, trace::Event};
+use crate::{state::State, trace::Event};
 use stilra_color::{ColorDescription, Options, Primaries, SdrPqRows, Transform};
 use stilra_display::WhiteSource;
 use wm_core::config::ColorTuning;
+use wm_core::pixels::Pixels;
 
 use super::hdr_white::description;
 pub(crate) use super::hdr_white::{Monitor, Settings, fixture_edid};

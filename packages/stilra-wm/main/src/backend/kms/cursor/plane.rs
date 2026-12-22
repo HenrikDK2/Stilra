@@ -3,11 +3,11 @@ use super::{CursorImages, flip::commit_plane_visibility, sanitize_cursor_size};
 use crate::{
     backend::kms::{Plan, plan::Result},
     cursor_theme::Image,
-    handlers::cursor_shape::Cursor,
     render::output_color::OutputColor,
 };
 use stilra_sys_display::drm;
 use wm_core::{layout::Rect, sprite::sprite_rect};
+use wm_input::cursor::Cursor;
 
 /// The pointer as this display shows it.
 pub(in crate::backend::kms) struct Pointer {

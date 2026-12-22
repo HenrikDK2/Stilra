@@ -34,5 +34,5 @@ test = false
 
 [[bin]]
 name = "dev-fixture-run"
-path = "../scripts/dev/lib/run.rs"
+path = "tests/fixtures/run_command.rs"
 test = false

@@ -1,7 +1,7 @@
 use super::*;
-use crate::commit::cursor_surface::Source;
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
 use wayland_server::Display;
+use wm_input::cursor::Source;
 
 #[derive(Default)]
 struct Client {

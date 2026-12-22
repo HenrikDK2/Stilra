@@ -174,3 +174,16 @@ pub fn peer_credentials(socket: impl AsFd) -> io::Result<PeerCredentials> {
         gid: credentials.gid,
     })
 }
+
+/// When process `pid` started, in clock ticks since boot: tells it from a later process
+/// with the same number.
+pub fn owner_start_ticks(pid: u32) -> Option<u64> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // Field 2 can contain spaces and closing parentheses. Count from field 3.
+    stat.rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(19)?
+        .parse()
+        .ok()
+}

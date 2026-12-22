@@ -28,7 +28,7 @@ use crate::{
 
 use caps::KmsPlane;
 pub(crate) use device::{CardDevice, Device, FakeDevice, FbSource};
-use request::{Assignment, Shown};
+use request::{Assignment, CursorImage, Shown};
 use std::os::fd::OwnedFd;
 use wm_core::layout::Rect;
 
@@ -47,13 +47,6 @@ struct Key {
 }
 
 type Keys = [Option<Key>; MAX_PLANES];
-
-/// The compositor's cursor sprite framebuffer and where it is shown.
-#[derive(Clone, Copy)]
-pub(crate) struct CursorImage {
-    pub fb: u32,
-    pub rect: Rect,
-}
 
 pub(crate) struct Scanout {
     pub(crate) planes: Vec<KmsPlane>,

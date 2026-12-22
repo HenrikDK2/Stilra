@@ -3,8 +3,9 @@
 use super::source::ShareSource;
 use super::{stream::Stream, stream_cursor::Mode};
 
-use crate::{backend::kms::Pixels, state::State};
+use crate::state::State;
 use std::sync::Arc;
+use wm_core::pixels::Pixels;
 
 pub(crate) const XR30: u32 = u32::from_le_bytes(*b"XR30");
 

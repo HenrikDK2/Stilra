@@ -8,16 +8,16 @@ packages/<component>/<crate>/
     main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits), stilra (report/shortcuts)
     session/         wm-session: bin stilra-session (launcher)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
-    core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels; no unsafe
+    core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels, pointer image/blending; no unsafe
     output/          outputs, scale/apply, surface placement/resampling
     effects/         blur grids/regions, paint order, backdrop damage history
     buffer/          client shm/dma-buf/solid buffers: budgets, row hashes and diffs, copy worker, dma-buf validation, CPU copies, Y'CbCr decode, staged values
     gpu/             Vulkan canvas, upload damage, capture readback, staging, SHM import, device-loss recovery, GPU profiling, dumb-buffer mirror, --renderer
     kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence; heads: CRTC/plane routes, fallback modes, monitor identity and hotplug settling for several monitors
     ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs
-    capture/         client-buffer views, damage/copies/downscale, exclusion overlays, pointer, share rings/slot writes/frames/trace, copy worker, client identity and saved answers
+    capture/         client-buffer views, damage/copies/downscale, exclusion overlays, pointer, share rings/slot writes/frames/trace, copy worker, direct-capture policy and client identity
     session/         resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle stages/veil/battery/ScreenSaver; report writes session logs/facts/config as DEFLATE ZIP
-    input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, cursor themes
+    input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, pointer cursor and themes
     profile-probe/   motion/surface/app-id profiler instants; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, memory snapshot, off-loop writer, trim; no State
     xwayland/        Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost

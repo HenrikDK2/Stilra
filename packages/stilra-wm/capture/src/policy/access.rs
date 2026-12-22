@@ -50,7 +50,7 @@ impl Policy {
                 .is_some_and(|pin| pin.path == origin.exe && Some(pin) == origin.image())
     }
 
-    pub(crate) fn panel_allowed(&self, origin: &Origin, panel_pid: Option<u32>) -> bool {
+    pub fn panel_allowed(&self, origin: &Origin, panel_pid: Option<u32>) -> bool {
         origin.is_panel(panel_pid)
             || self
                 .panel_control
@@ -124,17 +124,11 @@ fn approved(client: &Client, access: Access) -> bool {
     })
 }
 
-pub(crate) fn virtual_input(client: &Client) -> bool {
+pub fn virtual_input(client: &Client) -> bool {
     approved(client, Access::VirtualInput)
 }
 
-pub(crate) fn can_inject(state: &crate::state::State, object: &impl Resource) -> bool {
-    !state.session.greeter
-        && !state.session.lock.locked()
-        && object.client().as_ref().is_some_and(virtual_input)
-}
-
-pub(crate) fn can_use_method(object: &impl Resource) -> bool {
+pub fn can_use_method(object: &impl Resource) -> bool {
     object
         .client()
         .is_some_and(|client| approved(&client, Access::InputMethod))
@@ -148,18 +142,18 @@ fn png_writer(client: &Client) -> bool {
     })
 }
 
-pub(crate) fn clipboard(client: &Client) -> bool {
+pub fn clipboard(client: &Client) -> bool {
     approved(client, Access::Clipboard) || png_writer(client)
 }
 
-pub(crate) fn can_manage(object: &impl Resource) -> bool {
+pub fn can_manage(object: &impl Resource) -> bool {
     object
         .client()
         .is_some_and(|client| approved(&client, Access::Clipboard))
 }
 
 /// Managed screenshot clients can only publish a PNG, never subscribe or clear.
-pub(crate) fn can_publish(object: &impl Resource, mime: &str) -> bool {
+pub fn can_publish(object: &impl Resource, mime: &str) -> bool {
     object.client().is_some_and(|client| {
         approved(&client, Access::Clipboard) || (mime == "image/png" && png_writer(&client))
     })
@@ -167,14 +161,14 @@ pub(crate) fn can_publish(object: &impl Resource, mime: &str) -> bool {
 
 impl super::Origin {
     /// Only set on the public socket while the notifications companion's child PID is held by wm.
-    pub(crate) fn identify_notifications(&mut self, pid: Option<u32>) {
+    pub fn identify_notifications(&mut self, pid: Option<u32>) {
         if pid.is_some() && self.pid == pid {
             self.role = super::ClientRole::Notifications;
         }
     }
 
     /// The launched notifications daemon: it may only receive `notification_hold`.
-    pub(crate) fn is_notifications(&self, pid: Option<u32>) -> bool {
+    pub fn is_notifications(&self, pid: Option<u32>) -> bool {
         self.role == super::ClientRole::Notifications && self.pid == pid && self.sandbox.is_none()
     }
 }

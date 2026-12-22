@@ -72,7 +72,7 @@ impl State {
         clients.all(|client| client == owner).then_some(owner)
     }
 
-    pub(in super::super) fn identify_shortcut_owner(
+    pub(crate) fn identify_shortcut_owner(
         &mut self,
         bind: &WmShareV1,
         session: String,

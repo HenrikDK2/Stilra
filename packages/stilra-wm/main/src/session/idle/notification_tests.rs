@@ -78,8 +78,7 @@ fn input_restarts_a_nonzero_notification_timeout() {
 #[stilra_unit::test]
 fn sandboxed_client_cannot_see_idle_notifier_global() {
     use crate::{
-        capture::policy::Origin,
-        handlers::security_context::Sandbox,
+        capture::policy::{Origin, Sandbox},
         testing::{PassHarness, peer},
     };
     use std::{collections::BTreeMap, os::unix::net::UnixStream, sync::Arc};

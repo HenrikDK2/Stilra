@@ -12,6 +12,6 @@ pub(crate) struct PointerState {
     /// A pointer event group has reached a client queue since the last flush.
     pub(crate) frame_queued: Cell<bool>,
     pub(crate) consumed_buttons: u8,
-    pub(crate) cursor: crate::handlers::cursor_shape::Cursor,
+    pub(crate) cursor: wm_input::cursor::Cursor,
     pub(crate) lock: crate::handlers::input_lock::InputLock,
 }
