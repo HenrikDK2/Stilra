@@ -40,3 +40,48 @@ fn cleanup_clears_dangling_parent_id_when_parent_surface_dies() {
         .unwrap();
     assert_eq!(survivor.parent_id, None);
 }
+
+#[stilra_unit::test]
+fn child_windows_take_over_the_parent_of_a_closed_parent() {
+    let mut scene = Scene::new(1);
+    let ids: Vec<u32> = (4..9)
+        .map(|object| {
+            let index = scene.surface(0, object);
+            scene.state.surfaces[index].id
+        })
+        .collect();
+    let [root, middle, inner, child, other] = ids[..] else {
+        unreachable!()
+    };
+    let link = |state: &mut State, id: u32, parent: u32| {
+        let surface = state.surfaces.iter_mut().find(|s| s.id == id).unwrap();
+        surface.parent_id = Some(parent);
+    };
+    link(&mut scene.state, middle, root);
+    link(&mut scene.state, inner, middle);
+    link(&mut scene.state, child, inner);
+
+    // Both close in one pass.
+    let closed = [middle, inner];
+    scene
+        .state
+        .remove_matching_surfaces(|s| closed.contains(&s.id));
+    let parent = |state: &State, id: u32| {
+        let surface = state.surfaces.iter().find(|s| s.id == id).unwrap();
+        surface.parent_id
+    };
+    assert_eq!(parent(&scene.state, child), Some(root));
+
+    // X11 windows can name each other as parents.
+    link(&mut scene.state, child, middle);
+    link(&mut scene.state, middle, inner);
+    link(&mut scene.state, inner, middle);
+    scene
+        .state
+        .remove_matching_surfaces(|s| closed.contains(&s.id));
+    assert_eq!(parent(&scene.state, child), None);
+
+    link(&mut scene.state, other, root);
+    scene.state.remove_matching_surfaces(|s| s.id == root);
+    assert_eq!(parent(&scene.state, other), None);
+}

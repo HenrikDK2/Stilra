@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::profile::storage::Change;
+use std::collections::HashMap;
 
 impl State {
     pub(crate) fn note_resource_loss(&mut self) {
@@ -106,10 +107,11 @@ impl State {
     /// the surface itself when its object is also gone.
     pub(super) fn remove_matching_surfaces(&mut self, retire: impl Fn(&Surface) -> bool) -> bool {
         let mut changed = false;
-        let mut gone_ids = std::collections::HashSet::new();
+        // Every removed surface with the parent its child windows take over.
+        let mut gone = HashMap::new();
         self.surfaces.retain_mut(|s| {
             if retire(s) {
-                gone_ids.insert(s.id);
+                gone.insert(s.id, s.parent_id);
                 let alive = s.obj.is_alive();
 
                 if !alive
@@ -198,11 +200,17 @@ impl State {
             true
         });
 
-        if !gone_ids.is_empty() {
+        if !gone.is_empty() {
             for s in &mut self.surfaces {
-                if s.parent_id.is_some_and(|id| gone_ids.contains(&id)) {
-                    s.parent_id = None;
+                // Bounded: X11 windows name their own parents, so removed ones can form a cycle.
+                for _ in 0..gone.len() {
+                    match s.parent_id.and_then(|id| gone.get(&id)) {
+                        Some(parent) => s.parent_id = *parent,
+                        None => break,
+                    }
                 }
+
+                s.parent_id = s.parent_id.filter(|id| !gone.contains_key(id));
             }
         }
 
