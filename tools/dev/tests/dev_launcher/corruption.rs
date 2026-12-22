@@ -4,8 +4,9 @@ use super::support::{Fixture, copy_tree, flag, owners, stamp_file};
 use std::fs;
 use std::path::PathBuf;
 
-pub fn build_script_and_mutation(fx: &mut Fixture) {
-    fx.group("build-script-and-mutation");
+#[test]
+fn build_scripts_and_edits_during_a_build_are_not_trusted() {
+    let fx = Fixture::new();
     let root = fx.root.clone();
     let target = root.join(".target");
     let build_script = root.join("tools/dev/build.rs");
@@ -36,8 +37,9 @@ pub fn build_script_and_mutation(fx: &mut Fixture) {
 }
 
 /// Check cached dependency bytes before Cargo can compile them, using a private copy.
-pub fn registry_corruption(fx: &mut Fixture) {
-    fx.group("registry-corruption");
+#[test]
+fn corrupted_dependencies_are_refused_before_compiling() {
+    let fx = Fixture::built();
     let target = fx.root.join(".target");
     let registry = fx.stamp(&target).get("registry").items()[0]
         .as_str()

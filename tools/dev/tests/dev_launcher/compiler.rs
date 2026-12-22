@@ -1,12 +1,12 @@
 //! A same-version compiler change must rebuild related units and reject opaque reuse.
 
 use super::support::{
-    Env, Fixture, Identity, env_of, exec, flag, identity, merged, owners, phase, read, stamp_file,
+    Env, Fixture, Identity, env_of, exec, flag, identity, merged, owners, read, stamp_file,
     stamp_of, which,
 };
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use stilra_tool_common::json::Json;
 
 const BUILD: [&str; 5] = [
@@ -18,7 +18,6 @@ const BUILD: [&str; 5] = [
 ];
 
 type Protected = HashMap<String, Identity>;
-type Saved = Vec<(PathBuf, Vec<u8>)>;
 
 /// Install the `version` rustc stand-in at `proxy/rustc`, optionally keeping the old timestamps.
 pub fn install(fx: &Fixture, proxy: &Path, version: &str, keep_times: bool) {
@@ -77,30 +76,20 @@ pub fn unchanged(protected: &Protected) -> bool {
         .all(|(path, record)| identity(path) == *record)
 }
 
-fn prepare(fx: &Fixture, env: &Env) -> (Saved, Protected) {
+fn prepare(fx: &Fixture, env: &Env) -> Protected {
     let root = &fx.root;
-    let paths = [
-        "Cargo.toml",
-        "Cargo.lock",
-        "tools/dev/src/main.rs",
-        "tools/unrelated/Cargo.toml",
-    ]
-    .map(|n| root.join(n));
-    let original: Saved = paths
-        .iter()
-        .map(|p| (p.clone(), fs::read(p).unwrap()))
-        .collect();
-    let main = String::from_utf8(original[2].1.clone()).unwrap();
+    let paths = ["tools/unrelated/Cargo.toml", "tools/dev/src/main.rs"].map(|n| root.join(n));
+    let main = read(&paths[1]);
     let probe = "fn main() {\nprintln!(\"compiler={}\", if cfg!(launcher_compiler_changed) { \"new\" } else { \"old\" });";
-    fs::write(&paths[2], main.replacen("fn main() {", probe, 1)).unwrap();
+    fs::write(&paths[1], main.replacen("fn main() {", probe, 1)).unwrap();
     let legacy = root.join("tools/regex-old");
     fs::create_dir_all(legacy.join("src")).unwrap();
     fs::write(legacy.join("Cargo.toml"), "[package]\nname=\"regex-lite\"\nversion=\"0.1.8\"\nedition=\"2024\"\n[lints]\nworkspace=true\n").unwrap();
     fs::write(legacy.join("src/lib.rs"), "pub const LEGACY: usize = 8;\n").unwrap();
-    let unrelated = String::from_utf8(original[3].1.clone()).unwrap();
-    fs::write(&paths[3], format!("{unrelated}\n[dependencies]\nregex-old = {{ package=\"regex-lite\", path=\"../regex-old\" }}\n")).unwrap();
+    let unrelated = read(&paths[0]);
+    fs::write(&paths[0], format!("{unrelated}\n[dependencies]\nregex-old = {{ package=\"regex-lite\", path=\"../regex-old\" }}\n")).unwrap();
     fx.cargo(root, env, &["generate-lockfile", "--quiet", "--offline"]);
-    (original, protect(fx, root, env))
+    protect(fx, root, env)
 }
 
 fn invocations(log: &Path) -> Vec<String> {
@@ -264,8 +253,9 @@ fn redirected(fx: &Fixture, settings: &Env) {
     fs::write(&config, original).unwrap();
 }
 
-pub fn check(fx: &mut Fixture) {
-    fx.group("compiler");
+#[test]
+fn a_changed_compiler_rebuilds_related_units_only() {
+    let fx = Fixture::new();
     let proxy = fx.base.join("compiler-proxy");
     fs::create_dir_all(&proxy).unwrap();
     let log = fx.base.join("compiler-invocations");
@@ -276,31 +266,11 @@ pub fn check(fx: &mut Fixture) {
         ("LAUNCHER_TEST_RUSTC", &rustc.display().to_string()),
         ("LAUNCHER_TEST_RUSTC_LOG", &log.display().to_string()),
     ]);
-    install(fx, &proxy, "v1", false);
-    let (original, protected) = {
-        let _t = phase("compiler-prepare");
-        prepare(fx, &merged(&fx.env, &settings))
-    };
-    {
-        let _t = phase("compiler-replacement");
-        replacement(fx, &proxy, &settings, &log, &protected);
-    }
-    {
-        let _t = phase("compiler-native");
-        super::native::check(fx, &settings);
-    }
-    {
-        let _t = phase("compiler-opaque");
-        opaque(fx, &settings, &proxy);
-    }
+    install(&fx, &proxy, "v1", false);
+    let protected = prepare(&fx, &merged(&fx.env, &settings));
+    replacement(&fx, &proxy, &settings, &log, &protected);
+    super::native::check(&fx, &settings);
+    opaque(&fx, &settings, &proxy);
     assert!(unchanged(&protected));
-    {
-        let _t = phase("compiler-redirected");
-        redirected(fx, &settings);
-    }
-    for (path, contents) in original {
-        fs::write(path, contents).unwrap();
-    }
-    fs::remove_dir_all(fx.root.join("tools/regex-old")).unwrap();
-    fx.dev();
+    redirected(&fx, &settings);
 }

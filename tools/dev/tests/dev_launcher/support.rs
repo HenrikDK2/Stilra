@@ -1,11 +1,10 @@
 //! Shared fixture for the host launcher regression: a real Cargo workspace copy, the launcher
-//! invocation with its Cargo call log, and stamp, identity and phase-timing helpers.
+//! invocation with its Cargo call log, and stamp and identity helpers.
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 use stilra_tool_common::json::Json;
 use stilra_tool_common::testing::TempDir;
 
@@ -49,7 +48,6 @@ pub struct Fixture {
     pub log: PathBuf,
     pub env: Env,
     pub real_cargo: String,
-    group: Option<(String, Instant)>,
     _temp: TempDir,
 }
 
@@ -134,7 +132,21 @@ impl Call<'_> {
 }
 
 impl Fixture {
+    /// A fresh workspace with nothing built.
     pub fn new() -> Self {
+        let fixture = Self::empty();
+        fixture.workspace();
+        fixture
+    }
+
+    /// A fresh workspace after its first launch of `stilra-dev`.
+    pub fn built() -> Self {
+        let fixture = Self::new();
+        fixture.dev();
+        fixture
+    }
+
+    fn empty() -> Self {
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
             .canonicalize()
@@ -199,7 +211,6 @@ impl Fixture {
             log,
             env,
             real_cargo,
-            group: None,
             _temp: temp,
         }
     }
@@ -237,37 +248,5 @@ impl Fixture {
         lines
             .filter(|m| m.get("reason").as_str() == Some("compiler-artifact"))
             .collect()
-    }
-
-    pub fn group(&mut self, label: &str) {
-        self.end_group();
-        eprintln!("launcher-fixture-timing begin {label}");
-        self.group = Some((label.into(), Instant::now()));
-    }
-
-    pub fn end_group(&mut self) {
-        if let Some((label, started)) = self.group.take() {
-            eprintln!(
-                "launcher-fixture-timing end {label} {:.3}s",
-                started.elapsed().as_secs_f64()
-            );
-        }
-    }
-}
-
-/// Timed sub-phase, reported when dropped.
-pub struct Phase(&'static str, Instant);
-
-pub fn phase(label: &'static str) -> Phase {
-    Phase(label, Instant::now())
-}
-
-impl Drop for Phase {
-    fn drop(&mut self) {
-        eprintln!(
-            "launcher-fixture-timing phase {} {:.3}s",
-            self.0,
-            self.1.elapsed().as_secs_f64()
-        );
     }
 }

@@ -1,12 +1,13 @@
 //! Shared target directories, symlinked inputs, concurrent launches and unrelated output
 //! preservation.
 
-use super::support::{Fixture, copy_tree, env_of, exec, identity, merged, read, rewrite};
+use super::support::{Env, Fixture, copy_tree, env_of, exec, identity, merged, read, rewrite};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn shared_targets(fx: &mut Fixture) -> (PathBuf, std::collections::BTreeMap<String, String>) {
-    fx.group("shared-targets");
+#[test]
+fn checkouts_can_share_their_target_directories() {
+    let fx = Fixture::new();
     let (root, base) = (fx.root.clone(), fx.base.clone());
     let second = base.join("second root");
     fs::create_dir_all(&second).unwrap();
@@ -51,17 +52,18 @@ fn shared_targets(fx: &mut Fixture) -> (PathBuf, std::collections::BTreeMap<Stri
         root.join("tools/dev").display().to_string()
     );
     assert!(fx.call("dev").envs(&native_a).run().commands.is_empty());
-    (second, shared)
+    concurrent(&fx, &second, &shared);
 }
 
-fn symlinks(fx: &mut Fixture) {
-    fx.group("symlink-and-artifact-validation");
+#[test]
+fn linked_inputs_are_followed_and_linked_outputs_replaced() {
+    let fx = Fixture::built();
     let piece = fx.root.join("tools/dev/src/piece.rs");
     let piece_target = piece.with_file_name("linked.rs");
     fs::write(&piece_target, read(&piece)).unwrap();
     fs::remove_file(&piece).unwrap();
     std::os::unix::fs::symlink("linked.rs", &piece).unwrap();
-    assert_eq!(fx.dev().field("piece"), "piece-two");
+    assert_eq!(fx.dev().field("piece"), "piece-one");
     rewrite(&piece_target, "pub const VALUE: &str = \"linked-value\";\n");
     assert_eq!(fx.dev().field("piece"), "linked-value");
     fs::remove_file(&piece_target).unwrap();
@@ -82,8 +84,8 @@ fn symlinks(fx: &mut Fixture) {
     );
 }
 
-fn concurrent(fx: &mut Fixture, second: &Path, shared: &super::support::Env) {
-    fx.group("concurrent-launches");
+/// Two checkouts launched at the same time each run their own program.
+fn concurrent(fx: &Fixture, second: &Path, shared: &Env) {
     let env = merged(&fx.env, shared);
     let (root, outside) = (fx.root.clone(), fx.outside.clone());
     let launch = |path: &Path| {
@@ -105,8 +107,9 @@ fn concurrent(fx: &mut Fixture, second: &Path, shared: &super::support::Env) {
     });
 }
 
-fn preservation(fx: &mut Fixture) {
-    fx.group("unrelated-and-release-preservation");
+#[test]
+fn unrelated_and_release_outputs_are_left_alone() {
+    let fx = Fixture::built();
     let root = fx.root.clone();
     fx.cargo(
         &root,
@@ -140,11 +143,4 @@ fn preservation(fx: &mut Fixture) {
         unrelated_before,
         "unrelated workspace output changed"
     );
-}
-
-pub fn check(fx: &mut Fixture) {
-    let (second, shared) = shared_targets(fx);
-    symlinks(fx);
-    concurrent(fx, &second, &shared);
-    preservation(fx);
 }
