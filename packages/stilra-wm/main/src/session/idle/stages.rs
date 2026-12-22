@@ -1,53 +1,16 @@
-//! The built-in idle policy stages and what each one does.
-
-use std::time::Duration;
+//! What each built-in idle stage does.
 
 use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::Mode;
 use wayland_server::Resource;
-use wm_core::config::Idle as IdleConfig;
+use wm_session::idle::{
+    stage::Stage,
+    veil::{DIM_FADE_NS, dim_alpha},
+};
 
-use super::veil::{DIM_FADE_NS, dim_alpha};
 use crate::{state::State, trace::Event};
-
-pub(super) const COUNT: usize = 4;
 
 /// Smallest resident clean file mapping (radv, the wm text, large shared libs) released on idle.
 const IDLE_ZAP_MIN_KIB: u64 = 256;
-
-/// The `idle { }` stages in the order they run.
-#[derive(Clone, Copy)]
-pub(super) enum Stage {
-    Dim,
-    Lock,
-    ScreenOff,
-    Suspend,
-}
-
-impl Stage {
-    pub(super) const ALL: [Stage; COUNT] = [Self::Dim, Self::Lock, Self::ScreenOff, Self::Suspend];
-
-    pub(super) fn index(self) -> usize {
-        self as usize
-    }
-
-    pub(super) fn timeout(self, config: &IdleConfig) -> Option<Duration> {
-        match self {
-            Self::Dim => config.dim,
-            Self::Lock => config.lock,
-            Self::ScreenOff => config.screen_off,
-            Self::Suspend => config.suspend,
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::Dim => "dim",
-            Self::Lock => "lock",
-            Self::ScreenOff => "screen-off",
-            Self::Suspend => "suspend",
-        }
-    }
-}
 
 /// Apps left running write without limit, and nothing else wakes up to notice.
 fn trim_app_output() {

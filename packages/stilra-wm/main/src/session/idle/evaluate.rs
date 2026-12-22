@@ -5,9 +5,11 @@ use std::io;
 use wayland_server::Resource;
 use wm_core::config::Idle as IdleConfig;
 
-use super::stages::Stage;
 use crate::{state::State, trace::Event};
-use wm_session::idle::battery;
+use wm_session::idle::{
+    battery,
+    stage::{self, Stage},
+};
 
 /// Keeps the earlier of two deadlines.
 fn earliest(next: &mut Option<u64>, due: u64) {
@@ -162,7 +164,7 @@ impl State {
             self.dirty.add(self.bounds());
         }
 
-        self.session.idle.fired = [false; super::stages::COUNT];
+        self.session.idle.fired = [false; stage::COUNT];
 
         let mut woke_inhibitor = false;
         for inhibitor in &mut self.session.idle.inhibitors {
@@ -303,7 +305,7 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use super::super::{NANOS_PER_MILLISECOND, stages, test_client::Pair};
+    use super::super::{NANOS_PER_MILLISECOND, stage, test_client::Pair};
     use std::time::Duration;
 
     #[stilra_unit::test]
@@ -317,7 +319,7 @@ mod tests {
         let mut next = None;
         pair.state.run_due_stages(now, now, false, &mut next);
         assert_eq!(next, Some(u64::MAX));
-        assert_eq!(pair.state.session.idle.fired, [false; stages::COUNT]);
+        assert_eq!(pair.state.session.idle.fired, [false; stage::COUNT]);
         assert!(!pair.state.session.idle.veil.active());
     }
 }

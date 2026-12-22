@@ -175,7 +175,7 @@ fn hdr_mixed_tuned() {
     mixed(TUNING, false);
 }
 
-/// Darkness of the settled dim veil (`session/idle/veil.rs` `DIM_ALPHA`).
+/// Darkness of the settled dim veil (`wm_session::idle::veil` `DIM_ALPHA`).
 const DIM_ALPHA: u32 = 160;
 
 /// A ten-bit SDR code (widened from eight bits) under the veil, as SDR mode shades it.
