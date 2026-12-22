@@ -140,6 +140,27 @@ fn directories_missing_from_the_index_are_tried_again() {
     assert_eq!(tree.unchanged(), !blocked, "readable again");
 }
 
+/// Two changes within one tick of the file system's clock leave the same time behind.
+#[test]
+fn a_change_in_the_same_clock_tick_as_the_index_is_found() {
+    let mut tree = Tree::new(2);
+    let directory = tree.sandbox.join("home/d1");
+    fs::write(directory.join("before.txt"), "").unwrap();
+    let tick = SystemTime::now();
+    let set = || {
+        let file = fs::File::open(&directory).unwrap();
+        file.set_modified(tick).unwrap();
+    };
+
+    set();
+    tree.index();
+    assert!(tree.unchanged());
+
+    fs::rename(directory.join("before.txt"), directory.join("after.txt")).unwrap();
+    set();
+    assert!(!tree.unchanged());
+}
+
 #[test]
 fn many_moved_times_ask_for_a_new_index_with_the_new_states() {
     let directories = REREAD_LIMIT;
