@@ -17,9 +17,8 @@
 use super::cloud_env::{self, JUST_VERSION, WILD_VERSION};
 use super::env_util::{find_in, var};
 use crate::common::repo;
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::Write;
-use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Instant;
 
@@ -33,29 +32,25 @@ fn dev(words: &[&str]) -> Cmd {
     cmd(&[&["tools/scripts/dev/dev"], words].concat())
 }
 
+const LOG: &str = ".target/logs/cloud-setup.log";
+
 struct Setup {
-    log: PathBuf,
+    log: File,
     env: Vec<(String, String)>,
     failed: bool,
     start: Instant,
 }
 
 impl Setup {
-    fn logfile(&self) -> File {
-        OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.log)
-            .expect("cloud-setup log")
-    }
-
     /// Run the commands in order inside one time limit; true when all succeed.
     fn chain(&self, limit: u64, commands: &[Cmd]) -> i32 {
         let begin = Instant::now();
 
         for words in commands {
             let left = limit.saturating_sub(begin.elapsed().as_secs()).max(1);
-            let (out, err) = (self.logfile(), self.logfile());
+            let (Ok(out), Ok(err)) = (self.log.try_clone(), self.log.try_clone()) else {
+                return 127;
+            };
             let status = Command::new("timeout")
                 .args(["-k", "10", &left.to_string()])
                 .args(words)
@@ -81,7 +76,7 @@ impl Setup {
         } else {
             name.to_string()
         };
-        let _ = writeln!(self.logfile(), "== {name}: {shown}");
+        let _ = writeln!(self.log, "== {name}: {shown}");
         let code = self.chain(limit, commands);
         self.failed |= code != 0;
         let status = if code == 0 {
@@ -247,7 +242,7 @@ fn native_warm(setup: &mut Setup, exe: &str) -> ExitCode {
         }
     }
 
-    let log = setup.log.display().to_string();
+    let log = repo::root().join(LOG).display().to_string();
     setup.total(&log);
 
     if setup.failed {
@@ -312,7 +307,7 @@ fn nix_mode(setup: &mut Setup) -> ExitCode {
         ])],
     );
     setup.step("nixout", 1500, &[nix_out("look"), nix_out("files-runtime")]);
-    setup.total(".target/logs/cloud-setup.log");
+    setup.total(LOG);
 
     ExitCode::SUCCESS
 }
@@ -321,8 +316,14 @@ pub fn run(_args: &[String]) -> ExitCode {
     let root = repo::root();
     let _ = std::fs::create_dir_all(root.join(".target/logs"));
     let _ = std::fs::create_dir_all(root.join(".target/dev-env"));
-    let log = root.join(".target/logs/cloud-setup.log");
-    let _ = File::create(&log);
+    let log = root.join(LOG);
+    let log = match File::create(&log) {
+        Ok(file) => file,
+        Err(error) => {
+            eprintln!("cloud-setup: {}: {error}", log.display());
+            return ExitCode::FAILURE;
+        }
+    };
     let mut setup = Setup {
         log,
         env: Vec::new(),
