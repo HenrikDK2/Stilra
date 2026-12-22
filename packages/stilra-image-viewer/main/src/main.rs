@@ -51,11 +51,13 @@ fn run() -> std::io::Result<()> {
     };
     let mut app = Viewer::new(path)?;
     let wake = app.loader.readiness();
+    let hidden = std::cell::Cell::new(false);
     let header = Layout::new(Rect::new(0, 0, SIZE.width as i32, SIZE.height as i32), true).drag();
     Overlay::dialog("image-viewer", SIZE)
         .movable("Image Viewer", header)
         .resizable(MIN)
         .wake_on(wake.as_fd())
+        .report_hidden(&hidden)
         .run(
             &mut app,
             |size| Layout::new(Rect::new(0, 0, size.width as i32, size.height as i32), true),
@@ -73,7 +75,10 @@ fn run() -> std::io::Result<()> {
                 },
                 |app: &Viewer, layout: &Layout, x, y| app.view.pointer_hit(layout, x, y),
             ),
-            Viewer::update,
+            |app: &mut Viewer| {
+                app.loader.set_hidden(hidden.get(), Some(&app.view));
+                app.update()
+            },
             |app, brush, layout, _| app.view.paint(brush, layout, monotonic_ns()),
         )?;
 

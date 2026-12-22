@@ -264,6 +264,11 @@ impl Server {
                     )]
                 }
             }
+            // Callers such as gdbus introspect first and wait seconds for the answer.
+            _ if message.flags & NO_REPLY_EXPECTED_FLAG == 0 => vec![message.error(
+                "org.freedesktop.DBus.Error.UnknownInterface",
+                "No such interface on this object",
+            )],
             _ => return Ok(changes),
         };
 

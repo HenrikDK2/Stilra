@@ -68,6 +68,8 @@ pub struct Overlay {
     frost_region: FrostRegion,
     /// The compositor closed the surface.
     closed: bool,
+    /// The dialog window is minimized or fully hidden.
+    hidden: bool,
     input: Vec<Input>,
     modifiers: KeyMods,
     clipboard: Option<crate::text_field::Clipboard>,
@@ -131,6 +133,8 @@ impl XdgHandler for Overlay {
     type Key = ();
 
     fn xdg_configure(&mut self, _: (), configure: Configure) {
+        self.hidden = configure.states.contains(crate::wl::xdg::State::Suspended);
+
         if let (Some(view), Some(dialog)) = (&mut self.view, self.dialog) {
             view.configure(dialog.configured(configure.size, view.size()));
         }
@@ -268,6 +272,7 @@ impl Overlay {
             frost: Frost::bind(&globals, &compositor, &queue),
             frost_region: FrostRegion::default(),
             closed: false,
+            hidden: false,
             input: Vec::new(),
             modifiers: KeyMods::NONE,
             clipboard: None,
