@@ -8,7 +8,7 @@
 
 ## Journeys
 
-Write `tests/journey_*.rs`, grouped in `tests/journeys/main.rs` (or `tests/<group>/main.rs`): one `mod` per file, one link per group, cases `file::case`. Assert with bound waits; first await a click's focus, a window's map, a fake's delivered reply.
+Write `tests/journey_*.rs`, grouped in `tests/journeys/main.rs` (or `tests/<group>/main.rs`): one `mod` per file, one link per group, cases `file::case`. Assert with bound waits; first await a click's focus, a window's map, a delivered reply, never a pause without events.
 
 - Merge matching journeys, preserving assertions, risks, docs and paths. Separate for different apps, boot modes, fixtures or clearer failures.
 - Booted journeys and `just session` screenshots use the default [config](../../tools/fixtures/standard-config) and wallpaper; cases add only functional settings.

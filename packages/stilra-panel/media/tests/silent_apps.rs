@@ -99,6 +99,12 @@ fn percent(media: &Media) -> Option<u16> {
     media.apps().rows().first().and_then(|row| row.percent())
 }
 
+/// Whether the connection to the session manager is open. After the list was closed it stays
+/// only until the last write is confirmed.
+fn asks(media: &Media) -> bool {
+    media.fds().any(|source| source.key >> 27 == 1)
+}
+
 fn open(media: &mut Media) {
     media.show_apps(true);
     media.set_running(firefox());
@@ -149,7 +155,7 @@ fn a_silent_app_keeps_its_level_across_the_card_and_the_panel() {
     media.send_app_levels();
     // Closed at once, with the write still on its way.
     media.show_apps(false);
-    while serve(&mut media, 300) {}
+    until(&mut media, "the end of the write", |media| !asks(media));
 
     // Another panel, which knows nothing, reads what was kept.
     let mut fresh = connect();
