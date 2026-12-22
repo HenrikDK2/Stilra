@@ -2,6 +2,7 @@
 
 mod actions_cache_report;
 mod advisories;
+mod allowlist;
 mod audited_hashes;
 mod build_shape;
 mod cargo_runs;
