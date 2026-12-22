@@ -1,7 +1,7 @@
 //! Named steps of one KMS frame: the early gate, the cursor path note and the bookkeeping.
 
 use super::super::{CursorPlane, blobs::Blobs, plan::Plan, restore::ColorRestore};
-use super::super::{Session, frame_trace, pacing, plan::Result, timing};
+use super::super::{Phase, Session, frame_trace, pacing, plan::Result, timing};
 use super::paint_dumb;
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys::event::StallWatchdog;
@@ -13,7 +13,8 @@ impl Session<'_> {
     pub(super) fn frame_gate(&mut self, state: &mut State) -> Result<Option<(bool, bool)>> {
         state.discard_blanked_damage();
 
-        if self.power_gate(state)? {
+        if self.power_gate(state)? || self.phase == Phase::Paused {
+            state.release_without_frame();
             return Ok(None);
         }
 

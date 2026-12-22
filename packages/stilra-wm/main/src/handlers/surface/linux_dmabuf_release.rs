@@ -78,6 +78,21 @@ impl Release {
 }
 
 impl State {
+    /// Releases what the next frame would, while the display is off or another session has
+    /// it: no frame comes, and a program without a free buffer stops until one does.
+    pub(crate) fn release_without_frame(&mut self) {
+        let drawing = self
+            .render
+            .gpu
+            .as_ref()
+            .is_some_and(|gpu| gpu.core.pending.is_some() || gpu.core.capture.holds_fence());
+
+        if self.dma_release.pending() && !drawing {
+            self.dma_release.submit();
+            self.finish_dma_release();
+        }
+    }
+
     pub(crate) fn finish_dma_release(&mut self) {
         // opt-switch: owner=lead since=2026-12-16
         if stilra_sys::opt!("dma-release-holds-once") {

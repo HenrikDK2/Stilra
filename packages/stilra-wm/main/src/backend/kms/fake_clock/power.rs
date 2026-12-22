@@ -1,7 +1,7 @@
 //! Display power on the fake clock: the steps of `backend/kms/power.rs` without a card.
 //! While off no flip or callback vblank is armed; a wake composes a full frame.
 
-use super::Clock;
+use super::{Clock, Phase};
 
 #[cfg(feature = "unit-tests")]
 #[path = "power_tests.rs"]
@@ -9,6 +9,18 @@ mod tests;
 use crate::{backend::kms::power::Step, state::State, trace::Event};
 
 impl Clock {
+    /// Whether no frame can come; the draw stops here.
+    pub(super) fn held(&mut self, state: &mut State) -> bool {
+        let held =
+            self.phase == Phase::Paused || self.phase == Phase::Active && self.power_gate(state);
+
+        if held {
+            state.release_without_frame();
+        }
+
+        held
+    }
+
     /// Applies the power step before a draw; returns whether the draw stops here.
     pub(super) fn power_gate(&mut self, state: &mut State) -> bool {
         let dark = state.output_may_sleep(state.outputs[0].id);

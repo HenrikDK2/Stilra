@@ -1,9 +1,11 @@
 //! `slowest [--base REF] [--min SECS]`: the changed crates' tests, twice at once; slow ones.
+//! Both runs share one sandbox, so they also meet each other's files, sockets and locks.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::process::Command;
 
-use crate::{Outcome, changed, code_byte, root, say, sayln, spawn, timing};
+use crate::{Outcome, cargo, changed, code_byte, root, say, sayln, spawn, timing};
 
 /// Log lines shown when a run fails.
 const TAIL: usize = 30;
@@ -37,15 +39,30 @@ fn options(args: &[String]) -> Result<Options, String> {
     Ok(options)
 }
 
-/// `cargo nextest run -p a -p b EXTRA...` in the workspace root.
-fn nextest(workspace: &std::path::Path, crates: &[String], extra: &[&str]) -> Command {
-    let mut command = Command::new("cargo");
-    command.current_dir(workspace).args(["nextest", "run"]);
-    for name in crates {
-        command.args(["-p", name]);
-    }
-    command.args(extra).envs(timing::NEXTEST_ENV);
+/// Builds the tests and the `journey-wm` that app journeys drive, as `test-crates` does.
+const BUILD: &str = r#"cargo flow-build --quiet --locked -p wm-journey --bin journey-wm &&
+exec "$@""#;
+/// Runs the command twice at once, each into its log; prints both exit codes. A shell starts
+/// background jobs with interrupts ignored, which the tests would inherit: `env` undoes that.
+const TWICE: &str = r#"one=$1 two=$2; shift 2
+env --default-signal=INT,QUIT "$@" >"$one" 2>&1 & first=$!
+"$@" >"$two" 2>&1; second=$?
+wait "$first"; echo "$? $second""#;
+
+/// `sh -c SCRIPT sh LOGS... cargo nextest run ...` in the sandbox of `test-crates`.
+fn sandboxed(workspace: &Path, script: &str, logs: &[&str], nextest: &[String]) -> Command {
+    let mut command = Command::new(workspace.join("tools/scripts/dev/sandbox"));
+    command.current_dir(workspace).arg("env");
+    command.args(timing::NEXTEST_ENV.map(|(name, value)| format!("{name}={value}")));
+    command.args(["sh", "-c", script, "sh"]).args(logs);
+    command.args(nextest);
     command
+}
+
+/// The two exit codes `TWICE` printed.
+fn codes(text: &str) -> Option<[i32; 2]> {
+    let (first, second) = text.lines().last()?.split_once(' ')?;
+    Some([first.parse().ok()?, second.parse().ok()?])
 }
 
 pub fn main(args: &[String], out: &mut String) -> Outcome {
@@ -60,22 +77,35 @@ pub fn main(args: &[String], out: &mut String) -> Outcome {
         sayln!(out, "slowest: no crate changed since {base}");
         return Ok(0);
     }
+    let no_run = cargo::nextest(&crates, &["--no-run"]);
     let build = spawn::log_path(&root, "slowest-build")?;
-    let (code, text) = spawn::logged(&mut nextest(&root, &crates, &["--no-run"]), &build)?;
+    let (code, text) = spawn::logged(&mut sandboxed(&root, BUILD, &[], &no_run), &build)?;
     if code != 0 {
         say!(out, "slowest: build failed\n{}", spawn::tail(&text, TAIL));
         return Ok(code_byte(code));
     }
-    let logs = [
-        spawn::log_path(&root, "slowest-1")?,
-        spawn::log_path(&root, "slowest-2")?,
-    ];
-    let first = spawn::start(&mut nextest(&root, &crates, &[]), &logs[0])?;
-    let second = spawn::start(&mut nextest(&root, &crates, &[]), &logs[1])?;
-    let runs = [
-        spawn::finish(first, &logs[0])?,
-        spawn::finish(second, &logs[1])?,
-    ];
+    // The sandbox can write below `.target` only.
+    let logs = [".target/logs/slowest-1.log", ".target/logs/slowest-2.log"];
+    let folder = root.join(".target/logs");
+    std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let run = cargo::nextest(&crates, &cargo::RUN);
+    let both = spawn::log_path(&root, "slowest")?;
+    let (code, text) = spawn::logged(&mut sandboxed(&root, TWICE, &logs, &run), &both)?;
+    let Some(codes) = codes(&text).filter(|_| code == 0) else {
+        say!(
+            out,
+            "slowest: the sandbox failed\n{}",
+            spawn::tail(&text, TAIL)
+        );
+        return Ok(code_byte(code.max(1)));
+    };
+    let read = |log: &str| {
+        let path = root.join(log);
+        std::fs::read(&path)
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))
+    };
+    let runs = [(codes[0], read(logs[0])?), (codes[1], read(logs[1])?)];
     let mut times = BTreeMap::new();
     for (_, text) in &runs {
         timing::record(&mut times, text);
@@ -97,7 +127,7 @@ pub fn main(args: &[String], out: &mut String) -> Outcome {
         say!(
             out,
             "slowest: a run exited {code}; log {}\n{}",
-            log.display(),
+            log,
             spawn::tail(text, TAIL)
         );
         return Ok(code_byte(*code));
@@ -139,13 +169,54 @@ mod tests {
     }
 
     #[test]
-    fn nextest_names_each_crate() {
-        let command = nextest(
-            std::path::Path::new("e"),
-            &["a".into(), "b".into()],
-            &["--no-run"],
+    fn tests_run_in_the_sandbox_with_timed_lines() {
+        let command = sandboxed(Path::new("/w"), TWICE, &["1", "2"], &["cargo".into()]);
+        assert_eq!(command.get_program(), "/w/tools/scripts/dev/sandbox");
+        let args: Vec<_> = command.get_args().filter_map(|a| a.to_str()).collect();
+        assert_eq!(args[..2], ["env", "NEXTEST_STATUS_LEVEL=pass"]);
+        assert_eq!(args[5..10], [TWICE, "sh", "1", "2", "cargo"]);
+    }
+
+    #[test]
+    fn twice_runs_both_and_reports_each_code() {
+        let dir = std::env::temp_dir().join(format!("kit-twice-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Each run waits for the other's file, so they must overlap; the later one fails.
+        let script = r#"n=0; mkdir a 2>/dev/null || { mkdir b; n=3; }
+i=0; until [ -d a ] && [ -d b ]; do i=$((i + 1)); [ $i -lt 500 ] || exit 9; sleep 0.01; done
+echo "ran $1"; exit $n"#;
+        let out = Command::new("sh")
+            .current_dir(&dir)
+            .args([
+                "-c", TWICE, "sh", "1.log", "2.log", "sh", "-c", script, "x", "y",
+            ])
+            .output()
+            .unwrap();
+        let mut found = codes(&String::from_utf8_lossy(&out.stdout)).unwrap();
+        found.sort_unstable();
+        let logs = ["1.log", "2.log"].map(|l| std::fs::read_to_string(dir.join(l)).unwrap());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, [0, 3]);
+        assert_eq!(logs, ["ran y\n", "ran y\n"]);
+    }
+
+    #[test]
+    fn both_runs_can_be_interrupted() {
+        let out = Command::new("sh")
+            .args(["-c", TWICE, "sh", "/dev/null", "/dev/null"])
+            .args(["sh", "-c", "kill -INT $$; exit 7"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            codes(&String::from_utf8_lossy(&out.stdout)),
+            Some([130, 130])
         );
-        let args: Vec<_> = command.get_args().collect();
-        assert_eq!(args, ["nextest", "run", "-p", "a", "-p", "b", "--no-run"]);
+    }
+
+    #[test]
+    fn a_sandbox_that_prints_no_codes_is_not_a_pass() {
+        assert_eq!(codes("warning\n0 100\n"), Some([0, 100]));
+        assert_eq!(codes("sandbox: no bwrap\n"), None);
+        assert_eq!(codes(""), None);
     }
 }

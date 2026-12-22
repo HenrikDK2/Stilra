@@ -3,6 +3,7 @@ use std::cell::{Cell, RefCell};
 use wm_core::layout::Rect;
 
 mod occlusion;
+pub(crate) mod overdue;
 
 /// The occluded surfaces of the last frame, keyed by what they depend on.
 #[derive(Default)]
@@ -99,7 +100,7 @@ impl State {
 
     /// Sorted ids of surfaces with frame callbacks waiting that nothing of can show: opaque
     /// surfaces above cover their whole image. A throttled surface gets its callbacks on
-    /// the frame that uncovers it, because uncovering is damage. Partially visible,
+    /// the frame that uncovers it, because uncovering is damage, or once `overdue`. Partially visible,
     /// captured, animated and translucent-covered surfaces keep their callbacks.
     ///
     /// The occluded set of all placed surfaces is cached between frames while nothing it

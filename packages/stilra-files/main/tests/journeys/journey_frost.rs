@@ -1,6 +1,6 @@
 //! Check both window surfaces while an open Properties dialog is idle.
 
-use stilra_journey::{Control, Meta, Options, Pixels, files_a, frame};
+use stilra_journey::{Control, Meta, Options, Pixels, files_a, files_b, frame};
 
 const FILES_FROST: Meta = Meta {
     name: "files_frost",
@@ -40,8 +40,7 @@ fn files_frost() {
         let app = files.app;
         files_a::listed(j, app, &folder, 1);
         j.key("Home");
-        j.key("Alt+Return");
-        files_a::until_logged(j, app, "files-properties-frame tab=General");
+        files_b::open_properties(j, app);
         j.key("Ctrl+Shift+Tab");
         files_a::until_logged(j, app, "files-properties-frame tab=Storage");
 

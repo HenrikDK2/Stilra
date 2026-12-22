@@ -7,7 +7,7 @@ mod pairing;
 #[path = "details/rows.rs"]
 mod rows;
 #[path = "details/slide.rs"]
-mod slide;
+pub(crate) mod slide;
 
 use crate::{
     popup::{Control, Detail},

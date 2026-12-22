@@ -1,5 +1,6 @@
-//! Fixtures the Files journeys of group B share: tiny Windows PE programs and PNG artwork.
+//! What the Files journeys of group B share: tiny Windows PE programs, PNG artwork and dialogs.
 
+use crate::{Compositor, Journey};
 use stilra_image::{Image, Png};
 
 /// Offset of the `.rsrc` payload in the file and its address when loaded.
@@ -197,4 +198,16 @@ pub fn pe(resources: &[u8], declared: Option<u32>) -> Vec<u8> {
     header.extend_from_slice(resources);
 
     header
+}
+
+/// Opens Properties of the selection on its first tab, ready for keys. The app logs the frame
+/// while it paints, before the window exists for the compositor, so keys sent at that point
+/// still reach the main window.
+pub fn open_properties<C: Compositor>(journey: &mut Journey<C>, app: usize) {
+    let main = journey.focused();
+    journey.key("Alt+Return");
+    crate::files_a::until_logged(journey, app, "files-properties-frame tab=General");
+    journey.until("Properties to take the keyboard", |j| {
+        j.focused().is_some_and(|window| Some(window) != main)
+    });
 }

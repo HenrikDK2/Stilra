@@ -4,6 +4,7 @@
 mod bounded;
 mod owned;
 mod preserve;
+mod scan;
 #[cfg(test)]
 mod tests;
 

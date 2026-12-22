@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::{Outcome, root, say, sayln, spawn, split_command};
+use crate::{Outcome, cargo, root, say, sayln, spawn, split_command};
 
 /// Output lines of the test run shown.
 const SHOWN: usize = 15;
@@ -48,7 +48,8 @@ pub fn apply(text: &str, line: usize, old: &str, new: &str) -> Result<String, St
     Ok(lines.concat())
 }
 
-/// Tracked and untracked, not ignored, files of the worktree at `root`.
+/// Tracked and untracked, not ignored, files of the worktree at `root`. Submodules are listed
+/// as one folder each and stay out: they hold no code of the workspace.
 fn listed(root: &Path) -> Result<BTreeSet<String>, String> {
     let out = Command::new("git")
         .arg("-C")
@@ -71,7 +72,7 @@ fn listed(root: &Path) -> Result<BTreeSet<String>, String> {
     let text = String::from_utf8(out.stdout).map_err(|_| "a file name is not UTF-8")?;
     Ok(text
         .split('\0')
-        .filter(|p| !p.is_empty())
+        .filter(|p| !p.is_empty() && !root.join(p).is_dir())
         .map(str::to_string)
         .collect())
 }
@@ -144,14 +145,31 @@ pub fn verdict(code: i32) -> (&'static str, u8) {
     }
 }
 
-/// Runs `bin/run cargo nextest run TEST_ARGS` in the scratch copy root.
+/// Makes `copy` a repository root of its own. The tools look upwards for `.git`; without one
+/// they would find the worktree around the copy and test that, where the edit is missing.
+fn own_root(copy: &Path) -> Result<(), String> {
+    if copy.join(".git").exists() {
+        return Ok(());
+    }
+    let made = Command::new("git")
+        .args(["init", "--quiet"])
+        .arg(copy)
+        .output()
+        .map_err(|e| format!("cannot run git: {e}"))?;
+    if made.status.success() {
+        return Ok(());
+    }
+    Err(format!(
+        "git init: {}",
+        String::from_utf8_lossy(&made.stderr).trim()
+    ))
+}
+
+/// Runs the tests of the scratch copy in the sandbox and build of `test-crates`.
 fn test(root: &Path, copy: &Path, test_args: &[String]) -> Result<(i32, String), String> {
     let log = spawn::log_path(root, "mutate")?;
-    let mut command = Command::new(root.join("bin/run"));
-    command
-        .current_dir(copy)
-        .args(["cargo", "nextest", "run"])
-        .args(test_args);
+    let mut command = Command::new(root.join("tools/scripts/dev/sandbox"));
+    command.current_dir(copy).args(cargo::given(test_args));
     spawn::logged(&mut command, &log)
 }
 
@@ -168,6 +186,7 @@ pub fn main(args: &[String], out: &mut String) -> Outcome {
     let lock_path = root.join("target/mutate/lock");
     let lock = fs::File::create(&lock_path).map_err(io(&lock_path))?;
     lock.lock().map_err(io(&lock_path))?;
+    own_root(&copy)?;
     sync(&root, &copy, &listed(&root)?)?;
     let dest = copy.join(&file);
     let original = fs::read_to_string(&dest).map_err(io(&dest))?;
@@ -260,5 +279,49 @@ mod tests {
             error.starts_with(&from.join("x").display().to_string()),
             "{error}"
         );
+    }
+
+    fn git(dir: &Path, args: &[&str]) {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    }
+
+    #[test]
+    fn a_submodule_is_not_listed_as_a_file() {
+        let dir = std::env::temp_dir().join(format!("kit-submodule-{}", std::process::id()));
+        let inner = dir.join("module");
+        fs::create_dir_all(&inner).unwrap();
+        for repo in [&dir, &inner] {
+            git(repo, &["init", "--quiet"]);
+            fs::write(repo.join("a"), "1").unwrap();
+            git(repo, &["add", "a"]);
+            git(repo, &["commit", "--quiet", "-m", "a"]);
+        }
+        git(
+            &dir,
+            &["-c", "advice.addEmbeddedRepo=false", "add", "module"],
+        );
+        let found = listed(&dir).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, ["a".to_string()].into());
+    }
+
+    #[test]
+    fn the_copy_is_its_own_repository_root() {
+        let dir = std::env::temp_dir().join(format!("kit-root-{}", std::process::id()));
+        let copy = dir.join("target/mutate/tree");
+        fs::create_dir_all(&copy).unwrap();
+        git(&dir, &["init", "--quiet"]);
+        own_root(&copy).unwrap();
+        own_root(&copy).unwrap();
+        let found = copy.ancestors().find(|d| d.join(".git").exists());
+        assert_eq!(found, Some(copy.as_path()));
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

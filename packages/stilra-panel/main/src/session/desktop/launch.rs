@@ -55,10 +55,7 @@ pub(crate) struct Launches {
 
 impl Default for Launches {
     fn default() -> Self {
-        let divisor = stilra_sys::test_string!("WM_TEST_TIME_SCALE")
-            .and_then(|value| value.parse::<u32>().ok())
-            .unwrap_or(1)
-            .max(1);
+        let divisor = stilra_os::time::scale();
 
         Self {
             items: Vec::new(),
