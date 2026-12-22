@@ -96,3 +96,30 @@ fn windows_and_workspaces_survive_any_order_of_events() {
         }
     }
 }
+
+/// The chosen primary monitor takes number one when it first arrives. A monitor that wakes
+/// from standby or comes back is no new one, and no window ever moves.
+#[test]
+fn only_the_first_arrival_of_the_chosen_monitor_moves_numbers_up() {
+    let mut desk = Desk::before_startup(Numbered);
+    desk.rules.primary = 2;
+    desk.rules.primary_chosen = true;
+    desk.connect("ac");
+    for number in 1..=4 {
+        desk.press(number);
+        desk.model.insert_with_geometry(number as u32, None, None);
+    }
+    let places = |desk: &Desk| [1, 2, 3, 4].map(|id| desk.model.workspace_of(id));
+    let numbers = |desk: &Desk| [1, 2, 3].map(|id| desk.model.monitor_number(id - 1));
+    let before = places(&desk);
+    assert_eq!(numbers(&desk), [Some(1), Some(2), None]);
+
+    desk.connect("abc");
+    let (settled, shown) = (numbers(&desk), desk.shown().0);
+    assert_eq!(settled, [Some(2), Some(1), Some(3)]);
+    for set in ["ac", "c", "bc", "b", "ab", "abc"] {
+        desk.connect(set);
+        assert_eq!(places(&desk), before, "{set}");
+    }
+    assert_eq!((numbers(&desk), desk.shown().0), (settled, shown));
+}
