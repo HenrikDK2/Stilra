@@ -92,7 +92,7 @@ fn programs_learn_the_colours_of_their_monitor() {
     let mut scene = Scene::new(1);
     let state = &mut scene.state;
     state.add_outputs(1);
-    state.display_replaced(LEFT, 60_000);
+    state.display_replaced(1, LEFT, 60_000);
     let ids: Vec<_> = state.outputs.iter().map(|output| output.id).collect();
     let color = |state: &State, id| state.views.color_of(Some(id), &state.render);
     assert_eq!(color(state, ids[0]), None);

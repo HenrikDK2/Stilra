@@ -18,7 +18,7 @@ fn desktop() -> Option<Scene> {
     let state = &mut scene.state;
     state.add_outputs(1);
     state.outputs[1].set_native_size(RIGHT);
-    state.display_replaced(LEFT, 60_000);
+    state.display_replaced(1, LEFT, 60_000);
     let size = (state.w, state.h);
     let renderer = crate::gpu::Selection::Vulkan.open("headless", size).ok()?;
     state.render.gpu = Some(crate::gpu::Renderer::new(renderer));
@@ -160,7 +160,7 @@ fn damage_goes_to_the_monitors_that_show_it() {
     let mut scene = Scene::new(1);
     let state = &mut scene.state;
     state.add_outputs(1);
-    state.display_replaced(LEFT, 60_000);
+    state.display_replaced(1, LEFT, 60_000);
     let ids: Vec<_> = state.outputs.iter().map(|output| output.id).collect();
     state.split_views(&ids);
     let edge = state.outputs[1].canvas.x;

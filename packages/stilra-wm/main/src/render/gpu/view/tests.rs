@@ -9,7 +9,7 @@ fn a_monitor_waits_for_the_running_frame_of_another() {
     let mut scene = Scene::new(0);
     let state = &mut scene.state;
     state.add_outputs(1);
-    state.display_replaced((64, 48), 60_000);
+    state.display_replaced(1, (64, 48), 60_000);
     let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", (64, 48)) else {
         return eprintln!("skipped: no Vulkan device");
     };

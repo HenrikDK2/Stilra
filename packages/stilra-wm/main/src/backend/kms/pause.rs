@@ -37,6 +37,16 @@ impl Head<'_> {
         state.display_left();
     }
 
+    /// Lets go of the planes and framebuffers. Another session draws now.
+    fn leave_planes(&mut self, state: &mut State, cooperative: bool) {
+        restore_for_pause(cooperative, || self.restore_output());
+        self.begin_pause(state);
+        let card = self.plan.card.clone();
+        self.clips.reset(&card);
+        state.clear_scanout(&card);
+        state.direct.planes = None;
+    }
+
     /// HDR replaces only display resources; the card/input watches stay registered.
     pub(super) fn disarm_for_replacement(&self) -> Result<()> {
         disarm(self.pace.deadline, || self.pace.timer.set_at(0))?;
@@ -61,14 +71,14 @@ impl Seat<'_> {
 
 impl Session<'_> {
     pub fn pause(&mut self, state: &mut State, cooperative: bool) -> Result<()> {
-        restore_for_pause(cooperative, || self.head.restore_output());
+        for mut head in self.others.drain(..).rev() {
+            state.in_view(head.output, |state| head.leave_planes(state, cooperative));
+            state.drop_view(head.output);
+        }
 
-        self.head.begin_pause(state);
-        let card = self.head.plan.card.clone();
-        self.head.clips.reset(&card);
-        state.clear_scanout(&card);
-        state.direct.planes = None;
-        if let Err(error) = self.poll.unwatch(card.as_fd()) {
+        self.head.leave_planes(state, cooperative);
+
+        if let Err(error) = self.poll.unwatch(self.head.plan.card.as_fd()) {
             stilra_log::warn!("kms", "pause: unwatch card failed: {error}");
         }
         self.seat.release_inputs(state);

@@ -35,7 +35,7 @@ fn a_monitor_plugged_in_while_locked_shows_nothing_of_the_desktop() {
     for locked in [false, true] {
         let mut scene = Scene::new(1);
         let state = &mut scene.state;
-        state.display_replaced(LEFT, 60_000);
+        state.display_replaced(1, LEFT, 60_000);
         let size = (state.w, state.h);
         let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", size) else {
             return eprintln!("skipped: no Vulkan device");

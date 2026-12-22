@@ -131,6 +131,8 @@ fn open<'a>(
     let error = match found {
         Ok((mut session, planes)) => {
             show(&mut session, options, state, planes);
+            // Nobody listened to plugging meanwhile.
+            session.probe();
             return Ok(session);
         }
         Err(error) => error,
@@ -155,7 +157,7 @@ fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes:
     let size = (plan.mode.hdisplay.into(), plan.mode.vdisplay.into());
 
     planes.install(state);
-    state.display_replaced(size, plan.refresh_mhz());
+    state.display_replaced(session.head.output, size, plan.refresh_mhz());
 
     if plan.color.hdr.is_none() && state.render.output_color.take().is_some() {
         state.set_output_color(Default::default());
