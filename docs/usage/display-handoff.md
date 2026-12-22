@@ -54,20 +54,22 @@ physical signal continuity is unverified.
 
 ## Read the log
 
-Run as root, for the greeter's journal:
+Run as root:
 
 ```sh
-journalctl -b -g 'neutral scanout|display rollback|first display commit|login (exit|handoff|first|plain|wallpaper)'
+journalctl -b -g 'display keeper|neutral scanout|greeter frame|display rollback|first display commit|login (exit|handoff|first|plain|wallpaper)'
 ```
 
 `retained=true`: the copy survived. `content=true`: it held the picture.
 `modeset=false`: the link stayed.
 
-- `login handoff frame`: `login_screen=false` warns. `after_disconnect_ms`:
-  negative if drawn before.
-- `login exit hold started`/`ended`: `reason`, `held_ms`.
-- `login first frame`: `output`, `wallpaper`, `waited_ms`, `wait`, `black`;
-  `kept_picture`: greeter's picture until then.
-- `map_after_commit_ms`: wallpaper's map after that; negative before.
-- `login plain background`: warns, wallpaper missing.
-- `login wallpaper replaced plain background`/`still missing`: `plain_ms`.
+- Desktop: `login first frame with wallpaper`, `on plain background` or
+  `black`. `kept_picture`: greeter's picture until then.
+- `login plain background` warns.
+- `login wallpaper replaced plain background`, `still missing`, `arrived during
+  black fade`.
+- `map_after_commit_ms`: wallpaper's map after the first frame; negative before.
+- Greeter: `login handoff frame` (`login_screen=false` warns), `login exit
+  hold started`/`ended`.
+
+Issue reports keep only desktop messages, no fields.

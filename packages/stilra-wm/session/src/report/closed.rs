@@ -1,5 +1,5 @@
 //! Closed-vocabulary projection of log rows for a report: no free text leaves the machine.
-use super::logs::session_rows;
+use super::{logs::session_rows, sign_in};
 use std::{collections::HashSet, sync::LazyLock};
 
 /// Components that write logs (process names, compile-time constants).
@@ -109,7 +109,7 @@ static REASONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
 });
 /// Static message templates (no interpolated values).
 static MESSAGES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
-    HashSet::from([
+    let mut messages = HashSet::from([
         "starting",
         "starting compositor",
         "panel configuration",
@@ -143,7 +143,9 @@ static MESSAGES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "wm-portal: Start refused: unknown session or sources not selected",
         "wm-portal: Start failed: the source picker could not open (no wm link or overlay)",
         "wm-portal: Start failed: the stream ended before it started (no producer, PipeWire or format failure)",
-    ])
+    ]);
+    messages.extend(sign_in::ALL);
+    messages
 });
 
 /// The source location a crash report heads with `crash_at=file:line`, kept only as a

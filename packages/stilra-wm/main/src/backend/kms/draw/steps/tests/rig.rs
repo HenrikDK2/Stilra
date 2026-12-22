@@ -23,6 +23,10 @@ use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_surface_v1::{self as lock_surface, ExtSessionLockSurfaceV1 as LockSurface},
     ext_session_lock_v1::ExtSessionLockV1 as Lock,
 };
+use wayland_protocols_wlr::layer_shell::v1::client::{
+    zwlr_layer_shell_v1::{Layer, ZwlrLayerShellV1 as LayerShell},
+    zwlr_layer_surface_v1::{self as layer_surface, Anchor, ZwlrLayerSurfaceV1 as LayerSurface},
+};
 use wayland_server::Display;
 
 /// One monitor, small enough for the software renderer and whole at scale 1.15.
@@ -41,7 +45,7 @@ struct Probe {
 
 crate::testing::peer::record_globals!(Probe);
 
-noop_core!(Probe: WlCompositor, WlSurface, WlOutput, wl_shm::WlShm, WlShmPool, WlBuffer, LockManager, Lock);
+noop_core!(Probe: WlCompositor, WlSurface, WlOutput, wl_shm::WlShm, WlShmPool, WlBuffer, LockManager, Lock, LayerShell);
 
 impl Dispatch<LockSurface, ()> for Probe {
     fn event(
@@ -53,6 +57,26 @@ impl Dispatch<LockSurface, ()> for Probe {
         _: &QueueHandle<Self>,
     ) {
         if let lock_surface::Event::Configure {
+            serial,
+            width,
+            height,
+        } = event
+        {
+            probe.configure = Some((serial, width, height));
+        }
+    }
+}
+
+impl Dispatch<LayerSurface, ()> for Probe {
+    fn event(
+        probe: &mut Self,
+        _: &LayerSurface,
+        event: layer_surface::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let layer_surface::Event::Configure {
             serial,
             width,
             height,
@@ -192,6 +216,27 @@ impl Rig {
         let format = wl_shm::Format::Xrgb8888;
 
         pool.create_buffer(0, width, height, width * 4, format, q, ())
+    }
+
+    /// Maps a wallpaper as a client does, from its first commit to its buffer.
+    pub(super) fn show_wallpaper(&mut self) {
+        let client = self.peer();
+        let q = &client.queue.handle();
+        let surface = client.bind::<WlCompositor>(4).create_surface(q, ());
+        let shell = client.bind::<LayerShell>(1);
+        let namespace = "wallpaper".into();
+        let role = shell.get_layer_surface(&surface, None, Layer::Background, namespace, q, ());
+        role.set_anchor(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right);
+        surface.commit();
+        self.pump();
+
+        let probe = &mut self.client[0].as_mut().unwrap().probe;
+        let (serial, width, height) = probe.configure.take().expect("configured");
+        role.ack_configure(serial);
+        let size = (width as i32, height as i32);
+        surface.attach(Some(&self.buffer(size)), 0, 0);
+        surface.commit();
+        self.pump();
     }
 
     /// The greeter ends: its connection closes while its process still runs.
