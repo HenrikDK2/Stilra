@@ -3,6 +3,9 @@
 use super::{OPAQUE, composite};
 use crate::Image;
 
+mod blend;
+pub(super) use blend::{Sample, Taps};
+
 /// Mapping from output pixels to input pixels along one axis.
 pub(super) struct Axis {
     /// Input length in pixels.
@@ -103,18 +106,9 @@ pub(super) struct Raster<'a> {
 }
 
 /// Keeps adjacent filtered source rows available across vertical taps.
-struct FilteredRows<'a, T = [f64; 3]> {
+struct FilteredRows<'a, T> {
     pixels: [&'a mut [T]; 2],
     indices: [Option<usize>; 2],
-}
-
-impl FilteredRows<'_> {
-    #[inline]
-    fn row(&mut self, raster: &Raster<'_>, taps: &TapTable, source_y: usize) -> &[[f64; 3]] {
-        let slot = self.load(source_y, |row| raster.filter_row(source_y, taps, row));
-
-        self.pixels[slot]
-    }
 }
 
 impl<T> FilteredRows<'_, T> {
@@ -131,24 +125,10 @@ impl<T> FilteredRows<'_, T> {
     }
 }
 
-/// Packs BGR channel sums, rounding half up.
-#[inline]
-fn pack(rgb: [f64; 3]) -> u32 {
-    OPAQUE | ((rgb[2] + 0.5) as u32) << 16 | ((rgb[1] + 0.5) as u32) << 8 | (rgb[0] + 0.5) as u32
-}
-
 /// A weight on the 2^-20 grid as an integer; `Axis::exact_pair` guarantees the grid.
 #[inline]
 fn grid(weight: f64) -> u32 {
     (weight * f64::from(1_u32 << 20)) as u32
-}
-
-/// Adds `weight` times the BGR channels of `pixel` to `sums`.
-#[inline]
-fn accumulate(sums: &mut [f64; 3], pixel: u32, weight: f64) {
-    for (channel, sum) in sums.iter_mut().enumerate() {
-        *sum += f64::from(pixel >> (channel * 8) & 255) * weight;
-    }
 }
 
 impl Raster<'_> {
@@ -188,23 +168,6 @@ impl Raster<'_> {
         }
     }
 
-    /// Filters one composited source row through the horizontal taps.
-    #[inline]
-    fn filter_row(&self, source_y: usize, taps: &TapTable, horizontal: &mut [[f64; 3]]) {
-        let width = self.source.width;
-        let row = &self.source.pixels[source_y * width..][..width];
-
-        for (x, sample) in horizontal.iter_mut().enumerate() {
-            let mut rgb = [0.; 3];
-
-            for &(source_x, weight) in taps.column(x) {
-                accumulate(&mut rgb, composite(row[source_x], self.background), weight);
-            }
-
-            *sample = rgb;
-        }
-    }
-
     /// Filter one source row when every column has two taps, in units of 2^-20.
     fn filter_pairs(
         &self,
@@ -230,7 +193,7 @@ impl Raster<'_> {
 
     /// Fuse the two vertical taps with the output store. Every weight is a multiple
     /// of 2^-20, so integer sums equal the exact products the float kernel rounds.
-    fn rows_exact_pairs(&self, band: &mut [u32], first_y: usize, taps: &TapTable) {
+    pub(super) fn rows_exact_pairs(&self, band: &mut [u32], first_y: usize, taps: &TapTable) {
         const HALF: u64 = 1 << 39;
         let left = (self.stride - self.scaled_width) / 2;
         let (pairs, _) = taps.taps.as_chunks::<2>();
@@ -265,79 +228,6 @@ impl Raster<'_> {
                 });
                 *pixel = OPAQUE | channel[2] << 16 | channel[1] << 8 | channel[0];
             }
-        }
-    }
-
-    /// Paints scaled rows starting at output row `first_y` into `band`.
-    ///
-    /// `scratch` holds two filtered rows and, for the general path, one row of sums.
-    pub(super) fn rows(
-        &self,
-        band: &mut [u32],
-        first_y: usize,
-        taps: &TapTable,
-        scratch: &mut [[f64; 3]],
-        exact_pairs: bool,
-    ) {
-        if exact_pairs {
-            self.rows_exact_pairs(band, first_y, taps);
-            return;
-        }
-
-        let (even, rest) = scratch.split_at_mut(self.scaled_width);
-        let (odd, sums) = rest.split_at_mut(self.scaled_width);
-        let mut filtered = FilteredRows {
-            pixels: [even, odd],
-            indices: [None; 2],
-        };
-
-        // A different addition order can affect rounding only near half a unit.
-        // Each nonnegative channel sum is bounded by 255; allow for all multiplies and adds.
-        let error = 4096.
-            * f64::EPSILON
-            * (self.x_axis.ratio.ceil() + 2.)
-            * (self.y_axis.ratio.ceil() + 2.);
-
-        for (i, destination) in band.chunks_exact_mut(self.stride).enumerate() {
-            let y = first_y + i;
-            let mut vertical = self.y_axis.taps(y);
-            // Both the reduction box and enlargement tent have at least one tap.
-            let (source_y, weight) = vertical.next().unwrap();
-            let first = filtered.row(self, taps, source_y);
-
-            for (sum, sample) in sums.iter_mut().zip(first) {
-                *sum = sample.map(|channel| channel * weight);
-            }
-
-            for (source_y, y_weight) in vertical {
-                let horizontal = filtered.row(self, taps, source_y);
-
-                for (sum, sample) in sums.iter_mut().zip(horizontal) {
-                    for channel in 0..3 {
-                        sum[channel] += sample[channel] * y_weight;
-                    }
-                }
-            }
-
-            self.store_row(destination, sums, y, error);
-        }
-    }
-
-    /// Rounds `sums` into `destination`, recomputing pixels whose rounding
-    /// could differ from `exact` by more than `error`.
-    #[inline]
-    fn store_row(&self, destination: &mut [u32], sums: &[[f64; 3]], y: usize, error: f64) {
-        let left = (self.stride - self.scaled_width) / 2;
-
-        for (x, (&rgb, pixel)) in sums.iter().zip(&mut destination[left..]).enumerate() {
-            let near_half = rgb
-                .into_iter()
-                .any(|value| ((value - value as u32 as f64) - 0.5).abs() <= error);
-            *pixel = if near_half {
-                self.exact(x, y)
-            } else {
-                pack(rgb)
-            };
         }
     }
 }

@@ -40,7 +40,7 @@ fn exact_pairs_include_aligned_boxes_but_exclude_half_pixel_crops() {
         raster.paint_exact(&mut reference);
         let taps = TapTable::new(&raster.x_axis, raster.scaled_width);
         let mut output = [0; 8];
-        raster.rows(&mut output, 0, &taps, &mut [[0.; 3]; 4], true);
+        raster.rows_exact_pairs(&mut output, 0, &taps);
         assert_eq!(output, reference);
     }
 
@@ -82,7 +82,7 @@ fn exact_pairs_match_direct_kernel_at_edges_and_rounding_ties() {
         raster.paint_exact(&mut reference);
         let taps = TapTable::new(&raster.x_axis, raster.scaled_width);
         let mut output = [0; 11 * 7];
-        raster.rows(&mut output, 0, &taps, &mut [[0.; 3]; 18], true);
+        raster.rows_exact_pairs(&mut output, 0, &taps);
 
         assert_eq!(output, reference);
     }
@@ -126,8 +126,110 @@ fn integer_pairs_match_direct_kernel_on_a_lock_preview_upscale() {
     raster.paint_exact(&mut reference);
     let taps = TapTable::new(&raster.x_axis, raster.scaled_width);
     let mut output = vec![0; 160 * 96];
-    raster.rows(&mut output[..160 * 40], 0, &taps, &mut [], true);
-    raster.rows(&mut output[160 * 40..], 40, &taps, &mut [], true);
+    raster.rows_exact_pairs(&mut output[..160 * 40], 0, &taps);
+    raster.rows_exact_pairs(&mut output[160 * 40..], 40, &taps);
 
     assert_eq!(output, reference);
+}
+
+/// Every rounding the float lanes can get wrong must fall back to the direct kernel.
+#[test]
+fn blended_rows_match_the_direct_kernel_for_any_ratio_and_transparency() {
+    let mut state = 0x9e37_79b9_u32;
+    let mut random = || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state
+    };
+    let (width, height) = (97, 41);
+    let noise: Vec<u32> = (0..width * height).map(|_| random()).collect();
+    // Few levels make sums land on and beside exact ties; opaque ones skip the background.
+    let ties = noise
+        .iter()
+        .map(|p| 0xff00_0000 | p & 0x0001_0101)
+        .collect();
+    let bright = noise
+        .iter()
+        .map(|p| 0xff00_0000 | p | 0x00fe_fefe)
+        .collect();
+
+    for pixels in [noise, ties, bright] {
+        let source = Image {
+            width,
+            height,
+            pixels,
+        };
+
+        for (out_width, out_height) in [
+            (64, 27),
+            (96, 40),
+            (98, 42),
+            (145, 61),
+            (291, 123),
+            (31, 13),
+            (48, 82),
+            (13, 5),
+            (5, 3),
+            (1, 1),
+        ] {
+            let axis = |input: usize, output: usize| Axis {
+                input,
+                ratio: input as f64 / output as f64,
+                offset: 0.,
+            };
+            let raster = Raster {
+                source: &source,
+                background: 0x0044_8811,
+                x_axis: axis(width, out_width),
+                y_axis: axis(height, out_height),
+                stride: out_width + 3,
+                scaled_width: out_width,
+            };
+            let mut reference = vec![7; raster.stride * out_height];
+            let mut output = reference.clone();
+            raster.paint_exact(&mut reference);
+            let taps = Taps::new(TapTable::new(&raster.x_axis, out_width));
+            let mut scratch = vec![[0.; 4]; taps.scratch(out_width)];
+            let split = out_height / 2;
+            let (top, bottom) = output.split_at_mut(raster.stride * split);
+            raster.rows_blended(top, 0, &taps, &mut scratch);
+            raster.rows_blended(bottom, split, &taps, &mut scratch);
+            assert_eq!(output, reference, "{out_width}x{out_height}");
+        }
+    }
+}
+
+#[test]
+fn an_unscaled_crop_copies_what_the_direct_kernel_computes() {
+    let pixels = (0..10 * 6_u32)
+        .map(|i| i.wrapping_mul(0x9e37_79b9) | if i % 3 == 0 { 0xff00_0000 } else { 0 })
+        .collect();
+    let source = Image {
+        width: 10,
+        height: 6,
+        pixels,
+    };
+
+    // Fill crops one axis; an odd overhang still has to blend.
+    for (width, height) in [(4, 6), (10, 2), (10, 6), (5, 6), (10, 3)] {
+        let axis = |input: usize, output: usize| Axis {
+            input,
+            ratio: 1.,
+            offset: (input - output) as f64 * 0.5,
+        };
+        let raster = Raster {
+            source: &source,
+            background: 0x0044_8811,
+            x_axis: axis(10, width),
+            y_axis: axis(6, height),
+            stride: width,
+            scaled_width: width,
+        };
+        let mut reference = vec![0; width * height];
+        raster.paint_exact(&mut reference);
+        let rendered =
+            crate::render(Some(&source), width, height, crate::Mode::Fill, 0x0044_8811).unwrap();
+        assert_eq!(rendered, reference, "{width}x{height}");
+    }
 }

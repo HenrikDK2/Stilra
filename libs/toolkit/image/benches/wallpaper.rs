@@ -49,6 +49,14 @@ fn main() {
         }
     }
 
+    // Many taps per pixel: the direct kernel's fallback costs the most here.
+    for size in [256, 48, 16] {
+        bench.run(&format!("wallpaper/reduce_{size}"), || {
+            let pixels = render(Some(&image), size, size, Mode::Fill, 0);
+            black_box(pixels.expect("placed").len())
+        });
+    }
+
     bench.run("wallpaper/stretch_2560x1440", || {
         let pixels = render(Some(&image), 2560, 1440, Mode::Stretch, 0);
         black_box(pixels.expect("placed").len())
