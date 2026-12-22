@@ -45,7 +45,9 @@ impl State {
             return;
         }
 
-        self.repack_outputs();
+        if self.repack_outputs() {
+            self.stop_direct_captures();
+        }
         self.keep_pointer(&pointer);
         self.trace_scale();
 

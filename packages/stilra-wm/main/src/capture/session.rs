@@ -168,6 +168,23 @@ impl Session {
         self.content != Content::Cursor && self.window.is_none()
     }
 
+    /// Its output kept its size and is at `canvas` now. The next frame of each buffer is a
+    /// whole one, as its slot was made for the old place.
+    pub(super) fn move_output(&mut self, canvas: Rect) {
+        let Some((_, place)) = &mut self.output else {
+            return;
+        };
+        let (x, y) = (canvas.x - place.x, canvas.y - place.y);
+        *place = canvas;
+
+        if self.content != Content::Cursor
+            && let Some(frame) = &mut self.frame
+        {
+            frame.crop.x += x;
+            frame.crop.y += y;
+        }
+    }
+
     /// Whether `object` is this session's pending wlr-screencopy frame.
     pub(crate) fn frame_is(&self, object: &ZwlrScreencopyFrameV1) -> bool {
         self.frame
