@@ -12,6 +12,8 @@
 //! fast path's result: callbacks moved, nothing else changed.
 
 mod digest;
+#[cfg(feature = "unit-tests")]
+mod tests;
 use super::{State, Surface};
 use std::sync::OnceLock;
 use wayland_server::protocol::wl_surface::WlSurface;
@@ -74,9 +76,9 @@ impl State {
         surface.decoration_scale == decoration && surface.scale == scale
     }
 
-    /// A floating tile already matches the size the client committed last.
-    fn tile_settled(&self, surface: &Surface) -> bool {
-        let floating = self.model.floating(surface.id);
+    /// A floating tile follows the size the client committed; whether it does already.
+    pub(super) fn tile_settled(&self, surface: &Surface) -> bool {
+        let floating = self.model.floating(surface.id) && !self.model.fullscreen(surface.id);
 
         !floating
             || match (surface.rect, self.model.rect(surface.id)) {
