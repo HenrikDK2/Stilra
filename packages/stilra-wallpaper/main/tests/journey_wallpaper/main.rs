@@ -239,7 +239,7 @@ fn wallpaper_webp_folder() {
         fs::create_dir_all(&nested).unwrap();
         fs::write(
             nested.join("green.WeBp"),
-            include_bytes!("../../../../libs/toolkit/image/tests/images/webp-green.webp"),
+            include_bytes!("../../../../../libs/toolkit/image/tests/images/webp-green.webp"),
         )
         .unwrap();
         let config = journey.root().join("wallpaper.conf");
