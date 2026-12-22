@@ -28,6 +28,8 @@ pub(crate) struct Agent {
     request: Option<(Message, PairingPrompt)>,
     display: Option<(u32, PairingPrompt)>,
     pub(super) discovery: Option<String>,
+    /// What was asked for while a start or stop was still unanswered.
+    pub(super) wanted: Option<bool>,
 }
 
 impl Agent {
@@ -121,6 +123,13 @@ impl Bluetooth {
             }
             Pending::Pair | Pending::RegisterAgent => self.clear_pairing(),
             _ => {}
+        }
+
+        // Asked for during the last call. A failed start leaves nothing to stop.
+        if let Some(start) = self.bluetooth_agent.wanted.take()
+            && start != self.bluetooth_agent.discovery.is_some()
+        {
+            return self.set_discovery(bus, start);
         }
 
         Ok(())

@@ -74,3 +74,51 @@ fn attached_commands_reach_the_service_until_the_bus_is_removed() {
     );
     system.answer_pairing(42, None).unwrap();
 }
+
+/// Closing the popup right after starting a scan must still end the scan.
+#[test]
+fn a_stop_during_the_start_of_discovery_follows_its_reply() {
+    use stilra_dbus::{Kind, Value, testing};
+
+    let Some(bus) = testing::TestBus::start() else {
+        return;
+    };
+    let mut bluez = bus.peer();
+    let serial = bluez.bus.request_name("org.bluez", 0).unwrap();
+    bluez.reply(serial);
+    let mut objects = testing::FixtureObjects::new("/");
+    objects.insert(
+        "/adapter",
+        "org.bluez.Adapter1",
+        [("Powered", Value::Bool(true))],
+    );
+    let (sender, calls) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        while let Some(call) = bluez.receive_until_closed(|message| message.kind == Kind::Call) {
+            let answer = objects.reply(&call).unwrap_or_else(|| {
+                let _ = sender.send(call.member.clone().unwrap_or_default());
+                call.reply(vec![])
+            });
+            bluez.bus.send(answer).unwrap();
+        }
+    });
+    let mut client = bus.peer();
+    let mut service = stilra_bluetooth::Bluetooth::attach(&mut client.bus).unwrap();
+    let dispatch = |service: &mut stilra_bluetooth::Bluetooth,
+                    client: &mut testing::ScriptedPeer| {
+        let mut message = client.receive(|_| true);
+        service.dispatch(&mut client.bus, &mut message).unwrap();
+    };
+
+    while service.current().is_none() {
+        dispatch(&mut service, &mut client);
+    }
+
+    service.set_discovery(&mut client.bus, true).unwrap();
+    service.set_discovery(&mut client.bus, false).unwrap();
+    // The replies to both calls.
+    dispatch(&mut service, &mut client);
+    dispatch(&mut service, &mut client);
+    let calls: Vec<String> = calls.try_iter().collect();
+    assert_eq!(calls, ["StartDiscovery", "StopDiscovery"]);
+}

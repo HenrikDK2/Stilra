@@ -20,6 +20,11 @@ use super::{
 trait Steps {
     type Filesystem;
 
+    /// Comes before the copy too: a folder that cannot be flushed must not cost the source.
+    fn open_folder(&self, folder: &Path) -> io::Result<File> {
+        File::open(folder)
+    }
+
     /// Comes before the copy, because `sync_copy` fails only for write errors after it.
     /// None when the copy must flush file by file.
     fn open(&self, stage: &Path) -> io::Result<Option<Self::Filesystem>>;
@@ -72,18 +77,32 @@ fn move_with(
     copy: impl FnOnce(&Path, Policy) -> io::Result<Vec<cleanup::Copy>>,
 ) -> io::Result<Entry> {
     let original = source.symlink_metadata()?;
-    // Opened before the copy: a folder that cannot be flushed must not cost the source.
-    let folder = File::open(destination.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+    let parent = destination.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    // A folder may accept files without letting us read it, and only a readable one can be
+    // flushed on its own. Flushing its whole filesystem makes the rename durable too.
+    let (folder, denied) = match steps.open_folder(parent) {
+        Ok(folder) => (Some(folder), None),
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => (None, Some(error)),
+        Err(error) => return Err(error),
+    };
     let stage = Stage::beside(destination)?;
     let payload = stage.path().join("payload");
     // One flush covers a whole tree. A single file, a removable drive and a filesystem that
     // leaves data in the drive's cache are flushed file by file while copying.
-    let filesystem = if original.is_dir() && !crate::devices::removable(folder.metadata()?.dev()) {
+    let whole_tree =
+        original.is_dir() && !crate::devices::removable(stage.path().metadata()?.dev());
+    let filesystem = if whole_tree || folder.is_none() {
         steps.open(stage.path())?
     } else {
         None
     };
-    let options = if filesystem.is_some() {
+
+    if let (None, Some(denied)) = (&filesystem, denied) {
+        return Err(denied);
+    }
+
+    let at_once = filesystem.as_ref().filter(|_| whole_tree);
+    let options = if at_once.is_some() {
         CopyOptions::default()
     } else {
         CopyOptions::default().removable()
@@ -101,7 +120,7 @@ fn move_with(
         }
     };
 
-    if let Some(filesystem) = &filesystem {
+    if let Some(filesystem) = at_once {
         steps.sync_copy(filesystem)?;
         checkpoint(cancel)?;
     }
@@ -114,7 +133,11 @@ fn move_with(
             copy.published_at(&payload, destination)?;
         }
         // Without this a power cut could undo the rename after the source is gone.
-        steps.sync_folder(&folder)?;
+        match (&folder, &filesystem) {
+            (Some(folder), _) => steps.sync_folder(folder)?,
+            (None, Some(filesystem)) => steps.sync_copy(filesystem)?,
+            (None, None) => unreachable!("refused before the copy"),
+        }
         steps.retire(&copies, &original)
     };
     retire()

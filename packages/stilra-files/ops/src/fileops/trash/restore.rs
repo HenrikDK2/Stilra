@@ -110,18 +110,16 @@ pub(in super::super) fn restore(path: &Path) -> io::Result<()> {
     let safe_destination =
         PathBuf::from(format!("/proc/self/fd/{}", parent_dir.as_raw_fd())).join(file_name);
 
-    stilra_os::file_tree::relocate(path, &safe_destination).map_err(|error| {
-        match error.kind() {
-            io::ErrorKind::AlreadyExists => io::Error::new(
-                error.kind(),
-                format!("{} already exists", destination.display()),
-            ),
-            _ if error.raw_os_error() == Some(18) => io::Error::other(format!(
-                "{} is on another volume than the Trash",
-                destination.display()
-            )),
-            _ => error,
-        }
+    super::super::relocate(path, &safe_destination).map_err(|error| match error.kind() {
+        io::ErrorKind::AlreadyExists => io::Error::new(
+            error.kind(),
+            format!("{} already exists", destination.display()),
+        ),
+        _ if error.raw_os_error() == Some(18) => io::Error::other(format!(
+            "{} is on another volume than the Trash",
+            destination.display()
+        )),
+        _ => error,
     })?;
 
     remove_record(&record)
