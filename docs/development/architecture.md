@@ -44,9 +44,9 @@ Pair `MenuStack::size_in` with `scroll_at`.
 [`stilra-ui`](../../libs/toolkit/ui/src) owns widgets, layout, paint, input, focus, selection and transitions. Apps own [state/actions](design.md). [`stilra-ui-core`](../../libs/toolkit/ui-core/src) provides painting, text and input through `stilra-ui` re-exports. Compositor uses core.
 `SectionList::open_amount` synchronizes `TreeRow` disclosures with layout.
 Pair `paint_checked_link` with `checked_link_height` for two-line destinations.
-`ScrollWindow::with_height` handles partial uniform rows. Use `ScrollDriver` for variable layouts. Share `scroll::thumb` geometry for painting and dragging.
-`NotificationCard::reply_with_focus` preserves visible drafts across focus changes.
+`ScrollWindow::with_height` handles partial uniform rows. Use `ScrollDriver` for variable layouts. Share `scroll::thumb` for painting and dragging.
+`NotificationCard::reply_with_focus` preserves drafts across focus changes.
 Name key codes from `stilra-input`. Filter untrusted names with `stilra_announce`.
-`Icons::preload` and `Hold` cap icon waits at 100 ms. The disk cache stores each absent icon once per process.
+`Icons::preload` and `Hold` cap icon waits at 100 ms. Misses reach disk once.
 
-Captures spill (`profile-capture-spill`). `PropertyRow` and `SettingsGroup::property` expose values. `CopyStatus` times `CopyFeedback` after `Clipboard::copy` submission. `Row::leading_insets` and `reserve_right` align columns. `Theme::positive()` and `Theme::error_text()` adapt colors. Panel services share `ServiceCard`.
+Captures spill (`profile-capture-spill`). `PropertyRow` and `SettingsGroup::property` expose values. `CopyStatus` times `CopyFeedback` after `Clipboard::copy`. `Row::leading_insets` and `reserve_right` align columns. `Theme::positive()` and `Theme::error_text()` adapt colors. Panel services share `ServiceCard`.
