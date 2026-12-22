@@ -5,8 +5,8 @@ mod apps;
 mod command;
 pub mod cue;
 mod link;
-mod prime;
 mod restore;
+mod session;
 mod snapshot;
 mod source_mute;
 #[cfg(test)]
@@ -15,6 +15,7 @@ mod wire;
 pub use apps::{AppClient, Identity, app_entry};
 pub use link::{AudioEvent, LazyClient, Link};
 pub use restore::{Entry, Kept, entry_label};
+pub use session::{Session, SessionEvent, socket_path};
 pub use snapshot::{Audio, Endpoint, scaled, spread, volume_percent, volume_raw};
 use std::{
     collections::HashMap,
@@ -109,7 +110,6 @@ pub struct Client {
     pending: HashMap<u32, u32>,
     source_mute: source_mute::Confirmation,
     apps: apps::Watch,
-    prime: prime::Prime,
     /// `INIT_*` bits seen so far; the snapshot is available once all are set.
     initialized: u8,
     pub snapshot: Audio,
@@ -145,7 +145,6 @@ impl Client {
             pending: HashMap::new(),
             source_mute: source_mute::Confirmation::default(),
             apps: apps::Watch::default(),
-            prime: prime::Prime::default(),
             initialized: 0,
             snapshot: Audio::default(),
         };
@@ -266,6 +265,7 @@ impl Client {
             }
             SERVER => {
                 self.apps.server = apps::Server::named(fields.text()?.unwrap_or_default());
+                self.snapshot.session_managed = self.apps.server == apps::Server::PipeWire;
                 // Version, user name and host name.
                 for _ in 0..3 {
                     fields.text()?;
@@ -291,7 +291,7 @@ impl Client {
                 Ok(true)
             }
             STREAMS => {
-                let (mut streams, carriers) = prime::split(snapshot::sink_inputs(fields)?);
+                let mut streams = snapshot::sink_inputs(fields)?;
                 if self.apps.server == apps::Server::PipeWire {
                     snapshot::mark_unsettled(&mut streams, &self.snapshot.streams);
                     for stream in &mut streams {
@@ -300,7 +300,6 @@ impl Client {
                 }
                 self.snapshot.streams = streams;
                 self.initialized |= INIT_STREAMS;
-                self.carriers_listed(&carriers)?;
 
                 Ok(true)
             }

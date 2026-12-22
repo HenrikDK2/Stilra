@@ -1,7 +1,7 @@
 use super::MAX_ROWS;
 use crate::Endpoint;
 use crate::apps::Running;
-use crate::apps::tests::{FULL, List, THIRTY, app, client, stream};
+use crate::apps::tests::{FULL, List, THIRTY, UNKNOWN, app, client, stream};
 
 #[test]
 fn only_apps_that_can_play_are_listed() {
@@ -52,7 +52,7 @@ fn electron_apps_are_listed_by_program_and_share_no_write() {
     let list = List::open(vec![electron(7, "Discord"), electron(8, ".teams-wrapped")]);
     let labels: Vec<_> = list.rows().iter().map(|row| row.0).collect();
     assert_eq!(labels[..2], ["Discord", "teams"]);
-    assert!(list.apps.shares_entry(&list.apps.memory.apps[0].app));
+    assert!(list.apps.memory.shared(&list.apps.memory.apps[0]));
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn the_list_opens_with_who_plays_first_and_keeps_its_order() {
     list.run(vec![app("Firefox"), app("Amberol")]);
     assert_eq!(
         list.rows(),
-        [("Firefox", Some(9), 100), ("Amberol", None, 100)]
+        [("Firefox", Some(9), 100), ("Amberol", None, UNKNOWN)]
     );
     assert_eq!(list.id("Firefox"), firefox);
 }

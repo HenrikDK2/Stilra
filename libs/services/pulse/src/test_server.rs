@@ -2,10 +2,10 @@
 
 use super::{
     AUTH, Client, INPUTS, OUTPUTS, REPLY, SERVER, SET_CLIENT_NAME, STREAMS, SUBSCRIBE_EVENT,
-    VERSION, apps, prime, restore,
+    VERSION, apps, restore,
     snapshot::Audio,
     source_mute,
-    wire::{Fields, TAG_NULL, TAG_PROPLIST, Wire, number, property, string},
+    wire::{Fields, TAG_NULL, TAG_PROPLIST, Wire, blob, number, string},
 };
 use std::os::unix::net::UnixStream;
 
@@ -18,6 +18,13 @@ pub(super) fn text(value: &str) -> Vec<u8> {
     let mut out = vec![];
     string(&mut out, value);
     out
+}
+
+fn property(out: &mut Vec<u8>, key: &str, value: &str) {
+    let value = [value.as_bytes(), b"\0"].concat();
+    string(out, key);
+    number(out, value.len() as u32);
+    blob(out, &value);
 }
 
 fn properties(values: &[(&str, &str)]) -> Vec<u8> {
@@ -73,7 +80,6 @@ impl TestServer {
             pending: Default::default(),
             source_mute: source_mute::Confirmation::default(),
             apps: apps::Watch::default(),
-            prime: prime::Prime::default(),
             initialized: 0,
             snapshot: Audio::default(),
         };

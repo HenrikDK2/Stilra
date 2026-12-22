@@ -14,7 +14,14 @@ impl State {
             .screens
             .iter()
             .any(|(_, screen)| screen.options.lists_applications());
+        let held = self
+            .screens
+            .iter()
+            .any(|(_, screen)| screen.drawer_input.card_drag.is_some());
         let media = &mut content.services.media;
+        if !held {
+            media.send_app_levels();
+        }
         let opened = open && !media.apps().open();
         media.show_apps(open);
 

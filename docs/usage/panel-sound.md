@@ -14,20 +14,22 @@ A row keeps its place while the list is open, also when the app starts or stops.
 
 ## How the level is kept
 
-| Sound server | What happens |
-| --- | --- |
-| PulseAudio | The server keeps the level for the app's next stream. |
-| PipeWire with WirePlumber | The panel opens a short, paused stream without sound under the app's name, because WirePlumber keeps the level streams last had. Other mixers can show it for as long as the list is open. |
-| Restoring turned off | The panel sets the level when the first stream appears. The first milliseconds can be louder. |
+The sound server keeps it: PulseAudio itself, or WirePlumber on PipeWire. The panel hands over the level when you let go of the slider. On PipeWire it does so with a short stream that carries the name of the app, has no sound and is connected to no output, so headphones and screens stay asleep.
 
-The panel also checks the first stream, once. After that, a level the app sets itself stands.
+**not known yet** beside a name means that the server did not tell the level. The slider works all the same.
 
-## Limits
+An app that sets its own volume when it starts keeps that volume, and the row shows it.
 
-- Apps that share one name, such as programs built on Electron, share one stored level. For them the panel sets the level when the stream appears.
-- On PipeWire, an app that has not played since you started using Stilra shows 100%, even if WirePlumber remembers another level.
-- Levels above 100% show as 100% and stay until you move the slider.
+## When the start can be louder
+
+The panel sets the level itself, once, when the first stream appears if the server did not confirm it. The first milliseconds can then have the old level, or be heard although the app is muted. This happens when:
+
+- restoring stream volumes is turned off in the sound server,
+- the app plays under another name than expected the first time,
+- several apps share one name, as programs built on Electron do.
+
+Levels above 100% show as 100% and stay until you move the slider. Moving a playing app to 0% drops its balance between left and right.
 
 ## What the panel remembers
 
-`~/.local/state/stilra/panel-sound` holds the last level of up to 64 apps, with the names and program under which they played. It never holds what was played. The least recently played app leaves first. Delete the file to forget them all.
+`~/.local/state/stilra/panel-sound` holds the names under which up to 64 apps played. It holds no levels and never what was played. The least recently played app leaves first. Delete the file to forget them all.

@@ -1,8 +1,8 @@
-//! What the panel remembers about applications that played, so that a silent one shows the
-//! level it will start with. PipeWire offers no way to ask for it.
+//! Under which names applications played, so that a silent one can be addressed. The sound
+//! server keeps their levels.
 //!
-//! One line per application in `$XDG_STATE_HOME/stilra/panel-sound`: the names under which it
-//! played and its last level. Nothing about what was played. The least recently played
+//! One line per application in `$XDG_STATE_HOME/stilra/panel-sound`: its names, program and
+//! entry. Nothing about what was played and no levels. The least recently played
 //! application leaves when the list is full.
 
 use std::{
@@ -14,22 +14,14 @@ use stilra_os::{AtomicWrite, xdg};
 use stilra_pulse::Identity;
 
 const MAX_APPS: usize = 64;
-const MAX_CHANNELS: usize = 8;
 const MAX_BYTES: u64 = 64 * 1024;
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Known {
-    /// Names, program and entry of its streams; no process or client.
-    pub app: Identity,
-    pub volume: Vec<u32>,
-    pub muted: bool,
-}
 
 /// Most recently played first.
 #[derive(Default)]
 pub(super) struct Memory {
     path: Option<PathBuf>,
-    pub apps: Vec<Known>,
+    /// Names, program and entry; no process or client.
+    pub apps: Vec<Identity>,
     changed: bool,
 }
 
@@ -52,39 +44,32 @@ impl Memory {
         }
     }
 
-    /// Notes the level of a playing stream; `fresh` on its first sight. True for an
-    /// application that was not known before.
-    pub fn learn(&mut self, app: &Identity, volume: &[u32], muted: bool, fresh: bool) -> bool {
+    /// Notes an application when a stream of it appears. True for one that was not known.
+    pub fn learn(&mut self, app: &Identity) -> bool {
         if app.entry.is_none() {
             return false;
         }
 
-        let known = Known {
-            app: Identity {
-                pid: None,
-                client: None,
-                role: None,
-                ..app.clone()
-            },
-            volume: volume.iter().copied().take(MAX_CHANNELS).collect(),
-            muted,
+        let known = Identity {
+            pid: None,
+            client: None,
+            role: None,
+            ..app.clone()
         };
         // Apps that share a name also share the entry; their programs differ.
-        let place = self.apps.iter().position(|other| {
-            other.app.entry == known.app.entry && other.app.binary == known.app.binary
-        });
+        let place = self
+            .apps
+            .iter()
+            .position(|other| other.entry == known.entry && other.binary == known.binary);
 
         match place {
-            Some(place) if self.apps[place] == known && (place == 0 || !fresh) => return false,
+            Some(0) if self.apps[0] == known => return false,
             Some(place) => {
                 self.apps.remove(place);
-                self.apps.insert(if fresh { 0 } else { place }, known);
             }
-            None => {
-                self.apps.insert(0, known);
-                self.apps.truncate(MAX_APPS);
-            }
+            None => self.apps.truncate(MAX_APPS - 1),
         }
+        self.apps.insert(0, known);
         self.changed = true;
 
         place.is_none()
@@ -94,7 +79,7 @@ impl Memory {
     pub fn shared(&self, app: &Identity) -> bool {
         self.apps
             .iter()
-            .any(|known| known.app.entry == app.entry && known.app.binary != app.binary)
+            .any(|known| known.entry == app.entry && known.binary != app.binary)
     }
 
     /// Writes once for any number of changes.
@@ -106,12 +91,12 @@ impl Memory {
         if let Some(path) = &self.path
             && let Err(error) = write(path, &self.apps)
         {
-            stilra_log::warn!("app", "could not remember app volumes: {error}");
+            stilra_log::warn!("app", "could not remember sound apps: {error}");
         }
     }
 }
 
-fn read(path: &PathBuf) -> io::Result<Vec<Known>> {
+fn read(path: &PathBuf) -> io::Result<Vec<Identity>> {
     let mut text = String::new();
     File::open(path)?
         .take(MAX_BYTES)
@@ -120,7 +105,7 @@ fn read(path: &PathBuf) -> io::Result<Vec<Known>> {
     Ok(text.lines().filter_map(parse).take(MAX_APPS).collect())
 }
 
-fn parse(line: &str) -> Option<Known> {
+fn parse(line: &str) -> Option<Identity> {
     let mut fields = line.split('\t');
     let mut text = || {
         fields
@@ -128,45 +113,25 @@ fn parse(line: &str) -> Option<Known> {
             .map(|field| (!field.is_empty()).then(|| field.to_owned()))
     };
     let (entry, name, id, binary, icon) = (text()?, text()?, text()?, text()?, text()?);
-    let muted = fields.next()? == "muted";
-    let volume = fields
-        .next()?
-        .split(' ')
-        .map(|level| level.parse().ok())
-        .collect::<Option<Vec<u32>>>()?;
 
-    if entry.is_none() || fields.next().is_some() || volume.len() > MAX_CHANNELS {
-        return None;
-    }
-
-    Some(Known {
-        app: Identity {
-            entry,
-            name,
-            id,
-            binary,
-            icon,
-            ..Identity::default()
-        },
-        volume,
-        muted,
+    (entry.is_some() && fields.next().is_none()).then(|| Identity {
+        entry,
+        name,
+        id,
+        binary,
+        icon,
+        ..Identity::default()
     })
 }
 
-fn write(path: &PathBuf, apps: &[Known]) -> io::Result<()> {
+fn write(path: &PathBuf, apps: &[Identity]) -> io::Result<()> {
     let mut text = String::new();
 
-    for known in apps {
-        let app = &known.app;
-        for field in [&app.entry, &app.name, &app.id, &app.binary, &app.icon] {
-            // Names hold no control characters, so a tab ends every field.
-            text.push_str(field.as_deref().unwrap_or_default());
-            text.push('\t');
-        }
-        text.push_str(if known.muted { "muted" } else { "" });
-        text.push('\t');
-        let levels: Vec<String> = known.volume.iter().map(u32::to_string).collect();
-        text.push_str(&levels.join(" "));
+    for app in apps {
+        // Names hold no control characters, so a tab separates them.
+        let names = [&app.entry, &app.name, &app.id, &app.binary, &app.icon];
+        let names = names.map(|name| name.as_deref().unwrap_or_default());
+        text.push_str(&names.join("\t"));
         text.push('\n');
     }
 

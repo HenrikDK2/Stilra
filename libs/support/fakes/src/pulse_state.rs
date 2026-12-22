@@ -104,7 +104,12 @@ impl State {
         } else {
             b"N".to_vec()
         };
-        let names = [b"Journey".as_slice(), b"1", b"user", b"host"].map(string);
+        let package: &[u8] = if self.apps.pipewire {
+            b"PulseAudio (on PipeWire 1.6.11)"
+        } else {
+            b"Journey"
+        };
+        let names = [package, b"1", b"user", b"host"].map(string);
 
         [names.concat(), sample(), string(sink), source, number(335)].concat()
     }

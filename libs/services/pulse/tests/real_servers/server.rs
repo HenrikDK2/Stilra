@@ -1,37 +1,28 @@
-//! The level of a silent application against the real sound servers: the first samples of its
-//! first stream already have it.
-//!
-//! Each case starts a private server with a null sink, sets a level for an application that has
-//! no stream, then lets `pacat` play a constant signal under that name while `parec` records
-//! the sink. A loud first buffer shows up as a loud sample.
-//!
-//! Precondition: the programs of [`Kind::programs`] on PATH (the dev shell has them);
-//! otherwise the case prints `skipped:` and passes.
+//! A private sound server and what the cases do with it.
 
 use std::{
     fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
-use stilra_pulse::{Audio, AudioCommand, Client, Endpoint, Identity, Kept, volume_raw};
-use stilra_sys::event::wait_readable;
+use stilra_pulse::{Audio, Client, Endpoint, Identity, Kept, Session, SessionEvent, volume_raw};
 use stilra_test::{KillOnDrop, Sandbox, Watchdog, needs, needs::check, wait_ready};
 
 /// Amplitude of the played signal and of the same signal at 30 % (the cube of 0.3).
-const LOUD: i16 = 16_000;
-const AT_THIRTY: i16 = 432;
-const SIGNAL: &str = "signal.raw";
+pub const LOUD: i16 = 16_000;
+pub const AT_THIRTY: i16 = 432;
+pub const SIGNAL: &str = "signal.raw";
 /// Rounding and dither of the resampler.
-const SLACK: i16 = 40;
+pub const SLACK: i16 = 40;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Kind {
+pub enum Kind {
     PulseAudio,
     PipeWire { restore: bool },
 }
 
 impl Kind {
-    fn programs(self) -> &'static [&'static str] {
+    pub fn programs(self) -> &'static [&'static str] {
         match self {
             Self::PulseAudio => &["pulseaudio", "pacat", "pactl"],
             Self::PipeWire { .. } => &[
@@ -46,13 +37,13 @@ impl Kind {
 }
 
 /// A private sound server. Fields drop in order, players and servers before their directory.
-struct Server {
+pub struct Server {
     _daemons: Vec<KillOnDrop>,
-    sandbox: Sandbox,
+    pub sandbox: Sandbox,
 }
 
 impl Server {
-    fn start(kind: Kind, label: &str) -> Option<Self> {
+    pub fn start(kind: Kind, label: &str) -> Option<Self> {
         for program in kind.programs() {
             if !needs(label, program, check::program(program)) {
                 return None;
@@ -109,7 +100,7 @@ impl Server {
         Some(server)
     }
 
-    fn command(&self, program: &str) -> Command {
+    pub fn command(&self, program: &str) -> Command {
         let mut command = Command::new(program);
         self.sandbox.apply_xdg(&mut command);
         command
@@ -122,28 +113,26 @@ impl Server {
         command
     }
 
-    fn daemon(&mut self, program: &str, args: &[&str]) {
+    pub fn daemon(&mut self, program: &str, args: &[&str]) {
         let child = KillOnDrop::spawn(self.command(program).args(args)).unwrap();
         self._daemons.push(child);
     }
 
-    fn runtime(&self) -> PathBuf {
+    pub fn runtime(&self) -> PathBuf {
         self.sandbox.join("runtime")
     }
 
-    fn appears(&self, socket: &str) {
+    pub fn appears(&self, socket: &str) {
         let path = self.runtime().join(socket);
         poll_until("the server socket", || path.exists());
     }
 
-    fn pactl(&self, args: &[&str]) {
-        poll_until("pactl", || {
-            self.command("pactl").args(args).status().unwrap().success()
-        });
+    pub fn pactl(&self, args: &[&str]) {
+        poll_until("pactl", || succeeds(self.command("pactl").args(args)));
     }
 
     /// Plays the constant signal as `app` until dropped.
-    fn play(&self, app: &str, channels: u8) -> KillOnDrop {
+    pub fn play(&self, app: &str, channels: u8) -> KillOnDrop {
         KillOnDrop::spawn(
             self.command("pacat")
                 .args(["--playback", "--raw", "--rate=48000"])
@@ -156,7 +145,7 @@ impl Server {
         .unwrap()
     }
 
-    fn record(&self, file: &Path) -> KillOnDrop {
+    pub fn record(&self, file: &Path) -> KillOnDrop {
         KillOnDrop::spawn(
             self.command("pacat")
                 .args(["--record", "--raw", "--rate=48000", "--channels=2"])
@@ -171,7 +160,22 @@ impl Server {
     }
 }
 
-fn poll_until(what: &str, mut ready: impl FnMut() -> bool) {
+/// Whether `command` succeeds within a second. `pactl` can wait forever on a server that is
+/// still coming up, while a new one gets through.
+pub fn succeeds(command: &mut Command) -> bool {
+    let mut child = KillOnDrop::spawn(command).unwrap();
+
+    for _ in 0..50 {
+        if let Some(status) = child.try_wait().unwrap() {
+            return status.success();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    false
+}
+
+pub fn poll_until(what: &str, mut ready: impl FnMut() -> bool) {
     let _guard = Watchdog::start(what, std::time::Duration::from_secs(20));
     while !ready() {
         std::thread::sleep(std::time::Duration::from_millis(20));
@@ -179,7 +183,7 @@ fn poll_until(what: &str, mut ready: impl FnMut() -> bool) {
 }
 
 /// Serves the client until `done`.
-fn until(client: &mut Client, done: impl Fn(&Audio) -> bool) {
+pub fn until(client: &mut Client, done: impl Fn(&Audio) -> bool) {
     let _guard = Watchdog::start("a sound server state", std::time::Duration::from_secs(20));
     while !(client.snapshot.available && done(&client.snapshot)) {
         wait_ready(client.fd(), client.wants_write());
@@ -187,14 +191,14 @@ fn until(client: &mut Client, done: impl Fn(&Audio) -> bool) {
     }
 }
 
-fn stream<'a>(audio: &'a Audio, app: &str) -> Option<&'a Endpoint> {
+pub fn stream<'a>(audio: &'a Audio, app: &str) -> Option<&'a Endpoint> {
     audio
         .streams
         .iter()
         .find(|stream| stream.app.name.as_deref() == Some(app))
 }
 
-fn identity(app: &str) -> Identity {
+pub fn identity(app: &str) -> Identity {
     Identity {
         name: Some(app.into()),
         entry: Some(format!("sink-input-by-application-name:{app}")),
@@ -202,7 +206,7 @@ fn identity(app: &str) -> Identity {
     }
 }
 
-fn samples(file: &Path) -> Vec<i16> {
+pub fn samples(file: &Path) -> Vec<i16> {
     let bytes = fs::read(file).unwrap_or_default();
     let (pairs, _) = bytes.as_chunks::<2>();
 
@@ -210,7 +214,7 @@ fn samples(file: &Path) -> Vec<i16> {
 }
 
 /// What the first stream of `app` sounds like.
-fn first_stream(server: &Server, app: &str) -> Vec<i16> {
+pub fn first_stream(server: &Server, app: &str) -> Vec<i16> {
     let file = server.sandbox.join(app);
     let _recorder = server.record(&file);
     poll_until("the recording to run", || samples(&file).len() > 4_800);
@@ -222,112 +226,37 @@ fn first_stream(server: &Server, app: &str) -> Vec<i16> {
     samples(&file)
 }
 
-fn assert_first_samples(kind: Kind, label: &str) {
-    let Some(server) = Server::start(kind, label) else {
-        return;
-    };
-    let mut client = Client::connect(&server.runtime().join("pulse/native")).unwrap();
-    client.watch_apps(true).unwrap();
-    until(&mut client, |audio| audio.entries.is_some());
-    let kept = client.set_silent(&identity("Firefox"), &[volume_raw(30)], false);
-    assert_ne!(kept.unwrap(), Kept::No);
-    client.watch_apps(false).unwrap();
+/// Stores a level for a silent app the way the panel does for this server.
+pub fn store(server: &Server, client: &mut Client, app: &Identity, percent: u16, muted: bool) {
+    let volume = [volume_raw(percent)];
 
-    let loudest = first_stream(&server, "Firefox").into_iter().max().unwrap();
-
-    assert!(
-        loudest.abs_diff(AT_THIRTY) <= SLACK.unsigned_abs(),
-        "loudest sample {loudest}, expected {AT_THIRTY} from the first one on"
-    );
-
-    // An app nobody touched is as loud as its signal, so the recording can tell.
-    let other = first_stream(&server, "Other").into_iter().max().unwrap();
-    assert!(
-        other.abs_diff(LOUD) <= SLACK.unsigned_abs(),
-        "untouched app at {other}"
-    );
-}
-
-/// Serves the client until the server has nothing more to say.
-fn drain(client: &mut Client) {
-    while wait_readable(client.fd(), std::time::Duration::from_millis(250)).unwrap() {
-        client.dispatch().unwrap();
+    if client.snapshot.session_managed {
+        let mut session = Session::connect(&server.runtime().join("pipewire-0")).unwrap();
+        assert!(session.write(app, &volume, muted).unwrap());
+        let events = answers(&mut session);
+        assert_eq!(events, [SessionEvent::Stored { app: app.clone() }]);
+    } else {
+        client.watch_apps(true).unwrap();
+        until(client, |audio| audio.entries.is_some());
+        assert_eq!(client.set_silent(app, &volume, muted).unwrap(), Kept::Yes);
+        client.watch_apps(false).unwrap();
     }
 }
 
-#[test]
-fn pulseaudio_starts_the_first_stream_at_the_chosen_level() {
-    assert_first_samples(Kind::PulseAudio, "pulse-first-pa");
+/// Serves the session until nothing is on its way.
+pub fn answers(session: &mut Session) -> Vec<SessionEvent> {
+    let _guard = Watchdog::start("the session manager", std::time::Duration::from_secs(20));
+    while !session.idle() {
+        wait_ready(session.fd(), session.wants_write());
+        session.dispatch().unwrap();
+    }
+
+    session.take_events()
 }
 
-#[test]
-fn pipewire_starts_the_first_stream_at_the_chosen_level() {
-    assert_first_samples(Kind::PipeWire { restore: true }, "pulse-first-pw");
-}
-
-#[test]
-fn pipewire_without_stream_restore_takes_the_level_on_the_first_stream() {
-    let kind = Kind::PipeWire { restore: false };
-    let Some(server) = Server::start(kind, "pulse-first-off") else {
-        return;
-    };
+pub fn connect(server: &Server) -> Client {
     let mut client = Client::connect(&server.runtime().join("pulse/native")).unwrap();
-    client.watch_apps(true).unwrap();
-    until(&mut client, |audio| audio.entries.is_some());
-    // The server takes the level and forgets it: the caller still has to check the stream.
-    let kept = client.set_silent(&identity("Firefox"), &[volume_raw(30)], false);
-    assert_ne!(kept.unwrap(), Kept::No);
-    client.watch_apps(false).unwrap();
+    until(&mut client, |_| true);
 
-    let _player = server.play("Firefox", 2);
-    until(&mut client, |audio| stream(audio, "Firefox").is_some());
-    let index = stream(&client.snapshot, "Firefox").unwrap().index;
     client
-        .command(AudioCommand::StreamVolume {
-            index,
-            volume: volume_raw(30),
-        })
-        .unwrap();
-    until(&mut client, |audio| {
-        stream(audio, "Firefox").is_some_and(|stream| stream.percent() == 30)
-    });
-}
-
-#[test]
-fn pipewire_keeps_the_level_of_many_apps_changed_at_once() {
-    let Some(server) = Server::start(Kind::PipeWire { restore: true }, "pulse-many") else {
-        return;
-    };
-    let mut client = Client::connect(&server.runtime().join("pulse/native")).unwrap();
-    client.watch_apps(true).unwrap();
-    until(&mut client, |audio| audio.entries.is_some());
-    // Mono, stereo and surround streams, as the last stream's channel count is not known.
-    let apps: Vec<(String, u8)> = (0..12)
-        .map(|number| (format!("App{number}"), [1, 2, 6][number % 3]))
-        .collect();
-
-    for (app, _) in &apps {
-        let kept = client.set_silent(&identity(app), &[volume_raw(30)], false);
-        assert_eq!(kept.unwrap(), Kept::Unsure);
-    }
-    client.watch_apps(false).unwrap();
-    drain(&mut client);
-
-    let _players: Vec<_> = apps
-        .iter()
-        .map(|(app, channels)| server.play(app, *channels))
-        .collect();
-    until(&mut client, |audio| {
-        apps.iter()
-            .all(|(app, _)| stream(audio, app).is_some_and(|at| at.level() > 0))
-    });
-
-    for (app, channels) in &apps {
-        let volume = &stream(&client.snapshot, app).unwrap().volume;
-        assert_eq!(volume.len(), usize::from(*channels));
-        assert!(
-            volume.iter().all(|at| at.abs_diff(volume_raw(30)) <= 1),
-            "{app} on {channels} channels: {volume:?}"
-        );
-    }
 }

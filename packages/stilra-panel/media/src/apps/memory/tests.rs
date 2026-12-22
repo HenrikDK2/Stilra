@@ -13,25 +13,22 @@ fn app(name: &str) -> Identity {
 }
 
 #[test]
-fn a_level_survives_a_restart_without_process_details() {
+fn names_survive_a_restart_without_process_details() {
     let dir = Sandbox::new("panel-sound");
     let path = dir.join("stilra/panel-sound");
     let mut memory = Memory::at(Some(path.clone()));
-    assert!(memory.learn(&app("Firefox"), &[100, 200], true, true));
+    assert!(memory.learn(&app("Firefox")));
     memory.save();
 
     let again = Memory::at(Some(path.clone()));
     let known = &again.apps[0];
-    assert_eq!(
-        (known.volume.as_slice(), known.muted),
-        (&[100, 200][..], true)
-    );
-    assert_eq!(known.app.name.as_deref(), Some("Firefox"));
-    assert_eq!((known.app.pid, known.app.client), (None, None));
+    assert_eq!(known.name.as_deref(), Some("Firefox"));
+    assert_eq!(known.binary.as_deref(), Some("firefox"));
+    assert_eq!((known.pid, known.client), (None, None));
 
     // Nothing changed, so nothing is written.
     std::fs::remove_file(&path).unwrap();
-    assert!(!memory.learn(&app("Firefox"), &[100, 200], true, false));
+    assert!(!memory.learn(&app("Firefox")));
     memory.save();
     assert!(!path.exists());
 }
@@ -40,16 +37,16 @@ fn a_level_survives_a_restart_without_process_details() {
 fn the_least_recently_played_app_leaves_first() {
     let mut memory = Memory::at(None);
     for number in 0..MAX_APPS {
-        memory.learn(&app(&format!("App{number}")), &[1], false, true);
+        memory.learn(&app(&format!("App{number}")));
     }
-    // The oldest plays again, at the same level.
-    memory.learn(&app("App0"), &[1], false, true);
-    memory.learn(&app("New"), &[1], false, true);
+    // The oldest plays again.
+    memory.learn(&app("App0"));
+    memory.learn(&app("New"));
 
     let names: Vec<_> = memory
         .apps
         .iter()
-        .filter_map(|known| known.app.name.as_deref())
+        .filter_map(|known| known.name.as_deref())
         .collect();
     assert_eq!(names.len(), MAX_APPS);
     assert!(names.contains(&"App0") && !names.contains(&"App1"));
@@ -62,9 +59,9 @@ fn programs_under_one_name_are_told_apart() {
         binary: Some(binary.into()),
         ..app("Chromium")
     };
-    memory.learn(&electron("discord"), &[10], false, true);
+    memory.learn(&electron("discord"));
     assert!(!memory.shared(&electron("discord")));
-    memory.learn(&electron("slack"), &[20], false, true);
+    memory.learn(&electron("slack"));
     assert!(memory.shared(&electron("discord")) && memory.shared(&electron("slack")));
     assert!(!memory.shared(&app("Firefox")));
 }
@@ -73,19 +70,17 @@ fn programs_under_one_name_are_told_apart() {
 fn a_damaged_or_huge_file_gives_what_is_readable() {
     let dir = Sandbox::new("panel-sound-damaged");
     let path = dir.join("panel-sound");
-    let good = "sink-input-by-application-name:Music\tMusic\t\tmusic\t\t\t500\n";
+    let good = "sink-input-by-application-name:Music\tMusic\t\tmusic\t\n";
     let lines = [
         "",
-        "\tno entry\t\t\t\t\t500",
-        "entry\tname\tid\tbinary\ticon\t\tloud",
-        "entry\tname\tid\tbinary\ticon\t\t1 2 3 4 5 6 7 8 9",
-        "entry\tname\tid\tbinary\ticon\t\t5\textra",
+        "\tno entry\t\t\t",
+        "entry\tname\tid\tbinary\ticon\textra",
         "entry\tname",
     ];
     std::fs::write(&path, format!("{}\n{good}", lines.join("\n"))).unwrap();
     let memory = Memory::at(Some(path.clone()));
     assert_eq!(memory.apps.len(), 1);
-    assert_eq!(memory.apps[0].volume, [500]);
+    assert_eq!(memory.apps[0].name.as_deref(), Some("Music"));
 
     std::fs::write(&path, good.repeat(100_000)).unwrap();
     assert!(Memory::at(Some(path.clone())).apps.len() <= MAX_APPS);

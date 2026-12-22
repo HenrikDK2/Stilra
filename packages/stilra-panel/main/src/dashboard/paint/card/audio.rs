@@ -4,6 +4,8 @@ use stilra_ui::text::Style;
 use stilra_ui::widgets::{Button, LevelRow, Tabs};
 
 const NAME: Style = Style::new(14, 400);
+/// Room for the note of a level that is not known, with a gap to the name.
+const NOTE: i32 = 88;
 
 fn name_bounds(rect: Rect, level: bool) -> Rect {
     let right = if level {
@@ -113,7 +115,10 @@ pub(super) fn level_row(
 ) {
     let theme = &content.config.theme;
     let track = crate::dashboard::drawer::level_track(rect);
-    let label = name_bounds(rect, true);
+    let mut label = name_bounds(rect, true);
+    let reading = Rect::new(track.right() + 7, rect.y, 40, rect.height);
+    let small = Style::new(12, 400);
+    let known = row.note.is_empty();
 
     if row.active {
         painter
@@ -128,7 +133,15 @@ pub(super) fn level_row(
         (_, false) => IconKind::VolumeHigh,
     };
 
-    LevelRow::new(track, percent, 14)
+    let mut brush = painter.widgets(&mut content.text, theme);
+
+    if !known {
+        brush.label_right(&row.note, small, label, theme.text3);
+        brush.label_right("–", small, reading, theme.text2);
+        label.width = (label.width - NOTE).max(0);
+    }
+
+    let level = LevelRow::new(track, percent, 14)
         .focused(focused)
         .track_tint(track_tint)
         .mute(
@@ -138,11 +151,11 @@ pub(super) fn level_row(
             mute,
         )
         .name(&row.label, label, NAME)
-        .quiet(row.quiet)
-        .reading_right(
-            percent,
-            Rect::new(track.right() + 7, rect.y, 40, rect.height),
-            Style::new(12, 400),
-        )
-        .paint(&mut painter.widgets(&mut content.text, theme));
+        .quiet(row.quiet);
+    let level = if known {
+        level.reading_right(percent, reading, small)
+    } else {
+        level
+    };
+    level.paint(&mut brush);
 }

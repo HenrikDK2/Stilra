@@ -128,11 +128,12 @@ fn streams(rows: &mut Rows, services: &Services) {
         let row = rows.add(app.label.clone(), None, false);
 
         row.quiet = app.stream.is_none();
-        row.kind = Kind::Level(
-            LevelTarget::App(app.id),
-            app.percent().min(100) as u8,
-            app.muted,
-        );
+        // An unknown level steps from full, where apps start by default.
+        let percent = app.percent().unwrap_or(100).min(100) as u8;
+        row.kind = Kind::Level(LevelTarget::App(app.id), percent, app.muted);
+        if app.percent().is_none() {
+            row.note = "not known yet".into();
+        }
     }
 }
 

@@ -26,6 +26,9 @@ pub struct Audio {
     pub default_name: Option<String>,
     pub default_input_name: Option<String>,
     pub available: bool,
+    /// A PipeWire session manager keeps the levels of silent apps, see [`crate::Session`].
+    /// The entries then only cover notification sounds.
+    pub session_managed: bool,
     /// Programs connected to the server. Empty unless [`crate::Client::watch_apps`] is on.
     pub clients: Vec<AppClient>,
     /// Levels the server keeps for the next stream. `None` until read, and unless apps are

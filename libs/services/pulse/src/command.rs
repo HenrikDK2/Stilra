@@ -7,13 +7,13 @@ use super::{
 use std::io;
 
 const SET_SINK_VOLUME: u32 = 36;
-pub(super) const SET_STREAM_VOLUME: u32 = 37;
+const SET_STREAM_VOLUME: u32 = 37;
 const SET_SOURCE_VOLUME: u32 = 38;
 const SET_SINK_MUTE: u32 = 39;
 pub(super) const SET_SOURCE_MUTE: u32 = 40;
 const SET_DEFAULT_SINK: u32 = 44;
 const SET_DEFAULT_SOURCE: u32 = 45;
-pub(super) const SET_STREAM_MUTE: u32 = 69;
+const SET_STREAM_MUTE: u32 = 69;
 
 impl Client {
     pub fn command(&mut self, cmd: AudioCommand) -> io::Result<()> {
@@ -189,7 +189,6 @@ fn source_volume_uses_requested_level_until_the_latest_readback() {
         pending: Default::default(),
         source_mute: Default::default(),
         apps: Default::default(),
-        prime: Default::default(),
         initialized: super::INIT_ALL,
         snapshot: Audio {
             available: true,

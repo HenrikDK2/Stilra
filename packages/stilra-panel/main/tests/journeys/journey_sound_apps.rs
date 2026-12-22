@@ -26,6 +26,15 @@ const FALLBACK: Meta = Meta {
     ..Meta::DEFAULT
 };
 
+const UNKNOWN: Meta = Meta {
+    name: "sound_unknown_level",
+    risk: "a silent app whose level nobody can tell shows a made-up number, or its slider does \
+           nothing",
+    doc: "docs/usage/panel-sound.md#how-the-level-is-kept",
+    paths: &["packages/stilra-panel", "libs/services/pulse"],
+    ..Meta::DEFAULT
+};
+
 const SPEAKER: (i32, i32) = (36, 688);
 const APPLICATIONS: (i32, i32) = (358, 534);
 const DRAWER: Rect = [80, 500, 420, 300];
@@ -179,12 +188,18 @@ fn sound_silent_app() {
             frame::max_difference(f, &playing, [128, SECOND - 16, 150, 32]) > 20
         });
         journey.pointer_to(f64::from(AT_THIRTY + 40), f64::from(SECOND));
+        journey.frames(4);
+        let kept = |event: &Event| matches!(event, Event::Entry { volume, .. } if !near(*volume));
+        assert!(
+            !case.events.pending().iter().any(kept),
+            "nothing is kept mid-drag"
+        );
+        journey.input(button(false));
         case.events
             .until(journey, "the drag to reach the kept level", |event| {
                 matches!(event, Event::Entry { name, volume, .. }
                 if name == FIREFOX && *volume > THIRTY + SLACK)
             });
-        journey.input(button(false));
 
         click(journey, (MUTE, SECOND), BUTTON_LEFT);
         case.events.until(journey, "the silent app muted", |event| {
@@ -239,4 +254,33 @@ fn sound_silent_app_fallback() {
     });
 }
 
-stilra_journey::catalog!(KEPT, FALLBACK);
+#[test]
+fn sound_unknown_level() {
+    let options = Options {
+        config: panel_control(),
+        ..Options::default()
+    };
+
+    stilra_journey::run(&UNKNOWN, options, |journey: &mut Journey| {
+        // PipeWire without a daemon to ask: the levels of silent apps stay unknown.
+        let mut case = open(journey, Pulse::as_pipewire);
+        let unknown = journey.frame();
+        journey.shot_frame("not-known-yet", &unknown);
+        let note: Rect = [210, SECOND - 10, 90, 20];
+        let lit = |frame: &stilra_journey::Frame| {
+            let glyph = |&(_, _, pixel): &(i32, i32, [u8; 3])| pixel[0] > 90;
+            frame.pixels(note).filter(glyph).count()
+        };
+        assert!(lit(&unknown) > 40, "the note stands beside the name");
+
+        click(journey, (AT_THIRTY, SECOND), BUTTON_LEFT);
+        journey.until_frame("the note to go with the first choice", |f| lit(f) == 0);
+        case.fake.start_app("Firefox");
+        case.events.until(journey, "the choice on the first stream", |event| {
+            matches!(event, Event::AppVolume(name, volume) if name == "Firefox" && near(*volume))
+        });
+        finish(journey, &mut case);
+    });
+}
+
+stilra_journey::catalog!(KEPT, FALLBACK, UNKNOWN);

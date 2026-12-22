@@ -27,6 +27,8 @@ pub struct Apps {
     pub entries: BTreeMap<String, (u32, bool)>,
     /// The server runs without the extension.
     pub no_restore: bool,
+    /// The server is PipeWire's, whose session manager keeps the levels.
+    pub pipewire: bool,
     /// Subscription mask the client asked for last.
     pub mask: u32,
     next: u32,

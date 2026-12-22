@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    REPLY, SUBSCRIBE_EVENT, prime, restore,
+    restore,
     test_server::{TestServer, client_entry, stream_entry},
 };
 
@@ -123,18 +123,6 @@ fn number_of(value: u32) -> Vec<u8> {
     let mut out = vec![];
     number(&mut out, value);
     out
-}
-
-#[test]
-fn reply_and_event_numbers_do_not_collide_with_local_ids() {
-    for id in [
-        REPLY,
-        SUBSCRIBE_EVENT,
-        restore::EXTENSION,
-        prime::CREATE_STREAM,
-    ] {
-        assert_ne!(id, restore::READ_ENTRIES);
-    }
 }
 
 #[test]

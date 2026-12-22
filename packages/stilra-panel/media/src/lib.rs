@@ -7,7 +7,7 @@ pub use apps::{AppRow, Apps, Running};
 pub use players::Players;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use stilra_dbus::{BusEndpoint, Connection, ServiceBus, Value};
 pub use stilra_notifications::{Action, Notification, Notifications};
 
@@ -44,6 +44,12 @@ pub struct Media {
     pulse: Option<stilra_pulse::Link>,
     pending_mute: Option<(u32, String, bool)>,
     apps: Apps,
+    /// Open while levels of silent apps are read or written on PipeWire.
+    session: Option<stilra_pulse::Session>,
+    session_path: Option<PathBuf>,
+    session_key: u32,
+    /// The session manager answered in this run: it does restore levels.
+    session_answers: bool,
     /// Empty snapshot served while the Pulse socket is down.
     unavailable: Audio,
 }
@@ -77,6 +83,10 @@ impl Media {
             pulse: None,
             pending_mute: None,
             apps: Apps::new(),
+            session: None,
+            session_path: stilra_pulse::socket_path(),
+            session_key: 0,
+            session_answers: false,
             unavailable: Audio::default(),
         };
 
@@ -124,6 +134,11 @@ impl Media {
                         }
                     })
             }))
+            .chain(self.session.iter().map(|session| Interest {
+                fd: session.fd(),
+                key: (1 << 27) | self.session_key,
+                writable_interest: session.wants_write(),
+            }))
             .chain(
                 self.endpoint
                     .iter()
@@ -170,6 +185,14 @@ impl Media {
         {
             if let Some(bus) = endpoint.ready() {
                 let _ = self.attach_bus(bus);
+            }
+        } else if self
+            .session
+            .as_ref()
+            .is_some_and(|session| session.fd().as_raw_fd() == fd)
+        {
+            if self.dispatch_session() {
+                changes.push(Change::Audio);
             }
         } else if let Some(pulse) = &mut self.pulse
             && pulse.dispatch(fd)

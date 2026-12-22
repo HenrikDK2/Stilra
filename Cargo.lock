@@ -1170,6 +1170,7 @@ name = "stilra-pulse"
 version = "0.1.0"
 dependencies = [
  "stilra-os",
+ "stilra-pipewire",
  "stilra-sys",
  "stilra-test",
 ]

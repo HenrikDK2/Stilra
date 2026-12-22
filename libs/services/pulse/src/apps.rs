@@ -2,8 +2,7 @@
 
 use super::{
     APPLICATION_BINARY_KEY, APPLICATION_ICON_KEY, APPLICATION_ID_KEY, APPLICATION_NAME_KEY,
-    APPLICATION_PID_KEY, Client, MEDIA_ROLE_KEY, RESTORE_KEY, SUBSCRIBE, SUBSCRIBE_MASK, prime,
-    restore,
+    APPLICATION_PID_KEY, Client, MEDIA_ROLE_KEY, RESTORE_KEY, SUBSCRIBE, SUBSCRIBE_MASK, restore,
     wire::{Fields, number},
 };
 use std::io;
@@ -32,8 +31,6 @@ pub struct Identity {
     pub entry: Option<String>,
     /// The client that owns a stream.
     pub client: Option<u32>,
-    /// One of the panel's own carrier streams; never set on a listed stream.
-    pub carrier: bool,
 }
 
 impl Identity {
@@ -53,10 +50,6 @@ impl Identity {
             }
             APPLICATION_PID_KEY => {
                 self.pid = value.and_then(|pid| pid.parse().ok());
-                return;
-            }
-            prime::CARRIER_KEY => {
-                self.carrier = true;
                 return;
             }
             _ => return,
@@ -146,11 +139,7 @@ impl Watch {
 pub(super) fn optional(request: u32) -> bool {
     matches!(
         request,
-        CLIENTS
-            | restore::EXTENSION
-            | restore::READ_ENTRIES
-            | prime::CREATE_STREAM
-            | prime::CARRIER_WRITTEN
+        CLIENTS | restore::EXTENSION | restore::READ_ENTRIES
     )
 }
 
@@ -176,7 +165,6 @@ impl Client {
 
         self.subscribe()?;
         if !on {
-            self.close_carrier()?;
             self.follow_entries(false)?;
         }
         self.query_apps()
@@ -222,10 +210,6 @@ impl Client {
                     None => vec![],
                 });
                 Ok(true)
-            }
-            (prime::CREATE_STREAM, fields) => self.prime_created(fields).map(|()| false),
-            (prime::CARRIER_WRITTEN, fields) => {
-                self.carrier_written(fields.is_some()).map(|()| false)
             }
             _ => Ok(false),
         }

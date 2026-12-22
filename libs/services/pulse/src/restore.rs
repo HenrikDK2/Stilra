@@ -1,7 +1,7 @@
 //! Levels the server keeps per application for its next stream (`module-stream-restore`).
 //!
 //! PulseAudio applies an entry before the first sample. PipeWire accepts the same writes, but
-//! its session manager only honours the one for notification sounds, see `prime`.
+//! its session manager only honours the one for notification sounds, see `session`.
 
 use super::{
     Client,
@@ -31,8 +31,6 @@ const PLAYBACK: &str = "sink-input-by-";
 pub enum Kept {
     /// It has no way to keep it: apply it to the first stream.
     No,
-    /// It takes the level, but its settings can ignore it: check the first stream.
-    Unsure,
     /// The first stream starts with it, or with what another mixer chose since.
     Yes,
 }
@@ -142,10 +140,8 @@ impl Client {
         };
 
         match self.apps.server {
-            Server::PipeWire => {
-                let taken = self.prime(app, volume, muted)?;
-                Ok(if taken { Kept::Unsure } else { Kept::No })
-            }
+            // See `session`.
+            Server::PipeWire => Ok(Kept::No),
             Server::Pulse if self.apps.no_entries => Ok(Kept::No),
             Server::Pulse => {
                 // Unread, a write could drop the output chosen for the app.

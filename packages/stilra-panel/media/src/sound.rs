@@ -1,8 +1,11 @@
 //! Sound server state and commands of the panel.
 
 use crate::{Apps, Audio, AudioCommand, Media, Running, apps};
-use std::io;
-use stilra_pulse::Kept;
+use std::{io, path::PathBuf};
+use stilra_pulse::{Kept, Session, SessionEvent};
+
+/// Connections to the session manager told apart for the event loop.
+const SESSION_KEYS: u32 = 1 << 20;
 
 impl Media {
     pub fn audio(&self) -> &Audio {
@@ -70,6 +73,12 @@ impl Media {
         &self.apps
     }
 
+    /// Uses the PipeWire daemon at `path` instead of the session's own.
+    pub fn with_session_at(mut self, path: PathBuf) -> Self {
+        self.session_path = Some(path);
+        self
+    }
+
     /// Starts or ends following applications for the sound card. Closed, only streams are
     /// followed, as before.
     pub fn show_apps(&mut self, open: bool) {
@@ -77,12 +86,18 @@ impl Media {
             return;
         }
 
+        // A drag can end with the list.
+        self.send_app_levels();
         self.apps.set_open(open);
 
         if let Some(client) = self.pulse.as_mut().and_then(|link| link.client.as_mut())
             && let Err(error) = client.watch_apps(open)
         {
             stilra_log::warn!("app", "sound applications: {error}");
+        }
+
+        if !open {
+            self.with_session(|session, answers| session.finish(answers));
         }
     }
 
@@ -93,8 +108,10 @@ impl Media {
             .as_ref()
             .and_then(stilra_pulse::Link::current)
             .unwrap_or(&self.unavailable);
+        let changed = self.apps.set_running(running, audio);
+        self.ask_levels();
 
-        self.apps.set_running(running, audio)
+        changed
     }
 
     pub(crate) fn follow_streams(&mut self) {
@@ -107,49 +124,115 @@ impl Media {
 
         let audio = link.current().unwrap_or(&self.unavailable);
         for fix in self.apps.audio_changed(audio) {
-            let _ = self.audio_command(AudioCommand::StreamLevel {
-                index: fix.index,
-                volume: &fix.volume,
-            });
+            if !fix.volume.is_empty() {
+                let _ = self.audio_command(AudioCommand::StreamLevel {
+                    index: fix.index,
+                    volume: &fix.volume,
+                });
+            }
             let _ = self.audio_command(AudioCommand::StreamMute {
                 index: fix.index,
                 mute: fix.muted,
             });
         }
+        self.ask_levels();
     }
 
-    /// Sets the level or mute state of an application row, playing or silent.
+    /// Sets the level or mute state of an application row, playing or silent. A silent one
+    /// reaches the server with [`Media::send_app_levels`].
     pub fn set_app(&mut self, id: u32, volume: Option<u32>, muted: Option<bool>) -> io::Result<()> {
         // The app can quit between the paint and the click.
-        let Some(change) = self.apps.set(id, volume, muted) else {
+        let Some(apps::Change::Stream(index)) = self.apps.set(id, volume, muted) else {
             return Ok(());
         };
 
-        let silent = match change {
-            apps::Change::Stream(index) => {
-                if let Some(volume) = volume {
-                    self.audio_command(AudioCommand::StreamVolume { index, volume })?;
-                }
-                if let Some(mute) = muted {
-                    self.audio_command(AudioCommand::StreamMute { index, mute })?;
-                }
-                return Ok(());
+        if let Some(volume) = volume {
+            self.audio_command(AudioCommand::StreamVolume { index, volume })?;
+        }
+        if let Some(mute) = muted {
+            self.audio_command(AudioCommand::StreamMute { index, mute })?;
+        }
+
+        Ok(())
+    }
+
+    /// Hands levels set for silent apps to the server. Call it when no slider is held.
+    pub fn send_app_levels(&mut self) {
+        for silent in self.apps.unsent() {
+            if self.audio().session_managed {
+                self.with_session(|session, _| {
+                    session
+                        .write(&silent.app, &silent.volume, silent.muted)
+                        .map(drop)
+                });
+                continue;
             }
-            apps::Change::Silent(silent) => silent,
-        };
 
-        let kept = if self.apps.shares_entry(&silent.app) {
-            Ok(Kept::No)
-        } else {
-            self.pulse
-                .as_mut()
-                .and_then(|link| link.client.as_mut())
-                .ok_or(io::ErrorKind::NotConnected.into())
-                .and_then(|client| client.set_silent(&silent.app, &silent.volume, silent.muted))
-        };
-        // Whatever the server said, the first stream gets the level.
-        self.apps.choose(id, *kept.as_ref().unwrap_or(&Kept::No));
+            let client = self.pulse.as_mut().and_then(|link| link.client.as_mut());
+            let kept =
+                client.map(|client| client.set_silent(&silent.app, &silent.volume, silent.muted));
+            // Otherwise the first stream gets the level.
+            if let Some(Ok(Kept::Yes)) = kept {
+                self.apps.stored(&silent.app);
+            }
+        }
+    }
 
-        kept.map(drop)
+    /// Asks the session manager about silent apps whose level is not known.
+    fn ask_levels(&mut self) {
+        if !self.apps.open() || !self.audio().session_managed {
+            return;
+        }
+
+        for app in self.apps.unknown() {
+            self.with_session(|session, _| session.read(&app).map(drop));
+        }
+    }
+
+    /// Runs `ask` on the session connection, which opens for the first question. Without one
+    /// a level stays unknown and a choice waits for the first stream.
+    fn with_session(&mut self, ask: impl FnOnce(&mut Session, bool) -> io::Result<()>) {
+        if self.session.is_none() && self.apps.open() {
+            let session = self.session_path.as_deref().map(Session::connect);
+            self.session = session.and_then(Result::ok);
+            self.session_key = (self.session_key + 1) % SESSION_KEYS;
+        }
+
+        if let Some(session) = &mut self.session
+            && (ask(session, self.session_answers).is_err() || session.idle() && !self.apps.open())
+        {
+            self.session = None;
+        }
+    }
+
+    /// Takes answers of the session manager. True when the list changed.
+    pub(crate) fn dispatch_session(&mut self) -> bool {
+        let Some(session) = &mut self.session else {
+            return false;
+        };
+        let alive = session.dispatch().is_ok();
+        let events = session.take_events();
+
+        if !alive || session.idle() && !self.apps.open() {
+            self.session = None;
+        }
+        self.session_answers |= !events.is_empty();
+
+        for event in &events {
+            match event {
+                SessionEvent::Level { app, volume, muted } => {
+                    self.apps.told(app, volume, *muted);
+                }
+                SessionEvent::Stored { app } => self.apps.stored(app),
+            }
+        }
+
+        let audio = self
+            .pulse
+            .as_ref()
+            .and_then(stilra_pulse::Link::current)
+            .unwrap_or(&self.unavailable);
+
+        !events.is_empty() && self.apps.refresh(audio)
     }
 }

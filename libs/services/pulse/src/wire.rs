@@ -52,16 +52,6 @@ pub(super) fn boolean(out: &mut Vec<u8>, value: bool) {
     out.push(if value { TAG_TRUE } else { TAG_FALSE });
 }
 
-/// One text property of a property list, which `TAG_NULL` ends.
-pub(super) fn property(out: &mut Vec<u8>, key: &str, value: &str) {
-    string(out, key);
-    number(out, value.len() as u32 + 1);
-    out.push(TAG_BLOB);
-    out.extend((value.len() as u32 + 1).to_be_bytes());
-    out.extend(value.bytes());
-    out.push(0);
-}
-
 pub(super) fn blob(out: &mut Vec<u8>, value: &[u8]) {
     out.push(TAG_BLOB);
     out.extend((value.len() as u32).to_be_bytes());

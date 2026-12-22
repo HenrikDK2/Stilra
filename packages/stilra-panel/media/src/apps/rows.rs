@@ -1,9 +1,9 @@
 //! The rows of the application list, in an order that holds while the list is open.
 
+use super::Apps;
 use super::owner::{Processes, borrowed_name, owner, program};
-use super::{Apps, memory};
 use crate::Audio;
-use stilra_pulse::{AppClient, Identity, Kept, app_entry, volume_percent, volume_raw};
+use stilra_pulse::{AppClient, Entry, Identity, Kept, app_entry, volume_percent, volume_raw};
 
 /// Most rows; a longer list helps nobody and bounds what hostile clients cost.
 pub(super) const MAX_ROWS: usize = 64;
@@ -18,6 +18,7 @@ pub struct AppRow {
     /// Stays with the app when it starts or stops playing.
     pub id: u32,
     pub label: String,
+    /// Empty while the level of a silent app is not known.
     pub volume: Vec<u32>,
     pub muted: bool,
     /// Index of the stream it controls; `None` while the app is silent.
@@ -30,11 +31,9 @@ pub struct AppRow {
 }
 
 impl AppRow {
-    /// The loudest channel in whole percent, as the sliders show it.
-    pub fn percent(&self) -> u16 {
-        let level = self.volume.iter().copied().max().unwrap_or(0);
-
-        volume_percent(level)
+    /// The loudest channel in whole percent, as the sliders show it. `None` while unknown.
+    pub fn percent(&self) -> Option<u16> {
+        self.volume.iter().copied().max().map(volume_percent)
     }
 }
 
@@ -161,14 +160,14 @@ impl Apps {
 
             let mine =
                 |identity: &Identity| owner(identity, &self.running, processes) == Some(index);
-            let known = self.memory.apps.iter().find(|known| mine(&known.app));
+            let known = self.memory.apps.iter().find(|known| mine(known));
             let client = audio.clients.iter().find(|client| mine(&client.app));
 
             if !app.plays && known.is_none() && client.is_none() {
                 continue;
             }
 
-            let identity = known.map(|known| known.app.clone()).unwrap_or_else(|| {
+            let identity = known.cloned().unwrap_or_else(|| {
                 let client = client.map(|client| client.app.clone()).unwrap_or_default();
                 Identity {
                     name: client.name.or_else(|| Some(app.label.clone())),
@@ -192,10 +191,10 @@ impl Apps {
             else {
                 continue;
             };
-            let key = key_of(&known.app, "");
+            let key = key_of(known, "");
             if rows.iter().all(|row| row.slot.0 != key) {
-                let label = label_of(&known.app, &key);
-                rows.push(self.silent(audio, key, label, known.app.clone()));
+                let label = label_of(known, &key);
+                rows.push(self.silent(audio, key, label, known.clone()));
             }
         }
     }
@@ -211,20 +210,22 @@ impl Apps {
             .filter(|choice| choice.kept != Kept::Yes)
             .map(|choice| (choice.volume.clone(), choice.muted));
         let stored = || {
-            let entries = audio.entries.as_ref()?.iter();
-            let mut entries = entries.filter(|entry| Some(&entry.name) == app.entry.as_ref());
-            let entry = entries.find(|entry| !entry.volume.is_empty())?;
-            Some((entry.volume.clone(), entry.muted))
+            let entries = audio.entries.as_ref().filter(|_| !audio.session_managed)?;
+            let named = |entry: &&Entry| Some(&entry.name) == app.entry.as_ref();
+            // Without an entry the app starts at full level.
+            Some(entries.iter().find(named).map_or_else(
+                || (vec![volume_raw(100)], false),
+                |entry| match entry.volume.as_slice() {
+                    [] => (vec![volume_raw(100)], entry.muted),
+                    volume => (volume.to_vec(), entry.muted),
+                },
+            ))
         };
-        let remembered = || {
-            let mut known = self.memory.apps.iter();
-            let known = known.find(|known| known.app.entry == app.entry)?;
-            Some((known.volume.clone(), known.muted))
+        let seen = || {
+            let level = self.levels.get(app.entry.as_ref()?)?;
+            Some((level.volume.clone(), level.muted))
         };
-        let (volume, muted) = chosen
-            .or_else(stored)
-            .or_else(remembered)
-            .unwrap_or_else(|| (vec![volume_raw(100)], false));
+        let (volume, muted) = chosen.or_else(stored).or_else(seen).unwrap_or_default();
 
         AppRow {
             id: 0,
@@ -250,8 +251,8 @@ fn key_of(app: &Identity, fallback: &str) -> String {
     format!("sound:{}", named.as_deref().unwrap_or(fallback))
 }
 
-fn same_app(known: &memory::Known, client: &AppClient) -> bool {
-    let (known, client) = (&known.app, &client.app);
+fn same_app(known: &Identity, client: &AppClient) -> bool {
+    let client = &client.app;
 
     client.name.is_some() && known.name == client.name && known.binary == client.binary
 }

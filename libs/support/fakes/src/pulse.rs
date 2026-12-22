@@ -113,6 +113,11 @@ impl Pulse {
         self.shared.state.lock().unwrap().apps.no_restore = true;
     }
 
+    /// The server says it is PipeWire's.
+    pub fn as_pipewire(&self) {
+        self.shared.state.lock().unwrap().apps.pipewire = true;
+    }
+
     /// Subscription mask the client asked for last.
     pub fn subscription(&self) -> u32 {
         self.shared.state.lock().unwrap().apps.mask
