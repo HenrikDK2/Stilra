@@ -106,7 +106,7 @@ impl Fixture {
             let mut tables = manifest.split("\n[[bin]]");
             let mut kept = tables.next().unwrap().to_owned();
             for table in tables {
-                if !table.contains("tests/fixtures/") {
+                if table.contains("\"src/main.rs\"") {
                     kept.push_str("\n[[bin]]");
                     kept.push_str(table);
                 }

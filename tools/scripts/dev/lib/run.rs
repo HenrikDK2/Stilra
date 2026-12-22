@@ -137,7 +137,7 @@ fn execute(args: &Args, log: File) -> std::io::Result<i64> {
     };
     for signum in [2, 15, 1] {
         // SAFETY: `cancel` only touches atomics and calls kill.
-        unsafe { signal(signum, cancel as usize) };
+        unsafe { signal(signum, cancel as *const () as usize) };
     }
     let mut child = command.spawn()?;
     drop(command);
@@ -193,8 +193,8 @@ fn say(text: &str) {
 }
 
 fn main() -> ExitCode {
-    let argv: Vec<String> = std::env::args().skip(1).collect();
-    let Some(args) = parse(&argv) else {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let Some(args) = parse(&words) else {
         eprintln!("{USAGE}\nThe grace is {GRACE} ms unless given.");
         return ExitCode::from(2);
     };
