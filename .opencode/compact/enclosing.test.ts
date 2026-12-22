@@ -66,6 +66,17 @@ test("Rust, Go and Java", () => {
   assert.equal(at("impl<T: Copy> Show for Kit<T> {\n    pub(crate) fn go(&self) {\n        HERE\n    }\n}","HERE"),"Kit.go")
   assert.equal(at("func (s *Server) Run(a int) error {\n\tHERE\n}","HERE"),"Server.Run")
   assert.equal(at("public class Kit {\n    public static int go(int a) {\n        HERE\n    }\n}","HERE"),"Kit.go")
+  assert.equal(at("public class Kit {\n    @Override\n    public Map<String, List<Integer>> go(int a) throws E {\n        HERE\n    }\n}","HERE"),"Kit.go")
+  assert.equal(at("type Kit struct {\n\tHERE int\n}","HERE"),"Kit")
+})
+
+test("C#, PHP, Kotlin, Swift and Dart", () => {
+  assert.equal(at("namespace N\n{\n    public class Kit : Base\n    {\n        public async Task<int> Go(int a,\n            int b)\n        {\n            if (a)\n            {\n                HERE\n            }\n        }\n    }\n}","HERE"),"N.Kit.Go")
+  assert.equal(at("class Kit extends Base\n{\n    public function go(int $a): int\n    {\n        HERE\n    }\n}","HERE"),"Kit.go")
+  assert.equal(at("class Kit {\n    suspend fun go(a: Int): Int {\n        HERE\n    }\n}","HERE"),"Kit.go")
+  assert.equal(at("struct Kit {\n    mutating func go(a: Int) -> Int {\n        HERE\n    }\n}","HERE"),"Kit.go")
+  assert.equal(at("class Kit {\n  Future<int> go(int a) async {\n    HERE\n  }\n}","HERE"),"Kit.go")
+  assert.equal(at("run(\n  [\n    first(1),\n    {\n      HERE\n    }\n  ]\n)","HERE"),undefined)
 })
 
 test("notes come only from search hits that match the file", () => {

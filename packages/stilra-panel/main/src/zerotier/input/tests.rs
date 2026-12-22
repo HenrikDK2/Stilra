@@ -208,6 +208,7 @@ fn vpn_and_zerotier_share_switch_and_first_row_placement() {
             kind: Kind::Item,
             icon: None,
             secured: false,
+            quiet: false,
             note: "".into(),
         });
     }

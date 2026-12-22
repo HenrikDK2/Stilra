@@ -133,12 +133,12 @@ impl ColorControl {
 
 impl State {
     /// Starts the colours of a display that was away for a while with `start`. Brightness and
-    /// night light stay as the panel set them.
-    pub(crate) fn keeping_colors(&mut self, start: impl FnOnce(&mut Self)) {
+    /// night light stay as the panel set them, the HDR white only for the `same` monitor.
+    pub(crate) fn keeping_colors(&mut self, same: bool, start: impl FnOnce(&mut Self)) {
         let control = &mut self.render.color_control;
         let brightness = control.brightness;
         let night = std::mem::take(&mut control.night);
-        let white = control.monitor.white;
+        let white = control.monitor.white.filter(|_| same);
         start(self);
 
         let control = &mut self.render.color_control;

@@ -1,7 +1,9 @@
 //! Named steps of one KMS frame: the early gate, the cursor path note and the bookkeeping.
 
 use super::super::{Head, Phase, frame_trace, head::Company, pacing, plan::Result, timing};
-use super::super::{blobs::Blobs, cursor::CursorPlane, plan::Plan, restore::ColorRestore};
+use super::super::{
+    blobs::Blobs, cursor::CursorPlane, plan::Plan, power::BUSY_NS, restore::ColorRestore,
+};
 use super::{paint_dumb, reuse::Link};
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys::event::StallWatchdog;
@@ -17,6 +19,7 @@ impl Head<'_> {
         }
 
         if !self.retry_flip.ready(self.phase, self.pace.due)
+            || (self.modeset && stilra_sys::time::monotonic_ns() < self.busy_until)
             || self.pending.is_some()
             || state.session.exit
         {
@@ -105,6 +108,10 @@ impl Head<'_> {
 
         if busy {
             self.retry_repaint(state)?;
+            // Composing the picture again at every refresh would not help the driver.
+            self.busy_until = stilra_sys::time::monotonic_ns() + BUSY_NS;
+            self.pace.timer.set_at(self.busy_until)?;
+            self.pace.deadline = Some(self.busy_until);
         }
 
         Ok(busy)

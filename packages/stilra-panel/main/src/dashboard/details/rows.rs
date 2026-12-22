@@ -19,6 +19,7 @@ impl Rows {
             kind: Kind::Item,
             icon: None,
             secured: false,
+            quiet: false,
             note: std::borrow::Cow::Borrowed(""),
         });
 
@@ -123,14 +124,16 @@ fn default_first<'a>(
 }
 
 fn streams(rows: &mut Rows, services: &Services) {
-    for stream in &services.media.audio().streams {
-        let row = rows.add(stream.label.clone(), None, false);
+    for app in services.media.apps().rows() {
+        let row = rows.add(app.label.clone(), None, false);
 
-        row.kind = Kind::Level(
-            LevelTarget::Stream(stream.index),
-            percent(stream),
-            stream.muted,
-        );
+        row.quiet = app.stream.is_none();
+        // An unknown level steps from full, where apps start by default.
+        let percent = app.percent().unwrap_or(100).min(100) as u8;
+        row.kind = Kind::Level(LevelTarget::App(app.id), percent, app.muted);
+        if app.percent().is_none() {
+            row.note = "not known yet".into();
+        }
     }
 }
 
@@ -295,12 +298,8 @@ fn format_speed(megabits: u32) -> String {
 fn a_level_set_with_the_volume_keys_shows_the_same_percent() {
     // 35 % as `stilra-osd` writes it: 22,937.6 rounded down.
     let sink = panel_media::Endpoint {
-        index: 0,
-        name: "sink".into(),
-        label: "Speakers".into(),
-        muted: false,
         volume: vec![22_937; 2],
-        icon: None,
+        ..Default::default()
     };
     assert_eq!(percent(&sink), 35);
 }

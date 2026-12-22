@@ -36,6 +36,7 @@ pub mod polkit;
 pub mod prompter;
 pub mod pulse;
 pub mod pulse_answer;
+pub mod pulse_apps;
 pub mod pulse_state;
 pub mod pulse_wire;
 pub mod runner;

@@ -88,6 +88,7 @@ fn row(label: impl Into<String>, action: Option<Action>, kind: Kind) -> Row {
         kind,
         icon: None,
         secured: false,
+        quiet: false,
         note: Cow::Borrowed(""),
     }
 }

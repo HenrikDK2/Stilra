@@ -1,3 +1,4 @@
+use super::apps::Identity;
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::net::UnixStream;
 
@@ -45,6 +46,10 @@ pub(super) fn string(out: &mut Vec<u8>, value: &str) {
     out.extend(value.bytes());
 
     out.push(0)
+}
+
+pub(super) fn boolean(out: &mut Vec<u8>, value: bool) {
+    out.push(if value { TAG_TRUE } else { TAG_FALSE });
 }
 
 pub(super) fn blob(out: &mut Vec<u8>, value: &[u8]) {
@@ -109,12 +114,12 @@ impl<'a> Fields<'a> {
         Ok(())
     }
 
-    pub fn channels(&mut self) -> io::Result<()> {
+    /// The channel positions of a channel map.
+    pub fn channels(&mut self) -> io::Result<&'a [u8]> {
         self.tag(TAG_CHANNEL_MAP)?;
         let count = self.byte()?;
-        self.take(count.into())?;
 
-        Ok(())
+        self.take(count.into())
     }
 
     pub fn volume(&mut self) -> io::Result<Vec<u32>> {
@@ -128,6 +133,16 @@ impl<'a> Fields<'a> {
         (0..count).map(|_| self.raw()).collect()
     }
 
+    /// A volume that may have no channels: the entry then stores none.
+    pub fn stored_volume(&mut self) -> io::Result<Vec<u32>> {
+        if self.0.get(1) == Some(&0) {
+            self.fixed(TAG_VOLUME, 1)?;
+            return Ok(vec![]);
+        }
+
+        self.volume()
+    }
+
     pub fn boolean(&mut self) -> io::Result<bool> {
         match self.byte()? {
             TAG_TRUE => Ok(true),
@@ -137,9 +152,9 @@ impl<'a> Fields<'a> {
     }
 
     /// Reads a property list and returns the application properties the panel shows.
-    pub fn app_properties(&mut self) -> io::Result<AppProperties> {
+    pub fn app_properties(&mut self) -> io::Result<Identity> {
         self.tag(TAG_PROPLIST)?;
-        let mut properties = AppProperties::default();
+        let mut properties = Identity::default();
 
         while let Some(key) = self.text()? {
             let size = self.num()?;
@@ -153,27 +168,12 @@ impl<'a> Fields<'a> {
 
             let value = data
                 .strip_suffix(&[0])
-                .and_then(|v| std::str::from_utf8(v).ok())
-                .map(String::from);
-
-            match key {
-                super::APPLICATION_NAME_KEY => properties.name = value,
-                super::APPLICATION_ICON_KEY => properties.icon = value,
-                super::APPLICATION_BINARY_KEY => properties.binary = value,
-                _ => {}
-            }
+                .and_then(|value| std::str::from_utf8(value).ok());
+            properties.read(key, value);
         }
 
         Ok(properties)
     }
-}
-
-/// Stream property list entries that identify the playing application.
-#[derive(Default)]
-pub(super) struct AppProperties {
-    pub name: Option<String>,
-    pub icon: Option<String>,
-    pub binary: Option<String>,
 }
 
 /// Non-blocking Pulse socket with buffered output and partial-frame input.
@@ -202,6 +202,12 @@ impl Wire {
     pub fn send(&mut self, command: u32, args: &[u8]) -> io::Result<u32> {
         let tag = self.next;
         self.next = self.next.wrapping_add(1);
+        self.send_tagged(command, tag, args)?;
+
+        Ok(tag)
+    }
+
+    pub(super) fn send_tagged(&mut self, command: u32, tag: u32, args: &[u8]) -> io::Result<()> {
         self.output
             .extend(((COMMAND_PREFIX_LEN + args.len()) as u32).to_be_bytes());
         self.output.extend(FRAME_CHANNEL_CONTROL);
@@ -209,9 +215,8 @@ impl Wire {
         number(&mut self.output, command);
         number(&mut self.output, tag);
         self.output.extend(args);
-        self.flush()?;
 
-        Ok(tag)
+        self.flush()
     }
 
     pub fn flush(&mut self) -> io::Result<()> {

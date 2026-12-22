@@ -102,10 +102,12 @@ fn a_lock_waits_for_the_locked_frame_of_every_monitor() {
     assert!(state.lock_presented());
 }
 
-/// The only monitor is turned off by its button, and the session locks before or after.
+/// The only monitor is turned off by its button, and the session locks before or after. Then
+/// nothing is displayed, so `locked` is true at once; a suspend would wait for it otherwise.
+/// While another console shows, the driver still has the last picture, and it has to wait.
 #[stilra_unit::test]
 fn a_monitor_that_returns_to_a_locked_session_shows_nothing_of_the_desktop() {
-    for locked_first in [false, true] {
+    for (locked_first, off) in [(false, true), (true, true), (false, false)] {
         let mut scene = Scene::new(1);
         scene.state.monitors_connected(&[connected(1, LEFT)]);
         let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", LEFT) else {
@@ -147,8 +149,17 @@ fn a_monitor_that_returns_to_a_locked_session_shows_nothing_of_the_desktop() {
 
         if !locked_first {
             lock(state);
-            assert!(!state.lock_presented(), "nothing shows the lock yet");
+            assert!(
+                !state.lock_presented(),
+                "the driver may still show the desktop"
+            );
         }
+
+        if off {
+            state.display_unlit();
+        }
+
+        assert_eq!(state.lock_presented(), off);
 
         state.display_replaced(1, LEFT, 60_000);
         state.monitors_connected(&[connected(1, LEFT)]);

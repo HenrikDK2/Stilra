@@ -98,3 +98,50 @@ fn a_lock_between_the_black_compose_and_its_flip_waits_for_the_flip() {
     assert_eq!(peer.events.locked, 1, "the flip confirms the lock");
     assert!(peer.state.output_may_sleep(peer.state.outputs[0].id));
 }
+
+/// The only monitor was turned off by its button; its output stays for programs.
+#[stilra_unit::test]
+fn locked_arrives_at_once_while_no_monitor_is_lit() {
+    let mut peer = LockPeer::new();
+    peer.state.display_left();
+    peer.state.display_unlit();
+    peer.lock();
+    peer.pump();
+    assert_eq!(peer.events.locked, 1);
+
+    // The monitor returns, and the first thing it shows is the locked scene.
+    peer.state.display_returned();
+    assert!(peer.state.session.lock.locked());
+    turn(&mut peer);
+    assert_eq!(peer.events.locked, 1);
+}
+
+#[stilra_unit::test]
+fn a_lock_that_waits_is_confirmed_when_the_last_monitor_went_off() {
+    let mut peer = LockPeer::new();
+    peer.compose();
+    peer.state.display_left();
+    peer.lock();
+    peer.pump();
+    assert_eq!(
+        peer.events.locked, 0,
+        "the CRTC still runs, or another console shows"
+    );
+
+    peer.state.display_unlit();
+    peer.pump();
+    assert_eq!(peer.events.locked, 1);
+}
+
+#[stilra_unit::test]
+fn a_monitor_that_returned_has_to_show_the_lock_first() {
+    let mut peer = LockPeer::new();
+    peer.state.display_left();
+    peer.state.display_unlit();
+    peer.state.display_returned();
+    peer.lock();
+    peer.pump();
+    assert_eq!(peer.events.locked, 0);
+    turn(&mut peer);
+    assert_eq!(peer.events.locked, 1);
+}

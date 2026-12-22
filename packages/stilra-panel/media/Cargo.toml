@@ -5,6 +5,8 @@ version.workspace = true
 
 [dependencies]
 stilra-dbus = { workspace = true }
+stilra-log = { workspace = true }
+stilra-os = { workspace = true }
 stilra-notifications.workspace = true
 stilra-mpris = { workspace = true }
 stilra-pulse = { workspace = true }
@@ -13,6 +15,7 @@ stilra-pulse = { workspace = true }
 workspace = true
 
 [dev-dependencies]
+stilra-test = { workspace = true }
 stilra-dbus = { workspace = true, features = ["test-support"] }
 # Direct edge so `cargo flow-test -p <crate>` (`--features stilra-sys/test-switches`) resolves.
 stilra-sys = { workspace = true }

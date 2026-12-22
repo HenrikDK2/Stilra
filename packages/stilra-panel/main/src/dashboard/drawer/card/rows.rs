@@ -237,6 +237,7 @@ mod tests {
             kind,
             icon: None,
             secured: false,
+            quiet: false,
             note: Cow::Borrowed(""),
         }
     }

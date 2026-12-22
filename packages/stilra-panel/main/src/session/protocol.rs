@@ -40,6 +40,8 @@ pub(crate) struct State {
     /// Name of the primary output, as the compositor announced it.
     pub(crate) primary: String,
     pub(crate) color: services::Color,
+    /// Media players, tray items or streams changed since the sound card listed apps.
+    pub(crate) sound_apps_stale: bool,
     pub(crate) session_actions: drawer::Header,
     pub(crate) resources: crate::dashboard::resources::Resources,
     pub(crate) compositor: WlCompositor,
@@ -85,6 +87,7 @@ impl State {
             panel: None,
             primary: String::new(),
             color: Default::default(),
+            sound_apps_stale: false,
             session_actions: Default::default(),
             resources: Default::default(),
             compositor,

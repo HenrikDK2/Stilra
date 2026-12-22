@@ -146,7 +146,7 @@ fn card_rows(painter: &mut Painter, content: &mut Content, view: CardView, optio
 
         painter.widgets(&mut content.text, theme).label_left(
             if view.control == Control::Volume && options.applications() {
-                "No applications playing audio"
+                "No applications with sound"
             } else if view.control == Control::Notifications
                 && !content.services.media.notifications().available()
             {

@@ -13,6 +13,7 @@ fn item(index: usize) -> Row {
         kind: Kind::Item,
         icon: None,
         secured: false,
+        quiet: false,
         note: "".into(),
     }
 }

@@ -23,7 +23,11 @@ mod tests;
 const RETRY_NS: u64 = 1_000_000_000;
 
 /// Until a driver that is busy with another monitor is asked again.
-const BUSY_NS: u64 = 20_000_000;
+pub(super) const BUSY_NS: u64 = 20_000_000;
+
+/// A connected monitor beside others that refuses to wake this often starts over like one
+/// that was just plugged in, which can end in a lower mode.
+const REFUSALS: u32 = 3;
 
 /// What the next draw does about display power.
 #[derive(Debug, PartialEq)]
@@ -47,9 +51,16 @@ pub(crate) struct Power {
     waking: bool,
     /// A wake found the connector gone: retry not before this time or a uevent.
     retry_at: Option<u64>,
+    /// Wakes in a row that the driver refused although the monitor is connected.
+    refusals: u32,
 }
 
 impl Power {
+    /// Whether waiting any longer is of no use beside other monitors.
+    pub(super) fn hopeless(&self) -> bool {
+        self.refusals >= REFUSALS
+    }
+
     /// `dark`: the output presented black and nothing needs it composed. `settled`: no
     /// flip, vblank or modeset is in flight.
     pub(crate) fn step(&mut self, dark: bool, settled: bool, now: u64) -> Step {
@@ -91,12 +102,14 @@ impl Power {
         if woke {
             self.off = false;
             self.retry_at = None;
+            self.refusals = 0;
         }
         woke
     }
 
-    fn wake_refused(&mut self, now: u64) {
+    fn wake_refused(&mut self, now: u64, gone: bool) {
         self.waking = false;
+        self.refusals = if gone { 0 } else { self.refusals + 1 };
         self.retry_at = Some(now.saturating_add(RETRY_NS));
     }
 
@@ -154,7 +167,7 @@ pub(super) fn record_wake_refusal(
     if !power.waking {
         return false;
     }
-    power.wake_refused(now);
+    power.wake_refused(now, gone);
     state.trace.push(Event::Number("kms-power-refused", 1));
     let why = if gone {
         "waits for its connector"

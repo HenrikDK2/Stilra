@@ -1,0 +1,72 @@
+use super::*;
+use stilra_desktop::Applications;
+use stilra_test::Sandbox;
+
+fn dock(dir: &Sandbox) -> AppGroups {
+    let entries = [
+        (
+            "org.mozilla.firefox",
+            "Name=Firefox\nExec=flatpak run org.mozilla.firefox\nCategories=Network;WebBrowser;",
+        ),
+        (
+            "com.discordapp.Discord",
+            "Name=Discord\nExec=/opt/discord/Discord\nStartupWMClass=discord\n\
+             Categories=Network;InstantMessaging;",
+        ),
+        (
+            "foot",
+            "Name=Foot\nExec=foot\nCategories=System;TerminalEmulator;",
+        ),
+        (
+            "files",
+            "Name=Files\nExec=files\nCategories=System;FileManager;",
+        ),
+    ];
+    for (id, text) in entries {
+        let entry = format!("[Desktop Entry]\nType=Application\n{text}\n");
+        std::fs::write(dir.join(format!("{id}.desktop")), entry).unwrap();
+    }
+
+    AppGroups::with_applications(Applications::scan(&[dir.path().to_path_buf()]))
+}
+
+#[test]
+fn an_app_answers_to_every_name_its_streams_may_use() {
+    let dir = Sandbox::new("sound-apps");
+    let mut dock = dock(&dir);
+    let mut list = List(vec![]);
+    for id in [
+        "org.mozilla.firefox",
+        "discord",
+        "foot",
+        "files",
+        "steam_app_620",
+    ] {
+        list.app(&mut dock, id);
+    }
+    // A second window class of the same app adds a name, not a row.
+    list.app(&mut dock, "Discord");
+
+    let found: Vec<_> = list
+        .0
+        .iter()
+        .map(|app| (app.key.as_str(), app.label.as_str(), app.plays, app.hosts))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("org.mozilla.firefox", "Firefox", true, false),
+            ("com.discordapp.Discord", "Discord", true, false),
+            ("foot", "Foot", false, true),
+            ("files", "Files", false, false),
+            ("steam_app_620", "steam_app_620", false, false),
+        ]
+    );
+    let names = |index: usize| &list.0[index].names;
+    assert!(
+        names(0).iter().all(|name| name != "flatpak"),
+        "{:?}",
+        names(0)
+    );
+    assert!(names(1).contains(&"discord".into()) && names(1).contains(&"Discord".into()));
+}

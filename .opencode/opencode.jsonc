@@ -5,7 +5,7 @@
   // Swap to openai.md or google.md mappings as needed.
   // Shared shell guardrails load first; per-agent rules refine them.
   "permissions": [
-    // Shell cat/sed/head/tail commands are blocked by the token-aware guard in ./compact/shell-guard.ts.
+    // Interactive inspection is guided by ./compact/shell-guard.ts.
     { "action": "shell", "resource": "*bin/agent run *", "effect": "deny" },
     // Never force-push or push directly to main.
     { "action": "shell", "resource": "git push --force*", "effect": "deny" },
@@ -33,7 +33,7 @@
     "lead": {
       "description": "Plans, assigns and accepts work. Handles final reporting. Never edits files.",
       "mode": "primary",
-      "model": "claude-agent/opus#medium",
+      "model": "claude-agent/sonnet#high",
       "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/rules/shared-shell.md}\n{file:../.agent-harness/docs/agents/rules/planning.md}\n{file:../.agent-harness/docs/agents/roles/lead.md}\n{file:../.agent-harness/docs/agents/providers/opencode.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/lead.md}",
       "permissions": [
         { "action": "edit", "resource": "*", "effect": "deny" },
@@ -43,33 +43,13 @@
         { "action": "subagent", "resource": "scout", "effect": "allow" },
         { "action": "subagent", "resource": "runner", "effect": "allow" },
         { "action": "subagent", "resource": "worker", "effect": "allow" },
-        { "action": "subagent", "resource": "worker-big", "effect": "allow" },
         { "action": "subagent", "resource": "reviewer", "effect": "allow" }
       ]
     },
     "worker": {
-      "description": "Default for code: clear guidelines and cohesive scope (bounded fixes, multi-file features, batches, localized refactors, scoped tests/docs).",
+      "description": "Writes code, tests and docs. The brief's band sets the model.",
       "mode": "subagent",
-      "model": "claude-agent/sonnet#high",
-      "steps": 80,
-      "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/rules/shared-shell.md}\n{file:../.agent-harness/docs/agents/roles/worker.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/worker.md}",
-      "permissions": [
-        { "action": "webfetch", "resource": "*", "effect": "deny" },
-        { "action": "websearch", "resource": "*", "effect": "deny" },
-        { "action": "execute", "resource": "*", "effect": "deny" },
-        { "action": "subagent", "resource": "*", "effect": "deny" },
-        { "action": "question", "resource": "*", "effect": "deny" },
-        { "action": "shell", "resource": "git push *", "effect": "deny" },
-        { "action": "shell", "resource": "cargo *", "effect": "deny" },
-        { "action": "shell", "resource": "bin/run cargo *", "effect": "allow" },
-        { "action": "shell", "resource": "just *", "effect": "deny" },
-        { "action": "shell", "resource": "bin/run just *", "effect": "allow" }
-      ]
-    },
-    "worker-big": {
-      "description": "Content-gated only: ambiguous guidelines, sprawling/coupled scope, concurrency, security boundaries, read-only SOTA audits (#xhigh by default), or escalated takeovers.",
-      "mode": "subagent",
-      "model": "claude-agent/opus#high",
+      "model": "claude-agent/sonnet#medium",
       "steps": 80,
       "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/rules/shared-shell.md}\n{file:../.agent-harness/docs/agents/roles/worker.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/worker.md}",
       "permissions": [
@@ -86,9 +66,9 @@
       ]
     },
     "reviewer": {
-      "description": "Default Band 2 one-pass diff review for code changes, deltas, or docs; Band 3 only when ambiguous/sprawling/security/concurrency/ESCALATE BAND. Never cold-builds or edits.",
+      "description": "One-pass diff review of code or docs. The brief's band sets the model. Never builds or edits.",
       "mode": "subagent",
-      "model": "claude-agent/sonnet#high",
+      "model": "claude-agent/sonnet#medium",
       "steps": 50,
       "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/rules/shared-shell.md}\n{file:../.agent-harness/docs/agents/roles/reviewer.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/reviewer.md}",
       "permissions": [
