@@ -35,7 +35,7 @@ pub use input::{
 
 pub use idle::Idle;
 pub use indicator::{FocusIndicator, IndicatorMode, IndicatorStyle};
-pub use named_output::{Mode, NamedOutput, Vrr, WorkspaceMode};
+pub use named_output::{Mode, NamedOutput, Vrr, WorkspaceMode, monitor_settings};
 pub use outline::Outline;
 pub use parser::Diagnostic;
 pub use screenshare::{

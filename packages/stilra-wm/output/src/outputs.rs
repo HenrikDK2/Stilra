@@ -5,14 +5,22 @@
 use crate::scale::Scale;
 use stilra_scale::Transform;
 use wayland_backend::server::GlobalId;
+use wm_core::config::{NamedOutput, monitor_settings};
 use wm_core::layout::Rect;
 
 /// One output (monitor, headless head).
 pub struct Output {
-    /// Stable id; the data of this output's `wl_output` global and objects.
+    /// Stable id; the data of this output's `wl_output` global and objects. A monitor
+    /// keeps it while it is away, and ids grow in the order monitors first connected.
     pub id: u32,
     /// Connector-style name sent as `wl_output.name` and `xdg_output.name`.
     pub name: String,
+    /// Make, model and serial, as `output "..."` names the monitor; empty without EDID.
+    pub description: String,
+    /// What a monitor that comes back is recognised by (`stilra_display::MonitorId`).
+    pub monitor: String,
+    /// The monitor is plugged in. One turned off in the config still is.
+    pub connected: bool,
     /// Physical rectangle inside the canvas.
     pub canvas: Rect,
     /// Top-left corner in the global logical space.
@@ -36,6 +44,9 @@ impl Output {
         Self {
             id,
             name: format!("WM-{id}"),
+            description: format!("Stilra Virtual {id}"),
+            monitor: format!("Stilra-Virtual-{id}"),
+            connected: true,
             canvas: Rect::new(0, 0, w, h),
             position: (0, 0),
             configured_position: None,
@@ -46,6 +57,18 @@ impl Output {
             hdr: false,
             global: None,
         }
+    }
+
+    /// The settings of the config blocks that name this output or its connector.
+    pub fn settings(&self, named: &[NamedOutput]) -> Option<NamedOutput> {
+        monitor_settings(named, &self.name, &self.description)
+    }
+
+    /// The panel built into a laptop.
+    fn internal(&self) -> bool {
+        ["eDP-", "LVDS-", "DSI-"]
+            .iter()
+            .any(|kind| self.name.starts_with(kind))
     }
 
     pub fn native_size(&self) -> (i32, i32) {
@@ -118,6 +141,29 @@ impl Output {
     }
 }
 
+/// Index of the primary output: the one with `primary = yes`, else a built-in panel, else
+/// the one that connected first.
+pub fn primary(outputs: &[Output], named: &[NamedOutput]) -> usize {
+    let chosen = |output: &Output| output.settings(named).is_some_and(|o| o.primary);
+
+    (0..outputs.len())
+        .min_by_key(|&i| {
+            let output = &outputs[i];
+            (!chosen(output), !output.internal(), output.id)
+        })
+        .unwrap_or(0)
+}
+
+/// Index of the output that `monitor` on `connector` was before it went away. Equal
+/// monitors can report the same serial, so the one last seen on `connector` comes first.
+pub fn returning(away: &[Output], monitor: &str, connector: &str) -> Option<usize> {
+    let known = |output: &Output| !output.connected && output.monitor == monitor;
+
+    away.iter()
+        .position(|output| known(output) && output.name == connector)
+        .or_else(|| away.iter().position(known))
+}
+
 /// Index of the output whose canvas rectangle holds the point, else the
 /// nearest one.
 pub fn index_at(outputs: &[Output], (x, y): (f64, f64)) -> usize {
@@ -181,3 +227,6 @@ pub fn place_in_row(outputs: &mut [Output]) {
         x = x.max(output.position.0 + output.logical_size().0);
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -2,7 +2,7 @@
 //! It can be the primary one and own workspaces.
 
 use wm_core::{
-    config::{Config, WorkspaceMode},
+    config::{Config, WorkspaceMode, monitor_settings},
     keymap::Mods,
 };
 
@@ -109,4 +109,24 @@ fn wrong_workspace_settings_are_reported_where_they_stand() {
         assert_eq!(errors.len(), 1, "{source}: {errors:?}");
         assert_eq!((errors[0].line, errors[0].column), (2, column), "{source}");
     }
+}
+
+#[test]
+fn a_block_that_names_the_monitor_wins_over_one_that_names_its_connector() {
+    let config = parse(
+        "output DP-1 {\n scale = 2\n position = 10,0\n workspaces = 1\n}\noutput \"ACM Wide 42\" {\n scale = 1\n transform = 90\n workspaces = 2\n}\n",
+    );
+    let settings =
+        |connector, description| monitor_settings(&config.named_outputs, connector, description);
+    let both = settings("DP-1", "ACM Wide 42").unwrap();
+    assert_eq!(both.scale_120, Some(120));
+    assert_eq!(both.position, Some((10, 0)));
+    assert_eq!(both.transform, stilra_scale::Transform::parse("90"));
+    assert_eq!(both.workspaces.iter().collect::<Vec<_>>(), [1]);
+
+    let moved = settings("DP-7", "ACM Wide 42").unwrap();
+    assert_eq!((moved.scale_120, moved.position), (Some(120), None));
+    let other = settings("DP-1", "ACM Wide 43").unwrap();
+    assert_eq!((other.scale_120, other.transform), (Some(240), None));
+    assert_eq!(settings("DP-2", ""), None);
 }

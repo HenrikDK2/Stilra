@@ -32,6 +32,38 @@ impl EdidIdentity {
     }
 }
 
+impl Capabilities {
+    /// Make, model and serial as the config names the monitor: `output "ACM Wide 27 42" { }`.
+    /// Parts the EDID leaves out are missing here too. Characters the config cannot hold
+    /// in a block header count as spaces.
+    pub fn description(&self) -> String {
+        let make = self.manufacturer.as_ref().map(|f| f.value.clone());
+        let name = self.name.as_ref().map(|f| f.value.clone());
+        let product = || self.product.as_ref().map(|f| format!("{:04x}", f.value));
+        let text = self.serial_text.as_ref().map(|f| f.value.clone());
+        let number = || {
+            let serial = self.serial.as_ref().filter(|f| f.value != 0)?;
+            Some(serial.value.to_string())
+        };
+        let known = |part: &String| !part.trim().is_empty();
+        let parts = [
+            make,
+            name.filter(known).or_else(product),
+            text.filter(known).or_else(number),
+        ];
+
+        parts
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .split(|c: char| c.is_whitespace() || c.is_control() || "\"{}=#".contains(c))
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
+
 /// Stable name of one monitor, usable as a file name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MonitorId(String);

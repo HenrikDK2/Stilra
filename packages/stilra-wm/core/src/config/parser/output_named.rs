@@ -69,7 +69,7 @@ pub(super) fn named_setting(
                     "normal, 90, 180, 270, flipped, flipped-90, flipped-180 or flipped-270",
                 )
             })
-            .map(|transform| output.transform = transform),
+            .map(|transform| output.transform = Some(transform)),
         "hdr" => super::output::hdr_mode(value).map(|hdr| output.hdr = Some(hdr)),
         "scale" => match scale_120(value.text) {
             Some(scale) => {

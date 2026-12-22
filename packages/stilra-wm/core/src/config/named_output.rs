@@ -68,7 +68,7 @@ pub struct NamedOutput {
     /// output's capabilities.
     pub hdr: Option<super::HdrMode>,
     pub vrr: Option<Vrr>,
-    pub transform: stilra_scale::Transform,
+    pub transform: Option<stilra_scale::Transform>,
     /// `primary = yes`.
     pub primary: bool,
     /// `workspaces = 1 4 7`: only this monitor shows these.
@@ -85,10 +85,49 @@ impl NamedOutput {
             mode: None,
             hdr: None,
             vrr: None,
-            transform: Default::default(),
+            transform: None,
             primary: false,
             workspaces: WorkspaceSet::default(),
         }
+    }
+}
+
+impl NamedOutput {
+    /// These settings, with `other` for the ones unset here.
+    fn or(self, other: &Self) -> Self {
+        Self {
+            name: self.name,
+            enabled: self.enabled && other.enabled,
+            scale_120: self.scale_120.or(other.scale_120),
+            position: self.position.or(other.position),
+            mode: self.mode.or(other.mode),
+            hdr: self.hdr.or(other.hdr),
+            vrr: self.vrr.or(other.vrr),
+            transform: self.transform.or(other.transform),
+            primary: self.primary || other.primary,
+            workspaces: if self.workspaces.is_empty() {
+                other.workspaces
+            } else {
+                self.workspaces
+            },
+        }
+    }
+}
+
+/// The settings of the monitor `description` (make, model and serial) on `connector`.
+/// A block can name it either way. With one of each, a setting in the block that names
+/// the monitor wins over the one that names the connector.
+pub fn monitor_settings(
+    named: &[NamedOutput],
+    connector: &str,
+    description: &str,
+) -> Option<NamedOutput> {
+    let block = |name: &str| named.iter().find(|output| output.name == name);
+    let by_connector = block(connector);
+
+    match (block(description), by_connector) {
+        (Some(monitor), Some(port)) => Some(monitor.clone().or(port)),
+        (one, other) => one.or(other).cloned(),
     }
 }
 

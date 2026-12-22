@@ -32,7 +32,9 @@ fn reject_live_transforms(opts: &Options) -> Result<()> {
     if !opts.dry
         && opts.named.iter().any(|output| {
             output.enabled
-                && output.transform != stilra_scale::Transform::Normal
+                && output
+                    .transform
+                    .is_some_and(|t| t != stilra_scale::Transform::Normal)
                 && opts.output.as_ref().is_none_or(|name| *name == output.name)
         })
     {

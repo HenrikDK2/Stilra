@@ -83,14 +83,16 @@ pub fn apply_scales(context: ScaleContext<'_>, request: &ScaleRequest<'_>) -> Ap
     policy.xnative = native;
 
     for output in outputs.iter_mut().chain(unplugged.iter_mut()) {
-        // perf-ok: small fixed list (configured outputs)
-        let settings = request.named.iter().find(|o| o.name == output.name);
-        let units = settings.and_then(|o| o.scale_120).or(request.scale_120);
+        let settings = output.settings(request.named);
+        let units = settings
+            .as_ref()
+            .and_then(|o| o.scale_120)
+            .or(request.scale_120);
         let scale = units.map_or(Scale::ONE, Scale::from_120);
-        let position = settings.and_then(|o| o.position);
+        let position = settings.as_ref().and_then(|o| o.position);
 
         let transform = if policy.output_transforms {
-            settings.map(|o| o.transform).unwrap_or_default()
+            settings.and_then(|o| o.transform).unwrap_or_default()
         } else {
             Transform::Normal
         };
@@ -111,10 +113,8 @@ pub fn apply_scales(context: ScaleContext<'_>, request: &ScaleRequest<'_>) -> Ap
         output.set_transform(transform);
     }
 
-    policy.configured_scale = request
-        .named
-        .iter()
-        .find(|output| output.name == outputs[0].name)
+    policy.configured_scale = outputs[0]
+        .settings(request.named)
         .and_then(|output| output.scale_120)
         .or(request.scale_120);
 
