@@ -4,7 +4,7 @@
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`, direct clients.
 
 use super::{
-    CaptureEvent, Source, StopReason,
+    CaptureEvent, StopReason,
     policy::{Grant, List, Origin, Policy, Verdict},
     share::Share,
 };
@@ -16,6 +16,9 @@ use stilra_protocols::server::share::{
 };
 
 use wayland_server::{Client, DisplayHandle, Resource};
+
+mod pending;
+pub(crate) use pending::{Held, Pending, Permission, Subject};
 
 /// Who may capture the screen: the owner's choices and the open share pickers.
 pub(crate) struct Consent {
@@ -33,73 +36,6 @@ impl Consent {
             pending: Vec::new(),
         }
     }
-}
-
-/// What waits for an answer.
-pub(crate) enum Held {
-    Session(u32),
-    List(List),
-}
-
-/// One consent dialog: every session and list of one client waiting on it.
-pub(crate) struct Pending {
-    consent: WmShareConsentV1,
-    client: Client,
-    exe: String,
-    /// What the dialog authorizes, independent of its display label.
-    permission: Permission,
-    sessions: Vec<u32>,
-    lists: Vec<List>,
-}
-
-/// Most gated lists tracked per consent dialog.
-const MAX_PENDING_LISTS: usize = 32;
-
-impl Pending {
-    fn add(&mut self, held: Held) -> bool {
-        match held {
-            Held::Session(id) => {
-                self.sessions.push(id);
-                true
-            }
-            Held::List(list) => {
-                if self.lists.iter().any(|existing| existing == &list) {
-                    return true;
-                }
-                if self.lists.len() >= MAX_PENDING_LISTS {
-                    return false;
-                }
-                self.lists.push(list);
-                true
-            }
-        }
-    }
-}
-
-/// A capture source or independent permission named by a consent dialog.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Permission {
-    Source(Source),
-    Cursor,
-    List,
-}
-
-impl Permission {
-    /// What answering this dialog may allow beyond the held requests.
-    fn grant(self) -> Grant {
-        match self {
-            Self::Source(_) => Grant::Capture,
-            Self::Cursor => Grant::Cursor,
-            Self::List => Grant::List,
-        }
-    }
-}
-
-/// The permission being requested and its display label.
-pub(crate) struct Subject<'a> {
-    pub(crate) permission: Permission,
-    pub(crate) kind: SourceKind,
-    pub(crate) label: &'a str,
 }
 
 impl State {
