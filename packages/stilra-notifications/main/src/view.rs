@@ -10,11 +10,8 @@ use crate::{
 
 use stilra_wlclient::monotonic_ns;
 
-#[path = "view_handlers.rs"]
 mod handlers;
-#[path = "view_layout.rs"]
-mod layout_impl;
-#[path = "view_paint.rs"]
+mod layout;
 mod paint;
 
 use stilra_app::{Frost, FrostRegion, NamedView, PixelCanvas};

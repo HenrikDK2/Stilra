@@ -1,7 +1,4 @@
 # `#[path]` modules outside tests: FILE PATH. Remove a line when its module moves; add none.
 libs/platform/sys-vulkan/src/lib.rs ../shaders/mod.rs
-packages/stilra-notifications/main/src/view.rs view_handlers.rs
-packages/stilra-notifications/main/src/view.rs view_layout.rs
-packages/stilra-notifications/main/src/view.rs view_paint.rs
 tools/launcher/src/main.rs ../../common/src/inflate.rs
 tools/launcher/src/main.rs ../../common/src/sha256.rs
