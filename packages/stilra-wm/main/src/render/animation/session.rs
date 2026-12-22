@@ -100,7 +100,7 @@ impl State {
     /// The greeter is a separate compositor. Never fade its sign-in UI.
     /// Outputs still showing the greeter's own picture skip the black fade.
     pub(crate) fn reveal_login(&mut self) {
-        if !self.greeter && !self.session_lock.locked() {
+        if !self.session.greeter && !self.session.lock.locked() {
             let content = self.login_content();
             let motion = (self.render.anim.settings.open, Settings::default().open);
             self.reveal_outputs(Rgba::opaque(0, 0, 0), motion, LOGIN_MS, &content);
@@ -116,7 +116,7 @@ impl State {
 
     /// Fade a panel surface in smoothly when it first maps on an output.
     pub(crate) fn fade_panel_on_map(&mut self, id: u32) {
-        if self.greeter || self.session_lock.locked() {
+        if self.session.greeter || self.session.lock.locked() {
             return;
         }
         let visible_panel = self
@@ -133,7 +133,7 @@ impl State {
     /// Called only on an authorized unlock. Keep custom wallpaper scrims
     /// and include any remaining blank fill on a quick reversal.
     pub(crate) fn reveal_desktop(&mut self) {
-        let mut from = self.theme.lock_scrim;
+        let mut from = self.style.theme.lock_scrim;
         if from == stilra_color::Theme::default().lock_scrim {
             from.alpha = 184;
         }
@@ -149,7 +149,7 @@ impl State {
     }
 
     fn start_panel_fade(&mut self, ids: &[u32], motion: (Motion, Motion), ms: u64) {
-        if ids.is_empty() || self.greeter || self.session_lock.locked() {
+        if ids.is_empty() || self.session.greeter || self.session.lock.locked() {
             return;
         }
         let motion = session_motion(motion, ms);
@@ -166,7 +166,7 @@ impl State {
             return;
         };
 
-        let start = Start::for_output(self.presentation_clock || self.fake_kms_clock);
+        let start = Start::for_output(self.clock.presentation || self.clock.fake_kms);
         for &id in ids {
             self.render.anim.panel_fades.retain(|fade| fade.id != id);
             self.render
@@ -211,7 +211,7 @@ impl State {
 
             if from.alpha != 0 {
                 let mut run = Reveal::new(Target::DesktopOutput(output.id), rect, clock, from);
-                run.start = Start::for_output(self.presentation_clock || self.fake_kms_clock);
+                run.start = Start::for_output(self.clock.presentation || self.clock.fake_kms);
                 anim.session.push(run);
                 self.dirty.add(rect);
             }

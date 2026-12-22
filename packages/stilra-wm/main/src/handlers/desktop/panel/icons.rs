@@ -100,7 +100,7 @@ impl State {
 
         for surface in self.surfaces.iter().filter(eligible) {
             let app_id = surface.app_id.as_deref().unwrap_or_default();
-            let icon = self.toplevel_icons.get(surface.id);
+            let icon = self.shell.icons.get(surface.id);
             let previous = icons
                 .get(&surface.id)
                 .filter(|entry| entry.generation == surface.map_generation);

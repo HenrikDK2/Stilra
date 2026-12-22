@@ -17,8 +17,8 @@ impl State {
         let mut targets = self.surfaces.iter().filter(filter.clone());
         // Streaming avoids building a stack for one callback, or when a blanked
         // output can cover an entire image before we even look at the stack.
-        let stack =
-            (self.idle.outputs_off.is_empty() && targets.clone().nth(1).is_some()).then(|| {
+        let stack = (self.session.idle.outputs_off.is_empty() && targets.clone().nth(1).is_some())
+            .then(|| {
                 scene
                     .ordered()
                     .filter(|s| s.rect.is_some())
@@ -113,7 +113,7 @@ impl State {
         let blanked = self
             .outputs
             .iter()
-            .filter(|output| self.idle.outputs_off.contains(&output.id))
+            .filter(|output| self.session.idle.outputs_off.contains(&output.id))
             .map(|output| output.canvas.clip(image))
             .filter(|area| !area.is_empty());
         let above = stack
@@ -164,5 +164,4 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "occlusion_tests.rs"]
 mod tests;

@@ -1,11 +1,7 @@
-#[path = "hdr_gpu.rs"]
 mod gpu;
 #[cfg(feature = "unit-tests")]
-#[path = "hdr_gpu_tests.rs"]
 mod gpu_tests;
-#[path = "hdr_mirror.rs"]
 mod mirror;
-#[path = "hdr_pixels.rs"]
 mod pixels;
 use super::{image_rect, visibility};
 use crate::{
@@ -89,7 +85,7 @@ fn hdr_content(source: &ColorDescription) -> bool {
 /// not the converted image, so it holds in SDR signalling and for dmabuf clients.
 /// A locked session shows none: the lock covers it.
 pub(crate) fn content_on(s: &State, area: Rect) -> bool {
-    !s.session_lock.locked()
+    !s.session.lock.locked()
         && s.surfaces.iter().any(|w| {
             if w.rect.is_none() || !w.mapped || w.x.client.is_some() {
                 return false;
@@ -101,7 +97,7 @@ pub(crate) fn content_on(s: &State, area: Rect) -> bool {
 }
 
 pub(crate) fn visibility(s: &mut State) {
-    s.hdr_active = s
+    s.hdr.active = s
         .surfaces
         .iter()
         .any(|w| w.rect.is_some() && w.hdr.as_ref().is_some_and(|h| hdr_content(&h.source)));
@@ -135,11 +131,11 @@ pub(crate) fn import(s: &mut State, index: usize) {
         // A half-float buffer's pixels are its PQ copy (`gpu::dmabuf::pq_read`).
         *crate::gpu::dmabuf::pixels_color(w)
     };
-    let pool = s.pixel_pool.as_ref();
+    let pool = s.shm.pool.as_ref();
     let surface = &mut s.surfaces[index];
     surface.materialize_scaled_pixels();
     surface.scaling.gpu_pixels = None;
-    finish(surface, src, &mut s.hdr_active, pool);
+    finish(surface, src, &mut s.hdr.active, pool);
 }
 
 // Restore the native image before shm applies possibly partial damage.
@@ -236,7 +232,7 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
 }
 
 pub(crate) fn plan(s: &mut State) {
-    if !s.hdr_active || s.dirty.is_empty() {
+    if !s.hdr.active || s.dirty.is_empty() {
         return;
     }
 
@@ -294,7 +290,11 @@ pub(crate) fn plan(s: &mut State) {
             && surface.full_opacity()
             && surface.effects.blur == 0
             && surface.effects.frost == 0
-            && !s.banner.as_ref().is_some_and(|b| intersects(b.rect))
+            && !s
+                .overlays
+                .banner
+                .as_ref()
+                .is_some_and(|b| intersects(b.rect))
             && !s.veil_active()
             && !s.capture.covers(area);
         let over = direct && !visibility::opaque_image(surface, area);
@@ -322,7 +322,15 @@ pub(crate) fn plan(s: &mut State) {
         }
     }
 
-    for w in &mut s.surfaces {
+    prepare_shadows(s);
+
+    s.hdr.active = active;
+}
+
+/// Clears the SDR rows under HDR overlays and redraws the SDR copy of HDR images that
+/// fall back to it.
+fn prepare_shadows(state: &mut State) {
+    for w in &mut state.surfaces {
         if w.hdr.as_ref().is_some_and(|h| h.path.get() == Some("over")) {
             // The SDR pass paints only the backdrop of a linear-light overlay.
             w.solid_rows.fill(Some([0; 4]));
@@ -343,10 +351,8 @@ pub(crate) fn plan(s: &mut State) {
             };
 
             let full = Rect::new(0, 0, w.image_w, w.image_h);
-            mirror(h, shadow, full, s.pixel_pool.as_ref());
+            mirror(h, shadow, full, state.shm.pool.as_ref());
             h.stale = false;
         }
     }
-
-    s.hdr_active = active;
 }

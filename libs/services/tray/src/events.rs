@@ -1,4 +1,3 @@
-#[path = "events/ownership.rs"]
 mod ownership;
 
 use super::*;
@@ -9,7 +8,6 @@ const LIMIT: usize = 64;
 const SENDER_LIMIT: usize = 4;
 
 #[cfg(test)]
-#[path = "events/tests.rs"]
 mod tests;
 
 impl Tray {

@@ -101,7 +101,7 @@ impl State {
             && surface.mapped
             && !self.model.fullscreen(id)
             && !self.model.minimized(id)
-            && !self.session_lock.locked())
+            && !self.session.lock.locked())
         .then_some(surface.rect)
         .flatten()
     }

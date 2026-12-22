@@ -310,5 +310,4 @@ pub fn secret() -> io::Result<String> {
 }
 
 #[cfg(test)]
-#[path = "host/tests.rs"]
 mod tests;

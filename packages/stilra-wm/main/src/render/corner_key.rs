@@ -259,7 +259,7 @@ impl State {
 
         let _read = crate::profile::storage::read(
             surface,
-            self.seq,
+            self.clock.seq,
             crate::profile::storage::Read::Corners,
         );
         let read = gpu.read_pixels(surface.id, bytes);
@@ -393,5 +393,4 @@ fn copy_region(buffer: &Buffer, map: &Mapping, region: Rect) -> Option<Vec<u8>> 
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "corner_key_tests.rs"]
 mod tests;

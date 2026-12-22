@@ -36,7 +36,7 @@ const HDR_DITHER: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/main/src/render/output_kernel.rs",
-        "packages/stilra-wm/main/src/render/hdr_pixels.rs",
+        "packages/stilra-wm/main/src/render/hdr_surface/pixels.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/effects/src",
     ],

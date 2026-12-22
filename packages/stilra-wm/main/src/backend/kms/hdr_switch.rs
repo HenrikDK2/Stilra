@@ -17,7 +17,6 @@ use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog};
 
 #[cfg(feature = "unit-tests")]
-#[path = "hdr_switch_tests.rs"]
 mod tests;
 
 pub(crate) struct Parts<'a, 'k> {
@@ -284,8 +283,9 @@ fn swap(
             state.dirty.add(state.bounds());
         },
     )?;
-    state
-        .trace
-        .push(crate::trace::Event::Number("kms-hdr-switch", state.seq));
+    state.trace.push(crate::trace::Event::Number(
+        "kms-hdr-switch",
+        state.clock.seq,
+    ));
     Ok(())
 }

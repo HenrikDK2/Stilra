@@ -155,7 +155,7 @@ impl State {
             self.finish_gpu_capture()?;
             self.present_emulated()?;
 
-            if !self.fake_kms_clock {
+            if !self.clock.fake_kms {
                 self.finish_dma_release();
                 let ready = callbacks::complete(self, Some(refresh));
                 self.render.gpu.as_mut().unwrap().core.completed_callbacks = ready;
@@ -164,10 +164,10 @@ impl State {
             let gpu = self.render.gpu.as_mut().unwrap();
             gpu.core.publish_gpu_profile();
 
-            self.seq += 1;
-            self.trace_frame(None, self.seq, self.fake_kms_clock);
-            if !self.fake_kms_clock {
-                self.lock_frame_shown(self.seq);
+            self.clock.seq += 1;
+            self.trace_frame(None, self.clock.seq, self.clock.fake_kms);
+            if !self.clock.fake_kms {
+                self.lock_frame_shown(self.clock.seq);
             }
 
             let follows = !self.dirty.is_empty();
@@ -226,7 +226,7 @@ impl State {
         if compose_now {
             // A direct frame skips composition; returning to Vulkan repaints the whole
             // target through the mode switch.
-            let direct = self.presented.is_some();
+            let direct = self.direct.presented.is_some();
             // Without a GPU target (the fake dumb buffer) Vulkan composes all the same.
             let client = !direct && self.gpu_scan_out_fake(&mut gpu.core.canvas);
 
@@ -267,9 +267,9 @@ impl State {
                 self.gpu_scanned_out_fake(fd.as_fd(), client);
                 self.audit_images(&mut gpu.core.canvas);
 
-                if !self.fake_kms_clock {
+                if !self.clock.fake_kms {
                     callbacks::submit(self);
-                    self.dma_release.submit();
+                    self.sync.release.submit();
                 }
 
                 gpu.core.profile_fence = stilra_trace::profile::span!(
@@ -281,8 +281,8 @@ impl State {
             }
         }
 
-        if !self.fake_kms_clock && gpu.core.pending.is_none() && self.dma_release.pending() {
-            self.dma_release.submit();
+        if !self.clock.fake_kms && gpu.core.pending.is_none() && self.sync.release.pending() {
+            self.sync.release.submit();
             self.finish_dma_release();
         }
 

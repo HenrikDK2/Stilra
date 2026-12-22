@@ -12,7 +12,7 @@ impl State {
     /// Sends the held motion if at least half its interval passed and its client is about to
     /// get one of the callbacks `sends` counts. Call before sending those callbacks.
     pub(crate) fn flush_motion_with_callbacks(&mut self, sends: impl Fn(&Surface) -> usize) {
-        let Some((surface, last_ns)) = self.motion_out.held_since() else {
+        let Some((surface, last_ns)) = self.pointer.motion.held_since() else {
             return;
         };
         let interval = self.motion_interval();
@@ -34,7 +34,7 @@ impl State {
             stilra_sys::opt_active!("motion-with-callbacks");
             self.flush_motion();
             // The next motion keeps its place, so a client gets no more events than before.
-            self.motion_out.sent_at(now.max(last_ns + interval));
+            self.pointer.motion.sent_at(now.max(last_ns + interval));
         }
     }
 }

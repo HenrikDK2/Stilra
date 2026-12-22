@@ -162,8 +162,8 @@ impl Capture {
     }
 
     pub(super) fn flush(state: &mut State) {
-        let automatic = state.profile_capture.pending.take();
-        let save = state.profile_capture.save.take();
+        let automatic = state.diagnostics.capture.pending.take();
+        let save = state.diagnostics.capture.save.take();
 
         if let Some((since, stop)) = save
             && profile::enabled()
@@ -172,7 +172,7 @@ impl Capture {
             let mut command = vec!["stilra-profile", "_rolling", "manual", &since];
             command.extend(stop.then_some("stop"));
 
-            if let Err(error) = state.programs.run_session(&command) {
+            if let Err(error) = state.session.programs.run_session(&command) {
                 super::notify(state, &format!("Could not start stilra-profile: {error}"));
             }
         }
@@ -182,7 +182,7 @@ impl Capture {
         };
 
         let cutoff = stilra_sys::time::monotonic_ns().saturating_sub(10 * SECOND);
-        let _ = state.programs.run_session(&[
+        let _ = state.session.programs.run_session(&[
             "stilra-profile",
             "_rolling",
             trigger.name(),

@@ -81,7 +81,7 @@ impl State {
         }
 
         if let Some(fence) = session.fence.take() {
-            let _ = self.dma_poll.unwatch(fence.as_fd());
+            let _ = self.sync.poll.unwatch(fence.as_fd());
         }
 
         // Balance any in-flight `DMA_BUF_SYNC_START` after the worker finishes its
@@ -95,7 +95,7 @@ impl State {
         if in_flight.is_some() || !targets.is_empty() {
             self.capture
                 .jobs
-                .release(&self.dma_poll, (in_flight, targets));
+                .release(&self.sync.poll, (in_flight, targets));
         }
 
         self.trace

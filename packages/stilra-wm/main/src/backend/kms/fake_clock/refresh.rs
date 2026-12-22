@@ -26,7 +26,7 @@ impl Clock {
         }
 
         self.callback_at = None;
-        let event = self.event(state.seq, at, false);
+        let event = self.event(state.clock.seq, at, false);
         self.timing.observe_callback(timing::timestamp(&event));
         timing::complete_callback_vblank(state, &event);
 
@@ -73,7 +73,7 @@ impl Clock {
             self.resume(state);
 
             if let Some(controls) = &mut self.controls {
-                controls.reconcile(&state.dma_poll.clone(), state)?;
+                controls.reconcile(&state.sync.poll.clone(), state)?;
             }
         }
 

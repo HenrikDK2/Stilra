@@ -20,9 +20,10 @@ impl Texture {
     /// The banner shown on this output, unless the session lock hides it.
     pub(super) fn shown(state: &State) -> Option<&crate::overlay::Banner> {
         state
+            .overlays
             .banner
             .as_ref()
-            .filter(|_| !state.session_lock.locked())
+            .filter(|_| !state.session.lock.locked())
     }
 
     pub(super) fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {

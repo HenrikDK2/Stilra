@@ -164,7 +164,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "surface-import",
         &[(
-            "packages/stilra-wm/main/src/handlers/surface/linux_dmabuf_yuv.rs",
+            "packages/stilra-wm/main/src/handlers/surface/linux_dmabuf/yuv.rs",
             "import_yuv",
         )],
     ),
@@ -182,7 +182,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "surface-import",
         &[(
-            "packages/stilra-wm/main/src/handlers/surface/linux_dmabuf_import.rs",
+            "packages/stilra-wm/main/src/handlers/surface/linux_dmabuf/import.rs",
             "profile_readback",
         )],
     ),

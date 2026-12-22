@@ -210,13 +210,22 @@ impl App {
         }
 
         self.ops.paused = Some(job);
-        self.ops.sheet = self.input.keyboard_active && !self.network.open();
-        self.operation_damage();
+        self.show_operation_question();
     }
 
+    /// Opens the popup of a paused operation, whichever window has the keyboard: a context
+    /// menu or password prompt often still holds it. The network dialog lies on top, so a
+    /// question waits until that closes.
+    pub(super) fn show_operation_question(&mut self) {
+        if self.ops.paused.is_some() {
+            self.ops.sheet = !self.network.open();
+            self.operation_damage();
+        }
+    }
+
+    /// Losing the keyboard closes the progress popup. A question stays until it is answered.
     pub(super) fn blur_operation_sheet(&mut self) {
-        // A popup can release keyboard focus after opening a confirmation.
-        if self.ops.confirmation.is_none() {
+        if self.ops.visible_dialog().is_none() {
             self.hide_operation_sheet();
         }
     }

@@ -6,7 +6,7 @@ mod steps;
 
 impl State {
     pub(crate) fn apply_commit(&mut self, index: usize) {
-        self.occlusion.commits = self.occlusion.commits.wrapping_add(1);
+        self.callbacks.occlusion.commits = self.callbacks.occlusion.commits.wrapping_add(1);
 
         self.sync_surface_scale(index);
 

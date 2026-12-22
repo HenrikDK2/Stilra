@@ -17,7 +17,7 @@ fn output_and_feedback_caps_reject_excess_and_prune_dead_handles() {
     let (display, state) = harness.into_parts();
     let mut handle = display.handle();
     let (server, _client_peer) = UnixStream::pair().unwrap();
-    let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+    let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
     let client = handle.insert_client(server, Arc::new(origin)).unwrap();
 
     let mut color = OutputColor::default();

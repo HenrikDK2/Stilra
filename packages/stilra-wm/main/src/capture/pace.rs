@@ -8,11 +8,9 @@
 //! The write runs on the capture worker (`jobs.rs`); `ready` follows on
 //! the main thread when it finishes. A stream has at most one write running.
 
-#[path = "pace_copy.rs"]
 mod copy;
 
 #[cfg(feature = "unit-tests")]
-#[path = "pace_tests.rs"]
 mod tests;
 
 use super::{
@@ -130,8 +128,11 @@ impl State {
                 stream.update_window_exclusion(exclusion);
 
                 if stream.shows_window_cursor() {
-                    window_pointer =
-                        cursor::window_sprite(self.hover.position, surface, &self.cursor);
+                    window_pointer = cursor::window_sprite(
+                        self.pointer.hover.position,
+                        surface,
+                        &self.pointer.cursor,
+                    );
                 }
 
                 if armed && let Some(window) = &mut stream.window {
@@ -189,10 +190,10 @@ impl State {
                 pq: pq.as_ref().filter(|_| stream.pq_offered),
                 stride: frame_stride,
                 pointer,
-                locked: self.session_lock.locked(),
+                locked: self.session.lock.locked(),
                 composed_ns: self.capture.times.pts(stream.window.is_some()),
                 jobs: &mut self.capture.jobs,
-                poll: &self.dma_poll,
+                poll: &self.sync.poll,
             };
 
             match deliver(stream, delivery, &mut inline_bytes, &self.trace) {
@@ -218,7 +219,7 @@ impl State {
             surfaces: &self.surfaces,
         };
 
-        let keepalive_ms = self.share.settings.keepalive_ms;
+        let keepalive_ms = self.consent.share.settings.keepalive_ms;
         let readable = self.hdr_capture_available();
 
         for stream in &mut self.capture.streams {
@@ -249,7 +250,7 @@ impl State {
 
                 // A worker copy can still hold a lease into the old staging.
                 if let Some(staging) = staging.filter(|pixels| !pixels.is_empty()) {
-                    self.capture.jobs.release(&self.dma_poll, staging);
+                    self.capture.jobs.release(&self.sync.poll, staging);
                 }
             }
 
@@ -286,7 +287,7 @@ impl State {
 
     /// Send `state` where the effective state changed; the next frame shows it.
     pub(crate) fn sync_stream_states(&mut self) {
-        let private = self.capture.private || self.session_lock.locked();
+        let private = self.capture.private || self.session.lock.locked();
 
         for stream in &mut self.capture.streams {
             let effective = stream.effective(private);

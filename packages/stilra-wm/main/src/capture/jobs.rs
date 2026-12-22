@@ -106,7 +106,7 @@ impl State {
 
     /// Keep a copy that crossed the lock boundary from announcing old pixels.
     pub(crate) fn capture_lock_changed(&mut self) {
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
         self.capture.sprite_generation = None;
 
         for session in &mut self.capture.sessions {

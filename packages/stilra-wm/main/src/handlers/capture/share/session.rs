@@ -22,11 +22,9 @@ use crate::handlers::*;
 use crate::trace::Event;
 use wayland_server::backend::ClientId;
 
-#[path = "session/retarget.rs"]
 mod retarget;
 
 #[cfg(feature = "unit-tests")]
-#[path = "session/tests.rs"]
 mod tests;
 
 /// DRM fourcc of the SDR stream format: little-endian B, G, R, X bytes.
@@ -99,7 +97,7 @@ impl State {
             &source,
             area,
             request.requested,
-            self.share.settings.stream_size,
+            self.consent.share.settings.stream_size,
         );
 
         let max = if !fit && source.content().pinned() {
@@ -112,14 +110,14 @@ impl State {
         let object = init.init(id, SessionData(stream_id));
         let label = source.label(&self.desktop());
         let mut stream = Stream::new(stream_id, object, client.id(), source, area, fit, size, max);
-        stream.dmabuf = wm_core::config::App::share_dmabuf(&self.apps, request.app_id);
+        stream.dmabuf = wm_core::config::App::share_dmabuf(&self.style.apps, request.app_id);
 
         if let WEnum::Value(mode) = request.cursor_mode {
             stream.cursor = StreamCursor::new(Mode::from_protocol(mode));
         }
 
         stream.pq_offered = stream.offers_pq(self.hdr_capture_available());
-        negotiate(&mut stream, self.share.settings.keepalive_ms);
+        negotiate(&mut stream, self.consent.share.settings.keepalive_ms);
 
         if stream.traced() {
             self.remember_region(&stream.source);
@@ -188,7 +186,7 @@ impl State {
 
         // Unmapping slot or window pixels runs on the capture worker.
         let ring = stream.ring.take();
-        self.capture.jobs.release(&self.dma_poll, (ring, window));
+        self.capture.jobs.release(&self.sync.poll, (ring, window));
 
         if stream.traced() {
             self.panel_capture_ended(id);

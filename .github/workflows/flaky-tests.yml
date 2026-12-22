@@ -44,7 +44,8 @@ jobs:
           ln -s /usr/bin/bwrap "$RUNNER_TEMP/host-tools/bwrap"
       - name: Give the tests a DMA-BUF device
         run: |
-          sudo modprobe udmabuf
+          # Some runner kernels have the driver built in: the device is there, without a module.
+          [[ -c /dev/udmabuf ]] || sudo modprobe udmabuf
           sudo chown "$(id -u):$(id -g)" /dev/udmabuf
           sudo chmod 0600 /dev/udmabuf
       - name: Restore the build

@@ -47,7 +47,7 @@ impl State {
             }
             self.seat.pointer_focus.buttons_held =
                 self.seat.pointer_focus.buttons_held.saturating_sub(1);
-            if self.drag.is_none() && self.drag_drop.is_none() {
+            if self.drag.is_none() && self.selection.drag_drop.is_none() {
                 self.overview_resume_pointer();
                 self.route_pointer(time, false, None);
             }
@@ -59,9 +59,9 @@ impl State {
     pub(super) fn press_recorder(&mut self, time: u32, button: u32) -> bool {
         if !matches!(button, BTN_SIDE | BTN_EXTRA)
             || self.drag.is_some()
-            || self.drag_drop.is_some()
+            || self.selection.drag_drop.is_some()
             || self.shortcuts_inhibited()
-            || self.focused != self.hover.over
+            || self.focused != self.pointer.hover.over
         {
             return false;
         }
@@ -72,6 +72,7 @@ impl State {
         };
         let window = surface.window();
         let enabled = self
+            .style
             .apps
             .iter()
             .rev()

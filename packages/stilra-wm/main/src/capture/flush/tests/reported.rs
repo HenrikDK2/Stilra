@@ -77,7 +77,7 @@ fn frames_for_one_refresh_report_rising_times() {
         assert_eq!(case.times(), [refresh]);
 
         // Only the pointer moves before that refresh.
-        case.state.hover.position = (16., 16.);
+        case.state.pointer.hover.position = (16., 16.);
         case.capture_again();
         assert_eq!(case.times(), [refresh + 1]);
 

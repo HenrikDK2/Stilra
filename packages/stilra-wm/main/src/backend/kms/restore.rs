@@ -3,11 +3,9 @@ use super::plan::hdr::ConnectorPlan;
 use std::io;
 
 #[cfg(feature = "unit-tests")]
-#[path = "restore_tests.rs"]
 mod tests;
 
 #[cfg(feature = "unit-tests")]
-#[path = "restore_output_tests.rs"]
 mod output_tests;
 
 /// Keep the two attempts independent. The caller treats VRR as best effort and

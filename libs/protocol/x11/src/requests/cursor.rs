@@ -169,5 +169,4 @@ pub fn argb32_format(reply: &[u8]) -> Option<u32> {
 }
 
 #[cfg(test)]
-#[path = "cursor_tests.rs"]
 mod tests;

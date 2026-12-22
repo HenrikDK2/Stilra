@@ -4,7 +4,6 @@ use crate::state::State;
 use std::{io, os::fd::AsFd};
 
 #[cfg(feature = "unit-tests")]
-#[path = "pause_tests.rs"]
 mod tests;
 
 /// Disarm first: metadata and owners remain unchanged if the timer rejects it.
@@ -48,7 +47,7 @@ impl Session<'_> {
         state.reset_input();
         state
             .trace
-            .push(crate::trace::Event::Number("kms-pause", state.seq));
+            .push(crate::trace::Event::Number("kms-pause", state.clock.seq));
     }
 
     pub fn pause(&mut self, state: &mut State, cooperative: bool) -> Result<()> {
@@ -57,7 +56,7 @@ impl Session<'_> {
         self.begin_pause(state);
         self.clips.reset(&self.plan.card);
         state.clear_scanout(&self.plan.card);
-        state.planes = None;
+        state.direct.planes = None;
         if let Err(error) = self.poll.unwatch(self.plan.card.as_fd()) {
             stilra_log::warn!("kms", "pause: unwatch card failed: {error}");
         }

@@ -16,7 +16,6 @@ use wm_core::config::ColorTuning;
 pub(crate) use wm_kms::sdr_lut::{Caps, Tables};
 
 #[cfg(feature = "unit-tests")]
-#[path = "sdr_hardware_tests.rs"]
 mod tests;
 
 #[derive(Default)]

@@ -276,11 +276,7 @@ fn sibling(mode: &str) -> Option<Client> {
     })
 }
 
-#[path = "color_levels.rs"]
 mod levels;
-#[path = "color_patch.rs"]
 mod patch;
-#[path = "color_representation_client.rs"]
 mod representation;
-#[path = "color_swatch.rs"]
 mod swatch;

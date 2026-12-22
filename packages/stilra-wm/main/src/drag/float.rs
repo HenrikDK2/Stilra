@@ -4,7 +4,7 @@ use wm_core::{floating::keep_corner, layout::Rect};
 
 impl State {
     pub fn update_stack_roots(&mut self) {
-        let mut floating = std::mem::take(&mut self.arrange_scratch.floating);
+        let mut floating = std::mem::take(&mut self.scratch.arrange.floating);
         floating.clear();
         floating.extend(self.model.stack());
         if floating.is_empty() {
@@ -12,19 +12,19 @@ impl State {
                 s.stack_root = None;
             }
         } else if self.surfaces.iter().any(crate::state::Surface::is_child) {
-            let mut index = std::mem::take(&mut self.arrange_scratch.parents);
+            let mut index = std::mem::take(&mut self.scratch.arrange.parents);
             index.rebuild(&self.surfaces);
             for i in 0..self.surfaces.len() {
                 let root = self.surfaces[index.root(&self.surfaces, i)].id;
                 self.surfaces[i].stack_root = floating.contains(&root).then_some(root);
             }
-            self.arrange_scratch.parents = index;
+            self.scratch.arrange.parents = index;
         } else {
             for s in &mut self.surfaces {
                 s.stack_root = floating.contains(&s.id).then_some(s.id);
             }
         }
-        self.arrange_scratch.floating = floating;
+        self.scratch.arrange.floating = floating;
         // Stacking changed: a peek whose window left the screen or rose ends.
         self.peek_validate();
     }

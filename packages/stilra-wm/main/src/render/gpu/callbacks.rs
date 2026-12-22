@@ -5,7 +5,7 @@ use crate::{
 
 pub(super) fn submit(state: &mut State) {
     let overview = state.render.anim.overview.visible();
-    let cursor = state.cursor.surface();
+    let cursor = state.pointer.cursor.surface();
     let first = state.surfaces.iter_mut().position(|surface| {
         if surface.rect.is_some() && surface.committed_callbacks != 0 {
             return true;
@@ -28,7 +28,7 @@ pub(super) fn submit(state: &mut State) {
         submit_surface(surface, &hidden, overview, pointer);
     }
 
-    state.occlusion.recycle(hidden);
+    state.callbacks.occlusion.recycle(hidden);
 }
 
 fn submit_surface(surface: &mut Surface, hidden: &[u32], overview: bool, pointer: bool) {
@@ -48,7 +48,7 @@ fn submit_surface(surface: &mut Surface, hidden: &[u32], overview: bool, pointer
 
 /// A fence can finish several frames between two refresh ticks.
 pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
-    let mut frame = Frame::software(&mut state.presentation_seq, refresh);
+    let mut frame = Frame::software(&mut state.clock.presentation_seq, refresh);
     let mut callbacks = false;
 
     for surface in &mut state.surfaces {
@@ -60,7 +60,12 @@ pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
             frame.set_period(output.unwrap_or(&state.outputs[0]).refresh_period_ns());
         }
 
-        frame.complete_on(surface, &state.wl_outputs, surface.output, &mut state.trace);
+        frame.complete_on(
+            surface,
+            &state.displays.wl,
+            surface.output,
+            &mut state.trace,
+        );
         let count = std::mem::take(&mut surface.submitted_callbacks);
         surface.completed_callbacks = surface.completed_callbacks.max(count);
         // Eligibility belongs to the submitted frame, even after a later hide.
@@ -119,7 +124,7 @@ impl State {
         let primary = self.outputs[0].id;
         let overview = self.render.anim.overview.visible();
         let hidden = (!busy).then(|| self.occluded_ids());
-        let cursor = self.cursor.surface();
+        let cursor = self.pointer.cursor.surface();
         let mut pending = 0;
 
         for surface in &self.surfaces {
@@ -136,14 +141,14 @@ impl State {
         }
 
         if let Some(hidden) = hidden {
-            self.occlusion.recycle(hidden);
+            self.callbacks.occlusion.recycle(hidden);
         }
 
         if !busy
-            && (self.dma_release.pending()
+            && (self.sync.release.pending()
                 || self.render.anim.active()
                 || self.white_ease_active()
-                || self.idle.veil.fading())
+                || self.session.idle.veil.fading())
         {
             let fastest = self
                 .outputs
@@ -165,12 +170,13 @@ impl State {
         let id = output.id;
         let _callbacks = stilra_trace::profile::span!("frame-callbacks", [u64::from(id), 0, 0, 0]);
         let primary = self.outputs[0].id;
-        let frame = Frame::software_period(&mut self.presentation_seq, output.refresh_period_ns());
+        let frame =
+            Frame::software_period(&mut self.clock.presentation_seq, output.refresh_period_ns());
         let now = (frame.ns / 1_000_000) as u32;
         let direct = self.present_path() == crate::render::direct::PresentPath::Direct;
         let overview = self.render.anim.overview.visible();
         let hidden = (!busy).then(|| self.occluded_ids());
-        let cursor = self.cursor.surface();
+        let cursor = self.pointer.cursor.surface();
 
         for surface in &mut self.surfaces {
             let pointer = cursor == Some(&surface.obj);
@@ -188,7 +194,7 @@ impl State {
 
             if surface.rect.is_some() || pointer {
                 surface.submit_feedback(direct && surface.held.is_some());
-                frame.complete_on(surface, &self.wl_outputs, surface.output, &mut self.trace);
+                frame.complete_on(surface, &self.displays.wl, surface.output, &mut self.trace);
             }
 
             if surface.committed_callbacks != 0
@@ -205,7 +211,7 @@ impl State {
         }
 
         if let Some(hidden) = hidden {
-            self.occlusion.recycle(hidden);
+            self.callbacks.occlusion.recycle(hidden);
         }
     }
 
@@ -244,21 +250,16 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "callbacks/tests.rs"]
 mod retirement_tests;
 
 #[cfg(feature = "unit-tests")]
-#[path = "callbacks/eligibility_tests.rs"]
 mod eligibility_tests;
 
 #[cfg(feature = "unit-tests")]
-#[path = "callbacks/prefix_tests.rs"]
 mod prefix_tests;
 
 #[cfg(feature = "unit-tests")]
-#[path = "callbacks/test_client.rs"]
 pub(crate) mod test_client;
 
 #[cfg(feature = "unit-tests")]
-#[path = "callbacks/cursor_tests.rs"]
 mod cursor_tests;

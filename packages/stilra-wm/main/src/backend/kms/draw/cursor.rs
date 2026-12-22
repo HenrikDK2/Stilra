@@ -34,8 +34,8 @@ impl Session<'_> {
 
         let cursor_size = (plane.images.size().0 as i32, plane.images.size().1 as i32);
         let cursor_rect = state.kms_cursor_rect(cursor_size);
-        let cursor_refused = state.planes.as_ref().is_some_and(|planner| {
-            planner.cursor_refused_for(state.cursor.generation(), cursor_rect)
+        let cursor_refused = state.direct.planes.as_ref().is_some_and(|planner| {
+            planner.cursor_refused_for(state.pointer.cursor.generation(), cursor_rect)
         });
 
         [
@@ -54,16 +54,16 @@ impl Session<'_> {
             (self.flip_mode != FlipMode::Vsync, Refusal::NotVsync),
             (pacing::may_tear(state), Refusal::MayTear),
             (!plane.visible, Refusal::Hidden),
-            (!plane.fits(&state.cursor), Refusal::DoesNotFit),
+            (!plane.fits(&state.pointer.cursor), Refusal::DoesNotFit),
             (
-                state.profile_capture.software_cursor() || cursor_refused,
+                state.diagnostics.capture.software_cursor() || cursor_refused,
                 Refusal::SoftwareCursor,
             ),
             (state.capture.blocks_direct(), Refusal::Capture),
             (!ColorFacts::allowed(state), Refusal::OutputColor),
             (state.render.sdr_output.is_some(), Refusal::SdrOutput),
-            (state.presented.is_some(), Refusal::Presented),
-            (state.dma_release.pending(), Refusal::DmaRelease),
+            (state.direct.presented.is_some(), Refusal::Presented),
+            (state.sync.release.pending(), Refusal::DmaRelease),
             (!state.gpu_shown_clean(), Refusal::ImagesDirty),
         ]
         .into_iter()
@@ -78,11 +78,11 @@ impl Session<'_> {
         };
 
         let target = Target::of(self.cursor, self.plan.crtc, false, s);
-        let image = s.cursor.image();
+        let image = s.pointer.cursor.image();
         let sprite = crate::backend::sprite::sprite_rect(target.pointer, image);
         plane
             .images
-            .update(image, s.cursor.generation(), target.color)?;
+            .update(image, s.pointer.cursor.generation(), target.color)?;
         plane
             .request
             .set(plane.id, &plane.fb, plane.images.fb().into())?;
@@ -92,7 +92,7 @@ impl Session<'_> {
         plane.visible = true;
         plane.request.set(plane.id, &plane.x, sprite.x as u64)?;
         plane.request.set(plane.id, &plane.y, sprite.y as u64)?;
-        let seq = s.seq + 1;
+        let seq = s.clock.seq + 1;
         self.watchdog.restart();
         let result = frame_trace::atomic(seq, false, || {
             plane
@@ -106,7 +106,7 @@ impl Session<'_> {
             return Ok(false);
         }
 
-        s.seq = seq;
+        s.clock.seq = seq;
         stilra_trace::profile::instant!("frame-cursor-only", [seq, 0, 0, 0]);
         motion::cursor_path(motion::PATH_PLANE);
         frame_trace::planes(seq, false, true);

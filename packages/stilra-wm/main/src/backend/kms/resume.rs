@@ -23,7 +23,6 @@ use stilra_sys::event::{Poll, StallWatchdog};
 use stilra_sys_display::drm::Card;
 
 #[cfg(feature = "unit-tests")]
-#[path = "resume_tests.rs"]
 mod tests;
 
 /// Wakeup of [`Session::arm_retry`].
@@ -143,8 +142,8 @@ pub(super) fn leave(
 
     active.pause(state, cooperative)?;
     devices.borrow_mut().last = Some(active.plan.clone());
-    state.scanout = None;
-    state.planes = None;
+    state.direct.scanout = None;
+    state.direct.planes = None;
     Ok(())
 }
 
@@ -229,7 +228,9 @@ fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes:
     session.wait.found();
     state.display_returned();
     state.dirty.add(state.bounds());
-    state.trace.push(Event::Number("kms-resume", state.seq));
+    state
+        .trace
+        .push(Event::Number("kms-resume", state.clock.seq));
 }
 
 /// Looks for what the session still misses: an output or input devices. Runs every pass of

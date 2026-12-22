@@ -3,7 +3,6 @@
 //! Both protocols are the same requests on different interfaces, so one macro implements them
 //! (`ext_data_control.rs`, `wlr_data_control.rs` invoke it). Data-control clients are unfocused:
 //! they see every selection and primary selection change and may set either at any time.
-#[path = "data_control_types.rs"]
 mod types;
 
 #[cfg(feature = "unit-tests")]
@@ -17,42 +16,46 @@ use std::sync::Arc;
 impl State {
     /// Tells every data-control device the selection changed.
     pub(crate) fn announce_controls(&mut self) {
-        self.clipboard.controls.retain(|device| device.is_alive());
-        self.clipboard.control_generation = self.clipboard.control_generation.wrapping_add(1);
+        self.selection
+            .clipboard
+            .controls
+            .retain(|device| device.is_alive());
+        self.selection.clipboard.control_generation =
+            self.selection.clipboard.control_generation.wrapping_add(1);
 
-        let generation = self.clipboard.control_generation;
-        let owner = self.clipboard.owner();
+        let generation = self.selection.clipboard.control_generation;
+        let owner = self.selection.clipboard.owner();
 
-        for device in &self.clipboard.controls {
+        for device in &self.selection.clipboard.controls {
             device.announce(owner.as_ref(), generation);
         }
     }
 
     /// A data-control client set (or, with `None`, cleared) the selection.
     pub(crate) fn control_select(&mut self, source: Option<Arc<dyn ControlSource>>) {
-        let current = self.clipboard.control.as_ref().map(|c| c.id());
+        let current = self.selection.clipboard.control.as_ref().map(|c| c.id());
 
         if source.is_some() && source.as_ref().map(|c| c.id()) == current {
             return;
         }
 
-        if source.is_none() && self.clipboard.owner().is_none() {
+        if source.is_none() && self.selection.clipboard.owner().is_none() {
             return;
         }
 
-        if let Some(old) = self.clipboard.take_wl_source()
+        if let Some(old) = self.selection.clipboard.take_wl_source()
             && old.is_alive()
         {
             old.cancelled();
         }
 
-        if let Some(old) = self.clipboard.control.take() {
+        if let Some(old) = self.selection.clipboard.control.take() {
             old.cancel();
         }
 
-        self.clipboard.x_text = None;
-        self.clipboard.native_changed = true;
-        self.clipboard.control = source;
+        self.selection.clipboard.x_text = None;
+        self.selection.clipboard.native_changed = true;
+        self.selection.clipboard.control = source;
         self.clipboard_focus();
         self.announce_controls();
     }
@@ -85,18 +88,21 @@ macro_rules! control_protocol {
                         return;
                     }
                     if !super::data_control::accept_control_device(
-                        &mut s.clipboard.controls,
+                        &mut s.selection.clipboard.controls,
                         &device.id(),
                     ) {
                         device.finished();
                         return;
                     }
-                    device.announce(s.clipboard.owner().as_ref(), s.clipboard.control_generation);
-                    device.announce_primary(
-                        s.clipboard.primary.owner().as_ref(),
-                        s.clipboard.primary.control_generation,
+                    device.announce(
+                        s.selection.clipboard.owner().as_ref(),
+                        s.selection.clipboard.control_generation,
                     );
-                    s.clipboard.controls.push(Box::new(device));
+                    device.announce_primary(
+                        s.selection.clipboard.primary.owner().as_ref(),
+                        s.selection.clipboard.primary.control_generation,
+                    );
+                    s.selection.clipboard.controls.push(Box::new(device));
                 }
                 _ => {}
             }

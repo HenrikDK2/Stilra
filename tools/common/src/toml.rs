@@ -83,30 +83,37 @@ pub fn parse(text: &str) -> Result<Value> {
         parser.expect('=')?;
         parser.skip_inline();
         let value = parser.value()?;
-        table_at(&mut root, &path).push((key, value));
+        table_at(&mut root, &path)
+            .map_err(|what| parser.error(&what))?
+            .push((key, value));
     }
 }
 
-/// The table the next key belongs to: walk `path`, entering the last element of arrays.
+/// The table the next key belongs to: walk `path`, entering the last element of arrays. Fails
+/// when a name on the way holds a plain value.
 fn table_at<'a>(
     root: &'a mut Vec<(String, Value)>,
     path: &[(String, bool)],
-) -> &'a mut Vec<(String, Value)> {
+) -> Result<&'a mut Vec<(String, Value)>> {
     let mut current = root;
 
     for (name, _) in path {
-        let index = current.iter().rposition(|(k, _)| k == name).unwrap_or(0);
-        current = match &mut current[index].1 {
-            Value::Table(fields) => fields,
-            Value::Arr(items) => match items.last_mut() {
+        let value = current.iter_mut().rfind(|(key, _)| key == name);
+        current = match value.map(|(_, value)| value) {
+            Some(Value::Table(fields)) => fields,
+            Some(Value::Arr(items)) => match items.last_mut() {
                 Some(Value::Table(fields)) => fields,
-                _ => unreachable!("headers create tables"),
+                _ => return Err(not_a_table(name)),
             },
-            _ => unreachable!("headers create tables"),
+            _ => return Err(not_a_table(name)),
         };
     }
 
-    current
+    Ok(current)
+}
+
+fn not_a_table(name: &str) -> String {
+    format!("`{name}` is not a table")
 }
 
 struct Parser {
@@ -215,18 +222,18 @@ impl Parser {
         let last = names.len() - 1;
 
         for (index, name) in names.into_iter().enumerate() {
-            let fields = table_at(root, &path);
+            let fields = table_at(root, &path).map_err(|what| self.error(&what))?;
             let creates_array = array && index == last;
+            let table = Value::Table(Vec::new());
 
-            match fields.iter_mut().rfind(|(k, _)| *k == name) {
-                Some((_, Value::Arr(items))) if creates_array => {
-                    items.push(Value::Table(Vec::new()))
+            match fields.iter_mut().rfind(|(key, _)| *key == name) {
+                Some((_, Value::Arr(items))) if creates_array => items.push(table),
+                Some(_) if creates_array => {
+                    return Err(self.error(&format!("`{name}` is not an array of tables")));
                 }
-                Some(_) if !creates_array => {}
-                _ if creates_array => {
-                    fields.push((name.clone(), Value::Arr(vec![Value::Table(Vec::new())])))
-                }
-                _ => fields.push((name.clone(), Value::Table(Vec::new()))),
+                Some(_) => {}
+                None if creates_array => fields.push((name.clone(), Value::Arr(vec![table]))),
+                None => fields.push((name.clone(), table)),
             }
 
             path.push((name, creates_array));
@@ -358,5 +365,4 @@ impl Parser {
 }
 
 #[cfg(test)]
-#[path = "toml_tests.rs"]
 mod tests;

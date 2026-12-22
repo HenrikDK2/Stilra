@@ -1,6 +1,5 @@
 //! KMS session glue: builds the plane request each frame and merges it into the commit.
 #[cfg(feature = "unit-tests")]
-#[path = "session_tests.rs"]
 mod tests;
 
 use super::{CardDevice, CursorImage, request::Assignment};
@@ -37,7 +36,7 @@ fn apply_with(
         return Ok(());
     }
 
-    if let Some(scanout) = &state.scanout {
+    if let Some(scanout) = &state.direct.scanout {
         apply(scanout.request())?;
     }
 
@@ -45,10 +44,10 @@ fn apply_with(
 }
 
 fn reset_for_modeset(state: &mut State, scanned_out: &mut bool) {
-    if let Some(scanout) = &mut state.scanout {
+    if let Some(scanout) = &mut state.direct.scanout {
         scanout.clear_request();
     }
-    if let Some(planner) = &mut state.planes {
+    if let Some(planner) = &mut state.direct.planes {
         planner.clear_all_surface_rejections();
     }
     *scanned_out = false;
@@ -70,7 +69,7 @@ impl Session<'_> {
             return Ok(false);
         }
 
-        let Some(scanout) = &state.scanout else {
+        let Some(scanout) = &state.direct.scanout else {
             return Ok(false);
         };
 
@@ -128,7 +127,7 @@ impl Session<'_> {
         }
 
         state.cancel_gpu_frame();
-        if let Some(scanout) = &mut state.scanout {
+        if let Some(scanout) = &mut state.direct.scanout {
             scanout.request.clear();
             scanout.fences.clear();
         }
@@ -142,7 +141,8 @@ impl Session<'_> {
 
     /// A page flip completed: framebuffers the old frame showed may be freed.
     pub(in crate::backend::kms) fn scanout_flipped(&mut self, state: &mut State) {
-        if let (Some(scanout), Some(device)) = (&mut state.scanout, &mut self.scanout_device) {
+        if let (Some(scanout), Some(device)) = (&mut state.direct.scanout, &mut self.scanout_device)
+        {
             scanout.flipped(device);
         }
 

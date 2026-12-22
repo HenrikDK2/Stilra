@@ -18,9 +18,10 @@ impl State {
     /// The layers of this frame's overlay planes; empty unless KMS shows them.
     fn plane_overlays(&self) -> impl Iterator<Item = Option<&crate::render::planes::Layer>> {
         let planner = self
+            .direct
             .planes
             .as_ref()
-            .filter(|_| self.scanout.is_some() && !self.capture.blocks_direct());
+            .filter(|_| self.direct.scanout.is_some() && !self.capture.blocks_direct());
         let plan = planner.and_then(|planner| planner.current());
 
         plan.into_iter()

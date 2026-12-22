@@ -4,6 +4,8 @@ pub(crate) mod idle;
 pub(crate) mod latency;
 pub(crate) mod socket;
 pub(crate) mod spawn;
+mod state;
+pub(crate) use state::SessionState;
 
 use std::{
     io::{self, Write},
@@ -78,7 +80,7 @@ pub(crate) fn start_x11(
         if mode == crate::xwayland::Mode::On {
             server.start(
                 poll,
-                &state.programs.signals,
+                &state.session.programs.signals,
                 handle,
                 &crate::xwayland::launch(),
             )?;
@@ -104,7 +106,7 @@ pub(crate) fn xwayland_listener(
 ) {
     if let Err(error) = xserver.start(
         poll,
-        &state.programs.signals,
+        &state.session.programs.signals,
         handle,
         &crate::xwayland::launch(),
     ) {
@@ -118,7 +120,7 @@ pub(crate) fn finish(
     devices: Option<std::cell::RefCell<crate::backend::kms::devices::Devices>>,
     restricted: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    state.frame_log.report();
+    state.diagnostics.frames.report();
 
     if restricted && let Some(devices) = devices {
         devices.into_inner().release()?;
@@ -136,8 +138,8 @@ pub(crate) fn signal(
     headless: &mut crate::backend::headless::Events,
     unmanaged: bool,
 ) -> Result<bool, Box<dyn std::error::Error>> {
-    match state.programs.signals.read()? {
-        (12, _) if unmanaged => state.exit = true,
+    match state.session.programs.signals.read()? {
+        (12, _) if unmanaged => state.session.exit = true,
         (17, _) => {
             if let Some(greeter) = greeter {
                 return Ok(greeter.exited()?);
@@ -163,10 +165,10 @@ pub(crate) fn watch(
     socket: Option<&ListeningSocket>,
     display: &Display<State>,
 ) -> std::io::Result<Option<ScreenSaver>> {
-    state.notice.watch(poll, config)?;
+    state.overlays.notice.watch(poll, config)?;
     state.open_fake_input(poll)?;
     state.watch_timers(poll)?;
-    let screensaver = (!state.greeter)
+    let screensaver = (!state.session.greeter)
         .then(|| ScreenSaver::open(poll).ok())
         .flatten();
     socket::watch(poll, socket, display, state)?;
@@ -180,12 +182,12 @@ pub(crate) fn boot_portal(
     display: &mut DisplayHandle,
     config: Option<&Path>,
 ) -> std::io::Result<()> {
-    if state.greeter {
+    if state.session.greeter {
         return Ok(());
     }
 
     // The portal connects before any public client is accepted.
-    state.programs.boot_portal(poll, display, config)
+    state.session.programs.boot_portal(poll, display, config)
 }
 
 /// Accepts the clients already waiting on the socket and answers their first requests.

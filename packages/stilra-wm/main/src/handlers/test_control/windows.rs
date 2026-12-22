@@ -105,7 +105,7 @@ pub fn settled(state: &State) -> bool {
     !state.render.anim.active()
         && !state.render.night.fading()
         && !state.white_ease_active()
-        && !state.idle.veil.fading()
+        && !state.session.idle.veil.fading()
         && !state.gpu_busy()
         && !state.lease_import_pending()
         && state.dirty.is_empty()

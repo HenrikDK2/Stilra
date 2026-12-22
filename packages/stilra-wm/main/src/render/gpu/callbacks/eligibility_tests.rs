@@ -154,7 +154,7 @@ fn covered_callbacks_do_not_throttle_presentation_or_fifo() {
         cover_layout(&mut wire);
         let hidden = wire.state.occluded_ids();
         assert_eq!(hidden, [wire.state.surfaces[0].id]);
-        wire.state.occlusion.recycle(hidden);
+        wire.state.callbacks.occlusion.recycle(hidden);
         wire.state.surfaces[0].timing.ready = true;
         assert_ne!(wire.state.pending_headless_outputs(), 0);
 
@@ -193,7 +193,11 @@ fn output_blanking_holds_callbacks_until_unblanked() {
     let mut wire = Wire::new();
     wire.callback(0, 1);
     wire.commit(0);
-    wire.state.idle.outputs_off.push(wire.state.outputs[0].id);
+    wire.state
+        .session
+        .idle
+        .outputs_off
+        .push(wire.state.outputs[0].id);
     wire.state.dirty.clear();
     assert_eq!(wire.state.pending_headless_outputs(), 0);
     submit(&mut wire.state);
@@ -201,7 +205,7 @@ fn output_blanking_holds_callbacks_until_unblanked() {
     wire.state.headless_tick_output(0);
     assert!(wire.events().is_empty());
 
-    wire.state.idle.outputs_off.clear();
+    wire.state.session.idle.outputs_off.clear();
     assert_ne!(wire.state.pending_headless_outputs(), 0);
     wire.state.headless_tick_output(0);
     assert_eq!(wire.events(), [Event::Callback(1)]);

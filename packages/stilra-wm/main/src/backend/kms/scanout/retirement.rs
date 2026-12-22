@@ -6,7 +6,6 @@ use std::io;
 use stilra_sys_display::drm;
 
 #[cfg(feature = "unit-tests")]
-#[path = "retirement_tests.rs"]
 mod tests;
 
 /// Kept on State until a replacement modeset succeeds, including across refusals.
@@ -90,19 +89,19 @@ fn clear_held<Card>(held: &mut Vec<Retired<Card>>, mut remove: impl FnMut(&Card,
 
 impl State {
     pub(in crate::backend::kms) fn retire_scanout(&mut self, card: &drm::Card) {
-        if let Some(scanout) = self.scanout.take() {
-            hold(&mut self.scanout_retirement.held, card.clone(), scanout);
+        if let Some(scanout) = self.direct.scanout.take() {
+            hold(&mut self.direct.retirement.held, card.clone(), scanout);
         }
     }
 
-    /// Removes every framebuffer owned by `state.scanout` and any pending retirements
+    /// Removes every framebuffer owned by `state.direct.scanout` and any pending retirements
     /// on VT pause, so `drm_file` does not leak imported KMS FBs across pauses.
     pub(in crate::backend::kms) fn clear_scanout(&mut self, card: &drm::Card) {
         self.retire_scanout(card);
-        clear_held(&mut self.scanout_retirement.held, |card, fb| {
+        clear_held(&mut self.direct.retirement.held, |card, fb| {
             let _ = card.remove_fb(fb);
         });
-        self.scanout_retirement.buffers.clear();
+        self.direct.retirement.buffers.clear();
     }
 
     /// These allocations already own their FB IDs; retain their RAII owners intact.
@@ -112,11 +111,7 @@ impl State {
         buffers: [Buffer; 2],
         cursor: Option<CursorPlane>,
     ) {
-        hold_owned(
-            &mut self.scanout_retirement.buffers,
-            crtc,
-            (buffers, cursor),
-        );
+        hold_owned(&mut self.direct.retirement.buffers, crtc, (buffers, cursor));
     }
 
     /// Only a blocking initial modeset may call this, never TEST_ONLY or a page flip.
@@ -124,13 +119,13 @@ impl State {
         // Devices keeps one DRM device for the process; removal ends the session.
         // Keep the source Card because HDR candidates duplicate its file description.
         modeset(
-            &mut self.scanout_retirement.held,
+            &mut self.direct.retirement.held,
             crtc,
             result,
             |card, fb| {
                 let _ = card.remove_fb(fb);
             },
         );
-        owned_modeset(&mut self.scanout_retirement.buffers, crtc, result);
+        owned_modeset(&mut self.direct.retirement.buffers, crtc, result);
     }
 }

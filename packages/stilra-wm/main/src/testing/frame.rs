@@ -41,7 +41,7 @@ pub(super) fn read(state: &mut State) -> Frame {
 /// The client buffer a direct present shows (a fullscreen surface such as the lock screen
 /// skips composition), copied as `backend::headless::dump` does; `None` when composed.
 fn direct(state: &mut State, width: usize, height: usize) -> Option<Vec<u8>> {
-    let frame = state.presented.clone()?;
+    let frame = state.direct.presented.clone()?;
     assert!(!frame.ten_bit(), "10-bit direct frames are not read yet");
 
     if frame.is_gpu() {

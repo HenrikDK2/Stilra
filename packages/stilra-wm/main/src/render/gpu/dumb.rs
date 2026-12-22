@@ -20,7 +20,7 @@ impl State {
         gpu.imports.begin_compose(&mut self.trace);
 
         if gpu.imports.lost {
-            self.gpu_lost(gpu, lost::import_error(), &self.dma_poll.clone());
+            self.gpu_lost(gpu, lost::import_error(), &self.sync.poll.clone());
             return retry
                 .then(|| self.gpu_compose_dumb_inner(cursor, false))
                 .flatten();
@@ -44,11 +44,11 @@ impl State {
             .and_then(|()| gpu.draw(self))
             .and_then(|(fence, _)| {
                 gpu.core.canvas.completed()?;
-                gpu.core.capture.hold(fence, &self.dma_poll)
+                gpu.core.capture.hold(fence, &self.sync.poll)
             });
 
         if let Err(cause) = frame {
-            self.gpu_lost(gpu, cause, &self.dma_poll.clone());
+            self.gpu_lost(gpu, cause, &self.sync.poll.clone());
             return retry
                 .then(|| self.gpu_compose_dumb_inner(cursor, false))
                 .flatten();

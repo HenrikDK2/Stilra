@@ -16,7 +16,7 @@ pub(crate) fn initial_frame(
         kms.open_inputs(state)?;
         state.reveal_login();
         kms.draw(state, None)?;
-    } else if state.fake_kms_clock
+    } else if state.clock.fake_kms
         && (state.render.gpu.is_some() || stilra_sys::test_var!("WM_TEST_KMS_SEAT").is_some())
     {
         state.reveal_login();
@@ -92,7 +92,7 @@ mod tests {
         for _ in 0..3 {
             let buffer = scene.test_buffer(0);
             let id = wayland_server::Resource::id(&buffer).protocol_id();
-            scene.state.dma_release.retire(Some(buffer));
+            scene.state.sync.release.retire(Some(buffer));
             draw(
                 (&mut None, &mut headless),
                 (&mut scene.state, &poll),

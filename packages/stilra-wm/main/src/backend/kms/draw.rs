@@ -127,11 +127,11 @@ impl Session<'_> {
             p.place(
                 req,
                 Target::of(self.cursor, self.plan.crtc, software, state),
-                &state.cursor,
+                &state.pointer.cursor,
             )?;
         }
 
-        let seq = state.seq + 1;
+        let seq = state.clock.seq + 1;
         let reused =
             self.modeset && link_reused(self.watchdog, (&self.plan, &self.blobs), req, state, seq);
 
@@ -159,7 +159,7 @@ impl Session<'_> {
             self.retry_flip.submit(
                 &mut self.flip_mode,
                 seq,
-                state.async_flip && !enabled,
+                state.direct.async_flip && !enabled,
                 |flags, seq| req.commit(flags, seq),
             )
         };
@@ -184,7 +184,7 @@ impl Session<'_> {
             return self.repaint_after_flip(state, &result);
         }
 
-        state.seq = seq;
+        state.clock.seq = seq;
         frame_trace::present_mode(
             seq,
             state,
@@ -315,7 +315,7 @@ fn software_cursor(
     (buffers, next, cursor, plan): (&mut [Buffer; 2], usize, Rect, &Plan),
 ) -> Result<()> {
     detach_cursor_plane(plane, requests)?;
-    state.direct_target = |_| PresentPath::Compose;
+    state.direct.target = |_| PresentPath::Compose;
     state.prepare_present();
     state.dirty.add(state.bounds());
     buffers[next].damage.add(state.bounds());

@@ -36,7 +36,7 @@ impl State {
     pub fn execute(&mut self, action: Action) {
         // A locked session runs no command, whoever asks (keys, panel, portal). Only its
         // keyboard layout still switches: the password may need another one.
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             if action == Action::NextKeyboardLayout {
                 self.advance_keyboard_layout();
             }
@@ -76,13 +76,13 @@ impl State {
                 self.arrange()
             }
             Action::PanelClock | Action::PanelStatus => self.show_panel(action),
-            Action::Screenshot { full } => self.programs.request_screenshot(full),
+            Action::Screenshot { full } => self.session.programs.request_screenshot(full),
             Action::NextKeyboardLayout => self.next_keyboard_layout(),
             Action::SharePrivate | Action::ShareStop => self.share_action(action),
-            Action::Exit => self.exit = true,
-            Action::ProfileToggle => self.profile_capture.request_toggle(),
+            Action::Exit => self.session.exit = true,
+            Action::ProfileToggle => self.diagnostics.capture.request_toggle(),
             // Kept so existing configs work: same behavior as `profile toggle`.
-            Action::ProfileDump => self.profile_capture.request_toggle(),
+            Action::ProfileDump => self.diagnostics.capture.request_toggle(),
             Action::IssueReport => crate::profile::issue::hotkey(self),
             Action::Close => self.close_toplevel(),
             Action::NextWindow => {
