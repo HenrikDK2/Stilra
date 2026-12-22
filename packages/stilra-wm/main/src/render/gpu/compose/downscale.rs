@@ -1,12 +1,34 @@
 //! Uploads of downscaled surfaces: buffer-size damage resampled into a
 //! physical-size texture by the GPU (`state::Downscale`, `vk::Downscale`).
 
-use super::super::{coalesce, lazy, pinned, scene};
+use super::super::{Renderer, coalesce, lazy, pinned, scene};
 use super::surface::Parts;
-use crate::state::Surface;
+use crate::state::{State, Surface};
 use std::io::Result;
 use stilra_sys_vulkan::vk::{Downscale, DownscaleSource, Uploads};
 use wm_core::layout::Rect;
+
+impl Renderer {
+    /// Lets this frame downscale the texture of one window that went quiet before its
+    /// commits could choose it.
+    pub(super) fn downscale_quiet(&self, state: &mut State) {
+        let Some((index, placement)) = state.quiet_native_texture(stilra_sys::time::monotonic_ns())
+        else {
+            return;
+        };
+        let surface = &mut state.surfaces[index];
+        let spec = Downscale {
+            buffer: (placement.crop.2 as u32, placement.crop.3 as u32),
+            physical: (placement.physical.0 as u32, placement.physical.1 as u32),
+            alpha: surface.alpha,
+            window: None,
+        };
+
+        if self.core.canvas.downscale_source(surface.id, &spec) == DownscaleSource::Native {
+            surface.scaling.downscale.active = true;
+        }
+    }
+}
 
 impl Parts<'_> {
     /// Upload the already filtered pixels once. Subsequent commits update
@@ -98,3 +120,7 @@ impl Parts<'_> {
         Ok(())
     }
 }
+
+#[cfg(feature = "unit-tests")]
+#[path = "downscale_tests.rs"]
+mod tests;
