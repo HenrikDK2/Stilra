@@ -94,9 +94,7 @@ impl Retention {
     }
 }
 
-/// Whether `surface` can be seen now: on screen, sliding, in the overview, on an overlay
-/// plane, or by a window capture such as a preview.
-pub(super) fn surface_shown(state: &State, surface: &Surface) -> bool {
+fn surface_shown(state: &State, surface: &Surface) -> bool {
     surface.rect.is_some()
         || surface.visual.is_some()
         || surface.captured

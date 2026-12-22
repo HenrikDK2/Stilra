@@ -125,8 +125,6 @@ impl Renderer {
             self.core.canvas.drop_mirror();
         }
 
-        self.downscale_quiet(state);
-
         let park = self
             .retention
             .prepare(state, &self.core.canvas, &self.shm_holds)
