@@ -21,16 +21,17 @@ pub struct Pyramid {
 }
 
 /// Mean of four premultiplied pixels, channel by channel, rounded.
-fn average([a, b, c, d]: [u32; 4]) -> u32 {
-    let channel = |shift: u32| {
-        let sum: u32 = [a, b, c, d]
+#[inline]
+fn average(pixels: [u32; 4]) -> u32 {
+    // Two channels per half, 16 bits apart: four bytes and the rounding fit in 10 bits.
+    const HALF: u32 = 0x00ff_00ff;
+    let sum = |shift: u32| {
+        pixels
             .iter()
-            .map(|pixel| (pixel >> shift) & 255)
-            .sum();
-        ((sum + 2) / 4) << shift
+            .fold(0x0002_0002, |sum, pixel| sum + (pixel >> shift & HALF))
     };
 
-    channel(24) | channel(16) | channel(8) | channel(0)
+    (sum(8) << 6 & !HALF) | (sum(0) >> 2 & HALF)
 }
 
 fn halve((width, height): (usize, usize), pixels: &[u32]) -> Level {
@@ -41,14 +42,15 @@ fn halve((width, height): (usize, usize), pixels: &[u32]) -> Level {
         let top = &pixels[2 * y * width..][..width];
         let bottom = &pixels[(2 * y + 1).min(height - 1) * width..][..width];
 
-        for x in 0..size.0 {
-            let right = (2 * x + 1).min(width - 1);
-            half.push(average([
-                top[2 * x],
-                top[right],
-                bottom[2 * x],
-                bottom[right],
-            ]));
+        let (top, top_edge) = top.as_chunks::<2>();
+        let (bottom, bottom_edge) = bottom.as_chunks::<2>();
+        half.extend(
+            top.iter()
+                .zip(bottom)
+                .map(|(&[a, b], &[c, d])| average([a, b, c, d])),
+        );
+        if let (&[top], &[bottom]) = (top_edge, bottom_edge) {
+            half.push(average([top, top, bottom, bottom]));
         }
     }
 
@@ -151,4 +153,23 @@ fn a_prebuilt_pyramid_holds_every_level_and_builds_nothing_more() {
     assert_eq!(pyramid.levels(), 3);
     assert_eq!(pyramid.level_for(&source, (8, 8), 64.0), 3);
     assert_eq!(pyramid.levels(), 3);
+}
+
+#[test]
+fn averages_round_every_channel_on_its_own() {
+    let channel = |pixels: [u32; 4], shift: u32| {
+        let sum: u32 = pixels.iter().map(|pixel| pixel >> shift & 255).sum();
+        ((sum + 2) / 4) << shift
+    };
+
+    for pixels in [
+        [u32::MAX; 4],
+        [0xffff_ffff, 0xffff_ffff, 0xffff_ffff, 0xfefd_fcfb],
+        [0x0100_0100, 0x0100_01ff, 0x0000_ff00, 0x00ff_0002],
+        [0x1234_5678, 0x9abc_def0, 0x0fed_cba9, 0x8765_4321],
+        [0, 0, 0x0001_0001, 0x0101_0101],
+    ] {
+        let expected = [0, 8, 16, 24].map(|shift| channel(pixels, shift));
+        assert_eq!(average(pixels), expected.iter().sum::<u32>(), "{pixels:x?}");
+    }
 }
