@@ -45,12 +45,25 @@ if "$here/run" "$root/tools/scripts/dev/stilra-dev" gate; then
     gate_ok=0
 fi
 
+# The gate's table with one more row, so that it never reads as green when this step fails.
+row() {
+    line=$(printf '  %-8s %-14s %7s s  %s' "$1" "$2" "$3" "$4")
+    echo "$line"
+    echo "$line" >>"$root/.target/logs/gate-summary.log"
+}
+
 slow_ok=1
 slow_out=""
 if [ "$gate_ok" -eq 0 ]; then
-    if slow_out=$("$here/slowest" --base "$base" 2>&1); then
+    slow_start=$(date +%s)
+    slow_code=0
+    slow_out=$("$here/slowest" --base "$base" 2>&1) || slow_code=$?
+    slow_state="FAILED exit $slow_code"
+    if [ "$slow_code" -eq 0 ]; then
         slow_ok=0
+        slow_state=ok
     fi
+    row slowest "$slow_state" "$(($(date +%s) - slow_start))" ".target/logs/slowest-*.log"
 fi
 
 branch=$(git -C "$root" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")

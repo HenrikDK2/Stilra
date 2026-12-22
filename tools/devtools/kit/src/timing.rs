@@ -8,8 +8,8 @@ pub const NEXTEST_ENV: [(&str, &str); 2] = [
     ("NEXTEST_HIDE_PROGRESS_BAR", "1"),
 ];
 
-/// `PASS [   0.004s] (1/2) fx tests::good` as `("fx tests::good", 0.004)`.
-fn line(line: &str) -> Option<(&str, f64)> {
+/// `PASS [   0.004s] (1/2) fx tests::good` as `("PASS", "fx tests::good", 0.004)`.
+fn line(line: &str) -> Option<(&str, &str, f64)> {
     let (status, rest) = line.trim_start().split_once(" [")?;
     let status = status.split_whitespace().last()?;
     if status.is_empty() || !status.bytes().all(|b| b.is_ascii_uppercase() || b == b'-') {
@@ -22,15 +22,41 @@ fn line(line: &str) -> Option<(&str, f64)> {
         Some((count, name)) if count.starts_with('(') => name,
         _ => rest,
     };
-    Some((name.trim_end(), seconds))
+    Some((status, name.trim_end(), seconds))
 }
 
 /// Adds every timed test in `log` to `times`, keeping each test's longest time.
 pub fn record(times: &mut BTreeMap<String, f64>, log: &str) {
-    for (name, seconds) in log.lines().filter_map(line) {
+    for (_, name, seconds) in log.lines().filter_map(line) {
         let slot = times.entry(name.to_string()).or_insert(seconds);
         *slot = slot.max(seconds);
     }
+}
+
+/// What nextest printed for each test that did not pass: its status line and output, at most
+/// `count` lines of each.
+pub fn failures(log: &str, count: usize) -> String {
+    let mut blocks: Vec<String> = Vec::new();
+    let mut failed = false;
+    for text in log.lines() {
+        if text.starts_with("────") {
+            break;
+        }
+        if let Some((status, ..)) = line(text) {
+            failed = !matches!(status, "PASS" | "LEAK");
+            if failed {
+                blocks.push(String::new());
+            }
+        }
+        if failed && let Some(block) = blocks.last_mut() {
+            block.push_str(text);
+            block.push('\n');
+        }
+    }
+    blocks
+        .iter()
+        .map(|block| crate::spawn::tail(block, count))
+        .collect()
 }
 
 /// Tests slowest first; ties by name.
@@ -74,6 +100,29 @@ mod tests {
                 ("fx tests::good", 0.004)
             ]
         );
+    }
+
+    #[test]
+    fn a_failure_comes_with_its_own_output_only() {
+        let log = "        PASS [   0.004s] (1/3) fx tests::good
+        FAIL [   1.250s] (2/3) fx tests::bad
+  stderr ───
+    line one
+    panicked at bad.rs:3
+        PASS [   0.004s] (3/3) fx tests::late
+────────────
+     Summary [   2.005s] 3 tests run: 2 passed, 1 failed, 0 skipped
+        FAIL [   1.250s] (2/3) fx tests::bad
+";
+        assert_eq!(
+            failures(log, 9),
+            "        FAIL [   1.250s] (2/3) fx tests::bad\n  stderr ───\n    line one\n    panicked at bad.rs:3\n"
+        );
+        assert_eq!(
+            failures(log, 1),
+            "  ... 3 earlier lines in the log\n    panicked at bad.rs:3\n"
+        );
+        assert_eq!(failures("error: no such package\n", 9), "");
     }
 
     #[test]
