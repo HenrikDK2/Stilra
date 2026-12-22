@@ -35,7 +35,7 @@ Gates:
 - `just lint`: format changed Rust; source checks and scoped Clippy
 - `just gate --changed`: lint, shipped programs, affected tests, journeys (CI)
 - `just gate`: lint, shipped programs, all test crates, normal journeys, CI test filters (CI)
-- `bin/pre-review`: `stilra-dev gate`, `tools/devtools` tests, `bin/slowest`
+- `bin/pre-review`: `stilra-dev gate`, `tools/devtools` tests, `stilra-dev package-source`, `bin/slowest`
 - `just check`: formatting, lints, packages, tests, journeys, release builds (CI)
 - `just full`: uncached gate, extended journeys, NixOS VMs (CI)
 
