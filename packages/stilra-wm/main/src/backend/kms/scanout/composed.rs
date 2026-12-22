@@ -14,12 +14,13 @@ use crate::{
 
 use std::os::fd::{AsRawFd, BorrowedFd};
 use stilra_sys_vulkan::vk::Canvas;
+use wm_core::layout::Rect;
 use wm_profile_report::gauges::scanout;
 
 mod adapt;
+mod fake;
 
 #[cfg(feature = "unit-tests")]
-#[path = "composed_tests.rs"]
 pub(super) mod tests;
 
 pub(crate) struct Composed {
@@ -98,6 +99,13 @@ impl Composed {
         }
 
         self.frame = None;
+    }
+
+    /// The renderer that made the targets is gone; the next one negotiates its own, even if
+    /// this one could not use them.
+    pub(crate) fn lose_targets(&mut self) {
+        self.drop_targets();
+        self.off = false;
     }
 
     /// Current and already retired targets, to keep until a replacement modeset.
@@ -225,11 +233,14 @@ impl Scanout {
 
 impl State {
     pub(crate) fn has_gpu_target(&self) -> bool {
-        self.scanout.as_ref().is_some_and(|s| s.gpu.frame.is_some())
+        self.direct
+            .scanout
+            .as_ref()
+            .is_some_and(|s| s.gpu.frame.is_some())
     }
 
     pub(crate) fn cancel_gpu_frame(&mut self) {
-        if let Some(scanout) = &mut self.scanout
+        if let Some(scanout) = &mut self.direct.scanout
             && let Some(index) = scanout.gpu.frame.take()
             && let Some(targets) = &mut scanout.gpu.targets
         {
@@ -237,12 +248,10 @@ impl State {
         }
     }
 
-    /// The renderer is gone or replaced: retire its targets and allow the next renderer
-    /// to negotiate them again, even if the previous renderer could not use them.
+    /// The renderer or the size of its images changed.
     pub(crate) fn drop_gpu_targets(&mut self) {
-        if let Some(scanout) = &mut self.scanout {
-            scanout.gpu.drop_targets();
-            scanout.gpu.off = false;
+        if let Some(scanout) = &mut self.direct.scanout {
+            scanout.gpu.lose_targets();
         }
     }
 
@@ -254,7 +263,7 @@ impl State {
         canvas: &mut Canvas,
         cursor: Option<CursorImage>,
     ) -> bool {
-        let Some(scanout) = &mut self.scanout else {
+        let Some(scanout) = &mut self.direct.scanout else {
             return false;
         };
 
@@ -296,7 +305,7 @@ impl State {
 
     /// Test audit: the image this frame rendered and each image's stale damage.
     pub(crate) fn gpu_audit_view(&self) -> Option<(usize, Vec<Vec<wm_core::layout::Rect>>)> {
-        let scanout = self.scanout.as_ref()?;
+        let scanout = self.direct.scanout.as_ref()?;
         let targets = scanout.gpu.targets.as_ref()?;
         let frame = scanout.gpu.frame?;
         let stale = (0..targets.count()).map(|i| targets.stale(i).collect());
@@ -306,7 +315,8 @@ impl State {
 
     /// The currently shown swapchain image already shows the current scene.
     pub(crate) fn gpu_shown_clean(&self) -> bool {
-        self.scanout
+        self.direct
+            .scanout
             .as_ref()
             .and_then(|scanout| scanout.gpu.targets.as_ref())
             .is_some_and(GpuTargets::shown_clean)
@@ -314,22 +324,25 @@ impl State {
 
     /// Run after scene damage is complete and before coalescing for paint.
     pub(crate) fn gpu_repair_damage(&mut self) {
-        let Some(scanout) = &mut self.scanout else {
+        let Rect { x, y, .. } = self.drawn_area();
+        let Some(scanout) = &mut self.direct.scanout else {
             return;
         };
 
         if let (Some(index), Some(targets)) = (scanout.gpu.frame, &mut scanout.gpu.targets) {
-            targets.damage_others(index, &self.dirty);
+            let shown = |rect: Rect| Rect::new(rect.x - x, rect.y - y, rect.w, rect.h);
+            targets.damage_others(index, self.dirty.iter().map(shown));
 
             for rect in targets.stale(index) {
-                self.dirty.add(rect);
+                self.dirty
+                    .add(Rect::new(rect.x + x, rect.y + y, rect.w, rect.h));
             }
         }
     }
 
     /// Marks the selected image current and makes the scanout request wait on `fence`.
     pub(crate) fn gpu_scanned_out(&mut self, fence: BorrowedFd<'_>, client: bool) {
-        let Some(scanout) = &mut self.scanout else {
+        let Some(scanout) = &mut self.direct.scanout else {
             return;
         };
 
@@ -351,35 +364,5 @@ impl State {
         }
 
         scanout.trace_request(&mut self.trace, client);
-    }
-
-    /// Headless `--kms-fake` Vulkan frame, before recording.
-    pub(crate) fn gpu_scan_out_fake(&mut self, canvas: &mut Canvas) -> bool {
-        let Some(mut device) = self.scanout.as_mut().and_then(|s| s.fake.take()) else {
-            return false;
-        };
-
-        let cursor = self.fake_cursor();
-        let client = self.gpu_scan_out(&mut device, canvas, Some(cursor));
-
-        let scanout = self.scanout.as_mut().expect("scanout survives a frame");
-        scanout.fake = Some(device);
-
-        client
-    }
-
-    /// Headless `--kms-fake` Vulkan frame, after submit: commit and flip at once.
-    pub(crate) fn gpu_scanned_out_fake(&mut self, fence: BorrowedFd<'_>, client: bool) {
-        if self.scanout.as_ref().is_none_or(|s| s.fake.is_none()) {
-            return;
-        }
-
-        self.gpu_scanned_out(fence, client);
-
-        let scanout = self.scanout.as_mut().expect("checked above");
-        let mut device = scanout.fake.take().expect("checked above");
-        scanout.committed();
-        scanout.flipped(&mut device);
-        scanout.fake = Some(device);
     }
 }

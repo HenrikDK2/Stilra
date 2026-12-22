@@ -173,7 +173,9 @@ impl Watcher {
         }
 
         let mut wake = self.wake.try_clone()?;
-        let mut child = Command::new(std::env::current_exe()?)
+        let mut command = Command::new(std::env::current_exe()?);
+        stilra_sys::event::restore_signals_in_child(&mut command);
+        let mut child = command
             .env_remove("STILRA_LOCK_STATUS")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

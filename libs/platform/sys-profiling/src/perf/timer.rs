@@ -264,6 +264,7 @@ impl Drop for TimerSampler {
 mod tests {
     use super::*;
     use std::sync::Mutex;
+    use stilra_sys::scheduling::thread_cpu_ns;
 
     static TEST_LOCK: Mutex<()> = Mutex::new(());
 
@@ -278,6 +279,7 @@ mod tests {
 
     unsafe extern "C" {
         fn kill(pid: i32, signal: i32) -> i32;
+        fn timer_gettime(timer: usize, current: *mut [i64; 4]) -> i32;
     }
 
     #[test]
@@ -319,9 +321,29 @@ mod tests {
         sampler.drain(&mut out);
         assert!(out.len() <= 1, "idle produced {} samples", out.len());
 
-        spin(500);
-        sampler.drain(&mut out);
+        // Beside other load the kernel's tick may see this thread rarely, so the burst lasts until
+        // its samples arrived. A sampler that takes none fails after 10 s of CPU time.
+        let start = thread_cpu_ns();
+
+        while out.len() < 40 && thread_cpu_ns() - start < 10_000_000_000 {
+            spin(50);
+            sampler.drain(&mut out);
+        }
+
         assert!(out.len() >= 40, "burst produced {} samples", out.len());
         assert!(out.iter().all(|s| !s.frames.is_empty() && s.time_ns > 0));
+    }
+
+    #[test]
+    fn every_timer_fires_at_the_requested_frequency() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let sampler = TimerSampler::open(199).unwrap();
+
+        for thread in &sampler.threads {
+            let mut armed = [0; 4];
+            // SAFETY: the sampler's own timer and writable storage for its itimerspec.
+            assert_eq!(unsafe { timer_gettime(thread.timer, &mut armed) }, 0);
+            assert_eq!(armed[..2], [0, 1_000_000_000 / 199]);
+        }
     }
 }

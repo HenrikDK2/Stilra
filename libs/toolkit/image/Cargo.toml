@@ -34,6 +34,10 @@ harness = false
 name = "jpeg"
 harness = false
 
+[[bench]]
+name = "png"
+harness = false
+
 [[example]]
 name = "wallpaper-kernels"
 required-features = ["slideshow"]

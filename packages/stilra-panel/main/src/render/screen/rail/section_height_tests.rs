@@ -1,9 +1,9 @@
 //! The standalone detail section animates its height when its content changes.
 
 use super::*;
-use crate::details::{Kind, Row};
-use crate::drawer::{Card, View, slot_of};
-use crate::{config::DockMotion, popup::Control};
+use crate::dashboard::details::{Kind, Row};
+use crate::dashboard::drawer::{Card, View, slot_of};
+use crate::{config::DockMotion, dashboard::popup::Control};
 
 fn item(index: usize) -> Row {
     Row {
@@ -13,6 +13,7 @@ fn item(index: usize) -> Row {
         kind: Kind::Item,
         icon: None,
         secured: false,
+        quiet: false,
         note: "".into(),
     }
 }

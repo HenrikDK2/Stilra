@@ -1,5 +1,6 @@
 use super::constants::VK_NOT_READY;
 use super::ffi::*;
+use super::result::export_sync_file;
 use super::{Device, SEMAPHORE_HANDLE_SYNC_FD, check};
 use std::io::{Error, Result};
 use std::os::fd::{FromRawFd, OwnedFd};
@@ -124,7 +125,7 @@ impl Device {
             ..Default::default()
         };
 
-        let mut fd = -1;
+        let fd;
 
         // SAFETY: unsignaled fence and binary semaphore, recorded simultaneous-use buffer.
         // The device retains all objects until fence completion, including on export error.
@@ -133,10 +134,7 @@ impl Device {
                 (self.functions.submit)(self.queue, 1, &info, slot.fence),
                 "vkQueueSubmit",
             )?;
-            check(
-                (self.functions.export)(self.device, &export, &mut fd),
-                "vkGetSemaphoreFdKHR",
-            )?;
+            fd = export_sync_file(|fd| (self.functions.export)(self.device, &export, fd))?;
         }
 
         self.submission_failed = false;

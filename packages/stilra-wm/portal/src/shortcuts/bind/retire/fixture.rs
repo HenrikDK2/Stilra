@@ -1,6 +1,7 @@
 //! Production pending/completion owners and a WM socket; no D-Bus replacement.
 use super::{Approval, GlobalShortcuts, Item, Pending, Verdict};
 use crate::{
+    compositor::wm::WmEvent,
     picker::BindRequest,
     shortcuts::{
         Session,
@@ -8,7 +9,6 @@ use crate::{
         store::Store,
         tests::{fixture::Dialogs, wm::Wm},
     },
-    wm::WmEvent,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use stilra_dbus::{Message, Value};

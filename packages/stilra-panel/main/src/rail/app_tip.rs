@@ -2,9 +2,9 @@
 
 use crate::{
     Content, Screen, State,
+    dashboard::popup::{Control, Detail},
     input::SurfaceKey,
-    popup::{Control, Detail},
-    widgets::Kind,
+    rail::widgets::Kind,
 };
 
 use std::{io, time::Duration};
@@ -22,6 +22,15 @@ const PREVIEW_GRACE_NS: u64 = 300_000_000;
 pub struct Tip {
     name: String,
     description: String,
+}
+
+#[derive(Default)]
+pub(crate) struct TipState {
+    /// App tile under the pointer, waiting for the tooltip delay.
+    pub(crate) hover: Option<usize>,
+    /// The tooltip timer must be restarted or cancelled.
+    arm: bool,
+    pub(crate) shown: Option<Tip>,
 }
 
 impl Tip {
@@ -63,7 +72,7 @@ impl Screen {
         let corridor = Rect::from_edges(
             tile.rect.x,
             tile.rect.y,
-            crate::paint::RAIL_WIDTH,
+            crate::rail::paint::RAIL_WIDTH,
             tile.rect.bottom(),
         );
 
@@ -89,12 +98,12 @@ impl Screen {
             })
             .filter(|_| self.app_menu.is_none() && self.drawer.is_none());
 
-        if self.tip_hover == tile {
+        if self.tip.hover == tile {
             return;
         }
 
-        self.tip_hover = tile;
-        self.tip_arm = true;
+        self.tip.hover = tile;
+        self.tip.arm = true;
         self.close_tip();
     }
 
@@ -133,10 +142,11 @@ impl Screen {
 
         if self
             .tip
+            .shown
             .as_ref()
             .is_some_and(|tip| tip.name != name || tip.description != description)
         {
-            self.tip = Some(Tip { name, description });
+            self.tip.shown = Some(Tip { name, description });
 
             if let Some(popup) = &mut self.popup {
                 popup.dirty = true;
@@ -145,14 +155,19 @@ impl Screen {
     }
 
     /// Opens the tooltip of the hovered tile when no other rail popup is open.
-    fn show_tip(&mut self, content: &Content, desktop: &crate::desktop::Desktop, previews: bool) {
-        let Some(index) = self.tip_hover.filter(|_| self.detail.is_none()) else {
+    fn show_tip(
+        &mut self,
+        content: &Content,
+        desktop: &crate::session::desktop::Desktop,
+        previews: bool,
+    ) {
+        let Some(index) = self.tip.hover.filter(|_| self.detail.is_none()) else {
             return;
         };
 
         let Some(rail) = &self.rail else { return };
         let Some(widget) = rail.widgets.get(index) else {
-            self.tip_hover = None;
+            self.tip.hover = None;
             return;
         };
 
@@ -162,7 +177,7 @@ impl Screen {
             .or_else(|| indicator_tip(widget.kind, content))
             && (!name.trim().is_empty() || !description.trim().is_empty())
         {
-            self.tip = Some(Tip { name, description });
+            self.tip.shown = Some(Tip { name, description });
             self.detail = Some(Detail::AppTip(index));
             return;
         }
@@ -177,7 +192,10 @@ impl Screen {
             let windows = desktop.app_windows(&app.ids);
 
             if !windows.is_empty() {
-                self.previews = Some(crate::previews::Previews::new(app.key.clone(), windows));
+                self.previews = Some(crate::rail::previews::Previews::new(
+                    app.key.clone(),
+                    windows,
+                ));
                 self.detail = Some(Detail::Previews(index));
                 return;
             }
@@ -188,7 +206,7 @@ impl Screen {
             return;
         }
 
-        self.tip = Some(Tip {
+        self.tip.shown = Some(Tip {
             name: app.name.clone(),
             description: String::new(),
         });
@@ -246,7 +264,7 @@ impl State {
         let mut changed = false;
 
         for (_, screen) in self.screens.iter_mut() {
-            changed |= std::mem::take(&mut screen.tip_arm);
+            changed |= std::mem::take(&mut screen.tip.arm);
         }
 
         if !changed {
@@ -256,7 +274,7 @@ impl State {
         if self
             .screens
             .iter()
-            .any(|(_, screen)| screen.tip_hover.is_some())
+            .any(|(_, screen)| screen.tip.hover.is_some())
         {
             timer.reset(DELAY / stilra_os::time::scale())
         } else {
@@ -280,7 +298,7 @@ impl State {
 
 fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
     let (name, description) = match kind {
-        Kind::Clock if content.config.tray && crate::tray::has_entries(content) => {
+        Kind::Clock if content.config.tray && crate::rail::tray::has_entries(content) => {
             return Some((
                 "Calendar · Right-click for tray".into(),
                 content.clock.full_date.clone(),
@@ -311,7 +329,7 @@ fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
             {
                 return Some((
                     name.into(),
-                    crate::popup::battery_power_name(battery).into(),
+                    crate::dashboard::popup::battery_power_name(battery).into(),
                 ));
             }
 

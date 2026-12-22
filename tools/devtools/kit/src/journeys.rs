@@ -4,7 +4,7 @@
 //! The times in `journeys.times` are seconds of the slower of two runs at once. A run is first
 //! corrected by the median ratio of all its journeys to their recorded times, which is how much
 //! slower this machine or its load is. That ratio is printed when it is high, since a change that
-//! slows every journey alike shows only there.
+//! slows every journey alike shows only there. One that is slower must be so in a second pair too.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -126,6 +126,8 @@ pub struct Verdict {
     pub pace: f64,
     /// Name, seconds, and the most it may take at this pace.
     pub slower: Vec<(String, f64, f64)>,
+    /// Name and seconds in both pairs of a journey that was slower in the first pair only.
+    pub once: Vec<(String, f64, f64)>,
     pub unrecorded: Vec<String>,
 }
 
@@ -159,6 +161,21 @@ pub fn compare(ran: &BTreeMap<String, f64>, recorded: &BTreeMap<String, f64>) ->
 }
 
 impl Verdict {
+    /// Keeps the journeys that `ran`, a second pair, finds slower too: a cold disk or another
+    /// guest on the host slows one journey once, a change slows it every time.
+    pub fn confirm(&mut self, ran: &BTreeMap<String, f64>, recorded: &BTreeMap<String, f64>) {
+        let again = compare(ran, recorded);
+        let slower = std::mem::take(&mut self.slower);
+        for (name, seconds, most) in slower {
+            match ran.get(&name) {
+                Some(second) if again.slower.iter().all(|(other, ..)| *other != name) => {
+                    self.once.push((name, seconds, *second));
+                }
+                _ => self.slower.push((name, seconds, most)),
+            }
+        }
+    }
+
     pub fn passed(&self) -> bool {
         self.slower.is_empty() && self.unrecorded.is_empty()
     }
@@ -168,9 +185,10 @@ pub fn show(verdict: &Verdict, count: usize) -> String {
     let mut out = String::new();
     crate::sayln!(
         out,
-        "slowest: {count} journeys at {:.2}x their recorded times; {} clearly slower, {} without a time",
+        "slowest: {count} journeys at {:.2}x their recorded times; {} clearly slower, {} slower once, {} without a time",
         verdict.pace,
         verdict.slower.len(),
+        verdict.once.len(),
         verdict.unrecorded.len()
     );
     if verdict.pace >= SLOW_PACE {
@@ -184,6 +202,12 @@ pub fn show(verdict: &Verdict, count: usize) -> String {
     }
     for (name, seconds, most) in &verdict.slower {
         crate::sayln!(out, "  {seconds:6.3} s  {name} (at most {most:.3} s)");
+    }
+    for (name, first, second) in &verdict.once {
+        crate::sayln!(
+            out,
+            "  slower once: {first:.3} s, then {second:.3} s  {name}"
+        );
     }
     for name in &verdict.unrecorded {
         crate::sayln!(out, "  no recorded time: {name}");

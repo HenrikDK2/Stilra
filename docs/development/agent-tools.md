@@ -1,18 +1,14 @@
 # Agent tools
 
-[Initialize the harness](agent-harness.md) before using its shims. Stilra's separate kit tools live in `tools/devtools/` and run via `bin/kit` with [CPU controls](cpu-cap.md). Logs go to `target/kit/`.
+Review, test and profiling helpers in `bin/`. [Initialize the harness](agent-harness.md) before using its shims. Stilra's separate kit tools live in `tools/devtools/` and run via `bin/kit` with [CPU controls](cpu-cap.md). Logs go to `target/kit/`.
 
-## Branch ledger and telemetry
+## Branch ledger and receipts
 
-Use `bin/branch init "claim" "verify command"` once per branch. Pass signatures, three failure modes and affected siblings to `bin/branch contract`. Quote literal arguments. Updating the contract preserves review rounds.
-
-`bin/branch round --sha SHA AGENT VERDICT "summary"` records a checkpoint or review. Clearing a rejection on acceptance needs `--clears` with the original open rejection SHA. Check `bin/branch status`, `bin/branch --branch NAME status` or `bin/branch list` before continuing.
-
-The main worktree holds one ledger per branch under `target/agent/branches/`. `bin/branch metrics` summarizes shared harness telemetry in `target/agent-metrics/`. Run `python3 bin/tests/branch.py` for isolated worktree and quoting tests.
+`bin/branch` records contracts and reviews; `bin/agent run` keeps a check's output as proof. See [the branch ledger](branch-ledger.md).
 
 ## Runner checks
 
-`bin/pre-review [--base REF]` runs `stilra-dev gate` via `bin/run`, then `bin/slowest --base REF` on success. It records worktree-local telemetry in `target/agent-metrics/pre-review.jsonl` and prints a diff summary and evidence template on success. Report actual results for the tested commit.
+`bin/pre-review [--base REF]` runs `stilra-dev gate`, the tests of `tools/devtools`, `stilra-dev package-source` and `bin/slowest --base REF`, stopping at a failure. It records worktree-local telemetry in `target/agent-metrics/pre-review.jsonl` and prints a diff summary and evidence template on success. Report actual results for the tested commit.
 
 ## One file's changes: bin/diff
 
@@ -25,9 +21,9 @@ The main worktree holds one ledger per branch under `target/agent/branches/`. `b
 ## Contention & slow tests: bin/load, bin/slowest
 
 - `bin/load N -- CMD...` runs `CMD` beside `N` busy loops under the CPU cap and lists the 10 slowest tests.
-- `bin/slowest [--base REF] [--min SECS]` runs changed crates' tests twice in parallel and fails if any hits `SECS` (default 0.8). A journey is held to its time in `tools/devtools/kit/journeys.times` instead, corrected by the run's median; `--record NAME|all` writes it. Explain a rise in the commit.
+- `bin/slowest [--base REF] [--min SECS]` runs changed crates' tests twice in parallel and fails if any hits `SECS` (default 0.8). A journey is held to its time in `tools/devtools/kit/journeys.times` instead, corrected by the run's median, and fails when slower in two pairs of runs; `--record NAME|all` writes it. Explain a rise in the commit.
 
-## Profiling & screenshots
+## Profiling and pixels
 
 - `bin/profile [--top N] -- CMD...` runs `perf record` (frame pointers) and prints the `N` (default 25) hottest user symbols; see also [profiling](profiling.md) and [measuring](measuring.md).
 - Compositor pixel verification: [WM pixels](wm-pixels.md).

@@ -175,6 +175,21 @@ impl Recovery {
         Ok(Some(self.backend))
     }
 
+    /// Spends one retry at once, for a session that has no software renderer to wait on;
+    /// `None` when none is left.
+    pub fn now(&mut self) -> Option<&'static str> {
+        self.retries_left = self.retries_left.checked_sub(1)?;
+
+        // The planned retry would replace the renderer this one opens.
+        if let Some(timer) = &self.timer
+            && let Err(error) = timer.set(0)
+        {
+            stilra_log::warn!("renderer", "gpu: retry timer: {error}");
+        }
+
+        Some(self.backend)
+    }
+
     /// Drains the retry timer. `false` for a spurious wakeup (timer not expired).
     fn consume_due(&mut self) -> Result<bool> {
         self.timer.as_ref().map_or(Ok(true), Timer::expired)
@@ -185,12 +200,12 @@ impl Recovery {
             return Ok(());
         }
 
-        if self.timer.is_none() {
-            let timer = Timer::registered(poll, RETRY)?;
-            self.timer = Some(timer);
-        }
+        let timer = match &self.timer {
+            Some(timer) => timer,
+            None => self.timer.insert(Timer::registered(poll, RETRY)?),
+        };
 
-        self.timer.as_ref().unwrap().set(self.delay_ns.max(1))
+        timer.set(self.delay_ns.max(1))
     }
 }
 
@@ -210,9 +225,12 @@ pub fn is_lost(error: &io::Error) -> bool {
     error.kind() == ErrorKind::BrokenPipe
 }
 
-/// Only a real device loss can heal by reopening Vulkan; other renderer errors repeat.
+/// A lost device heals by reopening Vulkan, and a shortage of memory or descriptors or a
+/// fence that came too late can pass. Other renderer errors repeat.
 pub fn retryable(cause: &Error) -> bool {
     is_lost(cause)
+        || matches!(cause.kind(), ErrorKind::OutOfMemory | ErrorKind::TimedOut)
+        || stilra_sys::file_limit::exhausted(cause)
 }
 
 #[cfg(test)]
@@ -220,11 +238,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_device_loss_is_retried() {
+    fn only_causes_that_can_pass_are_retried() {
         assert!(retryable(&import_error()));
+        assert!(retryable(&ErrorKind::OutOfMemory.into()));
+        assert!(retryable(&ErrorKind::TimedOut.into()));
+        assert!(retryable(&Error::from_raw_os_error(24)));
         assert!(!retryable(&Error::other(
             "invalid surface texture dimensions"
         )));
+    }
+
+    #[test]
+    fn a_retry_at_once_replaces_the_planned_one_and_counts() {
+        let poll = Poll::new().unwrap();
+        let retry = Retry {
+            count: 1,
+            seconds: 0,
+        };
+        let mut recovery = Recovery::new(retry, "kms", 1);
+        recovery.arm(&poll).unwrap();
+        assert_eq!(recovery.now(), Some("kms"));
+        assert_eq!(poll.wait_timeout(20).unwrap(), None, "the timer stopped");
+        assert_eq!(recovery.now(), None, "a device lost again and again ends");
+        assert_eq!(Recovery::none().now(), None);
     }
 
     #[test]

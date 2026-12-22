@@ -4,8 +4,13 @@
 use super::*;
 
 impl Screen {
-    /// Loads the artwork of every dock tile now, for at most the shared first-frame limit.
-    pub(super) fn preload_dock_icons(&self, content: &mut Content) {
+    /// Loads the artwork of every dock tile now, for at most the shared first-frame limit,
+    /// and notes each icon for the panels of other monitors, which may wait for it too.
+    pub(super) fn preload_dock_icons(
+        &self,
+        content: &mut Content,
+        output: stilra_wlclient::OutputId,
+    ) {
         let Some(rail) = &self.rail else {
             return;
         };
@@ -21,6 +26,9 @@ impl Screen {
                 Some((app.key.as_str(), self.scale.physical(side) as u32))
             });
 
-        content.icons.preload(wanted);
+        let preloaded = &mut content.preloaded_icons;
+        content
+            .icons
+            .preload(wanted, |app_id| preloaded.push((output, app_id)));
     }
 }

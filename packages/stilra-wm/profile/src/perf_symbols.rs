@@ -1,24 +1,13 @@
 //! Use binutils to interpret perf file offsets against matching split DWARF.
 
+use crate::addr2line;
 use crate::perf::{Frame, Sample, command, splitlines, valid_module_path};
 use crate::report::progress::{Scope, Stage};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
-use std::fmt::{LowerHex, Write};
 use std::path::{Path, PathBuf};
 
-/// One lowercase hex address per line, as `addr2line` reads them on stdin.
-pub fn hex_lines<T: LowerHex>(addresses: &[T]) -> String {
-    let mut input = String::with_capacity(addresses.len() * 9);
-
-    for address in addresses {
-        let _ = writeln!(input, "{address:x}");
-    }
-
-    input
-}
-
-/// Python `int(field, 16)` (an optional `0x` prefix).
+/// A hexadecimal number with an optional `0x` prefix.
 fn hex(field: &str) -> Option<i128> {
     let digits = field
         .strip_prefix("0x")
@@ -27,7 +16,7 @@ fn hex(field: &str) -> Option<i128> {
     i128::from_str_radix(digits, 16).ok()
 }
 
-/// Python `load_segments`: executable LOAD file offsets → `(end offset, virtual address)`.
+/// Executable LOAD file offsets → `(end offset, virtual address)`.
 pub fn load_segments(binary: &Path) -> BTreeMap<i128, (i128, i128)> {
     if !valid_module_path(binary) {
         return BTreeMap::new();
@@ -62,13 +51,13 @@ pub fn load_segments(binary: &Path) -> BTreeMap<i128, (i128, i128)> {
     segments
 }
 
-/// Python `bisect_right(starts, offset) - 1` lookup: the virtual address of a file offset.
+/// The virtual address of a file offset, by the segment that holds it.
 pub fn virtual_address(segments: &BTreeMap<i128, (i128, i128)>, offset: i128) -> Option<i128> {
     let (base, (finish, address)) = segments.range(..=offset).next_back()?;
     (offset < *finish).then(|| address + offset - base)
 }
 
-/// Python `inline_names`: inline chains by file offset, innermost first, or a problem.
+/// Inline chains by file offset, innermost first, or a problem.
 fn inline_names(
     binary: &Path,
     debug: &Path,
@@ -98,52 +87,24 @@ fn inline_names(
         );
     }
 
-    let input = hex_lines(&order);
-    let argv = [
-        OsStr::new("addr2line"),
-        OsStr::new("-a"),
-        OsStr::new("-f"),
-        OsStr::new("-i"),
-        OsStr::new("-C"),
-    ];
-    let mut argv: Vec<&OsStr> = argv.to_vec();
-    argv.extend([OsStr::new("-e"), debug.as_os_str()]);
-    let result = progress.run(Stage::Addr2line, || command(&argv, Some(&input)));
+    let printed = progress.run(Stage::Addr2line, || addr2line::output(debug, &order));
 
-    if result.returncode != 0 {
-        let stderr = result.stderr.trim();
-        return (
-            HashMap::new(),
-            Some(if stderr.is_empty() {
-                "addr2line failed".into()
-            } else {
-                stderr.to_owned()
-            }),
-        );
+    match printed {
+        Ok(text) => progress.run(Stage::InlineParse, || {
+            let named = addr2line::parse(&text)
+                .into_iter()
+                .filter_map(|(address, chain)| {
+                    let functions = chain.into_iter().map(|frame| frame.function).collect();
+                    Some((*lookup.get(&address)?, functions))
+                })
+                .collect();
+            (named, None)
+        }),
+        Err(failure) => (HashMap::new(), Some(failure.to_string())),
     }
-
-    progress.run(Stage::InlineParse, || {
-        let mut functions: HashMap<i128, Vec<String>> = HashMap::new();
-        let mut lines = splitlines(&result.stdout).into_iter();
-        let mut offset = None;
-
-        while let Some(line) = lines.next() {
-            if let Some(address) = crate::perf::parse_address(line) {
-                offset = lookup.get(&address).copied();
-            } else {
-                lines.next(); // addr2line prints one source line after every function.
-
-                if let (Some(offset), true) = (offset, line != "??") {
-                    functions.entry(offset).or_default().push(line.to_owned());
-                }
-            }
-        }
-
-        (functions, None)
-    })
 }
 
-/// Python `resolve_split`: replace physical frames where matching DWARF names the inline chain.
+/// Replace physical frames where matching DWARF names the inline chain.
 pub fn resolve_split(
     rows: &mut [Sample],
     debug_files: &HashMap<String, PathBuf>,
@@ -208,6 +169,3 @@ pub fn resolve_split(
         }
     });
 }
-
-#[cfg(test)]
-mod tests;

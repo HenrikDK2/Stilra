@@ -1,7 +1,7 @@
-use crate::handlers::linux_dmabuf::Image;
 use crate::state::State;
 use stilra_color::ColorDescription;
 use wayland_server::Resource;
+use wm_buffer::dmabuf::Image;
 use wm_core::layout::Rect;
 
 use super::samples_current;
@@ -37,7 +37,7 @@ pub(super) fn decide(
     let ten_bit = !yuv && format[2] == b'3';
 
     // Half-float RGB is light, never a signal the renderer scales: always converted.
-    if !yuv && crate::handlers::linux_dmabuf::is_half_float(format) {
+    if !yuv && wm_buffer::dmabuf::is_half_float(format) {
         return Some(Sampling::Convert);
     }
 
@@ -74,7 +74,7 @@ pub(crate) fn refresh_color(state: &mut State, index: usize) {
     let image = buffer.data::<Image>().expect("sampled dma-buf data");
     surface
         .damage
-        .add(Rect::new(0, 0, surface.image_w, surface.image_h));
+        .add(Rect::new(0, 0, surface.image.w, surface.image.h));
 
     let adjust = !surface.captured && state.render.output_color.is_none();
 

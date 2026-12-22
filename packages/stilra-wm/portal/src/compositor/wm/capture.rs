@@ -1,13 +1,12 @@
 //! Capture side of the `wm_share_v1` connection: applies the stream
 //! producer's [`WmRequest`]s to sources, sessions and pools. Session and pool
 //! events become [`CaptureEvent`]s in `dispatch`.
-#[path = "capture/dispatch.rs"]
 mod dispatch;
 
 use super::{State, WmEvent, WmLink, topology};
 use crate::{
     capture::{CaptureEvent, CaptureSource, Key, WmRequest, reason},
-    protocol::share::{
+    compositor::protocol::share::{
         wm_share_pool_v1::WmSharePoolV1,
         wm_share_session_v1::{self, WmShareSessionV1},
         wm_share_source_v1::WmShareSourceV1,

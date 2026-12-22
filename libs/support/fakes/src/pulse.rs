@@ -3,7 +3,7 @@
 //! Binds the socket before [`Pulse::start`] returns, so a client that connects right after
 //! never misses it. Every state change the client causes is recorded as an [`Event`].
 
-use crate::pulse_answer::{Event, GET_SOURCE_INFO_LIST, answer};
+use crate::pulse_answer::{Event, GET_SOURCE_INFO_LIST, REFUSED, answer};
 use crate::pulse_state::{Config, State};
 use crate::pulse_wire::{event, frame, number};
 use crate::runner::Log;
@@ -16,6 +16,9 @@ use std::thread::JoinHandle;
 
 pub use crate::pulse_answer::Event as PulseEvent;
 pub use crate::pulse_state::Config as PulseConfig;
+
+/// Subscription mask bit of clients.
+const CLIENT_EVENTS: u32 = 1 << 5;
 
 struct Shared {
     state: Mutex<State>,
@@ -70,6 +73,54 @@ impl Pulse {
         for client in self.shared.clients.lock().unwrap().iter() {
             let _ = client.lock().unwrap().write_all(&packet);
         }
+    }
+
+    /// An application connects without playing. Servers tell subscribers only.
+    pub fn connect_app(&self, name: &str) {
+        let mut state = self.shared.state.lock().unwrap();
+        let index = state.apps.connect(name);
+        let subscribed = state.apps.mask & CLIENT_EVENTS != 0;
+        drop(state);
+
+        if subscribed {
+            self.emit(5, index);
+        }
+    }
+
+    /// An application plays. Returns the level its first sample has.
+    pub fn start_app(&self, name: &str) -> u32 {
+        let (index, volume) = {
+            let mut state = self.shared.state.lock().unwrap();
+            let index = state.apps.start(name);
+            let volume = state.apps.stream(index).map_or(0, |stream| stream.volume);
+            (index, volume)
+        };
+        self.emit(2, index);
+
+        volume
+    }
+
+    /// Every stream of the application ends.
+    pub fn stop_app(&self, name: &str) {
+        let mut state = self.shared.state.lock().unwrap();
+        state.apps.streams.retain(|stream| stream.name != name);
+        drop(state);
+        self.emit(0x22, 0);
+    }
+
+    /// The server runs without `module-stream-restore`.
+    pub fn without_restore(&self) {
+        self.shared.state.lock().unwrap().apps.no_restore = true;
+    }
+
+    /// The server says it is PipeWire's.
+    pub fn as_pipewire(&self) {
+        self.shared.state.lock().unwrap().apps.pipewire = true;
+    }
+
+    /// Subscription mask the client asked for last.
+    pub fn subscription(&self) -> u32 {
+        self.shared.state.lock().unwrap().apps.mask
     }
 
     pub fn volume(&self) -> u32 {
@@ -144,12 +195,14 @@ fn client(
 
         let command = u32::from_be_bytes(body[1..5].try_into().expect("four bytes"));
         let tag = &body[5..10];
-        let (reply, pushes, recorded) = {
-            let mut state = shared.state.lock().unwrap();
-            answer(&mut state, command, &body[10..])?
+        let answered = answer(&mut shared.state.lock().unwrap(), command, &body[10..]);
+        // Error code 19 says that the extension is missing.
+        let (kind, (reply, pushes, recorded)) = match answered {
+            Err(reason) if reason == REFUSED => (0, (number(19), vec![], None)),
+            answered => (2, answered?),
         };
 
-        let mut packets = frame(&[number(2), tag.to_vec(), reply].concat());
+        let mut packets = frame(&[number(kind), tag.to_vec(), reply].concat());
 
         for push in pushes {
             packets.extend(frame(&push));

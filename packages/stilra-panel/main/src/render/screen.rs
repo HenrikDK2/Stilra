@@ -1,19 +1,11 @@
-#[path = "screen/drop.rs"]
-mod dock_drop;
-#[path = "screen/first_icons.rs"]
+mod drop;
 mod first_icons;
-#[path = "screen/paint.rs"]
 mod paint;
-#[path = "screen/rail.rs"]
 mod rail;
-#[path = "screen/reflow.rs"]
 mod reflow;
-use crate::{Content, config::Config, damage, widgets::Rail};
+use crate::{Content, config::Config, rail::widgets::Rail, render::damage};
 
-use stilra_ui::{
-    Painter, Scale, Shapes,
-    interact::{Change, Focus, PointerFeedback},
-};
+use stilra_ui::{Painter, Scale, Shapes, interact::Change};
 
 use wayland_client::{Proxy, protocol::wl_surface::WlSurface};
 
@@ -23,65 +15,51 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
 
 pub struct Screen {
     frost_region: stilra_app::FrostRegion,
-    /// Part of the open detail card under the pointer.
-    pub card_hit: Option<crate::drawer::CardHit>,
-    pub card_drag: Option<(usize, crate::details::LevelTarget, u8)>,
-    pub options: crate::details::Options,
-    pub drawer_click: Option<crate::drawer::Hit>,
-    /// Slider row held by the pointer, and the last level sent while dragging it.
-    pub slider_drag: Option<(usize, u8)>,
-    pub playback: crate::drawer::MediaState,
-    pub commands: Vec<crate::drawer::Command>,
+    pub options: crate::dashboard::details::Options,
+    pub drawer_input: crate::dashboard::drawer::Input,
+    pub playback: crate::dashboard::drawer::MediaState,
+    pub commands: Vec<crate::dashboard::drawer::Command>,
     /// Rail clicks waiting for the main loop (workspace switch, app launch or focus).
-    pub rail_actions: Vec<crate::rail_actions::RailAction>,
-    pub control_values: [crate::drawer::Value; crate::drawer::CONTROLS.len()],
+    pub rail_actions: Vec<crate::rail::rail_actions::RailAction>,
+    pub control_values: [crate::dashboard::drawer::Value; crate::dashboard::drawer::CONTROLS.len()],
     pub(crate) zerotier: crate::zerotier::Panel,
-    pub calendar: crate::calendar::Calendar,
+    pub calendar: crate::dashboard::calendar::Calendar,
     /// Popup waiting for the drawer's closing frame.
-    pub(crate) after_drawer: Option<crate::popup::Detail>,
+    pub(crate) after_drawer: Option<crate::dashboard::popup::Detail>,
     /// Whether the rail clock is painted as the calendar popup owner.
     clock_open: bool,
     /// Dashboard glass painted last; a change repaints the surface.
     glass: stilra_ui::Rect,
-    pub(crate) section_motion: crate::drawer::Expand,
+    pub(crate) section_motion: crate::dashboard::drawer::Expand,
     pub(crate) section_closing: bool,
     /// Context menu of an app tile while its popup is open.
-    pub app_menu: Option<crate::app_menu::AppMenu>,
-    pub tray_commands: Vec<crate::tray::Command>,
-    pub(crate) tray_press: Option<crate::tray::Press>,
-    pub tray_tips: Vec<(stilra_tray::ItemId, String, String)>,
-    /// App tile under the pointer, waiting for the tooltip delay.
-    pub tip_hover: Option<usize>,
-    /// The tooltip timer must be restarted or cancelled.
-    pub tip_arm: bool,
+    pub app_menu: Option<crate::rail::app_menu::AppMenu>,
+    pub(crate) tray: crate::rail::tray::Icons,
+    pub(crate) tip: crate::rail::app_tip::TipState,
     /// Scroll distance gathered towards the next step.
     pub scroll_total: f64,
-    pub tip: Option<crate::app_tip::Tip>,
-    pub previews: Option<crate::previews::Previews>,
+    pub previews: Option<crate::rail::previews::Previews>,
     /// Toplevel handle the compositor was last asked to peek (0 = none).
     pub(crate) peek_sent: u32,
-    pub drawer_pointer: PointerFeedback<crate::drawer::Hit>,
-    pub card_pointer: PointerFeedback<crate::drawer::CardHit>,
-    pub drawer_focus: Focus,
-    pub tiles: crate::drawer::Tiles,
-    pub session_actions: crate::drawer::Header,
+    pub tiles: crate::dashboard::drawer::Tiles,
+    pub session_actions: crate::dashboard::drawer::Header,
     /// The detail card under its dashboard row and its height animation.
-    pub expand: crate::drawer::Expand,
+    pub expand: crate::dashboard::drawer::Expand,
     /// Battery level and charging state shown in the dashboard header.
     pub battery: Option<(u8, bool)>,
     pub usage: stilra_os::usage::Usage,
-    pub detail: Option<crate::popup::Detail>,
+    pub detail: Option<crate::dashboard::popup::Detail>,
     /// Live capture sessions, shown on the LIVE chip.
     pub live_count: u16,
-    pub popup: Option<crate::popup::Popup>,
-    pub drawer: Option<crate::drawer::View>,
+    pub popup: Option<crate::dashboard::popup::Popup>,
+    pub drawer: Option<crate::dashboard::drawer::View>,
     pub surface: Option<WlSurface>,
     pub(crate) role: Option<ZwlrLayerSurfaceV1>,
     pub logical: (u32, u32),
     /// Scale the surface is drawn at: the compositor's preferred one, else the output's.
     pub scale: Scale,
     pub rail: Option<Rail>,
-    pub(crate) dock_preview: crate::dock_drop::Preview,
+    pub(crate) dock_preview: crate::rail::drop::Preview,
     pixels: Vec<u32>,
     pub dirty: Vec<bool>,
     launch_damage: stilra_ui::Damage,
@@ -104,17 +82,14 @@ impl Default for Screen {
     fn default() -> Self {
         Self {
             frost_region: Default::default(),
-            card_hit: None,
-            card_drag: None,
             options: Default::default(),
-            drawer_click: None,
-            slider_drag: None,
+            drawer_input: Default::default(),
             playback: Default::default(),
             commands: Vec::new(),
             rail_actions: Vec::new(),
             control_values: Default::default(),
             zerotier: Default::default(),
-            calendar: crate::calendar::Calendar::new(panel_system::Date {
+            calendar: crate::dashboard::calendar::Calendar::new(panel_system::Date {
                 year: 1970,
                 month: 1,
                 day: 1,
@@ -125,20 +100,13 @@ impl Default for Screen {
             section_motion: Default::default(),
             section_closing: false,
             app_menu: None,
-            tray_commands: Vec::new(),
-            tray_press: None,
-            tray_tips: Vec::new(),
-            tip_hover: None,
-            tip_arm: false,
+            tray: Default::default(),
+            tip: Default::default(),
             scroll_total: 0.,
-            tip: None,
             previews: None,
             peek_sent: 0,
-            drawer_pointer: Default::default(),
-            card_pointer: Default::default(),
-            drawer_focus: Focus::default(),
-            tiles: crate::drawer::Tiles::all(),
-            session_actions: crate::drawer::Header::default(),
+            tiles: crate::dashboard::drawer::Tiles::all(),
+            session_actions: crate::dashboard::drawer::Header::default(),
             expand: Default::default(),
             battery: None,
             usage: Default::default(),
@@ -172,19 +140,19 @@ impl stilra_app::OutputModel for Screen {
 }
 
 impl Screen {
-    fn resize(&self, view: Option<crate::drawer::View>) {
+    fn resize(&self, view: Option<crate::dashboard::drawer::View>) {
         if let (Some(surface), Some(role)) = (&self.surface, &self.role) {
-            use crate::{drawer::View, popup::Control};
+            use crate::{dashboard::drawer::View, dashboard::popup::Control};
 
             let width = match view {
-                Some(View::Dashboard) => crate::drawer::DASHBOARD_SURFACE,
-                Some(View::Section(Control::Volume)) => crate::drawer::DASHBOARD_SURFACE,
-                Some(View::Section(_)) => crate::drawer::SECTION_SURFACE,
+                Some(View::Dashboard) => crate::dashboard::drawer::DASHBOARD_SURFACE,
+                Some(View::Section(Control::Volume)) => crate::dashboard::drawer::DASHBOARD_SURFACE,
+                Some(View::Section(_)) => crate::dashboard::drawer::SECTION_SURFACE,
                 None => 72,
             };
 
             let shadow = if view.is_some() {
-                crate::drawer::POPOVER_SHADOW as u32
+                crate::dashboard::drawer::POPOVER_SHADOW as u32
             } else {
                 0
             };
@@ -193,7 +161,7 @@ impl Screen {
         }
     }
 
-    pub fn set_drawer(&mut self, view: Option<crate::drawer::View>) {
+    pub fn set_drawer(&mut self, view: Option<crate::dashboard::drawer::View>) {
         self.after_drawer = None;
 
         if self.drawer == view {
@@ -214,13 +182,7 @@ impl Screen {
         self.section_motion = Default::default();
         self.section_closing = false;
         self.expand = Default::default();
-        self.drawer_focus = Focus::default();
-        self.drawer_pointer = Default::default();
-        self.card_pointer = Default::default();
-        self.card_hit = None;
-        self.card_drag = None;
-        self.drawer_click = None;
-        self.slider_drag = None;
+        self.drawer_input = Default::default();
         self.playback = Default::default();
 
         self.resize(view);
@@ -278,7 +240,7 @@ impl Screen {
     }
 
     pub fn reset(&mut self) {
-        self.tray_press = None;
+        self.tray.input = Default::default();
         self.shapes = Shapes::default();
         self.popup_shapes = Shapes::default();
 
@@ -333,7 +295,7 @@ impl Screen {
         if let Some(popup) = &mut self.popup {
             popup.dirty |= next.theme != old.theme
                 || next.dock_motion != old.dock_motion
-                || popup.detail == crate::popup::Detail::Calendar && next.iso != old.iso;
+                || popup.detail == crate::dashboard::popup::Detail::Calendar && next.iso != old.iso;
         }
 
         if next.icon_theme != old.icon_theme {

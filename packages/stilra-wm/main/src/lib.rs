@@ -4,6 +4,7 @@
 mod args;
 mod backend;
 mod capture;
+mod commit;
 mod config;
 mod ctl;
 mod diagnostics;
@@ -11,7 +12,6 @@ mod drag;
 mod dumps;
 mod handlers;
 mod input;
-mod keeper;
 mod output;
 mod privilege;
 mod profile;
@@ -37,7 +37,8 @@ pub fn default_config() -> &'static str {
 }
 
 /// Validates the settings file at `path`, else the default location; the errors on failure.
-pub fn check_config(path: Option<std::path::PathBuf>) -> Result<(), Vec<String>> {
+/// A valid file can still have warnings.
+pub fn check_config(path: Option<std::path::PathBuf>) -> Result<Vec<String>, Vec<String>> {
     config::check(path)
 }
 
@@ -70,7 +71,7 @@ pub fn main() -> std::process::ExitCode {
     }
 
     if keeper {
-        return keeper::serve();
+        return wm_kms::keeper::serve();
     }
     diagnostics::run(run::run)
 }

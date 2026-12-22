@@ -6,7 +6,7 @@ use super::{
 
 use crate::{
     capture::Key,
-    grants::source::{SOURCE_MONITOR, SOURCE_WINDOW},
+    permissions::grants::source::{SOURCE_MONITOR, SOURCE_WINDOW},
     picker::{PickKind, PickRequest},
     screencast::{REQUEST, response_other},
 };

@@ -1,5 +1,5 @@
 //! Surfaces that each hold many buffers, for benchmarking `State::finish_dma_release`.
-use crate::handlers::linux_dmabuf::queue_held;
+use crate::commit::dmabuf::queue_held;
 use crate::testing::scene::Scene;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 
@@ -34,10 +34,10 @@ impl ReleaseLoad {
     /// One frame's release pass.
     pub fn pass(&mut self) {
         for buffer in &self.retired {
-            self.scene.state.dma_release.retire(Some(buffer.clone()));
+            self.scene.state.sync.release.retire(Some(buffer.clone()));
         }
 
-        self.scene.state.dma_release.submit();
+        self.scene.state.sync.release.submit();
         self.scene.state.finish_dma_release();
     }
 }

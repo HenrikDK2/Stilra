@@ -7,7 +7,7 @@ fn waiting() -> (LockPeer, u64) {
     let mut peer = LockPeer::new();
     let queued = peer.compose();
     peer.lock();
-    assert!(peer.state.session_lock.locked());
+    assert!(peer.state.session.lock.locked());
     assert_eq!(peer.events.locked, 0, "nothing presented yet");
     (peer, queued)
 }
@@ -39,7 +39,7 @@ fn unlock_before_locked_is_a_protocol_error_and_stays_locked() {
     let (mut peer, _) = waiting();
     peer.lock.as_ref().unwrap().unlock_and_destroy();
     assert!(peer.try_pump().is_err());
-    assert!(peer.state.session_lock.locked());
+    assert!(peer.state.session.lock.locked());
 }
 
 #[stilra_unit::test]
@@ -50,7 +50,7 @@ fn output_change_during_the_wait_needs_a_later_frame() {
     peer.lock();
     let before = peer.compose();
     let mut off = NamedOutput::new(&second);
-    off.enabled = false;
+    off.enabled = Some(false);
     assert!(peer.state.apply_output_states(&[off]));
     peer.state.lock_frame_shown(before);
     peer.pump();
@@ -84,9 +84,9 @@ fn vt_away_defers_locked_until_a_flip_after_return() {
 fn client_that_dies_before_locked_leaves_a_blank_lock() {
     let (mut peer, _) = waiting();
     peer.disconnect();
-    assert!(peer.state.session_lock.owner.is_none());
+    assert!(peer.state.session.lock.owner.is_none());
     let frame = peer.compose();
     peer.state.lock_frame_shown(frame);
-    assert!(peer.state.session_lock.locked());
+    assert!(peer.state.session.lock.locked());
     assert!(peer.state.lock_presented());
 }

@@ -11,19 +11,19 @@ impl Surface {
         self.buffer_rect_in(self.content())
     }
 
-    /// Size of the shown image. While a scaled buffer is being imported, `image_w` and
-    /// `image_h` still hold the buffer's own size.
+    /// Size of the shown image. While a scaled buffer is being imported, `image.w` and
+    /// `image.h` still hold the buffer's own size.
     pub(crate) fn physical_size(&self) -> (i32, i32) {
         match self.scaling.placement.filter(|_| self.scaling.resample) {
             Some(placement) => placement.physical,
-            None => (self.image_w, self.image_h),
+            None => (self.image.w, self.image.h),
         }
     }
 
     /// Window geometry inside the image: what layout, borders and focus
     /// treat as the window. CSD shadows lie outside it.
     pub fn geometry_rect(&self) -> Rect {
-        self.geometry.unwrap_or_else(|| {
+        self.content.pixels.unwrap_or_else(|| {
             let (width, height) = self.physical_size();
             Rect::new(0, 0, width, height)
         })
@@ -45,14 +45,14 @@ impl Surface {
             content.w,
             geometry.x,
             geometry.w,
-            self.border && self.anchor_buffer.0,
+            self.decoration.border && self.window.anchor_buffer.0,
         );
         let y = origin(
             content.y,
             content.h,
             geometry.y,
             geometry.h,
-            self.border && self.anchor_buffer.1,
+            self.decoration.border && self.window.anchor_buffer.1,
         );
 
         let (width, height) = self.physical_size();
@@ -82,21 +82,22 @@ impl Surface {
         });
 
         let geometry = self
-            .window_geometry
+            .content
+            .committed
             .map(|logical| scale.rect_to_physical(logical))
             .or(extents_geometry)
             .map(|(x, y, w, h)| Rect::new(x, y, w, h).clip(image))
             .filter(|rect| rect.w > 0 && rect.h > 0);
 
-        let changed = geometry != self.geometry;
-        self.geometry = geometry;
+        let changed = geometry != self.content.pixels;
+        self.content.pixels = geometry;
 
         changed
     }
 
     /// Reserved outline width at this output's scale. Handles overlay the content.
     pub fn border_width(&self) -> i32 {
-        if self.handle_style {
+        if self.decoration.indicator.handle {
             0
         } else {
             self.decoration_stroke_width()
@@ -105,7 +106,7 @@ impl Surface {
 
     /// Physical stroke thickness shared by outlines and overlay handles.
     pub(crate) fn decoration_stroke_width(&self) -> i32 {
-        crate::scale::border::width(self.decoration_scale)
+        crate::scale::border::width(self.decoration.scale)
     }
 
     pub fn content(&self) -> Rect {
@@ -114,7 +115,7 @@ impl Surface {
 
     /// Content area when the tile is `tile`.
     pub fn content_in(&self, tile: Rect) -> Rect {
-        if self.border {
+        if self.decoration.border {
             tile.inset_by(self.border_width())
         } else {
             tile

@@ -21,6 +21,8 @@ const PURE: &[&str] = &[
     "check-unsettled",
     "check-desktop",
     "check-perf",
+    "check-structure",
+    "check-span-map",
     "check-ui-home",
     "check-harness",
 ];
@@ -32,6 +34,8 @@ const SILENT: &[&str] = &[
     "check-unsettled",
     "check-desktop",
     "check-perf",
+    "check-structure",
+    "check-span-map",
     "check-ui-home",
     "check-build-shape",
     "check-harness",

@@ -1,8 +1,9 @@
 //! The bounded input inventory: identities and content digests of every file Cargo may read.
 
-use crate::inputs::{Env, VERSION, digest, identity};
+use crate::inputs::{Env, VERSION, digest, identity_among};
 use crate::json::{self, Json};
 use crate::py::{self, join1};
+use crate::realpath::Links;
 use crate::{Error, os_error};
 use std::collections::HashMap;
 
@@ -13,6 +14,7 @@ pub struct Inventory<'a> {
     pub absent: Vec<Vec<u8>>,
     prior: HashMap<&'a [u8], &'a Json>,
     pending: Vec<usize>,
+    links: Links,
 }
 
 impl<'a> Inventory<'a> {
@@ -34,6 +36,7 @@ impl<'a> Inventory<'a> {
             absent: Vec::new(),
             prior,
             pending: Vec::new(),
+            links: Links::default(),
         }
     }
 
@@ -42,7 +45,8 @@ impl<'a> Inventory<'a> {
             self.absent.push(path.to_vec());
             return Ok(());
         }
-        let value = identity(path).map_err(|error| os_error(&error, path))?;
+        let value =
+            identity_among(path, &mut self.links).map_err(|error| os_error(&error, path))?;
         let old = self.prior.get(path).and_then(|record| record.as_arr());
         let reused = match old {
             Some([recorded, content]) if *recorded == value => Some(content.clone()),
@@ -75,7 +79,8 @@ impl<'a> Inventory<'a> {
             return Ok(Vec::new());
         }
         let names = py::listdir(path).map_err(|error| os_error(&error, path))?;
-        let value = identity(path).map_err(|error| os_error(&error, path))?;
+        let value =
+            identity_among(path, &mut self.links).map_err(|error| os_error(&error, path))?;
         let record = Json::Arr(vec![value, Json::strs(&names)]);
         match self.directories.iter_mut().find(|(known, _)| known == path) {
             Some(slot) => slot.1 = record,
@@ -89,7 +94,10 @@ impl<'a> Inventory<'a> {
     }
 
     fn walk(&mut self, path: &[u8], ancestors: &mut Vec<Vec<u8>>) -> Result<(), Error> {
-        let resolved = py::realpath(path).map_err(|error| os_error(&error, path))?;
+        let resolved = self
+            .links
+            .realpath(path)
+            .map_err(|error| os_error(&error, path))?;
         if ancestors.contains(&resolved) {
             return Err(Error::Fail("cyclic launcher input directory".into()));
         }

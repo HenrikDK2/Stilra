@@ -10,7 +10,7 @@ use std::fmt::Write;
 const EVERY_SEGMENT_COUNTED: &str = " · every segment is counted below, but trace.json and the \
                                      event sections (cadence, commits, input) keep the newest ";
 
-/// Python `f"{value:.Nf}"` of an int or float value.
+/// A number with `digits` decimals.
 fn fixed(value: &Value, digits: usize) -> String {
     format!("{:.digits$}", value.f())
 }
@@ -44,7 +44,7 @@ fn busiest(recording: &Recording, span: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// `end_ns` is when the dump was taken.
+/// `end_ns` is when the dump was taken, 0 when the capture does not say.
 pub fn summary(recording: &Recording, frames_from_ns: Option<i64>, end_ns: i64) -> Value {
     let mib = f64::from(1 << 20);
     let empty = crate::obj! {};
@@ -55,7 +55,7 @@ pub fn summary(recording: &Recording, frames_from_ns: Option<i64>, end_ns: i64) 
         &empty
     };
     let first = recording.first_ns();
-    let last = Some(recording.last_ns().unwrap_or(0).max(end_ns)).filter(|last| *last != 0);
+    let last = recording.end_ns(end_ns);
 
     let span_s = match (first, last) {
         (Some(first), Some(last)) if last >= first => Value::Float((last - first) as f64 / 1e9),

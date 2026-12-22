@@ -164,12 +164,18 @@ impl App {
             Notice::Error(error) => {
                 self.trace.emit(format_args!("files-op-error {error}"));
                 self.report(format!("Could not {}: {error}", job.kind.label()));
-                self.ops.dialog = Some(Dialog::error(
+                let mut dialog = Dialog::error(
                     job.kind,
                     error,
                     matches!(job.kind, Kind::Undo | Kind::Redo | Kind::Extract),
                     job.can_elevate().then_some(job.kind),
-                ));
+                );
+                if let Some(line) = job.left_unshared() {
+                    self.trace.emit(format_args!("files-op-unshared {line}"));
+                    dialog.add_to_summary(line);
+                    self.schedule_mount_refresh();
+                }
+                self.ops.dialog = Some(dialog);
             }
             Notice::Done(status) => {
                 self.trace.emit(format_args!(
@@ -182,6 +188,13 @@ impl App {
 
                 if job.affects_trash() {
                     self.queue_places();
+                }
+
+                if job.ended_sharing() {
+                    self.schedule_mount_refresh();
+                }
+                if let Some(line) = job.sharing_summary() {
+                    self.report(line);
                 }
 
                 if job.kind == Kind::Extract {
@@ -203,13 +216,22 @@ impl App {
         }
 
         self.ops.paused = Some(job);
-        self.ops.sheet = self.input.keyboard_active && !self.network.open();
-        self.operation_damage();
+        self.show_operation_question();
     }
 
+    /// Opens the popup of a paused operation, whichever window has the keyboard: a context
+    /// menu or password prompt often still holds it. The network dialog lies on top, so a
+    /// question waits until that closes.
+    pub(super) fn show_operation_question(&mut self) {
+        if self.ops.paused.is_some() {
+            self.ops.sheet = !self.network.open();
+            self.operation_damage();
+        }
+    }
+
+    /// Losing the keyboard closes the progress popup. A question stays until it is answered.
     pub(super) fn blur_operation_sheet(&mut self) {
-        // A popup can release keyboard focus after opening a confirmation.
-        if self.ops.confirmation.is_none() {
+        if self.ops.visible_dialog().is_none() {
             self.hide_operation_sheet();
         }
     }

@@ -32,8 +32,7 @@ struct Pair {
 
 // This fixture overrides only scale and panel. Mirror wm-core's default gap
 // and 120th-pixel rounding without linking product code into the bench tool.
-fn inner_gap(scale: &str) -> Option<i64> {
-    let defaults = super::scene::defaults();
+fn inner_gap(defaults: &str, scale: &str) -> Option<i64> {
     let block = defaults.split_once("gaps {")?.1.split_once('}')?.0;
     let gap = block.lines().find_map(|line| {
         let (key, value) = line.split_once('=')?;
@@ -161,13 +160,14 @@ fn progress(path: &Path, stage: &str) -> Result<()> {
 
 fn capture(options: &Options, path: &Path, rows: &mut Vec<String>) -> Result<()> {
     progress(path, "launch and map")?;
-    let gap = inner_gap(&options.scale).ok_or("invalid Firefox trial gap or scale")?;
+    let gap = inner_gap(scene::defaults()?, &options.scale)
+        .ok_or("invalid Firefox trial gap or scale")?;
     let config = format!("output {{\n scale = {}\n}}\npanel = on\n", options.scale);
     let mut session = Session::start(
         &options.bin,
         &["--size", &options.size],
         &[
-            ("WM_TEST_STRESS", &scene::spec()),
+            ("WM_TEST_STRESS", &scene::spec()?),
             ("WM_TEST_ANIMATIONS", "on"),
         ],
         Some(&config),

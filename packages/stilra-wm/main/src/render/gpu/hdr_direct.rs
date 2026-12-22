@@ -52,7 +52,7 @@ impl HdrScratch {
     pub(super) fn prepare(&mut self, state: &State, scene: &Scene<'_>, output: &OutputColor) {
         self.pq_areas.clear();
         if !state.mixed_hdr() {
-            self.pq_areas.push(state.bounds());
+            self.pq_areas.push(state.drawn_area());
         } else {
             self.pq_areas.extend(
                 state
@@ -82,7 +82,7 @@ impl HdrScratch {
             if state.overlay_shows(surface.id) {
                 continue;
             }
-            let Some(image) = surface.hdr.as_deref() else {
+            let Some(image) = surface.image.hdr.as_deref() else {
                 continue;
             };
             let Some(path) = image.output_path().filter(|_| surface.rect.is_some()) else {
@@ -128,7 +128,7 @@ impl HdrScratch {
                     .filter(|head| !head.hdr)
                     .map(|head| head.canvas),
             );
-            let bounds = state.bounds();
+            let bounds = state.drawn_area();
             for damage in state.dirty.iter() {
                 for &head in &self.sdr_areas {
                     let clipped = damage.clip(head).clip(bounds);
@@ -255,11 +255,11 @@ mod tests {
             let surface = &mut state.surfaces[1];
             surface.mapped = true;
             surface.rect = Some(Rect::new(0, 0, 8, 4));
-            surface.image_w = 8;
-            surface.image_h = 4;
-            surface.pixels = crate::state::PixelStorage::new(8 * 4 * 4);
-            surface.color = Some(Box::new(
-                crate::handlers::color_management::SurfaceColor::described_for_test(pq),
+            surface.image.w = 8;
+            surface.image.h = 4;
+            surface.image.pixels = crate::state::PixelStorage::new(8 * 4 * 4);
+            surface.hints.color = Some(Box::new(
+                crate::commit::color::SurfaceColor::described_for_test(pq),
             ));
         }
         crate::render::hdr_surface::import(&mut state, 1);

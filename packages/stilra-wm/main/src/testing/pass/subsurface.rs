@@ -105,29 +105,29 @@ fn frame_only_requests_stay_clean_and_child_regions_wait_for_parent() {
     dispatch(&mut state);
     let _callback = handles.parent.frame(&handles.queue, ());
     dispatch(&mut state);
-    assert!(!state.surfaces[0].pending_dirty);
-    assert_eq!(state.surfaces[0].callbacks.len(), 1);
+    assert!(!state.surfaces[0].staged.dirty);
+    assert_eq!(state.surfaces[0].frames.callbacks.len(), 1);
     handles.parent.commit();
     dispatch(&mut state);
-    assert_eq!(state.surfaces[0].committed_callbacks, 1);
+    assert_eq!(state.surfaces[0].frames.committed, 1);
 
     let region = handles.compositor.create_region(&handles.queue, ());
     region.add(0, 0, 3, 5);
     for value in [Some(&region), None] {
         handles.child.set_input_region(value);
         dispatch(&mut state);
-        assert!(state.surfaces[1].pending_dirty);
+        assert!(state.surfaces[1].staged.dirty);
         handles.child.commit();
         dispatch(&mut state);
-        assert!(!state.surfaces[1].pending_dirty);
-        assert_eq!(state.surfaces[1].input_region.is_some(), value.is_none());
+        assert!(!state.surfaces[1].staged.dirty);
+        assert_eq!(state.surfaces[1].regions.input.is_some(), value.is_none());
         handles.parent.commit();
         dispatch(&mut state);
         // Synchronized trees queue all members, even without a fence.
         assert_eq!(state.surfaces[1].dma.queue_len(), 1);
-        assert_eq!(state.surfaces[1].input_region.is_some(), value.is_none());
+        assert_eq!(state.surfaces[1].regions.input.is_some(), value.is_none());
         state.ready_dma();
         assert_eq!(state.surfaces[1].dma.queue_len(), 0);
-        assert_eq!(state.surfaces[1].input_region.is_some(), value.is_some());
+        assert_eq!(state.surfaces[1].regions.input.is_some(), value.is_some());
     }
 }

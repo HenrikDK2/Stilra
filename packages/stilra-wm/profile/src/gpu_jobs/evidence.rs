@@ -27,7 +27,7 @@ fn coverage<'a>(
     }
 }
 
-/// Python `a == b` for the JSON values compared here (numbers by value).
+/// Equality of the JSON values compared here, numbers by value.
 fn equal(left: &Value, right: &Value) -> bool {
     if left.is_number() && right.is_number() {
         crate::num::cmp(left, right).is_eq()

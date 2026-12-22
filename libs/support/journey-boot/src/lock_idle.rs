@@ -264,24 +264,9 @@ pub fn run(host: &Host, index: usize) -> io::Result<Run> {
     fs::set_permissions(&helper, fs::Permissions::from_mode(0o700))?;
     let mut run = Run::default();
 
-    if let Err(error) = steps(&mut desktop, &mut run) {
-        let logs = format!(
-            "{error}\n--- wm.log\n{}\n--- lock.log\n{}",
-            desktop.log_tail("wm.log", 2000),
-            desktop.log_tail("lock.log", 1500),
-        );
-        let _ = desktop.teardown();
-        return Err(io::Error::new(error.kind(), logs));
-    }
-
-    let leftovers = desktop.teardown()?.len();
+    let result = steps(&mut desktop, &mut run);
+    desktop.finish(result, &[("wm.log", 2000), ("lock.log", 1500)])?;
     run.total = started.elapsed();
-
-    if leftovers != 0 {
-        return Err(io::Error::other(format!(
-            "{leftovers} processes outlived the sandbox"
-        )));
-    }
 
     Ok(run)
 }

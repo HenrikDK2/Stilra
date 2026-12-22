@@ -16,7 +16,9 @@ mod tests;
 pub use attribute::attribute_findings;
 pub use markdown::markdown;
 
+use crate::addr2line::{Answers, Requests};
 use crate::idle_dispatch;
+use crate::idle_symbols::Stacks;
 use crate::json::{self, Value};
 use crate::obj;
 use crate::py::round;
@@ -129,7 +131,7 @@ fn percent(numerator: f64, window: f64) -> Value {
     }
 }
 
-fn self_cost(cpu_rows: &[Value], wakeup_rows: &[Value], duration_s: f64) -> Vec<Value> {
+fn self_cost(cpu_rows: &[(Value, Stacks)], wakeup_rows: &[Value], duration_s: f64) -> Vec<Value> {
     wakeup_rows
         .iter()
         .map(|wake| {
@@ -137,6 +139,7 @@ fn self_cost(cpu_rows: &[Value], wakeup_rows: &[Value], duration_s: f64) -> Vec<
             let sampler = &profiler["sampler"];
             let cpu = cpu_rows
                 .iter()
+                .map(|(data, _)| data)
                 .find(|row| key_of(&row["pid"]) == key_of(&wake["pid"]));
             let drain = cpu.map_or(0.0, |cpu| cpu["drain_cpu_ns"].f());
             let elapsed = &sampler["elapsed_ns"];
@@ -189,53 +192,77 @@ fn wake_names(wakes: &[Value]) -> Names<'_> {
     names
 }
 
-/// The Idle budget data, or `None` without CPU or wakeup evidence.
-pub fn summarize(directory: &Path, seconds: f64) -> Value {
-    let mut problems = Vec::new();
-    let cpu_files = glob(directory, ".cpu.json");
-    let wake_files = glob(directory, ".wakeups.json");
+/// The CPU and wakeup dumps of every component, the sampled stacks waiting for their names.
+pub struct Dumps {
+    cpu: Vec<(Value, Stacks)>,
+    wakes: Vec<Value>,
+    session: Value,
+}
 
-    if cpu_files.is_empty() && wake_files.is_empty() {
-        return Value::Null;
+impl Dumps {
+    /// `None` without CPU or wakeup evidence.
+    pub fn load(directory: &Path, requests: &mut Requests) -> Option<Self> {
+        let cpu_files = glob(directory, ".cpu.json");
+        let wake_files = glob(directory, ".wakeups.json");
+
+        if cpu_files.is_empty() && wake_files.is_empty() {
+            return None;
+        }
+
+        Some(Self {
+            cpu: cpu_files
+                .iter()
+                .map(|path| {
+                    let data = load(path);
+                    let stacks = Stacks::locate(&data, requests);
+                    (data, stacks)
+                })
+                .collect(),
+            wakes: wake_files.iter().map(|path| load(path)).collect(),
+            session: load(&directory.join("session.recording.json")),
+        })
     }
 
-    let wakes: Vec<Value> = wake_files.iter().map(|path| load(path)).collect();
-    let names = wake_names(&wakes);
-    let raw: Vec<Value> = cpu_files.iter().map(|path| load(path)).collect();
-    let empty = HashMap::new();
-    let cpu: Vec<Value> = raw
-        .iter()
-        .map(|data| {
-            summarize_cpu(
-                data,
-                process(data)
-                    .and_then(|key| names.get(&key))
-                    .and_then(Option::as_ref)
-                    .unwrap_or(&empty),
-                seconds,
-                &mut problems,
-            )
-        })
-        .collect();
-    let wake: Vec<Value> = wakes
-        .iter()
-        .map(|data| summarize_wakeups(data, seconds))
-        .collect();
-    let costs = self_cost(&raw, &wake, seconds);
-    let session = load(&directory.join("session.recording.json"));
-    problems.sort_unstable();
-    problems.dedup();
+    /// The Idle budget data.
+    pub fn summarize(self, seconds: f64, answers: &Answers) -> Value {
+        let mut problems = Vec::new();
+        let names = wake_names(&self.wakes);
+        let empty = HashMap::new();
+        let cpu: Vec<Value> = self
+            .cpu
+            .iter()
+            .map(|(data, stacks)| {
+                summarize_cpu(
+                    data,
+                    &stacks.resolve(answers, &mut problems),
+                    process(data)
+                        .and_then(|key| names.get(&key))
+                        .and_then(Option::as_ref)
+                        .unwrap_or(&empty),
+                    seconds,
+                )
+            })
+            .collect();
+        let wake: Vec<Value> = self
+            .wakes
+            .iter()
+            .map(|data| summarize_wakeups(data, seconds))
+            .collect();
+        let costs = self_cost(&self.cpu, &wake, seconds);
+        problems.sort_unstable();
+        problems.dedup();
 
-    obj! {
-        "session" => if session.truthy() && session["enabled"].truthy() {
-            session
-        } else {
-            Value::Null
-        },
-        "duration_s" => seconds,
-        "cpu" => cpu,
-        "wakeups" => wake,
-        "profiler_cost" => costs,
-        "problems" => problems,
+        obj! {
+            "session" => if self.session.truthy() && self.session["enabled"].truthy() {
+                self.session
+            } else {
+                Value::Null
+            },
+            "duration_s" => seconds,
+            "cpu" => cpu,
+            "wakeups" => wake,
+            "profiler_cost" => costs,
+            "problems" => problems,
+        }
     }
 }

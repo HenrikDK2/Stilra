@@ -81,13 +81,13 @@ impl Retry {
 }
 
 pub(super) fn rejected(state: &crate::State, error: io::Error) -> Box<dyn std::error::Error> {
-    let seq = state.seq;
+    let seq = state.clock.seq;
     stilra_trace::profile::instant!(
         "frame-rejected",
         [
             seq,
-            u64::from(state.outputs[0].id),
-            state.outputs[0].refresh_period_ns(),
+            u64::from(state.drawn_output().id),
+            state.drawn_output().refresh_period_ns(),
             1
         ]
     );

@@ -1,5 +1,5 @@
 //! Which surface a client request leaves with pending state, for the callback-only
-//! commit fast path (`state/commit_fast.rs`).
+//! commit fast path (`commit/fast.rs`).
 //!
 //! Every request reaches [`note`] before its handler runs: the `requests!` wrapper calls
 //! it, and every hand-written server `Dispatch` impl calls it first. A request on an
@@ -29,7 +29,7 @@ pub(crate) fn note<I: Resource + 'static>(state: &mut State, object: &I, opcode:
 /// Marks `surface`'s pending state dirty: its next commit takes the full apply path.
 pub(crate) fn mark(state: &mut State, surface: &WlSurface) {
     if let Some(surface) = state.surface_mut(surface) {
-        surface.pending_dirty = true;
+        surface.staged.dirty = true;
     }
 }
 
@@ -66,5 +66,4 @@ fn bound_surface<I: Resource>(object: &I) -> Option<WlSurface> {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "pending_tests.rs"]
 mod tests;

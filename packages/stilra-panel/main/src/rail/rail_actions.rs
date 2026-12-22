@@ -1,6 +1,6 @@
 //! What rail clicks do: queued by input, run with the desktop and the dock model.
 
-use crate::{Content, State, app_menu::MenuAction, pin::Edit, widgets::Kind};
+use crate::{Content, State, rail::app_menu::MenuAction, rail::pin::Edit, rail::widgets::Kind};
 use std::path::{Path, PathBuf};
 use stilra_desktop::{AppGroups, Launch};
 use stilra_sys::event::Signals;
@@ -35,7 +35,7 @@ pub enum RailAction {
 /// The action of a primary click (or Enter) on rail widget `index`; `None` for controls
 /// without one.
 pub fn primary(
-    rail: &crate::widgets::Rail,
+    rail: &crate::rail::widgets::Rail,
     index: usize,
     origin: Option<u64>,
 ) -> Option<RailAction> {
@@ -55,7 +55,7 @@ pub fn primary(
 }
 
 /// The action of a middle click on widget `index`: another window of the app.
-pub fn middle(rail: &crate::widgets::Rail, index: usize) -> Option<RailAction> {
+pub fn middle(rail: &crate::rail::widgets::Rail, index: usize) -> Option<RailAction> {
     let app = rail.app_at(index)?;
 
     app.installed.then(|| RailAction::Launch(app.key.clone()))
@@ -83,7 +83,7 @@ impl State {
 
         for (output, action) in queued {
             match action {
-                RailAction::Workspace(number) => self.desktop.switch_workspace(number),
+                RailAction::Workspace(number) => self.desktop.switch_workspace(number, output),
                 RailAction::Launch(key) => {
                     self.launch_dock(&content.dock, &key, signals);
                 }
@@ -93,7 +93,9 @@ impl State {
                 RailAction::Cycle(ids, forward) => {
                     self.desktop.cycle_app(&ids, forward, None);
                 }
-                RailAction::StepWorkspace(forward) => self.desktop.step_workspace(forward),
+                RailAction::StepWorkspace(forward) => {
+                    self.desktop.step_workspace(forward, output);
+                }
                 RailAction::NextLayout => {
                     if let Some(panel) = &self.panel
                         && self.desktop.layout.is_some()

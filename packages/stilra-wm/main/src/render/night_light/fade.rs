@@ -83,10 +83,10 @@ impl State {
         }
 
         self.render.night.kelvin = kelvin;
-        crate::render::output_color::set_temperature(
-            self,
-            (kelvin < NEUTRAL_KELVIN).then_some(kelvin),
-        );
+        let shown = (kelvin < NEUTRAL_KELVIN).then_some(kelvin);
+        self.every_view(|state| {
+            crate::render::output_color::set_temperature(state, shown);
+        });
 
         if self.render.night.fade.is_none() {
             self.trace

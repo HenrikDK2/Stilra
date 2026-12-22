@@ -1,4 +1,4 @@
-//! Python `retained`: observed live heap allocations grouped by owning process and stack.
+//! Observed live heap allocations grouped by owning process and stack.
 
 use crate::json::Value;
 use crate::obj;
@@ -11,9 +11,9 @@ fn zero(value: &Value) -> bool {
         || matches!(value, Value::Float(number) if *number == 0.0)
 }
 
-/// Python `retained(records)`: observed live allocations by owning process and stack.
+/// Observed live allocations by owning process and stack.
 pub(super) fn retained(records: &[Value]) -> Value {
-    // Python `live` dict: rows in insertion order; `pop` clears the slot.
+    // Rows in insertion order; freeing one clears its slot.
     let mut live: Vec<(Value, Option<&Value>)> = Vec::new();
     let mut slots: HashMap<String, usize> = HashMap::new();
     let mut seen: Vec<String> = Vec::new();

@@ -3,6 +3,7 @@
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`. Protocol entry points live in
 //! `handlers/capture/image_capture_source.rs` and `handlers/capture/image_copy_capture.rs`.
 
+pub(crate) mod consent;
 mod cursor;
 pub(crate) mod exclude;
 mod flush;
@@ -16,25 +17,22 @@ mod main_copy;
 mod pace;
 pub(crate) mod policy;
 mod session;
-mod slot_covered;
-mod slot_write;
+pub(crate) mod share;
 pub(crate) mod source;
 pub(crate) mod stream;
-pub(crate) mod stream_cursor;
-mod target;
-mod times;
 mod trace;
 mod underlay;
 mod window;
 
-pub(crate) use wm_capture::ring;
-use wm_capture::{copy, damage, frame, overlay, scale};
+use wm_capture::{copy, damage, frame, overlay, scale, target, times};
+pub(crate) use wm_capture::{jobs::TOKEN, ring, stream_cursor};
 
 pub(crate) use cursor::CursorSession;
 pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};
-pub(crate) use session::{Content, Formats, Session};
+pub(crate) use session::{Formats, Session};
 pub(crate) use target::{Refused, XRGB8888};
 pub(crate) use trace::{CaptureEvent, StopReason};
+pub(crate) use wm_capture::content::Content;
 
 pub(crate) use stream::{Purpose, Stream};
 pub(crate) use target::Kind;
@@ -44,9 +42,6 @@ use crate::render::Damage;
 
 /// Live sessions at most; more are stopped at creation. Bounds mappings per client buffer.
 pub(crate) const MAX_SESSIONS: usize = 16;
-
-/// Epoll token for write fences of busy dma-buf capture targets and capture worker completions.
-pub(crate) const TOKEN: u64 = 12;
 
 /// Epoll token for deferred release of idle capture buffer pages.
 pub(crate) const IDLE_PAGES: u64 = 19;

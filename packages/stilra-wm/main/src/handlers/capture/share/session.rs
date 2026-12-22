@@ -13,7 +13,7 @@ use super::{
 use crate::capture::{
     CaptureEvent, StopReason, Stream,
     source::{Desktop, Resolved, ShareSource},
-    stream::stream_size,
+    stream::{LINEAR, stream_size},
     stream_cursor::{Mode, StreamCursor},
 };
 
@@ -22,18 +22,10 @@ use crate::handlers::*;
 use crate::trace::Event;
 use wayland_server::backend::ClientId;
 
-#[path = "session/retarget.rs"]
 mod retarget;
 
 #[cfg(feature = "unit-tests")]
-#[path = "session/tests.rs"]
 mod tests;
-
-/// DRM fourcc of the SDR stream format: little-endian B, G, R, X bytes.
-pub(super) const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
-
-/// DRM_FORMAT_MOD_LINEAR, the only modifier of udmabuf slots.
-pub(super) const LINEAR: u64 = 0;
 
 /// Arguments of `create_session` the stream needs.
 pub(super) struct Create<'a> {
@@ -99,7 +91,7 @@ impl State {
             &source,
             area,
             request.requested,
-            self.share.settings.stream_size,
+            self.consent.share.settings.stream_size,
         );
 
         let max = if !fit && source.content().pinned() {
@@ -112,14 +104,14 @@ impl State {
         let object = init.init(id, SessionData(stream_id));
         let label = source.label(&self.desktop());
         let mut stream = Stream::new(stream_id, object, client.id(), source, area, fit, size, max);
-        stream.dmabuf = wm_core::config::App::share_dmabuf(&self.apps, request.app_id);
+        stream.dmabuf = wm_core::config::App::share_dmabuf(&self.style.apps, request.app_id);
 
         if let WEnum::Value(mode) = request.cursor_mode {
             stream.cursor = StreamCursor::new(Mode::from_protocol(mode));
         }
 
         stream.pq_offered = stream.offers_pq(self.hdr_capture_available());
-        negotiate(&mut stream, self.share.settings.keepalive_ms);
+        stream.negotiate(self.consent.share.settings.keepalive_ms);
 
         if stream.traced() {
             self.remember_region(&stream.source);
@@ -188,7 +180,7 @@ impl State {
 
         // Unmapping slot or window pixels runs on the capture worker.
         let ring = stream.ring.take();
-        self.capture.jobs.release(&self.dma_poll, (ring, window));
+        self.capture.jobs.release(&self.sync.poll, (ring, window));
 
         if stream.traced() {
             self.panel_capture_ended(id);
@@ -201,32 +193,6 @@ impl State {
 
         Some(stream)
     }
-}
-
-/// Send constraints, format, modifier, policy and done with the next serial.
-pub(crate) fn negotiate(stream: &mut Stream, keepalive_ms: u32) {
-    let object = &stream.object;
-    object.constraints(
-        stream.size.0 as u32,
-        stream.size.1 as u32,
-        stream.max.0 as u32,
-        stream.max.1 as u32,
-    );
-    object.format(XRGB8888);
-
-    if stream.pq_offered {
-        object.format(crate::capture::hdr_stream::XR30);
-    }
-
-    // udmabuf slots are plain linear memory.
-    if stream.dmabuf && crate::capture::ring::udmabuf_usable() {
-        object.modifier(XRGB8888, (LINEAR >> 32) as u32, LINEAR as u32);
-    }
-
-    // Per-app keepalive arrives with the app keys.
-    object.policy(stream.dmabuf.into(), keepalive_ms);
-    stream.serial += 1;
-    object.done(stream.serial);
 }
 
 pub(super) fn fail_pending(stream: &mut Stream) {

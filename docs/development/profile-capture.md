@@ -1,6 +1,6 @@
 # Profile capture
 
-How `stilra-profile` captures are completed. See [profiling](profiling.md).
+What a finished `stilra-profile` capture holds and how to control it. See [profiling](profiling.md).
 
 ## Workload
 
@@ -14,9 +14,7 @@ The text is stored as `workload` in `capture.json` and `report.txt`, and shown u
 
 Every recording (start, hotkey, `STILRA_PROFILE=1`) samples live heap call sites in the compositor (512 KiB mean interval) and in each component (16 KiB). `STILRA_HEAP_SAMPLE_KIB` overrides; `0` turns it off.
 
-Cost: one thread-local compare per allocation; tables sit in static storage and only touch used pages.
-
-`session.recording.json` is not the heap sampler. It reports the disk-backed recording; `{"enabled":false}` there means the events stayed in RAM.
+`session.recording.json` reports the disk-backed recording, not the heap sampler; `{"enabled":false}` means events stayed in RAM.
 
 ## Lost events
 
@@ -31,3 +29,5 @@ Split debug info is found by build id in `STILRA_DEBUG_DIRS` and `NIX_DEBUG_INFO
 ## Full data
 
 `report.json` and `scores.json` keep every entry, with no top-N or share cutoff. `report.md` shows the top rows of each table and says how many more `report.json` holds.
+
+`perf script` output is read up to 64 MiB. Past that, `stacks.md` marks the source partial and says from when on stacks are missing.

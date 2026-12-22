@@ -8,6 +8,7 @@ mod check_cache;
 mod check_gate;
 mod gate;
 mod gate_cache;
+mod gate_evidence;
 mod gate_full;
 mod gate_run;
 mod gate_summary;
@@ -23,6 +24,7 @@ mod verdict;
 mod verdict_base;
 
 use crate::Command;
+pub(crate) use test_crates::list_tests;
 
 fn run_layout_tests(args: &[String]) -> std::process::ExitCode {
     crate::common::finish(match args {
@@ -44,7 +46,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "gate",
-        help: "lint, tests and journeys in parallel, five lines",
+        help: "lint, shipped builds, tests and journeys in parallel, one line each",
         run: gate::run,
     },
     Command {

@@ -1,4 +1,3 @@
-1 single-letter-api libs/protocol/x11/examples/support/mod.rs
 2 single-letter-api packages/stilra-wm/main/src/backend/headless.rs
 1 single-letter-api packages/stilra-wm/main/src/backend/kms/buffer.rs
 1 single-letter-api packages/stilra-wm/main/src/backend/kms/dispatch.rs
@@ -32,4 +31,3 @@
 1 single-letter-api packages/stilra-wm/main/tests/support/presentation_client.rs
 1 vague-test-name packages/stilra-files/main/tests/journeys/journey_browse.rs
 1 vague-test-name packages/stilra-wm/kms/src/plan/hdr/auto.rs
-1 vague-test-name packages/stilra-wm/profile/src/ab/big.rs

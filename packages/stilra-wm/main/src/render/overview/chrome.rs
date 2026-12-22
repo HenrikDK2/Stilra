@@ -69,19 +69,32 @@ impl Chrome {
 }
 
 impl State {
+    /// Whether this frame has an overview.
+    pub(crate) fn draws_overview(&self) -> bool {
+        self.render.anim.overview.visible() && !self.session.lock.locked()
+    }
+
+    /// Before the damage of a frame is final: the cards follow the workspaces, and without
+    /// the picture of an earlier frame to draw on (`kept`) the whole monitor is painted.
+    pub(crate) fn place_overview(&mut self, kept: bool) {
+        if !self.draws_overview() {
+            return;
+        }
+
+        if !kept && !self.dirty.is_empty() {
+            self.damage_overview();
+        }
+
+        self.sync_overview_cards();
+    }
+
     pub(crate) fn prepare_overview(&mut self) {
-        if !self.render.anim.overview.visible() || self.session_lock.locked() {
+        if !self.draws_overview() {
             self.render.anim.overview.chrome.release();
             return;
         }
 
-        if !self.dirty.is_empty() {
-            self.dirty.add(self.bounds());
-        }
-
-        self.sync_overview_cards();
-
-        let theme = &self.theme;
+        let theme = &self.style.theme;
         let overview = &mut self.render.anim.overview;
         let Some(cards) = overview.cards else {
             return;

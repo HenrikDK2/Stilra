@@ -33,7 +33,7 @@ fn analyzers() -> [(&'static [&'static str], AnalyzerFn); 4] {
     ]
 }
 
-/// Python `[json.loads(line) for line in path.open() if line.strip()]`.
+/// The JSON value on each non-blank line of a file.
 pub fn jsonl(path: &Path) -> io::Result<Vec<Value>> {
     Ok(json::parse_lines(
         &fs::read(path).map_err(|error| crate::host::os_error(error, path))?,
@@ -65,14 +65,14 @@ pub fn pretty(value: &Value) -> Vec<u8> {
 }
 
 fn whole_session(capture: &mut Value, recording: &Recording) -> bool {
-    let (Some(first), Some(last)) = (recording.first_ns(), recording.last_ns()) else {
+    let captured = capture["start_mono_ns"].i() + capture["duration_ns"].i();
+    let (Some(first), Some(end)) = (recording.first_ns(), recording.end_ns(captured)) else {
         return false;
     };
 
     // `profile-dump` saves from cutoff 0: the capture is the whole session, not "since boot".
-    let end = capture["start_mono_ns"].i() + capture["duration_ns"].i();
     capture.set("start_mono_ns", first);
-    capture.set("duration_ns", end.max(last) - first);
+    capture.set("duration_ns", end - first);
 
     true
 }
@@ -96,6 +96,23 @@ fn exit_evidence(
     }
 
     Ok(())
+}
+
+/// Write `trace.json`, the merged trace of the capture.
+fn write_trace(
+    directory: &Path,
+    inputs: &trace::Inputs<'_>,
+    recording: Option<&mut Recording>,
+) -> io::Result<trace::Merged> {
+    let mut merged = None;
+    stilra_os::AtomicWrite::private(directory.join("trace.json"))
+        .without_sync()
+        .write_with(|file| {
+            merged = Some(trace::merge(directory, file, inputs, recording)?);
+            Ok(())
+        })?;
+
+    Ok(merged.expect("write_with succeeds only after its closure"))
 }
 
 /// Create viewable artifacts from an existing recording (a directory or a profile zip); return
@@ -139,14 +156,7 @@ pub fn report(directory: &Path, runtime: Option<&Path>) -> io::Result<Value> {
         analyzer_kinds: &kinds,
     };
 
-    let mut merged = None;
-    stilra_os::AtomicWrite::private(directory.join("trace.json"))
-        .without_sync()
-        .write_with(|file| {
-            merged = Some(trace::merge(directory, file, &inputs, recording.as_mut())?);
-            Ok(())
-        })?;
-    let merged = merged.expect("trace::merge completed");
+    let merged = write_trace(directory, &inputs, recording.as_mut())?;
     let producer = merged
         .producers
         .get("wm.trace.json")
@@ -179,8 +189,7 @@ pub fn report(directory: &Path, runtime: Option<&Path>) -> io::Result<Value> {
         }
 
         if sources["frames"]["status"].s() == "complete" && recording.beyond_trace() {
-            let frames_coverage = sources.get("frames").clone();
-            let mut partial = frames_coverage;
+            let mut partial = sources["frames"].clone();
             partial.set("status", "partial");
             partial.set(
                 "reason",

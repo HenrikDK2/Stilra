@@ -13,19 +13,14 @@
 use crate::shm_route::{Step, tag};
 use std::fs::OpenOptions;
 use std::io;
-use std::mem::MaybeUninit;
 use std::os::fd::{AsRawFd, BorrowedFd};
 use std::os::unix::fs::OpenOptionsExt;
+use stilra_sys::stat_at::stat_open;
 use stilra_sys::syscall::{F_SEAL_FUTURE_WRITE, F_SEAL_SHRINK, F_SEAL_WRITE, fcntl};
 
 // linux/magic.h.
 const TMPFS_MAGIC: i64 = 0x0102_1994;
 const F_GET_SEALS: i32 = 1034;
-const AT_EMPTY_PATH: i32 = 0x1000;
-const STATX_TYPE: u32 = 1;
-const STATX_SIZE: u32 = 0x200;
-const S_IFMT: u16 = 0o170000;
-const S_IFREG: u16 = 0o100000;
 const O_NONBLOCK: i32 = 0o4000;
 const O_NOCTTY: i32 = 0o400;
 // linux/fs.h.
@@ -36,33 +31,8 @@ const SYS_CACHESTAT: i64 = 451;
 const ENOSYS: i32 = 38;
 const PAGE: u64 = 4096;
 
-#[repr(C)]
-struct RawStatx {
-    mask: u32,
-    block_size: u32,
-    attributes: u64,
-    links: u32,
-    uid: u32,
-    gid: u32,
-    mode: u16,
-    spare: u16,
-    inode: u64,
-    size: u64,
-    blocks: u64,
-    attributes_mask: u64,
-    times: [u64; 8],
-    rest: [u64; 16],
-}
-
 unsafe extern "C" {
     fn lseek(fd: i32, offset: i64, whence: i32) -> i64;
-    fn statx(
-        dir: i32,
-        name: *const std::ffi::c_char,
-        flags: i32,
-        mask: u32,
-        out: *mut RawStatx,
-    ) -> i32;
     fn syscall(number: i64, ...) -> i64;
 }
 
@@ -131,26 +101,18 @@ struct Cachestat {
     nr_recently_evicted: u64,
 }
 
-/// Stats `pool` directly via `statx(AT_EMPTY_PATH)` without reopening `/proc/self/fd`.
-fn file_stat(pool: BorrowedFd<'_>) -> io::Result<(u16, u64)> {
-    let mut out = MaybeUninit::<RawStatx>::zeroed();
-    // SAFETY: empty NUL-terminated path, live descriptor, writable `struct statx`.
-    if unsafe {
-        statx(
-            pool.as_raw_fd(),
-            c"".as_ptr(),
-            AT_EMPTY_PATH,
-            STATX_TYPE | STATX_SIZE,
-            out.as_mut_ptr(),
-        )
-    } != 0
-    {
-        return Err(tag(io::Error::last_os_error(), Step::Populated));
-    }
+/// Current byte length of `pool`, which must be a regular file.
+fn regular_size(pool: BorrowedFd<'_>) -> io::Result<u64> {
+    let stat = stat_open(pool).map_err(|error| tag(error, Step::Populated))?;
 
-    // SAFETY: kernel filled the struct; all fields accept any bit pattern.
-    let out = unsafe { out.assume_init() };
-    Ok((out.mode, out.size))
+    if stat.is_file() {
+        Ok(stat.size)
+    } else {
+        Err(ineligible_error(
+            "pool is not a regular file",
+            Step::PoolKind,
+        ))
+    }
 }
 
 /// Pages of `[start, start + len)` that exist in shmem file `fd`, in memory or in
@@ -184,13 +146,7 @@ pub fn check_pool(pool: BorrowedFd<'_>) -> io::Result<u64> {
         return Err(ineligible_error("pool is not a shmem file", Step::PoolKind));
     }
 
-    let (mode, size) = file_stat(pool)?;
-    if mode & S_IFMT != S_IFREG {
-        return Err(ineligible_error(
-            "pool is not a regular file",
-            Step::PoolKind,
-        ));
-    }
+    let size = regular_size(pool)?;
 
     // SAFETY: F_GET_SEALS takes a live descriptor and no pointer arguments.
     let seals = unsafe { fcntl(pool.as_raw_fd(), F_GET_SEALS) };
@@ -268,17 +224,10 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
         return Err(ineligible_error("pool is not a shmem file", Step::PoolKind));
     }
 
-    let (mode, size) = file_stat(pool)?;
-    if mode & S_IFMT != S_IFREG {
-        return Err(ineligible_error(
-            "pool is not a regular file",
-            Step::PoolKind,
-        ));
-    }
+    let size = regular_size(pool)?;
 
     populated_with_size(pool, start, len, size)
 }
 
 #[cfg(test)]
-#[path = "backing_tests.rs"]
 mod tests;

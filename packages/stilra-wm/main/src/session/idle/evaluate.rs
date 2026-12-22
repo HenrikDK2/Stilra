@@ -5,8 +5,11 @@ use std::io;
 use wayland_server::Resource;
 use wm_core::config::Idle as IdleConfig;
 
-use super::{battery, stages::Stage};
 use crate::{state::State, trace::Event};
+use wm_session::idle::{
+    battery,
+    stage::{self, Stage},
+};
 
 /// Keeps the earlier of two deadlines.
 fn earliest(next: &mut Option<u64>, due: u64) {
@@ -17,7 +20,7 @@ impl State {
     /// Registers the timers that wake the main loop on their own.
     pub(crate) fn watch_timers(&self, poll: &stilra_sys::event::Poll) -> io::Result<()> {
         self.render.night.watch(poll)?;
-        self.idle.watch(poll)
+        self.session.idle.watch(poll)
     }
 
     /// Applies the `idle { }` settings at startup and on reload.
@@ -26,7 +29,7 @@ impl State {
         let stages_off =
             stilra_sys::fixture_var!("WM_TEST_IDLE").is_some_and(|value| value == "off");
 
-        self.idle.config = if stages_off {
+        self.session.idle.config = if stages_off {
             IdleConfig {
                 dim: None,
                 lock: None,
@@ -44,7 +47,7 @@ impl State {
 
     /// The timer reached a deadline: run what is due and re-arm for the rest.
     pub(crate) fn idle_timer_fired(&mut self) -> io::Result<()> {
-        if !self.idle.timer.expired()? {
+        if !self.session.idle.timer.expired()? {
             return Ok(());
         }
 
@@ -56,13 +59,13 @@ impl State {
     /// Records a key, button, motion or scroll; costs one store per event.
     #[inline]
     pub(crate) fn note_input(&mut self) {
-        self.idle.input_seen = true;
+        self.session.idle.input_seen = true;
     }
 
     /// Suppress client idle watch transitions while locked or in the greeter so
     /// background clients cannot observe password keystroke timing.
     fn idle_watches_suppressed(&self) -> bool {
-        self.session_lock.locked() || self.greeter
+        self.session.lock.locked() || self.session.greeter
     }
 
     /// Session lock state changed: disarm watch deadlines on lock, and wake/re-arm on unlock.
@@ -70,9 +73,9 @@ impl State {
         let now = stilra_sys::time::monotonic_ns();
 
         if !self.idle_watches_suppressed() {
-            self.idle.last_input_ns = now;
-            self.idle.reidle_after_ns = now.saturating_add(super::NANOS_PER_MILLISECOND);
-            if self.idle.away(true) {
+            self.session.idle.last_input_ns = now;
+            self.session.idle.reidle_after_ns = now.saturating_add(super::NANOS_PER_MILLISECOND);
+            if self.session.idle.away(true) {
                 self.idle_wake(true);
             }
         }
@@ -82,30 +85,30 @@ impl State {
 
     /// Once per main-loop pass: reads the clock when input arrived and watches inhibitors.
     pub(crate) fn idle_after_dispatch(&mut self) {
-        if self.idle.input_seen {
-            self.idle.input_seen = false;
+        if self.session.idle.input_seen {
+            self.session.idle.input_seen = false;
             let now = stilra_sys::time::monotonic_ns();
-            self.idle.last_input_ns = now;
-            self.idle.reidle_after_ns = now.saturating_add(super::NANOS_PER_MILLISECOND);
+            self.session.idle.last_input_ns = now;
+            self.session.idle.reidle_after_ns = now.saturating_add(super::NANOS_PER_MILLISECOND);
 
             // Awake with a timer armed: the timer finds the new input time when it fires.
-            if self.idle.away(!self.idle_watches_suppressed()) {
-                self.motion_out.note_client_event();
+            if self.session.idle.away(!self.idle_watches_suppressed()) {
+                self.pointer.motion.note_client_event();
                 self.idle_wake(true);
                 self.idle_evaluate(now);
             }
         }
 
-        if !self.idle.active_inhibitor_surfaces.is_empty()
-            || !self.idle.portal_inhibits.is_empty()
-            || self.idle.screensaver_inhibited
-            || self.idle.was_inhibited
-            || (self.idle.config.inhibit_fullscreen && self.model.has_fullscreen())
+        if !self.session.idle.active_inhibitor_surfaces.is_empty()
+            || !self.session.idle.portal_inhibits.is_empty()
+            || self.session.idle.screensaver_inhibited
+            || self.session.idle.was_inhibited
+            || (self.session.idle.config.inhibit_fullscreen && self.model.has_fullscreen())
         {
             let inhibited = self.idle_inhibited();
 
-            if inhibited != self.idle.was_inhibited {
-                self.motion_out.note_client_event();
+            if inhibited != self.session.idle.was_inhibited {
+                self.pointer.motion.note_client_event();
                 let now = stilra_sys::time::monotonic_ns();
                 self.idle_evaluate(now);
             }
@@ -114,19 +117,24 @@ impl State {
 
     #[cfg(feature = "testing")]
     pub(crate) fn idle_was_inhibited(&self) -> bool {
-        self.idle.was_inhibited
+        self.session.idle.was_inhibited
     }
 
     /// An inhibitor with a visible surface, a portal inhibit, or a fullscreen window when
     /// configured keeps the session awake.
     fn idle_inhibited(&self) -> bool {
-        !self.idle.portal_inhibits.is_empty()
-            || self.idle.screensaver_inhibited
-            || (!self.idle.active_inhibitor_surfaces.is_empty()
+        !self.session.idle.portal_inhibits.is_empty()
+            || self.session.idle.screensaver_inhibited
+            || (!self.session.idle.active_inhibitor_surfaces.is_empty()
                 && self.surfaces.iter().any(|s| {
-                    s.rect.is_some() && self.idle.active_inhibitor_surfaces.contains(&s.obj.id())
+                    s.rect.is_some()
+                        && self
+                            .session
+                            .idle
+                            .active_inhibitor_surfaces
+                            .contains(&s.obj.id())
                 }))
-            || self.idle.config.inhibit_fullscreen
+            || self.session.idle.config.inhibit_fullscreen
                 && self.model.has_fullscreen()
                 && self.fullscreen_visible()
     }
@@ -146,31 +154,31 @@ impl State {
     /// Ends idle states: stages undo, notifications resume. Input resumes every notification;
     /// a new inhibitor resumes only those that respect inhibitors.
     fn idle_wake(&mut self, input: bool) {
-        let dimmed = self.idle.veil.active();
-        let mut resumed = dimmed || !self.idle.outputs_off.is_empty();
+        let dimmed = self.session.idle.veil.active();
+        let mut resumed = dimmed || !self.session.idle.outputs_off.is_empty();
 
         self.set_all_output_power(true);
 
         if dimmed {
-            self.idle.veil.set(0);
+            self.session.idle.veil.set(0);
             self.dirty.add(self.bounds());
         }
 
-        self.idle.fired = [false; super::stages::COUNT];
+        self.session.idle.fired = [false; stage::COUNT];
 
         let mut woke_inhibitor = false;
-        for inhibitor in &mut self.idle.inhibitors {
+        for inhibitor in &mut self.session.idle.inhibitors {
             if inhibitor.waiting_for_wake {
                 inhibitor.waiting_for_wake = false;
                 woke_inhibitor = true;
             }
         }
         if woke_inhibitor {
-            self.idle.rebuild_active_inhibitor_surfaces();
+            self.session.idle.rebuild_active_inhibitor_surfaces();
         }
 
         if !self.idle_watches_suppressed() {
-            for watch in &mut self.idle.watches {
+            for watch in &mut self.session.idle.watches {
                 if watch.idled && (input || watch.respects_inhibitors) {
                     watch.object.resumed();
                     watch.idled = false;
@@ -189,27 +197,31 @@ impl State {
 
     /// Runs every stage and notification whose deadline passed and arms the timer for the next.
     pub(crate) fn idle_evaluate(&mut self, now: u64) {
-        self.idle.cleanup();
+        self.session.idle.cleanup();
 
         let inhibited = self.idle_inhibited();
 
-        if inhibited != self.idle.was_inhibited {
-            self.idle.was_inhibited = inhibited;
+        if inhibited != self.session.idle.was_inhibited {
+            self.session.idle.was_inhibited = inhibited;
 
             if inhibited {
                 self.idle_wake(false);
             } else {
-                self.idle.released_ns = now;
+                self.session.idle.released_ns = now;
             }
         }
 
-        let held = self.idle.last_input_ns.max(self.idle.released_ns);
+        let held = self
+            .session
+            .idle
+            .last_input_ns
+            .max(self.session.idle.released_ns);
         let mut next = None;
 
         self.run_due_stages(now, held, inhibited, &mut next);
 
         if !self.idle_watches_suppressed() {
-            for watch in &mut self.idle.watches {
+            for watch in &mut self.session.idle.watches {
                 if watch.idled || watch.respects_inhibitors && inhibited {
                     continue;
                 }
@@ -217,11 +229,11 @@ impl State {
                 let base = if watch.respects_inhibitors {
                     held
                 } else {
-                    self.idle.last_input_ns
+                    self.session.idle.last_input_ns
                 };
                 let mut due = base.max(watch.created_ns).saturating_add(watch.timeout_ns);
                 if watch.timeout_ns == 0 {
-                    due = due.max(self.idle.reidle_after_ns);
+                    due = due.max(self.session.idle.reidle_after_ns);
                 }
 
                 if now >= due {
@@ -245,7 +257,7 @@ impl State {
         }
 
         // Read sysfs at most once, only for a stage that still needs a deadline.
-        let multiplier = self.idle.config.on_battery;
+        let multiplier = self.session.idle.config.on_battery;
         let factor = std::cell::LazyCell::new(|| {
             if multiplier < 1.0 && battery::on_battery() {
                 f64::from(multiplier)
@@ -255,20 +267,20 @@ impl State {
         });
 
         for stage in Stage::ALL {
-            let Some(timeout) = stage.timeout(&self.idle.config) else {
+            let Some(timeout) = stage.timeout(&self.session.idle.config) else {
                 continue;
             };
 
-            if self.idle.fired[stage.index()] {
+            if self.session.idle.fired[stage.index()] {
                 continue;
             }
 
             let timeout_ns =
-                (timeout.as_nanos() as f64 * *factor) as u64 / u64::from(self.idle.scale);
+                (timeout.as_nanos() as f64 * *factor) as u64 / u64::from(self.session.idle.scale);
             let due = held.saturating_add(timeout_ns);
 
             if now >= due {
-                self.idle.fired[stage.index()] = true;
+                self.session.idle.fired[stage.index()] = true;
                 self.run_idle_stage(stage, now);
             } else {
                 earliest(next, due);
@@ -278,8 +290,8 @@ impl State {
 
     fn arm_idle_timer(&mut self, next: Option<u64>) {
         let result = match next {
-            Some(due) => self.idle.timer.set_at(due),
-            None if self.idle.deadline.is_some() => self.idle.timer.set(0),
+            Some(due) => self.session.idle.timer.set_at(due),
+            None if self.session.idle.deadline.is_some() => self.session.idle.timer.set(0),
             None => Ok(()),
         };
 
@@ -287,26 +299,27 @@ impl State {
             stilra_log::warn!("app", "idle timer: {error}");
         }
 
-        self.idle.deadline = next;
+        self.session.idle.deadline = next;
     }
 }
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use super::super::{NANOS_PER_MILLISECOND, stages, test_client::Pair};
+    use super::super::{NANOS_PER_MILLISECOND, stage, test_client::Pair};
     use std::time::Duration;
 
     #[stilra_unit::test]
     fn long_stage_deadline_stays_in_the_future() {
         let mut pair = Pair::new();
         // This is the largest whole-millisecond duration accepted by the config parser.
-        pair.state.idle.config.dim = Some(Duration::from_millis(u64::MAX / NANOS_PER_MILLISECOND));
-        pair.state.idle.config.on_battery = 1.;
+        pair.state.session.idle.config.dim =
+            Some(Duration::from_millis(u64::MAX / NANOS_PER_MILLISECOND));
+        pair.state.session.idle.config.on_battery = 1.;
         let now = 2 * NANOS_PER_MILLISECOND;
         let mut next = None;
         pair.state.run_due_stages(now, now, false, &mut next);
         assert_eq!(next, Some(u64::MAX));
-        assert_eq!(pair.state.idle.fired, [false; stages::COUNT]);
-        assert!(!pair.state.idle.veil.active());
+        assert_eq!(pair.state.session.idle.fired, [false; stage::COUNT]);
+        assert!(!pair.state.session.idle.veil.active());
     }
 }

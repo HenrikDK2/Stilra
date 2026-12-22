@@ -1,6 +1,6 @@
 # Retrieve task context
 
-Follow the [agent entrypoint](../../AGENTS.md) and [Stilra overlays](../agents/README.md) after [initializing the harness](agent-harness.md). Open additional pages as needed through the [docs index](../README.md).
+Find and read only the code and docs a task needs. Follow the [agent entrypoint](../../AGENTS.md) and [Stilra overlays](../agents/README.md) after [initializing the harness](agent-harness.md). Open additional pages as needed through the [docs index](../README.md).
 
 ## Search before reading
 
@@ -13,18 +13,18 @@ bin/agent read packages/stilra-wm/main/src/render/damage.rs 6-10
 bin/diff dev packages/stilra-wm/main/src/render/damage.rs
 ```
 
-For repeated questions, build the harness index with `bin/agent index refresh .`, then use `symbol`, `section`, `context` and `callers`. See `.agent-harness/docs/guides/agent/README.md`.
-
-Use [Stilra's Rust tool](devtools.md) for indexed definitions, references and Markdown sections.
+For definitions, uses and Markdown sections, query the harness index. The first query builds it. Rust needs the parser in the development shell; without it, results are guesses.
 
 ```sh
-tools/devtools/dev-env peek symbol damage_decoration
-tools/devtools/dev-env peek uses damage_decoration
-tools/devtools/dev-env peek section docs/development/checks.md Checks
+tools/scripts/dev/dev bin/agent symbol damage_decoration . --source
+tools/scripts/dev/dev bin/agent around State.lock_surface_id --scope packages/stilra-wm
+bin/agent section 'Build profile' docs/development --preview
 ```
+
+`around` prints a definition and every line that uses it. Methods are named `Type.method`. `bin/agent help` lists the other queries, such as `callers`, `impact` and `diff`. The [upstream guide](https://github.com/HenrikDK2/agent-harness/blob/main/docs/guides/agent/README.md) explains them.
 
 ## Branch state and records
 
-- Use `bin/branch status` for the current branch's design contract and review history. See [agent tools](agent-tools.md) for other branches.
+- Use `bin/branch status` for the current branch's design contract and review history. See the [branch ledger](branch-ledger.md) for other branches.
 - Find masked OpenCode output in the main worktree's `target/agent-records/`.
 - Check the [session-lock contract](../contracts/session-lock.md) for lock-screen, session-lock and lock-watch changes. For packaging changes in `nix/lib/component-source.nix` or `tools/dev/src/checks/package_source`, check [Nix packaging](nix-packaging.md).

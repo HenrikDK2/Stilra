@@ -1,12 +1,12 @@
 //! Feeds the planner from the scene and records each change of plan in the trace.
 use super::{Cursor, Format, Layer, Primary};
 use crate::{
-    handlers::linux_dmabuf::Image,
     state::{State, Surface},
     trace::Event,
 };
 
 use wayland_server::Resource;
+use wm_buffer::{dmabuf::Image, representation::ChromaLocation};
 use wm_core::layout::Rect;
 
 /// The pointer image every backend shows, as an AR24 plane buffer.
@@ -38,16 +38,11 @@ fn buffer_format(surface: &Surface) -> (Format, bool, bool, Option<super::VideoC
                 modifier: image.modifier,
             };
 
-            let video = image
-                .current_key(surface)
+            let video = surface
+                .current_key(image)
                 .filter(|key| {
                     matches!(&image.format, b"NV12" | b"P010")
-                        && matches!(
-                            key.location,
-                            None | Some(
-                                crate::handlers::color_representation::ChromaLocation::Type0
-                            )
-                        )
+                        && matches!(key.location, None | Some(ChromaLocation::Type0))
                 })
                 .map(|key| (key.coefficients, key.range));
             let convert =
@@ -55,7 +50,7 @@ fn buffer_format(surface: &Surface) -> (Format, bool, bool, Option<super::VideoC
             (format, convert, true, video)
         }
         None => (
-            shm_format(surface.alpha, surface.ten_bit),
+            shm_format(surface.image.alpha, surface.image.ten_bit),
             false,
             false,
             None,
@@ -76,7 +71,7 @@ impl State {
                 .output_color
                 .as_ref()
                 .is_none_or(|output| !output.needs_icc_pass())
-            && (yuv.is_some() || surface.ten_bit == output_ten_bit)
+            && (yuv.is_some() || surface.image.ten_bit == output_ten_bit)
             && self.color_reaches_output(surface);
 
         Layer {
@@ -90,22 +85,22 @@ impl State {
                 && !convert
                 && surface.scaling.placement.is_none()
                 && surface.full_opacity()
-                && surface.effects == Default::default()
-                && !surface.border
+                && surface.material.effects == Default::default()
+                && !surface.decoration.border
                 && !crate::render::uses_rounded_outline(surface)
                 && surface.visual.is_none()
-                && (yuv.is_some() || surface.representation.is_none()),
+                && (yuv.is_some() || surface.hints.representation.is_none()),
             dmabuf,
         }
     }
 
     /// Replans the output's planes from the current scene; traces each new plan.
     pub(crate) fn plan_planes(&mut self) {
-        let Some(mut planner) = self.planes.take() else {
+        let Some(mut planner) = self.direct.planes.take() else {
             return;
         };
 
-        let bounds = self.bounds();
+        let bounds = self.drawn_area();
         let scene = crate::effects::Scene {
             surfaces: &self.surfaces,
             model: &self.model,
@@ -135,7 +130,7 @@ impl State {
             }
 
             for surface in scene.paint_stage(stage, split) {
-                if !surface.mapped || surface.rect.is_none() {
+                if !surface.mapped || surface.rect.is_none() || !self.reaches_drawn(surface) {
                     continue;
                 }
 
@@ -144,12 +139,13 @@ impl State {
                 // Effects and animations paint outside the image; borders and rounded
                 // corners alter the tile and cannot be bypassed by an overlay plane.
                 if !surface.full_opacity()
-                    || surface.effects != Default::default()
+                    || surface.material.effects != Default::default()
                     || surface.visual.is_some()
                 {
                     layer.rect = bounds;
                     layer.opaque = false;
-                } else if surface.border || crate::render::uses_rounded_outline(surface) {
+                } else if surface.decoration.border || crate::render::uses_rounded_outline(surface)
+                {
                     layer.opaque = false;
                 }
 
@@ -158,7 +154,7 @@ impl State {
         }
 
         // The banner, bell flash, veil, ghosts, and scene overlays compose above every window.
-        if self.banner.is_some()
+        if self.overlays.banner.is_some()
             || self.bell_flash_rect().is_some()
             || self.veil_active()
             || self.render.anim.scene_overlay()
@@ -176,31 +172,31 @@ impl State {
             });
         }
 
-        let image = self.cursor.image();
+        let image = self.pointer.cursor.image();
         let cursor = Cursor {
             rect: Rect::new(0, 0, image.width as i32, image.height as i32),
             format: CURSOR_FORMAT,
         };
 
-        if let Some(next) = planner.finish(bounds, cursor, self.cursor.generation()) {
+        if let Some(next) = planner.finish(bounds, cursor, self.pointer.cursor.generation()) {
             self.trace.push(Event::Planes(next));
         }
 
         self.update_surface_feedback(&planner);
-        self.planes = Some(planner);
+        self.direct.planes = Some(planner);
     }
 
     /// A new cursor image can move the cursor between its plane and composition:
     /// damage one pixel so the next frame replans (a no-op without the planner).
     pub(crate) fn cursor_image_changed(&mut self) {
-        if self.planes.is_some() {
+        if self.direct.planes.is_some() {
             self.dirty.add(Rect::new(0, 0, 1, 1));
         }
     }
 
     /// False when the plane planner runs and keeps surface `id` off the primary plane.
     pub(crate) fn primary_allows(&self, id: u32) -> bool {
-        self.planes.as_ref().is_none_or(|planner| {
+        self.direct.planes.as_ref().is_none_or(|planner| {
             planner
                 .current()
                 .is_some_and(|plan| plan.primary == Primary::Scanout(id))
@@ -216,10 +212,10 @@ fn bordered_and_animated_surfaces_are_not_plain_for_planes() {
     let bounds = scene.state.bounds();
     scene.state.surfaces[idx].mapped = true;
     scene.state.surfaces[idx].rect = Some(Rect::new(0, 0, 100, 100));
-    scene.state.surfaces[idx].image_w = 100;
-    scene.state.surfaces[idx].image_h = 100;
+    scene.state.surfaces[idx].image.w = 100;
+    scene.state.surfaces[idx].image.h = 100;
 
-    scene.state.surfaces[idx].border = true;
+    scene.state.surfaces[idx].decoration.border = true;
     assert!(
         !scene
             .state
@@ -227,7 +223,7 @@ fn bordered_and_animated_surfaces_are_not_plain_for_planes() {
             .plain
     );
 
-    scene.state.surfaces[idx].border = false;
+    scene.state.surfaces[idx].decoration.border = false;
     let rect = Rect::new(0, 0, 100, 100);
     scene.state.surfaces[idx].visual = Some(crate::animation::Visual {
         tile: rect,

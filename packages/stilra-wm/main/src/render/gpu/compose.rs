@@ -29,7 +29,7 @@ impl Renderer {
 
         let job = (profiling && self.core.profile_deep()).then(|| {
             Job::new(
-                state.seq,
+                state.clock.seq,
                 state.render.sdr_output.is_some(),
                 state.render.output_color.is_some(),
             )
@@ -37,8 +37,8 @@ impl Renderer {
         self.core.canvas.profile_gpu(profiling);
         self.core.canvas.profile_gpu_jobs(job.is_some());
         self.core.profile_job = None;
-        self.core.profile_frame = profiling.then(|| state.seq.wrapping_add(1));
-        let warning_start = Frames::start(state.presentation_clock);
+        self.core.profile_frame = profiling.then(|| state.clock.seq.wrapping_add(1));
+        let warning_start = Frames::start(state.clock.presentation);
         let start = warning_start;
         let mut prepared = (0, 0);
 
@@ -102,6 +102,8 @@ impl Renderer {
         if result.is_ok() {
             state.release_uploaded_pixels(self);
             state.retire_shm_copies(self);
+        } else {
+            self.overview.forget();
         }
 
         if result.is_ok() && self.core.canvas.has_transient_uploads() {
@@ -164,6 +166,7 @@ impl Renderer {
         self.native.retain(mapped);
         ghost::upload_ghosts(state, &mut uploads)?;
         self.imports.purge(&state.surfaces);
+        self.overview.release(&mut uploads);
 
         let mut parts = surface::Parts {
             damage: &mut self.core.damage,
@@ -203,11 +206,18 @@ impl Renderer {
         wm_gpu::dumb::mirror_damage(
             &mut self.core.mirror,
             state.dirty.iter(),
-            state.bounds(),
+            state.drawn_area(),
             &mut uploads,
         )?;
 
-        let fence = record_and_submit(state, uploads, &backdrops, readback, probe, job)?;
+        let overview = overview::prepare(
+            state,
+            &mut uploads,
+            &backdrops,
+            readback,
+            &mut self.overview,
+        )?;
+        let fence = record_and_submit(state, uploads, &backdrops, &overview, probe, job)?;
         self.caches.recycle(backdrops);
         if let Some((index, place)) = seeded {
             let surface = &mut state.surfaces[index];
@@ -229,20 +239,18 @@ impl Renderer {
 // has no other copy. Keep its original alpha and let scene::draw's opaque
 // black matte supply fullscreen coverage.
 fn texture_alpha(surface: &Surface, effects: bool) -> bool {
-    let matte = effects && surface.force_opaque;
-    surface.alpha && (surface.lazy || !matte)
+    let matte = effects && surface.material.force_opaque;
+    surface.image.alpha && (surface.image.upload.lazy || !matte)
 }
 
 fn record_and_submit(
     state: &State,
-    mut uploads: Uploads<'_>,
+    uploads: Uploads<'_>,
     backdrops: &effects::Backdrops,
-    readback: Option<wm_core::layout::Rect>,
+    overview: &overview::Frame,
     probe: Probe,
     job: u64,
 ) -> Result<OwnedFd> {
-    let overview = overview::prepare(state, &mut uploads, backdrops, readback)?;
-
     if let Some(output) = state
         .render
         .sdr_output
@@ -252,17 +260,18 @@ fn record_and_submit(
         let damage = state
             .dirty
             .iter()
-            .map(|r| r.clip(state.bounds()))
+            .map(|r| r.clip(state.drawn_area()))
             .filter(|r| scene::visible(*r))
             .map(scene::area);
-        let _submit = stilra_trace::profile::span!("submit", [state.seq.wrapping_add(1), 0, 0, 0]);
+        let _submit =
+            stilra_trace::profile::span!("submit", [state.clock.seq.wrapping_add(1), 0, 0, 0]);
         return uploads.tuned_output(
             (color::LUT, &hdr::shader(&output.transform, true)),
             damage,
             |paint| {
                 let _record = stilra_trace::profile::span!("record");
                 overview.paint(state, paint, backdrops)?;
-                probe.backdrop(paint, scene::area(state.bounds()))?;
+                probe.backdrop(paint, scene::area(state.drawn_area()))?;
                 probe.before_submit(job);
                 lost::check(lost::Point::Submit)
             },
@@ -279,12 +288,13 @@ fn record_and_submit(
     };
     let record = stilra_trace::profile::span!("record");
     overview.paint(state, &mut paint, backdrops)?;
-    probe.backdrop(&mut paint, scene::area(state.bounds()))?;
+    probe.backdrop(&mut paint, scene::area(state.drawn_area()))?;
     drop(record);
     lost::check(lost::Point::Submit)?;
     probe.before_submit(job);
 
-    let _submit = stilra_trace::profile::span!("submit", [state.seq.wrapping_add(1), 0, 0, 0]);
+    let _submit =
+        stilra_trace::profile::span!("submit", [state.clock.seq.wrapping_add(1), 0, 0, 0]);
 
     hdr::submit(state, paint)
 }

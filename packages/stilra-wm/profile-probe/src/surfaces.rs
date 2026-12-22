@@ -1,16 +1,6 @@
 //! Surface probes: commit, upload and viewport evidence keyed by surface id.
+pub use stilra_sys::peercred::owner_start_ticks;
 use wm_core::layout::Rect;
-
-pub fn owner_start_ticks(pid: u32) -> Option<u64> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    // Field 2 can contain spaces and closing parentheses. Count from field 3.
-    stat.rsplit_once(')')?
-        .1
-        .split_whitespace()
-        .nth(19)?
-        .parse()
-        .ok()
-}
 
 /// Identity of an Xwayland surface: arg1 X window, arg2 client pid, arg3 owner window.
 pub fn xwayland_identity(surface: u32, window: Option<u32>, pid: u32, owner: u32) {

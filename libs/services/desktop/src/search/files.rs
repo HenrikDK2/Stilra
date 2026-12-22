@@ -1,37 +1,47 @@
 use std::{
+    cell::LazyCell,
     collections::HashMap,
-    ffi::OsStr,
+    ffi::OsString,
     fs::{self, ReadDir},
     ops::Range,
     os::unix::ffi::OsStrExt,
     path::PathBuf,
-    vec::IntoIter,
 };
 
 use stilra_os::xdg;
 
+mod names;
 mod persist;
+mod unchanged;
 
 use super::{
     cache::State,
-    rank::{Query, Ranked},
-    steam, typo,
+    file_cache::Entries,
+    rank::{Parent, Quality, Query, Ranked},
+    steam,
 };
+use names::{Listed, Names};
 
 /// Incrementally index basenames under one root. Retain one directory handle
 /// and share each indexed directory path among its entries.
 pub(super) struct FileNames {
-    directories: Vec<PathBuf>,
+    directories: Vec<Directory>,
     pending: Vec<Scan>,
     reading: Option<(Source, Scope)>,
-    indexed: Vec<Name>,
+    names: Names,
     cache: Option<persist::Persist>,
+}
+
+/// An indexed directory. Its names lie together, up to the first one of the next directory.
+struct Directory {
+    path: PathBuf,
+    first: usize,
 }
 
 /// Where a directory's entries come from: the disk, or a cached listing that still holds.
 enum Source {
     Disk(ReadDir),
-    Known(IntoIter<(Box<OsStr>, bool)>),
+    Known(Entries),
 }
 
 #[derive(Clone, Copy)]
@@ -43,39 +53,6 @@ enum Scope {
 struct Scan {
     path: PathBuf,
     scope: Scope,
-}
-
-struct Name {
-    directory: usize,
-    is_directory: bool,
-    letters: u32,
-    original: Box<OsStr>,
-    folded: Option<Box<str>>,
-}
-
-impl Name {
-    fn new(directory: usize, original: Box<OsStr>, is_directory: bool) -> Self {
-        let folded = original
-            .to_str()
-            .filter(|text| text.is_ascii() && !text.bytes().any(|byte| byte.is_ascii_uppercase()))
-            .is_none()
-            .then(|| original.to_string_lossy().to_lowercase().into_boxed_str());
-        let mut name = Self {
-            letters: 0,
-            directory,
-            is_directory,
-            original,
-            folded,
-        };
-        name.letters = typo::letters(name.searchable());
-        name
-    }
-
-    fn searchable(&self) -> &str {
-        self.folded
-            .as_deref()
-            .unwrap_or_else(|| self.original.to_str().unwrap_or(""))
-    }
 }
 
 impl FileNames {
@@ -112,19 +89,18 @@ impl FileNames {
             directories: Vec::new(),
             pending,
             reading: None,
-            indexed: Vec::new(),
+            names: Names::default(),
             cache: record.then(|| persist::Persist {
                 roots: paths,
                 states: Vec::new(),
                 known: HashMap::new(),
-                read_disk: false,
                 saved: false,
             }),
         }
     }
 
     pub(super) fn len(&self) -> usize {
-        self.indexed.len()
+        self.names.len()
     }
 
     pub(super) fn complete(&self) -> bool {
@@ -143,26 +119,33 @@ impl FileNames {
             };
 
             let visible_tree = matches!(scope, Scope::VisibleTree);
-            let (original, is_directory) = match next_entry(source, visible_tree) {
-                Next::Done => {
-                    self.reading = None;
-                    continue;
+            let name = match source {
+                Source::Disk(entries) => match next_entry(entries, visible_tree) {
+                    Next::Done => {
+                        self.reading = None;
+                        continue;
+                    }
+                    Next::Skip => continue,
+                    Next::Entry(name, is_directory) => self.names.push(&name, is_directory),
+                },
+                Source::Known(entries) => {
+                    let Some((place, is_directory)) = entries.next(self.names.stored()) else {
+                        self.reading = None;
+                        continue;
+                    };
+                    self.names.push_stored(place, is_directory)
                 }
-                Next::Skip => continue,
-                Next::Entry(original, is_directory) => (original, is_directory),
             };
 
-            let directory = self.directories.len() - 1;
-
-            if is_directory && visible_tree {
+            if visible_tree
+                && let Some(name) = name.filter(|name| name.is_directory())
+                && let Some(directory) = self.directories.last()
+            {
                 self.pending.push(Scan {
-                    path: self.directories[directory].join(&*original),
+                    path: directory.path.join(name.original()),
                     scope: Scope::VisibleTree,
                 });
             }
-
-            self.indexed
-                .push(Name::new(directory, original, is_directory));
         }
     }
 
@@ -177,49 +160,87 @@ impl FileNames {
             && persist
                 .known
                 .get(&directory.path)
-                .is_some_and(|known| known.state.holds(state))
+                .is_some_and(|(known, _)| known.holds(state))
         {
-            let known = persist.known.remove(&directory.path)?;
-            persist.states.push(known.state);
-            self.directories.push(directory.path);
+            let (state, entries) = persist.known.remove(&directory.path)?;
+            persist.states.push(state);
+            self.enter(directory.path);
 
-            return Some((Source::Known(known.entries.into_iter()), directory.scope));
+            return Some((Source::Known(entries), directory.scope));
         }
 
         let entries = fs::read_dir(&directory.path).ok()?;
 
         if let Some(persist) = &mut self.cache {
             persist.states.push(state.unwrap_or(State::Unsettled));
-            persist.read_disk = true;
         }
 
-        self.directories.push(directory.path);
+        self.enter(directory.path);
 
         Some((Source::Disk(entries), directory.scope))
     }
 
+    /// Names added from here on are in the directory `path`.
+    fn enter(&mut self, path: PathBuf) {
+        self.directories.push(Directory {
+            path,
+            first: self.names.len(),
+        });
+    }
+
+    /// The names of the directory at `index`.
+    fn names_in(&self, index: usize) -> Range<usize> {
+        let next = self.directories.get(index + 1);
+
+        self.directories[index].first..next.map_or(self.names.len(), |next| next.first)
+    }
+
     pub(super) fn matches(&self, range: Range<usize>, query: &Query<'_>, ranked: &mut Ranked<'_>) {
-        for name in &self.indexed[range] {
-            if !query.could_match(name.letters) {
-                continue;
+        let scores = ranked.scores();
+        let entered = |directory: &Directory| directory.first <= range.start;
+        let first = self.directories.partition_point(entered).saturating_sub(1);
+
+        for (index, directory) in self.directories.iter().enumerate().skip(first) {
+            let names = self.names_in(index);
+
+            if names.start >= range.end {
+                break;
             }
 
-            let quality = if name.is_directory {
-                query.name(name.searchable())
-            } else {
-                query.file(name.searchable())
-            };
-            let Some(quality) = quality else {
-                continue;
-            };
+            let included = LazyCell::new(|| query.includes_parent(&directory.path));
+            let parent = LazyCell::new(|| Parent::new(&directory.path, scores));
 
-            let parent = &self.directories[name.directory];
+            let names = names.start.max(range.start)..names.end.min(range.end);
 
-            if query.includes_parent(parent) {
-                ranked.consider(quality, parent, name.is_directory, || {
-                    parent.join(&*name.original)
-                });
+            for name in self.names.range(names) {
+                let Some(quality) = name.quality(query) else {
+                    continue;
+                };
+
+                if !*included {
+                    break;
+                }
+
+                ranked.consider(
+                    quality,
+                    || *parent,
+                    name.is_directory(),
+                    || directory.path.join(name.original()),
+                );
             }
+        }
+    }
+}
+
+impl Listed<'_> {
+    /// How well the name matches, whatever directory it is in.
+    fn quality(self, query: &Query<'_>) -> Option<Quality> {
+        if !query.could_match(self.letters()) {
+            None
+        } else if self.is_directory() {
+            query.name(self.searched())
+        } else {
+            query.file(self.searched())
         }
     }
 }
@@ -227,35 +248,28 @@ impl FileNames {
 enum Next {
     Done,
     Skip,
-    Entry(Box<OsStr>, bool),
+    Entry(OsString, bool),
 }
 
 /// The next indexable entry: directories everywhere, files only in the visible tree.
-fn next_entry(source: &mut Source, visible_tree: bool) -> Next {
-    match source {
-        Source::Known(entries) => entries
-            .next()
-            .map_or(Next::Done, |(name, is_dir)| Next::Entry(name, is_dir)),
-        Source::Disk(entries) => {
-            let Some(entry) = entries.next() else {
-                return Next::Done;
-            };
-            let Ok(entry) = entry else { return Next::Skip };
-            let original = entry.file_name();
+fn next_entry(entries: &mut ReadDir, visible_tree: bool) -> Next {
+    let Some(entry) = entries.next() else {
+        return Next::Done;
+    };
+    let Ok(entry) = entry else { return Next::Skip };
+    let name = entry.file_name();
 
-            if original.as_bytes().starts_with(b".") {
-                return Next::Skip;
-            }
+    if name.as_bytes().starts_with(b".") {
+        return Next::Skip;
+    }
 
-            let Ok(kind) = entry.file_type() else {
-                return Next::Skip;
-            };
+    let Ok(kind) = entry.file_type() else {
+        return Next::Skip;
+    };
 
-            if kind.is_dir() || (visible_tree && kind.is_file()) {
-                Next::Entry(original.into_boxed_os_str(), kind.is_dir())
-            } else {
-                Next::Skip
-            }
-        }
+    if kind.is_dir() || (visible_tree && kind.is_file()) {
+        Next::Entry(name, kind.is_dir())
+    } else {
+        Next::Skip
     }
 }

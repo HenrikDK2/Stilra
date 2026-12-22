@@ -13,6 +13,8 @@ const NAMED_OUTPUT_SETTINGS: &[&str] = &[
     "hdr",
     "vrr",
     "transform",
+    "primary",
+    "workspaces",
 ];
 
 /// Largest logical coordinate accepted for `position`.
@@ -39,12 +41,26 @@ pub(super) fn named_setting(
         }
     };
 
+    if key.text == "workspaces" {
+        claim_workspaces(index, value, config, errors);
+        return;
+    }
+
+    if key.text == "primary" {
+        match value.flag("a primary setting", "yes", "no") {
+            Ok(primary) => choose_primary(index, primary, value, config),
+            Err(problem) => errors.push(problem),
+        }
+
+        return;
+    }
+
     let output = &mut config.named_outputs[index];
 
     let result = match key.text {
         "enabled" => value
             .flag("an output state", "yes", "no")
-            .map(|enabled| output.enabled = enabled),
+            .map(|enabled| output.enabled = Some(enabled)),
         "vrr" => super::output::vrr(value).map(|policy| output.vrr = Some(policy)),
         "transform" => stilra_scale::Transform::parse(value.text)
             .ok_or_else(|| {
@@ -53,7 +69,7 @@ pub(super) fn named_setting(
                     "normal, 90, 180, 270, flipped, flipped-90, flipped-180 or flipped-270",
                 )
             })
-            .map(|transform| output.transform = transform),
+            .map(|transform| output.transform = Some(transform)),
         "hdr" => super::output::hdr_mode(value).map(|hdr| output.hdr = Some(hdr)),
         "scale" => match scale_120(value.text) {
             Some(scale) => {
@@ -72,6 +88,49 @@ pub(super) fn named_setting(
 
     if let Err(problem) = result {
         errors.push(problem);
+    }
+}
+
+/// Reads `workspaces = 1 4 7`. A workspace an earlier block claimed stays there.
+fn claim_workspaces(index: usize, value: Word, config: &mut Config, errors: &mut Vec<Diagnostic>) {
+    for text in value.text.split_whitespace() {
+        let word = value.part(text);
+        let Some(workspace) = workspace_index(text) else {
+            errors.push(word.problem(OWNED_WORKSPACES));
+            return;
+        };
+
+        let owner = config
+            .named_outputs
+            .iter()
+            .position(|output| output.workspaces.contains(workspace));
+
+        match owner {
+            Some(owner) if owner == index => errors.push(word.problem(DUP_WORKSPACE)),
+            Some(owner) => config.warnings.push(word.error(
+                format!(
+                    "Workspace {text} already belongs to {}.",
+                    config.named_outputs[owner].name
+                ),
+                "each workspace on one monitor",
+            )),
+            None => {
+                config.named_outputs[index].workspaces.insert(workspace);
+            }
+        }
+    }
+}
+
+/// Reads `primary = yes|no`. The first monitor set to `yes` is the primary one.
+fn choose_primary(index: usize, primary: bool, value: Word, config: &mut Config) {
+    let chosen = config.named_outputs.iter().find(|output| output.primary);
+
+    match chosen {
+        Some(chosen) if primary => config.warnings.push(value.error(
+            format!("{} is already the primary monitor.", chosen.name),
+            "primary = yes on one monitor",
+        )),
+        _ => config.named_outputs[index].primary = primary,
     }
 }
 

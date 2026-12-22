@@ -142,7 +142,7 @@ impl<K: Copy + Eq + Hash> TileCache<K> {
                 .entries
                 .iter()
                 .min_by_key(|(_, entry)| entry.used)
-                .unwrap();
+                .expect("a cache over its limits has entries");
             self.remove(key);
         }
     }

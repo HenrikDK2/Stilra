@@ -5,7 +5,11 @@ edition.workspace = true
 
 [dependencies]
 stilra-os = { workspace = true }
+stilra-pipewire = { workspace = true, features = ["node-link"] }
 stilra-sys = { workspace = true }
+
+[dev-dependencies]
+stilra-test = { workspace = true }
 
 [lints]
 workspace = true

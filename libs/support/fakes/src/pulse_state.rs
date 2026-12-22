@@ -1,5 +1,6 @@
 //! Pulse fake configuration and the device lists it reports.
 
+use crate::pulse_apps::Apps;
 use crate::pulse_wire::{device, number, playback, sample, string};
 
 /// The microphone the server offers.
@@ -65,6 +66,7 @@ pub struct State {
     pub stream_muted: bool,
     pub muted: bool,
     pub source_writes: u32,
+    pub apps: Apps,
 }
 
 impl State {
@@ -85,6 +87,7 @@ impl State {
             stream_muted: false,
             muted: config.mic == Mic::Muted,
             source_writes: 0,
+            apps: Apps::default(),
             config,
         }
     }
@@ -101,7 +104,12 @@ impl State {
         } else {
             b"N".to_vec()
         };
-        let names = [b"Journey".as_slice(), b"1", b"user", b"host"].map(string);
+        let package: &[u8] = if self.apps.pipewire {
+            b"PulseAudio (on PipeWire 1.6.11)"
+        } else {
+            b"Journey"
+        };
+        let names = [package, b"1", b"user", b"host"].map(string);
 
         [names.concat(), sample(), string(sink), source, number(335)].concat()
     }
@@ -240,6 +248,10 @@ impl State {
     }
 
     pub fn sink_inputs(&self) -> Vec<u8> {
+        [self.fixed_inputs(), self.apps.list_streams()].concat()
+    }
+
+    fn fixed_inputs(&self) -> Vec<u8> {
         match self.config.preview.as_deref() {
             _ if !self.config.dashboard => vec![],
             Some("silent") => vec![],

@@ -1,5 +1,6 @@
 //! `slowest [--base REF] [--min SECS]`: the changed crates' tests, twice at once; slow ones.
-//! Journeys are compared to their recorded times instead ([`journeys`]); `--record` writes those.
+//! Journeys are compared to their recorded times instead ([`journeys`]), those that seem slower in a
+//! second pair too; `--record` writes the times.
 //! Both runs share one sandbox, so they also meet each other's files, sockets and locks.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,7 +9,7 @@ use std::process::Command;
 
 use crate::{Outcome, cargo, changed, code_byte, journeys, root, say, sayln, spawn, timing};
 
-/// Log lines shown when a run fails.
+/// Log lines shown when a run fails, of each failed test or else of the whole run.
 const TAIL: usize = 30;
 
 #[derive(Debug, PartialEq)]
@@ -85,6 +86,11 @@ const JOURNEYS: Logs = [
     ".target/logs/slowest-journeys-1.log",
     ".target/logs/slowest-journeys-2.log",
 ];
+/// The second pair, for journeys that the first one finds slower.
+const AGAIN: Logs = [
+    ".target/logs/slowest-journeys-again-1.log",
+    ".target/logs/slowest-journeys-again-2.log",
+];
 
 fn build(root: &Path, nextest: &[String], out: &mut String) -> Result<Option<u8>, String> {
     let log = spawn::log_path(root, "slowest-build")?;
@@ -121,12 +127,27 @@ fn pair(root: &Path, logs: Logs, nextest: &[String]) -> Result<Pair, String> {
     Ok(pair)
 }
 
+/// Compares the journeys that ran to their recorded times, in a second pair too when one is slower.
+fn judge(root: &Path, ran: &Pair, nextest: &[String]) -> Result<(journeys::Verdict, Pair), String> {
+    if ran.times.is_empty() {
+        return Ok(Default::default());
+    }
+    let recorded = journeys::read(root)?;
+    let mut verdict = journeys::compare(&ran.times, &recorded);
+    let mut again = Pair::default();
+    if !verdict.slower.is_empty() && ran.failed.is_none() {
+        again = pair(root, AGAIN, nextest)?;
+        verdict.confirm(&again.times, &recorded);
+    }
+    Ok((verdict, again))
+}
+
 fn show_failure((code, log, text): &(i32, &str, String), out: &mut String) -> u8 {
-    say!(
-        out,
-        "slowest: a run exited {code}; log {log}\n{}",
-        spawn::tail(text, TAIL)
-    );
+    let mut shown = timing::failures(text, TAIL);
+    if shown.is_empty() {
+        shown = spawn::tail(text, TAIL);
+    }
+    say!(out, "slowest: a run exited {code}; log {log}\n{shown}");
     code_byte(*code)
 }
 
@@ -164,15 +185,13 @@ pub fn main(args: &[String], out: &mut String) -> Outcome {
         TESTS,
         &cargo::nextest(&crates, &cargo::RUN, rest.as_deref()),
     )?;
+    let nextest = cargo::nextest(&crates, &cargo::RUN, only.as_deref());
     let ran = match &only {
-        Some(only) => pair(
-            &root,
-            JOURNEYS,
-            &cargo::nextest(&crates, &cargo::RUN, Some(only)),
-        )?,
+        Some(_) => pair(&root, JOURNEYS, &nextest)?,
         None => Pair::default(),
     };
-    let failed = [others.failed, ran.failed];
+    let (verdict, again) = judge(&root, &ran, &nextest)?;
+    let failed = [others.failed, ran.failed, again.failed];
     let (others, ran) = (others.times, ran.times);
     let slow: Vec<_> = timing::ranked(&others)
         .into_iter()
@@ -187,11 +206,6 @@ pub fn main(args: &[String], out: &mut String) -> Outcome {
         options.min
     );
     say!(out, "{}", timing::show(&slow));
-    let verdict = if ran.is_empty() {
-        journeys::Verdict::default()
-    } else {
-        journeys::compare(&ran, &journeys::read(&root)?)
-    };
     if !ran.is_empty() {
         say!(out, "{}", journeys::show(&verdict, ran.len()));
     }
@@ -251,89 +265,4 @@ fn record(root: &Path, which: &str, out: &mut String) -> Outcome {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn words(line: &str) -> Vec<String> {
-        line.split_whitespace().map(str::to_string).collect()
-    }
-
-    #[test]
-    fn defaults_and_flags() {
-        assert_eq!(
-            options(&[]),
-            Ok(Options {
-                base: None,
-                min: 0.8,
-                record: None
-            })
-        );
-        assert_eq!(
-            options(&words("--min 0.5 --base dev")),
-            Ok(Options {
-                base: Some("dev".into()),
-                min: 0.5,
-                record: None
-            })
-        );
-    }
-
-    #[test]
-    fn bad_flags_are_errors() {
-        assert!(options(&words("--min")).is_err());
-        assert!(options(&words("--min fast")).is_err());
-        assert!(options(&words("--fast 1")).is_err());
-    }
-
-    #[test]
-    fn tests_run_in_the_sandbox_with_timed_lines() {
-        let command = sandboxed(Path::new("/w"), TWICE, &["1", "2"], &["cargo".into()]);
-        assert_eq!(command.get_program(), "/w/tools/scripts/dev/sandbox");
-        let args: Vec<_> = command.get_args().filter_map(|a| a.to_str()).collect();
-        assert_eq!(args[..2], ["env", "NEXTEST_STATUS_LEVEL=pass"]);
-        assert_eq!(args[5..10], [TWICE, "sh", "1", "2", "cargo"]);
-    }
-
-    #[test]
-    fn twice_runs_both_and_reports_each_code() {
-        let dir = std::env::temp_dir().join(format!("kit-twice-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        // Each run waits for the other's file, so they must overlap; the later one fails.
-        let script = r#"n=0; mkdir a 2>/dev/null || { mkdir b; n=3; }
-i=0; until [ -d a ] && [ -d b ]; do i=$((i + 1)); [ $i -lt 500 ] || exit 9; sleep 0.01; done
-echo "ran $1"; exit $n"#;
-        let out = Command::new("sh")
-            .current_dir(&dir)
-            .args([
-                "-c", TWICE, "sh", "1.log", "2.log", "sh", "-c", script, "x", "y",
-            ])
-            .output()
-            .unwrap();
-        let mut found = codes(&String::from_utf8_lossy(&out.stdout)).unwrap();
-        found.sort_unstable();
-        let logs = ["1.log", "2.log"].map(|l| std::fs::read_to_string(dir.join(l)).unwrap());
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(found, [0, 3]);
-        assert_eq!(logs, ["ran y\n", "ran y\n"]);
-    }
-
-    #[test]
-    fn both_runs_can_be_interrupted() {
-        let out = Command::new("sh")
-            .args(["-c", TWICE, "sh", "/dev/null", "/dev/null"])
-            .args(["sh", "-c", "kill -INT $$; exit 7"])
-            .output()
-            .unwrap();
-        assert_eq!(
-            codes(&String::from_utf8_lossy(&out.stdout)),
-            Some([130, 130])
-        );
-    }
-
-    #[test]
-    fn a_sandbox_that_prints_no_codes_is_not_a_pass() {
-        assert_eq!(codes("warning\n0 100\n"), Some([0, 100]));
-        assert_eq!(codes("sandbox: no bwrap\n"), None);
-        assert_eq!(codes(""), None);
-    }
-}
+mod tests;

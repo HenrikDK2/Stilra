@@ -1,9 +1,10 @@
 use super::{hdr_icc::HdrIcc, output_icc::load_profile};
 
-use crate::{backend::kms::Pixels, state::State, trace::Event};
+use crate::{state::State, trace::Event};
 use stilra_color::{ColorDescription, Options, Primaries, SdrPqRows, Transform};
 use stilra_display::WhiteSource;
 use wm_core::config::ColorTuning;
+use wm_core::pixels::Pixels;
 
 use super::hdr_white::description;
 pub(crate) use super::hdr_white::{Monitor, Settings, fixture_edid};
@@ -29,8 +30,21 @@ pub(crate) struct OutputColor {
     pub(crate) pixels: Pixels,
 }
 
+/// The config settings of a monitor that starts. The overrides end, unless they belong to
+/// the monitors that already run.
+fn starting(state: &mut State, settings: Settings, hdr: bool) -> Settings {
+    let control = &mut state.render.color_control;
+    control.set_base(&settings);
+
+    if !state.views.several() {
+        control.drop_overrides();
+    }
+
+    control.overriding(settings, hdr)
+}
+
 pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixels) {
-    s.render.color_control.set_base(&settings);
+    let settings = starting(s, settings, true);
 
     let description = description(&settings);
     let night = settings.tuning.night.clone();
@@ -77,8 +91,18 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
     s.night_configure(night);
 }
 
-/// Config reload: the config becomes the base again and drops panel overrides.
-pub(crate) fn reload(state: &mut State, mut settings: Settings) {
+/// Config reload: the config becomes the base again and drops panel overrides. `settings`
+/// gives those of a monitor from the ones it runs with.
+pub(crate) fn reload(state: &mut State, settings: impl Fn(Option<&Settings>) -> Settings) {
+    state.render.color_control.drop_overrides();
+    state.every_view(|state| {
+        let settings = settings(state.render.color_control.base());
+        reload_monitor(state, settings);
+    });
+    state.send_color_state();
+}
+
+fn reload_monitor(state: &mut State, mut settings: Settings) {
     if let Some(output) = &state.render.output_color {
         settings.frame_average = output.frame_average.or(settings.frame_average);
         settings.edid_primaries = output.edid_primaries.or(settings.edid_primaries);
@@ -87,12 +111,11 @@ pub(crate) fn reload(state: &mut State, mut settings: Settings) {
     state.render.color_control.clear_white();
     state.render.color_control.set_base(&settings);
     apply(state, settings, false);
-    state.send_color_state();
 }
 
 /// Starts the SDR path: no PQ output, tuning goes to the SDR stage.
 pub(crate) fn start_sdr(state: &mut State, settings: Settings) {
-    state.render.color_control.set_base(&settings);
+    let settings = starting(state, settings, false);
     apply(state, settings, false);
 }
 
@@ -192,7 +215,7 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
         &mut output.native,
     );
     state.refresh_indicator_colors();
-    state.dirty.add(state.bounds());
+    state.dirty.add(state.drawn_area());
 }
 
 impl OutputColor {

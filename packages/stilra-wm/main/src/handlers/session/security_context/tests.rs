@@ -30,8 +30,8 @@ fn connected_socket_cannot_be_registered_as_a_listener() {
 
     state.listen_sandboxed(&mut pending);
 
-    assert!(state.security.active.is_empty());
-    assert_eq!(state.dma_poll.try_wait().unwrap(), None);
+    assert!(state.shell.security.active.is_empty());
+    assert_eq!(state.sync.poll.try_wait().unwrap(), None);
 }
 
 #[stilra_unit::test]
@@ -48,8 +48,8 @@ fn failed_close_watch_removes_the_listener_watch() {
     state.listen_sandboxed(&mut pending);
     let _queued = UnixStream::connect_addr(&socket.local_addr().unwrap()).unwrap();
 
-    assert!(state.security.active.is_empty());
-    assert_eq!(state.dma_poll.try_wait().unwrap(), None);
+    assert!(state.shell.security.active.is_empty());
+    assert_eq!(state.sync.poll.try_wait().unwrap(), None);
 }
 
 #[stilra_unit::test]
@@ -64,21 +64,21 @@ fn terminal_accept_error_removes_both_watches() {
     let _close_copy = close.try_clone().unwrap();
     let fd: OwnedFd = socket.into();
     let socket = UnixListener::from(fd);
-    state.dma_poll.watch(socket.as_fd(), BASE).unwrap();
-    state.dma_poll.watch(close.as_fd(), BASE + 1).unwrap();
-    state.security.active.push(Listener {
+    state.sync.poll.watch(socket.as_fd(), BASE).unwrap();
+    state.sync.poll.watch(close.as_fd(), BASE + 1).unwrap();
+    state.shell.security.active.push(Listener {
         token: BASE,
         socket,
         close: close.into(),
-        sandbox: Arc::new(Sandbox::collect(&mut Pending::default())),
+        sandbox: Arc::new(super::sandbox(&mut Pending::default())),
     });
     peer.write_all(b"ready").unwrap();
 
     state.security_ready(BASE, &mut display.handle()).unwrap();
     drop(keep_open);
 
-    assert!(state.security.active.is_empty());
-    assert_eq!(state.dma_poll.try_wait().unwrap(), None);
+    assert!(state.shell.security.active.is_empty());
+    assert_eq!(state.sync.poll.try_wait().unwrap(), None);
 }
 
 #[stilra_unit::test]
@@ -95,13 +95,13 @@ fn valid_listener_accepts_clients_until_its_close_signal() {
     let _queued = UnixStream::connect_addr(&socket.local_addr().unwrap()).unwrap();
 
     state.security_ready(BASE, &mut display.handle()).unwrap();
-    assert_eq!(state.security.active.len(), 1);
-    assert_eq!(state.dma_poll.try_wait().unwrap(), None);
+    assert_eq!(state.shell.security.active.len(), 1);
+    assert_eq!(state.sync.poll.try_wait().unwrap(), None);
 
     drop(keep_open);
     state
         .security_ready(BASE + 1, &mut display.handle())
         .unwrap();
-    assert!(state.security.active.is_empty());
-    assert_eq!(state.dma_poll.try_wait().unwrap(), None);
+    assert!(state.shell.security.active.is_empty());
+    assert_eq!(state.sync.poll.try_wait().unwrap(), None);
 }

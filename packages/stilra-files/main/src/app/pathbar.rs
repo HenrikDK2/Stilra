@@ -204,24 +204,31 @@ impl super::App {
                 .map(|edit| (EditTarget::Network, edit));
         }
 
-        if let Some(menu) = &mut self.menu {
-            return menu
+        if self.menu.is_some() {
+            return self
+                .menu
+                .as_mut()?
                 .open_with
                 .active_edit()
                 .map(|edit| (EditTarget::OpenWith, edit));
         }
 
-        (!self.flash.open())
-            .then(|| {
-                active_edit(
-                    &mut self.ops,
-                    &mut self.sidebar.edits,
-                    &mut self.pathbar,
-                    &mut self.filter,
-                    self.picker.as_mut(),
-                )
-            })
-            .flatten()
+        if self.flash.open() {
+            return None;
+        }
+
+        self.main_text_edit()
+    }
+
+    /// The text field open in the main window, even while a menu covers it.
+    pub(super) fn main_text_edit(&mut self) -> Option<(EditTarget, &mut TextEdit)> {
+        active_edit(
+            &mut self.ops,
+            &mut self.sidebar.edits,
+            &mut self.pathbar,
+            &mut self.filter,
+            self.picker.as_mut(),
+        )
     }
 
     pub(super) fn text_pointer(&mut self, event: stilra_app::wl::PointerEvent) -> bool {

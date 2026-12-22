@@ -3,6 +3,7 @@
 use super::{Devices, Spec};
 use crate::handlers::tablet::Hardware;
 use crate::input::ownership::Source;
+use crate::output::outputs;
 use crate::state::State;
 use stilra_input::{Event, Raw};
 use wayland_server::{
@@ -55,14 +56,10 @@ impl State {
                 | Event::TouchDown { .. }
                 | Event::TouchMotion { .. }
                 | Event::Tablet(_) => {
-                    self.motion_out.note_client_event();
+                    self.pointer.motion.note_client_event();
                     self.note_input();
-                    let index = *output_index.get_or_insert_with(|| {
-                        self.outputs
-                            .iter()
-                            .position(|output| Some(output.name.as_str()) == devices_output)
-                            .unwrap_or(0)
-                    });
+                    let index = *output_index
+                        .get_or_insert_with(|| outputs::touched(&self.outputs, devices_output));
 
                     if let Event::Tablet(frame) = event {
                         self.tablet_frame(id, time, index, frame);
@@ -71,16 +68,16 @@ impl State {
                     }
                 }
                 Event::TouchUp { .. } | Event::TouchFrame | Event::TouchCancel => {
-                    self.motion_out.note_client_event();
+                    self.pointer.motion.note_client_event();
                     self.touch_event(id, time, 0, event);
                 }
                 Event::TabletPadMotion(motion) => {
-                    self.motion_out.note_client_event();
+                    self.pointer.motion.note_client_event();
                     self.note_input();
                     self.seat.handlers.tablets.pad_motion(id, time, motion);
                 }
                 Event::TabletPadButton { button, down } => {
-                    self.motion_out.note_client_event();
+                    self.pointer.motion.note_client_event();
                     self.note_input();
                     self.seat
                         .handlers
@@ -133,7 +130,7 @@ impl State {
         let source = monotonic.then(|| raw_time.saturating_mul(1000));
         match event {
             Event::Key { code, down } => {
-                self.motion_out.note_client_event();
+                self.pointer.motion.note_client_event();
                 let input = self.trace.next_input_id();
                 self.source_key(
                     (time, u32::from(code), down),
@@ -150,7 +147,7 @@ impl State {
                 self.native_pointer_relative(time, (dx, dy), unaccelerated, source);
             }
             Event::Button { code, down } => {
-                self.motion_out.note_client_event();
+                self.pointer.motion.note_client_event();
                 let state = if down {
                     ButtonState::Pressed
                 } else {
@@ -162,11 +159,11 @@ impl State {
             Event::Scroll { dx, dy } => self.pointer_scroll(id, time, dx, dy, AxisSource::Finger),
             Event::Wheel { dx, dy } => self.pointer_scroll(id, time, dx, dy, AxisSource::Wheel),
             Event::ScrollEnd => {
-                self.motion_out.note_client_event();
+                self.pointer.motion.note_client_event();
                 self.pointer_scroll_end(time);
             }
             gesture => {
-                self.motion_out.note_client_event();
+                self.pointer.motion.note_client_event();
                 self.note_input();
                 self.gesture_event(id, time, raw_time, gesture);
             }
@@ -181,7 +178,7 @@ impl State {
         unaccelerated: (f64, f64),
         source: Option<u64>,
     ) {
-        let output = self.output_at(self.hover.position);
+        let output = self.output_at(self.pointer.hover.position);
         let transform = self.outputs[output].transform;
         self.pointer_relative(
             time,
@@ -209,7 +206,7 @@ impl State {
     }
 
     fn pointer_scroll(&mut self, id: usize, time: u32, dx: f64, dy: f64, source: AxisSource) {
-        self.motion_out.note_client_event();
+        self.pointer.motion.note_client_event();
         self.flush_hover_focus();
         self.flush_motion();
         self.note_input();

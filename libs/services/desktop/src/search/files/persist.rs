@@ -1,11 +1,11 @@
 //! Saving, loading and re-walking the persisted file-name index.
 
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
-use super::{FileNames, Name};
+use super::{FileNames, Names, unchanged::unchanged};
 use crate::search::{
     cache::State,
-    file_cache::{self, Cached, CachedDir},
+    file_cache::{self, Entries, StoredDir},
 };
 
 /// Cache bookkeeping, present only while `launcher-index-cache` is on.
@@ -14,9 +14,7 @@ pub(super) struct Persist {
     /// State of each indexed directory, taken before it was read.
     pub(super) states: Vec<State>,
     /// Listings to replay while their state holds.
-    pub(super) known: HashMap<PathBuf, CachedDir>,
-    /// Whether any directory was read from the disk.
-    pub(super) read_disk: bool,
+    pub(super) known: HashMap<PathBuf, (State, Entries)>,
     /// Whether the cache file already holds this index.
     pub(super) saved: bool,
 }
@@ -28,31 +26,22 @@ impl FileNames {
     }
 
     /// The finished index as persisted, `None` until the walk completes or when not recording.
-    pub(in crate::search) fn cached(&self) -> Option<Cached> {
+    pub(in crate::search) fn encoded(&self) -> Option<Vec<u8>> {
         let persist = self.cache.as_ref().filter(|_| self.complete())?;
-        let mut dirs: Vec<_> = self
-            .directories
-            .iter()
-            .zip(&persist.states)
-            .map(|(path, state)| CachedDir {
-                path: path.clone(),
-                state: *state,
-                entries: Vec::new(),
-            })
-            .collect();
+        let dirs = self.directories.iter().zip(&persist.states).enumerate();
+        let dirs = dirs.map(|(index, (directory, state))| {
+            let names = self.names.range(self.names_in(index));
+            let names = names.map(|name| (name.original(), name.is_directory()));
 
-        for name in &self.indexed {
-            dirs[name.directory]
-                .entries
-                .push((name.original.clone(), name.is_directory));
-        }
+            (directory.path.as_path(), state, names)
+        });
 
-        Some(Cached { dirs })
+        Some(file_cache::encode(&persist.roots, dirs))
     }
 
     pub(in crate::search) fn save(&self) {
-        if let (Some(persist), Some(cached)) = (&self.cache, self.cached()) {
-            file_cache::save(&persist.roots, &cached);
+        if let Some(blob) = self.encoded() {
+            file_cache::save(&blob);
         }
     }
 
@@ -71,84 +60,76 @@ impl FileNames {
         }
     }
 
+    /// The bytes of the persisted index, for [`Self::load`] and [`Self::revalidate`].
+    pub(in crate::search) fn stored() -> Option<Arc<Vec<u8>>> {
+        file_cache::read().map(Arc::new)
+    }
+
     /// The persisted index as a finished one, to answer before any walk.
-    pub(in crate::search) fn load(roots: &[(PathBuf, bool)]) -> Option<Self> {
-        let paths: Vec<_> = roots.iter().map(|(path, _)| path.clone()).collect();
+    pub(in crate::search) fn load(
+        roots: Vec<(PathBuf, bool)>,
+        stored: Arc<Vec<u8>>,
+    ) -> Option<Self> {
+        let (mut index, dirs) = Self::over(roots, stored)?;
+        index.pending.clear();
 
-        Self::from_cached(roots, file_cache::load(&paths)?)
-    }
-
-    fn from_cached(roots: &[(PathBuf, bool)], cached: Cached) -> Option<Self> {
-        let mut names = Self::walk(roots.to_vec(), true);
-        names.pending.clear();
-        let persist = names.cache.as_mut()?;
-        persist.saved = true;
-
-        for dir in cached.dirs {
-            persist.states.push(dir.state);
-            names.directories.push(dir.path);
-            let index = names.directories.len() - 1;
-            names.indexed.extend(
-                dir.entries
-                    .into_iter()
-                    .map(|(name, is_directory)| Name::new(index, name, is_directory)),
-            );
-        }
-
-        Some(names)
-    }
-
-    /// Walk again from the persisted listings, reading only directories whose state moved.
-    /// `Some` with the fresh index (already saved) when the listing changed.
-    pub(in crate::search) fn revalidate(roots: Vec<(PathBuf, bool)>) -> Option<Self> {
-        let paths: Vec<_> = roots.iter().map(|(path, _)| path.clone()).collect();
-        let (fresh, changed) = Self::rewalk(roots, file_cache::load(&paths)?)?;
-
-        if let Some(persist) = &fresh.cache
-            && persist.read_disk
+        for StoredDir {
+            path,
+            state,
+            mut entries,
+        } in dirs
         {
-            fresh.save();
+            index.cache.as_mut()?.states.push(state);
+            index.enter(path);
+
+            while let Some((place, is_directory)) = entries.next(index.names.stored()) {
+                index.names.push_stored(place, is_directory);
+            }
         }
 
-        changed.then_some(fresh)
+        Some(index)
     }
 
-    /// The fresh index and whether its listing differs from `cached`; `None` when no
-    /// directory had to be read.
-    fn rewalk(roots: Vec<(PathBuf, bool)>, cached: Cached) -> Option<(Self, bool)> {
-        let mut fresh = Self::walk(roots, true);
-        let persist = fresh.cache.as_mut()?;
-        let listing = Cached {
-            dirs: cached
-                .dirs
-                .iter()
-                .map(|dir| CachedDir {
-                    path: dir.path.clone(),
-                    state: dir.state,
-                    entries: dir.entries.clone(),
-                })
-                .collect(),
-        };
-        persist.known = cached
-            .dirs
+    /// `Some` with a fresh index, already saved, when the disk no longer matches `stored`.
+    pub(in crate::search) fn revalidate(
+        roots: Vec<(PathBuf, bool)>,
+        stored: Arc<Vec<u8>>,
+    ) -> Option<Self> {
+        if unchanged(&roots, &stored)? {
+            return None;
+        }
+
+        let fresh = Self::rewalk(roots, stored)?;
+        fresh.save();
+
+        Some(fresh)
+    }
+
+    /// Walk again from the stored listings, reading only directories whose state moved.
+    fn rewalk(roots: Vec<(PathBuf, bool)>, stored: Arc<Vec<u8>>) -> Option<Self> {
+        let (mut fresh, dirs) = Self::over(roots, stored)?;
+        let known = dirs
             .into_iter()
-            .map(|dir| (dir.path.clone(), dir))
-            .collect();
+            .map(|dir| (dir.path, (dir.state, dir.entries)));
+        fresh.cache.as_mut()?.known = known.collect();
 
         while !fresh.complete() {
             fresh.advance(4096);
         }
 
-        let persist = fresh.cache.as_mut()?;
+        Some(fresh)
+    }
+
+    /// An empty index that uses names in `stored`, and the directories listed there.
+    fn over(roots: Vec<(PathBuf, bool)>, stored: Arc<Vec<u8>>) -> Option<(Self, Vec<StoredDir>)> {
+        let mut index = Self::recording(roots);
+        let persist = index.cache.as_mut()?;
+        let dirs = file_cache::decode(&stored, &persist.roots)?;
+        let count = dirs.iter().map(|dir| dir.entries.len()).sum();
         persist.saved = true;
+        index.names = Names::over(stored, count);
 
-        if !persist.read_disk {
-            return None;
-        }
-
-        let changed = !fresh.cached()?.same_listing(&listing);
-
-        Some((fresh, changed))
+        Some((index, dirs))
     }
 }
 
@@ -163,18 +144,17 @@ mod tests {
     use stilra_test::Sandbox;
 
     use super::*;
-    use crate::search::file_cache::{decode, encode};
 
     fn listing(names: &FileNames) -> Vec<(PathBuf, String, bool)> {
-        names
-            .indexed
-            .iter()
-            .map(|name| {
-                (
-                    names.directories[name.directory].clone(),
-                    name.original.to_string_lossy().into_owned(),
-                    name.is_directory,
-                )
+        let directories = names.directories.iter().enumerate();
+        directories
+            .flat_map(|(index, directory)| {
+                let names = names.names.range(names.names_in(index));
+                names.map(|name| (directory.path.clone(), name))
+            })
+            .map(|(path, name)| {
+                let text = name.original().to_string_lossy().into_owned();
+                (path, text, name.is_directory())
             })
             .collect()
     }
@@ -205,23 +185,20 @@ mod tests {
         }
 
         let roots = vec![(root.clone(), true)];
-        let paths = vec![root.clone()];
         let first = walk(&root);
-        let stored = encode(&paths, &first.cached().unwrap());
-        let served = FileNames::from_cached(&roots, decode(&stored, &paths).unwrap()).unwrap();
+        let stored = Arc::new(first.encoded().unwrap());
+        let served = FileNames::load(roots.clone(), stored.clone()).unwrap();
         assert_eq!(listing(&served), listing(&first));
-
-        // Nothing moved: no directory is read again.
-        assert!(FileNames::rewalk(roots.clone(), decode(&stored, &paths).unwrap()).is_none());
 
         // A new file in a changed directory shows up; unchanged directories replay.
         fs::write(root.join("work/new.txt"), "").unwrap();
-        let (fresh, changed) = FileNames::rewalk(roots, decode(&stored, &paths).unwrap()).unwrap();
-        assert!(changed);
+        assert_eq!(unchanged(&roots, &stored), Some(false));
+        let fresh = FileNames::rewalk(roots, stored.clone()).unwrap();
         assert_eq!(listing(&fresh), listing(&walk(&root)));
         assert!(listing(&fresh).iter().any(|(_, name, _)| name == "new.txt"));
 
         // Roots that differ never serve the cache.
-        assert!(decode(&stored, &[sandbox.join("elsewhere")]).is_none());
+        let elsewhere = vec![(sandbox.join("elsewhere"), true)];
+        assert!(FileNames::load(elsewhere, stored).is_none());
     }
 }

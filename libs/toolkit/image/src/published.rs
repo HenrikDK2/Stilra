@@ -21,12 +21,16 @@ use std::{
         net::UnixStream,
     },
     path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
     time::Duration,
 };
 use stilra_os::{AtomicWrite, xdg};
 use stilra_sys::{fs::open_regular, peercred};
 
+mod names;
+mod room;
 mod serve;
+pub use names::{lookup_names, name};
 pub use serve::{MAX_CLIENTS, Report, serve, sweep};
 
 /// The desktop's background color without a picture, as 0xRRGGBB.
@@ -37,7 +41,7 @@ const HEADER: usize = 12;
 /// An 8K output fits with room to spare.
 pub const MAX_EDGE: usize = 8192;
 pub const MAX_PIXELS: usize = 8192 * 4608;
-/// Frames kept per account; a new output name beyond this is refused.
+/// Frames kept per account; a new output name beyond this replaces the oldest frame.
 pub const MAX_OUTPUTS: usize = 8;
 /// Pixels an account's frames may hold together, bounding the greeter's memory and the disk.
 pub const MAX_ACCOUNT_PIXELS: usize = 2 * MAX_PIXELS;
@@ -98,7 +102,8 @@ fn parse_header(bytes: &[u8; HEADER]) -> io::Result<(usize, usize)> {
         return Err(invalid("magic"));
     }
 
-    let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+    let word =
+        |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes")) as usize;
     let (width, height) = (word(4), word(8));
     pixels(width, height)?;
 
@@ -121,12 +126,17 @@ pub fn encode(image: &Image) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// Send the frame shown on `output`; returns once the service stored it.
+/// The service takes one frame of an account at a time and refuses a second one.
+static PUBLISHING: Mutex<()> = Mutex::new(());
+
+/// Send the frame shown on `output`; returns once the service stored it. Frames of several
+/// outputs published at once go one after the other.
 pub fn publish(socket: &Path, output: &str, image: &Image) -> io::Result<()> {
     if !valid_name(output) || pixels(image.width, image.height)? != image.pixels.len() {
         return Err(invalid("frame"));
     }
 
+    let _turn = PUBLISHING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut stream = UnixStream::connect(socket)?;
     stream.set_write_timeout(Some(STEP))?;
     stream.set_read_timeout(Some(DEADLINE))?;
@@ -178,11 +188,17 @@ impl Read for Bounded<'_> {
 /// Store one frame from a connected peer as `<directory>/<peer uid>/<output>`, replacing the
 /// previous one atomically. The account comes from the peer's credentials, never the message.
 pub fn receive(stream: &UnixStream, directory: &Path) -> io::Result<()> {
-    receive_as(stream, directory, peercred::peer_credentials(stream)?.uid)
+    store_as(stream, directory, peercred::peer_credentials(stream)?.uid)?;
+    accept(stream)
 }
 
-/// `receive` for an account already named by the peer's credentials.
-fn receive_as(stream: &UnixStream, directory: &Path, uid: u32) -> io::Result<()> {
+/// Tell the peer that its frame is stored.
+fn accept(mut stream: &UnixStream) -> io::Result<()> {
+    stream.write_all(b"A")
+}
+
+/// Store the peer's frame for an account already named by its credentials.
+fn store_as(stream: &UnixStream, directory: &Path, uid: u32) -> io::Result<()> {
     stream.set_read_timeout(Some(STEP))?;
     stream.set_write_timeout(Some(STEP))?;
     let mut reader = Bounded {
@@ -211,13 +227,7 @@ fn receive_as(stream: &UnixStream, directory: &Path, uid: u32) -> io::Result<()>
     let account = account_directory(directory, uid, true)?;
     let target = account.join(&name);
 
-    if fs::symlink_metadata(&target).is_err() && stored(&account)?.len() >= MAX_OUTPUTS {
-        return Err(invalid("too many outputs"));
-    }
-
-    if pixels_of_others(&account, &name)? + width * height > MAX_ACCOUNT_PIXELS {
-        return Err(invalid("account total"));
-    }
+    room::make(&account, &name, width * height)?;
 
     AtomicWrite::private(&target)
         .without_sync()
@@ -229,9 +239,7 @@ fn receive_as(stream: &UnixStream, directory: &Path, uid: u32) -> io::Result<()>
                 0 => Ok(()),
                 _ => Err(invalid("trailing data")),
             }
-        })?;
-
-    (&*stream).write_all(b"A")
+        })
 }
 
 /// Hand `count` pixels to `use_chunk` in byte chunks, refusing any that are not opaque.
@@ -298,18 +306,6 @@ fn stored(account: &Path) -> io::Result<Vec<String>> {
     names.sort_unstable();
 
     Ok(names)
-}
-
-/// Pixels held by the account's frames other than `name`, judged by file size.
-fn pixels_of_others(account: &Path, name: &str) -> io::Result<usize> {
-    let mut total = 0usize;
-
-    for other in stored(account)?.iter().filter(|other| *other != name) {
-        let size = fs::symlink_metadata(account.join(other))?.len() as usize;
-        total = total.saturating_add(size.saturating_sub(HEADER) / 4);
-    }
-
-    Ok(total)
 }
 
 /// Every frame published for `uid`, by output name. Unreadable or malformed frames are skipped.

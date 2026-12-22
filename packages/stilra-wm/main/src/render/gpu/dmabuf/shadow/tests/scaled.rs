@@ -94,15 +94,20 @@ fn a_scaled_gpu_shadow_matches_the_cpu_path() {
                 pixels.map(|pixel| u32::from_le_bytes(*pixel)).collect()
             };
             let scaled = words(&scaled);
-            let mut low = vec![[255; 4]; scaled.len()];
-            let mut high = vec![[0; 4]; scaled.len()];
+            let drawn = words(&gpu_scaled(&graphics, &bytes, size, physical, &color));
+            assert_eq!(drawn.len(), scaled.len());
+            // Pixels outside their range so far. A range only grows, so one inside is done.
+            let mut outside: Vec<(usize, [u8; 4], [u8; 4])> = (0..scaled.len())
+                .map(|index| (index, [255; 4], [0; 4]))
+                .collect();
 
-            for step in 0..64 {
+            // Every step once, starting with the same error in all channels: that settles most.
+            for step in (0..64).map(|step| step * 21 % 64) {
                 let nudge = [step % 4, step / 4 % 4, step / 16, 1].map(|by| by as i16 - 1);
-                let near: Vec<u32> = scaled
+                let near: Vec<u32> = outside
                     .iter()
-                    .map(|word| {
-                        let mut pixel = word.to_le_bytes();
+                    .map(|(index, ..)| {
+                        let mut pixel = scaled[*index].to_le_bytes();
                         for (code, by) in pixel.iter_mut().zip(nudge) {
                             *code = (i16::from(*code) + by).clamp(0, 255) as u8;
                         }
@@ -111,30 +116,29 @@ fn a_scaled_gpu_shadow_matches_the_cpu_path() {
                     .collect();
                 let mut converted = vec![0; near.len()];
                 rows.argb8888(&near, &mut converted, true);
+                let mut converted = converted.iter();
 
-                for (index, word) in converted.iter().enumerate() {
-                    for (channel, code) in word.to_le_bytes().into_iter().enumerate() {
-                        low[index][channel] = low[index][channel].min(code);
-                        high[index][channel] = high[index][channel].max(code);
-                    }
-                }
+                outside.retain_mut(|(index, low, high)| {
+                    let word = converted.next().unwrap().to_le_bytes();
+                    *low = std::array::from_fn(|channel| low[channel].min(word[channel]));
+                    *high = std::array::from_fn(|channel| high[channel].max(word[channel]));
+                    let codes = drawn[*index].to_le_bytes().into_iter();
+                    let ranges = low.iter().zip(high.iter());
+                    !codes.zip(ranges).all(|(code, (low, high))| {
+                        (low.saturating_sub(1)..=high.saturating_add(1)).contains(&code)
+                    })
+                });
             }
 
-            let drawn = words(&gpu_scaled(&graphics, &bytes, size, physical, &color));
-            assert_eq!(drawn.len(), scaled.len());
-
-            for (index, word) in drawn.iter().enumerate() {
-                for (channel, code) in word.to_le_bytes().into_iter().enumerate() {
-                    let range = low[index][channel].saturating_sub(1)
-                        ..=high[index][channel].saturating_add(1);
-                    assert!(
-                        range.contains(&code),
-                        "{:?} at {physical:?}: pixel {index} channel {channel} is {code}, \
-                         not in {range:?}",
-                        source.transfer,
-                    );
-                }
-            }
+            assert!(
+                outside.is_empty(),
+                "{:?} at {physical:?}: {} pixels are out of range; the first (index, low, high) \
+                 is {:?}, drawn as {:?}",
+                source.transfer,
+                outside.len(),
+                outside[0],
+                drawn[outside[0].0].to_le_bytes(),
+            );
         }
     }
 }
@@ -145,7 +149,9 @@ fn a_cropped_buffer_is_drawn_around_its_crop() {
     let mut image = Image::unmapped_for_test();
     image.format = *b"AR30";
     (image.width, image.height) = (1261, 1440);
-    let area = |crop, physical| image.converted_area(placed(crop, physical), (10, 20));
+    let area = |crop, physical| {
+        crate::commit::scaled::sampling::converted_area(&image, placed(crop, physical), (10, 20))
+    };
     let rect = wm_core::layout::Rect::new;
 
     assert_eq!(

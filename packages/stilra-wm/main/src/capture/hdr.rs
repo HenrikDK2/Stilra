@@ -7,8 +7,9 @@
 //! SDR drawing operations, so exclusion rules turn the offer off.
 
 use super::{Formats, Session};
-use crate::{backend::kms::Pixels, state::State};
+use crate::state::State;
 use wayland_server::Resource;
+use wm_core::pixels::Pixels;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
@@ -18,7 +19,7 @@ impl State {
     pub(super) fn release_unused_hdr_bytes(&mut self) {
         if self.capture.hdr_bytes.capacity() != 0 && !self.capture.reads_frame() {
             let bytes = std::mem::take(&mut self.capture.hdr_bytes);
-            self.capture.jobs.release(&self.dma_poll, bytes);
+            self.capture.jobs.release(&self.sync.poll, bytes);
         }
     }
 
@@ -71,7 +72,7 @@ impl Session {
                 .frame
                 .as_ref()
                 .and_then(|frame| frame.buffer.as_ref())
-                .and_then(|buffer| buffer.data::<crate::handlers::Buffer>())
+                .and_then(|buffer| buffer.data::<wm_buffer::shm::Buffer>())
                 .is_some_and(|shm| shm.ten_bit)
     }
 }

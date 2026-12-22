@@ -31,3 +31,8 @@ test = false
 name = "dev-fixture-phase"
 path = "tests/fixtures/cloud_phase.rs"
 test = false
+
+[[bin]]
+name = "dev-fixture-run"
+path = "tests/fixtures/run_command.rs"
+test = false

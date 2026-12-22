@@ -1,4 +1,5 @@
-//! Paints the sign-in surface of every output.
+//! Paints the sign-in surface of every output: the content on the primary one, a wallpaper on
+//! all of them.
 
 use super::{App, Result, Stage};
 use stilra_lock_screen::{
@@ -9,11 +10,12 @@ use stilra_lock_screen::{
 };
 use stilra_wlclient::OutputId;
 
-/// The output's name: published backdrops are stored per output name.
-fn output_name(names: &[(OutputId, String)], id: OutputId) -> Option<&str> {
+/// The names the output's published backdrop can have.
+fn backdrop_names(names: &[(OutputId, [String; 3])], id: OutputId) -> &[String] {
     names
         .iter()
-        .find_map(|(output, name)| (*output == id).then_some(name.as_str()))
+        .find(|(output, _)| *output == id)
+        .map_or(&[], |(_, names)| names)
 }
 
 fn account_row_entries<'a>(
@@ -33,11 +35,15 @@ fn account_row_entries<'a>(
 }
 
 impl App {
-    fn output_names(&mut self) -> Vec<(OutputId, String)> {
+    fn output_names(&mut self) -> Vec<(OutputId, [String; 3])> {
         self.screens
             .outputs()
             .iter()
-            .map(|output| (output.id(), output.name().to_owned()))
+            .map(|output| {
+                let names =
+                    stilra_image::published::lookup_names(output.name(), output.description());
+                (output.id(), names)
+            })
             .collect()
     }
 
@@ -45,38 +51,39 @@ impl App {
         &mut self,
         now_ns: u64,
         (position, paced): (f32, bool),
-        keyboard: Option<OutputId>,
+        focused: bool,
         sample: &Sample,
     ) -> Result<bool> {
         let names = self.output_names();
         let (enabled, count) = self.paint_controls();
-        let user = self.other.as_ref().or_else(|| self.users.get(self.user));
+        let accounts = &self.accounts;
+        let user = accounts.current();
         let mut entries = [Account::default(); AccountRow::CAPACITY];
-        let visible = AccountRow::visible(position, self.users.len());
-        let row = (self.other.is_none() && !visible.is_empty()).then(|| {
+        let visible = AccountRow::visible(position, accounts.users.len());
+        let row = (accounts.other.is_none() && !visible.is_empty()).then(|| {
             account_row_entries(
-                &self.users,
+                &accounts.users,
                 &self.background.portraits,
                 visible.clone(),
                 &mut entries,
             );
-            AccountRow::new(position, self.users.len(), &entries[..visible.len()])
+            AccountRow::new(position, accounts.users.len(), &entries[..visible.len()])
         });
         let [clock, date] = sign_in::reading(&self.time);
         let mut view = View {
             time: &clock,
             date: &date,
             user: user.map_or("Sign in", |user| &user.shown),
-            session: &self.session_labels[self.session],
-            sessions: &self.session_labels,
-            menu: self.menu,
-            accounts: self
+            session: &self.sessions.labels[self.sessions.selected],
+            sessions: &self.sessions.labels,
+            menu: self.sessions.menu,
+            accounts: accounts
                 .picker
                 .as_ref()
-                .map(|picker| picker.view(&self.user_labels)),
+                .map(|picker| picker.view(&accounts.labels)),
             row,
             account_control: (self.stage == Stage::Choose).then_some(
-                if self.users.len() > AccountRow::CAPACITY {
+                if accounts.users.len() > AccountRow::CAPACITY {
                     "Switch user"
                 } else {
                     OTHER_USER
@@ -94,57 +101,49 @@ impl App {
             note: &self.note,
             failed: self.failed,
             focus: self.focus,
-            field_focused: false,
+            field_focused: focused,
             enabled: &enabled[..count],
             pointer: None,
         };
 
-        let mix = self
-            .background
-            .fade
-            .map_or(1.0, |fade| fade.ease_out(now_ns));
+        let content = self.screens.content();
+        let mix = self.background.mix(now_ns);
+        let leaving_soon = self.stage.leaving_soon();
         let painting = &mut self.painting;
         let revision = self.background.wallpaper_revision;
         let wallpaper = &mut self.background.wallpaper;
         let painted = self
             .screens
             .paint_rows(paced, |id, screen, size, scale, memory, rows| {
-                view.field_focused = keyboard == Some(id);
                 screen.set_levels(sample.frame.levels);
                 screen.set_backdrop_mix(mix);
+                screen.expect_unblur(leaving_soon);
                 screen.set_unblur(sample.frame.levels.unblur());
                 view.pointer = Some(PointerPaint::scoped(
                     &self.pointer.tint,
                     id,
-                    if self.motion.enabled() {
+                    if accounts.motion.enabled() {
                         now_ns
                     } else {
                         u64::MAX
                     },
                 ));
-                let draw = || {
-                    screen.draw_rows(
-                        (Surface { size, scale }, rows),
-                        memory,
-                        painting,
-                        &view,
-                        (revision, wallpaper.as_mut(), output_name(&names, id)),
-                    );
-                };
-                if view.field_focused {
-                    draw();
-                } else if let Some(picker) = &self.picker {
-                    self.secret.preserve_pointer_layout(|| {
-                        picker.field_ref().preserve_pointer_layout(draw)
-                    });
-                } else {
-                    self.secret.preserve_pointer_layout(draw);
-                }
+                screen.draw_rows(
+                    (Surface { size, scale }, rows),
+                    memory,
+                    painting,
+                    (content == Some(id)).then_some(&view),
+                    (revision, wallpaper.as_mut(), backdrop_names(&names, id)),
+                );
             })?
             != 0;
 
-        if painted && let Some(wallpaper) = wallpaper {
-            wallpaper.compact();
+        if painted {
+            if let Some(wallpaper) = wallpaper {
+                wallpaper.compact();
+            }
+
+            self.background.painted(stilra_wlclient::monotonic_ns());
         }
 
         Ok(painted)

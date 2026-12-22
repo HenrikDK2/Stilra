@@ -2,8 +2,6 @@
 
 use super::*;
 
-const ATOM_RESOURCE_MANAGER: u32 = 23;
-const ATOM_STRING: u32 = 31;
 const PROPERTY_BYTES: u8 = 8;
 const STRUCTURE_NOTIFY: u32 = 1 << 17;
 const PROPERTY_CHANGE: u32 = 1 << 22;
@@ -111,7 +109,7 @@ impl Manager {
             state.apply_client_cursor();
         }
 
-        if settings.units == units {
+        if settings.units == units || self.replies.len() >= MAX_REPLIES {
             return Ok(());
         }
 
@@ -119,19 +117,7 @@ impl Manager {
         let factor = (units / SCALE_ONE).max(1);
         let cursor_size = ((u64::from(settings.cursor_size) * u64::from(units) + 60) / 120)
             .clamp(1, i32::MAX as u64) as u32;
-        let resources = format!(
-            "Xft.dpi:\t{}\nXcursor.theme:\t{}\nXcursor.size:\t{cursor_size}\n",
-            BASE_DPI * units / SCALE_ONE,
-            settings.theme,
-        );
-        self.conn.change_property(
-            self.root,
-            ATOM_RESOURCE_MANAGER,
-            ATOM_STRING,
-            PROPERTY_BYTES,
-            resources.as_bytes(),
-        )?;
-
+        let resources = resources::ours(BASE_DPI * units / SCALE_ONE, &settings.theme, cursor_size);
         if settings.owner != 0 {
             self.conn.change_property(
                 settings.owner,
@@ -142,9 +128,9 @@ impl Manager {
             )?;
         }
 
-        settings.units = units;
+        let first = std::mem::replace(&mut settings.units, units) == 0;
 
-        Ok(())
+        self.publish_resources(resources, first)
     }
 
     pub(super) fn claim_settings(&mut self, time: u32) -> io::Result<()> {
@@ -152,7 +138,7 @@ impl Manager {
             return Ok(());
         }
 
-        let atoms = self.atoms.as_ref().unwrap();
+        let atoms = interned(&self.atoms);
         self.conn
             .set_selection_owner(self.settings.owner, atoms.xsettings_selection, time)?;
         let sequence = self.conn.get_selection_owner(atoms.xsettings_selection)?;
@@ -167,7 +153,7 @@ impl Manager {
             return self.close_settings();
         }
 
-        let atoms = self.atoms.as_ref().unwrap();
+        let atoms = interned(&self.atoms);
         self.conn.client_message(
             self.root,
             STRUCTURE_NOTIFY,

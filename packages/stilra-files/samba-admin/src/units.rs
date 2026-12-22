@@ -22,8 +22,26 @@ pub(super) fn smbd_running() -> Result<bool, Error> {
     systemctl(&["is-active", "--quiet", SMBD])
 }
 
+/// Ends every connection; people who still have a share connect again.
+pub(super) fn restart_smbd() -> Result<(), Error> {
+    systemctl(&["restart", SMBD])?
+        .then_some(())
+        .ok_or(Error::Failed)
+}
+
+pub(super) fn stop_smbd() -> Result<(), Error> {
+    systemctl(&["stop", SMBD])?
+        .then_some(())
+        .ok_or(Error::Failed)
+}
+
 fn active(unit: &str) -> Result<bool, Error> {
     systemctl(&["is-active", "--quiet", unit])
+}
+
+/// Whether sharing runs or would start at boot.
+pub(super) fn started() -> bool {
+    marker().exists() || smbd_running().unwrap_or(true)
 }
 
 /// Atomic, root-owned, never through a symlink.

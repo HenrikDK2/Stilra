@@ -1,3 +1,6 @@
+mod details;
+pub use details::AppDetails;
+
 use crate::{Applications, Launch};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -43,6 +46,9 @@ struct Entry {
     name: String,
     startup_class: Option<String>,
     executable: Option<PathBuf>,
+    program: Option<String>,
+    plays_sound: bool,
+    terminal: bool,
 }
 
 impl Default for AppGroups {
@@ -269,9 +275,13 @@ impl AppGroups {
                 .and_then(|command| command.into_iter().next())
                 .map(PathBuf::from)
                 .filter(|path| path.is_absolute() && crate::is_app_image(path));
+            let (plays_sound, terminal) = (entry.plays_sound(), entry.is_terminal_emulator());
             self.entries.insert(
-                entry.id,
+                entry.id.clone(),
                 Entry {
+                    program: details::program_of(&entry),
+                    plays_sound,
+                    terminal,
                     name: entry.name,
                     startup_class: entry.startup_wm_class,
                     executable,

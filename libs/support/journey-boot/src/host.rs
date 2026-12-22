@@ -149,6 +149,18 @@ impl Host {
 const REPLACED: Duration = Duration::from_secs(1);
 const WAIT: Duration = Duration::from_millis(5);
 
+/// Whether `path` was built by the crates that `just journey` leaves out: repository tools and
+/// their test stand-ins. No session runs them, and only the test build beside a gate links them,
+/// which can take longer than a listed file is waited for.
+fn repository_tool(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| {
+        let name = name.to_string_lossy();
+
+        name.contains("-fixture-")
+            || ["stilra-bench", "stilra-dev", "stilra-launch"].contains(&&*name)
+    })
+}
+
 /// Copy the executable files of `from`. The test build beside a gate replaces its own binaries
 /// here, and Cargo removes the old file before it links the new one, so a listed file can be
 /// gone for a moment.
@@ -162,7 +174,7 @@ fn copy_executables(from: &Path, to: &Path, patience: Duration) -> io::Result<()
         let path = entry?.path();
 
         // Cargo's dependency notes are no binaries, and a rebuild removes them until it ends.
-        if path.extension().is_some_and(|extension| extension == "d") {
+        if path.extension().is_some_and(|extension| extension == "d") || repository_tool(&path) {
             continue;
         }
 
@@ -298,5 +310,4 @@ pub fn secret() -> io::Result<String> {
 }
 
 #[cfg(test)]
-#[path = "host/tests.rs"]
 mod tests;

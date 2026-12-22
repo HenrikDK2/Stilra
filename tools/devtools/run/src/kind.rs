@@ -12,8 +12,6 @@ pub enum Kind {
     Diff(usize),
     /// `git status`, `log` or `show`; the index is that of the subcommand.
     Git(usize),
-    /// `grep` or `rg` as the program.
-    Grep,
     /// `cargo fmt` that writes.
     Fmt,
     Other,
@@ -70,7 +68,6 @@ pub fn detect(args: &[String]) -> Kind {
             (Some("cargo"), Some((_, "nextest" | "test" | "t"))) => Kind::Test,
             (Some("git"), Some((diff, "diff"))) => Kind::Diff(diff),
             (Some("git"), Some((at, "status" | "log" | "show"))) => Kind::Git(at),
-            (Some("grep" | "rg"), _) if at == 0 => Kind::Grep,
             (Some("cargo"), Some((_, "fmt"))) if !args.iter().any(|a| a == "--check") => Kind::Fmt,
             _ => continue,
         };
@@ -96,8 +93,6 @@ mod tests {
         assert_eq!(of("git -C dir diff --stat"), Kind::Diff(3));
         assert_eq!(of("git log diff"), Kind::Git(1));
         assert_eq!(of("git -C d status"), Kind::Git(3));
-        assert_eq!(of("rg -n x src"), Kind::Grep);
-        assert_eq!(of("echo grep"), Kind::Other);
         assert_eq!(of("cargo fmt"), Kind::Fmt);
         assert_eq!(of("cargo fmt -- --check"), Kind::Other);
         assert_eq!(of("git branch"), Kind::Other);

@@ -1,8 +1,12 @@
 //! Global pointer/touch/tablet hit-testing against arranged surfaces.
 
+use crate::handlers::ModalBlocks;
 use crate::state::{State, Surface};
 use std::cell::Cell;
 use wm_core::layout::Rect;
+
+/// Layer and place in the window stack: orders surfaces from the bottom to the top.
+type StackKey = (i8, Option<usize>);
 
 #[derive(Clone, Copy, Debug)]
 struct HitCacheEntry {
@@ -86,7 +90,7 @@ impl State {
     /// regions, or subsurfaces change.
     #[inline]
     pub(crate) fn invalidate_hit_cache(&self) {
-        self.motion_out.hit_cache.invalidate();
+        self.pointer.motion.hit_cache.invalidate();
     }
 
     /// Topmost input surface at a global point (pointer, touch, tablet).
@@ -124,13 +128,13 @@ impl State {
     ) -> Option<&Surface> {
         let px = x.floor() as i32;
         let py = y.floor() as i32;
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
 
         // PERF: O(1) pointer hit-test fast path while staying inside the cached
         // unoccluded rectangle of the last hit surface.
         if excluded_root.is_none()
-            && let Some(cached) = self.motion_out.hit_cache.entry.get()
-            && cached.generation == self.motion_out.hit_cache.generation.get()
+            && let Some(cached) = self.pointer.motion.hit_cache.entry.get()
+            && cached.generation == self.pointer.motion.hit_cache.generation.get()
             && cached.locked == locked
             && cached.surface_count == self.surfaces.len()
             && rect_contains(cached.valid_rect, px, py)
@@ -138,8 +142,8 @@ impl State {
             && s.id == cached.surface_id
             && s.rect == Some(cached.surface_rect)
             && s.mapped
-            && !s.drag_icon
-            && s.input_region.is_none()
+            && !s.drag.role
+            && s.regions.input.is_none()
         {
             return Some(s);
         }
@@ -153,44 +157,36 @@ impl State {
         excluded_root: Option<u32>,
         populate_cache: bool,
     ) -> Option<&Surface> {
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
         let px = x.floor() as i32;
         let py = y.floor() as i32;
         let point = Rect::new(px, py, 1, 1);
-        let stack_key = |surface: &Surface| {
-            (
-                surface.stack,
-                self.model
-                    .stack()
-                    .position(|id| Some(id) == surface.stack_root),
-            )
-        };
 
-        let mut has_modal: Option<bool> = None;
+        let mut modal: Option<Option<ModalBlocks>> = None;
         let mut best: Option<(usize, &Surface)> = None;
-        let mut best_key: Option<(i8, Option<usize>)> = None;
+        let mut best_key: Option<StackKey> = None;
 
         for (index, s) in self.surfaces.iter().enumerate() {
             if !s.rect.is_some_and(|r| r.clip(point) == point)
                 || (locked && !self.is_lock_input_surface(s))
-                || s.drag_icon
-                || !excluded_root.is_none_or(|id| s.id != id && s.stack_root != Some(id))
+                || s.drag.role
+                || !excluded_root.is_none_or(|id| s.id != id && s.order.root != Some(id))
                 || !s.accepts_input_at((x, y))
             {
                 continue;
             }
 
-            let modal_present =
-                *has_modal.get_or_insert_with(|| self.surfaces.iter().any(|o| o.modal && o.mapped));
-
-            // perf-ok: the walk runs only while a modal dialog is mapped, for surfaces under the point.
-            if modal_present && self.modal_blocks_pointer(s) {
+            if modal
+                .get_or_insert_with(|| self.modal_blocks())
+                .as_ref()
+                .is_some_and(|blocks| blocks.blocks(&self.surfaces, index))
+            {
                 continue;
             }
 
             if let Some((_, prev)) = best {
-                let prev_key = *best_key.get_or_insert_with(|| stack_key(prev));
-                let cur_key = stack_key(s);
+                let prev_key = *best_key.get_or_insert_with(|| self.stack_key(prev));
+                let cur_key = self.stack_key(s);
 
                 if cur_key >= prev_key {
                     best = Some((index, s));
@@ -207,56 +203,74 @@ impl State {
         // `(px, py)` so subsequent pointer motion inside this surface skips O(N) scans.
         if populate_cache
             && excluded_root.is_none()
-            && !has_modal.unwrap_or(false)
+            && !matches!(modal, Some(Some(_)))
             && best_surface.mapped
-            && best_surface.input_region.is_none()
+            && best_surface.regions.input.is_none()
             && let Some(surface_rect) = best_surface.rect
         {
-            let target_key = best_key.unwrap_or_else(|| stack_key(best_surface));
-            let mut valid = Some(surface_rect);
-
-            for other in &self.surfaces {
-                let Some(cur_valid) = valid else {
-                    break;
-                };
-                if other.id == best_surface.id || other.drag_icon {
-                    continue;
-                }
-                let Some(other_rect) = other.rect else {
-                    continue;
-                };
-                if locked && !self.is_lock_input_surface(other) {
-                    continue;
-                }
-                let overlap = cur_valid.clip(other_rect);
-                if overlap.w <= 0 || overlap.h <= 0 {
-                    continue;
-                }
-                if stack_key(other) >= target_key {
-                    valid = clip_out_occluder(cur_valid, other_rect, (px, py));
-                }
-            }
+            let key = best_key.unwrap_or_else(|| self.stack_key(best_surface));
+            let valid = self.unoccluded_around((px, py), (best_surface.id, key), surface_rect);
 
             if let Some(valid_rect) = valid {
-                self.motion_out.hit_cache.entry.set(Some(HitCacheEntry {
+                self.pointer.motion.hit_cache.entry.set(Some(HitCacheEntry {
                     index: best_index,
                     surface_id: best_surface.id,
                     surface_rect,
                     valid_rect,
                     surface_count: self.surfaces.len(),
                     locked,
-                    generation: self.motion_out.hit_cache.generation.get(),
+                    generation: self.pointer.motion.hit_cache.generation.get(),
                 }));
             }
         }
 
         Some(best_surface)
     }
+
+    fn stack_key(&self, surface: &Surface) -> StackKey {
+        let window = self
+            .model
+            .stack()
+            .position(|id| Some(id) == surface.order.root);
+
+        (surface.order.layer, window)
+    }
+
+    /// A part of `rect` around `point` that no surface above `target`, which shows there,
+    /// covers; `None` when one covers the point.
+    fn unoccluded_around(
+        &self,
+        point: (i32, i32),
+        (target, target_key): (u32, StackKey),
+        rect: Rect,
+    ) -> Option<Rect> {
+        let locked = self.session.lock.locked();
+        let mut valid = rect;
+
+        for other in &self.surfaces {
+            if other.id == target
+                || other.drag.role
+                || (locked && !self.is_lock_input_surface(other))
+            {
+                continue;
+            }
+
+            let Some(occluder) = other.rect else {
+                continue;
+            };
+
+            if !valid.clip(occluder).is_empty() && self.stack_key(other) >= target_key {
+                valid = clip_out_occluder(valid, occluder, point)?;
+            }
+        }
+
+        Some(valid)
+    }
 }
 
 impl Surface {
     fn accepts_input_at(&self, point: (f64, f64)) -> bool {
-        let Some(region) = &self.input_region else {
+        let Some(region) = &self.regions.input else {
             return true;
         };
 
@@ -280,10 +294,10 @@ mod tests {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         state.surfaces[0].mapped = true;
         state.surfaces[0].rect = Some(Rect::new(0, 0, 500, 500));
-        state.surfaces[0].stack = 0;
+        state.surfaces[0].order.layer = 0;
         state.surfaces[1].mapped = true;
         state.surfaces[1].rect = Some(Rect::new(200, 200, 100, 100));
-        state.surfaces[1].stack = 1;
+        state.surfaces[1].order.layer = 1;
         state.invalidate_hit_cache();
 
         // Probe points across both unoccluded and occluded regions; cached must always match uncached.
@@ -311,7 +325,7 @@ mod tests {
             state.surface_at((50.0, 50.0), None).map(|s| s.id),
             Some(id0)
         );
-        assert!(state.motion_out.hit_cache.entry.get().is_some());
+        assert!(state.pointer.motion.hit_cache.entry.get().is_some());
 
         // Move higher-stacking surface over (50, 50) and invalidate.
         state.surfaces[1].rect = Some(Rect::new(0, 0, 100, 100));

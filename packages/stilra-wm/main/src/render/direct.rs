@@ -1,11 +1,14 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
-use super::{State, Surface, direct_source::BufferInfo, image_rect, visibility};
-use crate::handlers::Buffer;
-use crate::handlers::content_type::Kind;
+mod scanout;
+pub(crate) use scanout::DirectScanout;
+
+use super::{Rect, State, Surface, direct_source::BufferInfo, image_rect, visibility};
+use crate::commit::hints::ContentKind;
 use crate::trace::Event;
 use std::sync::atomic::Ordering;
 use stilra_color::{ColorDescription, Transfer};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::shm::Buffer;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PresentPath {
@@ -90,13 +93,14 @@ impl Surface {
 
         let bytes = stride * rows;
 
-        if self.pixels.len() != bytes {
-            self.pixels = crate::state::PixelStorage::new(bytes);
+        if self.image.pixels.len() != bytes {
+            self.image.pixels = crate::state::PixelStorage::new(bytes);
         }
 
-        self.solid_rows
+        self.image
+            .solid_rows
             .resize(if source.alpha { rows } else { 0 }, None);
-        if !source.copy_rows((0, 0), &mut self.pixels, stride, stride, rows) {
+        if !source.copy_rows((0, 0), &mut self.image.pixels, stride, stride, rows) {
             frame.fault();
         }
 
@@ -104,7 +108,7 @@ impl Surface {
             frame.shm().map.discard_resident_pages();
         }
 
-        self.solid_rows.fill(None);
+        self.image.solid_rows.fill(None);
 
         !frame.is_shm()
     }
@@ -118,19 +122,19 @@ pub(crate) fn trace_import(trace: &mut crate::trace::Trace, id: u32) {
 
 impl State {
     pub(crate) fn present_path(&self) -> PresentPath {
-        self.present_path.unwrap_or(PresentPath::Compose)
+        self.direct.path.unwrap_or(PresentPath::Compose)
     }
 
     fn top_candidate(&self) -> Option<&Surface> {
         if self.bell_flash_rect().is_some()
-            || self.banner.is_some()
+            || self.overlays.banner.is_some()
             || self.veil_active()
             || self.render.anim.moving()
         {
             return None;
         }
 
-        let bounds = self.bounds();
+        let bounds = self.drawn_area();
         let scene = crate::effects::Scene {
             surfaces: &self.surfaces,
             model: &self.model,
@@ -140,14 +144,14 @@ impl State {
 
         let surface = scene
             .ordered()
-            .filter(|surface| surface.rect.is_some())
+            .filter(|surface| surface.rect.is_some() && self.reaches_drawn(surface))
             .last()?;
 
         (surface.mapped
-            && !surface.border
+            && !surface.decoration.border
             && (!self.model.floating(surface.id) || self.model.fullscreen(surface.id))
             && surface.full_opacity()
-            && surface.effects == Default::default()
+            && surface.material.effects == Default::default()
             && surface.scaling.placement.is_none()
             && image_rect(surface) == bounds
             && surface.buffer_rect() == bounds)
@@ -185,7 +189,7 @@ impl State {
 
     pub(crate) fn retain_candidate(&self, index: usize) -> bool {
         let surface = &self.surfaces[index];
-        let Some(buffer) = surface.pending.as_set() else {
+        let Some(buffer) = surface.staged.buffer.as_set() else {
             return false;
         };
 
@@ -200,19 +204,22 @@ impl State {
         }
 
         // KMS overlay planes show dma-bufs as they are; the planner checked the colour.
-        let dmabuf = buffer
-            .data::<crate::handlers::linux_dmabuf::Image>()
-            .is_some();
+        let dmabuf = buffer.data::<wm_buffer::dmabuf::Image>().is_some();
 
         if dmabuf && surface.mapped && self.overlay_shows(surface.id) {
             return true;
         }
 
+        let drawn = self.drawn_area();
+
         // GPU dma-bufs have no CPU view; only a KMS plane presents them.
-        (source.readable || self.scanout.is_some())
-            && source.width == self.w
-            && source.height == self.h
-            && (!source.alpha || surface.opaque.covers(self.bounds()))
+        (source.readable || self.direct.scanout.is_some())
+            && (source.width, source.height) == (drawn.w, drawn.h)
+            && (!source.alpha
+                || surface
+                    .regions
+                    .opaque
+                    .covers(Rect::new(0, 0, drawn.w, drawn.h)))
             && self.matches_output(surface, source.ten_bit)
             && (!surface.mapped
                 || (self.top_candidate().is_some_and(|top| top.id == surface.id)
@@ -227,13 +234,13 @@ impl State {
 
         // A null attach unmaps: the leased pixels are never shown again, so skip the copy.
         let unmapping = matches!(
-            self.surfaces[index].pending,
-            crate::handlers::staged::Update::Clear
+            self.surfaces[index].staged.buffer,
+            wm_buffer::staged::Update::Clear
         );
 
         if unmapping {
             self.surfaces[index].held = None;
-        } else if !self.surfaces[index].pending.is_preserved() && self.restore_lease(index) {
+        } else if !self.surfaces[index].staged.buffer.is_preserved() && self.restore_lease(index) {
             trace_import(&mut self.trace, self.surfaces[index].id);
         }
     }
@@ -245,33 +252,37 @@ impl State {
             .filter(|surface| self.primary_allows(surface.id))?;
         let ten_bit = surface.held.as_ref()?.ten_bit();
 
-        (visibility::opaque_image(surface, self.bounds()) && self.matches_output(surface, ten_bit))
-            .then(|| {
-                self.surfaces
-                    .iter()
-                    .position(|w| w.id == surface.id)
-                    .unwrap()
-            })
+        (visibility::opaque_image(surface, self.drawn_area())
+            && self.matches_output(surface, ten_bit))
+        .then(|| {
+            self.surfaces
+                .iter()
+                .position(|w| w.id == surface.id)
+                .unwrap()
+        })
     }
 
     pub(crate) fn prepare_present(&mut self) {
         self.show_renderer_notice();
         self.lock_composing();
-        self.render.anim.session_composing(self.seq.wrapping_add(1));
+        self.render
+            .anim
+            .session_composing(self.clock.seq.wrapping_add(1));
         self.note_black_composing();
 
         // Every scene change adds output damage, including a newly held buffer
         // (`State::import_shm`), so a clean frame keeps the last plan.
         let cursor_changed = self
+            .direct
             .planes
             .as_ref()
-            .is_some_and(|planner| planner.cursor_changed(self.cursor.generation()));
+            .is_some_and(|planner| planner.cursor_changed(self.pointer.cursor.generation()));
 
-        if self.planes.is_some() && (!self.dirty.is_empty() || cursor_changed) {
+        if self.direct.planes.is_some() && (!self.dirty.is_empty() || cursor_changed) {
             self.plan_planes();
         }
 
-        if self.present_path == Some(PresentPath::Compose)
+        if self.direct.path == Some(PresentPath::Compose)
             && self.surfaces.iter().all(|surface| surface.held.is_none())
         {
             return;
@@ -290,30 +301,32 @@ impl State {
             );
         }
 
-        let async_flip = self.allow_tearing
+        let async_flip = self.direct.allow_tearing
             && direct_index.is_some_and(|index| {
                 let surface = &self.surfaces[index];
-                let wants_async = surface.tearing.current
-                    || (!surface.tearing.requested()
-                        && surface.content_type.current() == Kind::Game);
+                let wants_async = surface.hints.tearing.current
+                    || (!surface.hints.tearing.requested()
+                        && surface.hints.content_type.current() == ContentKind::Game);
 
-                wants_async && !surface.timing.ready && self.model.fullscreen(surface.id)
+                wants_async && !surface.frames.timing.ready && self.model.fullscreen(surface.id)
             });
 
-        if self.present_path.is_none() || self.async_flip != async_flip {
+        if self.direct.path.is_none() || self.direct.async_flip != async_flip {
             self.trace.push(Event::Flip(async_flip));
-            self.async_flip = async_flip;
+            self.direct.async_flip = async_flip;
         }
 
-        if self.present_path.is_none() || self.present_path() != path {
-            self.dirty.add(self.bounds());
+        if self.direct.path.is_none() || self.present_path() != path {
+            self.dirty.add(self.drawn_area());
             self.trace.push(Event::Present(path));
-            self.present_path = Some(path);
+            self.direct.path = Some(path);
         }
 
         for index in 0..self.surfaces.len() {
             let surface = &self.surfaces[index];
-            let leased = surface.held.is_some() && !self.overlay_shows(surface.id);
+            let leased = surface.held.is_some()
+                && !self.overlay_shows(surface.id)
+                && surface.output.is_none_or(|output| self.views.draws(output));
 
             if Some(index) != direct_index && leased {
                 if self.restore_lease(index) {
@@ -323,17 +336,16 @@ impl State {
                 // Restore the full current image without consuming damage already
                 // received for the next wl_surface.commit.
                 let surface = &mut self.surfaces[index];
-                let full = super::Damage::full(surface.image_w, surface.image_h);
+                let full = super::Damage::full(surface.image.w, surface.image.h);
                 let pending = std::mem::replace(&mut surface.damage, full);
                 super::hdr_surface::import(self, index);
                 self.surfaces[index].damage = pending;
             }
         }
 
-        self.presented = direct_index.and_then(|index| self.surfaces[index].held.clone());
+        self.direct.presented = direct_index.and_then(|index| self.surfaces[index].held.clone());
     }
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "direct_tests.rs"]
 mod tests;

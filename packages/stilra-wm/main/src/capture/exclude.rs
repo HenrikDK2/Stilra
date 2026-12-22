@@ -9,10 +9,8 @@
 
 use crate::{render::Damage, state::Surface};
 #[cfg(feature = "unit-tests")]
-#[path = "exclude_anim_tests.rs"]
 mod anim_tests;
 #[cfg(feature = "unit-tests")]
-#[path = "exclude_tests.rs"]
 mod tests;
 use wm_core::{
     config::{ExcludeMode, ExcludeRule},
@@ -289,11 +287,15 @@ impl Exclusions {
                 break;
             };
 
-            let layer = node.layer.as_ref().map(|_| node.layer_namespace.as_str());
-            let app_id = node.app_id.as_deref();
+            let layer = node
+                .layer_shell
+                .role
+                .as_ref()
+                .map(|_| node.layer_shell.namespace.as_str());
+            let app_id = node.window.app_id.as_deref();
 
             for rule in &self.rules {
-                if rule.matches(app_id, &node.title, layer) {
+                if rule.matches(app_id, &node.window.title, layer) {
                     strongest = Some(stronger(strongest, rule.mode));
                 }
             }
@@ -374,17 +376,17 @@ fn stronger(held: Option<ExcludeMode>, mode: ExcludeMode) -> ExcludeMode {
 
 /// The surface `surface` is drawn for: subsurface or popup parent, else transient parent.
 fn parent<'a>(surface: &Surface, all: &'a [Surface]) -> Option<&'a Surface> {
-    let object = surface
-        .sub
+    let object = surface.sub.as_ref().map(|sub| &sub.parent).or(surface
+        .popups
+        .xdg
         .as_ref()
-        .map(|sub| &sub.parent)
-        .or(surface.popup.as_ref().map(|popup| &popup.parent));
+        .map(|popup| &popup.parent));
 
     if let Some(object) = object {
         return all.iter().find(|other| other.obj == *object);
     }
 
-    let id = surface.parent_id?;
+    let id = surface.window.parent_id?;
 
     all.iter().find(|other| other.id == id)
 }
@@ -401,10 +403,10 @@ fn drawn_rect(surface: &Surface) -> Option<Rect> {
 /// fills the content, else only the buffer, like damage culling.
 /// Surfaces that are translucent, animating, or have rounded corners are not opaque.
 fn opaque_area(surface: &Surface) -> Option<Rect> {
-    if surface.alpha
+    if surface.image.alpha
         || !surface.full_opacity()
         || surface.visual.is_some()
-        || surface.outline_corners.rounded()
+        || surface.decoration.corners.rounded()
     {
         return None;
     }

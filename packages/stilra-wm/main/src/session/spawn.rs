@@ -35,7 +35,7 @@ impl wayland_server::backend::ClientData for PortalPeer {
 
 impl crate::state::State {
     pub fn reap_programs(&mut self) {
-        for (name, result) in self.programs.reap() {
+        for (name, result) in self.session.programs.reap() {
             match result {
                 // The lock watcher is optional: a failure keeps its feature off without a banner.
                 Err(e) if name == "Lock" => stilra_log::warn!("app", "lock watcher failed: {e}"),
@@ -44,7 +44,7 @@ impl crate::state::State {
             }
         }
 
-        if let Err(e) = self.programs.reap_portal() {
+        if let Err(e) = self.session.programs.reap_portal() {
             stilra_log::warn!("app", "wm-portal reap failed: {e}");
         }
     }

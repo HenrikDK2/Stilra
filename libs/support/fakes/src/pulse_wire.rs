@@ -18,7 +18,7 @@ pub fn latency() -> Vec<u8> {
     [b"U".as_slice(), &[0; 8]].concat()
 }
 
-fn volume_pair(volume: u32) -> Vec<u8> {
+pub fn volume_pair(volume: u32) -> Vec<u8> {
     [
         b"v\x02".as_slice(),
         &volume.to_be_bytes(),
@@ -61,8 +61,40 @@ pub fn device(
     .concat()
 }
 
-/// One sink input entry.
+/// A property list of texts.
+pub fn properties(values: &[(&str, &str)]) -> Vec<u8> {
+    let mut list = b"P".to_vec();
+
+    for (key, value) in values {
+        let size = u32::try_from(value.len() + 1).expect("small property");
+        list.extend([string(key.as_bytes()), number(size)].concat());
+        list.extend(
+            [
+                b"x".as_slice(),
+                &size.to_be_bytes(),
+                value.as_bytes(),
+                b"\0",
+            ]
+            .concat(),
+        );
+    }
+    list.push(b'N');
+
+    list
+}
+
+/// One sink input entry without properties.
 pub fn playback(index: u32, label: &[u8], volume: u32, muted: bool) -> Vec<u8> {
+    stream(index, label, (volume, muted), &properties(&[]))
+}
+
+/// One sink input entry.
+pub fn stream(
+    index: u32,
+    label: &[u8],
+    (volume, muted): (u32, bool),
+    properties: &[u8],
+) -> Vec<u8> {
     [
         number(index),
         string(label),
@@ -77,7 +109,7 @@ pub fn playback(index: u32, label: &[u8], volume: u32, muted: bool) -> Vec<u8> {
         string(b"auto"),
         string(b"PipeWire"),
         vec![if muted { b'1' } else { b'0' }],
-        b"PN".to_vec(),
+        properties.to_vec(),
     ]
     .concat()
 }

@@ -15,6 +15,7 @@ mod hold;
 mod keyboard;
 mod launch;
 mod peek;
+pub(crate) mod primary;
 mod sketch;
 
 use sketch::Sketch;
@@ -30,6 +31,7 @@ pub struct Panel {
     pub(crate) icons_dirty: bool,
     sketches: [Sketch; 10],
     live: capture::Live,
+    primary: primary::Primary,
     launches: launch::Launches,
 }
 
@@ -49,14 +51,27 @@ impl State {
             Origin::Status
         };
 
-        let target = self.surfaces.iter().find(|surface| {
+        let outputs = &self.outputs;
+        let output = |index: usize| outputs.get(index).map(|output| output.id);
+        let wanted = [
+            output(self.model.focused_monitor()),
+            output(self.displays.monitors.primary(outputs)),
+        ];
+        let panels = self.surfaces.iter().filter(|surface| {
             surface.mapped
-                && surface.layer.is_some()
+                && surface.layer_shell.role.is_some()
                 && self
                     .panel
                     .clients
                     .iter()
                     .any(|obj| obj.id().same_client_as(&surface.obj.id()))
+        });
+        // The focused monitor's panel, else the primary one's.
+        let target = panels.min_by_key(|surface| {
+            wanted
+                .iter()
+                .position(|output| *output == Some(surface.layer_shell.output))
+                .unwrap_or(wanted.len())
         });
 
         if let Some(target) = target
@@ -114,8 +129,9 @@ pub(crate) fn is_trusted_panel(state: &State, client: &Client) -> bool {
         .get_data::<crate::capture::policy::Origin>()
         .is_some_and(|origin| {
             state
+                .consent
                 .policy
-                .panel_allowed(origin, state.programs.panel_pid())
+                .panel_allowed(origin, state.session.programs.panel_pid())
         })
 }
 
@@ -152,11 +168,13 @@ impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
 
         if obj.version() >= 6 {
             obj.session_actions(
-                state.programs.has_spawn(LOCK_COMMAND).into(),
-                state.programs.has_spawn(POWER_COMMAND).into(),
+                state.session.programs.has_spawn(LOCK_COMMAND).into(),
+                state.session.programs.has_spawn(POWER_COMMAND).into(),
             );
         }
 
+        state.send_primary_output(&obj);
+        state.send_focused_output(&obj);
         state.send_panel_icons(&obj);
         state.panel.clients.push(obj);
         state.panel.icons_dirty = true;
@@ -227,14 +245,14 @@ impl Dispatch<WmPanelV1, ()> for State {
             wm_panel_v1::Request::NextKeyboardLayout => state.next_keyboard_layout(),
             wm_panel_v1::Request::RunSessionAction {
                 action: WEnum::Value(action),
-            } if !state.session_lock.locked() => {
+            } if !state.session.lock.locked() => {
                 let command = match action {
                     SessionAction::Lock => LOCK_COMMAND,
                     SessionAction::Power => POWER_COMMAND,
                     _ => return,
                 };
 
-                let _ = state.programs.spawn(command);
+                let _ = state.session.programs.spawn(command);
             }
             _ => {}
         }

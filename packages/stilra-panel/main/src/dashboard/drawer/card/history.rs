@@ -2,11 +2,11 @@
 use super::{Card, ENTRY, rows};
 use crate::{
     Screen,
-    details::{
+    dashboard::details::{
         CardFocus, Kind, Options,
         notices::{ACTIONS, HEAD},
     },
-    popup::{Control, Detail},
+    dashboard::popup::{Control, Detail},
 };
 use stilra_app::ScrollDriver;
 use stilra_wlclient::PointerEvent;
@@ -149,7 +149,7 @@ impl Screen {
         let moving = history.advance(height, selected, now);
         let gliding = history
             .presence
-            .step(now, animate, crate::drawer::CONTENT_WIDTH);
+            .step(now, animate, crate::dashboard::drawer::CONTENT_WIDTH);
         let gone = history.presence.finished(now, animate);
         let settled = gone.is_some();
         if let Some(ids) = gone {
@@ -167,5 +167,4 @@ impl Screen {
 }
 
 #[cfg(test)]
-#[path = "history/tests.rs"]
 mod tests;

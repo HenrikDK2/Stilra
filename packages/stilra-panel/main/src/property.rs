@@ -1,9 +1,9 @@
 //! Ethernet copies only the value of an explicitly marked read-only property.
 use crate::{
     State,
-    details::{CardFocus, Kind, Options},
-    drawer::CardHit,
-    popup::{Control, Detail},
+    dashboard::details::{CardFocus, Kind, Options},
+    dashboard::drawer::CardHit,
+    dashboard::popup::{Control, Detail},
 };
 use std::cell::RefCell;
 use stilra_app::text_field::CopyStatus;
@@ -114,8 +114,8 @@ mod tests {
     use super::*;
     use crate::{
         Screen,
-        details::{self, Row},
-        drawer::Card,
+        dashboard::details::{self, Row},
+        dashboard::drawer::Card,
         input::keyboard,
     };
     use stilra_ui::{Painter, Shapes, Text, Theme, widgets::CopyFeedback};
@@ -132,6 +132,7 @@ mod tests {
             note: VALUE.into(),
             active: false,
             secured: false,
+            quiet: false,
             action: None,
             icon: None,
         });
@@ -186,7 +187,7 @@ mod tests {
             assert!(screen.options.reply.is_none());
             assert!(matches!(
                 screen.commands.as_slice(),
-                [crate::drawer::Command::Connect(path, text)] if path == "/ap" && text == "x"
+                [crate::dashboard::drawer::Command::Connect(path, text)] if path == "/ap" && text == "x"
             ));
         }
     }

@@ -1,32 +1,36 @@
 //! Named steps of one KMS frame: the early gate, the cursor path note and the bookkeeping.
 
-use super::super::{CursorPlane, blobs::Blobs, plan::Plan, restore::ColorRestore};
-use super::super::{Phase, Session, frame_trace, pacing, plan::Result, timing};
-use super::paint_dumb;
+use super::super::{Head, Phase, frame_trace, head::Company, pacing, plan::Result, timing};
+use super::super::{
+    blobs::Blobs, cursor::CursorPlane, plan::Plan, power::BUSY_NS, restore::ColorRestore,
+};
+use super::{paint_dumb, reuse::Link};
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm;
 
-impl Session<'_> {
+impl Head<'_> {
     /// Whether this frame may proceed, with `(vrr enabled, vrr changed)`; `None` when
     /// nothing is to be drawn now (gated, waiting, or finished by a cursor-only commit).
     pub(super) fn frame_gate(&mut self, state: &mut State) -> Result<Option<(bool, bool)>> {
-        state.discard_blanked_damage();
-
         if self.power_gate(state)? || self.phase == Phase::Paused {
             state.release_without_frame();
             return Ok(None);
         }
 
-        if !self.retry_flip.ready(self.phase, self.due) || self.pending.is_some() || state.exit {
+        if !self.retry_flip.ready(self.phase, self.pace.due)
+            || (self.modeset && stilra_sys::time::monotonic_ns() < self.busy_until)
+            || self.pending.is_some()
+            || state.session.exit
+        {
             return Ok(None);
         }
 
         // The greeter's picture stays on the plane until the wallpaper maps, briefly.
         if let Some(until) = state.login_hold(stilra_sys::time::monotonic_ns()) {
-            if self.deadline.is_none() {
-                self.timer.set_at(until)?;
-                self.deadline = Some(until);
+            if self.pace.deadline.is_none() {
+                self.pace.timer.set_at(until)?;
+                self.pace.deadline = Some(until);
             }
             return Ok(None);
         }
@@ -53,34 +57,31 @@ impl Session<'_> {
         self.sync_crtc_color(state);
 
         let enabled = self.plan.vrr.enabled(pacing::vrr_wants(state));
-        let changed = enabled != self.enabled;
+        let changed = enabled != self.vrr.enabled;
 
         if self.vblank.pending() && (state.dirty.is_empty() || changed || pacing::may_tear(state)) {
             return Ok(None);
         }
 
-        // The seat also moves on pointer warps and survives a VT switch.
-        let position = (state.hover.position.0 as i32, state.hover.position.1 as i32);
-
-        if (self.cursor.x, self.cursor.y) != position {
-            (self.cursor.x, self.cursor.y) = position;
-            self.cursor_moved |= state.cursor_motion_needs_frame();
-        }
-
-        self.note_cursor_image(&state.cursor);
+        self.pointer.follow(state);
+        self.note_cursor_image(&state.pointer.cursor);
 
         if !self.modeset && !changed {
             if state.dirty.is_empty()
-                && !self.cursor_moved
+                && !self.pointer.moved
                 && (!state.pending_callbacks() || self.queue_vblank(state)?)
             {
                 self.cancel_repaint()?;
                 return Ok(None);
             }
 
-            if !pacing::may_tear(state) && self.wait_for_repaint(state.seq.wrapping_add(1))? {
+            if !pacing::may_tear(state) && self.wait_for_repaint(state.clock.seq.wrapping_add(1))? {
                 return Ok(None);
             }
+        }
+
+        if state.gpu_taken(self.poll) {
+            return Ok(None);
         }
 
         self.cancel_repaint()?;
@@ -89,7 +90,7 @@ impl Session<'_> {
             return Ok(None);
         }
 
-        if self.cursor_moved
+        if self.pointer.moved
             && stilra_trace::profile::enabled()
             && let Some(reason) = self.cursor_refusal(state, enabled)
         {
@@ -99,6 +100,23 @@ impl Session<'_> {
         Ok(Some((enabled, changed)))
     }
 
+    /// Tries again later when the driver still works on the last change of this monitor.
+    pub(super) fn put_off(&mut self, state: &mut State, error: &std::io::Error) -> Result<bool> {
+        let busy = self.modeset
+            && self.company == Company::Beside
+            && error.raw_os_error() == Some(frame_trace::EBUSY);
+
+        if busy {
+            self.retry_repaint(state)?;
+            // Composing the picture again at every refresh would not help the driver.
+            self.busy_until = stilra_sys::time::monotonic_ns() + BUSY_NS;
+            self.pace.timer.set_at(self.busy_until)?;
+            self.pace.deadline = Some(self.busy_until);
+        }
+
+        Ok(busy)
+    }
+
     /// Records which path draws the cursor this frame.
     pub(super) fn note_cursor_path(
         state: &mut State,
@@ -106,14 +124,14 @@ impl Session<'_> {
         plane: bool,
         (software, vulkan): (bool, bool),
     ) {
-        let cpu_cursor = software && !(vulkan && state.cursor.pass.is_some());
-        state.cursor.path = match (cpu_cursor, software) {
+        let cpu_cursor = software && !(vulkan && state.pointer.cursor.pass.is_some());
+        state.pointer.cursor.path = match (cpu_cursor, software) {
             (false, true) => "gpu-pass",
             (false, false) => "plane",
             _ => "cpu",
         };
         frame_trace::planes(seq, cpu_cursor, plane && !software);
-        crate::profile::motion::cursor_path(match state.cursor.path {
+        crate::profile::motion::cursor_path(match state.pointer.cursor.path {
             "plane" => crate::profile::motion::PATH_PLANE,
             "gpu-pass" => crate::profile::motion::PATH_GPU_PASS,
             _ => crate::profile::motion::PATH_CPU,
@@ -126,53 +144,75 @@ impl Session<'_> {
         state: &mut State,
         (enabled, changed): (bool, bool),
         gpu: bool,
-    ) -> Result<()> {
+    ) {
         if changed || self.modeset {
             state
                 .trace
                 .push(Event::Number("kms-vrr", u64::from(enabled)));
         }
 
-        self.enabled = enabled;
+        self.vrr.enabled = enabled;
 
         if self.modeset {
             self.modeset = false;
+            self.lit_since = Some(stilra_sys::time::monotonic_ns());
             self.power_woke(state);
-            self.reconcile_inputs(state)?;
         }
 
-        self.cursor_moved = false;
-        state.trace_frame(Some(state.outputs[0].id), state.seq, true);
+        self.pointer.moved = false;
+        state.trace_frame(Some(state.drawn_output().id), state.clock.seq, true);
         timing::submit_composed(state);
-        self.pending = Some(state.seq);
-        self.shown_gpu = gpu;
-        let dumb = !gpu && !self.scanned_out;
+        self.pending = Some(state.clock.seq);
+        self.shown.gpu = gpu;
+        let dumb = !gpu && !self.shown.client;
         super::super::buffer::Record::presented(&mut self.buffers, self.next, dumb);
 
-        if let Some(scanout) = &mut state.scanout {
+        if let Some(scanout) = &mut state.direct.scanout {
             scanout.committed();
         }
 
         self.next ^= 1;
+    }
 
-        Ok(())
+    /// [`Self::compose_frame`], or `None` while the driver has no memory for the buffer.
+    pub(super) fn compose_or_wait(
+        &mut self,
+        state: &mut State,
+        input: Option<&mut wayland_server::Display<State>>,
+        enabled: bool,
+    ) -> Result<Option<(bool, bool, bool)>> {
+        match self.compose_frame(state, input, enabled) {
+            Err(error) if error.is::<super::dumb::NoBuffer>() => {
+                if !std::mem::replace(&mut self.no_buffer, true) {
+                    stilra_log::warn!("kms", "waiting to draw: {error}");
+                }
+
+                self.clips.committed(&self.plan.card, false);
+                self.retry_repaint(state)?;
+                Ok(None)
+            }
+            frame => {
+                self.no_buffer = false;
+                frame.map(Some)
+            }
+        }
     }
 
     /// Composes the frame into the next buffer: `(gpu, vulkan, software cursor)`.
-    pub(super) fn compose_frame(
+    fn compose_frame(
         &mut self,
         state: &mut State,
         input: Option<&mut wayland_server::Display<State>>,
         enabled: bool,
     ) -> Result<(bool, bool, bool)> {
         state.flush_before_compose(input)?;
-        state.capture.times.aims_for(self.timing.predicted());
-        let compose = frame_trace::begin(state, enabled, || self.timing.predicted());
+        state.capture.times.aims_for(self.pace.timing.predicted());
+        let compose = frame_trace::begin(state, enabled, || self.pace.timing.predicted());
         let software = self.cursor_in_software(state);
-        let allow = self.cursor_plane.is_some()
+        let allow = self.pointer.plane.is_some()
             && !software
             && self.buffers[self.next].matches_output(state);
-        state.direct_target = if allow {
+        state.direct.target = if allow {
             |_| PresentPath::DirectCopy
         } else {
             |_| PresentPath::Compose
@@ -180,14 +220,14 @@ impl Session<'_> {
 
         // A dma-buf presents directly only on the primary plane; a refused plane falls
         // back to copying it into the scanout buffer, which needs the same target.
-        state.direct_dmabuf = allow && state.planes.is_some();
+        state.direct.cpu_dmabuf = allow && state.direct.planes.is_some();
         state.prepare_present();
         let gpu = self.scan_out(state, software)?;
         let vulkan = gpu
             || paint_dumb(
                 &mut self.buffers,
                 self.next,
-                self.cursor,
+                self.pointer.rect,
                 state,
                 (&self.plan, software, &mut self.clips),
             )?;
@@ -196,52 +236,68 @@ impl Session<'_> {
 
         // A GPU frame is ready once its fence signals; the flip event reports that time.
         if gpu {
-            self.timing.compose_done(stilra_sys::time::monotonic_ns());
+            self.pace
+                .timing
+                .compose_done(stilra_sys::time::monotonic_ns());
         } else {
-            self.timing.frame_done(stilra_sys::time::monotonic_ns());
+            self.pace
+                .timing
+                .frame_done(stilra_sys::time::monotonic_ns());
         }
 
         Ok((gpu, vulkan, software))
     }
 }
 
-/// Presents the preserved link when the plan allows it; `true` when the link was reused.
-pub(super) fn link_reused(
-    watchdog: &StallWatchdog,
+/// Presents the preserved link when the plan allows it. Asked only for a `modeset`.
+pub(super) fn reuse_link(
+    (watchdog, company, modeset): (&StallWatchdog, Company, bool),
     (plan, blobs): (&Plan, &Blobs),
     req: &drm::AtomicRequest,
     state: &mut State,
     seq: u64,
-) -> bool {
+) -> Link {
+    if !modeset {
+        return Link::NeedsModeset;
+    }
+
     watchdog.restart();
-    let presented = super::reuse::present(plan, blobs, req, seq);
+    let link = super::reuse::present(plan, blobs, req, (seq, company.queue()));
     watchdog.restart();
-    state
-        .trace
-        .push(Event::Number("kms-link-reused", u64::from(presented)));
-    presented
+    state.trace.push(Event::Number(
+        "kms-link-reused",
+        u64::from(link == Link::Kept),
+    ));
+    link
 }
 
-/// Commits one atomic request (unless the link was reused) and reports the result to
+/// Commits one atomic request (unless the live link took it) and reports the result to
 /// the colour restore and the scanout state.
 pub(super) fn commit_atomic(
-    (watchdog, restore, plan): (&StallWatchdog, &mut ColorRestore, &Plan),
+    (watchdog, restore, plan, company): (&StallWatchdog, &mut ColorRestore, &Plan, Company),
     state: &mut State,
     request: &drm::AtomicRequest,
-    (seq, reused): (u64, bool),
+    (seq, link): (u64, Link),
 ) -> std::io::Result<()> {
-    let result = if reused {
-        Ok(())
-    } else {
-        // Give the blocking modeset and the work following it separate deadlines.
-        watchdog.restart();
-        let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET;
-        let result = frame_trace::atomic(seq, false, || request.commit(flags, seq));
-        watchdog.restart();
-        result
+    let result = match link {
+        Link::Kept => Ok(()),
+        Link::Busy => Err(std::io::Error::from_raw_os_error(frame_trace::EBUSY)),
+        Link::NeedsModeset => {
+            // Give the blocking modeset and the work following it separate deadlines.
+            watchdog.restart();
+            let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET | company.queue();
+            let result = frame_trace::atomic(seq, false, || request.commit(flags, seq));
+            watchdog.restart();
+            result
+        }
     };
     restore.committed(&plan.color, &result);
-    state.scanout_modeset(plan.crtc, &result);
+
+    // A queued one keeps the old framebuffers on screen until the flip.
+    if company == Company::Alone {
+        state.scanout_modeset(plan.crtc, &result);
+    }
+
     result
 }
 

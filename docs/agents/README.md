@@ -7,7 +7,7 @@ Load the base instructions under `.agent-harness/docs/agents/` first. Then read 
 | Role | Stilra additions |
 | --- | --- |
 | `lead` | [Integration and release](roles/lead.md) |
-| `worker`, `worker-big` | [Regression tests and handoff](roles/worker.md) |
+| `worker` | [Regression tests and handoff](roles/worker.md) |
 | `runner` | [Build and documentation checks](roles/runner.md) |
 | `reviewer` | [Project evidence](roles/reviewer.md) |
 | `scout` | Project rules only |

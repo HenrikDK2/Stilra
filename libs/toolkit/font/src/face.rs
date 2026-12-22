@@ -14,8 +14,6 @@ pub struct Face<'a> {
     pub(crate) coords: Vec<f32>,
     /// The font at this weight, in the shaping library.
     pub(crate) instance: harfrust::Font,
-    /// Shape plans built for this face.
-    pub(crate) plans: crate::plan::PlanCache,
     /// Features beyond the font's defaults: glyph-count changes off.
     features: Vec<harfrust::Feature>,
     /// Digits take fixed widths.
@@ -54,7 +52,6 @@ impl<'a> Face<'a> {
             px,
             weight,
             instance,
-            plans: Default::default(),
             features,
             tabular,
             coords,

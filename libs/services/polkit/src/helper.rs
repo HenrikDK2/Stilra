@@ -63,7 +63,7 @@ impl Helper {
 
         nonblocking(helper.output())?;
 
-        let input = helper.child.stdin.as_mut().unwrap();
+        let input = helper.child.stdin.as_mut().expect("stdin is piped");
         input.write_all(cookie.as_bytes())?;
         input.write_all(b"\n")?;
 
@@ -71,11 +71,11 @@ impl Helper {
     }
 
     fn output(&self) -> &ChildStdout {
-        self.child.stdout.as_ref().unwrap()
+        self.child.stdout.as_ref().expect("stdout is piped")
     }
 
     pub fn submit(&mut self, answer: &mut SecretInput) -> io::Result<()> {
-        answer.submit(self.child.stdin.as_mut().unwrap())
+        answer.submit(self.child.stdin.as_mut().expect("stdin is piped"))
     }
 
     pub fn read(&mut self) -> io::Result<Vec<Event>> {
@@ -83,7 +83,13 @@ impl Helper {
         let mut chunk = [0; 1024];
 
         loop {
-            match self.child.stdout.as_mut().unwrap().read(&mut chunk) {
+            match self
+                .child
+                .stdout
+                .as_mut()
+                .expect("stdout is piped")
+                .read(&mut chunk)
+            {
                 Ok(0) => {
                     events.push(Event::Failure);
                     break;

@@ -4,7 +4,7 @@ use stilra_x11::{Connection, Event, Packet, Reply, wm::Atoms};
 
 /// A connection that blocks for replies and queues events seen meanwhile.
 pub struct Driver {
-    pub c: Connection,
+    pub connection: Connection,
     /// Events that arrived while waiting for a reply, oldest first.
     events: VecDeque<Event>,
 }
@@ -27,7 +27,7 @@ impl Driver {
         }
 
         Ok(Self {
-            c: connection,
+            connection,
             events: VecDeque::new(),
         })
     }
@@ -38,15 +38,15 @@ impl Driver {
         sequence: u16,
         parse: impl FnOnce(Reply<'_>) -> io::Result<T>,
     ) -> io::Result<T> {
-        self.c.flush()?;
+        self.connection.flush()?;
 
         loop {
-            match self.c.next_packet()? {
+            match self.connection.next_packet()? {
                 Some(Packet::Reply(reply)) if reply.sequence == sequence => return parse(reply),
                 Some(Packet::Event(event)) => self.events.push_back(event),
                 Some(packet) => return Err(io::Error::other(format!("{packet:?}"))),
                 None => {
-                    self.c.read()?;
+                    self.connection.read()?;
                 }
             }
         }
@@ -54,18 +54,18 @@ impl Driver {
 
     /// Flushes, then returns the next event, queued ones first.
     pub fn event(&mut self) -> io::Result<Event> {
-        self.c.flush()?;
+        self.connection.flush()?;
 
         if let Some(event) = self.events.pop_front() {
             return Ok(event);
         }
 
         loop {
-            match self.c.next_packet()? {
+            match self.connection.next_packet()? {
                 Some(Packet::Event(event)) => return Ok(event),
                 Some(packet) => return Err(io::Error::other(format!("{packet:?}"))),
                 None => {
-                    self.c.read()?;
+                    self.connection.read()?;
                 }
             }
         }
@@ -76,7 +76,7 @@ impl Driver {
         let mut ids = Vec::new();
 
         for name in Atoms::NAMES {
-            let sequence = self.c.intern_atom(name.as_bytes(), false)?;
+            let sequence = self.connection.intern_atom(name.as_bytes(), false)?;
             ids.push(self.reply(sequence, |reply| Ok(reply.id()))?)
         }
 

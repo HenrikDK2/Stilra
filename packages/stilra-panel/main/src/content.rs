@@ -1,4 +1,4 @@
-use crate::{Result, config, desktop, services, widgets};
+use crate::{Result, config, rail::widgets, session::desktop, status::services};
 
 use stilra_app::{ClockReading, MinuteClock};
 use stilra_desktop::AppGroups;
@@ -40,6 +40,8 @@ pub(crate) struct Content {
     pub(crate) clock: ClockReading,
     pub(crate) text: Text,
     pub(crate) icons: stilra_icons::Icons,
+    /// Icons a new panel loaded before its first frame, until the other panels repaint them.
+    pub(crate) preloaded_icons: Vec<(stilra_wlclient::OutputId, String)>,
     pub(crate) dock: AppGroups,
     pub(crate) measure: bool,
     profile: bool,
@@ -64,6 +66,7 @@ impl Content {
                 &config.icon_theme,
                 stilra_desktop::icon_lookup(),
             ),
+            preloaded_icons: Vec::new(),
             dock: AppGroups::default(),
             config,
             clock: timer.start(&services.system.clock)?,
@@ -105,11 +108,21 @@ impl Content {
             self.dock.include_launch(&mut apps, key);
         }
 
-        widgets::Plan { numbers, apps }
+        widgets::Plan {
+            numbers,
+            apps,
+            output: None,
+        }
     }
 
-    pub(crate) fn rail(&mut self, height: i32, desktop: &desktop::Desktop) -> widgets::Rail {
-        let plan = self.plan(desktop);
+    pub(crate) fn rail(
+        &mut self,
+        height: i32,
+        desktop: &desktop::Desktop,
+        output: stilra_wlclient::OutputId,
+    ) -> widgets::Rail {
+        let mut plan = self.plan(desktop);
+        plan.output = Some(output);
 
         widgets::Rail::new(height, plan, desktop, &self.services)
     }

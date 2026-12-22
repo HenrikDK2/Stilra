@@ -54,20 +54,20 @@ fn disconnected() -> (wayland_server::Display<State>, State) {
     let (mut display, mut state) = harness.into_parts();
     let mut handle = display.handle();
     let (server, socket) = UnixStream::pair().unwrap();
-    let origin = Origin::new(&server, &state.policy);
+    let origin = Origin::new(&server, &state.consent.policy);
     let first = public(&mut handle, server, origin);
     state.take_lock(first.clone());
-    assert!(state.session_lock.owns(&first));
+    assert!(state.session.lock.owns(&first));
     state.prepare_present();
-    state.seq += 1;
-    state.lock_frame_shown(state.seq);
+    state.clock.seq += 1;
+    state.lock_frame_shown(state.clock.seq);
     // Sibling tests fork helper processes that briefly inherit this fd, so
     // dropping it alone may not hang up; shutdown acts on the shared socket.
     socket.shutdown(std::net::Shutdown::Both).unwrap();
     drop(socket);
     display.dispatch_clients(&mut state).unwrap();
-    assert!(state.session_lock.locked());
-    assert!(state.session_lock.owner.is_none());
+    assert!(state.session.lock.locked());
+    assert!(state.session.lock.owner.is_none());
     (display, state)
 }
 
@@ -84,7 +84,7 @@ fn refuse_public(reexec: bool) {
     )
     .unwrap();
     let (mut peer, _) = listener.accept().unwrap();
-    let origin = Origin::new(&peer, &state.policy);
+    let origin = Origin::new(&peer, &state.consent.policy);
     assert_eq!(origin.pid, Some(child.id()));
     peer.write_all(&[u8::from(reexec)]).unwrap();
     let mut ready = [0];
@@ -93,8 +93,8 @@ fn refuse_public(reexec: bool) {
     let other = public(&mut display.handle(), peer, origin);
     state.take_lock(other.clone());
     state.unlock_from(&other);
-    assert!(state.session_lock.locked());
-    assert!(state.session_lock.owner.is_none());
+    assert!(state.session.lock.locked());
+    assert!(state.session.lock.owner.is_none());
 }
 
 #[stilra_unit::test]
@@ -117,24 +117,25 @@ fn supervised_unlock_needs_both_request_and_successful_exit() {
         let handle = display.handle();
         let mut command = Command::new("/bin/sh");
         command.args(["-c", if succeeds { "exit 0" } else { "exit 1" }]);
-        state.session_lock.fixture = Some(command);
-        state.session_lock.attempts = 1;
+        state.session.lock.fixture = Some(command);
+        state.session.lock.attempts = 1;
         state.recover_lock(&handle);
-        let recovery = state.session_lock.recovery.as_ref().unwrap();
+        let recovery = state.session.lock.recovery.as_ref().unwrap();
         let object = recovery
             .client
             .create_resource::<lock::ExtSessionLockV1, _, State>(&handle, 1, ())
             .unwrap();
         state.take_lock(object.clone());
-        assert!(state.session_lock.owns(&object));
-        assert!(state.session_lock.watcher_managed());
+        assert!(state.session.lock.owns(&object));
+        assert!(state.session.lock.watcher_managed());
         if request {
             state.unlock_from(&object);
         }
-        assert!(state.session_lock.locked());
+        assert!(state.session.lock.locked());
         assert!(!state.render.anim.scene_overlay());
         state
-            .session_lock
+            .session
+            .lock
             .recovery
             .as_mut()
             .unwrap()
@@ -142,7 +143,7 @@ fn supervised_unlock_needs_both_request_and_successful_exit() {
             .wait()
             .unwrap();
         state.recover_lock(&handle);
-        assert_eq!(state.session_lock.locked(), !(request && succeeds));
+        assert_eq!(state.session.lock.locked(), !(request && succeeds));
     }
 }
 
@@ -151,18 +152,18 @@ fn public_lock_cannot_signal_sleep_readiness_or_suppress_retry() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
     let (server, _peer) = UnixStream::pair().unwrap();
-    let origin = Origin::new(&server, &state.policy);
+    let origin = Origin::new(&server, &state.consent.policy);
     let public = public(&mut display.handle(), server, origin);
     state.take_lock(public.clone());
-    assert!(state.session_lock.locked());
-    assert!(!state.session_lock.watcher_managed());
+    assert!(state.session.lock.locked());
+    assert!(!state.session.lock.watcher_managed());
     state.unlock_from(&public);
-    assert!(!state.session_lock.watcher_managed());
+    assert!(!state.session.lock.watcher_managed());
 }
 
 /// Ends the running replacement as a crash, `mapped` seconds after it drew.
 fn crash_replacement(state: &mut State, mapped: Option<u64>) {
-    let recovery = state.session_lock.recovery.as_mut().unwrap();
+    let recovery = state.session.lock.recovery.as_mut().unwrap();
     recovery.child.wait().unwrap();
     recovery.mapped = mapped.map(|secs| monotonic_ns().saturating_sub(secs * 1_000_000_000));
 }
@@ -170,7 +171,7 @@ fn crash_replacement(state: &mut State, mapped: Option<u64>) {
 fn respawn(state: &mut State, handle: &DisplayHandle) {
     let mut command = Command::new("/bin/sh");
     command.args(["-c", "exit 1"]);
-    state.session_lock.fixture = Some(command);
+    state.session.lock.fixture = Some(command);
     state.recover_lock(handle);
 }
 
@@ -179,18 +180,18 @@ fn replacement_that_drew_before_crashing_is_replaced_again() {
     let (display, mut state) = disconnected();
     let handle = display.handle();
     respawn(&mut state, &handle);
-    assert!(state.session_lock.recovery.is_some());
+    assert!(state.session.lock.recovery.is_some());
     crash_replacement(&mut state, Some(60));
     respawn(&mut state, &handle);
-    assert!(state.session_lock.recovery.is_some());
+    assert!(state.session.lock.recovery.is_some());
     // Without a mapped surface the next crash uses up an attempt, not all of them.
     crash_replacement(&mut state, None);
     respawn(&mut state, &handle);
-    assert!(state.session_lock.recovery.is_some());
+    assert!(state.session.lock.recovery.is_some());
     crash_replacement(&mut state, None);
     respawn(&mut state, &handle);
     assert!(
-        state.session_lock.recovery.is_none(),
+        state.session.lock.recovery.is_none(),
         "unmapped crashes stay capped"
     );
 }
@@ -204,8 +205,8 @@ fn quick_crash_loop_of_mapped_replacements_waits_before_the_next_one() {
         crash_replacement(&mut state, Some(0));
         respawn(&mut state, &handle);
     }
-    assert!(state.session_lock.recovery.is_none());
-    state.session_lock.started = Some(monotonic_ns().saturating_sub(31_000_000_000));
+    assert!(state.session.lock.recovery.is_none());
+    state.session.lock.started = Some(monotonic_ns().saturating_sub(31_000_000_000));
     respawn(&mut state, &handle);
-    assert!(state.session_lock.recovery.is_some());
+    assert!(state.session.lock.recovery.is_some());
 }

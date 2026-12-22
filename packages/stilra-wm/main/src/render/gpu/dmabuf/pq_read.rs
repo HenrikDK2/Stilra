@@ -3,7 +3,6 @@
 //! (`Uploads::read_pq`), which lands in `surface.pixels` once that frame
 //! completes (`State::land_half_float`), described as PQ BT.2020.
 use super::{Imports, Sampling, samples_current, shadow};
-use crate::handlers::linux_dmabuf::Image;
 use crate::state::{State, Surface};
 use std::collections::{HashMap, HashSet};
 use std::io::Result;
@@ -11,6 +10,7 @@ use std::sync::LazyLock;
 use stilra_color::{ColorDescription, Options, Primaries, Transfer, Transform};
 use stilra_sys_vulkan::{shaders, vk::Uploads};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::dmabuf::Image;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
@@ -78,7 +78,7 @@ impl Imports {
             return Ok(());
         };
 
-        let color = read_color(&shadow::source(surface), surface.alpha);
+        let color = read_color(&shadow::source(surface), surface.image.alpha);
         let native = super::super::hdr::native_texture(surface.id);
         // Readers resample the copy as they would the buffer, which may be shown scaled.
         let Some(size) = buffer

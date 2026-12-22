@@ -1,11 +1,10 @@
 //! KMS session glue: builds the plane request each frame and merges it into the commit.
 #[cfg(feature = "unit-tests")]
-#[path = "session_tests.rs"]
 mod tests;
 
 use super::{CardDevice, CursorImage, request::Assignment};
 use crate::{
-    backend::kms::{Session, plan::Result},
+    backend::kms::{Head, plan::Result},
     state::State,
 };
 
@@ -37,7 +36,7 @@ fn apply_with(
         return Ok(());
     }
 
-    if let Some(scanout) = &state.scanout {
+    if let Some(scanout) = &state.direct.scanout {
         apply(scanout.request())?;
     }
 
@@ -45,16 +44,27 @@ fn apply_with(
 }
 
 fn reset_for_modeset(state: &mut State, scanned_out: &mut bool) {
-    if let Some(scanout) = &mut state.scanout {
+    if let Some(scanout) = &mut state.direct.scanout {
         scanout.clear_request();
     }
-    if let Some(planner) = &mut state.planes {
+    if let Some(planner) = &mut state.direct.planes {
         planner.clear_all_surface_rejections();
     }
     *scanned_out = false;
 }
 
-impl Session<'_> {
+/// What the last committed frame put on the primary plane.
+#[derive(Default)]
+pub(in crate::backend::kms) struct Shown {
+    /// A client buffer.
+    pub client: bool,
+    /// A GPU frame: not software, not a client buffer.
+    pub gpu: bool,
+    /// Consecutive GPU page flips that landed; two free the dumb buffers.
+    pub gpu_flips: super::dumb_idle::GpuStreak,
+}
+
+impl Head<'_> {
     /// Plans this frame's planes. While a client buffer is on the primary plane nothing
     /// is composed; the first composed frame after it repaints the whole output.
     pub(in crate::backend::kms) fn scan_out(
@@ -66,11 +76,11 @@ impl Session<'_> {
         // Use the initial modeset request and its composed buffer first, and
         // drop any previous frame's plane request and closed fence references.
         if self.modeset {
-            reset_for_modeset(state, &mut self.scanned_out);
+            reset_for_modeset(state, &mut self.shown.client);
             return Ok(false);
         }
 
-        let Some(scanout) = &state.scanout else {
+        let Some(scanout) = &state.direct.scanout else {
             return Ok(false);
         };
 
@@ -82,11 +92,13 @@ impl Session<'_> {
         let device = self.scanout_device.as_mut().expect("device created above");
         // A frame that draws the pointer itself (HDR, oversized sprite) must not also
         // plan the plane: its buffer still holds the last plane image, the white arrow.
-        let plane = self.cursor_plane.as_ref().filter(|_| !software_cursor);
+        let shown = !software_cursor && !self.pointer.away;
+        let plane = self.pointer.plane.as_ref().filter(|_| shown);
         let cursor = plane.map(|plane| CursorImage {
             fb: plane.images.fb(),
-            rect: state
-                .kms_cursor_rect((plane.images.size().0 as i32, plane.images.size().1 as i32)),
+            rect: state.on_monitor(
+                state.kms_cursor_rect((plane.images.size().0 as i32, plane.images.size().1 as i32)),
+            ),
         });
 
         let (client, gpu) =
@@ -96,7 +108,7 @@ impl Session<'_> {
             // Record direct-scanout damage clips before clearing dirty.
             self.clips.record(
                 super::super::damage_clips::ClipSource::Direct,
-                state.dirty.iter(),
+                state.dirty.iter().map(|rect| state.on_monitor(rect)),
             );
             // The composed buffers are hidden; leaving scanout repaints them in full.
             state.dirty.clear();
@@ -107,15 +119,15 @@ impl Session<'_> {
         } else if gpu {
             self.clips
                 .commit_scratch(super::super::damage_clips::ClipSource::Gpu);
-        } else if self.scanned_out {
-            state.dirty.add(state.bounds());
+        } else if self.shown.client {
+            state.dirty.add(state.drawn_area());
 
             for buffer in &mut self.buffers {
-                buffer.damage.add(state.bounds());
+                buffer.damage.fill();
             }
         }
 
-        self.scanned_out = client;
+        self.shown.client = client;
 
         Ok(gpu)
     }
@@ -128,21 +140,22 @@ impl Session<'_> {
         }
 
         state.cancel_gpu_frame();
-        if let Some(scanout) = &mut state.scanout {
+        if let Some(scanout) = &mut state.direct.scanout {
             scanout.request.clear();
             scanout.fences.clear();
         }
 
-        state.dirty.add(state.bounds());
-        let deadline = stilra_sys::time::monotonic_ns() + state.outputs[0].refresh_period_ns();
-        self.timer.set_at(deadline)?;
-        self.deadline = Some(deadline);
+        state.dirty.add(state.drawn_area());
+        let deadline = stilra_sys::time::monotonic_ns() + state.drawn_output().refresh_period_ns();
+        self.pace.timer.set_at(deadline)?;
+        self.pace.deadline = Some(deadline);
         Ok(())
     }
 
     /// A page flip completed: framebuffers the old frame showed may be freed.
     pub(in crate::backend::kms) fn scanout_flipped(&mut self, state: &mut State) {
-        if let (Some(scanout), Some(device)) = (&mut state.scanout, &mut self.scanout_device) {
+        if let (Some(scanout), Some(device)) = (&mut state.direct.scanout, &mut self.scanout_device)
+        {
             scanout.flipped(device);
         }
 
@@ -159,9 +172,9 @@ impl Session<'_> {
         }
         stilra_sys::opt_active!("kms-dumb-lazy");
 
-        let idle = self.shown_gpu && !self.scanned_out && !self.modeset && self.pending.is_none();
+        let idle = self.shown.gpu && !self.shown.client && !self.modeset && self.pending.is_none();
 
-        if self.gpu_flips.landed(idle) {
+        if self.shown.gpu_flips.landed(idle) {
             for buffer in &mut self.buffers {
                 buffer.release();
             }

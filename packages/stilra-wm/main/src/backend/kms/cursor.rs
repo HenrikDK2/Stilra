@@ -8,18 +8,18 @@
 
 mod color;
 mod flip;
+mod plane;
 
 use super::buffer::OwnedFramebuffer;
-use super::{CursorPlane, Plan, Session, plan::Result};
-use crate::backend::sprite::sprite_rect;
+use super::{Head, plan::Result};
 use crate::cursor_theme::Image;
-use crate::handlers::cursor_shape::Cursor;
 use crate::render::output_color::OutputColor;
 pub(super) use color::ColorFacts;
 use color::{encode_sprite, probes};
-use flip::{FlipState, commit_plane_visibility};
+use flip::FlipState;
+pub(super) use plane::{CursorPlane, Pointer, Target, plane};
 use stilra_sys_display::drm;
-use wm_core::layout::Rect;
+use wm_input::cursor::Cursor;
 
 /// Plane buffer size when the driver reports no cursor capability.
 const LEGACY_SIZE: (u32, u32) = (64, 64);
@@ -139,137 +139,12 @@ impl CursorImages {
     }
 }
 
-/// The cursor plane with its properties and images; `None` without a plane or
-/// when its buffers cannot be made (software cursor).
-pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane>> {
-    let card = &plan.card;
-
-    let Some(id) = plan.cursor else {
-        return Ok(None);
-    };
-
-    // Drivers without the capability report 64x64, the legacy cursor size.
-    let size = sanitize_cursor_size(card.cursor_size().ok());
-
-    let Ok(images) = CursorImages::new(card, size, &Image::arrow()) else {
-        return Ok(None);
-    };
-
-    let prop = |key: &str| -> Result<_> {
-        let p = plan
-            .props
-            .iter()
-            .find(|p| p.0 == id && p.1 == key)
-            .ok_or("missing cursor property")?;
-
-        Ok(card.scalar_property(p.2)?)
-    };
-
-    Ok(Some(CursorPlane {
-        id,
-        fb: prop("FB_ID")?,
-        crtc: prop("CRTC_ID")?,
-        x: prop("CRTC_X")?,
-        y: prop("CRTC_Y")?,
-        images,
-        request: card.atomic_request(),
-        visible: true,
-        pending_visible: None,
-        flip_stale: true,
-    }))
-}
-
-/// Where and how one frame shows the pointer.
-pub(super) struct Target<'a> {
-    pub pointer: Rect,
-    pub crtc: u32,
-    /// The frame draws the pointer itself; the plane detaches.
-    pub software: bool,
-    /// HDR output colour the sprite is pre-encoded for.
-    pub color: Option<&'a OutputColor>,
-}
-
-impl<'a> Target<'a> {
-    pub(super) fn of(
-        pointer: Rect,
-        crtc: u32,
-        software: bool,
-        state: &'a crate::state::State,
-    ) -> Self {
-        Self {
-            pointer,
-            crtc,
-            software,
-            color: state.render.output_color.as_deref(),
-        }
-    }
-}
-
-impl CursorPlane {
-    /// Whether the plane can show the pointer's current image.
-    pub(super) fn fits(&self, cursor: &Cursor) -> bool {
-        self.images.fits(cursor.image())
-    }
-
-    /// Move the plane to the sprite for a pointer at `pointer`, switching to a
-    /// new image first when the cursor changed. Software cursor composition
-    /// detaches the plane until a frame can use it again.
-    pub(super) fn place(
-        &mut self,
-        req: &mut drm::AtomicRequest,
-        target: Target<'_>,
-        cursor: &Cursor,
-    ) -> Result<()> {
-        let Target {
-            pointer,
-            crtc,
-            software,
-            color,
-        } = target;
-
-        if software {
-            if self.visible || self.flip_stale {
-                req.set(self.id, &self.fb, 0)?;
-                req.set(self.id, &self.crtc, 0)?;
-            }
-            self.pending_visible = Some(false);
-
-            return Ok(());
-        }
-
-        let image = cursor.image();
-        let sprite = sprite_rect(pointer, image);
-        let fb = self.images.update(image, cursor.generation(), color)?;
-        // Scanout planning may have detached this plane in the same request.
-        req.set(self.id, &self.fb, fb.into())?;
-        req.set(self.id, &self.crtc, crtc.into())?;
-        self.pending_visible = Some(true);
-
-        req.set(self.id, &self.x, sprite.x as u64)?;
-        req.set(self.id, &self.y, sprite.y as u64)?;
-
-        Ok(())
-    }
-
-    /// Finalizes staged cursor buffer and visibility state after an atomic commit.
-    pub(super) fn committed(&mut self, ok: bool, bypassed_flip: bool) {
-        self.images.committed(ok);
-        commit_plane_visibility(
-            &mut self.visible,
-            &mut self.pending_visible,
-            &mut self.flip_stale,
-            ok,
-            bypassed_flip,
-        );
-    }
-}
-
-impl Session<'_> {
+impl Head<'_> {
     /// A new cursor image redraws like a pointer move.
     pub(super) fn note_cursor_image(&mut self, cursor: &Cursor) {
-        if cursor.generation() != self.cursor_generation {
-            self.cursor_generation = cursor.generation();
-            self.cursor_moved = true;
+        if cursor.generation() != self.pointer.generation {
+            self.pointer.generation = cursor.generation();
+            self.pointer.moved |= !self.pointer.away;
         }
     }
 
@@ -278,10 +153,11 @@ impl Session<'_> {
     /// repaints both scanout buffers whole: the sprite is baked into them.
     pub(super) fn cursor_in_software(&mut self, state: &mut crate::state::State) -> bool {
         state
-            .profile_capture
-            .set_cursor_plane(self.cursor_plane.is_some());
+            .diagnostics
+            .capture
+            .set_cursor_plane(self.pointer.plane.is_some());
 
-        let Some(plane) = &self.cursor_plane else {
+        let Some(plane) = &self.pointer.plane else {
             return true;
         };
 
@@ -292,14 +168,14 @@ impl Session<'_> {
         // says the pointer is not on the plane; it never forces a CPU compose.
         let size = (plane.images.size().0 as i32, plane.images.size().1 as i32);
         let cursor_refused = cursor_plane_refused(state, size);
-        let software = state.profile_capture.software_cursor()
+        let software = state.diagnostics.capture.software_cursor()
             || cursor_refused
-            || !plane.fits(&state.cursor)
+            || !plane.fits(&state.pointer.cursor)
             || !ColorFacts::allowed(state);
 
-        if software == plane.visible {
+        if software == plane.visible && !self.pointer.away {
             for buffer in &mut self.buffers {
-                buffer.damage.add(state.bounds());
+                buffer.damage.fill();
             }
         }
 
@@ -356,20 +232,22 @@ impl crate::State {
     /// does not change the output, but capture can still need that position.
     pub(super) fn cursor_motion_needs_frame(&self) -> bool {
         !self
+            .pointer
             .cursor
             .source
             .as_ref()
             .is_some_and(|source| source.surface.is_none())
-            || self.cursor.image().pixels.as_slice() != [0]
+            || self.pointer.cursor.image().pixels.as_slice() != [0]
             || self.capture.active()
-            || self.profile_capture.software_cursor()
+            || self.diagnostics.capture.software_cursor()
     }
 }
 
 fn cursor_plane_refused(state: &mut crate::state::State, plane_size: (i32, i32)) -> bool {
     let rect = state.kms_cursor_rect(plane_size);
-    let generation = state.cursor.generation();
+    let generation = state.pointer.cursor.generation();
     state
+        .direct
         .planes
         .as_mut()
         .is_some_and(|planner| planner.sync_cursor_refusal(generation, rect))

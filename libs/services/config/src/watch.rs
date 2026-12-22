@@ -56,7 +56,7 @@ impl WatchedConfig {
         let path = path.into();
         let watch = if is_managed(&path) {
             let watch = DirectoryWatch::new(&[])?;
-            watch.add(path.parent().unwrap())?;
+            watch.add(path.parent().expect("a managed file has a directory"))?;
             SourceWatch::Managed(watch)
         } else {
             let original = Watch::following(&path)?;

@@ -52,7 +52,7 @@ pub struct Recording {
     held: HashSet<u64>,
     /// Oldest event of each thread in the trace.
     held_from_ns: HashMap<i64, i64>,
-    /// When the trace's newest event ended. Later samples are not part of the capture.
+    /// When the dump ended. Later samples are not part of the capture.
     held_until_ns: i128,
     /// Samples the analyzers get, the trace's included.
     budget: i64,
@@ -131,7 +131,7 @@ impl Recording {
         }
     }
 
-    /// Python `bool(recording)`: the index lists segments.
+    /// The index lists segments.
     pub fn is_some(&self) -> bool {
         !self.rows.is_empty()
     }
@@ -148,6 +148,16 @@ impl Recording {
             .map(|row| row.index["last_ns"].as_i64().unwrap_or(0))
             .max()?;
         (last != 0).then_some(last)
+    }
+
+    /// When the capture ended, by its own account `captured`. The newest sample stands in only
+    /// when that says nothing: segments written during the dump hold samples from after it.
+    pub fn end_ns(&self, captured: i64) -> Option<i64> {
+        if captured > self.first_ns().unwrap_or(0) {
+            Some(captured)
+        } else {
+            self.last_ns()
+        }
     }
 
     fn load(&self, index: usize) -> Option<(Vec<String>, Vec<Record>)> {
@@ -170,8 +180,10 @@ impl Recording {
     }
 
     /// Add the dump's own compositor events so `totals` covers the whole span, and remember
-    /// them so that no segment repeats one.
-    pub fn count_trace(&mut self, events: &[Value]) {
+    /// them so that no segment repeats one. `ended_ns` is when the dump copied its last event;
+    /// the compositor adds the interval of the dump itself, which ends later.
+    pub fn count_trace(&mut self, events: &[Value], ended_ns: Option<i64>) {
+        let mut newest_end = None;
         self.held.reserve(events.len());
 
         for item in events {
@@ -187,10 +199,13 @@ impl Recording {
                 let oldest = self.held_from_ns.entry(item["tid"].i()).or_insert(stamp);
                 *oldest = stamp.min(*oldest);
                 self.held.insert(scan::of_event(&name, item));
-                self.held_until_ns = self.held_until_ns.max(end);
+                newest_end = newest_end.max(Some(end));
                 self.count(&name, 1, busy);
             }
         }
+
+        // Without any end nothing says that a sample came after the capture.
+        self.held_until_ns = ended_ns.map(i128::from).or(newest_end).unwrap_or(i128::MAX);
     }
 
     /// Session events of `pid` that the trace given to [`count_trace`](Self::count_trace) does

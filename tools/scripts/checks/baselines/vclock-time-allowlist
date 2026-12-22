@@ -6,7 +6,6 @@ libs/facade/app/src/lock_watch.rs
 libs/facade/app/src/solid_overlay.rs
 libs/platform/disk-image/src/lib.rs
 libs/platform/os/src/file_usage.rs
-libs/platform/scale/src/region.rs
 libs/platform/sys-profiling/src/perf/timer.rs
 libs/platform/sys/src/event/signal.rs
 libs/platform/sys-proc/src/process_output.rs
@@ -45,9 +44,6 @@ packages/stilra-panel/main/src/render/screen/rail.rs
 packages/stilra-panel/main/src/render/screen/reflow.rs
 packages/stilra-polkit/main/src/keyring/lifetime.rs
 packages/stilra-wm/bench/src/pointer.rs
-packages/stilra-wm/portal-picker/src/host_field.rs
-packages/stilra-wm/portal-picker/src/host_timers.rs
-packages/stilra-wm/portal-picker/src/host_wm.rs
 packages/stilra-wm/main/src/backend/kms/fake_clock/compose.rs
 packages/stilra-wm/main/src/backend/kms/hdr_auto.rs
 packages/stilra-wm/kms/src/plan/hdr/auto.rs

@@ -41,7 +41,7 @@ impl Dispatch<ExtOutputImageCaptureSourceManagerV1, ()> for State {
         if let output_manager::Request::CreateSource { source, output } = request {
             init.init(
                 source,
-                Source::Output(crate::handlers::output::output_id(&output)),
+                Source::Output(crate::output::outputs::output_id(&output)),
             );
         }
     }

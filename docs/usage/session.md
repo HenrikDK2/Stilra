@@ -1,9 +1,11 @@
 # Sessions
 
+Power, locking, agents.
+
 ## Session environment
 
 Start components through [installation](install.md); logout stops them.
-Use **Mod+Shift+E** to log out; **Ctrl+Alt+Backspace** exits an unlocked session.
+**Mod+Shift+E** logs out; **Ctrl+Alt+Backspace** exits an unlocked session.
 
 ## Scheduling
 
@@ -11,16 +13,12 @@ The compositor requests nice `-5` via RTKit or the kernel without retaining the 
 
 ## State across restarts
 
-Wallpaper publishers save each output’s latest slide under a shared directory lock.
-
 Settings, dock pins, input preferences and display configuration persist.
 Windows, workspace selection and temporary UI state reset.
 
 ## Idle and power
 
-The panel tracks pending logind brightness changes until the last reply, including rejected writes, then rereads the hardware level.
-
-Configure in [shared config](configuration.md):
+Set in [config](configuration.md):
 
 ```conf
 idle {
@@ -32,15 +30,13 @@ idle {
 ```
 
 Screen-off blanks, then powers displays down; input wakes them, lock first
-when locked. Captured displays stay on, black. Monitors dropping off in standby
-keep their place. Hidden programs keep drawing once a second.
+when locked. Displays stay on, black, while captured. Monitors dropping off in standby
+keep their place. Hidden programs draw once a second.
 
 Visible surfaces can inhibit idle actions; an inhibitor created after one waits
 for the next wake. Input-only notifications track input during inhibition.
 
 **Mod+Escape** opens lock, logout, suspend, restart and power-off actions.
-
-Fading indicators process new volume and brightness keys before closing.
 
 ## Session lock
 
@@ -56,11 +52,10 @@ The NixOS greetd [login screen](greeter.md) selects the user and session.
 
 ## Polkit agent
 
-`stilra-polkit` activates the installed authority. **Details** reveals the request.
+`stilra-polkit` asks for administrator passwords. **Details** reveals the request.
 Standalone installs need Polkit, its helper and `pkexec` (Task Manager); NixOS supplies them.
 
-Agents restart once after unexpected failure; clean exits stay stopped. Logs
-record role, status and retry. Polkit restarts re-register. Exported reports keep only timing, level, component, category, reason code, SHM import step and static message.
+An agent that fails restarts once; after a clean exit it stays stopped. Exported reports keep only timing, level, component, category, reason code, SHM import step and static message.
 
 ## NetworkManager secret agent
 

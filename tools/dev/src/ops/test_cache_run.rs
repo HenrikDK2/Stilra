@@ -57,7 +57,7 @@ impl Plan {
 }
 
 /// `cargo nextest list` through the sandbox wrapper; stdout is the JSON, stderr shows the build.
-fn list(command: &[String]) -> Option<Json> {
+pub(super) fn list(command: &[String]) -> Option<Json> {
     let output = Command::new("tools/scripts/dev/sandbox")
         .arg("env")
         .args(command)

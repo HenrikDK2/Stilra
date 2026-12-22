@@ -147,9 +147,22 @@ impl Overview {
         (bounds.w > 0 && bounds.h > 0).then_some(bounds)
     }
 
-    fn outgoing(&self) -> Option<(usize, f32)> {
+    /// The workspace that fades out below the blur, and how much of it is left.
+    pub(super) fn outgoing(&self) -> Option<(usize, f32)> {
         let weight = self.scene_mix.value(self.now);
         self.previous.zip((weight > 0.0).then_some(weight))
+    }
+
+    /// Whether the whole monitor changes with the time, not only the feedback of cards.
+    fn fading(&self) -> bool {
+        self.entry.running(self.now) || self.scene_mix.running(self.now)
+    }
+
+    /// Where the feedback of the cards is.
+    fn feedback_area(&self) -> Option<Rect> {
+        let area = self.cards?.grid.bounds();
+
+        Some(Rect::new(area.x, area.y, area.width, area.height))
     }
 
     pub(super) fn pixels(&self) -> Option<(Rect, &[u8], u64)> {
@@ -158,7 +171,50 @@ impl Overview {
     }
 }
 
+#[cfg(feature = "unit-tests")]
+impl Overview {
+    /// The time of the last step.
+    pub(crate) fn now(&self) -> u64 {
+        self.now
+    }
+}
+
+#[cfg(feature = "unit-tests")]
 impl State {
+    /// The pointer enters or leaves the first card at the time of the last step.
+    pub(crate) fn hover_first_card(&mut self, over: bool) {
+        let duration = self.render.anim.overview_duration(135);
+        let overview = &mut self.render.anim.overview;
+        let card = overview.cards.unwrap().workspaces[0];
+        overview.hover[card].target(u8::from(over).into(), overview.now, duration);
+        self.refresh_overview(false);
+    }
+}
+
+impl State {
+    /// The monitor the overview is on; the others show none of it.
+    pub(super) fn overview_area(&self) -> Rect {
+        let shown = self.render.anim.overview.output;
+        let output = shown.and_then(|index| self.outputs.get(index));
+
+        output.map_or_else(|| self.bounds(), |output| output.canvas)
+    }
+
+    /// Something the overview shows changed: a window under the blur or on a card.
+    pub(crate) fn damage_overview(&mut self) {
+        self.dirty.add(self.overview_area());
+    }
+
+    /// The overview itself changed. `whole`: more than the feedback of its cards.
+    fn refresh_overview(&mut self, whole: bool) {
+        let feedback = self.render.anim.overview.feedback_area();
+        let area = feedback
+            .filter(|_| !whole)
+            .unwrap_or_else(|| self.overview_area());
+
+        self.dirty.add_over(area);
+    }
+
     fn occupied_workspaces(&self) -> impl Iterator<Item = usize> + '_ {
         (0..WORKSPACES).filter(|&workspace| self.model.workspace_windows(workspace).len() != 0)
     }

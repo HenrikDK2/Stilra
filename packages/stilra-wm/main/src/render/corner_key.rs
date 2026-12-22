@@ -10,11 +10,11 @@
 
 use super::Rect;
 use super::outline::Corners;
-use crate::handlers::Buffer;
 use crate::output::scale::surface::Placement;
 use crate::scale::resample::Source;
 use crate::state::{PixelStorage, State, Surface};
 use stilra_sys::memory::Mapping;
+use wm_buffer::shm::Buffer;
 
 /// Inputs of one corner detection.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -29,8 +29,10 @@ pub(crate) struct CornerKey {
 impl Surface {
     /// Whether corner radii come from the surface's alpha pixels (`Corners::from_surface`).
     pub(crate) fn has_pixel_corners(&self) -> bool {
-        !self.force_opaque
-            && (self.top.is_some() || self.x.window.is_some() || self.popup.is_some())
+        !self.material.force_opaque
+            && (self.window.toplevel.is_some()
+                || self.x.window.is_some()
+                || self.popups.xdg.is_some())
     }
 
     /// Whether the corner blocks can be located in the client buffer.
@@ -44,7 +46,7 @@ impl Surface {
     pub(crate) fn corner_key(&self, source: Option<(&Buffer, &Mapping)>) -> CornerKey {
         let mut key = CornerKey {
             geometry: self.geometry_rect(),
-            image: (self.image_w, self.image_h),
+            image: (self.image.w, self.image.h),
             placement: self.scaling.placement,
             alpha: None,
         };
@@ -186,7 +188,7 @@ impl State {
     /// detection input changed; `buffer` is the commit's shm buffer.
     pub(crate) fn detect_corners(&mut self, index: usize, buffer: Option<&Buffer>) -> Corners {
         let surface = &self.surfaces[index];
-        let probed = surface.alpha && surface.has_pixel_corners();
+        let probed = surface.image.alpha && surface.has_pixel_corners();
         let mapping = buffer
             .filter(|_| probed && surface.corner_key_supported())
             .and_then(|buffer| buffer.read_mapping().ok());
@@ -195,23 +197,23 @@ impl State {
 
         // A commit without a buffer leaves the image, and so its corner alpha, as it was.
         if buffer.is_none()
-            && let (Some(new), Some(old)) = (&mut key, &surface.corner_key)
+            && let (Some(new), Some(old)) = (&mut key, &surface.decoration.corner_key)
             && new.same_shape(old)
         {
             *new = new.with_alpha_of(old);
         }
 
-        if !(surface.lazy && probed) {
-            self.surfaces[index].corner_key = key;
+        if !(surface.image.upload.lazy && probed) {
+            self.surfaces[index].decoration.corner_key = key;
 
             return Corners::from_surface(&self.surfaces[index]);
         }
 
-        if key == surface.corner_key && key.is_some_and(|key| key.alpha_known()) {
-            return surface.outline_corners;
+        if key == surface.decoration.corner_key && key.is_some_and(|key| key.alpha_known()) {
+            return surface.decoration.corners;
         }
 
-        self.surfaces[index].corner_key = key;
+        self.surfaces[index].decoration.corner_key = key;
 
         // A texture readback allocates, faults and copies the whole image on the event
         // loop: ~50 ms per commit for a 3 Mpx window whose corner alpha follows focus.
@@ -236,30 +238,30 @@ impl State {
 
         // A downscale target holds no buffer-size image to read.
         if surface.downscaled() {
-            return surface.outline_corners;
+            return surface.decoration.corners;
         }
         // A native-scaled texture holds the buffer-size image.
         let (width, height) = surface
             .native_scaled_image()
-            .map_or((surface.image_w, surface.image_h), |image| {
+            .map_or((surface.image.w, surface.image.h), |image| {
                 (image.width, image.height)
             });
         let Some(bytes) = (width.max(0) as usize)
             .checked_mul(height.max(0) as usize)
             .and_then(|pixels| pixels.checked_mul(4))
         else {
-            return surface.outline_corners;
+            return surface.decoration.corners;
         };
         if bytes == 0 || bytes > MAX_SYNC_CORNER_READBACK_BYTES {
-            return surface.outline_corners;
+            return surface.decoration.corners;
         }
         let Some(mut gpu) = self.render.gpu.take() else {
-            return surface.outline_corners;
+            return surface.decoration.corners;
         };
 
         let _read = crate::profile::storage::read(
             surface,
-            self.seq,
+            self.clock.seq,
             crate::profile::storage::Read::Corners,
         );
         let read = gpu.read_pixels(surface.id, bytes);
@@ -271,13 +273,13 @@ impl State {
             Err(error) => {
                 stilra_log::warn!("renderer", "cannot read back corner pixels: {error}");
 
-                return surface.outline_corners;
+                return surface.decoration.corners;
             }
         };
 
         surface.restore_pixels(pixels);
         let corners = Corners::from_surface(surface);
-        surface.pixels = PixelStorage::default();
+        surface.image.pixels = PixelStorage::default();
         surface.drop_native_pixels();
 
         corners
@@ -293,7 +295,7 @@ fn buffer_corners(surface: &Surface, buffer: &Buffer, map: &Mapping) -> Option<C
 
     if buffer.ten_bit
         || placement.is_some_and(|placement| !placement.transform.is_normal())
-        || (placement.is_none() && (buffer.w, buffer.h) != (surface.image_w, surface.image_h))
+        || (placement.is_none() && (buffer.w, buffer.h) != (surface.image.w, surface.image.h))
     {
         return None;
     }
@@ -393,5 +395,4 @@ fn copy_region(buffer: &Buffer, map: &Mapping, region: Rect) -> Option<Vec<u8>> 
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "corner_key_tests.rs"]
 mod tests;

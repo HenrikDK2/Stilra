@@ -1,6 +1,8 @@
 //! Compositor trace. Event vocabulary and sink live in `wm_core::trace`; this file
 //! binds the compositor payload types and keeps the State-reading frame instants.
 
+pub(crate) mod protocol;
+
 use std::{
     fs::File,
     io::{self, BufWriter, Write},
@@ -17,11 +19,11 @@ pub(crate) enum Detail {}
 impl wm_core::trace::Detail for Detail {
     type Present = crate::render::direct::PresentPath;
     type Planes = crate::render::planes::Plan;
-    type ColorRepresentation = crate::handlers::color_representation::RepresentationChange;
-    type Color = crate::handlers::color_management::ColorChange;
+    type ColorRepresentation = crate::commit::representation::RepresentationChange;
+    type Color = crate::commit::color::ColorChange;
     type VulkanStages = crate::diagnostics::VulkanStages;
     type Capture = crate::capture::CaptureEvent;
-    type Protocol = crate::handlers::protocol_trace::ProtocolEvent;
+    type Protocol = crate::trace::protocol::ProtocolEvent;
 
     fn write(out: &mut BufWriter<File>, ns: u64, event: &Event) -> io::Result<()> {
         match event {

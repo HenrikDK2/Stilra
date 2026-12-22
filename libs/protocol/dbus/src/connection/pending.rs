@@ -31,8 +31,10 @@ impl Pending {
     /// Whether `message` may reach the caller. Replies to our calls must come from the
     /// destination's unique name (any unique name for a well-known destination, whose
     /// owner trackers check separately), the bus for bus calls, or the bus as an error.
-    pub(super) fn accept(&mut self, message: &Message) -> bool {
+    /// Signals and calls lose a reply serial: callers would take one for their answer.
+    pub(super) fn accept(&mut self, message: &mut Message) -> bool {
         if !matches!(message.kind, Kind::Return | Kind::Error) {
+            message.reply_serial = None;
             return true;
         }
 

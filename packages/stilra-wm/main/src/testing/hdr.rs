@@ -91,7 +91,7 @@ impl Fixture {
                 s.configure_keyboard_layouts(loaded.keyboard)
                     .expect("keyboard layouts");
                 s.reload(loaded.config);
-                Vec::new()
+                loaded.warnings
             }
             Err(errors) => errors,
         };
@@ -122,7 +122,9 @@ impl Fixture {
                 .iter()
                 .map(|word| {
                     let word = u32::from_le_bytes(*word);
-                    [20, 10, 0].map(|shift| ((word >> shift) & 1023) as u16)
+                    // Written out: `map` on an array is not inlined at this optimization level.
+                    let code = |shift: u32| (word >> shift & 1023) as u16;
+                    [code(20), code(10), code(0)]
                 })
                 .collect();
             assert_eq!(rgb.len(), width * height, "frame size");

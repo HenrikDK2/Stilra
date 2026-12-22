@@ -1,6 +1,6 @@
 //! Pointing and touch devices: evdev records go to shared decoders.
 
-use super::Session;
+use super::Seat;
 use crate::{
     input_devices::{PadGeometry, Spec},
     state::State,
@@ -152,7 +152,7 @@ pub(super) fn event_time_us(event: &evdev::InputEvent) -> u64 {
         .max(0) as u64
 }
 
-impl Session<'_> {
+impl Seat<'_> {
     /// Decodes a batch of records of a routed device and moves the hardware cursor.
     pub(super) fn route_records(
         &mut self,

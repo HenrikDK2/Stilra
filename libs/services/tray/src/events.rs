@@ -1,4 +1,3 @@
-#[path = "events/ownership.rs"]
 mod ownership;
 
 use super::*;
@@ -9,7 +8,6 @@ const LIMIT: usize = 64;
 const SENDER_LIMIT: usize = 4;
 
 #[cfg(test)]
-#[path = "events/tests.rs"]
 mod tests;
 
 impl Tray {
@@ -76,6 +74,26 @@ impl Tray {
             return Ok(false);
         }
 
+        if let Some(changed) = self.click_answered(message) {
+            return Ok(changed);
+        }
+
+        let mut changed = self.item_event(message)?;
+
+        if message.sender.as_deref() == Some(BUS) {
+            return self.bus_event(message);
+        }
+
+        if let Some((_, menu)) = &mut self.menu {
+            changed |= menu.handle(&mut self.bus, message)?;
+        }
+
+        Ok(changed)
+    }
+
+    /// Read an item again when it says it changed, and keep what it answers.
+    /// Returns whether an item is different now.
+    fn item_event(&mut self, message: &Message) -> io::Result<bool> {
         let mut changed = false;
 
         for entry in &mut self.registrations {
@@ -114,15 +132,24 @@ impl Tray {
             }
         }
 
-        if message.sender.as_deref() == Some(BUS) {
-            return self.bus_event(message);
-        }
-
-        if let Some((_, menu)) = &mut self.menu {
-            changed |= menu.handle(&mut self.bus, message)?;
-        }
-
         Ok(changed)
+    }
+
+    /// Whether `message`, if it answers the last primary click, refused it.
+    fn click_answered(&mut self, message: &Message) -> Option<bool> {
+        let click = self.activation.as_mut().filter(|click| {
+            !click.refused
+                && message.reply_serial == Some(click.serial)
+                && message.is_reply_from(Some(&click.owner))
+        })?;
+        click.refused = message.kind == Kind::Error;
+
+        if !click.refused {
+            self.activation = None;
+            return Some(false);
+        }
+
+        Some(true)
     }
 
     fn signal(&mut self, member: &str, body: Vec<Value>) -> io::Result<()> {

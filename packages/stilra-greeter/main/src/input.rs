@@ -18,8 +18,8 @@ pub(super) const MAX_ANSWER: usize = 4096;
 impl App {
     pub(super) fn answer_focused(&self) -> bool {
         self.focus == Control::Answer
-            && self.picker.is_none()
-            && self.menu.is_none()
+            && self.accounts.picker.is_none()
+            && self.sessions.menu.is_none()
             && self.enabled().any(|control| control == Control::Answer)
     }
 
@@ -30,15 +30,15 @@ impl App {
 
         match (self.stage, self.focus) {
             (Stage::Choose, Control::User) => self.open_accounts(),
-            (Stage::Choose, Control::Session) => self.menu = Some(self.session),
+            (Stage::Choose, Control::Session) => self.sessions.menu = Some(self.sessions.selected),
             (Stage::Choose, Control::Answer | Control::Submit) => {
                 if let Some(user) = self.selected_user() {
+                    let user = user.name.clone();
+                    let password =
+                        std::mem::replace(&mut self.secret, Credential::field(MAX_ANSWER * 4));
                     let request = auth::Request::Create {
-                        user: user.name.clone(),
-                        password: std::mem::replace(
-                            &mut self.secret,
-                            Credential::field(MAX_ANSWER * 4),
-                        ),
+                        user,
+                        password: (!password.is_empty()).then_some(password),
                     };
 
                     self.request(request);
@@ -56,7 +56,7 @@ impl App {
             _ => {}
         }
 
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 
     pub(super) fn traverse(&mut self, backwards: bool) {
@@ -76,7 +76,7 @@ impl App {
             self.focus = control;
         }
 
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 
     fn edit(&mut self, event: KeyEvent) {
@@ -99,7 +99,7 @@ impl App {
                 self.stage == Stage::Prompt(Prompt::Visible),
             )
         {
-            self.screens.invalidate();
+            self.screens.invalidate_content();
             return;
         }
 
@@ -113,16 +113,16 @@ impl App {
         }
 
         if text_field::key(&mut self.secret, event) {
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
     }
 
     fn menu_key(&mut self, mut cursor: usize, event: KeyEvent) {
         match event.key {
             KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE => self.select_session(cursor),
-            KEY_ESC => self.menu = None,
+            KEY_ESC => self.sessions.menu = None,
             KEY_TAB => {
-                self.menu = None;
+                self.sessions.menu = None;
                 self.traverse(event.mods.shift());
             }
             KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT => {
@@ -131,18 +131,18 @@ impl App {
                 } else {
                     1
                 };
-                cycle(&mut cursor, self.sessions.len(), direction);
-                self.menu = Some(cursor);
+                cycle(&mut cursor, self.sessions.list.len(), direction);
+                self.sessions.menu = Some(cursor);
             }
             _ => return,
         }
 
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 
     pub(super) fn select_session(&mut self, index: usize) {
-        self.session = index;
-        self.menu = None;
+        self.sessions.selected = index;
+        self.sessions.menu = None;
         self.focus = Control::Answer;
     }
 
@@ -156,7 +156,7 @@ impl App {
                 self.focus = Control::Answer;
             }
 
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
     }
 }
@@ -179,18 +179,24 @@ impl SeatHandler for App {
     }
 
     fn key_event(&mut self, _: OutputId, event: KeyEvent) {
-        if self.picker.is_some() {
+        if self.accounts.picker.is_some() {
             self.accounts_key(event);
             return;
         }
 
-        if let Some(cursor) = self.menu {
+        if let Some(cursor) = self.sessions.menu {
             self.menu_key(cursor, event);
             return;
         }
 
         match event.key {
             KEY_TAB => self.traverse(event.mods.shift()),
+            KEY_ENTER | KEY_KEYPAD_ENTER if matches!(self.stage, Stage::Reading(_)) => {
+                // A held Enter is still the one that sent the password.
+                if !event.repeated {
+                    self.start_session();
+                }
+            }
             KEY_ENTER | KEY_KEYPAD_ENTER => self.activate(),
             KEY_SPACE if self.focus != Control::Answer => self.activate(),
             KEY_LEFT | KEY_RIGHT
@@ -206,18 +212,18 @@ impl SeatHandler for App {
     fn modifiers_changed(&mut self, _: OutputId, mods: KeyMods) {
         if self.caps != mods.caps() {
             self.caps = mods.caps();
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
     }
 
     fn keyboard_leave(&mut self, _: OutputId) {
         self.secret.stop_caret();
 
-        if let Some(picker) = &mut self.picker {
+        if let Some(picker) = &mut self.accounts.picker {
             picker.field().stop_caret();
         }
 
-        self.screens.invalidate();
+        self.screens.invalidate_content();
     }
 
     fn pointer_event(&mut self, output: OutputId, event: PointerEvent) {

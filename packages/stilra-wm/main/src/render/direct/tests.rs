@@ -1,0 +1,117 @@
+use super::*;
+use std::os::unix::fs::FileExt;
+use stilra_color::{ColorDescription, Transfer};
+use wm_buffer::staged::Update;
+use wm_core::layout::Rect;
+
+#[stilra_unit::test]
+fn leaving_direct_present_preserves_damage_for_the_next_commit() {
+    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    let client = state.surfaces[1].obj.client().unwrap();
+    let buffer = || {
+        client
+            .create_resource::<WlBuffer, _, State>(
+                &display.handle(),
+                1,
+                Buffer::test_shm(&client, 8, 4),
+            )
+            .unwrap()
+    };
+    let current = buffer();
+    let next = buffer();
+    let pixels = [17u8, 43, 109, 255].repeat(32);
+    current
+        .data::<Buffer>()
+        .unwrap()
+        .file
+        .write_all_at(&pixels, 0)
+        .unwrap();
+
+    for damage in [None, Some(Rect::new(1, 1, 4, 2))] {
+        let surface = &mut state.surfaces[1];
+        surface.image.w = 8;
+        surface.image.h = 4;
+        surface.held = DirectPresent::from_resource(&current);
+        surface.staged.buffer = Update::Set(next.clone());
+        surface.damage.clear();
+        if let Some(rect) = damage {
+            surface.damage.add(rect);
+        }
+        state.direct.path = Some(PresentPath::Direct);
+        state.prepare_present();
+
+        let surface = &state.surfaces[1];
+        assert!(surface.held.is_none());
+        assert_eq!(&surface.image.pixels[..], &pixels);
+        assert_eq!(surface.staged.buffer.as_set(), Some(&next));
+        assert_eq!(
+            surface.damage.iter().collect::<Vec<_>>(),
+            damage.into_iter().collect::<Vec<_>>()
+        );
+    }
+}
+
+#[stilra_unit::test]
+fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
+    use crate::backend::kms::Pixels;
+    use crate::render::{hdr_white::Settings, output_color};
+    use stilra_color::{Luminance, MasteringDisplay, Primaries};
+
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let settings = Settings {
+        white: None,
+        frame_average: None,
+        peak: Some(1000.),
+        min: None,
+        edid_primaries: None,
+        tuning: Default::default(),
+        monitor: Default::default(),
+    };
+
+    let pq = |max: f32| ColorDescription {
+        primaries: Primaries::Bt2020,
+        transfer: Transfer::Pq,
+        luminance: Luminance {
+            reference_white: 203.,
+            min: 0.,
+            max,
+            max_cll: None,
+            max_fall: None,
+        },
+        mastering: Some(MasteringDisplay {
+            primaries: Primaries::Bt2020,
+            min: 0.,
+            max,
+        }),
+    };
+    let reaches = |state: &mut State, color: ColorDescription| {
+        state.surfaces[1].hints.color = Some(Box::new(
+            crate::commit::color::SurfaceColor::described_for_test(color),
+        ));
+        state.color_reaches_output(&state.surfaces[1])
+    };
+
+    // SDR output: only the default description is shown as it is.
+    assert!(reaches(&mut state, ColorDescription::default()));
+    assert!(!reaches(&mut state, pq(1000.)));
+
+    output_color::start_with_target(&mut state, settings, Pixels::Pending);
+    let output = state.render.output_color.as_ref().unwrap().description;
+    assert!(reaches(&mut state, output), "the output's own description");
+    assert!(
+        reaches(&mut state, pq(600.)),
+        "dimmer mastering needs no change"
+    );
+    assert!(reaches(&mut state, pq(1000.)));
+    assert!(
+        !reaches(&mut state, pq(4000.)),
+        "brighter content is tone mapped"
+    );
+    assert!(
+        !reaches(&mut state, ColorDescription::default()),
+        "SDR is converted"
+    );
+    let mut p3 = pq(1000.);
+    p3.primaries = Primaries::DisplayP3;
+    assert!(!reaches(&mut state, p3), "other primaries are converted");
+}

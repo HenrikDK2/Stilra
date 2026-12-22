@@ -192,7 +192,7 @@ impl App {
             .as_ref()
             .is_some_and(|request| request.token == token)
         {
-            let request = self.pending_menu.take().unwrap();
+            let request = self.pending_menu.take().expect("matching request");
 
             if request.generation == self.navigation.generation {
                 if let Some(app) = &choices.default {

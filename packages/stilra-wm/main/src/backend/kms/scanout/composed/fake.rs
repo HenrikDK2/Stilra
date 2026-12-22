@@ -1,0 +1,45 @@
+//! GPU frames of a headless `--kms-fake` run: the fake device commits and flips at once.
+use crate::state::State;
+use std::os::fd::BorrowedFd;
+use stilra_sys_vulkan::vk::Canvas;
+
+impl State {
+    /// Before recording the frame.
+    pub(crate) fn gpu_scan_out_fake(&mut self, canvas: &mut Canvas) -> bool {
+        let Some(mut device) = self.direct.scanout.as_mut().and_then(|s| s.fake.take()) else {
+            return false;
+        };
+
+        let cursor = self.fake_cursor();
+        let client = self.gpu_scan_out(&mut device, canvas, Some(cursor));
+
+        let scanout = self
+            .direct
+            .scanout
+            .as_mut()
+            .expect("scanout survives a frame");
+        scanout.fake = Some(device);
+
+        client
+    }
+
+    /// After its submit: commit and flip at once.
+    pub(crate) fn gpu_scanned_out_fake(&mut self, fence: BorrowedFd<'_>, client: bool) {
+        if self
+            .direct
+            .scanout
+            .as_ref()
+            .is_none_or(|s| s.fake.is_none())
+        {
+            return;
+        }
+
+        self.gpu_scanned_out(fence, client);
+
+        let scanout = self.direct.scanout.as_mut().expect("checked above");
+        let mut device = scanout.fake.take().expect("checked above");
+        scanout.committed();
+        scanout.flipped(&mut device);
+        scanout.fake = Some(device);
+    }
+}

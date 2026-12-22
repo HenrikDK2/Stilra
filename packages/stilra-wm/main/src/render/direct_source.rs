@@ -6,10 +6,8 @@
 //! while a KMS plane shows them, have no CPU view: leaving the plane imports them
 //! through the Vulkan copier (`State::restore_lease`).
 use super::direct::{DirectPresent, PresentPath};
-use crate::{
-    handlers::{Buffer, linux_dmabuf::Image},
-    state::State,
-};
+use crate::state::State;
+use wm_buffer::{dmabuf::Image, shm::Buffer};
 
 use std::os::fd::AsFd;
 use stilra_sys::memory::Mapping;
@@ -171,11 +169,11 @@ impl State {
     /// Path the backend would take for `buffer`. Dma-bufs present directly only on
     /// backends that read them without a copy on the frame path (headless, KMS planes).
     pub(crate) fn lease_path(&self, buffer: &WlBuffer) -> PresentPath {
-        if self.outputs[0].transform != stilra_scale::Transform::Normal {
+        if self.drawn_output().transform != stilra_scale::Transform::Normal {
             PresentPath::Compose
         } else if let Some(shm) = buffer.data::<Buffer>() {
-            (self.direct_target)(shm)
-        } else if self.direct_dmabuf {
+            (self.direct.target)(shm)
+        } else if self.direct.cpu_dmabuf {
             PresentPath::Direct
         } else {
             PresentPath::Compose

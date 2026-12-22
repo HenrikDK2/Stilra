@@ -65,6 +65,9 @@ pub(crate) struct Gestures {
     pub(super) holds: Vec<(WlPointer, hold::ZwpPointerGestureHoldV1)>,
     route: Swipe,
     device: Option<usize>,
+    /// Where the running gesture of a client began. Its events keep going there, whatever
+    /// comes under the pointer meanwhile.
+    target: Option<wl_surface::WlSurface>,
     actions: [[SwipeAction; 2]; 2],
 }
 
@@ -79,14 +82,17 @@ impl Gestures {
     }
 }
 
-/// Whether `pointer` belongs to the client of the surface under the pointer.
-fn focused(state: &State, pointer: &WlPointer) -> bool {
-    pointer.is_alive()
-        && state
-            .hover
-            .over
-            .as_ref()
-            .is_some_and(|over| pointer.id().same_client_as(&over.id()))
+/// Where one event of a client's gesture stands in it.
+#[derive(Clone, Copy, PartialEq)]
+enum Step {
+    Begin,
+    Update,
+    End,
+}
+
+/// Whether `pointer` belongs to the client of `surface`.
+fn owns(pointer: &WlPointer, surface: &wl_surface::WlSurface) -> bool {
+    pointer.is_alive() && pointer.id().same_client_as(&surface.id())
 }
 
 impl State {
@@ -136,7 +142,7 @@ impl State {
                 let action = self.swipe_action(fingers, dx, dy);
 
                 if action == SwipeAction::Client {
-                    self.swipe_to_clients(|g, serial, surface| {
+                    self.swipe_to_clients(Step::Begin, |g, serial, surface| {
                         g.begin(serial, time, surface, fingers)
                     });
                     Swipe::Client
@@ -156,7 +162,7 @@ impl State {
 
         self.seat.handlers.gestures.route = match route {
             Swipe::Client => {
-                self.swipe_to_clients(|g, _, _| g.update(time, dx, dy));
+                self.swipe_to_clients(Step::Update, |g, _, _| g.update(time, dx, dy));
                 Swipe::Client
             }
             Swipe::Local(action, mut travel) => {
@@ -177,7 +183,7 @@ impl State {
     }
 
     fn swipe_action(&self, fingers: u32, dx: f64, dy: f64) -> SwipeAction {
-        if self.session_lock.locked() || dx.abs() <= dy.abs() {
+        if self.session.lock.locked() || dx.abs() <= dy.abs() {
             return SwipeAction::Client;
         }
 
@@ -208,7 +214,9 @@ impl State {
         match route {
             Swipe::Client => {
                 let serial = self.serial;
-                self.swipe_to_clients(|g, _, _| g.end(serial, time, i32::from(cancelled)));
+                self.swipe_to_clients(Step::End, |g, _, _| {
+                    g.end(serial, time, i32::from(cancelled));
+                });
             }
             Swipe::Local(action, travel) => {
                 let commit = !cancelled && travel.commits(raw_time);
@@ -237,12 +245,33 @@ impl State {
         }
     }
 
-    /// Calls `send` with each swipe object of the focused client.
+    /// The surface an event of a client's gesture belongs to: the one under the pointer when
+    /// the gesture began. A gesture that a lock screen covers stays unfinished, as unseen.
+    fn gesture_surface(&mut self, step: Step) -> Option<wl_surface::WlSurface> {
+        let over = &self.pointer.hover.over;
+        let locked = self.session.lock.locked();
+        let target = &mut self.seat.handlers.gestures.target;
+
+        if step == Step::Begin {
+            target.clone_from(over);
+        } else if locked && target != over {
+            *target = None;
+        }
+
+        if step == Step::End {
+            target.take()
+        } else {
+            target.clone()
+        }
+    }
+
+    /// Calls `send` with each swipe object of the client the gesture began on.
     fn swipe_to_clients(
-        &self,
+        &mut self,
+        step: Step,
         send: impl Fn(&swipe::ZwpPointerGestureSwipeV1, u32, &wl_surface::WlSurface),
     ) {
-        let Some(over) = &self.hover.over else {
+        let Some(surface) = self.gesture_surface(step) else {
             return;
         };
 
@@ -252,14 +281,19 @@ impl State {
             .gestures
             .swipes
             .iter()
-            .filter(|(p, _)| focused(self, p))
+            .filter(|(pointer, _)| owns(pointer, &surface))
         {
-            send(gesture, self.serial, over);
+            send(gesture, self.serial, &surface);
         }
     }
 
     fn pinch_event(&mut self, time: u32, event: Input) {
-        let Some(over) = self.hover.over.clone() else {
+        let step = match event {
+            Input::PinchBegin { .. } => Step::Begin,
+            Input::PinchEnd { .. } => Step::End,
+            _ => Step::Update,
+        };
+        let Some(surface) = self.gesture_surface(step) else {
             return;
         };
 
@@ -269,10 +303,10 @@ impl State {
             .gestures
             .pinches
             .iter()
-            .filter(|(p, _)| focused(self, p))
+            .filter(|(pointer, _)| owns(pointer, &surface))
         {
             match event {
-                Input::PinchBegin { fingers } => g.begin(self.serial, time, &over, fingers),
+                Input::PinchBegin { fingers } => g.begin(self.serial, time, &surface, fingers),
                 Input::PinchUpdate {
                     dx,
                     dy,
@@ -286,7 +320,12 @@ impl State {
     }
 
     fn hold_event(&mut self, time: u32, event: Input) {
-        let Some(over) = self.hover.over.clone() else {
+        let step = if matches!(event, Input::HoldBegin { .. }) {
+            Step::Begin
+        } else {
+            Step::End
+        };
+        let Some(surface) = self.gesture_surface(step) else {
             return;
         };
 
@@ -296,10 +335,10 @@ impl State {
             .gestures
             .holds
             .iter()
-            .filter(|(p, _)| focused(self, p))
+            .filter(|(pointer, _)| owns(pointer, &surface))
         {
             match event {
-                Input::HoldBegin { fingers } => g.begin(self.serial, time, &over, fingers),
+                Input::HoldBegin { fingers } => g.begin(self.serial, time, &surface, fingers),
                 Input::HoldEnd { cancelled } => g.end(self.serial, time, i32::from(cancelled)),
                 _ => {}
             }

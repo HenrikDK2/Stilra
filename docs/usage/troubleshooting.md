@@ -1,5 +1,7 @@
 # Troubleshooting
 
+Diagnose and report.
+
 ## First checks
 
 | Problem | Check |
@@ -46,11 +48,7 @@ Files reports the first mismatched byte after writing a disk image. If the drive
 ## Issue report
 
 Run `stilra report` or press **Mod+Shift+F11** to save a ZIP in your home directory.
-The command works after logout. Crash reports exclude later sessions.
-
-Reports count consecutive identical events per process before redaction.
-Paired `protocol` and `shm` warnings in `wm.log` can describe one disconnect.
-Reports retain known shared-memory errors. `*REDACTED*` marks private fields and unknown messages.
+It also works after logout; a crash report leaves out later sessions. Repeated identical events are counted, and `*REDACTED*` marks private fields and unknown messages. A `protocol` and an `shm` warning together in `wm.log` can describe one disconnect.
 
 Review logs, configuration and system facts before
 [filing an issue](https://github.com/HenrikDK2/Stilra/issues). Include symptoms,
@@ -59,7 +57,6 @@ for performance issues.
 
 ## Known limitations
 
-Stilra is early software; check [display limitations](display.md) when diagnosing
-hardware problems. Headless and software-rendering tests cannot establish physical
+Stilra is early software; for hardware problems check [display limitations](display.md). Headless and software-rendering tests cannot establish physical
 display latency or hardware GPU behavior. Recheck problems on the current revision;
 earlier captures do not establish current behavior.

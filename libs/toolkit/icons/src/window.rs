@@ -115,7 +115,9 @@ impl ProcessIcons {
                     .as_ref()
                     .is_some_and(|(key, _)| key.app_id == *id)
                 {
-                    icons.requests.push_front(icons.loading.take().unwrap().0);
+                    icons
+                        .requests
+                        .push_front(icons.loading.take().expect("checked above").0);
                 }
 
                 changed(id);
@@ -191,7 +193,8 @@ impl Icons {
                     .as_ref()
                     .is_some_and(|(key, _)| key.app_id == *id)
                 {
-                    self.requests.push_front(self.loading.take().unwrap().0);
+                    self.requests
+                        .push_front(self.loading.take().expect("checked above").0);
                 }
 
                 changed(id);

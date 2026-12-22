@@ -13,7 +13,7 @@ use names::{
 };
 
 use cache::{DirStamp, Record, Snapshot};
-use live::shared_font;
+pub(crate) use live::shared_font;
 use roots::font_roots;
 use stilra_os::xdg;
 
@@ -27,6 +27,31 @@ use std::time::UNIX_EPOCH;
 
 /// Cache file below the cache home; bump the version when the format changes.
 const CACHE_FILE: &str = "stilra/font-index-v4";
+
+/// Family of the color emoji font.
+pub const EMOJI: &str = "Noto Color Emoji";
+
+/// Families tried after the configured body font, in order.
+const BODY_FALLBACKS: [&str; 5] = [
+    "Inter",
+    "Cantarell",
+    "Noto Sans",
+    "system-ui",
+    "Noto Sans Symbols",
+];
+
+/// Families tried after the configured monospace font, in order.
+const MONO_FALLBACKS: [&str; 3] = ["Noto Sans Mono", "Noto Sans", "Noto Sans Symbols"];
+
+/// Whether a font with this family and legacy family name answers to `family`.
+fn is_named(family: &str, name: &str, alias: &str) -> bool {
+    name.eq_ignore_ascii_case(family) || alias.eq_ignore_ascii_case(family)
+}
+
+/// Some font packages expose only a variable family, such as Inter Variable.
+fn variable(family: &str) -> String {
+    format!("{family} Variable")
+}
 
 /// Font files by path, with their family and style names.
 pub struct FontIndex {
@@ -54,10 +79,50 @@ impl FontIndex {
     }
 
     pub fn discover() -> Self {
+        let (roots, cache) = Self::sources();
+
+        Self::scan(&roots, cache.as_deref())
+    }
+
+    /// The index for text in the `configured` families: it knows them, the fallbacks of
+    /// [`Self::panel_fonts`] and the emoji font, and forgets the other fonts.
+    pub fn discover_for(configured: &[&str]) -> Self {
+        let (roots, cache) = Self::sources();
+
+        Self::scan_for(&roots, cache.as_deref(), configured)
+    }
+
+    fn scan_for(roots: &[PathBuf], cache: Option<&Path>, configured: &[&str]) -> Self {
+        let families = configured
+            .iter()
+            .chain(&BODY_FALLBACKS)
+            .chain(&MONO_FALLBACKS)
+            .chain([&EMOJI]);
+        let families: Vec<_> = families
+            .flat_map(|family| [(*family).to_owned(), variable(family)])
+            .collect();
+        let wanted =
+            |name: &str, alias: &str| families.iter().any(|family| is_named(family, name, alias));
+
+        if let Some(snapshot) = cache.and_then(|cache| Snapshot::read_current(cache, roots, wanted))
+        {
+            return Self::from_snapshot(snapshot);
+        }
+
+        let mut index = Self::scan(roots, cache);
+        index
+            .records
+            .retain(|_, record| wanted(&record.family, &record.aliases));
+
+        index
+    }
+
+    /// Directories with fonts, and where their index is stored.
+    fn sources() -> (Vec<PathBuf>, Option<PathBuf>) {
         let roots = font_roots(xdg::home().as_deref());
         let cache = xdg::cache_home().map(|cache_home| cache_home.join(CACHE_FILE));
 
-        Self::scan(&roots, cache.as_deref())
+        (roots, cache)
     }
 
     /// Reuse indexed names after validating directories and mutable files.
@@ -96,7 +161,7 @@ impl FontIndex {
         let font = if self
             .records
             .get(path)
-            .is_some_and(|record| record.family == "Noto Color Emoji")
+            .is_some_and(|record| record.family == EMOJI)
         {
             Font::load_color(path)?
         } else {
@@ -118,10 +183,7 @@ impl FontIndex {
         let family_path = |family: &str| {
             self.records
                 .iter()
-                .filter(|(_, record)| {
-                    record.family.eq_ignore_ascii_case(family)
-                        || record.aliases.eq_ignore_ascii_case(family)
-                })
+                .filter(|(_, record)| is_named(family, &record.family, &record.aliases))
                 .min_by_key(|(path, record)| {
                     let root = self
                         .roots
@@ -133,22 +195,15 @@ impl FontIndex {
                 .map(|(path, _)| path.as_path())
         };
 
-        // Some font packages expose only a variable family, such as Inter Variable.
-        family_path(family_or_path).or_else(|| family_path(&format!("{family_or_path} Variable")))
+        family_path(family_or_path).or_else(|| family_path(&variable(family_or_path)))
     }
 
     /// Load the configured face and available panel fallback families, in order.
     pub fn panel_fonts(&self, configured: &str, mono: bool) -> Vec<Font> {
         let defaults: &[&str] = if mono {
-            &["Noto Sans Mono", "Noto Sans", "Noto Sans Symbols"]
+            &MONO_FALLBACKS
         } else {
-            &[
-                "Inter",
-                "Cantarell",
-                "Noto Sans",
-                "system-ui",
-                "Noto Sans Symbols",
-            ]
+            &BODY_FALLBACKS
         };
         let mut seen = HashSet::new();
 
@@ -304,3 +359,6 @@ fn style_rank(candidate: &str, wanted: &str) -> u8 {
         2
     }
 }
+
+#[cfg(test)]
+mod tests;

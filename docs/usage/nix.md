@@ -1,5 +1,7 @@
 # Nix configuration
 
+Set up with Nix.
+
 ## Flake input
 
 Add Stilra to your flake:
@@ -47,9 +49,11 @@ lock-screen PAM service and portals.
 With `programs.nix-ld.enable = true;`, Stilra adds `libglvnd` to nix-ld
 for applications loading `libEGL.so.1`, including NVForever Launcher.
 
-Files includes `iproute2` and `ffprobe`. The viewer falls back to Zenity without Files. Files-only Home Manager routes other portals to KDE/GTK. NixOS provides GVfs and `wsdd` on guarded interfaces. For mDNS, configure
-`services.avahi`. See [sharing setup](samba.md) for `programs.stilra.sambaAdmin.enable`. Files reads exports
-using `testparm` and `net usershare info`. See [network folders](files.md#network-shares).
+Files includes `iproute2` and `ffprobe`; the viewer falls back to Zenity without Files. Files-only Home Manager routes other portals to KDE/GTK.
+
+NixOS provides GVfs and `wsdd` on guarded interfaces. For mDNS, configure `services.avahi`.
+
+[Sharing](samba.md) covers `programs.stilra.sambaAdmin.enable`; see [network folders](files.md#network-shares). Files reads exports using `testparm` and `net usershare info`.
 
 Optional settings:
 
@@ -92,7 +96,5 @@ Tune: `lib.overlayWith { extraRustflags = "-C target-cpu=x86-64-v3"; extraCFlags
 
 Default cursor `Sunity-cursors`, 24 px; change `programs.stilra.cursor.theme` and `size`. `home.pointerCursor` takes precedence.
 `programs.stilra.globalShortcuts` declares [registered app shortcuts](shortcuts.md#global-shortcuts).
-
-CI check `toplevel-eval` evaluates a full NixOS system with every Stilra module, Samba and wsdd enabled, so a module reading a missing option fails before main.
 
 See [options](../../nix/modules/options.nix), [example](../../nix/checks/config-example.nix) and [packages](../../nix/packages.nix).

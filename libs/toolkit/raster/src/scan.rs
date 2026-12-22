@@ -15,6 +15,7 @@ pub(crate) use flatten::{MAX_CURVE_POINTS, Point, contours};
 use rasterizer::Rasterizer;
 
 use crate::{FillRule, Path};
+use std::ops::Range;
 
 /// A non-horizontal polygon edge, oriented from top to bottom.
 #[derive(Clone, Copy)]
@@ -73,6 +74,29 @@ struct Strip {
     bottom: f64,
 }
 
+/// One axis of a mask that leaves out the middle of the area it was drawn for.
+#[derive(Clone, Copy)]
+pub(crate) struct Ends {
+    /// Kept pixels before the middle.
+    pub(crate) before: usize,
+    /// Pixels left out.
+    pub(crate) middle: usize,
+}
+
+impl Ends {
+    pub(crate) fn new(area: usize, kept: usize) -> Self {
+        let middle = area - kept;
+        let before = if middle == 0 { kept } else { kept / 2 };
+
+        Self { before, middle }
+    }
+
+    /// Kept pixels before position `at` of the area.
+    pub(crate) fn before(self, at: usize) -> usize {
+        at.min(self.before).max(at.saturating_sub(self.middle))
+    }
+}
+
 /// Scratch buffers for filling paths, reused across fills to avoid allocation.
 #[derive(Default)]
 pub(crate) struct Scan {
@@ -92,27 +116,36 @@ pub(crate) struct Scan {
 }
 
 impl Scan {
-    /// Writes the coverage of `path` under `rule` into `out`, a `width * height` mask.
+    /// Writes the coverage of `path` under `rule` in a `(width, height)` area into `out`,
+    /// a mask of size `kept` without the middle columns and rows that do not fit.
+    /// Returns the columns of the area that can have coverage.
     pub(crate) fn fill(
         &mut self,
         path: &Path,
         rule: FillRule,
-        width: usize,
-        height: usize,
+        (width, height): (usize, usize),
+        kept: (usize, usize),
         out: &mut [u8],
-    ) {
+    ) -> Range<usize> {
         out.fill(0);
         self.strips.clear();
 
         if width == 0 || height == 0 || self.allowance == Some(0) {
-            return;
+            return 0..0;
         }
 
         self.row.resize(width, 0.);
-        self.collect_edges(path);
+        let columns = Ends::new(width, kept.0);
+        let touched = self.collect_edges(path, width);
+        // The middle of a shape is only left out where it is covered, up to both sides.
+        let inked = if kept == (width, height) {
+            touched.clone()
+        } else {
+            0..width
+        };
 
         if self.allowance == Some(0) {
-            return;
+            return 0..0;
         }
 
         self.active.clear();
@@ -122,6 +155,7 @@ impl Scan {
             active: &mut self.active,
             strips: &mut self.strips,
             row: &mut self.row,
+            inked: inked.clone(),
             rule,
             height,
             allowance: self.allowance.as_mut(),
@@ -129,6 +163,7 @@ impl Scan {
             fill_splits: 0,
         };
 
+        let rows = Ends::new(height, kept.1);
         let mut y = 0;
 
         while y < height {
@@ -138,29 +173,53 @@ impl Scan {
                 break;
             }
 
-            store_coverage(rasterizer.row, &mut out[y * width..][..width]);
+            if kept == (width, height) {
+                let start = y * width;
+                let stored = &mut out[start + inked.start..start + inked.end];
+                store_coverage(&rasterizer.row[inked.clone()], stored);
 
-            // Vertical boundaries produce identical rows up to the next vertex.
-            for repeated in y + 1..identical_rows_end {
-                out.copy_within(y * width..(y + 1) * width, repeated * width);
+                // Vertical boundaries produce identical rows up to the next vertex.
+                for repeated in y + 1..identical_rows_end {
+                    out.copy_within(start..start + width, repeated * width);
+                }
+            } else {
+                let rows = rows.before(y)..rows.before(identical_rows_end);
+
+                for stored in out.chunks_exact_mut(kept.0).take(rows.end).skip(rows.start) {
+                    let (left, right) = stored.split_at_mut(columns.before);
+                    store_coverage(rasterizer.row, left);
+                    store_coverage(&rasterizer.row[columns.before + columns.middle..], right);
+                }
             }
 
             y = identical_rows_end;
         }
 
         self.strips.clear();
+        touched
     }
 
-    /// Flattens `path` into `edges`, sorted by top.
-    fn collect_edges(&mut self, path: &Path) {
+    /// Flattens `path` into `edges`, sorted by top. Returns the columns of a mask `width`
+    /// wide that it touches.
+    fn collect_edges(&mut self, path: &Path, width: usize) -> Range<usize> {
         self.edges.clear();
+        let (mut left, mut right) = (f64::INFINITY, f64::NEG_INFINITY);
         let mut budget = self.allowance.unwrap_or(MAX_CURVE_POINTS);
         contours(path, &mut self.points, &mut budget, |points, _closed| {
             let ends = points.iter().cycle().skip(1);
+            let before = self.edges.len();
 
             for (&start, &end) in points.iter().zip(ends) {
                 if let Some(edge) = Edge::between(start, end) {
                     self.edges.push(edge);
+                }
+            }
+
+            // A contour without an edge, such as a lone point, covers nothing.
+            if self.edges.len() > before {
+                for &(x, _) in points {
+                    left = if x < left { x } else { left };
+                    right = if x > right { x } else { right };
                 }
             }
         });
@@ -172,6 +231,9 @@ impl Scan {
 
         self.edges
             .sort_unstable_by(|first, second| first.top.total_cmp(&second.top));
+
+        let right = (right.ceil().max(0.) as usize).min(width);
+        (left.max(0.) as usize).min(right)..right
     }
 }
 

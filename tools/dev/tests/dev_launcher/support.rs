@@ -1,11 +1,10 @@
 //! Shared fixture for the host launcher regression: a real Cargo workspace copy, the launcher
-//! invocation with its Cargo call log, and stamp, identity and phase-timing helpers.
+//! invocation with its Cargo call log, and stamp and identity helpers.
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 use stilra_tool_common::json::Json;
 use stilra_tool_common::testing::TempDir;
 
@@ -49,7 +48,6 @@ pub struct Fixture {
     pub log: PathBuf,
     pub env: Env,
     pub real_cargo: String,
-    group: Option<(String, Instant)>,
     _temp: TempDir,
 }
 
@@ -134,7 +132,26 @@ impl Call<'_> {
 }
 
 impl Fixture {
+    /// A fresh workspace with nothing built.
     pub fn new() -> Self {
+        let fixture = Self::empty();
+        fixture.workspace();
+        fixture
+    }
+
+    /// A fresh workspace after its first launch of `stilra-dev`.
+    pub fn built() -> Self {
+        let fixture = Self::new();
+        fixture.dev();
+        fixture
+    }
+
+    /// Use the compiler on `PATH` with its own sysroot, as a real checkout does.
+    pub fn real_toolchain(&self) {
+        fs::remove_file(self.base.join("bin/rustc")).unwrap();
+    }
+
+    fn empty() -> Self {
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
             .canonicalize()
@@ -148,14 +165,18 @@ impl Fixture {
         );
         fs::create_dir_all(&outside).unwrap();
         fs::create_dir_all(&proxy).unwrap();
-        std::os::unix::fs::symlink(
-            source.join("tools/launch/tests/fixtures/launcher-cargo.sh"),
-            proxy.join("cargo"),
-        )
-        .unwrap();
+        for name in ["cargo", "rustc"] {
+            let script = format!("tools/launch/tests/fixtures/launcher-{name}.sh");
+            std::os::unix::fs::symlink(source.join(script), proxy.join(name)).unwrap();
+        }
         let path = std::env::var("PATH").unwrap();
-        let real_cargo =
-            which("cargo", &path).expect("Cargo is required by the launcher regression");
+        let [real_cargo, real_rustc] = ["cargo", "rustc"].map(|name| {
+            which(name, &path).unwrap_or_else(|| panic!("the launcher regression needs {name}"))
+        });
+        let sysroot = base.join("sysroot");
+        fs::create_dir_all(sysroot.join("lib/rustlib")).unwrap();
+        fs::write(sysroot.join("lib/librustc_driver.so"), "driver").unwrap();
+        fs::write(sysroot.join("lib/rustlib/components"), "rustc\n").unwrap();
         let mut env: Env = std::env::vars()
             .filter(|(k, _)| {
                 !["CARGO_", "RUSTC", "RUSTFLAGS", "STILRA_"]
@@ -189,6 +210,14 @@ impl Fixture {
             "LAUNCHER_TEST_CARGO".into(),
             real_cargo.display().to_string(),
         );
+        env.insert(
+            "LAUNCHER_TEST_COMPILER".into(),
+            real_rustc.display().to_string(),
+        );
+        env.insert(
+            "LAUNCHER_TEST_SYSROOT".into(),
+            sysroot.display().to_string(),
+        );
         let log = base.join("cargo.log");
         let real_cargo = real_cargo.display().to_string();
         Self {
@@ -199,7 +228,6 @@ impl Fixture {
             log,
             env,
             real_cargo,
-            group: None,
             _temp: temp,
         }
     }
@@ -237,37 +265,5 @@ impl Fixture {
         lines
             .filter(|m| m.get("reason").as_str() == Some("compiler-artifact"))
             .collect()
-    }
-
-    pub fn group(&mut self, label: &str) {
-        self.end_group();
-        eprintln!("launcher-fixture-timing begin {label}");
-        self.group = Some((label.into(), Instant::now()));
-    }
-
-    pub fn end_group(&mut self) {
-        if let Some((label, started)) = self.group.take() {
-            eprintln!(
-                "launcher-fixture-timing end {label} {:.3}s",
-                started.elapsed().as_secs_f64()
-            );
-        }
-    }
-}
-
-/// Timed sub-phase, reported when dropped.
-pub struct Phase(&'static str, Instant);
-
-pub fn phase(label: &'static str) -> Phase {
-    Phase(label, Instant::now())
-}
-
-impl Drop for Phase {
-    fn drop(&mut self) {
-        eprintln!(
-            "launcher-fixture-timing phase {} {:.3}s",
-            self.0,
-            self.1.elapsed().as_secs_f64()
-        );
     }
 }

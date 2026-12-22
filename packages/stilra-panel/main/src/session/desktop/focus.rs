@@ -1,7 +1,7 @@
 //! A focus switch alone leaves grouping, opening order and workspace labels intact.
 
 use super::Desktop;
-use crate::widgets::{Kind, Rail};
+use crate::rail::widgets::{Kind, Rail};
 
 impl Rail {
     pub(crate) fn update_focus(&mut self, desktop: &Desktop, dirty: &mut [bool]) {
@@ -23,7 +23,7 @@ impl Rail {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{providers::Demo, widgets::Plan};
+    use crate::{rail::widgets::Plan, status::providers::Demo};
     use std::os::unix::net::UnixStream;
     use stilra_desktop::AppGroup;
     use stilra_ui::{Painter, Rgba, Shapes, widgets::DockMark};
@@ -84,6 +84,7 @@ mod tests {
                         app("terminal", &["terminal"]),
                     ]
                 },
+                ..Plan::default()
             };
             let mut reference = Rail::new(1080, plan.clone(), &desktop, &Demo);
             let mut rail = Rail::new(1080, plan.clone(), &desktop, &Demo);

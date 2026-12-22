@@ -5,7 +5,7 @@
 //! card geometry, hit areas and every output scale use the same layout.
 
 use super::{Action, Kind, Row};
-use crate::services::Services;
+use crate::status::services::Services;
 use std::borrow::Cow;
 use stilra_raster::IconKind;
 use stilra_ui::{Text, text::Style};
@@ -41,9 +41,9 @@ pub const APP_ICON_SIZE: i32 = 32;
 /// Width of the text column inside an entry card.
 fn text_width(has_art: bool) -> i32 {
     if has_art {
-        crate::drawer::CONTENT_WIDTH - 2 * INSET - TEXT - TEXT_END
+        crate::dashboard::drawer::CONTENT_WIDTH - 2 * INSET - TEXT - TEXT_END
     } else {
-        crate::drawer::CONTENT_WIDTH - 2 * INSET - INSET - TEXT_END
+        crate::dashboard::drawer::CONTENT_WIDTH - 2 * INSET - INSET - TEXT_END
     }
 }
 
@@ -88,6 +88,7 @@ fn row(label: impl Into<String>, action: Option<Action>, kind: Kind) -> Row {
         kind,
         icon: None,
         secured: false,
+        quiet: false,
         note: Cow::Borrowed(""),
     }
 }

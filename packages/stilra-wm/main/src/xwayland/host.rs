@@ -39,7 +39,7 @@ fn render_node() -> bool {
 
     // Journeys without a render node force the glamor path to test the shm retry.
     stilra_sys::fixture_var!("WM_TEST_XWAYLAND_GLAMOR").is_some()
-        || crate::handlers::linux_dmabuf::device_number().is_ok_and(|device| device != 0)
+        || wm_gpu::options::device_number().is_ok_and(|device| device != 0)
 }
 
 impl XwmHost for State {
@@ -49,7 +49,7 @@ impl XwmHost for State {
 
     /// X pixels per nominal cursor pixel, in 120ths: what `Xcursor.size` is scaled by.
     fn cursor_units(&self) -> u32 {
-        if self.scaling.xnative {
+        if self.displays.scaling.xnative {
             self.scale.units_120()
         } else {
             120
@@ -62,6 +62,15 @@ impl XwmHost for State {
 
     fn apply_client_cursor(&mut self) {
         State::apply_client_cursor(self);
+    }
+
+    fn primary_monitor(&self) -> Option<&str> {
+        if self.outputs.len() < 2 {
+            return None;
+        }
+
+        let primary = self.displays.monitors.primary(&self.outputs);
+        self.outputs.get(primary).map(|output| output.name.as_str())
     }
 
     fn cursor_theme(&self) -> (String, u32) {
@@ -80,19 +89,19 @@ impl XwmHost for State {
     }
 
     fn clipboard_writes(&mut self) -> Vec<(File, Arc<[u8]>)> {
-        std::mem::take(&mut self.clipboard.writes)
+        std::mem::take(&mut self.selection.clipboard.writes)
     }
 
     fn take_native_changed(&mut self) -> bool {
-        std::mem::take(&mut self.clipboard.native_changed)
+        std::mem::take(&mut self.selection.clipboard.native_changed)
     }
 
     fn locked(&self) -> bool {
-        self.session_lock.locked()
+        self.session.lock.locked()
     }
 
     fn x_clipboard_allowed(&self) -> bool {
-        !self.session_lock.locked()
+        !self.session.lock.locked()
             && self.focused.as_ref().is_some_and(|focused| {
                 self.surfaces
                     .iter()
@@ -101,12 +110,12 @@ impl XwmHost for State {
     }
 
     fn has_native_text(&self) -> bool {
-        self.clipboard.native_text().is_some()
+        self.selection.clipboard.native_text().is_some()
     }
 
     fn announce_native_text(&mut self) {
-        if self.clipboard.native_text().is_some() {
-            self.clipboard.native_changed = true;
+        if self.selection.clipboard.native_text().is_some() {
+            self.selection.clipboard.native_changed = true;
         }
     }
 
@@ -115,17 +124,17 @@ impl XwmHost for State {
             return false;
         }
 
-        let Some((owner, mime)) = self.clipboard.native_text() else {
+        let Some((owner, mime)) = self.selection.clipboard.native_text() else {
             return false;
         };
 
-        owner.send(&mime, fd, &mut self.clipboard.writes);
+        owner.send(&mime, fd, &mut self.selection.clipboard.writes);
 
         true
     }
 
     fn clear_x_text(&mut self) {
-        if self.clipboard.x_text.is_some() {
+        if self.selection.clipboard.x_text.is_some() {
             State::set_x_text(self, None);
         }
     }
@@ -137,7 +146,7 @@ impl XwmHost for State {
 
         match text {
             Some(text) => State::set_x_text(self, Some(text)),
-            None if self.clipboard.x_text.is_some() => State::set_x_text(self, None),
+            None if self.selection.clipboard.x_text.is_some() => State::set_x_text(self, None),
             None => {}
         }
     }
@@ -178,7 +187,7 @@ impl XwmHost for State {
     }
 
     fn set_floating(&mut self, id: u32, on: bool) {
-        if !self.session_lock.locked() {
+        if !self.session.lock.locked() {
             self.client_set_floating(id, on);
         }
     }
@@ -201,10 +210,10 @@ impl XwmHost for State {
             .surfaces
             .iter_mut()
             .find(|surface| surface.x.window == Some(window))
-            && surface.title != title
+            && surface.window.title != title
         {
-            title.clone_into(&mut surface.title);
-            self.foreign.changed();
+            title.clone_into(&mut surface.window.title);
+            self.shell.foreign.changed();
         }
     }
 
@@ -213,7 +222,7 @@ impl XwmHost for State {
 
         self.x.passed_keys.fill(0);
         self.x.buttons = 0;
-        self.clipboard.writes.clear();
+        self.selection.clipboard.writes.clear();
         let mut changed = false;
 
         for surf in &mut self.surfaces {

@@ -16,16 +16,13 @@ use super::constants::VK_SUBPASS_CONTENTS_INLINE;
 use super::ffi::*;
 use super::hdr_pipelines::OutputPipeline;
 use super::layers::{Kind, Stage};
-use super::pipelines::{
-    BLUR_PIPELINE, QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
-};
+use super::pipelines::{BLUR_PIPELINE, QUAD_VERTEX_COUNT};
 pub use frosted::FrostedClient;
 
 use super::upload::Uploads;
 use crate::shaders;
 use std::io::{Error, Result};
 use std::ops::{Deref, DerefMut};
-use std::ptr::{from_ref, null};
 
 /// Blur grid and frost of one effect; the grid follows the wm's effects/blur.rs.
 #[derive(Clone, Copy)]
@@ -135,12 +132,60 @@ impl super::Canvas {
     pub fn effect_bytes(&self) -> usize {
         self.effects.bytes()
     }
+
+    /// Whether the next frame can use the layer kept as `id`.
+    pub fn keeps_layer(&self, id: u32) -> bool {
+        self.effects.holds(id)
+    }
 }
 
 impl Uploads<'_> {
     /// Frees effect images this frame has not used, for a scene without effects.
     pub fn release_effects(&mut self) {
         self.canvas.effects.release_idle();
+    }
+
+    /// The last pass that reads `layer` is recorded: later layers can use its image.
+    pub fn recycle_layer(&mut self, layer: LayerImage) {
+        self.canvas.effects.recycle(layer.image);
+    }
+
+    /// Keeps `layer` for later frames as `id`, once this one is submitted. An idle canvas
+    /// frees it all the same: ask [`super::Canvas::keeps_layer`] first.
+    pub fn keep_layer(&mut self, id: u32, layer: &LayerImage) {
+        self.canvas.effects.hold(id, layer.image);
+    }
+
+    /// The layer of `area` kept as `id`.
+    pub fn kept_layer(&mut self, id: u32, area: Area) -> Option<LayerImage> {
+        let image = self.canvas.effects.held(id)?;
+
+        Some(LayerImage { image, area })
+    }
+
+    /// Keeps the cells of `blurred` like [`Self::keep_layer`].
+    pub fn keep_blur(&mut self, id: u32, blurred: &Blurred) {
+        if let Cells::Pool(image) = blurred.source {
+            self.canvas.effects.hold(id, image);
+        }
+    }
+
+    /// The blur of `area` with `spec` kept as `id`.
+    pub fn kept_blur(&mut self, id: u32, area: Area, spec: BlurSpec) -> Option<Blurred> {
+        let image = self.canvas.effects.held(id)?;
+        let (first, last) = spec.cells(area);
+
+        Some(Blurred {
+            source: Cells::Pool(image),
+            cells: first,
+            size: [last[0] - first[0] + 1, last[1] - first[1] + 1],
+            spec,
+        })
+    }
+
+    /// Lets go of every kept image whose id `keep` rejects.
+    pub fn release_kept(&mut self, keep: impl Fn(u32) -> bool) {
+        self.canvas.effects.release_held(keep);
     }
 
     /// Begins an offscreen layer covering output `area`. Its contents are
@@ -170,7 +215,7 @@ impl Uploads<'_> {
         begin(
             canvas,
             effect.kind.pass(&graphics),
-            effect.framebuffer,
+            effect.storage.framebuffer,
             render_area,
         );
 
@@ -199,12 +244,13 @@ impl Paint<'_> {
         };
 
         let set = match blurred.source {
-            Cells::Pool(index) => self.canvas.effects.get(index).set,
+            Cells::Pool(index) => self.canvas.effects.get(index).storage.set,
             Cells::Cache(id) => {
                 let cache = self.canvas.effects.cached(id);
                 cache
                     .ok_or_else(|| Error::other("dropped blur cache"))?
                     .image
+                    .storage
                     .set
             }
         };
@@ -215,17 +261,15 @@ impl Paint<'_> {
             push.ratio = opacity;
             push.norm = client_opacity;
         }
-        let sets = [set, client_set];
-        let (pipeline, layout, count) = {
+        let (pipeline, layout) = {
             let graphics = &self.canvas.target.graphics;
             if client.is_some() {
                 (
                     graphics.output_pipeline(OutputPipeline::Frosted)?,
                     graphics.hdr.two_set_layout,
-                    2,
                 )
             } else {
-                (graphics.pipelines[BLUR_PIPELINE], graphics.layout, 1)
+                (graphics.pipelines[BLUR_PIPELINE], graphics.layout)
             }
         };
 
@@ -234,34 +278,18 @@ impl Paint<'_> {
         // Both fragment push ranges accept the same BLUR constants.
         unsafe {
             self.bind_pipeline(pipeline);
-            if count == 1 {
-                self.bind_set(layout, set);
-            } else {
-                let functions = &self.canvas.target.graphics.functions;
-                let command = self.canvas.slot.command;
-                (functions.bind_set)(
-                    command,
-                    VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    layout,
-                    0,
-                    count,
-                    sets.as_ptr(),
-                    0,
-                    null(),
-                );
-                self.invalidate_sets();
-            }
-            let functions = &self.canvas.target.graphics.functions;
             let command = self.canvas.slot.command;
-            (functions.push)(
-                command,
-                layout,
-                VK_SHADER_STAGE_FRAGMENT_BIT,
-                0,
-                size_of::<shaders::Blur>() as u32,
-                from_ref(&push).cast(),
-            );
-            (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+            if client.is_some() {
+                let sets = [set, client_set];
+                let graphics = &self.canvas.target.graphics;
+                graphics.bind_sets(command, layout, &sets);
+                self.invalidate_sets();
+            } else {
+                self.bind_set(layout, set);
+            }
+            let graphics = &self.canvas.target.graphics;
+            graphics.push_fragment(command, layout, &push);
+            (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
 
         Ok(())

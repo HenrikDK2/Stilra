@@ -52,7 +52,8 @@ fn session(device: &Fake, desired: &Desired) -> (Route, fake::Request) {
 /// The draw path: keep the link, else the normal ALLOW_MODESET commit.
 fn first(device: &Fake, desired: &Desired) -> bool {
     let (route, request) = session(device, desired);
-    let kept = keep(device, route, &request, 1, |_, commit| commit());
+    let link = keep(device, route, &request, (1, 0), |_, commit| commit());
+    let kept = link == Link::Kept;
     if !kept {
         let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET;
         device.commit(&request, flags, 1).unwrap();
@@ -204,7 +205,7 @@ fn blob_identity_is_by_contents_and_missing_data_falls_back() {
 fn only_a_successful_test_and_flip_skip_the_normal_modeset() {
     for fail in [Some(1), Some(2), None] {
         let mut calls = vec![];
-        let reused = submit(42, |flags, seq| {
+        let link = submit((42, 0), |flags, seq| {
             calls.push((flags, seq));
             if Some(calls.len()) == fail {
                 Err(io::Error::other("refused"))
@@ -212,8 +213,41 @@ fn only_a_successful_test_and_flip_skip_the_normal_modeset() {
                 Ok(())
             }
         });
-        assert_eq!(reused, fail.is_none());
+        assert_eq!(link == Link::Kept, fail.is_none());
         let expected = [(drm::TEST_ONLY, 0), (drm::PAGE_FLIP_EVENT, 42)];
         assert_eq!(calls, &expected[..fail.unwrap_or(2)]);
     }
+}
+
+#[stilra_unit::test]
+fn beside_other_monitors_a_busy_driver_is_asked_again_and_never_waited_for() {
+    let busy = || io::Error::from_raw_os_error(frame_trace::EBUSY);
+    let mut flags_seen = vec![];
+    let mut answer = |queue, error: Option<io::Error>| {
+        submit((7, queue), |flags, _| {
+            flags_seen.push(flags);
+            match (flags, &error) {
+                (drm::TEST_ONLY, _) | (_, None) => Ok(()),
+                (_, Some(error)) => Err(error.kind().into()),
+            }
+        })
+    };
+    assert_eq!(answer(drm::NONBLOCK, None), Link::Kept);
+    // A refusal still needs a modeset.
+    let refused = io::Error::from(io::ErrorKind::InvalidInput);
+    assert_eq!(answer(drm::NONBLOCK, Some(refused)), Link::NeedsModeset);
+    assert_eq!(flags_seen[1], drm::PAGE_FLIP_EVENT | drm::NONBLOCK);
+
+    let test_passes = |flags, error: io::Error| {
+        if flags == drm::TEST_ONLY {
+            Ok(())
+        } else {
+            Err(error)
+        }
+    };
+    let queued = submit((7, drm::NONBLOCK), |flags, _| test_passes(flags, busy()));
+    assert_eq!(queued, Link::Busy);
+    // Alone the commit waits by itself, so busy means something else.
+    let alone = submit((7, 0), |flags, _| test_passes(flags, busy()));
+    assert_eq!(alone, Link::NeedsModeset);
 }

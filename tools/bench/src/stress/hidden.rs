@@ -61,7 +61,7 @@ fn execute(
 }
 
 fn start(options: &Options) -> Result<Session> {
-    let spec = scene::spec();
+    let spec = scene::spec()?;
     let config = format!("panel = off\noutput {{\n scale = {}\n}}\n", options.scale);
     let mut environment = vec![
         ("WM_TEST_STRESS", spec.as_str()),

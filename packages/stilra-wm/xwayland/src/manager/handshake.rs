@@ -3,7 +3,8 @@ use super::*;
 
 impl Manager {
     pub(super) fn on_ready(&mut self) -> io::Result<()> {
-        self.root = self.conn.setup().unwrap().screens[0].root;
+        let screen = self.conn.setup().and_then(|setup| setup.screens.first());
+        self.root = screen.ok_or(io::ErrorKind::InvalidData)?.root;
         self.conn.select_input(self.root, stilra_x11::ROOT_EVENTS)?;
         self.owner = self.conn.allocate_id().ok_or(io::ErrorKind::InvalidData)?;
         self.conn.create_window(self.owner, self.root)?;
@@ -12,6 +13,7 @@ impl Manager {
         self.replies
             .insert(self.conn.query_extension(b"Composite")?, Reply::Composite);
         self.query_root_render()?;
+        self.query_randr()?;
 
         for request in Atoms::intern(&mut self.conn) {
             let (sequence, index) = request?;

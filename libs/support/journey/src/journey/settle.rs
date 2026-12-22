@@ -3,8 +3,8 @@
 //! is still loading into. The one exception, [`Journey::frame_unsettled`], names its
 //! reason and is allowlisted by `check-unsettled`.
 
-use super::{Journey, QUIET, wait_limit};
-use crate::Frame;
+use super::{Journey, QUIET};
+use crate::{Frame, limits};
 use std::time::Duration;
 use stilra_sys::event::wait_readable;
 use stilra_wm_control::Compositor;
@@ -17,7 +17,7 @@ impl<C: Compositor> Journey<C> {
     pub fn settle(&mut self) {
         // Each round counts its longest wait: no real-time read.
         let mut spent = Duration::ZERO;
-        let limit = wait_limit();
+        let limit = limits::wait();
         self.fixture.advance(Duration::ZERO);
 
         while !self.apps.is_empty() {

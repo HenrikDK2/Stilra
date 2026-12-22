@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 /// Vector outline built from move, line, curve and close commands in device pixels.
 #[derive(Default, Debug)]
 pub struct Path {
@@ -85,16 +87,24 @@ impl FillRule {
 /// 8-bit coverage mask with the scratch state needed to fill and stroke paths into it.
 #[derive(Default)]
 pub struct Mask {
-    /// Scratch mask for multi-pass effects.
-    pub(crate) temp: Vec<u8>,
-    /// Scratch running column sums for blur effects.
-    pub(crate) sums: Vec<u64>,
-    pub(crate) stroke: crate::stroke::Stroke,
-    pub(crate) scan: crate::scan::Scan,
+    /// Made by the first drawing. Glyph and label caches hold hundreds of finished masks,
+    /// which need none.
+    pub(crate) scratch: Option<Box<Scratch>>,
     pub width: usize,
     pub height: usize,
     /// Row-major coverage, `width * height` bytes, 255 is fully covered.
     pub pixels: Vec<u8>,
+}
+
+/// Buffers that drawing into a mask reuses.
+#[derive(Default)]
+pub(crate) struct Scratch {
+    /// Mask for multi-pass effects.
+    pub(crate) temp: Vec<u8>,
+    /// Running column sums for blur effects.
+    pub(crate) sums: Vec<u64>,
+    pub(crate) stroke: crate::stroke::Stroke,
+    pub(crate) scan: crate::scan::Scan,
 }
 
 impl Mask {
@@ -102,23 +112,29 @@ impl Mask {
     /// across every later fill and stroke; once spent, rasterization aborts early and
     /// `curve_points_exhausted` returns `true`.
     pub fn limit_curve_points(&mut self, points: usize) {
-        self.scan.allowance = Some(points);
+        self.scratch.get_or_insert_default().scan.allowance = Some(points);
     }
 
     /// Whether the allowance set by `limit_curve_points` has run out.
     pub fn curve_points_exhausted(&self) -> bool {
-        self.scan.allowance == Some(0)
+        let scratch = self.scratch.as_ref();
+        scratch.is_some_and(|scratch| scratch.scan.allowance == Some(0))
     }
 
     /// Horizontal bounds of pixels with at least the requested coverage.
-    pub fn horizontal_ink(&self, minimum: u8) -> Option<std::ops::Range<i32>> {
+    pub fn horizontal_ink(&self, minimum: u8) -> Option<Range<i32>> {
         let mut left = self.width;
         let mut right = 0;
 
         for row in self.pixels.chunks(self.width.max(1)) {
             if let Some(first) = row.iter().position(|&pixel| pixel >= minimum) {
                 left = left.min(first);
-                right = right.max(row.iter().rposition(|&pixel| pixel >= minimum).unwrap() + 1);
+                right = right.max(
+                    row.iter()
+                        .rposition(|&pixel| pixel >= minimum)
+                        .expect("the row has a covered pixel")
+                        + 1,
+                );
             }
         }
 
@@ -136,9 +152,7 @@ impl Mask {
             width,
             height,
             pixels: vec![0; width * height],
-            scan: Default::default(),
-            stroke: Default::default(),
-            ..Default::default()
+            scratch: None,
         }
     }
 
@@ -150,14 +164,26 @@ impl Mask {
     /// assert_eq!(mask.pixels.len(), 16);
     /// ```
     pub fn release_scratch(&mut self) {
-        self.temp = Vec::new();
-        self.sums = Vec::new();
-        self.stroke = Default::default();
-        self.scan = Default::default();
+        self.scratch = None;
     }
 
-    pub fn fill(&mut self, path: &Path, rule: FillRule) {
-        self.scan
-            .fill(path, rule, self.width, self.height, &mut self.pixels);
+    /// Fills `path` and returns the columns that can have coverage; the others are clear.
+    pub fn fill(&mut self, path: &Path, rule: FillRule) -> Range<usize> {
+        self.fill_corners(path, rule, (self.width, self.height))
+    }
+
+    /// Fills `path` as drawn in an `area` at least as large as this mask. The mask takes
+    /// half of its columns from each side and half of its rows from the top and the bottom;
+    /// the middle is left out. For shapes that are straight there. Returns the columns of the
+    /// area that can have coverage.
+    pub fn fill_corners(
+        &mut self,
+        path: &Path,
+        rule: FillRule,
+        area: (usize, usize),
+    ) -> Range<usize> {
+        let scan = &mut self.scratch.get_or_insert_default().scan;
+        let kept = (self.width, self.height);
+        scan.fill(path, rule, area, kept, &mut self.pixels)
     }
 }

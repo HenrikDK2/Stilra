@@ -8,14 +8,11 @@ use super::blur::{BlurSpec, Blurred, Cells, LayerImage, begin, push};
 use super::canvas::{Area, Canvas};
 use super::ffi::*;
 use super::layers::{EffectImage, Kind, Stage};
-use super::pipelines::{
-    QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
-};
+use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
 
 use super::upload::Uploads;
 use crate::shaders;
 use std::io::{Error, Result};
-use std::ptr::{from_ref, null};
 
 mod input;
 use input::Input;
@@ -39,7 +36,7 @@ impl Uploads<'_> {
             canvas
                 .effects
                 .acquire(&graphics, Kind::Float, size[0] as u32, size[1] as u32)?;
-        let source = canvas.effects.get(horizontal).set;
+        let source = canvas.effects.get(horizontal).storage.set;
         let push = vertical(
             first,
             first,
@@ -97,7 +94,7 @@ impl Uploads<'_> {
         let horizontal = self.horizontal(layer, first, size, spec)?;
 
         let canvas = &mut *self.canvas;
-        let source = canvas.effects.get(horizontal).set;
+        let source = canvas.effects.get(horizontal).storage.set;
         let base = push(spec, 1, &mut canvas.effects.kernels);
         let cache = canvas
             .effects
@@ -132,7 +129,7 @@ impl Uploads<'_> {
         record(canvas, &cache.image, area, source, &push, stage);
         canvas.slot.gpu_boundary("gpu-blur-vertical");
         canvas.effects.recycle(horizontal);
-        canvas.effects.cached_mut(id).unwrap().written = true;
+        canvas.effects.cached_mut(id).expect("cached above").written = true;
 
         Ok(())
     }
@@ -182,7 +179,7 @@ impl Uploads<'_> {
             canvas,
             image_ref(canvas, image),
             origin_area(rows),
-            canvas.effects.get(source).set,
+            canvas.effects.get(source).storage.set,
             &push,
             Stage::Discard,
         );
@@ -218,7 +215,7 @@ impl Uploads<'_> {
                         [area.width as i32, area.height as i32],
                     ));
                 }
-                (canvas.effects.get(layer.image).set, area, [0; 2])
+                (canvas.effects.get(layer.image).storage.set, area, [0; 2])
             }
             Input::Texture { set, area, offset } => (set, area, offset),
         };
@@ -301,7 +298,12 @@ fn record(
     let command = canvas.slot.command;
 
     image.barrier(command, stage);
-    begin(canvas, image.kind.pass(graphics), image.framebuffer, area);
+    begin(
+        canvas,
+        image.kind.pass(graphics),
+        image.storage.framebuffer,
+        area,
+    );
 
     let viewport = Viewport {
         width: image.width as f32,
@@ -321,24 +323,8 @@ fn record(
             VK_PIPELINE_BIND_POINT_GRAPHICS,
             graphics.float_blur,
         );
-        (functions.bind_set)(
-            command,
-            VK_PIPELINE_BIND_POINT_GRAPHICS,
-            graphics.layout,
-            0,
-            1,
-            &source,
-            0,
-            null(),
-        );
-        (functions.push)(
-            command,
-            graphics.layout,
-            VK_SHADER_STAGE_FRAGMENT_BIT,
-            0,
-            size_of::<shaders::Blur>() as u32,
-            from_ref(push).cast(),
-        );
+        graphics.bind_sets(command, graphics.layout, &[source]);
+        graphics.push_fragment(command, graphics.layout, push);
         (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         (functions.end_pass)(command);
     }

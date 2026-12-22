@@ -10,14 +10,10 @@ use super::texture::Texture;
 use super::{Canvas, Uploads};
 use crate::shaders;
 use std::io::{Error, Result};
-use std::ptr::{from_ref, null};
 use std::rc::Rc;
 
-/// `VK_SHADER_STAGE_FRAGMENT_BIT`: the stage reading the push constants.
-const STAGE_FRAGMENT: u32 = 0x10;
-
 impl shaders::Color {
-    /// Shows the whole source scaled to `area` of the attachment, each pixel taking the texel
+    /// Shows the whole source scaled to `area` of the frame, each pixel taking the texel
     /// that CPU resampling picks for ten-bit images (`texel.glsl`), without filtering.
     pub fn stepped(mut self, area: Area) -> Self {
         // Whole numbers of this size are exact in f32. DISPLAY, the only shader that gives
@@ -26,6 +22,16 @@ impl shaders::Color {
         self.rows[1][3] = area.height as f32;
         self.rows[2][3] = area.x as f32;
         self.dst[3] = area.y as f32;
+        self
+    }
+
+    /// The same for an attachment whose top-left pixel is at `origin` of the frame.
+    pub(super) fn seen_from(mut self, origin: (i32, i32)) -> Self {
+        if self.rows[0][3] > 0. {
+            self.rows[2][3] -= origin.0 as f32;
+            self.dst[3] -= origin.1 as f32;
+        }
+
         self
     }
 }
@@ -74,7 +80,7 @@ impl Uploads<'_> {
         if canvas
             .textures
             .get(&id)
-            .is_some_and(|texture| !texture.framebuffer.is_null())
+            .is_some_and(|texture| !texture.framebuffer().is_null())
         {
             canvas.remove_texture(id);
         }
@@ -100,7 +106,7 @@ impl Uploads<'_> {
         let texture = canvas
             .textures
             .get(&target)
-            .filter(|texture| !texture.framebuffer.is_null())
+            .filter(|texture| !texture.framebuffer().is_null())
             .cloned()
             .ok_or_else(|| Error::other("unknown shadow target"))?;
 
@@ -151,7 +157,7 @@ pub(super) fn draw(
     begin(
         canvas,
         pass,
-        texture.framebuffer,
+        texture.framebuffer(),
         Rect2D {
             offset: Offset2D::default(),
             extent,
@@ -174,24 +180,8 @@ pub(super) fn draw(
     unsafe {
         if drawn.is_ok() {
             (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            (functions.bind_set)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                graphics.layout,
-                0,
-                1,
-                &set,
-                0,
-                null(),
-            );
-            (functions.push)(
-                command,
-                graphics.layout,
-                STAGE_FRAGMENT,
-                0,
-                size_of::<shaders::Color>() as u32,
-                from_ref(transform).cast(),
-            );
+            graphics.bind_sets(command, graphics.layout, &[set]);
+            graphics.push_fragment(command, graphics.layout, transform);
             (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
         (functions.end_pass)(command);

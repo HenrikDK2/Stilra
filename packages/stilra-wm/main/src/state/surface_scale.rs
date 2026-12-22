@@ -7,6 +7,7 @@ use crate::output::outputs;
 use crate::scale::Scale;
 use crate::trace::Event;
 use wayland_server::Resource;
+use wm_core::floating::Limits;
 
 impl Surface {
     /// Sends the surface scale as `wp_fractional_scale_v1.preferred_scale`
@@ -21,9 +22,28 @@ impl Surface {
         }
     }
 
+    /// The size limits the next commit applies.
+    pub(crate) fn next_limits(&self) -> Limits {
+        if self.x.client.is_some() {
+            self.window.pending_limits
+        } else {
+            scaled(self.window.pending_limits, |size| {
+                self.scale.size_to_physical(size)
+            })
+        }
+    }
+
     /// Root surfaces place themselves; subsurfaces and popups follow their parent.
     pub(crate) fn is_child(&self) -> bool {
-        self.sub.is_some() || self.popup.is_some()
+        self.sub.is_some() || self.popups.xdg.is_some()
+    }
+}
+
+/// Both limits through `convert`; unset ones stay unset.
+fn scaled(limits: Limits, convert: impl Fn((i32, i32)) -> (i32, i32)) -> Limits {
+    Limits {
+        min: convert(limits.min),
+        max: convert(limits.max),
     }
 }
 
@@ -45,11 +65,11 @@ impl State {
         let surface = &self.surfaces[index];
         let focused = self.model.focused_monitor();
 
-        if surface.layer.is_some() {
+        if surface.layer_shell.role.is_some() {
             return self
                 .outputs
                 .iter()
-                .position(|output| output.id == surface.layer_output)
+                .position(|output| output.id == surface.layer_shell.output)
                 .unwrap_or(0);
         }
 
@@ -72,7 +92,7 @@ impl State {
                 .sub
                 .as_ref()
                 .map(|sub| &sub.parent)
-                .or_else(|| surface.popup.as_ref().map(|popup| &popup.parent));
+                .or_else(|| surface.popups.xdg.as_ref().map(|popup| &popup.parent));
             let parent = parent.and_then(|obj| self.surfaces.iter().position(|p| p.obj == *obj));
 
             let Some(parent) = parent else {
@@ -87,12 +107,28 @@ impl State {
 
     /// Scale surface `index` belongs at: its output's, or its root's for
     /// subsurfaces and popups.
-    pub(super) fn target_scale(&self, index: usize) -> Scale {
+    pub(crate) fn target_scale(&self, index: usize) -> Scale {
         self.target_scale_in(index, None)
+    }
+
+    /// Whether window `index` is hidden because the output it was on is away. It keeps its
+    /// scale: its client has no reason to draw again when that output returns.
+    fn waits_for_output(&self, index: usize) -> bool {
+        let surface = &self.surfaces[index];
+        let away = surface
+            .last_output
+            .is_some_and(|id| !self.outputs.iter().any(|output| output.id == id));
+
+        away && self.model.workspace_of(surface.id).is_some()
+            && self.model.window_monitor(surface.id).is_none()
     }
 
     /// `target_scale`, with parent chains resolved through `parents` when given.
     fn target_scale_in(&self, index: usize, parents: Option<&SurfaceIndex>) -> Scale {
+        if self.waits_for_output(index) {
+            return self.surfaces[index].decoration.scale;
+        }
+
         if self.outputs.len() == 1 {
             return self.outputs[0].scale;
         }
@@ -100,7 +136,7 @@ impl State {
         if let Some(output) = self.surfaces[index]
             .lock
             .as_ref()
-            .and_then(|lock| lock.output(&self.session_lock, &self.outputs))
+            .and_then(|lock| lock.output(&self.session.lock, &self.outputs))
         {
             return output.scale;
         }
@@ -110,7 +146,7 @@ impl State {
                 || self.root_of(index),
                 |parents| parents.root(&self.surfaces, index),
             );
-            return self.surfaces[root].decoration_scale;
+            return self.surfaces[root].decoration.scale;
         }
 
         self.outputs[self.root_output(index)].scale
@@ -119,7 +155,7 @@ impl State {
     /// Moves surface `index` to the scale it belongs at, if it changed.
     /// Commits run it first, so a new popup or layer surface is placed at
     /// its output's scale from its first buffer.
-    pub(super) fn sync_surface_scale(&mut self, index: usize) {
+    pub(crate) fn sync_surface_scale(&mut self, index: usize) {
         self.sync_surface_scale_in(index, None);
     }
 
@@ -134,10 +170,10 @@ impl State {
         };
         let surface = &mut self.surfaces[index];
 
-        if surface.decoration_scale != decoration_scale {
-            surface.decoration_scale = decoration_scale;
+        if surface.decoration.scale != decoration_scale {
+            surface.decoration.scale = decoration_scale;
 
-            if surface.border
+            if surface.decoration.border
                 && let Some(rect) = surface.rect
             {
                 self.dirty.add(rect);
@@ -160,7 +196,7 @@ impl State {
 
         // Scale changes leave the surface list and its parent links as they are.
         if self.surfaces.iter().any(Surface::is_child) {
-            let mut parents = std::mem::take(&mut self.arrange_scratch.parents);
+            let mut parents = std::mem::take(&mut self.scratch.arrange.parents);
             let multi_output = self.outputs.len() > 1;
             if multi_output {
                 parents.rebuild(&self.surfaces);
@@ -172,7 +208,7 @@ impl State {
                 }
             }
 
-            self.arrange_scratch.parents = parents;
+            self.scratch.arrange.parents = parents;
         }
     }
 
@@ -188,7 +224,7 @@ impl State {
             return;
         }
 
-        let mut parents = std::mem::take(&mut self.arrange_scratch.parents);
+        let mut parents = std::mem::take(&mut self.scratch.arrange.parents);
         parents.rebuild(&self.surfaces);
 
         for index in 0..self.surfaces.len() {
@@ -197,20 +233,33 @@ impl State {
             }
         }
 
-        self.arrange_scratch.parents = parents;
+        self.scratch.arrange.parents = parents;
     }
 
     /// Moves surface `index` to `scale`: resamples its image, recomputes its
-    /// window geometry, resends the preferred scale and forgets the last
-    /// configure, whose size was in the old logical units.
+    /// window geometry and size limits, resends the preferred scale and forgets
+    /// the last configure, whose size was in the old logical units.
     fn change_surface_scale(&mut self, index: usize, scale: Scale) {
-        self.surfaces[index].scale = scale;
+        let surface = &mut self.surfaces[index];
+        let applied = surface.next_limits();
+        let staged =
+            surface.window.limits.min != applied.min || surface.window.limits.max != applied.max;
+        let from = std::mem::replace(&mut surface.scale, scale);
         self.rescale_image(index);
 
         let surface = &mut self.surfaces[index];
-        surface.blur.set_scale(scale);
+
+        // New limits wait for their commit; the ones in force only move.
+        surface.window.limits = if staged {
+            scaled(surface.window.limits, |size| {
+                scale.size_to_physical(from.size_to_logical(size))
+            })
+        } else {
+            surface.next_limits()
+        };
+        surface.material.blur.set_scale(scale);
         surface.refresh_geometry();
-        surface.configured = None;
+        surface.configures.sent = None;
         surface.send_preferred_scale();
 
         if let Some(rect) = surface.rect {

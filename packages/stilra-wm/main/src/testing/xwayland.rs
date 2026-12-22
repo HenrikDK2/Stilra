@@ -23,7 +23,7 @@ impl Fixture {
     /// Reserves an X display under `dir` (the case's private directory) and listens on
     /// it; Xwayland starts when the first X client connects, as in a session.
     pub fn listen_x11(&mut self, dir: &Path) -> XDisplay {
-        let server = Server::reserve(dir, dir, true).expect("reserve an X display");
+        let mut server = Server::reserve(dir, dir, true).expect("reserve an X display");
         server.listen(&self.poll).expect("listen on the X display");
         let number: u32 = server.display[1..].parse().expect("display number");
         let display = XDisplay {
@@ -76,7 +76,7 @@ pub type XWindow = (Option<String>, Option<[i32; 4]>, Option<usize>);
 
 impl Fixture {
     pub fn sprite(&self) -> Sprite {
-        let cursor = &self.state.cursor;
+        let cursor = &self.state.pointer.cursor;
         let image = cursor.image();
 
         Sprite {
@@ -105,7 +105,7 @@ impl Fixture {
                 let rect = surface.rect.map(|r| [r.x, r.y, r.w, r.h]);
                 let workspace = state.model.workspace_of(surface.id);
 
-                (surface.app_id.clone(), rect, workspace)
+                (surface.window.app_id.clone(), rect, workspace)
             })
             .collect()
     }
@@ -127,7 +127,7 @@ pub(super) fn serve(fixture: &mut Fixture, token: u64) -> Result<bool> {
 
     match token {
         x::LISTENER => {
-            let signals = &fixture.state.programs.signals;
+            let signals = &fixture.state.session.programs.signals;
 
             let launch = x::launch();
 

@@ -162,7 +162,7 @@ fn wallpaper_handoff() {
         let [(output, greeter)] = frames.as_slice() else {
             panic!("one published output, got {}", frames.len());
         };
-        assert_eq!(output, "WM-1");
+        assert!(output.ends_with("WM-1"), "{output}");
         let login = Frame {
             width: greeter.width,
             height: greeter.height,
@@ -198,4 +198,76 @@ fn wallpaper_handoff() {
     });
 }
 
-stilra_journey::catalog!(WALLPAPER_HANDOFF);
+const GREETER_WALLPAPERS: Meta = Meta {
+    name: "greeter_wallpapers",
+    risk: "the login screen shows one monitor's wallpaper on another, or none on a monitor \
+           that is plugged in",
+    ..WALLPAPER_HANDOFF
+};
+
+/// The strongest channel in the middle of the 800x600 monitor in `column`.
+fn strongest(frame: &Frame, column: usize) -> Option<usize> {
+    let rgb = frame.rgb(column * 800 + 700, 500);
+    let strongest = (0..3).max_by_key(|&channel| rgb[channel])?;
+    let mut others = (0..3).filter(|&channel| channel != strongest);
+    others
+        .all(|channel| rgb[channel] + 25 < rgb[strongest])
+        .then_some(strongest)
+}
+
+#[test]
+fn greeter_wallpapers() {
+    let options = Options {
+        size: (800, 600),
+        outputs: 3,
+        desktop: Desktop::Own("only the login screen draws, with the account's own pictures"),
+        ..Options::default()
+    };
+    stilra_journey::run(&GREETER_WALLPAPERS, options, |journey: &mut Journey| {
+        let root = journey.root().to_owned();
+        let store = root.join("state/backdrops");
+        // The session showed red on WM-1 and green on WM-2, and never knew WM-3.
+        let frames = [
+            ("Stilra Virtual WM-1", 0xffdc_1414),
+            ("Stilra Virtual WM-2", 0xff14_c814),
+        ];
+        for (monitor, color) in frames {
+            let image = stilra_image::Image {
+                width: 800,
+                height: 600,
+                pixels: vec![color; 800 * 600],
+            };
+            let socket = root.join(monitor.replace(' ', "-"));
+            let service = backdrop_service(&socket, &store);
+            published::publish(&socket, &published::name("", monitor, false), &image)
+                .expect("publish");
+            service.join().expect("the service stored the frame");
+        }
+        journey.ctl("output off WM-3").expect("unplugged");
+
+        let user = own_account();
+        let _started = greetd(&root.join("greetd"), user.clone());
+        let socket = root.join("greetd").display().to_string();
+        let greeter = env!("CARGO_BIN_EXE_stilra-greeter");
+        let env = [("GREETD_SOCK", &*socket), ("STILRA_GREETER_USERS", &*user)];
+        journey.launch_env(greeter, &[], &env);
+        let frame = journey.until_frame("each monitor's own picture", |frame| {
+            [0, 1].map(|column| strongest(frame, column)) == [Some(0), Some(1)]
+        });
+        journey.shot_frame("own", &frame);
+
+        journey.ctl("output on WM-3").expect("plugged in");
+        journey.until_frame("a picture on the new monitor", |frame| {
+            frame.width == 2400
+                && [0, 1].map(|column| strongest(frame, column)) == [Some(0), Some(1)]
+                && strongest(frame, 2).is_some()
+        });
+        journey.ctl("output primary WM-2").expect("a new primary");
+        journey.until_frame("the pictures to stay", |frame| {
+            stilra_journey::lockgreet::clock(frame, 800)
+                && [0, 1].map(|column| strongest(frame, column)) == [Some(0), Some(1)]
+        });
+    });
+}
+
+stilra_journey::catalog!(WALLPAPER_HANDOFF, GREETER_WALLPAPERS);

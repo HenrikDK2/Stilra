@@ -1,10 +1,13 @@
 //! Event-driven panel service snapshots, including the native notification history client.
 #![forbid(unsafe_code)]
+mod apps;
 mod players;
+mod sound;
+pub use apps::{AppRow, Apps, Running};
 pub use players::Players;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use stilra_dbus::{BusEndpoint, Connection, ServiceBus, Value};
 pub use stilra_notifications::{Action, Notification, Notifications};
 
@@ -40,6 +43,13 @@ pub struct Media {
     players: Players,
     pulse: Option<stilra_pulse::Link>,
     pending_mute: Option<(u32, String, bool)>,
+    apps: Apps,
+    /// Open while levels of silent apps are read or written on PipeWire.
+    session: Option<stilra_pulse::Session>,
+    session_path: Option<PathBuf>,
+    session_key: u32,
+    /// The session manager answered in this run: it does restore levels.
+    session_answers: bool,
     /// Empty snapshot served while the Pulse socket is down.
     unavailable: Audio,
 }
@@ -72,6 +82,11 @@ impl Media {
             players: Players::default(),
             pulse: None,
             pending_mute: None,
+            apps: Apps::new(),
+            session: None,
+            session_path: stilra_pulse::socket_path(),
+            session_key: 0,
+            session_answers: false,
             unavailable: Audio::default(),
         };
 
@@ -119,6 +134,11 @@ impl Media {
                         }
                     })
             }))
+            .chain(self.session.iter().map(|session| Interest {
+                fd: session.fd(),
+                key: (1 << 27) | self.session_key,
+                writable_interest: session.wants_write(),
+            }))
             .chain(
                 self.endpoint
                     .iter()
@@ -140,13 +160,6 @@ impl Media {
 
     pub fn players(&self) -> &Players {
         &self.players
-    }
-
-    pub fn audio(&self) -> &Audio {
-        self.pulse
-            .as_ref()
-            .and_then(stilra_pulse::Link::current)
-            .unwrap_or(&self.unavailable)
     }
 
     /// Handles the ready descriptor. A failed Pulse connection is dropped and reconnected when
@@ -173,10 +186,19 @@ impl Media {
             if let Some(bus) = endpoint.ready() {
                 let _ = self.attach_bus(bus);
             }
+        } else if self
+            .session
+            .as_ref()
+            .is_some_and(|session| session.fd().as_raw_fd() == fd)
+        {
+            if self.dispatch_session() {
+                changes.push(Change::Audio);
+            }
         } else if let Some(pulse) = &mut self.pulse
             && pulse.dispatch(fd)
         {
             changes.push(Change::Audio);
+            self.follow_streams();
             if let Some(muted) = self.confirmed_mute() {
                 changes.push(Change::MicrophoneMute(muted));
             }
@@ -192,7 +214,9 @@ impl Media {
     }
 
     fn dispatch_bus(&mut self, changes: &mut Vec<Change>) -> io::Result<()> {
-        let bus = self.bus.as_mut().unwrap();
+        let Some(bus) = &mut self.bus else {
+            return Ok(());
+        };
         bus.flush()?;
 
         for mut message in bus.poll_read_packed()? {
@@ -246,60 +270,6 @@ impl Media {
             self.bus.as_mut().ok_or(io::ErrorKind::NotConnected)?,
             command,
         )
-    }
-
-    /// Only a user change of the default microphone needs a cue.
-    pub fn mute_source(&mut self, index: u32, mute: bool, cue: bool) -> io::Result<()> {
-        if cue
-            && let Some(source) = self.audio().default_source()
-            && source.index == index
-            && source.muted != mute
-        {
-            let name = source.name.clone();
-            let client = self
-                .pulse
-                .as_mut()
-                .and_then(|link| link.client.as_mut())
-                .ok_or(io::ErrorKind::NotConnected)?;
-            client.confirm_source_mute(index, mute)?;
-            self.pending_mute = Some((index, name, mute));
-            return Ok(());
-        }
-
-        if self
-            .pending_mute
-            .as_ref()
-            .is_some_and(|(id, _, _)| *id == index)
-        {
-            self.pending_mute = None;
-        }
-        self.audio_command(AudioCommand::SourceMute { index, mute })
-    }
-
-    fn confirmed_mute(&mut self) -> Option<bool> {
-        let client = self.pulse.as_mut()?.client.as_mut();
-        let Some(client) = client else {
-            self.pending_mute = None;
-            return None;
-        };
-        let result = client.take_source_mute_result();
-        let (index, name, expected) = self.pending_mute.as_ref()?;
-        let source = client.snapshot.default_source();
-        if source.is_none_or(|input| input.index != *index || input.name != *name) {
-            self.pending_mute = None;
-            return None;
-        }
-        let muted = result?.ok();
-        let changed = muted == Some(*expected) && muted == source.map(|input| input.muted);
-        self.pending_mute = None;
-        muted.filter(|_| changed)
-    }
-
-    pub fn audio_command(&mut self, command: AudioCommand) -> io::Result<()> {
-        self.pulse
-            .as_mut()
-            .ok_or(io::ErrorKind::NotConnected)?
-            .command(command)
     }
 
     fn history_command(&mut self, member: &str, body: Vec<Value>) -> io::Result<()> {

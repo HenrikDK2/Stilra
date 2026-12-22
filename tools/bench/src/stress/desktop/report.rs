@@ -147,7 +147,7 @@ mod tests {
                 "polkit" => "stilra-polkit",
                 "wm" => "Portal color picker",
                 "stilra-profile" => {
-                    let keys = scene::desktop_keys();
+                    let keys = scene::desktop_keys().unwrap();
                     assert_eq!(keys.get("Super+Shift+F12"), Some(&"profile toggle"));
                     continue;
                 }
@@ -176,7 +176,7 @@ mod tests {
     fn coverage_requires_both_aliases_and_independent_maps() {
         let dir = Scratch::new("desktop-report").unwrap();
         let mut report = Evidence {
-            bindings: scene::desktop_keys(),
+            bindings: scene::desktop_keys().unwrap(),
             errors: Vec::new(),
             done: BTreeSet::new(),
             apps: BTreeSet::new(),

@@ -3,6 +3,8 @@ use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::
 use wm_core::floating::Grab;
 
 mod float;
+#[cfg(feature = "unit-tests")]
+mod tests;
 mod tile;
 
 #[derive(Clone, Copy)]
@@ -40,7 +42,7 @@ impl State {
     }
 
     pub(crate) fn holding_window_move(&self) -> bool {
-        self.drag_drop.is_none()
+        self.selection.drag_drop.is_none()
             && self
                 .drag
                 .is_some_and(|drag| !drag.resize && drag.button == 272)
@@ -50,9 +52,11 @@ impl State {
     pub(crate) fn switch_workspace(&mut self, target: usize) {
         if self.holding_window_move()
             && let Some(drag) = self.drag
-            && self
-                .model
-                .switch_with_move(target, self.output_at(self.hover.position), drag.id)
+            && self.model.switch_with_move(
+                target,
+                self.output_at(self.pointer.hover.position),
+                drag.id,
+            )
         {
             return;
         }
@@ -61,7 +65,7 @@ impl State {
     }
 
     pub fn start_interactive(&mut self, id: u32, button: u32, resize: bool, consumed: bool) {
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             return;
         }
 
@@ -69,14 +73,16 @@ impl State {
             return;
         };
 
-        let (x, y) = (self.hover.position.0 as i32, self.hover.position.1 as i32);
+        let (x, y) = (
+            self.pointer.hover.position.0 as i32,
+            self.pointer.hover.position.1 as i32,
+        );
         let move_origin = (!resize && button == 272)
             .then(|| self.model.placed_tile(id))
             .flatten();
 
-        if move_origin.is_some() {
-            self.model.focus(id);
-        }
+        // Floating acts on the focused monitor, and the press can be on another one.
+        self.model.focus(id);
 
         if !resize {
             // A lifted window gives up its numbered slot so the rest re-tile.
@@ -154,8 +160,8 @@ impl State {
         };
 
         if !down {
-            let consumed = self.consumed_buttons & mask != 0;
-            self.consumed_buttons &= !mask;
+            let consumed = self.pointer.consumed_buttons & mask != 0;
+            self.pointer.consumed_buttons &= !mask;
 
             self.seat.pressed_button.take_if(|(_, b, _)| *b == button);
 
@@ -170,7 +176,11 @@ impl State {
 
                 if d.consumed {
                     self.set_cursor_shape(Shape::Default as u32);
-                    self.repoint(0, self.hover.position.0, self.hover.position.1);
+                    self.repoint(
+                        0,
+                        self.pointer.hover.position.0,
+                        self.pointer.hover.position.1,
+                    );
                 }
 
                 return d.consumed;
@@ -180,15 +190,15 @@ impl State {
         }
 
         let Some(s) = self.surfaces.iter().find(|s| {
-            Some(&s.obj) == self.hover.over.as_ref()
-                && (s.top.is_some() || s.x.window.is_some() && !s.x.floating)
+            Some(&s.obj) == self.pointer.hover.over.as_ref()
+                && (s.window.toplevel.is_some() || s.x.window.is_some() && !s.x.floating)
         }) else {
             return false;
         };
         let id = s.id;
 
         if self.seat.mods[0] == self.seat.binding_mod && matches!(button, 272 | 273) {
-            self.consumed_buttons |= mask;
+            self.pointer.consumed_buttons |= mask;
 
             if self.drag.is_none() {
                 self.start_interactive(id, button, button == 273, true);
@@ -214,7 +224,7 @@ impl State {
 
     pub fn drag_motion(&mut self, x: i32, y: i32) -> bool {
         let Some(grab) = self.drag else { return false };
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             self.cancel_window_drag(grab.id);
             return false;
         }
@@ -228,21 +238,29 @@ impl State {
         let placed = grab.geometry.motion(
             grab.edge.point(x, y),
             grab.resize,
-            surface.limits,
+            surface.window.limits,
             surface.border_width(),
         );
         let old_buffer = surface.buffer_rect();
         let old_content = surface.content();
 
         if grab.resize {
-            surface.anchor_buffer = (grab.geometry.left, grab.geometry.top);
-            surface.prefer_size = false;
+            surface.window.anchor_buffer = (grab.geometry.left, grab.geometry.top);
+            surface.window.prefer_size = false;
         }
 
         let before = self.model.rect(grab.id);
-        self.model.place(grab.id, placed);
+
+        if grab.resize {
+            self.model.place(grab.id, placed);
+        } else {
+            let point = (f64::from(x), f64::from(y));
+            let monitor = crate::output::outputs::index_at(&self.outputs, point);
+            self.model.carry(grab.id, placed, monitor);
+        }
+
         let wanted = self.model.rect(grab.id);
-        let new = wanted.map(|placed| surface.tile(placed, true, surface.border));
+        let new = wanted.map(|placed| surface.tile(placed, true, surface.decoration.border));
 
         if surface.rect == new {
             if grab.resize
@@ -250,7 +268,10 @@ impl State {
             {
                 // A wanted size change can leave the committed tile untouched.
                 // On one output only the toplevel configure then needs updating.
-                if self.outputs.len() == 1 && surface.top.is_some() && surface.border {
+                if self.outputs.len() == 1
+                    && surface.window.toplevel.is_some()
+                    && surface.decoration.border
+                {
                     surface.queue_arranged_toplevel(wanted, true, false);
                     self.cancel_workspace_swipe();
                 } else {

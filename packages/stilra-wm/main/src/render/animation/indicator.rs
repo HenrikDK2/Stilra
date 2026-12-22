@@ -155,7 +155,7 @@ impl State {
             && indicator.armed.is_none()
         {
             if indicator.timer.is_none() {
-                indicator.timer = Timer::registered(&self.dma_poll, TOKEN).ok();
+                indicator.timer = Timer::registered(&self.sync.poll, TOKEN).ok();
             }
 
             if let Some(timer) = &indicator.timer

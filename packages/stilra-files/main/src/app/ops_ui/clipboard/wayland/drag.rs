@@ -123,9 +123,10 @@ impl App {
             _ => return false,
         };
 
-        let Some(press) = press else {
-            return false;
-        };
+        press.is_some_and(|press| self.start_file_drag(press))
+    }
+
+    fn start_file_drag(&mut self, press: Press) -> bool {
         let Some(row) = press.drag_row(self.navigation.generation, &self.list.entries) else {
             return false;
         };
@@ -146,7 +147,10 @@ impl App {
         let device = self.mounts.device(self.current());
 
         let icon = DragIcon::from_preview(&self.window.shell, preview, paths.len());
-        let clipboard = self.wayland_clipboard.as_mut().unwrap();
+        let clipboard = self
+            .wayland_clipboard
+            .as_mut()
+            .expect("the press came from it");
         let source = clipboard.source(&self.window.shell.queue, &paths, false);
         source.set_actions(ACTIONS | DndAction::Ask);
         clipboard.device.start_drag(

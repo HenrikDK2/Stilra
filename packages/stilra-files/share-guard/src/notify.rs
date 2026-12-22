@@ -7,13 +7,14 @@ use std::{
     os::fd::AsFd,
     path::{Path, PathBuf},
 };
-use stilra_dbus::{Connection, Kind, Message, Type, Value};
+use stilra_dbus::{Connection, Kind, Message, NameWatch, Type, Value};
 use stilra_samba_admin::{client, devices::Device};
 use stilra_share_guard::notice::{DIRECTORY, Notice};
 use stilra_sys::{event::Poll, inotify::DirectoryWatch};
 
 use crate::tools;
 
+const BUS: &str = "org.freedesktop.DBus";
 const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 
@@ -72,6 +73,65 @@ fn pending(directory: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// The account and the device a notice asks about.
+type Question = (String, Device);
+
+/// Questions waiting for the notification daemon or for the owner.
+#[derive(Default)]
+struct Questions {
+    /// By the serial of the request that shows them.
+    sent: BTreeMap<u32, Question>,
+    /// By the notification id of the daemon that shows them.
+    open: BTreeMap<u32, Question>,
+}
+
+impl Questions {
+    fn is_empty(&self) -> bool {
+        self.sent.is_empty() && self.open.is_empty()
+    }
+
+    /// Follows `message`; returns the question it answers and the answer. Any program can
+    /// send a reply or a signal straight to us, past the match rules: only `daemon`, the
+    /// owner of the notification name, may show, answer or close a question.
+    fn follow<'a>(
+        &mut self,
+        message: &'a Message,
+        daemon: Option<&str>,
+    ) -> Option<(Question, &'a str)> {
+        let sender = message.sender.as_deref()?;
+
+        // The bus itself reports a daemon that is missing or gone.
+        if Some(sender) != daemon && !(message.kind == Kind::Error && sender == BUS) {
+            return None;
+        }
+
+        match (
+            message.kind,
+            message.member.as_deref(),
+            message.body.as_slice(),
+        ) {
+            (Kind::Return, _, [Value::U32(id), ..]) => {
+                let question = self.sent.remove(&message.reply_serial?)?;
+                self.open.insert(*id, question);
+                None
+            }
+            (Kind::Error, ..) => {
+                self.sent.remove(&message.reply_serial?);
+                None
+            }
+            (Kind::Signal, Some("ActionInvoked"), [Value::U32(id), Value::String(key), ..]) => {
+                let question = self.open.remove(id)?;
+                Some((question, key))
+            }
+            (Kind::Signal, Some("NotificationClosed"), [Value::U32(id), ..]) => {
+                self.open.remove(id);
+                None
+            }
+            _ => None,
+        }
+    }
+}
+
 fn answer(account: &str, device: Device, key: &str) {
     let _ = match key {
         "allow" => client::allow_device(account, device),
@@ -84,7 +144,7 @@ fn answer(account: &str, device: Device, key: &str) {
 fn show(
     bus: &mut Connection,
     directory: &Path,
-    sent: &mut BTreeMap<u32, (String, Device)>,
+    sent: &mut BTreeMap<u32, Question>,
 ) -> io::Result<()> {
     for path in pending(directory) {
         let notice = fs::read(&path).ok().and_then(|b| Notice::decode(&b));
@@ -114,9 +174,8 @@ fn serve(mut bus: Connection, directory: &Path) -> io::Result<()> {
             "type='signal',sender='{NAME}',interface='{NAME}',member='{member}'"
         ))?;
     }
-    // Reply serial → device question; notification id → device question.
-    let mut sent: BTreeMap<u32, (String, Device)> = BTreeMap::new();
-    let mut open: BTreeMap<u32, (String, Device)> = BTreeMap::new();
+    let mut daemon = NameWatch::name(&mut bus, NAME)?;
+    let mut questions = Questions::default();
     let poll = Poll::new()?;
     poll.watch(bus.as_fd(), 1)?;
     // The path unit starts nothing while this runs, and a question can stay open for
@@ -134,10 +193,10 @@ fn serve(mut bus: Connection, directory: &Path) -> io::Result<()> {
     };
     loop {
         // The last look comes after the last answer: a notice can arrive between the two.
-        if sent.is_empty() && open.is_empty() {
-            show(&mut bus, directory, &mut sent)?;
+        if questions.is_empty() {
+            show(&mut bus, directory, &mut questions.sent)?;
 
-            if sent.is_empty() {
+            if questions.is_empty() {
                 return Ok(());
             }
         }
@@ -146,33 +205,15 @@ fn serve(mut bus: Connection, directory: &Path) -> io::Result<()> {
         if let Some(watch) = &mut watch
             && watch.changed()?
         {
-            show(&mut bus, directory, &mut sent)?;
+            show(&mut bus, directory, &mut questions.sent)?;
         }
         for message in bus.poll_read()? {
-            match (
-                message.kind,
-                message.member.as_deref(),
-                message.body.as_slice(),
-            ) {
-                (Kind::Return, _, [Value::U32(id), ..]) => {
-                    if let Some(question) = message.reply_serial.and_then(|s| sent.remove(&s)) {
-                        open.insert(*id, question);
-                    }
-                }
-                (Kind::Error, ..) => {
-                    if let Some(serial) = message.reply_serial {
-                        sent.remove(&serial);
-                    }
-                }
-                (Kind::Signal, Some("ActionInvoked"), [Value::U32(id), Value::String(key), ..]) => {
-                    if let Some((account, device)) = open.remove(id) {
-                        answer(&account, device, key);
-                    }
-                }
-                (Kind::Signal, Some("NotificationClosed"), [Value::U32(id), ..]) => {
-                    open.remove(id);
-                }
-                _ => {}
+            if daemon.handle(&mut bus, &message)?.is_some() {
+                // What the previous daemon showed went with it; its devices stay refused.
+                questions.open.clear();
+            }
+            if let Some(((account, device), key)) = questions.follow(&message, daemon.owner(NAME)) {
+                answer(&account, device, key);
             }
         }
     }

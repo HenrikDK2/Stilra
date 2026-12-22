@@ -58,7 +58,7 @@ impl State {
         }
 
         bounds.map_or_else(String::new, |b| {
-            let seq = self.seq;
+            let seq = self.clock.seq;
 
             format!(
                 "bad {seq} image {index} px {bad} bbox {},{},{},{}\n",
@@ -89,7 +89,7 @@ impl State {
         canvas.select(frame);
 
         if report.is_empty() {
-            report = format!("ok {}\n", self.seq);
+            report = format!("ok {}\n", self.clock.seq);
         }
 
         let file = std::fs::OpenOptions::new()

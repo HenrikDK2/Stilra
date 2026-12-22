@@ -1,140 +1,14 @@
+//! `wp_fifo_v1` and `wp_commit_timing_v1`: their requests stage a constraint (`commit/timing.rs`).
 use crate::handlers::*;
-use stilra_sys::{
-    event::{Poll, Timer},
-    file_limit::exhausted,
-    time::monotonic_ns,
-};
 use wayland_protocols::wp::{
     commit_timing::v1::server::{
         wp_commit_timer_v1 as timer, wp_commit_timing_manager_v1 as timing,
     },
     fifo::v1::server::{wp_fifo_manager_v1 as fifo_manager, wp_fifo_v1 as fifo},
 };
-
 use wl_surface::WlSurface;
 
-pub(crate) const TOKEN: u64 = 15;
 const SECOND: u64 = 1_000_000_000;
-
-#[derive(Default)]
-pub(crate) struct SurfaceTiming {
-    fifo: Option<fifo::WpFifoV1>,
-    timer: Option<timer::WpCommitTimerV1>,
-    pub(crate) pending: Constraint,
-    pub(crate) cached: Constraint,
-    pub(crate) ready: bool,
-    pub(crate) submitted: bool,
-}
-
-#[derive(Default)]
-pub(crate) struct Constraint {
-    pub(crate) set: bool,
-    pub(crate) wait: bool,
-    pub(crate) at: Option<u64>,
-}
-
-impl Constraint {
-    pub(crate) fn deadline(&self, timing: &SurfaceTiming, visible: bool) -> Option<u64> {
-        if self.wait && visible && (timing.ready || timing.submitted) {
-            return Some(u64::MAX);
-        }
-
-        self.at.filter(|at| *at > monotonic_ns())
-    }
-}
-
-impl SurfaceTiming {
-    /// No timing constraint staged or cached for a commit.
-    pub(crate) fn idle(&self) -> bool {
-        [&self.pending, &self.cached]
-            .iter()
-            .all(|slot| !slot.set && !slot.wait && slot.at.is_none())
-    }
-
-    pub(crate) fn constraint(&self, cached: bool) -> &Constraint {
-        if cached { &self.cached } else { &self.pending }
-    }
-
-    pub(crate) fn slot(&mut self, cached: bool) -> &mut Constraint {
-        if cached {
-            &mut self.cached
-        } else {
-            &mut self.pending
-        }
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct Scheduler {
-    pub(crate) queued: bool,
-    timer: Option<Timer>,
-    armed: Option<u64>,
-}
-
-impl Scheduler {
-    pub(crate) fn arm(&mut self, poll: &Poll, deadline: Option<u64>) -> std::io::Result<()> {
-        if deadline == self.armed {
-            return Ok(());
-        }
-
-        if let Some(deadline) = deadline {
-            let timer = match &self.timer {
-                Some(timer) => timer,
-                None => match Timer::registered(poll, TOKEN) {
-                    Ok(timer) => self.timer.insert(timer),
-                    // Nothing is armed, so the next pass tries again.
-                    Err(error) if exhausted(&error) => return Ok(()),
-                    Err(error) => return Err(error),
-                },
-            };
-
-            timer.set_at(deadline)?;
-        } else if let Some(timer) = &self.timer {
-            timer.set_at(0)?;
-        }
-
-        self.armed = deadline;
-
-        Ok(())
-    }
-}
-
-impl State {
-    pub(crate) fn timing_wake(&mut self) -> std::io::Result<()> {
-        if let Some(timer) = &self.commit_scheduler.timer
-            && !timer.expired()?
-        {
-            return Ok(());
-        }
-
-        self.commit_scheduler.armed = None;
-
-        Ok(())
-    }
-
-    pub(crate) fn schedule_commits(&mut self) -> std::io::Result<()> {
-        let _schedule = stilra_trace::profile::span!("commit-schedule");
-
-        if !self.commit_scheduler.queued {
-            return Ok(());
-        }
-
-        let (mut queued, mut deadline, mut ready) = self.timed_queue_state();
-
-        if ready {
-            self.ready_dma();
-            (queued, deadline, ready) = self.timed_queue_state();
-
-            if ready {
-                deadline = Some(monotonic_ns());
-            }
-        }
-
-        self.commit_scheduler.queued = queued;
-
-        self.commit_scheduler.arm(&self.dma_poll, deadline)
-    }
-}
 
 pub(in crate::handlers) fn register(display: &DisplayHandle) {
     display.create_global::<State, fifo_manager::WpFifoManagerV1, _>(1, ());
@@ -142,6 +16,7 @@ pub(in crate::handlers) fn register(display: &DisplayHandle) {
 }
 
 global!(fifo_manager::WpFifoManagerV1);
+
 global!(timing::WpCommitTimingManagerV1);
 
 requests!(
@@ -154,13 +29,19 @@ requests!(
                 return;
             };
 
-            if target.timing.fifo.as_ref().is_some_and(Resource::is_alive) {
+            if target
+                .frames
+                .timing
+                .fifo
+                .as_ref()
+                .is_some_and(Resource::is_alive)
+            {
                 object.post_error(
                     fifo_manager::Error::AlreadyExists,
                     "surface already has a FIFO",
                 );
             } else {
-                target.timing.fifo = Some(fifo);
+                target.frames.timing.fifo = Some(fifo);
             }
         }
     }
@@ -176,13 +57,19 @@ requests!(
                 return;
             };
 
-            if target.timing.timer.as_ref().is_some_and(Resource::is_alive) {
+            if target
+                .frames
+                .timing
+                .timer
+                .as_ref()
+                .is_some_and(Resource::is_alive)
+            {
                 object.post_error(
                     timing::Error::CommitTimerExists,
                     "surface already has a timer",
                 );
             } else {
-                target.timing.timer = Some(timer);
+                target.frames.timing.timer = Some(timer);
             }
         }
     }
@@ -202,8 +89,8 @@ requests!(
         };
 
         match message {
-            fifo::Request::SetBarrier => target.timing.pending.set = true,
-            fifo::Request::WaitBarrier => target.timing.pending.wait = true,
+            fifo::Request::SetBarrier => target.frames.timing.pending.set = true,
+            fifo::Request::WaitBarrier => target.frames.timing.pending.wait = true,
             _ => {}
         }
     }
@@ -224,7 +111,7 @@ requests!(
                 return;
             };
 
-            let pending = &mut target.timing.pending;
+            let pending = &mut target.frames.timing.pending;
             let seconds = (u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo);
 
             if u64::from(tv_nsec) >= SECOND {

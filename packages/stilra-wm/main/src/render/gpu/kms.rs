@@ -1,15 +1,15 @@
 //! KMS owns presentation timing. The render fence travels with the plane request.
 use super::lost;
-use crate::backend::kms::scanout::{CursorImage, Device};
 use crate::state::State;
 use std::os::fd::AsFd;
+use wm_kms::scanout::{device::Device, request::CursorImage};
 
 impl State {
     /// A client buffer scans out directly: Vulkan composes nothing this frame, and its
     /// caches no longer describe the target, which repaints whole on return.
     fn enter_direct_frame(&mut self, gpu: &mut crate::gpu::Renderer) {
         if !gpu.core.direct {
-            self.dirty.add(self.bounds());
+            self.dirty.add(self.drawn_area());
             gpu.caches.clear();
             gpu.propagation.clear();
         }
@@ -36,7 +36,14 @@ impl State {
         let in_pass = software_cursor
             && (self.render.output_color.is_none() || self.render.sdr_output.is_none());
         let eligible =
-            (!software_cursor || in_pass) && self.presented.is_none() && !gpu.imports.lost;
+            (!software_cursor || in_pass) && self.direct.presented.is_none() && !gpu.imports.lost;
+
+        // The monitor may have moved on the desktop, or come back as another one.
+        if eligible && let Err(error) = gpu.fit(self) {
+            self.gpu_lost(gpu, error, &self.sync.poll.clone());
+            return (self.scan_out(device, cursor).is_some(), false);
+        }
+
         let client = if eligible {
             self.gpu_scan_out(device, &mut gpu.core.canvas, cursor)
         } else {
@@ -45,7 +52,7 @@ impl State {
 
         if eligible && !client && self.has_gpu_target() {
             if gpu.core.direct {
-                self.dirty.add(self.bounds());
+                self.dirty.add(self.drawn_area());
             }
 
             gpu.cursor.sync(self, in_pass);
@@ -60,14 +67,14 @@ impl State {
 
                     if self.has_gpu_target() {
                         // Watched only for a capture; the flip reads the signal time.
-                        if let Err(error) = gpu.core.capture.hold(fence, &self.dma_poll) {
-                            self.gpu_lost(gpu, error, &self.dma_poll.clone());
+                        if let Err(error) = gpu.core.hold(fence, &self.sync.poll) {
+                            self.gpu_lost(gpu, error, &self.sync.poll.clone());
                             return self.recover_hold_error(device, cursor);
                         }
 
                         gpu.core.direct = false;
                         clips_damage.clear();
-                        clips_damage.extend(self.dirty.iter());
+                        clips_damage.extend(self.dirty.iter().map(|rect| self.on_monitor(rect)));
                         self.dirty.clear();
                         self.render.gpu = Some(gpu);
                         let submit_id = self.gpu_profile_submit_id().unwrap_or(0);
@@ -83,7 +90,7 @@ impl State {
                     }
                 }
                 Err(error) => {
-                    self.gpu_lost(gpu, error, &self.dma_poll.clone());
+                    self.gpu_lost(gpu, error, &self.sync.poll.clone());
                     return (self.scan_out(device, cursor).is_some(), false);
                 }
             }
@@ -94,7 +101,7 @@ impl State {
         self.cancel_gpu_frame();
 
         // No GPU target: Vulkan composes into the dumb buffer through its mirror.
-        let dumb = !client && self.presented.is_none();
+        let dumb = !client && self.direct.presented.is_none();
 
         if dumb && !gpu.imports.lost {
             self.render.gpu = Some(gpu);
@@ -102,7 +109,7 @@ impl State {
         }
 
         if gpu.imports.lost {
-            self.gpu_lost(gpu, lost::import_error(), &self.dma_poll.clone());
+            self.gpu_lost(gpu, lost::import_error(), &self.sync.poll.clone());
         } else {
             self.enter_direct_frame(&mut gpu);
             self.render.gpu = Some(gpu);

@@ -11,13 +11,22 @@ workspace = true
 testing = ["stilra-sys/test-switches"]
 
 [dependencies]
+stilra-color = { workspace = true }
+stilra-log.workspace = true
+stilra-os = { workspace = true }
+stilra-protocols = { workspace = true, features = ["server"] }
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
+stilra-trace.workspace = true
+wm-buffer = { workspace = true }
 wm-core = { workspace = true }
 wayland-server = "0.31"
 # Capture frames are ext-image-copy-capture (staging) and wlr-screencopy objects.
 wayland-protocols = { version = "0.32", features = ["server", "staging"] }
 wayland-protocols-wlr = { version = "0.3", features = ["server"] }
+
+[dev-dependencies]
+stilra-test = { workspace = true }
 
 [lib]
 doctest = false

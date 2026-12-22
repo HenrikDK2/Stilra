@@ -1,4 +1,7 @@
-use super::{Options, Plan, Start as _, plan::Result};
+use super::{
+    Options, Plan,
+    plan::{Found, Result, Wanted},
+};
 use std::{
     collections::HashMap,
     fs, io,
@@ -18,6 +21,10 @@ pub(crate) struct Devices {
     pub seat: Seat,
     _console: stilra_sys_display::device::vt::ManagedConsole,
     card: Option<DeviceId>,
+    /// What the session that left the display keeps.
+    pub(super) last: Option<super::resume::Left>,
+    /// Every monitor seen so far, by the id of its output.
+    monitors: wm_kms::heads::known::Monitors,
     inputs: HashMap<DeviceId, Option<OwnedFd>>,
 }
 
@@ -41,6 +48,8 @@ impl Devices {
             seat,
             _console: console,
             card: None,
+            last: None,
+            monitors: Default::default(),
             inputs: HashMap::new(),
         })
     }
@@ -84,16 +93,47 @@ impl Devices {
         Ok(())
     }
 
-    pub fn resume(&self, options: &Options, fd: OwnedFd) -> Result<Plan> {
+    /// The monitor to go on with, `connector`'s if it is still there.
+    pub fn resume(&self, options: &Options, fd: OwnedFd, connector: Option<u32>) -> Result<Plan> {
+        Plan::discover_first(options, connector, self.reopen(fd))?
+            .ok_or_else(|| "no matching connected output".into())
+    }
+
+    /// The `wanted` monitors of the card in use.
+    pub(super) fn find(
+        &self,
+        options: &Options,
+        card: &Card,
+        wanted: &Wanted<'_>,
+    ) -> Result<Option<Found>> {
+        let fd = card.as_fd().try_clone_to_owned()?;
+        let mut found = Plan::discover_all(options, wanted, self.reopen(fd))?;
+
+        // All plans share one descriptor, whose events the loop reads.
+        for plan in found.iter_mut().flat_map(|found| &mut found.lit) {
+            plan.card = card.clone();
+        }
+
+        Ok(found)
+    }
+
+    /// Opens the card in use as `fd`, once, and no other one.
+    fn reopen(&self, fd: OwnedFd) -> impl FnMut(&Path) -> io::Result<Card> {
         let mut file = Some(fd);
-        Plan::discover(options, |path| {
+
+        move |path| {
             if Some(id(path)?) != self.card {
                 return Err(io::ErrorKind::NotFound.into());
             }
 
             Card::from_file(file.take().ok_or(io::ErrorKind::NotFound)?.into())
-        })?
-        .ok_or_else(|| "no matching connected output".into())
+        }
+    }
+
+    /// The output ids of the monitors that are connected now.
+    pub(super) fn numbers(&mut self, connected: &[&Plan]) -> Vec<u32> {
+        let seen: Vec<_> = connected.iter().map(|plan| plan.seen()).collect();
+        self.monitors.numbers(&seen)
     }
 
     pub fn input(&mut self, path: &Path) -> io::Result<Device> {
@@ -229,11 +269,7 @@ pub(crate) fn dispatch<'a>(
     changes(devices, |change| {
         match change {
             Change::Pause { cooperative } => {
-                if let Some(mut active) = kms.take() {
-                    active.pause(state, cooperative)?;
-                    state.scanout = None;
-                    state.planes = None;
-                }
+                super::resume::leave((devices, poll), kms, state, cooperative)?;
             }
             Change::RemoveInput(id) => {
                 if let Some(active) = kms {
@@ -241,31 +277,9 @@ pub(crate) fn dispatch<'a>(
                 }
             }
             Change::Resume(fd) => {
-                if kms.is_some() {
-                    return Err("unexpected display resume".into());
-                }
-
-                wm_profile_report::frames::gauges::request(
-                    wm_profile_report::frames::gauges::RESUME,
-                );
-                let output = devices.borrow().resume(options, fd)?;
-
-                if (
-                    i32::from(output.mode.hdisplay),
-                    i32::from(output.mode.vdisplay),
-                ) != (state.w, state.h)
-                {
-                    return Err("display size changed on resume".into());
-                }
-
-                options.start_planes(state, None, Some(&output))?;
-                options.start_color(state, Some(&output), "kms");
-                *kms = Some(super::Session::new(output, devices, poll, watchdog)?);
-                state.display_returned();
-                state.dirty.add(state.bounds());
-                state
-                    .trace
-                    .push(crate::trace::Event::Number("kms-resume", state.seq));
+                // A lease that comes back twice starts over.
+                super::resume::leave((devices, poll), kms, state, false)?;
+                super::resume::resume((devices, poll, watchdog), kms, options, state, fd)?;
             }
             Change::RefreshInputs => {
                 if let Some(active) = kms {

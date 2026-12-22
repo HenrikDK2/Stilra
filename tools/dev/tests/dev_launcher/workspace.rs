@@ -64,7 +64,7 @@ impl Fixture {
         write(
             &path.join("Cargo.toml"),
             &format!(
-                "[workspace]\nmembers = [{MEMBERS}]\nresolver = \"3\"\n[workspace.package]\nversion = \"0.1.0\"\nedition = \"2024\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n"
+                "[workspace]\nmembers = [{MEMBERS}]\nresolver = \"3\"\n[workspace.package]\nversion = \"0.1.0\"\nedition = \"2024\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n[profile.dev]\ndebug = false\n"
             ),
         );
         write(
@@ -93,17 +93,20 @@ impl Fixture {
                     &package.join("src/lib.rs"),
                     "pub const VALUE: &str = \"common-one\";\n",
                 );
-                fs::copy(
-                    source.join("tools/common/src/sha256.rs"),
-                    package.join("src/sha256.rs"),
-                )
-                .unwrap();
+                // The launcher itself includes these two by path.
+                for shared in ["src/inflate.rs", "src/sha256.rs"] {
+                    fs::copy(
+                        source.join("tools/common").join(shared),
+                        package.join(shared),
+                    )
+                    .unwrap();
+                }
                 continue;
             }
             let mut tables = manifest.split("\n[[bin]]");
             let mut kept = tables.next().unwrap().to_owned();
             for table in tables {
-                if !table.contains("tests/fixtures/") {
+                if table.contains("\"src/main.rs\"") {
                     kept.push_str("\n[[bin]]");
                     kept.push_str(table);
                 }

@@ -3,7 +3,9 @@ use std::fs;
 use stilra_os::file_tree::Stage;
 
 use super::{
-    super::{Answer, Engine, Job, Kind, Notice, Progress, batch_cache::BatchCache},
+    super::{
+        Answer, Engine, Job, Kind, Notice, Progress, batch_cache::BatchCache, sharing::Sharing,
+    },
     Conflict, Transfer,
 };
 
@@ -23,10 +25,18 @@ fn replace_all_never_auto_trashes_existing_directory_on_file_vs_dir_collision() 
     // Direct Transfer::run with file-level Replace All cached must ask, never replace/trash.
     let progress = Progress::default();
     let mut cache = BatchCache::default();
+    let mut sharing = Sharing::default();
     let src_victim = src.join("victim");
     let dst_victim = dst.join("victim");
-    let transfer =
-        Transfer::new(Kind::Copy, &src_victim, &dst_victim, &progress, &mut cache).unwrap();
+    let transfer = Transfer::new(
+        Kind::Copy,
+        &src_victim,
+        &dst_victim,
+        &progress,
+        &mut cache,
+        &mut sharing,
+    )
+    .unwrap();
     let answers = [Some(Answer::Replace), None];
     let Conflict::Ask(details) = transfer.run(None, &answers).unwrap() else {
         panic!("expected Conflict::Ask when file-level Replace All meets existing directory");
@@ -90,10 +100,18 @@ fn replace_all_also_asks_on_dir_vs_existing_file_collision() {
 
     let progress = Progress::default();
     let mut cache = BatchCache::default();
+    let mut sharing = Sharing::default();
     let src_mixed = src.join("mixed");
     let dst_mixed = dst.join("mixed");
-    let transfer =
-        Transfer::new(Kind::Copy, &src_mixed, &dst_mixed, &progress, &mut cache).unwrap();
+    let transfer = Transfer::new(
+        Kind::Copy,
+        &src_mixed,
+        &dst_mixed,
+        &progress,
+        &mut cache,
+        &mut sharing,
+    )
+    .unwrap();
     let answers = [Some(Answer::Replace), None];
     let Conflict::Ask(details) = transfer.run(None, &answers).unwrap() else {
         panic!("expected Conflict::Ask when file-level Replace All meets dir-vs-file collision");

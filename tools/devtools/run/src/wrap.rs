@@ -1,15 +1,11 @@
-//! Short default output for git, grep and fmt. Options given on the command line are never
+//! Short default output for git and fmt. Options given on the command line are never
 //! overridden; the full output is always in the log.
 
 use crate::{execute, log};
-use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
 
 const GIT_LINES: usize = 60;
-const GREP_WHOLE: usize = 20;
-const GREP_FILES: usize = 15;
-const GREP_MATCHES: usize = 20;
 const FMT_FILES: usize = 20;
 const WIDTH: usize = 160;
 
@@ -45,43 +41,6 @@ pub fn bounded(log: &str, log_path: &str) -> String {
         let more = lines.len() - GIT_LINES;
         out.push(format!("cut: {more} lines; full output: {log_path}"));
     }
-    out.join("\n")
-}
-
-/// A short result as is; a long one as counts per file and the first matches.
-pub fn grep_summary(log: &str, log_path: &str) -> String {
-    let lines: Vec<&str> = log.lines().collect();
-    if lines.len() <= GREP_WHOLE {
-        return lines
-            .iter()
-            .map(|l| short(l))
-            .collect::<Vec<_>>()
-            .join("\n");
-    }
-    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-    for line in &lines {
-        *counts
-            .entry(line.split(':').next().unwrap_or(line))
-            .or_default() += 1;
-    }
-    let mut ranked: Vec<(&str, usize)> = counts.into_iter().collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-    let mut out = vec![format!("{} matches in {} files", lines.len(), ranked.len())];
-    out.extend(
-        ranked
-            .iter()
-            .take(GREP_FILES)
-            .map(|(file, n)| format!("{n:>5} {file}")),
-    );
-    if ranked.len() > GREP_FILES {
-        out.push(format!("cut: {} more files", ranked.len() - GREP_FILES));
-    }
-    out.push("first matches:".to_string());
-    out.extend(lines.iter().take(GREP_MATCHES).map(|l| short(l)));
-    out.push(format!(
-        "cut: {} more matches; full output: {log_path}",
-        lines.len() - GREP_MATCHES
-    ));
     out.join("\n")
 }
 
@@ -165,23 +124,6 @@ mod tests {
         assert_eq!(defaults("git show HEAD"), "git show --stat HEAD");
         assert_eq!(defaults("git log -n 50"), "git log -n 50");
         assert_eq!(defaults("git show -p"), "git show -p");
-    }
-
-    #[test]
-    fn grep_counts_files_and_cuts_matches() {
-        let log = ["src/0.rs:1:x\n", "src/1.rs:1:x\n", "src/2.rs:1:x\n"]
-            .repeat(10)
-            .concat();
-        let out = grep_summary(&log, "L");
-        assert!(
-            out.starts_with("30 matches in 3 files\n   10 src/0.rs"),
-            "{out}"
-        );
-        assert!(
-            out.contains("cut: 10 more matches; full output: L"),
-            "{out}"
-        );
-        assert_eq!(grep_summary("a:1:x\n", "L"), "a:1:x");
     }
 
     #[test]

@@ -7,7 +7,7 @@
 //! Tab, newline and backslash inside fields escape as `\t`, `\n`, `\\`.
 //! Malformed lines are skipped. Writes replace the file atomically, mode 0600.
 use super::{Grant, Persist, valid_id};
-use crate::grants::source::{Options, Selection, Source};
+use crate::permissions::grants::source::{Options, Selection, Source};
 use std::{
     fs, io,
     path::{Path, PathBuf},

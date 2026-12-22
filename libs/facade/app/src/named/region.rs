@@ -1,7 +1,7 @@
 use crate::PixelCanvas;
 
 use super::{
-    Arc, BufferData, Dispatch, Error, FrameTicket, NamedView, QueueHandle, RegionBackdrop,
+    Arc, BufferData, Dispatch, Error, FrameTicket, NamedView, QueueHandle, RegionBackdrop, Shown,
     WlBuffer, WlCallback, WlShm, WlShmPool, WlSurface,
 };
 
@@ -81,10 +81,13 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
         }
 
         backdrop.region = backdrop.region.scaled(scale);
-        self.paint_slot(shm, queue, |size, memory, previous| {
-            let fill_surroundings = *previous != Some(backdrop);
+        self.paint_slot(shm, queue, |size, memory, shown| {
+            let fill_surroundings = shown.backdrop != Some(backdrop);
             canvas.write_region(size, memory, backdrop, fill_surroundings, draw);
-            *previous = Some(backdrop);
+            *shown = Shown {
+                backdrop: Some(backdrop),
+                stale: None,
+            };
         })
     }
 }

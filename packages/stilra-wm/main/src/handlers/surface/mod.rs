@@ -11,6 +11,5 @@ pub(crate) mod presentation;
 pub(super) mod shm;
 pub(crate) mod single_pixel_buffer;
 pub(super) mod subcompositor;
-pub(crate) mod subsurface_commit;
 pub(crate) mod tearing_control;
 pub(crate) mod viewporter;

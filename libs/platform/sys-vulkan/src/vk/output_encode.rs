@@ -13,10 +13,7 @@ use super::pipelines::VK_PIPELINE_BIND_POINT_GRAPHICS;
 use crate::shaders;
 use std::io::{Error, Result};
 use std::os::fd::OwnedFd;
-use std::ptr::{from_ref, null, null_mut};
-
-/// `VK_SHADER_STAGE_FRAGMENT_BIT`: the stage reading the push constants.
-const STAGE_FRAGMENT: u32 = 0x10;
+use std::ptr::null_mut;
 
 impl Light<'_> {
     /// Ends the light pass, PQ-encodes `damage`, records captures, draws the
@@ -46,11 +43,13 @@ impl Light<'_> {
             Some(framebuffer) => framebuffer,
             None => {
                 canvas.slot.gpu_boundary("gpu-hdr-light");
-                let stage = canvas.hdr.as_mut().unwrap();
+                let stage = canvas.hdr.as_mut().expect("a light pass has a stage");
                 stage.lit = true;
-                let light = stage.light_image().unwrap();
+                let light = stage
+                    .light_image()
+                    .expect("an indirect pass drew into the light image");
                 light.barrier(command, Stage::Written);
-                let light = light.set;
+                let light = light.storage.set;
                 // Keep arbitrary iterators single-pass. Buffer at most the usual
                 // damage budget, replaying the prefix even on full-area fallback.
                 let mut damage = damage.into_iter().fuse().peekable();
@@ -73,7 +72,8 @@ impl Light<'_> {
                         count += 1;
                     }
                     if damage.peek().is_none() {
-                        area::bounds(extent, graphics.hdr.granularity, &clips[..count])
+                        let local = clips.map(|clip| canvas.local(clip));
+                        area::bounds(extent, graphics.hdr.granularity, &local[..count])
                     } else {
                         None
                     }
@@ -99,7 +99,11 @@ impl Light<'_> {
             );
         }
 
-        canvas.hdr.as_mut().unwrap().written = true;
+        canvas
+            .hdr
+            .as_mut()
+            .expect("a light pass has a stage")
+            .written = true;
         canvas.record_capture_codes()?;
         canvas.after_capture(framebuffer, extent, (frame, shown), overlay)?;
         canvas.release_pq();
@@ -115,10 +119,10 @@ impl Light<'_> {
 impl Canvas {
     /// A subarea applies only to the persistent code image after initialization.
     pub(super) fn begin_codes(&mut self, region: Option<Rect2D>) -> Handle {
-        let stage = self.hdr.as_ref().unwrap();
+        let stage = self.hdr.as_ref().expect("a light pass has a stage");
         let framebuffer = if let Some(codes) = &stage.codes {
             codes.barrier(self.slot.command, before(stage.written));
-            codes.framebuffer
+            codes.storage.framebuffer
         } else {
             self.acquire_pq();
             self.pq_chain[self.current].framebuffer
@@ -151,6 +155,7 @@ impl Canvas {
 
         let cube = icc.map(|(texture, _)| self.textures[&texture].set(self.recording));
         let sets = [light, cube.unwrap_or(null_mut())];
+        let count = if cube.is_some() { 2 } else { 1 };
 
         let (pipeline, layout) = graphics.encode_pipeline(cube.is_some())?;
 
@@ -158,38 +163,15 @@ impl Canvas {
         // the finished light and the optional cube and live through submission.
         unsafe {
             (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            (functions.bind_set)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                layout,
-                0,
-                if cube.is_some() { 2 } else { 1 },
-                sets.as_ptr(),
-                0,
-                null(),
-            );
+            graphics.bind_sets(command, layout, &sets[..count]);
 
             if let Some((_, params)) = icc {
-                (functions.push)(
-                    command,
-                    layout,
-                    STAGE_FRAGMENT,
-                    0,
-                    size_of::<shaders::Color>() as u32,
-                    from_ref(params).cast(),
-                );
+                graphics.push_fragment(command, layout, params);
             }
         }
 
-        let extent = self.target.extent;
-        let mut paint = Paint::new(self, (0, 0), extent);
-
-        let output = Area {
-            x: 0,
-            y: 0,
-            width: extent.width,
-            height: extent.height,
-        };
+        let (origin, extent, output) = (self.origin, self.target.extent, self.visible());
+        let mut paint = Paint::new(self, origin, extent);
 
         // SAFETY: the pipeline and sets above remain bound throughout this pass.
         unsafe { paint.draw_clips(output, damage)? };
@@ -205,7 +187,7 @@ impl Canvas {
                 stage
                     .codes
                     .as_ref()
-                    .map(|codes| codes.image)
+                    .map(|codes| codes.storage.image)
                     .or_else(|| self.pq_chain.get(self.current).map(|target| target.image))
             })
     }

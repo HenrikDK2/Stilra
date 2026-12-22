@@ -1,15 +1,15 @@
 //! SDR shadows of converted dma-bufs (`Sampling::Convert`). Where the copier
 //! path reads the buffer back and tone-maps it on the CPU
-//! (`render/hdr_mirror.rs`), the renderer draws the shadow on the GPU from the
+//! (`render/hdr_surface/mirror.rs`), the renderer draws the shadow on the GPU from the
 //! buffer it samples: the same `Transform` to the default SDR description,
 //! evaluated by SHADOW into the surface texture the scene draws.
-use crate::handlers::linux_dmabuf::Image;
 use crate::scale::surface::Placement;
-use crate::state::Surface;
+use crate::{commit::scaled::sampling, state::Surface};
 use std::collections::HashMap;
 use std::io::Result;
 use stilra_color::{ColorDescription, Options, Transform};
 use stilra_sys_vulkan::{shaders, vk::Uploads};
+use wm_buffer::dmabuf::Image;
 
 use super::{super::scene::area, Sampling};
 use wayland_server::Resource;
@@ -31,8 +31,8 @@ pub(super) struct Drawn {
 /// Whether `mode` can draw `image` under `placement`.
 pub(super) fn places(mode: Sampling, image: &Image, placement: Placement) -> bool {
     match mode {
-        Sampling::Gain(_) => image.samples_placement(placement),
-        Sampling::Convert => image.converts_placement(placement),
+        Sampling::Gain(_) => sampling::samples_placement(image, placement),
+        Sampling::Convert => sampling::converts_placement(image, placement),
     }
 }
 
@@ -45,9 +45,9 @@ pub(crate) fn converted_area(
 ) -> Option<Rect> {
     let placement = surface.scaling.placement?;
     let image = surface.dma.current.as_ref()?.data::<Image>()?;
-    let rect = image.converted_area(placement, origin);
+    let rect = sampling::converted_area(image, placement, origin);
 
-    if image.steps_texels(placement) {
+    if sampling::steps_texels(image, placement) {
         *color = color.stepped(area(rect));
     }
 
@@ -57,6 +57,7 @@ pub(crate) fn converted_area(
 /// The description `surface`'s buffer converts from, as `hdr_surface::import` reads it.
 pub(super) fn source(surface: &Surface) -> ColorDescription {
     surface
+        .image
         .hdr
         .as_deref()
         .map_or(*surface.current_color(), |image| *image.native().2)
@@ -83,8 +84,12 @@ pub(super) fn draw(
     refresh: bool,
     shadows: &mut HashMap<u32, Drawn>,
 ) -> Result<()> {
-    let (width, height) = (surface.image_w as u32, surface.image_h as u32);
-    let path = surface.hdr.as_ref().and_then(|image| image.path.get());
+    let (width, height) = (surface.image.w as u32, surface.image.h as u32);
+    let path = surface
+        .image
+        .hdr
+        .as_ref()
+        .and_then(|image| image.path.get());
     let clear = path == Some("over");
 
     // The light pass paints a "direct" or "copy" image over every pixel of the
@@ -103,7 +108,7 @@ pub(super) fn draw(
     let drawn = Drawn {
         source: source(surface),
         clear,
-        alpha: surface.alpha,
+        alpha: surface.image.alpha,
     };
 
     // A cleared shadow holds no pixels of the buffer, so new commits keep it.

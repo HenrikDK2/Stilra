@@ -10,7 +10,9 @@ fn wrapped_heap_reaches_the_component_summary() {
         data,
     )
     .unwrap();
-    let report = crate::memory_components::load(dir.path());
+    let requests = &mut crate::addr2line::Requests::default();
+    let components = crate::memory_components::load(dir.path(), requests);
+    let report = crate::memory_components::summarize(components, &Default::default());
     assert_eq!(report.items().len(), 1);
     assert_eq!(report.items()[0]["component"].s(), "panel");
 }

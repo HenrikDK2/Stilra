@@ -48,12 +48,14 @@ pub(super) fn files(shared: &Arc<Shared>) -> FileNames {
     stilra_sys::opt_active!("launcher-index-cache");
 
     let roots = FileNames::roots();
-    let Some(names) = FileNames::load(&roots) else {
+    let Some((stored, names)) = FileNames::stored()
+        .and_then(|stored| Some((stored.clone(), FileNames::load(roots.clone(), stored)?)))
+    else {
         return FileNames::recording(roots);
     };
     let shared = shared.clone();
     spawn("desktop-search-files", move || {
-        if let Some(fresh) = FileNames::revalidate(roots) {
+        if let Some(fresh) = FileNames::revalidate(roots, stored) {
             shared.refresh(None, Some(fresh));
         }
     });

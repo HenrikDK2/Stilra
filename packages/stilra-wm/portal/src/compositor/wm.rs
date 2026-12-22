@@ -5,22 +5,18 @@
 //! wm hands the portal this connection through `WAYLAND_SOCKET`. Started any
 //! other way (by hand, in flows), the global is absent and the portal runs
 //! without wm: no scope requests, no grant mirror.
-#[path = "wm/capture.rs"]
 mod capture;
-#[path = "wm/shortcuts.rs"]
 mod shortcuts;
 #[cfg(test)]
-#[path = "wm/testing.rs"]
 pub(crate) mod testing;
-#[path = "wm/topology.rs"]
 mod topology;
 
 use crate::{
-    picker::ConsentRequest,
-    protocol::share::{
+    compositor::protocol::share::{
         wm_share_consent_v1::{self, WmShareConsentV1},
         wm_share_v1::{self, WmShareV1},
     },
+    picker::ConsentRequest,
 };
 
 use std::{io, os::fd::AsFd};
@@ -218,7 +214,7 @@ impl Dispatch<WlRegistry, ()> for State {
         } = event
             && interface == "wm_share_v1"
         {
-            let version = version.min(5);
+            let version = version.min(6);
 
             state.share = Some(registry.bind(name, version, queue, ()));
             state.share_version = version;

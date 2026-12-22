@@ -29,7 +29,7 @@ pub(super) const TAIL: &[Span] = &[
         "wait",
         "client-commit",
         &[(
-            "packages/stilra-wm/main/src/handlers/surface/linux_dmabuf_fence.rs",
+            "packages/stilra-wm/main/src/commit/dmabuf/fence.rs",
             "defer_dma",
         )],
     ),
@@ -112,14 +112,14 @@ pub(super) const TAIL: &[Span] = &[
         "shm-route",
         "marker",
         "evidence",
-        &[("packages/stilra-wm/main/src/state/shm_gpu.rs", "route")],
+        &[("packages/stilra-wm/main/src/commit/shm_gpu.rs", "route")],
     ),
     (
         "pixel-lease-wait",
         "marker",
         "evidence",
         &[(
-            "packages/stilra-wm/main/src/capture/times.rs",
+            "packages/stilra-wm/capture/src/times.rs",
             "note_lease_waits",
         )],
     ),
@@ -174,10 +174,13 @@ pub(super) const TAIL: &[Span] = &[
         "client-commit",
         &[
             (
-                "packages/stilra-wm/main/src/state/shm.rs",
+                "packages/stilra-wm/main/src/commit/shm.rs",
                 "copy_shm_damage",
             ),
-            ("packages/stilra-wm/main/src/state/lazy.rs", "commit_lazily"),
+            (
+                "packages/stilra-wm/main/src/commit/lazy.rs",
+                "commit_lazily",
+            ),
         ],
     ),
     (

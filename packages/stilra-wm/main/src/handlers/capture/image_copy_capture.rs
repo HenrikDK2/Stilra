@@ -5,15 +5,15 @@
 
 use crate::capture::{
     Content, CursorSession, Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Source,
-    StopReason, fail_frame, policy::Verdict,
+    StopReason,
+    consent::{Held, Permission, Subject},
+    fail_frame,
+    policy::Verdict,
 };
 
 use crate::handlers::*;
 
-use super::share::{
-    consent::{Held, Permission, Subject},
-    protocol::wm_share_v1::SourceKind,
-};
+use super::share::protocol::wm_share_v1::SourceKind;
 
 use std::sync::atomic::AtomicBool;
 use wayland_protocols::ext::image_copy_capture::v1::server::{
@@ -23,9 +23,6 @@ use wayland_protocols::ext::image_copy_capture::v1::server::{
 };
 
 mod cursor;
-#[cfg(feature = "unit-tests")]
-pub(crate) use cursor::cursor_session_active;
-#[path = "image_copy_capture/frame.rs"]
 mod frame_dispatch;
 
 /// What an `ext_image_copy_capture_session_v1` captures.
@@ -243,22 +240,23 @@ fn admit_cursor_session(state: &State, client: &Client, source: Option<Source>) 
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::handlers::share::{Bind, protocol::wm_share_v1::WmShareV1};
+    use crate::capture::share::Bind;
     use std::{
         os::unix::net::UnixStream,
         sync::{Arc, atomic::Ordering},
     };
+    use stilra_protocols::server::share::wm_share_v1::WmShareV1;
     use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_cursor_session_v1::ExtImageCopyCaptureCursorSessionV1;
 
     #[stilra_unit::test]
     fn cursor_session_admits_ask_up_to_cap_and_rejects_overflow_or_deny() {
         let (harness, _peer) = crate::testing::PassHarness::new(false);
         let (display, mut state) = harness.into_parts();
-        state.policy.default = wm_core::config::Direct::Ask;
+        state.consent.policy.default = wm_core::config::Direct::Ask;
         let mut handle = display.handle();
 
         let (server, _client_peer) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &state.policy);
+        let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
         let client = handle.insert_client(server, Arc::new(origin)).unwrap();
 
         let (p_server, _portal_peer) = UnixStream::pair().unwrap();
@@ -270,7 +268,7 @@ mod tests {
         let bind = portal
             .create_resource::<WmShareV1, _, State>(&handle, 5, bind_data)
             .unwrap();
-        state.share.binds.push(bind);
+        state.consent.share.binds.push(bind);
 
         let src = Some(Source::Output(1));
         for _ in 0..MAX_CURSORS_PER_CLIENT {
@@ -294,7 +292,7 @@ mod tests {
         );
 
         state.capture.cursors.clear();
-        state.policy.default = wm_core::config::Direct::Deny;
+        state.consent.policy.default = wm_core::config::Direct::Deny;
         assert!(
             !admit_cursor_session(&state, &client, src),
             "Verdict::Deny must be refused"

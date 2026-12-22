@@ -4,8 +4,10 @@
 
 use super::support::{Fixture, env_of, flag};
 
-pub fn check(fx: &mut Fixture) {
-    fx.group("warm");
+#[test]
+fn an_eligible_target_is_checked_without_cargo() {
+    let fx = Fixture::new();
+    fx.real_toolchain();
     let target = fx.base.join("warm target");
     let settings = env_of(&[("CARGO_TARGET_DIR", &target.display().to_string())]);
     fx.call("dev").envs(&settings).run();

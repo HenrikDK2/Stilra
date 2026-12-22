@@ -302,5 +302,4 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> Iterator for StageIter<'a, S, I> {
 }
 
 #[cfg(test)]
-#[path = "scene_tests.rs"]
 mod tests;

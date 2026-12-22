@@ -13,8 +13,10 @@
 //! ```
 //!
 //! Waits serve the compositor and read the bus together: the clock stays frozen
-//! while the compositor or the bus has input, and advances one frame after at most
-//! one frame of real time when both are idle, as [`Journey::until`] does for apps.
+//! while the compositor or the bus has input or a backend works, and advances one frame
+//! after one frame of real time when all are idle, as [`Journey::until`] does for apps.
+
+mod wait;
 
 use crate::{Compositor, Input, Journey};
 use std::{
@@ -27,21 +29,21 @@ use std::{
 
 use stilra_dbus::{Connection, testing::TestBus};
 pub use stilra_dbus::{Kind, Message, Type, Value};
-use stilra_sys::event::{Poll, wait_readable};
+use stilra_sys::event::wait_readable;
 
 pub const FRONTEND: &str = "org.freedesktop.portal.Desktop";
 pub const WM_PORTAL: &str = "org.freedesktop.impl.portal.desktop.wm";
 pub const FILES_PORTAL: &str = "org.freedesktop.impl.portal.desktop.files";
 pub const OBJECT: &str = "/org/freedesktop/portal/desktop";
 const DBUS: &str = "org.freedesktop.DBus";
-/// One output refresh at the harness default of 120 Hz.
-const FRAME: Duration = Duration::from_nanos(1_000_000_000 / 120);
 
 /// A backend process on the private bus; killed when dropped.
 struct Backend {
     name: String,
     child: Child,
     log: PathBuf,
+    /// Runs to its end ([`Desk::run`]): any other backend that exits has crashed.
+    ends: bool,
 }
 
 impl Backend {
@@ -123,7 +125,8 @@ impl Desk {
     }
 
     /// Starts `wm-portal` on wm's private portal connection, as wm spawns it, and
-    /// waits until it owns its bus name. `env` adds variables (`WM_TEST_*`).
+    /// waits until the compositor knows it is ready to ask for consent: a client that
+    /// captures before that is denied at once. `env` adds variables (`WM_TEST_*`).
     pub fn wm_portal<C: Compositor>(
         &mut self,
         journey: &mut Journey<C>,
@@ -133,6 +136,12 @@ impl Desk {
         let socket = journey.connect_portal();
         self.spawn(journey, exe, &[], env, Some(socket));
         self.until_owner(journey, WM_PORTAL);
+
+        // The portal learns that it owns the name, tells the compositor, then answers this.
+        let ping = Self::impl_call("org.freedesktop.DBus.Peer", "Ping", Vec::new());
+        let serial = self.send(ping);
+        self.reply(journey, serial);
+        journey.advance(Duration::ZERO);
     }
 
     /// Starts a backend process on the bus. With `socket`, it gets that compositor
@@ -166,7 +175,12 @@ impl Desk {
             .stderr(output);
         let child = stilra_sys::inherit::spawn_bound(command)
             .unwrap_or_else(|error| panic!("start {exe}: {error}"));
-        self.backends.push(Backend { name, child, log });
+        self.backends.push(Backend {
+            name,
+            child,
+            log,
+            ends: false,
+        });
     }
 
     /// Waits until `name` has an owner on the bus.
@@ -215,125 +229,6 @@ impl Desk {
     pub fn add_match<C: Compositor>(&mut self, journey: &mut Journey<C>, rule: &str) {
         let serial = self.bus.add_match(rule).expect("add match");
         self.reply(journey, serial);
-    }
-
-    fn pump(&mut self) {
-        self.bus.flush().expect("flush the bus");
-        self.inbox
-            .extend(self.bus.poll_read().expect("read the private bus"));
-    }
-
-    /// Removes and returns the first queued message `matches` accepts.
-    pub fn take(&mut self, matches: impl Fn(&Message) -> bool) -> Option<Message> {
-        let index = self.inbox.iter().position(matches)?;
-
-        Some(self.inbox.remove(index))
-    }
-
-    /// Serves until the reply to `serial` arrives (method return or error).
-    pub fn reply<C: Compositor>(&mut self, journey: &mut Journey<C>, serial: u32) -> Message {
-        self.until_message(journey, &format!("the reply to call {serial}"), |m| {
-            m.reply_serial == Some(serial)
-        })
-    }
-
-    /// Serves until a message `matches` accepts arrives, and returns it.
-    pub fn until_message<C: Compositor>(
-        &mut self,
-        journey: &mut Journey<C>,
-        what: &str,
-        matches: impl Fn(&Message) -> bool,
-    ) -> Message {
-        let mut found = None;
-        self.until(journey, what, |_, desk| {
-            found = desk.take(&matches);
-            found.is_some()
-        });
-
-        found.expect("the matching message")
-    }
-
-    /// Serves the compositor and the bus until `ready` holds (inbox read before each
-    /// check). Fails after the wait limit of virtual time ([`crate::limits::wait`]) or
-    /// when a backend exits.
-    pub fn until<C: Compositor>(
-        &mut self,
-        journey: &mut Journey<C>,
-        what: &str,
-        mut ready: impl FnMut(&mut Journey<C>, &mut Self) -> bool,
-    ) {
-        let poll = Poll::new().expect("epoll");
-        poll.watch(journey.wakeups(), 1)
-            .expect("watch the compositor");
-        poll.watch(self.bus.as_fd(), 2).expect("watch the bus");
-        let (mut waited, limit) = (Duration::ZERO, crate::limits::wait());
-        journey.advance(Duration::ZERO);
-
-        loop {
-            self.pump();
-
-            if ready(journey, self) {
-                return;
-            }
-
-            if let Some(backend) = self
-                .backends
-                .iter_mut()
-                .find_map(|b| matches!(b.child.try_wait(), Ok(Some(_))).then_some(b))
-            {
-                panic!("waiting for {what}: backend exited: {}", backend.report());
-            }
-
-            if waited > limit {
-                let reports: Vec<_> = self.backends.iter_mut().map(Backend::report).collect();
-                let shot = journey.shot("timeout");
-                panic!(
-                    "waiting for {what}: timed out after {limit:?}; last frame {}\n{}",
-                    shot.display(),
-                    reports.join("\n")
-                );
-            }
-
-            let busy = wait_readable(poll.as_fd(), FRAME).expect("wait for wakeups");
-            let step = if busy { Duration::ZERO } else { FRAME };
-            waited += step;
-            journey.advance(step);
-        }
-    }
-
-    /// Serves until a presented frame satisfies `ready`, and returns it.
-    pub fn until_frame<C: Compositor>(
-        &mut self,
-        journey: &mut Journey<C>,
-        what: &str,
-        mut ready: impl FnMut(&crate::Frame) -> bool,
-    ) -> crate::Frame {
-        let mut found = None;
-        self.until(journey, what, |journey, _| {
-            let frame = journey.frame();
-            let done = ready(&frame);
-            found = done.then_some(frame);
-            done
-        });
-
-        found.expect("the matching frame")
-    }
-
-    /// Runs `step`, then serves until `rect` differs from how it looked before by more
-    /// than `tolerance` in some channel; returns the new frame.
-    pub fn until_changed<C: Compositor>(
-        &mut self,
-        journey: &mut Journey<C>,
-        what: &str,
-        rect: crate::Rect,
-        tolerance: u8,
-        step: impl FnOnce(&mut Journey<C>),
-    ) -> crate::Frame {
-        let before = journey.frame();
-        step(journey);
-        self.until_frame(journey, what, |frame| {
-            crate::frame::max_difference(&before, frame, rect) > tolerance
-        })
     }
 
     /// The backend log so far (`index` in start order).

@@ -12,7 +12,7 @@ pub(super) mod dumb_idle;
 mod import;
 mod refusal;
 mod retirement;
-mod session;
+pub(super) mod session;
 mod show;
 pub(crate) use retirement::Retirement;
 pub(in crate::backend::kms) use session::apply;
@@ -28,7 +28,7 @@ use crate::{
 
 use caps::KmsPlane;
 pub(crate) use device::{CardDevice, Device, FakeDevice, FbSource};
-use request::{Assignment, Shown};
+use request::{Assignment, CursorImage, Shown};
 use std::os::fd::OwnedFd;
 use wm_core::layout::Rect;
 
@@ -47,13 +47,6 @@ struct Key {
 }
 
 type Keys = [Option<Key>; MAX_PLANES];
-
-/// The compositor's cursor sprite framebuffer and where it is shown.
-#[derive(Clone, Copy)]
-pub(crate) struct CursorImage {
-    pub fb: u32,
-    pub rect: Rect,
-}
 
 pub(crate) struct Scanout {
     pub(crate) planes: Vec<KmsPlane>,
@@ -148,6 +141,7 @@ impl State {
     fn fake_cursor(&self) -> CursorImage {
         // The plane buffer has the device's cursor size, whatever the image size.
         let side = self
+            .direct
             .planes
             .as_ref()
             .and_then(|planner| planner.cursor_buffer_size())
@@ -160,10 +154,10 @@ impl State {
     }
 
     pub(super) fn kms_cursor_rect(&self, size: (i32, i32)) -> Rect {
-        let hotspot = self.cursor.image().hotspot;
+        let hotspot = self.pointer.cursor.image().hotspot;
         Rect::new(
-            self.hover.position.0 as i32 - hotspot.0 as i32,
-            self.hover.position.1 as i32 - hotspot.1 as i32,
+            self.pointer.hover.position.0 as i32 - hotspot.0 as i32,
+            self.pointer.hover.position.1 as i32 - hotspot.1 as i32,
             size.0,
             size.1,
         )
@@ -178,10 +172,10 @@ impl State {
         device: &mut dyn Device,
         cursor: Option<CursorImage>,
     ) -> Option<u32> {
-        let mut scanout = self.scanout.take()?;
+        let mut scanout = self.direct.scanout.take()?;
 
-        if let (Some(planner), Some(c)) = (&mut self.planes, cursor) {
-            planner.sync_cursor_refusal(self.cursor.generation(), c.rect);
+        if let (Some(planner), Some(c)) = (&mut self.direct.planes, cursor) {
+            planner.sync_cursor_refusal(self.pointer.cursor.generation(), c.rect);
         }
 
         let mut cursor_allowed = cursor;
@@ -198,11 +192,11 @@ impl State {
 
                     if slot == Slot::Cursor {
                         cursor_allowed = None;
-                        if let (Some(planner), Some(c)) = (&mut self.planes, cursor) {
-                            planner.refuse_cursor(self.cursor.generation(), c.rect);
+                        if let (Some(planner), Some(c)) = (&mut self.direct.planes, cursor) {
+                            planner.refuse_cursor(self.pointer.cursor.generation(), c.rect);
                         }
                     } else if let Some(surface_id) = surface {
-                        if let Some(planner) = &mut self.planes {
+                        if let Some(planner) = &mut self.direct.planes {
                             planner.reject_surface(slot, surface_id, format);
                         }
                     } else {
@@ -210,7 +204,7 @@ impl State {
                     }
 
                     // The next frame composes the refused surface; its lease is imported then.
-                    self.dirty.add(self.bounds());
+                    self.dirty.add(self.drawn_area());
                     self.plan_planes();
                     None
                 }
@@ -220,7 +214,7 @@ impl State {
         // Never commit an untested request: fall back to composite-only for this frame,
         // clearing the saved plan so composition paints overlays and preserving `self.planes`.
         let primary = settled.unwrap_or_else(|| {
-            let mut saved = self.planes.take();
+            let mut saved = self.direct.planes.take();
             let fb = match self.build_request(&mut scanout, device, None) {
                 Ok(fb) => fb,
                 Err(_) => {
@@ -231,7 +225,7 @@ impl State {
             if let Some(planner) = &mut saved {
                 planner.clear_current();
             }
-            self.planes = saved;
+            self.direct.planes = saved;
             fb
         });
 
@@ -242,13 +236,14 @@ impl State {
 
         super::frame_trace::direct(self, primary);
 
-        self.scanout = Some(scanout);
+        self.direct.scanout = Some(scanout);
         primary
     }
 
     /// Fake-device frame for headless runs: build, commit and flip at once.
     pub(crate) fn scan_out_fake(&mut self) {
         let Some(mut device) = self
+            .direct
             .scanout
             .as_mut()
             .and_then(|scanout| scanout.fake.take())
@@ -258,7 +253,11 @@ impl State {
 
         self.scan_out(&mut device, Some(self.fake_cursor()));
 
-        let scanout = self.scanout.as_mut().expect("scanout survives a frame");
+        let scanout = self
+            .direct
+            .scanout
+            .as_mut()
+            .expect("scanout survives a frame");
         scanout.committed();
         scanout.flipped(&mut device);
         scanout.fake = Some(device);
@@ -274,7 +273,11 @@ impl State {
         scanout.fences.clear();
         scanout.keys = [None; MAX_PLANES];
 
-        let plan = self.planes.as_ref().and_then(|planner| planner.current());
+        let plan = self
+            .direct
+            .planes
+            .as_ref()
+            .and_then(|planner| planner.current());
         // Captures read the composed frame, so they keep every surface composed.
         let plan = plan.filter(|_| !self.capture.blocks_direct());
 
@@ -327,7 +330,7 @@ impl State {
             if let Some(shown) = &shown {
                 // Omit on-screen `(x, y)` so 1px cursor moves do not trigger TEST_ONLY,
                 // while keeping size and edge-clipping distinct and Slot::Cursor in keys.
-                let bounds = self.bounds();
+                let bounds = self.on_monitor(self.drawn_area());
                 let clipped = shown.destination.clip(bounds) != shown.destination;
                 let destination = if clipped {
                     shown.destination
@@ -350,8 +353,8 @@ impl State {
             self.trace
                 .push(Event::Number("kms-test", scanout.request.len() as u64));
 
-            if super::frame_trace::test_planes(device, &scanout.request, self.seq).is_err() {
-                return Err(refusal::profile_refusal(scanout, self.seq));
+            if super::frame_trace::test_planes(device, &scanout.request, self.clock.seq).is_err() {
+                return Err(refusal::profile_refusal(scanout, self.clock.seq));
             }
 
             scanout.tested = Some(scanout.keys);

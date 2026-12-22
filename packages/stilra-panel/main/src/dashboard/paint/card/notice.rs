@@ -3,8 +3,8 @@
 //! shared `NotificationCard`; this maps history rows onto it.
 
 use super::{CardHit, CardView, Content, Options, Painter, Rect, Row, State};
-use crate::details::Kind;
-use crate::details::notices::{APP_ICON_SIZE, BODY, HEAD, INSET, TEXT, TEXT_END};
+use crate::dashboard::details::Kind;
+use crate::dashboard::details::notices::{APP_ICON_SIZE, BODY, HEAD, INSET, TEXT, TEXT_END};
 use stilra_raster::IconKind;
 use stilra_ui::widgets::{NoticeAction, NoticeArt, NotificationCard, paint_action};
 
@@ -76,7 +76,8 @@ pub(super) fn notice_footer(
             &options.rows[index],
             (
                 view.tint(CardHit::Row(index)),
-                options.focus == crate::details::CardFocus::Row && index == options.selected,
+                options.focus == crate::dashboard::details::CardFocus::Row
+                    && index == options.selected,
             ),
         );
     }

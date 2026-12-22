@@ -1,10 +1,10 @@
 use super::*;
 use crate::{
-    details::{
+    dashboard::details::{
         Action, Kind, Row,
         notices::{ACTIONS, GAP, HEAD, LINE},
     },
-    drawer::{CardHit, View, slot_of},
+    dashboard::drawer::{CardHit, View, slot_of},
     input::keyboard,
 };
 use stilra_wlclient::{KeyEvent, monotonic_ns, seat::ScrollSource};
@@ -17,6 +17,7 @@ fn row(kind: Kind, action: Option<Action>) -> Row {
         kind,
         icon: None,
         secured: false,
+        quiet: false,
         note: "".into(),
     }
 }
@@ -120,7 +121,7 @@ fn continuous_input_clips_partial_rows_and_pins_footer() {
         viewport.y - 12
     );
     assert_eq!(card.hit(&screen.options, x, viewport.y - 1), None);
-    assert_eq!(screen.card_hit, Some(CardHit::Row(1)));
+    assert_eq!(screen.drawer_input.card_hit, Some(CardHit::Row(1)));
     screen.scroll_card(position, finger(2000., 11));
     let end = screen.drawer_card().unwrap();
     assert_eq!(end.overflow(&screen.options).unwrap().below, 0);
@@ -143,13 +144,13 @@ fn wheel_glides_under_stationary_pointer_and_reduced_motion_jumps() {
         .center();
     let position = (x.into(), y.into());
     screen.scroll_card(position, wheel());
-    assert_eq!(screen.card_hit, Some(CardHit::Row(1)));
+    assert_eq!(screen.drawer_input.card_hit, Some(CardHit::Row(1)));
     let now = monotonic_ns();
     assert!(screen.sync_history(now + 16_000_000, true));
     assert!((1..36).contains(&screen.options.history.offset));
     assert!(!screen.sync_history(now + 500_000_000, true));
     assert_eq!(screen.options.history.offset, 36);
-    assert_eq!(screen.card_hit, None);
+    assert_eq!(screen.drawer_input.card_hit, None);
     let mut reduced = history();
     reduced.sync_history(now, false);
     reduced.scroll_card(position, wheel());
@@ -233,7 +234,7 @@ fn history_shrink_clamps_offsets_and_removes_footer_and_pending_click() {
     assert!(card.clear_all().is_none());
     assert!(card.overflow(&screen.options).is_none());
     assert_eq!(screen.options.history.offset, 0);
-    assert_eq!(screen.card_hit, None);
+    assert_eq!(screen.drawer_input.card_hit, None);
     screen.drawer_button(false);
     assert!(screen.commands.is_empty());
 }

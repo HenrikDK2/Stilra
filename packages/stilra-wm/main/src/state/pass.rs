@@ -23,23 +23,29 @@ impl State {
 
         if outputs_changed {
             let outputs = &self.outputs;
-            self.wl_outputs.retain(|object| {
-                let id = crate::handlers::output::output_id(object);
+            self.displays.wl.retain(|object| {
+                let id = crate::output::outputs::output_id(object);
                 outputs.iter().any(|output| output.id == id)
             });
+            // After the globals: a client told to close must not try the same output again.
+            self.close_layers_without_output();
         }
+
+        self.announce_focused_output();
 
         self.flush_due_motion();
         self.flush_configures();
         #[cfg(feature = "testing")]
-        crate::handlers::test_control::flush(self);
+        self.flush_test_control();
         self.flush_foreign(display);
         self.recover_lock(display);
-        if self.programs.lock_watcher_running() {
+        if self.session.programs.lock_watcher_running() {
             // `D` needs both a lock surface to unlock with and a presented lock.
-            let recovering = self.session_lock.watcher_managed();
+            let recovering = self.session.lock.watcher_managed();
             let drawn = self.lock_presented() && self.lock_surface_id().is_some();
-            self.programs.report_lock(recovering, recovering && drawn);
+            self.session
+                .programs
+                .report_lock(recovering, recovering && drawn);
         }
         self.start_screenshot(display);
         self.flush_panel();
@@ -50,6 +56,21 @@ impl State {
         self.prepare_share_indicator();
     }
 
+    /// Closes the layer surfaces of outputs that are gone, such as their panel and an open
+    /// launcher. Their client can create them again elsewhere.
+    fn close_layers_without_output(&mut self) {
+        for index in 0..self.surfaces.len() {
+            let layer = &self.surfaces[index].layer_shell;
+
+            if self.output_by_id(layer.output).is_none()
+                && let Some(role) = &layer.role
+            {
+                role.closed();
+                self.unmap_surface(index);
+            }
+        }
+    }
+
     /// Key, button and focus delivery advance the serial. Configures can also
     /// advance it, so this hint may also flush batched protocol updates.
     /// A clean pass only needs its usual end-of-turn flush.
@@ -58,7 +79,7 @@ impl State {
         previous_serial: u32,
         display: &'a mut Display<Self>,
     ) -> Option<&'a mut Display<Self>> {
-        let queued = self.serial != previous_serial || self.pointer_frame_queued.get();
+        let queued = self.serial != previous_serial || self.pointer.frame_queued.get();
         (queued && !self.dirty.is_empty()).then_some(display)
     }
 
@@ -83,8 +104,8 @@ impl State {
         previous_seq: u64,
         evdev_only: bool,
     ) -> bool {
-        let coalesced = self.motion_out.take_coalesced_in_place();
-        let other_client_events = self.motion_out.take_client_events_queued();
+        let coalesced = self.pointer.motion.take_coalesced_in_place();
+        let other_client_events = self.pointer.motion.take_client_events_queued();
         // PERF: skip `display.flush_clients()` on pure coalesced-in-place evdev
         // turns where no other client events (touch, tablet, scroll, key, button,
         // idle resume) were queued.
@@ -92,8 +113,8 @@ impl State {
             && coalesced
             && !other_client_events
             && self.serial == previous_serial
-            && self.seq == previous_seq
-            && !self.pointer_frame_queued.get()
+            && self.clock.seq == previous_seq
+            && !self.pointer.frame_queued.get()
             && self.dirty.is_empty()
             && !self.panel.dirty
             && !self.any_animation_active())
@@ -105,7 +126,7 @@ impl State {
     ) -> std::io::Result<()> {
         #[cfg(feature = "input-trace")]
         self.trace.before_client_flush();
-        self.pointer_frame_queued.set(false);
+        self.pointer.frame_queued.set(false);
         Self::flush_wayland(display)
     }
 
@@ -124,24 +145,24 @@ mod tests {
         state.dirty.clear();
         state.panel.dirty = false;
         let serial = state.serial;
-        let seq = state.seq;
+        let seq = state.clock.seq;
 
         // Non-coalesced turn always flushes.
         assert!(state.needs_client_flush(serial, seq, true));
 
         // Pure coalesced-in-place evdev turn skips flush.
-        state.motion_out.set_coalesced_in_place_for_test();
+        state.pointer.motion.set_coalesced_in_place_for_test();
         assert!(!state.needs_client_flush(serial, seq, true));
 
         // Coalesced motion batched with touch/tablet/idle-resume MUST flush.
-        state.motion_out.set_coalesced_in_place_for_test();
-        state.motion_out.note_client_event();
+        state.pointer.motion.set_coalesced_in_place_for_test();
+        state.pointer.motion.note_client_event();
         assert!(state.needs_client_flush(serial, seq, true));
 
         // If serial advanced (click/key/focus) or non-evdev token ran, must flush.
-        state.motion_out.set_coalesced_in_place_for_test();
+        state.pointer.motion.set_coalesced_in_place_for_test();
         assert!(state.needs_client_flush(serial.wrapping_sub(1), seq, true));
-        state.motion_out.set_coalesced_in_place_for_test();
+        state.pointer.motion.set_coalesced_in_place_for_test();
         assert!(state.needs_client_flush(serial, seq, false));
     }
 }

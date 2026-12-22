@@ -5,14 +5,14 @@ mod drm;
 use drm::complete_kms_staging;
 
 use super::{chord, noop::is_noop, profile_input};
-use crate::backend::kms::{Session, key_state::Record, plan::Result};
+use crate::backend::kms::{Seat, key_state::Record, plan::Result};
 use crate::{state::State, trace::Event};
 use std::io;
 use stilra_sys_display::evdev;
 use wayland_server::protocol::wl_pointer::{Axis, ButtonState};
 use wm_core::trace::InputId;
 
-impl Session<'_> {
+impl Seat<'_> {
     pub(super) fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {
         let mut batch = [evdev::InputEvent::default(); 32];
         // opt-switch: owner=lead since=2026-12-17
@@ -238,7 +238,7 @@ impl Session<'_> {
         }
 
         let num_lock = (code == 69 && down).then(|| {
-            let enabled = !state.share.shortcuts.num_lock_led.unwrap_or(false);
+            let enabled = !state.consent.share.shortcuts.num_lock_led.unwrap_or(false);
             let led = device.device.set_num_lock_led(enabled);
             led.ok().flatten().unwrap_or(enabled)
         });
@@ -255,10 +255,10 @@ impl Session<'_> {
 
         let shift = binding && held(42, 54);
 
-        if chord::exit_chord(state.session_lock.locked(), down, code, ctrl_alt, shift) {
+        if chord::exit_chord(state.session.lock.locked(), down, code, ctrl_alt, shift) {
             state.trace.push(Event::Key(id, true));
             state.trace.push(Event::Action("exit"));
-            state.exit = true;
+            state.session.exit = true;
             return Ok(true);
         }
 
@@ -331,5 +331,4 @@ impl RelAccumulator {
 }
 
 #[cfg(feature = "unit-tests")]
-#[path = "steps_tests.rs"]
 mod tests;

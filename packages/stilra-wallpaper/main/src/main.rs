@@ -13,12 +13,12 @@ mod screen;
 use options::Options;
 use prepare::{Finished, Job, Ready, Reply, Work, preview_can_wait};
 use screen::Screen;
-use std::sync::mpsc::Sender;
-use stilra_image::Playlist;
+use std::{collections::BTreeMap, sync::mpsc::Sender};
+use stilra_image::{Playlist, published};
 
 use stilra_app::LayerViews;
 use stilra_wlclient::{
-    LayerSurface,
+    LayerSurface, OutputId,
     layer::{Anchor, Layer},
     monotonic_ns,
     wayland_client::QueueHandle,
@@ -43,6 +43,8 @@ struct State {
     measure: bool,
     screens: LayerViews<Screen>,
     jobs: Sender<Work>,
+    /// The worker may keep a decoded file for an output that still waits for its picture.
+    decoded_kept: bool,
 }
 
 /// Both globals are required to stretch a single-pixel fill.
@@ -77,13 +79,41 @@ fn wake_time(screen: &Screen, now: u64, prefetch_at: u64, interval: u64) -> Opti
     (idle && wake > now && interval > 0 && active).then_some(wake)
 }
 
+/// Name the pictures of output `id` are remembered and published under. A second monitor
+/// with the same description gets its connector added.
+fn picture_name(
+    id: OutputId,
+    output: &stilra_wlclient::Output,
+    names: &mut BTreeMap<OutputId, String>,
+) -> String {
+    let name = |twin| published::name(output.name(), output.description(), twin);
+    let plain = name(false);
+    let twin = names
+        .iter()
+        .any(|(&other, used)| other != id && *used == plain);
+    let chosen = if twin { name(true) } else { plain };
+    names.insert(id, chosen.clone());
+
+    chosen
+}
+
 impl State {
+    /// Picture names of the outputs that have one.
+    fn names_in_use(&self) -> BTreeMap<OutputId, String> {
+        self.screens
+            .iter()
+            .filter(|(_, screen)| !screen.output.is_empty())
+            .map(|(id, screen)| (id, screen.output.clone()))
+            .collect()
+    }
+
     /// Advance every screen: create surfaces, paint, start jobs.
     ///
     /// Returns the earliest time a timer must wake the loop.
     fn update(&mut self, queue: &QueueHandle<Self>, now: u64) -> Result<Option<u64>> {
         let mut earliest: Option<u64> = None;
         let mut waiting = self.screens.iter().filter(|(_, s)| s.needs_first()).count();
+        let mut names = self.names_in_use();
 
         self.screens.update(
             queue,
@@ -100,8 +130,9 @@ impl State {
                 let size = (physical.width as usize, physical.height as usize);
 
                 if screen.settings.is_none() {
-                    screen.settings = Some(self.options.settings(output.name()));
-                    screen.output = output.name().to_owned();
+                    screen.settings =
+                        Some(self.options.settings(output.name(), output.description()));
+                    screen.output = picture_name(id, output, &mut names);
                     // A new session starts on the picture the last one showed.
                     screen.shown = screen
                         .shown
@@ -133,7 +164,7 @@ impl State {
                     }
                 }
 
-                let settings = screen.settings.as_ref().unwrap();
+                let settings = screen.settings.as_ref().expect("set above");
                 let interval = settings.interval;
                 let prefetch_at = screen.deadline.saturating_sub(screen.prefetch_lead);
 
@@ -144,12 +175,14 @@ impl State {
                         .then(|| screen.shown.clone())
                         .flatten();
                     waiting = waiting.saturating_sub(usize::from(screen.needs_first()));
+                    let shared = screen.current.is_none() && waiting > 0;
+                    self.decoded_kept |= shared;
 
                     self.jobs
                         .send(Work::Image(Job {
                             compositor: self.compositor,
                             preview_later: screen.current.is_none() && preview_can_wait(interval),
-                            shared: screen.current.is_none() && waiting > 0,
+                            shared,
                             id,
                             generation: screen.generation,
                             size,
@@ -170,6 +203,24 @@ impl State {
             },
         )?;
 
+        // An output with a plain colour, or one that went away, asks for no picture, so
+        // only this frees the file that was decoded for it.
+        let mut shown = self
+            .screens
+            .iter()
+            .map(|(_, screen)| screen.current.is_some());
+
+        if self.decoded_kept
+            && shown
+                .next()
+                .is_some_and(|first| first && shown.all(|one| one))
+        {
+            self.decoded_kept = false;
+            self.jobs
+                .send(Work::Forget)
+                .map_err(std::io::Error::other)?;
+        }
+
         Ok(earliest)
     }
 
@@ -188,6 +239,7 @@ impl State {
                 }
                 Ok(())
             }
+            Reply::Forgotten => Ok(()),
         }
     }
 
@@ -231,7 +283,7 @@ impl State {
 
 fn run(options: Options) -> Result<()> {
     let signals = Signals::new()?;
-    let mut pictures = prepare::ahead(&options.settings(""));
+    let mut pictures = prepare::ahead(&options.settings("", ""));
     let (mut runtime, globals) = stilra_app::Runtime::<State>::connect_profiled(|state| {
         for (output, screen) in state.screens.iter() {
             let bytes = screen
@@ -259,6 +311,7 @@ fn run(options: Options) -> Result<()> {
         solids: globals.try_bind(&queue, 1),
         screens: LayerViews::bind(&globals, &queue)?,
         jobs,
+        decoded_kept: true,
     };
 
     runtime.run(&mut state, |state| state.update(&queue, monotonic_ns()))

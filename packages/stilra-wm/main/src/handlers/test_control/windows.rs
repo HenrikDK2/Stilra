@@ -2,11 +2,13 @@
 
 use super::stilra_test_control_v1::StilraTestControlV1;
 use crate::state::{State, Surface};
+use wm_input::space::canvas_to_logical;
 
 /// Mapped toplevels: the same filter the foreign-toplevel lists use.
 fn listed(surface: &Surface) -> bool {
     surface.mapped
-        && (surface.top.is_some() || surface.x.window.is_some() && !surface.x.override_redirect)
+        && (surface.window.toplevel.is_some()
+            || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
 /// One window as the protocol reports it, in logical pixels.
@@ -26,9 +28,10 @@ fn facts(state: &State) -> Vec<Fact> {
         .filter(|surface| listed(surface))
         .map(|surface| {
             let rect = surface.rect.map_or([0; 4], |rect| {
-                let (x0, y0) = state.canvas_to_logical((f64::from(rect.x), f64::from(rect.y)));
-                let (x1, y1) = state
-                    .canvas_to_logical((f64::from(rect.x + rect.w), f64::from(rect.y + rect.h)));
+                let logical =
+                    |x, y| canvas_to_logical(&state.outputs, (f64::from(x), f64::from(y)));
+                let (x0, y0) = logical(rect.x, rect.y);
+                let (x1, y1) = logical(rect.x + rect.w, rect.y + rect.h);
                 [
                     x0.round() as i32,
                     y0.round() as i32,
@@ -39,8 +42,8 @@ fn facts(state: &State) -> Vec<Fact> {
 
             Fact {
                 id: surface.id,
-                app_id: surface.app_id.clone().unwrap_or_default(),
-                title: surface.title.clone(),
+                app_id: surface.window.app_id.clone().unwrap_or_default(),
+                title: surface.window.title.clone(),
                 rect,
                 focused: state.focused.as_ref() == Some(&surface.obj),
             }
@@ -105,7 +108,7 @@ pub fn settled(state: &State) -> bool {
     !state.render.anim.active()
         && !state.render.night.fading()
         && !state.white_ease_active()
-        && !state.idle.veil.fading()
+        && !state.session.idle.veil.fading()
         && !state.gpu_busy()
         && !state.lease_import_pending()
         && state.dirty.is_empty()

@@ -19,7 +19,6 @@ use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, 
 use stilra_protocols::server::test_control::*;
 use stilra_test_control_v1::{Error, Request, StilraTestControlV1};
 
-#[path = "test_control/windows.rs"]
 mod windows;
 
 pub const SECRET_VARIABLE: &str = "STILRA_TEST_CONTROL_SECRET";
@@ -136,28 +135,31 @@ fn defer_capture(object: &StilraTestControlV1) -> bool {
     })
 }
 
-/// Once per main-loop pass: tell authenticated clients when the window list changed.
-pub fn flush(state: &State) {
-    let mut guard = control();
-    let Some(control) = guard.as_mut() else {
-        return;
-    };
+impl State {
+    /// Once per main-loop pass: tell authenticated clients when the window list changed.
+    pub(crate) fn flush_test_control(&self) {
+        let mut guard = control();
+        let Some(control) = guard.as_mut() else {
+            return;
+        };
 
-    control.clients.retain(Resource::is_alive);
+        control.clients.retain(Resource::is_alive);
 
-    if let Some(generation) = control.windows.changed(state) {
-        for client in &control.clients {
-            client.windows_changed(generation);
+        if let Some(generation) = control.windows.changed(self) {
+            for client in &control.clients {
+                client.windows_changed(generation);
+            }
         }
-    }
 
-    // Timers made due by a skip fire on this loop's next passes; acknowledge after them.
-    if !control.clock_acks.is_empty() && !stilra_sys::vclock_control::timers_due().unwrap_or(false)
-    {
-        let settled = windows::settled(state);
+        // Timers made due by a skip fire on this loop's next passes; acknowledge after them.
+        if !control.clock_acks.is_empty()
+            && !stilra_sys::vclock_control::timers_due().unwrap_or(false)
+        {
+            let settled = windows::settled(self);
 
-        for client in control.clock_acks.drain(..).filter(Resource::is_alive) {
-            client.clock_advanced(settled.into());
+            for client in control.clock_acks.drain(..).filter(Resource::is_alive) {
+                client.clock_advanced(settled.into());
+            }
         }
     }
 }

@@ -1,9 +1,9 @@
 //! List geometry and the visible window of a detail card.
 
 use super::{Card, ENTRY, ServiceCard, notices, trust};
-use crate::details::notices::{ACTIONS, GAP, HEAD, INSET, LINE, TEXT, TEXT_END};
-use crate::details::{Kind, Options};
-use crate::popup::Control;
+use crate::dashboard::details::notices::{ACTIONS, GAP, HEAD, INSET, LINE, TEXT, TEXT_END};
+use crate::dashboard::details::{Kind, Options};
+use crate::dashboard::popup::Control;
 use stilra_ui::Rect;
 
 const ROW: i32 = ServiceCard::ROW;
@@ -226,7 +226,7 @@ pub(super) fn list_limit(options: &Options) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::details::Row;
+    use crate::dashboard::details::Row;
     use std::borrow::Cow;
 
     fn make_row(kind: Kind) -> Row {
@@ -237,6 +237,7 @@ mod tests {
             kind,
             icon: None,
             secured: false,
+            quiet: false,
             note: Cow::Borrowed(""),
         }
     }
@@ -247,7 +248,7 @@ mod tests {
         devices.control = Some(Control::Volume);
         let mut apps = Options::default();
         apps.control = Some(Control::Volume);
-        apps.audio = crate::details::AudioPage::Applications;
+        apps.audio = crate::dashboard::details::AudioPage::Applications;
         apps.rows = vec![make_row(Kind::Line)];
         let empty = Card::height(&devices);
         assert_eq!(empty, Card::height(&apps));

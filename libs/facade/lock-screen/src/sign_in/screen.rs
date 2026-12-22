@@ -3,7 +3,7 @@
 use super::{Painting, View};
 use crate::wallpaper::Wallpaper;
 use crate::{motion::Levels, stage};
-use std::ops::Range;
+use std::{ops::Range, rc::Rc};
 use stilra_app::{OutputMemory, Size, wl::Scale};
 use stilra_image::{BackdropBlur, Mode, render};
 use stilra_ui::{Rect, Rgba};
@@ -26,7 +26,7 @@ pub struct Surface {
 /// Per-output sign-in canvas and wallpaper cache.
 ///
 /// ```ignore
-/// screen.draw(surface, memory, &mut painting, &view, (revision, wallpaper, Some("DP-1")));
+/// screen.draw(surface, memory, &mut painting, &view, (revision, wallpaper, &names));
 /// ```
 #[derive(Default)]
 pub struct Screen {
@@ -42,13 +42,15 @@ pub struct Screen {
     fade: (f32, bool),
     /// How far the blur has cleared: 0 blurred and dimmed, 1 the sharp backdrop.
     unblur: f32,
-    /// The sharp backdrop at the buffer's size, made on the first unblurred paint.
+    leaving_soon: bool,
+    /// The sharp backdrop at the buffer's size, only while leaving or about to.
     sharp: Option<Vec<u32>>,
 }
 
 enum Background {
     Gradient(Vec<u32>),
-    Wallpaper(Vec<u32>),
+    /// Shared by the outputs that show the same.
+    Wallpaper(Rc<Vec<u32>>),
 }
 
 impl Screen {
@@ -69,15 +71,21 @@ impl Screen {
         self.unblur = amount.clamp(0.0, 1.0);
     }
 
-    /// Make the sharp backdrop once the blur starts clearing over a wallpaper.
-    fn make_sharp(&mut self, wallpaper: Option<&mut Wallpaper>, output: Option<&str>, size: Size) {
-        if self.unblur > 0.0
-            && self.sharp.is_none()
-            && matches!(self.background, Some(Background::Wallpaper(_)))
+    /// The blur may clear soon: have the sharp backdrop ready, which takes longer than a frame,
+    /// so the exit does not lose time to it. `false` frees it unless the blur is clearing.
+    pub fn expect_unblur(&mut self, expected: bool) {
+        self.leaving_soon = expected;
+    }
+
+    /// Make the sharp backdrop over a wallpaper once the blur clears or is about to.
+    fn make_sharp(&mut self, wallpaper: Option<&mut Wallpaper>, names: &[String], size: Size) {
+        if self.unblur == 0.0 && !self.leaving_soon {
+            self.sharp = None;
+        } else if self.sharp.is_none() && matches!(self.background, Some(Background::Wallpaper(_)))
         {
             let size = (size.width as usize, size.height as usize);
             self.sharp =
-                wallpaper.and_then(|wallpaper| sharp(&*wallpaper.backdrop(output, size)?, size));
+                wallpaper.and_then(|wallpaper| sharp(&*wallpaper.backdrop(names, size)?, size));
         }
     }
 
@@ -92,30 +100,30 @@ impl Screen {
         memory: &mut OutputMemory,
         painting: &mut Painting,
         view: &View,
-        backdrop: (u64, Option<&mut Wallpaper>, Option<&str>),
+        backdrop: (u64, Option<&mut Wallpaper>, &[String]),
     ) {
-        self.draw_rows((surface, None), memory, painting, view, backdrop);
+        self.draw_rows((surface, None), memory, painting, Some(view), backdrop);
     }
 
-    /// Repaint the given logical rows of an initialized slot, or the full slot.
+    /// Repaint the given logical rows of an initialized slot, or the full slot. Without a
+    /// `view` the output shows its backdrop only.
     pub fn draw_rows(
         &mut self,
         target: (Surface, Option<Range<i32>>),
         memory: &mut OutputMemory,
         painting: &mut Painting,
-        view: &View,
-        backdrop: (u64, Option<&mut Wallpaper>, Option<&str>),
+        view: Option<&View>,
+        backdrop: (u64, Option<&mut Wallpaper>, &[String]),
     ) {
         self.account_position = view
-            .row
-            .as_ref()
+            .and_then(|view| view.row.as_ref())
             .map(stilra_ui::widgets::sign_in::AccountRow::position);
         let (Surface { size, scale }, rows) = target;
         let physical = Size::new(
             scale.physical(size.width as i32) as u32,
             scale.physical(size.height as i32) as u32,
         );
-        let (revision, mut wallpaper, output) = backdrop;
+        let (revision, mut wallpaper, names) = backdrop;
         let theme = &painting.look.theme;
 
         let changed = self.key != (physical, revision);
@@ -129,20 +137,20 @@ impl Screen {
             let blurred = wallpaper.as_deref_mut().and_then(|wallpaper| {
                 BackdropBlur::default()
                     .background(base.premultiplied_argb())
-                    .render(&*wallpaper.backdrop(output, size)?, size)
+                    .render(&*wallpaper.backdrop(names, size)?, size)
                     .ok()
             });
             self.gradient = gradient(physical.height as usize, base, theme.text3);
             self.background = Some(match blurred {
                 Some(mut pixels) if !pixels.is_empty() => {
                     stilra_ui::wash(&mut pixels, theme.lock_scrim);
-                    Background::Wallpaper(pixels)
+                    Background::Wallpaper(painting.backdrops.keep(pixels))
                 }
                 _ => Background::Gradient(self.gradient.clone()),
             });
         }
 
-        self.make_sharp(wallpaper, output, physical);
+        self.make_sharp(wallpaper, names, physical);
 
         let Some(background) = &self.background else {
             return;
@@ -161,7 +169,9 @@ impl Screen {
         let mix = 1.0 - gradient_share;
         self.fade.1 = false;
 
-        if changed || mix_changed || mix < 1.0 || self.unblur > 0.0 || !self.levels.settled() {
+        let moving = view.is_some() && !self.levels.settled();
+
+        if changed || mix_changed || mix < 1.0 || self.unblur > 0.0 || moving {
             rows = 0..height;
         }
 
@@ -186,36 +196,34 @@ impl Screen {
                         self.pixels.copy_from_slice(&sharp[offset..end * width]);
                     }
                     sharp => {
-                        self.pixels.copy_from_slice(&pixels[offset..end * width]);
+                        let rows = offset..end * width;
+                        let gradient = (&self.gradient[first..end], mix);
+                        let sharp = sharp.as_ref().filter(|_| self.unblur > 0.0);
 
-                        if mix < 1.0 {
-                            stage::crossfade(
-                                &mut self.pixels,
-                                width,
-                                &self.gradient[first..end],
-                                mix,
-                            );
-                        }
-
-                        if let Some(sharp) = sharp {
-                            let amount = (self.unblur * 256.0) as u32;
-
-                            for (pixel, clear) in self.pixels.iter_mut().zip(&sharp[offset..]) {
-                                *pixel = stage::mix(*pixel, *clear, amount);
-                            }
-                        }
+                        stage::wallpaper(
+                            &mut self.pixels,
+                            (&pixels[rows.clone()], width),
+                            (mix < 1.0).then_some(gradient),
+                            sharp.map(|sharp| (&sharp[rows], self.unblur)),
+                            &mut self.scratch,
+                        );
                     }
                 },
             }
 
-            stage::paint_band(
-                &mut self.pixels,
-                (band, scale),
-                (size, view.sleep),
-                self.levels,
-                &mut self.scratch,
-                |pixels, area, layout| painting.sign_in_region(pixels, area, scale, view, layout),
-            );
+            if let Some(view) = view {
+                stage::paint_band(
+                    &mut self.pixels,
+                    (band, scale),
+                    (size, view.sleep),
+                    self.levels,
+                    &mut self.scratch,
+                    |pixels, area, layout| {
+                        painting.sign_in_region(pixels, area, scale, view, layout);
+                    },
+                );
+            }
+
             memory.copy_pixels(offset, &self.pixels);
         }
     }
@@ -247,3 +255,6 @@ fn gradient(rows: usize, base: Rgba, tint: Rgba) -> Vec<u32> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

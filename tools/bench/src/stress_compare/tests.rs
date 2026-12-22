@@ -117,3 +117,56 @@ fn a_guard_vetoes_when_proven_and_leaves_doubt_until_then() {
         }
     }
 }
+
+/// Three runs a side with the lag of two phases each, all else equal but a proven CPU gain.
+fn lagging(first: [f64; 3], second: [f64; 3]) -> Vec<Rows> {
+    let mut runs = three(&[("cpu_s", FAST)]);
+    for (at, rows) in runs.iter_mut().enumerate() {
+        for (phase, lag) in [("actions", first), ("cursor", second)] {
+            let metrics = BTreeMap::from([(PHASE_P95, lag[at])]);
+            rows.insert(("wm".into(), phase.into()), metrics);
+        }
+    }
+    runs
+}
+
+#[test]
+fn a_jump_of_one_phase_leaves_a_doubt() {
+    let cursor = [50.0, 46.0, 58.0];
+    let mut base = lagging([500.0, 560.0, 610.0], cursor);
+    for (rows, cpu) in base.iter_mut().zip(SLOW) {
+        rows.get_mut(&("wm".into(), "all".into()))
+            .unwrap()
+            .insert("cpu_s", cpu);
+    }
+    let table = text(&base, &lagging([840.0, 900.0, 880.0], cursor));
+    assert!(
+        table.contains("one phase lags more: wm actions lag p95 ms +57.1%"),
+        "{table}"
+    );
+    assert!(table.contains("| lags more |"), "{table}");
+    assert!(table.contains("acceptance: INCONCLUSIVE"), "{table}");
+
+    // Below what the runs can show, or with one head run among the base runs.
+    for actions in [[700.0, 710.0, 720.0], [600.0, 990.0, 990.0]] {
+        let table = text(&base, &lagging(actions, cursor));
+        assert!(table.contains("acceptance: ACCEPT"), "{table}");
+    }
+}
+
+#[test]
+fn the_whole_runs_lag_guards_a_gain_and_its_worst_phase_does_not() {
+    let lag = |name: &'static str, runs| three(&[("cpu_s", FAST), (name, runs)]);
+    for (name, verdict) in [
+        ("lag_middle_ms", "REJECT"),
+        ("lag_slow_pct", "REJECT"),
+        (PHASE_P95, "ACCEPT"),
+    ] {
+        let base = three(&[("cpu_s", SLOW), (name, [20.0, 20.2, 20.4])]);
+        let table = text(&base, &lag(name, [30.0, 30.2, 30.4]));
+        assert!(
+            table.contains(&format!("acceptance: {verdict}")),
+            "{name}: {table}"
+        );
+    }
+}

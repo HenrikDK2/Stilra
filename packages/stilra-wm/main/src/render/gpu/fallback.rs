@@ -7,7 +7,6 @@ use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
 
 #[cfg(feature = "unit-tests")]
-#[path = "fallback/tests.rs"]
 mod tests;
 
 /// Keep the old renderer alive through DMA restoration and lost-pixel recovery.
@@ -21,36 +20,57 @@ fn prepare_pixels(state: &mut State, completed: bool, prepare: impl FnOnce(&mut 
 
 impl State {
     /// Rebuilds the renderer on lavapipe after a loss (a fresh lavapipe device when the
-    /// fallback itself was lost). A lavapipe that fails to open ends the session: there
-    /// is no other way to compose. A lost GPU raises the session's lavapipe notice.
+    /// fallback itself was lost), or on the GPU at once where lavapipe is not installed. The
+    /// session ends when neither opens: there is no other way to compose. A lost GPU raises
+    /// the session's lavapipe notice.
     pub(super) fn gpu_fallback(&mut self, lost_gpu: bool) {
-        match options::Selection::open_node(0, "recovery", (self.w, self.h)) {
-            Ok(renderer) => {
-                stilra_log::warn!(
-                    "renderer",
-                    renderer = "lavapipe",
-                    "Vulkan rebuilt on lavapipe until the GPU returns"
-                );
-                self.trace.push(Event::Number("gpu-fallback", self.seq));
-                self.render.gpu = Some(Renderer::new(renderer));
-                self.render.copier.reset();
-                self.render.copier.prepare(self.render.gpu.as_ref());
-                self.recover_dma_placeholders();
-                self.render
-                    .gpu_recovery
-                    .get_or_insert_with(Recovery::none)
-                    .fallback = true;
-
-                if lost_gpu {
-                    options::notice_lavapipe();
+        let (renderer, software) = match options::Selection::open_fallback((self.w, self.h)) {
+            Ok(renderer) => (renderer, true),
+            Err(error) => match self.gpu_reopen() {
+                Some(renderer) => (renderer, false),
+                None => {
+                    let error = options::no_renderer(error);
+                    stilra_log::fatal(&error);
+                    panic!("{error}");
                 }
-            }
-            Err(error) => {
-                let error = options::no_renderer(error);
-                stilra_log::fatal(&error);
-                panic!("{error}");
-            }
+            },
+        };
+
+        if software {
+            stilra_log::warn!(
+                "renderer",
+                renderer = "lavapipe",
+                "Vulkan rebuilt on lavapipe until the GPU returns"
+            );
+            self.trace
+                .push(Event::Number("gpu-fallback", self.clock.seq));
+        } else {
+            stilra_log::warn!("renderer", "no lavapipe to stand in; the GPU opened again");
+            self.trace
+                .push(Event::Number("gpu-restored", self.clock.seq));
         }
+
+        self.render.gpu = Some(Renderer::new(renderer));
+        self.render.copier.reset();
+        self.render.copier.prepare(self.render.gpu.as_ref());
+        self.recover_dma_placeholders();
+        self.render
+            .gpu_recovery
+            .get_or_insert_with(Recovery::none)
+            .fallback = software;
+
+        if lost_gpu && software {
+            options::notice_lavapipe();
+        }
+    }
+
+    /// Opens the GPU again right after its loss, as often as retries are left.
+    fn gpu_reopen(&mut self) -> Option<wm_gpu::Renderer> {
+        let backend = self.render.gpu_recovery.as_mut()?.now()?;
+
+        options::Selection::open_vulkan(backend, (self.w, self.h))
+            .inspect_err(|error| stilra_log::warn!("renderer", "GPU not reopened: {error}"))
+            .ok()
     }
 
     /// Retires the renderer for `next` after recovering surface pixels. A failed
@@ -62,7 +82,7 @@ impl State {
             if let Some(fence) = old.core.pending.take() {
                 let _ = poll.unwatch(fence.as_fd());
 
-                if !self.fake_kms_clock {
+                if !self.clock.fake_kms {
                     self.finish_dma_release();
                     callbacks::retire(self, completed);
                 }
@@ -78,6 +98,7 @@ impl State {
             drop(old);
             self.drop_textured_ghosts();
             self.drop_gpu_targets();
+            self.forget_view_images();
         }
 
         self.render.gpu = Some(next);

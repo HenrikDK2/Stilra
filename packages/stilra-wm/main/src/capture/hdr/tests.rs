@@ -17,7 +17,7 @@ fn finished(state: &mut State) -> Vec<Finished> {
     state
         .capture
         .jobs
-        .spawn(&state.dma_poll, marker, || Ok(()))
+        .spawn(&state.sync.poll, marker, || Ok(()))
         .unwrap();
     let mut results = Vec::new();
 
@@ -26,7 +26,7 @@ fn finished(state: &mut State) -> Vec<Finished> {
         if results.iter().any(|done| done.owner == marker) {
             return results;
         }
-        state.dma_poll.wait_timeout(10).unwrap();
+        state.sync.poll.wait_timeout(10).unwrap();
     }
     panic!("capture worker did not finish");
 }
@@ -60,8 +60,8 @@ fn window_and_cursor_readers_do_not_retain_hdr_scratch() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[1];
     surface.mapped = true;
-    surface.image_w = 64;
-    surface.image_h = 32;
+    surface.image.w = 64;
+    surface.image.h = 32;
     let mut window = Session::new(1, None, Content::Output { cursor: false });
     window.window = Some(Box::new(Window::new(
         (surface.id, surface.map_generation),
@@ -115,7 +115,7 @@ fn unused_hdr_release_waits_behind_busy_capture_work() {
     state
         .capture
         .jobs
-        .spawn(&state.dma_poll, blocker, move || {
+        .spawn(&state.sync.poll, blocker, move || {
             started.send(()).unwrap();
             held.recv_timeout(Duration::from_secs(2)).unwrap();
             Ok(())

@@ -119,17 +119,16 @@ impl Launcher {
         })
     }
 
-    /// Wait before switching workspaces. A cold renderer can take longer to map the
-    /// first batch than the harness takes to spawn it. All batches share one budget.
+    /// Wait until every launched filler is on screen. Only time spent on one that never
+    /// arrives comes off the budget, so a broken client costs a run ten seconds at most.
     pub fn wait_for_fillers(&mut self) {
-        let start = Instant::now();
         for ready in self.pending.drain(..) {
-            let remaining = self.budget.saturating_sub(start.elapsed());
-            if ready.recv_timeout(remaining).is_err() {
+            let start = Instant::now();
+            if ready.recv_timeout(self.budget).is_err() {
                 self.unconfirmed += 1;
+                self.budget = self.budget.saturating_sub(start.elapsed());
             }
         }
-        self.budget = self.budget.saturating_sub(start.elapsed());
     }
 
     pub fn launch(&mut self, session: &mut Session, kind: Kind) -> Result<u32> {
@@ -300,6 +299,30 @@ mod tests {
         assert_eq!(launcher.unconfirmed, 1);
         assert!(first.send(()).is_err());
         assert!(launcher.pending.is_empty());
+    }
+
+    /// Fillers start one after another, so a hundred slow ones take longer than the budget.
+    #[test]
+    fn fillers_that_arrive_do_not_use_up_the_budget() {
+        let (senders, pending): (Vec<_>, Vec<_>) = (0..3).map(|_| mpsc::channel()).unzip();
+        let mut launcher = Launcher {
+            bin: PathBuf::new(),
+            page: PathBuf::new(),
+            folder: PathBuf::new(),
+            firefox: 0,
+            pending,
+            budget: Duration::from_millis(500),
+            unconfirmed: 0,
+        };
+        std::thread::spawn(move || {
+            for sender in senders {
+                std::thread::sleep(Duration::from_millis(200));
+                sender.send(()).unwrap();
+            }
+        });
+        launcher.wait_for_fillers();
+        assert_eq!(launcher.unconfirmed, 0);
+        assert_eq!(launcher.budget, Duration::from_millis(500));
     }
 
     #[test]

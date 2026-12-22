@@ -18,6 +18,7 @@ use wayland_protocols::{
 pub(super) struct Probe {
     globals: BTreeMap<String, u32>,
     popup_configures: usize,
+    repositioned: Vec<u32>,
 }
 
 peer::record_globals!(Probe);
@@ -35,11 +36,12 @@ impl wayland_client::Dispatch<XdgPopup, ()> for Probe {
         _: &wayland_client::Connection,
         _: &wayland_client::QueueHandle<Self>,
     ) {
-        if matches!(
-            event,
-            wayland_protocols::xdg::shell::client::xdg_popup::Event::Configure { .. }
-        ) {
-            state.popup_configures += 1;
+        use wayland_protocols::xdg::shell::client::xdg_popup::Event;
+
+        match event {
+            Event::Configure { .. } => state.popup_configures += 1,
+            Event::Repositioned { token } => state.repositioned.push(token),
+            _ => {}
         }
     }
 }
@@ -87,11 +89,16 @@ fn nested_popups_in_reverse_order_clear_on_lock_and_parent_hide() {
     let (_p2_surf, _p2_xdg, _p2_role) = make_popup(&wm_base, &compositor, &p1_xdg, &q);
     pump(&mut client, &mut state);
 
-    let top_id = state.surfaces.iter().find(|s| s.top.is_some()).unwrap().id;
+    let top_id = state
+        .surfaces
+        .iter()
+        .find(|s| s.window.toplevel.is_some())
+        .unwrap()
+        .id;
     let popups: Vec<u32> = state
         .surfaces
         .iter()
-        .filter(|s| s.popup.is_some())
+        .filter(|s| s.popups.xdg.is_some())
         .map(|s| s.id)
         .collect();
     let [p1_id, p2_id] = popups[..] else {
@@ -101,8 +108,8 @@ fn nested_popups_in_reverse_order_clear_on_lock_and_parent_hide() {
     state.model.insert_with_geometry(top_id, None, None);
     for s in &mut state.surfaces {
         s.mapped = true;
-        s.image_w = 100;
-        s.image_h = 80;
+        s.image.w = 100;
+        s.image.h = 80;
     }
     // Reverse order so nested child popup (p2) is visited before parent popup (p1).
     state.surfaces.reverse();
@@ -118,7 +125,7 @@ fn nested_popups_in_reverse_order_clear_on_lock_and_parent_hide() {
     // 1) Locking clears both parent and nested child popup rects and blocks popup_rect().
     let lock = client.bind_default::<LockManager>().lock(&q, ());
     pump(&mut client, &mut state);
-    assert!(state.session_lock.locked());
+    assert!(state.session.lock.locked());
     assert!(rect_of(&state, p1_id).is_none(), "parent cleared on lock");
     assert!(rect_of(&state, p2_id).is_none(), "child cleared on lock");
     assert!(state.popup_rect(p2_id).is_none());
@@ -126,13 +133,13 @@ fn nested_popups_in_reverse_order_clear_on_lock_and_parent_hide() {
     // 2) Unlock restores both; hiding the toplevel while unlocked clears nested child
     //    in a single position_popups() call (proves fixed-point convergence).
     state.prepare_present();
-    state.seq += 1;
-    let seq = state.seq;
+    state.clock.seq += 1;
+    let seq = state.clock.seq;
     state.lock_frame_shown(seq);
     pump(&mut client, &mut state);
     lock.unlock_and_destroy();
     pump(&mut client, &mut state);
-    assert!(!state.session_lock.locked());
+    assert!(!state.session.lock.locked());
     assert!(rect_of(&state, p2_id).is_some());
 
     state
@@ -168,11 +175,16 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
     let _top_role = top_xdg.get_toplevel(&q, ());
     pump(&mut client, &mut state);
 
-    let top_id = state.surfaces.iter().find(|s| s.top.is_some()).unwrap().id;
+    let top_id = state
+        .surfaces
+        .iter()
+        .find(|s| s.window.toplevel.is_some())
+        .unwrap()
+        .id;
     state.model.insert_with_geometry(top_id, None, None);
     state.surfaces[0].mapped = true;
-    state.surfaces[0].image_w = 200;
-    state.surfaces[0].image_h = 200;
+    state.surfaces[0].image.w = 200;
+    state.surfaces[0].image.h = 200;
     state.arrange();
 
     // An uncommitted popup while unlocked must not receive configure on arrange().
@@ -189,7 +201,7 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
     // Lock session, then create and commit a second popup while locked.
     let lock = client.bind_default::<LockManager>().lock(&q, ());
     pump(&mut client, &mut state);
-    assert!(state.session_lock.locked());
+    assert!(state.session.lock.locked());
 
     let (p_surf, _p_xdg, _p_role) = make_popup(&wm_base, &compositor, &top_xdg, &q);
     p_surf.commit();
@@ -197,7 +209,7 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
     let popups: Vec<u32> = state
         .surfaces
         .iter()
-        .filter(|s| s.popup.is_some())
+        .filter(|s| s.popups.xdg.is_some())
         .map(|s| s.id)
         .collect();
     let [uncommitted_id, committed_id] = popups[..] else {
@@ -207,13 +219,13 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
 
     // Unlock: only the committed popup receives its deferred initial configure.
     state.prepare_present();
-    state.seq += 1;
-    let seq = state.seq;
+    state.clock.seq += 1;
+    let seq = state.clock.seq;
     state.lock_frame_shown(seq);
     pump(&mut client, &mut state);
     lock.unlock_and_destroy();
     pump(&mut client, &mut state);
-    assert!(!state.session_lock.locked());
+    assert!(!state.session.lock.locked());
     assert_eq!(
         client.probe.popup_configures, 1,
         "only the committed popup must receive its configure after unlock"
@@ -224,8 +236,42 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
             .iter()
             .find(|s| s.id == uncommitted_id)
             .unwrap()
-            .configured
+            .configures
+            .sent
             .is_none(),
         "uncommitted popup must remain unconfigured across unlock"
     );
+}
+
+#[stilra_unit::test]
+fn a_reposition_is_answered_while_the_parent_is_not_shown() {
+    let (harness, stream) = PassHarness::new(false);
+    let (mut display, mut state) = harness.into_parts();
+    let mut client = peer::Peer::<Probe>::new(stream);
+    let mut pump = |client: &mut peer::Peer<Probe>, state: &mut State| {
+        client.dispatch();
+        display.dispatch_clients(state).unwrap();
+        display.flush_clients().unwrap();
+        client.dispatch();
+    };
+    pump(&mut client, &mut state);
+
+    let q = client.queue.handle();
+    let compositor: WlCompositor = client.bind_default();
+    // Repositioning came with version 3.
+    let wm_base: XdgWmBase = client.bind(3);
+    let top_surf = compositor.create_surface(&q, ());
+    let top_xdg = wm_base.get_xdg_surface(&top_surf, &q, ());
+    let _top_role = top_xdg.get_toplevel(&q, ());
+    let (_surf, _xdg, popup) = make_popup(&wm_base, &compositor, &top_xdg, &q);
+    pump(&mut client, &mut state);
+    assert!(state.surfaces.iter().all(|s| s.rect.is_none()));
+
+    let pos = wm_base.create_positioner(&q, ());
+    pos.set_size(50, 40);
+    pos.set_anchor_rect(0, 0, 10, 10);
+    popup.reposition(&pos, 7);
+    pump(&mut client, &mut state);
+    assert_eq!(client.probe.repositioned, [7]);
+    assert_eq!(client.probe.popup_configures, 1);
 }

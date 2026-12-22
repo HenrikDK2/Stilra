@@ -393,10 +393,13 @@ name = "panel-media"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+ "stilra-log",
  "stilra-mpris",
  "stilra-notifications",
+ "stilra-os",
  "stilra-pulse",
  "stilra-sys",
+ "stilra-test",
 ]
 
 [[package]]
@@ -1061,6 +1064,7 @@ dependencies = [
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-sys-profiling",
+ "stilra-test",
  "stilra-tray",
  "stilra-ui",
  "stilra-wlclient",
@@ -1166,7 +1170,9 @@ name = "stilra-pulse"
 version = "0.1.0"
 dependencies = [
  "stilra-os",
+ "stilra-pipewire",
  "stilra-sys",
+ "stilra-test",
 ]
 
 [[package]]
@@ -1525,6 +1531,7 @@ dependencies = [
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "wayland-server",
+ "wm-buffer",
  "wm-capture",
  "wm-core",
  "wm-ctl",
@@ -1732,14 +1739,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-buffer"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-pixels",
+ "stilra-sys-profiling",
+ "stilra-sys-vulkan",
+ "stilra-trace",
+ "wayland-protocols",
+ "wayland-server",
+ "wm-core",
+]
+
+[[package]]
 name = "wm-capture"
 version = "0.1.0"
 dependencies = [
+ "stilra-color",
+ "stilra-log",
+ "stilra-os",
+ "stilra-protocols",
  "stilra-sys",
  "stilra-sys-dmabuf",
+ "stilra-test",
+ "stilra-trace",
  "wayland-protocols",
  "wayland-protocols-wlr",
  "wayland-server",
+ "wm-buffer",
  "wm-core",
 ]
 
@@ -1841,6 +1871,7 @@ dependencies = [
  "stilra-color",
  "stilra-display",
  "stilra-log",
+ "stilra-login",
  "stilra-os",
  "stilra-scale",
  "stilra-sys",
@@ -1908,11 +1939,13 @@ name = "wm-session"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "stilra-dbus",
  "stilra-desktop",
  "stilra-log",
  "stilra-login",
  "stilra-os",
  "stilra-sys",
+ "stilra-test",
  "wayland-server",
  "wm-core",
 ]

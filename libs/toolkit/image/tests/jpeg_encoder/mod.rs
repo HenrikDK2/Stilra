@@ -51,26 +51,42 @@ pub fn put_value(bits: &mut Bits, value: i32) {
     bits.put((coded as u32) & ((1 << size) - 1), size);
 }
 
-/// One 8x8 block of level-shifted samples to entropy-coded bits; returns the new DC predictor.
-pub fn encode_block(bits: &mut Bits, block: &[f64; 64], previous: i32) -> i32 {
+/// `cos((2 * x + 1) * u * PI / 16)` at `[u][x]`.
+static COSINES: std::sync::LazyLock<[[f64; 8]; 8]> = std::sync::LazyLock::new(|| {
+    std::array::from_fn(|u| {
+        std::array::from_fn(|x| ((2 * x + 1) as f64 * u as f64 * std::f64::consts::PI / 16.0).cos())
+    })
+});
+
+/// The quantized 8x8 cosine transform: rows first, then columns.
+fn transform(block: &[f64; 64]) -> [i32; 64] {
+    let cosines = &*COSINES;
+    let mut rows = [0.0; 64];
     let mut coefficients = [0i32; 64];
 
-    for v in 0..8 {
-        for u in 0..8 {
-            let mut sum = 0.0;
-
-            for y in 0..8 {
-                for x in 0..8 {
-                    sum += block[y * 8 + x]
-                        * ((2 * x + 1) as f64 * u as f64 * std::f64::consts::PI / 16.0).cos()
-                        * ((2 * y + 1) as f64 * v as f64 * std::f64::consts::PI / 16.0).cos();
-                }
-            }
-
-            let scale = |k: usize| if k == 0 { 0.5f64.sqrt() } else { 1.0 };
-            coefficients[v * 8 + u] = (sum * scale(u) * scale(v) / 4.0 / QUANT).round() as i32;
+    for (index, sum) in rows.iter_mut().enumerate() {
+        let (samples, cosine) = (&block[index / 8 * 8..][..8], &cosines[index % 8]);
+        for x in 0..8 {
+            *sum += samples[x] * cosine[x];
         }
     }
+
+    for (index, coefficient) in coefficients.iter_mut().enumerate() {
+        let (v, u) = (index / 8, index % 8);
+        let mut sum = 0.0;
+        for y in 0..8 {
+            sum += rows[y * 8 + u] * cosines[v][y];
+        }
+        let scale = |k: usize| if k == 0 { 0.5f64.sqrt() } else { 1.0 };
+        *coefficient = (sum * scale(u) * scale(v) / 4.0 / QUANT).round() as i32;
+    }
+
+    coefficients
+}
+
+/// One 8x8 block of level-shifted samples to entropy-coded bits; returns the new DC predictor.
+pub fn encode_block(bits: &mut Bits, block: &[f64; 64], previous: i32) -> i32 {
+    let coefficients = transform(block);
 
     let difference = coefficients[0] - previous;
     let size = category(difference);

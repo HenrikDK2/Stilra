@@ -18,9 +18,9 @@ use super::{
 };
 
 use crate::{
+    compositor::wm::WmLink,
     picker::{BindItem, BindOutcome, BindRequest},
     screencast::{RESPONSE_CANCELLED, RESPONSE_OTHER, response},
-    wm::WmLink,
 };
 
 use std::io;

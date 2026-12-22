@@ -1,5 +1,5 @@
 use super::{
-    CaptureEvent, Content, Session, StopReason, TOKEN,
+    CaptureEvent, Content, Session, TOKEN,
     copy::Source,
     cursor,
     damage::FrameDamage,
@@ -39,34 +39,33 @@ impl State {
         self.flush_active_capture();
     }
 
+    /// PQ copies take no sprite or mask: excluded content turns them off per frame,
+    /// whatever was offered when the session started. A locked session reads none.
+    fn hdr_wanted(&self) -> bool {
+        self.capture.exclude.is_empty() && self.capture.sessions.iter().any(Session::wants_hdr)
+    }
+
     fn flush_active_capture(&mut self) {
         let bounds = Rect::new(0, 0, self.w, self.h);
         self.refresh_cursor_sprite();
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
 
         let pointer = (!locked)
-            .then(|| cursor::sprite_rect(self.hover.position, bounds, &self.cursor))
+            .then(|| cursor::sprite_rect(self.pointer.hover.position, bounds, &self.pointer.cursor))
             .flatten();
         let moved_ns = self.capture.pointer.update(pointer.as_ref());
         self.report_cursors(pointer.as_ref());
         self.flush_window_capture();
 
-        // A direct-scanned frame is not in `State.frame`. Pending damage means the
-        // frame lacks commits already imported into it, or predates capture mode.
-        let composed =
-            self.presented.is_none() && self.dirty.is_empty() && self.gpu_capture_ready();
+        let stale = self.stale_areas();
+        let composed = stale.is_empty();
 
-        if composed {
-            self.flush_streams(pointer.as_ref());
+        // One monitor shows every share, so all wait for its frame.
+        if composed || self.views.several() {
+            self.flush_streams(pointer.as_ref(), &stale);
         }
 
-        // PQ copies take no sprite or mask: excluded content turns them off per frame,
-        // whatever was offered when the session started. A locked session reads none.
-        let hdr_ready = composed
-            && !locked
-            && self.capture.exclude.is_empty()
-            && self.capture.sessions.iter().any(Session::wants_hdr)
-            && self.fill_hdr_bytes();
+        let hdr_ready = composed && !locked && self.hdr_wanted() && self.fill_hdr_bytes();
 
         let hdr = Source {
             frame: &self.capture.hdr_bytes,
@@ -78,7 +77,7 @@ impl State {
         let output = Source {
             frame: &self.frame,
             stride: self.w as usize * 4,
-            pool: self.pixel_pool.as_ref(),
+            pool: self.shm.pool.as_ref(),
             lease: None,
         };
 
@@ -120,12 +119,14 @@ impl State {
                     None,
                     None,
                 ),
-                Content::Output { .. } if !composed => continue,
+                Content::Output { .. }
+                    if stale.iter().any(|area| !area.clip(bounds).is_empty()) =>
+                {
+                    continue;
+                }
                 Content::Output { cursor } => {
                     let cursor = cursor.then_some(pointer.as_ref()).flatten();
-                    let cursor = cursor
-                        .filter(|placed| cursor::on_output(placed, bounds))
-                        .cloned();
+                    let cursor = cursor.filter(|placed| placed.within(bounds)).cloned();
                     (&output, bounds, cursor, overlay.as_ref())
                 }
             };
@@ -140,7 +141,7 @@ impl State {
                 shown_ns: self.capture.times.shown(session.content, moved_ns),
                 prepare_ns: 0,
                 trace: &mut self.trace,
-                poll: &self.dma_poll,
+                poll: &self.sync.poll,
                 lender: (session.content != Content::Cursor).then_some(Lender {
                     jobs: &mut self.capture.jobs,
                     idle_pages: &mut self.capture.idle_pages,
@@ -160,17 +161,6 @@ impl State {
         }
     }
 
-    /// Stop a session whose delivery failed: `stopped`, then the error stop reason.
-    pub(crate) fn stop_failed_session(&mut self, id: u32) {
-        if let Some(session) = self.capture.session_mut(id)
-            && let Some(object) = &session.object
-        {
-            object.stopped();
-        }
-
-        self.end_capture(id, StopReason::Error);
-    }
-
     /// A busy dma-buf target finished its reads, or worker copies finished:
     /// retry delivery on this loop pass and complete the copied frames.
     pub(crate) fn capture_fence_ready(&mut self) {
@@ -182,7 +172,7 @@ impl State {
             });
 
             if let (true, Some(fence)) = (ready, session.fence.take()) {
-                let _ = self.dma_poll.unwatch(fence.as_fd());
+                let _ = self.sync.poll.unwatch(fence.as_fd());
             }
         }
 
@@ -192,7 +182,7 @@ impl State {
             });
 
             if let (true, Some(fence)) = (ready, stream.fence.take()) {
-                let _ = self.dma_poll.unwatch(fence.as_fd());
+                let _ = self.sync.poll.unwatch(fence.as_fd());
             }
         }
     }

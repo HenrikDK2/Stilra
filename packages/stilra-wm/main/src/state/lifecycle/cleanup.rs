@@ -2,10 +2,14 @@
 
 use super::*;
 use crate::profile::storage::Change;
+use std::collections::HashMap;
+
+/// Free places the surface list keeps when it shrinks. A place takes 5 KiB.
+const FREE_SURFACES: usize = 16;
 
 impl State {
     pub(crate) fn note_resource_loss(&mut self) {
-        self.resource_destroyed = true;
+        self.cleanup.destroyed = true;
     }
 
     pub(crate) fn dispatch_clients(
@@ -15,7 +19,7 @@ impl State {
         let count = self.batch_motion(|state| display.dispatch_clients(state))?;
         // Nonempty dispatch drains destruction callbacks, including disconnected
         // clients. Empty polls can leave server-side destroys queued.
-        let lost = std::mem::take(&mut self.resource_destroyed);
+        let lost = std::mem::take(&mut self.cleanup.destroyed);
         let scan = lost || (count == 0 && self.tracked_scan_due());
         self.cleanup_resources(scan);
         Ok(())
@@ -27,8 +31,8 @@ impl State {
     }
 
     fn cleanup_resources(&mut self, check_tracked: bool) {
-        self.color_protocol.cleanup();
-        self.idle.cleanup();
+        self.displays.color.cleanup();
+        self.session.idle.cleanup();
         // opt-switch: owner=lead since=2026-12-16
         if !(stilra_sys::opt!("wm-cleanup-skip-empty") && self.consents_empty()) {
             self.forget_dead_consents();
@@ -36,7 +40,7 @@ impl State {
             stilra_sys::opt_active!("wm-cleanup-skip-empty");
         }
         self.clipboard_cleanup(false);
-        self.refresh_virtual_input(crate::handlers::VirtualRefresh::Disconnected);
+        self.refresh_virtual_input(crate::input::ownership::Refresh::Disconnected);
         self.cursor_cleanup();
         self.activation_cleanup();
         // opt-switch: owner=lead since=2026-12-16
@@ -52,12 +56,12 @@ impl State {
         if check_tracked && let Some(display) = &handle {
             let alive = |id| display.object_info(id).is_ok();
             self.seat.keyboards.retain(|k| alive(k.object.id()));
-            self.wl_outputs.retain(|o| alive(o.id()));
+            self.displays.wl.retain(|o| alive(o.id()));
             self.seat.pointers.retain(|p| alive(p.id()));
         } else if handle.is_none() {
             // Clients may bind these globals before creating any surfaces.
             self.seat.keyboards.retain(|k| k.object.is_alive());
-            self.wl_outputs.retain(Resource::is_alive);
+            self.displays.wl.retain(Resource::is_alive);
             self.seat.pointers.retain(Resource::is_alive);
         }
 
@@ -81,7 +85,7 @@ impl State {
                     self.animate_close(index);
                 }
             } else {
-                has_alpha |= surface.mapped && surface.alpha;
+                has_alpha |= surface.mapped && surface.image.alpha;
             }
         }
 
@@ -89,8 +93,8 @@ impl State {
         self.sweep_shm_copies();
         self.reap_dmabuf_imports();
 
-        if !has_alpha && !self.row_scratch.is_empty() {
-            self.row_scratch = PixelStorage::default();
+        if !has_alpha && !self.shm.row_scratch.is_empty() {
+            self.shm.row_scratch = PixelStorage::default();
         }
 
         self.cancel_unmapped_window_drag();
@@ -106,31 +110,34 @@ impl State {
     /// the surface itself when its object is also gone.
     pub(super) fn remove_matching_surfaces(&mut self, retire: impl Fn(&Surface) -> bool) -> bool {
         let mut changed = false;
-        let mut gone_ids = std::collections::HashSet::new();
+        // Every removed surface with the parent its child windows take over.
+        let mut gone = HashMap::new();
         self.surfaces.retain_mut(|s| {
             if retire(s) {
-                gone_ids.insert(s.id);
+                gone.insert(s.id, s.window.parent_id);
                 let alive = s.obj.is_alive();
 
                 if !alive
-                    && !s.callbacks.is_empty()
+                    && !s.frames.callbacks.is_empty()
                     && let Some(handle) = s.obj.handle().upgrade()
                 {
-                    for callback in s.callbacks.drain(..) {
+                    for callback in s.frames.callbacks.drain(..) {
                         // The client may outlive its surface and still own these IDs.
                         let _ = handle.destroy_object::<Self>(&callback.id());
                     }
                 }
 
-                s.cancel_map_timeout(&mut self.mapping_log);
+                s.cancel_map_timeout(&mut self.diagnostics.mapping);
 
                 if let Some(gpu) = &mut self.render.gpu {
                     gpu.forget(s.id);
                 }
 
                 s.destroy_feedback(&mut self.trace);
-                self.toplevel_icons.forget(s.id, &mut self.trace);
-                s.retire_dma(&mut self.dma_release, &mut self.trace);
+                self.shell.icons.forget(s.id, &mut self.trace);
+                let monitor = s.output.filter(|&id| self.views.keeps(id));
+                let releases = &mut self.sync.release;
+                releases.with(monitor, |releases| s.retire_dma(releases, &mut self.trace));
 
                 if s.mapped {
                     self.model.remove(s.id);
@@ -151,17 +158,17 @@ impl State {
                     s.mapped = false;
                 }
 
-                s.configured = None;
-                s.next_configure = None;
-                s.has_committed_buffer = false;
-                s.image_w = 0;
-                s.image_h = 0;
-                s.pending_geometry = None;
-                s.window_geometry = None;
-                s.geometry = None;
-                s.hdr = None;
+                s.configures.sent = None;
+                s.configures.next = None;
+                s.image.committed = false;
+                s.image.w = 0;
+                s.image.h = 0;
+                s.content.pending = None;
+                s.content.committed = None;
+                s.content.pixels = None;
+                s.image.hdr = None;
                 s.held = None;
-                s.shm_source = None;
+                s.image.upload.source = None;
                 s.discard_image();
                 crate::profile::storage::backing(
                     s,
@@ -171,26 +178,27 @@ impl State {
                         Change::Destroy
                     },
                 );
-                s.popup = None;
-                s.ime_popup = None;
-                self.dma_release.retire(s.detach_subsurface());
+                s.popups.xdg = None;
+                s.popups.input_method = None;
+                let releases = &mut self.sync.release;
+                releases.with(monitor, |releases| releases.retire(s.detach_subsurface()));
 
-                if let Some(r) = &mut s.representation {
+                if let Some(r) = &mut s.hints.representation {
                     r.discard_cache();
                 }
 
-                s.pass_combos.clear();
-                crate::profile::remember_app_id(s.id, s.app_id.as_deref());
-                s.app_id = None;
-                s.tag = None;
-                s.title.clear();
+                s.window.pass_combos.clear();
+                crate::profile::remember_app_id(s.id, s.window.app_id.as_deref());
+                s.window.app_id = None;
+                s.window.tag = None;
+                s.window.title.clear();
                 s.xdg = None;
-                s.top = None;
-                s.layer = None;
+                s.window.toplevel = None;
+                s.layer_shell.role = None;
                 s.lock = None;
-                s.parent_id = None;
-                s.modal = false;
-                s.stack = 0;
+                s.window.parent_id = None;
+                s.window.modal = false;
+                s.order.layer = 0;
 
                 return alive;
             }
@@ -198,11 +206,24 @@ impl State {
             true
         });
 
-        if !gone_ids.is_empty() {
+        if !gone.is_empty() {
+            // A burst of windows and popups must not hold its room for the whole session.
+            let room = self.surfaces.len() + FREE_SURFACES;
+
+            if self.surfaces.capacity() > 2 * room {
+                self.surfaces.shrink_to(room);
+            }
+
             for s in &mut self.surfaces {
-                if s.parent_id.is_some_and(|id| gone_ids.contains(&id)) {
-                    s.parent_id = None;
+                // Bounded: X11 windows name their own parents, so removed ones can form a cycle.
+                for _ in 0..gone.len() {
+                    match s.window.parent_id.and_then(|id| gone.get(&id)) {
+                        Some(parent) => s.window.parent_id = *parent,
+                        None => break,
+                    }
                 }
+
+                s.window.parent_id = s.window.parent_id.filter(|id| !gone.contains_key(id));
             }
         }
 
@@ -211,145 +232,4 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-mod tests {
-    use super::*;
-
-    #[stilra_unit::test]
-    fn output_bindings_can_outlive_all_surfaces() {
-        let (display, mut state, _client) = crate::backend::kms::cursor_state();
-        let handle = display.handle();
-        let backend = handle.backend_handle();
-        let client = state.surfaces[0].obj.client().unwrap();
-        let output = client
-            .create_resource::<WlOutput, _, State>(&handle, 1, 1)
-            .unwrap();
-        let removed_output = client
-            .create_resource::<WlOutput, _, State>(&handle, 1, 1)
-            .unwrap();
-        state
-            .wl_outputs
-            .extend([output.clone(), removed_output.clone()]);
-
-        backend
-            .destroy_object::<State>(&removed_output.id())
-            .unwrap();
-        for surface in &state.surfaces {
-            backend.destroy_object::<State>(&surface.obj.id()).unwrap();
-        }
-        state.cleanup();
-        assert!(state.surfaces.is_empty());
-        assert_eq!(state.wl_outputs.as_slice(), std::slice::from_ref(&output));
-
-        state.cleanup();
-        assert_eq!(state.wl_outputs.as_slice(), std::slice::from_ref(&output));
-        backend.destroy_object::<State>(&output.id()).unwrap();
-        state.cleanup();
-        assert!(state.wl_outputs.is_empty());
-    }
-
-    #[stilra_unit::test]
-    fn losing_a_role_keeps_the_surface_and_callbacks_until_object_destruction() {
-        let (display, mut state, _client) = crate::backend::kms::cursor_state();
-        let handle = display.handle();
-        let surface = &mut state.surfaces[1];
-        let object = surface.obj.clone();
-        let callback = surface.callbacks[0].clone();
-        let layer = object
-            .client()
-            .unwrap()
-            .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, object.clone())
-            .unwrap();
-        surface.layer = Some(layer.clone());
-        surface.mapped = true;
-        surface.alpha = true;
-        state.row_scratch = PixelStorage::new(64);
-
-        state.cleanup();
-        assert_eq!(state.row_scratch.len(), 64);
-        assert!(state.surfaces[1].mapped);
-
-        let backend = handle.backend_handle();
-        backend.destroy_object::<State>(&layer.id()).unwrap();
-        state.cleanup();
-        assert!(state.row_scratch.is_empty());
-        assert_eq!(state.surfaces.len(), 2);
-        let survivor = &state.surfaces[1];
-        assert_eq!(survivor.obj, object);
-        assert!(!survivor.mapped);
-        assert!(survivor.layer.is_none());
-        assert_eq!(
-            survivor.callbacks.as_slice(),
-            std::slice::from_ref(&callback)
-        );
-        assert!(callback.is_alive());
-
-        backend.destroy_object::<State>(&object.id()).unwrap();
-        state.cleanup();
-        assert_eq!(state.surfaces.len(), 1);
-        assert!(!callback.is_alive());
-        assert!(state.surfaces[0].callbacks[0].is_alive());
-    }
-
-    #[stilra_unit::test]
-    fn null_attachment_and_role_loss_release_scaled_images() {
-        use crate::handlers::staged::Update;
-        for destroy_role in [false, true] {
-            let (display, mut state, _client) = crate::backend::kms::cursor_state();
-            let handle = display.handle();
-            let surface = &mut state.surfaces[1];
-            let client = surface.obj.client().unwrap();
-            let layer = client
-                .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, surface.obj.clone())
-                .unwrap();
-            surface.layer = Some(layer.clone());
-            surface.scaling.pending.buffer_scale = 2;
-            let buffer = client
-                .create_resource::<WlBuffer, _, State>(
-                    &handle,
-                    1,
-                    Buffer::test_shm(&client, 32, 24),
-                )
-                .unwrap();
-            surface.pending = Update::Set(buffer.clone());
-            state.apply_commit(1);
-            let surface = &state.surfaces[1];
-            assert!(surface.mapped);
-            assert_eq!(
-                surface.scaling.other.as_ref().unwrap().pixels.len(),
-                32 * 24 * 4
-            );
-
-            state.surfaces[1].scaling.downscale.snapshot_buffer = Some((64, 48));
-            if destroy_role {
-                handle
-                    .backend_handle()
-                    .destroy_object::<State>(&layer.id())
-                    .unwrap();
-                state.cleanup();
-            } else {
-                state.surfaces[1].pending = Update::Clear;
-                state.apply_commit(1);
-            }
-
-            let surface = &state.surfaces[1];
-            assert!(!surface.mapped);
-            assert!(
-                surface.scaling.other.is_none(),
-                "retained the previous buffer"
-            );
-            assert!(surface.scaling.gpu_pixels.is_none());
-            assert!(surface.scaling.placement.is_none());
-            assert!(surface.scaling.downscale.snapshot_buffer.is_none());
-            assert!(surface.pixels.is_empty());
-            assert_eq!(surface.scaling.current.buffer_scale, 2);
-
-            if !destroy_role {
-                state.surfaces[1].pending = Update::Set(buffer);
-                state.apply_commit(1);
-                let surface = &state.surfaces[1];
-                assert!(surface.mapped);
-                assert_eq!((surface.image_w, surface.image_h), (16, 12));
-            }
-        }
-    }
-}
+mod tests;

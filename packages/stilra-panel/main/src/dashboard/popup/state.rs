@@ -1,8 +1,8 @@
 //! Popup sizes and buffer state.
 
 use super::*;
-use crate::drawer::{POPOVER_GAP, POPOVER_RADIUS, POPOVER_SHADOW};
-use crate::live::popover::HEADER_CENTER;
+use crate::dashboard::drawer::{POPOVER_GAP, POPOVER_RADIUS, POPOVER_SHADOW};
+use crate::dashboard::live::popover::HEADER_CENTER;
 
 impl Detail {
     pub(super) fn reveals(self) -> bool {
@@ -72,7 +72,7 @@ impl Screen {
         Some(wanted.max(popup.fit.extent() + margin))
     }
 
-    pub(super) fn sync_popup_reveal(&mut self, live: &mut crate::live::Capture) -> bool {
+    pub(super) fn sync_popup_reveal(&mut self, live: &mut crate::dashboard::live::Capture) -> bool {
         if self.detail == Some(Detail::Live)
             && self
                 .popup
@@ -128,12 +128,18 @@ impl Screen {
         Some(Rect::new(
             0,
             widget.rect.y,
-            crate::paint::RAIL_WIDTH,
+            crate::rail::paint::RAIL_WIDTH,
             widget.rect.height,
         ))
     }
 
-    pub fn popup_button(&mut self, live: &mut crate::live::Capture, x: f64, y: f64, pressed: bool) {
+    pub fn popup_button(
+        &mut self,
+        live: &mut crate::dashboard::live::Capture,
+        x: f64,
+        y: f64,
+        pressed: bool,
+    ) {
         let Some(popup) = &mut self.popup else { return };
         let bounds = popup.bounds();
 
@@ -174,14 +180,14 @@ impl Screen {
 
     pub(super) fn popup_size(
         &mut self,
-        live: &mut crate::live::Capture,
+        live: &mut crate::dashboard::live::Capture,
         text: &mut stilra_ui::Text,
     ) -> (i32, i32) {
         match self.detail {
             Some(Detail::AppMenu(_)) => self.app_menu.as_mut().map_or((0, 0), |menu| {
                 menu.size(text, self.scale, self.logical.1 as i32)
             }),
-            Some(Detail::AppTip(_)) => self.tip.as_ref().map_or((0, 0), |tip| {
+            Some(Detail::AppTip(_)) => self.tip.shown.as_ref().map_or((0, 0), |tip| {
                 let (width, height) = tip.widget().size();
 
                 (
@@ -192,18 +198,18 @@ impl Screen {
             Some(Detail::Previews(_)) => self
                 .previews
                 .as_ref()
-                .map_or((0, 0), crate::previews::Previews::size),
+                .map_or((0, 0), crate::rail::previews::Previews::size),
             Some(Detail::ZeroTier) => (
-                crate::drawer::CONTENT_WIDTH + POPOVER_GAP + POPOVER_SHADOW,
+                crate::dashboard::drawer::CONTENT_WIDTH + POPOVER_GAP + POPOVER_SHADOW,
                 (self.zerotier.reserved_height() + 2 * POPOVER_SHADOW).min(self.logical.1 as i32),
             ),
             Some(Detail::Live) => (
-                crate::live::popover::WIDTH + POPOVER_GAP + POPOVER_SHADOW,
+                crate::dashboard::live::popover::WIDTH + POPOVER_GAP + POPOVER_SHADOW,
                 (live.popover().height + 2 * POPOVER_SHADOW).min(self.logical.1 as i32),
             ),
             Some(Detail::Workspace(_)) => (304, 136),
             Some(Detail::Calendar) => {
-                let (width, height) = crate::calendar::SIZE;
+                let (width, height) = crate::dashboard::calendar::SIZE;
                 (
                     width + POPOVER_GAP + POPOVER_SHADOW,
                     height + 2 * POPOVER_SHADOW,
@@ -229,7 +235,7 @@ impl Popup {
             && (self.dirty
                 || self.fit.moving()
                 || self.pointer_motion.frame_due()
-                || self.motion.moving() && self.target.ready())
+                || (self.motion.moving() || self.shown.outdated) && self.target.ready())
     }
 
     pub fn bounds(&self) -> Rect {
@@ -298,26 +304,38 @@ impl Screen {
         shm: &WlShm,
         queue: &QueueHandle<State>,
         content: &mut Content,
-        (desktop, frost): (&crate::desktop::Desktop, &stilra_app::Frost),
-        live: &mut crate::live::Capture,
+        (desktop, frost): (&crate::session::desktop::Desktop, &stilra_app::Frost),
+        live: &mut crate::dashboard::live::Capture,
     ) -> Result<()> {
         let Some(popup) = &mut self.popup else {
             return Ok(());
         };
 
+        let next_frame = popup.target.ready();
+
         self.calendar.month.set_today(content.clock.local_date);
         self.calendar.week_numbers = content.config.iso;
 
-        let data = crate::details::DetailData {
+        let data = crate::dashboard::details::DetailData {
             desktop,
             menu: self.app_menu.as_mut(),
-            tip: self.tip.as_ref(),
+            tip: self.tip.shown.as_ref(),
             previews: self.previews.as_ref(),
             calendar: &self.calendar,
             live,
             zerotier: &mut self.zerotier,
         };
 
-        popup.paint(shm, queue, content, data, (&mut self.popup_shapes, frost))
+        popup.paint(shm, queue, content, data, (&mut self.popup_shapes, frost))?;
+
+        // Once per popup frame, together for all cards: they then arrive for the next one.
+        if next_frame
+            && !popup.shown.outdated
+            && let Some(previews) = &mut self.previews
+        {
+            previews.capture_next();
+        }
+
+        Ok(())
     }
 }

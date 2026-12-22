@@ -4,7 +4,7 @@ use crate::json::Value;
 use crate::py;
 use crate::{extras, gauges, glance, gpu_clients, idle_budget, idle_motion, memory};
 
-/// Python `str.splitlines()` separators.
+/// Characters that end a line.
 fn split_lines(line: &str) -> Vec<&str> {
     let separators = [
         '\n', '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}',

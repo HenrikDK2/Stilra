@@ -15,9 +15,10 @@ use std::path::{Path, PathBuf};
 
 /// The revision `--against-baseline` compares to.
 pub(super) const REFERENCE: &str = "origin/dev";
-/// 2: totals count every visit of a repeated phase. 3: compose p50. Earlier baselines lack
-/// evidence that a comparison needs.
-const SCHEMA: f64 = 3.0;
+/// 2: totals count every visit of a repeated phase. 3: compose p50. 4: the final idle phase
+/// outlasts the release of client buffer pages. Earlier baselines lack evidence that a comparison
+/// needs, or measured another workload.
+const SCHEMA: f64 = 4.0;
 
 pub(super) struct Stored {
     pub args: Vec<String>,

@@ -75,7 +75,7 @@ impl<'a> Layout<'a> {
         let mut start = 0;
 
         while start < text.len() {
-            let first = text[start..].chars().next().unwrap();
+            let first = text[start..].chars().next().expect("text is left");
             if let Some((index, len)) = self.color_unit(&text[start..], first) {
                 width += self.shape_run(index, &text[start..start + len], width, &mut emit);
                 start += len;
@@ -132,7 +132,9 @@ impl<'a> Layout<'a> {
         let features: &[harfrust::Feature] = features.as_deref().unwrap_or(&[]);
         let plan = cached.then(|| {
             stilra_sys::opt_active!("font-shape-plan-cache");
-            face.plans
+            face.font
+                .inner
+                .plans
                 .get(&face.instance, buffer.script(), buffer.language(), features)
         });
         let options = harfrust::ShapeOptions::new()
@@ -272,7 +274,7 @@ impl<'a> Layout<'a> {
 
             loop {
                 if result.len() == max_lines {
-                    let last = result.last_mut().unwrap();
+                    let last = result.last_mut().expect("the limit is not zero");
                     *last = self.truncate(last, width);
                     return result;
                 }
@@ -288,7 +290,7 @@ impl<'a> Layout<'a> {
 
                 if cut == 0 {
                     // Not even one character fits: drop it and emit an empty line.
-                    let (_, first) = text_units(rest).next().unwrap();
+                    let (_, first) = text_units(rest).next().expect("text is left");
                     rest = &rest[first.len()..];
                     result.push(String::new());
                 } else {

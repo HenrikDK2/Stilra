@@ -13,7 +13,7 @@ mod read;
 mod variation;
 
 pub use bitmap::Bitmap;
-pub use discovery::FontIndex;
+pub use discovery::{EMOJI, FontIndex};
 pub use emoji::{emoji_candidate, text_units};
 pub use face::Face;
 pub use glyph_cache::GlyphCache;
@@ -76,6 +76,8 @@ pub(crate) struct FontInner {
     pub(crate) count: u16,
     /// The same bytes in the shaping library, at the default weight.
     pub(crate) shaper: harfrust::Font,
+    /// Shape plans for every size and weight of this font.
+    pub(crate) plans: plan::PlanCache,
     pub(crate) color: Option<color::Source>,
 }
 
@@ -119,6 +121,12 @@ impl Font {
         Self::from_bytes(Arc::new(Bytes::Shared(data.into())))
     }
 
+    /// The font file at `path`, mapped and shared with every other user of it on this thread
+    /// for as long as the file stays the same.
+    pub fn open(path: &std::path::Path) -> Option<Self> {
+        discovery::shared_font(path)
+    }
+
     /// Keep a file read's allocation for shaping and rasterization. Discard
     /// any unused capacity before sharing the immutable bytes.
     pub fn parse_owned(data: Vec<u8>) -> Option<Self> {
@@ -155,6 +163,7 @@ impl Font {
             inner: Arc::new(FontInner {
                 data,
                 shaper,
+                plans: plan::PlanCache::default(),
                 color,
                 cmap,
                 units,

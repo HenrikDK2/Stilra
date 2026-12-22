@@ -18,7 +18,11 @@ pub(super) fn record(readback: &mut wm_gpu::capture::Readback, state: &mut State
         state.capture.record(&state.dirty);
     }
 
-    readback.record(reads.then(|| state.dirty.iter()), state.bounds(), composed);
+    readback.record(
+        reads.then(|| state.dirty.iter()),
+        state.drawn_area(),
+        composed,
+    );
 }
 
 impl State {
@@ -51,7 +55,7 @@ impl State {
     /// When the render fence of the last KMS frame signalled, once; for pacing.
     /// Called when the flip lands: a fence nobody watches is read here.
     pub(crate) fn gpu_signalled(&mut self, poll: &Poll) -> Option<u64> {
-        let sequence = self.seq;
+        let sequence = self.clock.seq;
 
         match self.render.gpu.as_mut()?.core.signalled(poll, sequence) {
             Ok(signalled) => signalled,
@@ -68,11 +72,50 @@ impl State {
         self.render.gpu.as_ref()?.core.capture.client_wait_ns
     }
 
+    /// A render fence the loop waited for signalled: that of the monitors whose frame it is.
     pub(crate) fn gpu_capture_wake(&mut self, poll: &Poll) {
-        let sequence = self.seq;
+        if !self.views.several() {
+            return self.finish_watched_frame(poll);
+        }
+
+        for output in self.views.outputs() {
+            self.in_view(output, |state| {
+                let gpu = state.render.gpu.as_ref();
+
+                if gpu.is_some_and(|gpu| gpu.core.capture.woke()) {
+                    state.finish_watched_frame(poll);
+                }
+            });
+        }
+    }
+
+    /// Whether the frame of another monitor still runs on the GPU, which takes one at a
+    /// time. The loop then wakes when it is done.
+    pub(crate) fn gpu_taken(&mut self, poll: &Poll) -> bool {
+        if !self.views.several() {
+            return false;
+        }
+
+        let taken = self.views.outputs().into_iter().any(|output| {
+            self.in_view(output, |state| {
+                let capture = state.render.gpu.as_mut().map(|gpu| &mut gpu.core.capture);
+                capture.is_some_and(|held| held.running() && held.watch_held(poll).is_ok())
+            })
+        });
+
+        // The device can be a moment behind the fence it signalled.
+        if !taken && let Some(gpu) = &self.render.gpu {
+            let _ = gpu.core.canvas.completed();
+        }
+
+        taken
+    }
+
+    fn finish_watched_frame(&mut self, poll: &Poll) {
+        let sequence = self.clock.seq;
 
         if let Some(gpu) = &mut self.render.gpu
-            && let Err(error) = gpu.core.capture_signalled(sequence)
+            && let Err(error) = gpu.core.capture_signalled(sequence, poll)
             && let Some(gpu) = self.render.gpu.take()
         {
             self.gpu_lost(gpu, error, poll);
@@ -92,6 +135,7 @@ impl State {
     }
 
     pub(super) fn finish_gpu_capture(&mut self) -> Result<()> {
+        let drawn = self.drawn_area();
         let Some(gpu) = &mut self.render.gpu else {
             return Ok(());
         };
@@ -109,6 +153,7 @@ impl State {
         gpu.core.finish_capture(CaptureTargets {
             reads_frame: self.capture.reads_frame(),
             size: (self.w, self.h),
+            drawn: (drawn.w, drawn.h),
             frame: &mut self.frame,
             hdr_bytes: &mut self.capture.hdr_bytes,
             stream,

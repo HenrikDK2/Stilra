@@ -33,7 +33,7 @@ pub(super) fn write(
     pixels: &PixelStorage,
     width: i32,
 ) -> Result<()> {
-    let solids = overrides(&surface.solid_rows, rect);
+    let solids = overrides(&surface.image.solid_rows, rect);
     let rect = super::scene::area(rect);
 
     if solids.is_empty()

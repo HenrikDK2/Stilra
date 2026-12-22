@@ -51,15 +51,7 @@ pub use scroll_viewport::{SCROLL_FRAME_NS, ScrollDriver, ScrollFeed, ScrollView,
 
 #[cfg(feature = "config")]
 mod config;
-#[cfg(feature = "config")]
-mod schema;
 pub use command_socket::CommandSocket;
-#[cfg(feature = "config")]
-#[doc(hidden)]
-pub use schema::parse_setting;
-#[cfg(feature = "config")]
-#[doc(hidden)]
-pub use stilra_config::uncomment_color_value as config_line;
 #[cfg(feature = "audio")]
 mod audio;
 #[cfg(feature = "audio")]
@@ -88,9 +80,9 @@ mod solid_overlay;
 #[cfg(feature = "ui")]
 pub mod timed_overlay;
 #[cfg(feature = "config")]
-pub use config::{Config, ConfigModel};
+pub use config::Config;
 pub use layers::{LayerViews, OutputModel, ViewFrame};
-pub use lock_views::LockViews;
+pub use lock_views::{LockViews, LockViewsOutputs, PrimaryHandler};
 #[cfg(feature = "ui")]
 pub use named::RegionBackdrop;
 pub use named::{NamedView, ViewRole};
@@ -133,6 +125,21 @@ impl PixelCanvas {
         self.0.resize(size.area(), 0);
         paint(&mut self.0);
         target.copy_pixels(0, &self.0);
+    }
+
+    /// Paint one rectangle of a buffer `stride` pixels wide.
+    #[cfg(feature = "ui")]
+    fn paint_band(
+        &mut self,
+        (area, stride): (ui::Rect, usize),
+        target: &mut OutputMemory,
+        paint: impl FnOnce(&mut [u32]),
+    ) {
+        self.0.resize(area.width as usize * area.height as usize, 0);
+        paint(&mut self.0);
+        damage_surface::write_band(area, stride, &self.0, |offset, pixels| {
+            target.copy_pixels(offset, pixels);
+        });
     }
 
     #[cfg(feature = "ui")]

@@ -1,4 +1,4 @@
-use crate::{Result, State, drawer::View, paint::RAIL_WIDTH};
+use crate::{Result, State, dashboard::drawer::View, rail::paint::RAIL_WIDTH};
 use std::{
     path::PathBuf,
     sync::mpsc::{self, Receiver, RecvTimeoutError, Sender},

@@ -1,6 +1,6 @@
 //! Report sections built from per-surface evidence on the costly-client rows.
 //!
-//! Gate bit names mirror `gate` in `packages/stilra-wm/main/src/state/lazy.rs`.
+//! Gate bit names mirror `gate` in `packages/stilra-wm/main/src/commit/lazy.rs`.
 
 mod markdown;
 
@@ -50,7 +50,7 @@ fn fallback(reason: i128) -> String {
     }
 }
 
-/// Python `Counter` with first-touch key order.
+/// Counts in first-touch order.
 #[derive(Default, Debug)]
 pub struct Counter<K> {
     pub entries: Vec<(K, i128)>,

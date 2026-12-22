@@ -4,7 +4,10 @@
 
 use std::{fs, path::Path};
 use stilra_font::{Face, Font, FontIndex, Layout};
-use stilra_microbench::{Bench, black_box};
+use stilra_microbench::{Bench, CountingAlloc, black_box};
+
+#[global_allocator]
+static ALLOC: CountingAlloc = CountingAlloc;
 
 const FILES: &[&str] = &[
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -78,6 +81,13 @@ fn main() {
     if !std::env::args().any(|arg| arg == "--list") {
         report_pss(&files);
     }
+
+    // Every app does this for its first label. The first call stores the index.
+    let index = FontIndex::discover();
+    black_box(&index);
+    bench.run("load/index-of-app", || {
+        FontIndex::discover_for(&["Inter", "Noto Sans Mono"])
+    });
 
     bench.run_switch("load/first-label", "font-mmap-files", || {
         // A fresh index: the font is read or mapped again, not taken from its cache.

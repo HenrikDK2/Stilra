@@ -8,14 +8,14 @@ use crate::trace::stamp;
 use std::collections::HashMap;
 
 pub const RESPONSE_NS: i64 = 250_000_000;
-/// Python `INPUT_KINDS`.
+/// Input events that expect a response, and what kind of input each is.
 pub const INPUT_KINDS: [(&str, &str); 3] = [
     ("key-dispatch", "key"),
     ("pointer-button-dispatch", "button"),
     ("pointer-dispatch", "motion"),
 ];
 
-/// Python `absent`: `status` only when every capability's coverage window is complete and
+/// `status` only when every capability's coverage window is complete and
 /// spans `[start, end]`, else `"unknown"`.
 fn absent(
     coverage: Option<&Value>,
@@ -237,7 +237,7 @@ fn input_links(events: &dyn Source, frames: &[Value], coverage: Option<&Value>) 
     rows.into_iter().map(Value::Dict).collect()
 }
 
-/// Python `analyze_frames`: observed responses; negative outcomes require complete coverage.
+/// Observed responses; negative outcomes require complete coverage.
 pub struct Analysis {
     pub inputs: Vec<Value>,
 }

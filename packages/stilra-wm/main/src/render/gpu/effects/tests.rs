@@ -109,9 +109,14 @@ fn render(
 ) -> (Vec<u8>, usize) {
     let mut uploads = canvas.uploads().unwrap();
     for (index, surface) in state.surfaces.iter().enumerate() {
-        let size = Rect::new(0, 0, surface.image_w, surface.image_h);
+        let size = Rect::new(0, 0, surface.image.w, surface.image.h);
         uploads
-            .texture(surface.id, size.w as u32, size.h as u32, surface.alpha)
+            .texture(
+                surface.id,
+                size.w as u32,
+                size.h as u32,
+                surface.image.alpha,
+            )
             .unwrap();
         let pixels: Vec<u8> = (0..size.w * size.h)
             .flat_map(|i| {
@@ -153,13 +158,13 @@ fn pruned_backdrop_updates_keep_pixels_and_sampling_borders() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     for surface in &mut state.surfaces {
         surface.rect = Some(Rect::new(0, 0, 96, 48));
-        surface.image_w = 96;
-        surface.image_h = 48;
-        surface.border = false;
+        surface.image.w = 96;
+        surface.image.h = 48;
+        surface.decoration.border = false;
     }
-    state.surfaces[0].stack = -2;
-    state.surfaces[0].alpha = false;
-    state.surfaces[1].alpha = true;
+    state.surfaces[0].order.layer = -2;
+    state.surfaces[0].image.alpha = false;
+    state.surfaces[1].image.alpha = true;
     state.render.effects_enabled = true;
     state.dirty.clear();
     state.dirty.add(Rect::new(0, 0, 96, 48));
@@ -168,11 +173,13 @@ fn pruned_backdrop_updates_keep_pixels_and_sampling_borders() {
 
     for (radius, limited) in [(1, false), (12, false), (28, false), (28, true)] {
         let top = &mut state.surfaces[1];
-        top.effects.blur = radius;
+        top.material.effects.blur = radius;
         let mut region = crate::effects::Region::default();
         region.add(Rect::new(7, 5, 80, 36));
-        top.blur.apply(&region, wm_output::scale::Scale::ONE);
-        top.blur.set_limited(limited);
+        top.material
+            .blur
+            .apply(&region, wm_output::scale::Scale::ONE);
+        top.material.blur.set_limited(limited);
         let id = top.id;
         let mut old = BlurCaches::default();
         let mut new = BlurCaches::default();
@@ -181,8 +188,16 @@ fn pruned_backdrop_updates_keep_pixels_and_sampling_borders() {
         if limited {
             // Resize discards effect images and coefficients together; the
             // retained WM cache must still be rebuilt when the GPU cache is new.
-            assert!(optimized.resize_offscreen(112, 56).unwrap());
-            assert!(optimized.resize_offscreen(96, 48).unwrap());
+            assert!(
+                optimized
+                    .show(super::area(Rect::new(0, 0, 112, 56)))
+                    .unwrap()
+            );
+            assert!(
+                optimized
+                    .show(super::area(Rect::new(0, 0, 96, 48)))
+                    .unwrap()
+            );
         }
 
         let full = old.entries[&id].key.area;
@@ -210,8 +225,8 @@ fn pruned_backdrop_updates_keep_pixels_and_sampling_borders() {
         // live caches, even when preparation can skip the ordered scene.
         state.render.effects_enabled = limited;
         if limited {
-            state.surfaces[1].effects.blur = 0;
-            state.surfaces[1].effects.frost = 0;
+            state.surfaces[1].material.effects.blur = 0;
+            state.surfaces[1].material.effects.frost = 0;
         }
         let plain = render(&state, &mut optimized, &mut new, true);
         assert_eq!(plain.1, 0);

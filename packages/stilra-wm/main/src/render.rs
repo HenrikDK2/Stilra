@@ -12,6 +12,7 @@ mod damage;
 pub(crate) mod direct;
 pub(crate) mod direct_source;
 mod entry;
+pub(crate) mod frame_callbacks;
 mod hdr_icc;
 mod hdr_white;
 pub(crate) mod night_light;
@@ -21,10 +22,15 @@ mod output_kernel;
 mod parallel;
 mod plane_lease;
 pub(crate) mod planes;
+pub(crate) mod presentation;
+mod renderer;
 pub(crate) mod sdr_hardware;
 pub(crate) mod sdr_output;
+pub(crate) mod sprite;
+pub(crate) mod views;
 pub(crate) mod white_ease;
 pub use damage::Damage;
+pub use renderer::Renderer;
 mod fill;
 pub(crate) use fill::strips;
 
@@ -41,5 +47,7 @@ pub(super) fn image_rect(surface: &Surface) -> Rect {
 
 /// The surface draws its own rounded outline (not a tiled one).
 pub(super) fn uses_rounded_outline(surface: &Surface) -> bool {
-    surface.border && !surface.tiled_outline && surface.outline_corners.rounded()
+    surface.decoration.border
+        && !surface.decoration.tiled_outline
+        && surface.decoration.corners.rounded()
 }

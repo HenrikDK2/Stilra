@@ -40,7 +40,12 @@ const ACCESS: Meta = Meta {
                screenshot using the remembered app grant')",
     ..Meta::DEFAULT
 };
-stilra_journey::catalog!(SETTINGS, ACCESS);
+const SCREENSHOT_MONITOR: Meta = Meta {
+    name: "portal_screenshot_monitor",
+    risk: "an app's screenshot shows another monitor than the one in use",
+    ..ACCESS
+};
+stilra_journey::catalog!(SETTINGS, ACCESS, SCREENSHOT_MONITOR);
 
 const ACCESS_IMPL: &str = "org.freedesktop.impl.portal.Access";
 const SCREENSHOT_IMPL: &str = "org.freedesktop.impl.portal.Screenshot";
@@ -80,18 +85,28 @@ fn portal_settings() {
         settings::check(journey, &mut desk);
 
         // Inhibit returns at once; the frontend's Request.Close releases it.
-        let inhibit = Desk::impl_call(
-            INHIBIT_IMPL,
-            "Inhibit",
-            vec![
-                handle("inhibit"),
-                s("org.stilra.JourneyCapture"),
-                s(""),
-                Value::U32(8),
-                options(vec![("reason", s("Presentation"))]),
-            ],
+        // A video player asks for suspend and idle together (4 | 8); suspend alone is refused.
+        let inhibit = |flags| {
+            Desk::impl_call(
+                INHIBIT_IMPL,
+                "Inhibit",
+                vec![
+                    handle("inhibit"),
+                    s("org.stilra.JourneyCapture"),
+                    s(""),
+                    Value::U32(flags),
+                    options(vec![("reason", s("Presentation"))]),
+                ],
+            )
+        };
+        let serial = desk.send(inhibit(4));
+        let reply = desk.reply(journey, serial);
+        assert_eq!(
+            reply.kind,
+            stilra_journey::portalshare::Kind::Error,
+            "{reply:?}"
         );
-        let serial = desk.send(inhibit);
+        let serial = desk.send(inhibit(12));
         let reply = desk.reply(journey, serial);
         assert_eq!(
             reply.kind,
@@ -218,6 +233,53 @@ fn portal_screenshot_access() {
             bytes,
             "the repeat changed the first screenshot"
         );
+    });
+}
+
+#[test]
+fn portal_screenshot_monitor() {
+    let options = Options {
+        outputs: 2,
+        ..options_default()
+    };
+    stilra_journey::run(&SCREENSHOT_MONITOR, options, |journey: &mut Journey| {
+        let colors = [("left", 0x30_80_c0), ("right", 0xc0_80_30)];
+        for (monitor, (window, color)) in (1..).zip(colors) {
+            journey.key(&format!("Super+{monitor}"));
+            let client = journey.add_client();
+            journey.client(client).create_window(window, color);
+            journey.until_mapped(window);
+        }
+        journey.key("Super+1");
+        let mut desk = start(journey);
+        let app = "org.stilra.JourneyCapture";
+        assert_eq!(decide(journey, &mut desk, "granted", app, GRANT), 0);
+
+        for (monitor, (window, color)) in (1..).zip(colors) {
+            journey.key(&format!("Super+{monitor}"));
+            let call = Desk::impl_call(
+                SCREENSHOT_IMPL,
+                "Screenshot",
+                vec![
+                    handle(window),
+                    s(app),
+                    s(""),
+                    portalshare::options(vec![("interactive", Value::Bool(false))]),
+                ],
+            );
+            let serial = desk.send(call);
+            let (code, results) = response(&desk.reply(journey, serial));
+            assert_eq!(code, 0, "{results:?}");
+            let Some(Value::String(uri)) = results.get("uri") else {
+                panic!("no uri in {results:?}");
+            };
+            let path = stilra_os::file_uri::decode(uri).expect("a file URI");
+            let bytes = std::fs::read(path).expect("read the screenshot");
+            let image = stilra_image::decode(&bytes).expect("decode the screenshot");
+            assert_eq!(image.width, SIZE.0 as usize, "one monitor");
+            let middle = image.pixels[image.height / 2 * image.width + image.width / 2];
+            assert_eq!(middle & 0xff_ff_ff, color, "monitor {monitor}");
+        }
     });
 }
 

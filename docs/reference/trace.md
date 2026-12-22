@@ -1,6 +1,6 @@
 # Trace contract
 
-Fields, joins and attribution limits for the [profiler](../development/profiling.md). Related: [work counters](../development/profiling.md), [services/resources](../development/profiling.md), [logs/crashes](../usage/troubleshooting.md#troubleshooting).
+Fields, joins and attribution limits for the [profiler](../development/profiling.md). Related: [profiling](../development/profiling.md) (work counters, services, resources), [logs and crashes](../usage/troubleshooting.md#troubleshooting).
 
 # Process exit tails
 
@@ -43,7 +43,7 @@ The wm drains Vulkan-layer counters once per frame into instants `gpu-sim`, `gpu
 
 # Function attribution
 
-- `record --perf`/`start --perf`: CPU DWARF + available scheduler off-CPU stacks (may include wake-to-run). `stacks.evidence.json`: `stack-cpu`, `stack-off_cpu`, `args.frames` root-to-leaf function/IP/DSO/inline, `args.period_ns`.
+- `start --perf`: CPU DWARF + available scheduler off-CPU stacks (may include wake-to-run). `stacks.evidence.json`: `stack-cpu`, `stack-off_cpu`, `args.frames` root-to-leaf function/IP/DSO/inline, `args.period_ns`.
 - `stack-frame-window`, `stack-input-window`: owner intervals, `args.cause` and `args.participants` (process/thread generations). `gpu-job-submit` adds `submit_site`; `heap-alloc` gives bytes/frames, `heap-free` closes allocation lifetime.
 - CPU sample counts ≠ scheduler durations ([debug info](../development/profiling.md#interpretation)).
 
@@ -81,7 +81,7 @@ Producer/analyzer `<source>.evidence.json`: `schema_version: 1`, `capture_id`, `
 
 # Rolling resource history
 
-Profiling on: one wm sampler thread (4 Hz default, `STILRA_PROFILE_RESOURCE_HZ` 4–10; none off), 30 s ring. Rolling dump `[cutoff, now)`, plain dump full ring → `samples.jsonl` (`profiler.samples.jsonl` beside collector file), incl. tick cost. Extends the `stilra-profile record` schema (`proc::Sampler`). Timed `record` keeps collector samples. Cache size is measured at start and stop. Intermediate rows carry `cache_bytes: null`.
+Profiling on: one wm sampler thread (4 Hz default, `STILRA_PROFILE_RESOURCE_HZ` 4–10; none off), 30 s ring. Rolling dump `[cutoff, now)`, plain dump full ring → `samples.jsonl` (`profiler.samples.jsonl` beside collector file), incl. tick cost. Extends the collector's `proc::Sampler` schema; the collector's own `samples.jsonl` stays untouched. Cache size is measured at start and stop. Intermediate rows carry `cache_bytes: null`.
 
 - Coverage: wm, components with `<display>.profile.<pid>` socket, top four across all known Wayland clients by smoothed CPU delta, with discovery order breaking ties. First selection initializes memory and switch counters even between heavy ticks.
 - Tick: `{"mono_ns","system":{},"processes":[…]}`. Process row: collector fields (`pid`, `started`, `name`, `utime`, `stime`, `minor_faults`, `major_faults`, `pss_kib`, `rss_kib`, `memory_rollup_kib {Pss_Anon,Pss_File,Pss_Shmem}`, `gpu_engine_ns`, `gpu_memory_bytes`), `threads` (aggregate: `tid`=pid, `name`, summed `voluntary`/`involuntary`), plus `thread_count`, `source` (`stilra`, `component`, `client`) and `heavy` (false: cached memory/switches/GPU; CPU every tick, heavy reads 1 Hz while busy and rollups every fifth heavy tick; idle cadence: [profiling](../development/profiling.md#interpretation)) and `tick_cpu_ns` (whole-tick sampler CPU, distinguished by `heavy`/light). Client rows use RSS without a PSS rollup. `memory_mappings` is empty.
@@ -92,7 +92,7 @@ Profiling on: one wm sampler thread (4 Hz default, `STILRA_PROFILE_RESOURCE_HZ` 
 - Reports leave aggregate GPU-engine intervals unknown if either endpoint reports engine, client, descriptor, identity or read incompleteness. Process aggregation and memory-only limits do not invalidate engine deltas. Raw maps remain available; older `gpu_counter_flags` are interpreted only without rich metadata.
 - `profile::start_with(Settings {ring_mib, spill, heap_sample_kib})` starts a recording; `start()` uses the defaults. The process's first recording fixes ring size and spilling (`spill` = `STILRA_PROFILE=1` for one capture: a stop frees its segments and keeps only the unsealed tail in memory); `heap_sample_kib` re-arms the sampler each start. `STILRA_PROFILE_RING_MIB` and `STILRA_HEAP_SAMPLE_KIB` win. `lost_events()` counts overwritten, dropped and unlaned events; `started_ns()` is the recording start (a dump cutoff at or before it links the segments). Test binaries that set these variables use `stilra_sys::process_env`, never their own `unsafe`.
 - Legacy trace `reserved_bytes` is a future capacity limit, not a virtual address reservation; trace `resident_bytes` is allocated vector capacity, and `occupied_bytes` is stored event payload. Resource-sampler `ring_bytes_reserved` is allocated vector capacity; its `ring_bytes_resident` is occupied row payload. None measures kernel RSS/PSS.
-- Lane storage (`profile-lane-packed`): 56-byte records, name interned to an id, instead of 88-byte `Sample`s; same events, same slot count. Dump (`profile-dump-freeze`): the control thread's lanes move into shared read-only chunks, so the loop thread copies nothing; a lane keeps frozen chunks until what remains still fills its budget (at most one chunk over). Measured (`just bench stilra-trace profile --head-only --counters`, 200k events): packed lanes use 36.7% fewer mapped pages, freeze allocates 25% fewer bytes per dump.
+- Lane storage (`profile-lane-packed`): 56-byte records, name interned to an id, instead of 88-byte `Sample`s; same events, same slot count. Dump (`profile-dump-freeze`): the control thread's lanes move into shared read-only chunks, so the loop thread copies nothing; a lane keeps frozen chunks until what remains still fills its budget (at most one chunk over).
 - `profiler.json`: `resource_sampler {hz, window_s, ticks, rows, cpu_ns, heavy_ticks, heavy_cpu_ns, light_cpu_ns, elapsed_ns, cpu_percent, ring_bytes_reserved, ring_bytes_resident}`; `loop_block_ns` (dump loop-thread time until worker takeover); `trace_rings {reserved_bytes, occupied_bytes, resident_bytes, cap_bytes, overwritten}` for wm (components: `memory:Profiler rings *` counters). Unknown = null.
 - `profiler.json` gauges (static counters, no sampling cost): `vram {peak_bytes, end_bytes, samples, phases[{name,peak_bytes,end_bytes,samples}]}` from the sampler ring's wm `drm-resident-vram` (end = last sample; phases need `stress.phases.json` windows); `scanout {images, grow_events, no_free_image_frames}`; `shm_routes[{step, errno, width, height, bytes, format, driver, count}]` per failed import route (512 keys max); `cpu_sampler {status, hz, rows, stacks, dropped_rows, lost_samples, uncovered_threads, kernel_included, kernel_samples, running_ns}` (nulls without a sampler). stress-batch reports `wm VRAM MiB (peak)` and `(end of run)` as veto metrics. Lavapipe VRAM is simulated.
 - `profiler.json` `gauges {n, p50_ns, p99_ns, p999_ns}`: `input_to_photon` per `keyboard`/`mouse` (evdev stamp to the first flip of the linked response) and `other` (next flip within 250 ms); `frame_pacing {frames, missed_vblanks, judder, p99_ns, p999_ns}` (judder: interval change beyond one refresh); `time_to_interactive` (launcher-open, workspace-switch from `ux-request` kinds; file-manager-open, portal-dialog, notification from first commit of the app-id surface); `session_transitions` (resume, vt-switch, output-hotplug, mode-change from `ux-request`; greeter-ready, login-first-frame when their session records one). Spans end at the first presented frame. Batch veto metrics read them.
@@ -129,41 +129,41 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 
 | Name | Kind | Stage | Entry points |
 | --- | --- | --- | --- |
-| `event-handler` | cpu | dispatch | `run.rs::run` |
-| `client-commit` | cpu | client-commit | `handlers/surface/subsurface_commit.rs::commit`, `handlers/surface/shm.rs::copy_damage` |
-| `commit-schedule` | cpu | client-commit | `handlers/surface/commit_timing.rs::schedule_commits` |
+| `event-handler` | cpu | dispatch | `run/live.rs::pass` |
+| `client-commit` | cpu | client-commit | `commit/subsurfaces.rs::commit`, `buffer/src/shm.rs::copy_damage` |
+| `commit-schedule` | cpu | client-commit | `commit/timing.rs::schedule_commits` |
 | `prepare-draw` | cpu | scene | `state/pass.rs::before_draw` |
 | `wayland-flush` | cpu | dispatch | `state/pass.rs::flush_wayland` |
 | `compose` | cpu | compose | `render/entry.rs::compose` |
 | `damage` | cpu | compose | `render/gpu/mod.rs::merge_dirty` |
 | `upload` | cpu | compose | `render/gpu/compose.rs::draw_scene` |
 | `blur` | cpu | compose | `render/gpu/compose.rs::draw_scene` |
-| `scale` | cpu | compose | `state/scaled.rs::finish_scaled_import` |
+| `scale` | cpu | compose | `commit/scaled.rs::finish_scaled_import` |
 | `icc` | cpu | compose | `render/gpu/color.rs::upload` |
 | `record` | cpu | compose | `render/gpu/compose.rs::record_and_submit` |
 | `submit` | cpu | compose | `render/gpu/compose.rs::record_and_submit` |
 | `fence` | wait | compose | `render/gpu/kms.rs::kms_compose`, `render/gpu/mod.rs::headless_compose` |
-| `frame-callbacks` | cpu | frame-callbacks | `state/frame_callbacks.rs::callbacks` |
+| `frame-callbacks` | cpu | frame-callbacks | `render/frame_callbacks.rs::callbacks` |
 | `presentation-feedback` | cpu | flip | `backend/kms/timing.rs::complete` |
 | `surface-scene` | cpu | scene | `render/gpu/scene/draw.rs::draw` |
 | `frame-paint-area` | marker | scene | `render/gpu/scene.rs::paint_rects` |
 | `surface-import` | cpu | surface-import | `render/gpu/dmabuf.rs::sample` |
-| `surface-cpu-conversion` | cpu | surface-import | `handlers/surface/linux_dmabuf_yuv.rs::import_yuv` |
+| `surface-cpu-conversion` | cpu | surface-import | `commit/dmabuf/yuv.rs::import_yuv` |
 | `surface-resample` | cpu | surface-import | `profile-probe/src/surfaces.rs::resample` |
-| `surface-readback` | cpu | surface-import | `handlers/surface/linux_dmabuf_import.rs::profile_readback` |
+| `surface-readback` | cpu | surface-import | `commit/dmabuf/import.rs::profile_readback` |
 | `surface-full-upload` | cpu | upload | `gpu/src/lib.rs::upload_damage` |
 | `surface-damage-upload` | cpu | upload | `gpu/src/lib.rs::upload_damage` |
 | `surface-upload-path` | marker | upload | `profile-probe/src/surfaces.rs::upload_routes` |
 | `control-handler` | cpu | evidence | `libs/support/trace/src/profile/control.rs::dispatch_deferred` |
 | `dump-block` | cpu | evidence | `libs/support/trace/src/profile/recorder/pending.rs::backfill_interval` |
 | `capture-readback` | cpu | capture | `render/gpu/capture.rs::finish_gpu_capture` |
-| `syncobj-wait` | wait | client-commit | `handlers/surface/linux_dmabuf_fence.rs::defer_dma` |
+| `syncobj-wait` | wait | client-commit | `commit/dmabuf/fence.rs::defer_dma` |
 | `repaint-wait` | wait | pacing | `backend/kms/pacing.rs::profile_wait` |
 | `repaint-scheduled` | marker | pacing | `backend/kms/pacing.rs::wait_for_repaint` |
 | `surface-buffer` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-buffer-geometry` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-lazy-gate` | marker | evidence | `profile-probe/src/surfaces.rs::lazy_gate` |
-| `shm-route` | marker | evidence | `state/shm_gpu.rs::route` |
+| `shm-route` | marker | evidence | `commit/shm_gpu.rs::route` |
 | `pixel-lease-wait` | marker | evidence | `capture/times.rs::note_lease_waits` |
 | `surface-buffer-viewport` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-oversized` | marker | evidence | `profile-probe/src/surfaces.rs::oversized` |
@@ -171,7 +171,7 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `surface-client` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-applied` | marker | evidence | `profile/surfaces.rs::applied` |
 | `surface-commit` | marker | evidence | `profile/surfaces.rs::committed` |
-| `commit-copy` | cpu | client-commit | `state/shm.rs::copy_shm_damage`, `state/lazy.rs::commit_lazily` |
+| `commit-copy` | cpu | client-commit | `commit/shm.rs::copy_shm_damage`, `commit/lazy.rs::commit_lazily` |
 | `surface-owner` | marker | evidence | `trace.rs::trace_frame` |
 
 Per composed frame `frame-paint-area` instant: arg0 frame id, arg1 painted px (background + surfaces after occlusion), arg2 damaged px, arg3 output id (0 single composed output).
@@ -180,7 +180,7 @@ Arguments:
 
 - `control-handler` arg0 request bytes (loop block/command; dump handler span in next capture). `dump-block` in own capture: loop time dump start→worker queue (`profiler.json` `loop_block_ns` adds rest).
 - `surface-*-upload`: arg0 surface, arg1 bytes, arg2 rect count, arg3 staging hits/misses (high/low 32 bits): lazy commit pool, CPU-written compose/HDR frame chunks, 0/0 pinned-only. `surface-upload-path` arg1 staged bytes, arg2 GPU-copied pinned client bytes; report contains both + `gpu-upload-surface` copy ms per surface.
-- `surface-lazy-gate` arg1 mask (`state/lazy.rs::gate`), aggregated by app. `surface-buffer-viewport` arg1 surface damage px before mapping, arg2 `x<<32|y`, arg3 `w<<32|h` after viewport/scale/transform. `surface-viewport-fallback` arg1 reason (1 geometry changed this commit, 2 unknown buffer size, 3 geometry does not fit buffer), arg2 surface damage px. `surface-oversized` (WM-16, once/size) arg1 width, arg2 height, arg3 texture edge limit.
+- `surface-lazy-gate` arg1 mask (`commit/lazy.rs::gate`), aggregated by app. `surface-buffer-viewport` arg1 surface damage px before mapping, arg2 `x<<32|y`, arg3 `w<<32|h` after viewport/scale/transform. `surface-viewport-fallback` arg1 reason (1 geometry changed this commit, 2 unknown buffer size, 3 geometry does not fit buffer), arg2 surface damage px. `surface-oversized` (WM-16, once/size) arg1 width, arg2 height, arg3 texture edge limit.
 
 `shm-route` (large SHM commits with udmabuf imports): arg0 surface, arg1 stage (0 prepare, 1 apply), arg2 0 for GPU copy from client pages, else `reason | step<<8 | errno<<16` (reason: `render/gpu/shm_holds/miss.rs`; step, the failing import sub-step, and errno: `stilra_sys_dmabuf::shm_route`; older traces hold the bare reason), arg3 buffer bytes. `shm_routes` counts apply decisions. Prepare and apply may describe the same commit. `layout`, `pool-kind`, `shrink-seal`, `write-seal` and `pool-size` refuse by a check, without errno; older traces name all of these `populated`. `buffer_bytes` is the maximum buffer size. `recorded_shm_copy_bytes` sums independent SHM and prepared SHM writes from `commit-copy` across that surface, or null without evidence.
 

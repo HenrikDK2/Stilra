@@ -2,6 +2,18 @@
 use super::super::plan::{Plan, Result};
 use crate::{state::State, trace::Event};
 
+/// The driver has no memory for a buffer now. Nothing was composed.
+#[derive(Debug)]
+pub(super) struct NoBuffer(Box<dyn std::error::Error>);
+
+impl std::fmt::Display for NoBuffer {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "no display buffer: {}", self.0)
+    }
+}
+
+impl std::error::Error for NoBuffer {}
+
 /// Fills `buffers[next]`: Vulkan composes and its mirror is copied in (only the copy
 /// runs on the CPU), or a presented client buffer is copied. Returns whether Vulkan
 /// composed the frame. Fails without a renderer.
@@ -13,13 +25,14 @@ pub(super) fn paint_dumb(
     (plan, software_cursor, clips): (&Plan, bool, &mut super::super::damage_clips::Clips),
 ) -> Result<bool> {
     // A released buffer comes back, damaged whole, before its first paint.
-    buffers[next].ensure(plan)?;
+    buffers[next].ensure(plan).map_err(NoBuffer)?;
 
-    if state.presented.is_none() {
+    if state.direct.presented.is_none() {
         let Some(damage) = state.gpu_compose_dumb(software_cursor) else {
             return Err("no renderer to compose the dumb buffer".into());
         };
 
+        let damage: Vec<_> = damage.iter().map(|rect| state.on_monitor(*rect)).collect();
         clips.record(
             super::super::damage_clips::ClipSource::Dumb,
             damage.iter().copied(),
@@ -41,10 +54,10 @@ pub(super) fn paint_dumb(
 
     clips.record(
         super::super::damage_clips::ClipSource::Dumb,
-        state.dirty.iter(),
+        state.dirty.iter().map(|rect| state.on_monitor(rect)),
     );
 
-    for r in state.dirty.iter() {
+    for r in state.dirty.iter().map(|rect| state.on_monitor(rect)) {
         for b in buffers.iter_mut() {
             b.damage.add(r)
         }

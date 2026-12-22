@@ -55,7 +55,49 @@ pub struct DesktopEntry {
     pub categories: Vec<String>,
 }
 
+/// `Categories` of programs that play or record. Main categories are left out where most of
+/// their programs are silent, such as `Network` and `Utility`.
+const SOUND_CATEGORIES: &[&str] = &[
+    "AudioVideo",
+    "Audio",
+    "Video",
+    "Player",
+    "Music",
+    "TV",
+    "Game",
+    "WebBrowser",
+    "InstantMessaging",
+    "Chat",
+    "IRCClient",
+    "Telephony",
+    "VideoConference",
+];
+
 impl DesktopEntry {
+    fn has_category(&self, wanted: &[&str]) -> bool {
+        // perf-ok: both lists hold some fixed words
+        self.categories
+            .iter()
+            .any(|category| wanted.contains(&category.as_str()))
+    }
+
+    /// Whether the entry's categories promise sound: players, games, browsers, chat and calls.
+    ///
+    /// ```
+    /// use stilra_desktop::{DesktopEntry, Locale};
+    /// let text = "[Desktop Entry]\nName=Player\nCategories=AudioVideo;";
+    /// let entry = DesktopEntry::parse("player", text, &Locale::default()).unwrap();
+    /// assert!(entry.plays_sound());
+    /// ```
+    pub fn plays_sound(&self) -> bool {
+        self.has_category(SOUND_CATEGORIES)
+    }
+
+    /// Whether other programs run inside its windows.
+    pub fn is_terminal_emulator(&self) -> bool {
+        self.has_category(&["TerminalEmulator"])
+    }
+
     /// Reads and parses the file at `path`; the ID is its name without `.desktop`.
     pub fn load(path: &Path, locale: &Locale) -> Option<Self> {
         let id = path.file_name()?.to_str()?.strip_suffix(".desktop")?;

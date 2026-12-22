@@ -41,6 +41,8 @@ pub struct Server {
     authority: Remove,
     cookie: [u8; 16],
     listeners: [UnixListener; 2],
+    /// Which listeners the event loop watches.
+    watched: [bool; 2],
     _socket: Remove,
     _lock: Remove,
     running: Option<Running>,
@@ -170,6 +172,7 @@ impl Server {
             return Ok(Self {
                 display: format!(":{n}"),
                 listeners: [socket, abstract_socket],
+                watched: [false; 2],
                 _socket: socket_path,
                 authority,
                 cookie,
@@ -185,9 +188,13 @@ impl Server {
         &self.authority.0
     }
 
-    pub fn listen(&self, poll: &Poll) -> io::Result<()> {
-        for fd in &self.listeners {
-            poll.watch(fd.as_fd(), LISTENER)?;
+    /// Watches the listeners that are not watched yet.
+    pub fn listen(&mut self, poll: &Poll) -> io::Result<()> {
+        for (fd, watched) in self.listeners.iter().zip(&mut self.watched) {
+            if !*watched {
+                poll.watch(fd.as_fd(), LISTENER)?;
+                *watched = true;
+            }
         }
 
         Ok(())
@@ -244,14 +251,13 @@ impl Server {
             manager,
         };
 
-        for (i, fd) in self.listeners.iter().enumerate() {
+        for (fd, watched) in self.listeners.iter().zip(&mut self.watched) {
             if let Err(e) = poll.unwatch(fd.as_fd()) {
-                for previous in &self.listeners[..i] {
-                    poll.watch(previous.as_fd(), LISTENER)?;
-                }
-
+                self.listen(poll)?;
                 return Err(e);
             }
+
+            *watched = false;
         }
 
         self.running = Some(running);
@@ -260,6 +266,9 @@ impl Server {
 
     pub fn update(&mut self, state: &mut impl XwmHost, poll: &Poll, token: u64) -> io::Result<()> {
         let Some(server) = self.running.as_mut() else {
+            if let Err(error) = self.listen(poll) {
+                stilra_log::debug!("app", "Still cannot wait for X11 clients: {error}");
+            }
             return Ok(());
         };
 
@@ -279,7 +288,7 @@ impl Server {
                 stilra_log::warn!("app", "Xwayland disconnected: {e}");
             }
 
-            self.reset(state, poll)?;
+            self.reset(state, poll);
         }
 
         Ok(())
@@ -301,7 +310,7 @@ impl Server {
                     server.announced = true;
                     server.ready.take();
                 }
-                Err(_) => self.reset(state, poll)?,
+                Err(_) => self.reset(state, poll),
             }
         }
 
@@ -313,7 +322,7 @@ impl Server {
         self.listeners.iter().for_each(reject);
     }
 
-    fn reset(&mut self, state: &mut impl XwmHost, poll: &Poll) -> io::Result<()> {
+    fn reset(&mut self, state: &mut impl XwmHost, poll: &Poll) {
         if let Some(server) = self.running.as_mut() {
             server.manager.selection.clear(poll);
         }
@@ -330,14 +339,17 @@ impl Server {
         state.x().close.clear();
         state.xwayland_lost();
 
-        self.listen(poll)
+        // Must not end the session: `update` tries again on the next pass.
+        if let Err(error) = self.listen(poll) {
+            stilra_log::warn!("app", "Cannot wait for X11 clients yet: {error}");
+        }
     }
 
     pub fn reap(&mut self, state: &mut impl XwmHost, poll: &Poll) -> io::Result<()> {
         if let Some(server) = self.running.as_mut()
             && server.child.try_wait()?.is_some()
         {
-            self.reset(state, poll)?;
+            self.reset(state, poll);
         }
 
         Ok(())

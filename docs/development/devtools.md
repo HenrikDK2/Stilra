@@ -15,16 +15,13 @@ bin/run just check-docs
 | `bin/agent read FILE START-END` | Inclusive range, up to 400 lines |
 | `bin/agent find PATTERN [PATH...]` | Matching lines |
 | `bin/agent outline FILE` | Declarations or headings with line numbers |
+| `bin/agent symbol NAME . --source` | Definition source (`name` or `Type.name`) |
+| `bin/agent symbol 'TERMS' . --fuzzy` | Ranked declarations |
+| `bin/agent around NAME --scope .` | Definition and every line that uses it |
+| `bin/agent section 'WORDS' [DIR] --preview` | Markdown sections |
+| `bin/agent data FILE --sql SELECT` | Rows of a CSV, JSONL or SQLite file |
 
-For Rust queries, run `tools/devtools/dev-env peek` with one of these argument lists. It builds the local tool when needed. See [examples](context.md).
-
-| Arguments | Output |
-| --- | --- |
-| `outline PATH` | Items with line spans, public items for directories |
-| `symbol NAME` | Definition source (`name`, `Type::name`, or `file.rs:name`) |
-| `uses NAME` | Lines naming it |
-| `find TERMS` | Ranked symbols, headings and matching lines |
-| `section FILE HEADING` | One Markdown section |
+Replace `.` with a folder to search less. See [examples](context.md).
 
 ## run: execute
 
@@ -33,7 +30,6 @@ For Rust queries, run `tools/devtools/dev-env peek` with one of these argument l
 - `cargo check`/`clippy`/`build`: one line per error, no source frames;
 - `cargo nextest`/`test`: failed tests and output;
 - `git diff`/`status`/`log`/`show`: compact stat/short output;
-- `grep`/`rg`: counts per file, first 20 matches;
 - `cargo fmt`: `fmt: clean` or changed files.
 
 CPU cap: [CPU cap](cpu-cap.md).
@@ -42,7 +38,7 @@ CPU cap: [CPU cap](cpu-cap.md).
 
 - `bin/prune [--yes] [--hours N]` cleans idle `.worktrees/` entries (default 12 h).
 - `bin/measure CMD...` runs timing commands alone under `flock` on fixed cores ([measuring](measuring.md)).
-- `bin/mutate`, `bin/load`, `bin/slowest`, `bin/profile`, `bin/pre-review`, `bin/branch`: [agent tools](agent-tools.md).
+- `bin/mutate`, `bin/load`, `bin/slowest`, `bin/profile`, `bin/pre-review`: [agent tools](agent-tools.md). `bin/branch`: [branch ledger](branch-ledger.md).
 
 ## The shell
 

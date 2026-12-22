@@ -13,7 +13,7 @@ pub const IDENTITY: [&str; 2] = ["pid", "process_start_ticks"];
 pub const THREAD: [&str; 4] = ["pid", "process_start_ticks", "tid", "thread_start_ticks"];
 pub const WINDOWS: [&str; 2] = ["stack-frame-window", "stack-input-window"];
 
-/// Python `key(record, fields)` as a tuple value.
+/// The values of `fields` as one key.
 pub fn key(record: &Value, fields: &[&str]) -> Vec<Value> {
     fields
         .iter()
@@ -21,7 +21,7 @@ pub fn key(record: &Value, fields: &[&str]) -> Vec<Value> {
         .collect()
 }
 
-/// Python `stack_names(record)`: function names root first, or `("[unknown]",)`.
+/// Function names root first, or one `[unknown]`.
 pub fn stack_names(record: &Value) -> Value {
     let names: Vec<Value> = record["args"]["frames"]
         .items()
@@ -49,7 +49,7 @@ fn valid_span(record: &Value) -> bool {
         && int(&record["duration_ns"]).is_some_and(|duration| duration > 0)
 }
 
-/// Python `end(record)`.
+/// When the record ended, in ns.
 pub fn end(record: &Value) -> i128 {
     record["timestamp_ns"].as_i128().unwrap_or(0) + record["duration_ns"].as_i128().unwrap_or(0)
 }
@@ -58,7 +58,7 @@ fn start(record: &Value) -> i128 {
     record["timestamp_ns"].as_i128().unwrap_or(0)
 }
 
-/// Python `ranked(weights)`.
+/// Stacks by weight, heaviest first.
 pub fn ranked(weights: &Counter) -> Value {
     let rows = weights
         .most_common()
@@ -75,7 +75,7 @@ struct Thread {
     rows: Vec<usize>,
 }
 
-/// Python `StackIndex`: stack samples per process, per thread and kind, ordered by end.
+/// Stack samples per process, per thread and kind, ordered by end.
 struct StackIndex {
     threads: HashMap<String, Vec<Thread>>,
 }
@@ -160,7 +160,7 @@ impl StackIndex {
     }
 }
 
-/// Python `graphs(records, evidence)`: `(windows, causes)`.
+/// `(windows, causes)`.
 pub fn graphs(records: &[Value], evidence: &[Value]) -> (Vec<Value>, Vec<Value>) {
     let index = StackIndex::new(records);
     let mut graph_rows = Vec::new();

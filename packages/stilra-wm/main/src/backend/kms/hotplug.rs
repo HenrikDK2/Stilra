@@ -1,17 +1,16 @@
-use super::{KeyboardPointer, Routed, Session, plan};
+use super::{Routed, Seat, Session, plan, seat::KeyboardPointer};
 use crate::{state::State, trace::Event};
 use std::{
-    fs::{self, Metadata},
     io,
-    os::{
-        fd::AsFd,
-        unix::{ffi::OsStrExt, fs::MetadataExt},
-    },
-    path::{Path, PathBuf},
+    os::{fd::AsFd, unix::fs::MetadataExt},
+    path::Path,
 };
 
-use stilra_sys::{event::Poll, inotify::DirectoryWatch};
+use stilra_sys::{event::Poll, file_limit::exhausted, inotify::DirectoryWatch};
 use stilra_sys_display::evdev;
+
+mod nodes;
+pub(super) use nodes::{Changes, Node, watch_nodes};
 
 pub(super) const TOKEN: u64 = 1 << 55;
 const DIRECTORY: &str = "/dev/input";
@@ -20,96 +19,48 @@ pub(super) fn watch(poll: &Poll) -> io::Result<DirectoryWatch> {
     watch_nodes(poll, Path::new(DIRECTORY), TOKEN)
 }
 
-/// Clients opening and closing existing nodes (Steam polls controllers) wake nothing:
-/// the watch reports nodes appearing, going away or changing access only.
-pub(super) fn watch_nodes(poll: &Poll, directory: &Path, token: u64) -> io::Result<DirectoryWatch> {
-    let watch = DirectoryWatch::nodes(&[directory.to_path_buf()])?;
-    poll.watch(watch.as_fd(), token)?;
-
-    Ok(watch)
-}
-
-/// Evdev node paths named by one drained batch of directory events.
-#[derive(Debug, Default, PartialEq)]
-pub(super) struct Changes {
-    /// Events were lost or the directory itself changed: check everything.
-    pub everything: bool,
-    /// Nodes that went away or were replaced; an open device there may be stale.
-    pub gone: Vec<PathBuf>,
-    /// Nodes that appeared or changed access and may now be openable.
-    pub openable: Vec<PathBuf>,
-}
-
-impl Changes {
-    pub fn drain(watch: &DirectoryWatch, directory: &Path) -> io::Result<Self> {
-        let mut changes = Self::default();
-
-        watch.drain(|event| {
-            if event.overflow() || event.directory_changed() {
-                changes.everything = true;
-            }
-
-            let Some(name) = event
-                .name
-                .filter(|name| name.as_bytes().starts_with(b"event"))
-            else {
-                return;
-            };
-            let path = directory.join(name);
-
-            // A node moved or created over an existing name replaces it.
-            if event.removed() || event.appeared() {
-                changes.gone.push(path.clone());
-            }
-
-            if event.appeared() || event.attributes() {
-                changes.openable.push(path);
-            }
-        })?;
-
-        Ok(changes)
-    }
-
-    /// Whether `path` needs an open attempt, given which paths hold an open device.
-    pub fn wants(&self, path: &Path, open: impl Fn(&Path) -> bool) -> bool {
-        (self.everything || self.openable.iter().any(|candidate| candidate == path)) && !open(path)
-    }
-}
-
-/// File identity detects replacement even when udev reuses the event number.
-#[derive(PartialEq, Eq)]
-pub(super) struct Node {
-    filesystem: u64,
-    inode: u64,
-}
-
-impl From<Metadata> for Node {
-    fn from(metadata: Metadata) -> Self {
-        Self {
-            filesystem: metadata.dev(),
-            inode: metadata.ino(),
-        }
-    }
-}
-
-impl Node {
-    pub fn replaced(&self, path: &Path) -> bool {
-        fs::metadata(path).map(Self::from).ok().as_ref() != Some(self)
-    }
-}
-
 impl Session<'_> {
     pub(super) fn input_nodes_changed(&mut self, state: &mut State) -> plan::Result<()> {
-        let changes = Changes::drain(&self.hotplug, Path::new(DIRECTORY))?;
+        let changes = Changes::drain(&self.seat.hotplug, Path::new(DIRECTORY))?;
 
-        if self.phase == super::Phase::Active {
-            self.apply_node_changes(&changes, state)?;
+        if self.head.phase == super::Phase::Active {
+            self.seat.apply_node_changes(&changes, state)?;
+            self.look_again_when_short();
         }
 
         Ok(())
     }
 
     pub(crate) fn reconcile_inputs(&mut self, state: &mut State) -> plan::Result<()> {
+        self.seat.reconcile(state)?;
+        self.look_again_when_short();
+        Ok(())
+    }
+
+    pub(crate) fn open_inputs(&mut self, state: &mut State) -> plan::Result<()> {
+        self.reconcile_inputs(state)?;
+        self.seat.check_inventory(state)
+    }
+
+    pub fn pause_input(&mut self, device: stilra_login::DeviceId, state: &mut State) {
+        self.seat.pause_input(device, state);
+    }
+
+    fn look_again_when_short(&mut self) {
+        if !std::mem::take(&mut self.seat.short) {
+            return;
+        }
+
+        self.wait.put_off_inputs(stilra_sys::time::monotonic_ns());
+
+        if let Err(error) = self.arm_retry() {
+            stilra_log::warn!("input", "retry timer: {error}");
+        }
+    }
+}
+
+impl Seat<'_> {
+    fn reconcile(&mut self, state: &mut State) -> plan::Result<()> {
         let everything = Changes {
             everything: true,
             ..Changes::default()
@@ -142,18 +93,35 @@ impl Session<'_> {
         state.trace.push(Event::Number("kms-input-scan", 0));
         let skip = |path: &Path| !changes.wants(path, open);
 
-        for input in
-            plan::open_new_inputs(false, |path| self.devices.borrow_mut().input(path), skip)?
-        {
-            self.add_input(input, state)?;
+        let mut short = false;
+        let found = plan::open_new_inputs(
+            false,
+            |path| {
+                let opened = self.devices.borrow_mut().input(path);
+                short |= opened.as_ref().is_err_and(exhausted);
+                opened
+            },
+            skip,
+        );
+
+        match found {
+            Ok(inputs) => {
+                for input in inputs {
+                    self.add_input(input, state);
+                }
+            }
+            Err(error) => {
+                stilra_log::warn!("input", "cannot list input devices yet: {error}");
+                short = true;
+            }
         }
 
+        self.short |= short;
         Ok(())
     }
 
-    pub(crate) fn open_inputs(&mut self, state: &mut State) -> plan::Result<()> {
-        self.reconcile_inputs(state)?;
-
+    /// Reports what was opened and fails without a keyboard; takes over the lock lights.
+    fn check_inventory(&mut self, state: &mut State) -> plan::Result<()> {
         let inputs = || self.inputs.iter().flatten();
         let keyboards = inputs().filter(|input| input.is_keyboard).count();
         let routes = || inputs().filter_map(|input| input.routed.as_ref());
@@ -194,7 +162,7 @@ impl Session<'_> {
         Ok(())
     }
 
-    fn add_input(&mut self, input: plan::ReadableInput, state: &mut State) -> plan::Result<()> {
+    fn add_input(&mut self, input: plan::ReadableInput, state: &mut State) {
         let plan::ReadableInput {
             path,
             name,
@@ -208,7 +176,7 @@ impl Session<'_> {
                 "skipping {} ({name}): invalid {kind:?} axis ranges",
                 path.display()
             );
-            return Ok(());
+            return;
         };
 
         if matches!(
@@ -217,7 +185,7 @@ impl Session<'_> {
         ) && let Err(error) = device.grab(true)
         {
             stilra_log::warn!("input", "skipping {}: {error}", path.display());
-            return Ok(());
+            return;
         }
 
         let (Ok(keys), Ok(metadata)) = (device.key_state(), device.metadata()) else {
@@ -226,7 +194,8 @@ impl Session<'_> {
                 "skipping {}: device state unavailable",
                 path.display()
             );
-            return Ok(());
+            let _ = device.grab(false);
+            return;
         };
 
         let slot = self
@@ -235,7 +204,13 @@ impl Session<'_> {
             .position(Option::is_none)
             .unwrap_or(self.inputs.len());
         let token = super::INPUT_TOKEN_BASE + slot as u64;
-        self.poll.watch(device.as_fd(), token)?;
+        if let Err(error) = self.poll.watch(device.as_fd(), token) {
+            stilra_log::warn!("input", "skipping {}: {error}", path.display());
+            // The seat keeps the open file, and a grab on it would refuse the next attempt.
+            let _ = device.grab(false);
+            self.short = true;
+            return;
+        }
         // Static label per device kind: `name_wakeup` stores OnceLock<&'static str>,
         // so leaking a per-open String would leak on every hotplug reconnect.
         stilra_sys::event::name_wakeup(token, evdev_wakeup_name(kind, capabilities.mouse_events()));
@@ -286,11 +261,9 @@ impl Session<'_> {
         } else {
             self.inputs[slot] = input;
         }
-
-        Ok(())
     }
 
-    pub fn pause_input(&mut self, device: stilra_login::DeviceId, state: &mut State) {
+    fn pause_input(&mut self, device: stilra_login::DeviceId, state: &mut State) {
         let slot = self.inputs.iter().position(|input| {
             input.as_ref().is_some_and(|input| {
                 input

@@ -1,3 +1,5 @@
+#[cfg(feature = "unit-tests")]
+mod nesting_tests;
 mod popup;
 #[cfg(feature = "unit-tests")]
 mod role_tests;
@@ -6,6 +8,7 @@ mod tests;
 
 use super::positioner::Positioner;
 use crate::handlers::*;
+use crate::state::NestingError;
 use std::sync::Mutex;
 use wm_core::layout::Rect;
 
@@ -45,8 +48,8 @@ requests!(
                 if let Some(top) = s.surface_mut(surface) {
                     top.size.acked(serial);
 
-                    if top.resize_serial == Some(serial) {
-                        top.resize_serial = None;
+                    if top.window.resize_serial == Some(serial) {
+                        top.window.resize_serial = None;
                     }
                 }
             }
@@ -65,7 +68,7 @@ requests!(
                 }
 
                 if let Some(top) = s.surface_mut(surface) {
-                    top.pending_geometry = Some((x, y, width, height));
+                    top.content.pending = Some((x, y, width, height));
                 }
             }
             xdg_surface::Request::GetToplevel { id } => {
@@ -89,13 +92,13 @@ requests!(
                     );
                 }
 
-                if let Some(surf) = s.prepare(surface) {
-                    crate::profile::remember_app_id(surf.id, surf.app_id.as_deref());
-                    surf.app_id = None;
-                    surf.tag = None;
-                    surf.title.clear();
-                    surf.pass_combos.clear();
-                    surf.top = Some(top)
+                if let Some(surf) = s.reset_for_role(surface) {
+                    crate::profile::remember_app_id(surf.id, surf.window.app_id.as_deref());
+                    surf.window.app_id = None;
+                    surf.window.tag = None;
+                    surf.window.title.clear();
+                    surf.window.pass_combos.clear();
+                    surf.window.toplevel = Some(top)
                 } else {
                     top.post_error(0u32, "missing surface")
                 }
@@ -130,16 +133,23 @@ requests!(
                         return;
                     };
 
-                    if s.popup_parent_creates_cycle(surface, &parent) {
-                        role.post_error(0u32, "cyclic popup parent");
-                        return;
+                    match s.check_popup_parent(surface, &parent) {
+                        Ok(()) => {}
+                        Err(NestingError::Cycle) => {
+                            role.post_error(0u32, "cyclic popup parent");
+                            return;
+                        }
+                        Err(NestingError::TooDeep) => {
+                            role.post_error(0u32, "popup chain too deep");
+                            return;
+                        }
                     }
 
-                    if let Some(w) = s.prepare(surface) {
-                        w.pending_popup = None;
-                        w.border = false;
-                        w.tiled_outline = false;
-                        w.popup = Some(Popup {
+                    if let Some(w) = s.reset_for_role(surface) {
+                        w.popups.pending = None;
+                        w.decoration.border = false;
+                        w.decoration.tiled_outline = false;
+                        w.popups.xdg = Some(Popup {
                             role,
                             parent,
                             placement,
@@ -149,7 +159,7 @@ requests!(
                         });
                     }
                 } else if let Some(w) = s.surface_mut(surface) {
-                    w.pending_popup = Some(role);
+                    w.popups.pending = Some(role);
                 }
             }
             _ => {}
@@ -165,15 +175,15 @@ requests!(
         match req {
             xdg_popup::Request::Destroy => {
                 if let Some(w) = s.surface_mut(surface)
-                    && w.pending_popup.as_ref() == Some(role)
+                    && w.popups.pending.as_ref() == Some(role)
                 {
-                    w.pending_popup = None;
+                    w.popups.pending = None;
                 }
             }
             xdg_popup::Request::Grab { serial, .. } => {
                 let allowed = s.popup_grab_allowed(surface, serial);
 
-                if let Some(p) = s.surface_mut(surface).and_then(|w| w.popup.as_mut()) {
+                if let Some(p) = s.surface_mut(surface).and_then(|w| w.popups.xdg.as_mut()) {
                     p.grabbed = allowed;
 
                     if !allowed {
@@ -185,7 +195,7 @@ requests!(
             xdg_popup::Request::Reposition { positioner, token } => {
                 if let Some(data) = positioner.data::<Mutex<Positioner>>()
                     && let Some(w) = s.surface_mut(surface)
-                    && let Some(p) = &mut w.popup
+                    && let Some(p) = &mut w.popups.xdg
                 {
                     p.placement = *data
                         .lock()
@@ -193,7 +203,10 @@ requests!(
                     let id = w.id;
                     let scale = w.scale;
 
-                    if let Some((parent, r)) = s.popup_rect(id) {
+                    // The client waits for the answer even while nothing shows the parent.
+                    if let Some((parent, r)) =
+                        s.popup_rect(id).or_else(|| s.hidden_popup_rect(surface))
+                    {
                         role.repositioned(token);
                         let (local_x, local_y, w, h) = scale.rect_to_logical((
                             r.x.saturating_sub(parent.x),

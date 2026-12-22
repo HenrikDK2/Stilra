@@ -90,6 +90,8 @@ impl Service {
         };
 
         command
+            // Volume lists leave out the desktop's own sounds (`stilra_pulse::cue`).
+            .env("PULSE_PROP", "stilra.own-sound=1")
             .arg("--")
             .arg(format!("/proc/self/fd/{fd}"))
             .stdout(Stdio::null());

@@ -16,6 +16,7 @@ pub struct LevelRow<'a> {
     mute: Option<(Rect, IconKind, usize, f32)>,
     name: Option<(&'a str, Rect, Style)>,
     reading: Option<(u16, Rect, Style, bool)>,
+    quiet: bool,
 }
 
 impl<'a> LevelRow<'a> {
@@ -26,6 +27,7 @@ impl<'a> LevelRow<'a> {
             mute: None,
             name: None,
             reading: None,
+            quiet: false,
         }
     }
 
@@ -47,6 +49,12 @@ impl<'a> LevelRow<'a> {
 
     pub fn name(mut self, label: &'a str, area: Rect, style: Style) -> Self {
         self.name = Some((label, area, style));
+        self
+    }
+
+    /// Dims the name of a source that makes no sound now; its level still works.
+    pub fn quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
         self
     }
 
@@ -77,7 +85,8 @@ impl<'a> LevelRow<'a> {
         }
 
         if let Some((label, area, style)) = self.name {
-            brush.label_left(label, style, area, theme.text1);
+            let color = if self.quiet { theme.text3 } else { theme.text1 };
+            brush.label_left(label, style, area, color);
         }
 
         self.slider

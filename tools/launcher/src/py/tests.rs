@@ -51,6 +51,33 @@ fn realpath_resolves_links_and_keeps_missing_tails() {
         realpath(&bytes(&base.join("loop"))).unwrap_or_default(),
         bytes(&canonical.join("loop"))
     );
+
+    // Links read for one path answer the next ones alike, a loop between two links included.
+    let to = |target: &str, name: &str| {
+        std::os::unix::fs::symlink(target, base.join(name))
+            .unwrap_or_else(|error| panic!("{error}"));
+    };
+    to("second/x", "first");
+    to("first/y", "second");
+    to("../link/dir", "real/up");
+    let mut links = crate::realpath::Links::default();
+    for _ in 0..2 {
+        for name in [
+            "link/x",
+            "link",
+            "first/z",
+            "second",
+            "first",
+            "loop/a",
+            "real/up/up",
+            "real/../link/..",
+            "missing/link",
+        ] {
+            let path = bytes(&base.join(name));
+            let shared = links.realpath(&path).unwrap_or_default();
+            assert_eq!(shared, realpath(&path).unwrap_or_default(), "{name}");
+        }
+    }
     let _ignored = std::fs::remove_dir_all(&base);
 }
 

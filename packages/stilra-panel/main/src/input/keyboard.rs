@@ -1,6 +1,6 @@
 use super::activate_rail;
-use crate::details::{CardFocus, Prompt};
-use crate::drawer::SliderKey;
+use crate::dashboard::details::{CardFocus, Prompt};
+use crate::dashboard::drawer::SliderKey;
 use stilra_app::text_field::ClipboardCommand;
 use stilra_input::keys::{
     KEY_COMPOSE, KEY_DOWN, KEY_END, KEY_ENTER, KEY_ESC, KEY_F10, KEY_HOME, KEY_KEYPAD_ENTER,
@@ -30,12 +30,12 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         return;
     }
 
-    if screen.detail == Some(crate::popup::Detail::Calendar) {
+    if screen.detail == Some(crate::dashboard::popup::Detail::Calendar) {
         calendar_key(screen, event);
         return;
     }
 
-    if screen.options.control == Some(crate::popup::Control::Ethernet)
+    if screen.options.control == Some(crate::dashboard::popup::Control::Ethernet)
         && screen.options.focus == CardFocus::Row
         && !event.repeated
         && matches!(
@@ -50,7 +50,10 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         return;
     }
 
-    if screen.detail == Some(crate::popup::Detail::Status(crate::popup::Control::Volume))
+    if screen.detail
+        == Some(crate::dashboard::popup::Detail::Status(
+            crate::dashboard::popup::Control::Volume,
+        ))
         && matches!(key, KEY_LEFT | KEY_RIGHT)
         && screen.options.focus != CardFocus::Row
     {
@@ -89,7 +92,7 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
                 screen.options.selected = screen.options.step(screen.options.selected, true)
             }
             KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE => {
-                if screen.options.control == Some(crate::popup::Control::Ethernet)
+                if screen.options.control == Some(crate::dashboard::popup::Control::Ethernet)
                     && (screen.options.focus != CardFocus::Row || event.repeated)
                 {
                     return;
@@ -122,10 +125,10 @@ fn switch_key(screen: &mut crate::Screen, event: KeyEvent) -> bool {
     let has_rows = options
         .rows
         .get(first)
-        .is_some_and(crate::details::Row::selectable);
+        .is_some_and(crate::dashboard::details::Row::selectable);
     match (event.key, options.focus == CardFocus::Switch) {
         (KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE, true) => {
-            screen.click_card(crate::drawer::CardHit::Switch)
+            screen.click_card(crate::dashboard::drawer::CardHit::Switch)
         }
         (KEY_TAB, true) if has_rows => {
             options.focus = CardFocus::Row;
@@ -178,8 +181,14 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
     let Some(rail) = &screen.rail else { return };
 
     if key == KEY_ESC
-        && matches!(screen.drawer, Some(crate::drawer::View::Section(_)))
-        && matches!(screen.detail, None | Some(crate::popup::Detail::Status(_)))
+        && matches!(
+            screen.drawer,
+            Some(crate::dashboard::drawer::View::Section(_))
+        )
+        && matches!(
+            screen.detail,
+            None | Some(crate::dashboard::popup::Detail::Status(_))
+        )
     {
         screen.close_drawer();
         return;
@@ -199,7 +208,7 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
     }
 
     if screen.drawer.is_some() {
-        let current = screen.drawer_focus.current();
+        let current = screen.drawer_input.focus.current();
         let Some(index) = current.or_else(|| screen.drawer_step(None, true)) else {
             return;
         };
@@ -212,13 +221,22 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
         }
 
         let change = match key {
-            KEY_TAB if shift => screen.drawer_focus.set(screen.drawer_step(current, false)),
-            KEY_UP | KEY_LEFT => screen.drawer_focus.set(screen.drawer_step(current, false)),
+            KEY_TAB if shift => screen
+                .drawer_input
+                .focus
+                .set(screen.drawer_step(current, false)),
+            KEY_UP | KEY_LEFT => screen
+                .drawer_input
+                .focus
+                .set(screen.drawer_step(current, false)),
             KEY_RIGHT => {
                 screen.drawer_detail(index);
                 return;
             }
-            KEY_DOWN | KEY_TAB => screen.drawer_focus.set(screen.drawer_step(current, true)),
+            KEY_DOWN | KEY_TAB => screen
+                .drawer_input
+                .focus
+                .set(screen.drawer_step(current, true)),
             KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE => {
                 screen.activate_control(index, None);
                 return;
@@ -299,7 +317,7 @@ impl crate::Screen {
     }
 
     pub fn answer_reply(&mut self, submit: bool) {
-        use crate::drawer::Command;
+        use crate::dashboard::drawer::Command;
 
         if submit
             && self
@@ -318,7 +336,7 @@ impl crate::Screen {
             self.commands.push(match prompt {
                 Prompt::Reply(id) => Command::Reply(id, message),
                 Prompt::Password(path) => Command::Connect(path, message),
-                Prompt::Bluetooth(..) => unreachable!(),
+                Prompt::Bluetooth(..) => unreachable!("answer_pairing answers these"),
             });
         }
 

@@ -86,7 +86,7 @@ impl Params {
             ),
             SetPrimariesNamed { primaries } => set(
                 &mut self.primaries,
-                description::PRIMARIES
+                crate::commit::color::PRIMARIES
                     .iter()
                     .find(|(p, _)| WEnum::Value(*p) == primaries)
                     .ok_or(Error::InvalidPrimariesNamed)?
@@ -142,7 +142,7 @@ requests!(
             p.description().map(|color| {
                 Image {
                     color,
-                    id: s.color_protocol.next_id(),
+                    id: s.displays.color.next_id(),
                     information: false,
                 }
                 .ready(image_description, init)

@@ -1,7 +1,7 @@
 use super::{
     damage::FrameDamage,
     frame::Frame,
-    target::{ARGB8888, Kind, Refused, Target, XRGB8888},
+    target::{Kind, Refused, Target},
 };
 
 use ext::ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1;
@@ -10,6 +10,7 @@ use wayland_protocols::ext::image_copy_capture::v1::server as ext;
 
 use wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_capture::{client::ClientBuffer, content::Content};
 use wm_core::layout::Rect;
 
 /// Client buffers whose damage a session tracks; clients rotate two to four.
@@ -47,34 +48,6 @@ pub(crate) enum Formats {
     Sdr,
     /// XRGB8888, and XRGB2101010 carrying the output's PQ pixels.
     SdrAndHdr,
-}
-
-/// What a session's frames show.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Content {
-    /// An image source: the composed output, or a toplevel when `Session.window`
-    /// is set. `cursor` embeds the pointer sprite (`paint_cursors`, `overlay_cursor`).
-    Output { cursor: bool },
-    /// The pointer sprite, for the capture session of a cursor session.
-    Cursor,
-}
-
-impl Content {
-    /// DRM fourcc of the session's buffers.
-    pub(crate) fn fourcc(self) -> [u8; 4] {
-        match self {
-            Self::Output { .. } => XRGB8888,
-            Self::Cursor => ARGB8888,
-        }
-    }
-
-    /// The image a buffer holds: the output at `output`, or the cursor image (`sprite` size).
-    pub(crate) fn area(self, output: Rect, sprite: (i32, i32)) -> Rect {
-        match self {
-            Self::Output { .. } => output,
-            Self::Cursor => Rect::new(0, 0, sprite.0, sprite.1),
-        }
-    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -168,6 +141,23 @@ impl Session {
         self.content != Content::Cursor && self.window.is_none()
     }
 
+    /// Its output kept its size and is at `canvas` now. The next frame of each buffer is a
+    /// whole one, as its slot was made for the old place.
+    pub(super) fn move_output(&mut self, canvas: Rect) {
+        let Some((_, place)) = &mut self.output else {
+            return;
+        };
+        let (x, y) = (canvas.x - place.x, canvas.y - place.y);
+        *place = canvas;
+
+        if self.content != Content::Cursor
+            && let Some(frame) = &mut self.frame
+        {
+            frame.crop.x += x;
+            frame.crop.y += y;
+        }
+    }
+
     /// Whether `object` is this session's pending wlr-screencopy frame.
     pub(crate) fn frame_is(&self, object: &ZwlrScreencopyFrameV1) -> bool {
         self.frame
@@ -201,8 +191,8 @@ impl Session {
 
         let slot = Slot {
             buffer: buffer.clone(),
-            target: Arc::new(super::target::target(
-                buffer,
+            target: Arc::new(Target::new(
+                ClientBuffer::of(buffer),
                 crop,
                 self.content.fourcc(),
                 self.formats == Formats::SdrAndHdr,
@@ -213,7 +203,7 @@ impl Session {
             used: self.seq,
             resident: Residency::Empty,
             hdr: buffer
-                .data::<crate::handlers::Buffer>()
+                .data::<wm_buffer::shm::Buffer>()
                 .is_some_and(|shm| shm.ten_bit),
         };
 
@@ -238,8 +228,8 @@ impl Session {
     /// Validate `buffer` against `crop` without touching the slots, for a request that
     /// arrives while a worker copy holds slot indices.
     pub(crate) fn check(&self, buffer: &WlBuffer, crop: Rect) -> Result<(), Refused> {
-        super::target::target(
-            buffer,
+        Target::new(
+            ClientBuffer::of(buffer),
             crop,
             self.content.fourcc(),
             self.formats == Formats::SdrAndHdr,
@@ -250,8 +240,8 @@ impl Session {
     /// Validate `buffer` constraints without mapping or retaining a slot, for a
     /// session still held awaiting consent.
     pub(crate) fn check_constraints(&self, buffer: &WlBuffer, crop: Rect) -> Result<(), Refused> {
-        super::target::check_constraints(
-            buffer,
+        Target::check_constraints(
+            ClientBuffer::of(buffer),
             crop,
             self.content.fourcc(),
             self.formats == Formats::SdrAndHdr,

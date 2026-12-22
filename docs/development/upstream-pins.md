@@ -1,6 +1,6 @@
 # Upstream pins
 
-Stilra hand-writes a few upstream formats instead of linking the C library. Each is listed in
+Stilra hand-writes a few upstream formats instead of linking the C library; keep them in step with releases. Each is listed in
 [`nix/upstream-pins.toml`](../../nix/upstream-pins.toml) with the release it was written against
 (`pinned`), the oldest it accepts (`min`) and the newest a live run passed with (`verified`).
 
@@ -9,7 +9,7 @@ Stilra hand-writes a few upstream formats instead of linking the C library. Each
 | PipeWire shared-memory ABI | `libs/protocol/pipewire/src/abi.rs` | a changed layout kills screen sharing |
 | XKB keymap text and keysym table | `libs/platform/keymap` | wrong keys after a layout update |
 
-The PipeWire client stays in-house by owner decision; its only version-sensitive part is the
+The PipeWire client stays in-house; its only version-sensitive part is the
 node-activation layout version, guarded by an exact check, the drift run and a notification.
 
 Formats that are negotiated or frozen are not pinned: Wayland, X11 and D-Bus versions, the Pulse

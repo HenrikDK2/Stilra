@@ -1,19 +1,20 @@
 //! Offline `perf script` callchain decoding against a private symbol tree.
 
 mod build_ids;
+mod symbol_tree;
 
-use super::{
-    CPU_EVENT, checked_debug, command, data_file, debug_roots, elf_id, parse, splitlines, which,
-};
+use super::run::Completed;
+use super::{CPU_EVENT, command, data_file, parse, which};
+use symbol_tree::{TemporaryDirectory, symbol_tree};
 
 use crate::diagnostics::{self, Stage as DiagnosticStage};
 use crate::json::{Dict, Value};
 use crate::obj;
 use crate::perf_symbols::resolve_split;
 use crate::report::progress::{Scope, Stage};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::ffi::OsStr;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
 /// One physical (or, after split-DWARF resolution, inline) frame.
 #[derive(Clone, Debug, PartialEq)]
@@ -50,7 +51,7 @@ pub struct Sample {
     pub leaf_first: Vec<Frame>,
 }
 
-/// Python `samples(lines, aliases)`.
+/// Parse `perf script` output; only modules in `aliases` keep their function names.
 pub fn samples<'a>(
     lines: impl IntoIterator<Item = &'a str>,
     aliases: &HashSet<String>,
@@ -117,93 +118,16 @@ fn selected_samples<'a>(
     (lines, dropped, rows)
 }
 
-/// Python `symbol_tree`: link build-id-verified mapped ELFs into `tree`.
-fn symbol_tree(
-    executable: &Path,
-    data: &Path,
-    tree: &Path,
-    progress: &Scope<'_>,
-) -> (Vec<String>, HashSet<String>, HashMap<String, PathBuf>) {
-    let _tree = diagnostics::stage(DiagnosticStage::SymbolTree);
-    let result = progress.run(Stage::BuildIds, || {
-        diagnostics::during(DiagnosticStage::BuildIdList, || {
-            build_ids::list(executable, data, tree)
-        })
-    });
-    let roots = debug_roots(&[]);
-    let mut problems = Vec::new();
-    let mut aliases = HashSet::new();
-    let mut debug_files = HashMap::new();
-
-    let validation = diagnostics::stage(DiagnosticStage::MappedElfValidation);
-    for (index, line) in splitlines(&result.stdout).into_iter().enumerate() {
-        let Some((build_id, filename)) = parse::build_id(line) else {
-            continue;
-        };
-
-        let original = Path::new(filename);
-        let dotted = original
-            .components()
-            .any(|part| part == Component::ParentDir);
-
-        let progress = progress.item(index);
-        if progress.run(Stage::MappedElf, || {
-            dotted || !original.is_file() || elf_id(original).as_deref() != Some(build_id)
-        }) {
-            problems.push(format!(
-                "missing or mismatched mapped ELF: {filename} ({build_id})"
-            ));
-            continue;
-        }
-
-        let (debug, rejected) = progress.run(Stage::SplitDebug, || checked_debug(build_id, &roots));
-        problems.extend(
-            rejected
-                .iter()
-                .map(|candidate| format!("mismatched split symbols: {candidate}")),
-        );
-        let mapped = tree.join(original.strip_prefix("/").unwrap_or(original));
-
-        if let Some(parent) = mapped.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-
-        if !mapped.is_symlink() {
-            let _ = std::os::unix::fs::symlink(original, &mapped);
-        }
-
-        aliases.insert(filename.to_owned());
-
-        if let Some(debug) = debug {
-            debug_files.insert(filename.to_owned(), debug);
-        }
-    }
-
-    drop(validation);
-    if result.returncode != 0 {
-        let stderr = result.stderr.trim();
-        problems.push(if stderr.is_empty() {
-            "perf buildid-list failed".into()
-        } else {
-            stderr.to_owned()
-        });
-    }
-
-    (problems, aliases, debug_files)
+/// The samples `perf script` finished printing before its output was cut.
+fn whole_samples(text: &str) -> &str {
+    text.rfind("\n\n").map_or("", |end| &text[..end + 1])
 }
 
-/// A private temporary directory (Python `TemporaryDirectory(prefix=...)`), removed on drop.
-struct TemporaryDirectory(PathBuf);
-
-impl TemporaryDirectory {
-    fn new(prefix: &str) -> std::io::Result<Self> {
-        crate::host::mkdtemp(prefix, &std::env::temp_dir()).map(Self)
-    }
-}
-
-impl Drop for TemporaryDirectory {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+/// Say from when on the stacks are missing: `perf script` prints them in time order.
+fn cut_reason(problem: &str, rows: &[Sample]) -> String {
+    match rows.iter().map(|row| row.timestamp_ns).max() {
+        Some(last) => format!("{problem}: stacks after monotonic {last} ns are missing"),
+        None => format!("{problem}: its stacks are missing"),
     }
 }
 
@@ -217,7 +141,37 @@ fn with(status: &Value, entries: &[(&str, Value)]) -> Value {
     Value::Dict(dict)
 }
 
-/// Python `decode(directory, source, status)`: the samples of one source and its coverage.
+/// No samples, and why.
+fn unavailable(status: &Value, reason: &str) -> (Vec<Sample>, Value) {
+    let coverage = [("status", "unavailable".into()), ("reason", reason.into())];
+
+    (Vec::new(), with(status, &coverage))
+}
+
+/// Every sample of `data` as text, its symbols looked up in `tree`.
+fn script(executable: &Path, data: &Path, tree: &Path) -> Completed {
+    let cache = tree.join("cache");
+    let argv = [
+        executable.as_os_str(),
+        OsStr::new("--buildid-dir"),
+        cache.as_os_str(),
+        OsStr::new("script"),
+        OsStr::new("-i"),
+        data.as_os_str(),
+        OsStr::new("--ns"),
+        OsStr::new("--no-inline"),
+        OsStr::new("--show-kernel-path"),
+        OsStr::new("--show-lost-events"),
+        OsStr::new("--symfs"),
+        tree.as_os_str(),
+        OsStr::new("-F"),
+        OsStr::new("comm,pid,tid,time,period,event,ip,sym,dso,dsoff"),
+    ];
+
+    command(&argv, None)
+}
+
+/// The samples of one source and its coverage.
 pub fn decode(
     directory: &Path,
     source: &str,
@@ -239,70 +193,47 @@ pub fn decode(
             } else {
                 "perf data missing"
             };
-            return (
-                Vec::new(),
-                with(
-                    &status,
-                    &[("status", "unavailable".into()), ("reason", reason.into())],
-                ),
-            );
+            return unavailable(&status, reason);
         };
 
         let tree = match TemporaryDirectory::new("stilra-symfs-") {
             Ok(tree) => tree,
-            Err(error) => {
-                return (
-                    Vec::new(),
-                    with(
-                        &status,
-                        &[
-                            ("status", "unavailable".into()),
-                            ("reason", error.to_string().into()),
-                        ],
-                    ),
-                );
-            }
+            Err(error) => return unavailable(&status, &error.to_string()),
         };
 
         let (mut problems, aliases, debug_files) =
             symbol_tree(&executable, &data, &tree.0, progress);
-        let cache = tree.0.join("cache");
-        let argv = [
-            executable.as_os_str(),
-            OsStr::new("--buildid-dir"),
-            cache.as_os_str(),
-            OsStr::new("script"),
-            OsStr::new("-i"),
-            data.as_os_str(),
-            OsStr::new("--ns"),
-            OsStr::new("--no-inline"),
-            OsStr::new("--show-kernel-path"),
-            OsStr::new("--show-lost-events"),
-            OsStr::new("--symfs"),
-            tree.0.as_os_str(),
-            OsStr::new("-F"),
-            OsStr::new("comm,pid,tid,time,period,event,ip,sym,dso,dsoff"),
-        ];
         let result = progress.run(Stage::PerfScript, || {
-            diagnostics::during(DiagnosticStage::PerfScript, || command(&argv, None))
+            diagnostics::during(DiagnosticStage::PerfScript, || {
+                script(&executable, &data, &tree.0)
+            })
         });
 
-        if result.returncode != 0 {
-            let reason = Value::from(result.stderr.trim());
-            return (
-                Vec::new(),
-                with(
-                    &status,
-                    &[("status", "unavailable".into()), ("reason", reason)],
-                ),
-            );
+        if result.returncode != 0 && !result.cut {
+            return unavailable(&status, result.stderr.trim());
         }
 
         // Retain the line index through symbolization, as before the stage wrapper.
         let (_lines, dropped, mut rows) = progress.run(Stage::PerfParse, || {
             let _parse = diagnostics::stage(DiagnosticStage::PerfParse);
-            selected_samples(&result.stdout, &aliases, source)
+            let text = if result.cut {
+                whole_samples(&result.stdout)
+            } else {
+                &result.stdout
+            };
+            selected_samples(text, &aliases, source)
         });
+        let status = if result.cut {
+            with(
+                &status,
+                &[
+                    ("status", "partial".into()),
+                    ("reason", cut_reason(&result.stderr, &rows).into()),
+                ],
+            )
+        } else {
+            status
+        };
         progress.run(Stage::SplitSymbols, || {
             let _symbols = diagnostics::stage(DiagnosticStage::SplitSymbols);
             resolve_split(&mut rows, &debug_files, &mut problems, progress);
@@ -324,23 +255,3 @@ pub fn decode(
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod temp_dir_tests {
-    use super::TemporaryDirectory;
-    use std::os::unix::fs::PermissionsExt;
-
-    #[test]
-    fn temporary_directory_is_private_and_rejects_traversal() {
-        assert!(TemporaryDirectory::new("../escape").is_err());
-        assert!(TemporaryDirectory::new("a/b").is_err());
-
-        let dir = TemporaryDirectory::new("stilra-decode-test-").unwrap();
-        let mode = std::fs::symlink_metadata(&dir.0)
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777;
-        assert_eq!(mode, 0o700);
-    }
-}

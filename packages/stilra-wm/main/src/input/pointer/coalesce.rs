@@ -114,13 +114,13 @@ impl State {
     /// Delivers motion to the currently hovered surface, updating a held motion in place
     /// when the coalescing timer is already armed to avoid clock/timer/clone overhead.
     pub(super) fn deliver_hovered_motion(&mut self, time: u32, local: (f64, f64), at_ns: u64) {
-        let Some(over) = self.hover.over.as_ref() else {
+        let Some(over) = self.pointer.hover.over.as_ref() else {
             return;
         };
 
-        if self.motion_out.armed
-            && let Some(held) = &mut self.motion_out.held
-            && !self.input_lock.has_relative(over)
+        if self.pointer.motion.armed
+            && let Some(held) = &mut self.pointer.motion.held
+            && !self.pointer.lock.has_relative(over)
         {
             if held.surface != *over {
                 held.surface = over.clone();
@@ -129,7 +129,7 @@ impl State {
             held.time = time;
             held.local = local;
             held.dispatch_ns = at_ns;
-            self.motion_out.coalesced_in_place = true;
+            self.pointer.motion.coalesced_in_place = true;
             return;
         }
 
@@ -157,9 +157,9 @@ impl State {
     /// When motion on `surface` must wait: `None` sends it at once, else the deadline to hold it to.
     fn hold_deadline(&self, surface: &WlSurface, now: u64) -> Option<u64> {
         let interval = self.motion_interval();
-        let out = &self.motion_out;
+        let out = &self.pointer.motion;
 
-        if self.input_lock.has_relative(surface)
+        if self.pointer.lock.has_relative(surface)
             || due(out.held.is_some(), out.sent_ns, now, interval)
         {
             return None;
@@ -171,7 +171,7 @@ impl State {
     fn send_motion_now(&mut self, time: u32, local: (f64, f64), dispatch_ns: u64, now: u64) {
         self.flush_motion();
         self.send_motion(time, local, dispatch_ns);
-        self.motion_out.sent_ns = now;
+        self.pointer.motion.sent_ns = now;
     }
 
     fn hold_motion(
@@ -182,7 +182,7 @@ impl State {
         dispatch_ns: u64,
         deadline: u64,
     ) {
-        self.motion_out.held = Some(Held {
+        self.pointer.motion.held = Some(Held {
             surface,
             time,
             local,
@@ -194,13 +194,13 @@ impl State {
     /// Sends the held motion, if any, while its surface is still hovered. Call before
     /// any other event to the hovered client's pointers.
     pub(crate) fn flush_motion(&mut self) {
-        let Some(held) = self.motion_out.held.take() else {
+        let Some(held) = self.pointer.motion.held.take() else {
             return;
         };
 
-        if held.surface.is_alive() && self.hover.over.as_ref() == Some(&held.surface) {
+        if held.surface.is_alive() && self.pointer.hover.over.as_ref() == Some(&held.surface) {
             self.send_motion(held.time, held.local, held.dispatch_ns);
-            self.motion_out.sent_ns = monotonic_ns();
+            self.pointer.motion.sent_ns = monotonic_ns();
         }
 
         self.arm_motion(0);
@@ -210,32 +210,32 @@ impl State {
     /// should not wait for the previous surface's coalescing deadline.
     pub(super) fn finish_surface_motion(&mut self) {
         self.flush_motion();
-        self.motion_out.sent_ns = 0;
+        self.pointer.motion.sent_ns = 0;
     }
 
     /// Sends the held motion if its coalescing interval has already elapsed,
     /// piggybacking on an existing frame pass to avoid a separate timer wakeup.
     pub(crate) fn flush_due_motion(&mut self) {
-        if self.motion_out.held.is_none() {
+        if self.pointer.motion.held.is_none() {
             return;
         }
 
         // PERF: piggyback due motion flush on an already-awake event-loop pass.
-        if monotonic_ns().saturating_sub(self.motion_out.sent_ns) >= self.motion_interval() {
+        if monotonic_ns().saturating_sub(self.pointer.motion.sent_ns) >= self.motion_interval() {
             self.flush_motion();
         }
     }
 
     /// The hold timer fired.
     pub(crate) fn motion_timer_fired(&mut self) {
-        if let Some(timer) = &mut self.motion_out.timer {
+        if let Some(timer) = &mut self.pointer.motion.timer {
             let _ = timer.consume();
         }
 
-        self.motion_out.armed = false;
+        self.pointer.motion.armed = false;
         // PERF: count real coalesced motion deliveries as work so the timer
         // does not inflate `no_work_dispatches`.
-        if self.motion_out.held.is_some() {
+        if self.pointer.motion.held.is_some() {
             stilra_sys::event::note_work();
             self.flush_motion();
         }
@@ -244,10 +244,10 @@ impl State {
     /// A virtual pointer frame often flushes motion in the same dispatch.
     /// Keep delivery synchronous but only arm a timer for a surviving hold.
     pub(crate) fn batch_motion<R>(&mut self, dispatch: impl FnOnce(&mut Self) -> R) -> R {
-        self.motion_out.deferred = Some(0);
+        self.pointer.motion.deferred = Some(0);
         let result = dispatch(self);
 
-        if let Some(deadline) = self.motion_out.deferred.take()
+        if let Some(deadline) = self.pointer.motion.deferred.take()
             && deadline != 0
         {
             self.arm_motion(deadline);
@@ -258,7 +258,7 @@ impl State {
 
     /// Arms the timer at `deadline`, or disarms it for 0; touches it only on change.
     fn arm_motion(&mut self, deadline: u64) {
-        let out = &mut self.motion_out;
+        let out = &mut self.pointer.motion;
 
         // An existing timer still needs immediate cancellation on flush.
         if !out.armed
@@ -275,7 +275,7 @@ impl State {
         }
 
         if out.timer.is_none() {
-            out.timer = Timer::registered(&self.dma_poll, TOKEN).ok();
+            out.timer = Timer::registered(&self.sync.poll, TOKEN).ok();
         }
 
         match &out.timer {
@@ -284,7 +284,7 @@ impl State {
             _ if deadline != 0 => {
                 if let Some(held) = out.held.take() {
                     self.send_motion(held.time, held.local, held.dispatch_ns);
-                    self.motion_out.sent_ns = monotonic_ns();
+                    self.pointer.motion.sent_ns = monotonic_ns();
                 }
             }
             _ => {}
@@ -334,29 +334,29 @@ mod tests {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let old = state.surfaces[0].obj.clone();
         let next = state.surfaces[1].obj.clone();
-        state.hover.over = Some(old.clone());
-        state.motion_out.held = Some(Held {
+        state.pointer.hover.over = Some(old.clone());
+        state.pointer.motion.held = Some(Held {
             surface: old,
             time: 1,
             local: (4.0, 5.0),
             dispatch_ns: 0,
         });
         state.pointer_leave();
-        assert!(state.motion_out.held.is_none());
-        assert_eq!(state.motion_out.sent_ns, 0);
-        state.hover.over = Some(next.clone());
+        assert!(state.pointer.motion.held.is_none());
+        assert_eq!(state.pointer.motion.sent_ns, 0);
+        state.pointer.hover.over = Some(next.clone());
         state.deliver_motion(next, 2, (6.0, 7.0), 0);
-        assert!(state.motion_out.held.is_none());
-        assert_ne!(state.motion_out.sent_ns, 0);
+        assert!(state.pointer.motion.held.is_none());
+        assert_ne!(state.pointer.motion.sent_ns, 0);
     }
 
     #[stilra_unit::test]
     fn client_batch_only_arms_a_surviving_motion_deadline() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let surface = state.surfaces[0].obj.clone();
-        state.hover.over = Some(surface.clone());
+        state.pointer.hover.over = Some(surface.clone());
         let motion = |state: &mut State, time| {
-            state.motion_out.sent_ns = monotonic_ns() + 1_000_000_000;
+            state.pointer.motion.sent_ns = monotonic_ns() + 1_000_000_000;
             state.deliver_motion(surface.clone(), time, (4., 5.), 0);
         };
 
@@ -364,30 +364,30 @@ mod tests {
             motion(state, 1);
             state.flush_motion();
         });
-        assert!(state.motion_out.timer.is_none());
-        assert!(state.motion_out.held.is_none());
+        assert!(state.pointer.motion.timer.is_none());
+        assert!(state.pointer.motion.held.is_none());
 
         // A missing frame still needs the original timer, even on a dispatch error.
         let result = state.batch_motion(|state| {
             motion(state, 2);
-            let deadline = state.motion_out.deferred;
+            let deadline = state.pointer.motion.deferred;
             motion(state, 3);
-            assert_eq!(state.motion_out.deferred, deadline);
+            assert_eq!(state.pointer.motion.deferred, deadline);
             Err::<(), _>(std::io::ErrorKind::Interrupted)
         });
         assert!(result.is_err());
-        assert!(state.motion_out.deferred.is_none());
-        assert!(state.motion_out.armed);
-        assert_eq!(state.motion_out.held.as_ref().unwrap().time, 3);
+        assert!(state.pointer.motion.deferred.is_none());
+        assert!(state.pointer.motion.armed);
+        assert_eq!(state.pointer.motion.held.as_ref().unwrap().time, 3);
 
         state.batch_motion(|state| {
             motion(state, 4);
-            assert_eq!(state.motion_out.deferred, Some(0));
+            assert_eq!(state.pointer.motion.deferred, Some(0));
             state.flush_motion();
         });
-        assert!(!state.motion_out.armed);
+        assert!(!state.pointer.motion.armed);
         motion(&mut state, 5);
-        assert!(state.motion_out.armed);
+        assert!(state.pointer.motion.armed);
     }
 
     #[stilra_unit::test]

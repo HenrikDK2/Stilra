@@ -127,7 +127,12 @@ impl App {
             viewer.loader.cancel();
             self.trace.emit(format_args!("files-viewer-closed"));
             self.refresh_main_feedback();
-        } else if !matches!(input, Input::Pointer(PointerEvent::Leave))
+            self.invalidate();
+            return true;
+        }
+
+        let changed = view.take_changed();
+        if !matches!(input, Input::Pointer(PointerEvent::Leave))
             && self.seat.pointer_focus() == Some(super::window::Role::Main)
         {
             let (x, y) = self.seat.position();
@@ -137,7 +142,10 @@ impl App {
                 stilra_app::pointer::shape(view.pointer_hit(&layout, x, y)),
             );
         }
-        self.invalidate();
+
+        if changed {
+            self.invalidate();
+        }
 
         true
     }

@@ -333,5 +333,4 @@ impl Desktop {
 }
 
 #[cfg(test)]
-#[path = "launch/tests.rs"]
 mod tests;

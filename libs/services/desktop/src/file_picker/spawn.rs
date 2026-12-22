@@ -42,6 +42,7 @@ impl PendingPicker {
         let (reader, writer) = UnixStream::pair()?;
         reader.set_nonblocking(true)?;
         command.stdin(Stdio::null()).stdout(OwnedFd::from(writer));
+        stilra_sys::event::restore_signals_in_child(&mut command);
 
         Ok(PendingPicker {
             child: Some(command.spawn()?),

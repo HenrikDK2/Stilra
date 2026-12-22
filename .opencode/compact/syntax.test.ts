@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { test } from "node:test"
-import { editedFiles, newErrors, snapshot, syntaxError } from "./syntax.ts"
+import { editedFiles, newErrors, shellEdits, snapshot, syntaxError } from "./syntax.ts"
 
 test("names the line of a new syntax error and never runs the file", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "syntax-"))
@@ -54,4 +54,12 @@ test("finds the files each editing tool names", () => {
   assert.deepEqual(editedFiles("patch", { patchText: "*** Begin Patch\n*** Update File: a.py\n*** Move to: b.py\n@@\n-x\n+*** Add File: no\n*** Add File: c.ts\n+x\n*** Delete File: d.py\n*** End Patch" }), ["a.py", "b.py", "c.ts"])
   assert.deepEqual(editedFiles("shell", { command: "x" }), [])
   assert.deepEqual(editedFiles("edit", undefined), [])
+})
+
+test("finds the source files a shell edit names", () => {
+  assert.deepEqual(shellEdits("cat >> tests/a.py <<'P'\nx\nP"), ["tests/a.py"])
+  assert.deepEqual(shellEdits("python - <<'P'\np = Path('src/a.py'); p.write_text(p.read_text())\nP"), ["src/a.py"])
+  assert.deepEqual(shellEdits("sed -i s/a/b/ a.ts ./b.sh a.ts"), ["a.ts", "./b.sh"])
+  for (const command of ["grep -n x a.py 2>&1 | head", "python a.py 2>/dev/null", "python -m pytest a.py > /dev/null", undefined, "sed -n 1,5p a.py"])
+    assert.deepEqual(shellEdits(command), [], String(command))
 })

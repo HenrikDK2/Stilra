@@ -2,11 +2,12 @@ mod fullscreen;
 mod park;
 
 use super::*;
-use crate::handlers::{Buffer, viewporter::Swapped};
+use crate::commit::viewport::Swapped;
 use crate::state::PixelStorage;
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Area, Device, QuadPipelines};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::shm::Buffer;
 use wm_core::layout::Rect;
 
 fn pixels() -> PixelStorage {
@@ -20,17 +21,17 @@ fn pixels() -> PixelStorage {
 fn image(surface: &mut Surface, native: bool) {
     surface.mapped = true;
     surface.rect = None;
-    surface.image_w = 8;
-    surface.image_h = 4;
-    surface.pixels = pixels();
+    surface.image.w = 8;
+    surface.image.h = 4;
+    surface.image.pixels = pixels();
     if native {
         surface.scaling.other = Some(Box::new(Swapped {
             width: 8,
             height: 4,
-            pixels: std::mem::take(&mut surface.pixels),
+            pixels: std::mem::take(&mut surface.image.pixels),
         }));
         surface.scaling.gpu_pixels = Some(Default::default());
-        (surface.image_w, surface.image_h) = (4, 2);
+        (surface.image.w, surface.image.h) = (4, 2);
     }
 }
 
@@ -41,17 +42,17 @@ fn hidden_textures_require_complete_current_cpu_pixels_before_eviction() {
         image(&mut state.surfaces[1], native);
         assert!(!keep_texture(&state, &state.surfaces[1]));
 
-        state.surfaces[1].lazy = true;
+        state.surfaces[1].image.upload.lazy = true;
         assert!(keep_texture(&state, &state.surfaces[1]));
-        state.surfaces[1].lazy = false;
-        state.surfaces[1].pixels_lost = true;
+        state.surfaces[1].image.upload.lazy = false;
+        state.surfaces[1].image.upload.lost = true;
         assert!(keep_texture(&state, &state.surfaces[1]));
-        state.surfaces[1].pixels_lost = false;
+        state.surfaces[1].image.upload.lost = false;
 
         if native {
             state.surfaces[1].scaling.other.as_mut().unwrap().pixels = PixelStorage::new(4);
         } else {
-            state.surfaces[1].pixels = PixelStorage::new(4);
+            state.surfaces[1].image.pixels = PixelStorage::new(4);
         }
         assert!(keep_texture(&state, &state.surfaces[1]));
     }
@@ -108,7 +109,7 @@ fn hidden_cpu_and_native_images_reveal_with_exact_pixels_after_eviction() {
         let id = surface.id;
         let source = surface
             .native_scaled_image()
-            .map_or(&surface.pixels, |image| &image.pixels);
+            .map_or(&surface.image.pixels, |image| &image.pixels);
         let expected = source.to_vec();
         let upload = |canvas: &mut Canvas| {
             let mut uploads = canvas.uploads().unwrap();
@@ -157,10 +158,10 @@ fn frame_resources_follow_overview_and_cursor_without_becoming_mapped() {
         mapped: vec![(id, true)],
         ..Default::default()
     };
-    state.cursor.pass = None;
+    state.pointer.cursor.pass = None;
     assert!(!retention.for_frame(&state)(cursor::TEXTURE));
     assert!(!retention.for_frame(&state)(overview::CHROME_TEXTURE));
-    state.cursor.pass = Some(Rect::new(0, 0, 20, 20));
+    state.pointer.cursor.pass = Some(Rect::new(0, 0, 20, 20));
     state.model.insert_with_geometry(id, None, None);
     state.cycle_overview();
     let keep = retention.for_frame(&state);

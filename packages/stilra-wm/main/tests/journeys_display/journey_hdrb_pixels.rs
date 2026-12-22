@@ -4,7 +4,7 @@
 #[path = "journey_hdrb_support/window.rs"]
 mod window;
 
-use stilra_journey::capture::{self, Sprite};
+use stilra_journey::capture;
 use stilra_journey::{Codes, Control, Journey, Meta, Options};
 use window::Window;
 
@@ -16,8 +16,10 @@ const HDR_CURSOR: Meta = Meta {
     doc: "docs/usage/shortcuts.md#cursor-shape",
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
-        "packages/stilra-wm/main/src/backend/sprite.rs",
+        "packages/stilra-wm/main/src/render/sprite.rs",
+        "packages/stilra-wm/core/src/sprite.rs",
         "packages/stilra-wm/main/src/handlers/seat/cursor_shape.rs",
+        "packages/stilra-wm/input/src/cursor.rs",
         "packages/stilra-wm/input/src/cursor_theme.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/effects/src",
@@ -36,7 +38,7 @@ const HDR_DITHER: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/main/src/render/output_kernel.rs",
-        "packages/stilra-wm/main/src/render/hdr_pixels.rs",
+        "packages/stilra-wm/main/src/render/hdr_surface/pixels.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/effects/src",
     ],
@@ -53,27 +55,39 @@ const HIT_RATIO: f64 = 0.9;
 const REACH: i32 = 2;
 const GRAY: u8 = 90;
 
+/// One sprite's opaque pixels as `(dx, dy, PQ code)` from the hotspot. Every score compares
+/// them at 25 places, so their codes are computed once.
+type Coded = Vec<(i32, i32, [u16; 3])>;
+
+fn coded(names: &[&str]) -> Vec<Coded> {
+    let sprites = capture::sprites(names).into_iter();
+    let code = |(dx, dy, rgb)| (dx, dy, capture::expected(rgb, true));
+
+    sprites
+        .map(|sprite| sprite.opaque.into_iter().map(code).collect())
+        .collect()
+}
+
 /// Share of `sprite`'s opaque pixels at hotspot `(x, y)` showing the PQ code of their color.
-fn hits(codes: &Codes, sprite: &Sprite, x: i32, y: i32) -> f64 {
+fn hits(codes: &Codes, sprite: &Coded, x: i32, y: i32) -> f64 {
     let inside = |px: i32, py: i32| {
         (0..codes.width as i32).contains(&px) && (0..codes.height as i32).contains(&py)
     };
 
     let hit = sprite
-        .opaque
         .iter()
         .filter(|(dx, dy, _)| inside(x + dx, y + dy))
-        .filter(|(dx, dy, rgb)| {
+        .filter(|(dx, dy, want)| {
             let got = codes.at((x + dx) as usize, (y + dy) as usize);
-            capture::near(got, capture::expected(*rgb, true), TOLERANCE)
+            capture::near(got, *want, TOLERANCE)
         })
         .count();
 
-    hit as f64 / sprite.opaque.len().max(1) as f64
+    hit as f64 / sprite.len().max(1) as f64
 }
 
 /// Best score of any image size of a shape within [`REACH`] of `(x, y)`.
-fn best(codes: &Codes, sprites: &[Sprite], x: i32, y: i32) -> f64 {
+fn best(codes: &Codes, sprites: &[Coded], x: i32, y: i32) -> f64 {
     let offsets = (-REACH..=REACH).flat_map(|dx| (-REACH..=REACH).map(move |dy| (dx, dy)));
     offsets
         .flat_map(|(dx, dy)| sprites.iter().map(move |s| hits(codes, s, x + dx, y + dy)))
@@ -88,9 +102,9 @@ fn assert_sprite(
     shape: &[&str],
     others: &[&[&str]],
 ) -> Codes {
-    let sprites = capture::sprites(shape);
+    let sprites = coded(shape);
     assert!(!sprites.is_empty(), "the theme has none of {shape:?}");
-    let rivals: Vec<_> = others.iter().map(|names| capture::sprites(names)).collect();
+    let rivals: Vec<_> = others.iter().map(|names| coded(names)).collect();
     let mut seen = Vec::new();
 
     for _ in 0..60 {

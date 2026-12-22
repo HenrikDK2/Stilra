@@ -5,10 +5,10 @@
 //! shell roles (layer shell) and wm's private protocols.
 //!
 //! The listener lives until its close fd hangs up, then it is dropped.
-use crate::capture::policy::Origin;
-use crate::handlers::protocol_trace::ProtocolEvent;
+use crate::capture::policy::{Origin, Sandbox};
 use crate::handlers::*;
 use crate::trace::Event;
+use crate::trace::protocol::ProtocolEvent;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixListener;
 use std::sync::{Arc, Mutex};
@@ -21,13 +21,6 @@ mod tests;
 
 /// First poll token of the listeners; each takes two (listener, close fd).
 pub const BASE: u64 = 1 << 61;
-
-/// Who a sandboxed client says it is.
-pub struct Sandbox {
-    pub engine: String,
-    pub app_id: String,
-    pub instance_id: String,
-}
 
 /// Whether `client` may see the session-wide globals.
 pub fn unrestricted(client: &Client) -> bool {
@@ -129,31 +122,12 @@ requests!(
     }
 );
 
-impl Sandbox {
-    /// `app=<id> engine=<name> instance=<id>` for the trace; `-` for unset.
-    fn label(&self) -> String {
-        let shown = |text: &str| {
-            if text.is_empty() {
-                "-".into()
-            } else {
-                text.to_owned()
-            }
-        };
-
-        format!(
-            "app={} engine={} instance={}",
-            shown(&self.app_id),
-            shown(&self.engine),
-            shown(&self.instance_id)
-        )
-    }
-
-    fn collect(pending: &mut Pending) -> Self {
-        Self {
-            engine: pending.engine.take().unwrap_or_default(),
-            app_id: pending.app_id.take().unwrap_or_default(),
-            instance_id: pending.instance_id.take().unwrap_or_default(),
-        }
+/// The metadata `pending` collected; what was not set is empty.
+fn sandbox(pending: &mut Pending) -> Sandbox {
+    Sandbox {
+        engine: pending.engine.take().unwrap_or_default(),
+        app_id: pending.app_id.take().unwrap_or_default(),
+        instance_id: pending.instance_id.take().unwrap_or_default(),
     }
 }
 
@@ -169,25 +143,25 @@ impl State {
         }
 
         let socket = UnixListener::from(listen);
-        let token = BASE + self.security.next * 2;
+        let token = BASE + self.shell.security.next * 2;
         if socket.set_nonblocking(true).is_err()
-            || self.dma_poll.watch(socket.as_fd(), token).is_err()
+            || self.sync.poll.watch(socket.as_fd(), token).is_err()
         {
             return;
         }
-        if self.dma_poll.watch(close.as_fd(), token + 1).is_err() {
-            let _ = self.dma_poll.unwatch(socket.as_fd());
+        if self.sync.poll.watch(close.as_fd(), token + 1).is_err() {
+            let _ = self.sync.poll.unwatch(socket.as_fd());
             return;
         }
 
-        self.security.next += 1;
-        let sandbox = Arc::new(Sandbox::collect(pending));
+        self.shell.security.next += 1;
+        let sandbox = Arc::new(sandbox(pending));
         self.trace
             .push(Event::Protocol(ProtocolEvent::SecurityContext {
                 label: sandbox.label(),
                 listening: true,
             }));
-        self.security.active.push(Listener {
+        self.shell.security.active.push(Listener {
             token,
             socket,
             close,
@@ -196,9 +170,9 @@ impl State {
     }
 
     fn stop_sandbox_listener(&mut self, index: usize) {
-        let listener = self.security.active.remove(index);
-        let _ = self.dma_poll.unwatch(listener.socket.as_fd());
-        let _ = self.dma_poll.unwatch(listener.close.as_fd());
+        let listener = self.shell.security.active.remove(index);
+        let _ = self.sync.poll.unwatch(listener.socket.as_fd());
+        let _ = self.sync.poll.unwatch(listener.close.as_fd());
         self.trace
             .push(Event::Protocol(ProtocolEvent::SecurityContext {
                 label: listener.sandbox.label(),
@@ -214,6 +188,7 @@ impl State {
     ) -> std::io::Result<()> {
         let listener_token = token & !1;
         let Some(index) = self
+            .shell
             .security
             .active
             .iter()
@@ -227,13 +202,13 @@ impl State {
             return Ok(());
         }
 
-        let listener = &self.security.active[index];
+        let listener = &self.shell.security.active[index];
 
         loop {
             match listener.socket.accept() {
                 Ok((stream, _)) => {
-                    let origin =
-                        Origin::new(&stream, &self.policy).sandboxed(listener.sandbox.clone());
+                    let origin = Origin::new(&stream, &self.consent.policy)
+                        .sandboxed(listener.sandbox.clone());
                     if let Err(error) = handle.insert_client(stream, Arc::new(origin)) {
                         stilra_log::warn!("security", "Cannot add sandboxed client: {error}");
                     }

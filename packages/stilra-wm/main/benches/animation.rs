@@ -3,11 +3,14 @@
 //! opening then closing. The reported time covers the whole cycle, so divide by its frame
 //! count for one frame. Each window cycle destroys its window and settles, so iterations
 //! start from the same scene. Under the software Vulkan driver most of the time is the
-//! driver's; profile `wm::backend::draw` for the compositor's own share.
-//! Run with `just bench stilra-wm animation`.
+//! driver's; profile `wm::backend::draw` for the compositor's own share. The simulated
+//! `gpu.sim.*` counters are exact counts of the recorded GPU work, `vram_sim` the device
+//! memory a cycle holds at peak.
+//! Run with `just bench stilra-wm animation --counters`.
 
 use std::time::Duration;
 use stilra_microbench::Bench;
+use stilra_sys_vulkan::vk::{register_bench_probe, sim_counters};
 use wm::testing::{Control, Fixture, Input, Options};
 
 const WINDOWS: usize = 6;
@@ -23,8 +26,14 @@ fn steps(wm: &mut Fixture) {
     }
 }
 
+fn key(wm: &mut Fixture, code: u32, down: bool) {
+    wm.input(Input::Key { code, down });
+}
+
 fn main() {
     let mut bench = Bench::from_args();
+    sim_counters::register_bench();
+    register_bench_probe();
     let mut wm = Fixture::with_options(Options {
         config: "animations {\n enabled = yes\n}\n".into(),
         ..Options::default()
@@ -47,26 +56,50 @@ fn main() {
     });
 
     bench.run("animation/overview-48-frames", || {
-        wm.input(Input::Key {
-            code: META,
-            down: true,
-        });
-        wm.input(Input::Key {
-            code: KEY_W,
-            down: true,
-        });
-        wm.input(Input::Key {
-            code: KEY_W,
-            down: false,
-        });
+        key(&mut wm, META, true);
+        key(&mut wm, KEY_W, true);
+        key(&mut wm, KEY_W, false);
         steps(&mut wm);
-        wm.input(Input::Key {
-            code: META,
-            down: false,
-        });
+        key(&mut wm, META, false);
         steps(&mut wm);
         wm.advance(SETTLE);
     });
+
+    // The pointer enters and leaves a card of the open overview; only its feedback changes.
+    key(&mut wm, META, true);
+    key(&mut wm, KEY_W, true);
+    key(&mut wm, KEY_W, false);
+    wm.advance(SETTLE);
+    let mut inside = false;
+
+    bench.run("animation/overview-hover-24-frames", || {
+        inside = !inside;
+        let (x, y) = if inside { (960.0, 540.0) } else { (2.0, 2.0) };
+        wm.input(Input::PointerTo { x, y });
+        steps(&mut wm);
+    });
+
+    key(&mut wm, META, false);
+    wm.advance(SETTLE);
+
+    // With windows on another workspace, the overview also fades from one to the other.
+    wm.chord(&[META], KEY_1 + 1);
+    let other = wm.client(client).create_window("other", 0x40_80_40);
+    wm.advance(SETTLE);
+
+    bench.run("animation/overview-switch-48-frames", || {
+        key(&mut wm, META, true);
+        key(&mut wm, KEY_W, true);
+        key(&mut wm, KEY_W, false);
+        steps(&mut wm);
+        key(&mut wm, META, false);
+        steps(&mut wm);
+        wm.advance(SETTLE);
+    });
+
+    wm.client(client).destroy_window(other);
+    wm.chord(&[META], KEY_1);
+    wm.advance(SETTLE);
 
     bench.run("animation/window-open-24-frames", || {
         let window = wm.client(client).create_window("extra", 0x80_40_40);

@@ -1,7 +1,7 @@
 //! Command line parsing and per-output settings resolution.
 
 use std::{ffi::OsString, path::PathBuf};
-use stilra_config::{Alpha, Color, DurationError, Units, block_settings, parse_nanos};
+use stilra_config::{Alpha, Color, DurationError, Units, monitor_block_settings, parse_nanos};
 use stilra_image::Mode;
 
 /// Usage line printed for `--help` and after a parse error.
@@ -81,7 +81,8 @@ enum Parsed {
     Output(String),
 }
 
-/// Parsed command line: changes in order, each tagged with its target output.
+/// Changes in order, each tagged with its target: every output, or one named by connector
+/// or by make, model and serial.
 pub struct Options(Vec<(String, Change)>);
 
 /// Parse a duration such as `600ms`, `30s`, `10m` or `1h` into nanoseconds.
@@ -155,7 +156,7 @@ fn config_changes(source: &str) -> Result<Vec<(String, Change)>, String> {
     let mut changes = Vec::new();
     let home = std::env::var_os("HOME");
 
-    for (key, value) in block_settings(source, "wallpaper") {
+    for (monitor, key, value) in monitor_block_settings(source, "wallpaper") {
         if value == "@default" && matches!(key, "path" | "interval") {
             continue;
         }
@@ -180,9 +181,13 @@ fn config_changes(source: &str) -> Result<Vec<(String, Change)>, String> {
         };
 
         if let Parsed::Change(change) = parse_option(&flag, value)? {
-            changes.push((ALL_OUTPUTS.to_owned(), change));
+            changes.push((monitor.unwrap_or(ALL_OUTPUTS).to_owned(), change));
         }
     }
+
+    // A block for one monitor overrides the shared one, wherever they stand.
+    // perf-ok: stable order matters (settings of one target keep file order)
+    changes.sort_by_key(|(target, _)| target != ALL_OUTPUTS);
 
     Ok(changes)
 }
@@ -236,18 +241,22 @@ impl Options {
         Ok(Self(combined))
     }
 
-    /// Settings for one output: defaults, then every change aimed at it in order.
-    pub fn settings(&self, output_name: &str) -> Settings {
+    /// Settings for one output: defaults, then every change aimed at it in order. Changes
+    /// for the monitor's `description` come after those for its connector `name`.
+    pub fn settings(&self, name: &str, description: &str) -> Settings {
         let mut settings = Settings::defaults();
-        let targeted = self
-            .0
-            .iter()
-            .filter(|(target, _)| target == ALL_OUTPUTS || target == output_name);
+        let for_port = |target: &str| target == ALL_OUTPUTS || target == name;
+        let for_monitor = |target: &str| !for_port(target) && target == description;
+        let port = self.0.iter().filter(|(target, _)| for_port(target));
+        let monitor = self.0.iter().filter(|(target, _)| for_monitor(target));
 
-        for (_, change) in targeted {
+        for (_, change) in port.chain(monitor) {
             settings.apply(change);
         }
 
         settings
     }
 }
+
+#[cfg(test)]
+mod tests;

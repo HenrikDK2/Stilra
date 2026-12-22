@@ -68,8 +68,9 @@ fn float_across(journey: &mut Journey, app_id: &str) {
     journey.pointer_to(x, y);
     journey.button(BUTTON_LEFT, true);
 
+    // The window stays with the first output while the pointer is on it.
     for step in 1..=8 {
-        journey.pointer_to(x + dx * step / 8, y);
+        journey.pointer_to((x + dx * step / 8).min(SIZE.0 - 1), y);
         journey.frames(1);
     }
 

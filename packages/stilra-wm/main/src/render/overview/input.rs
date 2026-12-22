@@ -1,9 +1,9 @@
 use super::{Cards, Fade, Session};
-use crate::handlers::cursor_shape::DEFAULT;
 use crate::state::State;
 use stilra_input::keys::{KEY_ESC, KEY_TAB, KEY_W};
 use stilra_sys::time::monotonic_ns;
 use wm_core::{focus::WORKSPACES, keymap::Mods};
+use wm_input::cursor::DEFAULT;
 
 const LEFT: u32 = 272;
 /// Shift, Ctrl, Alt and Super keys pass through so held modifiers stay tracked.
@@ -12,7 +12,7 @@ const POINTING_HAND: u32 = 4;
 
 impl State {
     pub(crate) fn overview_key(&mut self, key: u32, down: bool) -> bool {
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             return false;
         }
 
@@ -61,7 +61,8 @@ impl State {
     }
 
     pub(crate) fn cycle_overview(&mut self) {
-        if self.drag_drop.is_some() || self.drag.is_some() && !self.holding_window_move() {
+        if self.selection.drag_drop.is_some() || self.drag.is_some() && !self.holding_window_move()
+        {
             return;
         }
 
@@ -183,7 +184,7 @@ impl State {
             overview.enabled = true;
             self.pointer_leave();
             self.overview_pointer();
-            self.dirty.add(self.bounds());
+            self.refresh_overview(false);
         }
     }
 
@@ -209,8 +210,9 @@ impl State {
         // (the frozen test clock) every finished frame would ask for another. That
         // includes the last nanoseconds of a fade-out that already rounds to hidden.
         let changed = overview.animating() && now > overview.now;
+        let whole = overview.fading();
         overview.now = now.max(overview.now);
-        let locked = self.session_lock.locked();
+        let locked = self.session.lock.locked();
 
         if locked {
             overview.session = None;
@@ -219,8 +221,10 @@ impl State {
             overview.pointer = Default::default();
         }
 
-        if changed || locked {
-            self.dirty.add(self.bounds());
+        if locked {
+            self.damage_overview();
+        } else if changed {
+            self.refresh_overview(whole);
         }
     }
 
@@ -247,8 +251,16 @@ impl State {
             return;
         }
 
+        let moved = overview.output != Some(monitor);
         overview.cards = cards;
         overview.output = Some(monitor);
+
+        // The monitor it left shows the desktop again.
+        if moved {
+            self.dirty.add(self.bounds());
+        } else {
+            self.refresh_overview(true);
+        }
 
         // A held click belongs to the layout that received the press.
         self.overview_hit(None);
@@ -268,11 +280,11 @@ impl State {
     pub(crate) fn overview_pointer(&mut self) -> bool {
         let overview = &self.render.anim.overview;
 
-        if self.session_lock.locked() || !overview.session.is_some_and(|session| session.enabled) {
+        if self.session.lock.locked() || !overview.session.is_some_and(|session| session.enabled) {
             return false;
         }
 
-        let (x, y) = self.hover.position;
+        let (x, y) = self.pointer.hover.position;
         let hit = overview
             .cards
             .and_then(|cards| cards.hit((x as i32, y as i32)));
@@ -301,7 +313,7 @@ impl State {
             } else {
                 DEFAULT
             });
-            self.dirty.add(self.bounds());
+            self.refresh_overview(false);
         }
     }
 
@@ -313,7 +325,7 @@ impl State {
         let owned = overview.buttons & mask != 0;
 
         if !owned
-            && (self.session_lock.locked()
+            && (self.session.lock.locked()
                 || !overview.session.is_some_and(|session| session.enabled))
         {
             return false;
@@ -344,7 +356,7 @@ impl State {
             }
 
             self.advance_overview(now);
-            self.dirty.add(self.bounds());
+            self.refresh_overview(false);
         }
 
         if !down && self.render.anim.overview.session.is_none() {

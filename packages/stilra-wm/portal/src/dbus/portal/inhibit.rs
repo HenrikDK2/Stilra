@@ -60,7 +60,7 @@ pub(super) fn interface() -> Interface {
     interface.property("version", Value::U32(1), false);
     interface
         .method("Inhibit", "ossua{sv}", "", |_| Ok(Vec::new()))
-        .unwrap();
+        .expect("valid Inhibit signatures");
 
     interface
 }
@@ -94,7 +94,9 @@ impl Portal {
             ) if call.path.as_deref() == Some(OBJECT_PATH)
                 && options.ty().signature() == "a{sv}" =>
             {
-                if *flags != IDLE {
+                // The frontend tells the app it worked whatever we answer. Many apps ask for
+                // more than idle, so the part we offer must hold.
+                if *flags & IDLE == 0 {
                     call.error(
                         "org.freedesktop.DBus.Error.NotSupported",
                         "idle inhibition unavailable for these flags",
@@ -111,7 +113,9 @@ impl Portal {
                 {
                     if self.inhibits.insert(handle.clone(), app_id.clone()) {
                         let mut request = Interface::default();
-                        request.method("Close", "", "", |_| Ok(Vec::new())).unwrap();
+                        request
+                            .method("Close", "", "", |_| Ok(Vec::new()))
+                            .expect("valid Close signatures");
                         self.objects.export(handle, REQUEST, request);
                     }
 

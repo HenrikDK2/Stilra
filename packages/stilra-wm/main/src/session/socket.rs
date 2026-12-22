@@ -35,8 +35,8 @@ pub fn watch(
     }
 
     poll.watch(display.as_fd(), 2)?;
-    poll.watch(state.programs.signals.as_fd(), 3)?;
-    poll.watch(state.programs.signals.termination.as_fd(), 9)
+    poll.watch(state.session.programs.signals.as_fd(), 3)?;
+    poll.watch(state.session.programs.signals.termination.as_fd(), 9)
 }
 
 /// Accepts every waiting client on `socket` into the display.
@@ -66,10 +66,13 @@ pub fn accept_clients(
             }
         };
 
-        let mut origin = crate::capture::policy::Origin::new(&client, &state.policy);
-        origin.identify_panel(state.programs.panel_pid());
-        origin.identify_notifications(state.programs.notifications_pid());
-        if origin.pid.is_some_and(|pid| state.programs.png_writer(pid)) {
+        let mut origin = crate::capture::policy::Origin::new(&client, &state.consent.policy);
+        origin.identify_panel(state.session.programs.panel_pid());
+        origin.identify_notifications(state.session.programs.notifications_pid());
+        if origin
+            .pid
+            .is_some_and(|pid| state.session.programs.png_writer(pid))
+        {
             origin.identify_png_writer();
         }
 

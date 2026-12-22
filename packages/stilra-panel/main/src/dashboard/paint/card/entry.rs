@@ -1,5 +1,5 @@
 use super::{CardHit, CardView, Content, Options, Painter, Rect, Style};
-use crate::details::Prompt;
+use crate::dashboard::details::Prompt;
 use stilra_ui::widgets::{DialogActions, Modal, TextField};
 
 /// Password or reply field: masked password, typed reply or a placeholder.
@@ -31,7 +31,7 @@ pub(super) fn entry(
     }
 
     if matches!(prompt, Prompt::Password(_)) {
-        let buttons = crate::drawer::entry_buttons(rect, true);
+        let buttons = crate::dashboard::drawer::entry_buttons(rect, true);
         TextField::authentication(rect, false)
             .reserve_right(rect.right() - buttons[0].x + Modal::BUTTON_GAP)
             .paint(&mut brush, typed, options.reply_focused);
@@ -60,8 +60,10 @@ fn pairing_entry(
 
     let theme = &content.config.theme;
 
-    let buttons =
-        crate::drawer::entry_buttons(rect, !matches!(kind, PairingPrompt::DisplayPasskey(_)));
+    let buttons = crate::dashboard::drawer::entry_buttons(
+        rect,
+        !matches!(kind, PairingPrompt::DisplayPasskey(_)),
+    );
     let reserve = rect.right() - buttons[0].x + Modal::BUTTON_GAP;
     let label = Rect::new(
         rect.x + 12,

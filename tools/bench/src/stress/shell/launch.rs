@@ -1,10 +1,12 @@
-//! End the mixed launch grace period only for this process's toplevel. Missing
-//! logs or wrapper processes retain the original delay and final window check.
+//! Hold the next launch until this app's window is on screen, so windows map in launch order.
+//! Without the panel's log a fixed grace period stands in, and the final window check remains.
 use super::super::Kind;
 use super::{Duration, Frame, Panel};
 use std::collections::BTreeMap;
 
 const GRACE: Duration = Duration::from_millis(400);
+/// A cold app can take seconds to start. One that never maps is counted as missing later.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
 pub(super) struct Maps(BTreeMap<(u32, u32), (u32, Kind)>);
@@ -70,14 +72,14 @@ pub(in crate::stress) fn pace(panel: Option<&mut Panel>, pid: u32, kind: Kind) {
         std::thread::sleep(GRACE);
         return;
     };
-    let deadline = std::time::Instant::now() + GRACE;
+    let deadline = std::time::Instant::now() + PATIENCE;
     while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
         match panel.stream.recv_timeout(left) {
             Ok(Frame::Mapped(owner, app)) if (owner, app) == (pid, kind) => return,
             Ok(Frame::Rail(rail)) => panel.rail = rail,
             Ok(_) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                std::thread::sleep(deadline.saturating_duration_since(std::time::Instant::now()));
+                std::thread::sleep(GRACE);
                 return;
             }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return,

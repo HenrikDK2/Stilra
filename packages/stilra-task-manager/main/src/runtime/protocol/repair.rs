@@ -59,6 +59,37 @@ impl<'a> Repaint<'a> {
     }
 }
 
+/// Cut `area` into strips that are painted one at a time, so the scratch pixels stay small:
+/// all above the list, then as many whole rows as fit in the same height. A graph would be
+/// drawn once for each strip it lies in, so a page of `graphs` stays in one piece.
+pub(crate) fn strips(layout: &Layout, area: Rect, graphs: bool) -> impl Iterator<Item = Rect> {
+    let bounds = layout.bounds;
+    let (list, row) = (layout.list, layout.row_h.max(1));
+    let rows = (list.y / row).max(1) * row;
+    let mut top = bounds.y;
+
+    std::iter::from_fn(move || {
+        let bottom = if graphs {
+            bounds.bottom()
+        } else if top < list.y {
+            list.y
+        } else {
+            let cut = top + rows - (top - list.y + layout.scroll_px) % row;
+            // The footer belongs to the last rows.
+            if cut >= list.bottom() {
+                bounds.bottom()
+            } else {
+                cut
+            }
+        };
+        let strip = Rect::from_edges(bounds.x, top, bounds.right(), bottom);
+        top = bottom;
+
+        (!strip.is_empty()).then(|| area.intersection(strip))
+    })
+    .filter(|strip| !strip.is_empty())
+}
+
 pub(super) fn remember(slot: &mut Option<Repair>, cards: Rect, partial: bool, damage: Rect) {
     if let Some(repair) = slot {
         repair.cards = repair.cards.union(cards);
@@ -67,3 +98,6 @@ pub(super) fn remember(slot: &mut Option<Repair>, cards: Rect, partial: bool, da
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

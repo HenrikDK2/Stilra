@@ -10,7 +10,7 @@ fn key_recordings_are_opaque_even_while_locked() {
     state.trace = crate::trace::Trace::new(Some(path.clone()), 128).unwrap();
     profile::start();
     for locked in [false, true] {
-        state.session_lock.locked = locked;
+        state.session.lock.locked = locked;
         for down in [true, false] {
             state.key(101, 48, down);
         }
@@ -89,7 +89,7 @@ fn rolling_recorder_keeps_only_opaque_key_correlators() {
     let (_display, mut state) = harness.into_parts();
     profile::start();
     for locked in [false, true] {
-        state.session_lock.locked = locked;
+        state.session.lock.locked = locked;
         state.key(101, 48, true);
         state.key(101, 48, false);
     }

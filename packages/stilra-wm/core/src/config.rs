@@ -35,7 +35,7 @@ pub use input::{
 
 pub use idle::Idle;
 pub use indicator::{FocusIndicator, IndicatorMode, IndicatorStyle};
-pub use named_output::{Mode, NamedOutput, Vrr};
+pub use named_output::{Mode, NamedOutput, Vrr, WorkspaceMode, monitor_settings};
 pub use outline::Outline;
 pub use parser::Diagnostic;
 pub use screenshare::{
@@ -191,6 +191,11 @@ pub struct Config {
     pub xwayland_acceleration: XwaylandAcceleration,
     /// `output NAME { ... }` blocks.
     pub named_outputs: Vec<NamedOutput>,
+    /// `output { workspaces }`.
+    pub workspaces: WorkspaceMode,
+    /// Settings that contradict each other. The first one applies; the rest of the
+    /// configuration works.
+    pub warnings: Vec<Diagnostic>,
     /// Top-level gaps; layouts without their own gaps inherit them.
     gaps: Gaps,
     pub window: Effects,
@@ -215,7 +220,8 @@ pub struct Config {
     /// `None`: no `panel` setting, so the panel starts when its binary exists.
     pub panel: Option<bool>,
     pub notifications: Option<bool>,
-    /// `None`: no `wallpaper` block, so the wallpaper starts with its defaults.
+    /// Arguments of the wallpaper, first for every monitor, then after `--output NAME` for
+    /// one. `None`: no `wallpaper` block, so the wallpaper starts with its defaults.
     pub wallpaper: Option<Vec<String>>,
     /// `wallpaper = off`.
     pub wallpaper_off: bool,

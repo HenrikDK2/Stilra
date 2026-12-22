@@ -14,6 +14,8 @@ const PROVIDER_DOCS: &[&str] = &[
     ".agent-harness/docs/agents/providers/openai.md",
     ".agent-harness/docs/agents/providers/google.md",
 ];
+/// The bands a brief can name; every provider gives a model for each.
+const BANDS: &[&str] = &["1", "2", "3", "4", "5", "6"];
 
 /// Strip `//` and `/* ... */` comments outside JSON strings so JSONC parses as strict JSON.
 fn strip_jsonc_comments(input: &str) -> String {
@@ -104,13 +106,13 @@ fn config(
     if actual.len() != agents.len() {
         problems.push(format!("{path}: duplicate agents"));
     }
-    if let Some(msg) = diff_roles(path, expected, &actual) {
+    if let Some(msg) = diff_names(path, "roles", expected, &actual) {
         problems.push(msg);
     }
     Some(json)
 }
 
-fn parse_role_cell(cell: &str) -> Option<String> {
+fn parse_name_cell(cell: &str) -> Option<String> {
     let trimmed = cell.trim();
     let name = if let Some(rest) = trimmed.strip_prefix('[') {
         rest.split(']').next().unwrap_or("")
@@ -135,13 +137,13 @@ fn is_separator_row(line: &str) -> bool {
             .all(|ch| matches!(ch, '|' | '-' | ':' | ' '))
 }
 
-/// Extract role names from the first column of the `| Role | ...` table in a Markdown file.
-fn extract_table_roles(markdown: &str) -> BTreeSet<String> {
-    let mut roles = BTreeSet::new();
+/// Extract the names in the first column of the table whose first heading is `heading`.
+fn extract_table_names(markdown: &str, heading: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
     let mut lines = markdown.lines();
 
     while let Some(line) = lines.next() {
-        if first_cell(line).is_some_and(|cell| cell.eq_ignore_ascii_case("role")) {
+        if first_cell(line).is_some_and(|cell| cell.eq_ignore_ascii_case(heading)) {
             let Some(next) = lines.next() else {
                 break;
             };
@@ -152,19 +154,20 @@ fn extract_table_roles(markdown: &str) -> BTreeSet<String> {
                 let Some(cell) = first_cell(row) else {
                     break;
                 };
-                if let Some(role) = parse_role_cell(cell) {
-                    roles.insert(role);
+                if let Some(name) = parse_name_cell(cell) {
+                    names.insert(name);
                 }
             }
             break;
         }
     }
 
-    roles
+    names
 }
 
-fn diff_roles(
+fn diff_names(
     path: &str,
+    what: &str,
     expected: &BTreeSet<String>,
     actual: &BTreeSet<String>,
 ) -> Option<String> {
@@ -184,14 +187,13 @@ fn diff_roles(
     }
 
     Some(format!(
-        "{path}: roles do not match the six harness roles ({})",
+        "{path}: {what} do not match the harness {what} ({})",
         parts.join("; ")
     ))
 }
 
 fn check_prompts(root: &Path, base: &Json, installed: &Json, problems: &mut Vec<String>) {
     for &role in ROLES {
-        let prompt = if role == "worker-big" { "worker" } else { role };
         let upstream = base
             .get("agents")
             .get(role)
@@ -199,7 +201,7 @@ fn check_prompts(root: &Path, base: &Json, installed: &Json, problems: &mut Vec<
             .as_str()
             .unwrap_or_default();
         let mut expected = upstream.replace("{file:../docs/", "{file:../.agent-harness/docs/");
-        let overlay = format!("docs/agents/roles/{prompt}.md");
+        let overlay = format!("docs/agents/roles/{role}.md");
         if !expected.starts_with("{file:../.agent-harness/docs/agents/rules/shared.md}")
             || !expected.contains(&format!("{{file:../.agent-harness/{overlay}}}"))
         {
@@ -211,29 +213,34 @@ fn check_prompts(root: &Path, base: &Json, installed: &Json, problems: &mut Vec<
         if root.join(&overlay).is_file() {
             write!(expected, "\n{{file:../{overlay}}}").expect("string write");
         }
-        if role != prompt {
-            let extra = format!("docs/agents/roles/{role}.md");
-            if root.join(&extra).is_file() {
-                write!(expected, "\n{{file:../{extra}}}").expect("string write");
-            }
-        }
         if installed.get("agents").get(role).get("system").as_str() != Some(expected.as_str()) {
             problems.push(format!("{OPENCODE_CONFIG}: {role} must load the complete base prompt followed by project rules and its role overlay"));
         }
     }
 }
 
+fn check_table(
+    root: &Path,
+    path: &str,
+    (heading, what): (&str, &str),
+    expected: &BTreeSet<String>,
+    problems: &mut Vec<String>,
+) {
+    match std::fs::read_to_string(root.join(path)) {
+        Ok(text) => {
+            let names = extract_table_names(&text, heading);
+            problems.extend(diff_names(path, what, expected, &names));
+        }
+        Err(error) => problems.push(format!("{path}: cannot read: {error}")),
+    }
+}
+
 pub(super) fn check(root: &Path, problems: &mut Vec<String>) {
     let expected = ROLES.iter().map(|role| (*role).to_string()).collect();
-    for path in std::iter::once(AGENTS_README).chain(PROVIDER_DOCS.iter().copied()) {
-        match std::fs::read_to_string(root.join(path)) {
-            Ok(text) => {
-                if let Some(msg) = diff_roles(path, &expected, &extract_table_roles(&text)) {
-                    problems.push(msg);
-                }
-            }
-            Err(error) => problems.push(format!("{path}: cannot read: {error}")),
-        }
+    let bands = BANDS.iter().map(|band| (*band).to_string()).collect();
+    check_table(root, AGENTS_README, ("role", "roles"), &expected, problems);
+    for path in PROVIDER_DOCS {
+        check_table(root, path, ("band", "bands"), &bands, problems);
     }
     let base = config(
         root,
@@ -268,10 +275,10 @@ mod tests {
     }
 
     #[test]
-    fn table_roles_extract_links_and_plain_cells() {
+    fn table_names_extract_links_and_plain_cells() {
         let readme = "# Guide\n| Role | Use for |\n| --- | --- |\n| [lead](roles/lead.md) | Plan |\n| `worker` | Code |\n";
         assert_eq!(
-            extract_table_roles(readme),
+            extract_table_names(readme, "role"),
             BTreeSet::from(["lead".to_string(), "worker".to_string()])
         );
     }

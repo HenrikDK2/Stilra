@@ -5,6 +5,7 @@ use stilra_dbus::{Value, object_manager::Objects};
 pub(super) const DRIVE: &str = "org.freedesktop.UDisks2.Drive";
 pub(super) const BLOCK: &str = "org.freedesktop.UDisks2.Block";
 pub(super) const FILESYSTEM: &str = "org.freedesktop.UDisks2.Filesystem";
+pub(super) const ENCRYPTED: &str = "org.freedesktop.UDisks2.Encrypted";
 
 /// One exported drive and its filesystem-capable blocks.
 /// ```
@@ -19,6 +20,8 @@ pub struct Disk {
     pub removable: bool,
     pub can_power_off: bool,
     pub volumes: Vec<Volume>,
+    /// Encrypted blocks that are unlocked; the drive is in use until they are locked.
+    pub unlocked: Vec<String>,
 }
 
 /// A filesystem-bearing block, with its Linux device number and mount points.
@@ -46,6 +49,7 @@ pub(super) fn disks(objects: &Objects) -> BTreeMap<String, Disk> {
                 removable: properties.flag("Removable").unwrap_or(false),
                 can_power_off: properties.flag("CanPowerOff").unwrap_or(false),
                 volumes: Vec::new(),
+                unlocked: Vec::new(),
             };
 
             (path.to_owned(), disk)
@@ -53,18 +57,22 @@ pub(super) fn disks(objects: &Objects) -> BTreeMap<String, Disk> {
         .collect();
 
     for (path, block) in objects.all(BLOCK) {
+        let backing = block
+            .string("CryptoBackingDevice")
+            .filter(|backing| *backing != "/");
         let disk_path = block
             .string("Drive")
             .filter(|drive| *drive != "/")
-            .or_else(|| {
-                block
-                    .string("CryptoBackingDevice")
-                    .and_then(|backing| objects.get(backing, BLOCK)?.string("Drive"))
-            });
-        let (Some(disk), Some(filesystem)) = (
-            disk_path.and_then(|drive| disks.get_mut(drive)),
-            objects.get(path, FILESYSTEM),
-        ) else {
+            .or_else(|| objects.get(backing?, BLOCK)?.string("Drive"));
+        let Some(disk) = disk_path.and_then(|drive| disks.get_mut(drive)) else {
+            continue;
+        };
+
+        if let Some(backing) = backing {
+            disk.unlocked.push(backing.into());
+        }
+
+        let Some(filesystem) = objects.get(path, FILESYSTEM) else {
             continue;
         };
 
@@ -131,7 +139,79 @@ pub(super) fn byte_path(value: &Value) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::sanitize_device_text;
+    use super::*;
+    use crate::{Action, steps};
+
+    const STICK: &str = "/drives/Stick";
+    const LOCKED: &str = "/block_devices/sdb1";
+    const OPENED: &str = "/block_devices/dm_2d3";
+
+    fn add(objects: &mut Objects, path: &str, interface: &str, properties: Vec<(&str, Value)>) {
+        let properties = properties
+            .into_iter()
+            .map(|(key, value)| (key.into(), value));
+        objects.replace(path.into(), interface.into(), Value::dict_sv(properties));
+    }
+
+    /// A stick with one encrypted partition that is unlocked, mounted or not.
+    fn encrypted(mounted: bool) -> Objects {
+        let place = |path: &str| Value::Path(path.into());
+        let mut objects = Objects::default();
+        let drive = vec![
+            ("Removable", Value::Bool(true)),
+            ("CanPowerOff", Value::Bool(true)),
+        ];
+        add(&mut objects, STICK, DRIVE, drive);
+        let block = vec![
+            ("Drive", place(STICK)),
+            ("CryptoBackingDevice", place("/")),
+            ("DeviceNumber", Value::U64(1)),
+        ];
+        add(&mut objects, LOCKED, BLOCK, block);
+        let block = vec![
+            ("Drive", place("/")),
+            ("CryptoBackingDevice", place(LOCKED)),
+            ("DeviceNumber", Value::U64(2)),
+        ];
+        add(&mut objects, OPENED, BLOCK, block);
+        let bytes = b"/mnt/stick\0".map(Value::Byte).to_vec();
+        let byte = stilra_dbus::Type::Basic('y');
+        let points = if mounted {
+            vec![Value::Array(byte.clone(), bytes)]
+        } else {
+            Vec::new()
+        };
+        let points = Value::Array(stilra_dbus::Type::Array(Box::new(byte)), points);
+        add(
+            &mut objects,
+            OPENED,
+            FILESYSTEM,
+            vec![("MountPoints", points)],
+        );
+        objects
+    }
+
+    #[test]
+    fn ejecting_an_unlocked_drive_locks_it_before_the_power_goes() {
+        let calls = |mounted, action| {
+            let disks = disks(&encrypted(mounted));
+            steps(&disks[STICK], action)
+                .into_iter()
+                .map(|step| (step.method, step.path))
+                .collect::<Vec<_>>()
+        };
+        let lock = ("Lock", LOCKED.to_owned());
+        let power = ("PowerOff", STICK.to_owned());
+        let unmount = ("Unmount", OPENED.to_owned());
+
+        assert_eq!(
+            calls(true, Action::Eject),
+            [unmount.clone(), lock.clone(), power.clone()]
+        );
+        assert_eq!(calls(false, Action::Eject), [lock, power]);
+        // Unmounting alone keeps the drive open for the next mount.
+        assert_eq!(calls(true, Action::Unmount), [unmount]);
+    }
 
     #[test]
     fn sanitize_device_text_strips_control_and_bidi_characters() {

@@ -1,6 +1,5 @@
 //! Top functions overall and per wakeup source from one `*.cpu.json`.
 
-use crate::idle_symbols::resolve;
 use crate::json::{Dict, Value};
 use crate::obj;
 use crate::py::{round, str_of};
@@ -152,18 +151,13 @@ fn tally(bucket: &mut Bucket, frames: Vec<&Value>) {
     }
 }
 
-/// Python `summarize_cpu(data, names, duration_s, problems)`.
+/// `table` names the sampled addresses, `names` the wakeup sources.
 pub fn summarize_cpu(
     data: &Value,
+    table: &HashMap<i128, Vec<Value>>,
     names: &HashMap<String, String>,
     duration_s: f64,
-    problems: &mut Vec<String>,
 ) -> Value {
-    let table = if data["samples"].truthy() {
-        resolve(data, problems)
-    } else {
-        HashMap::new()
-    };
     let threads = &data["threads"];
     let stacks = data["stacks"].items();
     let component = data["component"].s();

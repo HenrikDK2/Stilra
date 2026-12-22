@@ -83,6 +83,15 @@ pub struct Tray {
     next_id: ItemId,
     snapshot: Option<RegistrationRequest>,
     menu: Option<(ItemId, Menu)>,
+    activation: Option<Activation>,
+}
+
+/// The last primary click, until the item takes it.
+struct Activation {
+    id: ItemId,
+    owner: String,
+    serial: u32,
+    refused: bool,
 }
 
 impl Tray {
@@ -119,6 +128,7 @@ impl Tray {
             next_id: 0,
             snapshot: None,
             menu: None,
+            activation: None,
         })
     }
 
@@ -144,16 +154,49 @@ impl Tray {
         Ok(changed)
     }
 
-    pub fn activate(&mut self, id: ItemId, x: i32, y: i32, secondary: bool) -> io::Result<()> {
-        self.item_call(
-            id,
-            if secondary {
-                "SecondaryActivate"
-            } else {
-                "Activate"
-            },
-            vec![Value::I32(x), Value::I32(y)],
-        )
+    /// Clicks an item. `token` lets its app bring a window forward; an app that does not know
+    /// the method answers with an error, which says nothing about the click.
+    pub fn activate(
+        &mut self,
+        id: ItemId,
+        (x, y): (i32, i32),
+        secondary: bool,
+        token: Option<&str>,
+    ) -> io::Result<()> {
+        if let Some(token) = token {
+            self.item_call(
+                id,
+                "ProvideXdgActivationToken",
+                vec![Value::String(token.into())],
+            )?;
+        }
+
+        let position = vec![Value::I32(x), Value::I32(y)];
+        self.activation = None;
+
+        if secondary {
+            self.item_call(id, "SecondaryActivate", position)?;
+            return Ok(());
+        }
+
+        if let Some((serial, owner)) = self.item_call(id, "Activate", position)? {
+            self.activation = Some(Activation {
+                id,
+                owner,
+                serial,
+                refused: false,
+            });
+        }
+
+        Ok(())
+    }
+
+    /// The item whose app refused the last primary click, usually because it has only a menu.
+    pub fn refused(&self) -> Option<ItemId> {
+        self.activation
+            .as_ref()
+            .filter(|click| click.refused)
+            .map(|click| click.id)
     }
 
     pub fn scroll(&mut self, id: ItemId, delta: i32, horizontal: bool) -> io::Result<()> {
@@ -165,19 +208,30 @@ impl Tray {
                 Value::String(if horizontal { "horizontal" } else { "vertical" }.into()),
             ],
         )
+        .map(drop)
     }
 
     pub fn context_menu(&mut self, id: ItemId, x: i32, y: i32) -> io::Result<()> {
         self.item_call(id, "ContextMenu", vec![Value::I32(x), Value::I32(y)])
+            .map(drop)
     }
 
-    fn item_call(&mut self, id: ItemId, method: &str, body: Vec<Value>) -> io::Result<()> {
-        if let Some(entry) = self.registrations.iter().find(|entry| entry.handle == id) {
-            self.bus
-                .send(entry.proxy().call(&entry.owner, method, body))?;
-        }
+    /// The serial and receiver of the call, or `None` when the item is gone.
+    fn item_call(
+        &mut self,
+        id: ItemId,
+        method: &str,
+        body: Vec<Value>,
+    ) -> io::Result<Option<(u32, String)>> {
+        let Some(entry) = self.registrations.iter().find(|entry| entry.handle == id) else {
+            return Ok(None);
+        };
 
-        Ok(())
+        let serial = self
+            .bus
+            .send(entry.proxy().call(&entry.owner, method, body))?;
+
+        Ok(Some((serial, entry.owner.clone())))
     }
 
     pub fn open_menu(&mut self, id: ItemId) -> io::Result<bool> {
@@ -236,7 +290,6 @@ impl AsFd for Tray {
     }
 }
 
-#[path = "events.rs"]
 mod events;
 
 #[cfg(test)]

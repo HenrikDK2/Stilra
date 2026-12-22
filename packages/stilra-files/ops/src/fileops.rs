@@ -6,10 +6,10 @@ mod elevate;
 mod engine;
 mod item;
 pub(super) use engine::Engine;
-#[path = "extract.rs"]
 pub mod extract;
 mod progress;
 mod relocate;
+mod sharing;
 pub mod terminal;
 mod transfer;
 pub(crate) mod trash;
@@ -28,6 +28,7 @@ use crate::compress::Compression;
 use extract::Extraction;
 pub(crate) use item::Item;
 use relocate::relocate;
+use sharing::Sharing;
 use stilra_os::file_tree::Stage;
 use transfer::{Conflict, Transfer};
 use undo::{Change, Created, History};
@@ -150,6 +151,7 @@ pub struct Job {
     answers: [Option<Answer>; 2],
     elevation: elevate::Elevation,
     cache: batch_cache::BatchCache,
+    sharing: Sharing,
     /// Moves copied but not finished. Dropping it removes the copies; no source is gone yet.
     batch: Option<Box<direct::Batch>>,
 }
@@ -184,6 +186,7 @@ impl Job {
             compress: None,
             elevation: Default::default(),
             cache: batch_cache::BatchCache::default(),
+            sharing: Sharing::default(),
             batch: None,
         }
     }
@@ -218,12 +221,17 @@ impl Job {
         let source = &item.source;
 
         if item.finishing_merge {
+            self.sharing.before_moving(source)?;
             self.changes.extend(Change::finish_merge(source)?);
             return Ok(None);
         }
 
         match self.kind {
-            Kind::Delete | Kind::EmptyTrash => trash::empty_item(item)?,
+            Kind::Delete | Kind::EmptyTrash => {
+                self.sharing
+                    .before_removing(source, || item.verify_removal())?;
+                trash::empty_item(item)?
+            }
             Kind::Restore => trash::restore(source)?,
             Kind::Link => {
                 let destination = item.destination.as_deref().expect("link destination");
@@ -238,11 +246,7 @@ impl Job {
             Kind::File => {
                 self.changes.push(Change::File(Created::new(source)?));
             }
-            Kind::Trash => self.changes.push(Change::Trash(trash::put_cached(
-                source,
-                &self.progress.cancel,
-                &mut self.cache,
-            )?)),
+            Kind::Trash => self.trash(source)?,
             Kind::Copy | Kind::Move | Kind::Rename | Kind::Extract => {
                 return self.transfer(
                     source,
@@ -250,7 +254,7 @@ impl Job {
                     answer,
                 );
             }
-            Kind::Undo | Kind::Redo | Kind::Compress => unreachable!(),
+            Kind::Undo | Kind::Redo | Kind::Compress => unreachable!("these run without items"),
         }
 
         Ok(None)
@@ -272,6 +276,7 @@ impl Job {
             destination,
             &self.progress,
             &mut self.cache,
+            &mut self.sharing,
         )?;
 
         match transfer.run(answer, &self.answers)? {

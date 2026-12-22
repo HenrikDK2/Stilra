@@ -91,10 +91,12 @@ fn build_booted(
     let config::startup::Startup {
         path: config_path,
         watch,
-        loaded: config::Loaded {
-            mut config,
-            keyboard,
-        },
+        loaded:
+            config::Loaded {
+                mut config,
+                keyboard,
+                ..
+            },
         errors,
     } = startup;
     let args::Options {
@@ -211,8 +213,14 @@ fn configure_state(
         &[String],
     ),
 ) -> Result<Option<backend::kms::fake_clock::Clock>, Box<dyn std::error::Error>> {
-    state.greeter = restricted;
-    state.presentation_clock = backend != "headless";
+    state.session.greeter = restricted;
+    state.clock.presentation = backend != "headless";
+
+    if let Some(plan) = plan {
+        state.outputs[0].name.clone_from(&plan.name);
+        state.outputs[0].description.clone_from(&plan.description);
+    }
+
     state.start_outputs(handle, refresh_mhz, outputs, &config, backend);
     // Companions load fonts and config while the renderer opens; the socket queues them.
     config::startup::Companions::start(&mut config, state, term, launch, config_path);
@@ -220,17 +228,19 @@ fn configure_state(
     let canvas = (state.w, state.h);
     crate::gpu::lost::open_into(renderer, state, gpu_retry, backend, canvas, scale)?;
     stilra_trace::profile::instant!("wm-startup", [3, 0, 0, 0]);
-    state.pixel_pool = args::pixel_pool(render_threads)?;
+    state.shm.pool = args::pixel_pool(render_threads)?;
     let fake_clock = kms_options.fake_clock(refresh);
-    state.fake_kms_clock = fake_clock.is_some();
+    state.clock.fake_kms = fake_clock.is_some();
     kms_options.start_planes(state, planes, plan)?;
-    state.direct_dmabuf = backend == "headless";
-    state.idle.suspend.enabled = session::suspend_enabled(restricted, backend);
-    state.share.refresh_mhz = refresh_mhz as u32;
+    state.direct.cpu_dmabuf = backend == "headless";
+    state.session.idle.suspend.enabled = session::suspend_enabled(restricted, backend);
+    state.consent.share.refresh_mhz = refresh_mhz as u32;
     state.set_time_scale(scale);
     kms_options.start_color(state, plan, backend);
     state.apply_startup_config(config, keyboard)?;
-    state.show_errors(errors)?;
+    let mut problems = errors.to_vec();
+    problems.extend(state.displays.dark_outputs());
+    state.show_errors(&problems)?;
     state.x.keys = xkeys;
     Ok(fake_clock)
 }

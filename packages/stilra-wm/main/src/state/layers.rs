@@ -6,28 +6,32 @@ use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::{
 impl Surface {
     /// `Some(exclusive)` for a layer surface, `None` for other roles.
     pub(crate) fn layer_exclusive(&self) -> Option<bool> {
-        self.layer.is_some().then(|| self.exclusive_keyboard())
+        self.layer_shell
+            .role
+            .is_some()
+            .then(|| self.exclusive_keyboard())
     }
 
     pub(crate) fn exclusive_keyboard(&self) -> bool {
-        self.layer_layout.keyboard == KeyboardInteractivity::Exclusive
+        self.layer_shell.layout.keyboard == KeyboardInteractivity::Exclusive
     }
 
     pub(crate) fn is_notification(&self) -> bool {
-        self.layer.is_some() && self.layer_namespace == wm_core::config::NOTIFICATIONS_LAYER
+        self.layer_shell.role.is_some()
+            && self.layer_shell.namespace == wm_core::config::NOTIFICATIONS_LAYER
     }
 
     pub(crate) fn is_panel(&self) -> bool {
-        self.layer.is_some() && self.layer_namespace == "panel"
+        self.layer_shell.role.is_some() && self.layer_shell.namespace == "panel"
     }
 
     pub(super) fn arranged_layer_rect(&self) -> Rect {
-        let layout = self.layer_layout.to_physical(self.scale);
-        let mut rect = layout.rect(self.layer_bounds);
+        let layout = self.layer_shell.layout.to_physical(self.scale);
+        let mut rect = layout.rect(self.layer_shell.bounds);
 
         // Look's fixed-size overlay has internal padding above its query.
         // A 56 px layer inset puts the visible query near 72 logical px.
-        if self.layer_namespace == "lookapp"
+        if self.layer_shell.namespace == "lookapp"
             && layout.stack == 2
             && layout.anchor.is_empty()
             && layout.zone <= 0
@@ -35,7 +39,8 @@ impl Surface {
             && layout.size.1 > 0
         {
             let top = self
-                .layer_bounds
+                .layer_shell
+                .bounds
                 .y
                 .saturating_add(self.scale.to_physical(56));
             rect.y = rect.y.min(top);
@@ -209,12 +214,12 @@ impl LayerLayout {
 
 /// Whether a fullscreen window is current on top-layer surface `s`'s output.
 pub(super) fn under_fullscreen(model: &Desktop, outputs: &[Output], surface: &Surface) -> bool {
-    let index = outputs.iter().position(|o| o.id == surface.layer_output);
-
-    surface.layer.is_some()
-        && surface.stack == 1
-        && model
-            .current_on(index.unwrap_or(0))
+    surface.layer_shell.role.is_some()
+        && surface.order.layer == 1
+        && outputs
+            .iter()
+            .position(|output| output.id == surface.layer_shell.output)
+            .and_then(|index| model.current_on(index))
             .is_some_and(|id| model.fullscreen(id))
 }
 
@@ -227,20 +232,21 @@ impl State {
     pub(crate) fn screenshot_overlay_active(&self) -> bool {
         self.surfaces.iter().any(|s| {
             s.mapped
-                && s.layer.is_some()
-                && s.layer_namespace == "screenshot"
+                && s.layer_shell.role.is_some()
+                && s.layer_shell.namespace == "screenshot"
                 && s.exclusive_keyboard()
         })
     }
 
     pub(crate) fn focus_clicked_layer(&mut self) {
         let target = self
+            .pointer
             .hover
             .over
             .as_ref()
             .and_then(|obj| self.surfaces.iter().find(|s| s.obj == *obj));
         let next = target
-            .and_then(|surface| match &surface.popup {
+            .and_then(|surface| match &surface.popups.xdg {
                 Some(popup) => self
                     .surfaces
                     .iter()
@@ -248,7 +254,8 @@ impl State {
                 None => Some(surface),
             })
             .filter(|s| {
-                s.layer.is_some() && s.layer_layout.keyboard == KeyboardInteractivity::OnDemand
+                s.layer_shell.role.is_some()
+                    && s.layer_shell.layout.keyboard == KeyboardInteractivity::OnDemand
             })
             .map(|s| s.id);
 
@@ -260,19 +267,21 @@ impl State {
 
     /// Places layer surfaces on their outputs, reserves their exclusive
     /// zones from each monitor's usable area and returns the layer surface
-    /// that takes keyboard focus, if any.
+    /// that takes keyboard focus, if any: of equals the one on the focused monitor.
     pub(super) fn arrange_layers(&mut self) -> Option<u32> {
+        let focused = self.model.focused_monitor();
         let mut focus = None;
         let mut priority = None;
 
         for index in 0..self.outputs.len() {
             let (area, candidate) = self.arrange_output_layers(index);
 
-            if let Some((id, rank)) = candidate
-                && priority.is_none_or(|old| rank >= old)
-            {
-                focus = Some(id);
-                priority = Some(rank);
+            if let Some((id, rank)) = candidate {
+                let rank = (rank, index == focused);
+                if priority.is_none_or(|old| rank >= old) {
+                    focus = Some(id);
+                    priority = Some(rank);
+                }
             }
 
             self.model.set_monitor_area(index, area);
@@ -294,31 +303,30 @@ impl State {
         let mut area = bounds;
         let mut focus = None;
 
-        // Layer surfaces of removed outputs stay on the primary output.
-        let on_output = |s: &Surface| {
-            let output = outputs.iter().position(|o| o.id == s.layer_output);
-            output.unwrap_or(0) == index
-        };
+        let id = outputs[index].id;
+        let on_output = |s: &Surface| s.layer_shell.output == id;
 
-        if !self.surfaces.iter().any(|s| s.mapped && s.layer.is_some()) {
+        if !self
+            .surfaces
+            .iter()
+            .any(|s| s.mapped && s.layer_shell.role.is_some())
+        {
             return (area, None);
         }
 
         for stack in [2, 1, -1, -2] {
-            for s in self
-                .surfaces
-                .iter_mut()
-                .filter(|s| s.mapped && s.layer.is_some() && s.stack == stack && on_output(s))
-            {
-                let layout = s.layer_layout.to_physical(s.scale);
+            for s in self.surfaces.iter_mut().filter(|s| {
+                s.mapped && s.layer_shell.role.is_some() && s.order.layer == stack && on_output(s)
+            }) {
+                let layout = s.layer_shell.layout.to_physical(s.scale);
 
                 if hold_notifications && s.is_notification() {
-                    s.layer_bounds = area;
+                    s.layer_shell.bounds = area;
                     continue;
                 }
 
                 if let Some(edge) = layout.exclusive_edge() {
-                    s.layer_bounds = area;
+                    s.layer_shell.bounds = area;
                     layout.reserve(&mut area, edge);
                 }
 
@@ -337,9 +345,11 @@ impl State {
         }
 
         for s in self.surfaces.iter_mut().filter(|s| {
-            s.layer.is_some() && s.layer_layout.exclusive_edge().is_none() && on_output(s)
+            s.layer_shell.role.is_some()
+                && s.layer_shell.layout.exclusive_edge().is_none()
+                && on_output(s)
         }) {
-            s.layer_bounds = if s.layer_layout.zone < 0 {
+            s.layer_shell.bounds = if s.layer_shell.layout.zone < 0 {
                 bounds
             } else {
                 area

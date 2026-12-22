@@ -2,7 +2,7 @@ use super::{Event, Rect, Slot, State, request};
 
 impl State {
     pub(in crate::backend::kms) fn fake_cursor_attached(&self) -> bool {
-        let Some(scanout) = self.scanout.as_ref() else {
+        let Some(scanout) = self.direct.scanout.as_ref() else {
             return false;
         };
 
@@ -17,7 +17,7 @@ impl State {
 
     /// Moves an attached fake cursor plane without rebuilding other planes.
     pub(in crate::backend::kms) fn move_fake_cursor_plane(&mut self, rect: Rect) -> bool {
-        let Some(scanout) = self.scanout.as_mut().filter(|s| s.fake.is_some()) else {
+        let Some(scanout) = self.direct.scanout.as_mut().filter(|s| s.fake.is_some()) else {
             return false;
         };
 

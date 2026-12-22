@@ -9,7 +9,7 @@ use std::{
     path::PathBuf,
 };
 
-use model::{BLOCK, DRIVE, FILESYSTEM};
+use model::{BLOCK, DRIVE, ENCRYPTED, FILESYSTEM};
 pub use model::{Disk, Volume};
 use stilra_dbus::{
     Connection, Kind, Message, Value,
@@ -87,6 +87,56 @@ impl Step {
     }
 }
 
+/// The calls of `action` in the order the drive needs them.
+fn steps(disk: &Disk, action: Action) -> VecDeque<Step> {
+    let mut steps = VecDeque::new();
+
+    if action == Action::Mount {
+        if let Some(volume) = disk
+            .volumes
+            .iter()
+            .filter(|volume| volume.mounts.is_empty())
+            .max_by_key(|volume| volume.size)
+        {
+            steps.push_back(Step {
+                path: volume.path.clone(),
+                interface: FILESYSTEM,
+                method: "Mount",
+                mounts: Vec::new(),
+            });
+        }
+    } else {
+        steps.extend(
+            disk.volumes
+                .iter()
+                .filter(|volume| !volume.mounts.is_empty())
+                .map(|volume| Step {
+                    path: volume.path.clone(),
+                    interface: FILESYSTEM,
+                    method: "Unmount",
+                    mounts: volume.mounts.clone(),
+                }),
+        );
+
+        if action == Action::Eject && disk.removable && disk.can_power_off {
+            steps.extend(disk.unlocked.iter().map(|path| Step {
+                path: path.clone(),
+                interface: ENCRYPTED,
+                method: "Lock",
+                mounts: Vec::new(),
+            }));
+            steps.push_back(Step {
+                path: disk.path.clone(),
+                interface: DRIVE,
+                method: "PowerOff",
+                mounts: Vec::new(),
+            });
+        }
+    }
+
+    steps
+}
+
 struct Pending {
     drive: String,
     serial: u32,
@@ -119,44 +169,7 @@ impl Client {
             return Ok(false);
         }
 
-        let mut steps = VecDeque::new();
-
-        if action == Action::Mount {
-            if let Some(volume) = disk
-                .volumes
-                .iter()
-                .filter(|volume| volume.mounts.is_empty())
-                .max_by_key(|volume| volume.size)
-            {
-                steps.push_back(Step {
-                    path: volume.path.clone(),
-                    interface: FILESYSTEM,
-                    method: "Mount",
-                    mounts: Vec::new(),
-                });
-            }
-        } else {
-            steps.extend(
-                disk.volumes
-                    .iter()
-                    .filter(|volume| !volume.mounts.is_empty())
-                    .map(|volume| Step {
-                        path: volume.path.clone(),
-                        interface: FILESYSTEM,
-                        method: "Unmount",
-                        mounts: volume.mounts.clone(),
-                    }),
-            );
-
-            if action == Action::Eject && disk.removable && disk.can_power_off {
-                steps.push_back(Step {
-                    path: disk.path.clone(),
-                    interface: DRIVE,
-                    method: "PowerOff",
-                    mounts: Vec::new(),
-                });
-            }
-        }
+        let mut steps = steps(disk, action);
 
         let Some(step) = steps.pop_front() else {
             return Ok(false);
@@ -214,7 +227,7 @@ impl Client {
             return Ok((changed, None));
         }
 
-        let mut pending = self.pending.take().unwrap();
+        let mut pending = self.pending.take().expect("checked above");
 
         let result = if message.kind == Kind::Error {
             let busy =

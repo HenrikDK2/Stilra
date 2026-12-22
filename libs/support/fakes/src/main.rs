@@ -1,6 +1,6 @@
 //! `stilra-fakes pulse SOCKET [--microphone] [--dashboard] [--device-list] [--key-feedback]`,
 //! `zerotier`, `stress-dialog` and `wl-window`: the stress run's peers, served by the library
-//! fakes. They print `ready` (or `mapped`) once they serve.
+//! fakes. `logind`: the login service of the monitor test. They print `ready` (or `mapped`) once they serve.
 
 mod stress;
 use std::io::Write;
@@ -53,6 +53,13 @@ fn wl_window(arguments: &[String]) -> std::io::Result<()> {
     })
 }
 
+/// `logind`: the login service on `DBUS_SYSTEM_BUS_ADDRESS`.
+fn logind() -> std::io::Result<()> {
+    let address = std::env::var("DBUS_SYSTEM_BUS_ADDRESS").map_err(std::io::Error::other)?;
+
+    stilra_fakes::logind::serve(&address, ready)
+}
+
 /// `zerotier DIR [PERIOD_MS]`: the unit on `DBUS_SYSTEM_BUS_ADDRESS`, state files in DIR.
 fn zerotier(arguments: &[String]) -> std::io::Result<()> {
     let [directory, rest @ ..] = arguments else {
@@ -79,9 +86,10 @@ fn main() {
         Some("pulse") => pulse(&arguments[1..]),
         Some("stress-dialog") => stress::run(&arguments[1..]),
         Some("zerotier") => zerotier(&arguments[1..]),
+        Some("logind") => logind(),
         Some("wl-window") => wl_window(&arguments[1..]),
         _ => Err(std::io::Error::other(
-            "usage: stilra-fakes pulse|zerotier|stress-dialog|wl-window ...",
+            "usage: stilra-fakes pulse|zerotier|logind|stress-dialog|wl-window ARGUMENTS",
         )),
     };
 

@@ -5,12 +5,12 @@
 //! input event costs no syscall. The timer is never pulled forward or pushed back on input: it
 //! fires at its old deadline, re-checks the last input time and re-arms.
 
-mod battery;
 mod blank;
 mod evaluate;
 mod logind;
 pub(crate) mod screensaver;
 mod stages;
+mod supply;
 mod veil;
 
 #[cfg(feature = "unit-tests")]
@@ -36,7 +36,8 @@ use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_powe
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 use wm_core::config::Idle as IdleConfig;
 
-pub(crate) use veil::{Veil, shade_rgb, shade_xr30};
+pub(crate) use veil::{shade_rgb, shade_xr30};
+use wm_session::idle::{stage, veil::Veil};
 
 pub(crate) const TOKEN: u64 = 1 << 59;
 pub(crate) const SUPPLY_TOKEN: u64 = TOKEN + 1;
@@ -89,7 +90,7 @@ pub(crate) struct Idle {
     /// The deadline the timer holds, if any.
     deadline: Option<u64>,
     /// Stages that already ran since the last input.
-    fired: [bool; stages::COUNT],
+    fired: [bool; stage::COUNT],
     pub(crate) inhibitors: Vec<Inhibitor>,
     /// Active (`!waiting_for_wake`) inhibitor surface IDs, avoiding `O(I * S)` scans.
     pub(super) active_inhibitor_surfaces:
@@ -109,6 +110,8 @@ pub(crate) struct Idle {
     pub(crate) blank_frame: Vec<(u32, u64)>,
     /// Blanked outputs whose black frame was presented: nothing else is visible on them.
     pub(crate) blank_presented: Vec<u32>,
+    /// Blanked outputs a capture composes: once it ends they show black again and may sleep.
+    blank_interrupted: Vec<u32>,
     pub(crate) power_objects: Vec<power::ZwlrOutputPowerV1>,
     /// Lock programs the idle Lock stage started; tests count instead of spawning.
     #[cfg(feature = "unit-tests")]
@@ -135,7 +138,7 @@ impl Idle {
             released_ns: 0,
             was_inhibited: false,
             deadline: None,
-            fired: [false; stages::COUNT],
+            fired: [false; stage::COUNT],
             inhibitors: Vec::new(),
             active_inhibitor_surfaces: Default::default(),
             portal_inhibits: Default::default(),
@@ -147,6 +150,7 @@ impl Idle {
             blank_shown: Vec::new(),
             blank_frame: Vec::new(),
             blank_presented: Vec::new(),
+            blank_interrupted: Vec::new(),
             power_objects: Vec::new(),
             #[cfg(feature = "unit-tests")]
             lock_starts: 0,

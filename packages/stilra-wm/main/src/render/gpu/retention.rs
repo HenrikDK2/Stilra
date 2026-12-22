@@ -30,7 +30,7 @@ impl Retention {
         let mut now = None;
         let mut occupied = false;
         for (index, surface) in state.surfaces.iter().enumerate().filter(|(_, s)| s.mapped) {
-            let keep = surface.solid_pixel.is_none()
+            let keep = surface.image.solid_pixel.is_none()
                 && !dma_replaces_texture(state, canvas, surface)
                 && (holds.holds(surface.id)
                     || canvas.commit_pending(surface.id)
@@ -40,7 +40,7 @@ impl Retention {
             } else if self.parked.is_none()
                 && !self.snapshots.busy()
                 && !keep
-                && surface.solid_pixel.is_none()
+                && surface.image.solid_pixel.is_none()
                 && surface.native_scaled_image().is_some()
                 && !super::lazy::without_texture(surface)
                 && state.can_park_downscaled(
@@ -80,7 +80,7 @@ impl Retention {
                 || self.texture(id) == Some(true)
                 || ghost::ghost_shown(state, id)
                 || hdr::native_shown(state, id)
-                || (id == cursor::TEXTURE && state.cursor.pass.is_some())
+                || (id == cursor::TEXTURE && state.pointer.cursor.pass.is_some())
                 || (id == banner::TEXTURE && banner::Texture::shown(state).is_some())
         }
     }
@@ -110,12 +110,12 @@ fn dma_replaces_texture(state: &State, canvas: &Canvas, surface: &Surface) -> bo
     if surface.scaling.resample
         || !surface.dma.idle()
         || surface.dma.active_copy.is_some()
-        || surface.lazy
+        || surface.image.upload.lazy
     {
         return false;
     }
 
-    let Some(image) = buffer.data::<crate::handlers::linux_dmabuf::Image>() else {
+    let Some(image) = buffer.data::<wm_buffer::dmabuf::Image>() else {
         return false;
     };
     if image.map.is_some() || image.inverted {
@@ -124,10 +124,10 @@ fn dma_replaces_texture(state: &State, canvas: &Canvas, surface: &Surface) -> bo
 
     // A GPU-converted HDR dma-buf needs its SDR shadow texture only while shown;
     // on reveal `dmabuf::shadow::draw` regenerates it directly from the dma-buf.
-    if surface.hdr.as_deref().is_some_and(|hdr| hdr.is_gpu()) {
+    if surface.image.hdr.as_deref().is_some_and(|hdr| hdr.is_gpu()) {
         return !surface_shown(state, surface);
     }
-    if surface.hdr.is_some() {
+    if surface.image.hdr.is_some() {
         return false;
     }
 
@@ -138,14 +138,14 @@ fn dma_replaces_texture(state: &State, canvas: &Canvas, surface: &Surface) -> bo
 
 /// A hidden image can be uploaded on reveal when complete current CPU pixels remain.
 fn keep_texture(state: &State, surface: &Surface) -> bool {
-    if surface.lazy
-        || surface.pixels_lost
+    if surface.image.upload.lazy
+        || surface.image.upload.lost
         || surface.held.is_some()
         || surface.dma.current.is_some()
         || !surface.dma.idle()
         || surface.dma.active_copy.is_some()
-        || surface.ten_bit
-        || surface.hdr.is_some()
+        || surface.image.ten_bit
+        || surface.image.hdr.is_some()
         || surface.rect.is_some()
         || surface.visual.is_some()
         || surface.captured
@@ -159,14 +159,13 @@ fn keep_texture(state: &State, surface: &Surface) -> bool {
         return !surface.native_pixels_held();
     }
 
-    let (width, height) = (surface.image_w, surface.image_h);
-    width <= 0 || height <= 0 || surface.pixels.len() != width as usize * height as usize * 4
+    let (width, height) = (surface.image.w, surface.image.h);
+    width <= 0 || height <= 0 || surface.image.pixels.len() != width as usize * height as usize * 4
 }
 
 #[cfg(feature = "unit-tests")]
 mod dma_tests {
     use super::*;
-    use crate::handlers::linux_dmabuf::Image;
     use crate::state::PixelStorage;
     use std::os::fd::AsFd;
     use std::rc::Rc;
@@ -175,6 +174,7 @@ mod dma_tests {
         external::{ImageSize, Plane},
     };
     use wayland_server::protocol::wl_buffer::WlBuffer;
+    use wm_buffer::dmabuf::Image;
     use wm_core::layout::Rect;
 
     fn dmabuf_buffer(
@@ -247,9 +247,9 @@ mod dma_tests {
         surface.mapped = true;
         surface.rect = None;
         surface.visual = None;
-        surface.image_w = 8;
-        surface.image_h = 4;
-        surface.pixels = PixelStorage::new(8 * 4 * 4);
+        surface.image.w = 8;
+        surface.image.h = 4;
+        surface.image.pixels = PixelStorage::new(8 * 4 * 4);
         surface.dma.current = Some(dmabuf_buffer(&display, &client, false));
 
         // Before Vulkan samples the dma-buf directly, copier/fallback keeps the texture.

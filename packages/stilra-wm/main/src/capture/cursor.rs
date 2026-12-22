@@ -5,15 +5,11 @@
 //! surface), hotspot included. Every cursor change is read once per loop pass,
 //! so pointer motion itself does no capture work and adds no wakeup.
 
-use super::{Content, copy::Source, damage::FrameDamage, policy::Verdict, target::Target};
+use super::{Content, policy::Verdict};
 
-use crate::backend::sprite::{SPAN_PIXELS, blend_le_span, blend_row};
-use crate::cursor_theme::Image;
-use crate::handlers::cursor_shape::Cursor;
 use crate::state::{State, Surface};
+use wm_input::cursor::Cursor;
 
-use std::io;
-use std::sync::Arc;
 use wayland_protocols::ext::image_copy_capture::v1::server::{
     ext_image_copy_capture_cursor_session_v1::ExtImageCopyCaptureCursorSessionV1 as CursorObject,
 };
@@ -21,64 +17,7 @@ use wayland_protocols::ext::image_copy_capture::v1::server::{
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 
-pub(crate) use wm_capture::cursor::Drawn;
-
-const BYTES_PER_PIXEL: usize = 4;
-
-/// The pointer image placed on a source.
-#[derive(Clone)]
-pub(crate) struct Placed {
-    pub(crate) image: Arc<Image>,
-    /// `Cursor::generation` of `image`.
-    pub(crate) generation: u64,
-    /// Where the image sits in source pixels, unclipped: pointer minus hotspot.
-    pub(crate) sprite: Rect,
-}
-
-impl Placed {
-    /// The hotspot (pointer) position in source pixels.
-    pub(crate) fn hotspot_position(&self) -> (i32, i32) {
-        (
-            self.sprite.x + self.image.hotspot.0 as i32,
-            self.sprite.y + self.image.hotspot.1 as i32,
-        )
-    }
-
-    /// What a presented frame shows of the pointer, unclipped.
-    pub(crate) fn drawn(&self) -> Drawn {
-        Drawn {
-            rect: self.sprite,
-            generation: self.generation,
-        }
-    }
-}
-
-/// A sprite draw decided on the main thread.
-#[derive(Clone)]
-pub(crate) struct Draw {
-    pub(crate) placed: Placed,
-    /// The part of the sprite the buffer shows.
-    pub(crate) clipped: Rect,
-}
-
-impl Draw {
-    /// What the buffer holds once the draw landed.
-    pub(crate) fn drawn(&self) -> Drawn {
-        Drawn {
-            rect: self.clipped,
-            generation: self.placed.generation,
-        }
-    }
-}
-
-/// The cursor image as ARGB8888 bytes: the source of a cursor session's frames.
-pub(crate) fn sprite_bytes(image: &Image) -> Vec<u8> {
-    image
-        .pixels
-        .iter()
-        .flat_map(|pixel| pixel.to_le_bytes())
-        .collect()
-}
+pub(crate) use wm_capture::cursor::*;
 
 fn place(cursor: &Cursor, x: i32, y: i32) -> Placed {
     let image = cursor.shared();
@@ -133,86 +72,6 @@ pub(crate) fn find_toplevel(surfaces: &[Surface], window: (u32, u64)) -> Option<
     surfaces
         .iter()
         .find(|s| s.id == surface && s.map_generation == generation && s.mapped)
-}
-
-/// Add the cursor's share of a buffer's damage.
-///
-/// `drawn` is what the buffer last received, `wanted` what it gets now. A move
-/// or a new image damages old and new rectangles, so the copy restores the pixels
-/// under the old sprite from the composed frame. Composed damage touching the
-/// sprite re-copies its whole rectangle, so the sprite is drawn over clean pixels.
-pub(crate) fn track(damage: &mut FrameDamage, drawn: Option<Drawn>, wanted: Option<Drawn>) {
-    if drawn != wanted {
-        damage.add(drawn.map(|d| d.rect).unwrap_or_default());
-        damage.add(wanted.map(|d| d.rect).unwrap_or_default());
-        return;
-    }
-
-    let Some(wanted) = wanted else {
-        return;
-    };
-
-    let touched = damage
-        .rects()
-        .iter()
-        .any(|rect| !rect.clip(wanted.rect).is_empty());
-
-    if touched {
-        damage.add(wanted.rect);
-    }
-}
-
-/// Blend the image over the source pixels inside `draw.clipped` and write the
-/// result. The target already holds the clean source pixels there; the source
-/// supplies what the translucent parts cover.
-pub(crate) fn draw(source: &Source<'_>, target: &Target, draw: &Draw) -> io::Result<()> {
-    let image = &draw.placed.image;
-    let sprite = draw.placed.sprite;
-    let clipped = draw.clipped;
-
-    for y in clipped.y..clipped.y + clipped.h {
-        let row = (y - sprite.y) as usize;
-        let mut x = clipped.x;
-
-        while x < clipped.x + clipped.w {
-            let count = ((clipped.x + clipped.w - x) as usize).min(SPAN_PIXELS);
-            let mut bytes = [0u8; SPAN_PIXELS * BYTES_PER_PIXEL];
-            let span = &mut bytes[..count * BYTES_PER_PIXEL];
-            let start = y as usize * source.stride + x as usize * BYTES_PER_PIXEL;
-            let under = &source.frame[start..start + span.len()];
-
-            blend_le_span(span, Some(under), |pixels| {
-                blend_row(image, row, (x - sprite.x) as usize, pixels);
-            });
-
-            target.write_span(x, y, span)?;
-            x += count as i32;
-        }
-    }
-
-    Ok(())
-}
-
-/// Where the sprite was at the last flush, and when it got there.
-#[derive(Default)]
-pub(crate) struct Pointer {
-    drawn: Option<Drawn>,
-    /// CLOCK_MONOTONIC time of the flush that first saw the sprite at `drawn`.
-    moved_ns: u64,
-}
-
-impl Pointer {
-    /// Record the sprite; returns when it got there, for presentation times.
-    pub(crate) fn update(&mut self, placed: Option<&Placed>) -> u64 {
-        let drawn = placed.map(Placed::drawn);
-
-        if drawn != self.drawn {
-            self.drawn = drawn;
-            self.moved_ns = stilra_sys::time::monotonic_ns();
-        }
-
-        self.moved_ns
-    }
 }
 
 /// What a cursor session last told its client.
@@ -299,17 +158,17 @@ impl State {
             let source = self.capture.cursors[index].source;
 
             let placed = match source {
-                _ if !allowed || self.session_lock.locked() => None,
+                _ if !allowed || self.session.lock.locked() => None,
                 super::Source::Output(id) => self
                     .outputs
                     .iter()
                     .find(|output| output.id == id)
-                    .and_then(|output| local_pointer(pointer?, output.canvas)),
+                    .and_then(|output| pointer?.local_to(output.canvas)),
                 super::Source::Toplevel {
                     surface,
                     generation,
                 } => find_toplevel(&self.surfaces, (surface, generation)).and_then(|toplevel| {
-                    window_sprite(self.hover.position, toplevel, &self.cursor)
+                    window_sprite(self.pointer.hover.position, toplevel, &self.pointer.cursor)
                 }),
             };
 
@@ -324,7 +183,7 @@ impl State {
             return false;
         };
 
-        let key = self.policy.cursor_cache_key(&client, has_portal);
+        let key = self.consent.policy.cursor_cache_key(&client, has_portal);
         let verdict = match self.capture.cursors[index].cached_verdict {
             Some((cached_key, verdict)) if cached_key == key => verdict,
             _ => {
@@ -351,19 +210,19 @@ impl State {
     /// The pointer image changed: cursor-session frames show the new pixels, at the
     /// new size when it differs (new constraints; a pending frame of the old size fails).
     pub(crate) fn refresh_cursor_sprite(&mut self) {
-        let generation = self.cursor.generation();
+        let generation = self.pointer.cursor.generation();
 
         if self.capture.sprite_generation == Some(generation) {
             return;
         }
 
         self.capture.sprite_generation = Some(generation);
-        let image = self.cursor.image();
+        let image = self.pointer.cursor.image();
         let size = Rect::new(0, 0, image.width as i32, image.height as i32);
         let resized = self.capture.sprite_size != (size.w, size.h);
         self.capture.sprite = sprite_bytes(image);
 
-        if self.session_lock.locked() {
+        if self.session.lock.locked() {
             self.capture.sprite.fill(0);
         }
 
@@ -382,21 +241,4 @@ impl State {
             }
         }
     }
-}
-
-pub(super) fn on_output(pointer: &Placed, bounds: Rect) -> bool {
-    let (x, y) = pointer.hotspot_position();
-    (bounds.x..bounds.x + bounds.w).contains(&x) && (bounds.y..bounds.y + bounds.h).contains(&y)
-}
-
-fn local_pointer(pointer: &Placed, bounds: Rect) -> Option<Placed> {
-    if !on_output(pointer, bounds) {
-        return None;
-    }
-
-    let mut placed = pointer.clone();
-    placed.sprite.x -= bounds.x;
-    placed.sprite.y -= bounds.y;
-
-    Some(placed)
 }

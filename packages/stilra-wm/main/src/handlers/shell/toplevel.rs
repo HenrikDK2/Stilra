@@ -41,23 +41,23 @@ impl Surface {
         &mut self,
         model: &Desktop,
     ) -> Option<(i32, i32, bool, bool)> {
-        let (w, h, active, full) = self.next_configure?;
+        let (w, h, active, full) = self.configures.next?;
 
-        if self.resize_serial.is_some()
-            && self.configured.is_some_and(|cfg| cfg.3 == full)
+        if self.window.resize_serial.is_some()
+            && self.configures.sent.is_some_and(|cfg| cfg.3 == full)
             && model.floating(self.id)
         {
             return None;
         }
 
-        self.next_configure = None;
+        self.configures.next = None;
 
         if full && self.mapped {
             // The fullscreen buffer must not become the saved floating size.
-            self.prefer_size = false;
+            self.window.prefer_size = false;
         }
 
-        let (w, h) = if self.prefer_size && !full {
+        let (w, h) = if self.window.prefer_size && !full {
             (0, 0)
         } else {
             (w, h)
@@ -73,7 +73,8 @@ impl Surface {
     ) {
         let rule = self.placement(apps);
         let full = self
-            .top
+            .window
+            .toplevel
             .as_ref()
             .and_then(|top| top.data::<Toplevel>())
             .is_some_and(|top| top.initial_fullscreen.load(Relaxed));
@@ -86,12 +87,13 @@ impl Surface {
                 .inset_by(self.border_width())
         };
         let active = rule.is_none_or(|app| !app.silent);
-        self.next_configure = Some((rect.w.max(1), rect.h.max(1), active, full));
+        self.configures.next = Some((rect.w.max(1), rect.h.max(1), active, full));
     }
 
     pub(crate) fn apply_initial_fullscreen(&self, model: &mut Desktop) {
         if self
-            .top
+            .window
+            .toplevel
             .as_ref()
             .and_then(|top| top.data::<Toplevel>())
             .is_some_and(|top| top.initial_fullscreen.swap(false, Relaxed))
@@ -113,8 +115,8 @@ fn request_fullscreen(s: &mut State, index: usize, role: &Toplevel, on: bool) {
     if !top.mapped {
         role.initial_fullscreen.store(on, Relaxed);
 
-        if top.configured.is_some() || top.next_configure.is_some() {
-            top.queue_initial_toplevel_configure(&s.model, bounds, &s.apps);
+        if top.configures.sent.is_some() || top.configures.next.is_some() {
+            top.queue_initial_toplevel_configure(&s.model, bounds, &s.style.apps);
         }
 
         return;
@@ -129,10 +131,10 @@ fn request_fullscreen(s: &mut State, index: usize, role: &Toplevel, on: bool) {
     s.arrange();
     let top = &mut s.surfaces[index];
     // A client request needs a configure even when the effective state is unchanged.
-    top.configured = None;
+    top.configures.sent = None;
 
     if top.rect.is_none() {
-        top.next_configure = Some((0, 0, false, false));
+        top.configures.next = Some((0, 0, false, false));
     }
 }
 
@@ -169,7 +171,7 @@ tracked_requests!(
         let Some(index) = s
             .surfaces
             .iter()
-            .position(|w| w.obj == *surface && w.top.as_ref() == Some(_obj))
+            .position(|w| w.obj == *surface && w.window.toplevel.as_ref() == Some(_obj))
         else {
             return;
         };
@@ -178,8 +180,8 @@ tracked_requests!(
         match req {
             xdg_toplevel::Request::SetAppId { app_id } => {
                 let app_id = wm_core::text::clamp(&app_id).to_owned();
-                top.pass_combos.clear();
-                top.pass_combos.extend(
+                top.window.pass_combos.clear();
+                top.window.pass_combos.extend(
                     s.seat
                         .keys
                         .pass
@@ -187,10 +189,10 @@ tracked_requests!(
                         .filter(|r| r.matches(&app_id))
                         .map(|r| r.combo),
                 );
-                top.pass_combos.sort_unstable();
-                top.pass_combos.dedup();
+                top.window.pass_combos.sort_unstable();
+                top.window.pass_combos.dedup();
 
-                if top.app_id.as_deref() != Some(&app_id) {
+                if top.window.app_id.as_deref() != Some(&app_id) {
                     stilra_log::info!(
                         "client",
                         client = top.obj.client().map(|client| client.id()),
@@ -200,10 +202,10 @@ tracked_requests!(
                     );
                 }
 
-                top.app_id = Some(app_id);
-                top.settings = s.window.resolve(&s.apps, top.window());
-                top.set_outline(s.outline);
-                s.foreign.changed();
+                top.window.app_id = Some(app_id);
+                top.material.settings = s.style.effects.resolve(&s.style.apps, top.window());
+                top.set_outline(s.style.outline);
+                s.shell.foreign.changed();
 
                 if top.mapped {
                     s.panel.dirty = true;
@@ -211,29 +213,31 @@ tracked_requests!(
                 }
             }
             xdg_toplevel::Request::SetParent { parent } => {
-                s.foreign_links.forget_child(surface);
-                s.foreign.changed();
+                s.shell.links.forget_child(surface);
+                s.shell.foreign.changed();
                 let child_id = s.surfaces[index].id;
                 let parent = parent
                     .and_then(|p| {
                         s.surfaces
                             .iter()
-                            .find(|w| w.top.as_ref() == Some(&p))
+                            .find(|w| w.window.toplevel.as_ref() == Some(&p))
                             .map(|w| w.id)
                     })
-                    .filter(|&p| !s.parent_would_cycle(child_id, p));
+                    .filter(|&p| s.parent_allowed(child_id, p));
                 let top = &mut s.surfaces[index];
-                top.parent_id = parent;
+                top.window.parent_id = parent;
 
-                if parent.is_some() && top.float_from_hint(&mut s.model, &s.apps, &mut s.trace) {
+                if parent.is_some()
+                    && top.float_from_hint(&mut s.model, &s.style.apps, &mut s.trace)
+                {
                     s.arrange_after_hint();
                 }
             }
             xdg_toplevel::Request::SetMinSize { width, height } => {
-                top.pending_limits.min = top.scale.size_to_physical((width, height))
+                top.window.pending_limits.min = (width, height);
             }
             xdg_toplevel::Request::SetMaxSize { width, height } => {
-                top.pending_limits.max = top.scale.size_to_physical((width, height))
+                top.window.pending_limits.max = (width, height);
             }
             xdg_toplevel::Request::SetMinimized => {
                 let id = top.id;
@@ -241,14 +245,14 @@ tracked_requests!(
             }
             // Even unchanged or refused maximize requests require a configure.
             xdg_toplevel::Request::SetMaximized => {
-                top.resend_configure = true;
-                top.initial_float = Some(false);
+                top.configures.resend = true;
+                top.window.initial_float = Some(false);
                 let id = top.id;
                 s.set_floating(id, false, None);
             }
             xdg_toplevel::Request::UnsetMaximized => {
-                top.resend_configure = true;
-                top.initial_float = Some(true);
+                top.configures.resend = true;
+                top.window.initial_float = Some(true);
                 let id = top.id;
                 s.client_set_floating(id, true);
             }
@@ -275,9 +279,9 @@ tracked_requests!(
                     );
                 }
             }
-            xdg_toplevel::Request::SetTitle { title } if top.title != title => {
-                top.title = wm_core::text::clamp(&title).to_owned();
-                s.foreign.changed();
+            xdg_toplevel::Request::SetTitle { title } if top.window.title != title => {
+                top.window.title = wm_core::text::clamp(&title).to_owned();
+                s.shell.foreign.changed();
             }
             _ => {}
         }

@@ -105,9 +105,40 @@ impl Pixels for Frame {
         })
     }
 
-    // Plain loops: the generic iterator version costs ~20 ms per full frame at the
-    // test profile's opt-level, and trail checks scan every frame.
+    // Plain loops: the generic iterator versions cost ~20 ms per full frame at the
+    // test profile's opt-level, and many cases scan every frame.
+    fn count(&self, rect: Rect, color: [u8; 3], tolerance: u8) -> usize {
+        let mut near = near(color, tolerance);
+        let mut count = 0;
+
+        for (_, _, quads) in rows(self, rect) {
+            for quad in quads {
+                if near(*quad) {
+                    count += 1;
+                }
+            }
+        }
+
+        count
+    }
+
+    fn uniform(&self, rect: Rect, color: [u8; 3], tolerance: u8) -> bool {
+        let mut near = near(color, tolerance);
+
+        for (_, _, quads) in rows(self, rect) {
+            for quad in quads {
+                if !near(*quad) {
+                    return false;
+                }
+            }
+        }
+
+        true
+    }
+
     fn rows_with_run(&self, rect: Rect, color: [u8; 3], tolerance: u8, run: usize) -> Vec<i32> {
+        // Cases call this many times per full frame, so it keeps its own comparison: calling
+        // `near` made `appimage_icons` half a second slower.
         let [red, green, blue] = color;
         let mut matches = Vec::new();
 
@@ -128,6 +159,25 @@ impl Pixels for Frame {
         }
 
         matches
+    }
+}
+
+/// Whether a pixel is within `tolerance` of `color`. Most pixels repeat the one before, whose
+/// answer then stands. Compares channel by channel: tests run without optimization, where a
+/// call per pixel costs more than the rest of the scan.
+fn near([red, green, blue]: [u8; 3], tolerance: u8) -> impl FnMut([u8; 4]) -> bool {
+    let mut last = (blue, green, red);
+    let mut answer = true;
+
+    move |[b, g, r, _]| {
+        if b != last.0 || g != last.1 || r != last.2 {
+            last = (b, g, r);
+            answer = r.abs_diff(red) <= tolerance
+                && g.abs_diff(green) <= tolerance
+                && b.abs_diff(blue) <= tolerance;
+        }
+
+        answer
     }
 }
 
@@ -176,7 +226,9 @@ pub fn max_difference(before: &Frame, after: &Frame, rect: Rect) -> u8 {
     let mut largest = 0;
     for (_, old, new) in differing_rows(before, after, rect) {
         for (&a, &b) in old.iter().zip(new) {
-            largest = largest.max(bgra_distance(a, b));
+            if a != b {
+                largest = largest.max(bgra_distance(a, b));
+            }
         }
     }
 
@@ -243,69 +295,4 @@ pub fn bands(rows: &[i32]) -> Vec<[i32; 2]> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn blank() -> Frame {
-        Frame {
-            width: 5,
-            height: 4,
-            bgra: vec![0; 5 * 4 * 4],
-        }
-    }
-
-    #[test]
-    fn comparisons_ignore_alpha_and_clip_to_the_requested_region() {
-        let before = blank();
-        let mut after = blank();
-        after.bgra[3] = 255;
-        assert_eq!(changed(&before, &after, 0), None);
-        assert_eq!(max_difference(&before, &after, [0, 0, 5, 4]), 0);
-
-        let pixels = after.bgra.as_chunks_mut::<4>().0;
-        pixels[6][0] = 3;
-        pixels[8][1] = 7;
-        assert_eq!(changed(&before, &after, 2), Some([1, 1, 3, 1]));
-        let pixels = after.bgra.as_chunks_mut::<4>().0;
-        pixels[19][2] = 5;
-        assert_eq!(changed(&before, &after, 2), Some([1, 1, 4, 3]));
-        assert_eq!(changed(&before, &after, 3), Some([3, 1, 2, 3]));
-        assert_eq!(changed(&before, &after, 5), Some([3, 1, 1, 1]));
-        assert_eq!(changed(&before, &after, 7), None);
-        assert_eq!(max_difference(&before, &after, [-1, -1, 4, 3]), 3);
-        assert_eq!(max_difference(&before, &after, [2, 1, 5, 5]), 7);
-        assert_eq!(max_difference(&before, &after, [4, 3, 2, 2]), 5);
-        assert_eq!(max_difference(&before, &after, [5, 0, 3, 4]), 0);
-    }
-
-    #[test]
-    fn threshold_matches_the_full_scan_even_with_different_clipping() {
-        let before = blank();
-
-        for (width, height) in [(5, 4), (4, 5), (5, 2)] {
-            let mut after = Frame {
-                width,
-                height,
-                bgra: vec![0; width * height * 4],
-            };
-            after.bgra[3] = 255;
-            after.bgra[12] = 6;
-            after.bgra[width * height * 4 - 3] = 17;
-            for rect in [[0, 0, 5, 4], [-2, -2, 4, 4], [3, 0, 2, 4], [5, 0, 2, 1]] {
-                let expected = before
-                    .pixels(rect)
-                    .zip(after.pixels(rect))
-                    .map(|((_, _, a), (_, _, b))| distance(a, b))
-                    .max()
-                    .unwrap_or(0);
-                assert_eq!(max_difference(&before, &after, rect), expected);
-                for tolerance in [0, 5, 6, 16, 17, 255] {
-                    assert_eq!(
-                        differs(&before, &after, rect, tolerance),
-                        expected > tolerance
-                    );
-                }
-            }
-        }
-    }
-}
+mod tests;

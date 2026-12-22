@@ -38,6 +38,7 @@ pub(crate) struct DragDrop {
 impl State {
     pub(crate) fn update_dnd_modifiers(&mut self) {
         if let Some(offer) = self
+            .selection
             .drag_drop
             .as_ref()
             .and_then(|drag| drag.target.as_ref())
@@ -50,7 +51,7 @@ impl State {
     }
 
     pub(super) fn update_dnd_cursor(&mut self) {
-        let Some(drag) = self.drag_drop.as_ref() else {
+        let Some(drag) = self.selection.drag_drop.as_ref() else {
             return;
         };
 
@@ -88,11 +89,12 @@ impl State {
             return;
         };
 
-        if self.drag.is_some() || self.drag_drop.is_some() || self.session_lock.locked() {
+        if self.drag.is_some() || self.selection.drag_drop.is_some() || self.session.lock.locked() {
             return;
         }
 
         let is_cursor = self
+            .pointer
             .cursor
             .source
             .as_ref()
@@ -102,7 +104,7 @@ impl State {
         if let Some(object) = &icon
             && (is_cursor
                 || self.surface_mut(object).is_some_and(|surface| {
-                    !surface.drag_icon && (surface.has_role() || surface.xdg.is_some())
+                    !surface.drag.role && (surface.has_role() || surface.xdg.is_some())
                 }))
         {
             device.post_error(wl_data_device::Error::Role, "drag icon already has a role");
@@ -124,31 +126,15 @@ impl State {
         }
 
         if let Some(surface) = icon.as_ref().and_then(|object| self.surface_mut(object)) {
-            surface.drag_icon = true;
-            surface.stack = 3;
-            if let Some((x, y)) = surface.pending_drag_offset.take() {
-                surface.drag_offset.0 = surface.drag_offset.0.saturating_add(x);
-                surface.drag_offset.1 = surface.drag_offset.1.saturating_add(y);
+            surface.drag.role = true;
+            surface.order.layer = 3;
+            if let Some((x, y)) = surface.drag.pending_offset.take() {
+                surface.drag.offset.0 = surface.drag.offset.0.saturating_add(x);
+                surface.drag.offset.1 = surface.drag.offset.1.saturating_add(y);
             }
-            if !surface.mapped
-                && let Some(cached) = surface.cursor_pixels.take()
-            {
-                let mut pixels = crate::state::PixelStorage::new(cached.image.pixels.len() * 4);
-                for (dst, &px) in pixels
-                    .as_chunks_mut::<4>()
-                    .0
-                    .iter_mut()
-                    .zip(&cached.image.pixels)
-                {
-                    *dst = px.to_le_bytes();
-                }
-                surface.pixels = pixels;
-                surface.image_w = cached.image.width as i32;
-                surface.image_h = cached.image.height as i32;
-                surface.alpha = true;
-                surface.has_committed_buffer = true;
-                surface.mapped = true;
-                surface.refresh_geometry();
+            if !surface.mapped {
+                surface.inherit_roleless_pixels();
+                surface.image.committed |= surface.mapped;
             }
         }
 
@@ -159,7 +145,7 @@ impl State {
         }
 
         self.take_drag_press();
-        self.drag_drop = Some(DragDrop {
+        self.selection.drag_drop = Some(DragDrop {
             source: offered,
             origin,
             grab,
@@ -172,20 +158,20 @@ impl State {
     }
 
     pub(crate) fn update_dnd(&mut self, time: u32) -> bool {
-        let Some(mut drag) = self.drag_drop.take() else {
+        let Some(mut drag) = self.selection.drag_drop.take() else {
             return false;
         };
 
         if !drag.origin.is_alive()
-            || self.session_lock.locked()
+            || self.session.lock.locked()
             || drag.source.as_ref().is_some_and(|s| !s.is_alive())
         {
-            self.drag_drop = Some(drag);
+            self.selection.drag_drop = Some(drag);
             self.finish_drag(false);
             return true;
         }
 
-        let point = drag.grab.point(self.hover.position);
+        let point = drag.grab.point(self.pointer.hover.position);
         self.position_drag_icon(drag.icon.as_ref(), Some(point));
         self.move_dnd_toplevel(&mut drag, point);
         let hit = self.drag_hit(point, drag.moving).filter(|(surface, ..)| {
@@ -215,7 +201,7 @@ impl State {
                 if time != 0 {
                     target.device.motion(time, x, y);
                 }
-            } else if let Some(device) = self.clipboard.drag_device(&surface) {
+            } else if let Some(device) = self.selection.clipboard.drag_device(&surface) {
                 let offer = drag
                     .source
                     .as_ref()
@@ -231,7 +217,7 @@ impl State {
             }
         }
 
-        self.drag_drop = Some(drag);
+        self.selection.drag_drop = Some(drag);
 
         if target_changed {
             self.update_dnd_cursor();
@@ -270,7 +256,7 @@ impl State {
     }
 
     pub(crate) fn cleanup_dnd(&mut self) {
-        let dead = self.drag_drop.as_ref().is_some_and(|drag| {
+        let dead = self.selection.drag_drop.as_ref().is_some_and(|drag| {
             !drag.origin.is_alive() || drag.source.as_ref().is_some_and(|s| !s.is_alive())
         });
         if dead {

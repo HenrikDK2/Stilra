@@ -43,6 +43,7 @@ fn distant_damage_reads_only_changed_pixels_and_preserves_every_gap() {
             .finish_capture(CaptureTargets {
                 reads_frame: true,
                 size,
+                drawn: size,
                 frame: &mut frame,
                 hdr_bytes: &mut hdr_bytes,
                 stream: None,

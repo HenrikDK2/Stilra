@@ -123,8 +123,9 @@ impl Mask {
             return;
         }
 
-        self.temp.resize(self.pixels.len(), 0);
-        self.sums.resize(self.width, 0u64);
+        let mut scratch = self.scratch.take().unwrap_or_default();
+        scratch.temp.resize(self.pixels.len(), 0);
+        scratch.sums.resize(self.width, 0u64);
 
         for radius in box_radii(sigma) {
             if radius == 0 {
@@ -132,13 +133,15 @@ impl Mask {
             }
 
             let filter = BoxFilter::new(radius);
-            self.box_blur_rows(filter);
-            self.box_blur_columns(filter);
+            self.box_blur_rows(filter, &mut scratch.temp);
+            self.box_blur_columns(filter, &scratch.temp, &mut scratch.sums);
         }
+
+        self.scratch = Some(scratch);
     }
 
     /// Horizontal pass from `pixels` into `temp`. Samples outside the row count as zero.
-    fn box_blur_rows(&mut self, filter: BoxFilter) {
+    fn box_blur_rows(&self, filter: BoxFilter, temp: &mut [u8]) {
         let width = self.width;
         let radius = filter.radius;
 
@@ -148,12 +151,12 @@ impl Mask {
 
             // Identical source rows blur to identical output rows.
             if y > 0 && row == &self.pixels[start - width..start] {
-                self.temp.copy_within(start - width..start, start);
+                temp.copy_within(start - width..start, start);
                 continue;
             }
 
             // Sliding sum over samples x - radius ..= x + radius.
-            let blurred = &mut self.temp[start..start + width];
+            let blurred = &mut temp[start..start + width];
             let mut sum: u64 = row.iter().take(radius).map(|&value| value as u64).sum();
 
             for (x, output) in blurred.iter_mut().enumerate() {
@@ -172,16 +175,16 @@ impl Mask {
 
     /// Vertical pass from `temp` back into `pixels`, keeping one running sum
     /// per column in `sums`. Rows outside the mask count as zero.
-    fn box_blur_columns(&mut self, filter: BoxFilter) {
+    fn box_blur_columns(&mut self, filter: BoxFilter, temp: &[u8], sums: &mut [u64]) {
         let width = self.width;
         let height = self.height;
         let radius = filter.radius;
 
         // Prime the sums with the rows below the first output row.
-        self.sums.fill(0);
+        sums.fill(0);
 
-        for row in self.temp.chunks_exact(width).take(radius) {
-            add_row(&mut self.sums, row);
+        for row in temp.chunks_exact(width).take(radius) {
+            add_row(sums, row);
         }
 
         for y in 0..height {
@@ -193,7 +196,7 @@ impl Mask {
                 let entering = (y + radius) * width;
                 let leaving = (y - radius - 1) * width;
 
-                if self.temp[entering..entering + width] == self.temp[leaving..leaving + width] {
+                if temp[entering..entering + width] == temp[leaving..leaving + width] {
                     self.pixels.copy_within(start - width..start, start);
                     continue;
                 }
@@ -201,15 +204,15 @@ impl Mask {
 
             if y > radius {
                 let leaving = (y - radius - 1) * width;
-                subtract_row(&mut self.sums, &self.temp[leaving..]);
+                subtract_row(sums, &temp[leaving..]);
             }
 
             if y + radius < height {
                 let entering = (y + radius) * width;
-                add_row(&mut self.sums, &self.temp[entering..]);
+                add_row(sums, &temp[entering..]);
             }
 
-            for (output, &sum) in self.pixels[start..].iter_mut().zip(&self.sums) {
+            for (output, &sum) in self.pixels[start..].iter_mut().zip(&*sums) {
                 *output = filter.average(sum);
             }
         }
@@ -316,7 +319,67 @@ impl Canvas<'_> {
 fn blit_pixel(pixel: &mut u32, source: u32, alpha: u8) {
     if alpha == 255 && source >> 24 == 255 {
         *pixel = source;
-    } else if alpha != 0 {
+    } else if alpha != 0 && source != 0 {
+        // A clear pixel changes nothing, and close to half of an icon is clear.
         Color(source).over(pixel, alpha);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use stilra_sys_pixels::coverage::over_pixel;
+
+    /// Skipped and copied pixels must come out as the full blend gives them.
+    #[test]
+    fn masked_pixels_match_the_blend_of_each_pixel() {
+        let mut state = 0x9e37_79b9u32;
+        let mut random = || {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state
+        };
+        let (width, height) = (23, 17);
+        let source: Vec<u32> = (0..width * height)
+            .map(|index| match index % 5 {
+                0 | 1 => 0,
+                2 => random() | 0xff00_0000,
+                _ => random(),
+            })
+            .collect();
+
+        // As stored, enlarged and reduced.
+        for (across, down) in [(23, 17), (40, 31), (9, 5)] {
+            let mask = crate::Mask {
+                width: across,
+                height: down,
+                pixels: (0..across * down)
+                    .map(|index| [255, 0, random() as u8][index % 3])
+                    .collect(),
+                ..Default::default()
+            };
+            let mut pixels: Vec<u32> = (0..across * down).map(|_| random()).collect();
+            let before = pixels.clone();
+            let area = Rect {
+                x: 0,
+                y: 0,
+                width: across as u32,
+                height: down as u32,
+            };
+            Canvas::new(&mut pixels, across as u32, down as u32, across).blit_masked(
+                &source,
+                (width, height),
+                area,
+                &mask,
+            );
+
+            for (index, pixel) in pixels.into_iter().enumerate() {
+                let (x, y) = (index % across, index / across);
+                let shown = source[y * height / down * width + x * width / across];
+                let expected = over_pixel(before[index], shown, mask.pixels[index]);
+                assert_eq!(pixel, expected, "{shown:x} at {x},{y} of {across}x{down}");
+            }
+        }
     }
 }

@@ -13,8 +13,8 @@ use std::collections::HashMap;
 pub(crate) use findings::missed_time;
 pub use surfaces::Source;
 
-/// A hashable stand-in for a Python dict key or set member: integral numbers (and bools)
-/// compare equal across `int`/`float` like Python's `1 == 1.0`.
+/// A hashable stand-in for a JSON value used as a key: integral numbers (and bools)
+/// compare equal across integers and floats (`1` and `1.0`).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
     Int(i128),
@@ -36,7 +36,7 @@ pub fn key(value: &Value) -> Key {
     }
 }
 
-/// Values grouped by a key in first-seen order (Python `defaultdict(list)` iteration).
+/// Values grouped by a key in first-seen order.
 pub struct Groups<'a> {
     index: HashMap<Key, usize>,
     pub rows: Vec<(&'a Value, Vec<&'a Value>)>,
@@ -60,7 +60,7 @@ impl<'a> Groups<'a> {
     }
 }
 
-/// Python `analysis.distribution`: sample count, nearest-rank p50/p95/p99 and max, or `None`.
+/// Sample count, nearest-rank p50/p95/p99 and max, or `None`.
 pub fn distribution(values: impl IntoIterator<Item = Value>) -> Value {
     let mut ordered: Vec<Value> = values
         .into_iter()
@@ -85,7 +85,7 @@ pub fn distribution(values: impl IntoIterator<Item = Value>) -> Value {
     }
 }
 
-/// Python `frame.get("duration_ns") or frame["stages_ns"].get("compose") or 0`.
+/// Time spent on a frame: its duration, else its compose stage, else 0.
 pub fn frame_time(frame: &Value) -> Value {
     let duration = &frame["duration_ns"];
 

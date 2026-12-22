@@ -2,9 +2,7 @@ use crate::image::Image;
 use std::collections::VecDeque;
 use std::time::Instant;
 use stilra_dbus::{Message, Value};
-#[path = "protocol.rs"]
 mod protocol;
-#[path = "snapshot.rs"]
 mod snapshot;
 
 pub const NAME: &str = "org.freedesktop.Notifications";
@@ -316,11 +314,11 @@ impl Notifications {
             .position(|n| n.id == replaces && n.open && n.owner == owner);
 
         if let Some(index) = replaced_index {
-            return self.history.remove(index).unwrap().id;
+            return self.history.remove(index).expect("found above").id;
         }
 
         if self.history.len() == HISTORY_LIMIT {
-            let oldest = self.history.back().unwrap().id;
+            let oldest = self.history.back().expect("the history is full").id;
             signals.extend(self.close(oldest, CloseReason::Undefined));
 
             if self.history.back().is_some_and(|item| item.id == oldest) {

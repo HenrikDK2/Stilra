@@ -62,7 +62,11 @@ pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std
         return Ok(Some(Startup {
             path: None,
             watch: None,
-            loaded: source::Loaded { config, keyboard },
+            loaded: source::Loaded {
+                config,
+                keyboard,
+                warnings: Vec::new(),
+            },
             errors: Vec::new(),
         }));
     }
@@ -111,13 +115,13 @@ impl Companions {
             notifications: config.notifications,
         };
 
-        state.notice.configure(terminal, launcher, path);
+        state.overlays.notice.configure(terminal, launcher, path);
         companions.configure(state, path);
         crate::diagnostics::phase("companions-spawned");
     }
 
     pub(crate) fn configure(self, state: &mut State, path: Option<&Path>) {
-        if !state.greeter {
+        if !state.session.greeter {
             state.configure_wallpaper(self.wallpaper, self.wallpaper_off, path);
             state.configure_notifications(self.notifications, path);
             state.configure_panel(self.panel, path);
@@ -132,17 +136,19 @@ impl State {
         keyboard: Option<PreparedLayouts>,
     ) -> io::Result<()> {
         self.apply_policies(config.disable_tearing, config.click_to_focus, config.idle);
-        self.profile_capture.configure(config.profile_auto_dump);
-        self.profile_capture
+        self.diagnostics.capture.configure(config.profile_auto_dump);
+        self.diagnostics
+            .capture
             .set_session_max(config.profile_session_max_mib);
-        self.programs
+        self.session
+            .programs
             .configure_spawns(&config.keys.commands, &config.keyboard_layouts);
-        self.programs.configure_bell(config.bell.as_deref());
+        self.session.programs.configure_bell(config.bell.as_deref());
         self.configure_bell_flash(config.bell_flash.unwrap_or_default());
         self.seat.keys = config.keys;
-        self.theme = config.theme;
+        self.style.theme = config.theme;
         self.refresh_indicator_colors();
-        self.apply_window_settings(config.window, (&self.theme).into(), config.animations);
+        self.apply_window_settings(config.window, (&self.style.theme).into(), config.animations);
         self.apply_apps(config.apps, config.screenshare);
         self.render
             .anim

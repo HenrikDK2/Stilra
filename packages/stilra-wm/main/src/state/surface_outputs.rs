@@ -2,7 +2,7 @@
 //! its rectangle overlaps. Hidden and unmapped surfaces are on none.
 
 use super::{Output, State};
-use crate::handlers::output::output_id;
+use crate::output::outputs::output_id;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_output;
 use wm_core::layout::Rect;
@@ -46,8 +46,18 @@ impl State {
                 .filter(|_| surface.mapped)
                 .map_or((0, None), |rect| overlaps(&self.outputs, rect));
 
-            if surface.output != primary
-                && self.per_output_hdr.is_some()
+            let several = self.views.several();
+
+            if surface.output != primary && several {
+                let color = |id| self.views.color_of(id, &self.render);
+
+                if color(surface.output) != color(primary) {
+                    self.displays
+                        .color
+                        .surface_preferred(&surface.obj, false, color(primary));
+                }
+            } else if surface.output != primary
+                && self.hdr.per_output.is_some()
                 && self.render.output_color.is_some()
             {
                 let sdr = |id| {
@@ -58,19 +68,21 @@ impl State {
                 };
 
                 if sdr(surface.output) != sdr(primary) {
-                    self.color_protocol
-                        .surface_preferred(&surface.obj, sdr(primary));
+                    self.displays
+                        .color
+                        .surface_preferred(&surface.obj, sdr(primary), None);
                 }
             }
 
             surface.output = primary;
+            surface.last_output = primary.or(surface.last_output);
             let old = surface.entered;
 
             if mask == old {
                 continue;
             }
 
-            for object in &self.wl_outputs {
+            for object in &self.displays.wl {
                 if !object.is_alive() || !object.id().same_client_as(&surface.obj.id()) {
                     continue;
                 }
@@ -87,7 +99,7 @@ impl State {
             surface.entered = mask;
 
             // Foreign toplevel handles report the same outputs.
-            self.foreign.changed();
+            self.shell.foreign.changed();
         }
     }
 

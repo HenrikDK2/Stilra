@@ -2,7 +2,6 @@
 //! default solid-color window.
 use super::*;
 
-#[path = "shm_race_client.rs"]
 mod shm_race_client;
 
 /// Runs the self-contained client for `mode`; `None` for the default window modes.

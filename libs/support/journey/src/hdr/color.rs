@@ -1,6 +1,7 @@
 //! The SDR-to-BT.2020 matrix the compositor builds, from chromaticities.
 
 use super::{PRIMARIES, Primaries};
+use std::sync::LazyLock;
 
 pub(super) type Matrix = [[f64; 3]; 3];
 
@@ -53,7 +54,17 @@ fn basis(primaries: &Primaries) -> Matrix {
 
 /// Linear SDR RGB to linear BT.2020, the way the compositor builds it: `native` maps
 /// sRGB codes onto the panel gamut (negative lobes clipped, near-unit rows normalised).
-pub(super) fn matrix(native: bool) -> Matrix {
+/// Comparing a frame needs it for every colour, so each is built once.
+pub(super) fn matrix(native: bool) -> &'static Matrix {
+    static MATRICES: [LazyLock<Matrix>; 2] = [
+        LazyLock::new(|| build(false)),
+        LazyLock::new(|| build(true)),
+    ];
+
+    &MATRICES[usize::from(native)]
+}
+
+fn build(native: bool) -> Matrix {
     let panel = PRIMARIES.map(|point| point.map(|v| (v * 1024.0).round() / 1024.0));
     let source = basis(if native { &panel } else { &SRGB });
     let m = mul(&invert(&basis(&BT2020)), &source);

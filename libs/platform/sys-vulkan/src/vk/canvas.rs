@@ -8,7 +8,8 @@ use super::effect_pool::EffectImages;
 use super::ffi::*;
 use super::host_pixels::HostPixels;
 use super::output_stage::OutputStage;
-use super::staging::{Staging, UploadRing};
+use super::readback::Readback;
+use super::staging::UploadRing;
 use super::submission::Submission;
 use super::texture::{Texture, color_range, record_image_barrier};
 
@@ -42,6 +43,8 @@ pub struct Area {
 /// Fields drop in order: drain the command slot before freeing referenced resources.
 pub struct Canvas {
     pub(super) slot: Submission,
+    /// Desktop coordinate of the target's top-left pixel; nonzero on a second monitor.
+    pub(super) origin: (i32, i32),
     pub(super) target: OutputTarget,
     pub(super) effects: EffectImages,
     /// Scanout swapchain: the other targets, by index; `target` is `chain[current]`,
@@ -76,17 +79,7 @@ pub struct Canvas {
     /// Light and PQ images of the HDR output stage, made by its first frame.
     pub(super) hdr: Option<OutputStage>,
     pub(super) sdr: Option<super::layers::EffectImage>,
-    pub(super) capture: Option<Staging>,
-    /// Region written to the persistent capture mappings by this submission.
-    pub(super) capture_area: Option<Area>,
-    pub(super) capture_ready: bool,
-    /// Packed BGRA regions. The same offsets drive transfer and host unpacking.
-    pub(super) capture_copies: Vec<BufferImageCopy>,
-    pub(super) capture_planes: super::CapturePlanes,
-    pub(super) capture_codes: Option<Staging>,
-    pub(super) capture_codes_area: Option<Area>,
-    /// Layers copied over the capture readback after the frame copy.
-    pub(super) capture_patches: Vec<super::LayerImage>,
+    pub(super) capture: Readback,
     /// The scene pass painted the scene image, which the light pass samples (sdr.rs).
     pub(super) scene_light: bool,
     /// SDR tuning the light pass runs after its code pass.
@@ -110,6 +103,7 @@ impl Canvas {
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
         Ok(Self {
             slot: Submission::new(graphics.clone())?,
+            origin: (0, 0),
             uploads: UploadRing::new(&graphics)?,
             commits: CommitCopies::default(),
             target: OutputTarget::new(graphics, width, height)?,
@@ -129,14 +123,7 @@ impl Canvas {
             ycbcr: Default::default(),
             hdr: None,
             sdr: None,
-            capture: None,
-            capture_area: None,
-            capture_ready: false,
-            capture_copies: Vec::new(),
-            capture_planes: super::CapturePlanes::Disabled,
-            capture_codes: None,
-            capture_codes_area: None,
-            capture_patches: Vec::new(),
+            capture: Readback::default(),
             scene_light: false,
             tune: Default::default(),
             mirror: Default::default(),
@@ -156,6 +143,16 @@ impl Canvas {
     /// `BrokenPipe` for `VK_ERROR_DEVICE_LOST`, which a signalled fence alone hides.
     pub fn completed(&self) -> Result<()> {
         self.slot.wait()
+    }
+
+    /// Whether no submitted frame is still running.
+    pub fn idle(&self) -> Result<bool> {
+        self.slot.ready()
+    }
+
+    /// Counts the frames begun on this canvas.
+    pub fn frame(&self) -> u64 {
+        self.recording
     }
 
     /// Release resources removed by the last frame once the submission has finished.
@@ -192,11 +189,7 @@ impl Canvas {
         self.pending_layout = None;
         self.pending_pq_layout = None;
         self.commits.complete();
-        self.capture_area = None;
-        self.capture_copies.clear();
-        self.capture_ready = false;
-        self.capture_codes_area = None;
-        self.capture_patches.clear();
+        self.capture.rewind();
         self.scene_light = false;
         self.tune.clear();
 
@@ -253,8 +246,8 @@ impl Canvas {
             )
         };
 
-        let extent = self.target.extent;
-        Paint::new(self, (0, 0), extent)
+        let (origin, extent) = (self.origin, self.target.extent);
+        Paint::new(self, origin, extent)
     }
 
     /// Records a full memory barrier moving the attachment between layouts.
@@ -333,7 +326,7 @@ impl Canvas {
         if mirrored {
             self.mirror.ready = true;
         }
-        self.capture_ready = self.capture_area.is_some();
+        self.capture.ready = self.capture.area.is_some();
         self.pq_reads.submitted(self.recording);
         self.dmabufs.publish(fd.as_fd());
         self.created.clear();

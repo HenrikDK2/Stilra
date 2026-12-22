@@ -16,7 +16,7 @@ requests!(
     (),
     |state, _manager, request, _data, init| {
         if let manager::Request::CreateInhibitor { id, surface } = request {
-            state.idle.inhibit(init.init(id, ()), surface);
+            state.session.idle.inhibit(init.init(id, ()), surface);
         }
     }
 );

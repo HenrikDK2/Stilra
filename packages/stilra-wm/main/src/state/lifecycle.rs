@@ -16,11 +16,10 @@ impl State {
         }
     }
 
-    #[expect(clippy::too_many_lines, reason = "one line per Surface field")]
     pub fn new_surface(&mut self, obj: WlSurface) {
         let id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1).max(1);
-        self.child_queue.reserve(self.surfaces.len() + 1);
+        self.scratch.children.reserve(self.surfaces.len() + 1);
         let xclient = self.track_xclient(&obj);
         let decoration_scale = self.focused_output_scale();
 
@@ -31,127 +30,65 @@ impl State {
         };
 
         self.surfaces.push(Surface {
-            log: Default::default(),
+            trace: Default::default(),
             dma: Default::default(),
-            map_generation: 0,
-            picker_focus_serial: 0,
-            color: None,
-            sync: None,
-            tearing: Default::default(),
-            alpha_modifier: crate::handlers::staged::Staged::new(
-                crate::handlers::alpha_modifier::OPAQUE,
-            ),
-            content_type: crate::handlers::staged::Staged::new(Default::default()),
-            scaling: Default::default(),
-            representation: None,
             held: None,
-            has_committed_buffer: false,
+            hints: Default::default(),
+            scaling: Default::default(),
+            sync: None,
             x: crate::xwayland::XSurface {
                 client: xclient,
                 ..Default::default()
             },
-            xpending: None,
-            xrole: false,
-            blur: Default::default(),
-            backdrop: Default::default(),
-            opaque: Default::default(),
-            pending_opaque: None,
-            input_region: None,
-            pending_input_region: InputRegionUpdate::Preserve,
-            settings: self.window,
-            effects: Default::default(),
-            force_opaque: false,
-            popup: None,
-            pending_popup: None,
-            ime_popup: None,
+            xwayland: Default::default(),
+            material: Material {
+                settings: self.style.effects,
+                ..Default::default()
+            },
+            regions: Default::default(),
+            popups: Default::default(),
             sub: None,
             obj,
             id,
             xdg: None,
-            limits: Default::default(),
-            pending_limits: Default::default(),
-            initial_float: None,
-            anchor_buffer: (false, false),
-            stack_root: None,
-            lift: 0,
-            parent_id: None,
-            modal: false,
-            ever_floated: false,
-            resize_serial: None,
-            prefer_size: false,
-            app_id: None,
-            tag: None,
-            title: String::new(),
-            pass_combos: Vec::new(),
-            top: None,
-            layer: None,
+            window: Default::default(),
+            layer_shell: Default::default(),
             lock: None,
-            layer_namespace: String::new(),
-            initial_layer: 0,
-            layer_layout: Default::default(),
-            pending_layer: Default::default(),
-            layer_bounds: Rect::default(),
-            layer_output: 0,
+            drag: Default::default(),
             scale,
-            decoration_scale,
             entered: 0,
-            stack: 0,
-            drag_icon: false,
-            drag_offset: (0, 0),
-            pending_drag_offset: None,
+            last_output: None,
+            output: None,
+            order: Default::default(),
             mapped: false,
+            map_generation: 0,
             commit_generation: 0,
-            profile_received_ns: 0,
-            profile_lazy_gate: 0,
-            profile_viewport_damage: None,
-            profile_oversized: std::cell::Cell::new((0, 0)),
-            traced_map: false,
             rect: None,
             visual: None,
             active: false,
-            border: false,
-            tiled_outline: false,
-            outline_corners: Default::default(),
-            corner_key: None,
-            outline: self.outline,
-            border_color: self.outline.inactive,
-            marked: false,
-            handle_style: self.render.anim.indicator.machine.config.style
-                == wm_core::config::IndicatorStyle::Handle,
-            handle_color: [0; 4],
-            pending: Default::default(),
-            pending_dirty: true,
-            presentation: Default::default(),
-            timing: Default::default(),
-            callbacks: Vec::with_capacity(4),
-            output: None,
-            submitted_callbacks: 0,
-            vblank_callbacks: 0,
-            completed_callbacks: 0,
-            committed_callbacks: 0,
-            captured: false,
+            decoration: Decoration {
+                border: false,
+                tiled_outline: false,
+                corners: Default::default(),
+                corner_key: None,
+                outline: self.style.outline,
+                border_color: self.style.outline.inactive,
+                indicator: FocusIndicator {
+                    marked: false,
+                    handle: self.render.anim.indicator.machine.config.style
+                        == wm_core::config::IndicatorStyle::Handle,
+                    handle_color: [0; 4],
+                },
+                scale: decoration_scale,
+            },
+            staged: Default::default(),
+            frames: Default::default(),
             // Buffer pixels: a strip taller than the output must keep its rows past the output.
             damage: Damage::new(SURFACE_DAMAGE_SIDE, SURFACE_DAMAGE_SIDE),
-            pixels: PixelStorage::default(),
-            lazy: false,
-            pixels_lost: false,
-            resend_configure: false,
-            shm_source: None,
-            rows: Default::default(),
-            ten_bit: false,
-            hdr: None,
-            solid_rows: vec![],
-            image_w: 0,
-            image_h: 0,
-            solid_pixel: None,
-            cursor_pixels: None,
-            pending_geometry: None,
-            window_geometry: None,
-            geometry: None,
-            alpha: false,
-            configured: None,
-            suspended: false,
-            next_configure: None,
+            image: Default::default(),
+            content: Default::default(),
+            captured: false,
+            configures: Default::default(),
             size: SizeSync::default(),
         });
 
@@ -179,43 +116,50 @@ impl State {
             surface.has_role()
                 || surface.x.window.is_some()
                 || surface
-                    .pending_popup
+                    .popups
+                    .pending
                     .as_ref()
                     .is_some_and(Resource::is_alive)
         })
     }
 
+    /// Resets `obj` for a new role after dropping what its last one left behind.
     pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.cleanup();
-        self.foreign_links.forget_child(obj);
+        self.reset_for_role(obj)
+    }
+
+    /// `prepare` for a handler that just asked `role_taken`, which cleaned up already.
+    pub(crate) fn reset_for_role(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
+        self.shell.links.forget_child(obj);
         let surface = self.surface_mut(obj)?;
-        surface.limits = Default::default();
-        surface.pending_limits = Default::default();
-        surface.initial_float = None;
-        surface.anchor_buffer = (false, false);
-        surface.resize_serial = None;
-        surface.parent_id = None;
-        surface.modal = false;
-        surface.ever_floated = false;
-        surface.prefer_size = false;
-        surface.traced_map = false;
-        surface.configured = None;
-        surface.next_configure = None;
-        surface.hdr = None;
+        surface.window.limits = Default::default();
+        surface.window.pending_limits = Default::default();
+        surface.window.initial_float = None;
+        surface.window.anchor_buffer = (false, false);
+        surface.window.resize_serial = None;
+        surface.window.parent_id = None;
+        surface.window.modal = false;
+        surface.window.ever_floated = false;
+        surface.window.prefer_size = false;
+        surface.trace.mapped = false;
+        surface.configures.sent = None;
+        surface.configures.next = None;
+        surface.image.hdr = None;
         surface.discard_image();
-        surface.pixels_lost = false;
+        surface.image.upload.lost = false;
 
         Some(surface)
     }
 
     /// Applies a null buffer commit. Returns whether a mapped surface was unmapped.
-    pub(super) fn unmap_surface(&mut self, index: usize) -> bool {
+    pub(crate) fn unmap_surface(&mut self, index: usize) -> bool {
         if self.surfaces[index].mapped {
             self.animate_close(index);
         }
 
         // If no snapshot read the texture, release its pending uploads now.
-        if self.surfaces[index].lazy {
+        if self.surfaces[index].image.upload.lazy {
             self.drop_lazy(index);
         }
 
@@ -238,25 +182,25 @@ impl State {
         if let Some(old) = s.rect.take() {
             self.dirty.add(old);
         }
-        self.motion_out.invalidate_hit_cache();
+        self.pointer.motion.invalidate_hit_cache();
         crate::profile::storage::backing(s, crate::profile::storage::Change::Detach);
         s.x.transient_minimized = false;
 
-        if s.layer.is_some() {
-            s.pending_layer = layers::LayerLayout {
-                stack: s.initial_layer,
+        if s.layer_shell.role.is_some() {
+            s.layer_shell.pending_layout = layers::LayerLayout {
+                stack: s.layer_shell.initial_stack,
                 ..Default::default()
             };
-            s.layer_layout = s.pending_layer;
-            s.stack = s.initial_layer;
+            s.layer_shell.layout = s.layer_shell.pending_layout;
+            s.order.layer = s.layer_shell.initial_stack;
         }
 
         self.model.remove(s.id);
-        s.resize_serial = None;
-        s.ever_floated = false;
-        s.prefer_size = false;
-        s.configured = None;
-        s.next_configure = None;
+        s.window.resize_serial = None;
+        s.window.ever_floated = false;
+        s.window.prefer_size = false;
+        s.configures.sent = None;
+        s.configures.next = None;
 
         let id = s.id;
         self.cancel_window_drag(id);
@@ -269,11 +213,11 @@ impl Surface {
     /// After any close snapshot has taken its pixels, forget both the displayed
     /// image and its scaling sources. Viewport requests belong to the surface.
     fn discard_image(&mut self) {
-        if !self.pixels.is_empty() {
-            self.pixels = PixelStorage::default();
+        if !self.image.pixels.is_empty() {
+            self.image.pixels = PixelStorage::default();
         }
-        self.lazy = false;
-        self.solid_rows = Vec::new();
+        self.image.upload.lazy = false;
+        self.image.solid_rows = Vec::new();
         self.scaling.other = None;
         self.scaling.gpu_pixels = None;
         self.scaling.placement = None;
@@ -283,43 +227,4 @@ impl Surface {
 }
 
 #[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
-fn unmap_surface_clears_floating_rect_and_marks_dirty() {
-    let mut scene = crate::testing::scene::Scene::new(1);
-    let idx = scene.surface(0, 4);
-    let rect = Rect::new(10, 20, 100, 80);
-    scene.state.surfaces[idx].mapped = true;
-    scene.state.surfaces[idx].x.floating = true;
-    scene.state.surfaces[idx].rect = Some(rect);
-    scene.state.dirty.clear();
-
-    assert!(scene.state.unmap_surface(idx));
-    assert!(scene.state.surfaces[idx].rect.is_none());
-    assert!(!scene.state.dirty.is_empty());
-}
-
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
-fn cleanup_clears_dangling_parent_id_when_parent_surface_dies() {
-    let mut scene = crate::testing::scene::Scene::new(2);
-    let parent = scene.surface(0, 4);
-    let child = scene.surface(1, 4);
-    let parent_id = scene.state.surfaces[parent].id;
-    let child_id = scene.state.surfaces[child].id;
-    scene.state.surfaces[child].parent_id = Some(parent_id);
-
-    scene.display.handle().backend_handle().kill_client(
-        scene.clients[0].0.id(),
-        wayland_server::backend::DisconnectReason::ConnectionClosed,
-    );
-    scene.display.dispatch_clients(&mut scene.state).unwrap();
-    scene.state.cleanup();
-
-    let survivor = scene
-        .state
-        .surfaces
-        .iter()
-        .find(|s| s.id == child_id)
-        .unwrap();
-    assert_eq!(survivor.parent_id, None);
-}
+mod tests;

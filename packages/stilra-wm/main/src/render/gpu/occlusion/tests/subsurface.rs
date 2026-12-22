@@ -12,13 +12,13 @@ fn setup(state: &mut State) {
     for s in &mut state.surfaces {
         s.mapped = true;
         s.rect = Some(DAMAGE);
-        s.image_w = DAMAGE.w;
-        s.image_h = DAMAGE.h;
+        s.image.w = DAMAGE.w;
+        s.image.h = DAMAGE.h;
     }
     let top = &mut state.surfaces[1];
-    top.alpha = true;
+    top.image.alpha = true;
     top.scaling.current.destination = Some((DAMAGE.w, DAMAGE.h));
-    top.opaque.add(DAMAGE);
+    top.regions.opaque.add(DAMAGE);
 }
 
 fn covered(state: &State) -> Option<Rect> {
@@ -55,17 +55,20 @@ fn only_static_identity_children_at_full_opacity_cover() {
     state.surfaces[1].scaling.current.transform.0 = 2;
     assert_eq!(covered(&state), None);
     state.surfaces[1].scaling.current = Default::default();
-    state.surfaces[1].effects.blur = 9;
+    state.surfaces[1].material.effects.blur = 9;
     assert_eq!(covered(&state), None);
-    state.surfaces[1].effects.blur = 0;
-    state.surfaces[1].effects.opacity = 85;
+    state.surfaces[1].material.effects.blur = 0;
+    state.surfaces[1].material.effects.opacity = 85;
     assert_eq!(covered(&state), None);
-    state.surfaces[1].effects.opacity = 100;
+    state.surfaces[1].material.effects.opacity = 100;
     assert_eq!(covered(&state), Some(DAMAGE));
-    state.surfaces[1].opaque.subtract(Rect::new(0, 0, 1, 1));
+    state.surfaces[1]
+        .regions
+        .opaque
+        .subtract(Rect::new(0, 0, 1, 1));
     assert_eq!(covered(&state), None);
-    state.surfaces[1].opaque.add(DAMAGE);
-    state.surfaces[1].alpha_modifier.apply(u32::MAX - 1);
+    state.surfaces[1].regions.opaque.add(DAMAGE);
+    state.surfaces[1].hints.alpha_modifier.apply(u32::MAX - 1);
     assert_eq!(covered(&state), None);
 }
 
@@ -79,12 +82,12 @@ fn fractional_coverage_requires_the_entire_logical_viewport() {
     let parent = &mut state.surfaces[0];
     parent.scale = scale;
     parent.rect = Some(tile);
-    (parent.image_w, parent.image_h) = (2519, 1440);
+    (parent.image.w, parent.image.h) = (2519, 1440);
     let child = &mut state.surfaces[1];
     child.scale = scale;
     child.scaling.current.destination = Some((logical.w, logical.h));
-    (child.image_w, child.image_h) = (2519, 1440);
-    child.opaque.add(logical);
+    (child.image.w, child.image.h) = (2519, 1440);
+    child.regions.opaque.add(logical);
     state.position_children();
 
     // The logical viewport rounds one pixel wider than the parent's tile.
@@ -101,6 +104,7 @@ fn fractional_coverage_requires_the_entire_logical_viewport() {
     assert_eq!(visibility.of(1), [Rect::new(3859, 0, 2, 1440)]);
 
     state.surfaces[1]
+        .regions
         .opaque
         .subtract(Rect::new(2189, 1251, 1, 1));
     assert_eq!(visible(&state, tile), None);
@@ -113,13 +117,13 @@ fn opaque_child_follows_parent_commit() {
     setup(&mut state);
     let child = state.surfaces[1].obj.clone();
     let parent = state.surfaces[0].obj.clone();
-    state.surfaces[1].pending_opaque = Some(Default::default());
-    state.surfaces[1].pending_dirty = true;
+    state.surfaces[1].regions.pending_opaque = Some(Default::default());
+    state.surfaces[1].staged.dirty = true;
     state.commit(&child);
     assert_eq!(covered(&state), Some(DAMAGE));
     state.commit(&parent);
     state.schedule_commits().unwrap();
-    assert!(!state.surfaces[1].opaque.covers(DAMAGE));
+    assert!(!state.surfaces[1].regions.opaque.covers(DAMAGE));
     assert_eq!(covered(&state), None);
 }
 
@@ -143,8 +147,8 @@ fn detaching_a_child_reveals_its_parent_across_both_damage_clips() {
     };
     parent_visible(&state, false);
     state.dirty.clear();
-    state.surfaces[1].pending = crate::handlers::staged::Update::Clear;
-    state.surfaces[1].pending_dirty = true;
+    state.surfaces[1].staged.buffer = wm_buffer::staged::Update::Clear;
+    state.surfaces[1].staged.dirty = true;
     let child = state.surfaces[1].obj.clone();
     let parent = state.surfaces[0].obj.clone();
     state.commit(&child);
@@ -173,13 +177,18 @@ fn clipping_the_parent_preserves_vulkan_pixels() {
     let logical = Rect::new(0, 0, 83, 42);
     state.surfaces[1].scale = Scale::from_120(138);
     state.surfaces[1].scaling.current.destination = Some((logical.w, logical.h));
-    state.surfaces[1].opaque = Default::default();
+    state.surfaces[1].regions.opaque = Default::default();
     let render = |state: &State| {
         let mut canvas = Canvas::new(graphics.clone(), DAMAGE.w as u32, DAMAGE.h as u32).unwrap();
         let mut uploads = canvas.uploads().unwrap();
         for (index, surface) in state.surfaces.iter().enumerate() {
             uploads
-                .linear_texture(surface.id, DAMAGE.w as u32, DAMAGE.h as u32, surface.alpha)
+                .linear_texture(
+                    surface.id,
+                    DAMAGE.w as u32,
+                    DAMAGE.h as u32,
+                    surface.image.alpha,
+                )
                 .unwrap();
             let pixels = (0..DAMAGE.w * DAMAGE.h)
                 .flat_map(|i| {
@@ -202,7 +211,7 @@ fn clipping_the_parent_preserves_vulkan_pixels() {
         canvas.dump().unwrap()
     };
     for tile in [DAMAGE, Rect::new(-8, 4, DAMAGE.w, DAMAGE.h)] {
-        state.surfaces[1].opaque.add(logical);
+        state.surfaces[1].regions.opaque.add(logical);
         state.surfaces[1].rect = Some(tile);
         let mut visibility = Visible::default();
         let stack = [(0, &state.surfaces[0]), (0, &state.surfaces[1])];
@@ -215,7 +224,7 @@ fn clipping_the_parent_preserves_vulkan_pixels() {
                 .all(|rect| rect.clip(tile).is_empty())
         );
         let pixels = render(&state);
-        state.surfaces[1].opaque = Default::default();
+        state.surfaces[1].regions.opaque = Default::default();
         assert_eq!(covered(&state), None);
         assert_eq!(pixels, render(&state));
     }

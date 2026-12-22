@@ -1,9 +1,17 @@
 use crate::{state::State, trace::Event};
-use std::{collections::BTreeSet, io, time::Instant};
+use std::{
+    collections::BTreeSet,
+    io,
+    os::{fd::AsFd, unix::net::UnixStream},
+    time::{Duration, Instant},
+};
 use stilra_sys::event::{Poll, Timer};
 
 pub const TOKEN: u64 = 11;
 type Start = (String, Vec<String>);
+
+/// Longest wait for the launcher, which bounds its own import at the same time.
+const LAUNCHER_LIMIT: Duration = Duration::from_secs(10);
 
 struct Pending {
     deadline: Instant,
@@ -11,7 +19,24 @@ struct Pending {
     silent: bool,
 }
 
+/// The launcher still imports the session's environment into D-Bus and systemd. A service
+/// that an earlier program activates would start without the display.
+struct Launcher {
+    link: UnixStream,
+    limit: Instant,
+}
+
+impl Launcher {
+    /// It answered, or it is gone: then nobody will.
+    fn done(&self) -> bool {
+        use std::io::Read;
+
+        !matches!((&self.link).read(&mut [0; 1]), Err(error) if error.kind() == io::ErrorKind::WouldBlock)
+    }
+}
+
 pub struct Autostart {
+    launcher: Option<Launcher>,
     scale: u32,
     timer: Timer,
     attempted: BTreeSet<Start>,
@@ -23,6 +48,7 @@ impl Autostart {
         let timer = Timer::registered(poll, TOKEN)?;
 
         Ok(Self {
+            launcher: None,
             scale,
             timer,
             attempted: Default::default(),
@@ -30,16 +56,36 @@ impl Autostart {
         })
     }
 
+    /// Holds every start back until the launcher answers on `link`, if there is one.
+    pub fn wait_for(&mut self, link: Option<UnixStream>, poll: &Poll) -> io::Result<()> {
+        let Some(link) = link else { return Ok(()) };
+        link.set_nonblocking(true)?;
+        poll.watch(link.as_fd(), TOKEN)?;
+        self.launcher = Some(Launcher {
+            link,
+            limit: Instant::now() + LAUNCHER_LIMIT / self.scale,
+        });
+        self.arm(None)
+    }
+
+    /// When the timer has to fire next.
+    fn next(&self) -> Option<Instant> {
+        match &self.launcher {
+            Some(launcher) => Some(launcher.limit),
+            None => self.pending.first().map(|start| start.deadline),
+        }
+    }
+
     pub fn configure(&mut self, state: &State) -> io::Result<()> {
-        if state.greeter {
+        if state.session.greeter {
             return Ok(());
         }
 
-        let armed = self.pending.first().map(|start| start.deadline);
+        let armed = self.next();
         let now = Instant::now();
         let mut pending = Vec::new();
 
-        for app in &state.apps {
+        for app in &state.style.apps {
             let Some(words) = &app.start else { continue };
             let key = (app.pattern.clone(), words.clone());
 
@@ -67,7 +113,21 @@ impl Autostart {
     }
 
     pub fn fired(&mut self, state: &mut State, socket: &str) -> io::Result<()> {
-        if !self.timer.expired()? {
+        let expired = self.timer.expired()?;
+
+        if let Some(launcher) = &self.launcher {
+            if !expired && !launcher.done() {
+                return Ok(());
+            }
+
+            if expired {
+                stilra_log::warn!("startup", "autostart: the session launcher did not answer");
+            }
+
+            state.sync.poll.unwatch(launcher.link.as_fd())?;
+            self.launcher = None;
+            self.timer.set(0)?;
+        } else if !expired {
             return Ok(());
         }
 
@@ -79,7 +139,7 @@ impl Autostart {
                 state.pass_activation_token();
             }
 
-            match state.programs.start(&key.1, socket, Some(&key.0)) {
+            match state.session.programs.start(&key.1, socket, Some(&key.0)) {
                 Ok(pid) => {
                     state.trace.push(Event::Number("autostart", pid.into()));
                     state.share_scope_request(pid, &key.0);
@@ -101,7 +161,7 @@ impl Autostart {
     }
 
     fn arm(&self, armed: Option<Instant>) -> io::Result<()> {
-        let next = self.pending.first().map(|start| start.deadline);
+        let next = self.next();
 
         if next == armed {
             return Ok(());
@@ -112,5 +172,23 @@ impl Autostart {
                 .as_nanos()
                 .max(1) as u64
         }))
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+
+    #[stilra_unit::test]
+    fn a_silent_launcher_holds_programs_back_for_ten_seconds() {
+        let poll = Poll::new().unwrap();
+        let mut autostart = Autostart::new(&poll, 1).unwrap();
+        let (link, _launcher) = UnixStream::pair().unwrap();
+        let before = Instant::now();
+        autostart.wait_for(Some(link), &poll).unwrap();
+
+        let limit = autostart.next().unwrap();
+        assert!(limit >= before + Duration::from_secs(10));
+        assert!(limit <= Instant::now() + Duration::from_secs(10));
     }
 }

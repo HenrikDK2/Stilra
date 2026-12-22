@@ -1,10 +1,32 @@
-use super::{Phase, Session, frame_trace, timing};
-use crate::{handlers::content_type::Kind, state::State};
+use super::{Head, Phase, frame_trace, timing};
+use crate::{commit::hints::ContentKind, state::State};
 use std::io;
+use stilra_sys::event::Timer;
 use wm_kms::plan::vrr::Want;
 
-impl Session<'_> {
-    pub(crate) fn profile_wait(&self, state: &State) -> Option<stilra_trace::profile::Span> {
+/// When the display composes its next frame.
+pub(super) struct Pace {
+    pub timing: timing::Timing,
+    /// What the repaint timer is set to.
+    pub deadline: Option<u64>,
+    pub timer: Timer,
+    /// The deadline passed: draw now.
+    pub due: bool,
+}
+
+impl Pace {
+    pub(super) fn new(timing: timing::Timing, timer: Timer) -> Self {
+        Self {
+            timing,
+            deadline: None,
+            timer,
+            due: false,
+        }
+    }
+}
+
+impl Head<'_> {
+    pub(super) fn profile_wait(&self, state: &State) -> Option<stilra_trace::profile::Span> {
         stilra_trace::profile::span!(
             "repaint-wait",
             [
@@ -22,11 +44,11 @@ impl Session<'_> {
             0
         } else if self.pending.is_some() {
             2
-        } else if self.deadline.is_some() {
+        } else if self.pace.deadline.is_some() {
             3
         } else if self.vblank.pending() {
             2
-        } else if state.dirty.is_empty() && !self.cursor_moved && !state.pending_callbacks() {
+        } else if state.dirty.is_empty() && !self.pointer.moved && !state.pending_callbacks() {
             1
         } else {
             0
@@ -34,28 +56,28 @@ impl Session<'_> {
     }
 
     pub(super) fn cancel_repaint(&mut self) -> io::Result<()> {
-        self.due = false;
+        self.pace.due = false;
 
-        if self.deadline.take().is_some() {
-            self.timer.set_at(0)?;
+        if self.pace.deadline.take().is_some() {
+            self.pace.timer.set_at(0)?;
         }
 
         Ok(())
     }
 
     pub(super) fn wait_for_repaint(&mut self, sequence: u64) -> io::Result<bool> {
-        if self.due {
+        if self.pace.due {
             return Ok(false);
         }
 
-        let Some(deadline) = self.timing.deadline(stilra_sys::time::monotonic_ns()) else {
+        let Some(deadline) = self.pace.timing.deadline(stilra_sys::time::monotonic_ns()) else {
             return Ok(false);
         };
 
-        if self.deadline.is_none() {
-            self.timer.set_at(deadline)?;
-            self.deadline = Some(deadline);
-            frame_trace::scheduled(sequence, deadline, self.timing.lead());
+        if self.pace.deadline.is_none() {
+            self.pace.timer.set_at(deadline)?;
+            self.pace.deadline = Some(deadline);
+            frame_trace::scheduled(sequence, deadline, self.pace.timing.lead());
             stilra_trace::profile::instant!("repaint-scheduled", [deadline, 0, 0, 0]);
         }
 
@@ -77,7 +99,7 @@ impl Session<'_> {
             return Ok(false);
         };
 
-        if !self.enabled && timing::callbacks_only(state) {
+        if !self.vrr.enabled && timing::callbacks_only(state) {
             self.vblank.track(cookie, state);
         } else {
             self.pending = Some(cookie);
@@ -88,27 +110,22 @@ impl Session<'_> {
 }
 
 pub(super) fn may_tear(state: &State) -> bool {
-    state.async_flip
-        || (state.allow_tearing
-            && state.model.has_fullscreen()
-            && state.surfaces.iter().any(|surface| {
-                surface.rect.is_some()
-                    && (surface.tearing.current || surface.content_type.current() == Kind::Game)
-                    && state.model.fullscreen(surface.id)
+    state.direct.async_flip
+        || (state.direct.allow_tearing
+            && state.fullscreen_windows().any(|surface| {
+                surface.hints.tearing.current
+                    || surface.hints.content_type.current() == ContentKind::Game
             }))
 }
 
-/// What the VRR policy asks of the current fullscreen window (`wm_kms::plan::vrr::Want`):
-/// false without a fullscreen window.
+/// What the VRR policy asks of the fullscreen window of the monitor at hand
+/// (`wm_kms::plan::vrr::Want`): false without one.
 #[inline]
 pub(super) fn vrr_wants(state: &State) -> impl FnOnce(Want) -> bool + '_ {
     move |want| {
-        state.model.current().is_some_and(|id| {
-            state.model.fullscreen(id)
-                && match want {
-                    Want::Game => state.content_kind(id) == Kind::Game,
-                    Want::AdaptiveSync => state.allows_adaptive_sync(id),
-                }
+        state.drawn_fullscreen().is_some_and(|id| match want {
+            Want::Game => state.content_kind(id) == ContentKind::Game,
+            Want::AdaptiveSync => state.allows_adaptive_sync(id),
         })
     }
 }

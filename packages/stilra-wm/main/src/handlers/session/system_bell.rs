@@ -31,11 +31,11 @@ impl State {
             self.clear_bell_flash();
         }
 
-        self.bell_flash.enabled = enabled;
+        self.overlays.bell.enabled = enabled;
     }
 
     pub(crate) fn bell_flash_rect(&self) -> Option<Rect> {
-        let id = self.bell_flash.output?;
+        let id = self.overlays.bell.output?;
         self.outputs
             .iter()
             .find(|output| output.id == id)
@@ -43,10 +43,10 @@ impl State {
     }
 
     fn flash_bell(&mut self, surface: Option<u32>) -> std::io::Result<()> {
-        if !self.bell_flash.enabled
-            || self.session_lock.locked()
-            || self.greeter
-            || self.bell_flash.output.is_some()
+        if !self.overlays.bell.enabled
+            || self.session.lock.locked()
+            || self.session.greeter
+            || self.overlays.bell.output.is_some()
         {
             return Ok(());
         }
@@ -67,15 +67,20 @@ impl State {
             return Ok(());
         };
 
-        if self.bell_flash.timer.is_none() {
-            let timer = Timer::registered(&self.dma_poll, TOKEN)?;
-            self.bell_flash.timer = Some(timer);
+        if self.overlays.bell.timer.is_none() {
+            let timer = Timer::registered(&self.sync.poll, TOKEN)?;
+            self.overlays.bell.timer = Some(timer);
         }
 
-        let deadline = monotonic_ns().saturating_add(self.bell_flash.duration_ns);
-        self.bell_flash.timer.as_ref().unwrap().set_at(deadline)?;
+        let deadline = monotonic_ns().saturating_add(self.overlays.bell.duration_ns);
+        self.overlays
+            .bell
+            .timer
+            .as_ref()
+            .unwrap()
+            .set_at(deadline)?;
         let rect = output.canvas;
-        self.bell_flash.output = Some(output.id);
+        self.overlays.bell.output = Some(output.id);
         self.dirty.add(rect);
 
         Ok(())
@@ -86,7 +91,7 @@ impl State {
             self.dirty.add(rect);
         }
 
-        self.bell_flash.output = None;
+        self.overlays.bell.output = None;
     }
 
     pub(crate) fn expire_overlay(&mut self, token: u64) -> std::io::Result<()> {
@@ -94,7 +99,7 @@ impl State {
             return self.expire_notice();
         }
 
-        if let Some(timer) = &self.bell_flash.timer
+        if let Some(timer) = &self.overlays.bell.timer
             && !timer.expired()?
         {
             return Ok(());
@@ -120,7 +125,7 @@ requests!(
             return;
         };
 
-        if state.session_lock.locked() || state.greeter {
+        if state.session.lock.locked() || state.session.greeter {
             return;
         }
 
@@ -143,14 +148,14 @@ requests!(
 
         let surface = surface.and_then(|surface| state.surface_mut(&surface).map(|s| s.id));
         state.trace.push(Event::Protocol(
-            crate::handlers::protocol_trace::ProtocolEvent::Bell { surface },
+            crate::trace::protocol::ProtocolEvent::Bell { surface },
         ));
 
         if let Err(error) = state.flash_bell(surface) {
             stilra_log::warn!("app", "wm: bell flash failed: {error}");
         }
 
-        if let Err(error) = state.programs.ring_bell() {
+        if let Err(error) = state.session.programs.ring_bell() {
             stilra_log::warn!("app", "wm: bell command failed: {error}");
         }
     }
@@ -160,7 +165,7 @@ requests!(
 mod tests {
     use super::*;
     use crate::capture::policy::Origin;
-    use crate::handlers::session::security_context::Sandbox;
+    use crate::capture::policy::Sandbox;
     use crate::testing::{PassHarness, peer};
     use std::{collections::BTreeMap, os::unix::net::UnixStream, sync::Arc};
     use stilra_wlclient::noop_core;
@@ -186,14 +191,14 @@ mod tests {
         let (harness, stream_a) = PassHarness::new(false);
         let (mut display, mut state) = harness.into_parts();
         state.configure_bell_flash(true);
-        let stream_b = peer::connect(&display, &state.policy);
+        let stream_b = peer::connect(&display, &state.consent.policy);
         let (server_s, stream_s) = UnixStream::pair().unwrap();
         let sandbox = Arc::new(Sandbox {
             engine: "test".into(),
             app_id: "org.test.Sandbox".into(),
             instance_id: "1".into(),
         });
-        let origin_s = Origin::new(&server_s, &state.policy).sandboxed(sandbox);
+        let origin_s = Origin::new(&server_s, &state.consent.policy).sandboxed(sandbox);
         display
             .handle()
             .insert_client(server_s, Arc::new(origin_s))
@@ -246,7 +251,7 @@ mod tests {
             .bind_default::<LockManager>()
             .lock(&peer_a.queue.handle(), ());
         pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
-        assert!(state.session_lock.locked());
+        assert!(state.session.lock.locked());
         bell_a.ring(None);
         pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
         assert!(
@@ -254,24 +259,24 @@ mod tests {
             "locked session must block bell"
         );
         state.prepare_present();
-        state.seq += 1;
-        let seq = state.seq;
+        state.clock.seq += 1;
+        let seq = state.clock.seq;
         state.lock_frame_shown(seq);
         pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
         lock.unlock_and_destroy();
         pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
-        assert!(!state.session_lock.locked());
+        assert!(!state.session.lock.locked());
 
         // Restore focus to A after unlock.
         let obj_a = state.surfaces[0].obj.clone();
         state.focused = Some(obj_a);
 
         // 4) Greeter blocks bell.
-        state.greeter = true;
+        state.session.greeter = true;
         bell_a.ring(None);
         pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
         assert!(state.bell_flash_rect().is_none(), "greeter must block bell");
-        state.greeter = false;
+        state.session.greeter = false;
 
         // 5) Unlocked, non-greeter, unrestricted focused client succeeds.
         bell_a.ring(None);

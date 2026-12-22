@@ -2,7 +2,7 @@
 
 use super::{
     protocol::wm_share_session_v1::{Reason, WmShareSessionV1},
-    session::{SessionData, negotiate},
+    session::SessionData,
 };
 
 use crate::{
@@ -27,7 +27,7 @@ impl State {
     ) {
         let trusted = client
             .get_data::<Origin>()
-            .is_some_and(|origin| origin.is_panel(self.programs.panel_pid()));
+            .is_some_and(|origin| origin.is_panel(self.session.programs.panel_pid()));
 
         if !trusted
             || !(1..=320).contains(&max_width)
@@ -74,7 +74,7 @@ impl State {
         let object = init.init(session, SessionData(id));
         let mut stream = Stream::new(id, object, client.id(), source, area, true, size, size);
         stream.purpose = Purpose::Preview;
-        negotiate(&mut stream, 0);
+        stream.negotiate(0);
         self.capture.streams.push(stream);
         self.mark_captured();
     }

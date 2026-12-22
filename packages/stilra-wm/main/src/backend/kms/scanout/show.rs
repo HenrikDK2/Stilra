@@ -16,11 +16,17 @@ impl State {
         plane: &KmsPlane,
         id: u32,
     ) -> Result<Option<Shown>, Refused> {
-        let Some(layer) = self.planes.as_ref().and_then(|planner| planner.layer(id)) else {
+        let Some(layer) = self
+            .direct
+            .planes
+            .as_ref()
+            .and_then(|planner| planner.layer(id))
+        else {
             return Ok(None);
         };
 
-        let destination = layer.rect;
+        let shown = layer.rect;
+        let destination = self.on_monitor(shown);
         let format = layer.format;
 
         let Some(surface) = self.surfaces.iter().find(|surface| surface.id == id) else {
@@ -31,7 +37,7 @@ impl State {
             return Ok(None);
         };
 
-        let Some(image) = buffer.data::<crate::handlers::linux_dmabuf::Image>() else {
+        let Some(image) = buffer.data::<wm_buffer::dmabuf::Image>() else {
             return Ok(None);
         };
 
@@ -42,8 +48,8 @@ impl State {
 
         let origin = surface.buffer_rect();
         let source = Rect::new(
-            destination.x - origin.x,
-            destination.y - origin.y,
+            shown.x - origin.x,
+            shown.y - origin.y,
             destination.w,
             destination.h,
         );

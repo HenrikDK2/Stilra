@@ -96,20 +96,21 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         1,
     )
     .map_err(|e| stage("open Vulkan", e))?;
-    s.pixel_pool = crate::args::pixel_pool(1).map_err(|e| stage("pixel pool", e))?;
+    s.shm.pool = crate::args::pixel_pool(1).map_err(|e| stage("pixel pool", e))?;
     kms_options
         .start_planes(&mut s, None, None)
         .map_err(|e| stage("planes", e))?;
-    s.direct_dmabuf = true;
-    s.idle.suspend.enabled = false;
-    s.share.refresh_mhz = refresh_mhz as u32;
+    s.direct.cpu_dmabuf = true;
+    s.session.idle.suspend.enabled = false;
+    s.consent.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(1);
     kms_options.start_color(&mut s, None, BACKEND);
     s.apply_startup_config(config, None)
         .map_err(|e| stage("apply config", e))?;
 
-    let poll = s.dma_poll.clone();
-    s.notice
+    let poll = s.sync.poll.clone();
+    s.overlays
+        .notice
         .watch(&poll, None)
         .map_err(|e| stage("notice watch", e))?;
     s.open_fake_input(&poll)
@@ -122,7 +123,8 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         .map_err(|e| stage("headless events", e))?;
     backend::initial_frame(&mut s, None, &mut headless, &poll)
         .map_err(|e| stage("initial frame", e))?;
-    let devices = input::Devices::add(&mut s, canvas);
+    let first_output = s.outputs[0].native_size();
+    let devices = input::Devices::add(&mut s, first_output);
     let hdr = hdr::Hooks::new(&poll, kms_options).map_err(|e| stage("hdr auto wake", e))?;
 
     Ok(Fixture {

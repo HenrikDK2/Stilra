@@ -14,6 +14,40 @@ pub(crate) fn wait() -> Duration {
     scaled(Duration::from_secs(4))
 }
 
+/// What one wait has used of its limits. Only frames in which every program slept count as
+/// quiet, so a program still starting on a loaded machine or a slow disk does not fail a wait;
+/// one that works forever does at three times the limit.
+#[derive(Debug, Default)]
+pub(crate) struct Spent {
+    quiet: Duration,
+    total: Duration,
+}
+
+impl Spent {
+    pub(crate) fn quiet(&mut self, time: Duration) {
+        self.quiet += time;
+        self.total += time;
+    }
+
+    pub(crate) fn working(&mut self, time: Duration) {
+        self.total += time;
+    }
+
+    pub(crate) fn expired(&self) -> bool {
+        self.quiet > wait() || self.total > 3 * wait()
+    }
+}
+
+impl std::fmt::Display for Spent {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "timed out after {:?} quiet, {:?} in all",
+            self.quiet, self.total
+        )
+    }
+}
+
 /// Wall time of a whole case before its watchdog fails it: waits fail well before it.
 pub(crate) fn case() -> Duration {
     scaled(Duration::from_secs(30))

@@ -117,7 +117,11 @@ impl Canvas {
 
         let list = self.commit_insert(id, rect, staging, hit);
 
-        Ok(list.last_mut().unwrap().staging.bytes_mut(size))
+        Ok(list
+            .last_mut()
+            .expect("inserted above")
+            .staging
+            .bytes_mut(size))
     }
 
     /// Queues `staging` as the copy of `rect` into texture `id`; earlier copies that

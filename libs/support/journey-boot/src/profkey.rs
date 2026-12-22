@@ -20,7 +20,7 @@ const KEY_SUPER: u32 = 125;
 const WORKLOAD: &str = "boot";
 const WORKLOAD_KEYS: [u32; 4] = [48, 24, 24, 20];
 const SAVING: &str = "Profile captured, saving";
-/// `state/lazy.rs` gate bit 16: a banner gates the surface.
+/// `commit/lazy.rs` gate bit 16: a banner gates the surface.
 const BANNER_GATE: u64 = 1 << 16;
 const STEP: Duration = Duration::from_secs(60);
 

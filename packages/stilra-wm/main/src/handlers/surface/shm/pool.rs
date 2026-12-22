@@ -1,8 +1,8 @@
-use super::{Buffer, budget};
 use crate::handlers::*;
 use std::fs::File;
 use std::sync::{Arc, Mutex};
 use stilra_sys::memory::Mapping;
+use wm_buffer::shm::{Buffer, budget};
 
 struct Pool {
     fd: Arc<File>,
@@ -70,7 +70,7 @@ requests!(wl_shm::WlShm, (), |s, obj, req, _ud, init| {
                 }
 
                 let map = Arc::new(map);
-                s.shm_warm.track(&map);
+                s.shm.warm.track(&map);
                 init.init(
                     id,
                     Mutex::new(Pool {
@@ -121,7 +121,7 @@ requests!(
                 match Mapping::lazy(p.fd.clone(), size as usize) {
                     Ok(map) => {
                         p.map = Arc::new(map);
-                        s.shm_warm.track(&p.map);
+                        s.shm.warm.track(&p.map);
                         p.map_lease = Some(map_lease);
                         p.len = size as usize;
                     }

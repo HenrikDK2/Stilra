@@ -17,6 +17,8 @@ use std::{
 use super::O_CLOEXEC;
 use crate::{syscall::O_NONBLOCK, syscall::check};
 
+mod child;
+pub use child::restore_signals_in_child;
 mod watch;
 pub use watch::{SignalEvent, SignalWatch};
 mod worker;
@@ -257,6 +259,7 @@ impl Signals {
 
         // The shutdown thread inherits this mask, which sigwait requires.
         change_mask(SIG_BLOCK, &blocked, Some(&mut previous_mask))?;
+        child::remember(previous_mask);
 
         let signals = Self {
             termination,
@@ -277,11 +280,13 @@ impl Signals {
         read_signal(&mut self.signal_file)
     }
 
-    /// Give `command`'s child the signal mask from before construction.
+    /// Give `command`'s child the signal mask from before construction, and undo what this
+    /// process changed for itself: its descriptor limit and its environment (`own_env`).
     pub fn restore_in_child(&self, command: &mut Command) {
         restore_child_mask(command, self.previous_mask);
         crate::oom::raise_in_child(command);
         crate::file_limit::restore_in_child(command);
+        crate::own_env::restore_in_child(command);
     }
 }
 
@@ -295,8 +300,8 @@ fn signal_file(set: &SignalSet) -> io::Result<File> {
 fn read_signal(file: &mut File) -> io::Result<(u32, i32)> {
     let mut record = [0; SIGINFO_SIZE];
     file.read_exact(&mut record)?;
-    let signal = u32::from_ne_bytes(record[SIGINFO_SIGNO].try_into().unwrap());
-    let code = i32::from_ne_bytes(record[SIGINFO_CODE].try_into().unwrap());
+    let signal = u32::from_ne_bytes(record[SIGINFO_SIGNO].try_into().expect("four bytes"));
+    let code = i32::from_ne_bytes(record[SIGINFO_CODE].try_into().expect("four bytes"));
 
     Ok((signal, code))
 }

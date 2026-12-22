@@ -55,40 +55,77 @@ pub(in crate::backend::kms) struct Route {
     pub hdr: u32,
 }
 
-pub(super) fn present(plan: &Plan, blobs: &Blobs, request: &AtomicRequest, sequence: u64) -> bool {
+/// What came of a commit on the live link.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::backend::kms) enum Link {
+    /// The frame is on its way.
+    Kept,
+    /// The driver still works on the last change of the display; ask again.
+    Busy,
+    NeedsModeset,
+}
+
+/// `queue` is `NONBLOCK` beside other monitors, which must not wait for this one.
+pub(super) fn present(
+    plan: &Plan,
+    blobs: &Blobs,
+    request: &AtomicRequest,
+    (sequence, queue): (u64, u32),
+) -> Link {
     let route = Route {
         crtc: plan.crtc,
         connector: plan.connector,
         mode: blobs.mode(),
         hdr: blobs.hdr(),
     };
-    let kept = keep(&plan.card, route, request, sequence, |test, commit| {
-        frame_trace::atomic(sequence, test, commit)
-    });
-    stilra_log::info!("kms", modeset = !kept, "first display commit");
-    kept
+    let link = keep(
+        &plan.card,
+        route,
+        request,
+        (sequence, queue),
+        |test, commit| frame_trace::atomic(sequence, test, commit),
+    );
+
+    if link != Link::Busy {
+        let modeset = link == Link::NeedsModeset;
+        stilra_log::info!("kms", modeset = modeset, "first display commit");
+    }
+
+    link
 }
 
 /// Commits `request` on the live link without a modeset, or reports that it needs one.
+/// `commit` is its sequence number and whether it is queued.
 pub(in crate::backend::kms) fn keep<D: Device>(
     device: &D,
     route: Route,
     request: &D::Request,
-    sequence: u64,
+    commit: (u64, u32),
     trace: impl Fn(bool, &mut dyn FnMut() -> io::Result<()>) -> io::Result<()>,
-) -> bool {
+) -> Link {
     let Some(candidate) = candidate(device, route, request) else {
-        return false;
+        return Link::NeedsModeset;
     };
-    submit(sequence, |flags, token| {
+    submit(commit, |flags, token| {
         trace(flags == drm::TEST_ONLY, &mut || {
             device.commit(&candidate, flags, token)
         })
     })
 }
 
-fn submit(sequence: u64, mut commit: impl FnMut(u32, u64) -> io::Result<()>) -> bool {
-    commit(drm::TEST_ONLY, 0).is_ok() && commit(drm::PAGE_FLIP_EVENT, sequence).is_ok()
+fn submit(
+    (sequence, queue): (u64, u32),
+    mut commit: impl FnMut(u32, u64) -> io::Result<()>,
+) -> Link {
+    if commit(drm::TEST_ONLY, 0).is_err() {
+        return Link::NeedsModeset;
+    }
+
+    match commit(drm::PAGE_FLIP_EVENT | queue, sequence) {
+        Ok(()) => Link::Kept,
+        Err(error) if queue != 0 && error.raw_os_error() == Some(frame_trace::EBUSY) => Link::Busy,
+        Err(_) => Link::NeedsModeset,
+    }
 }
 
 /// A different mode always needs a modeset. Byte-identical live blobs replace ours, so

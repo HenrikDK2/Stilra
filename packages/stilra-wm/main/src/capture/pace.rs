@@ -8,16 +8,15 @@
 //! The write runs on the capture worker (`jobs.rs`); `ready` follows on
 //! the main thread when it finishes. A stream has at most one write running.
 
-#[path = "pace_copy.rs"]
 mod copy;
 
 #[cfg(feature = "unit-tests")]
-#[path = "pace_tests.rs"]
 mod tests;
 
 use super::{
     StopReason,
     cursor::{self, Placed},
+    exclude::Exclusions,
     hdr_stream::XR30,
     source::{Desktop, Resolved},
     stream::{MAX_STREAM_SIDE, Placement, Stream},
@@ -26,14 +25,16 @@ use super::{
 };
 
 use crate::{
-    handlers::share::{negotiate, protocol::wm_share_session_v1::State as Shown},
-    state::State,
+    state::{State, Surface},
     trace::Event,
 };
 
 use copy::{Delivery, deliver};
-pub(super) use copy::{StreamCopy, StreamWrite, finish};
-use wm_core::layout::Rect;
+pub(super) use copy::{StreamCopy, finish};
+use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
+use stilra_sys::memory::PixelLease;
+use wm_core::{config::ExcludeMode, layout::Rect};
+use wm_input::cursor::Cursor;
 
 const BYTES_PER_PIXEL: usize = 4;
 
@@ -49,6 +50,20 @@ impl Stream {
             && self.shown == Shown::Live
     }
 
+    /// Whether the stream shows part of the desktop in `areas`. A window on no monitor and a
+    /// source that is gone show none.
+    fn shows_any(&self, areas: &[Rect], surfaces: &[crate::state::Surface]) -> bool {
+        let shown = match (&self.window, self.resolved) {
+            (Some(window), _) => {
+                window::find(surfaces, window.key()).and_then(|root| surfaces[root].rect)
+            }
+            (None, Resolved::Area(area)) => Some(area),
+            (None, Resolved::Gone) => None,
+        };
+
+        shown.is_some_and(|shown| areas.iter().any(|area| !area.clip(shown).is_empty()))
+    }
+
     fn report_cursor(&mut self, pointer: Option<&Placed>) {
         if self.cursor.mode == Mode::Metadata {
             let pointer = slot_pointer(self.shown, self.placement, pointer, Mode::Metadata);
@@ -57,7 +72,7 @@ impl Stream {
         }
     }
 
-    fn update_window_exclusion(&mut self, exclusion: Option<wm_core::config::ExcludeMode>) {
+    fn update_window_exclusion(&mut self, exclusion: Option<ExcludeMode>) {
         if exclusion != self.window_exclusion {
             self.window_exclusion = exclusion;
 
@@ -90,10 +105,11 @@ impl Stream {
 }
 
 impl State {
-    /// Fill armed share slots. Runs from `flush_capture`, once the composed frame is complete.
+    /// Fill armed share slots. Runs from `flush_capture`, once the composed frame is complete
+    /// but for the `stale` areas; streams that show one of those wait.
     ///
     /// `pointer` is the pointer image on the output, for streams that show it.
-    pub(crate) fn flush_streams(&mut self, pointer: Option<&Placed>) {
+    pub(crate) fn flush_streams(&mut self, pointer: Option<&Placed>, stale: &[Rect]) {
         if self.capture.streams.is_empty() {
             return;
         }
@@ -110,71 +126,27 @@ impl State {
 
         for index in 0..self.capture.streams.len() {
             let stream = &mut self.capture.streams[index];
-            let mut window_pixels = None;
-            let mut frame_stride = stride;
-            let mut offset = 0;
-            let mut window_pointer = None;
-            let mut hidden = None;
 
-            let mut exclusion = None;
-            let armed = stream.window.is_some() && stream.window_armed();
-
-            if let Some(root) = stream
-                .window
-                .as_ref()
-                .and_then(|window| window::find(&self.surfaces, window.key()))
-            {
-                let surface = &self.surfaces[root];
-
-                exclusion = self.capture.exclude.mode(surface, &self.surfaces);
-                stream.update_window_exclusion(exclusion);
-
-                if stream.shows_window_cursor() {
-                    window_pointer =
-                        cursor::window_sprite(self.hover.position, surface, &self.cursor);
-                }
-
-                if armed && let Some(window) = &mut stream.window {
-                    let members = window.members(&self.surfaces, root);
-
-                    if let Some(ring) = &mut stream.ring
-                        && (members.changed
-                            || exclusion == Some(wm_core::config::ExcludeMode::Blur)
-                                && ring.has_fresh_damage())
-                    {
-                        ring.damage_all();
-                    }
-
-                    if exclusion != Some(wm_core::config::ExcludeMode::Mask)
-                        && members.readback_pending(&self.surfaces)
-                    {
-                        continue;
-                    }
-
-                    let image = window.prepare(
-                        &self.surfaces,
-                        &members,
-                        root,
-                        exclusion == Some(wm_core::config::ExcludeMode::Mask),
-                    );
-                    let (pixels, origin, pitch) = image.pixels(surface, window.staging());
-                    window_pixels = Some(pixels.lend());
-                    offset = origin;
-                    frame_stride = pitch;
-
-                    if !stream.idle_traced {
-                        hidden = Some(root);
-                    }
-                }
+            if !stale.is_empty() && stream.shows_any(stale, &self.surfaces) {
+                continue;
             }
 
+            let cursor = (self.pointer.hover.position, &self.pointer.cursor);
+            let exclude = &self.capture.exclude;
+            let Some(window) = window_frame(stream, &self.surfaces, exclude, cursor) else {
+                continue;
+            };
             let pointer = if stream.window.is_some() {
-                window_pointer.as_ref()
+                window.pointer.as_ref()
             } else {
                 pointer
             };
             stream.report_cursor(pointer);
 
+            let (window_pixels, offset, frame_stride) = match window.pixels {
+                Some((lease, offset, stride)) => (Some(lease), offset, stride),
+                None => (None, 0, stride),
+            };
             let covered = stream_covered(
                 stream.window.is_none(),
                 &self.capture.exclude.layout.covered,
@@ -182,17 +154,17 @@ impl State {
             let delivery = Delivery {
                 frame: &self.frame,
                 window_pixels,
-                exclusion,
+                exclusion: window.exclusion,
                 covered,
                 mask,
                 offset,
                 pq: pq.as_ref().filter(|_| stream.pq_offered),
                 stride: frame_stride,
                 pointer,
-                locked: self.session_lock.locked(),
+                locked: self.session.lock.locked(),
                 composed_ns: self.capture.times.pts(stream.window.is_some()),
                 jobs: &mut self.capture.jobs,
-                poll: &self.dma_poll,
+                poll: &self.sync.poll,
             };
 
             match deliver(stream, delivery, &mut inline_bytes, &self.trace) {
@@ -201,7 +173,7 @@ impl State {
                 Err(()) => failed.push(stream.id),
             }
 
-            if let Some(root) = hidden.filter(|_| stream.copying.is_none()) {
+            if let Some(root) = window.hidden.filter(|_| stream.copying.is_none()) {
                 self.present_hidden(root);
             }
         }
@@ -218,7 +190,7 @@ impl State {
             surfaces: &self.surfaces,
         };
 
-        let keepalive_ms = self.share.settings.keepalive_ms;
+        let keepalive_ms = self.consent.share.settings.keepalive_ms;
         let readable = self.hdr_capture_available();
 
         for stream in &mut self.capture.streams {
@@ -249,7 +221,7 @@ impl State {
 
                 // A worker copy can still hold a lease into the old staging.
                 if let Some(staging) = staging.filter(|pixels| !pixels.is_empty()) {
-                    self.capture.jobs.release(&self.dma_poll, staging);
+                    self.capture.jobs.release(&self.sync.poll, staging);
                 }
             }
 
@@ -279,14 +251,14 @@ impl State {
             }
 
             if pq_changed || outgrown || resized {
-                negotiate(stream, keepalive_ms);
+                stream.negotiate(keepalive_ms);
             }
         }
     }
 
     /// Send `state` where the effective state changed; the next frame shows it.
     pub(crate) fn sync_stream_states(&mut self) {
-        let private = self.capture.private || self.session_lock.locked();
+        let private = self.capture.private || self.session.lock.locked();
 
         for stream in &mut self.capture.streams {
             let effective = stream.effective(private);
@@ -302,6 +274,68 @@ impl State {
             }
         }
     }
+}
+
+/// What a window stream shows this pass; empty for other streams and once the window is gone.
+#[derive(Default)]
+struct WindowFrame {
+    exclusion: Option<ExcludeMode>,
+    /// The pointer image over the window, for streams that show it.
+    pointer: Option<Placed>,
+    /// Lent pixels, the byte offset of the window in them and their row pitch; only
+    /// while a slot waits for them.
+    pixels: Option<(PixelLease, usize, usize)>,
+    /// The window's root, whose hidden surfaces the frame presents.
+    hidden: Option<usize>,
+}
+
+/// Reads the window `stream` shows. `None` while its pixels are on their way back from
+/// the GPU: the stream waits for a later pass.
+fn window_frame(
+    stream: &mut Stream,
+    surfaces: &[Surface],
+    exclude: &Exclusions,
+    (position, cursor): ((f64, f64), &Cursor),
+) -> Option<WindowFrame> {
+    let armed = stream.window_armed();
+    let mut frame = WindowFrame::default();
+    let shown = stream.window.as_ref().map(|window| window.key());
+    let Some(root) = shown.and_then(|key| window::find(surfaces, key)) else {
+        return Some(frame);
+    };
+    let surface = &surfaces[root];
+
+    frame.exclusion = exclude.mode(surface, surfaces);
+    stream.update_window_exclusion(frame.exclusion);
+
+    if stream.shows_window_cursor() {
+        frame.pointer = cursor::window_sprite(position, surface, cursor);
+    }
+
+    let Some(window) = stream.window.as_mut().filter(|_| armed) else {
+        return Some(frame);
+    };
+    let members = window.members(surfaces, root);
+
+    if let Some(ring) = &mut stream.ring
+        && (members.changed
+            || frame.exclusion == Some(ExcludeMode::Blur) && ring.has_fresh_damage())
+    {
+        ring.damage_all();
+    }
+
+    let masked = frame.exclusion == Some(ExcludeMode::Mask);
+
+    if !masked && members.readback_pending(surfaces) {
+        return None;
+    }
+
+    let image = window.prepare(surfaces, &members, root, masked);
+    let (pixels, offset, stride) = image.pixels(surface, window.staging());
+    frame.pixels = Some((pixels.lend(), offset, stride));
+    frame.hidden = (!stream.idle_traced).then_some(root);
+
+    Some(frame)
 }
 
 /// The pointer image in slot pixels; none unless the stream shows live content with

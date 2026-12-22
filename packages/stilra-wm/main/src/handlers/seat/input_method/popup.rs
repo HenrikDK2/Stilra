@@ -49,14 +49,14 @@ impl State {
             return;
         }
 
-        let Some(target) = self.prepare(&surface) else {
+        let Some(target) = self.reset_for_role(&surface) else {
             role.post_error(0u32, "missing surface");
             return;
         };
 
         // Popups draw above windows and layer surfaces.
-        target.stack = 2;
-        target.ime_popup = Some(PopupRole {
+        target.order.layer = 2;
+        target.popups.input_method = Some(PopupRole {
             method: method.clone(),
             role,
             sent: None,
@@ -84,11 +84,11 @@ impl State {
         });
 
         for s in &mut self.surfaces {
-            let Some(popup) = &mut s.ime_popup else {
+            let Some(popup) = &mut s.popups.input_method else {
                 continue;
             };
 
-            let size = (s.image_w, s.image_h);
+            let size = (s.image.w, s.image.h);
             let visible = s.mapped
                 && size.0 > 0
                 && size.1 > 0

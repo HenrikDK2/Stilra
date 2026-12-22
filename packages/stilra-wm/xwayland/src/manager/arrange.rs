@@ -5,6 +5,7 @@ use crate::Reconcile;
 impl Manager {
     pub fn sync(&mut self, host: &mut impl XwmHost, poll: &Poll) -> io::Result<()> {
         self.publish_settings(host)?;
+        self.publish_primary(host)?;
 
         let Some(a) = &self.atoms else {
             return self.flush(poll);
@@ -56,7 +57,7 @@ impl Manager {
         }
 
         self.sync_focus(host)?;
-        let a = self.atoms.as_ref().unwrap();
+        let a = interned(&self.atoms);
         let time = host.x().focus.time();
 
         for id in host.x().close.drain(..) {
@@ -64,7 +65,7 @@ impl Manager {
                 continue;
             };
 
-            if w.delete {
+            if w.protocols.delete {
                 a.delete_window(&mut self.conn, id, time)?;
             } else {
                 self.conn.kill_client(id)?;
@@ -77,13 +78,14 @@ impl Manager {
     /// Lets the compositor pair and place surfaces, then configures the managed X windows
     /// to match. Returns the X window holding focus, zero for none.
     fn reconcile(&mut self, host: &mut impl XwmHost) -> io::Result<u32> {
-        let resource_mask = self.conn.setup().unwrap().resource_mask;
+        let setup = self.conn.setup().ok_or(io::ErrorKind::InvalidData)?;
+        let resource_mask = setup.resource_mask;
         let placement = host.reconcile(Reconcile {
             windows: &mut self.windows,
             peer: &self.peer,
             resource_mask,
         });
-        let a = self.atoms.as_ref().unwrap();
+        let a = interned(&self.atoms);
         let xscale = host.xscale();
 
         for managed in placement.managed {
@@ -139,7 +141,7 @@ pub(super) fn focus_plan(
     }
 
     let accepts = window.is_none_or(|w| w.accepts_focus != Some(false));
-    let take_focus = window.is_some_and(|w| w.take_focus);
+    let take_focus = window.is_some_and(|w| w.protocols.take_focus);
 
     // A late InputHint=false must also clear focus previously assigned directly.
     let set_input_focus = if accepts { focus } else { 0 };
@@ -153,12 +155,15 @@ pub(super) fn focus_plan(
 
 #[cfg(test)]
 mod tests {
-    use super::{FocusPlan, Window, focus_plan};
+    use super::{FocusPlan, Protocols, Window, focus_plan};
 
     fn win(accepts_focus: Option<bool>, take_focus: bool) -> Window {
         Window {
             accepts_focus,
-            take_focus,
+            protocols: Protocols {
+                take_focus,
+                ..Protocols::default()
+            },
             ..Window::default()
         }
     }

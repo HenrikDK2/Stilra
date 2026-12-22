@@ -32,18 +32,22 @@ impl Parts<'_> {
         if !shown || state.overlay_shows(surf.id) || lazy::without_texture(surf) {
             // A textured-only surface has no pixels to defer with: its commits go to
             // the texture now, so staging does not hold them while it is hidden.
-            if surf.lazy && surf.mapped && surf.downscaled() && !lazy::without_texture(surf) {
+            if surf.image.upload.lazy
+                && surf.mapped
+                && surf.downscaled()
+                && !lazy::without_texture(surf)
+            {
                 let alpha = texture_alpha(surf, state.render.effects_enabled);
                 return self.downscale(uploads, surf, alpha);
             }
-            if surf.lazy && surf.mapped && !lazy::without_texture(surf) {
+            if surf.image.upload.lazy && surf.mapped && !lazy::without_texture(surf) {
                 upload_commits(uploads, self.damage, self.holds, surf.id)?;
             }
 
             return Ok(());
         }
 
-        if surf.solid_pixel.is_some() {
+        if surf.image.solid_pixel.is_some() {
             return Ok(());
         }
 
@@ -66,16 +70,16 @@ impl Parts<'_> {
         }
 
         let native = surf.native_scaled_image();
-        let (width, height) = native.map_or((surf.image_w, surf.image_h), |image| {
+        let (width, height) = native.map_or((surf.image.w, surf.image.h), |image| {
             (image.width, image.height)
         });
         let bounds = Rect::new(0, 0, width, height);
 
         let size = (width as u32, height as u32);
         let fresh = lazy::texture(uploads, surf.id, size, alpha, native.is_some())?;
-        let pixels = native.map_or(&surf.pixels, |image| &image.pixels);
+        let pixels = native.map_or(&surf.image.pixels, |image| &image.pixels);
 
-        if surf.lazy {
+        if surf.image.upload.lazy {
             upload_commits(uploads, self.damage, self.holds, surf.id)?;
             return Ok(());
         }

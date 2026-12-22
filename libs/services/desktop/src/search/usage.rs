@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::{self, OpenOptions},
     io::Read,
     os::unix::{ffi::OsStrExt, fs::OpenOptionsExt},
@@ -136,6 +136,8 @@ fn read(path: &Path) -> Vec<Record> {
 pub(super) struct Scores {
     apps: HashMap<Vec<u8>, Score>,
     paths: HashMap<Vec<u8>, Score>,
+    /// The directories of `paths`.
+    parents: HashSet<Vec<u8>>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -166,7 +168,17 @@ impl Scores {
             }
         }
 
+        let parents = scores.paths().filter_map(Path::parent);
+        scores.parents = parents
+            .map(|path| path.as_os_str().as_bytes().to_vec())
+            .collect();
+
         scores
+    }
+
+    /// Whether [`Self::get`] knows any path in `directory`.
+    pub fn used_in(&self, directory: &Path) -> bool {
+        self.parents.contains(directory.as_os_str().as_bytes())
     }
 
     pub fn get(&self, usage: Usage<'_>) -> Score {

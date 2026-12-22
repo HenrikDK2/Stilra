@@ -41,6 +41,9 @@ fn lost_event_sources_never_stop_the_worker_and_are_retried_with_backoff() {
         first_retry: RETRY,
     };
     let (published, seen) = mpsc::channel();
+    // The worker plans a retry from before the last attempt, which it may reach late. Only a
+    // time from before the first one bounds them all.
+    let start = Instant::now();
     let handle = spawn(move |snapshot| published.send(snapshot).is_ok(), openers).unwrap();
     seen.recv_timeout(Duration::from_secs(10)).unwrap();
     handle.send(Command::Watch(Watch::Open)).unwrap();
@@ -50,9 +53,9 @@ fn lost_event_sources_never_stop_the_worker_and_are_retried_with_backoff() {
 
     for (name, tries) in [("bus", &bus_tries), ("netlink", &net_tries)] {
         let attempt = || tries.recv_timeout(Duration::from_secs(10)).expect(name);
-        let (first, second, third) = (attempt(), attempt(), attempt());
-        assert!(second - first >= RETRY, "{name}: a retry without a wait");
-        assert!(third - second >= 2 * RETRY, "{name}: no backoff");
+        let (_first, second, third) = (attempt(), attempt(), attempt());
+        assert!(second - start >= RETRY, "{name}: a retry without a wait");
+        assert!(third - start >= 3 * RETRY, "{name}: no backoff");
     }
     handle.send(Command::Refresh).unwrap();
     seen.recv_timeout(Duration::from_secs(10))

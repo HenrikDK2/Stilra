@@ -55,6 +55,26 @@ fn grace_rejects_late_previous_child_or_wrong_application() {
     assert!(matches!(panel.stream.try_recv(), Ok(Frame::Workspace(3))));
 }
 
+/// The next window must not map before a cold app that needs longer than the grace period.
+#[test]
+fn a_slow_app_is_awaited() {
+    let (sender, stream) = std::sync::mpsc::channel();
+    let mut panel = super::Panel {
+        stream,
+        rail: super::Rail::default(),
+        log: super::Tail::default(),
+    };
+    let app = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        sender.send(Frame::Mapped(112, Kind::Terminal)).unwrap();
+        sender
+    });
+    super::pace(Some(&mut panel), 112, Kind::Terminal);
+    assert!(panel.stream.try_recv().is_err(), "the app's frame was read");
+    let _sender = app.join().unwrap();
+    assert!(panel.stream.try_recv().is_err(), "nothing else arrived");
+}
+
 #[test]
 fn a_missing_frame_is_explained_by_the_newest_log_lines() {
     let (_sender, stream) = std::sync::mpsc::channel();

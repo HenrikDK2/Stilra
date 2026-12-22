@@ -1,6 +1,6 @@
 //! Real Cargo regressions for mutable selection and unsupported local dependencies.
 
-use super::support::{Env, Fixture, env_of, exec, flag, owners, phase, read, stamp_file, text};
+use super::support::{Env, Fixture, env_of, exec, flag, owners, read, stamp_file, text};
 use std::fs;
 use std::path::Path;
 use stilra_tool_common::json::Json;
@@ -28,7 +28,9 @@ pub fn swap(base: &Path, phase: &str, destination: &Path, contents: &str) -> Env
     ])
 }
 
-fn check_patch(fx: &Fixture) {
+#[test]
+fn a_patched_registry_crate_is_never_eligible() {
+    let fx = Fixture::built();
     let root = &fx.root;
     assert!(
         !fx.stamp(&root.join(".target"))
@@ -46,8 +48,7 @@ fn check_patch(fx: &Fixture) {
     )
     .unwrap();
     let paths = ["Cargo.toml", "Cargo.lock", "tools/common/src/lib.rs"].map(|name| root.join(name));
-    let original = paths.clone().map(|path| fs::read(path).unwrap());
-    let manifest = String::from_utf8(original[0].clone()).unwrap();
+    let manifest = read(&paths[0]);
     fs::write(
         &paths[0],
         format!(
@@ -61,13 +62,11 @@ fn check_patch(fx: &Fixture) {
     assert_eq!(fx.dev().field("common"), "local-regex-patch");
     assert!(!flag(&fx.stamp(&root.join(".target")), "eligible"));
     assert_eq!(fx.dev().count("build"), 1);
-    for (path, contents) in paths.iter().zip(original) {
-        fs::write(path, contents).unwrap();
-    }
-    fx.dev();
 }
 
-fn check_routes(fx: &Fixture) {
+#[test]
+fn directories_changed_during_a_build_are_followed() {
+    let fx = Fixture::new();
     let (root, base) = (&fx.root, &fx.base);
     let config = root.join(".cargo/config.toml");
     let original = read(&config);
@@ -126,13 +125,13 @@ fn check_routes(fx: &Fixture) {
     let stamp = fx.stamp(&root.join(".target"));
     assert_eq!(text(&stamp, "build_directory"), new.display().to_string());
     assert!(!flag(&stamp, "eligible"));
-    fs::write(&config, original).unwrap();
-    fx.dev();
 }
 
-fn check_toolchain(fx: &mut Fixture) {
+#[test]
+fn a_toolchain_selected_during_a_build_is_noticed() {
+    let mut fx = Fixture::new();
     let (root, base) = (fx.root.clone(), fx.base.clone());
-    let selected = fx.env.remove("RUSTUP_TOOLCHAIN");
+    fx.env.remove("RUSTUP_TOOLCHAIN");
     let selector = root.join("rust-toolchain.toml");
     let contents = "[toolchain]\npath=\"/missing/launcher-toolchain\"\n";
     // rustup proxies interpret this file; standalone Nix compilers do not.
@@ -193,15 +192,11 @@ fn check_toolchain(fx: &mut Fixture) {
         let warm = fx.call("dev").envs(&extra).run();
         assert!(warm.fields == baseline.fields && warm.commands.is_empty());
     }
-    let _ = fs::remove_file(&selector);
-    if let Some(selected) = selected {
-        fx.env.insert("RUSTUP_TOOLCHAIN".into(), selected);
-    }
-    fx.dev();
 }
 
-fn check_compiler_selection(fx: &Fixture) {
-    fx.dev();
+#[test]
+fn a_missing_compiler_selected_during_a_build_is_an_error() {
+    let fx = Fixture::built();
     let target = fx.root.join(".target");
     let (owner, state) = (owners(&target), stamp_file(&target, "dev"));
     let before = (fs::read(&owner).unwrap(), fs::read(&state).unwrap());
@@ -220,8 +215,6 @@ fn check_compiler_selection(fx: &Fixture) {
     assert!(result.out.stderr.contains(&missing.display().to_string()));
     assert!(result.out.stdout.is_empty() && result.count("metadata") >= 2);
     assert!(before == (fs::read(&owner).unwrap(), fs::read(&state).unwrap()));
-    fs::write(&selector, original).unwrap();
-    fx.dev();
 }
 
 fn corrupt(state: &Json, key: &str, value: Json) -> String {
@@ -235,7 +228,9 @@ fn corrupt(state: &Json, key: &str, value: Json) -> String {
     Json::Obj(fields).write()
 }
 
-fn check_corrupt_stamps(fx: &Fixture) {
+#[test]
+fn corrupt_stamps_are_rebuilt() {
+    let fx = Fixture::built();
     let state = stamp_file(&fx.root.join(".target"), "dev");
     let original = Json::parse(&read(&state)).unwrap();
     let mut invalid = vec!["{".to_owned(), "[]".to_owned()];
@@ -262,23 +257,4 @@ fn check_corrupt_stamps(fx: &Fixture) {
         );
         assert!(fx.dev().commands.is_empty());
     }
-}
-
-pub fn check(fx: &mut Fixture) {
-    fx.group("validation");
-    {
-        let _t = phase("validation-patch");
-        check_patch(fx);
-    }
-    {
-        let _t = phase("validation-routes");
-        check_routes(fx);
-    }
-    {
-        let _t = phase("validation-compiler-selection");
-        check_toolchain(fx);
-        check_compiler_selection(fx);
-    }
-    let _t = phase("validation-corrupt-stamps");
-    check_corrupt_stamps(fx);
 }

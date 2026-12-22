@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 
 const TOOLS: [&str; 3] = ["dev", "bench", "launch"];
 
-pub fn launch_contracts(fx: &mut Fixture) {
-    fx.group("launch-contracts");
+#[test]
+fn launches_keep_their_contract() {
+    let fx = Fixture::new();
     let (root, outside) = (fx.root.clone(), fx.outside.display().to_string());
     for tool in TOOLS {
         let first = fx.call(tool).args(&["two words", "", "*", "--flag"]).run();
@@ -72,8 +73,9 @@ pub fn launch_contracts(fx: &mut Fixture) {
     );
 }
 
-pub fn input_invalidation(fx: &mut Fixture) {
-    fx.group("input-invalidation");
+#[test]
+fn changed_inputs_rebuild_only_what_they_affect() {
+    let fx = Fixture::new();
     let root = fx.root.clone();
     for name in [
         "Cargo.toml",
@@ -141,18 +143,16 @@ pub fn input_invalidation(fx: &mut Fixture) {
     }
 }
 
-pub fn missing_inputs(fx: &mut Fixture) {
-    fx.group("missing-inputs-and-environment");
-    for (name, then) in [("tools/dev/src/piece.rs", true), ("Cargo.lock", false)] {
+#[test]
+fn missing_inputs_fail_until_they_return() {
+    let fx = Fixture::built();
+    for name in ["tools/dev/src/piece.rs", "Cargo.lock"] {
         let removed = fx.root.join(name);
         let contents = fs::read(&removed).unwrap();
         fs::remove_file(&removed).unwrap();
         assert!(fx.call("dev").status(101).run().out.stdout.is_empty());
         fs::write(&removed, contents).unwrap();
-        let data = fx.dev();
-        if then {
-            assert_eq!(data.field("piece"), "piece-two");
-        }
+        assert_eq!(fx.dev().field("piece"), "piece-one");
     }
     let data = fx
         .call("dev")
@@ -172,13 +172,14 @@ fn custom(fx: &Fixture) -> super::support::Call<'_> {
     fx.call("dev").env("RUSTFLAGS", "--cfg=launcher_fixture")
 }
 
-pub fn configuration_selection(fx: &mut Fixture) {
-    fx.group("configuration-selection");
+#[test]
+fn cargo_configuration_selects_flags_and_directories() {
+    let fx = Fixture::new();
     let root = fx.root.clone();
     let target = root.join(".target");
-    assert_eq!(custom(fx).run().field("flag"), "true");
+    assert_eq!(custom(&fx).run().field("flag"), "true");
     assert!(!flag(&fx.stamp(&target), "eligible"));
-    assert_eq!(custom(fx).run().count("build"), 1);
+    assert_eq!(custom(&fx).run().count("build"), 1);
     assert_eq!(fx.dev().field("flag"), "false");
     let config = root.join(".cargo/config.toml");
     let original = read(&config);

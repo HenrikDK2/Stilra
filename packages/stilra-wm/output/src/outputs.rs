@@ -5,14 +5,20 @@
 use crate::scale::Scale;
 use stilra_scale::Transform;
 use wayland_backend::server::GlobalId;
+use wm_core::config::{NamedOutput, monitor_settings};
 use wm_core::layout::Rect;
 
 /// One output (monitor, headless head).
 pub struct Output {
-    /// Stable id; the data of this output's `wl_output` global and objects.
+    /// Stable id; the data of this output's `wl_output` global and objects. A monitor
+    /// keeps it while it is away, and ids grow in the order monitors first connected.
     pub id: u32,
     /// Connector-style name sent as `wl_output.name` and `xdg_output.name`.
     pub name: String,
+    /// Make, model and serial, as `output "..."` names the monitor; empty without EDID.
+    pub description: String,
+    /// The monitor is plugged in. One turned off in the config still is.
+    pub connected: bool,
     /// Physical rectangle inside the canvas.
     pub canvas: Rect,
     /// Top-left corner in the global logical space.
@@ -30,12 +36,21 @@ pub struct Output {
     pub global: Option<GlobalId>,
 }
 
+/// Whether `connector` leads to the panel built into a laptop.
+pub fn built_in(connector: &str) -> bool {
+    ["eDP-", "LVDS-", "DSI-"]
+        .iter()
+        .any(|kind| connector.starts_with(kind))
+}
+
 impl Output {
     /// Output `id` of `w` x `h` physical pixels at the canvas origin, named `WM-<id>`.
     pub fn new(id: u32, w: i32, h: i32) -> Self {
         Self {
             id,
             name: format!("WM-{id}"),
+            description: format!("Stilra Virtual WM-{id}"),
+            connected: true,
             canvas: Rect::new(0, 0, w, h),
             position: (0, 0),
             configured_position: None,
@@ -46,6 +61,25 @@ impl Output {
             hdr: false,
             global: None,
         }
+    }
+
+    /// `wl_output.description`: make, model and serial, or the connector without them.
+    pub fn public_description(&self) -> &str {
+        if self.description.is_empty() {
+            &self.name
+        } else {
+            &self.description
+        }
+    }
+
+    /// The settings of the config blocks that name this output or its connector.
+    pub fn settings(&self, named: &[NamedOutput]) -> Option<NamedOutput> {
+        monitor_settings(named, &self.name, &self.description)
+    }
+
+    /// The panel built into a laptop.
+    fn internal(&self) -> bool {
+        built_in(&self.name)
     }
 
     pub fn native_size(&self) -> (i32, i32) {
@@ -118,11 +152,40 @@ impl Output {
     }
 }
 
+/// Index of the primary output: the one with `primary = yes`, else a built-in panel, else
+/// the one that connected first.
+pub fn primary(outputs: &[Output], named: &[NamedOutput]) -> usize {
+    let chosen = |output: &Output| output.settings(named).is_some_and(|o| o.primary);
+
+    (0..outputs.len())
+        .min_by_key(|&i| {
+            let output = &outputs[i];
+            (!chosen(output), !output.internal(), output.id)
+        })
+        .unwrap_or(0)
+}
+
+/// Index of the output that a touchscreen or tablet covers: the one its rule names by
+/// connector or description, else a built-in panel, else the one that connected first.
+pub fn touched(outputs: &[Output], named: Option<&str>) -> usize {
+    let named = named.and_then(|name| {
+        outputs
+            .iter()
+            .position(|output| output.name == name || output.description == name)
+    });
+
+    named.unwrap_or_else(|| primary(outputs, &[]))
+}
+
 /// Index of the output whose canvas rectangle holds the point, else the
 /// nearest one.
-pub fn index_at(outputs: &[Output], (x, y): (f64, f64)) -> usize {
+pub fn index_at(outputs: &[Output], point: (f64, f64)) -> usize {
+    nearest(outputs, |output| output.canvas, point)
+}
+
+fn nearest(outputs: &[Output], area: impl Fn(&Output) -> Rect, (x, y): (f64, f64)) -> usize {
     let distance = |output: &Output| {
-        let r = output.canvas;
+        let r = area(output);
         let dx = (f64::from(r.x) - x)
             .max(x - f64::from(r.x + r.w - 1))
             .max(0.);
@@ -135,6 +198,11 @@ pub fn index_at(outputs: &[Output], (x, y): (f64, f64)) -> usize {
     (0..outputs.len())
         .min_by(|&a, &b| distance(&outputs[a]).total_cmp(&distance(&outputs[b])))
         .unwrap_or(0)
+}
+
+/// Like [`index_at`] for a point in the global logical space.
+pub fn index_at_logical(outputs: &[Output], point: (f64, f64)) -> usize {
+    nearest(outputs, Output::logical_rect, point)
 }
 
 /// Index of the output `rect` (canvas) overlaps most; `None` when it
@@ -172,12 +240,32 @@ pub fn pack(outputs: &mut [Output]) -> (i32, i32) {
 }
 
 /// Places outputs at their configured position; the others right of every
-/// output before them in list order, top aligned at logical y 0.
+/// output before them in list order, top aligned at logical y 0. One that would cover
+/// another goes to the right of all, so that the pointer reaches each of them.
 pub fn place_in_row(outputs: &mut [Output]) {
     let mut x = 0;
 
-    for output in outputs {
+    for output in outputs.iter_mut() {
         output.position = output.configured_position.unwrap_or((x, 0));
         x = x.max(output.position.0 + output.logical_size().0);
     }
+
+    let mut order: Vec<usize> = (0..outputs.len()).collect();
+    // perf-ok: stable order matters (positions the user chose settle first, in list order)
+    order.sort_by_key(|&i| outputs[i].configured_position.is_none());
+    let mut settled: Vec<Rect> = Vec::with_capacity(outputs.len());
+
+    for i in order {
+        let rect = outputs[i].logical_rect();
+
+        if settled.iter().any(|other| !other.clip(rect).is_empty()) {
+            let right = settled.iter().map(|other| other.x + other.w).max();
+            outputs[i].position = (right.unwrap_or(0), 0);
+        }
+
+        settled.push(outputs[i].logical_rect());
+    }
 }
+
+#[cfg(test)]
+mod tests;

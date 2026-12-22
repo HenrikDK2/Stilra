@@ -152,6 +152,7 @@ impl ProcessOutput {
         command
             .stdout(Stdio::from(OwnedFd::from(writer.try_clone()?)))
             .stderr(Stdio::from(OwnedFd::from(writer)));
+        stilra_sys::event::restore_signals_in_child(&mut command);
         stilra_sys::event::unblock_termination_in_child(&mut command);
         stilra_sys::file_limit::restore_in_child(&mut command);
 

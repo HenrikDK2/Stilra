@@ -59,12 +59,13 @@ impl App {
     fn advance_caret(&mut self, monotonic_now_ns: u64, keyboard: Option<OutputId>) -> u64 {
         if self.field_output != keyboard {
             self.field_output = keyboard;
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
 
         let answering = self.answer_focused();
 
-        let (caret_deadline_monotonic_ns, damage) = if let Some(picker) = &mut self.picker {
+        let (caret_deadline_monotonic_ns, damage) = if let Some(picker) = &mut self.accounts.picker
+        {
             self.secret.stop_caret();
             stilra_app::text_field::advance(picker.field(), keyboard.is_some(), monotonic_now_ns)
         } else {
@@ -75,8 +76,8 @@ impl App {
             )
         };
 
-        if let (Some(output), Some(rect)) = (keyboard, damage) {
-            self.screens.invalidate_rect(output, rect);
+        if let Some(rect) = damage {
+            self.screens.invalidate_rect(rect);
         }
 
         caret_deadline_monotonic_ns.unwrap_or(u64::MAX)
@@ -87,7 +88,7 @@ impl App {
             self.time = LocalTime::now();
             let remaining_minute_ns = (60 - u64::from(self.time.second)) * 1_000_000_000;
             self.clock_deadline_monotonic_ns = monotonic_now_ns + remaining_minute_ns;
-            self.screens.invalidate_regions(sign_in::clock_region);
+            self.screens.invalidate_region(sign_in::clock_region);
         }
     }
 
@@ -118,34 +119,35 @@ impl App {
             return self.finish_frame(now_ns, left);
         }
 
+        let read_ns = self.finish_reading(now_ns);
         self.update_clock(now_ns);
-        let frame = self.motion.frame(now_ns);
+        let frame = self.accounts.motion.frame(now_ns);
         let typed = self.secret.value().chars().count();
         let sample = self.feel.sample(now_ns, typed);
 
-        let mut fading = false;
+        let (fading, faded) = self.background.advance(now_ns);
 
-        if let Some(fade) = self.background.fade {
-            if fade.active(now_ns) {
-                fading = true;
-            } else {
-                // One more paint at full wallpaper, then nothing.
-                self.background.fade = None;
-                self.screens.invalidate();
-            }
-        }
+        // Every monitor's backdrop fades in and sharpens on exit. After the fade: one more
+        // paint at full wallpaper, then nothing.
+        let sharpen = self.background.expect_exit(self.stage.leaving_soon());
 
-        if sample.moving || sample.frame.repaint || fading {
+        if fading || faded || sharpen || sample.frame.levels.leaving {
             self.screens.invalidate();
+        } else if sample.moving || sample.frame.repaint {
+            self.screens.invalidate_content();
         }
 
         self.refresh_sign_in_cursor();
         let pointer_moving = self.advance_pointer_feedback(now_ns, frame.changed);
         let paced = frame.moving || pointer_moving || sample.moving || fading;
 
+        // Whichever monitor's surface has the keyboard: the content takes what is typed.
         let keyboard = self.seat.keyboard_focus();
         let caret_deadline_ns = self.advance_caret(now_ns, keyboard);
-        let mut deadline_ns = self.clock_deadline_monotonic_ns.min(caret_deadline_ns);
+        let mut deadline_ns = self
+            .clock_deadline_monotonic_ns
+            .min(caret_deadline_ns)
+            .min(read_ns);
         let animating = sample.moving || fading;
 
         if !self.screens.needs_paint(paced) {
@@ -157,14 +159,14 @@ impl App {
             return Ok(ControlFlow::Continue((deadline_ns, false)));
         }
 
-        let painted = self.paint_sign_in(now_ns, (frame.position, paced), keyboard, &sample)?;
-
-        self.background.shown |= painted;
+        self.follow_monitors();
+        let painted =
+            self.paint_sign_in(now_ns, (frame.position, paced), keyboard.is_some(), &sample)?;
 
         // Start the entrance once content is on screen, then draw its first moving frame.
-        let started = painted && self.feel.begin(now_ns);
+        let started = painted && self.screens.content().is_some() && self.feel.begin(now_ns);
         if started {
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
 
         deadline_ns = deadline_ns.min(animation_deadline(
@@ -177,7 +179,7 @@ impl App {
     }
 
     fn finish_frame(&mut self, now_ns: u64, left: bool) -> Result<ControlFlow<i32, (u64, bool)>> {
-        let frame = self.motion.frame(now_ns);
+        let frame = self.accounts.motion.frame(now_ns);
         let typed = self.secret.value().chars().count();
         let mut sample = self.feel.sample(now_ns, typed);
         sample.frame.levels = Levels {
@@ -193,7 +195,7 @@ impl App {
             |app| app.screens.invalidate(),
             |app| {
                 if app.screens.needs_paint(true) {
-                    app.paint_sign_in(now_ns, (frame.position, true), None, &sample)
+                    app.paint_sign_in(now_ns, (frame.position, true), false, &sample)
                 } else {
                     Ok(false)
                 }
@@ -206,11 +208,11 @@ impl App {
 
     fn advance_pointer_feedback(&mut self, monotonic_now_ns: u64, motion_changed: bool) -> bool {
         if motion_changed || self.pointer.moving {
-            self.screens.invalidate();
+            self.screens.invalidate_content();
         }
 
         self.pointer.moving =
-            self.motion.enabled() && self.pointer.tint.moving(monotonic_now_ns, |_| true);
+            self.accounts.motion.enabled() && self.pointer.tint.moving(monotonic_now_ns, |_| true);
 
         self.pointer.moving
     }

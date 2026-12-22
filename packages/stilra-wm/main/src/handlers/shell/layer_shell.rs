@@ -41,7 +41,7 @@ requests!(
             // A null output means the focused one.
             let output_id = output
                 .as_ref()
-                .map(crate::handlers::output::output_id)
+                .map(crate::output::outputs::output_id)
                 .unwrap_or_else(|| {
                     s.outputs
                         .get(s.model.focused_monitor())
@@ -50,14 +50,14 @@ requests!(
                 });
 
             if let Some(surf) = s.prepare(&surface) {
-                surf.initial_layer = stack(layer);
-                surf.pending_layer = Default::default();
-                surf.pending_layer.stack = stack(layer);
-                surf.layer_layout = surf.pending_layer;
-                surf.stack = stack(layer);
-                surf.layer = Some(role);
-                surf.layer_namespace = namespace;
-                surf.layer_output = output_id
+                surf.layer_shell.initial_stack = stack(layer);
+                surf.layer_shell.pending_layout = Default::default();
+                surf.layer_shell.pending_layout.stack = stack(layer);
+                surf.layer_shell.layout = surf.layer_shell.pending_layout;
+                surf.order.layer = stack(layer);
+                surf.layer_shell.role = Some(role);
+                surf.layer_shell.namespace = namespace;
+                surf.layer_shell.output = output_id
             } else {
                 role.post_error(0u32, "missing surface")
             }
@@ -73,7 +73,7 @@ requests!(
         if let GetPopup { popup } = req {
             adopt_popup(s, _obj, surface, &popup);
         } else if let Some(surf) = s.surface_mut(surface) {
-            update_pending(&mut surf.pending_layer, req);
+            update_pending(&mut surf.layer_shell.pending_layout, req);
         }
     }
 );
@@ -121,7 +121,7 @@ fn adopt_popup(
     parent: &wl_surface::WlSurface,
     popup: &xdg_popup::XdgPopup,
 ) {
-    let Some(parent_stack) = state.surface_mut(parent).map(|surf| surf.stack) else {
+    let Some(parent_stack) = state.surface_mut(parent).map(|surf| surf.order.layer) else {
         return;
     };
 
@@ -131,7 +131,8 @@ fn adopt_popup(
     if child == parent
         || state.surface_mut(child).is_some_and(|w| {
             w.has_assigned_role()
-                || w.pending_popup
+                || w.popups
+                    .pending
                     .as_ref()
                     .is_some_and(|pending| pending.is_alive() && pending != popup)
                 || w.mapped
@@ -145,9 +146,9 @@ fn adopt_popup(
     }
 
     if let Some(w) = state.prepare(child) {
-        w.pending_popup = None;
-        w.stack = parent_stack;
-        w.popup = Some(Popup {
+        w.popups.pending = None;
+        w.order.layer = parent_stack;
+        w.popups.xdg = Some(Popup {
             role: popup.clone(),
             parent: parent.clone(),
             placement: *placement,

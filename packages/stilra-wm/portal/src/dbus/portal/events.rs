@@ -1,13 +1,13 @@
 //! Portal reactions to wm requests and to finished picker and stream work.
 use super::Portal;
 use crate::{
-    bus::Awaiting,
-    environment,
-    grants::Persist,
-    revoke::{self, Revoked},
-    scope,
+    compositor::wm::WmEvent,
+    dbus::bus::Awaiting,
+    permissions::grants::Persist,
+    permissions::revoke::{self, Revoked},
     screencast::GrantNotice,
-    wm::WmEvent,
+    session::environment,
+    session::scope,
 };
 
 use std::io;

@@ -29,6 +29,10 @@ pub struct Damage {
     bounds: Rect,
     /// Lower bound on stored rectangle area; a merge may leave it conservative.
     area_floor: i64,
+    /// Damage added beside `bounds`, for the other monitors of the desktop.
+    beside: Option<Box<Damage>>,
+    /// The scene changed, not only what is drawn over it ([`Self::add_over`]).
+    scene: bool,
 }
 
 const LIMIT: usize = 64;
@@ -44,7 +48,29 @@ impl Damage {
             len: 0,
             bounds: Rect::new(0, 0, w, h),
             area_floor: i64::MAX,
+            beside: None,
+            scene: false,
         }
+    }
+
+    /// Damage of the monitor that shows `area` of a `w`x`h` desktop. What is added beside
+    /// it is kept for [`Self::take_beside`].
+    pub fn of_monitor(area: Rect, (w, h): (i32, i32)) -> Self {
+        Self {
+            bounds: area,
+            beside: Some(Box::new(Self::new(w, h))),
+            ..Self::new(w, h)
+        }
+    }
+
+    /// Moves the damage beside this monitor into `desktop`.
+    pub fn take_beside(&mut self, desktop: &mut Self) {
+        let Some(beside) = &mut self.beside else {
+            return;
+        };
+
+        desktop.add_all(beside, desktop.bounds);
+        beside.clear();
     }
 
     /// Damage covering the whole `w`x`h` area, for a first frame.
@@ -59,23 +85,67 @@ impl Damage {
         self.len == 0
     }
 
+    /// Damages the whole area.
+    pub fn fill(&mut self) {
+        self.add(self.bounds);
+    }
+
     pub fn clear(&mut self) {
+        self.remove_all();
+        self.scene = false;
+    }
+
+    fn remove_all(&mut self) {
         self.len = 0;
         self.area_floor = i64::MAX;
     }
 
+    /// Whether the scene changed, not only what is drawn over it.
+    pub fn changes_scene(&self) -> bool {
+        self.scene
+    }
+
     #[inline]
     pub fn add(&mut self, rect: Rect) {
+        self.insert(rect, true);
+    }
+
+    /// Damages `rect` for something drawn over the scene, which is as it was.
+    pub fn add_over(&mut self, rect: Rect) {
+        self.insert(rect, false);
+    }
+
+    /// Adds what `other` has inside `area`.
+    pub fn add_all(&mut self, other: &Self, area: Rect) {
+        for rect in other.iter() {
+            self.insert(rect.clip(area), other.scene);
+        }
+    }
+
+    fn insert(&mut self, rect: Rect, scene: bool) {
+        if let Some(beside) = &mut self.beside {
+            for piece in rect.subtract(self.bounds) {
+                beside.insert(piece, scene);
+            }
+        }
+
         let rect = rect.clip(self.bounds);
 
-        if rect.is_empty() || self.rects[..self.len].iter().any(|b| rect.clip(*b) == rect) {
+        if rect.is_empty() {
+            return;
+        }
+
+        // Covered damage draws nothing more, but it can be the first news of the scene.
+        self.scene |= scene;
+
+        if self.rects[..self.len].iter().any(|b| rect.clip(*b) == rect) {
             return;
         }
 
         stilra_sys::event::note_work();
 
         if rect == self.bounds {
-            self.clear();
+            self.remove_all();
         } else if area(rect) > self.area_floor {
             self.remove_covered(rect);
         }
@@ -137,7 +207,7 @@ impl Damage {
         self.rects[index] = self.rects[index].union(extra);
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = Rect> + '_ {
+    pub fn iter(&self) -> impl Iterator<Item = Rect> + Clone + '_ {
         self.rects[..self.len].iter().copied()
     }
 
@@ -189,6 +259,9 @@ impl Damage {
         }
     }
 }
+
+#[cfg(test)]
+mod monitor_tests;
 
 #[cfg(test)]
 mod tests {

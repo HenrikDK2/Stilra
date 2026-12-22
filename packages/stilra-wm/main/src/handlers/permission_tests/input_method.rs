@@ -93,7 +93,7 @@ fn input_method_needs_approval_and_never_grabs_locked_presses() {
     assert_eq!(seat.probe.activations, 2);
     let _lock = seat.bind::<ExtSessionLockManagerV1>().lock(q, ());
     seat.pump();
-    assert!(seat.state.session_lock.locked());
+    assert!(seat.state.session.lock.locked());
     assert!(!seat.state.ime_grab_key(4, 48, true, seat.state.seat.mods));
     seat.pump();
     assert_eq!(seat.probe.keys, 2);
@@ -149,8 +149,8 @@ fn revoked_popup_cannot_return_with_a_new_registration() {
     let id = field.id;
     let popup = &mut seat.state.surfaces[1];
     popup.mapped = true;
-    popup.image_w = 20;
-    popup.image_h = 20;
+    popup.image.w = 20;
+    popup.image.h = 20;
     seat.state.change_focus(Some(id));
     seat.pump();
     input.enable();

@@ -136,47 +136,29 @@ mod capture;
 mod desktop;
 pub(crate) mod output;
 pub(crate) mod pending;
-pub(crate) mod protocol_trace;
 mod seat;
 mod selection;
 mod session;
 mod shell;
-pub mod staged;
 mod surface;
 #[cfg(feature = "testing")]
 pub(crate) mod test_control;
 
-pub(crate) use capture::share;
 pub(crate) use desktop::panel;
 pub(crate) use output::drm_lease;
-pub(crate) use seat::cursor_shape;
-pub(crate) use seat::cursor_surface;
 pub(crate) use seat::input_lock;
 pub(crate) use seat::input_method;
 pub(crate) use seat::pointer_gestures;
 pub(crate) use seat::tablet;
-pub(crate) use seat::virtual_input::{Refresh as VirtualRefresh, VirtualInput};
-pub(crate) use selection::dnd;
+pub(crate) use selection::Selection;
 pub(crate) use selection::dnd_grab;
 pub(crate) use session::security_context;
 pub(crate) use session::session_lock;
 pub(crate) use session::system_bell;
-pub(crate) use shell::activation;
-pub(crate) use shell::foreign_toplevel;
+pub(crate) use shell::ShellState;
 pub(crate) use shell::toplevel_icon;
-pub(crate) use shell::xdg_foreign;
-pub(crate) use surface::alpha_modifier;
+pub(crate) use shell::xdg_dialog::ModalBlocks;
 pub(crate) use surface::color_management;
-pub(crate) use surface::color_representation;
-pub(crate) use surface::commit_timing;
-pub(crate) use surface::content_type;
-pub(crate) use surface::linux_dmabuf;
-pub(crate) use surface::linux_drm_syncobj;
-pub(crate) use surface::presentation;
-pub(crate) use surface::single_pixel_buffer;
-pub(crate) use surface::subsurface_commit;
-pub(crate) use surface::tearing_control;
-pub(crate) use surface::viewporter;
 
 pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::Result<()> {
     if headless && fake_kms {
@@ -226,6 +208,7 @@ pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::R
     capture::share::register(d);
     capture::share_launcher::register(d);
     session::session_lock::register(d);
+    desktop::panel::primary::register(d);
     surface::single_pixel_buffer::register(d);
     session::security_context::register(d);
     session::system_bell::register(d);
@@ -237,13 +220,6 @@ pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::R
 
     Ok(())
 }
-
-pub(crate) use surface::shm::DIFF_MIN_ROWS;
-pub(crate) use surface::shm::ShmRetirement;
-pub(crate) use surface::shm::warm as shm_warm;
-pub use surface::shm::{Buffer, Image};
-
-pub use surface::subcompositor::Subsurface;
 
 pub use selection::data_device::Clipboard;
 pub use shell::xdg_shell::Popup;

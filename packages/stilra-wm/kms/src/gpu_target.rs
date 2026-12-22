@@ -209,10 +209,10 @@ impl GpuTargets {
     }
 
     /// Other images miss the changes in this scene, independent of buffer age.
-    pub fn damage_others(&mut self, index: usize, dirty: &Damage) {
+    pub fn damage_others(&mut self, index: usize, dirty: impl Iterator<Item = Rect> + Clone) {
         for (other, target) in self.targets.iter_mut().enumerate() {
             if other != index {
-                for rect in dirty.iter() {
+                for rect in dirty.clone() {
                     target.stale.add(rect);
                 }
             }
@@ -318,7 +318,7 @@ mod tests {
         assert!(!targets.shown_clean());
 
         let first = targets.acquire().unwrap();
-        targets.damage_others(first, &damage_rect());
+        targets.damage_others(first, damage_rect().iter());
         targets.rendered(first);
         assert!(!targets.shown_clean(), "not yet committed or shown");
 
@@ -347,7 +347,7 @@ mod tests {
 
         // Rendering a new frame dirties the currently shown image; cancelling keeps it stale.
         let second = targets.acquire().unwrap();
-        targets.damage_others(second, &damage_rect());
+        targets.damage_others(second, damage_rect().iter());
         targets.rendered(second);
         targets.unused(second);
         assert!(!targets.shown_clean());

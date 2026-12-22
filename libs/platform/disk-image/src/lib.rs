@@ -249,7 +249,9 @@ fn expand(source: File, cancel: &Cancel, limit: u64) -> io::Result<File> {
     let (mut expanded, limit) = open_scratch(limit)?;
     let poll = Poll::new()?;
     poll.watch(cancel.0.1.as_fd(), 0)?;
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    stilra_sys::event::restore_signals_in_child(&mut command);
+    let mut child = command
         .args(["--decompress", "--stdout", "--"])
         .env_remove("XZ_OPT")
         .env_remove("XZ_DEFAULTS")
@@ -257,7 +259,7 @@ fn expand(source: File, cancel: &Cancel, limit: u64) -> io::Result<File> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()?;
-    let mut pipe = child.stdout.take().unwrap();
+    let mut pipe = child.stdout.take().expect("stdout is piped");
     let result: io::Result<()> = (|| {
         poll.watch(pipe.as_fd(), 1)?;
         let mut buffer = vec![0; CHUNK];

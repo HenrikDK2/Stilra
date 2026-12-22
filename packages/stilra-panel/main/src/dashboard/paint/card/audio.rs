@@ -1,13 +1,15 @@
 use super::{CardHit, CardView, Content, IconKind, Options, Painter, Rect, Row, State};
-use crate::details::{CardFocus, Kind};
+use crate::dashboard::details::{CardFocus, Kind};
 use stilra_ui::text::Style;
 use stilra_ui::widgets::{Button, LevelRow, Tabs};
 
 const NAME: Style = Style::new(14, 400);
+/// Room for the note of a level that is not known, with a gap to the name.
+const NOTE: i32 = 88;
 
 fn name_bounds(rect: Rect, level: bool) -> Rect {
     let right = if level {
-        crate::drawer::level_track(rect).x - 8
+        crate::dashboard::drawer::level_track(rect).x - 8
     } else {
         rect.right() - 8
     };
@@ -89,8 +91,13 @@ pub(super) fn audio_row(
         );
 
         if let Some(icon) = row.icon {
-            Button::glyph(crate::drawer::level_mute(rect), icon, 300 + index % 24, 14)
-                .paint(&mut brush, State::default());
+            Button::glyph(
+                crate::dashboard::drawer::level_mute(rect),
+                icon,
+                300 + index % 24,
+                14,
+            )
+            .paint(&mut brush, State::default());
         }
 
         brush.label_left(&row.label, NAME, name_bounds(rect, false), theme.text1);
@@ -107,8 +114,11 @@ pub(super) fn level_row(
     (focused, mute, track_tint): (bool, f32, f32),
 ) {
     let theme = &content.config.theme;
-    let track = crate::drawer::level_track(rect);
-    let label = name_bounds(rect, true);
+    let track = crate::dashboard::drawer::level_track(rect);
+    let mut label = name_bounds(rect, true);
+    let reading = Rect::new(track.right() + 7, rect.y, 40, rect.height);
+    let small = Style::new(12, 400);
+    let known = row.note.is_empty();
 
     if row.active {
         painter
@@ -123,20 +133,29 @@ pub(super) fn level_row(
         (_, false) => IconKind::VolumeHigh,
     };
 
-    LevelRow::new(track, percent, 14)
+    let mut brush = painter.widgets(&mut content.text, theme);
+
+    if !known {
+        brush.label_right(&row.note, small, label, theme.text3);
+        brush.label_right("–", small, reading, theme.text2);
+        label.width = (label.width - NOTE).max(0);
+    }
+
+    let level = LevelRow::new(track, percent, 14)
         .focused(focused)
         .track_tint(track_tint)
         .mute(
-            crate::drawer::level_mute(rect),
+            crate::dashboard::drawer::level_mute(rect),
             glyph,
             300 + index % 24,
             mute,
         )
         .name(&row.label, label, NAME)
-        .reading_right(
-            percent,
-            Rect::new(track.right() + 7, rect.y, 40, rect.height),
-            Style::new(12, 400),
-        )
-        .paint(&mut painter.widgets(&mut content.text, theme));
+        .quiet(row.quiet);
+    let level = if known {
+        level.reading_right(percent, reading, small)
+    } else {
+        level
+    };
+    level.paint(&mut brush);
 }

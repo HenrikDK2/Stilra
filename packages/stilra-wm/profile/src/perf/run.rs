@@ -1,5 +1,4 @@
-//! Subprocess runs with Python `subprocess.run` semantics: timeout, text decoding and
-//! `OSError` wording.
+//! Tool runs with a timeout, their output as text and failures as an exit status.
 
 use super::{TIMEOUT, tool_env};
 use crate::diagnostics::{self, Stage};
@@ -9,32 +8,64 @@ use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+const MIB: usize = 1024 * 1024;
 /// Maximum stdout/stderr bytes retained from a single tool invocation.
-const MAX_OUTPUT: usize = 64 * 1024 * 1024;
+const MAX_OUTPUT: usize = 64 * MIB;
 
-/// Python `subprocess.CompletedProcess` as `command` returns it.
+/// What a finished tool left behind.
 #[derive(Debug, Default)]
 pub struct Completed {
     pub returncode: i32,
     pub stdout: String,
     pub stderr: String,
+    /// The tool succeeded but printed more than is kept: `stdout` is only the start, and
+    /// `returncode` and `stderr` report a failure to callers that need all of it.
+    pub cut: bool,
 }
 
-/// Python `subprocess.run(..., text=True)` output decoding: universal newlines.
+/// What a pipe delivered, and whether more came than is kept.
+#[derive(Default)]
+struct Captured {
+    bytes: Vec<u8>,
+    cut: bool,
+}
+
+/// Keep the first `limit` bytes and discard the rest, so the tool never blocks on a full pipe.
+fn capture(mut pipe: impl Read, limit: usize) -> Captured {
+    let mut captured = Captured::default();
+    let _ = pipe
+        .by_ref()
+        .take(limit as u64)
+        .read_to_end(&mut captured.bytes);
+    let mut discard = [0u8; 8192];
+
+    while matches!(pipe.read(&mut discard), Ok(n) if n > 0) {
+        captured.cut = true;
+    }
+
+    captured
+}
+
+/// Output as text, every line ending a newline.
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes)
         .replace("\r\n", "\n")
         .replace('\r', "\n")
 }
 
-/// Python `command(argv, input=...)`: run with a 60 s timeout; spawn failures and timeouts become
+/// Run with a 60 s timeout; spawn failures and timeouts become
 /// exit status 1 with the error as stderr.
 pub fn command<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>) -> Completed {
+    command_within(argv, input, MAX_OUTPUT)
+}
+
+/// [`command`] keeping at most `limit` bytes of each output.
+fn command_within<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>, limit: usize) -> Completed {
     let diagnostic = diagnostics::stage(diagnostics::command_stage(argv[0].as_ref()));
     let failed = |stderr: String| Completed {
         returncode: 1,
-        stdout: String::new(),
         stderr,
+        ..Completed::default()
     };
 
     let mut process = Command::new(&argv[0]);
@@ -62,36 +93,9 @@ pub fn command<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>) -> Completed {
             let _ = stdin.write_all(payload.as_bytes());
         }
     });
-    let reader = |pipe: Option<Box<dyn Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-
-            if let Some(mut pipe) = pipe {
-                let _ = pipe
-                    .by_ref()
-                    .take(MAX_OUTPUT as u64)
-                    .read_to_end(&mut bytes);
-                let mut discard = [0u8; 8192];
-
-                while matches!(pipe.read(&mut discard), Ok(n) if n > 0) {}
-            }
-
-            bytes
-        })
-    };
-
-    let stdout = reader(
-        child
-            .stdout
-            .take()
-            .map(|pipe| Box::new(pipe) as Box<dyn Read + Send>),
-    );
-    let stderr = reader(
-        child
-            .stderr
-            .take()
-            .map(|pipe| Box::new(pipe) as Box<dyn Read + Send>),
-    );
+    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+    let stdout = std::thread::spawn(move || stdout.map(|pipe| capture(pipe, limit)));
+    let stderr = std::thread::spawn(move || stderr.map(|pipe| capture(pipe, limit)));
     let deadline = crate::host::deadline_ns(TIMEOUT);
 
     let status = loop {
@@ -122,17 +126,30 @@ pub fn command<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>) -> Completed {
     };
 
     let _ = diagnostics::during(Stage::StdinJoin, || writer.join());
-    let stdout = diagnostics::during(Stage::StdoutJoin, || stdout.join()).unwrap_or_default();
-    let stderr = diagnostics::during(Stage::StderrJoin, || stderr.join()).unwrap_or_default();
-
-    Completed {
+    let stdout = diagnostics::during(Stage::StdoutJoin, || stdout.join());
+    let stderr = diagnostics::during(Stage::StderrJoin, || stderr.join());
+    let stdout = stdout.ok().flatten().unwrap_or_default();
+    let stderr = stderr.ok().flatten().unwrap_or_default();
+    let mut result = Completed {
         returncode: exit_code(status),
-        stdout: text(&stdout),
-        stderr: text(&stderr),
+        stdout: text(&stdout.bytes),
+        stderr: text(&stderr.bytes),
+        cut: stdout.cut && status.success(),
+    };
+
+    if result.cut {
+        result.returncode = 1;
+        result.stderr = format!(
+            "{} printed more than {} MiB",
+            repr_str(&argv[0].as_ref().to_string_lossy()),
+            limit / MIB
+        );
     }
+
+    result
 }
 
-/// Python `Popen.returncode`: the exit code, or minus the terminating signal.
+/// The exit code, or minus the terminating signal.
 pub fn exit_code(status: std::process::ExitStatus) -> i32 {
     use std::os::unix::process::ExitStatusExt;
 
@@ -141,7 +158,7 @@ pub fn exit_code(status: std::process::ExitStatus) -> i32 {
         .unwrap_or_else(|| -status.signal().unwrap_or(0))
 }
 
-/// Python `str(OSError)` for a failed spawn: `[Errno 2] No such file or directory: 'perf'`.
+/// A failed start as text: `[Errno 2] No such file or directory: 'perf'`.
 pub fn os_error(error: &std::io::Error, program: &OsStr) -> String {
     let message = error.to_string();
     let message = message
@@ -158,3 +175,6 @@ pub fn os_error(error: &std::io::Error, program: &OsStr) -> String {
         None => message,
     }
 }
+
+#[cfg(test)]
+mod tests;

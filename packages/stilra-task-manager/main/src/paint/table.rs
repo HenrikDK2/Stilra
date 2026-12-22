@@ -25,9 +25,16 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) -> Rect {
     }
     let tree = app.filter == 1 && app.query.value().trim().is_empty();
     let mut tip = None;
+    // Its tooltip also covers strips of the window without the row.
+    let tipped = if app.hover == Hit::None {
+        app.focus
+    } else {
+        app.hover
+    };
     for index in app.scroll.visible() {
         let row = layout.row(index);
-        if !row.intersects(brush.painter.clip()) {
+        let hidden = !row.intersects(brush.painter.clip());
+        if hidden && (tipped != Hit::Row(index) || !row.intersects(layout.list)) {
             continue;
         }
         let kind = &app.visible[index].kind;

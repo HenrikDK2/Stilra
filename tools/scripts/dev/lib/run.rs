@@ -1,8 +1,10 @@
-//! `tools/scripts/dev/run [--tee] [--tail N] NAME -- CMD...`: run a long command with its output
-//! in `.target/logs/NAME.log` and print a short digest (exit code, duration, failure lines, log
-//! path). `--tail N` also prints the last N log lines when CMD passes. Exits with CMD's code.
+//! `tools/scripts/dev/run [--tee] [--tail N] [--grace MS] NAME -- CMD...`: run a long command with
+//! its output in `.target/logs/NAME.log` and print a short digest (exit code, duration, failure
+//! lines, log path). `--tail N` also prints the last N log lines when CMD passes. Exits with CMD's
+//! code.
 //! Standalone: compiled with plain rustc by the `run` shim, so CI can wrap a step that builds
-//! stilra-dev. SIGINT, SIGTERM and SIGHUP go to the command's process group, SIGKILL after 5 s.
+//! stilra-dev. SIGINT, SIGTERM and SIGHUP go to the command's process group, SIGKILL
+//! after the grace of 5000 ms.
 #![expect(unsafe_code, reason = "std exposes no getrusage or signal handlers")]
 
 use std::ffi::c_int;
@@ -18,7 +20,9 @@ mod run_digest;
 
 use run_digest::{digest, word};
 
-const USAGE: &str = "usage: tools/scripts/dev/run [--tee] [--tail N] NAME -- CMD...";
+const USAGE: &str = "usage: tools/scripts/dev/run [--tee] [--tail N] [--grace MS] NAME -- CMD...";
+/// Milliseconds between the cancelling signal and SIGKILL.
+const GRACE: u64 = 5000;
 static GROUP: AtomicI32 = AtomicI32::new(0);
 static CANCEL: AtomicI32 = AtomicI32::new(0);
 
@@ -83,20 +87,19 @@ struct Args {
     command: Vec<String>,
     tail: usize,
     live: bool,
+    grace: Duration,
 }
 
 fn parse(mut args: &[String]) -> Option<Args> {
-    let (mut tail, mut live) = (0, false);
+    let (mut tail, mut live, mut grace) = (0, false, GRACE);
     loop {
         match args {
             [flag, rest @ ..] if flag == "--tee" => (live, args) = (true, rest),
-            [flag, n, rest @ ..]
-                if flag == "--tail"
-                    && n.bytes().all(|c| c.is_ascii_digit())
-                    && !n.is_empty()
-                    && rest.len() >= 2 =>
-            {
+            [flag, n, rest @ ..] if flag == "--tail" && number(n) && rest.len() >= 2 => {
                 (tail, args) = (n.parse().ok()?, rest);
+            }
+            [flag, n, rest @ ..] if flag == "--grace" && number(n) && rest.len() >= 2 => {
+                (grace, args) = (n.parse().ok()?, rest);
             }
             _ => break,
         }
@@ -110,7 +113,12 @@ fn parse(mut args: &[String]) -> Option<Args> {
         command: command.to_vec(),
         tail,
         live,
+        grace: Duration::from_millis(grace),
     })
+}
+
+fn number(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|c| c.is_ascii_digit())
 }
 
 fn execute(args: &Args, log: File) -> std::io::Result<i64> {
@@ -129,7 +137,7 @@ fn execute(args: &Args, log: File) -> std::io::Result<i64> {
     };
     for signum in [2, 15, 1] {
         // SAFETY: `cancel` only touches atomics and calls kill.
-        unsafe { signal(signum, cancel as usize) };
+        unsafe { signal(signum, cancel as *const () as usize) };
     }
     let mut child = command.spawn()?;
     drop(command);
@@ -137,11 +145,12 @@ fn execute(args: &Args, log: File) -> std::io::Result<i64> {
     if CANCEL.load(SeqCst) != 0 {
         forward(CANCEL.load(SeqCst));
     }
-    std::thread::spawn(|| {
+    let grace = args.grace;
+    std::thread::spawn(move || {
         while CANCEL.load(SeqCst) == 0 {
             std::thread::sleep(Duration::from_millis(50));
         }
-        std::thread::sleep(Duration::from_secs(5));
+        std::thread::sleep(grace);
         forward(9);
     });
     if let Some(mut reader) = reader {
@@ -183,10 +192,10 @@ fn say(text: &str) {
     let _ = writeln!(std::io::stdout(), "{text}");
 }
 
-fn main() -> ExitCode {
-    let argv: Vec<String> = std::env::args().skip(1).collect();
-    let Some(args) = parse(&argv) else {
-        eprintln!("{USAGE}");
+pub fn main() -> ExitCode {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let Some(args) = parse(&words) else {
+        eprintln!("{USAGE}\nThe grace is {GRACE} ms unless given.");
         return ExitCode::from(2);
     };
     let root = std::env::var("CARGO_TARGET_DIR")

@@ -1,0 +1,55 @@
+use super::Image;
+use crate::state::{PixelStorage, Surface};
+use wayland_server::protocol::wl_buffer::WlBuffer;
+use wm_core::layout::Rect;
+
+impl Surface {
+    /// Shows `image`, `w` by `h` pixels of it, through the CPU path; `new_image` replaces
+    /// every pixel. False when client memory is unreadable.
+    pub(crate) fn import(&mut self, image: &Image, w: i32, h: i32, new_image: bool) -> bool {
+        if image.half_float() {
+            return self.import_placeholder((w, h));
+        }
+
+        self.import_cpu(image, w, h, new_image)
+    }
+
+    /// Eight-byte pixels have no CPU reader: the surface keeps a transparent
+    /// ten-bit placeholder until the renderer samples the buffer.
+    fn import_placeholder(&mut self, (w, h): (i32, i32)) -> bool {
+        let stride = w as usize * 4;
+        if self.image.pixels.len() != stride * h as usize {
+            self.image.pixels = PixelStorage::new(stride * h as usize);
+        }
+
+        self.damage.clear();
+        self.damage.add(Rect::new(0, 0, w, h));
+        true
+    }
+}
+
+impl crate::state::State {
+    /// Shows `pixels`, the renderer's ten-bit PQ copy (`gpu::dmabuf::pq_read`) of
+    /// `buffer`, the half-float attachment surface `index` still shows, through the
+    /// CPU path as a landed lease import does. A newer attachment drops them.
+    pub(crate) fn land_half_float(&mut self, index: usize, buffer: &WlBuffer, pixels: &[u8]) {
+        let surface = &mut self.surfaces[index];
+
+        if surface.dma.current.as_ref() != Some(buffer) {
+            return;
+        }
+
+        if surface.image.pixels.len() != pixels.len() {
+            surface.image.pixels = PixelStorage::new(pixels.len());
+        }
+
+        surface.image.pixels.copy_from_slice(pixels);
+        surface.image.solid_rows.clear();
+
+        self.apply_restored(index, buffer, |_, surface, w, h, _| {
+            surface.dma.replace_placeholder(false);
+            surface.damage.add(Rect::new(0, 0, w, h));
+            true
+        });
+    }
+}

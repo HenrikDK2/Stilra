@@ -5,7 +5,7 @@ use super::{Label, Style, Text};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use stilra_font::{DEFAULT_FONT, DEFAULT_MONO};
+use stilra_font::{DEFAULT_FONT, DEFAULT_MONO, EMOJI};
 use stilra_font::{Face, Font, FontIndex, GlyphCache, Layout};
 
 /// Glyph bitmaps kept across labels.
@@ -56,7 +56,7 @@ impl Family {
         // only when a label needs a glyph that file lacks.
         let fonts = std::path::Path::new(name)
             .is_file()
-            .then(|| std::fs::read(name).ok().and_then(Font::parse_owned))
+            .then(|| Font::open(name.as_ref()))
             .flatten()
             .into_iter()
             .collect();
@@ -71,8 +71,9 @@ impl Family {
         }
     }
 
-    fn refresh(&mut self, text: &str, index: &mut Option<FontIndex>) {
-        self.refresh_text(text, index);
+    /// `other` is the name of the family that shares `index`.
+    fn refresh(&mut self, text: &str, other: &str, index: &mut Option<FontIndex>) {
+        self.refresh_text(text, other, index);
         if self.fallbacks == Fallbacks::Loaded
             && !self.emoji_checked
             && text.chars().any(stilra_font::emoji_candidate)
@@ -80,7 +81,7 @@ impl Family {
             self.emoji_checked = true;
             if let Some(font) = index
                 .as_ref()
-                .and_then(|index| index.load("Noto Color Emoji", "Regular"))
+                .and_then(|index| index.load(EMOJI, "Regular"))
             {
                 self.fonts.push(font);
             }
@@ -90,7 +91,7 @@ impl Family {
     /// Loads fallback faces for `text`. A family without any face has nothing to draw
     /// with yet and scans on the spot; one that only lacks a glyph keeps its faces and
     /// waits for the worker instead of stalling the caller.
-    fn refresh_text(&mut self, text: &str, index: &mut Option<FontIndex>) {
+    fn refresh_text(&mut self, text: &str, other: &str, index: &mut Option<FontIndex>) {
         if self.fallbacks == Fallbacks::Loaded {
             return;
         }
@@ -113,7 +114,7 @@ impl Family {
             return;
         }
 
-        let index = index.get_or_insert_with(FontIndex::discover);
+        let index = index.get_or_insert_with(|| FontIndex::discover_for(&[&self.name, other]));
 
         if self.name
             != if self.mono {
@@ -196,7 +197,7 @@ impl Families {
                     return;
                 }
 
-                let index = FontIndex::discover();
+                let index = FontIndex::discover_for(&[&font, &mono]);
 
                 if cancel.load(Ordering::Relaxed) {
                     return;
@@ -221,7 +222,7 @@ impl Families {
 
     fn for_text(&mut self, text: &str, style: Style) -> &[Font] {
         if !style.mono {
-            self.body.refresh(text, &mut self.index);
+            self.body.refresh(text, &self.mono.name, &mut self.index);
             self.start_prewarm();
 
             return &self.body.fonts;
@@ -230,14 +231,14 @@ impl Families {
         let warn_if_empty =
             self.mono.fallbacks != Fallbacks::Loaded && self.mono.name == DEFAULT_MONO;
 
-        self.mono.refresh(text, &mut self.index);
+        self.mono.refresh(text, &self.body.name, &mut self.index);
         self.start_prewarm();
 
         if !self.mono.fonts.is_empty() {
             return &self.mono.fonts;
         }
 
-        self.body.refresh(text, &mut self.index);
+        self.body.refresh(text, &self.mono.name, &mut self.index);
         self.start_prewarm();
 
         if self.body.fonts.is_empty() && warn_if_empty {
@@ -381,3 +382,6 @@ fn layout(fonts: &[Font], style: Style) -> Option<Layout<'_>> {
 
     Layout::new(faces)
 }
+
+#[cfg(test)]
+mod tests;

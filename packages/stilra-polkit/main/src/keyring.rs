@@ -9,7 +9,7 @@ mod lifetime;
 mod service;
 
 use crate::network::{Choice, Dialog};
-use service::{Answer, Job, Kind2, NAME, Service};
+use service::{Answer, Job, NAME, PromptKind, Service};
 use std::{collections::VecDeque, io, ops::ControlFlow, os::fd::AsFd};
 use stilra_dbus::{Connection, Message, Ownership, own_name};
 use stilra_sys::event::{Poll, SignalWatch, Timer};
@@ -69,9 +69,9 @@ impl Prompter<'_> {
         let props = &job.props;
 
         let (title, labels): (&'static str, &[&str]) = match (job.kind, props.new_password) {
-            (Kind2::Confirm, _) => ("Confirm", &[]),
-            (Kind2::Password, true) => ("Create keyring", &["Password", "Confirm password"]),
-            (Kind2::Password, false) => ("Unlock keyring", &["Password"]),
+            (PromptKind::Confirm, _) => ("Confirm", &[]),
+            (PromptKind::Password, true) => ("Create keyring", &["Password", "Confirm password"]),
+            (PromptKind::Password, false) => ("Unlock keyring", &["Password"]),
         };
 
         let subtitle = [&props.message, &props.title]
@@ -272,7 +272,10 @@ fn serve(address: &str, poll: &Poll, signals: &mut SignalWatch) -> io::Result<()
 pub fn spawn() -> Option<lifetime::Lifetime> {
     let exe = std::env::current_exe().ok()?;
 
-    std::process::Command::new(exe)
+    let mut command = std::process::Command::new(exe);
+    stilra_sys::event::restore_signals_in_child(&mut command);
+
+    command
         .args(["--keyring", "--watch-parent"])
         .stdin(std::process::Stdio::piped())
         .spawn()

@@ -9,7 +9,8 @@ use stilra_sys_dmabuf::dmabuf;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_core::layout::Rect;
 
-pub use crate::client::{ClientBuffer, Dmabuf, DmabufFd, Shm};
+use crate::client::dmabuf_fd;
+pub use crate::client::{ClientBuffer, Dmabuf, Shm};
 
 /// DRM fourcc of output captures: little-endian B, G, R, X bytes, like `State.frame`.
 pub const XRGB8888: [u8; 4] = *b"XR24";
@@ -42,7 +43,6 @@ enum Destination {
     Dmabuf {
         map: SharedMapping,
         buffer: WlBuffer,
-        resolve: DmabufFd,
     },
 }
 
@@ -162,7 +162,6 @@ impl Target {
                     destination: Destination::Dmabuf {
                         map,
                         buffer: dmabuf.buffer.clone(),
-                        resolve: dmabuf.resolve,
                     },
                     offset: dmabuf.offset,
                     stride: dmabuf.stride,
@@ -246,14 +245,11 @@ impl Target {
     ///
     /// Fails once the client destroyed the buffer.
     fn dmabuf_fd(&self) -> io::Result<Option<BorrowedFd<'_>>> {
-        let Destination::Dmabuf {
-            buffer, resolve, ..
-        } = &self.destination
-        else {
+        let Destination::Dmabuf { buffer, .. } = &self.destination else {
             return Ok(None);
         };
 
-        let fd = resolve(buffer).ok_or_else(|| io::Error::other("capture buffer destroyed"))?;
+        let fd = dmabuf_fd(buffer).ok_or_else(|| io::Error::other("capture buffer destroyed"))?;
 
         Ok(Some(fd))
     }
@@ -334,5 +330,4 @@ impl Target {
 }
 
 #[cfg(test)]
-#[path = "target_tests.rs"]
 mod tests;

@@ -1,0 +1,36 @@
+//! Applying what clients commit: staged state, buffers copied or shared with the GPU, and commits
+//! that wait for a fence, a copy, a time or their parent.
+//!
+//! `apply` runs one commit. Shared memory goes through `shm` (`shm_copy` copies off the event
+//! loop, `shm_gpu` lets the GPU read the client's pages, `lazy` keeps the pixels in the texture
+//! only), dma-bufs through `dmabuf` and `syncobj`, and `scaled` fits buffers that do not match the
+//! physical size.
+
+mod apply;
+pub(crate) mod color;
+pub(crate) mod cursor_surface;
+mod damage;
+pub(crate) mod dmabuf;
+pub(crate) mod fast;
+pub(crate) mod hints;
+mod lazy;
+mod lazy_leave;
+pub(crate) mod representation;
+pub(crate) mod scaled;
+mod shm;
+mod shm_copy;
+mod shm_gpu;
+pub(crate) mod shm_restore;
+pub(crate) mod shm_state;
+pub(crate) mod shm_warm;
+pub(crate) mod subsurfaces;
+pub(crate) mod sync;
+pub(crate) mod syncobj;
+pub(crate) mod timing;
+pub(crate) mod viewport;
+
+use crate::render::Damage;
+use crate::state::{PixelStorage, State, Surface};
+use crate::trace::{Event, Trace};
+use wayland_server::{Resource, protocol::wl_surface::WlSurface};
+use wm_core::layout::Rect;

@@ -20,11 +20,11 @@ fn record(name: &str) -> PathBuf {
     Path::new(USERDB).join(format!("{name}.user"))
 }
 
-fn load() -> Result<Vec<Person>, Error> {
+pub(super) fn load() -> Result<Vec<Person>, Error> {
     stilra_samba_admin::people().map_err(|_| Error::Unavailable)
 }
 
-fn save(list: &[Person]) -> Result<(), Error> {
+pub(super) fn save(list: &[Person]) -> Result<(), Error> {
     let text = people::encode(list).ok_or(Error::Invalid)?;
     AtomicWrite::private(people::PEOPLE)
         .write(text.as_bytes())
@@ -270,11 +270,18 @@ pub(super) fn remove(owner: u32, account: &str) -> Result<(), Error> {
     {
         return Err(Error::Conflict);
     }
-    let _ = samba::delete(account);
-    let uid = list[index].uid;
+    erase(&list[index])?;
+    list.remove(index);
+    save(&list)
+}
+
+/// Remove a person's Samba password, user records and devices. Whatever is
+/// already gone is fine, so a removal that failed halfway can run again.
+pub(super) fn erase(person: &Person) -> Result<(), Error> {
+    samba::delete(&person.account)?;
     for path in [
-        record(account),
-        Path::new(USERDB).join(format!("{uid}.user")),
+        record(&person.account),
+        Path::new(USERDB).join(format!("{}.user", person.uid)),
     ] {
         match fs::remove_file(&path) {
             Ok(()) => {}
@@ -282,7 +289,5 @@ pub(super) fn remove(owner: u32, account: &str) -> Result<(), Error> {
             Err(_) => return Err(Error::Failed),
         }
     }
-    list.remove(index);
-    save(&list)?;
-    crate::access::forget(account)
+    crate::access::forget(&person.account)
 }

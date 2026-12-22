@@ -3,15 +3,16 @@
 use crate::{
     backend::kms::Pixels,
     capture::{Content, Formats, Frame, FrameData, FrameObject, Session},
-    handlers::Buffer,
     render::output_color::{self, Settings},
     state::State,
 };
 use std::{os::unix::fs::FileExt, os::unix::net::UnixStream, sync::Arc};
 use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1;
 use wayland_server::{Client, Display, Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::shm::Buffer;
 use wm_core::layout::Rect;
 
+mod outputs;
 mod reported;
 
 /// Composed output pixels: the lock screen, or whatever lies under it.
@@ -74,7 +75,7 @@ impl LockedCapture {
     }
 
     fn lock(&mut self) {
-        self.state.session_lock.set_locked(true);
+        self.state.session.lock.set_locked(true);
         self.state.capture_lock_changed();
     }
 
@@ -88,7 +89,7 @@ impl LockedCapture {
             if session.frame.is_none() && session.copying.is_none() {
                 return;
             }
-            self.state.dma_poll.wait_timeout(10).unwrap();
+            self.state.sync.poll.wait_timeout(10).unwrap();
         }
 
         panic!("the capture never completed");
@@ -100,7 +101,7 @@ impl LockedCapture {
 
     fn pixels(&self) -> Vec<u8> {
         let shm = self.buffer.data::<Buffer>().unwrap();
-        let mut bytes = vec![0; self.state.frame_bytes()];
+        let mut bytes = vec![0; shm.stride * shm.h as usize];
         shm.file.read_exact_at(&mut bytes, 0).unwrap();
         bytes
     }
@@ -192,14 +193,17 @@ fn paint_cursors_over_excluded_rect_never_leaks_cleartext_pixels() {
         "test sentinel must differ from desktop mask color"
     );
 
-    case.state.cursor.show_client(crate::cursor_theme::Image {
-        width: 4,
-        height: 4,
-        hotspot: (0, 0),
-        pixels: [0x0000_0000, 0x8000_0000, 0xff00_0000, 0xffff_ffff].repeat(4),
-    });
+    case.state
+        .pointer
+        .cursor
+        .show_client(crate::cursor_theme::Image {
+            width: 4,
+            height: 4,
+            hotspot: (0, 0),
+            pixels: [0x0000_0000, 0x8000_0000, 0xff00_0000, 0xffff_ffff].repeat(4),
+        });
     case.state.capture.sessions[0].content = Content::Output { cursor: true };
-    case.state.hover.position = (16.0, 16.0);
+    case.state.pointer.hover.position = (16.0, 16.0);
     let covered = wm_capture::overlay::Covered {
         rect: Rect::new(0, 0, case.state.w, case.state.h),
         mode: wm_core::config::ExcludeMode::Mask,
@@ -214,7 +218,7 @@ fn paint_cursors_over_excluded_rect_never_leaks_cleartext_pixels() {
         "cursor blending over an excluded rect leaked cleartext source pixels"
     );
     let mut expected_blend = u32::from_le_bytes(mask);
-    crate::backend::sprite::blend_pixel(&mut expected_blend, 0x8000_0000);
+    wm_core::sprite::blend_pixel(&mut expected_blend, 0x8000_0000);
     let blend_at = (16 * case.state.w as usize + 17) * 4;
     assert_eq!(
         &pixels[blend_at..blend_at + 4],

@@ -14,7 +14,7 @@ use std::collections::HashMap;
 const LIMIT: usize = 4000;
 const CATEGORY: &str = "commit-flow";
 
-/// Python `event.get("args", {}).get(f"arg{index}", 0) or 0`.
+/// Argument `index` of an event, 0 when absent.
 fn arg(event: &Value, index: usize) -> Key {
     let value = &event["args"][format!("arg{index}").as_str()];
     key(if value.truthy() {

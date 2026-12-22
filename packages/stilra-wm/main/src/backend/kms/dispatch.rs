@@ -34,16 +34,24 @@ impl Session<'_> {
             return self.drm_events(s);
         }
 
-        if token == 7 {
-            return self.repaint_wake(s);
+        if let Some(head) = self.heads_mut().find(|head| head.repaint == token) {
+            return s.in_view(head.output, |s| head.repaint_wake(s));
         }
 
         if token == super::hotplug::TOKEN {
             return self.input_nodes_changed(s);
         }
 
-        if token == super::power::TOKEN {
+        if token == super::connectors::TOKEN {
             return Ok(self.power_uevent()?);
+        }
+
+        if self.monitors.woke(token)? {
+            return Ok(());
+        }
+
+        if token == super::resume::TOKEN {
+            return Ok(self.retry_fired()?);
         }
 
         let Some(slot) = token
@@ -53,6 +61,6 @@ impl Session<'_> {
             return Ok(());
         };
 
-        self.read_input(slot, s)
+        self.seat.read_input(slot, s)
     }
 }

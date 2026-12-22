@@ -8,7 +8,7 @@ use super::{
 use crate::{
     backend::kms::{Options, hdr_switch},
     render::output_color::{Settings, gamut_text},
-    state::State,
+    state::{Output, State},
 };
 
 use wm_core::config::HdrMode;
@@ -40,49 +40,32 @@ impl<'a, 'k> Live<'a, 'k> {
 }
 
 impl Live<'_, '_> {
-    fn kms_hdr(&self) -> bool {
-        self.kms
-            .as_ref()
-            .is_some_and(|parts| hdr_switch::active(parts.session.as_ref()))
-    }
-
-    fn incapable(&mut self) -> Option<String> {
+    /// Why the monitor of `output` cannot show HDR, if it cannot.
+    fn incapable(&mut self, output: u32) -> Option<String> {
         if let Some(parts) = &self.kms {
-            return hdr_switch::probe(parts.devices, parts.session.as_ref(), self.options).err();
+            return hdr_switch::probe(parts, output, self.options, self.state).err();
         }
 
         if self.options.backend == "kms" {
             return Some("KMS display control unavailable".to_owned());
         }
 
-        (self.state.per_output_hdr.is_none())
+        (self.state.hdr.per_output.is_none())
             .then(|| "this backend has no runtime HDR switch".to_owned())
     }
 
+    fn runs_hdr(&self, output: &Output) -> bool {
+        if let Some(parts) = &self.kms {
+            hdr_switch::active(parts.session.as_ref(), output.id)
+        } else if self.state.hdr.per_output.is_none() {
+            self.state.render.output_color.is_some()
+        } else {
+            output.hdr
+        }
+    }
+
     pub(super) fn settings(&self) -> Option<Settings> {
-        let mut settings = self.state.render.color_control.base().cloned()?;
-
-        if let Some(nits) = self.state.render.color_control.white() {
-            settings.white = Some(nits);
-        }
-
-        Some(settings)
-    }
-
-    /// The DRM connector (`DP-1`) on KMS; the compositor output name elsewhere.
-    pub(super) fn connector(&self, fallback: &str) -> String {
-        self.kms
-            .as_ref()
-            .and_then(|parts| hdr_switch::connector(parts.session.as_ref()))
-            .unwrap_or_else(|| fallback.to_owned())
-    }
-
-    /// Key of the runtime override: KMS drives output 1 whatever the connector is called.
-    pub(super) fn key(&self, name: &str) -> String {
-        match (&self.kms, self.state.outputs.first()) {
-            (Some(_), Some(first)) => first.name.clone(),
-            _ => name.to_owned(),
-        }
+        settings(self.state)
     }
 
     pub(super) fn refuse_blind(&self) -> Result<(), String> {
@@ -94,79 +77,83 @@ impl Live<'_, '_> {
     }
 }
 
+/// What the colour stage of one monitor does now.
+struct Shown {
+    white: u16,
+    white_source: &'static str,
+    peak: Option<f32>,
+    gamut: Option<String>,
+    frame_average: Option<f64>,
+}
+
+impl Live<'_, '_> {
+    fn output_status(&mut self, index: usize) -> OutputStatus {
+        let id = self.state.outputs[index].id;
+        let incapable = self.incapable(id);
+        let shown = self.state.in_view(id, |state| shown(state));
+        let output = &self.state.outputs[index];
+        let hdr = self.runs_hdr(output);
+        let (mode, reason) = self.mode_status(&output.name, hdr, incapable.is_some());
+        let mut overrides = self.state.hdr.overrides.iter();
+
+        OutputStatus {
+            name: output.name.clone(),
+            hdr,
+            mode,
+            reason,
+            incapable,
+            white: shown.white,
+            white_source: shown.white_source,
+            peak: shown.peak,
+            overridden: overrides.any(|(name, _)| *name == output.name),
+            gamut: shown.gamut,
+            frame_average: shown.frame_average,
+        }
+    }
+}
+
+fn settings(state: &State) -> Option<Settings> {
+    let mut settings = state.render.color_control.base().cloned()?;
+
+    if let Some(nits) = state.render.color_control.white() {
+        settings.white = Some(nits);
+    }
+
+    Some(settings)
+}
+
+fn shown(state: &State) -> Shown {
+    let settings = settings(state);
+    let color = state.render.output_color.as_deref();
+    let runtime = state.render.color_control.white();
+    let (white, white_source) = match (color, &settings, runtime) {
+        (Some(color), _, held) => (
+            color.description.luminance.reference_white as u16,
+            held.map_or(color.white_source.as_str(), |_| "runtime"),
+        ),
+        (None, _, Some(nits)) => (nits, "runtime"),
+        (None, Some(settings), None) => {
+            let (white, source) = settings.resolved_white();
+            (white, source.as_str())
+        }
+        (None, None, None) => (0, "unknown"),
+    };
+
+    Shown {
+        white,
+        white_source,
+        peak: color.map(|color| color.description.luminance.max),
+        gamut: color.map(|color| gamut_text(&color.native)),
+        frame_average: color
+            .and_then(|color| color.frame_average)
+            .or_else(|| settings.and_then(|settings| settings.frame_average)),
+    }
+}
+
 impl Target for Live<'_, '_> {
     fn outputs(&mut self) -> Vec<OutputStatus> {
-        let incapable = self.incapable();
-        let shared = self.state.per_output_hdr.is_none();
-        let settings = self.settings();
-        let runtime = self.state.render.color_control.white();
-
-        let (white, source) = match (&self.state.render.output_color, &settings, runtime) {
-            (Some(color), _, held) => (
-                color.description.luminance.reference_white as u16,
-                held.map_or(color.white_source.as_str(), |_| "runtime"),
-            ),
-            (None, _, Some(nits)) => (nits, "runtime"),
-            (None, Some(settings), None) => {
-                let (white, source) = settings.resolved_white();
-                (white, source.as_str())
-            }
-            (None, None, None) => (0, "unknown"),
-        };
-
-        let peak = self
-            .state
-            .render
-            .output_color
-            .as_ref()
-            .map(|color| color.description.luminance.max);
-        let kms = self.kms_hdr();
-        let color = self.state.render.output_color.as_deref();
-        let gamut = color.map(|color| gamut_text(&color.native));
-        let frame_average = color
-            .and_then(|color| color.frame_average)
-            .or_else(|| settings.as_ref().and_then(|s| s.frame_average));
-
-        self.state
-            .outputs
-            .iter()
-            .enumerate()
-            .map(|(index, output)| {
-                let name = if index == 0 {
-                    self.connector(&output.name)
-                } else {
-                    output.name.clone()
-                };
-
-                let hdr = if self.kms.is_some() {
-                    kms
-                } else if shared {
-                    self.state.render.output_color.is_some()
-                } else {
-                    output.hdr
-                };
-
-                let (mode, reason) = self.mode_status(&name, hdr, incapable.is_some());
-
-                (name, hdr, mode, reason, output)
-            })
-            .map(|(name, hdr, mode, reason, output)| OutputStatus {
-                name,
-                hdr,
-                mode,
-                reason,
-                incapable: incapable.clone(),
-                white,
-                white_source: source,
-                peak,
-                overridden: self
-                    .state
-                    .hdr_override
-                    .iter()
-                    .any(|(n, _)| *n == output.name),
-                gamut: gamut.clone(),
-                frame_average,
-            })
+        (0..self.state.outputs.len())
+            .map(|index| self.output_status(index))
             .collect()
     }
 
@@ -221,9 +208,8 @@ impl Target for Live<'_, '_> {
     }
 
     fn clear_override(&mut self, name: &str) {
-        let key = self.key(name);
-        self.state.hdr_override.retain(|(held, _)| *held != key);
-        self.options.runtime_hdr = None;
+        self.state.hdr.overrides.retain(|(held, _)| held != name);
+        self.options.runtime_hdr.remove(name);
     }
 
     fn config_path(&self) -> Option<PathBuf> {

@@ -191,7 +191,7 @@ impl<'a> Parser<'a> {
                 '/' | '÷' => value / operand,
                 '%' => exact.and_then(Decimal::value).unwrap_or(value % operand),
                 '^' => value.powf(operand),
-                _ => unreachable!(),
+                _ => unreachable!("matched with its binding power above"),
             };
 
             if !value.is_finite() {

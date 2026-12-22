@@ -2,9 +2,13 @@
 
 ## Outputs
 
-Configure all outputs or one (`output DP-1`). EDID supports 1024×768@70Hz.
+Configure all outputs or one: [monitors](monitors.md). EDID supports 1024×768@70Hz.
 Connectors identify serial-less displays.
 See [greeter handoff](display-handoff.md).
+
+Each monitor has its own refresh rate, HDR, variable refresh and color profile. If the graphics card cannot drive one more, that one gets a lower rate, then a smaller size, else stays dark and a banner says why.
+
+A laptop's screen turns off while its lid is closed and another monitor is connected.
 
 ## Scale
 
@@ -29,7 +33,7 @@ Auto HDR ignores covered content and respects switch cooldowns.
 
 ## Color management
 
-Configure brightness, night color, HDR reference white and ICC profiles per output. Untinted night light costs nothing. Framebuffer-copy displays (virtio, USB) receive damage clips. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
+Configure brightness, night color, HDR reference white and ICC profiles per output. Untinted night light costs nothing. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
 HDR white adjustments reuse ICC calibration until configuration reload or output change.
 With a driver `GAMMA_LUT`, SDR brightness and night color run on display hardware; ICC profiles use the GPU.
 Wayland supports color descriptions.
@@ -46,7 +50,7 @@ Files, Properties and Task Manager blur visible content (28 px, 7% visibility). 
 
 `wallpaper` supports fill, fit, center and tile. Random slideshows choose uniformly among alternatives. Unreadable images use placeholders or solid colors. Without viewports, solids use shared memory. Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
 
-The viewer honors TIFF orientation and reads both PBM encodings. SVG clips follow references. Opacity groups fill and stroke. Font searches recheck mutable files and prefer earlier directories.
+The image viewer honors TIFF orientation and reads both PBM encodings.
 
 Restart GTK after portal updates for grayscale smoothing.
 
@@ -57,7 +61,5 @@ See [CLI options and recovery](cli.md#renderer-selection-and-recovery).
 ## Updates and app buffers
 
 Hidden windows update only for capture or previews. Uploaded scaled surfaces release CPU pixels.
-KMS sends callbacks after queuing content. Repaint lead starts at 1 ms, grows after compose/GPU overruns, then decays. Modesets clear staged planes. DPMS wakes honor `link-status`. Idle flips trim staging and heap. Flips count toward wakeups.
-Vulkan ([loader-free startup priority](cli.md#renderer-selection-and-recovery)) samples GPU buffers, converting HDR, ten-bit; early open logs `loader`.
-Shared-memory buffers import where supported, else copy.
+KMS sends callbacks after queuing content. Repaint lead starts at 1 ms, grows after compose/GPU overruns, then decays. Shared-memory buffers import where supported, else copy.
 Gauges: [trace format](../reference/trace.md).

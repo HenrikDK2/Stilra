@@ -30,9 +30,12 @@ requests!(
         };
 
         let surface = &mut state.surfaces[index];
-        surface.tag = Some(wm_core::text::clamp(&tag).to_owned());
-        surface.settings = state.window.resolve(&state.apps, surface.window());
-        surface.set_outline(state.outline);
+        surface.window.tag = Some(wm_core::text::clamp(&tag).to_owned());
+        surface.material.settings = state
+            .style
+            .effects
+            .resolve(&state.style.apps, surface.window());
+        surface.set_outline(state.style.outline);
 
         if surface.mapped {
             state.panel.dirty = true;

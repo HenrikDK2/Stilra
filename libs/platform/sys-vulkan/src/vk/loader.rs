@@ -31,8 +31,8 @@ impl Library {
         }
 
         Self::load(c"libvulkan.so.1", c"vkGetInstanceProcAddr").or_else(|error| {
-            // The NixOS capability wrapper strips LD_LIBRARY_PATH; the package records the
-            // loader's store path at build time.
+            // The package records the loader's store path at build time. It sets no
+            // LD_LIBRARY_PATH: programs the compositor starts would inherit it.
             match option_env!("STILRA_VULKAN_LOADER").and_then(|path| CString::new(path).ok()) {
                 Some(path) => Self::load(&path, c"vkGetInstanceProcAddr"),
                 None => Err(error),
@@ -50,7 +50,7 @@ impl Library {
         let driver = if render_node == 0 {
             "lvp"
         } else {
-            let (major, minor) = super::instance::device_numbers(render_node);
+            let (major, minor) = super::device_selection::device_numbers(render_node);
             let link = format!("/sys/dev/char/{major}:{minor}/device/driver");
             let kernel = fs::read_link(&link).map_err(|error| format!("{link}: {error}"))?;
             let kernel = kernel

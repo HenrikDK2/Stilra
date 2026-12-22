@@ -24,8 +24,9 @@
           "stilra-polkit" "stilra-vmtest" "desktop" "stilra-greeter" "stilra-screenshot" "stilra-image-viewer" "stilra-task-manager"
         ];
       };
+      releaseRust = pkgs: (rust-overlay.lib.mkRustBin {} pkgs).fromRustupToolchainFile ./nix/rust-toolchain-release.toml;
       packagesAt = revision: buildType: extraRustflags: extraCFlags: pkgs: pkgs.callPackage ./nix/packages.nix {
-        rust = (rust-overlay.lib.mkRustBin {} pkgs).fromRustupToolchainFile ./nix/rust-toolchain-release.toml;
+        rust = releaseRust pkgs;
         inherit revision buildType extraRustflags extraCFlags;
       };
       packagesFor = packagesAt (self.rev or self.dirtyRev or "unknown") "release" "" "";
@@ -49,7 +50,10 @@
           inherit buildInputs;
           packages = with pkgs; [
             rust bubblewrap pkg-config mold wild sccache just glslang spirv-tools
-            dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git python3 ruff
+            dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git ruff
+            # Rust parser of `bin/agent symbol|around|refs`: the versions the harness pins
+            # (.agent-harness/bin/retrieval/requirements.txt); with others it guesses.
+            (python3.withPackages (p: [ p.tree-sitter p.tree-sitter-rust ]))
             glibc.getent # Files ownership choices
             zip unzip # stilra-vmtest guest_evidence builds and reads archives in the sandbox
             mesa zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
@@ -62,6 +66,8 @@
             foot alacritty chromium firefox weston cage
             hyperfine perf strace bpftrace heaptrack cargo-bloat
           ];
+          # The packages' compiler: `stilra-dev check-shipped` checks every program with it.
+          STILRA_RELEASE_RUST = "${releaseRust pkgs}";
           DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
           STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar";
           STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";

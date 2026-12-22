@@ -59,11 +59,12 @@ fn events_counts_and_summary() {
         (recording.first_ns(), recording.last_ns()),
         (Some(1000), Some(6_000_000))
     );
-    recording.count_trace(&[
+    let trace = [
         crate::obj! { "name" => "frame", "ph" => "X", "tid" => 9, "ts" => 5000.0, "dur" => 2.5 },
         crate::obj! { "name" => "?", "ph" => "i", "tid" => 9, "ts" => 9000.0 },
         crate::obj! { "name" => "x", "ph" => "M" },
-    ]);
+    ];
+    recording.count_trace(&trace, None);
     let events: Vec<String> = recording
         .events(42)
         .map(|item| dumps(&item, Style::Spaced))
@@ -95,12 +96,8 @@ fn events_counts_and_summary() {
     );
 }
 
-/// Five segments of one sample each, one per microsecond. The trace holds the fourth and a
-/// second thread's event from before all of them; the fifth was written after the dump.
-#[test]
-fn segments_past_the_budget_leave_a_known_start() {
-    let stage = scratch("budget");
-    let root = stage.path();
+/// Five segments of one sample each, one per microsecond.
+fn five_segments(root: &Path) {
     let segments = root.join(DIRECTORY);
     fs::create_dir_all(&segments).unwrap();
     let mut index = Vec::new();
@@ -123,6 +120,16 @@ fn segments_past_the_budget_leave_a_known_start() {
         dumps(&Value::List(index), Style::Compact),
     )
     .unwrap();
+}
+
+/// The trace holds the fourth sample and a second thread's event from before all of them; the
+/// fifth was written after the dump.
+#[test]
+fn segments_past_the_budget_leave_a_known_start() {
+    let stage = scratch("budget");
+    let root = stage.path();
+    five_segments(root);
+    let segments = root.join(DIRECTORY);
     let trace = [
         crate::obj! { "name" => "start", "ph" => "i", "tid" => 3, "ts" => 0.5 },
         crate::obj! { "name" => "frame", "ph" => "X", "tid" => 9, "ts" => 4.0, "dur" => 0.1 },
@@ -130,9 +137,12 @@ fn segments_past_the_budget_leave_a_known_start() {
     let scanned = |budget| {
         let mut recording = Recording::new(root);
         recording.budget = budget;
-        recording.count_trace(&trace);
-        let stamps: Vec<f64> = recording.events(42).map(|item| item["ts"].f()).collect();
-        (stamps, recording.events_from_ns(), recording.covered)
+        recording.count_trace(&trace, None);
+        (
+            stamps(&mut recording),
+            recording.events_from_ns(),
+            recording.covered,
+        )
     };
 
     assert_eq!(scanned(9), (vec![1.0, 2.0, 3.0], 0, 2));
@@ -143,6 +153,75 @@ fn segments_past_the_budget_leave_a_known_start() {
         fs::write(segments.join(format!("seg-{number:08}.seg")), b"").unwrap();
     }
     assert_eq!(scanned(1), (vec![], 3_000, 0));
+}
+
+fn stamps(recording: &mut Recording) -> Vec<f64> {
+    recording.events(42).map(|item| item["ts"].f()).collect()
+}
+
+#[test]
+fn a_short_trace_hides_no_recorded_sample() {
+    let stage = scratch("short-trace");
+    five_segments(stage.path());
+
+    // The trace is empty; the dump ended between the fourth sample and the fifth.
+    let mut recording = Recording::new(stage.path());
+    recording.count_trace(&[], Some(4_500));
+    assert_eq!(stamps(&mut recording), [1.0, 2.0, 3.0, 4.0]);
+
+    // Without an end nothing says that any sample came later.
+    let mut recording = Recording::new(stage.path());
+    recording.count_trace(&[], None);
+    assert_eq!(stamps(&mut recording), [1.0, 2.0, 3.0, 4.0, 5.0]);
+}
+
+/// The compositor adds the interval of its own dump, which ends after the window it saved.
+#[test]
+fn samples_from_during_the_dump_are_not_part_of_the_capture() {
+    let stage = scratch("dump-block");
+    five_segments(stage.path());
+    let mut recording = Recording::new(stage.path());
+    let block = crate::obj! {
+        "name" => "dump-block", "ph" => "X", "tid" => 3, "ts" => 4.4, "dur" => 20.0,
+    };
+    recording.count_trace(&[block], Some(4_500));
+    assert_eq!(stamps(&mut recording), [1.0, 2.0, 3.0, 4.0]);
+}
+
+/// One segment holds samples from before and after the end of the dump.
+#[test]
+fn lost_events_end_with_the_newest_one_the_analyzers_miss() {
+    let stage = scratch("straddle");
+    let segments = stage.path().join(DIRECTORY);
+    fs::create_dir_all(&segments).unwrap();
+    let records = [1_000, 2_000, 3_000, 9_000].map(|stamp| sample(0, stamp, 100, 0));
+    fs::write(
+        segments.join("seg-00000001.seg"),
+        encode(&["frame"], &records),
+    )
+    .unwrap();
+    fs::write(
+        segments.join("index.json"),
+        r#"[{"file": "seg-00000001.seg", "first_ns": 1000, "last_ns": 9000, "samples": 4}]"#,
+    )
+    .unwrap();
+    let trace =
+        [crate::obj! { "name" => "frame", "ph" => "X", "tid" => 9, "ts" => 3.0, "dur" => 0.1 }];
+
+    let mut recording = Recording::new(stage.path());
+    recording.budget = 1;
+    recording.count_trace(&trace, Some(4_000));
+    assert!(stamps(&mut recording).is_empty());
+    assert_eq!(recording.events_from_ns(), 2_000);
+    assert_eq!(recording.end_ns(4_000), Some(4_000));
+    assert_eq!(recording.end_ns(0), Some(9_000));
+
+    fs::write(segments.join("seg-00000001.seg"), b"").unwrap();
+    let mut recording = Recording::new(stage.path());
+    recording.budget = 1;
+    recording.count_trace(&trace, Some(4_000));
+    assert!(stamps(&mut recording).is_empty());
+    assert_eq!(recording.events_from_ns(), 4_000);
 }
 
 #[test]

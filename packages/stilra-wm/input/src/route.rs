@@ -189,13 +189,13 @@ pub fn pass_press<H, S: InputSurface, D: Detail>(
 
         if let Some(id) = id {
             if let Some(surface) = focused {
-                k.recipients.as_mut().unwrap()[combo.key as usize] = Recipient::Focused(id);
+                k.route(combo.key, Recipient::Focused(id));
                 if !k.focused_edge(combo.key, true, KeyLane::Seat, ctx.focused) {
                     continue;
                 }
                 grab = Some(surface.clone());
             } else {
-                k.recipients.as_mut().unwrap()[combo.key as usize] = Recipient::Explicit(id);
+                k.route(combo.key, Recipient::Explicit(id));
             }
             k.deliver(
                 (id, ctx.focused),

@@ -9,7 +9,6 @@
 //! images over it, and the encode pass writes PQ codes.
 use super::coalesce;
 use super::scene::{area, visible};
-use crate::backend::sprite::sprite_rect;
 use crate::profile::surfaces;
 use crate::render::Damage;
 use crate::render::hdr_surface::Image;
@@ -21,6 +20,7 @@ use stilra_color::Transform;
 use stilra_sys_vulkan::shaders::Color;
 use stilra_sys_vulkan::vk::{Format, Paint, Shown, Uploads};
 use wm_core::layout::Rect;
+use wm_core::sprite::sprite_rect;
 
 /// Bit of a native-image texture id; below the closing-snapshot bit.
 const NATIVE_TEXTURE: u32 = 1 << 30;
@@ -50,14 +50,14 @@ impl NativeImages {
         damage: Option<&Damage>,
         merged: &mut Vec<Rect>,
     ) -> Result<bool> {
-        let path = surface.hdr.as_deref().and_then(Image::output_path);
+        let path = surface.image.hdr.as_deref().and_then(Image::output_path);
 
         let changed = match path {
             Some(path) => self.paths.insert(surface.id, path) != Some(path),
             None => self.paths.remove(&surface.id).is_some(),
         };
 
-        let Some(image) = surface.hdr.as_deref().filter(|_| path.is_some()) else {
+        let Some(image) = surface.image.hdr.as_deref().filter(|_| path.is_some()) else {
             return Ok(changed);
         };
 
@@ -68,7 +68,7 @@ impl NativeImages {
         }
 
         let (raw, rows, _) = image.native();
-        let (width, height) = (surface.image_w as u32, surface.image_h as u32);
+        let (width, height) = (surface.image.w as u32, surface.image.h as u32);
 
         if raw.len() != width as usize * height as usize * 4 {
             return Ok(changed);
@@ -76,7 +76,7 @@ impl NativeImages {
 
         let id = native_texture(surface.id);
 
-        let format = if surface.ten_bit {
+        let format = if surface.image.ten_bit {
             Format::AR30
         } else {
             Format::AR24
@@ -84,7 +84,7 @@ impl NativeImages {
 
         // The shader, not the view, decides whether alpha counts (`opaque`).
         let fresh = uploads.texture_as(id, width, height, true, format)?;
-        let bounds = Rect::new(0, 0, surface.image_w, surface.image_h);
+        let bounds = Rect::new(0, 0, surface.image.w, surface.image.h);
 
         if fresh || changed {
             let mut upload = surfaces::upload_rects(surface.id, &[bounds], bounds);
@@ -129,6 +129,7 @@ pub(super) fn native_shown(state: &State, id: u32) -> bool {
             && surface.mapped
             && (surface.rect.is_some() || surface.visual.is_some() || overview || surface.captured)
             && surface
+                .image
                 .hdr
                 .as_deref()
                 .and_then(Image::output_path)
@@ -187,10 +188,12 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
             }
 
             let pointer = state
+                .pointer
                 .cursor
                 .pass
-                .map(|at| sprite_rect(at, state.cursor.image()));
-            let veil = pointer.and_then(|rect| state.veil_areas(rect.clip(state.bounds())).next());
+                .map(|at| sprite_rect(at, state.pointer.cursor.image()));
+            let veil =
+                pointer.and_then(|rect| state.veil_areas(rect.clip(state.drawn_area())).next());
             pointer_veil = veil.map_or(0, |(_, alpha)| alpha);
         }
 
