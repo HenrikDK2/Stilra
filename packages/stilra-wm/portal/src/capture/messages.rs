@@ -54,11 +54,13 @@ pub mod memory {
 }
 
 /// Picker data a stream needs before it creates its session: the output
-/// refresh rate (maxFramerate) and toplevel handles for restores.
+/// refresh rate (maxFramerate), toplevel handles for restores and the output in use.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Topology {
     pub outputs: Outputs,
     pub toplevels: Vec<ToplevelInfo>,
+    /// Name of the output in use.
+    pub focused: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

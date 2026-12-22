@@ -104,6 +104,11 @@ impl State {
         }
 
         send_region(&object, region.as_ref());
+        if object.version() >= picker::EVT_FOCUSED_OUTPUT_SINCE
+            && let Some(focused) = self.outputs.get(self.model.focused_monitor())
+        {
+            object.focused_output(focused.name.clone());
+        }
         object.done();
 
         // The first picker starts the change baseline; later ones may see a change twice.
