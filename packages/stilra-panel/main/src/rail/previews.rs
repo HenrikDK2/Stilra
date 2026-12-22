@@ -340,12 +340,14 @@ impl Screen {
     }
 
     pub fn dirty_previews(&mut self) {
-        if let Some(popup) = self
-            .popup
-            .as_mut()
-            .filter(|popup| matches!(popup.detail, Detail::Previews(_)))
-        {
+        if let Some(popup) = self.preview_popup() {
             popup.dirty = true;
         }
+    }
+
+    fn preview_popup(&mut self) -> Option<&mut crate::popup::Popup> {
+        self.popup
+            .as_mut()
+            .filter(|popup| matches!(popup.detail, Detail::Previews(_)))
     }
 }
