@@ -164,6 +164,7 @@ pub(crate) use session::system_bell;
 pub(crate) use shell::activation;
 pub(crate) use shell::foreign_toplevel;
 pub(crate) use shell::toplevel_icon;
+pub(crate) use shell::xdg_dialog::ModalBlocks;
 pub(crate) use shell::xdg_foreign;
 pub(crate) use surface::alpha_modifier;
 pub(crate) use surface::color_management;

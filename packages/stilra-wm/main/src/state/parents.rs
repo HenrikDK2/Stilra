@@ -7,6 +7,7 @@ use super::Surface;
 use std::collections::{HashMap, HashSet};
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
+use wayland_server::protocol::wl_surface::WlSurface;
 use wm_core::focus::ArrangedWindow;
 use wm_core::layout::Rect;
 
@@ -32,6 +33,11 @@ impl SurfaceIndex {
         }
     }
 
+    /// Index of the surface `object`, if tracked.
+    pub(crate) fn position(&self, object: &WlSurface) -> Option<usize> {
+        self.0.get(&object.id()).copied()
+    }
+
     /// Index of the parent (subsurface parent, else popup parent) of `surface`, if tracked.
     pub(crate) fn parent(&self, surface: &Surface) -> Option<usize> {
         let parent = surface
@@ -40,7 +46,26 @@ impl SurfaceIndex {
             .map(|sub| &sub.parent)
             .or_else(|| surface.popup.as_ref().map(|popup| &popup.parent))?;
 
-        self.0.get(&parent.id()).copied()
+        self.position(parent)
+    }
+
+    /// Fills `order` with every popup, each once and after the popups it hangs from.
+    pub(crate) fn popups_after_parents(&self, surfaces: &[Surface], order: &mut Vec<usize>) {
+        order.clear();
+        let mut listed = vec![false; surfaces.len()];
+
+        for index in 0..surfaces.len() {
+            let chain = order.len();
+            let mut next = Some(index);
+
+            while let Some(popup) = next.filter(|&i| surfaces[i].popup.is_some() && !listed[i]) {
+                listed[popup] = true;
+                order.push(popup);
+                next = self.parent(&surfaces[popup]);
+            }
+
+            order[chain..].reverse();
+        }
     }
 
     /// Root of surface `index` when its whole parent chain is tracked: `None` for an orphan
@@ -86,6 +111,7 @@ pub(crate) struct ArrangeScratch {
     pub(crate) parents: SurfaceIndex,
     pub(crate) floating: HashSet<u32>,
     pub(crate) children: HashMap<ObjectId, Vec<usize>>,
+    pub(crate) popups: Vec<usize>,
 }
 
 #[cfg(feature = "unit-tests")]

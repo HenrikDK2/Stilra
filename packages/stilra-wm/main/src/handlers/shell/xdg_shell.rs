@@ -1,3 +1,5 @@
+#[cfg(feature = "unit-tests")]
+mod nesting_tests;
 mod popup;
 #[cfg(feature = "unit-tests")]
 mod role_tests;
@@ -6,6 +8,7 @@ mod tests;
 
 use super::positioner::Positioner;
 use crate::handlers::*;
+use crate::state::NestingError;
 use std::sync::Mutex;
 use wm_core::layout::Rect;
 
@@ -130,9 +133,16 @@ requests!(
                         return;
                     };
 
-                    if s.popup_parent_creates_cycle(surface, &parent) {
-                        role.post_error(0u32, "cyclic popup parent");
-                        return;
+                    match s.check_popup_parent(surface, &parent) {
+                        Ok(()) => {}
+                        Err(NestingError::Cycle) => {
+                            role.post_error(0u32, "cyclic popup parent");
+                            return;
+                        }
+                        Err(NestingError::TooDeep) => {
+                            role.post_error(0u32, "popup chain too deep");
+                            return;
+                        }
                     }
 
                     if let Some(w) = s.reset_for_role(surface) {

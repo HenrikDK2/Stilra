@@ -1,5 +1,6 @@
 //! Global pointer/touch/tablet hit-testing against arranged surfaces.
 
+use crate::handlers::ModalBlocks;
 use crate::state::{State, Surface};
 use std::cell::Cell;
 use wm_core::layout::Rect;
@@ -166,7 +167,7 @@ impl State {
             )
         };
 
-        let mut has_modal: Option<bool> = None;
+        let mut modal: Option<Option<ModalBlocks>> = None;
         let mut best: Option<(usize, &Surface)> = None;
         let mut best_key: Option<(i8, Option<usize>)> = None;
 
@@ -180,11 +181,11 @@ impl State {
                 continue;
             }
 
-            let modal_present =
-                *has_modal.get_or_insert_with(|| self.surfaces.iter().any(|o| o.modal && o.mapped));
-
-            // perf-ok: the walk runs only while a modal dialog is mapped, for surfaces under the point.
-            if modal_present && self.modal_blocks_pointer(s) {
+            if modal
+                .get_or_insert_with(|| self.modal_blocks())
+                .as_ref()
+                .is_some_and(|blocks| blocks.blocks(&self.surfaces, index))
+            {
                 continue;
             }
 
@@ -207,7 +208,7 @@ impl State {
         // `(px, py)` so subsequent pointer motion inside this surface skips O(N) scans.
         if populate_cache
             && excluded_root.is_none()
-            && !has_modal.unwrap_or(false)
+            && !matches!(modal, Some(Some(_)))
             && best_surface.mapped
             && best_surface.input_region.is_none()
             && let Some(surface_rect) = best_surface.rect

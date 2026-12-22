@@ -229,7 +229,7 @@ impl State {
 
     /// Sets the transient parent of window `id`; a new parent floats it.
     fn set_parent_id(&mut self, id: u32, parent: Option<u32>) {
-        if parent.is_some_and(|p| self.parent_would_cycle(id, p)) {
+        if parent.is_some_and(|p| !self.parent_allowed(id, p)) {
             return;
         }
 
