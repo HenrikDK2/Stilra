@@ -1,6 +1,6 @@
 # Retrieve task context
 
-Follow the [agent entrypoint](../../AGENTS.md) and [Stilra overlays](../agents/README.md) after [initializing the harness](agent-harness.md). Open additional pages as needed through the [docs index](../README.md).
+Find and read only the code and docs a task needs. Follow the [agent entrypoint](../../AGENTS.md) and [Stilra overlays](../agents/README.md) after [initializing the harness](agent-harness.md). Open additional pages as needed through the [docs index](../README.md).
 
 ## Search before reading
 

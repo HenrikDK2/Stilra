@@ -1,6 +1,6 @@
 # Agent harness setup
 
-Stilra pins [agent-harness](https://github.com/HenrikDK2/agent-harness) as a Git submodule. In each new worktree and after pulling a changed pin, run from the repository root:
+Install and update the shared agent rules. Stilra pins [agent-harness](https://github.com/HenrikDK2/agent-harness) as a Git submodule. In each new worktree and after pulling a changed pin, run from the repository root:
 
 ```sh
 git submodule update --init -- .agent-harness
