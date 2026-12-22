@@ -86,6 +86,46 @@ pub fn block_header(text: &str) -> Option<&str> {
         .strip_suffix('{')
 }
 
+/// Splits the header of a block that can be about one monitor into its kind (`output`
+/// or `wallpaper`) and the monitor's name, if it has one. A name with spaces, such as
+/// make, model and serial, stands in double quotes, which are not part of the name.
+/// `None` for the header of any other block.
+///
+/// ```text
+/// use stilra_config::monitor_header;
+///
+/// assert_eq!(monitor_header("output"), Some(("output", None)));
+/// assert_eq!(monitor_header("output DP-1"), Some(("output", Some("DP-1"))));
+/// assert_eq!(
+///     monitor_header("wallpaper \"ACM Wide 27 42\""),
+///     Some(("wallpaper", Some("ACM Wide 27 42"))),
+/// );
+/// ```
+pub fn monitor_header(header: &str) -> Option<(&str, Option<&str>)> {
+    let header = header.trim();
+    let (kind, name) = header
+        .split_once(char::is_whitespace)
+        .unwrap_or((header, ""));
+
+    if !matches!(kind, "output" | "wallpaper") {
+        return None;
+    }
+
+    let name = name.trim();
+
+    if name.is_empty() {
+        return Some((kind, None));
+    }
+
+    let bare = match name.strip_prefix('"') {
+        Some(quoted) => quoted.strip_suffix('"')?,
+        None if name.contains(char::is_whitespace) => return None,
+        None => name,
+    };
+
+    (!bare.trim().is_empty() && !bare.contains('"')).then_some((kind, Some(bare)))
+}
+
 /// Iterates the direct settings in a top-level block.
 ///
 /// ```text

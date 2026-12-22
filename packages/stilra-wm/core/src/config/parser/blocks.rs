@@ -100,10 +100,24 @@ impl BlockKind {
     pub(super) fn accepts_name(self, named: bool) -> bool {
         match self {
             Self::Layout | Self::App | Self::Input => named,
-            Self::Output => true,
-            Self::Exclude => true,
+            Self::Output | Self::Exclude => true,
             _ => !named,
         }
+    }
+
+    /// The name in a block header, and whether the header has words this kind cannot take.
+    /// A monitor's name may have spaces.
+    pub(super) fn name_in(self, header: &str) -> (Option<&str>, bool) {
+        let takes_monitor = self == Self::Output;
+
+        if takes_monitor && let Some((_, name)) = stilra_config::monitor_header(header) {
+            return (name, false);
+        }
+
+        let mut words = header.split_whitespace().skip(1);
+        let name = words.next();
+
+        (name, takes_monitor || words.next().is_some())
     }
 
     /// Kind of block this kind opens inside of; its `}` returns to the enclosing block.
