@@ -71,7 +71,9 @@ pub(super) fn prepare(
         return Ok(empty);
     }
 
-    let Some(bounds) = desktop.bounds().filter(|bounds| visible(*bounds)) else {
+    // The frame of another monitor has no place for it.
+    let shown = |bounds: &Rect| visible(*bounds) && bounds.clip(state.drawn_area()) == *bounds;
+    let Some(bounds) = desktop.bounds().filter(shown) else {
         return Ok(empty);
     };
 

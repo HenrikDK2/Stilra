@@ -8,8 +8,10 @@ impl State {
         let on_card = s.mapped && s.rect.is_none() && !s.damage.is_empty();
 
         if on_card && self.render.anim.overview.visible() {
-            self.dirty.add(self.bounds());
+            self.damage_overview();
         }
+
+        let s = &self.surfaces[index];
 
         if self.render.effects_enabled || s.visual.is_some() {
             crate::render::animated::project_damage(s, |rect| self.dirty.add(rect));

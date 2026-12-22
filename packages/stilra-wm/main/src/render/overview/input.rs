@@ -184,7 +184,7 @@ impl State {
             overview.enabled = true;
             self.pointer_leave();
             self.overview_pointer();
-            self.dirty.add(self.bounds());
+            self.damage_overview();
         }
     }
 
@@ -221,7 +221,7 @@ impl State {
         }
 
         if changed || locked {
-            self.dirty.add(self.bounds());
+            self.damage_overview();
         }
     }
 
@@ -248,8 +248,14 @@ impl State {
             return;
         }
 
+        let moved = overview.output != Some(monitor);
         overview.cards = cards;
         overview.output = Some(monitor);
+
+        // The monitor it left shows the desktop again.
+        if moved {
+            self.dirty.add(self.bounds());
+        }
 
         // A held click belongs to the layout that received the press.
         self.overview_hit(None);
@@ -302,7 +308,7 @@ impl State {
             } else {
                 DEFAULT
             });
-            self.dirty.add(self.bounds());
+            self.damage_overview();
         }
     }
 
@@ -345,7 +351,7 @@ impl State {
             }
 
             self.advance_overview(now);
-            self.dirty.add(self.bounds());
+            self.damage_overview();
         }
 
         if !down && self.render.anim.overview.session.is_none() {

@@ -159,6 +159,15 @@ impl Overview {
 }
 
 impl State {
+    /// Damages the monitor the overview is on; the others show none of it.
+    pub(crate) fn damage_overview(&mut self) {
+        let shown = self.render.anim.overview.output;
+        let output = shown.and_then(|index| self.outputs.get(index));
+        let area = output.map_or_else(|| self.bounds(), |output| output.canvas);
+
+        self.dirty.add(area);
+    }
+
     fn occupied_workspaces(&self) -> impl Iterator<Item = usize> + '_ {
         (0..WORKSPACES).filter(|&workspace| self.model.workspace_windows(workspace).len() != 0)
     }
