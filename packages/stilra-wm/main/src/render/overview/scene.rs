@@ -68,7 +68,13 @@ impl<'a> Scene<'a> {
                 if (shown || self.layer_tree(surface))
                     && let Some(base) = surface.rect
                 {
-                    self.place(surface, base, (source, target), surface.border, &mut draw)?;
+                    self.place(
+                        surface,
+                        base,
+                        (source, target),
+                        surface.decoration.border,
+                        &mut draw,
+                    )?;
                 }
             }
 
@@ -107,7 +113,7 @@ impl<'a> Scene<'a> {
             let base = if fullscreen {
                 source
             } else {
-                root.tile(model_rect, floating, root.border)
+                root.tile(model_rect, floating, root.decoration.border)
             };
 
             for surface in surfaces {
@@ -116,7 +122,7 @@ impl<'a> Scene<'a> {
                         surface,
                         tile,
                         (source, target),
-                        !fullscreen && surface.border,
+                        !fullscreen && surface.decoration.border,
                         draw,
                     )?;
                 }
@@ -151,7 +157,7 @@ impl<'a> Scene<'a> {
             .sub
             .as_ref()
             .map(|sub| &sub.parent)
-            .or_else(|| surface.popup.as_ref().map(|popup| &popup.parent))?;
+            .or_else(|| surface.popups.xdg.as_ref().map(|popup| &popup.parent))?;
         self.desktop
             .surfaces
             .iter()
@@ -161,7 +167,7 @@ impl<'a> Scene<'a> {
     fn layer_tree(&self, mut surface: &'a Surface) -> bool {
         for _ in self.desktop.surfaces {
             let Some(parent) = self.parent(surface) else {
-                return surface.layer.is_some();
+                return surface.layer_shell.role.is_some();
             };
 
             surface = parent;
@@ -191,11 +197,12 @@ impl<'a> Scene<'a> {
 
         if let Some(sub) = &surface.sub {
             let buffer = parent.buffer_rect_in(content);
-            return Some(sub.placed(buffer, parent.scale, (surface.image_w, surface.image_h)));
+            return Some(sub.placed(buffer, parent.scale, (surface.image.w, surface.image.h)));
         }
 
         surface
-            .popup
+            .popups
+            .xdg
             .as_ref()?
             .placed(content, parent.scale, bounds)
     }
@@ -222,7 +229,7 @@ impl<'a> Scene<'a> {
         }
 
         let opacity = if self.effects {
-            surface.effects.opacity
+            surface.material.effects.opacity
         } else {
             100
         };
@@ -234,7 +241,7 @@ impl<'a> Scene<'a> {
             picture.buffer = surface.buffer_rect_in(base);
         }
 
-        if self.effects && surface.force_opaque {
+        if self.effects && surface.material.force_opaque {
             picture.alpha = false;
         }
 

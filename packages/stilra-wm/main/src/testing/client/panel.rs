@@ -43,7 +43,7 @@ fn fullscreen_covers_the_output_and_hides_the_panel_until_it_ends() {
     let mut ids = [0; 2];
     for s in &mut state.surfaces {
         s.mapped = true;
-        ids[usize::from(s.layer.is_some())] = s.id;
+        ids[usize::from(s.layer_shell.role.is_some())] = s.id;
     }
     let [window, panel] = ids;
     state.model.insert_with_geometry(window, None, None);

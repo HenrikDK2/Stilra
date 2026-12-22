@@ -299,7 +299,8 @@ impl State {
         match acquire {
             Acquire::Fence(fence) => pending(fence.as_fd()),
             Acquire::Implicit => self.surfaces[index]
-                .pending
+                .staged
+                .buffer
                 .as_set()
                 .and_then(|buffer| buffer.data::<Image>())
                 .and_then(|image| export_write_fence(image).ok())

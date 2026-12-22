@@ -76,12 +76,12 @@ fn setup_proven_gpu_surface(
     let surface = &mut state.surfaces[1];
     surface.set_shm_image(bounds, &buffer);
     surface.mapped = true;
-    surface.lazy = true;
+    surface.image.upload.lazy = true;
     // Seed proven row-hash baseline (`score > 0` with complete hashes).
     let baseline = diff::diff(&buffer.map, 0, buffer.stride, bounds, &[], 0).unwrap();
-    surface.rows.seed(baseline.hashes);
-    surface.rows.compared_pixels(true);
-    assert!(surface.rows.proven());
+    surface.image.upload.rows.seed(baseline.hashes);
+    surface.image.upload.rows.compared_pixels(true);
+    assert!(surface.image.upload.rows.proven());
 
     (display, state, Box::new(test_client), client, buffer, id)
 }
@@ -281,7 +281,7 @@ fn proven_burst_commits_coalesce_without_staging_or_discarding_row_hashes() {
     state.surfaces[1].damage.add(bounds);
     state.shm.applying = Some((id, t3));
     assert!(state.commit_lazily(1, buffer, bounds));
-    assert!(state.surfaces[1].rows.proven());
+    assert!(state.surfaces[1].image.upload.rows.proven());
     assert_eq!(
         state.surfaces[1].damage.iter().collect::<Vec<_>>(),
         vec![Rect::new(0, changed_row as i32, BURST_W, 1)]

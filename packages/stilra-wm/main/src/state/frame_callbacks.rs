@@ -77,17 +77,17 @@ impl State {
         let mut waiting_placed = 0;
 
         for surface in &self.surfaces {
-            if surface.completed_callbacks > 0 {
+            if surface.frames.completed > 0 {
                 return true;
             }
 
             if surface.rect.is_some() {
-                if surface.timing.ready || surface.ready_feedback() {
+                if surface.frames.timing.ready || surface.ready_feedback() {
                     return true;
                 }
 
-                waiting_placed += usize::from(surface.committed_callbacks > 0);
-            } else if surface.committed_callbacks > 0
+                waiting_placed += usize::from(surface.frames.committed > 0);
+            } else if surface.frames.committed > 0
                 && (overview && surface.mapped || cursor == Some(&surface.obj))
             {
                 return true;
@@ -123,8 +123,7 @@ impl State {
             return hidden;
         }
 
-        let waiting =
-            |surface: &&Surface| surface.rect.is_some() && surface.committed_callbacks > 0;
+        let waiting = |surface: &&Surface| surface.rect.is_some() && surface.frames.committed > 0;
 
         if !self.surfaces.iter().any(|surface| waiting(&surface)) {
             return hidden;
@@ -190,22 +189,22 @@ impl State {
             key.rect(surface.rect);
             key.rect(Some(content));
             key.rect(Some(surface.buffer_rect_in(content)));
-            key.add(surface.stack as u64);
-            key.add(surface.stack_root.map_or(0, u64::from));
+            key.add(surface.order.layer as u64);
+            key.add(surface.order.root.map_or(0, u64::from));
             key.add(
                 u64::from(surface.mapped)
-                    | u64::from(surface.alpha) << 1
+                    | u64::from(surface.image.alpha) << 1
                     | u64::from(surface.visual.is_some()) << 2
-                    | u64::from(surface.border) << 3
-                    | u64::from(surface.stack_root.is_some()) << 4
+                    | u64::from(surface.decoration.border) << 3
+                    | u64::from(surface.order.root.is_some()) << 4
                     | u64::from(self.capture.watches_surface(surface.id)) << 5
                     | u64::from(self.capture.exclude.hides(surface.id)) << 6
                     | u64::from(self.overlay_shows(surface.id)) << 7
-                    | u64::from(surface.border_color[3]) << 8
-                    | u64::from(surface.lift) << 16
+                    | u64::from(surface.decoration.border_color[3]) << 8
+                    | u64::from(surface.order.lift) << 16
                     | u64::from(surface.full_opacity()) << 24
                     | u64::from(crate::render::uses_rounded_outline(surface)) << 25
-                    | u64::from(surface.force_opaque) << 26
+                    | u64::from(surface.material.force_opaque) << 26
                     | u64::from(surface.outline_color(false)[3]) << 27
                     | u64::from(surface.border_width() as u16) << 35,
             );
@@ -237,33 +236,34 @@ impl State {
             let pointer = cursor == Some(&s.obj);
 
             if s.callback_visible(&hidden, overview, pointer) {
-                if s.committed_callbacks > 0 {
+                if s.frames.committed > 0 {
                     crate::profile::surfaces::callback_sent(s);
                 }
 
-                s.completed_callbacks = 0;
-                s.submitted_callbacks = 0;
+                s.frames.completed = 0;
+                s.frames.submitted = 0;
 
                 for cb in s
+                    .frames
                     .callbacks
-                    .drain(..std::mem::take(&mut s.committed_callbacks))
+                    .drain(..std::mem::take(&mut s.frames.committed))
                 {
                     cb.done(now)
                 }
             } else {
-                let completed = std::mem::take(&mut s.completed_callbacks);
+                let completed = std::mem::take(&mut s.frames.completed);
 
                 if completed > 0 {
                     crate::profile::surfaces::callback_sent(s);
-                    s.submitted_callbacks = s.submitted_callbacks.saturating_sub(completed);
-                    s.committed_callbacks -= completed;
+                    s.frames.submitted = s.frames.submitted.saturating_sub(completed);
+                    s.frames.committed -= completed;
 
-                    for cb in s.callbacks.drain(..completed) {
+                    for cb in s.frames.callbacks.drain(..completed) {
                         cb.done(now);
                     }
                 }
 
-                throttled += s.committed_callbacks as u64;
+                throttled += s.frames.committed as u64;
             }
         }
 
@@ -286,15 +286,15 @@ mod cache_tests;
 fn occlusion_key_tracks_force_opaque_and_outline_alpha() {
     let mut scene = crate::testing::scene::Scene::new(1);
     let idx = scene.surface(0, 4);
-    scene.state.surfaces[idx].handle_style = false;
+    scene.state.surfaces[idx].decoration.indicator.handle = false;
     scene.state.dirty.clear();
 
     let base = scene.state.occlusion_key();
-    scene.state.surfaces[idx].force_opaque = true;
+    scene.state.surfaces[idx].material.force_opaque = true;
     let after_force = scene.state.occlusion_key();
     assert_ne!(base, after_force);
 
-    scene.state.surfaces[idx].outline.inactive[3] ^= 1;
+    scene.state.surfaces[idx].decoration.outline.inactive[3] ^= 1;
     let after_outline = scene.state.occlusion_key();
     assert_ne!(after_force, after_outline);
 }

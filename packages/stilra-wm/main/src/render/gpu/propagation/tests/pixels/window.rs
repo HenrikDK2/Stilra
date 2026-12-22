@@ -51,9 +51,14 @@ impl Content {
     ) -> (Vec<u8>, usize) {
         let mut uploads = canvas.uploads().unwrap();
         for (index, surface) in state.surfaces.iter().enumerate() {
-            let size = Rect::new(0, 0, surface.image_w, surface.image_h);
+            let size = Rect::new(0, 0, surface.image.w, surface.image.h);
             uploads
-                .texture(surface.id, size.w as u32, size.h as u32, surface.alpha)
+                .texture(
+                    surface.id,
+                    size.w as u32,
+                    size.h as u32,
+                    surface.image.alpha,
+                )
                 .unwrap();
             let pixels: Vec<_> = (0..size.w * size.h)
                 .flat_map(|at| match index {
@@ -72,7 +77,7 @@ impl Content {
         let window = &state.surfaces[2];
         assert_eq!(
             paint.can_frost(&backdrops[&window.id], window.id),
-            window.backdrop != crate::effects::Backdrop::Scene,
+            window.material.backdrop != crate::effects::Backdrop::Scene,
             "only smooth backdrops use the fused shader"
         );
         scene::paint(state, &mut paint, &backdrops).unwrap();
@@ -84,20 +89,20 @@ impl Content {
 
 fn configure(state: &mut State) {
     resize(state, 96);
-    state.surfaces[0].layer_namespace = "wallpaper".into();
+    state.surfaces[0].layer_shell.namespace = "wallpaper".into();
     let middle = &mut state.surfaces[1];
-    middle.alpha = false;
-    middle.effects.blur = 0;
+    middle.image.alpha = false;
+    middle.material.effects.blur = 0;
     let window = &mut state.surfaces[2];
-    window.backdrop = crate::effects::Backdrop::Window;
+    window.material.backdrop = crate::effects::Backdrop::Window;
     window.rect = Some(WINDOW);
-    window.image_w = WINDOW.w;
-    window.image_h = WINDOW.h;
-    window.effects.blur = 28;
+    window.image.w = WINDOW.w;
+    window.image.h = WINDOW.h;
+    window.material.effects.blur = 28;
     let mut region = crate::effects::Region::default();
     region.add(Rect::new(0, 0, 80, 80));
-    window.blur.apply(&region, Scale::from_120(138));
-    window.blur.set_limited(true);
+    window.material.blur.apply(&region, Scale::from_120(138));
+    window.material.blur.set_limited(true);
 }
 
 fn update(state: &mut State, propagation: &mut Propagation, index: usize, patch: Rect) {
@@ -140,7 +145,7 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
 
         let mut settled = bright;
         for (opacity, modifier) in [(0, 100), (50, 100), (100, 100), (100, 50), (99, 50)] {
-            state.surfaces[2].effects.opacity = modifier;
+            state.surfaces[2].material.effects.opacity = modifier;
             state.surfaces[2].visual = Some(crate::animation::Visual {
                 tile: WINDOW,
                 base: WINDOW,
@@ -166,7 +171,7 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
                 }
             }
         }
-        state.surfaces[2].effects.opacity = 100;
+        state.surfaces[2].material.effects.opacity = 100;
         state.surfaces[2].visual = None;
         let moved = Rect::new(-24, 2, 92, 92);
         state.surfaces[2].rect = Some(moved);
@@ -180,7 +185,7 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
         evidence::assert_pixels("window-clipped", 96, 96, &reference, &clipped);
 
         // Keep the same cache, geometry and blur radius. Only the smoothing policy changes.
-        state.surfaces[2].backdrop = crate::effects::Backdrop::Scene;
+        state.surfaces[2].material.backdrop = crate::effects::Backdrop::Scene;
         state.dirty.clear();
         state.dirty.add(bounds);
         propagation.apply(state, &mut caches);
@@ -195,7 +200,7 @@ pub(super) fn check(graphics: &Rc<QuadPipelines>) {
 // unfiltered gaps. Both variants use the same clamp and output-space grid.
 fn check_gap(state: &mut State, graphics: &Rc<QuadPipelines>) {
     configure(state);
-    state.surfaces[2].backdrop = crate::effects::Backdrop::Smooth;
+    state.surfaces[2].material.backdrop = crate::effects::Backdrop::Smooth;
     let bounds = state.bounds();
     let mut canvas = Canvas::new(graphics.clone(), 96, 96).unwrap();
     let mut caches = BlurCaches::default();
@@ -211,7 +216,7 @@ fn check_gap(state: &mut State, graphics: &Rc<QuadPipelines>) {
     let mut region = crate::effects::Region::default();
     region.add(Rect::new(0, 0, 40, 92));
     region.add(Rect::new(52, 0, 40, 92));
-    state.surfaces[2].blur.apply(&region, Scale::ONE);
+    state.surfaces[2].material.blur.apply(&region, Scale::ONE);
     state.dirty.clear();
     state.dirty.add(bounds);
     propagation.apply(state, &mut caches);
@@ -253,20 +258,20 @@ fn direct_wallpaper_requires_one_unobstructed_source() {
             scene::opaque_wallpaper(state, target, WINDOW),
             Some((id, state.bounds()))
         );
-        state.surfaces[0].effects.opacity = 99;
+        state.surfaces[0].material.effects.opacity = 99;
         assert!(scene::opaque_wallpaper(state, target, WINDOW).is_none());
-        state.surfaces[0].effects.opacity = 100;
-        state.surfaces[0].alpha = true;
+        state.surfaces[0].material.effects.opacity = 100;
+        state.surfaces[0].image.alpha = true;
         assert!(scene::opaque_wallpaper(state, target, WINDOW).is_none());
-        state.surfaces[0].alpha = false;
+        state.surfaces[0].image.alpha = false;
         let other = &mut state.surfaces[1];
-        other.stack = -2;
-        other.layer_namespace = "wallpaper".into();
+        other.order.layer = -2;
+        other.layer_shell.namespace = "wallpaper".into();
         other.rect = Some(Rect::new(93, 0, 96, 96));
         assert!(scene::opaque_wallpaper(state, target, WINDOW).is_none());
         state.surfaces[1].rect = Some(Rect::new(94, 0, 96, 96));
         assert!(scene::opaque_wallpaper(state, target, WINDOW).is_some());
-        state.surfaces[0].image_w = 93;
+        state.surfaces[0].image.w = 93;
         assert!(scene::opaque_wallpaper(state, target, WINDOW).is_none());
     });
 }

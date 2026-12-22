@@ -11,7 +11,7 @@ impl State {
     pub(crate) fn take_acquire(&mut self, index: usize) -> Result<Acquire, ()> {
         let surface = &mut self.surfaces[index];
         let is_sub = surface.sub.is_some();
-        let has_buffer = surface.pending.as_set().is_some();
+        let has_buffer = surface.staged.buffer.as_set().is_some();
 
         let Some(sync) = surface.sync.as_mut() else {
             return Ok(Acquire::Implicit);

@@ -131,11 +131,11 @@ fn exclusive_overlay_inhibits_shortcuts_and_blocks_xwayland_forwarding() {
         .state
         .surfaces
         .iter_mut()
-        .find(|s| s.layer_namespace == "polkit")
+        .find(|s| s.layer_shell.namespace == "polkit")
         .unwrap();
     layer_surf.mapped = true;
-    layer_surf.layer_layout.stack = 2;
-    layer_surf.layer_layout.keyboard = KeyboardInteractivity::Exclusive;
+    layer_surf.layer_shell.layout.stack = 2;
+    layer_surf.layer_shell.layout.keyboard = KeyboardInteractivity::Exclusive;
     fixture.harness.state.arrange();
     fixture.pump();
 
@@ -164,7 +164,7 @@ fn exclusive_overlay_inhibits_shortcuts_and_blocks_xwayland_forwarding() {
         .state
         .surfaces
         .iter_mut()
-        .find(|s| s.layer_namespace == "polkit")
+        .find(|s| s.layer_shell.namespace == "polkit")
         .unwrap();
     layer_surf.mapped = false;
     fixture.harness.state.arrange();

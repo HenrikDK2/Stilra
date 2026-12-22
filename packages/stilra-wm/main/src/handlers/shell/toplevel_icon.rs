@@ -322,7 +322,7 @@ impl State {
         let surfaces = &self.surfaces;
         let Some(id) = surfaces
             .iter()
-            .find(|s| s.top.as_ref() == Some(toplevel))
+            .find(|s| s.window.toplevel.as_ref() == Some(toplevel))
             .map(|s| s.id)
         else {
             return;

@@ -24,7 +24,7 @@ global!(manager::ExtBackgroundEffectManagerV1, |_state, object| {
 surface_extension!(
     manager::ExtBackgroundEffectManagerV1,
     GetBackgroundEffect,
-    |surface| surface.blur.claim_ext(),
+    |surface| surface.material.blur.claim_ext(),
     manager::Error::BackgroundEffectExists,
     "surface already has a background effect object",
 );
@@ -46,9 +46,9 @@ requests!(
 
         match req {
             effect::Request::SetBlurRegion { region } => {
-                surface.blur.pending = Some(snapshot(region).unwrap_or_default());
+                surface.material.blur.pending = Some(snapshot(region).unwrap_or_default());
             }
-            effect::Request::Destroy => surface.blur.release(),
+            effect::Request::Destroy => surface.material.blur.release(),
             _ => {}
         }
     }
@@ -87,14 +87,17 @@ requests!(
                 if let Some(surface) = state.surface_mut(&surface) {
                     // Some clients send both protocols for the same surface.
                     // Only the active owner can stage or release the effect.
-                    surface.blur.claim_kde(blur.id(), || kde_region(None));
+                    surface
+                        .material
+                        .blur
+                        .claim_kde(blur.id(), || kde_region(None));
                 }
             }
             kde_manager::Request::Unset { surface } => {
                 crate::handlers::pending::mark(state, &surface);
 
                 if let Some(surface) = state.surface_mut(&surface) {
-                    surface.blur.unset_kde();
+                    surface.material.blur.unset_kde();
                 }
             }
             _ => {}
@@ -110,7 +113,7 @@ requests!(
             return;
         };
 
-        let Some(staged) = surface.blur.kde_staged_mut(&object.id()) else {
+        let Some(staged) = surface.material.blur.kde_staged_mut(&object.id()) else {
             return;
         };
 
@@ -120,10 +123,10 @@ requests!(
             }
             kde_effect::Request::Commit => {
                 if let Some(region) = staged.take() {
-                    surface.blur.pending = Some(region);
+                    surface.material.blur.pending = Some(region);
                 }
             }
-            kde_effect::Request::Release => surface.blur.unset_kde(),
+            kde_effect::Request::Release => surface.material.blur.unset_kde(),
             _ => {}
         }
     }

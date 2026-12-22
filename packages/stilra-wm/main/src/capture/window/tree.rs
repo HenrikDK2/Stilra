@@ -50,7 +50,7 @@ impl Members {
             let surface = &surfaces[index];
             members.entries[members.len] = Member {
                 index,
-                image: Rect::new(x, y, surface.image_w, surface.image_h),
+                image: Rect::new(x, y, surface.image.w, surface.image.h),
             };
             members.len += 1;
         }
@@ -69,7 +69,7 @@ impl Members {
         for member in self.as_slice() {
             let surface = &surfaces[member.index];
             surface.id.hash(&mut hasher);
-            surface.alpha.hash(&mut hasher);
+            surface.image.alpha.hash(&mut hasher);
             surface.held.is_some().hash(&mut hasher);
             (member.image.x, member.image.y).hash(&mut hasher);
             (member.image.w, member.image.h).hash(&mut hasher);
@@ -88,7 +88,7 @@ pub(super) fn root_in(
 ) -> Option<usize> {
     let surface = &surfaces[index];
 
-    if surface.sub.is_none() && surface.popup.is_none() {
+    if surface.sub.is_none() && surface.popups.xdg.is_none() {
         return Some(index);
     }
 
@@ -106,7 +106,7 @@ pub(super) fn root_of(surfaces: &[Surface], index: usize) -> Option<usize> {
     for _ in 0..surfaces.len() {
         let surface = &surfaces[current];
 
-        let parent = match (&surface.sub, &surface.popup) {
+        let parent = match (&surface.sub, &surface.popups.xdg) {
             (Some(sub), _) => &sub.parent,
             (None, Some(popup)) => &popup.parent,
             (None, None) => return Some(current),
@@ -137,7 +137,7 @@ fn position_in(
 ) -> Option<(i32, i32)> {
     let surface = &surfaces[index];
 
-    if !surface.mapped || surface.image_w <= 0 || surface.image_h <= 0 {
+    if !surface.mapped || surface.image.w <= 0 || surface.image.h <= 0 {
         return None;
     }
 

@@ -25,7 +25,7 @@ fn submit_with(state: &mut State, early: bool) {
     state.submit_feedback();
 
     if early {
-        state.flush_motion_with_callbacks(|surface| surface.committed_callbacks);
+        state.flush_motion_with_callbacks(|surface| surface.frames.committed);
     }
 
     let overview = state.render.anim.overview.visible();
@@ -35,20 +35,20 @@ fn submit_with(state: &mut State, early: bool) {
     for surface in &mut state.surfaces {
         let pointer = cursor == Some(&surface.obj);
         if !surface.callback_visible(&hidden, overview, pointer) {
-            surface.submitted_callbacks = surface.vblank_callbacks;
+            surface.frames.submitted = surface.frames.vblank;
         } else if early {
             // Everything committed so far was composed into this frame. Later
             // commits wait for the next one; the flip then finds nothing to resend.
-            let count = surface.committed_callbacks;
+            let count = surface.frames.committed;
             if count > 0 {
                 let _callbacks =
                     stilra_trace::profile::span!("kms-frame-callbacks", [seq, 0, 0, 0]);
                 send_callbacks(surface, count, now);
             }
-            surface.vblank_callbacks = 0;
-            surface.submitted_callbacks = 0;
+            surface.frames.vblank = 0;
+            surface.frames.submitted = 0;
         } else {
-            surface.submitted_callbacks = surface.committed_callbacks;
+            surface.frames.submitted = surface.frames.committed;
         }
     }
 
@@ -58,7 +58,7 @@ fn submit_with(state: &mut State, early: bool) {
 pub(super) fn callbacks_only(state: &State) -> bool {
     !state.sync.release.pending()
         && !state.surfaces.iter().any(|surface| {
-            surface.rect.is_some() && (surface.timing.ready || surface.ready_feedback())
+            surface.rect.is_some() && (surface.frames.timing.ready || surface.ready_feedback())
         })
 }
 
@@ -71,8 +71,8 @@ pub(super) fn submit_callback_vblank(state: &mut State) {
         let pointer = cursor == Some(&surface.obj);
 
         if surface.callback_visible(&hidden, overview, pointer) {
-            surface.vblank_callbacks = surface.committed_callbacks;
-            surface.submitted_callbacks = surface.vblank_callbacks;
+            surface.frames.vblank = surface.frames.committed;
+            surface.frames.submitted = surface.frames.vblank;
         }
     }
 
@@ -93,18 +93,18 @@ pub(super) fn complete_callback_vblank(state: &mut State, event: &FlipEvent) {
         state.clock.presentation_seq += u64::from(advance);
     }
 
-    state.flush_motion_with_callbacks(|surface| surface.vblank_callbacks);
+    state.flush_motion_with_callbacks(|surface| surface.frames.vblank);
 
     for surface in &mut state.surfaces {
-        let count = std::mem::take(&mut surface.vblank_callbacks);
-        surface.submitted_callbacks -= count;
+        let count = std::mem::take(&mut surface.frames.vblank);
+        surface.frames.submitted -= count;
         send_callbacks(surface, count, ns);
     }
 }
 
 pub(super) fn cancel_callback_vblank(state: &mut State) {
     for surface in &mut state.surfaces {
-        surface.submitted_callbacks -= std::mem::take(&mut surface.vblank_callbacks);
+        surface.frames.submitted -= std::mem::take(&mut surface.frames.vblank);
     }
 }
 
@@ -141,12 +141,12 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
     let _feedback =
         stilra_trace::profile::span!("presentation-feedback", [event.user_data, 0, 0, 0]);
 
-    state.flush_motion_with_callbacks(|surface| surface.submitted_callbacks);
+    state.flush_motion_with_callbacks(|surface| surface.frames.submitted);
 
     for surface in &mut state.surfaces {
         frame.complete(surface, &state.displays.wl, &mut state.trace);
-        let count = std::mem::take(&mut surface.submitted_callbacks);
-        surface.vblank_callbacks = 0;
+        let count = std::mem::take(&mut surface.frames.submitted);
+        surface.frames.vblank = 0;
         if count > 0 {
             let _callbacks =
                 stilra_trace::profile::span!("kms-frame-callbacks", [event.user_data, 0, 0, 0]);
@@ -156,9 +156,9 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
 }
 
 fn send_callbacks(surface: &mut crate::state::Surface, count: usize, ns: u64) {
-    surface.committed_callbacks -= count;
+    surface.frames.committed -= count;
 
-    for callback in surface.callbacks.drain(..count) {
+    for callback in surface.frames.callbacks.drain(..count) {
         callback.done((ns / 1_000_000) as u32);
     }
 }
@@ -270,7 +270,7 @@ pub(crate) mod tests {
         assert_eq!(state.surfaces.len(), 2);
 
         for surface in &state.surfaces {
-            assert_eq!(surface.committed_callbacks, 1);
+            assert_eq!(surface.frames.committed, 1);
             assert!(surface.rect.is_none());
         }
 
@@ -305,12 +305,12 @@ pub(crate) mod tests {
 
         let (mut display, mut state, mut client) = cursor_state();
         submit(&mut state);
-        assert_eq!(state.surfaces[0].submitted_callbacks, 1);
-        assert_eq!(state.surfaces[1].submitted_callbacks, 0);
+        assert_eq!(state.surfaces[0].frames.submitted, 1);
+        assert_eq!(state.surfaces[1].frames.submitted, 0);
         complete(&mut state, &event, 60_000, false);
-        assert_eq!(state.surfaces[0].committed_callbacks, 0);
-        assert!(state.surfaces[0].callbacks.is_empty());
-        assert_eq!(state.surfaces[1].committed_callbacks, 1);
+        assert_eq!(state.surfaces[0].frames.committed, 0);
+        assert!(state.surfaces[0].frames.callbacks.is_empty());
+        assert_eq!(state.surfaces[1].frames.committed, 1);
         client.assert_done(&mut display, &[0]);
 
         let (mut display, mut state, mut client) = cursor_state();
@@ -320,12 +320,12 @@ pub(crate) mod tests {
         };
 
         submit_callback_vblank(&mut state);
-        assert_eq!(state.surfaces[0].vblank_callbacks, 1);
-        assert_eq!(state.surfaces[1].vblank_callbacks, 0);
+        assert_eq!(state.surfaces[0].frames.vblank, 1);
+        assert_eq!(state.surfaces[1].frames.vblank, 0);
         complete_callback_vblank(&mut state, &event);
-        assert_eq!(state.surfaces[0].committed_callbacks, 0);
-        assert!(state.surfaces[0].callbacks.is_empty());
-        assert_eq!(state.surfaces[1].committed_callbacks, 1);
+        assert_eq!(state.surfaces[0].frames.committed, 0);
+        assert!(state.surfaces[0].frames.callbacks.is_empty());
+        assert_eq!(state.surfaces[1].frames.committed, 1);
         client.assert_done(&mut display, &[0]);
     }
 }

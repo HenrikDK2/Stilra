@@ -11,10 +11,10 @@ fn commit(wire: &mut Wire, tag: u8) {
 fn counts(wire: &Wire) -> (usize, usize, usize, usize) {
     let surface = &wire.state.surfaces[0];
     (
-        surface.callbacks.len(),
-        surface.committed_callbacks,
-        surface.submitted_callbacks,
-        surface.completed_callbacks,
+        surface.frames.callbacks.len(),
+        surface.frames.committed,
+        surface.frames.submitted,
+        surface.frames.completed,
     )
 }
 
@@ -23,16 +23,16 @@ fn abandoned_submission_discards_feedback_without_advancing_presentation() {
     let mut wire = Wire::new();
     commit(&mut wire, 1);
     wire.state.clock.presentation_seq = 41;
-    wire.state.surfaces[0].timing.ready = true;
+    wire.state.surfaces[0].frames.timing.ready = true;
     submit(&mut wire.state);
-    assert!(wire.state.surfaces[0].timing.submitted);
+    assert!(wire.state.surfaces[0].frames.timing.submitted);
     assert_eq!(counts(&wire), (1, 1, 1, 0));
 
     retire(&mut wire.state, false);
 
     assert_eq!(wire.events(), [Event::Discarded(1)]);
     assert_eq!(wire.state.clock.presentation_seq, 41);
-    assert!(!wire.state.surfaces[0].timing.submitted);
+    assert!(!wire.state.surfaces[0].frames.timing.submitted);
     assert!(!wire.state.surfaces[0].submitted_feedback());
     assert_eq!(counts(&wire), (1, 1, 0, 0));
     retire(&mut wire.state, false);
@@ -53,17 +53,17 @@ fn abandoning_submitted_feedback_preserves_every_newer_stage() {
     wire.feedback(1, 5);
     wire.pump();
     assert!(wire.state.surfaces[0].ready_feedback());
-    assert_eq!(wire.state.surfaces[0].presentation.pending.len(), 1);
-    assert_eq!(wire.state.surfaces[1].presentation.cached.len(), 1);
-    assert_eq!(wire.state.surfaces[1].presentation.pending.len(), 1);
+    assert_eq!(wire.state.surfaces[0].frames.presentation.pending.len(), 1);
+    assert_eq!(wire.state.surfaces[1].frames.presentation.cached.len(), 1);
+    assert_eq!(wire.state.surfaces[1].frames.presentation.pending.len(), 1);
 
     retire(&mut wire.state, false);
 
     assert_eq!(wire.events(), [Event::Discarded(1)]);
     assert!(wire.state.surfaces[0].ready_feedback());
-    assert_eq!(wire.state.surfaces[0].presentation.pending.len(), 1);
-    assert_eq!(wire.state.surfaces[1].presentation.cached.len(), 1);
-    assert_eq!(wire.state.surfaces[1].presentation.pending.len(), 1);
+    assert_eq!(wire.state.surfaces[0].frames.presentation.pending.len(), 1);
+    assert_eq!(wire.state.surfaces[1].frames.presentation.cached.len(), 1);
+    assert_eq!(wire.state.surfaces[1].frames.presentation.pending.len(), 1);
     submit(&mut wire.state);
     complete(&mut wire.state, Some(60));
     assert_eq!(wire.events(), [Event::Sync(2), Event::Presented(2, 1)]);
@@ -80,7 +80,7 @@ fn abandoning_submitted_feedback_preserves_every_newer_stage() {
             Event::Presented(3, 2),
         ]
     );
-    assert_eq!(wire.state.surfaces[1].presentation.pending.len(), 1);
+    assert_eq!(wire.state.surfaces[1].frames.presentation.pending.len(), 1);
     wire.commit(1);
     wire.commit(0);
     submit(&mut wire.state);

@@ -70,8 +70,8 @@ pub(super) fn resize(state: &mut State, side: i32) {
     let bounds = state.bounds();
     for surface in &mut state.surfaces {
         surface.rect = surface.rect.map(|_| bounds);
-        surface.image_w = side;
-        surface.image_h = side;
+        surface.image.w = side;
+        surface.image.h = side;
     }
 }
 
@@ -81,7 +81,7 @@ fn missing_cache_entries_do_not_stop_cumulative_halo_propagation() {
         with_scene(2, |state| {
             resize(state, 128);
             for surface in &mut state.surfaces[1..] {
-                surface.effects.blur = 1;
+                surface.material.effects.blur = 1;
             }
             let mut pair = Pair::new(state);
             if missing == 0 {
@@ -123,7 +123,7 @@ fn sparse_changes_preserve_bounded_damage_and_cache_merge_order() {
     with_scene(4, |state| {
         resize(state, 512);
         for (index, surface) in state.surfaces.iter_mut().enumerate().skip(1) {
-            surface.effects.blur = index as u16;
+            surface.material.effects.blur = index as u16;
         }
         let mut pair = Pair::new(state);
         for index in 0..100 {
@@ -146,7 +146,7 @@ fn distinct_partial_paths_are_not_coalesced_or_reordered() {
     with_scene(8, |state| {
         resize(state, 4096);
         for (index, surface) in state.surfaces.iter_mut().enumerate().skip(1) {
-            surface.effects.blur = (1_u16 << index) - 1;
+            surface.material.effects.blur = (1_u16 << index) - 1;
         }
         let mut pair = Pair::new(state);
         pair.commit(state, 0, Rect::new(2048, 2048, 1, 1));
@@ -165,7 +165,7 @@ fn repeated_partial_paths_keep_conservative_halo_and_reference_order() {
     with_scene(8, |state| {
         resize(state, 256);
         for surface in &mut state.surfaces[1..] {
-            surface.effects.blur = 1;
+            surface.material.effects.blur = 1;
         }
         let mut pair = Pair::new(state);
         pair.commit(state, 0, Rect::new(128, 128, 1, 1));

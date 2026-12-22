@@ -13,7 +13,7 @@ use crate::state::Surface;
 
 impl Surface {
     pub(crate) fn full_opacity(&self) -> bool {
-        self.effects.opacity == 100 && self.alpha_modifier.current() == OPAQUE
+        self.material.effects.opacity == 100 && self.hints.alpha_modifier.current() == OPAQUE
     }
 }
 
@@ -26,7 +26,7 @@ global!(manager::WpAlphaModifierV1);
 surface_extension!(
     manager::WpAlphaModifierV1,
     GetSurface,
-    |surface| surface.alpha_modifier.claim(),
+    |surface| surface.hints.alpha_modifier.claim(),
     manager::Error::AlreadyConstructed,
     "surface already has an alpha modifier",
 );
@@ -45,9 +45,9 @@ requests!(
 
         match req {
             modifier::Request::SetMultiplier { factor } => {
-                surface.alpha_modifier.pending = Some(factor);
+                surface.hints.alpha_modifier.pending = Some(factor);
             }
-            modifier::Request::Destroy => surface.alpha_modifier.release(OPAQUE),
+            modifier::Request::Destroy => surface.hints.alpha_modifier.release(OPAQUE),
             _ => {}
         }
     }

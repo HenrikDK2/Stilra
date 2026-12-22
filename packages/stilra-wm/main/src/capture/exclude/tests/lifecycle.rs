@@ -38,7 +38,7 @@ fn animate_close_skips_ghosts_for_overlapped_and_overview_excluded_windows() {
     );
     for surface in &mut scene.state.surfaces {
         surface.x.window = Some(surface.id);
-        surface.solid_pixel = Some([0xFF, 0, 0, 0xFF]);
+        surface.image.solid_pixel = Some([0xFF, 0, 0, 0xFF]);
     }
     scene
         .state

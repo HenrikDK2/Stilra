@@ -148,7 +148,6 @@ packages/stilra-wm/main/src/state/frame_callbacks.rs handlers
 packages/stilra-wm/main/src/state/frame_callbacks/overdue.rs handlers
 packages/stilra-wm/main/src/state/lazy.rs handlers
 packages/stilra-wm/main/src/state/lazy_leave.rs handlers
-packages/stilra-wm/main/src/state/lifecycle.rs handlers
 packages/stilra-wm/main/src/state/lifecycle/cleanup.rs handlers
 packages/stilra-wm/main/src/state/pass.rs handlers
 packages/stilra-wm/main/src/state/renderer.rs handlers
@@ -164,4 +163,8 @@ packages/stilra-wm/main/src/state/shm_copy/start/pixel_copy.rs handlers
 packages/stilra-wm/main/src/state/shm_restore.rs handlers
 packages/stilra-wm/main/src/state/shm_state.rs handlers
 packages/stilra-wm/main/src/state/surface.rs handlers
+packages/stilra-wm/main/src/state/surface/frames.rs handlers
+packages/stilra-wm/main/src/state/surface/image.rs handlers
+packages/stilra-wm/main/src/state/surface/look.rs handlers
+packages/stilra-wm/main/src/state/surface/roles.rs handlers
 packages/stilra-wm/main/src/state/surface_outputs.rs handlers

@@ -131,7 +131,7 @@ impl State {
     /// Re-advertise constraints when the toplevel's buffer size changed.
     fn resize_window(&mut self, index: usize, root: usize) {
         let toplevel = &self.surfaces[root];
-        let bounds = Rect::new(0, 0, toplevel.image_w, toplevel.image_h);
+        let bounds = Rect::new(0, 0, toplevel.image.w, toplevel.image.h);
         let session = &mut self.capture.sessions[index];
 
         let Some(window) = session.window.as_deref_mut() else {

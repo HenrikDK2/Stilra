@@ -17,10 +17,10 @@ fn replacement_cancels_counts_without_reusing_a_queued_callback_cookie() {
     let mut vblank = Vblank::default();
     let old = vblank.request(|_| Ok(())).unwrap().unwrap();
     vblank.track(old, &mut state);
-    assert_eq!(state.surfaces[0].submitted_callbacks, 1);
+    assert_eq!(state.surfaces[0].frames.submitted, 1);
     vblank.cancel(&mut state);
-    assert_eq!(state.surfaces[0].submitted_callbacks, 0);
-    assert_eq!(state.surfaces[0].committed_callbacks, 1);
+    assert_eq!(state.surfaces[0].frames.submitted, 0);
+    assert_eq!(state.surfaces[0].frames.committed, 1);
     client.assert_done(&mut display, &[]);
 
     let fresh = vblank.request(|_| Ok(())).unwrap().unwrap();
@@ -28,7 +28,7 @@ fn replacement_cancels_counts_without_reusing_a_queued_callback_cookie() {
     vblank.track(fresh, &mut state);
     assert!(!vblank.complete(&event(old)));
     assert!(vblank.pending());
-    assert_eq!(state.surfaces[0].submitted_callbacks, 1);
+    assert_eq!(state.surfaces[0].frames.submitted, 1);
     client.assert_done(&mut display, &[]);
     let mut flip = event(fresh);
     flip.page_flip = true;

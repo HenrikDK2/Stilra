@@ -26,10 +26,10 @@ fn with_pair(style: IndicatorStyle, run: impl FnOnce(&mut State, u32, u32)) {
 
 fn level(state: &State, id: u32) -> u8 {
     let window = state.surfaces.iter().find(|s| s.id == id).unwrap();
-    if window.handle_style {
-        window.handle_color[3]
+    if window.decoration.indicator.handle {
+        window.decoration.indicator.handle_color[3]
     } else {
-        window.border_color[0]
+        window.decoration.border_color[0]
     }
 }
 
@@ -84,9 +84,9 @@ fn first_decorated_frame_under_held_mod_uses_the_focus_transition() {
         assert!(state.indicator_visible());
         // Before its first arrangement a newly mapped window has no tile or border.
         let incoming = state.surfaces.iter_mut().find(|s| s.id == b).unwrap();
-        incoming.border = false;
+        incoming.decoration.border = false;
         incoming.rect = None;
-        incoming.marked = false;
+        incoming.decoration.indicator.marked = false;
         state.model.focus(b);
         state.arrange();
         let start = state

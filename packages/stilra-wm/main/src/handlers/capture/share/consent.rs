@@ -210,7 +210,7 @@ impl State {
         self.surfaces
             .iter()
             .filter(|surface| surface.obj.client().is_some_and(|c| c.id() == client.id()))
-            .find_map(|surface| surface.app_id.clone())
+            .find_map(|surface| surface.window.app_id.clone())
             .unwrap_or_default()
     }
 

@@ -51,8 +51,8 @@ fn magnified_pixel_update_matches_a_complete_repaint() {
         client.flush().unwrap();
         display.dispatch_clients(&mut state).unwrap();
         let image = &state.surfaces[0];
-        assert_eq!((image.image_w, image.image_h), (64, 64));
-        image.pixels.to_vec()
+        assert_eq!((image.image.w, image.image.h), (64, 64));
+        image.image.pixels.to_vec()
     };
 
     let black = paint(0xff00_0000, false);

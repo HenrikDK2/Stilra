@@ -36,7 +36,7 @@ impl State {
             [
                 id.into(),
                 surface.commit_generation,
-                u64::from(surface.lazy),
+                u64::from(surface.image.upload.lazy),
                 u64::from(surface.rect.is_some()) + 1
             ]
         );
@@ -75,9 +75,9 @@ impl State {
         // a multi-megabyte synchronous readback would stall the event loop.
         let textured = self.keep_closing_texture(index);
         let surface = &self.surfaces[index];
-        if surface.lazy && !textured {
-            let bytes = (surface.image_w.max(0) as usize)
-                .saturating_mul(surface.image_h.max(0) as usize)
+        if surface.image.upload.lazy && !textured {
+            let bytes = (surface.image.w.max(0) as usize)
+                .saturating_mul(surface.image.h.max(0) as usize)
                 .saturating_mul(4);
             if bytes > MAX_SYNC_CLOSE_READBACK_BYTES {
                 return;
@@ -124,11 +124,11 @@ impl State {
         let surface = &self.surfaces[index];
         let id = surface.id;
 
-        if !surface.lazy
-            || surface.hdr.is_some()
-            || surface.ten_bit
-            || surface.image_w <= 0
-            || surface.image_h <= 0
+        if !surface.image.upload.lazy
+            || surface.image.hdr.is_some()
+            || surface.image.ten_bit
+            || surface.image.w <= 0
+            || surface.image.h <= 0
             || self.render.anim.ghosts.iter().any(|ghost| ghost.id == id)
         {
             return false;

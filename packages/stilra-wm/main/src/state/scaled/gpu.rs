@@ -56,13 +56,13 @@ impl Surface {
     /// Keep geometry updated without eagerly mapping CPU fallback pixels while
     /// GPU-sampled in place; fallback paths allocate in `import_lease`/`import_cpu`.
     pub(crate) fn resize_sampled(&mut self, (width, height): (i32, i32)) {
-        (self.image_w, self.image_h) = (width, height);
+        (self.image.w, self.image.h) = (width, height);
 
-        if !self.pixels.is_empty() {
-            self.pixels = PixelStorage::default();
+        if !self.image.pixels.is_empty() {
+            self.image.pixels = PixelStorage::default();
         }
 
-        self.solid_rows.clear();
+        self.image.solid_rows.clear();
     }
 
     pub(super) fn project_sampled_damage(&mut self, placement: Placement) {
@@ -78,19 +78,19 @@ impl Surface {
 
     pub(super) fn can_sample_native(&self, placement: Placement) -> bool {
         // Firefox and GTK set the default sRGB description: that is no description.
-        !self.ten_bit
-            && self.hdr.is_none()
+        !self.image.ten_bit
+            && self.image.hdr.is_none()
             && *self.current_color() == stilra_color::ColorDescription::default()
             && self.dma.current.is_none()
             && !placement.fractional()
             && placement.transform.is_normal()
-            && placement.crop == (0, 0, self.image_w, self.image_h)
-            && self.image_w > 0
-            && self.image_h > 0
+            && placement.crop == (0, 0, self.image.w, self.image.h)
+            && self.image.w > 0
+            && self.image.h > 0
     }
 
     pub(super) fn defer_resample(&mut self, gpu: &mut Renderer, placement: Placement) {
-        let size = (self.image_w, self.image_h);
+        let size = (self.image.w, self.image.h);
         gpu.core.upload_damage(self.id, size, &self.damage);
         self.damage.project(|rect| {
             // Linear filtering can change pixels just outside the damaged texels.
@@ -99,7 +99,7 @@ impl Surface {
 
         fill_solid_rows(self);
         let native = Swapped {
-            pixels: std::mem::take(&mut self.pixels),
+            pixels: std::mem::take(&mut self.image.pixels),
             width: size.0,
             height: size.1,
         };
@@ -109,19 +109,19 @@ impl Surface {
             self.scaling.other = Some(Box::new(native));
         }
         self.scaling.gpu_pixels = Some(Default::default());
-        (self.image_w, self.image_h) = placement.physical;
-        self.solid_rows.clear();
+        (self.image.w, self.image.h) = placement.physical;
+        self.image.solid_rows.clear();
 
         // PERF: If the buffer-size GPU texture already holds all committed pixels
         // (no un-uploaded software damage) and no CPU reader requires retained pixels,
         // drop `scaling.other.pixels` immediately instead of parking 40+ MiB while
         // the surface is hidden on another workspace.
         let needs_cpu = !self.mapped
-            || self.pixels_lost
+            || self.image.upload.lost
             || self.captured
-            || self.solid_pixel.is_some()
+            || self.image.solid_pixel.is_some()
             || self.held.is_some()
-            || (self.alpha && self.has_pixel_corners() && !self.corner_key_supported());
+            || (self.image.alpha && self.has_pixel_corners() && !self.corner_key_supported());
         if !needs_cpu && gpu.takes_commits(self) {
             self.enter_lazy();
             self.drop_native_pixels();
@@ -137,8 +137,8 @@ impl Surface {
         // A textured-only surface has no pixels until `State::materialize_pixels`.
         if let Some(cache) = &self.scaling.gpu_pixels
             && let Some(native) = &self.scaling.other
-            && self.pixels.is_empty()
-            && !self.lazy
+            && self.image.pixels.is_empty()
+            && !self.image.upload.lazy
         {
             return cache.get_or_init(|| {
                 let source = Source {
@@ -162,19 +162,20 @@ impl Surface {
             });
         }
 
-        &self.pixels
+        &self.image.pixels
     }
 
     pub(crate) fn materialize_scaled_pixels(&mut self) {
         // A color conversion or a closing animation can replace the shown
         // pixels independently of the original retained for viewport changes.
         if let Some(region) = self.restore_row_crop() {
-            self.pixels = PixelStorage::new(region.len());
-            self.pixels
+            self.image.pixels = PixelStorage::new(region.len());
+            self.image
+                .pixels
                 .copy_from_slice(&self.scaling.other.as_ref().unwrap().pixels[region]);
         }
 
-        if self.scaling.gpu_pixels.is_some() && self.pixels.is_empty() {
+        if self.scaling.gpu_pixels.is_some() && self.image.pixels.is_empty() {
             self.physical_pixels();
 
             if let Some(pixels) = self
@@ -183,10 +184,10 @@ impl Surface {
                 .as_mut()
                 .and_then(|cache| cache.take())
             {
-                self.pixels = pixels;
+                self.image.pixels = pixels;
 
-                if self.alpha {
-                    self.solid_rows.resize(self.image_h as usize, None);
+                if self.image.alpha {
+                    self.image.solid_rows.resize(self.image.h as usize, None);
                 }
             }
         }
@@ -201,15 +202,15 @@ mod tests {
     fn resize_sampled_drops_pixels_without_eager_allocation() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         let surface = &mut state.surfaces[1];
-        surface.alpha = true;
-        surface.pixels = PixelStorage::new(64 * 64 * 4);
-        surface.solid_rows = vec![None; 64];
+        surface.image.alpha = true;
+        surface.image.pixels = PixelStorage::new(64 * 64 * 4);
+        surface.image.solid_rows = vec![None; 64];
 
         surface.resize_sampled((128, 72));
-        assert_eq!((surface.image_w, surface.image_h), (128, 72));
-        assert!(surface.pixels.is_empty());
-        assert_eq!(surface.pixels.backing_len(), 0);
-        assert!(surface.solid_rows.is_empty());
+        assert_eq!((surface.image.w, surface.image.h), (128, 72));
+        assert!(surface.image.pixels.is_empty());
+        assert_eq!(surface.image.pixels.backing_len(), 0);
+        assert!(surface.image.solid_rows.is_empty());
     }
 
     #[stilra_unit::test]
@@ -259,11 +260,11 @@ mod tests {
         surface.mapped = true;
         surface.rect = None;
         surface.visual = None;
-        surface.alpha = false;
-        surface.lazy = false;
-        surface.image_w = 64;
-        surface.image_h = 64;
-        surface.pixels = PixelStorage::new(native_bytes);
+        surface.image.alpha = false;
+        surface.image.upload.lazy = false;
+        surface.image.w = 64;
+        surface.image.h = 64;
+        surface.image.pixels = PixelStorage::new(native_bytes);
         surface.scaling.placement = Some(placement);
 
         // With un-uploaded software damage, defer_resample and release_uploaded_pixels
@@ -286,7 +287,7 @@ mod tests {
         gpu.core.damage.clear();
         state.release_uploaded_pixels(&gpu);
         let surface = &state.surfaces[1];
-        assert!(surface.lazy);
+        assert!(surface.image.upload.lazy);
         let parked = surface.scaling.other.as_deref().unwrap();
         assert!(parked.pixels.is_empty());
         assert_eq!(parked.pixels.backing_len(), 0);
