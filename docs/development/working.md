@@ -1,6 +1,6 @@
 # Work on a change
 
-Find other commands in the [tool index](tool-index.md).
+Set up, change, test and gate. Other commands: [tool index](tool-index.md).
 
 ## 1. Set up
 
@@ -33,7 +33,10 @@ tools/scripts/dev/dev just doctor
 
 ## 4. Run the gate
 
-Run `bin/run just lint` first: it checks every repository rule, formats, and saves a failed gate. Commit, then run `bin/pre-review` in the background; allow 15 minutes on four cores. Lint, tests and journeys all finish even when one fails, so read each.
+1. Run `bin/run just lint`: it formats and checks every repository rule, saving a failed gate.
+2. Commit.
+3. Run `bin/pre-review` in the background. Allow 15 minutes on four cores.
+4. Read every result: each stage finishes even if another fails.
 
 ## 5. Read a failure
 
@@ -48,7 +51,7 @@ Run `bin/run just lint` first: it checks every repository rule, formats, and sav
 
 `.target/` holds builds and gate logs. `target/` holds agent tools and their logs.
 
-Rerun the test alone, then on the base commit. Only call it an existing failure if it fails there too. Never skip or loosen it. A cloud clone is shallow: run `git fetch --unshallow` before searching history.
+Rerun the test alone, then on the base commit. Call it an existing failure only if it fails there too. Never skip or loosen it. A cloud clone is shallow: run `git fetch --unshallow` before searching history.
 
 ## Limits of a cloud machine
 
