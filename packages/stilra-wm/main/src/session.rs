@@ -1,11 +1,10 @@
 pub(crate) mod autostart;
-pub(crate) mod greeter;
 pub(crate) mod idle;
-pub(crate) mod latency;
 pub(crate) mod socket;
 pub(crate) mod spawn;
 mod state;
 pub(crate) use state::SessionState;
+pub(crate) use wm_session::{greeter, latency};
 
 use std::{
     io::{self, Write},

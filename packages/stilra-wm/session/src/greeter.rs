@@ -41,6 +41,7 @@ impl ClientData for Peer {
     }
 }
 
+/// The running greeter; dropping it ends the process.
 pub struct Greeter {
     child: Child,
     handoff: Option<Handoff>,
@@ -48,6 +49,7 @@ pub struct Greeter {
 }
 
 impl Greeter {
+    /// Starts `binary` on its own connection to `display`; `None` without a binary.
     pub fn launch(
         binary: Option<&Path>,
         display: &mut DisplayHandle,
@@ -92,6 +94,7 @@ impl Greeter {
         self.started_stilra
     }
 
+    /// Whether the greeter ended after a sign-in; every other end is an error.
     pub fn exited(&mut self) -> io::Result<bool> {
         match self.child.try_wait()? {
             Some(status) if status.success() => {
