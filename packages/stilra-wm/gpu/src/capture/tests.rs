@@ -83,3 +83,28 @@ fn flip_reports_the_signal_time_of_an_unwatched_fence() {
 fn late_fence_is_watched_for_that_frame() {
     assert_eq!(at_flip(false, || None), AtFlip::Late);
 }
+
+/// The software renderer hands out one description for every fence that is over.
+#[test]
+fn fences_of_one_description_can_be_watched_one_after_the_other() {
+    let poll = Poll::new().unwrap();
+    let over = stilra_sys::eventfd::EventFd::new(1, false).unwrap();
+    let mut readback = Readback::default();
+
+    for _ in 0..3 {
+        let fence = over.try_clone().unwrap().into_fd();
+        readback.record(None::<std::iter::Empty<Rect>>, Rect::default(), true);
+        readback.hold(fence, &poll).unwrap();
+        assert_eq!(poll.wait().unwrap(), CAPTURE);
+        readback.unwatch(&poll);
+        readback.complete();
+        assert_eq!(poll.try_wait().unwrap(), None, "no wakeup is left behind");
+    }
+
+    // A frame that replaces one nobody waited for.
+    for _ in 0..3 {
+        let fence = over.try_clone().unwrap().into_fd();
+        readback.composition_pending = true;
+        readback.hold(fence, &poll).unwrap();
+    }
+}

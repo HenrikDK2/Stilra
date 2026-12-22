@@ -168,8 +168,19 @@ impl Readback {
         Ok(())
     }
 
+    /// The loop needs no more wakeups for the held fence. Closing it is not enough: a driver
+    /// can hand out one description for several fences, whose registration then stays.
+    pub fn unwatch(&self, poll: &Poll) {
+        if self.watched
+            && let Some(fence) = &self.fence
+        {
+            let _ = poll.unwatch(fence.as_fd());
+        }
+    }
+
     /// KMS presentation holds the fence until its flip; a readback watches it.
     pub fn hold(&mut self, fence: OwnedFd, poll: &Poll) -> Result<()> {
+        self.unwatch(poll);
         self.signalled_ns = None;
         self.watched = self.needs_watch();
 
@@ -274,8 +285,9 @@ impl Renderer {
     }
 
     /// The capture fence signalled: notes when, for pacing and the profiler.
-    pub fn capture_signalled(&mut self, sequence: u64) -> Result<()> {
+    pub fn capture_signalled(&mut self, sequence: u64, poll: &Poll) -> Result<()> {
         let now = stilra_sys::time::monotonic_ns();
+        self.capture.unwatch(poll);
         self.capture.signalled_ns = Some(now);
         stilra_trace::profile::instant!("frame-fence-signalled", [sequence, now, 0, 0]);
         drop(self.profile_fence.take());

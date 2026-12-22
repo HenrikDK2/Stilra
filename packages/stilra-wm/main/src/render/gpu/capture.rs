@@ -115,7 +115,7 @@ impl State {
         let sequence = self.clock.seq;
 
         if let Some(gpu) = &mut self.render.gpu
-            && let Err(error) = gpu.core.capture_signalled(sequence)
+            && let Err(error) = gpu.core.capture_signalled(sequence, poll)
             && let Some(gpu) = self.render.gpu.take()
         {
             self.gpu_lost(gpu, error, poll);
