@@ -358,6 +358,17 @@ risk = "little-endian only"
 workload = "screenshot capture"
 
 [[technique]]
+technique = "Read screenshot shared memory into the pixel vector in 128 KiB chunks and set the alpha per chunk"
+source = "https://docs.rs/bytemuck/latest/bytemuck/fn.cast_slice_mut.html"
+date = "2026-12-22"
+versions = "stilra-wlclient still capture"
+status = "accepted"
+switch = "none"
+effect = "isolated read, 25 alternating rounds, three runs: 3840x2160 21 to 10 ms, 5120x1440 11 to 7 ms; one frame-sized buffer fewer. Reading the whole frame at once stayed within noise at 4K"
+risk = "little-endian only"
+workload = "screenshot capture"
+
+[[technique]]
 technique = "Bind xdg_wm_base v6 so windows learn they are suspended; park task-manager /proc sampling while suspended and prime-sample on resume"
 source = "https://wayland.app/protocols/xdg-shell#xdg_toplevel:enum:state"
 date = "2026-12-17"
