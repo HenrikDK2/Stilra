@@ -40,6 +40,27 @@ fn a_slower_machine_passes_with_a_warning() {
 }
 
 #[test]
+fn only_a_journey_that_is_slower_twice_fails() {
+    let (mut ran, recorded) = run(1.0);
+    ran.insert("p::journeys j3".into(), 5.0);
+    ran.insert("p::journeys j4".into(), 2.0);
+    ran.insert("p::journeys j5".into(), 2.0);
+    let (mut again, _) = run(1.2);
+    again.insert("p::journeys j4".into(), 1.2 * RATIO + MARGIN + 0.01);
+    again.insert("p::journeys j6".into(), 5.0);
+    again.remove("p::journeys j5");
+    let mut verdict = compare(&ran, &recorded);
+    verdict.confirm(&again, &recorded);
+    let names: Vec<_> = verdict.slower.iter().map(|(n, ..)| n.as_str()).collect();
+    assert_eq!(names, ["p::journeys j4", "p::journeys j5"]);
+    assert!(!verdict.passed());
+    let text = show(&verdict, 12);
+    assert!(text.contains("2 clearly slower, 1 slower once, 0 without"));
+    assert!(text.contains("slower once: 5.000 s, then 1.200 s  p::journeys j3"));
+    assert!(!text.contains("j6"));
+}
+
+#[test]
 fn a_few_journeys_say_nothing_about_the_machine() {
     let recorded = times(&[("p::journeys a", 1.0), ("p::journeys b", 1.0)]);
     let ran = times(&[("p::journeys a", 2.0), ("p::journeys b", 2.0)]);

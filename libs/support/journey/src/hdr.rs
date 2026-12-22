@@ -11,7 +11,7 @@ mod color;
 
 use crate::{Frame, Journey};
 use color::{Matrix, apply, invert, matrix};
-use std::{collections::HashMap, path::PathBuf};
+use std::path::PathBuf;
 use stilra_wm_control::Compositor;
 
 pub use stilra_wm_control::Codes;
@@ -144,7 +144,7 @@ pub fn encode_light(light: [f64; 3], native: bool, white: f64) -> [u16; 3] {
 }
 
 fn exact(light: [f64; 3], native: bool, white: f64) -> [f64; 3] {
-    apply(&matrix(native), light).map(|channel| pq_exact(white * channel))
+    apply(matrix(native), light).map(|channel| pq_exact(white * channel))
 }
 
 /// PQ codes back to the SDR codes they encode (gamma 2.2, 8 bit) at white 400.
@@ -157,7 +157,7 @@ pub struct Decoder {
 impl Decoder {
     pub fn new(native: bool) -> Self {
         Self {
-            inverse: invert(&matrix(native)),
+            inverse: invert(matrix(native)),
             native,
             light: (0..1024).map(|code| pq_nits(code) / WHITE).collect(),
         }
@@ -175,10 +175,15 @@ impl Decoder {
     fn difference(&self, codes: [u16; 3], want: [u8; 3]) -> Option<u8> {
         let got = self.decode(codes);
         let difference = crate::frame::distance(got, want);
+
+        if difference <= TOLERANCE {
+            return Some(difference);
+        }
+
         let exact = encode(want, self.native, WHITE);
         let quantized = codes.iter().zip(exact).all(|(c, e)| c.abs_diff(e) <= 1);
 
-        (difference <= TOLERANCE || !quantized).then_some(difference)
+        (!quantized).then_some(difference)
     }
 }
 
@@ -200,6 +205,15 @@ pub struct Comparison {
 /// An HDR pixel's codes with the SDR codes it must decode to.
 type Key = ([u16; 3], [u8; 3]);
 
+/// The slot of a pair in the table of answers. Dither varies the low bits of each code, so
+/// neighbouring pixels keep their own slots.
+fn slot([red, green, blue]: [u16; 3], [r, g, b]: [u8; 3]) -> usize {
+    let codes = red ^ green.rotate_left(4) ^ blue.rotate_left(8);
+    let colors = u16::from(r) ^ u16::from(g).rotate_left(5) ^ u16::from(b).rotate_left(10);
+
+    usize::from(codes ^ colors.rotate_left(3))
+}
+
 /// Decodes every pixel of `hdr` and compares it with `sdr`.
 pub fn compare(hdr: &Codes, sdr: &Frame, native: bool) -> Comparison {
     assert_eq!(
@@ -208,22 +222,23 @@ pub fn compare(hdr: &Codes, sdr: &Frame, native: bool) -> Comparison {
         "frame sizes"
     );
     let decoder = Decoder::new(native);
-    let mut cache = HashMap::new();
+    // Answers by slot; a pair that finds another one there is computed again. A hash map
+    // spends seconds per case on hashing, as test crates are not optimized.
+    let mut answers: Vec<Option<(Key, Option<u8>)>> = vec![None; 1 << 16];
     let mut result = Comparison::default();
-    // Neighbouring pixels mostly repeat (flat areas), so the last pair answers them
-    // without hashing.
-    let mut last: Option<(Key, Option<u8>)> = None;
 
     for (index, &codes) in hdr.rgb.iter().enumerate() {
         let (x, y) = (index % hdr.width, index / hdr.width);
         let want = sdr.rgb(x, y);
-        let difference = match last {
+        let answer = &mut answers[slot(codes, want)];
+        let difference = match *answer {
             Some((key, difference)) if key == (codes, want) => difference,
-            _ => *cache
-                .entry((codes, want))
-                .or_insert_with(|| decoder.difference(codes, want)),
+            _ => {
+                let difference = decoder.difference(codes, want);
+                *answer = Some(((codes, want), difference));
+                difference
+            }
         };
-        last = Some(((codes, want), difference));
 
         match difference {
             None => result.quantized += 1,
@@ -399,3 +414,6 @@ fn flow_client() -> PathBuf {
         .find(|client| client.exists())
         .unwrap_or_else(|| panic!("no examples/flow-client above {}", exe.display()))
 }
+
+#[cfg(test)]
+mod tests;

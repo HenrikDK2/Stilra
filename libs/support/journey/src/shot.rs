@@ -36,7 +36,9 @@ pub(crate) fn write(case: &str, name: &str, frame: &Frame) -> PathBuf {
             .collect(),
     };
 
-    let png = stilra_image::Png::encode(&image).expect("encode the shot");
+    // The case waits for the encoder: the default level takes several times as long.
+    let encoder = stilra_image::Png::with_level(stilra_image::Level::Fast);
+    let png = encoder.write(&image).expect("encode the shot");
     std::fs::write(&path, png).expect("write the shot");
 
     path
