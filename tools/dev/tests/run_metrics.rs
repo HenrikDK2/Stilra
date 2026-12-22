@@ -229,7 +229,8 @@ fn cancellable(marker: &Path) -> String {
          (sleep 30 & nap=$!; \
           trap 'printf 2 > {marker}; kill $nap; exit 0' INT; \
           trap 'printf 15 > {marker}; kill $nap; exit 0' TERM; \
-          echo ready; wait $nap) | {{ read line; echo \"$line\"; sleep 30; }}"
+          echo ready; wait $nap) | {{ read line; sleep 30 & nap=$!; \
+          trap 'kill $nap; exit 0' INT TERM; echo \"$line\"; wait $nap; }}"
     )
 }
 
