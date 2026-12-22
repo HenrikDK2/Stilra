@@ -486,3 +486,63 @@ effect = "next-image latency drops to the cache hit cost"
 risk = "RSS grows by up to two decoded pictures (cap 192 MiB); wasted decode when the user jumps elsewhere"
 workload = "stepping through a folder of photos in stilra-image-viewer"
 notes = "just bench stilra-image-viewer image_view, six 6 MP JPEGs browsed with 400 ms viewing each, median of 3 rounds: 3.01 to 2.48 s, mean show latency about 102 to 13 ms; peak-bytes counter unchanged at 52.4 MB, allocated bytes +97% from neighbour decodes. Viewer first view at reduced JPEG scale not done: it needs a two-stage picture in stilra-ui."
+
+[[technique]]
+technique = "Keep the painted desktop and its blur below the overview from frame to frame while only card feedback changes"
+source = "none (own profile: Super+W shaded 8.2 screens per frame)"
+date = "2026-12-22"
+versions = "all"
+status = "accepted"
+switch = "none"
+effect = "one hover fade, 1920x1080: shaded pixels 68928720 to 12834762 (-81%), passes 60 to 24, peak device memory unchanged"
+workload = "just bench stilra-wm animation/overview --counters"
+notes = "Damage::add_over marks what is drawn over the scene; an idle renderer frees the layers like the other pooled images"
+
+[[technique]]
+technique = "Reuse an overview layer within the frame once its last reader is recorded"
+source = "none (own profile)"
+date = "2026-12-22"
+versions = "all"
+status = "accepted"
+switch = "none"
+effect = "peak device memory of an overview cycle with a workspace fade 39257856 to 30902016 bytes, one image of the monitor's size; same passes, draws and pixels"
+workload = "just bench stilra-wm animation/overview-switch --counters"
+
+[[technique]]
+technique = "Blend the sharp and the blurred overview picture straight into the frame instead of into a layer first"
+source = "none (own idea)"
+date = "2026-12-22"
+versions = "all"
+status = "rejected"
+switch = "none"
+effect = "peak device memory of an overview cycle 29968896 to 21613056 bytes, shaded pixels -8%"
+risk = "not the same pixels: the first fading frame differs from the sharp desktop by up to 6 of 255 levels before and 4 after, so journey windows_overview_opening fails"
+notes = "the layer rounds its alpha and lets a little of the previous frame through; a change of the picture is for the owner to decide"
+
+[[technique]]
+technique = "Repaint, upload and draw only the overview cards whose feedback changes"
+source = "none (own idea)"
+date = "2026-12-22"
+versions = "all"
+status = "rejected"
+switch = "none"
+effect = "after the kept layers, one hover fade: uploads 4592640 to 3456096 bytes, shaded pixels 12834762 to 11038008, CPU 0.96 to 0.89 s of the bench process"
+notes = "same pixels, but about 100 more lines and a wider toolkit API for less than a user can notice"
+
+[[technique]]
+technique = "Skip refiltering blur caches of surfaces no draw of the frame uses"
+source = "none (known lead)"
+date = "2026-12-22"
+versions = "all"
+status = "rejected"
+switch = "none"
+effect = "none: all 414 frames of a quick stress run that refiltered a backdrop also drew a filtered surface"
+
+[[technique]]
+technique = "Merge the nearest rectangles of capture damage instead of collapsing all past 16"
+source = "none (known lead)"
+date = "2026-12-22"
+versions = "all"
+status = "rejected"
+switch = "none"
+effect = "none: at most 9 damage rectangles in 1106 frames of a quick stress run; the readback already packs separate regions"
