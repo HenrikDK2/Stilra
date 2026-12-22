@@ -61,7 +61,11 @@ struct Setup {
 
 impl Setup {
     fn new() -> Self {
-        let stage = Stage::with_prefix(&std::env::temp_dir(), ".sharing-").unwrap();
+        // Beside the home's own Trash: a Trash for all of /tmp would show up
+        // in every Files that runs at the same time.
+        let data = stilra_os::xdg::data_home().unwrap();
+        fs::create_dir_all(&data).unwrap();
+        let stage = Stage::with_prefix(&data, ".sharing-").unwrap();
         let setup = Self {
             fake: Fake::default(),
             engine: Engine::default(),
@@ -124,6 +128,23 @@ impl Setup {
         job.answer(answer, None);
         let (job, notice) = self.engine.run(job);
         self.expect_ok(job, notice)
+    }
+}
+
+impl Drop for Setup {
+    /// Take back out of Trash what this test left there.
+    fn drop(&mut self) {
+        let trash = stilra_os::xdg::data_home().unwrap().join("Trash");
+        let stage = self.path("").display().to_string();
+        for entry in fs::read_dir(trash.join("info")).into_iter().flatten() {
+            let record = entry.unwrap().path();
+            let ours = fs::read_to_string(&record).is_ok_and(|text| text.contains(&stage));
+            if ours {
+                let payload = trash.join("files").join(record.file_stem().unwrap());
+                stilra_os::file_tree::remove(&payload).unwrap();
+                fs::remove_file(record).unwrap();
+            }
+        }
     }
 }
 
@@ -252,7 +273,7 @@ fn administrator_delete_ends_sharing_first() {
     let setup = Setup::new();
     setup.fake.0.lock().unwrap().broken = true;
     let mut job = Job::prepare_delete(vec![setup.path("Photos")]).unwrap();
-    job.sharing = Sharing::with(Box::new(setup.fake));
+    job.sharing = Sharing::with(Box::new(setup.fake.clone()));
     let item = job.pending.pop_front().unwrap();
     job.note_failure(&item, &denied);
     job.defer(item);
