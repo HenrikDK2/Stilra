@@ -41,7 +41,7 @@ fn unchanged_path_still_reloads_on_configuration_change() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     output_color::start_with_target(&mut state, settings(), Pixels::Pending);
     let before = PROFILE_LOADS.get();
-    output_color::reload(&mut state, settings());
+    output_color::reload(&mut state, |_| settings());
     assert_eq!(PROFILE_LOADS.get(), before + 1);
 }
 

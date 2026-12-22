@@ -313,3 +313,62 @@ fn a_lock_waits_for_the_locked_frame_of_every_monitor() {
     state.in_view(2, |state| state.lock_frame_shown(second));
     assert!(state.lock_presented());
 }
+
+fn plain_settings() -> crate::render::output_color::Settings {
+    crate::render::output_color::Settings {
+        white: None,
+        frame_average: None,
+        peak: None,
+        min: None,
+        edid_primaries: None,
+        tuning: Default::default(),
+        monitor: Default::default(),
+    }
+}
+
+/// The panel changes brightness and night light of every monitor, a later one included.
+#[stilra_unit::test]
+fn every_monitor_follows_brightness_and_night_light() {
+    use crate::render::output_color::{reload, start_sdr};
+
+    let (Some(mut whole), Some(mut split)) = (desktop(), desktop()) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    let ids: Vec<_> = split.state.outputs.iter().map(|output| output.id).collect();
+    start_sdr(&mut whole.state, plain_settings());
+    split.state.split_views(&ids);
+
+    // The second monitor starts after the request, as one that is plugged in later.
+    split
+        .state
+        .in_view(ids[0], |state| start_sdr(state, plain_settings()));
+    whole.state.set_brightness(50);
+    split.state.set_brightness(50);
+    split
+        .state
+        .in_view(ids[1], |state| start_sdr(state, plain_settings()));
+
+    let mut last = Vec::new();
+    let mut check = |change: &dyn Fn(&mut State), what: &str| {
+        change(&mut whole.state);
+        change(&mut split.state);
+        let expected = draw(&mut whole.state);
+        let shown = draw(&mut split.state);
+        assert!(shown == expected, "{what}");
+
+        for (monitor, (now, before)) in shown.iter().zip(&last).enumerate() {
+            assert!(now != before, "{what}: monitor {monitor}");
+        }
+
+        last = shown;
+    };
+
+    check(&|_| (), "half as bright");
+    check(&|state| state.set_night_light(true, 3000), "night light");
+    check(&|state| state.set_brightness(80), "brighter");
+    check(&|state| state.set_night_light(false, 0), "night light off");
+    check(
+        &|state| reload(state, |_| plain_settings()),
+        "as configured",
+    );
+}

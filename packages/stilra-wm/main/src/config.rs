@@ -138,7 +138,7 @@ impl State {
         self.capture.exclude.set_rules(screenshare.exclude);
     }
 
-    pub fn reload(&mut self, config: wm_core::config::Config) {
+    pub fn reload(&mut self, mut config: wm_core::config::Config) {
         for (&pressed, route) in self.seat.pressed.iter().zip(&mut self.seat.routes) {
             if pressed && *route == KeyRoute::Focus {
                 *route = KeyRoute::ReloadedFocus
@@ -149,17 +149,18 @@ impl State {
             .outputs
             .first()
             .map_or("", |output| output.name.as_str());
-        let color = crate::render::output_color::Settings::reloaded(
-            &config,
-            self.hdr.per_output.is_some().then_some(first),
-            self.render.color_control.base(),
-        );
+        let fixture = self.hdr.per_output.is_some().then(|| first.to_owned());
+        let color = |config: &_, base: Option<&_>| {
+            crate::render::output_color::Settings::reloaded(config, fixture.as_deref(), base)
+        };
 
         crate::xwayland::set_acceleration(config.xwayland_acceleration);
         self.reload_outputs(&config);
-        self.model.replace_layouts(config.layouts);
-        self.set_named_hdr(&config.named_outputs, config.hdr, &color);
-        crate::render::output_color::reload(self, color);
+        self.model
+            .replace_layouts(std::mem::take(&mut config.layouts));
+        let first = color(&config, self.render.color_control.base());
+        self.set_named_hdr(&config.named_outputs, config.hdr, &first);
+        crate::render::output_color::reload(self, |base| color(&config, base));
         let inactive_changed = self.style.theme.outline_inactive != config.theme.outline_inactive;
 
         if inactive_changed

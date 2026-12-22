@@ -6,7 +6,7 @@
 use super::output_color::{Settings, apply};
 use crate::state::State;
 use std::time::Duration;
-use wm_core::config::{ColorTuning, NightLight};
+use wm_core::config::NightLight;
 
 /// Panel request range for the night light temperature, in kelvin.
 pub(crate) const KELVIN_RANGE: std::ops::RangeInclusive<u16> = 1700..=6500;
@@ -30,11 +30,18 @@ enum NightOverride {
 
 #[derive(Default)]
 pub(crate) struct ColorControl {
-    base: Option<Settings>,
+    /// Brightness of SDR outputs.
     brightness: Option<u8>,
+    night: NightOverride,
+    pub(super) monitor: MonitorColor,
+}
+
+/// What each monitor has for itself; the overrides above hold for all of them.
+#[derive(Default)]
+pub(crate) struct MonitorColor {
+    base: Option<Settings>,
     /// Runtime SDR reference white (brightness ease) over the config and the EDID.
     pub(super) white: Option<u16>,
-    night: NightOverride,
     pub(super) eased: super::white_ease::WhiteEase,
 }
 
@@ -45,48 +52,52 @@ pub(crate) struct ColorReport {
 }
 
 impl ColorControl {
-    /// Takes the config settings as the base and drops every override.
+    /// Takes the config settings as the base of the monitor.
     pub(super) fn set_base(&mut self, settings: &Settings) {
-        self.base = Some(settings.clone());
+        self.monitor.base = Some(settings.clone());
+    }
+
+    /// The config decides again.
+    pub(super) fn drop_overrides(&mut self) {
         self.brightness = None;
         self.night = NightOverride::Configured;
     }
 
+    /// `settings` with the overrides in force, for a monitor in `hdr` or not.
+    pub(super) fn overriding(&self, mut settings: Settings, hdr: bool) -> Settings {
+        let tuning = &mut settings.tuning;
+
+        if let Some(percent) = self.brightness.filter(|_| !hdr) {
+            tuning.brightness = percent;
+        }
+
+        match &self.night {
+            NightOverride::Configured => {}
+            NightOverride::Off => tuning.night = None,
+            NightOverride::On(night) => tuning.night = Some(night.clone()),
+        }
+
+        settings
+    }
+
     /// A config reload makes the file the source of truth again.
     pub(super) fn clear_white(&mut self) {
-        self.white = None;
+        self.monitor.white = None;
     }
 
     /// The runtime reference white, if one is in force.
     pub(crate) fn white(&self) -> Option<u16> {
-        self.white
+        self.monitor.white
     }
 
     /// The config settings the output started from or last reloaded.
     pub(crate) fn base(&self) -> Option<&Settings> {
-        self.base.as_ref()
+        self.monitor.base.as_ref()
     }
 
     /// The base settings, to fold in a monitor reading that arrived late.
     pub(super) fn base_mut(&mut self) -> Option<&mut Settings> {
-        self.base.as_mut()
-    }
-
-    /// The tuning the output runs: config with overrides on top.
-    fn tuning(&self) -> Option<ColorTuning> {
-        let mut tuning = self.base.as_ref()?.tuning.clone();
-
-        if let Some(percent) = self.brightness {
-            tuning.brightness = percent;
-        }
-
-        tuning.night = match &self.night {
-            NightOverride::Configured => tuning.night,
-            NightOverride::Off => None,
-            NightOverride::On(night) => Some(night.clone()),
-        };
-
-        Some(tuning)
+        self.monitor.base.as_mut()
     }
 
     fn night_light<'a>(&'a self, configured: Option<&'a NightLight>) -> Option<&'a NightLight> {
@@ -100,10 +111,11 @@ impl ColorControl {
     /// Settings shown in the panel. Zero kelvin means night light is off.
     /// On an HDR output (`hdr`) the brightness is the SDR white as a share of `sdr_max`.
     pub(crate) fn report(&self, hdr: bool) -> ColorReport {
-        let base = self.base.as_ref().map(|settings| &settings.tuning);
+        let monitor = &self.monitor;
+        let base = monitor.base.as_ref().map(|settings| &settings.tuning);
         let night = self.night_light(base.and_then(|tuning| tuning.night.as_ref()));
-        let shown = self.base.as_ref().filter(|_| hdr).map(|settings| {
-            let white = self.white.unwrap_or_else(|| settings.resolved_white().0);
+        let shown = monitor.base.as_ref().filter(|_| hdr).map(|settings| {
+            let white = monitor.white.unwrap_or_else(|| settings.resolved_white().0);
 
             super::brightness_white::percent(settings, white)
         });
@@ -121,18 +133,15 @@ impl ColorControl {
 
 impl State {
     pub(super) fn retune(&mut self) {
-        let Some(tuning) = self.render.color_control.tuning() else {
+        let control = &self.render.color_control;
+        let Some(base) = control.monitor.base.clone() else {
             return;
         };
 
-        let Some(mut settings) = self.render.color_control.base.clone() else {
-            return;
-        };
+        let mut settings = control.overriding(base, self.render.output_color.is_some());
 
-        settings.tuning = tuning;
-
-        if self.render.color_control.white.is_some() {
-            settings.white = self.render.color_control.white;
+        if control.monitor.white.is_some() {
+            settings.white = control.monitor.white;
         }
 
         apply(self, settings, true);
@@ -141,12 +150,14 @@ impl State {
 
     /// Runtime SDR reference white in nits.
     pub(crate) fn set_reference_white(&mut self, nits: u16) {
-        self.render.color_control.white = Some(nits);
         self.trace.push(crate::trace::Event::Number(
             "runtime-white",
             u64::from(nits),
         ));
-        self.retune();
+        self.every_view(|state| {
+            state.render.color_control.monitor.white = Some(nits);
+            state.retune();
+        });
     }
 
     /// Panel request: SDR white scale in percent; out of range is ignored.
@@ -163,13 +174,13 @@ impl State {
             u64::from(percent),
         ));
 
-        // HDR: monitors lock their own brightness, so the request moves SDR white.
-        if self.hdr_brightness(percent) {
-            return;
-        }
-
-        self.render.color_control.brightness = Some(percent);
-        self.retune();
+        self.every_view(|state| {
+            // HDR: monitors lock their own brightness, so the request moves SDR white.
+            if !state.hdr_brightness(percent) {
+                state.render.color_control.brightness = Some(percent);
+                state.retune();
+            }
+        });
     }
 
     /// Panel request: night light on at `kelvin` (0 keeps the configured or default
@@ -177,7 +188,7 @@ impl State {
     pub(crate) fn set_night_light(&mut self, on: bool, kelvin: u32) {
         if !on {
             self.render.color_control.night = NightOverride::Off;
-            self.retune();
+            self.every_view(Self::retune);
 
             return;
         }
@@ -185,8 +196,7 @@ impl State {
         let configured = self
             .render
             .color_control
-            .base
-            .as_ref()
+            .base()
             .and_then(|settings| settings.tuning.night.clone());
 
         let kelvin = match (kelvin, &configured) {
@@ -204,6 +214,6 @@ impl State {
             location: None,
             fade: configured.map_or(REQUEST_FADE, |night| night.fade),
         });
-        self.retune();
+        self.every_view(Self::retune);
     }
 }

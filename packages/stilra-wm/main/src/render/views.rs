@@ -53,6 +53,7 @@ struct Color {
     )>,
     sdr_hardware: SdrHardware,
     output_color: Option<Box<OutputColor>>,
+    control: super::color_control::MonitorColor,
 }
 
 impl Parts {
@@ -91,6 +92,15 @@ impl Views {
     pub(crate) fn draws(&self, output: u32) -> bool {
         self.entered
             .is_none_or(|index| self.list[index].output == output)
+    }
+
+    /// Whether the brightness of a monitor that is not at hand moves.
+    pub(crate) fn easing(&self) -> bool {
+        let parts = self.list.iter().filter_map(|view| view.parts.as_deref());
+
+        parts
+            .map(|parts| &parts.color.control.eased)
+            .any(super::white_ease::WhiteEase::active)
     }
 
     /// The outputs drawn one at a time.
@@ -228,6 +238,17 @@ impl State {
         result
     }
 
+    /// Runs `act` once with the parts of each monitor, or once without views.
+    pub(crate) fn every_view(&mut self, act: impl Fn(&mut Self)) {
+        if !self.views.several() {
+            return act(self);
+        }
+
+        for output in self.views.outputs() {
+            self.in_view(output, &act);
+        }
+    }
+
     /// Like [`Self::in_view`], for a frame: the monitor gets images first when it has none.
     pub(crate) fn draw_view<T>(
         &mut self,
@@ -294,6 +315,7 @@ impl State {
         swap(&mut render.sdr_source, &mut parts.color.sdr_source);
         swap(&mut render.sdr_hardware, &mut parts.color.sdr_hardware);
         swap(&mut render.output_color, &mut parts.color.output_color);
+        swap(&mut render.color_control.monitor, &mut parts.color.control);
 
         if let (Some(gpu), Some(view)) = (&mut render.gpu, &mut parts.gpu) {
             gpu.swap_view(view);

@@ -54,7 +54,7 @@ impl State {
         // The request is the monitor's state from now on: DDC no longer sets the first white.
         base.monitor.state.white = Some(to as u16);
         base.monitor.state.brightness = Some(percent);
-        self.render.color_control.eased.ease = Some(Ease {
+        self.render.color_control.monitor.eased.ease = Some(Ease {
             from,
             to,
             start_ns: stilra_sys::time::monotonic_ns(),
@@ -68,9 +68,9 @@ impl State {
 
     /// The brightness ease ended at `white` nits: keep it, store it, signal MaxFALL once.
     pub(super) fn settle_brightness(&mut self, percent: u8, white: u16) {
-        self.render.color_control.white = Some(white);
+        self.render.color_control.monitor.white = Some(white);
         self.retune();
-        self.render.color_control.eased.signal = Some(white);
+        self.render.color_control.monitor.eased.signal = Some(white);
         self.trace
             .push(Event::Number("brightness-white", u64::from(white)));
         stilra_log::info!(
