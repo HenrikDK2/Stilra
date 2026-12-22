@@ -1,13 +1,8 @@
 use super::*;
-#[path = "dmabuf_feedback_client.rs"]
 mod feedback;
-#[path = "dmabuf_gpu_client.rs"]
 mod gpu;
-#[path = "dmabuf_rgba_client.rs"]
 mod rgba;
-#[path = "dmabuf_syncobj_client.rs"]
 mod syncobj;
-#[path = "dmabuf_yuv_client.rs"]
 mod yuv;
 use std::{fs::File, os::unix::fs::MetadataExt};
 use wayland_client::{Proxy, globals::GlobalList};

@@ -21,7 +21,6 @@ use super::{
     icon_client, idle_client, ime_client,
 };
 
-#[path = "session_lock_client.rs"]
 mod session_lock_client;
 
 #[derive(Default)]
