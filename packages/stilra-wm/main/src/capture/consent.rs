@@ -1,8 +1,8 @@
-use super::policy::Policy;
+use super::{policy::Policy, share::Share};
 
 /// Who may capture the screen: the owner's choices and the open share pickers.
 pub(crate) struct Consent {
-    pub(crate) share: crate::handlers::share::Share,
+    pub(crate) share: Share,
     pub(crate) policy: Policy,
 }
 

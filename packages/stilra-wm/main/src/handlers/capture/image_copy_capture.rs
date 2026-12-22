@@ -23,8 +23,6 @@ use wayland_protocols::ext::image_copy_capture::v1::server::{
 };
 
 mod cursor;
-#[cfg(feature = "unit-tests")]
-pub(crate) use cursor::cursor_session_active;
 mod frame_dispatch;
 
 /// What an `ext_image_copy_capture_session_v1` captures.
@@ -242,7 +240,7 @@ fn admit_cursor_session(state: &State, client: &Client, source: Option<Source>) 
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::handlers::share::{Bind, protocol::wm_share_v1::WmShareV1};
+    use crate::{capture::share::Bind, handlers::share::protocol::wm_share_v1::WmShareV1};
     use std::{
         os::unix::net::UnixStream,
         sync::{Arc, atomic::Ordering},

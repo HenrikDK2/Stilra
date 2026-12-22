@@ -11,6 +11,7 @@ const FOCUS: Meta = Meta {
         "packages/stilra-wm/portal/src/shortcuts",
         "packages/stilra-wm/portal-picker/src/bind_ui",
         "packages/stilra-wm/main/src/handlers/capture/share",
+        "packages/stilra-wm/main/src/capture/share",
         "packages/stilra-wm/main/src/input.rs",
     ],
     replaces: "",

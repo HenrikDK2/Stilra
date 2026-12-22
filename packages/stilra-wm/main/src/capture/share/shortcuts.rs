@@ -5,9 +5,9 @@
 //! the focused client on press or release. Local bindings observe ordinary
 //! focused delivery only and never consume the key or button.
 
-use super::protocol::wm_share_v1::WmShareV1;
 use crate::{state::State, trace::Event};
 
+use stilra_protocols::server::share::wm_share_v1::WmShareV1;
 use wayland_server::backend::ClientId;
 use wm_core::config::Combo;
 mod owner;
@@ -22,7 +22,7 @@ enum Delivery {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Scope {
+pub(crate) enum Scope {
     Check,
     Global,
     Focused,
@@ -78,7 +78,7 @@ impl Shortcuts {
 
 impl State {
     /// `bind_shortcut`: registers the trigger and answers `shortcut_status`.
-    pub(super) fn bind_shortcut(
+    pub(crate) fn bind_shortcut(
         &mut self,
         bind: &WmShareV1,
         session: String,
@@ -141,7 +141,7 @@ impl State {
     }
 
     /// `unbind_shortcuts`: drops every shortcut of one session of this portal.
-    pub(super) fn unbind_shortcuts(&mut self, bind: &WmShareV1, session: &str) {
+    pub(crate) fn unbind_shortcuts(&mut self, bind: &WmShareV1, session: &str) {
         let shortcuts = &mut self.consent.share.shortcuts;
         shortcuts
             .owners
@@ -269,7 +269,7 @@ impl State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::handlers::share::Bind;
+    use crate::capture::share::Bind;
     use std::{io::Read, os::unix::net::UnixStream, sync::Arc, time::Duration};
 
     #[stilra_unit::test]

@@ -1,8 +1,8 @@
 //! Consent answers release only requests for the selected source or permission.
 use super::*;
 use crate::{
-    capture::{Content, Source},
-    handlers::share::{Bind, protocol::wm_share_v1::WmShareV1},
+    capture::{Content, Source, share::Bind},
+    handlers::share::protocol::wm_share_v1::WmShareV1,
 };
 use std::{
     os::unix::net::UnixStream,
