@@ -121,3 +121,30 @@ fn idle_trim_clears_shape_masks_only_when_overlays_are_closed() {
     assert_eq!(screen.shapes.mask_bytes(), 0);
     assert_eq!(screen.popup_shapes.mask_bytes(), 0);
 }
+
+#[test]
+fn leaving_the_bluetooth_section_ends_its_scan() {
+    let stops = |screen: &mut Screen| {
+        std::mem::take(&mut screen.commands)
+            .iter()
+            .filter(|command| {
+                matches!(
+                    command,
+                    drawer::Command::Choose(crate::details::Action::Discovery(false))
+                )
+            })
+            .count()
+    };
+    for next in [
+        None,
+        Some(View::Dashboard),
+        Some(View::Section(Control::Wifi)),
+    ] {
+        let mut screen = open_section(Scale::ONE);
+        assert_eq!(stops(&mut screen), 0);
+        screen.set_drawer(next);
+        assert_eq!(stops(&mut screen), 1);
+        screen.set_drawer(None);
+        assert_eq!(stops(&mut screen), 0);
+    }
+}

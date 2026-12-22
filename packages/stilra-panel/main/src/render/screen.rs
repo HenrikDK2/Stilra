@@ -208,6 +208,7 @@ impl Screen {
 
         self.tip_hovered(None);
         self.answer_pairing(false);
+        self.end_bluetooth_scan();
         self.detail = None;
         self.drawer = view;
         self.section_motion = Default::default();
@@ -226,6 +227,20 @@ impl Screen {
 
         if let Some(full) = self.dirty.first_mut() {
             *full = true;
+        }
+    }
+
+    /// The Bluetooth section is left: nobody sees what a scan would still find.
+    fn end_bluetooth_scan(&mut self) {
+        use crate::{
+            details::Action,
+            drawer::{Command, View},
+            popup::Control,
+        };
+
+        if self.drawer == Some(View::Section(Control::Bluetooth)) {
+            self.commands
+                .push(Command::Choose(Action::Discovery(false)));
         }
     }
 

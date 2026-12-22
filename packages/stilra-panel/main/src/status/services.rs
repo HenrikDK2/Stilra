@@ -135,6 +135,8 @@ impl Services {
                     Action::Input(name) => self
                         .media
                         .audio_command(AudioCommand::DefaultSource(&name))?,
+                    // Leaving the section always stops; without Bluetooth nothing runs.
+                    Action::Discovery(false) if self.system.bluetooth().is_none() => {}
                     Action::Discovery(start) => self.system.bluetooth_discovery(start)?,
                     Action::Bluetooth(path, action) => {
                         self.system.bluetooth_device(&path, action)?
