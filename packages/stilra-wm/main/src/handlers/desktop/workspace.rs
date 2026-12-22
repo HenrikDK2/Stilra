@@ -50,7 +50,7 @@ fn flags(state: &State, index: usize) -> space::State {
 impl Subscription {
     pub(super) fn output_enter(&mut self, out: &wl_output::WlOutput) {
         if let Some(group) = self.groups.iter_mut().find(|group| {
-            group.id == crate::handlers::output::output_id(out)
+            group.id == crate::output::outputs::output_id(out)
                 && group.handle.is_alive()
                 && group.handle.id().same_client_as(&out.id())
         }) {
@@ -80,7 +80,7 @@ impl Subscription {
             .iter()
             .filter(|out| {
                 out.is_alive()
-                    && crate::handlers::output::output_id(out) == id
+                    && crate::output::outputs::output_id(out) == id
                     && handle.id().same_client_as(&out.id())
             })
             .cloned()

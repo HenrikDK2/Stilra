@@ -1,6 +1,6 @@
 # Measuring
 
-How to measure speed so a loaded machine cannot excuse a result. Use `bin/measure` for isolated timing runs, `just bench --counters` for crate counters, and `just stress` / `just stress-batch` for desktop workloads ([performance](performance.md), [stress loop](stress-loop.md)).
+Measure speed so a loaded machine cannot excuse a result. Use `bin/measure` for isolated timing runs, `just bench --counters` for crate counters, and `just stress` / `just stress-batch` for desktop workloads ([performance](performance.md), [stress loop](stress-loop.md)).
 
 ## Rules
 

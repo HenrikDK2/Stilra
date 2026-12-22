@@ -1,12 +1,12 @@
 //! Feeds the planner from the scene and records each change of plan in the trace.
 use super::{Cursor, Format, Layer, Primary};
 use crate::{
-    handlers::linux_dmabuf::Image,
     state::{State, Surface},
     trace::Event,
 };
 
 use wayland_server::Resource;
+use wm_buffer::{dmabuf::Image, representation::ChromaLocation};
 use wm_core::layout::Rect;
 
 /// The pointer image every backend shows, as an AR24 plane buffer.
@@ -38,16 +38,11 @@ fn buffer_format(surface: &Surface) -> (Format, bool, bool, Option<super::VideoC
                 modifier: image.modifier,
             };
 
-            let video = image
-                .current_key(surface)
+            let video = surface
+                .current_key(image)
                 .filter(|key| {
                     matches!(&image.format, b"NV12" | b"P010")
-                        && matches!(
-                            key.location,
-                            None | Some(
-                                crate::handlers::color_representation::ChromaLocation::Type0
-                            )
-                        )
+                        && matches!(key.location, None | Some(ChromaLocation::Type0))
                 })
                 .map(|key| (key.coefficients, key.range));
             let convert =

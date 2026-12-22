@@ -1,7 +1,7 @@
 //! One monitor of the display: its plan, buffers, timing and what its planes show.
 use super::{
     Buffer, FlipMode, Phase, Plan, blobs, crtc_color, cursor::Pointer, damage_clips, flip, handoff,
-    pacing, plan::Result, power, prepared, restore, resume, scanout, vblank,
+    pacing, plan::Result, power, prepared, restore, scanout, vblank,
 };
 use std::io;
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
@@ -59,7 +59,8 @@ pub(super) struct Head<'a> {
     pub clips: damage_clips::Clips,
     pub shown: scanout::session::Shown,
     pub power: power::Power,
-    pub returning: resume::Returning,
+    /// The level of what goes wrong with a frame; the first refusal is the one to tell.
+    pub warn_level: stilra_log::Level,
     /// CRTC color tables carrying the SDR stage (`kms-hw-gamma`).
     pub crtc_color: Option<crtc_color::CrtcColor>,
 }
@@ -130,7 +131,7 @@ impl<'a> Head<'a> {
             clips: damage_clips::Clips::default(),
             shown: Default::default(),
             power: power::Power::default(),
-            returning: resume::Returning::default(),
+            warn_level: stilra_log::Level::Warn,
             crtc_color,
             plan,
         })

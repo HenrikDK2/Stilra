@@ -35,6 +35,22 @@ fn unlock(path: &Path, password: &str) -> std::process::Output {
     child.wait_with_output().unwrap()
 }
 
+/// The verified bsdtar, or the one on `PATH` where no tool can be verified: in the sandbox of anyone
+/// but root, the tools of root belong to nobody.
+fn encryptor() -> io::Result<Command> {
+    encrypted::command().or_else(|error| {
+        assert_eq!(error.kind(), io::ErrorKind::NotFound, "{error}");
+        let path = std::env::var_os("PATH").unwrap();
+        let tool = std::env::split_paths(&path)
+            .map(|dir| dir.join("bsdtar"))
+            .find(|tool| tool.is_file())
+            .unwrap();
+        let mut command = Command::new(tool);
+        command.env_clear().env("LC_ALL", "C");
+        Ok(command)
+    })
+}
+
 fn request(root: &Path, value: &str) -> Compression {
     let mut password = SecretInput::new(1024);
     assert!(password.replace(0..0, value));
@@ -65,7 +81,7 @@ fn encrypted_zip_requires_the_matching_password() {
     let boundary = format!("{}abc", "ü".repeat(126));
     let value = boundary.as_str();
     let request = request(root, value);
-    request.run(&Progress::default()).unwrap();
+    request.run_with(&Progress::default(), encryptor).unwrap();
     let path = root.join("protected (2).zip");
     assert_eq!(fs::read(root.join("protected.zip")).unwrap(), b"existing");
     assert!(!fs::read_to_string(&request.config).unwrap().contains(value));

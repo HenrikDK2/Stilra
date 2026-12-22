@@ -1,6 +1,6 @@
 # Greeter
 
-Enable greetd through [NixOS](nix.md#nixos) for user and session selection.
+The login screen. Enable greetd through [NixOS](nix.md#nixos) for user and session selection.
 Failed sign-in retains its error and allows retry in the same greeter.
 Failed cancellation requires a fresh connection.
 

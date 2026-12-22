@@ -13,10 +13,10 @@ use super::{
     target::Target,
 };
 
-use crate::backend::sprite::{SPAN_PIXELS, blend_le_span, blend_pixel, blend_row};
 use crate::handlers::share::protocol::{
     wm_share_session_v1::WmShareSessionV1, wm_share_v1::CursorMode,
 };
+use crate::render::sprite::{SPAN_PIXELS, blend_le_span, blend_pixel, blend_row};
 
 use std::{
     io::{self, Write},

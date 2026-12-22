@@ -19,11 +19,11 @@ pub(super) fn apply_property(
                 apply_pid(window, state, id, value);
             }
             Some(Metadata::Protocols(list)) => {
-                window.delete = list.iter().any(|id| id == atoms.delete);
+                window.protocols.delete = list.iter().any(|id| id == atoms.delete);
                 let take_focus = list.iter().any(|id| id == atoms.take_focus);
 
-                if window.take_focus != take_focus {
-                    window.take_focus = take_focus;
+                if window.protocols.take_focus != take_focus {
+                    window.protocols.take_focus = take_focus;
                     state.x().focus.mark_dirty(id);
                     state.x().windows_changed = true;
                 }
@@ -34,7 +34,7 @@ pub(super) fn apply_property(
                 if window.class != class {
                     window.class.clear();
                     window.class.extend_from_slice(class);
-                    window.class_changed = true;
+                    window.changed.class = true;
                     state.x().windows_changed = true;
                 }
             }
@@ -64,7 +64,7 @@ pub(super) fn apply_property(
             }
             value if atom == atoms.gtk_frame_extents || atom == atoms.net_frame_extents => {
                 apply_extents(window, atom == atoms.gtk_frame_extents, value);
-                state.x().windows_changed |= window.extents_changed;
+                state.x().windows_changed |= window.changed.extents;
             }
             Some(Metadata::Hints { flags, input, .. }) => {
                 let accepts_focus = (flags & 1 != 0).then_some(input);
@@ -76,26 +76,26 @@ pub(super) fn apply_property(
                 }
 
                 let urgent = flags & URGENCY_HINT != 0;
-                window.urgent_changed |= urgent != window.urgent;
+                window.changed.urgent |= urgent != window.urgent;
                 window.urgent = urgent;
-                state.x().windows_changed |= window.urgent_changed;
+                state.x().windows_changed |= window.changed.urgent;
             }
             Some(Metadata::States(list)) => {
                 window.states = list.iter().collect();
                 apply_states(window, atoms, state);
             }
             None if atom == atoms.protocols => {
-                if window.take_focus {
-                    window.take_focus = false;
+                if window.protocols.take_focus {
+                    window.protocols.take_focus = false;
                     state.x().focus.mark_dirty(id);
                     state.x().windows_changed = true;
                 }
 
-                window.delete = false;
+                window.protocols.delete = false;
             }
             None if atom == atoms.class => {
                 window.class.clear();
-                window.class_changed = true;
+                window.changed.class = true;
                 state.x().windows_changed = true;
             }
             None if atom == atoms.hints => {
@@ -105,12 +105,12 @@ pub(super) fn apply_property(
                     state.x().windows_changed = true;
                 }
 
-                window.urgent_changed |= window.urgent;
+                window.changed.urgent |= window.urgent;
                 window.urgent = false;
-                state.x().windows_changed |= window.urgent_changed;
+                state.x().windows_changed |= window.changed.urgent;
             }
             None if atom == atoms.state => {
-                state.x().windows_changed |= std::mem::take(&mut window.modal);
+                state.x().windows_changed |= std::mem::take(&mut window.hints.modal);
                 window.states.clear();
             }
             _ => {}
@@ -122,8 +122,8 @@ pub(super) fn apply_property(
 
 fn apply_states(window: &mut Window, atoms: &Atoms, state: &mut impl XwmHost) {
     let modal = window.states.contains(&atoms.modal);
-    state.x().windows_changed |= window.modal != modal;
-    window.modal = modal;
+    state.x().windows_changed |= window.hints.modal != modal;
+    window.hints.modal = modal;
     if window.serial.is_none()
         && window.legacy.is_none()
         && window.states.contains(&atoms.fullscreen)
@@ -147,7 +147,7 @@ fn apply_extents(window: &mut Window, gtk: bool, value: Option<Metadata<'_>>) {
         window.net_extents = extents;
     }
 
-    window.extents_changed |= window.extents() != old;
+    window.changed.extents |= window.extents() != old;
 }
 
 fn apply_pid(window: &mut Window, state: &mut impl XwmHost, id: u32, value: Option<Metadata<'_>>) {

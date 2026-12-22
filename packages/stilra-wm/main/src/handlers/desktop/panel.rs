@@ -201,6 +201,7 @@ impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
             obj.primary_output(state.primary_output_name().to_owned());
         }
 
+        state.send_focused_output(&obj);
         state.send_panel_icons(&obj);
         state.panel.clients.push(obj);
         state.panel.icons_dirty = true;

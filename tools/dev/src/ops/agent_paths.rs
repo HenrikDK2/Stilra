@@ -50,6 +50,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/session", SESSION),
     ("packages/stilra-wm/output", RENDERING),
     ("packages/stilra-wm/effects", RENDERING),
+    ("packages/stilra-wm/buffer", RENDERING),
     ("packages/stilra-wm/gpu", RENDERING),
     ("packages/stilra-wm/kms", RENDERING),
     ("packages/stilra-wm/ctl", RENDERING),

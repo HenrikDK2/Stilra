@@ -38,7 +38,7 @@ UI core, sys split; `journey-wm` journeys.
 
 Files fixtures configure palette, motion, viewer; resolves shortcuts, splits network operations, rejects stale metadata, caps history, heap.
 
-[Trusted networks](../usage/samba.md#trusted-networks) pin keys. ZeroTier clips blur, sleeps closed; Rust imports directories.
+[Trusted networks](../usage/samba-networks.md) pin keys. ZeroTier clips blur, sleeps closed; Rust imports directories.
 
 Apps share clipboard readiness, key symbols, menu sizing, configs.
 

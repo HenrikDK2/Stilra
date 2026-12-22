@@ -19,13 +19,12 @@ use crate::{render::direct::PresentPath, state::State};
 use stilra_sys_display::drm;
 
 /// What came of a frame.
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Drawn {
     /// It is queued, or put off, or there was nothing to show.
     Settled,
     /// It turned the display on, at the start or after a wake.
     Lit,
-    /// An output that came back refused its first frame.
-    Refused,
 }
 
 impl Head<'_> {
@@ -34,7 +33,7 @@ impl Head<'_> {
     fn fall_back_to_sdr(&mut self, state: &mut State, reason: &str) -> Result<Drawn> {
         let tuning = state.render.output_color.take().map(|color| color.tuning);
         stilra_log::event!(
-            self.returning.warn_level(),
+            self.warn_level,
             "kms",
             "HDR {reason}; retrying SDR with {}",
             self.plan.color.values(true)
@@ -239,17 +238,8 @@ impl Head<'_> {
                 .fall_back_to_sdr(state, &format!("modeset rejected ({error})"))
                 .map(Some);
         }
-        match self.recover_modeset_cursor(state, (seq, reused), initial.unwrap(), error) {
-            Err(error) if self.returning.waits() => {
-                stilra_log::event!(
-                    self.returning.warn_level(),
-                    "kms",
-                    "the returned display refused its first frame: {error}"
-                );
-                Ok(Some(Drawn::Refused))
-            }
-            result => result.map(|()| None),
-        }
+        self.recover_modeset_cursor(state, (seq, reused), initial.unwrap(), error)?;
+        Ok(None)
     }
 
     fn recover_modeset_cursor(
@@ -263,7 +253,7 @@ impl Head<'_> {
             return Err(error.into());
         };
         stilra_log::event!(
-            self.returning.warn_level(),
+            self.warn_level,
             "kms",
             "cursor plane rejected ({error}); using software cursor"
         );

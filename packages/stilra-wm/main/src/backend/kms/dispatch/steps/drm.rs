@@ -19,6 +19,12 @@ impl Session<'_> {
             };
 
             state.in_view(head.output, |state| head.drm_event(&event, state));
+
+            let landed = event.crtc == self.head.plan.crtc && self.head.pending.is_none();
+
+            if event.page_flip && landed {
+                self.wait.presented();
+            }
         }
 
         Ok(())
@@ -54,7 +60,6 @@ impl Head<'_> {
 
         if event.page_flip {
             self.first_presented = true;
-            self.returning.presented();
             self.displayed = state.direct.presented.clone();
 
             // A cursor-plane commit queued nothing for the scanout to retire.

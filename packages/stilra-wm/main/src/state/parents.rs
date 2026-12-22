@@ -1,9 +1,13 @@
 //! Parent chains of subsurfaces and popups, resolved through one index.
 
+mod nesting;
+pub(crate) use nesting::{MAX_NESTING_DEPTH, NestingError, check_nesting};
+
 use super::Surface;
 use std::collections::{HashMap, HashSet};
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
+use wayland_server::protocol::wl_surface::WlSurface;
 use wm_core::focus::ArrangedWindow;
 use wm_core::layout::Rect;
 
@@ -29,6 +33,11 @@ impl SurfaceIndex {
         }
     }
 
+    /// Index of the surface `object`, if tracked.
+    pub(crate) fn position(&self, object: &WlSurface) -> Option<usize> {
+        self.0.get(&object.id()).copied()
+    }
+
     /// Index of the parent (subsurface parent, else popup parent) of `surface`, if tracked.
     pub(crate) fn parent(&self, surface: &Surface) -> Option<usize> {
         let parent = surface
@@ -37,7 +46,27 @@ impl SurfaceIndex {
             .map(|sub| &sub.parent)
             .or_else(|| surface.popups.xdg.as_ref().map(|popup| &popup.parent))?;
 
-        self.0.get(&parent.id()).copied()
+        self.position(parent)
+    }
+
+    /// Fills `order` with every popup, each once and after the popups it hangs from.
+    pub(crate) fn popups_after_parents(&self, surfaces: &[Surface], order: &mut Vec<usize>) {
+        order.clear();
+        let mut listed = vec![false; surfaces.len()];
+
+        for index in 0..surfaces.len() {
+            let chain = order.len();
+            let mut next = Some(index);
+
+            while let Some(popup) = next.filter(|&i| surfaces[i].popups.xdg.is_some() && !listed[i])
+            {
+                listed[popup] = true;
+                order.push(popup);
+                next = self.parent(&surfaces[popup]);
+            }
+
+            order[chain..].reverse();
+        }
     }
 
     /// Root of surface `index` when its whole parent chain is tracked: `None` for an orphan
@@ -58,19 +87,20 @@ impl SurfaceIndex {
         None
     }
 
-    /// Root of surface `index`: its parent chain followed to the end, at most `len` hops so a
+    /// Surfaces that surface `index` hangs from, the nearest first, at most `len` of them so a
     /// cycle cannot loop forever.
+    pub(crate) fn ancestors<'a>(
+        &'a self,
+        surfaces: &'a [Surface],
+        index: usize,
+    ) -> impl Iterator<Item = usize> + 'a {
+        let above = |&index: &usize| self.parent(&surfaces[index]);
+        std::iter::successors(above(&index), above).take(surfaces.len())
+    }
+
+    /// Root of surface `index`: its parent chain followed to the end.
     pub(crate) fn root(&self, surfaces: &[Surface], index: usize) -> usize {
-        let mut current = index;
-
-        for _ in 0..surfaces.len() {
-            let Some(parent) = self.parent(&surfaces[current]) else {
-                break;
-            };
-            current = parent;
-        }
-
-        current
+        self.ancestors(surfaces, index).last().unwrap_or(index)
     }
 }
 
@@ -91,6 +121,7 @@ pub(crate) struct ArrangeScratch {
     pub(crate) parents: SurfaceIndex,
     pub(crate) floating: HashSet<u32>,
     pub(crate) children: HashMap<ObjectId, Vec<usize>>,
+    pub(crate) popups: Vec<usize>,
 }
 
 #[cfg(feature = "unit-tests")]

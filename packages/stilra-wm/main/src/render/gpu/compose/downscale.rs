@@ -1,5 +1,5 @@
 //! Uploads of downscaled surfaces: buffer-size damage resampled into a
-//! physical-size texture by the GPU (`state::Downscale`, `vk::Downscale`).
+//! physical-size texture by the GPU (`commit::scaled::Downscale`, `vk::Downscale`).
 
 use super::super::{coalesce, lazy, pinned, scene};
 use super::surface::Parts;

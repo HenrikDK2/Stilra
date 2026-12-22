@@ -31,7 +31,7 @@ impl State {
             displays: Default::default(),
             hdr: Default::default(),
             clock: Default::default(),
-            render: renderer()?,
+            render: crate::render::Renderer::new()?,
             direct: Default::default(),
             views: Default::default(),
             frame: PixelStorage::default(),
@@ -39,7 +39,7 @@ impl State {
             callbacks: Default::default(),
             overlays: crate::config::overlays::Overlays::new()?,
             shm: Default::default(),
-            sync: buffer_sync::BufferSync::new()?,
+            sync: crate::commit::sync::BufferSync::new()?,
             serial: 1,
             seat: crate::input::seat::new(keymap, keymap_size, binding_mod),
             pointer: Default::default(),
@@ -53,20 +53,4 @@ impl State {
             session: crate::session::SessionState::new(programs)?,
         })
     }
-}
-
-fn renderer() -> io::Result<super::Renderer> {
-    Ok(super::Renderer {
-        gpu: None,
-        gpu_recovery: None,
-        copier: Default::default(),
-        sdr_output: None,
-        sdr_source: None,
-        sdr_hardware: Default::default(),
-        output_color: None,
-        color_control: Default::default(),
-        anim: Default::default(),
-        effects_enabled: false,
-        night: crate::render::night_light::Night::new()?,
-    })
 }

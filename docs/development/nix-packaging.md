@@ -1,6 +1,6 @@
 # Nix component builds
 
-Run `just explain-package files` for selected crates, resources, fallback reasons,
+How each component is packaged so an edit rebuilds only what it must. Run `just explain-package files` for selected crates, resources, fallback reasons,
 declared runtime inputs and installer references. [Packages](../../nix/packages.nix)
 retain separate Cargo invocations and default features over one build-only dependency
 layer (never push it to a cache) and drop Rust toolchain references. This evaluates
@@ -9,9 +9,12 @@ metadata, without building or checking the installed closure.
 ## Source identity
 
 [Source selection](../../nix/lib/component-source.nix) retains every workspace manifest
-and the unchanged lockfile. Components receive their normal/build path dependency closure,
-including optional and target-specific dependencies, complete crate directories,
-literal included resources and installation data. Unrelated targets retain names and fail compilation.
+and the unchanged lockfile. Each component receives:
+
+- its normal/build path dependency closure, including optional and target-specific dependencies;
+- complete crate directories, literal included resources and installation data.
+
+Unrelated targets keep their names and fail compilation.
 
 Unsupported globs, unresolved dependencies, missing manifests or target sources
 fail evaluation.
@@ -19,8 +22,8 @@ Filtering requires audited hashes for Cargo.lock, the revision script and the lo
 shader and unit-test macros ([pinned](../../nix/lib/audited-hashes.nix)). A stale hash fails evaluation
 and `stilra-dev check-audited-hashes` with `FILE audited-hash: …. Fix: …`; it never falls
 back to the full source. Review readers and inputs, then re-pin the hash.
-Symlinks, external targets, unknown includes, unaudited workspace procedural macros and
-unreviewed build scripts broaden sources.
+Sources broaden for symlinks, external targets, unknown includes, unaudited workspace
+procedural macros and unreviewed build scripts.
 POSIX classes match brackets and braces. Unsupported tokens, renamed includes, inner path attributes and
 conditional attributes beyond existing Debug/PartialEq test derives broaden
 sources without whole-file wildcard backtracking.

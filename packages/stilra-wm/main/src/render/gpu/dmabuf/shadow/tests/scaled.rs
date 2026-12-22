@@ -149,7 +149,9 @@ fn a_cropped_buffer_is_drawn_around_its_crop() {
     let mut image = Image::unmapped_for_test();
     image.format = *b"AR30";
     (image.width, image.height) = (1261, 1440);
-    let area = |crop, physical| image.converted_area(placed(crop, physical), (10, 20));
+    let area = |crop, physical| {
+        crate::commit::scaled::sampling::converted_area(&image, placed(crop, physical), (10, 20))
+    };
     let rect = wm_core::layout::Rect::new;
 
     assert_eq!(

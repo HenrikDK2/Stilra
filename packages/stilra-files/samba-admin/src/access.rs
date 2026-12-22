@@ -1,9 +1,9 @@
 //! Trusted networks, pinned devices and bans. Granting access needs an
 //! administrator; `restrict` operations only take access away.
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
-    Error, Network,
+    Error, Network, attempt,
     devices::{self, Bans, Device, Pins},
     trust::{self, Trusted},
 };
@@ -228,89 +228,45 @@ pub(super) fn restrict(owner: u32, args: &[String]) -> Result<(), Error> {
     }
 }
 
-/// Forget a removed person's devices.
+/// Forget a removed person's devices, pinned and waiting.
 pub(super) fn forget(account: &str) -> Result<(), Error> {
-    with_pins(|pins| {
-        pins.remove(account);
-        Ok(())
-    })
+    let _lock = devices::lock().map_err(|_| Error::Unavailable)?;
+    for path in [devices::PINS, devices::WAITING] {
+        forget_in(Path::new(path), account)?;
+    }
+    Ok(())
+}
+
+fn forget_in(path: &Path, account: &str) -> Result<(), Error> {
+    let mut pins = devices::decode_pins(&read(path)?).ok_or(Error::Unavailable)?;
+    if pins.remove(account).is_none() {
+        return Ok(());
+    }
+    write(path, devices::encode_pins(&pins))
+}
+
+/// Drop recorded attempts on shares `owner` no longer has. `shares` are
+/// lowercase, like the names in the file.
+pub(super) fn keep_attempts(owner: u32, shares: &[String]) -> Result<(), Error> {
+    let _lock = devices::lock().map_err(|_| Error::Unavailable)?;
+    keep_attempts_in(Path::new(attempt::ATTEMPTS), owner, shares)
+}
+
+fn keep_attempts_in(path: &Path, owner: u32, shares: &[String]) -> Result<(), Error> {
+    let bytes = read(path)?;
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    let shares: BTreeSet<_> = shares.iter().collect();
+    // Only shown, never decided on: an unreadable list starts empty.
+    let old = attempt::decode(&bytes);
+    let mut list = old.clone().unwrap_or_default();
+    list.retain(|a| a.owner != owner || a.share.is_empty() || shares.contains(&a.share));
+    if old.as_ref() == Some(&list) {
+        return Ok(());
+    }
+    write(path, Some(attempt::encode(&list)))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn lifting_a_ban_keeps_other_owners_bans() {
-        let device = Device::Mac([2, 0, 0, 0, 0, 1]);
-        let entry = |owner| devices::Entry {
-            key: device.to_string(),
-            reason: devices::Reason::Source,
-            at: 1,
-            owner,
-        };
-        let mut bans = Bans {
-            banned: vec![entry(None), entry(Some(1000)), entry(Some(1001))],
-            strikes: vec![],
-        };
-        lift(&mut bans, device, 1000);
-        assert_eq!(bans.banned.len(), 1);
-        assert_eq!(bans.banned[0].owner, Some(1001));
-    }
-
-    #[expect(
-        clippy::redundant_clone,
-        reason = "perf-ok: security code left unchanged; clone kept as reviewed"
-    )]
-    #[test]
-    fn a_password_free_block_needs_a_device_that_tried_the_callers_people() {
-        let mine = Device::Mac([2, 0, 0, 0, 0, 1]);
-        let theirs = Device::Mac([2, 0, 0, 0, 0, 2]);
-        let pins: Pins = [("anna-k7f3".into(), vec![mine])].into();
-        let mut waiting: Pins = [
-            ("anna-k7f3".into(), vec![theirs]),
-            ("bob-2222".into(), vec![theirs, mine]),
-        ]
-        .into();
-        let own = ["anna-k7f3".to_string()];
-        let stranger = Device::ZeroTier(0x12_3456_789a);
-        assert_eq!(
-            answer(&pins, &mut waiting.clone(), Some(&own), stranger, true),
-            Err(Error::Denied)
-        );
-        let bobs = ["bob-2222".to_string()];
-        let only_bob: Pins = [("bob-2222".into(), vec![theirs])].into();
-        assert_eq!(
-            answer(
-                &Pins::new(),
-                &mut only_bob.clone(),
-                Some(&own),
-                theirs,
-                true
-            ),
-            Err(Error::Denied)
-        );
-        // Only the caller's waiting entries are answered.
-        answer(&pins, &mut waiting, Some(&own), theirs, true).unwrap();
-        assert!(!waiting.contains_key("anna-k7f3"));
-        assert_eq!(waiting["bob-2222"], [theirs, mine]);
-        answer(&pins, &mut waiting, Some(&bobs), mine, true).unwrap();
-        assert_eq!(waiting["bob-2222"], [theirs]);
-    }
-}
-
-#[cfg(test)]
-mod trust_tests {
-    use super::*;
-
-    #[test]
-    fn unreadable_trust_is_refused_not_replaced_by_an_empty_list() {
-        assert_eq!(load(b"").unwrap(), Vec::new());
-        assert_eq!(load(b"{\"private\":[]}").unwrap(), Vec::new());
-        assert!(matches!(
-            load(b"{\"private\":[{\"x\":1}]}"),
-            Err(Error::Unavailable)
-        ));
-        assert!(matches!(load(b"garbage"), Err(Error::Unavailable)));
-    }
-}
+mod tests;

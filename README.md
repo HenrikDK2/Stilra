@@ -4,7 +4,7 @@
 
 Stilra is a tiling Wayland desktop for Linux, written in Rust. Its compositor tiles windows across ten workspaces or floats them freely, runs X11 apps through XWayland and powers screens off when idle. HDR is converted on the GPU, and `stilra hdr auto` follows visible HDR windows. One config file reloads on save.
 
-Around it sit an animated lock screen and greeter, a launcher, notifications with animations and an on-screen display, a polkit agent, a screenshot editor and a file manager. The panel adds network, ZeroTier, media and tray widgets, plus Samba folder sharing that pins trusted networks. `stilra report` saves a diagnostic ZIP.
+It comes with an animated lock screen and greeter, a launcher, animated notifications, an on-screen display, a polkit agent, a screenshot editor and a file manager. The panel adds network, ZeroTier, media and tray widgets, plus Samba folder sharing that pins trusted networks. `stilra report` saves a diagnostic ZIP.
 
 ## Try it
 
@@ -41,7 +41,7 @@ See [development](docs/development/README.md) and [checks](docs/development/chec
 
 Inside the development shell, `just stress main` runs three isolated release captures of the desktop under lavapipe. `just stress HEAD --runs 1 -- --rounds 1` tests your commit. Results land in `.target/stress/`. `just bench-stress --hidden-workspace` checks window retention ([workload guide](docs/development/hidden-workspaces.md)).
 
-On an installed desktop, `stilra-profile record 30s` records a profile. See [profiling](docs/development/profiling.md) and the [optimization guide](docs/development/performance.md).
+On an installed desktop, run `stilra-profile start`, reproduce the problem, then `stilra-profile stop`. See [profiling](docs/development/profiling.md) and the [optimization guide](docs/development/performance.md).
 
 ## More help
 

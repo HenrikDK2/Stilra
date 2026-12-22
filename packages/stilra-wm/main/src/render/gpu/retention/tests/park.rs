@@ -99,7 +99,7 @@ fn hidden_downscale_uploads_once_and_reveals_partial_commits() {
     state.surfaces[1].scaling.other.as_mut().unwrap().width += 1;
     assert!(!gpu.takes_commits(&state.surfaces[1]));
     state.surfaces[1].scaling.other.as_mut().unwrap().width -= 1;
-    let mut short = gpu.commit_detach(id, 4).unwrap();
+    let mut short = gpu.core.canvas.commit_detach(id, 4).unwrap();
     short.target().unwrap().bytes().fill(99);
     let mut regions = vec![(Rect::new(0, 0, 16, 16), short)];
     assert!(!gpu.commit_prepared(id, &mut regions));
@@ -252,8 +252,8 @@ fn hidden_downscale_discards_stale_results_and_revokes_on_write() {
 
 #[stilra_unit::test]
 fn hidden_downscale_new_partial_attachment_replaces_the_whole_snapshot() {
-    use crate::handlers::staged::Update;
     use std::os::unix::fs::FileExt;
+    use wm_buffer::staged::Update;
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     let surface = &mut state.surfaces[1];
     let client = surface.obj.client().unwrap();

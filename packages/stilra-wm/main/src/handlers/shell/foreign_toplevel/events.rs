@@ -1,5 +1,5 @@
 use super::*;
-use crate::handlers::output::output_id;
+use crate::output::outputs::output_id;
 use crate::state::output_bit;
 use wl_output::WlOutput;
 

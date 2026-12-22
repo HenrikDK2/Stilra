@@ -13,8 +13,8 @@ pub(crate) struct SurfaceFrames {
     pub(crate) submitted: usize,
     pub(crate) vblank: usize,
     pub(crate) completed: usize,
-    pub(crate) presentation: crate::handlers::presentation::Feedback,
-    pub(crate) timing: crate::handlers::commit_timing::SurfaceTiming,
+    pub(crate) presentation: crate::render::presentation::Feedback,
+    pub(crate) timing: crate::commit::timing::SurfaceTiming,
 }
 
 impl Default for SurfaceFrames {

@@ -184,7 +184,6 @@ impl<'a> Session<'a> {
                 match drawn.map_err(Into::into).and_then(|drawn| drawn) {
                     Ok(Drawn::Settled) => {}
                     Ok(Drawn::Lit) => outcome = Drawn::Lit,
-                    Ok(Drawn::Refused) => failed = Some((head.output, "it refuses frames".into())),
                     Err(error) => failed = Some((head.output, error.to_string())),
                 }
             }

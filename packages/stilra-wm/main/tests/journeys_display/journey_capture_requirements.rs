@@ -20,7 +20,7 @@ const CAPTURE_REQUIREMENTS: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/capture",
         "packages/stilra-wm/main/src/handlers/capture/share",
-        "packages/stilra-wm/main/src/state/lazy.rs",
+        "packages/stilra-wm/main/src/commit/lazy.rs",
         "packages/stilra-wm/main/src/render/gpu/capture.rs",
         "packages/stilra-wm/gpu/src/capture.rs",
     ],

@@ -24,3 +24,41 @@ fn the_primary_is_the_chosen_one_then_the_built_in_one_then_the_first() {
     outputs.remove(0);
     assert_eq!(primary(&outputs, &named), 1, "a stand-in while it is away");
 }
+
+fn placed(positions: &[Option<(i32, i32)>]) -> Vec<(i32, i32)> {
+    let mut outputs: Vec<_> = (1..)
+        .zip(positions)
+        .map(|(id, &position)| {
+            let mut output = Output::new(id, 800, 600);
+            output.configured_position = position;
+            output
+        })
+        .collect();
+    place_in_row(&mut outputs);
+    outputs.iter().map(|output| output.position).collect()
+}
+
+#[test]
+fn outputs_line_up_unless_the_config_places_them() {
+    assert_eq!(placed(&[None, None, None]), [(0, 0), (800, 0), (1600, 0)]);
+    let above = [None, Some((0, -600)), None];
+    assert_eq!(placed(&above), [(0, 0), (0, -600), (800, 0)]);
+    let gap = [None, Some((2000, 50))];
+    assert_eq!(
+        placed(&gap),
+        [(0, 0), (2000, 50)],
+        "a gap is the user's choice"
+    );
+}
+
+#[test]
+fn no_output_covers_another() {
+    let same = [Some((0, 0)), Some((0, 0)), Some((0, 0))];
+    assert_eq!(placed(&same), [(0, 0), (800, 0), (1600, 0)]);
+    let over_the_first = [None, Some((100, 0))];
+    assert_eq!(
+        placed(&over_the_first),
+        [(900, 0), (100, 0)],
+        "the chosen one stays"
+    );
+}

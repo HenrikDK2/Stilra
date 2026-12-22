@@ -37,7 +37,7 @@ impl State {
             return Ok(None);
         };
 
-        let Some(image) = buffer.data::<crate::handlers::linux_dmabuf::Image>() else {
+        let Some(image) = buffer.data::<wm_buffer::dmabuf::Image>() else {
             return Ok(None);
         };
 

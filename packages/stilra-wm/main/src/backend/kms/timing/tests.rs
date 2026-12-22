@@ -1,5 +1,5 @@
 use super::*;
-use crate::handlers::cursor_surface::Source;
+use crate::commit::cursor_surface::Source;
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
 use wayland_server::Display;
 

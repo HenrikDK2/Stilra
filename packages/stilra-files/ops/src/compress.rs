@@ -6,6 +6,7 @@ use std::{
     fs, io,
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 use stilra_os::{archive::Format, file_tree::Stage, filename::is_single_component};
@@ -160,6 +161,15 @@ impl Compression {
     }
 
     pub(crate) fn run(&self, progress: &Progress) -> io::Result<Copied> {
+        self.run_with(progress, encrypted::command)
+    }
+
+    /// [`run`](Self::run) with `encryptor` for a ZIP archive with a password.
+    fn run_with(
+        &self,
+        progress: &Progress,
+        encryptor: impl FnOnce() -> io::Result<Command>,
+    ) -> io::Result<Copied> {
         if self.sources.is_empty() || !valid_name(OsStr::new(&self.name)) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -179,7 +189,7 @@ impl Compression {
             }
             // Configured archivers may be arbitrary wrappers. Only give the
             // credential to the system bsdtar, with our own argument list.
-            encrypted::command()?
+            encryptor()?
         } else {
             Archiver::new(&self.archiver, Format::Other)?.command()
         };

@@ -1,10 +1,14 @@
 # Profiling
 
-`stilra-profile` for performance, [`stilra report`](../usage/troubleshooting.md) for diagnostics.
+Use `stilra-profile` for performance and [`stilra report`](../usage/troubleshooting.md) for diagnostics.
 
 ## Record
 
-`stilra-profile start` and `stop`; `--perf` adds stacks. Recordings time the GPU. **Mod+Shift+F12** records until pressed again, then saves. `STILRA_PROFILE=1` saves ongoing ones (resource sampler parks on idle). [Capture details](profile-capture.md): workload, heap sites, symbols, full data.
+- `stilra-profile start` and `stop`; `--perf` adds stacks. Recordings time the GPU.
+- **Mod+Shift+F12** records until pressed again, then saves.
+- `STILRA_PROFILE=1` saves ongoing ones (the resource sampler parks on idle).
+
+[Capture details](profile-capture.md): workload, heap sites, symbols, full data.
 
 Component heap and wakeup summaries include Nix-wrapped processes whose filenames begin with a dot.
 
@@ -16,9 +20,14 @@ just stress feature/window-work
 just stress HEAD --runs 1 -- --rounds 1
 ```
 
-Bare names fetch `origin`. Default: three release runs under Nix with lavapipe. Evidence and ZIP: `.target/stress/`; failures stop repetition. Builds cache in `.target/stilra-stress-build` (2 refs); `STILRA_STRESS_CACHE=0` bypasses.
+- Bare names fetch `origin`.
+- Default: three release runs under Nix with lavapipe.
+- Evidence and ZIP: `.target/stress/`. A failure stops repetition.
+- Builds cache in `.target/stilra-stress-build` (2 refs); `STILRA_STRESS_CACHE=0` bypasses it.
 
 `--workloads FILE` takes JSON argument arrays, e.g. `[["--rounds","0"],["--hidden-workspace"]]`; `--runs` repeats each with fresh evidence (batch schema 2, ordinary 1; `--` arguments conflict). Failures record `failure_kind`, keep `wm-log.txt`.
+
+### Baselines
 
 `just stress-baseline origin/dev` stores compact metrics in `.target/stress-baseline/<sha>/metrics.json`, once per SHA (`STILRA_STRESS_BASELINE_DIR` moves it). `just stress HEAD --against-baseline` compares to it (same arguments, profile) into `against-baseline.md`. Cloud sessions start empty: run it once.
 

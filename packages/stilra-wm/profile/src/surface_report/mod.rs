@@ -1,6 +1,6 @@
 //! Report sections built from per-surface evidence on the costly-client rows.
 //!
-//! Gate bit names mirror `gate` in `packages/stilra-wm/main/src/state/lazy.rs`.
+//! Gate bit names mirror `gate` in `packages/stilra-wm/main/src/commit/lazy.rs`.
 
 mod markdown;
 

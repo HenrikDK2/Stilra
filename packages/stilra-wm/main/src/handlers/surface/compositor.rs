@@ -1,4 +1,5 @@
-use crate::{handlers::staged::Update, state::InputRegionUpdate};
+use crate::state::InputRegionUpdate;
+use wm_buffer::staged::Update;
 
 use crate::handlers::*;
 use wm_core::layout::Rect;

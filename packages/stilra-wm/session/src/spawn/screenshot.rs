@@ -50,14 +50,13 @@ impl Programs {
 
     /// Start the screenshot tool with `args`, `client` as its Wayland connection.
     ///
-    /// Call only after `take_screenshot_request` returned a request: a request
-    /// is recorded only when the binary resolved.
+    /// Fails without the tool, for which `take_screenshot_request` never returns a request.
     pub fn spawn_screenshot(&mut self, args: Vec<OsString>, client: UnixStream) -> io::Result<()> {
         let binary = self
             .screenshot
             .binary
             .as_ref()
-            .expect("resolved screenshot");
+            .ok_or(io::ErrorKind::NotFound)?;
         let mut launch = self.session_command(binary.as_os_str(), args, &self.socket);
         let fd = descriptor(launch.command_mut(), client)?;
         launch.command_mut().env("WAYLAND_SOCKET", fd.to_string());

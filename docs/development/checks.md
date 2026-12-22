@@ -1,57 +1,58 @@
 # Build and checks
 
-Use [development shell](README.md). Probe: `just doctor docs|journey|nix`.
+Pick the check for your change. Use the [development shell](README.md); probe it with `just doctor docs|journey|nix`.
 
 ## Checks
 
-| Command | Purpose |
-| --- | --- |
-| `just prepush` | Pre-push (`stilra-dev prepush`) |
-| `bin/run CMD` | Logged bounded command ([devtools](devtools.md)) |
-| `just health` | Failures first |
-| `just lint-touched` | Clippy on changed crates |
-| `just wait-for PATH [PATTERN] [TIMEOUT]` | File or pattern |
-| `just wait [--max-minutes N] [--until-file PATH]` | Wait ≤10 min for changes |
-| `just smoke-de` | Desktop smoke journeys (`stilra-dev de-smoke`) |
-| `just affected [PATH...]` | Test picker, same selector as `test-crates --changed` |
-| `just opt lint` | Expire `opt!` switches |
-| `just speed [FLAGS]` | Dev-loop timings; `--session` costs each tool |
-| `just verdict` | Affected code (CI) |
-| `bin/pre-review` | Runner (`stilra-dev gate` + `bin/slowest`) |
-| `just check-docs` | Hashes, docs, [harness](agent-harness.md), caps (400 words), `tools/perf/techniques.toml` |
-| `just tool check-docs-sync [--base REF]` | Docs coverage; techniques.toml exempt |
-| `just tool check-shaders [--write]` | SPIR-V matches GLSL |
-| `just tool check-dead-pub` | Unused `pub` fn/type |
-| `just tool check-structure` | `#[path]`, module layers |
-| `just tool check-vclock` | Real-time reads, stale exceptions |
-| `just tool check-build-shape` | Build, test, Clippy share `dev`, rustflags, linker, features |
-| `just lint` | Format changed Rust; source checks/scoped Clippy |
-| `just gate --changed` | Lint, affected tests, journeys (CI) |
-| `just gate` | Lint, all test crates, normal journeys (CI) |
-| `just check` | Formatting, lints, packages, tests, journeys, release builds (CI) |
-| `just full` | Uncached gate, extended journeys, NixOS VMs (CI) |
+`(CI)` marks commands that staging CI runs.
 
-`(CI)`: staging CI; promote-staging fast-forwards main.
-[Fast](../../.github/workflows/fast.yml) checks dev pushes (fmt, Clippy, policy, affected tests, WM `unit`, lint cache). The docs job runs `check-docs`, `check-harness` and `check-docs-sync --base origin/main`.
-`check-*` skip unchanged.
+While working:
 
-Logs `.target/logs/`. [Sharding](ci-performance.md), [caches](ci-cache.md).
+- `bin/run CMD`: Logged, bounded output ([devtools](devtools.md))
+- `just health`: Static tree health, failures first
+- `just lint-touched`: Clippy on changed crates
+- `just affected [PATH...]`: Pick tests, same selector as `test-crates --changed`
+- `just verdict`: Test affected code (CI)
+- `just opt lint`: Expire `opt!` switches
+- `just smoke-de`: Desktop smoke journeys (`stilra-dev de-smoke`)
+- `just speed [FLAGS]`: Dev-loop timings; `--session` costs each tool
+- `just wait-for PATH [PATTERN] [TIMEOUT]`: Wait for a file or pattern
+- `just wait [--max-minutes N] [--until-file PATH]`: Wait up to 10 min for changes
 
-[Testing](testing.md): journeys, hardware.
+Docs and policy:
 
-CI tests Files addresses, discovery, mounts; session shards use Cachix.
-Desktop jobs cover Polkit, panel history, notifications; repo-tools `stilra-dev` and `tools/devtools/`. [CI triggers](README.md#ci-verification).
+- `just check-docs`: Hashes, docs, [harness](agent-harness.md), 400-word caps, `tools/perf/techniques.toml`
+- `just tool check-docs-sync [--base REF]`: Docs coverage; `techniques.toml` exempt
+- `just tool check-shaders [--write]`: SPIR-V matches GLSL
+- `just tool check-dead-pub`: Unused `pub` fn/type
+- `just tool check-structure`: `#[path]`, module layers
+- `just tool check-vclock`: Real-time reads, stale exceptions
+- `just tool check-build-shape`: Build, test and Clippy share `dev`, rustflags, linker, features
 
-## Documentation
+The `check-*` commands skip when nothing changed since they last passed.
 
-[Documentation checks](documentation.md#update-and-review) include uncommitted work; [CI setup](../../.github/actions/setup/action.yml) installs `just`. See [devtools](devtools.md), [agent tools](agent-tools.md) and [scoped reads](context.md).
+Gates:
+
+- `just prepush`: `stilra-dev prepush`
+- `just lint`: Format changed Rust; source checks and scoped Clippy
+- `just gate --changed`: Lint, affected tests, journeys (CI)
+- `just gate`: Lint, all test crates, normal journeys (CI)
+- `bin/pre-review`: `stilra-dev gate` plus `bin/slowest`
+- `just check`: Formatting, lints, packages, tests, journeys, release builds (CI)
+- `just full`: Uncached gate, extended journeys, NixOS VMs (CI)
+
+Logs go to `.target/logs/`. More: [sharding](ci-performance.md), [caches](ci-cache.md), [testing](testing.md) (journeys, hardware), [agent tools](agent-tools.md), [scoped reads](context.md). Harness edges and hosts are listed in `crates_tables.rs`.
+
+## CI
+
+[CI triggers](README.md#ci-verification). `promote-staging` fast-forwards main after staging CI. [Fast](../../.github/workflows/fast.yml) checks `dev` pushes: fmt, Clippy, policy, affected tests, WM `unit` and the lint cache. The docs job runs `check-docs`, `check-harness` and `check-docs-sync --base origin/main`.
+
+CI tests Files addresses, discovery and mounts; desktop jobs cover Polkit, panel history and notifications ([job layout](ci-performance.md#pipeline)).
+
+[Documentation checks](documentation.md#update-and-review) include uncommitted work; [CI setup](../../.github/actions/setup/action.yml) installs `just`.
 
 ## Build profile
 
-Build into `.target/`: `just build-dev` or `just build` (release).
-Builds, checks, tests use `dev`; benchmarks `bench-fast`, NixOS `vmtest`.
-Stress-batch compile: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`.
-VM tests exclude shipping builds.
-See [launchers](launchers.md) (`dev_launcher`), [Justfile](../../.justfile), [profiling](profiling.md).
+Build into `.target/` with `just build-dev`, or `just build` for release. Builds, checks and tests use `dev`; benchmarks use `bench-fast`; NixOS uses `vmtest`. VM tests exclude shipping builds. For stress-batch compiles: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`.
 
-Harness edges and hosts: `crates_tables.rs`.
+See [launchers](launchers.md) (`dev_launcher`), the [Justfile](../../.justfile) and [profiling](profiling.md).

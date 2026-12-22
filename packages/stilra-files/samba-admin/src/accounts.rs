@@ -108,6 +108,11 @@ fn child(dir: &fs::File, name: &std::ffi::OsStr, owner: u32) -> io::Result<fs::F
 
 /// Check the actual owner and every directory component again after authorization.
 pub fn target(uid: u32, path: &Path) -> io::Result<(u64, u64)> {
+    folder(uid, path).map(|meta| (meta.dev(), meta.ino()))
+}
+
+/// The checked folder itself, as [`target`] finds it.
+pub(crate) fn folder(uid: u32, path: &Path) -> io::Result<fs::Metadata> {
     check_path(uid, path, &account(uid)?.1)
 }
 
@@ -123,7 +128,7 @@ pub fn eligible_path(path: &Path) -> bool {
         })
 }
 
-fn check_path(uid: u32, path: &Path, home: &Path) -> io::Result<(u64, u64)> {
+fn check_path(uid: u32, path: &Path, home: &Path) -> io::Result<fs::Metadata> {
     if !super::config::safe_path(path)
         || !home.starts_with("/home")
         || home.components().count() != 3
@@ -161,8 +166,7 @@ fn check_path(uid: u32, path: &Path, home: &Path) -> io::Result<(u64, u64)> {
         let expected = if part.starts_with(home) { uid } else { 0 };
         dir = child(&dir, component, expected)?;
     }
-    let metadata = dir.metadata()?;
-    Ok((metadata.dev(), metadata.ino()))
+    dir.metadata()
 }
 
 #[cfg(test)]

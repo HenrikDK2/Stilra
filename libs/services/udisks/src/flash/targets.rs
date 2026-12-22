@@ -151,7 +151,11 @@ fn collect_protected_devices(
 
 pub(super) fn targets(objects: &Objects, generation: u64) -> io::Result<Vec<Target>> {
     let mounts = fs::read("/proc/self/mountinfo")?;
-    let swaps = fs::read("/proc/swaps")?;
+    // A journey sees no swap file or device of the machine it runs on.
+    let swaps = match stilra_sys::fixture_var!("STILRA_UDISKS_SWAPS") {
+        Some(table) => fs::read(table)?,
+        None => fs::read("/proc/swaps")?,
+    };
     let Some((mut system, btrfs)) = collect_protected_devices(&mounts, &swaps, |path, is_part| {
         let meta = fs::metadata(path)?;
         let raw = if is_part { meta.rdev() } else { meta.dev() };

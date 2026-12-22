@@ -4,6 +4,7 @@
 mod args;
 mod backend;
 mod capture;
+mod commit;
 mod config;
 mod ctl;
 mod diagnostics;

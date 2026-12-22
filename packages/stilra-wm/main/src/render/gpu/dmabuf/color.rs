@@ -1,7 +1,7 @@
-use crate::handlers::linux_dmabuf::Image;
 use crate::state::State;
 use stilra_color::ColorDescription;
 use wayland_server::Resource;
+use wm_buffer::dmabuf::Image;
 use wm_core::layout::Rect;
 
 use super::samples_current;
@@ -37,7 +37,7 @@ pub(super) fn decide(
     let ten_bit = !yuv && format[2] == b'3';
 
     // Half-float RGB is light, never a signal the renderer scales: always converted.
-    if !yuv && crate::handlers::linux_dmabuf::is_half_float(format) {
+    if !yuv && wm_buffer::dmabuf::is_half_float(format) {
         return Some(Sampling::Convert);
     }
 

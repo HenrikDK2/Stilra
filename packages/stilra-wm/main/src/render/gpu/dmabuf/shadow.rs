@@ -3,13 +3,13 @@
 //! (`render/hdr_surface/mirror.rs`), the renderer draws the shadow on the GPU from the
 //! buffer it samples: the same `Transform` to the default SDR description,
 //! evaluated by SHADOW into the surface texture the scene draws.
-use crate::handlers::linux_dmabuf::Image;
 use crate::scale::surface::Placement;
-use crate::state::Surface;
+use crate::{commit::scaled::sampling, state::Surface};
 use std::collections::HashMap;
 use std::io::Result;
 use stilra_color::{ColorDescription, Options, Transform};
 use stilra_sys_vulkan::{shaders, vk::Uploads};
+use wm_buffer::dmabuf::Image;
 
 use super::{super::scene::area, Sampling};
 use wayland_server::Resource;
@@ -31,8 +31,8 @@ pub(super) struct Drawn {
 /// Whether `mode` can draw `image` under `placement`.
 pub(super) fn places(mode: Sampling, image: &Image, placement: Placement) -> bool {
     match mode {
-        Sampling::Gain(_) => image.samples_placement(placement),
-        Sampling::Convert => image.converts_placement(placement),
+        Sampling::Gain(_) => sampling::samples_placement(image, placement),
+        Sampling::Convert => sampling::converts_placement(image, placement),
     }
 }
 
@@ -45,9 +45,9 @@ pub(crate) fn converted_area(
 ) -> Option<Rect> {
     let placement = surface.scaling.placement?;
     let image = surface.dma.current.as_ref()?.data::<Image>()?;
-    let rect = image.converted_area(placement, origin);
+    let rect = sampling::converted_area(image, placement, origin);
 
-    if image.steps_texels(placement) {
+    if sampling::steps_texels(image, placement) {
         *color = color.stepped(area(rect));
     }
 

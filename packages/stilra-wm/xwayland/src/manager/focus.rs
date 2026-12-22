@@ -22,6 +22,13 @@ pub(super) struct FocusSync {
     retry: Option<Ticket>,
 }
 
+/// The parent window in a QueryTree reply.
+pub(super) fn tree_parent(reply: &stilra_x11::Reply<'_>) -> io::Result<u32> {
+    let parent = reply.bytes().get(12..).and_then(|rest| rest.first_chunk());
+    let parent = parent.ok_or(io::ErrorKind::InvalidData)?;
+    Ok(u32::from_le_bytes(*parent))
+}
+
 impl FocusSync {
     fn current(&self, desired: u32, ticket: Ticket) -> bool {
         ticket == (desired, self.generation)
@@ -63,7 +70,7 @@ impl Manager {
         // Old replies cannot release keys during a replacement plan.
         sync.retry = None;
         sync.reply = None;
-        let atoms = self.atoms.as_ref().unwrap();
+        let atoms = interned(&self.atoms);
         let Some(time) = sync.time.take() else {
             if sync.clock.is_none() {
                 // Replace the existing property with its identical value, without

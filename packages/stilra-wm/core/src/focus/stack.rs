@@ -95,13 +95,19 @@ impl Desktop {
             .map(|window| window.rect)
     }
 
-    /// Floats or tiles a window on the active workspace and focuses it.
-    /// Returns false when the window is missing or already in that state.
+    /// Floats or tiles a window on a shown workspace and focuses it there.
+    /// Returns false when the window is not shown or already in that state.
     ///
     /// A newly floating window uses its last floating rectangle, else
     /// `initial`; a newly tiled window returns to its previous slot.
     pub fn set_float(&mut self, id: u32, floating: bool, initial: Rect) -> bool {
-        let space = &mut self.spaces[self.active()];
+        let Some(workspace) = self
+            .window_monitor(id)
+            .and_then(|monitor| self.workspace_on(monitor))
+        else {
+            return false;
+        };
+        let space = &mut self.spaces[workspace];
         let Some(i) = space
             .windows
             .iter()
@@ -124,7 +130,7 @@ impl Desktop {
         }
 
         space.windows.insert(space.index, window);
-        self.retile(self.active());
+        self.retile(workspace);
 
         true
     }
@@ -274,6 +280,31 @@ mod tests {
         model.switch(0);
         model.set_minimized(2, false);
         assert_eq!(model.rect(2), Some(Rect::new(420, 260, 200, 260)));
+    }
+
+    #[test]
+    fn a_window_beside_the_focused_monitor_floats_and_tiles_where_it_is() {
+        let config = Config::parse("", Mods::SUPER).unwrap();
+        let mut model = Desktop::new(config.layouts, 1920, 1080);
+        let left = Rect::new(0, 0, 1920, 1080);
+        let right = Rect::new(1920, 0, 1280, 720);
+        connect(&mut model, &[left, right]);
+        model.focus_monitor(1);
+        model.insert_with_geometry(7, None, None);
+        let tile = model.rect(7).unwrap();
+        model.focus_monitor(0);
+
+        let floating = Rect::new(2100, 100, 300, 200);
+        assert!(model.set_float(7, true, floating));
+        assert_eq!(model.rect(7), Some(floating));
+        assert!(model.set_float(7, false, floating));
+        assert_eq!(model.rect(7), Some(tile));
+        assert_eq!(model.focused_monitor(), 0);
+
+        // A window on a workspace no monitor shows stays as it is.
+        model.focus_monitor(1);
+        model.switch(5);
+        assert!(!model.set_float(7, true, floating));
     }
 
     #[test]

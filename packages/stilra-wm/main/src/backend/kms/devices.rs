@@ -21,8 +21,8 @@ pub(crate) struct Devices {
     pub seat: Seat,
     _console: stilra_sys_display::device::vt::ManagedConsole,
     card: Option<DeviceId>,
-    /// The output of the session that left the display.
-    pub(super) last: Option<Plan>,
+    /// What the session that left the display keeps.
+    pub(super) last: Option<super::resume::Left>,
     /// Every monitor seen so far, by the id of its output.
     monitors: wm_kms::heads::known::Monitors,
     inputs: HashMap<DeviceId, Option<OwnedFd>>,
@@ -269,7 +269,7 @@ pub(crate) fn dispatch<'a>(
     changes(devices, |change| {
         match change {
             Change::Pause { cooperative } => {
-                super::resume::leave(devices, kms, state, cooperative)?;
+                super::resume::leave((devices, poll), kms, state, cooperative)?;
             }
             Change::RemoveInput(id) => {
                 if let Some(active) = kms {
@@ -278,13 +278,8 @@ pub(crate) fn dispatch<'a>(
             }
             Change::Resume(fd) => {
                 // A lease that comes back twice starts over.
-                super::resume::leave(devices, kms, state, false)?;
-                *kms = Some(super::resume::resume(
-                    (devices, poll, watchdog),
-                    options,
-                    state,
-                    fd,
-                )?);
+                super::resume::leave((devices, poll), kms, state, false)?;
+                super::resume::resume((devices, poll, watchdog), kms, options, state, fd)?;
             }
             Change::RefreshInputs => {
                 if let Some(active) = kms {

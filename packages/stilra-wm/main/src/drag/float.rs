@@ -44,7 +44,10 @@ impl State {
             return;
         };
 
-        let area = self.model.usable_area();
+        let area = self.model.window_monitor(id).map_or_else(
+            || self.model.usable_area(),
+            |on| self.model.monitor_area(on),
+        );
         let (cx, cy) = center
             .or_else(|| {
                 s.window

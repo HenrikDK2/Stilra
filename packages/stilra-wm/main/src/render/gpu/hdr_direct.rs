@@ -259,7 +259,7 @@ mod tests {
             surface.image.h = 4;
             surface.image.pixels = crate::state::PixelStorage::new(8 * 4 * 4);
             surface.hints.color = Some(Box::new(
-                crate::handlers::color_management::SurfaceColor::described_for_test(pq),
+                crate::commit::color::SurfaceColor::described_for_test(pq),
             ));
         }
         crate::render::hdr_surface::import(&mut state, 1);

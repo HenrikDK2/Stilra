@@ -41,7 +41,7 @@ requests!(
             // A null output means the focused one.
             let output_id = output
                 .as_ref()
-                .map(crate::handlers::output::output_id)
+                .map(crate::output::outputs::output_id)
                 .unwrap_or_else(|| {
                     s.outputs
                         .get(s.model.focused_monitor())

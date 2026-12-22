@@ -1,36 +1,19 @@
 mod pixel_storage;
-mod renderer;
 pub use pixel_storage::PixelStorage;
-pub use renderer::Renderer;
 
 mod access;
 mod arrange;
-mod buffer_sync;
 mod clock;
-mod commit;
-mod commit_damage;
-pub(crate) mod commit_fast;
-mod frame_callbacks;
-pub(crate) use frame_callbacks::overdue;
 mod geometry;
 mod init;
 pub(crate) mod layers;
-mod lazy;
-mod lazy_leave;
 pub(crate) mod lifecycle;
 pub use crate::output::outputs::Output;
 mod id_index;
 mod parents;
 pub(crate) use id_index::IdLookups;
-pub(crate) use parents::SurfaceIndex;
+pub(crate) use parents::{MAX_NESTING_DEPTH, NestingError, SurfaceIndex, check_nesting};
 mod pass;
-pub(crate) mod scaled;
-pub(crate) use scaled::Downscale;
-mod shm;
-pub(crate) mod shm_copy;
-mod shm_gpu;
-mod shm_restore;
-mod shm_state;
 mod size_sync;
 mod surface;
 mod surface_outputs;
@@ -38,9 +21,8 @@ pub(crate) use surface_outputs::output_bit;
 mod surface_scale;
 pub use size_sync::SizeSync;
 pub use surface::Surface;
-pub(crate) use surface::{Decoration, FocusIndicator, InputRegionUpdate, Material, SurfaceImage};
+pub(crate) use surface::{Decoration, FocusIndicator, InputRegionUpdate, Material};
 mod time_scale;
-mod views;
 mod window;
 
 use crate::{
@@ -71,7 +53,7 @@ pub struct State {
     pub(crate) capture: crate::capture::Capture,
     pub(crate) consent: crate::capture::consent::Consent,
     /// When client buffers may be read and when they are released.
-    pub(crate) sync: buffer_sync::BufferSync,
+    pub(crate) sync: crate::commit::sync::BufferSync,
     pub(crate) shell: crate::handlers::ShellState,
     pub(crate) panel: crate::handlers::panel::Panel,
     pub(crate) x: crate::xwayland::XState,
@@ -86,15 +68,15 @@ pub struct State {
 
     // Drawing.
     /// Renderer state: Vulkan device, colour pipeline, animations, effects.
-    pub(crate) render: Renderer,
+    pub(crate) render: crate::render::Renderer,
     pub(crate) direct: crate::render::direct::DirectScanout,
     /// The monitors while several are drawn; one of them has its parts in this struct.
-    pub(crate) views: views::Views,
+    pub(crate) views: crate::render::views::Views,
     pub(crate) clock: clock::FrameClock,
     pub(crate) frame: PixelStorage,
-    pub(crate) shm: shm_state::ShmState,
+    pub(crate) shm: crate::commit::shm_state::ShmState,
     pub(crate) dirty: Damage,
-    pub(crate) callbacks: frame_callbacks::FrameCallbacks,
+    pub(crate) callbacks: crate::render::frame_callbacks::FrameCallbacks,
     pub(crate) overlays: crate::config::overlays::Overlays,
 
     // Windows and their arrangement.

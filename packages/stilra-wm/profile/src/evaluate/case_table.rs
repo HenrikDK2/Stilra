@@ -49,7 +49,7 @@ pub(super) const CASES: &[Case] = &[
         name: "shm-focus-switch",
         build: cases::firefox_shm_focus_switch,
         rule: Some("main-thread-copy"),
-        entry: Some("handlers/surface/shm.rs::copy_damage"),
+        entry: Some("buffer/src/shm.rs::copy_damage"),
         surface: Some(49),
         extra: Extra {
             episode: Some("focus switching (keyboard)"),
@@ -68,7 +68,7 @@ pub(super) const CASES: &[Case] = &[
         "commit-storm",
         cases::commit_storm,
         Some("commit-storm"),
-        Some("handlers/surface/subsurface_commit.rs::commit"),
+        Some("commit/subsurfaces.rs::commit"),
         Some(12),
     ),
     case(
@@ -82,7 +82,7 @@ pub(super) const CASES: &[Case] = &[
         "frame-callback-rate",
         cases::frame_callbacks,
         Some("frame-callback-rate"),
-        Some("state/frame_callbacks.rs::callbacks"),
+        Some("render/frame_callbacks.rs::callbacks"),
         None,
     ),
     case(

@@ -1,5 +1,7 @@
 # Configuration
 
+Change settings and app behavior.
+
 ## Sources and precedence
 
 Edit `~/.config/stilra/config`, or `$XDG_CONFIG_HOME/stilra/config` when set.
@@ -61,11 +63,12 @@ only to apps needing them.
 
 ## Validation and reload
 
-With a reduced `on-battery` idle multiplier, power supply events trigger deadline recalculation without resetting the last input time. A battery that charges, is full or holds its level counts as plugged in.
-
 `stilra config check [PATH]` validates settings without starting the desktop.
-Valid edits reload automatically; invalid edits preserve working settings.
-Files keeps the last working preferences if it cannot read a new snapshot or a Files setting is invalid. At startup, invalid settings use defaults.
-An invalid startup configuration falls back to built-in defaults.
+
+- Valid edits reload automatically; invalid edits keep the working settings.
+- An invalid configuration at startup falls back to built-in defaults.
+- Files keeps the last working preferences if it cannot read a new snapshot or a Files setting is invalid. At startup, invalid settings use defaults.
+
+With a reduced `on-battery` idle multiplier, power supply events recalculate idle deadlines without resetting the last input time. A battery that charges, is full or holds its level counts as plugged in.
 
 The profile key shows "Profiling…"; pressing it again, or `stilra-profile stop`, stops and saves.

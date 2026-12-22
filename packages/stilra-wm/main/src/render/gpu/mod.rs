@@ -201,7 +201,7 @@ impl State {
         };
 
         if let Some(mut gpu) = self.render.gpu.take() {
-            let drawn = crate::backend::headless::frames_cursor()
+            let drawn = cursor::frames_cursor()
                 && (self.render.output_color.is_some() || dumb::emulating());
             gpu.cursor.sync(self, drawn);
             display::damage(self);
@@ -240,7 +240,7 @@ impl State {
             if direct {
                 gpu.propagation.clear();
                 gpu.caches.clear();
-                crate::backend::headless::present_direct(self);
+                self.present_direct();
             } else {
                 crate::render::hdr_surface::plan(self);
                 gpu.propagation.apply(self, &mut gpu.caches);

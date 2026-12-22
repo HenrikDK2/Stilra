@@ -59,6 +59,21 @@ impl State {
         true
     }
 
+    /// Puts the pointer in the middle of the primary output, where the session starts,
+    /// unless that is the first one anyway.
+    pub(super) fn start_on_primary(&mut self) {
+        let primary = self.displays.monitors.primary(&self.outputs);
+
+        if primary > 0 {
+            let area = self.outputs[primary].canvas;
+            self.pointer.hover.position = (
+                f64::from(area.x + area.w / 2),
+                f64::from(area.y + area.h / 2),
+            );
+            self.follow_cursor_scale();
+        }
+    }
+
     pub(super) fn pointer_spot(&self) -> PointerSpot {
         let position = self.pointer.hover.position;
         let output = &self.outputs[self.output_at(position)];

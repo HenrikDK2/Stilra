@@ -113,6 +113,7 @@ impl State {
             self.arrange();
         }
 
+        self.start_on_primary();
         self.dirty.add(self.bounds());
         self.trace_outputs();
         crate::handlers::output::register(display, self);
@@ -129,7 +130,7 @@ impl State {
     ///
     /// Windows stay on their workspaces: workspaces of an unplugged output become hidden
     /// and can be switched to on the remaining outputs. Layer surfaces of an unplugged
-    /// output move to the primary output on the next arrange.
+    /// output are closed.
     pub(super) fn switch_outputs(&mut self, named: &[NamedOutput]) -> bool {
         let away = |output: &Output| {
             !output.connected

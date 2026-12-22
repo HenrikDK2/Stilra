@@ -1,7 +1,7 @@
 use super::*;
-use crate::handlers::staged::Update;
 use std::os::unix::fs::FileExt;
 use stilra_color::{ColorDescription, Transfer};
+use wm_buffer::staged::Update;
 use wm_core::layout::Rect;
 
 #[stilra_unit::test]
@@ -86,7 +86,7 @@ fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
     };
     let reaches = |state: &mut State, color: ColorDescription| {
         state.surfaces[1].hints.color = Some(Box::new(
-            crate::handlers::color_management::SurfaceColor::described_for_test(color),
+            crate::commit::color::SurfaceColor::described_for_test(color),
         ));
         state.color_reaches_output(&state.surfaces[1])
     };

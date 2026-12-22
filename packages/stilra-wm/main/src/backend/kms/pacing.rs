@@ -1,5 +1,5 @@
 use super::{Head, Phase, frame_trace, timing};
-use crate::{handlers::content_type::Kind, state::State};
+use crate::{commit::hints::ContentKind, state::State};
 use std::io;
 use stilra_sys::event::Timer;
 use wm_kms::plan::vrr::Want;
@@ -116,7 +116,7 @@ pub(super) fn may_tear(state: &State) -> bool {
             && state.surfaces.iter().any(|surface| {
                 surface.rect.is_some()
                     && (surface.hints.tearing.current
-                        || surface.hints.content_type.current() == Kind::Game)
+                        || surface.hints.content_type.current() == ContentKind::Game)
                     && state.model.fullscreen(surface.id)
             }))
 }
@@ -129,7 +129,7 @@ pub(super) fn vrr_wants(state: &State) -> impl FnOnce(Want) -> bool + '_ {
         state.model.current().is_some_and(|id| {
             state.model.fullscreen(id)
                 && match want {
-                    Want::Game => state.content_kind(id) == Kind::Game,
+                    Want::Game => state.content_kind(id) == ContentKind::Game,
                     Want::AdaptiveSync => state.allows_adaptive_sync(id),
                 }
         })

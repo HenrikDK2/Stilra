@@ -179,7 +179,12 @@ impl App {
                     self.queue_places();
                 }
             }
-            Loaded::Devices(drives, local) => self.mounted_devices(drives, local),
+            Loaded::Devices(drives, local, ended) => {
+                self.mounted_devices(drives, local);
+                if let Some(ended) = ended {
+                    self.report(ended);
+                }
+            }
             Loaded::BusyDevice(process) => self.device_busy(process),
             Loaded::Space(path, Some(space)) => {
                 self.trace.emit(format_args!(

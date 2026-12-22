@@ -1,5 +1,5 @@
-use super::MAX_SUBSURFACE_DEPTH;
 use crate::handlers::{State, wl_subsurface, wl_surface::WlSurface};
+use crate::state::MAX_NESTING_DEPTH;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use wayland_server::{Resource, backend::ObjectId};
@@ -108,7 +108,7 @@ impl State {
             );
 
             // Each pass settles one more level of the tree.
-            for _ in 0..=MAX_SUBSURFACE_DEPTH {
+            for _ in 0..=MAX_NESTING_DEPTH {
                 let mut changed = false;
 
                 for slot in 0..self.surfaces.len() {

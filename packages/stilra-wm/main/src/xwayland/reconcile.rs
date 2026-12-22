@@ -70,7 +70,7 @@ impl State {
                 // Independent dialogs still own a workspace and can go fullscreen.
                 surf.x.floating = w.override_redirect || w.parent.is_some();
                 update_size(surf, w, xscale);
-                w.class_changed = true;
+                w.changed.class = true;
                 self.x.events.reserve(16);
                 self.x.focus.reserve();
 
@@ -91,7 +91,7 @@ impl State {
             };
             // Apply all class replies before consulting placement rules for
             // size hints delivered in the same X event batch.
-            if std::mem::take(&mut w.class_changed) {
+            if std::mem::take(&mut w.changed.class) {
                 self.panel.dirty = true;
                 surf.window.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);
                 surf.material.settings = self
@@ -265,7 +265,7 @@ impl State {
                 continue;
             };
 
-            if std::mem::take(&mut w.urgent_changed) {
+            if std::mem::take(&mut w.changed.urgent) {
                 let focused = self.focused.as_ref() == Some(&surf.obj);
 
                 self.shell
@@ -352,7 +352,7 @@ fn first_map(
 /// geometry (border, hit test, layout) excludes the client-drawn shadow, and
 /// forces the X window to be configured again with the margins added.
 fn apply_extents(window: &mut Window, surface: &mut Surface, dirty: &mut crate::render::Damage) {
-    if !std::mem::take(&mut window.extents_changed) {
+    if !std::mem::take(&mut window.changed.extents) {
         return;
     }
 

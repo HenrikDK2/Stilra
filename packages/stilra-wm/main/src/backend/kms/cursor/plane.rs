@@ -1,13 +1,10 @@
 //! The cursor plane: its properties, what it shows and where a frame places it.
 use super::{CursorImages, flip::commit_plane_visibility, sanitize_cursor_size};
 use crate::{
-    backend::{
-        kms::{Plan, plan::Result},
-        sprite::sprite_rect,
-    },
+    backend::kms::{Plan, plan::Result},
     cursor_theme::Image,
     handlers::cursor_shape::Cursor,
-    render::output_color::OutputColor,
+    render::{output_color::OutputColor, sprite::sprite_rect},
 };
 use stilra_sys_display::drm;
 use wm_core::layout::Rect;

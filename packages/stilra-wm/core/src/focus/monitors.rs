@@ -178,7 +178,9 @@ impl Desktop {
             return false;
         }
 
-        let mut window = self.spaces[source].remove(id).unwrap();
+        let Some(mut window) = self.spaces[source].remove(id) else {
+            return false;
+        };
         window.column = None;
         window.reservation = None;
         window.placed_by_drop = false;
@@ -224,9 +226,9 @@ impl Desktop {
             return;
         };
 
-        let mut window = self.spaces[active]
-            .remove(id)
-            .expect("focused window is on the active workspace");
+        let Some(mut window) = self.spaces[active].remove(id) else {
+            return;
+        };
         let old = self.spaces[active].area;
         let destination = &mut self.spaces[workspace];
         window.column = None;
@@ -274,9 +276,9 @@ impl Desktop {
             return;
         }
 
-        let mut window = self.spaces[from]
-            .remove(id)
-            .expect("workspace_of found the window");
+        let Some(mut window) = self.spaces[from].remove(id) else {
+            return;
+        };
         window.column = None;
         window.reservation = None;
         window.placed_by_drop = false;

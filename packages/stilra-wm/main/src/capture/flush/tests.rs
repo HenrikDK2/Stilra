@@ -3,13 +3,13 @@
 use crate::{
     backend::kms::Pixels,
     capture::{Content, Formats, Frame, FrameData, FrameObject, Session},
-    handlers::Buffer,
     render::output_color::{self, Settings},
     state::State,
 };
 use std::{os::unix::fs::FileExt, os::unix::net::UnixStream, sync::Arc};
 use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1;
 use wayland_server::{Client, Display, Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::shm::Buffer;
 use wm_core::layout::Rect;
 
 mod reported;
@@ -217,7 +217,7 @@ fn paint_cursors_over_excluded_rect_never_leaks_cleartext_pixels() {
         "cursor blending over an excluded rect leaked cleartext source pixels"
     );
     let mut expected_blend = u32::from_le_bytes(mask);
-    crate::backend::sprite::blend_pixel(&mut expected_blend, 0x8000_0000);
+    crate::render::sprite::blend_pixel(&mut expected_blend, 0x8000_0000);
     let blend_at = (16 * case.state.w as usize + 17) * 4;
     assert_eq!(
         &pixels[blend_at..blend_at + 4],
