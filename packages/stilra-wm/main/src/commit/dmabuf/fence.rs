@@ -199,7 +199,7 @@ impl State {
     fn latch_with(&mut self, index: usize, acquire: Acquire) -> Option<Acquire> {
         let unsubmitted = matches!(acquire, Acquire::Unsubmitted(_));
 
-        if unsubmitted || !self.latch_for_scanout(index) {
+        if unsubmitted || !self.in_view_of(index, |state| state.latch_for_scanout(index)) {
             return Some(acquire);
         }
 

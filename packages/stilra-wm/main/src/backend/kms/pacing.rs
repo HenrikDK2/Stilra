@@ -112,26 +112,20 @@ impl Head<'_> {
 pub(super) fn may_tear(state: &State) -> bool {
     state.direct.async_flip
         || (state.direct.allow_tearing
-            && state.model.has_fullscreen()
-            && state.surfaces.iter().any(|surface| {
-                surface.rect.is_some()
-                    && (surface.hints.tearing.current
-                        || surface.hints.content_type.current() == ContentKind::Game)
-                    && state.model.fullscreen(surface.id)
+            && state.fullscreen_windows().any(|surface| {
+                surface.hints.tearing.current
+                    || surface.hints.content_type.current() == ContentKind::Game
             }))
 }
 
-/// What the VRR policy asks of the current fullscreen window (`wm_kms::plan::vrr::Want`):
-/// false without a fullscreen window.
+/// What the VRR policy asks of the fullscreen window of the monitor at hand
+/// (`wm_kms::plan::vrr::Want`): false without one.
 #[inline]
 pub(super) fn vrr_wants(state: &State) -> impl FnOnce(Want) -> bool + '_ {
     move |want| {
-        state.model.current().is_some_and(|id| {
-            state.model.fullscreen(id)
-                && match want {
-                    Want::Game => state.content_kind(id) == ContentKind::Game,
-                    Want::AdaptiveSync => state.allows_adaptive_sync(id),
-                }
+        state.drawn_fullscreen().is_some_and(|id| match want {
+            Want::Game => state.content_kind(id) == ContentKind::Game,
+            Want::AdaptiveSync => state.allows_adaptive_sync(id),
         })
     }
 }

@@ -95,6 +95,37 @@ impl State {
         painted.iter().any(|rect| !rect.clip(area).is_empty())
     }
 
+    /// Runs `act` with the parts of the monitor that shows surface `index`.
+    pub(crate) fn in_view_of<T>(&mut self, index: usize, act: impl FnOnce(&mut Self) -> T) -> T {
+        match self.surfaces[index].output {
+            Some(output) => self.in_view(output, act),
+            None => act(self),
+        }
+    }
+
+    /// The fullscreen window of the monitor this frame is for; with one monitor it counts
+    /// while it has the focus.
+    pub(crate) fn drawn_fullscreen(&self) -> Option<u32> {
+        if !self.views.several() {
+            let current = self.model.current();
+            return current.filter(|id| self.model.fullscreen(*id));
+        }
+
+        self.fullscreen_windows().next().map(|surface| surface.id)
+    }
+
+    /// The fullscreen windows on the monitor this frame is for.
+    pub(crate) fn fullscreen_windows(&self) -> impl Iterator<Item = &Surface> {
+        let fullscreen = self.model.has_fullscreen();
+
+        self.surfaces.iter().filter(move |surface| {
+            fullscreen
+                && surface.rect.is_some()
+                && self.model.fullscreen(surface.id)
+                && self.reaches_drawn(surface)
+        })
+    }
+
     /// Which surfaces the frame at hand is for.
     pub(crate) fn frame_scope(&self) -> Scope {
         let Some(index) = self.views.entered else {

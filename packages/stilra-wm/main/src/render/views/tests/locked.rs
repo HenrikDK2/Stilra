@@ -12,7 +12,7 @@ fn blank(state: &State, image: &[u8]) -> bool {
         .all(|pixel| *pixel == background)
 }
 
-fn connected(id: u32, size: (i32, i32)) -> crate::output::hotplug::Connected {
+pub(super) fn connected(id: u32, size: (i32, i32)) -> crate::output::hotplug::Connected {
     crate::output::hotplug::Connected {
         id,
         name: format!("DP-{id}"),

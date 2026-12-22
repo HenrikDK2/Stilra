@@ -3,6 +3,7 @@ use super::*;
 use crate::state::Surface;
 use crate::testing::scene::Scene;
 
+mod fullscreen;
 mod hdr;
 mod locked;
 

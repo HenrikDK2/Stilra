@@ -105,7 +105,7 @@ impl State {
         click_to_focus: bool,
         idle: wm_core::config::Idle,
     ) {
-        self.direct.allow_tearing = !disable_tearing;
+        self.every_view(|state| state.direct.allow_tearing = !disable_tearing);
         self.seat.pointer_focus.follows_mouse = !click_to_focus;
         self.idle_configure(idle);
     }

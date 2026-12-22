@@ -7,10 +7,7 @@ mod steps;
 impl State {
     /// Applies a commit with the planes and colours of the monitor that shows the surface.
     pub(crate) fn apply_commit(&mut self, index: usize) {
-        match self.surfaces[index].output {
-            Some(output) => self.in_view(output, |state| state.apply_commit_here(index)),
-            None => self.apply_commit_here(index),
-        }
+        self.in_view_of(index, |state| state.apply_commit_here(index));
     }
 
     fn apply_commit_here(&mut self, index: usize) {

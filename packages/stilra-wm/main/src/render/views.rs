@@ -58,6 +58,13 @@ struct Color {
 }
 
 impl Parts {
+    /// Those of another monitor, with the policy of `direct`.
+    fn beside(direct: &DirectScanout) -> Self {
+        let mut parts = Self::default();
+        parts.direct.allow_tearing = direct.allow_tearing;
+        parts
+    }
+
     /// The monitor shows `area` from now on. The images of `State` follow when drawn.
     fn show(&mut self, area: Rect, resized: bool) {
         if resized {
@@ -165,7 +172,7 @@ impl State {
                     output: id,
                     area: Rect::default(),
                     dirty: Damage::new(0, 0),
-                    parts: (!home).then(Box::default),
+                    parts: (!home).then(|| Box::new(Parts::beside(&self.direct))),
                 });
             }
         }
