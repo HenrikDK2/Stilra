@@ -11,13 +11,15 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
 use super::linux_dmabuf::{Image, fence::gate_passed};
-use stilra_sys_display::drm::syncobj::{PointState, SyncDevice, Timeline};
+use stilra_sys_display::drm::syncobj::{SyncDevice, Timeline};
 use stilra_sys_dmabuf::dmabuf::{Access, import_sync_file};
 use wayland_protocols::wp::linux_drm_syncobj::v1::server::{
     wp_linux_drm_syncobj_manager_v1 as manager, wp_linux_drm_syncobj_surface_v1 as surface,
     wp_linux_drm_syncobj_timeline_v1 as timeline,
 };
 
+#[path = "linux_drm_syncobj_acquire.rs"]
+mod acquire;
 #[path = "linux_drm_syncobj_release.rs"]
 mod release;
 pub(crate) use release::Releases;
@@ -336,56 +338,4 @@ fn conflict(points: &Points) -> Option<(surface::Error, &'static str)> {
         surface::Error::ConflictingPoints,
         "acquire point not before release point",
     ))
-}
-
-impl State {
-    /// Takes the acquire point of the commit being applied to `index` and reports how
-    /// far it got. An unsubmitted point gets an eventfd watched by `dma_poll`; a
-    /// pending fence is not watched here. Posts an error and returns `Err` when the
-    /// kernel refuses.
-    pub(crate) fn take_acquire(&mut self, index: usize) -> Result<Acquire, ()> {
-        let surface = &mut self.surfaces[index];
-        let is_sub = surface.sub.is_some();
-        let has_buffer = surface.pending.as_set().is_some();
-
-        let Some(sync) = surface.sync.as_mut() else {
-            return Ok(Acquire::Implicit);
-        };
-
-        let points = if is_sub {
-            &mut sync.cached
-        } else {
-            &mut sync.pending
-        };
-
-        if !has_buffer {
-            let cleared = std::mem::take(points);
-            self.dma_release.syncobj.signal_now(cleared.release);
-            return Ok(Acquire::Implicit);
-        }
-
-        let Some(point) = points.acquire.take() else {
-            return Ok(Acquire::Implicit);
-        };
-
-        points.release = None;
-
-        let state = point.timeline.state(point.value).and_then(|state| {
-            Ok(match state {
-                PointState::Signaled => Acquire::Signaled,
-                PointState::Pending(fence) => Acquire::Fence(fence),
-                PointState::Unsubmitted => Acquire::Unsubmitted(point.timeline.watch_point(
-                    point.value,
-                    &self.dma_poll,
-                    super::linux_dmabuf::fence::TOKEN,
-                )?),
-            })
-        });
-
-        state.map_err(|_| {
-            self.surfaces[index]
-                .obj
-                .post_error(0u32, "cannot wait on the acquire point");
-        })
-    }
 }

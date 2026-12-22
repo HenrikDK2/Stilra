@@ -40,7 +40,8 @@ impl State {
             .pending
             .place((buffer.w, buffer.h), surface.scale)
             .is_ok_and(|placement| !placement.is_identity((buffer.w, buffer.h)));
-        let (width, height) = self.kept_size((buffer.w, buffer.h), resample);
+        let (width, height) =
+            crate::state::scaled::kept_size((buffer.w, buffer.h), (self.w, self.h), resample);
 
         if width <= 0 || height <= 0 {
             return None;

@@ -8,13 +8,13 @@ mod fallback;
 mod ready;
 
 use super::{Image, commit::Commit};
-pub(crate) use acquire::gate_passed;
 #[cfg(feature = "unit-tests")]
 use acquire::set_export_supported;
 use acquire::{delayed_acquire, fence_timeout, pending_acquire};
+pub(crate) use acquire::{gate_passed, wait_or};
 
 use crate::handlers::linux_drm_syncobj::{Acquire, FenceWaiter, ShownAcquire};
-use crate::state::State;
+use crate::state::{State, scaled::kept_size};
 
 use std::{
     collections::VecDeque,
@@ -143,8 +143,8 @@ impl State {
         if idle {
             if let Some(image) = gpu_image {
                 // Pixels behind a plane lease were never imported.
-                surface.dma.retain_pixels =
-                    retains_pixels(surface, &self.render.gpu, image, (self.w, self.h));
+                let size = kept_size((image.width, image.height), (self.w, self.h), false);
+                surface.dma.retain_pixels = retains_pixels(surface, &self.render.gpu, size);
                 if surface.dma.retain_pixels {
                     surface.show_acquire(shown);
                     return false;
@@ -350,8 +350,7 @@ impl crate::state::Surface {
 fn retains_pixels(
     surface: &crate::state::Surface,
     gpu: &Option<crate::gpu::Renderer>,
-    image: &Image,
-    (w, h): (i32, i32),
+    size: (i32, i32),
 ) -> bool {
     surface.mapped
         && !surface.dma.placeholder()
@@ -359,7 +358,7 @@ fn retains_pixels(
         && surface.next_color() == *surface.current_color()
         && !crate::gpu::dmabuf::samples_current(gpu, surface)
         && surface.damage.is_empty()
-        && (surface.image_w, surface.image_h) == (image.width.min(w), image.height.min(h))
+        && (surface.image_w, surface.image_h) == size
         && surface.pending.as_set() == surface.dma.current.as_ref()
 }
 

@@ -8,17 +8,17 @@ use crate::testing::scene::Scene;
 use stilra_sys_display::drm::syncobj::fake::Fake;
 use wayland_server::Dispatch;
 
-struct BoundsRig {
-    scene: Scene,
-    surface: usize,
+pub(in super::super) struct BoundsRig {
+    pub(in super::super) scene: Scene,
+    pub(in super::super) surface: usize,
     timeline: Arc<Timeline>,
-    fake: Fake,
+    pub(in super::super) fake: Fake,
     acquire_tl: Arc<Timeline>,
     held: WlBuffer,
 }
 
 impl BoundsRig {
-    fn new(subsurface: bool) -> Self {
+    pub(in super::super) fn new(subsurface: bool) -> Self {
         let mut scene = Scene::new(1);
         let surface_idx = scene.surface(0, 4);
         let (timeline, fake) = Timeline::fake();
@@ -64,7 +64,7 @@ impl BoundsRig {
         }
     }
 
-    fn commit(&mut self, value: u64) -> bool {
+    pub(in super::super) fn commit(&mut self, value: u64) -> bool {
         let surface = &mut self.scene.state.surfaces[self.surface];
         surface.pending = Update::Set(self.held.clone());
         let sync = surface.sync.as_mut().unwrap();

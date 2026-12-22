@@ -3,6 +3,7 @@
 use super::*;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, Ordering};
+use stilra_sys::file_limit;
 
 /// Test switch `WM_TEST_FRAME_PROFILE_DELAY=acquire`: fake-KMS profiles delay the acquire.
 pub(super) fn acquire_delay() -> bool {
@@ -40,6 +41,22 @@ static NO_EXPORT: AtomicBool = AtomicBool::new(false);
 #[cfg(feature = "unit-tests")]
 pub(super) fn set_export_supported(supported: bool) {
     NO_EXPORT.store(!supported, Ordering::Relaxed);
+}
+
+/// Opens what a commit waits on. Without a free descriptor the commit gets `now` and applies
+/// without its wait, like one whose fence never signals: our own shortage must not end the
+/// client. Every pass of the loop holds a spare descriptor back again.
+pub(crate) fn wait_or<T>(
+    open: impl FnMut() -> io::Result<T>,
+    now: impl FnOnce() -> T,
+) -> io::Result<T> {
+    match file_limit::with_spare(open) {
+        Err(error) if file_limit::exhausted(&error) => {
+            stilra_log::debug!("client", "commit applies without its fence: {error}");
+            Ok(now())
+        }
+        opened => opened,
+    }
 }
 
 /// Exports the buffer's implicit write fence, remembering whether the kernel can.
@@ -253,19 +270,25 @@ pub(super) fn implicit_fence(
         stilra_sys::opt_active!("gpu-implicit-fence");
     }
 
-    let fd = match export_write_fence(image) {
-        Ok(fd) => fd,
+    let watched = wait_or(
+        || {
+            let fd = export_write_fence(image)?;
+
+            if sync_file_ready(fd.as_fd())? {
+                return Ok(None);
+            }
+
+            poll.watch(fd.as_fd(), TOKEN)?;
+            Ok(Some(fd))
+        },
+        || None,
+    );
+
+    match watched {
         // Kernels without the ioctl keep the old behavior for GPU buffers: the renderer waits.
-        Err(_) if image.map.is_none() => return Ok(None),
-        Err(error) => return Err(error),
-    };
-
-    if sync_file_ready(fd.as_fd())? {
-        return Ok(None);
+        Err(_) if image.map.is_none() => Ok(None),
+        watched => watched,
     }
-
-    poll.watch(fd.as_fd(), TOKEN)?;
-    Ok(Some(fd))
 }
 
 impl State {
