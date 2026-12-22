@@ -9,7 +9,9 @@ use crate::{
 };
 
 use std::collections::{HashMap, HashSet};
-use stilra_protocols::server::share::wm_share_picker_v1::{ToplevelState, WmSharePickerV1};
+use stilra_protocols::server::share::wm_share_picker_v1::{
+    EVT_FOCUSED_OUTPUT_SINCE, ToplevelState, WmSharePickerV1,
+};
 use stilra_share_protocol::picker::Outputs;
 use wayland_server::{Resource, protocol::wl_surface};
 use wm_core::layout::Rect;
@@ -103,7 +105,7 @@ impl State {
         }
 
         send_region(&object, region.as_ref());
-        if object.version() >= picker::EVT_FOCUSED_OUTPUT_SINCE
+        if object.version() >= EVT_FOCUSED_OUTPUT_SINCE
             && let Some(focused) = self.outputs.get(self.model.focused_monitor())
         {
             object.focused_output(focused.name.clone());
