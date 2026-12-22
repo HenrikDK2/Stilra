@@ -1,4 +1,5 @@
 use super::*;
+use wm_core::layout::Rect;
 
 #[test]
 fn rejected_flip_watches_held_fence_once_even_without_capture() {
