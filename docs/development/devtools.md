@@ -39,7 +39,7 @@ CPU cap: [CPU cap](cpu-cap.md).
 
 - `bin/prune [--yes] [--hours N]` cleans idle `.worktrees/` entries (default 12 h).
 - `bin/measure CMD...` runs timing commands alone under `flock` on fixed cores ([measuring](measuring.md)).
-- `bin/mutate`, `bin/load`, `bin/slowest`, `bin/profile`, `bin/pre-review`, `bin/branch`: [agent tools](agent-tools.md).
+- `bin/mutate`, `bin/load`, `bin/slowest`, `bin/profile`, `bin/pre-review`: [agent tools](agent-tools.md). `bin/branch`: [branch ledger](branch-ledger.md).
 
 ## The shell
 

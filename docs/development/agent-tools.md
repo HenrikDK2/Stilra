@@ -2,13 +2,9 @@
 
 Review, test and profiling helpers in `bin/`. [Initialize the harness](agent-harness.md) before using its shims. Stilra's separate kit tools live in `tools/devtools/` and run via `bin/kit` with [CPU controls](cpu-cap.md). Logs go to `target/kit/`.
 
-## Branch ledger and telemetry
+## Branch ledger and receipts
 
-Run `bin/branch init "claim" "verify command"` once per branch. Pass signatures, three failure modes and affected siblings to `bin/branch contract`. Quote literal arguments. Updating the contract preserves review rounds.
-
-`bin/branch round --sha SHA AGENT VERDICT "summary"` records a checkpoint or review. Clearing a rejection on acceptance needs `--clears` with the original open rejection SHA. Check `bin/branch status`, `bin/branch --branch NAME status` or `bin/branch list` before continuing.
-
-The main worktree holds one ledger per branch under `target/agent/branches/`. `bin/branch metrics` summarizes shared harness telemetry in `target/agent-metrics/`. Run `python3 bin/tests/branch.py` for isolated worktree and quoting tests.
+`bin/branch` records contracts and reviews; `bin/agent run` keeps a check's output as proof. See [the branch ledger](branch-ledger.md).
 
 ## Runner checks
 

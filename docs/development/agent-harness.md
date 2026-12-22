@@ -15,7 +15,7 @@ The shims `bin/agent` and `bin/branch` search the current checkout, the main wor
 
 Start at [AGENTS.md](../../AGENTS.md). Read the upstream rules and role, then the [Stilra overlays](../agents/README.md). Keep local additions in the project rules, roles and checklists. Submit reusable changes upstream. Editing the submodule in place interferes with updates.
 
-The lead assigns work and review by band. Workers run cheap checks and provide exact commits to independent reviewers and the runner. The runner batches compiled tests and benchmarks in a warm workspace. See [branch tracking](agent-tools.md), [reading code](context.md) and [quality gates](quality-gates.md).
+The lead assigns work and review by band. Workers run cheap checks and provide exact commits to independent reviewers and the runner. The runner batches compiled tests and benchmarks in a warm workspace. See [branch tracking](branch-ledger.md), [reading code](context.md) and [quality gates](quality-gates.md).
 
 ## Updating the pin
 

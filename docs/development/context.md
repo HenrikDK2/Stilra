@@ -25,6 +25,6 @@ bin/agent section 'Build profile' docs/development --preview
 
 ## Branch state and records
 
-- Use `bin/branch status` for the current branch's design contract and review history. See [agent tools](agent-tools.md) for other branches.
+- Use `bin/branch status` for the current branch's design contract and review history. See the [branch ledger](branch-ledger.md) for other branches.
 - Find masked OpenCode output in the main worktree's `target/agent-records/`.
 - Check the [session-lock contract](../contracts/session-lock.md) for lock-screen, session-lock and lock-watch changes. For packaging changes in `nix/lib/component-source.nix` or `tools/dev/src/checks/package_source`, check [Nix packaging](nix-packaging.md).

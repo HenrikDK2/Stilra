@@ -10,7 +10,7 @@ Turn a review reject that keeps coming back into a compiler or tool error, so no
 
 - `check-harness` verifies the [pinned submodule](agent-harness.md) and provider configuration against upstream roles and Stilra overlays.
 - Workers run cheap checks. Independent reviewers inspect the proposed commits. The runner verifies the integrated candidate using [Stilra checks](checks.md), including `bin/pre-review` when assigned.
-- The [shared branch ledger](agent-tools.md) records contracts, review decisions and unresolved rejections. `bin/branch metrics` summarizes usage.
+- The [shared branch ledger](branch-ledger.md) records contracts, review decisions and unresolved rejections. `bin/branch metrics` summarizes usage.
 - OpenCode's `.opencode/compact/` plugin routes sessions, masks older observations and stores searchable output under `target/agent-records/`.
 - [Staging CI](checks.md) gates promotion to main with full suites, `smoke-de` journeys, `wm-pixels`, advisories and fuzzing.
 
