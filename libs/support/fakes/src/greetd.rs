@@ -103,6 +103,12 @@ fn decode(text: &str) -> Option<Request> {
 }
 
 impl Conversation {
+    /// A second handle on the same connection, to answer from another thread than the one
+    /// that reads.
+    pub fn try_clone(&self) -> Result<Self> {
+        self.0.try_clone().map(Self)
+    }
+
     /// Read the next request without answering it.
     pub fn read(&mut self) -> Result<Request> {
         let mut size = [0; 4];
