@@ -96,14 +96,15 @@ pub(crate) struct Indicator {
 impl Indicator {
     /// Shows the collected strips instead of the old ones; damages those that differ.
     fn show_next(&mut self, dirty: &mut Damage) {
-        // perf-ok: a few strips each; a linear scan beats building an index.
         for strip in &self.strips {
+            // perf-ok: a few strips each; a linear scan beats building an index
             if !self.next.contains(strip) {
                 dirty.add(strip.rect);
             }
         }
 
         for strip in &self.next {
+            // perf-ok: a few strips each; a linear scan beats building an index
             if !self.strips.contains(strip) {
                 dirty.add(strip.rect);
             }
