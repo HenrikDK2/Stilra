@@ -43,6 +43,8 @@ struct State {
     measure: bool,
     screens: LayerViews<Screen>,
     jobs: Sender<Work>,
+    /// The worker may keep a decoded file for an output that still waits for its picture.
+    decoded_kept: bool,
 }
 
 /// Both globals are required to stretch a single-pixel fill.
@@ -144,12 +146,14 @@ impl State {
                         .then(|| screen.shown.clone())
                         .flatten();
                     waiting = waiting.saturating_sub(usize::from(screen.needs_first()));
+                    let shared = screen.current.is_none() && waiting > 0;
+                    self.decoded_kept |= shared;
 
                     self.jobs
                         .send(Work::Image(Job {
                             compositor: self.compositor,
                             preview_later: screen.current.is_none() && preview_can_wait(interval),
-                            shared: screen.current.is_none() && waiting > 0,
+                            shared,
                             id,
                             generation: screen.generation,
                             size,
@@ -170,6 +174,24 @@ impl State {
             },
         )?;
 
+        // An output with a plain colour, or one that went away, asks for no picture, so
+        // only this frees the file that was decoded for it.
+        let mut shown = self
+            .screens
+            .iter()
+            .map(|(_, screen)| screen.current.is_some());
+
+        if self.decoded_kept
+            && shown
+                .next()
+                .is_some_and(|first| first && shown.all(|one| one))
+        {
+            self.decoded_kept = false;
+            self.jobs
+                .send(Work::Forget)
+                .map_err(std::io::Error::other)?;
+        }
+
         Ok(earliest)
     }
 
@@ -188,6 +210,7 @@ impl State {
                 }
                 Ok(())
             }
+            Reply::Forgotten => Ok(()),
         }
     }
 
@@ -259,6 +282,7 @@ fn run(options: Options) -> Result<()> {
         solids: globals.try_bind(&queue, 1),
         screens: LayerViews::bind(&globals, &queue)?,
         jobs,
+        decoded_kept: true,
     };
 
     runtime.run(&mut state, |state| state.update(&queue, monotonic_ns()))

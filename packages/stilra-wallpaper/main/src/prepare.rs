@@ -10,6 +10,8 @@ use stilra_wlclient::monotonic_ns;
 pub enum Work {
     Image(Job),
     Finish(Finished),
+    /// Every output shows its picture or colour: free the decoded file.
+    Forget,
 }
 
 pub enum Reply {
@@ -19,6 +21,7 @@ pub enum Reply {
         generation: u64,
         preview: Option<Preview>,
     },
+    Forgotten,
 }
 
 /// Request for the image worker to prepare one screen's next image.
@@ -99,6 +102,10 @@ pub fn perform(pictures: &mut Pictures, work: Work) -> Reply {
             // Every output known at login has its picture by now.
             pictures.forget();
             finish(finished)
+        }
+        Work::Forget => {
+            pictures.forget();
+            Reply::Forgotten
         }
     }
 }
