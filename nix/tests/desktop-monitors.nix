@@ -1,6 +1,6 @@
 # The compositor on a real kernel with a virtual card, while monitors come and go and
 # another console takes the display. Needs no KVM and no graphics card.
-# The last line of its log is "desktop-monitors: PASS (10 steps)".
+# The last line of its log is "desktop-monitors: PASS (11 steps)".
 #
 #   cargo build -p stilra-wm -p stilra-fakes
 #   nix build --impure --expr 'import ./nix/tests/desktop-monitors.nix {
@@ -24,7 +24,7 @@ let
   '';
   stage2 = pkgs.writeScript "stage2" ''
     #!${pkgs.runtimeShell}
-    export PATH=${pkgs.lib.makeBinPath [ desktop pkgs.coreutils pkgs.gnugrep pkgs.dbus pkgs.systemd ]}
+    export PATH=${pkgs.lib.makeBinPath [ desktop pkgs.coreutils pkgs.gnugrep pkgs.dbus pkgs.systemd pkgs.foot ]}
     ln -s ${pkgs.systemd}/lib/udev /etc/udev
     ${pkgs.systemd}/lib/systemd/systemd-udevd --daemon
     udevadm trigger
@@ -48,6 +48,7 @@ let
     mkdir -p -m 700 $XDG_RUNTIME_DIR $XDG_STATE_HOME $XDG_CONFIG_HOME
     export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/bus WAYLAND_DISPLAY=wayland-9
     export LD_LIBRARY_PATH=${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.zstd ]}
+    export FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}
     export VK_DRIVER_FILES=${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json
     dbus-daemon --config-file=${pkgs.dbus}/share/dbus-1/session.conf \
       --address=$DBUS_SYSTEM_BUS_ADDRESS --fork
@@ -65,9 +66,7 @@ let
         kill -0 $wm || break
         sleep 0.2
       done
-      echo "FAILED: $1: $shown$lit, not $2" >&3
-      tail -n 60 /tmp/wm.log >&3
-      poweroff -f
+      fail "$1: $shown$lit, not $2"
     }
     plug() { echo 1 > $card/connectors/$1/status; }
     unplug() { echo 2 > $card/connectors/$1/status; }
@@ -75,13 +74,40 @@ let
       dbus-send --bus=$DBUS_SYSTEM_BUS_ADDRESS --dest=org.freedesktop.login1 --print-reply \
         /org/freedesktop/login1/seat/seat0 org.freedesktop.login1.Seat.SwitchTo uint32:$1
     }
+    fail() { echo "FAILED: $1" >&3; tail -n 60 /tmp/wm.log /tmp/foot >&3; poweroff -f; }
+    ticks() { set -- $(cat /proc/$wm/stat); echo $((''${14} + ''${15})); }
+    # Nothing changes on the screens, so the session must not work all the time.
+    asleep() {
+      sleep 8; before=$(ticks); sleep 5; used=$(($(ticks) - before))
+      [ $used -le 100 ] || fail "$1: $used of 500 ticks"
+      echo "ok: $1 ($used of 500 ticks)" >&3
+    }
+    # A key of the keyboard goes down (1) or up (0).
+    key() {
+      time='\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0'
+      printf "$time\\1\\0\\$(printf %o $1)\\0\\$2\\0\\0\\0$time\\0\\0\\0\\0\\0\\0\\0\\0" > /dev/input/event0
+    }
+    # Checksum of what a monitor shows.
+    picture() { timeout 5 head -n 1 /sys/kernel/debug/dri/0/crtc-$1/crc/data | cut -d' ' -f2; }
     exec 3>&1 > /tmp/steps 2>&1
 
     expect "boot with two" "Virtual-1 Virtual-2 2"
     sleep 5 # A monitor that leaves right after the start may only be waking up.
     unplug 1; expect "unplug the second" "Virtual-1 1"
     plug 1; expect "plug it in again" "Virtual-1 Virtual-2 2"
-    sleep 5
+
+    # The overview shows on one monitor. Drawing it for the other one as well would cost the
+    # session its renderer. Super+W, which opens it, needs a window.
+    foot sleep 600 > /tmp/foot 2>&1 & sleep 5
+    desktop="$(picture 0) $(picture 1)"
+    key 125 1; key 17 1; key 17 0
+    asleep "overview on one of two"
+    shown="$(picture 0) $(picture 1)"
+    key 125 0
+    [ "$shown" != "$desktop" ] || fail "no overview: $shown"
+    ! grep "device lost" /tmp/wm.log >&3 || fail "the overview took the renderer"
+    kill %%; sleep 2
+
     unplug 0; expect "unplug the first" "Virtual-2 1"
     plug 0; expect "both again" "Virtual-1 Virtual-2 2"
     console 2; sleep 1; unplug 0; sleep 1; console 1
@@ -91,13 +117,7 @@ let
 
     # Without a monitor the session waits; it must not look for one all the time.
     unplug 0; unplug 1; expect "both gone" "Virtual-1 0"
-    ticks() { set -- $(cat /proc/$wm/stat); echo $((''${14} + ''${15})); }
-    sleep 2; before=$(ticks); sleep 5; used=$(($(ticks) - before))
-    if [ $used -gt 100 ]; then
-      echo "FAILED: asleep without a monitor: $used of 500 ticks" >&3
-      poweroff -f
-    fi
-    echo "ok: asleep without a monitor ($used of 500 ticks)" >&3
+    asleep "asleep without a monitor"
     plug 0; plug 1; expect "both back" "Virtual-1 Virtual-2 2"
     echo "all steps passed" >&3
     poweroff -f
@@ -109,6 +129,8 @@ let
     mount -t devtmpfs dev /dev
     mount -t proc proc /proc
     mount -t sysfs sys /sys
+    mkdir -p /dev/pts
+    mount -t devpts -o ptmxmode=666 devpts /dev/pts
     mount -t debugfs debug /sys/kernel/debug
     ln -s ${modules}/lib/modules /lib/modules
     for module in virtio_pci virtio_input evdev 9pnet_virtio 9p; do modprobe $module; done
