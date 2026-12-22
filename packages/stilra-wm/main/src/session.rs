@@ -26,7 +26,7 @@ pub(crate) fn ready(
     socket_name: &str,
     xserver: Option<&crate::xwayland::Server>,
 ) -> io::Result<(latency::Latency, Option<UnixStream>)> {
-    let latency = latency::Latency::start();
+    let latency = latency::Latency::start(crate::backend::kms::frame_trace::latency_grant);
 
     if std::env::var_os("STILRA_SESSION_READY").is_some() {
         // The launcher gives wm one end of a private socket as stdin.

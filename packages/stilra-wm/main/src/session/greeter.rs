@@ -10,12 +10,18 @@ use std::{
 
 use stilra_login::greeter::{Ending, Handoff};
 use stilra_sys::{event::Signals, inherit::descriptor};
-use wayland_server::{DisplayHandle, backend::ClientData};
+use wayland_server::{
+    DisplayHandle,
+    backend::{ClientData, ClientId, DisconnectReason},
+};
 
-struct Peer;
+/// Called once the greeter's connection ended.
+pub type Disconnected = fn(ClientId, DisconnectReason);
+
+struct Peer(Disconnected);
 
 impl ClientData for Peer {
-    fn initialized(&self, client: wayland_server::backend::ClientId) {
+    fn initialized(&self, client: ClientId) {
         stilra_log::info!(
             "client",
             client = client,
@@ -24,18 +30,14 @@ impl ClientData for Peer {
         );
     }
 
-    fn disconnected(
-        &self,
-        client: wayland_server::backend::ClientId,
-        reason: wayland_server::backend::DisconnectReason,
-    ) {
+    fn disconnected(&self, client: ClientId, reason: DisconnectReason) {
         stilra_log::info!(
             "client",
             client = client,
             app_id = "stilra-greeter",
             "disconnected"
         );
-        crate::diagnostics::disconnected(client, reason);
+        (self.0)(client, reason);
     }
 }
 
@@ -50,13 +52,19 @@ impl Greeter {
         binary: Option<&Path>,
         display: &mut DisplayHandle,
         signals: &Signals,
+        disconnected: Disconnected,
     ) -> io::Result<Option<Self>> {
         binary
-            .map(|path| Self::start(path, display, signals))
+            .map(|path| Self::start(path, display, signals, disconnected))
             .transpose()
     }
 
-    fn start(binary: &Path, display: &mut DisplayHandle, signals: &Signals) -> io::Result<Self> {
+    fn start(
+        binary: &Path,
+        display: &mut DisplayHandle,
+        signals: &Signals,
+        disconnected: Disconnected,
+    ) -> io::Result<Self> {
         let (server, client) = UnixStream::pair()?;
         let mut command = Command::new(binary);
         let fd = descriptor(&mut command, client)?;
@@ -74,7 +82,7 @@ impl Greeter {
             handoff,
             started_stilra: None,
         };
-        display.insert_client(server, Arc::new(Peer))?;
+        display.insert_client(server, Arc::new(Peer(disconnected)))?;
 
         Ok(child)
     }
