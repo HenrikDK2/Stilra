@@ -33,7 +33,7 @@ Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `
 
 ## HDR
 
-WM tests check unscaled software popups. Verify scaled luminance on hardware. [HDR evidence](quality-gates.md#display-and-hardware-evidence)
+WM tests compare scaled/unscaled PQ codes and check partial mirror damage. Measure luminance on hardware. [HDR evidence](quality-gates.md#display-and-hardware-evidence)
 
 ## Hardware
 

@@ -589,10 +589,13 @@ jobs:
               | (binary_id(wm-buffer) & (test(shm::copies::orphans)
                 | test(truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers)))
               | (binary_id(stilra-sys-vulkan::all) & (test(vk_blit::) | test(vk_blur::)
-                | test(vk_capture::) | test(vk_commit_copy::) | test(vk_retention::)))"
+                | test(vk_capture::) | test(vk_commit_copy::) | test(vk_retention::)
+                | test(vk_hdr_frame::) | test(vk_hdr_ultrawide::)))"
             cargo nextest run --locked --features stilra-sys/test-switches -p stilra-wm --test unit --no-capture -E "
               test(render::gpu::retention::tests) | test(handlers::capture::share::session::tests)
-              | test(capture::hdr::tests)"
+              | test(capture::hdr::tests) | test(render::views::tests::hdr::)
+              | test(render::gpu::test_vulkan::) | test(render::direct::tests::pq_scanout::)
+              | test(render::hdr_surface::gpu_tests::)"
             cargo nextest run --locked -p stilra-trace -p stilra-trace-resources -p stilra-sys-profiling --lib
             cargo nextest run --locked -p stilra-profile -E "test(resources::)"
           ' 2>&1 | tee "$RUNNER_TEMP/wm-resources.log"

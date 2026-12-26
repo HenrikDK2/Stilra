@@ -2,7 +2,7 @@
 //! before any KMS or monitor processing, with and without retained content.
 use std::rc::Rc;
 use stilra_sys_vulkan::shaders::{Color, OPAQUE};
-use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
+use stilra_sys_vulkan::vk::{Area, Canvas, QuadPipelines};
 
 const OUTPUT: Area = Area {
     x: 0,
@@ -136,9 +136,8 @@ fn rgb(codes: &[u8], x: i32) -> [u32; 3] {
 
 #[test]
 fn unchanged_sdr_pixels_keep_their_pq_codes_across_the_output() {
-    let device = match Device::open(0) {
-        Ok(device) => device,
-        Err(error) => return eprintln!("skipped: {error}"),
+    let Some(device) = super::vk_hdr_frame::device() else {
+        return;
     };
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
     let mut canvas = Canvas::new(graphics, OUTPUT.width, OUTPUT.height).unwrap();

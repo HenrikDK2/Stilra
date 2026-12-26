@@ -98,7 +98,7 @@ fn popup(scene: &mut Scene) {
     }
 
     let state = &mut scene.state;
-    let clear = codes(state);
+    let clear = render_codes(state, true);
     let samples =
         |bytes: &[u8]| ORIGINS.map(|x| [0, 8, 16, 24, 32].map(|offset| sample(bytes, x + offset)));
     eprintln!(
@@ -118,7 +118,7 @@ fn popup(scene: &mut Scene) {
         state.dirty.add(rect);
     }
 
-    let hover = codes(state);
+    let hover = render_codes(state, true);
     eprintln!("hover {:?}", samples(&hover));
     for x in ORIGINS {
         assert_eq!(sample(&hover, x), sample(&before, x));
@@ -136,7 +136,10 @@ fn popup(scene: &mut Scene) {
         state.dirty.add(rect);
     }
 
-    assert!(before == codes(state), "closing popup changed the frame");
+    assert!(
+        before == render_codes(state, true),
+        "closing popup changed the frame"
+    );
 }
 
 #[stilra_unit::test]
@@ -163,7 +166,7 @@ fn separate_popups_leave_the_gap_over_alpha_hdr_native() {
         scene.state.dirty.add(rect);
     }
 
-    let partial = codes(&mut scene.state);
+    let partial = render_codes(&mut scene.state, true);
     scene.state.dirty.add(scene.state.bounds());
     let full = codes(&mut scene.state);
     assert!(
@@ -274,7 +277,7 @@ fn native_animation_moves_with_the_visual_and_respects_the_swipe_clip() {
     });
     state.dirty.add(base);
     state.dirty.add(tile.clip(clip));
-    let moved = codes(state);
+    let moved = render_codes(state, true);
     assert!(sample(&moved, first) < sample(&before, first));
     // The sample moves to a different position in the output dither grid.
     assert!(sample(&moved, tile.x).abs_diff(sample(&before, first)) <= 1);
@@ -287,6 +290,6 @@ fn native_animation_moves_with_the_visual_and_respects_the_swipe_clip() {
 
     state.surfaces[0].visual.as_mut().unwrap().opacity = 0;
     state.dirty.add(tile.clip(clip));
-    let hidden = codes(state);
+    let hidden = render_codes(state, true);
     assert_eq!(sample(&hidden, tile.x), sample(&before, tile.x));
 }

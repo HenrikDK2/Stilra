@@ -97,8 +97,37 @@ fn source(width: u32, height: u32) -> Vec<u8> {
         .collect()
 }
 
+pub(super) fn device() -> Option<Device> {
+    available(Device::open(0)).expect("initialize Vulkan for HDR comparison")
+}
+
+fn available<T>(result: std::io::Result<T>) -> std::io::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) => {
+            let reason = error.to_string();
+            if reason.starts_with("no matching Vulkan 1.2 device")
+                || reason == "could not load libvulkan.so.1"
+                || reason == "vkCreateInstance: VkResult -9"
+            {
+                eprintln!("skipped: {error}");
+                Ok(None)
+            } else {
+                Err(error)
+            }
+        }
+    }
+}
+
+#[test]
+fn device_initialization_errors_reach_the_hdr_test() {
+    let failure = std::io::Error::other("vkCreateDevice: VkResult -3");
+    let error = available::<()>(Err(failure)).unwrap_err();
+    assert_eq!(error.to_string(), "vkCreateDevice: VkResult -3");
+}
+
 fn canvas(width: u32, height: u32) -> Option<Canvas> {
-    let device = Rc::new(Device::open(0).ok()?);
+    let device = Rc::new(device()?);
     let graphics = Rc::new(QuadPipelines::new(device).unwrap());
     Some(Canvas::new(graphics, width, height).unwrap())
 }
