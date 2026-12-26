@@ -10,6 +10,8 @@ Windows tile automatically across ten workspaces, which remember their layouts.
 - Hold **Mod+W** for previews, select by mouse or Tab, then release. Escape cancels.
 - **Mod+Tab** cycles layouts.
 
+The compositor applies [wallpaper settings](configuration.md#defaults) per monitor at startup and on reload. `interval = @default` stops rotation on that monitor. In `stilra-wallpaper`, use `-o DP-1 --reset interval`.
+
 ## Input safety
 
 Text fields recognize Ctrl+C, Ctrl+X and Ctrl+V with Caps Lock on. Cut keeps the selection if the clipboard request fails. In wrapped filenames, End stops on the current line and Shift+End selects to that edge.

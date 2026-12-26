@@ -147,10 +147,52 @@ fn a_wallpaper_block_for_one_monitor_overrides_the_shared_one_in_any_order() {
         "DP-1",
         "--mode",
         "tile",
+        "--reset",
+        "path",
     ];
     assert_eq!(config.wallpaper.unwrap(), expected);
     assert_eq!(parse("").wallpaper, None);
 
     let errors = Config::parse("wallpaper DP-1 {\n mode = big\n}\n", Mods::SUPER);
     assert_eq!(errors.err().unwrap()[0].line, 2);
+}
+
+#[test]
+fn wallpaper_resets_survive_validation_for_every_target() {
+    // The compositor compares this argument list to decide whether to restart
+    // the companion on reload, so a reset must differ from an omitted key.
+    let keys = [
+        "color",
+        "duration",
+        "interval",
+        "mode",
+        "order",
+        "path",
+        "transition",
+    ];
+    for target in ["", " DP-1", " \"ACM Wide 42\""] {
+        let mut source = format!("wallpaper{target} {{\n");
+        let mut expected = Vec::new();
+        if !target.is_empty() {
+            expected.extend(["--output", target.trim().trim_matches('"')]);
+        }
+        for key in keys {
+            source.push_str(key);
+            source.push_str(" = @default\n");
+            expected.extend(["--reset", key]);
+        }
+        source.push_str("}\n");
+        assert_eq!(parse(&source).wallpaper.unwrap(), expected);
+    }
+    for setting in [
+        "unknown = @default",
+        "mode = @defaults",
+        "interval = 0s",
+        "color = red",
+    ] {
+        let source = format!("wallpaper DP-1 {{\n {setting}\n}}\n");
+        let errors = Config::parse(&source, Mods::SUPER).err().unwrap();
+        assert_eq!(errors.len(), 1, "{setting}: {errors:?}");
+        assert_eq!(errors[0].line, 2);
+    }
 }

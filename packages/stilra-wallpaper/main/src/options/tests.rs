@@ -79,3 +79,58 @@ fn shared_reset_obeys_file_order_and_only_config_reserves_default() {
     cli.apply(&image);
     assert_eq!(cli.path.as_deref(), Some("@default".as_ref()));
 }
+
+#[test]
+fn compositor_resets_override_the_shared_arguments_after_loading_the_file() {
+    let mut combined =
+        config_changes("wallpaper DP-1 {\npath = @default\ninterval = @default\n}").unwrap();
+    let mut args = vec![
+        "--config",
+        "desktop.conf",
+        "--image",
+        "/a",
+        "--mode",
+        "tile",
+        "--color",
+        "#102030",
+        "--interval",
+        "3s",
+        "--order",
+        "sorted",
+        "--transition",
+        "slide",
+        "--duration",
+        "1s",
+        "--output",
+        "DP-1",
+    ];
+    for key in [
+        "path",
+        "mode",
+        "color",
+        "interval",
+        "order",
+        "transition",
+        "duration",
+    ] {
+        args.extend(["--reset", key]);
+    }
+    let (path, Options(changes)) =
+        Options::command_line(args.into_iter().map(OsString::from)).unwrap();
+    assert_eq!(path.as_deref(), Some("desktop.conf".as_ref()));
+    combined.extend(changes);
+
+    let options = Options(combined);
+    let own = options.settings("DP-1", "");
+    assert!(own.path.is_none() && own.interval == 0);
+    assert_eq!(own.color, DEFAULT_COLOR);
+    assert!(own.mode == Mode::Fill && !own.sorted);
+    assert!(own.effect == Effect::Fade && own.duration == DEFAULT_DURATION_NS);
+
+    let shared = options.settings("DP-2", "");
+    assert_eq!(shared.path.as_deref(), Some("/a".as_ref()));
+    assert_eq!(shared.interval, 3_000_000_000);
+    assert!(shared.sorted && shared.mode == Mode::Tile);
+    assert!(Options::command_line(["--reset", "output"].into_iter().map(OsString::from)).is_err());
+    assert!(config_changes("wallpaper {\nreset = path\n}").is_err());
+}

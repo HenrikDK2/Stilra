@@ -12,3 +12,4 @@ mod launcher_link;
 mod plugged_while_locked;
 mod renderer_lavapipe;
 mod report_cli;
+mod wallpaper;

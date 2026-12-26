@@ -38,7 +38,10 @@ fn parse(block: Block<'_>, errors: &mut Vec<Diagnostic>) -> Vec<String> {
     let mut args = Vec::new();
 
     for (key, value) in block.fields {
-        if value.text == "@default" && matches!(key, "path" | "interval") {
+        // The companion applies these arguments after reading the file. A missing
+        // argument would let a shared value overwrite a monitor's explicit reset.
+        if value.text == "@default" && FIELDS.contains(&key) {
+            args.extend(["--reset".into(), key.to_owned()]);
             continue;
         }
 
