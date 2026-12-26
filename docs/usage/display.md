@@ -50,7 +50,7 @@ Files, Properties and Task Manager blur visible content (28 px, 7% visibility). 
 
 `theme` sets positive and error colors and `glass` (default `#14161ced`). Opaque tints, unsupported blur or `frost = off` give solid backgrounds. Apps can override opacity, blur and frost. Files supports `translucent = no`.
 
-`wallpaper` supports fill, fit, center and tile. Per-monitor [resets](configuration.md#defaults) override inheritance. Random slideshows sample alternatives uniformly. Transitions start from displayed pixels. Unreadable images use placeholders or solid colors. Without viewports, solids use shared memory. Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
+`wallpaper` supports fill, fit, center and tile. Per-monitor [resets](configuration.md#defaults) override inheritance. Random slideshows sample alternatives uniformly. Transitions start from displayed pixels. Unreadable images use placeholders or solid colors. Without viewports, solids use shared memory. Panel [settings](configuration.md#defaults) control fonts. [Layout](../../libs/toolkit/font/src/layout.rs) is left-to-right only.
 
 Image Viewer honors TIFF orientation and both PBM encodings.
 

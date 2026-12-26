@@ -24,7 +24,14 @@ pub struct Line {
     pub width: f32,
 }
 
-/// Horizontal single-line text layout over a primary face and its fallbacks.
+/// Left-to-right, single-line layout over a primary face and its fallbacks.
+///
+/// Each Unicode scalar keeps a slot for prefix measurements and selection.
+/// Non-color substitutions that change the glyph count fall back to individual
+/// glyphs. A font covering Arabic or Hebrew does not provide bidirectional layout.
+/// Runs and digits remain in logical order. Contextual joining, combining marks
+/// and visual caret placement are unreliable for these scripts. Ellipses follow
+/// a logical prefix, even when the language normally reads right-to-left.
 pub struct Layout<'a> {
     faces: Vec<Face<'a>>,
     color: Option<usize>,
@@ -239,10 +246,10 @@ impl<'a> Layout<'a> {
             return String::new();
         }
 
-        // Glyph ends bound the candidates; shaping the candidate settles kerning
-        // against the ellipsis.
+        // Keep the boundary glyph as a candidate. Its advance can shrink
+        // when shaped beside the ellipsis instead of its original neighbor.
         let ends: Vec<usize> = units_with_glyphs(text, self.line(text))
-            .filter(|(_, _, glyph)| glyph.x + glyph.advance + ellipsis.advance <= width)
+            .filter(|(_, _, glyph)| glyph.x + ellipsis.advance <= width)
             .map(|(index, unit, _)| index + unit.len())
             .collect();
         let mut end = 0;
