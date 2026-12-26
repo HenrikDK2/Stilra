@@ -118,7 +118,7 @@ fn summary_groups_the_latest_session_by_category() {
         "crash-1.log",
         "wall=9.0 level=Error component=wm category=crash msg=ignored\n",
     );
-    let found = rows(root.path());
+    let found = rows(root.path()).unwrap();
 
     assert_eq!(found.len(), 5);
     let text = summary(&found, "");
@@ -169,4 +169,45 @@ fn json_output_matches_python_dumps() {
         value.pretty(),
         "{\n  \"a\": 1,\n  \"b\": [\n    true,\n    null,\n    \"\\u00e9\"\n  ]\n}"
     );
+}
+
+#[test]
+fn final_scan_reads_partial_records_and_rejects_unreadable_logs() {
+    let root = TempDir::new("log-final");
+    let mut scanner = guard(&root, &[]);
+    append(&root, "wm.log", WARN);
+    scanner.scan().unwrap();
+    assert!(scanner.finish().unwrap_err().contains(WARN));
+    std::fs::create_dir(root.path().join("bad.log")).unwrap();
+    assert!(scanner.scan().is_err());
+    assert!(rows(root.path()).is_err());
+    assert!(rows(&root.path().join("absent")).is_err());
+}
+
+#[test]
+fn tied_rows_stay_in_file_order_and_invalid_levels_fail() {
+    let root = TempDir::new("log-order");
+    root.write("a.log", "wall=2 msg=first\nwall=2 msg=second");
+    root.write("b.log", "wall=2 msg=last");
+    assert_eq!(
+        rows(root.path()).unwrap(),
+        ["wall=2 msg=first", "wall=2 msg=second", "wall=2 msg=last"]
+    );
+    assert!(stilra_vmtest::problems::run(&["--level".into(), "typo".into()]).is_err());
+}
+
+#[test]
+fn capture_drains_large_output_and_times_out_inherited_descriptors() {
+    use std::process::Command;
+    use stilra_vmtest::{diagnostics::COMMAND_BYTES, proc::capture};
+    let mut command = Command::new("head");
+    command.args(["-c", "1048576", "/dev/zero"]);
+    let result = capture(command, Duration::from_secs(5)).unwrap();
+    assert_eq!(result.status, Some(0));
+    assert_eq!(result.bytes.len(), COMMAND_BYTES);
+    let mut command = Command::new("sh");
+    command.args(["-c", "printf ready; sleep 60 &"]);
+    let result = capture(command, Duration::from_secs(1)).unwrap();
+    assert!(result.timed_out);
+    assert_eq!(result.bytes, b"ready");
 }

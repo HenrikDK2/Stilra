@@ -6,7 +6,7 @@ Use `git grep -n -w NAME -- PATH` for definitions and callers, or `stilra-dev la
 packages/<component>/<crate>/
   stilra-wm/         tiers, lowest first: wm-core-api, wm-settings, wm-core, wm-portal-picker, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-report, wm-input, wm-xwayland; then wm
     main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits), stilra (report/shortcuts)
-    session/         wm-session: bin stilra-session (launcher)
+    journey/         wm-journey: bin journey-wm (private compositor for app journeys)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
     core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels, pointer image/blending; no unsafe
     output/          outputs, scale/apply, surface placement/resampling
@@ -16,7 +16,7 @@ packages/<component>/<crate>/
     kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence, display keeper process; heads: CRTC/plane routes, fallback modes, monitor identity and hotplug settling for several monitors
     ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs
     capture/         client-buffer views, damage/copies/downscale, exclusion overlays, pointer, share rings/slot writes/frames/trace, copy worker, direct-capture policy and client identity
-    session/         resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle stages/veil/battery/ScreenSaver; report writes session logs/facts/config as DEFLATE ZIP
+    session/         wm-session: bin stilra-session (launcher); resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle stages/veil/battery/ScreenSaver; report writes session logs/facts/config as DEFLATE ZIP
     input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, pointer cursor and themes
     profile-probe/   motion/surface/app-id profiler instants; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, memory snapshot, off-loop writer, trim; no State
@@ -34,7 +34,7 @@ packages/<component>/<crate>/
     media/           notification history, player/artwork via stilra-mpris, audio via stilra-pulse
     system/          controls/state via stilra-network, stilra-bluetooth, stilra-upower
   stilra-launcher/
-    main/            bin: keyboard overlay for apps, filenames, arithmetic
+    main/            bin stilra-seek: keyboard overlay for apps, filenames, arithmetic
   stilra-polkit/
     main/            PolicyKit challenges, NetworkManager secrets, SSH askpass
   stilra-osd/
@@ -143,6 +143,7 @@ libs/
     journey/         test-only tier-1 Rust journeys; private compositor/virtual clock
     journey-boot/    test-only lib; bin journey-boot: real-session greeter/lock/terminal/notifications/profiler/Firefox/dmabuf, gate/ram
     wm-control/      test-only control of a running compositor, shared by wm's fixture and the journey harness
+    fixtures/        stilra-fixtures: replayable synthetic stress inputs for benches
     score/           performance score areas, weights and gauge keys (profile report, stress-batch)
 tools/
   dev/               bin stilra-dev; depends on stilra-tool-common, stilra-file-uri and regex-lite

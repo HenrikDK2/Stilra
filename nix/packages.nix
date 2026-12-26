@@ -67,7 +67,9 @@ let
   # members. Only Cargo.lock, manifests, the toolchain and flags change it. Build-only.
   cargoArtifacts =
     let source = sourceFor { crates = []; stubBody = "fn main() {}"; libStubBody = ""; };
-    in platform.buildRustPackage (compileCommon // {
+    # A full-source fallback has no stubs. Let each component build from
+    # scratch instead of treating real binaries as dependency placeholders.
+    in if !source.scope.filtered then null else platform.buildRustPackage (compileCommon // {
       pname = "stilra-dependencies";
       inherit (source) src postPatch;
       cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) workspaceCrates;
@@ -84,7 +86,7 @@ let
     });
   # Unpack the dependency artifacts; sources are touched so Cargo rebuilds the
   # real workspace crates over the stubs.
-  restoreArtifacts = ''
+  restoreArtifacts = pkgs.lib.optionalString (cargoArtifacts != null) ''
     tar --zstd -xf ${cargoArtifacts}/target.tar.zst
     # The layer's stub executables must never be installed: cargo's install hook copies
     # every executable in the profile directory, and a stub exits 0 without running.
@@ -110,6 +112,9 @@ let
         inherit pname;
         # Fails the build when an installed binary is byte-identical to a dependency-layer stub.
         postInstall = ''
+          install -Dm644 ${../LICENSE.md} "$out/share/licenses/${pname}/LICENSE.md"
+        '' + pkgs.lib.optionalString (cargoArtifacts != null) ''
+          test -s ${cargoArtifacts}/stub-executables.sha256
           for installed in "$out"/bin/*; do
             if [ -f "$installed" ] && grep -qxF "$(sha256sum "$installed" | cut -d' ' -f1)" ${cargoArtifacts}/stub-executables.sha256; then
               echo "$installed is an empty stub from the dependency layer" >&2

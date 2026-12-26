@@ -10,7 +10,7 @@ Each monitor controls refresh, HDR, variable refresh and color profile. GPU limi
 
 Targeted HDR preserves other monitors’ runtime white. `--persist` reports save failures without reverting live changes.
 
-Closing the lid disables the laptop screen with another display.
+Lid closure disables the laptop screen with another display.
 
 ## Scale
 
@@ -35,7 +35,7 @@ Auto HDR ignores covered content and respects switch cooldowns. scRGB preserves 
 
 ## Color management
 
-Configure brightness, night color, HDR reference white and ICC profiles per output. Untinted night light is free. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
+Shared `output`: brightness, night color, HDR white and ICC. White persists per monitor. Untinted night light is free. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
 HDR white adjustments reuse ICC calibration until reload or output change.
 Hardware `GAMMA_LUT` handles SDR brightness and night color. ICC profiles use the GPU, preferring relative-intent tables.
 Wayland supports color descriptions.

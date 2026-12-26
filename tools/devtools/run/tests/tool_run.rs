@@ -47,9 +47,25 @@ impl Checkout {
             "tools/common/src",
             "libs/platform/file-uri/src",
             ".target/debug",
+            ".cargo",
+            "nix",
         ] {
             fs::create_dir_all(root.join(dir))?;
         }
+
+        let checkout = Self(root.clone());
+        for file in [
+            "Cargo.toml",
+            "Cargo.lock",
+            ".cargo/config.toml",
+            "nix/rust-toolchain.toml",
+            "tools/scripts/dev/mold-linker",
+            "tools/dev/src/main.rs",
+            "libs/platform/file-uri/src/lib.rs",
+        ] {
+            checkout.edit(file, Duration::from_secs(60))?;
+        }
+
         for script in ["stilra-dev", "lib/tool-run"] {
             let to = root.join("tools/scripts/dev").join(script);
             fs::copy(Path::new(SCRIPTS).join(script), to)?;
@@ -61,10 +77,6 @@ impl Checkout {
         ] {
             fs::write(root.join(path), body)?;
             fs::set_permissions(root.join(path), fs::Permissions::from_mode(0o755))?;
-        }
-        let checkout = Self(root);
-        for file in ["tools/dev/src/main.rs", "libs/platform/file-uri/src/lib.rs"] {
-            checkout.edit(file, Duration::from_secs(60))?;
         }
         Ok(checkout)
     }
@@ -216,5 +228,52 @@ fn a_verdict_waits_for_a_refresh_that_is_already_running() -> Outcome {
     let out = lint.wait_with_output()?;
     assert_eq!(String::from_utf8_lossy(&out.stdout), "new build ran lint\n");
     checkout.settled(1);
+    Ok(())
+}
+
+#[test]
+fn deleted_modules_trigger_refresh_and_missing_workspace_inputs_block_verdicts() -> Outcome {
+    let checkout = Checkout::new("deleted")?;
+    // Cross a filesystem timestamp tick before unlinking the module.
+    let binary = checkout
+        .0
+        .join(".target/debug/stilra-dev")
+        .metadata()?
+        .modified()?;
+    let clock = checkout.0.join("clock");
+    wait("filesystem timestamp advanced", || {
+        fs::write(&clock, "").unwrap();
+        clock.metadata().unwrap().modified().unwrap() > binary
+    });
+    fs::remove_file(checkout.0.join("tools/dev/src/main.rs"))?;
+    let out = checkout.start("lint")?.wait_with_output()?;
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(checkout.refreshes(), 1);
+
+    fs::remove_file(checkout.0.join("Cargo.lock"))?;
+    let out = checkout.start("lint")?.wait_with_output()?;
+    assert!(!out.status.success() && out.stdout.is_empty(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Cargo.lock"));
+    Ok(())
+}
+
+#[test]
+fn replacement_binary_cannot_hide_a_concurrent_manifest_edit() -> Outcome {
+    let checkout = Checkout::new("raced")?;
+    fs::write(checkout.0.join("rebuilds"), "")?;
+    fs::write(checkout.0.join("hold"), "")?;
+    checkout.edit(".cargo/config.toml", Duration::ZERO)?;
+    let lint = checkout.start("lint")?;
+    wait("a refresh started", || checkout.refreshes() == 1);
+    checkout.edit("Cargo.toml", Duration::ZERO)?;
+    fs::remove_file(checkout.0.join("hold"))?;
+    let out = lint.wait_with_output()?;
+    assert!(!out.status.success() && out.stdout.is_empty(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("inputs changed during refresh"));
+
+    let retry = checkout.start("lint")?.wait_with_output()?;
+    assert!(retry.status.success(), "{retry:?}");
+    assert_eq!(retry.stdout, b"new build ran lint\n");
+    assert_eq!(checkout.refreshes(), 2);
     Ok(())
 }

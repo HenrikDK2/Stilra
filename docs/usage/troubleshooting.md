@@ -12,7 +12,7 @@
 ## Logs
 
 Logs use `~/.local/state/stilra/logs`, or `$XDG_STATE_HOME/stilra/logs` when set.
-Set `STILRA_LOG=debug` before login. App logs rotate on open and during idle sweeps. Blocked flushes time out.
+Set `STILRA_LOG=debug` before login. App logs rotate on open and during idle sweeps. Blocked flushes time out. Optimized builds track Git revisions. Development builds report `dev`.
 
 ## Network folders and sign-in
 
@@ -25,7 +25,7 @@ Network diagnostics omit passwords, usernames, addresses and server response tex
 Failures appear in the Network dialog and a desktop notification with a session bus. The dialog keeps the reason and retry action if
 notifications fail. Quoted or missing session-bus addresses get separate diagnostics. Correct the session environment and sign in again.
 
-For backend failures, also inspect
+For backend failures, inspect
 `journalctl --user -b -u gvfs-daemon.service`.
 SMB server sign-in uses the Network dialog. Local administrator approval uses
 [Polkit](session.md#polkit-agent); its registration and restart diagnostics are

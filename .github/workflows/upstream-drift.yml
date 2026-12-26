@@ -20,6 +20,10 @@ env:
   CARGO_INCREMENTAL: '0'
   CARGO_TERM_COLOR: never
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   drift:
     strategy:
@@ -55,7 +59,8 @@ jobs:
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
           nix flake lock --override-input nixpkgs "github:NixOS/nixpkgs/$branch"
           for attr in pipewire libxkbcommon; do
-            echo "$attr $(nix eval --raw --inputs-from . "nixpkgs#$attr.version")"
+            version=$(nix eval --raw --inputs-from . "nixpkgs#$attr.version") || exit 1
+            echo "$attr $version"
           done | tee "$RUNNER_TEMP/versions.txt"
       - name: Evaluate the full system with every Stilra module
         run: |

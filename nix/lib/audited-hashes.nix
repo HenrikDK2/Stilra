@@ -5,9 +5,9 @@
   # Registry procedural macros can read arbitrary caller resources.
   "Cargo.lock" = "b518a44347de005fd4864be36efc1f42676bdce4d72adc80832028e036b5964a";
   # The log script uses the explicit Nix revision.
-  "libs/support/log/build.rs" = "2eb47be84661416895897733d3ea522e6c2928073f7423ca5baf3b9e82246803";
+  "libs/support/log/build.rs" = "a60e6ef73738bfcf434003f2de22ba84cc295f0f9d7f5e440dfd8047f3569722";
   # The private shader macro embeds only files in its own directory.
-  "libs/platform/sys-vulkan/shaders/mod.rs" = "56a1e84756ce4f5439f6c302bc7f5022a6c9dbabc85a17c0c70116a65039e556";
+  "libs/platform/sys-vulkan/shaders/mod.rs" = "c9b60af005bbf15eb049eed5fa94749567417e459187b8d309be307c39769e38";
   # The unit-test macro only rewrites its own tokens and reads no files.
   "libs/support/unit-macros/src/lib.rs" = "227ae54d64b7186d505f9c57c9f15a05db9ef1b1ebdcc89324022b34513a8259";
 }

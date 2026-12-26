@@ -10,6 +10,7 @@ const TOOLS: [&str; 3] = ["dev", "bench", "launch"];
 #[test]
 fn launches_keep_their_contract() {
     let fx = Fixture::new();
+    let bash = super::support::which("bash", &fx.env["PATH"]).expect("bash on PATH");
     let (root, outside) = (fx.root.clone(), fx.outside.display().to_string());
     for tool in TOOLS {
         let first = fx.call(tool).args(&["two words", "", "*", "--flag"]).run();
@@ -55,7 +56,7 @@ fn launches_keep_their_contract() {
         let script = r#"printf "cwd=%s\narg=<%s>\n" "$PWD" "$1"; exit 23"#;
         let over = fx
             .call(tool)
-            .env(&format!("STILRA_{}_BIN", tool.to_uppercase()), "/bin/bash")
+            .env(&format!("STILRA_{}_BIN", tool.to_uppercase()), &bash)
             .env("RUSTC", "/missing/compiler")
             .args(&["-c", script, "override", "two words"])
             .status(23)

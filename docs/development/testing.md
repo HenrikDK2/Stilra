@@ -3,7 +3,7 @@
 - `just test-crates -p PACKAGE -- TEST_NAME`: [quick tests](quick-tests.md).
 - `just journey [CASE]`: session tests; `--full`: extended.
 - `just tool journey-skips LOG`: skips.
-- `just vm-test`: session integration.
+- `just vm-test`: ordered session integration.
 
 ## Journeys
 
@@ -25,7 +25,7 @@ App journeys rebuild wallpaper and [`journey-wm`](../../packages/stilra-wm/journ
 
 Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`. `stilra-fakes` gates gcr and keyring fakes behind `polkit` (default on).
 
-KVM [CI](ci.md) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching (`vmtest`, `stilra-vmtest`). Log: `.target/logs/vm-test.log`. [Stress VM](../../nix/tests/stress.nix) checks main, HEAD and [hidden-window lifecycle](hidden-workspaces.md) in independent sandboxes: scene identity, client destruction, memory, ZIP, timings.
+[VKMS](../../nix/tests/desktop-monitors.nix) verifies overview changes exactly one monitor’s CRC. KVM [CI](ci.md) requires `/dev/kvm`. `just vm-test` rejects case filters. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching (`vmtest`, `stilra-vmtest`). Log: `.target/logs/vm-test.log`. [Stress VM](../../nix/tests/stress.nix) checks main, HEAD and [hidden-window lifecycle](hidden-workspaces.md) in independent sandboxes: scene identity, client destruction, memory, ZIP, timings.
 
 ## Result cache
 
@@ -33,7 +33,7 @@ KVM [CI](ci.md) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot.
 
 ## HDR
 
-[HDR evidence](quality-gates.md#display-and-hardware-evidence)
+WM tests check unscaled software popups. Verify scaled luminance on hardware. [HDR evidence](quality-gates.md#display-and-hardware-evidence)
 
 ## Hardware
 

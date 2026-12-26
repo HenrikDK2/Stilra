@@ -56,39 +56,55 @@ impl Staging {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let staging = Self(target.join(format!(".seed-{stamp:x}-{}", std::process::id())));
-        fs::create_dir(&staging.0)?;
+        let path = target.join(format!(".seed-{stamp:x}-{}", std::process::id()));
+        fs::create_dir(&path)?;
 
-        Ok(staging)
+        Ok(Self(path))
     }
 }
 
 impl Drop for Staging {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        if let Err(error) = fs::remove_dir_all(&self.0) {
+            eprintln!(
+                "Cargo cache cleanup failed for {}: {error}",
+                self.0.display()
+            );
+        }
     }
 }
 
 /// True only after installing reusable units; a busy donor remains eligible for retry.
 fn seed(donors: &[&Path], ctx: &Context, profile: &str, existing: Option<&Path>) -> Res<bool> {
     let target = ctx.worktree.join(".target");
+    install_first(donors, &target, profile, existing, |root, build| {
+        copy_donor(root, ctx, profile, build, &packages(root)?)
+    })
+}
+
+fn install_first(
+    donors: &[&Path],
+    target: &Path,
+    profile: &str,
+    existing: Option<&Path>,
+    stage: impl Fn(&Path, &Path) -> Res<bool>,
+) -> Res<bool> {
     let destination = target.join(profile);
-    let staging = Staging::new(&target)?;
-    let staged_profile = staging.0.join(profile);
-    let build = staged_profile.join("build");
     let mut busy = false;
 
     for root in donors {
-        let donor_packages = packages(root)?;
+        // Never reuse a partially copied profile, even if cleanup failed.
+        let staging = Staging::new(target)?;
+        let staged_profile = staging.0.join(profile);
+        let build = staged_profile.join("build");
 
-        match copy_donor(root, ctx, profile, &build, &donor_packages) {
+        match stage(root, &build) {
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 busy = true;
                 continue;
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 // The donor may be cleaned while the worktree is opening.
-                let _ = fs::remove_dir_all(&build);
                 continue;
             }
             Ok(false) => continue,
@@ -297,7 +313,11 @@ fn pinned_to_checkout(config: &str) -> bool {
         line.trim()
             .strip_prefix("linker")
             .and_then(|rest| rest.trim_start().strip_prefix('='))
-            .map(|value| value.trim().trim_matches(['"', '\'']))
+            .and_then(|value| {
+                let value = value.trim_start();
+                let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+                value[1..].split_once(quote).map(|(path, _)| path)
+            })
             .is_some_and(|value| value.contains('/') && !value.starts_with('/'))
     })
 }
@@ -320,29 +340,4 @@ fn package_name(manifest: &str) -> Option<&str> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{package_name, pinned_to_checkout};
-
-    #[test]
-    fn a_linker_path_in_the_checkout_ties_units_to_it() {
-        for (config, pinned) in [
-            ("[target.x]\nlinker = \"tools/link\"\n", true),
-            ("[target.x]\nlinker = \"mold-linker\"\n", false),
-            ("[target.x]\nlinker = \"/usr/bin/cc\"\n", false),
-            ("[build]\ntarget-dir = \".target\"\n", false),
-        ] {
-            assert_eq!(pinned_to_checkout(config), pinned, "{config}");
-        }
-    }
-
-    #[test]
-    fn package_name_reads_only_the_package_table() {
-        let text = concat!(
-            "[workspace]\nname = \"no\"\n[package]\nversion.workspace = true\n",
-            "name = \"yes\"\n[dependencies]\nname = \"no\"\n"
-        );
-
-        assert_eq!(package_name(text), Some("yes"));
-        assert_eq!(package_name("[workspace]\nmembers = []\n"), None);
-    }
-}
+mod tests;

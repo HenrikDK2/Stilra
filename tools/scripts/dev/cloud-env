@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# Source (or `eval "$(cloud-env)"`) in native cloud build environments: stilra-dev prints the exports.
+# Source in native cloud build environments: stilra-dev prints the exports.
 # Bootstrap: put the cloud Rust toolchain on PATH for the stilra-dev build; its output is the full set.
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P) || { return 1 2>/dev/null || exit 1; }
 stilra_cloud_exports=$(
   tools=${STILRA_CLOUD_TOOLS:-/workspace/.stilra-tools}
   if [[ -x $tools/cargo/bin/rustup ]]; then
     export CARGO_HOME="${CARGO_HOME:-$tools/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$tools/rustup}" PATH="$tools/cargo/bin:$PATH"
   fi
-  RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$root/nix/rust-toolchain.toml") && export RUSTUP_TOOLCHAIN
+  RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$root/nix/rust-toolchain.toml") || exit 1
+  export RUSTUP_TOOLCHAIN
   cd "$root" && exec "$root/tools/scripts/dev/stilra-dev" cloud-env --exports
-)
-eval "$stilra_cloud_exports"
-unset stilra_cloud_exports
+) || {
+  stilra_cloud_status=$?
+  unset stilra_cloud_exports
+  return "$stilra_cloud_status" 2>/dev/null || exit "$stilra_cloud_status"
+}
+eval "$stilra_cloud_exports" && unset stilra_cloud_exports

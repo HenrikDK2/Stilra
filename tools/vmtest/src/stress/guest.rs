@@ -88,7 +88,9 @@ pub fn check_sandbox() -> Result<()> {
     );
     let nets: BTreeSet<String> = std::fs::read_dir("/sys/class/net")
         .map_err(|error| error.to_string())?
-        .flatten()
+        .collect::<std::io::Result<Vec<_>>>()
+        .map_err(|error| error.to_string())?
+        .into_iter()
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     ensure!(

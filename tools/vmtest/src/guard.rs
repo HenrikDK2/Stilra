@@ -78,12 +78,20 @@ impl Guard {
     }
 
     pub fn scan(&mut self) -> Result<()> {
+        self.scan_logs(false)
+    }
+
+    pub fn finish(&mut self) -> Result<()> {
+        self.scan_logs(true)
+    }
+
+    fn scan_logs(&mut self, final_scan: bool) -> Result<()> {
         for root in self.roots.clone() {
-            for path in logs_in(&root)
+            for path in logs_in(&root)?
                 .into_iter()
-                .chain(logs_in(&root.join("apps")))
+                .chain(logs_in(&root.join("apps"))?)
             {
-                self.scan_file(&root, &path)?;
+                self.scan_file(&root, &path, final_scan)?;
             }
         }
 
@@ -96,7 +104,7 @@ impl Guard {
         })
     }
 
-    fn scan_file(&mut self, root: &Path, path: &Path) -> Result<()> {
+    fn scan_file(&mut self, root: &Path, path: &Path, final_scan: bool) -> Result<()> {
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -110,9 +118,7 @@ impl Guard {
             .parent()
             .and_then(Path::file_name)
             .is_some_and(|n| n == "apps");
-        let Ok(file) = File::open(path) else {
-            return Ok(());
-        };
+        let file = File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
         let meta = file
             .metadata()
             .map_err(|error| format!("{}: {error}", path.display()))?;
@@ -136,7 +142,7 @@ impl Guard {
                 .read_until(b'\n', &mut raw)
                 .map_err(|error| error.to_string())?
                 == 0
-                || raw.last() != Some(&b'\n')
+                || (!final_scan && raw.last() != Some(&b'\n'))
             {
                 return Ok(());
             }
@@ -168,15 +174,17 @@ impl Guard {
     }
 }
 
-fn logs_in(directory: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = fs::read_dir(directory) else {
-        return Vec::new();
-    };
-    let mut found: Vec<PathBuf> = entries
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.extension().is_some_and(|ext| ext == "log") && path.is_file())
-        .collect();
-    found.sort_unstable();
+fn logs_in(directory: &Path) -> Result<Vec<PathBuf>> {
+    let report = |error| format!("{}: {error}", directory.display());
+    let mut found = Vec::new();
+    for entry in fs::read_dir(directory).map_err(report)? {
+        let path = entry.map_err(report)?.path();
+        if path.extension().is_some_and(|ext| ext == "log") {
+            crate::ensure!(path.is_file(), "not a readable file: {}", path.display());
+            found.push(path);
+        }
+    }
 
-    found
+    found.sort_unstable();
+    Ok(found)
 }

@@ -3,15 +3,33 @@
 # and test builds) link with wild when on PATH, else mold, else the default linker; release,
 # vmtest and every other profile link with mold (cc without it). rustc may pass -fuse-ld=lld and
 # the compiler driver uses the last linker flag, so ours comes last.
-case " $* " in
-  *" -o "*/debug/*)
-    if command -v wild >/dev/null 2>&1; then
-      # gcc runs the `ld` found in a -B directory: a symlink to wild, shared by all builds.
-      dir=${STILRA_WILD_LD:-${TMPDIR:-/tmp}/stilra-wild-ld-$(id -u)}
-      [ -x "$dir/ld" ] || {
-        mkdir -p "$dir" && ln -sf "$(command -v wild)" "$dir/ld.$$" && mv -f "$dir/ld.$$" "$dir/ld"
-      } 2>/dev/null
-      if [ -x "$dir/ld" ]; then
+output= next=
+for arg do
+  if [ "$next" ]; then
+    output=$arg
+    next=
+  else
+    case $arg in
+      -o|--output) next=1 ;;
+      -o?*) output=${arg#-o} ;;
+      --output=*) output=${arg#--output=} ;;
+    esac
+  fi
+done
+case $output in
+  debug/*|*/debug/*)
+    if wild=$(command -v wild) && wild=$(realpath "$wild"); then
+      # Keep parallel toolchains in separate directories. Do not follow
+      # a pre-existing directory owned by a different user in /tmp.
+      cache=${STILRA_WILD_LD:-${TMPDIR:-/tmp}/stilra-wild-ld-$(id -u)}
+      key=$(printf '%s' "$wild" | sha256sum)
+      dir=$cache/${key%% *}
+      if (umask 077; mkdir -p "$cache") &&
+         [ ! -L "$cache" ] && [ "$(stat -c %u "$cache")" = "$(id -u)" ] &&
+         mode=$(stat -c %a "$cache") && [ "$((0$mode & 022))" = 0 ] &&
+         mkdir -p "$dir" &&
+         { [ "$(readlink "$dir/ld")" = "$wild" ] ||
+           { ln -s "$wild" "$dir/ld.$$" && mv -Tf "$dir/ld.$$" "$dir/ld"; }; }; then
         n=$#
         while [ "$n" -gt 0 ]; do
           a=$1; shift; n=$((n - 1))

@@ -185,6 +185,7 @@ fn runner_phases_reject_wrong_run_or_failed_phase() {
 
     for (from, to) in [
         ("\"run_index\":2", "\"run_index\":1"),
+        ("\"run_index\":2", "\"run_index\":2.5"),
         ("\"success\":true", "\"success\":false"),
         ("\"seconds\":0.125", "\"seconds\":-1"),
     ] {
@@ -235,4 +236,24 @@ fn timing_write_failure_does_not_replace_workload_failure() {
         phase(&occupied, "failed", None, || Err("workload failed".into()));
 
     assert_eq!(result.unwrap_err(), "workload failed");
+}
+
+#[test]
+fn rejects_borrowed_captures_before_reading_any_logs() {
+    use stilra_vmtest::stress::verify::verify;
+
+    let fixture = Fixture::new();
+    fixture.save_batch(false);
+    let path = fixture.directory.join("manifest.json");
+    let manifest = fs::read_to_string(&path).unwrap().replace(
+        r#""index":1,"workload_index""#,
+        r#""index":1,"success":true,"exit_code":0,"error":null,"captures":"run-002/captures","workload_index""#,
+    );
+    fs::write(path, manifest).unwrap();
+    let verify_batch = |workloads: &[Vec<&str>]| {
+        verify(&fixture.directory, "HEAD", "revision", workloads).unwrap_err()
+    };
+    let error = verify_batch(&[WORKLOAD.to_vec(), HIDDEN_WORKLOAD.to_vec()]);
+    assert!(error.contains("captures: expected"), "{error}");
+    assert!(verify_batch(&[]).contains("no stress workloads"));
 }

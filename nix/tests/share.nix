@@ -59,7 +59,7 @@ in pkgs.testers.runNixOSTest {
 
     def helper(*args, fail=False):
         quoted = " ".join("'" + a + "'" for a in args)
-        status, out = server.execute(f"{HELPER} {quoted} 2>/tmp/helper.err | cat")
+        status, out = server.execute(f"set -o pipefail; {HELPER} {quoted} 2>/tmp/helper.err | cat")
         if (status != 0) != fail:
             _, err = server.execute("cat /tmp/helper.err")
             raise Exception(

@@ -1,4 +1,4 @@
-# Evaluates the whole system closure (no build) with every Stilra module enabled, file sharing,
+# Evaluates the whole system closure (no build) with the desktop, greeter, ZeroTier directory, file sharing,
 # samba and wsdd included. A module that reads a missing option fails here, not on the owner's host.
 { nixpkgs, pkgs, system, module, packages }:
 let
@@ -13,6 +13,11 @@ let
         fileSystems."/" = { device = "none"; fsType = "tmpfs"; };
         programs.stilra = { enable = true; installDefaults = true; sambaAdmin.enable = true; };
         services.stilra.greeter.enable = true;
+        services.zerotierone.enable = true;
+        programs.stilra.zerotierDirectory = {
+          group = "wheel";
+          networks."0123456789abcdef" = "manual";
+        };
         networking.networkmanager.enable = true;
         networking.nftables.enable = true;
         services.samba = { enable = true; nmbd.enable = false; winbindd.enable = false; };
