@@ -61,7 +61,7 @@ pub struct App {
     queue: stilra_wlclient::wayland_client::QueueHandle<Self>,
     clipboard: Option<Clipboard>,
     screens: LockViews<Self, Screen>,
-    sign_in: handoff::SignIn,
+    sign_in: sign_in::Handoff,
     compositor: Option<u32>,
     /// Absent in tests that choose the picture.
     late: Option<Late>,
@@ -297,7 +297,7 @@ pub fn run() -> Result<i32> {
         queue,
         clipboard,
         screens,
-        sign_in: handoff::SignIn::default(),
+        sign_in: sign_in::Handoff::default(),
         compositor: globals.compositor_pid(),
         late,
         secret: Credential::field(PASSWORD_CAPACITY),

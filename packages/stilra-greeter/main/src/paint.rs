@@ -35,7 +35,6 @@ fn account_row_entries<'a>(
 }
 
 mod handoff;
-pub(super) use handoff::SignIn;
 
 impl App {
     fn output_names(&mut self) -> Vec<(OutputId, [String; 3])> {

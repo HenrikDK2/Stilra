@@ -45,6 +45,7 @@ impl App {
                     if content == Some(id) {
                         self.sign_in.shown(id);
                     }
+
                     screen.draw_rows(
                         (sign_in::Surface { size, scale }, rows),
                         memory,

@@ -19,7 +19,7 @@ use stilra_app::{LockViews, Mailbox, Runtime, lock_views};
 use stilra_lock_screen::{
     Painting,
     feel::Feel,
-    sign_in::{Control, Screen},
+    sign_in::{Control, Handoff, Screen},
 };
 
 use stilra_app::text_field::{Clipboard, ClipboardClient, Credential, Paste};
@@ -61,7 +61,7 @@ impl Stage {
 /// The UI owns each conversation; one request at a time borrows the socket.
 struct App {
     screens: LockViews<Self, Screen>,
-    sign_in: paint::SignIn,
+    sign_in: Handoff,
     seat: Seat<OutputId>,
     pointer: pointer::Feedback,
     queue: stilra_wlclient::wayland_client::QueueHandle<Self>,
@@ -239,7 +239,7 @@ fn run_greeter() -> Result<i32> {
     let screens = greeter_screen_scale(LockViews::request(&globals, &queue)?);
     let mut app = App {
         screens,
-        sign_in: paint::SignIn::default(),
+        sign_in: Handoff::default(),
         seat,
         pointer: pointer::Feedback::new(&globals, &queue),
         queue,
