@@ -167,6 +167,7 @@ fn listed(
         let Some(parent) = Path::new(relative).parent().and_then(Path::to_str) else {
             return false;
         };
+
         let parent: Vec<_> = parent.split('/').map(str::to_string).collect();
         let kind = target.kinds.first().map_or("", String::as_str);
         let Some(names) = names.get(&(package.name.as_str(), kind, target.name.as_str())) else {
@@ -175,6 +176,7 @@ fn listed(
         if target.source == source {
             return names.contains(function.join("::").as_str());
         }
+
         let crate_root = modules(relative);
         paths
             .iter()
@@ -211,6 +213,7 @@ pub fn check(tests: &[Test]) -> Result<Vec<String>> {
         let Some(package) = package.filter(|_| file.ends_with(".rs")) else {
             continue;
         };
+
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
@@ -218,6 +221,7 @@ pub fn check(tests: &[Test]) -> Result<Vec<String>> {
             }
             Err(error) => return Err(format!("{file}: {error}")),
         };
+
         let source = parse(&text);
         renamed.extend(source.renamed.into_iter().map(|r| Renamed::new(&file, r)));
 

@@ -36,6 +36,7 @@ fn report(package: &Package, root: &Path) -> Result<Vec<String>> {
     } else {
         Vec::new()
     };
+
     let names = files
         .iter()
         .filter_map(|file| file.strip_prefix(package.directory()).ok())

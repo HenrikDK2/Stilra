@@ -76,9 +76,11 @@ fn completed(stderr: &str, status: Option<i32>, errors: usize) -> bool {
     else {
         return false;
     };
+
     if summary.get("type").as_str() != Some("summary") {
         return false;
     }
+
     let mut counted = 0u64;
     let mut bits = 0;
     for (index, domain) in ["advisories", "bans", "licenses", "sources"]
@@ -94,6 +96,7 @@ fn completed(stderr: &str, status: Option<i32>, errors: usize) -> bool {
         else {
             return false;
         };
+
         counted += count as u64;
         if count > 0.0 {
             bits |= 1 << index;

@@ -92,6 +92,7 @@ fn sandbox_output(
     if let Some(threads) = threads {
         sandbox.env("RUST_TEST_THREADS", threads);
     }
+
     let output = sandbox
         .arg("env")
         .args(command)
@@ -124,6 +125,7 @@ pub fn plan(
     if candidates.is_empty() {
         return None;
     }
+
     let context = runtime::fingerprint(&request, threads)?;
     let mut plan = Plan {
         skipped: Vec::new(),
@@ -141,6 +143,7 @@ pub fn plan(
         let Some(key) = keyed(&candidate, packages, &plan.context) else {
             continue;
         };
+
         if let Some(millis) = test_cache::lookup(&key) {
             let count = candidate.binary.tests.len();
             plan.skipped.push(candidate.binary.id);
@@ -168,6 +171,7 @@ fn candidate(
     if !test_cache::eligible(&binary, declaration(package).as_ref()) {
         return None;
     }
+
     binary.path = runtime::worktree_path(&binary.path);
     let files = runtime::artifacts(json, &binary, package, journeys)?;
     Some(Candidate { binary, files })
@@ -181,6 +185,7 @@ fn keyed(candidate: &Candidate, packages: &[Package], context: &str) -> Option<S
     if !test_cache::eligible(&candidate.binary, Some(&declared)) {
         return None;
     }
+
     test_cache::key(
         &candidate.binary,
         &declared,

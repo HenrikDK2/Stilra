@@ -271,6 +271,7 @@ fn regular(options: &[String], tail: &[String]) -> ExitCode {
     } else {
         0
     };
+
     let cached = (prepared == 0
         && !super::gate_cache::profile_requested()
         && !options.iter().any(|a| a == "--no-cache" || a == "--no-run"))

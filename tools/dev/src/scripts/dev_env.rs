@@ -76,6 +76,7 @@ fn main(root: &Path, command: &[String]) -> u8 {
         eprintln!("shallow-share: {error}");
         return 1;
     }
+
     let prepared = match super::dev_prepare::prepare(root, &env) {
         Ok(prepared) => prepared,
         Err(super::dev_prepare::Stop::Exit(code)) => return code,

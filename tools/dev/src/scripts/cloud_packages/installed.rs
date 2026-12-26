@@ -9,6 +9,7 @@ pub(super) fn installed(mode: &str, root: &Path) -> bool {
         return is_executable(&root.join("usr/bin/mold"))
             && File::open(root.join("usr/share/vulkan/icd.d/lvp_icd.json")).is_ok();
     }
+
     is_executable(&root.join("usr/bin/bsdtar"))
         && is_executable(&root.join("usr/bin/qemu-system-x86_64"))
         && fs::read_dir(root.join("boot")).is_ok_and(|mut entries| {
@@ -37,6 +38,7 @@ pub(super) fn publish(local: &Path, dest: &Path, cache: &Path) -> Outcome<()> {
     if !dest.try_exists().map_err(report)? {
         return fs::rename(local, dest).map_err(report);
     }
+
     let previous =
         crate::common::persist::Scratch::new(cache, ".incomplete-packages").map_err(report)?;
     let backup = previous.path().join("previous");
@@ -49,6 +51,7 @@ pub(super) fn publish(local: &Path, dest: &Path, cache: &Path) -> Outcome<()> {
             );
             std::mem::forget(previous);
         }
+
         return Err(report(error));
     }
     Ok(())

@@ -27,6 +27,7 @@ impl EnvironmentCase {
             if running.is_empty() && files.is_empty() {
                 return output;
             }
+
             assert!(
                 Instant::now() < deadline,
                 "developer wrapper left processes {running:?} and attempt files {files:?}"

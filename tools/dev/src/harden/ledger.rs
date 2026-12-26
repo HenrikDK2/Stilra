@@ -52,6 +52,7 @@ fn existing(path: &Path) -> Result<BTreeMap<String, Row>> {
     if lines.next() != Some(header.as_str()) || lines.next() != Some(separator.as_str()) {
         return Err(format!("{}: invalid ledger header", path.display()));
     }
+
     for (index, line) in lines
         .enumerate()
         .filter(|(_, line)| !line.trim().is_empty())
@@ -158,6 +159,7 @@ fn ledger(args: &[String]) -> Result<u8> {
     let Some(out) = args.first().filter(|a| !a.starts_with('-')) else {
         return Err("usage: just harden-ledger OUT.md [INPUT...]".into());
     };
+
     let path = Path::new(out);
     let lock = std::fs::OpenOptions::new()
         .create(true)
@@ -169,6 +171,7 @@ fn ledger(args: &[String]) -> Result<u8> {
     if !bad.is_empty() {
         return Err(bad.join("\n"));
     }
+
     crate::common::persist::write(path, render(&rows).as_bytes())
         .map_err(|error| format!("{out}: {error}"))?;
     let counts: Vec<String> = SEVERITIES

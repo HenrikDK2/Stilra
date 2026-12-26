@@ -37,6 +37,7 @@ pub fn decompress(data: &[u8], limit: usize) -> Result<Vec<u8>> {
     {
         return Err("zlib: bad header".into());
     }
+
     let trailer = data.len() - 4;
     let (out, used) =
         inflate(&data[2..trailer], limit).map_err(|error| format!("zlib: {error}"))?;

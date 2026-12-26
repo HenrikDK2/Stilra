@@ -98,6 +98,7 @@ impl Gate {
         } else {
             command.status().map(|status| (status, Vec::new()))
         };
+
         let (code, stdout) = match outcome {
             Ok((status, stdout)) => (status.code().unwrap_or(-1), stdout),
             Err(error) => {
@@ -155,6 +156,7 @@ fn run_suites(
             if let Err(error) = std::io::stdout().write_all(&result.stdout) {
                 eprintln!("test artifacts: could not print command output: {error}");
             }
+
             return result.code;
         }
 

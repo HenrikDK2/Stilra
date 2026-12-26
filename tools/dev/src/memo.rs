@@ -97,6 +97,7 @@ pub fn exe_digest(directory: &Path) -> Option<String> {
     {
         return Some(hex);
     }
+
     let hex = sha256(&std::fs::read(exe).ok()?);
     let _ = std::fs::create_dir_all(directory);
     let _ = crate::common::persist::write(&note, format!("{stamp}{hex}").as_bytes());

@@ -167,6 +167,7 @@ fn block_comment_end(text: &str, at: usize) -> usize {
                 continue;
             }
         }
+
         cursor += 2;
     }
     text.len()

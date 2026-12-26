@@ -59,6 +59,7 @@ fn a_test_counts_only_under_its_own_modules() {
             target("other", "test", "p/tests/other.rs"),
         ],
     };
+
     let names = BTreeMap::from([
         (("p", "lib", "p"), BTreeSet::from(["state::tests::known"])),
         (

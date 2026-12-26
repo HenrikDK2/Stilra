@@ -200,6 +200,7 @@ mod tests {
         ] {
             assert!(Json::parse(text).is_err(), "{text:?}");
         }
+
         assert_eq!(
             Json::parse(r#""\ud83d\ude00""#).unwrap().as_str(),
             Some("😀")

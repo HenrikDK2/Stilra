@@ -21,6 +21,7 @@ fn problems(file: &str, text: &str, tests: &[Test]) -> Vec<String> {
             problems.push(format!("{place}: {error}"));
             continue;
         }
+
         let Some(expression) = &command.filter else {
             continue;
         };

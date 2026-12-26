@@ -83,6 +83,7 @@ impl Fixture {
             repo.write(name, script);
             fs::set_permissions(repo.dir.join(name), fs::Permissions::from_mode(0o755)).unwrap();
         }
+
         for profile in ["debug", "bench-fast"] {
             let quote = |name| Json::Str(repo.dir.join(name).display().to_string()).write();
             let target = quote(".target");
@@ -101,6 +102,7 @@ impl Fixture {
                 "stale wallpaper",
             );
         }
+
         repo.write(".target/runtime/dbus-daemon", "#!/bin/sh\necho one\n");
         fs::set_permissions(
             repo.dir.join(".target/runtime/dbus-daemon"),

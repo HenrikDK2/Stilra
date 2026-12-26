@@ -46,6 +46,7 @@ fn arguments(args: &[String]) -> Result<(Vec<&str>, bool)> {
             value => operands.push(value),
         }
     }
+
     if operands.len() > 2 {
         return Err(USAGE.into());
     }

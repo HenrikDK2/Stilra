@@ -110,6 +110,7 @@ fn configure_nix(config: &Config) -> Result<()> {
     } else if !existing.is_empty() {
         existing.push_str("\n\n");
     }
+
     existing.push_str(&block);
     common::persist::write(&config.conf, existing.as_bytes()).map_err(failed)?;
     println!("configured {}", config.conf.display());

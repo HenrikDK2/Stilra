@@ -239,6 +239,7 @@ fn codes(
         if distance > out.len() {
             return Err("distance too far back");
         }
+
         check_output(out, limit, length)?;
         let start = out.len() - distance;
         for offset in 0..length {

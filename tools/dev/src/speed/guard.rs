@@ -15,6 +15,7 @@ pub fn append_comment(root: &Path, relative: &str) -> Result<(), String> {
             path.display()
         ));
     }
+
     OpenOptions::new()
         .append(true)
         .open(real)

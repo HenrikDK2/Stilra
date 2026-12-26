@@ -59,6 +59,7 @@ pub fn declared(manifest: &str) -> Option<Declared> {
             .collect::<Option<Vec<_>>>()?,
         Some(_) => return None,
     };
+
     Some(Declared {
         unit: flag("unit")?,
         integration: flag("integration")?,
@@ -72,6 +73,7 @@ pub fn binaries(list: &Json) -> Option<Vec<Binary>> {
     let Json::Obj(suites) = list.get("rust-suites") else {
         return None;
     };
+
     let mut ids = std::collections::BTreeSet::new();
     let mut listed = 0;
     let mut binaries = Vec::new();
@@ -80,12 +82,14 @@ pub fn binaries(list: &Json) -> Option<Vec<Binary>> {
         if id.is_empty() || !ids.insert(id) {
             return None;
         }
+
         let package = required(suite, "package-name")?;
         let path = PathBuf::from(required(suite, "binary-path")?);
         let kind = required(suite, "kind")?;
         if !path.is_absolute() {
             return None;
         }
+
         let cases = suite.get("testcases");
         let tests = match (suite.get("status").as_str(), cases) {
             (Some("skipped"), Json::Null) => continue,
@@ -96,6 +100,7 @@ pub fn binaries(list: &Json) -> Option<Vec<Binary>> {
             }
             _ => return None,
         };
+
         binaries.push(Binary {
             id: id.clone(),
             package,
@@ -123,6 +128,7 @@ fn matching_tests(cases: &[(String, Json)]) -> Option<Vec<String>> {
         if name.is_empty() || !names.insert(name) {
             return None;
         }
+
         match case.get("filter-match").get("status").as_str() {
             Some("matches") => tests.push(name.clone()),
             Some("mismatch") => {}
@@ -164,6 +170,7 @@ fn file_hash(path: &Path) -> Option<String> {
     if !before.is_file() {
         return None;
     }
+
     let mut bytes = file.take(before.len().saturating_add(1));
     let mut digest = Sha256::default();
     let mut block = [0; 32 * 1024];
@@ -172,8 +179,10 @@ fn file_hash(path: &Path) -> Option<String> {
         if count == 0 {
             break;
         }
+
         digest.update(&block[..count]);
     }
+
     let stamp = super::cache_files::stamp;
     (stamp(&before) == stamp(&bytes.into_inner().metadata().ok()?)
         && stamp(&before) == stamp(&std::fs::metadata(path).ok()?))
@@ -193,6 +202,7 @@ fn files_below(path: &Path, out: &mut Vec<PathBuf>, recursive: bool) -> std::io:
             {
                 continue;
             }
+
             files_below(&child.path(), out, recursive)?;
         }
     } else {
@@ -210,6 +220,7 @@ fn input_files(root: &Path) -> std::io::Result<Vec<PathBuf>> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
+
     files.sort_unstable();
     Ok(files)
 }
@@ -250,6 +261,7 @@ pub fn key(
     for test in &binary.tests {
         part(&mut digest, "case", test.as_bytes());
     }
+
     for file in runtime {
         part(
             &mut digest,
@@ -258,6 +270,7 @@ pub fn key(
         );
         part(&mut digest, "runtime-bytes", file_hash(file)?.as_bytes());
     }
+
     // Non-Rust package files (fixtures, data) are runtime inputs; Rust sources are in the binary.
     hash_tree(&mut digest, &[package_dir.to_path_buf()], true)?;
     let inputs: Vec<PathBuf> = declared

@@ -45,12 +45,14 @@ fn scan_files(paths: &[String], memory: Option<&Clean>) -> (Vec<String>, Vec<u12
                 continue;
             }
         };
+
         // Without a memory nothing is remembered: skip hashing.
         let id = memory.map_or(0, |_| digest(source.as_bytes()));
         if memory.is_some_and(|m| m.knows(id)) {
             clean.push(id);
             continue;
         }
+
         let hits = rules(&source).1;
         clean.extend((memory.is_some() && hits.is_empty()).then_some(id));
         for hit in hits {
@@ -83,6 +85,7 @@ pub fn check() -> Result<()> {
                         let Some(batch) = batches.get(at) else {
                             break;
                         };
+
                         let (issues, ok) =
                             std::panic::catch_unwind(|| scan_files(batch, memory.as_ref()))
                                 .unwrap_or_else(|_| {

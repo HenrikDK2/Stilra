@@ -75,6 +75,7 @@ fn write_staged(path: &Path, bytes: &[u8], preserve_permissions: bool) -> io::Re
     if preserve_permissions && let Some(permissions) = old {
         file.set_permissions(permissions)?;
     }
+
     file.write_all(bytes)?;
     file.sync_all()?;
     fs::rename(staged, path)?;

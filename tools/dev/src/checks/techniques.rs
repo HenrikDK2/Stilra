@@ -53,6 +53,7 @@ fn entries_in(text: &str) -> std::result::Result<Vec<Entry>, String> {
                 "{REGISTER}:{number}: value of {key} must be quoted"
             ));
         }
+
         let key = key.trim();
         let value = value[1..value.len() - 1].to_owned();
         if entry.keys.insert(key.to_owned(), value).is_some() {

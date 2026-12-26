@@ -210,6 +210,7 @@ pub fn scan(
                 continue;
             }
         };
+
         for source in files {
             let Some(local) = sources.relative(name, &source) else {
                 continue;

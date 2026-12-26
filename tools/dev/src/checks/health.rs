@@ -35,6 +35,7 @@ pub fn run(_args: &[String]) -> ExitCode {
         for (name, args) in RULES {
             save(classify(name, std::panic::catch_unwind(|| run(args))));
         }
+
         for (name, handle) in background {
             save(classify(name, handle.join()));
         }

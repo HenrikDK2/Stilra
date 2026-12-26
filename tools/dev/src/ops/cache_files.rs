@@ -171,12 +171,14 @@ fn content_hashes(paths: &[&PathBuf]) -> Result<Vec<String>, String> {
             {
                 return Err("sha256sum output does not match the requested input".into());
             }
+
             hashes.push(
                 std::str::from_utf8(hash)
                     .map_err(|error| error.to_string())?
                     .to_owned(),
             );
         }
+
         if records.next().is_some() {
             return Err("unexpected sha256sum output".into());
         }
@@ -252,6 +254,7 @@ pub(super) fn add_external_paths(
             }
             Err(error) => return Err(format!("{}: {error}", path.display())),
         };
+
         digest.update(resolved.as_os_str().as_encoded_bytes());
         digest.update(&[0]);
 

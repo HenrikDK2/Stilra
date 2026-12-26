@@ -105,6 +105,7 @@ pub fn record_green(tree: &str, selected: &str) {
     if context().as_deref() != Some(selected) {
         return;
     }
+
     let file = green_file();
     if let Err(error) =
         crate::common::persist::write(&file, format!("{tree}\n{selected}\n").as_bytes())

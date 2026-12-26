@@ -37,6 +37,7 @@ fn install(hook: &Path, uninstall: bool) -> Result<()> {
         Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(failure) => return Err(error(failure)),
     };
+
     match (uninstall, state) {
         (true, Some(true)) => {
             std::fs::remove_file(hook).map_err(error)?;

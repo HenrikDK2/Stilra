@@ -41,10 +41,12 @@ impl Case {
             if let Some(value) = field(current) {
                 return Some(value);
             }
+
             let base = current.base.as_deref()?;
             if !seen.insert(base) {
                 return None;
             }
+
             current = records(base)?;
         }
     }
@@ -72,6 +74,7 @@ fn groups(tokens: &[Token]) -> impl Iterator<Item = &[Token]> {
                 "" => true,
                 _ => false,
             };
+
             if separator {
                 let item = &tokens[start..index];
                 start = index + 1;
@@ -98,11 +101,13 @@ fn text(token: &Token) -> Option<String> {
     if token.kind != Kind::Str {
         return None;
     }
+
     let (_, after_open) = token.value.split_once('"')?;
     let (body, _) = after_open.rsplit_once('"')?;
     if !token.value.starts_with('"') {
         return Some(body.to_owned());
     }
+
     let mut characters = body.chars().peekable();
     let mut result = String::new();
     while let Some(character) = characters.next() {
@@ -112,6 +117,7 @@ fn text(token: &Token) -> Option<String> {
                     while characters.peek().is_some_and(|c| c.is_whitespace()) {
                         characters.next();
                     }
+
                     continue;
                 }
                 'n' => '\n',
@@ -122,6 +128,7 @@ fn text(token: &Token) -> Option<String> {
         } else {
             character
         };
+
         result.push(character);
     }
     Some(result)
@@ -190,6 +197,7 @@ fn literal_case(tokens: &[Token]) -> Option<Case> {
     if word(tokens, 0) != "const" || word(tokens, 2) != ":" {
         return None;
     }
+
     let head = tokens
         .iter()
         .take_while(|token| !matches!(token.value.as_str(), "{" | ";"));
@@ -202,6 +210,7 @@ fn literal_case(tokens: &[Token]) -> Option<Case> {
     {
         return None;
     }
+
     let body = &tokens[opening + 1..];
     let closing = end(body, "{", "}")?;
     Some(fields(word(tokens, 1), tokens[0].line, &body[..closing]))
@@ -236,6 +245,7 @@ fn macro_cases(tokens: &[Token]) -> impl Iterator<Item = Case> {
         if token.value != "meta" || word(call, 1) != "!" || word(call, 2) != "(" {
             return None;
         }
+
         let length = end(&call[3..], "(", ")")?;
         let mut args = groups(&call[3..3 + length]);
         let constant = args.next()?.first()?.value.as_str();
@@ -250,6 +260,7 @@ pub(crate) fn cases(source: &str) -> Vec<Case> {
     if !source.contains("Meta") {
         return Vec::new();
     }
+
     let tokens: Vec<_> = lex(source)
         .into_iter()
         .filter(|token| !matches!(token.kind, Kind::Doc | Kind::Cmt))

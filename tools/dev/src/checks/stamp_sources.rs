@@ -156,6 +156,7 @@ mod tests {
         let edited = temp.write("edit.rs", "old");
         let control = temp.write("control.rs", "unmodified");
         git(&["add", "."]);
+
         let manifest = root.join("source-manifest");
         stamp(root, &manifest).unwrap();
         fs::write(&edited, "new").unwrap();

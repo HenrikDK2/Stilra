@@ -48,6 +48,7 @@ fn sources() -> Result<(Vec<Source>, usize)> {
         if !name.ends_with(".rs") {
             continue;
         }
+
         let product = !name.starts_with("libs/support/")
             && !name.starts_with("packages/stilra-wm/bench/")
             && !name
@@ -67,6 +68,7 @@ fn sources() -> Result<(Vec<Source>, usize)> {
             }
             Err(error) => return Err(format!("{name}: {error}")),
         };
+
         if product {
             all.push((name, text));
         } else {
@@ -77,6 +79,7 @@ fn sources() -> Result<(Vec<Source>, usize)> {
     if shipped == 0 {
         return Err("no shipped Rust sources to scan".into());
     }
+
     all.extend(support);
     Ok((all, shipped))
 }
@@ -227,6 +230,7 @@ fn execute(args: &[String]) -> Result<bool> {
             if args.len() < 2 {
                 return Err("check-test-switches --binaries requires one or more files".into());
             }
+
             let binaries = args[1..]
                 .iter()
                 .map(|path| read_binary(Path::new(path)))

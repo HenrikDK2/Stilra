@@ -12,6 +12,7 @@ pub(super) fn ready(mut reader: UnixStream, deadline: Instant) -> Result<()> {
         if remaining.is_zero() {
             return Err("wm readiness timed out".into());
         }
+
         reader
             .set_read_timeout(Some(remaining))
             .map_err(|e| format!("wm readiness: {e}"))?;

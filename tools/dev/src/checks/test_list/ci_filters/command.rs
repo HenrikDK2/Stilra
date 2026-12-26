@@ -107,6 +107,7 @@ impl Command {
                 }
                 _ => Ok(()),
             };
+
             if let Err(error) = check {
                 command.problem.get_or_insert(error);
             }

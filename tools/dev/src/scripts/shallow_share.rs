@@ -27,6 +27,7 @@ pub fn share(dir: &str) -> crate::common::Result<bool> {
     let Some((gitdir, common)) = linked(Path::new(dir)) else {
         return Ok(false);
     };
+
     let shallow = common.join("shallow");
     let target = gitdir.join("shallow");
     let lock = std::fs::OpenOptions::new()

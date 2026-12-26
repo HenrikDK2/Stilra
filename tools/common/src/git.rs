@@ -79,6 +79,7 @@ pub fn blob_ids(root: &std::path::Path, files: &[String]) -> Result<Vec<String>>
                 String::from_utf8_lossy(&output.stderr)
             ));
         }
+
         let text = std::str::from_utf8(&output.stdout)
             .map_err(|error| format!("git hash-object: {error}"))?;
         ids.extend(parse_blob_ids(text, batch.len())?);

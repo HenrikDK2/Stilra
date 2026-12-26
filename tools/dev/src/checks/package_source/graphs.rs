@@ -66,6 +66,7 @@ fn same_files(original: &Path, target: &Path, relative: &Path) -> Result<()> {
             relative.display()
         ));
     }
+
     let identical = if kind.is_dir() {
         for entry in fs::read_dir(&path).map_err(error)? {
             let entry = entry.map_err(error)?;
@@ -79,6 +80,7 @@ fn same_files(original: &Path, target: &Path, relative: &Path) -> Result<()> {
         io(fs::read(&path), &path.display().to_string())?
             == io(fs::read(&output), &output.display().to_string())?
     };
+
     if !identical {
         return Err(format!("{}: source bytes differ", relative.display()));
     }
@@ -159,6 +161,7 @@ impl Graph<'_> {
                 let Json::Arr(paths) = scope.get(key) else {
                     return Err(format!("missing {key} for {name}"));
                 };
+
                 for path in paths {
                     let path = Path::new(
                         path.as_str()

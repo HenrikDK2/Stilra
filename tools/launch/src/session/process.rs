@@ -37,6 +37,7 @@ fn parse_stat(stat: &str) -> Result<Option<String>> {
     ) {
         return Ok(None);
     }
+
     let token = fields.nth(18).ok_or("missing process start token")?;
     if !token.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err("invalid process start token".into());
@@ -56,6 +57,7 @@ pub fn signal(pid: u32, token: &str, name: &str) -> Result<bool> {
     if exited(pid, token)? {
         return Ok(false);
     }
+
     match send_signal(pid, name) {
         Ok(()) => Ok(true),
         Err(_) if exited(pid, token)? => Ok(false),

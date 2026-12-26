@@ -61,6 +61,7 @@ pub fn keep(logs: &Path, stages: &[(String, Stage)], start: SystemTime) -> Resul
     if previous {
         fs::rename(&folder, &backup).map_err(failed)?;
     }
+
     if let Err(error) = fs::rename(scratch.path(), &folder) {
         if previous {
             fs::rename(&backup, &folder).map_err(|restore| {
@@ -70,8 +71,10 @@ pub fn keep(logs: &Path, stages: &[(String, Stage)], start: SystemTime) -> Resul
                 )
             })?;
         }
+
         return Err(failed(error));
     }
+
     if previous {
         fs::remove_dir_all(&backup).map_err(failed)?;
     }

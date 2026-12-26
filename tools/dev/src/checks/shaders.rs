@@ -27,12 +27,14 @@ fn inventory(directory: &Path, write: bool) -> Result<Vec<String>> {
         ) {
             continue;
         }
+
         if !entry.file_type().map_err(error)?.is_file() {
             return Err(format!(
                 "{}: expected a regular shader file",
                 entry.path().display()
             ));
         }
+
         if name == source {
             sources.insert(source.to_owned());
         } else {
@@ -43,6 +45,7 @@ fn inventory(directory: &Path, write: bool) -> Result<Vec<String>> {
     if sources.is_empty() {
         return Err(format!("{}: no shader sources", directory.display()));
     }
+
     let missing: Vec<_> = sources.difference(&binaries).collect();
     let orphaned: Vec<_> = binaries.difference(&sources).collect();
     if (!write && !missing.is_empty()) || !orphaned.is_empty() {
@@ -50,6 +53,7 @@ fn inventory(directory: &Path, write: bool) -> Result<Vec<String>> {
             "shader pairs: missing binaries {missing:?}; orphan binaries {orphaned:?}"
         ));
     }
+
     let mut names: Vec<_> = sources.into_iter().collect();
     names.sort_by_key(|name| !name.ends_with(".vert"));
     Ok(names)
@@ -128,6 +132,7 @@ fn run_mode(write: bool) -> Result<()> {
         for name in &names {
             build(&directory, name, &scratch.join(format!("{name}.spv")))?;
         }
+
         for name in &names {
             let compiled = scratch.join(format!("{name}.spv"));
             let destination = directory.join(format!("{name}.spv"));

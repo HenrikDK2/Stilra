@@ -101,6 +101,7 @@ impl<'a> Request<'a> {
             appimage = Some(host::resolve(Path::new(path))?);
             command = &command[2..];
         }
+
         if command.first().is_some_and(|arg| arg == "--") {
             command = &command[1..];
         }

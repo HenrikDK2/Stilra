@@ -97,6 +97,7 @@ fn declares(text: &str, function: &str) -> bool {
         if matches!(kind, Kind::Doc | Kind::Cmt) {
             return;
         }
+
         let token = &text[start..end];
         found |=
             after_fn && kind == Kind::Id && token.strip_prefix("r#").unwrap_or(token) == function;

@@ -67,10 +67,12 @@ impl Ucd {
             if data.is_empty() {
                 continue;
             }
+
             let fields: Vec<&str> = data.split(';').map(str::trim).collect();
             let [code, status, mapping, ""] = fields.as_slice() else {
                 return Err(format!("invalid CaseFolding.txt row {line:?}"));
             };
+
             let code = scalar(code)?;
             let mapping = scalars(mapping)?;
             if mapping.is_empty() || !matches!(*status, "C" | "F" | "S" | "T") {
@@ -113,6 +115,7 @@ impl Ucd {
             if data.is_empty() {
                 continue;
             }
+
             let (range, property) = data
                 .split_once(';')
                 .ok_or_else(|| format!("invalid DerivedNormalizationProps.txt row {line:?}"))?;
@@ -122,6 +125,7 @@ impl Ucd {
                 if first > last {
                     return Err(format!("reversed Unicode range {line:?}"));
                 }
+
                 excluded.extend(first..=last);
             }
         }

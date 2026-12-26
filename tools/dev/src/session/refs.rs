@@ -23,6 +23,7 @@ fn read_until(stream: &mut UnixStream, buffer: &mut [u8], deadline: Instant) -> 
     if remaining.is_zero() {
         return Err(io::ErrorKind::TimedOut.into());
     }
+
     stream.set_read_timeout(Some(remaining))?;
     stream.read(buffer)
 }
@@ -44,6 +45,7 @@ fn pump(
                     break;
                 }
             };
+
             if sender.send(item).is_err() {
                 break;
             }
@@ -73,10 +75,12 @@ fn wait_until(child: &mut Child, deadline: Instant) -> io::Result<Option<ExitSta
         if let Some(done) = child.try_wait()? {
             return Ok(Some(done));
         }
+
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             return Ok(None);
         }
+
         std::thread::sleep(remaining.min(Duration::from_millis(5)));
     }
 }
@@ -170,11 +174,13 @@ pub fn reference_output(
                         } else {
                             error = Some(failure.to_string());
                         }
+
                         break;
                     }
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 }
             }
+
             drop(receiver);
             if timed_out {
                 status = "timeout";
@@ -185,17 +191,20 @@ pub fn reference_output(
                     Err(failure) => error = Some(failure.to_string()),
                 }
             }
+
             if !matches!(status, "complete" | "failed")
                 && let Err(failure) = stop_group(&mut child)
             {
                 error.get_or_insert(failure.to_string());
             }
+
             for reader in readers {
                 if reader.join().is_err() {
                     status = "incomplete";
                     error.get_or_insert("reference reader panicked".into());
                 }
             }
+
             code = reap(child, deadline, &mut error);
         }
     }

@@ -78,6 +78,7 @@ impl LaunchCase {
             }
             std::thread::sleep(Duration::from_millis(10));
         };
+
         let collect = |name| {
             let file = File::open(output.path().join(name)).expect("open fixture output");
             let length = file.metadata().expect("fixture output size").len();

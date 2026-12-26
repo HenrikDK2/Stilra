@@ -218,6 +218,7 @@ fn every_explicit_profile_request_produces_its_artifact() {
         );
         fs::remove_file(fixture.repo.dir.join(profile)).unwrap();
     }
+
     assert_eq!(fixture.calls(), 3);
     assert_eq!(fixture.markers(), 1);
 }

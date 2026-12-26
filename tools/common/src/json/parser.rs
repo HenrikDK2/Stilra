@@ -63,6 +63,7 @@ impl<'a> Parser<'a> {
         while self.bytes.get(self.at).is_some_and(u8::is_ascii_digit) {
             self.at += 1;
         }
+
         if self.at == start {
             return Err(self.error("expected a digit"));
         }
@@ -77,10 +78,12 @@ impl<'a> Parser<'a> {
         } else {
             self.digits()?;
         }
+
         if self.bytes.get(self.at) == Some(&b'.') {
             self.at += 1;
             self.digits()?;
         }
+
         if matches!(self.bytes.get(self.at), Some(b'e' | b'E')) {
             self.at += 1;
             self.at += usize::from(matches!(self.bytes.get(self.at), Some(b'+' | b'-')));
@@ -130,6 +133,7 @@ impl<'a> Parser<'a> {
         if !self.eat(b'{') {
             return Err(self.error("expected object"));
         }
+
         let mut keys = std::collections::HashSet::new();
         if self.eat(b'}') {
             return Ok(());
@@ -144,6 +148,7 @@ impl<'a> Parser<'a> {
             if !self.eat(b':') {
                 return Err(self.error("expected :"));
             }
+
             self.space();
             let start = self.at;
             let value = self.value()?;
@@ -231,6 +236,7 @@ impl<'a> Parser<'a> {
             if !(0xDC00..0xE000).contains(&low) {
                 return Err(self.error("bad low surrogate"));
             }
+
             code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
         }
 

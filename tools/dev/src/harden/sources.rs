@@ -164,6 +164,7 @@ pub fn audit_lines(text: &str) -> Result<Vec<Finding>, String> {
             table = true;
             continue;
         }
+
         let candidate = cells
             .get(1)
             .is_some_and(|class| matches!(*class, "sec" | "bug"));
@@ -177,6 +178,7 @@ pub fn audit_lines(text: &str) -> Result<Vec<Finding>, String> {
         if cells.len() < 5 || !candidate || cells[..5].iter().any(|cell| cell.is_empty()) {
             return Err(format!("line {}: malformed audit finding", line_number + 1));
         }
+
         let severity = cells[2].to_lowercase();
         if !SEVERITIES.contains(&severity.as_str()) {
             return Err(format!(
@@ -184,6 +186,7 @@ pub fn audit_lines(text: &str) -> Result<Vec<Finding>, String> {
                 line_number + 1
             ));
         }
+
         found.push(Finding {
             id: cells[0].into(),
             class: cells[1].into(),
@@ -225,6 +228,7 @@ pub fn parse_path(path: &Path) -> Result<Vec<Finding>, String> {
                 .map_err(|error| format!("{}:{}: {error}", path.display(), index + 1))?;
         }
     }
+
     let mut found = deny_json(&text);
     found.extend(sanitizer_log(&name, &text, None));
     found.extend(ci_log(&text));

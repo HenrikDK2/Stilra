@@ -88,6 +88,7 @@ fn continuous_output_and_inherited_streams_respect_the_reference_budget() {
                 "descendant is still running: {result:?}"
             ),
         }
+
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }

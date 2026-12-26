@@ -12,6 +12,7 @@ fn formatting_checks_a_same_size_edit_with_its_old_timestamp() {
         &repo.dir.join(".target/bin/rustfmt"),
         "#!/bin/sh\nfor path in \"$@\"; do if [ -f \"$path\" ] && [ \"$(cat \"$path\")\" = 'bad!' ]; then exit 23; fi; done\n",
     );
+
     let run = || {
         let path = std::env::join_paths(
             std::iter::once(repo.dir.join(".target/bin"))
@@ -71,6 +72,7 @@ fn files_runtime_keys_distinguish_binary_edits_and_retain_the_last_good_link() {
         let output = run();
         assert!(output.status.success(), "{output:?}");
     }
+
     assert_eq!(
         fs::read_to_string(repo.dir.join(".target/nix-calls"))
             .unwrap()

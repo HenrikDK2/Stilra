@@ -14,6 +14,7 @@ fn tracked_rust_files() -> Result<Vec<String>> {
         if !file.ends_with(".rs") {
             continue;
         }
+
         match std::fs::metadata(repo::root().join(&file)) {
             Ok(info) if info.is_file() => files.push(file),
             Ok(_) => return Err(format!("{file}: expected a regular Rust source")),
@@ -79,6 +80,7 @@ pub fn check() -> Result<()> {
     if pending.is_empty() {
         return Ok(());
     }
+
     run_rustfmt(&pending)?;
 
     let checked: Vec<_> = pending.iter().map(|(name, _)| (*name).clone()).collect();
@@ -101,6 +103,7 @@ pub fn check() -> Result<()> {
         std::fs::create_dir_all(parent)
             .map_err(|error| format!("{}: {error}", parent.display()))?;
     }
+
     crate::common::persist::write(&cache, format!("{body}\n").as_bytes())
         .map_err(|error| format!("{}: {error}", cache.display()))
 }

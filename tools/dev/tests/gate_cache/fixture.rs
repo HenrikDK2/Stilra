@@ -111,6 +111,7 @@ impl Fixture {
         if changed {
             command.arg("--changed");
         }
+
         command
             .args(extra)
             .env_clear()
@@ -121,6 +122,7 @@ impl Fixture {
         if let Some(profile) = profile {
             command.env("WM_PROFILE", profile);
         }
+
         let output = command.output().unwrap();
         assert!(output.status.success(), "{output:?}");
         String::from_utf8(output.stdout).unwrap()

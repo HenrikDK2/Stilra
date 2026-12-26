@@ -21,6 +21,7 @@ fn risks<'a>(sources: impl IntoIterator<Item = &'a Source>) -> (Vec<String>, usi
         let Some((package, _)) = name.split_once("/tests/") else {
             continue;
         };
+
         packages.entry(package).or_default().extend(
             journey_meta::cases(text)
                 .into_iter()

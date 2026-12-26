@@ -21,6 +21,7 @@ pub(super) fn group_end(tokens: &[Token], start: usize) -> Option<usize> {
         "<" => ">",
         _ => return None,
     };
+
     let (mut depth, mut at) = (1, start + 1);
     while let Some(token) = tokens.get(at) {
         match token.value.as_str() {
@@ -38,6 +39,7 @@ pub(super) fn group_end(tokens: &[Token], start: usize) -> Option<usize> {
             ")" | "]" | "}" | ";" if open == "<" => return None,
             _ => {}
         }
+
         at += 1;
     }
     None
@@ -72,6 +74,7 @@ impl Scopes {
                     } else {
                         Scope::Fields
                     };
+
                     self.bodies.insert(body, scope);
                 }
             }
@@ -108,6 +111,7 @@ fn field_body(tokens: &[Token], mut at: usize, item: &str) -> Option<usize> {
     if item == "fn" {
         return None;
     }
+
     while let Some(token) = tokens.get(at) {
         at = match token.value.as_str() {
             "{" => return Some(at),
@@ -132,6 +136,7 @@ fn declaration(tokens: &[Token], mut at: usize) -> Option<Declaration> {
             at = group_end(tokens, at)?;
         }
     }
+
     loop {
         let next = word(tokens, at + 1);
         match word(tokens, at) {
@@ -147,6 +152,7 @@ fn declaration(tokens: &[Token], mut at: usize) -> Option<Declaration> {
             "macro_rules" if next == "!" => return Some(Declaration::Body),
             _ => return None,
         }
+
         at += 1;
     }
 }
@@ -172,6 +178,7 @@ fn block_expression(tokens: &[Token], start: usize) -> bool {
         }
         _ => {}
     }
+
     let mut at = start + usize::from(word(tokens, start) == "::");
     while identifier(tokens, at) {
         match word(tokens, at + 1) {

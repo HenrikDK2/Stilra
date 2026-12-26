@@ -87,6 +87,7 @@ pub(super) fn without_test_items(source: &str, code: String) -> String {
     if !source.contains("cfg") && !source.contains("test") {
         return code;
     }
+
     let tokens: Vec<_> = lex(source)
         .into_iter()
         .filter(|token| !matches!(token.kind, Kind::Doc | Kind::Cmt))
@@ -102,6 +103,7 @@ pub(super) fn without_test_items(source: &str, code: String) -> String {
             let Some(end) = item::group_end(&tokens, at + 1) else {
                 break;
             };
+
             let words: Vec<_> = tokens[at..end]
                 .iter()
                 .map(|token| token.value.as_str())
@@ -109,6 +111,7 @@ pub(super) fn without_test_items(source: &str, code: String) -> String {
             test |= only_for_tests(&words) || is_test_attribute(&tokens[at + 2..end - 1]);
             at = end;
         }
+
         if test && let Some(end) = item::item_end(&tokens, at, scopes.in_fields()) {
             let token = &tokens[end - 1];
             for byte in &mut code[tokens[first].offset..token.offset + token.value.len()] {
@@ -116,6 +119,7 @@ pub(super) fn without_test_items(source: &str, code: String) -> String {
                     *byte = b' ';
                 }
             }
+
             at = end;
         } else if at == first {
             scopes.step(&tokens, at);

@@ -71,9 +71,11 @@ fn copy(source: &Path, target: &Path, path: &Path) -> Result<()> {
         // A gitlink is not a source file in this checkout.
         return Ok(());
     }
+
     if let Some(parent) = sibling.parent() {
         fs::create_dir_all(parent).map_err(failure)?;
     }
+
     if info.is_symlink() {
         symlink(fs::read_link(&original).map_err(failure)?, sibling).map_err(failure)
     } else {
@@ -103,6 +105,7 @@ mod tests {
             "base",
         ]))
         .unwrap();
+
         fs::write(&live, "unstaged").unwrap();
         let copy = create(root).unwrap();
         let edited = copy.path().join("src/lib.rs");

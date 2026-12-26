@@ -110,6 +110,7 @@ pub fn release_binaries(crates: &BTreeSet<String>) -> Result<Vec<PathBuf>> {
             "invalid shipped crate selection, missing {missing:?}"
         ));
     }
+
     let target = repo::root().join(".target/rel");
     let mut command = std::process::Command::new("cargo");
 

@@ -38,6 +38,7 @@ fn binary_for<'a>(package: &'a Package, file: &Path) -> Option<(&'a str, String)
     if let Some(target) = targets().find(|target| target.source == file) {
         return Some((&target.name, String::new()));
     }
+
     let target = targets()
         .filter(|target| target.source.ends_with("main.rs"))
         .filter_map(|target| Some((target, target.source.parent()?)))
@@ -48,6 +49,7 @@ fn binary_for<'a>(package: &'a Package, file: &Path) -> Option<(&'a str, String)
     if module.ends_with("mod") {
         module.pop();
     }
+
     let prefix = module
         .iter()
         .map(|name| name.to_str())
@@ -64,6 +66,7 @@ fn definitions(package: &Package) -> Result<Vec<(std::path::PathBuf, journey_met
     {
         return Ok(Vec::new());
     }
+
     let mut definitions = Vec::new();
     for file in crate::common::scan::files_with_extension(&tests, "rs")? {
         let text = std::fs::read_to_string(&file)
@@ -91,6 +94,7 @@ fn journeys(packages: &[Package], changes: &BTreeSet<String>, root: &Path) -> Re
             let Some(name) = &case.name else {
                 continue;
             };
+
             let lookup = |constant: &str| {
                 definitions
                     .iter()
@@ -113,6 +117,7 @@ fn journeys(packages: &[Package], changes: &BTreeSet<String>, root: &Path) -> Re
             if !hit {
                 continue;
             }
+
             let (binary, module) = binary_for(package, file)
                 .ok_or_else(|| format!("{}: no Cargo test target for {name}", file.display()))?;
             let name = if module.is_empty() {
@@ -120,6 +125,7 @@ fn journeys(packages: &[Package], changes: &BTreeSet<String>, root: &Path) -> Re
             } else {
                 format!("{module}::{name}")
             };
+
             journeys.push(Journey {
                 package: package.name.clone(),
                 binary: binary.to_owned(),
@@ -141,6 +147,7 @@ fn commands(crates: &[&str], journeys: &[Journey]) -> Vec<String> {
             .or_default()
             .push(journey.name.as_str());
     }
+
     for ((package, binary), names) in by_binary {
         let tests = names.join(" ");
         lines.push(format!(
@@ -189,6 +196,7 @@ fn render(
         if journey_needed(&Some(changes.clone())) {
             lines.push("just journey".into());
         }
+
         return Ok(lines);
     };
     // perf-ok: `names` is a BTreeSet; the lookup is logarithmic

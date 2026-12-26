@@ -53,6 +53,7 @@ fn apply_delta(env: &Env, bytes: &[u8]) -> Option<Env> {
         if name.is_empty() || !names.insert(name.clone()) {
             return None;
         }
+
         if end == entry.len() {
             result.remove(&name);
         } else {
@@ -74,6 +75,7 @@ fn delta(env: &Env, shell: &Env) -> Vec<u8> {
         bytes.extend(value.as_bytes());
         bytes.push(0);
     }
+
     for name in env.keys().filter(|name| !shell.contains_key(*name)) {
         bytes.extend(name.as_bytes());
         bytes.push(0);
@@ -85,6 +87,7 @@ pub fn store(root: &Path, file: &str, env: &Env, shell: &Env) {
     let Some(path) = entry_path(root, file, env) else {
         return;
     };
+
     if let Some(dir) = path.parent()
         && let Err(error) = retire_legacy_entries(dir)
     {
@@ -93,12 +96,14 @@ pub fn store(root: &Path, file: &str, env: &Env, shell: &Env) {
             dir.display()
         );
     }
+
     if let Err(error) = crate::common::persist::write_private(&path, &delta(env, shell)) {
         eprintln!(
             "{}: could not cache environment changes: {error}",
             path.display()
         );
     }
+
     prune(path.parent());
 }
 
@@ -109,6 +114,7 @@ fn legacy_name(name: &OsStr) -> bool {
     else {
         return false;
     };
+
     let (digest, temporary) = name.split_once(".tmp").unwrap_or((name, ""));
     digest.len() == 16
         && digest
@@ -192,6 +198,7 @@ mod tests {
         for path in [&snapshot, &interrupted, &unrelated] {
             fs::write(path, b"synthetic snapshot").unwrap();
         }
+
         let env = Env::new();
         let shell = Env::from([("ADDED".into(), "fixture-value".into())]);
         let record = entry_path(root, "input.sh", &env).unwrap();

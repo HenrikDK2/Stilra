@@ -109,6 +109,7 @@ fn resolve(name: &str) -> Result<Option<PathBuf>> {
         after?;
         return Err("nix-out: inputs changed during the build; retry".into());
     }
+
     for entry in std::fs::read_dir(dir).map_err(|error| error.to_string())? {
         let entry = entry.map_err(|error| error.to_string())?;
         let path = entry.path();

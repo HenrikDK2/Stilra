@@ -110,6 +110,7 @@ impl Session {
         let [pid, token] = json.items() else {
             return Err("bad process.json".into());
         };
+
         let pid = pid
             .as_f64()
             .filter(|n| n.fract() == 0.0 && *n > 0.0 && *n <= f64::from(i32::MAX))
@@ -295,6 +296,7 @@ impl Session {
             if let Err(error) = send_signal(sampler.id(), "TERM") {
                 eprintln!("{error}");
             }
+
             let deadline = Instant::now() + Duration::from_secs(30);
 
             while sampler.try_wait().ok().flatten().is_none() && Instant::now() < deadline {

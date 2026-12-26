@@ -120,6 +120,7 @@ fn entries_store_passes_and_a_miss_is_none() {
         std::fs::write(entry(&key), incomplete).unwrap();
         assert_eq!(lookup(&key), None);
     }
+
     let _ = std::fs::remove_file(entry(&key));
 }
 

@@ -45,11 +45,13 @@ fn cargo_executables(
     if expected.is_empty() {
         return Some(Vec::new());
     }
+
     let package_id = suite.get("package-id").as_str()?;
     let platform = suite.get("build-platform").as_str()?;
     let Json::Arr(products) = meta.get("non-test-binaries").get(package_id) else {
         return None;
     };
+
     let mut by_name = BTreeMap::new();
     for product in products {
         if product.get("kind").as_str()? != "bin-exe"
@@ -57,12 +59,14 @@ fn cargo_executables(
         {
             continue;
         }
+
         let name = product.get("name").as_str()?;
         let path = under_target(target, product.get("path").as_str()?)?;
         if by_name.insert(name, path).is_some() {
             return None;
         }
     }
+
     expected
         .into_iter()
         .map(|name| by_name.remove(name.as_str()))
@@ -78,21 +82,25 @@ pub(super) fn artifacts(
     if !journeys && binary.kind != "test" {
         return Some(Vec::new());
     }
+
     let meta = list.get("rust-build-meta");
     let target = worktree_path(Path::new(meta.get("target-directory").as_str()?));
     if !target.is_absolute() {
         return None;
     }
+
     let suite = list.get("rust-suites").get(&binary.id);
     let mut files = if binary.kind == "test" {
         cargo_executables(meta, suite, package, &target)?
     } else {
         Vec::new()
     };
+
     if journeys {
         let Json::Arr(outputs) = meta.get("base-output-directories") else {
             return None;
         };
+
         let profiles = outputs
             .iter()
             .map(|dir| under_target(&target, dir.as_str()?))
@@ -112,6 +120,7 @@ pub(super) fn artifacts(
                 .map(|fixture| repo::root().join("tools/fixtures").join(fixture)),
         );
     }
+
     files.sort_unstable();
     files.dedup();
     Some(files)
@@ -155,9 +164,11 @@ fn external_inputs(env: &Environment<'_>) -> Vec<PathBuf> {
             }));
         }
     }
+
     if let Some(fonts) = std::env::var_os("JOURNEY_FONTS") {
         paths.push(root.join(fonts));
     }
+
     if let Some(search) = env.get("PATH") {
         for dir in std::env::split_paths(search) {
             if dir.starts_with("/nix/store") {
@@ -178,11 +189,13 @@ pub(super) fn fingerprint(arguments: &[String], threads: &str) -> Option<String>
     for argument in arguments {
         part(&mut digest, "argument", argument.as_bytes());
     }
+
     for (name, value) in &environment {
         if !matches!(*name, "_" | "SHLVL") {
             part(&mut digest, name, value.as_bytes());
         }
     }
+
     part(
         &mut digest,
         "toolchain",

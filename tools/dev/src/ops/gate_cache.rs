@@ -135,6 +135,7 @@ impl GateCache {
             digest.update(word.as_bytes());
             digest.update(&[0]);
         }
+
         digest.update(format!("v2|{:?}|{stage}", self.context).as_bytes());
         digest.hex()
     }
@@ -155,6 +156,7 @@ impl GateCache {
         if lines.next()? != key {
             return None;
         }
+
         let seconds = lines.next()?;
         if !seconds
             .parse::<f64>()
@@ -165,6 +167,7 @@ impl GateCache {
         {
             return None;
         }
+
         if Context::current() != self.context {
             return None;
         }

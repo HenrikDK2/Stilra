@@ -33,11 +33,13 @@ fn read_source(root: &Path, name: String) -> Result<Option<Source>> {
     if metadata.is_dir() {
         return Ok(None);
     }
+
     if !metadata.is_file()
         && !(metadata.is_symlink() && std::fs::metadata(&path).map_err(report)?.is_file())
     {
         return Err(format!("{name}: expected a regular Rust source file"));
     }
+
     let text = std::fs::read_to_string(path).map_err(report)?;
 
     Ok(Some((name, text)))

@@ -172,10 +172,12 @@ fn compiler_matches(
     if pin.is_empty() || version.trim().is_empty() {
         return false;
     }
+
     if pin.starts_with("nightly-") {
         if !version.contains("-nightly (") {
             return false;
         }
+
         let matches_store = executable.is_some_and(|path| {
             path.starts_with("/nix/store")
                 && path

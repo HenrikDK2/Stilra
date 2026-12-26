@@ -19,10 +19,12 @@ pub fn generate(header: &str, utf_source: &str) -> Result<String> {
         let Some(row) = line.trim_start().strip_prefix("#define") else {
             continue;
         };
+
         let row = row.trim_start();
         if !row.starts_with("XKB_KEY_") {
             continue;
         }
+
         let capture = defines
             .captures(row)
             .ok_or_else(|| format!("{header}:{}: invalid keysym definition", index + 1))?;
@@ -30,8 +32,10 @@ pub fn generate(header: &str, utf_source: &str) -> Result<String> {
         if !names.insert(name.clone()) {
             return Err(format!("{header}:{}: duplicate keysym {name}", index + 1));
         }
+
         rows.push((name, hex(&capture[2])?));
     }
+
     let rules = Rules::new(&rows, table)?;
     let mut lines: Vec<(String, String)> = rows
         .iter()
@@ -80,6 +84,7 @@ fn parse_table(source: &str) -> Result<HashMap<u32, u32>> {
         if line.starts_with("/*") || line.starts_with("//") {
             continue;
         }
+
         let row = definition
             .captures(line)
             .ok_or_else(|| format!("invalid keysymtab row {line:?}"))?;
