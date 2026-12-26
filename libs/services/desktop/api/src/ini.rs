@@ -159,3 +159,13 @@ pub fn unescape(value: &str) -> String {
 
     text
 }
+
+#[test]
+fn selective_reader_keeps_localized_values_from_the_requested_group_only() {
+    let source = "[First]\nName=early\n[Entry]\nName=base\nName[de]=Wert\nOther=skip\n[Last]\nName[de_DE]=late\n";
+    let entry = parse_group(source, "Entry", |key| key.starts_with("Name")).unwrap();
+    assert_eq!(entry.get("Other"), None);
+    assert_eq!(entry.get("Name"), Some("base"));
+    let locale = Locale::parse("de_DE.UTF-8");
+    assert_eq!(entry.get_localized("Name", &locale), Some("Wert"));
+}
