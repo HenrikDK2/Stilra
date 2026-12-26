@@ -1,4 +1,5 @@
 //! An HDR monitor beside an SDR one.
+mod interaction;
 use super::*;
 use crate::{
     backend::kms::Pixels,

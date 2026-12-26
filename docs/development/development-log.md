@@ -52,7 +52,7 @@ WM checks callbacks, retention, frosted bindings. Opaque wallpaper skips blur la
 
 Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events).
 
-Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
+Viewport-scaled [HDR](testing.md#hdr) preserves luminance. FP16 reads PQ-encode.
 
 Upload profiles keep mixed routes; Settings defer MCP schemas.
 

@@ -1,3 +1,4 @@
+mod coverage;
 mod gpu;
 #[cfg(feature = "unit-tests")]
 mod gpu_tests;
@@ -24,6 +25,11 @@ pub(crate) struct Image {
     /// The renderer converts the sampled buffer; `raw` stays empty (`gpu::converted`).
     gpu: bool,
     pub(super) path: Cell<Option<&'static str>>,
+    /// Bounds of SDR drawing above this native image, in output coordinates.
+    pub(super) above: Cell<Rect>,
+    pub(super) coverage: RefCell<coverage::Coverage>,
+    /// A filtered backdrop or a mixed alpha stack still needs the SDR shadow.
+    pub(super) shadow: Cell<bool>,
 }
 
 impl Image {
@@ -37,6 +43,9 @@ impl Image {
             stale: true,
             gpu: false,
             path: Default::default(),
+            above: Default::default(),
+            coverage: Default::default(),
+            shadow: Default::default(),
         }
     }
 
@@ -219,7 +228,7 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
 
     s.image.solid_rows.resize(image.raw_rows.len(), None);
 
-    if !hdr_content(&src) || image.path.get() == Some("fallback") {
+    if !hdr_content(&src) || image.shadow.get() {
         for area in s.damage.iter() {
             let shadow = Shadow {
                 pixels: &mut s.image.pixels,

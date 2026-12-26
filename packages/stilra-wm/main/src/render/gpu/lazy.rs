@@ -232,7 +232,9 @@ pub(super) fn shadowless(surface: &Surface) -> bool {
     surface.rect.is_some()
         && surface.visual.is_none()
         && surface.image.hdr.as_deref().is_some_and(|image| {
-            image.is_gpu() && matches!(image.path.get(), Some("direct" | "copy"))
+            image.is_gpu()
+                && !image.shadow.get()
+                && matches!(image.path.get(), Some("direct" | "copy"))
         })
 }
 

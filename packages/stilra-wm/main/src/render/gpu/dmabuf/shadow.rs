@@ -85,13 +85,11 @@ pub(super) fn draw(
     shadows: &mut HashMap<u32, Drawn>,
 ) -> Result<()> {
     let (width, height) = (surface.image.w as u32, surface.image.h as u32);
-    let path = surface
+    let clear = surface
         .image
         .hdr
         .as_ref()
-        .and_then(|image| image.path.get());
-    let clear = path == Some("over");
-
+        .is_some_and(|image| image.path.get() == Some("over") && !image.shadow.get());
     // The light pass paints a "direct" or "copy" image over every pixel of the
     // shadow, and no capture or SDR output sees it (`hdr_surface::plan`): the
     // CPU path draws none either, and the scene skips the surface

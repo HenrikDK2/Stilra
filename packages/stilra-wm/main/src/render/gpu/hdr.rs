@@ -31,7 +31,7 @@ pub(super) const OPAQUE: u32 = 1 << 8;
 /// Native image paths seen by the previous frame, by surface id.
 #[derive(Default)]
 pub(super) struct NativeImages {
-    paths: HashMap<u32, &'static str>,
+    paths: HashMap<u32, (&'static str, bool)>,
 }
 
 impl NativeImages {
@@ -50,12 +50,17 @@ impl NativeImages {
         damage: Option<&Damage>,
         merged: &mut Vec<Rect>,
     ) -> Result<bool> {
-        let path = surface.image.hdr.as_deref().and_then(Image::output_path);
+        let path = surface
+            .image
+            .hdr
+            .as_deref()
+            .and_then(|image| image.output_path().map(|path| (path, image.shadow.get())));
 
-        let changed = match path {
-            Some(path) => self.paths.insert(surface.id, path) != Some(path),
-            None => self.paths.remove(&surface.id).is_some(),
+        let previous = match path {
+            Some(path) => self.paths.insert(surface.id, path),
+            None => self.paths.remove(&surface.id),
         };
+        let changed = previous != path;
 
         let Some(image) = surface.image.hdr.as_deref().filter(|_| path.is_some()) else {
             return Ok(changed);
@@ -86,7 +91,9 @@ impl NativeImages {
         let fresh = uploads.texture_as(id, width, height, true, format)?;
         let bounds = Rect::new(0, 0, surface.image.w, surface.image.h);
 
-        if fresh || changed {
+        // Rebuilding a shadow for a filtered popup does not change the
+        // native texture, which still needs only the client's own damage.
+        if fresh || previous.map(|p| p.0) != path.map(|p| p.0) {
             let mut upload = surfaces::upload_rects(surface.id, &[bounds], bounds);
             uploads.gpu_upload_boundary(0);
             uploads.write(id, area(bounds), raw, rows)?;
@@ -236,6 +243,13 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
                 let texture = native_texture(layer.id);
                 light.texture(texture, area(layer.buffer), area(clip), &layer.transform)?;
                 record_pass(2, clip, &layer.transform);
+                let above = layer.above.clip(clip);
+                if visible(above) {
+                    let mut overlay = frame;
+                    overlay.src_tf &= !OPAQUE;
+                    light.frame(area(above), &overlay)?;
+                    record_pass(1, above, &overlay);
+                }
             }
         }
 

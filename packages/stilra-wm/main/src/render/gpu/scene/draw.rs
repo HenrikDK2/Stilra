@@ -118,10 +118,31 @@ pub(in super::super) fn draw(
         }
     } else if !lazy::without_texture(surface) && !lazy::shadowless(surface) {
         if !fused {
-            blit(frame, surface.id, &place, clip, opacity)?;
+            match surface.image.hdr.as_deref() {
+                Some(image) if focus && image.output_path() == Some("over") => {
+                    // The native translucent image blends over the scene
+                    // except where an SDR foreground also needs this pixel.
+                    for &piece in &image.coverage.borrow().shadow {
+                        blit(frame, surface.id, &place, clip.clip(piece), opacity)?;
+                    }
+                }
+                _ => blit(frame, surface.id, &place, clip, opacity)?,
+            }
         }
         if let Some(span) = &mut draw {
             record_draw(span, state, surface, &place, clip, focus);
+        }
+    }
+
+    // On the main target (never a blur input) keep the SDR stack above
+    // opaque HDR separate. The light pass blends it once over native light.
+    if focus
+        && let Some(image) = surface.image.hdr.as_deref()
+        && matches!(image.output_path(), Some("direct" | "copy"))
+    {
+        let overlay = image.above.get().clip(content).clip(place.image);
+        if visible(overlay) {
+            frame.overwrite(area(overlay), [0.; 4])?;
         }
     }
 

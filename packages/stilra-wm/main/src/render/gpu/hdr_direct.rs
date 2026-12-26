@@ -14,6 +14,7 @@ use wm_core::layout::Rect;
 pub(super) struct HdrLayer {
     pub id: u32,
     pub opaque: bool,
+    pub above: Rect,
     /// Where the native image lies; `content` clips it.
     pub buffer: Rect,
     pub content: Rect,
@@ -106,13 +107,26 @@ impl HdrScratch {
                 })
                 .flatten()
                 .unwrap_or(buffer);
-            self.layers.push(HdrLayer {
-                id: surface.id,
-                opaque,
-                buffer,
-                content,
-                transform,
-            });
+            // The SDR frame can hold the backdrop or the foreground at
+            // each pixel. Where both are needed around translucent HDR,
+            // leave that overlap to the SDR composite.
+            let above = image.above.get();
+            let coverage = image.coverage.borrow();
+            let pieces = if opaque || above.is_empty() {
+                std::slice::from_ref(&content)
+            } else {
+                coverage.native.as_slice()
+            };
+            for &piece in pieces {
+                self.layers.push(HdrLayer {
+                    id: surface.id,
+                    opaque,
+                    above: if opaque { above } else { Rect::default() },
+                    buffer,
+                    content: piece,
+                    transform,
+                });
+            }
         }
     }
 
@@ -186,48 +200,24 @@ pub(super) fn encodes_directly(
     direct
 }
 
-/// Whether an "over" image, which blends by coverage, shows inside any rect of `pq`.
+/// Whether native alpha or a foreground over native HDR needs blending in `pq`.
 fn blends(layers: &[HdrLayer], pq: &[Rect]) -> bool {
-    layers
-        .iter()
-        .any(|layer| !layer.opaque && pq.iter().any(|&damage| visible(layer.content.clip(damage))))
+    layers.iter().any(|layer| {
+        let blend = if layer.opaque {
+            layer.above
+        } else {
+            layer.content
+        };
+        !blend.is_empty() && pq.iter().any(|&damage| visible(blend.clip(damage)))
+    })
 }
+
+#[cfg(feature = "unit-tests")]
+mod blending_tests;
 
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-
-    fn layer(id: u32, opaque: bool, content: Rect) -> HdrLayer {
-        HdrLayer {
-            id,
-            opaque,
-            buffer: content,
-            content,
-            transform: Color {
-                rows: [[0.; 4]; 3],
-                src: [0.; 4],
-                dst: [0.; 4],
-                src_y: [0.; 3],
-                src_tf: 0,
-                dst_y: [0.; 3],
-                dst_tf: 0,
-                tone: [0.; 4],
-            },
-        }
-    }
-
-    #[stilra_unit::test]
-    fn covered_and_encodes_directly_use_prebuilt_hdr_layers() {
-        let full = Rect::new(0, 0, 100, 100);
-        let half = Rect::new(0, 0, 50, 100);
-        let opaque = layer(1, true, full);
-        let translucent = layer(2, false, half);
-
-        assert!(covered(std::slice::from_ref(&opaque), half));
-        assert!(!covered(std::slice::from_ref(&translucent), half));
-        assert!(encodes_directly(&[opaque], &[half], &[], false));
-        assert!(!encodes_directly(&[translucent], &[half], &[], false));
-    }
 
     #[stilra_unit::test]
     fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {
