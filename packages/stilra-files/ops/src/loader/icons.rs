@@ -2,12 +2,7 @@
 
 use super::Loaded;
 
-pub use stilra_icons_themes::FileArt;
-
-/// Sides of theme art loaded per type: list rows, and the 64/74/92 px tiles.
-pub const LIST_SIDES: &[u32] = &[48];
-pub const TILE_SIDES: &[u32] = &[64, 74, 92];
-pub const ALL_SIDES: &[u32] = &[48, 64, 74, 92];
+pub use stilra_icons_themes::{ALL_SIDES, FileArt, LIST_SIDES, TILE_SIDES};
 
 /// What a type key resolved to; `art` is absent when the theme has none.
 pub struct TypeArt {
