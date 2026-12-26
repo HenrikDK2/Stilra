@@ -164,6 +164,7 @@ fn applying_the_commit_preserves_the_layout_rejection_seen_in_preparation() {
             Err(miss),
         );
     }
+
     assert_eq!(rig.source(&buffer, MS), Err(Miss::Layout));
     assert_eq!(rig.source(&buffer, 2 * MS), Err(Miss::Layout));
     assert_eq!(rig.fake.attempts.get(), 0);

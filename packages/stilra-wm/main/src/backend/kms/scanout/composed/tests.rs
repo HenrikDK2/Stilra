@@ -229,6 +229,7 @@ fn adaptive_selection_reacquires_if_the_next_slot_is_retired() {
     for _ in 0..1200 {
         assert_eq!(targets.settle(|_| panic!("flip pending")), None);
     }
+
     targets.flipped();
 
     for _ in 0..1199 {
@@ -239,6 +240,7 @@ fn adaptive_selection_reacquires_if_the_next_slot_is_retired() {
             Some(2)
         );
     }
+
     assert_eq!(
         scanout.gpu.acquire(false, |_| panic!("fixed depth")),
         Some(2)

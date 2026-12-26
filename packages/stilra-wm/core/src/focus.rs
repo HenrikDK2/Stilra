@@ -326,6 +326,7 @@ impl Desktop {
         let Some(workspace) = self.by_window.remove(&id) else {
             return;
         };
+
         let space = &mut self.spaces[workspace];
 
         if let Some(removed) = space.remove(id) {

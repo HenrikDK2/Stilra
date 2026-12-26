@@ -71,6 +71,7 @@ fn importing_an_overlay_cannot_evict_the_already_selected_primary() {
     for _ in 1..MAX_IMPORTS {
         import(&mut imports, &[]);
     }
+
     let overlay = import(&mut imports, &request);
     assert!(imports.entries.iter().any(|(_, fb)| *fb == primary));
     assert!(imports.entries.iter().any(|(_, fb)| *fb == overlay));

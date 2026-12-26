@@ -95,6 +95,7 @@ impl Holds {
             {
                 uploads.order_upload_writes();
             }
+
             outcome = uploads.write_shm(
                 id,
                 scene::area(*rect),
@@ -149,6 +150,7 @@ impl Holds {
         let Some(copy) = pending.take() else {
             return Ok(());
         };
+
         let now = stilra_sys::time::monotonic_ns();
         let result = finish_cpu_copy(pending, copy, now, |held, damage| {
             copy_on_cpu(canvas, id, held, damage)
@@ -278,6 +280,7 @@ fn failed_expiry_staging_retains_the_damage_until_it_can_be_copied() {
         assert_eq!(damage, [first]);
         Err(std::io::Error::from(std::io::ErrorKind::OutOfMemory))
     });
+
     assert!(result.is_err());
     assert!(pending.is_held());
     assert!(pending.expired(DEADLINE_NS + 1, DEADLINE_NS).is_none());
@@ -331,6 +334,7 @@ fn copy_on_cpu(canvas: &mut Canvas, id: u32, held: &Held, damage: &[Rect]) -> Re
             held.attachment.fault();
             return Err(unreadable());
         }
+
         if let Err(rows) = canvas.commit_attach(id, scene::area(*rect), rows) {
             canvas.commit_return(id, rows);
             return Err(std::io::Error::other(

@@ -110,6 +110,7 @@ impl State {
                     == lookup_hdr(&configured, name, description).or(global)
             });
         }
+
         self.hdr.named = configured;
         self.hdr.global = global;
         self.reapply_hdr(settings);
@@ -184,6 +185,7 @@ impl State {
                 let tuning = hdr.tuning.clone();
                 crate::render::sdr_output::configure(self, &tuning);
             }
+
             self.announce_output_color();
         }
     }

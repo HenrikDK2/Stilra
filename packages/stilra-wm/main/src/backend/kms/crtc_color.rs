@@ -203,10 +203,12 @@ fn apply_for_frame(
         let Some(bypass) = sdr_hardware::take_pending(state) else {
             return Ok(None);
         };
+
         if let Err(reason) = set(&bypass) {
             sdr_hardware::defer(state, bypass);
             return Err(reason);
         }
+
         pending = bypass;
     }
 

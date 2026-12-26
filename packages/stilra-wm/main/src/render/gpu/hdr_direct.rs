@@ -102,6 +102,7 @@ impl HdrScratch {
             let Some(image) = surface.image.hdr.as_deref() else {
                 continue;
             };
+
             let (Some(path), Some(place)) = (
                 image.output_path(),
                 crate::render::animated::Placement::of(surface),

@@ -5,6 +5,7 @@ fn a_popup_preserves_tone_mapping_from_4000_to_1000_nits() {
     let Some(mut scene) = native_scene(false) else {
         return;
     };
+
     let mut settings = plain_settings();
     settings.peak = Some(1000.);
     start_with_target(&mut scene.state, settings, Pixels::Pending);
@@ -15,6 +16,7 @@ fn a_popup_preserves_tone_mapping_from_4000_to_1000_nits() {
     source.luminance.max = 4000.;
     source.luminance.max_cll = None;
     source.mastering = None;
+
     let surface = &mut state.surfaces[index];
     surface.hints.color = Some(Box::new(SurfaceColor::described_for_test(source)));
     surface.image.ten_bit = true;
@@ -22,6 +24,7 @@ fn a_popup_preserves_tone_mapping_from_4000_to_1000_nits() {
     let pq_code = |nits| (stilra_color::pq_encode(nits) * 1023.).round() as u32;
     let value = pq_code(4000.);
     let packed = (value | value << 10 | value << 20 | 3 << 30).to_le_bytes();
+
     surface.image.pixels.as_chunks_mut::<4>().0.fill(packed);
     hdr_surface::import(state, index);
     assert!(!state.color_reaches_output(&state.surfaces[index]));

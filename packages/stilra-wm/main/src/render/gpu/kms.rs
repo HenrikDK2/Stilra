@@ -49,6 +49,7 @@ impl State {
         } else {
             self.scan_out(device, cursor).is_some()
         };
+
         self.render.gpu = Some(gpu);
         self.repair_scanout_leases(client);
         let mut gpu = self

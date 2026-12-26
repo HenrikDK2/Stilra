@@ -66,6 +66,7 @@ fn non_grid_fade_endpoints_are_monotonic_and_keep_the_step_deadline() {
             assert!((shown - previous) * (target - from) >= 0.);
             previous = shown;
         }
+
         assert_eq!(previous, target);
         let next = fade.next_ns(target, start);
         assert!(next > start);

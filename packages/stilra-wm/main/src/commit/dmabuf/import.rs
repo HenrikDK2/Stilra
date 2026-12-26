@@ -56,6 +56,7 @@ impl Surface {
                 return false;
             }
         };
+
         let imported = self.import_cpu_pixels(image, (w, h), new, copied);
         self.dma.active_copy = copy;
         imported

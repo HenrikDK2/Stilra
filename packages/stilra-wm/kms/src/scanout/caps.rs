@@ -314,9 +314,11 @@ fn assigns_only_overlays_with_known_order_and_neutral_inherited_controls() {
         if let Some(value) = zpos {
             properties.insert("zpos".into(), property(value));
         }
+
         for &(name, value) in controls {
             properties.insert(name.into(), property(value));
         }
+
         drm::Plane {
             id,
             crtc: 7,

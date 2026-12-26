@@ -37,6 +37,7 @@ pub(super) fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Op
     {
         image.fallback = Some((ten_bit, super::pixels::sdr_rows(&image.source, ten_bit)));
     }
+
     let (_, rows) = image.fallback.as_ref().unwrap();
     let first_row = area.y as usize;
     let end_row = (area.y + area.h) as usize;

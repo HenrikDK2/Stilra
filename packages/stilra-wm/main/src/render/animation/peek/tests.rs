@@ -10,6 +10,7 @@ fn active_peek_retargets_covers_and_releases_the_old_lift() {
         surface.x.window = Some(id);
         surface.rect = Some(Rect::new(x, 0, 40, 40));
     }
+
     let state = &mut scene.state;
     let id = state.surfaces[0].id;
     state.peek_window(Some(id));
@@ -60,6 +61,7 @@ fn peek_lift_and_fade_follow_the_whole_subsurface_tree() {
             crate::commit::subsurfaces::Subsurface::caching(role, parent, cached),
         ));
     }
+
     let state = &mut scene.state;
     state.peek_window(Some(state.surfaces[0].id));
     state.advance_peek(u64::MAX);

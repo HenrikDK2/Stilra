@@ -18,6 +18,7 @@ impl Renderer {
         if resized {
             state.drop_gpu_targets();
         }
+
         if resized || abandoned {
             self.propagation.clear();
             self.caches.clear();

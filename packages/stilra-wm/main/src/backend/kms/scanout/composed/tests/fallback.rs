@@ -44,11 +44,13 @@ fn abandoned_gpu_chain_is_replaced_before_the_dumb_mirror_draws() {
         let Ok(core) = crate::gpu::Selection::Vulkan.open("headless", size) else {
             return eprintln!("skipped: no Vulkan device");
         };
+
         let mut gpu = crate::gpu::Renderer::new(core);
         let canvas = &mut gpu.core.canvas;
         if let Err(error) = canvas.make_scanout(stilra_sys_vulkan::vk::Format::XR24, None, 2) {
             return eprintln!("skipped: Vulkan scanout allocations unavailable: {error}");
         }
+
         canvas.select(1);
         // Keep the installed scanout chain past a device-side import failure or TEST_ONLY refusal.
         let images = [canvas.export(0).unwrap(), canvas.export(1).unwrap()];
@@ -57,6 +59,7 @@ fn abandoned_gpu_chain_is_replaced_before_the_dumb_mirror_draws() {
         } else {
             format!("reject=primary:XR24:{:#x}", images[1].modifier)
         };
+
         let mut refusing: FakeDevice = spec.parse().unwrap();
         let mut scanout = Scanout::new(device::fake_planes(&model), 7, &model);
         let planes = scanout.planes.clone();
@@ -68,6 +71,7 @@ fn abandoned_gpu_chain_is_replaced_before_the_dumb_mirror_draws() {
             scanout.gpu.targets = Some(GpuTargets::new(&mut refusing, &images, *b"XR24").unwrap());
             scanout.gpu.frame = Some(1);
         }
+
         state.direct.scanout = Some(scanout);
         state.scan_out(&mut refusing, None);
         assert!(!state.owns_gpu_chain(), "{spec}");

@@ -9,9 +9,11 @@ fn profile(strength: u8) -> File {
     for offset in [12, 28, 44] {
         tag[offset..offset + 4].copy_from_slice(&65536u32.to_be_bytes());
     }
+
     for _ in 0..3 {
         tag.extend(0..=255);
     }
+
     for index in 0..24 {
         tag.push(if index % 6 < 3 {
             strength / 3
@@ -19,6 +21,7 @@ fn profile(strength: u8) -> File {
             strength
         });
     }
+
     for _ in 0..3 {
         tag.extend((0..=255u32).map(|value| (value * value / 255) as u8));
     }
@@ -47,6 +50,7 @@ fn mixed_hdr_codes_use_the_same_profile_grid_as_an_hdr_only_output() {
     let (Some(mut pure), Some(mut mixed)) = (desktop(), desktop()) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let file = profile(220);
     let settings = calibrated(&file);
     start_with_target(&mut pure.state, settings.clone(), Pixels::Pending);
@@ -59,6 +63,7 @@ fn mixed_hdr_codes_use_the_same_profile_grid_as_an_hdr_only_output() {
         .push((left, wm_core::config::HdrMode::Off));
     mixed.state.reapply_hdr(&settings);
     assert!(mixed.state.mixed_hdr());
+
     let sdr = mixed.state.render.sdr_output.as_ref().unwrap();
     let hdr = mixed.state.render.output_color.as_ref().unwrap();
     let (_, sdr_texels) = sdr.icc_grid().unwrap().texels();
@@ -83,6 +88,7 @@ fn switching_views_restores_the_cube_for_each_monitors_profile() {
     let Some(mut scene) = desktop() else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let first = profile(220);
     let second = profile(110);
     let state = &mut scene.state;
@@ -100,6 +106,7 @@ fn switching_views_restores_the_cube_for_each_monitors_profile() {
     state.in_view(ids[0], |state| {
         start_with_target(state, calibrated(&first), Pixels::Pending);
     });
+
     let left = render(state, ids[0]);
     state.in_view(ids[1], |state| {
         start_with_target(state, calibrated(&second), Pixels::Pending);
@@ -115,6 +122,7 @@ fn leaving_hdr_applies_the_same_sdr_tuning_as_mixed_startup() {
     let (Some(mut startup), Some(mut switched)) = (desktop(), desktop()) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let mut settings = plain_settings();
     settings.tuning.brightness = 60;
     let source = "output {\n night-temperature = 3400\n}\n";
@@ -124,6 +132,7 @@ fn leaving_hdr_applies_the_same_sdr_tuning_as_mixed_startup() {
     for state in [&mut startup.state, &mut switched.state] {
         state.hdr.per_output = Some(true);
     }
+
     switched.state.reapply_hdr(&settings);
     assert!(switched.state.render.sdr_output.is_none());
     draw(&mut switched.state);
@@ -141,6 +150,7 @@ fn leaving_hdr_applies_the_same_sdr_tuning_as_mixed_startup() {
         );
         assert_eq!(state.night_temperature(), Some(3400.));
     }
+
     let compare = |state: &mut State| {
         let sdr = draw(state).swap_remove(0);
         let width = state.w as usize;

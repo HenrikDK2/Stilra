@@ -62,6 +62,7 @@ fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {
     let Ok(device) = stilra_sys_vulkan::vk::Device::open(0) else {
         return;
     };
+
     let graphics = std::rc::Rc::new(
         stilra_sys_vulkan::vk::QuadPipelines::new(std::rc::Rc::new(device)).unwrap(),
     );

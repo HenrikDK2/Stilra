@@ -129,6 +129,7 @@ impl State {
                     .map(|layer| (layer.id, layer.rect));
             }
         }
+
         let layers = planner.begin();
 
         let highlight = self.tile_preview_bounds();
@@ -208,6 +209,7 @@ impl State {
                     self.dirty.add(rect);
                 }
             }
+
             self.trace.push(Event::Planes(next));
         }
 
@@ -309,6 +311,7 @@ fn overlay_retirement_repairs_outside_popup_damage_and_uses_actual_cursor_positi
     surface.image.h = trigger.h;
     surface.image.alpha = true;
     surface.order.layer = 1;
+
     state.dirty.clear();
     state.dirty.add(trigger);
     state.plan_planes();

@@ -97,6 +97,7 @@ impl<S: Clone> Imports<S> {
         if let Some(cached) = self.cached_slot(key, now) {
             return cached.map(Admission::Imported);
         }
+
         let (seen, backoff) = match self.slots.get(key) {
             Some(Slot::Backoff { backoff, .. } | Slot::Unwritten { backoff, .. }) => {
                 (Some(Seen::Committed), Some(*backoff))
@@ -137,6 +138,7 @@ impl<S: Clone> Imports<S> {
         if !self.budget.allows(&client, len) && crowding.is_none() {
             return Err(Miss::Limits);
         }
+
         Ok(Admission::Offer(Offer {
             layout,
             client,

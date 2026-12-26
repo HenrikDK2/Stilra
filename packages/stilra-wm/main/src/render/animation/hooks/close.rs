@@ -166,6 +166,7 @@ fn closing_reuses_the_last_animated_geometry_and_all_opacity_factors() {
         clip: Some(Rect::new(0, 0, 50, 64)),
         stretch: true,
     };
+
     let surface = &mut state.surfaces[1];
     surface.x.window = Some(77);
     surface.mapped = true;

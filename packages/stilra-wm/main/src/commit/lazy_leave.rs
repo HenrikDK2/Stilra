@@ -83,6 +83,7 @@ impl State {
                 if self.restore_missing_lazy_pixels(index) {
                     self.flush_configures();
                 }
+
                 return;
             }
         };
@@ -170,6 +171,7 @@ mod tests {
         let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", (64, 64)) else {
             return eprintln!("skipped: no Vulkan device");
         };
+
         let mut gpu = crate::gpu::Renderer::new(renderer);
         let surface = &mut state.surfaces[1];
         surface.mapped = true;

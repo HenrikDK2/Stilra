@@ -272,6 +272,7 @@ fn monitor_hdr_settings_follow_its_identity_and_reload_clears_only_changes() {
     let mut monitor = NamedOutput::new(display);
     monitor.hdr = Some(HdrMode::On);
     config.named_outputs = vec![connector, monitor];
+
     options.hdr_flag = Some(false);
     options.configure("kms", &config).unwrap();
     assert_eq!(options.hdr_request_for("DP-1", display), Request::On);

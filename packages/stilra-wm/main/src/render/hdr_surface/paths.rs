@@ -77,6 +77,7 @@ fn prepare(state: &mut State, textures: bool) -> bool {
         } else {
             visibility::opaque_image(surface, area)
         };
+
         let uppers = &order.0[i + 1..];
         let mut coverage = h.coverage.borrow_mut();
         coverage.clear();

@@ -63,6 +63,7 @@ impl Overview {
         if self.kept.is_none() {
             self.previews = None;
         }
+
         state.place_overview(self.kept.is_some());
     }
 

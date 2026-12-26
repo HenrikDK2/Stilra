@@ -176,6 +176,7 @@ impl Scanout {
                     value: 0,
                 });
             }
+
             request::push_fence(&mut self.request, plane, None);
             return;
         };

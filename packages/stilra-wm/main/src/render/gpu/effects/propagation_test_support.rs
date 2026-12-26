@@ -32,6 +32,7 @@ fn warmed_filter_metadata_covers_the_animated_and_resting_tiles() {
     let base = Rect::new(4, 4, 8, 8);
     let tile = Rect::new(18, 4, 8, 8);
     let id = surface.id;
+
     surface.rect = Some(base);
     surface.mapped = true;
     surface.image.w = 8;

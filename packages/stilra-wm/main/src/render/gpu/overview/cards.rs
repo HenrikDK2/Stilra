@@ -21,6 +21,7 @@ pub(super) fn draw(
     for (slot, preview) in layout.iter_mut().zip(desktop.previews()) {
         *slot = Some(preview);
     }
+
     let previews = match preview_cache {
         Some(cache) => {
             let kept = (*cache == Some(layout))
@@ -37,6 +38,7 @@ pub(super) fn draw(
         }
         None => paint_previews(desktop, uploads, rect, &layout)?,
     };
+
     let mut layer = uploads.layer(area(rect))?;
     layer.overwrite(area(rect), [0.0; 4])?;
     layer.blit(CHROME_TEXTURE, area(rect), area(rect), 1.0)?;

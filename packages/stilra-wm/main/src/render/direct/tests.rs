@@ -164,6 +164,7 @@ fn refused_unreadable_primary_releases_the_lease_into_the_composed_fallback() {
     state.direct.scanout = Some(Scanout::fake("default".parse().unwrap(), &model));
     state.direct.planes = Some(Planner::new(model));
     state.direct.cpu_dmabuf = true;
+
     let surface = &mut state.surfaces[1];
     let client = surface.obj.client().unwrap();
     let buffer = client

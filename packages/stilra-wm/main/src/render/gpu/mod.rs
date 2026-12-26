@@ -238,6 +238,7 @@ impl State {
                     .take()
                     .expect("direct presentation keeps the renderer");
             }
+
             let direct = self.direct.presented.is_some();
             // Without a GPU target (the fake dumb buffer) Vulkan composes all the same.
             let client = if direct {

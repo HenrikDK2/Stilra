@@ -15,6 +15,7 @@ impl State {
             self.restore_composing_leases(None);
             return;
         };
+
         if !client && !presented.is_shm() {
             self.direct.presented = None;
             self.direct.path = Some(PresentPath::Compose);

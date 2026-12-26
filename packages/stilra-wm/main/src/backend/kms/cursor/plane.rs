@@ -201,6 +201,7 @@ impl CursorPlane {
             self.pending_visible = Some(false);
             return Ok(());
         };
+
         self.request.set(self.id, &self.fb, frame.fb.into())?;
         self.request.set(self.id, &self.crtc, target.crtc.into())?;
         self.request.set(self.id, &self.x, frame.rect.x as u64)?;
@@ -262,6 +263,7 @@ fn cursor_only_request_uses_the_staged_image_until_commit_confirms_it() {
         .fb
     };
     assert_eq!(submit(&mut flips, 1, None), 77);
+
     flips.committed(false);
     assert_eq!(flips.shown, 0);
     assert_eq!(submit(&mut flips, 1, None), 77);

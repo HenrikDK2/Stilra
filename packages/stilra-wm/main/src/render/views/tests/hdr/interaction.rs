@@ -264,6 +264,7 @@ fn invisible_textured_popup_keeps_the_native_alpha_path() {
     let Some(mut scene) = native_scene(true) else {
         return;
     };
+
     scene.state.render.effects_enabled = true;
     let before = codes(&mut scene.state);
     let second = ORIGINS[1];
@@ -288,6 +289,7 @@ fn native_animation_moves_with_the_visual_and_respects_the_swipe_clip() {
     let Some(mut scene) = native_scene(false) else {
         return;
     };
+
     let first = ORIGINS[0];
     let state = &mut scene.state;
     let before = codes(state);

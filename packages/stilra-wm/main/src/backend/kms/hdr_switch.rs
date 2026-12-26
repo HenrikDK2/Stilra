@@ -243,6 +243,7 @@ pub(crate) fn reload(
             {
                 options.runtime_hdr.insert(head.plan.name.clone(), mode);
             }
+
             stilra_log::warn!("kms", "config reload kept the HDR signalling: {reason}");
         }
     }

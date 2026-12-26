@@ -76,6 +76,7 @@ fn widened_damage_covers_every_changed_physical_pixel() {
                     }
                 }
             }
+
             assert_ne!(changed, 0, "{damage:?} {physical:?}");
         }
     }
