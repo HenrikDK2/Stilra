@@ -82,6 +82,10 @@ impl Presence {
         self.entering.retain(|span| span.id != id);
     }
 
+    pub fn cancel_exits(&mut self, live: &std::collections::HashSet<u32>) {
+        self.leaving.retain(|span| !live.contains(&span.id));
+    }
+
     pub fn keep_footer(&mut self) {
         self.footer = true;
     }

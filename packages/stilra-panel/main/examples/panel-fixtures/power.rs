@@ -20,16 +20,19 @@ const WARNING_NONE: u32 = 1;
 const WARNING_CRITICAL: u32 = 4;
 const LOW_PERCENT: f64 = 15.0;
 
-/// Battery at a fixed charge, discharging.
+fn warning(percent: f64) -> u32 {
+    if percent < LOW_PERCENT {
+        WARNING_CRITICAL
+    } else {
+        WARNING_NONE
+    }
+}
+
+/// Battery initially discharging.
 pub struct Battery(FixtureObjects);
 
 impl Battery {
     pub fn new(percent: f64) -> Self {
-        let warning = if percent < LOW_PERCENT {
-            WARNING_CRITICAL
-        } else {
-            WARNING_NONE
-        };
         let mut objects = FixtureObjects::new("/");
         objects.insert(POWER_ROOT, UPOWER, [("OnBattery", Value::Bool(true))]);
         objects.insert(
@@ -40,7 +43,7 @@ impl Battery {
                 ("Type", Value::U32(TYPE_BATTERY)),
                 ("Percentage", Value::Double(percent)),
                 ("State", Value::U32(STATE_DISCHARGING)),
-                ("WarningLevel", Value::U32(warning)),
+                ("WarningLevel", Value::U32(warning(percent))),
                 ("TimeToEmpty", Value::I64((percent * 60.0) as i64)),
             ],
         );
@@ -87,6 +90,7 @@ impl Service for Battery {
                         [
                             ("State", Value::U32(*state)),
                             ("Percentage", Value::Double(*percent)),
+                            ("WarningLevel", Value::U32(warning(*percent))),
                             ("TimeToEmpty", Value::I64(*empty)),
                             ("TimeToFull", Value::I64(*full)),
                         ],
@@ -111,6 +115,15 @@ impl Service for Battery {
 /// logind session that writes brightness requests into the fixture backlight directory.
 pub struct Login {
     pub backlight: PathBuf,
+    pub maximum: u32,
+}
+
+impl Login {
+    pub fn value(&self, level: u32) -> String {
+        assert!(level <= self.maximum, "brightness exceeds fixture maximum");
+        let width = self.maximum.to_string().len().max(3);
+        format!("{level:0width$}")
+    }
 }
 
 impl Service for Login {
@@ -140,7 +153,7 @@ impl Service for Login {
                     .write(true)
                     .open(&self.backlight)
                     .unwrap()
-                    .write_all_at(format!("{level:03}").as_bytes(), 0)
+                    .write_all_at(self.value(*level).as_bytes(), 0)
                     .unwrap();
                 log("brightness", level);
                 vec![]
@@ -149,5 +162,19 @@ impl Service for Login {
         };
 
         bus.send(msg.reply(body)).unwrap();
+    }
+}
+
+#[test]
+fn charge_threshold_and_backlight_width() {
+    assert_eq!(warning(14.), WARNING_CRITICAL);
+    assert_eq!(warning(15.), WARNING_NONE);
+    for (maximum, value) in [(3, "001"), (100, "001"), (4095, "0001")] {
+        let login = Login {
+            backlight: PathBuf::new(),
+            maximum,
+        };
+        assert_eq!(login.value(1), value);
+        assert_eq!(login.value(maximum).len(), value.len());
     }
 }

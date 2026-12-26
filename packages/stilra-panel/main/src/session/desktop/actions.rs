@@ -6,7 +6,7 @@ use stilra_wlclient::OutputId;
 use wayland_client::protocol::wl_seat::WlSeat;
 
 /// One window of an app as the menu lists it.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct WindowInfo {
     pub handle: Option<Window>,
     pub title: String,
@@ -15,6 +15,10 @@ pub struct WindowInfo {
 }
 
 impl Desktop {
+    pub(crate) fn clear_seat(&mut self) {
+        self.seat = None;
+    }
+
     pub fn set_seat(&mut self, seat: WlSeat) {
         self.seat = Some(seat);
     }

@@ -39,6 +39,7 @@ pub(crate) struct State {
     pub(crate) panel: Option<stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1>,
     /// Name of the primary output, as the compositor announced it.
     pub(crate) primary: String,
+    pub(crate) focused_output: String,
     pub(crate) color: services::Color,
     /// Media players, tray items or streams changed since the sound card listed apps.
     pub(crate) sound_apps_stale: bool,
@@ -51,6 +52,9 @@ pub(crate) struct State {
     pub(crate) screens: LayerViews<Screen>,
     pub(crate) seat: stilra_wlclient::Seat<input::SurfaceKey>,
     pub(crate) text_queue: QueueHandle<Self>,
+    pub(crate) clipboard_poll: std::sync::Arc<stilra_wlclient::Poll>,
+    pub(crate) clipboard_manager:
+        Option<wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager>,
     pub(crate) text_clipboard: Option<stilra_app::text_field::Clipboard>,
     pub(crate) dock_drop: Option<crate::rail::drop::DockDrop>,
     pub(crate) field_text: Option<stilra_ui::Text>,
@@ -86,6 +90,7 @@ impl State {
             live: live::Capture::new(),
             panel: None,
             primary: String::new(),
+            focused_output: String::new(),
             color: Default::default(),
             sound_apps_stale: false,
             session_actions: Default::default(),
@@ -98,6 +103,8 @@ impl State {
             seat: Default::default(),
             text_queue: queue.clone(),
             text_clipboard: None,
+            clipboard_poll: std::sync::Arc::new(stilra_wlclient::Poll::new()?),
+            clipboard_manager: None,
             dock_drop: None,
             field_text: None,
             seat_name: None,
@@ -116,8 +123,8 @@ impl State {
             }
         });
 
-        state.text_clipboard =
-            stilra_app::text_field::Clipboard::for_seat(globals, queue, &state.seat)?;
+        state.clipboard_manager = globals.try_bind(queue, 3);
+        state.restore_seat_devices()?;
 
         Ok(state)
     }
@@ -136,6 +143,9 @@ impl State {
                 let seat = registry.bind::<wl_seat::WlSeat, _, _>(name, version.min(5), queue, ());
                 self.desktop.set_seat(seat.clone());
                 self.seat.attach(seat);
+                if let Err(error) = self.restore_seat_devices() {
+                    stilra_log::warn!("action", "cannot restore clipboard: {error}");
+                }
             }
             "xdg_wm_base" => self.xdg = Some(registry.bind(name, version.min(3), queue, ())),
             _ => crate::session::desktop::bind(self, registry, name, interface, version, queue),
@@ -170,7 +180,8 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
                 stilra_wlclient::seat::remove(state);
                 state.seat_name = None;
                 state.text_clipboard = None;
-                state.dock_drop = None;
+                state.desktop.clear_seat();
+                state.detach_dock_device();
             }
             _ => (),
         }

@@ -178,7 +178,7 @@ impl Screen {
         }
     }
 
-    pub(super) fn popup_size(
+    pub(crate) fn popup_size(
         &mut self,
         live: &mut crate::dashboard::live::Capture,
         text: &mut stilra_ui::Text,
@@ -205,7 +205,8 @@ impl Screen {
             ),
             Some(Detail::Live) => (
                 crate::dashboard::live::popover::WIDTH + POPOVER_GAP + POPOVER_SHADOW,
-                (live.popover().height + 2 * POPOVER_SHADOW).min(self.logical.1 as i32),
+                (live.fit(self.logical.1 as i32 - 2 * POPOVER_SHADOW) + 2 * POPOVER_SHADOW)
+                    .min(self.logical.1 as i32),
             ),
             Some(Detail::Workspace(_)) => (304, 136),
             Some(Detail::Calendar) => {

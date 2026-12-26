@@ -51,9 +51,17 @@ impl State {
         runtime: &mut Runtime<'_, Self>,
         config: &Config,
     ) -> crate::Result<()> {
-        if let Some(clipboard) = &self.text_clipboard {
-            clipboard.watch(runtime)?;
-        }
+        // The outer poll survives seat changes. Dropping the old clipboard
+        // closes its transfer poll and removes that registration.
+        runtime.on_readable(self.clipboard_poll.clone(), |state: &mut Self, _| {
+            while let Some(clipboard) = &mut state.text_clipboard {
+                let Some(paste) = clipboard.receive()? else {
+                    break;
+                };
+                state.text_paste(paste);
+            }
+            Ok(true)
+        })?;
 
         self.field_text = Some(stilra_ui::Text::new(&config.font, &config.mono));
         Ok(())
@@ -124,5 +132,28 @@ impl State {
         }
 
         monotonic_deadline_ns
+    }
+}
+
+impl crate::State {
+    pub(crate) fn restore_seat_devices(&mut self) -> std::io::Result<()> {
+        use std::os::fd::AsFd;
+        let Some(seat) = self.seat.wl_seat() else {
+            return Ok(());
+        };
+        if let Some(drop) = &mut self.dock_drop {
+            drop.attach(seat, &self.text_queue);
+        }
+        if let Some(manager) = &self.clipboard_manager {
+            let clipboard = stilra_app::text_field::Clipboard::from_manager(
+                manager.clone(),
+                seat,
+                &self.text_queue,
+            )?;
+            self.clipboard_poll
+                .watch(clipboard.readiness().as_fd(), 0)?;
+            self.text_clipboard = Some(clipboard);
+        }
+        Ok(())
     }
 }

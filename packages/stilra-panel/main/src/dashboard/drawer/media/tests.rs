@@ -77,3 +77,23 @@ fn pending_seek_expires_at_two_seconds_on_the_panel_clock() {
     );
     assert_eq!(state.queued, 0);
 }
+
+#[test]
+fn collapsed_track_drops_keyboard_focus() {
+    let mut screen = crate::Screen::default();
+    screen.drawer = Some(View::Dashboard);
+    screen.drawer_input.focus.set(Some(MEDIA));
+    screen.tiles.media.length = Some(100);
+    for height in [64, 63] {
+        screen.logical.1 = (1..1200)
+            .find(|h| {
+                screen.logical.1 = *h;
+                screen.drawer_layout().controls[MEDIA].height == height
+            })
+            .unwrap();
+        screen.playback.focus = MediaFocus::Timeline;
+        screen.media_key(SliderKey::Step(5));
+        assert_eq!(screen.playback.focus == MediaFocus::Timeline, height == 64);
+        assert!(screen.commands.is_empty());
+    }
+}

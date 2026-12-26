@@ -52,8 +52,8 @@ pub fn detail(
     match detail {
         Detail::Workspace(number) => {
             const SHORTCUTS: [&str; 10] = [
-                "Super+1", "Super+2", "Super+3", "Super+4", "Super+5", "Super+6", "Super+7",
-                "Super+8", "Super+9", "Super+0",
+                "Mod+1", "Mod+2", "Mod+3", "Mod+4", "Mod+5", "Mod+6", "Mod+7", "Mod+8", "Mod+9",
+                "Mod+0",
             ];
             label(
                 if desktop.modes[number - 1] {

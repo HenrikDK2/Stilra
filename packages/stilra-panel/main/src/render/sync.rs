@@ -48,6 +48,9 @@ impl State {
     pub fn update_panel_status(&mut self, services: &mut Services) {
         let layout_changed = std::mem::take(&mut self.desktop.updates.layout);
         let color_changed = services.color != self.color;
+        if std::mem::take(&mut self.desktop.updates.brightness) {
+            services.pending_brightness.report(self.color.brightness);
+        }
 
         if !layout_changed && !color_changed {
             return;
@@ -101,6 +104,7 @@ impl State {
                 if let Some(rail) = &mut screen.rail {
                     rail.update_focus(&self.desktop, &mut screen.dirty);
                 }
+                screen.refresh_app_menu(&self.desktop);
                 screen.refresh_previews(&self.desktop);
             }
             return;
@@ -112,6 +116,7 @@ impl State {
             plan.output = Some(output);
             screen.update_desktop(&plan, &self.desktop, &content.services, content.measure);
             screen.layout_tray(content);
+            screen.refresh_app_menu(&self.desktop);
             screen.refresh_previews(&self.desktop);
         }
 
@@ -148,8 +153,8 @@ impl State {
                     .namespace("panel")
                     .anchor(Anchor::Left | Anchor::Top | Anchor::Bottom)
                     // Flush with the screen edge: no margin, so the zone is the rail width.
-                    .exclusive_zone(72)
-                    .size(Size::new(72, 0))
+                    .exclusive_zone(crate::rail::paint::RAIL_WIDTH)
+                    .size(Size::new(crate::rail::paint::RAIL_WIDTH as u32, 0))
             },
             |output, screen, frame| {
                 screen.set_scale(frame.scale());
@@ -198,7 +203,11 @@ impl State {
         let listed = self.screens.iter().any(|(_, screen)| {
             screen.options.control == Some(crate::dashboard::popup::Control::Wifi)
         });
-        let _ = content.services.system.watch_access_points(listed);
+        if content.services.system.network().is_some()
+            && let Err(error) = content.services.system.watch_access_points(listed)
+        {
+            stilra_log::warn!("action", "cannot watch access points: {error}");
+        }
 
         // A closed card follows no applications, whatever woke the panel last.
         self.sync_sound_apps(content);

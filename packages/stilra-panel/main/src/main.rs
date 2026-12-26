@@ -37,11 +37,7 @@ fn run() -> Result<()> {
     let resource_view = crate::dashboard::resources::Resources::watch(&mut runtime)?;
     let mut state = State::new(&globals, &handle, dock_launches)?;
     state.watch_zerotier(&mut runtime)?;
-    runtime.on_fonts_ready(|state: &mut State| {
-        for (_, screen) in state.screens.iter_mut() {
-            screen.fonts_changed();
-        }
-    })?;
+    runtime.on_fonts_ready(fonts_ready)?;
 
     state.setup_reply_field(&mut runtime, &content.borrow().config)?;
     state.setup_dock_drop(&mut runtime, &globals)?;
@@ -104,6 +100,7 @@ fn run() -> Result<()> {
             let properties = state.property_deadline(monotonic_now_ns);
             let caret = state.reply_caret_deadline(monotonic_now_ns);
             state.refresh_resources(&resource_view)?;
+            state.sound_apps_stale |= state.desktop.changed;
             state.sync_sound_apps(&mut content);
             state.sync_screens(&mut content, &handle)?;
             let icons_pending = state.settle_icons(&mut content);
@@ -225,4 +222,13 @@ fn main() {
     let _logs = stilra_log::init("panel");
 
     stilra_app::command("panel", run);
+}
+
+#[cfg(test)]
+mod tests;
+
+fn fonts_ready(state: &mut State) {
+    for (_, screen) in state.screens.iter_mut() {
+        screen.fonts_changed();
+    }
 }

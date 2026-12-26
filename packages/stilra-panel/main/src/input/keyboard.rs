@@ -63,22 +63,20 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         return;
     }
 
-    let slider = match key {
-        KEY_LEFT => Some(SliderKey::Step(-5)),
-        KEY_RIGHT => Some(SliderKey::Step(5)),
-        KEY_DOWN if screen.detail.is_none() => Some(SliderKey::Step(-5)),
-        KEY_UP if screen.detail.is_none() => Some(SliderKey::Step(5)),
-        KEY_PAGE_UP => Some(SliderKey::Step(10)),
-        KEY_PAGE_DOWN => Some(SliderKey::Step(-10)),
-        KEY_HOME => Some(SliderKey::Minimum),
-        KEY_END => Some(SliderKey::Maximum),
-        _ => None,
-    };
-
-    if !event.mods.shift() && slider.is_some_and(|key| screen.adjust_slider(key)) {
+    if !event.mods.shift() && slider_key(screen, key) {
         return;
     }
 
+    if key == KEY_TAB
+        && event.mods.shift()
+        && screen.options.control == Some(crate::dashboard::popup::Control::Volume)
+        && screen.options.focus == CardFocus::Row
+        && screen.options.selected == screen.options.first_selectable()
+    {
+        screen.options.focus = CardFocus::AudioTab;
+        screen.damage_detail();
+        return;
+    }
     if screen.detail.is_some() && !screen.options.rows.is_empty() {
         match key {
             KEY_UP => screen.options.selected = screen.options.step(screen.options.selected, false),
@@ -112,6 +110,9 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         }
     }
 
+    if super::rail::activate_tray(screen, key, serial) {
+        return;
+    }
     navigate(screen, key, event.mods.shift());
 }
 
@@ -257,12 +258,18 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
         return;
     }
 
+    if key == KEY_TAB && shift && rail.focus.current().is_none() {
+        let last = rail.widgets.iter().rposition(|widget| !widget.invisible());
+        screen.focus_rail(last);
+        return;
+    }
     let pos = rail.focus.current().unwrap_or(0);
 
     let index = match key {
         KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT | KEY_TAB if rail.focus.current().is_none() => {
             Some(0)
         }
+        KEY_TAB if shift => Some(pos.saturating_sub(1)),
         KEY_UP | KEY_LEFT => Some(pos.saturating_sub(1)),
         KEY_DOWN | KEY_RIGHT | KEY_TAB => Some((pos + 1).min(rail.widgets.len() - 1)),
         KEY_ESC => None,
@@ -290,57 +297,26 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
     screen.focus_rail(index)
 }
 
-impl crate::Screen {
-    fn reply_key(&mut self, event: KeyEvent) {
-        let key = event.key;
+mod reply;
+#[cfg(test)]
+mod tests;
 
-        if matches!(self.options.reply, Some((Prompt::Bluetooth(..), _)))
-            && matches!(key, KEY_ESC | KEY_ENTER | KEY_KEYPAD_ENTER)
-        {
-            self.answer_pairing(key != KEY_ESC);
-            return;
-        }
+#[cfg(test)]
+pub(crate) use tests::test_screen;
 
-        let Some((_, entry)) = &mut self.options.reply else {
-            return;
-        };
+fn slider_key(screen: &mut crate::Screen, key: u32) -> bool {
+    use crate::dashboard::drawer::STEP_PERCENT;
+    let slider = match key {
+        KEY_LEFT => Some(SliderKey::Step(-STEP_PERCENT)),
+        KEY_RIGHT => Some(SliderKey::Step(STEP_PERCENT)),
+        KEY_DOWN if screen.detail.is_none() => Some(SliderKey::Step(-STEP_PERCENT)),
+        KEY_UP if screen.detail.is_none() => Some(SliderKey::Step(STEP_PERCENT)),
+        KEY_PAGE_UP => Some(SliderKey::Step(2 * STEP_PERCENT)),
+        KEY_PAGE_DOWN => Some(SliderKey::Step(-2 * STEP_PERCENT)),
+        KEY_HOME => Some(SliderKey::Minimum),
+        KEY_END => Some(SliderKey::Maximum),
+        _ => None,
+    };
 
-        match key {
-            KEY_ESC | KEY_ENTER | KEY_KEYPAD_ENTER => {
-                return self.answer_reply(key != KEY_ESC);
-            }
-            _ if stilra_app::text_field::key(entry, event) => {}
-            _ => return,
-        }
-
-        self.damage_detail();
-    }
-
-    pub fn answer_reply(&mut self, submit: bool) {
-        use crate::dashboard::drawer::Command;
-
-        if submit
-            && self
-                .options
-                .reply
-                .as_ref()
-                .is_some_and(|(_, edit)| edit.is_empty())
-        {
-            return;
-        }
-
-        if let Some((prompt, edit)) = self.options.reply.take()
-            && submit
-        {
-            let message = edit.value().to_owned();
-            self.commands.push(match prompt {
-                Prompt::Reply(id) => Command::Reply(id, message),
-                Prompt::Password(path) => Command::Connect(path, message),
-                Prompt::Bluetooth(..) => unreachable!("answer_pairing answers these"),
-            });
-        }
-
-        self.options.index_history();
-        self.damage_detail();
-    }
+    slider.is_some_and(|key| screen.adjust_slider(key))
 }

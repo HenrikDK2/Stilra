@@ -79,7 +79,7 @@ enum Reply {
 
 pub(crate) struct DockDrop {
     manager: WlDataDeviceManager,
-    device: WlDataDevice,
+    device: Option<WlDataDevice>,
     transfers: Transfers<u32>,
     jobs: Sender<Job>,
     press: Option<Press>,
@@ -100,10 +100,7 @@ impl State {
                 before: None,
             };
 
-            drop.installing = drop
-                .jobs
-                .send(Job::InstallImage(placement, path, app_id))
-                .is_ok();
+            drop.install(Job::InstallImage(placement, path, app_id));
         }
     }
 
@@ -113,10 +110,7 @@ impl State {
         globals: &Globals,
     ) -> Result<()> {
         let queue = runtime.queue();
-        let (Some(seat), Ok(manager)) = (
-            self.seat.wl_seat(),
-            globals.bind_range::<WlDataDeviceManager, _>(&queue, 3..=3),
-        ) else {
+        let Ok(manager) = globals.bind_range::<WlDataDeviceManager, _>(&queue, 3..=3) else {
             return Ok(());
         };
 
@@ -149,7 +143,10 @@ impl State {
             },
         )?;
         self.dock_drop = Some(DockDrop {
-            device: manager.get_data_device(seat, &queue, protocol::Device),
+            device: self
+                .seat
+                .wl_seat()
+                .map(|seat| manager.get_data_device(seat, &queue, protocol::Device)),
             manager,
             transfers,
             jobs,
@@ -325,5 +322,14 @@ fn process(job: Job) -> Reply {
             placement,
             DroppedApp::prepare_app_image(&path, &app_id).and_then(DroppedApp::install),
         ),
+    }
+}
+
+impl DockDrop {
+    fn install(&mut self, job: Job) {
+        self.installing = self.jobs.send(job).is_ok();
+        if !self.installing {
+            stilra_log::warn!("app", "dock installation worker unavailable");
+        }
     }
 }

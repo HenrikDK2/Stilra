@@ -40,7 +40,7 @@ fn settle(screen: &mut Screen) {
     let later = std::time::Instant::now() + std::time::Duration::from_secs(60);
     let wanted = screen.wanted_card();
 
-    screen.expand.step(wanted, later);
+    screen.expand.step(wanted, later, true);
 }
 
 #[test]
@@ -67,4 +67,26 @@ fn section_opens_full_then_shrinks_and_grows_smoothly() {
     );
     settle(&mut screen);
     assert_eq!(glass(&screen), full);
+}
+
+#[test]
+fn disabled_motion_snaps_card_changes() {
+    let mut screen = section(5);
+    screen.options.rows.truncate(1);
+    assert!(!screen.sync_card(DockMotion::Immediate));
+    assert_eq!(screen.expand.height, Card::height(&screen.options));
+}
+#[test]
+fn settling_slide_damages_once() {
+    let mut screen = section(2);
+    screen.dirty = vec![false];
+    screen.options.slide = crate::dashboard::details::slide::Slide::between(
+        &[(1, 0)],
+        &[(1, 40)],
+        std::time::Instant::now(),
+    );
+    assert!(!screen.sync_card(DockMotion::Immediate));
+    assert!(std::mem::take(&mut screen.dirty[0]));
+    assert!(!screen.sync_card(DockMotion::Immediate));
+    assert!(!screen.dirty[0]);
 }

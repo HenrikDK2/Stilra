@@ -47,6 +47,7 @@ struct Toplevel<Text = String> {
 #[derive(Default)]
 pub(crate) struct RailUpdates {
     pub layout: bool,
+    pub brightness: bool,
     pub focus: bool,
 }
 
@@ -164,12 +165,15 @@ impl Dispatch<Window, ()> for State {
                     flags.contains(&(window::State::Minimized as u32).to_ne_bytes());
             }
             window::Event::Done => {
-                // Titles are read on demand except by open previews.
+                // Titles are read on demand except by open previews and app menus.
                 if desktop.commit_window(handle.id())
-                    && state
-                        .screens
-                        .iter()
-                        .any(|(_, screen)| screen.previews.is_some())
+                    && state.screens.iter().any(|(_, screen)| {
+                        screen.previews.is_some()
+                            || screen
+                                .app_menu
+                                .as_ref()
+                                .is_some_and(|menu| menu.key.is_some())
+                    })
                 {
                     desktop.changed = true;
                 }

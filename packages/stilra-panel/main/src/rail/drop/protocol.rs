@@ -223,9 +223,7 @@ impl State {
 
             match item {
                 Item::Tile(key) => drop.ready = Some((placement, key)),
-                Item::File(app, _) => {
-                    drop.installing = drop.jobs.send(Job::Install(placement, app)).is_ok()
-                }
+                Item::File(app, _) => drop.install(Job::Install(placement, app)),
             }
 
             if drop.installing || drop.ready.is_some() {
@@ -235,5 +233,29 @@ impl State {
         }
 
         screen.close_dock_gap(monotonic_ns());
+    }
+}
+
+impl DockDrop {
+    pub(crate) fn attach(
+        &mut self,
+        seat: &wayland_client::protocol::wl_seat::WlSeat,
+        queue: &QueueHandle<State>,
+    ) {
+        self.device = Some(self.manager.get_data_device(seat, queue, Device));
+    }
+}
+impl State {
+    pub(crate) fn detach_dock_device(&mut self) {
+        self.leave_dock_drop();
+        if let Some(drop) = &mut self.dock_drop {
+            drop.press = None;
+            if let Some((source, _)) = drop.source.take() {
+                source.destroy();
+            }
+            if let Some(device) = drop.device.take() {
+                device.release();
+            }
+        }
     }
 }

@@ -46,12 +46,20 @@ impl Service {
         }
     }
 
-    pub(crate) fn send(&mut self, command: Command) {
+    fn submit(&mut self, view: &mut input::View, command: Command) {
+        let joining = matches!(command, Command::Join(_));
+        if self.send(command) && joining {
+            view.field = input::Field::default();
+            view.navigate(input::Page::List);
+        }
+    }
+
+    pub(crate) fn send(&mut self, command: Command) -> bool {
         if self.pending.is_some() {
             if matches!(command, Command::Nickname(..)) {
                 self.queued.push(command);
             }
-            return;
+            return false;
         }
         if self
             .sender
@@ -59,8 +67,10 @@ impl Service {
             .is_some_and(|sender| sender.send(command.clone()).is_ok())
         {
             self.pending = Some(command);
+            true
         } else {
             Rc::make_mut(&mut self.current).error = Some("ZeroTier service unavailable".into());
+            false
         }
     }
 }

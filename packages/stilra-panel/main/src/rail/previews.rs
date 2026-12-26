@@ -12,7 +12,7 @@ use stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1;
 use stilra_ui::{
     grid::Step,
     interact::PointerFeedback,
-    widgets::{Brush, PreviewAction, WindowPreviews},
+    widgets::{Brush, WindowPreviews},
 };
 
 use stilra_app::{ScrollDriver, ScrollFeed};
@@ -122,7 +122,13 @@ impl Previews {
             self.layout.reveal(index);
         }
 
-        self.feedback.track(self.target(), monotonic_ns());
+        if self.selected.is_none() {
+            self.peek.keyboard = false;
+        }
+        if self.peek.window.is_some_and(|id| self.window(id).is_none()) {
+            self.peek.window = None;
+        }
+        self.retarget(monotonic_ns());
     }
 
     fn select(&mut self, step: Step) {
@@ -170,29 +176,10 @@ impl Previews {
         self.layout.set_offset(offset);
 
         if moved {
-            let target = self.target();
-            self.feedback.track(target, now);
-            self.peek.scrolled(target);
+            self.retarget(now);
         }
 
         (moved, more)
-    }
-
-    fn target(&self) -> Option<Target> {
-        let (x, y) = self.pointer?;
-
-        if self.layout.scrollbar_hit(x, y) {
-            return Some(Target::Scrollbar);
-        }
-
-        match self.layout.hit_action(x, y)? {
-            PreviewAction::Activate(index) => {
-                Some(Target::Activate(self.window_at(index)?.id().protocol_id()))
-            }
-            PreviewAction::Close(index) => {
-                Some(Target::Close(self.window_at(index)?.id().protocol_id()))
-            }
-        }
     }
 
     /// Measurement of the painted card, excluding a placeholder or the close button.
@@ -313,7 +300,11 @@ impl Screen {
             return;
         };
 
-        if let Some((width, height)) = output.mode_size() {
+        if let Some((width, height)) = output.oriented_mode_size() {
+            // A transform can exchange the physical axes, never scale the mode.
+            debug_assert!(
+                matches!(output.mode_size(), Some(raw) if raw == (width,height) || raw == (height,width))
+            );
             let logical = |physical| (physical as f32 / self.scale.factor()).floor() as i32;
             previews.layout.resize((
                 logical(width) - crate::rail::paint::RAIL_WIDTH,

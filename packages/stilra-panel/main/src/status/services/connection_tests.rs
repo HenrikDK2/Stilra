@@ -19,7 +19,7 @@ const TIMEOUT: u64 = MANAGER + 2;
 
 #[test]
 fn wireguard_activation_reaches_history_once_under_dnd_without_profile_details() {
-    let Some(bus) = TestBus::start() else { return };
+    let bus = TestBus::start().expect("service test requires a private D-Bus daemon");
     let mut nm = bus.peer();
     let serial = nm.bus.request_name(NM, 0).unwrap();
     nm.reply(serial);
@@ -49,6 +49,7 @@ fn wireguard_activation_reaches_history_once_under_dnd_without_profile_details()
     }
     server.set_dnd(true);
     let mut services = Services {
+        pending_brightness: Default::default(),
         system: System::with_bus(Some(bus.peer().bus), &bus.sandbox().join("no-backlight"))
             .unwrap(),
         media: Media::connect(Some(bus.address()), None),

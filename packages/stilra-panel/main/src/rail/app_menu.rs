@@ -17,9 +17,6 @@ use stilra_ui::{
 
 use wayland_client::protocol::wl_seat::WlSeat;
 
-/// Window titles listed at most.
-const MAX_TITLES: usize = 8;
-
 #[derive(Clone)]
 pub enum MenuAction {
     Launch(String),
@@ -100,6 +97,8 @@ impl MenuRow {
 pub struct AppMenu {
     /// Rail widget index of the tile the menu belongs to.
     pub widget: usize,
+    windows: Vec<crate::session::desktop::WindowInfo>,
+    writable: bool,
     /// App key of that tile; a different key at the index closes the menu.
     pub key: Option<String>,
     pub(crate) restore_focus: bool,
@@ -144,11 +143,12 @@ impl AppMenu {
         app: &AppGroup,
         windows: &[crate::session::desktop::WindowInfo],
         image: Option<(&Path, &str)>,
+        writable: bool,
     ) -> Self {
         let running = !windows.is_empty();
         let mut rows = launcher_rows(app);
 
-        for window in windows.iter().take(MAX_TITLES) {
+        for window in windows {
             if let Some(handle) = &window.handle {
                 let title = if window.title.is_empty() {
                     &app.name
@@ -201,7 +201,7 @@ impl AppMenu {
             } else {
                 MenuAction::Pin(app.key.clone())
             },
-            enabled: app.bookmarked || app.installed || image.is_some(),
+            enabled: writable && (app.bookmarked || app.installed || image.is_some()),
             icon: None,
             symbol: Some(IconKind::Pin),
             separator: false,
@@ -225,6 +225,8 @@ impl AppMenu {
 
         let mut menu = Self::with_rows(widget, rows);
         menu.key = Some(app.key.clone());
+        menu.windows = windows.to_vec();
+        menu.writable = writable;
 
         menu
     }
@@ -235,6 +237,8 @@ impl AppMenu {
         Self {
             widget,
             key: None,
+            windows: Vec::new(),
+            writable: false,
             restore_focus: false,
             rows,
             parent_rows: Vec::new(),
@@ -307,7 +311,7 @@ fn launcher_rows(app: &AppGroup) -> Vec<MenuRow> {
 
 impl State {
     /// Opens the menu of app tile `index` on `output`, replacing any rail popup.
-    pub fn open_app_menu(&mut self, output: u32, index: usize, serial: u32) {
+    pub fn open_app_menu(&mut self, output: u32, index: usize, serial: u32, writable: bool) {
         let Some(screen) = self.screens.get_mut(output) else {
             return;
         };
@@ -319,7 +323,7 @@ impl State {
 
         let windows = self.desktop.app_windows(&app.ids);
         let image = self.desktop.launches.running_image(&app.ids);
-        let mut menu = AppMenu::new(index, app, &windows, image);
+        let mut menu = AppMenu::new(index, app, &windows, image, writable);
 
         menu.grab = self.seat.wl_seat().cloned().map(|seat| (seat, serial));
         screen.app_menu = Some(menu);

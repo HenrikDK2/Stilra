@@ -139,7 +139,7 @@ fn a_choice_reaches_the_server_and_once_the_first_stream() {
         [Fix {
             index: 9,
             volume: vec![THIRTY; 2],
-            muted: false
+            mute: None
         }]
     );
     assert_eq!(
@@ -313,7 +313,7 @@ fn a_level_nobody_knows_is_asked_for_once_and_not_made_up() {
     let sent = list.apps.unsent().remove(0);
     assert!(sent.volume.is_empty() && sent.muted);
     let fixes = list.play(vec![stream(9, "Lollypop", FULL)]);
-    assert!(fixes[0].volume.is_empty() && fixes[0].muted);
+    assert!(fixes[0].volume.is_empty() && fixes[0].mute == Some(true));
 }
 
 #[test]
@@ -325,3 +325,5 @@ fn a_kept_level_stays_on_the_slider() {
         assert_eq!(list.rows()[0], ("Firefox", None, 30));
     }
 }
+
+mod ownership;

@@ -104,8 +104,18 @@ impl Calendar {
             Some(Target::Next) => self.month.step(1),
             Some(Target::Today) => self.month.show_today(),
             Some(Target::Day(row, column)) => {
-                self.month
-                    .select(self.month.shown().month_grid()[row][column]);
+                let date = self.month.shown().month_grid()[row][column];
+                self.month.select(date);
+                if matches!(self.focus, Some(Target::Day(..))) {
+                    self.focus = self
+                        .month
+                        .shown()
+                        .month_grid()
+                        .iter()
+                        .flatten()
+                        .position(|day| *day == date)
+                        .map(|index| Target::Day(index / COLUMNS, index % COLUMNS));
+                }
             }
         }
 
@@ -259,5 +269,25 @@ impl crate::Screen {
 
         self.tip_hovered(None);
         self.detail = Some(Detail::Calendar);
+    }
+}
+
+#[test]
+fn adjacent_day_keeps_keyboard_focus_after_selection() {
+    for cell in [Target::Day(0, 0), Target::Day(5, 6)] {
+        let mut calendar = Calendar::new(Date {
+            year: 2026,
+            month: 1,
+            day: 1,
+        });
+        calendar.focus = Some(cell);
+        calendar.click(calendar.focus);
+        let date = calendar.month.selected;
+        assert!(calendar.month.away());
+        calendar.month.set_today(date.unwrap());
+        calendar.keep_focus_visible();
+        assert!(!calendar.month.away());
+        calendar.click(calendar.focus);
+        assert_eq!(calendar.month.selected, date);
     }
 }

@@ -1,4 +1,4 @@
-//! App overflow on short outputs: tiles that would reach the status group are hidden
+//! Overflow on short outputs: tiles and pills that would reach the status group are hidden
 //! from the end, so every visible control keeps its design size.
 
 use super::{Kind, Rail};
@@ -10,7 +10,7 @@ pub(crate) const TILE_HEIGHT: i32 = 44;
 const GAP: i32 = 8;
 
 impl Rail {
-    /// Hides the app tiles that do not fit above the status group (and the LIVE chip).
+    /// Hides the tiles and workspace pills that do not fit above the status group (and the LIVE chip).
     /// True when anything changed.
     pub fn fit_dock(&mut self) -> bool {
         let room = self.dock_limit() - self.dock_top;
@@ -21,7 +21,16 @@ impl Rail {
             ((room - TILE_HEIGHT) / TILE_PITCH + 1) as usize
         };
         let start = self.dock_start();
+        let limit = self.dock_limit();
         let mut changed = false;
+        for index in 0..start {
+            changed |= self.set_overflow(index, self.widgets[index].rect.bottom() > limit);
+        }
+        if !self.plan.apps.is_empty() {
+            let height = i32::from(self.separator.y < limit);
+            changed |= self.separator.height != height;
+            self.separator.height = height;
+        }
 
         for tile in 0..self.plan.apps.len() {
             changed |= self.set_overflow(start + tile, tile >= fit);

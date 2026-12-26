@@ -8,8 +8,10 @@ fn battery_pill(
     painter: &mut Painter,
     content: &mut Content,
     header: Rect,
-    (level, charging): (u8, bool),
+    battery: panel_system::battery::Battery,
 ) {
+    let level = battery.percent.round().clamp(0., 100.) as u8;
+    let charging = battery.charging;
     let theme = &content.config.theme;
     // Full charge needs room for a third digit and the percent sign.
     let width = if level == 100 { 84 } else { 76 };
@@ -23,7 +25,7 @@ fn battery_pill(
     Badge::new(pill, &format!("{level} %"))
         .style(Style::Title)
         .tint(theme.card, color)
-        .leading_icon(IconKind::Battery { level, charging }, 180)
+        .leading_icon(crate::dashboard::popup::battery_glyph(battery), 180)
         .paint(&mut painter.widgets(&mut content.text, theme));
 }
 
@@ -145,14 +147,19 @@ fn draw_resources(painter: &mut Painter, content: &mut Content, row: Rect, marks
         .last()
         .map_or(row.right(), |(_, button)| button.bounds().x - 8);
     let area = Rect::new(row.x, row.y + 2, right - row.x, row.height - 4);
-    let battery = marks.battery.map(|(level, charging)| {
-        Reading::new(IconKind::Battery { level, charging }, 180, Some(level)).tint(
-            if crate::dashboard::popup::battery_low(level, charging) {
-                theme.danger
-            } else {
-                theme.text1
-            },
+    let battery = marks.battery.map(|battery| {
+        let level = battery.percent.round().clamp(0., 100.) as u8;
+        let charging = battery.charging;
+        Reading::new(
+            crate::dashboard::popup::battery_glyph(battery),
+            180,
+            Some(level),
         )
+        .tint(if crate::dashboard::popup::battery_low(level, charging) {
+            theme.danger
+        } else {
+            theme.text1
+        })
     });
 
     paint_readings(

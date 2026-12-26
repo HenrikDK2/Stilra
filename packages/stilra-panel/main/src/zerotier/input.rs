@@ -118,6 +118,7 @@ pub(crate) struct View {
     pub(super) ids_bottom: i32,
     pub(super) offset: i32,
     pub(super) restore: bool,
+    member_offset: i32,
     pub(super) age_deadline: Option<u64>,
     pub(super) max: i32,
     pub(super) viewport: Rect,
@@ -135,6 +136,7 @@ impl View {
     pub(crate) fn refresh(&mut self, data: &Snapshot) {
         self.pressed = None;
         self.targets.clear();
+        self.check_menu(data);
         if self.rename.is_some() && self.renaming(data).is_none() {
             self.finish_rename(false);
         }
@@ -208,6 +210,7 @@ impl View {
             if parent.available(data) {
                 let member = Hit::Open(self.page.clone());
                 self.navigate(parent);
+                self.offset = self.member_offset;
                 self.focus = Some(member);
                 self.restore = true;
                 return;
@@ -222,6 +225,9 @@ impl View {
             self.ids = DisclosureMotion::default();
         } else {
             self.ids.settle();
+        }
+        if self.listed_network().is_some() && matches!(page, Page::Details(_, Some(_))) {
+            self.member_offset = self.offset;
         }
         self.page = page;
         if self.rename.take().is_some() {

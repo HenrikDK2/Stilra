@@ -40,7 +40,7 @@ const ROW_HEIGHT: i32 = 48;
 /// Width of the content column inside the glass; the glass starts right of the rail.
 pub(crate) const CONTENT_WIDTH: i32 = 388;
 const CONTENT_X: i32 = 86;
-const GLASS_X: i32 = 72;
+const GLASS_X: i32 = crate::rail::paint::RAIL_WIDTH;
 /// Layer surface width that holds the dashboard glass or a section popover.
 pub(crate) const DASHBOARD_SURFACE: i32 = GLASS_X + GAP + GLASS_WIDTH;
 pub(crate) const SECTION_SURFACE: i32 = GLASS_X + GAP + CONTENT_WIDTH;

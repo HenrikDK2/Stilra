@@ -137,3 +137,15 @@ fn glass_damage_does_not_change_ordinary_paint_clips() {
     assert_eq!(paints, [SURFACE]);
     assert_eq!(changed.rects(), [SURFACE]);
 }
+
+#[test]
+fn clock_change_reaches_rail_before_icon_reset() {
+    let mut screen = crate::input::keyboard::test_screen();
+    let index = screen.rail.as_ref().unwrap().widgets.len();
+    let old = crate::config::load(None);
+    let mut next = crate::config::load(None);
+    next.clock12 = !old.clock12;
+    next.icon_theme = "other".into();
+    screen.reload(&next, &old);
+    assert!(screen.dirty[index]);
+}

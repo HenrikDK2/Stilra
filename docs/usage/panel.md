@@ -1,62 +1,57 @@
 # Panel
 
-The dock shares the panel’s [live blur](display.md#appearance). Panel cards use
-`popover` unless you set `glass`.
+Dock and panel share [live blur](display.md#appearance). Cards use `popover` unless you set `glass`.
 
 ## Monitors
 
-Each [monitor](monitors.md) has a panel, unless `outputs` in `panel` names `primary` or monitors such as `DP-1`.
+All [monitors](monitors.md) show panels unless `outputs` selects `primary` or connectors like `DP-1`.
 
 ## Dock
 
-Click to launch or switch windows. Right-click or drag to pin, unpin or reorder.
+Click to launch or switch. Right-click or drag to pin, unpin or reorder with writable configuration.
 [Configure](configuration.md) dock entries, clock format and appearance in `panel`.
 
-The icon bounces at least once, every 800 ms until a window opens or 10 seconds pass.
+Icons bounce once, then every 800 ms until launch or 10 seconds.
 
 ## Window previews
 
-Hover running apps for live previews. Select one to focus or restore it.
-Scrolling updates the hovered card; keyboard selections stay visible.
-Indicators show apps starting.
+Hover for previews. Select to focus or restore.
+Scrolling updates hover. Keyboard navigation reveals selected cards.
 
 ## System controls
 
-**Mod+S** opens system controls. The clock includes suspend time.
-**Mod+N** opens the calendar. Selected dates persist across months.
+**Mod+S** opens controls on the focused panel. The clock includes suspend time.
+**Mod+N** opens the calendar. Dates persist across months.
 Escape closes popovers. Click the clock or indicator to reopen.
 
-Set the [volume of each app](panel-sound.md), even before it plays.
+Set [app volume](panel-sound.md) before playback. Shift+Tab returns from the first row to tabs.
 
-Wi-Fi shows profiles compatible with each adapter. Manual VPN choices end startup reconnect. Bluetooth keeps the scanning adapter during discovery.
+Wi-Fi lists compatible profiles per adapter. Manual VPN choices end startup reconnect. Bluetooth retains the scanning adapter during discovery.
 
-Scroll notification history by wheel or touchpad. **Clear all** stays visible. Keyboard navigation reveals focused actions and replies.
+Scroll notifications or saved sharing permissions. **Clear all** stays visible in history. Keyboard navigation reveals actions and replies.
 
-Panel and keyboard share the first usable backlight by name. The panel shows observed, the overlay requested brightness. Brightness and microphone steps accumulate even on coarse devices. Keyboard seeks accumulate until playback feedback or two seconds without another seek.
+Panel and keyboard share the first usable backlight by name. Panel brightness shows readback, overlay brightness shows requests. Brightness and microphone steps accumulate. Seeks accumulate until feedback or two idle seconds.
 
-Hover or focus Ethernet details for **Copy**. On focus, use **Enter**, **Space** or **Ctrl+C**.
+Hover Ethernet for **Copy** or focus and press **Enter**, **Space** or **Ctrl+C**.
 
 ## ZeroTier
 
-The ZeroTier mark shows when installed, even if stopped or disabled.
-The switch never changes boot settings. Authorization may be required.
+Installed ZeroTier stays visible when stopped or disabled.
+The switch preserves boot settings. Authorization may be required.
 **Running** means status is unavailable. Check CLI or [NixOS status access](nix.md#nixos).
 
-With CLI access, **Join network** accepts a 16-digit hexadecimal network ID.
-Membership may require approval.
+**Join network** needs CLI access and 16 hexadecimal digits. Approval may follow.
 
-Select a connected network to check authorization and copy **My virtual IP**.
-**Network and device IDs** has both identifiers. **Other members** lists
-[authorized devices](zerotier-directory.md) except yours, including offline devices.
+Connected networks show authorization, **My virtual IP** and IDs. **Other members** includes offline [authorized devices](zerotier-directory.md), excluding yours.
 [Rows](zerotier-names.md) show name, presence and address. Select a device for its ID.
 
-Otherwise **Observed addresses** shows cached IPs, possibly stale.
-Hover or focus **Virtual IP** to reveal **Copy**. Escape goes back.
+**Observed addresses** may show stale cached IPs.
+Hover or focus **Virtual IP** for **Copy**. Escape returns.
 
 ## Tray
 
-Scroll menus or use arrows. Left-click opens the menu of apps without another action. Bursts share one refresh.
+Scroll or use arrows. Enter, Space and left-click activate items or open menus. Bursts share one refresh.
 
-Drag indicators to reorder. Manage hidden items in the clock menu. Click the crossed microphone to unmute the default input.
+Drag to reorder. Manage hidden indicators via clock menu. Click crossed microphone to unmute.
 
-Popovers and menus animate height changes unless dock motion is off.
+Dock motion controls popover and menu resizing.

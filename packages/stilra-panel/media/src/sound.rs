@@ -118,22 +118,30 @@ impl Media {
         let Some(link) = &mut self.pulse else { return };
 
         // A new connection after a server restart does not know that the list shows.
-        if let Some(client) = &mut link.client {
-            let _ = client.watch_apps(self.apps.open());
+        if let Some(client) = &mut link.client
+            && let Err(error) = client.watch_apps(self.apps.open())
+        {
+            stilra_log::warn!("app", "could not watch audio streams: {error}");
         }
 
         let audio = link.current().unwrap_or(&self.unavailable);
         for fix in self.apps.audio_changed(audio) {
-            if !fix.volume.is_empty() {
-                let _ = self.audio_command(AudioCommand::StreamLevel {
+            if !fix.volume.is_empty()
+                && let Err(error) = self.audio_command(AudioCommand::StreamLevel {
                     index: fix.index,
                     volume: &fix.volume,
-                });
+                })
+            {
+                stilra_log::warn!("app", "could not restore stream level: {error}");
             }
-            let _ = self.audio_command(AudioCommand::StreamMute {
-                index: fix.index,
-                mute: fix.muted,
-            });
+            if let Some(mute) = fix.mute
+                && let Err(error) = self.audio_command(AudioCommand::StreamMute {
+                    index: fix.index,
+                    mute,
+                })
+            {
+                stilra_log::warn!("app", "could not restore stream mute: {error}");
+            }
         }
         self.ask_levels();
     }
@@ -172,8 +180,12 @@ impl Media {
             let kept =
                 client.map(|client| client.set_silent(&silent.app, &silent.volume, silent.muted));
             // Otherwise the first stream gets the level.
-            if let Some(Ok(Kept::Yes)) = kept {
-                self.apps.stored(&silent.app);
+            match kept {
+                Some(Ok(Kept::Yes)) => self.apps.stored(&silent.app),
+                Some(Err(error)) => {
+                    stilra_log::warn!("app", "could not store silent level: {error}")
+                }
+                _ => {}
             }
         }
     }
@@ -194,14 +206,24 @@ impl Media {
     fn with_session(&mut self, ask: impl FnOnce(&mut Session, bool) -> io::Result<()>) {
         if self.session.is_none() && self.apps.open() {
             let session = self.session_path.as_deref().map(Session::connect);
-            self.session = session.and_then(Result::ok);
+            self.session = session.and_then(|result| match result {
+                Ok(session) => Some(session),
+                Err(error) => {
+                    stilra_log::warn!("app", "sound session unavailable: {error}");
+                    None
+                }
+            });
             self.session_key = (self.session_key + 1) % SESSION_KEYS;
         }
 
-        if let Some(session) = &mut self.session
-            && (ask(session, self.session_answers).is_err() || session.idle() && !self.apps.open())
-        {
-            self.session = None;
+        if let Some(session) = &mut self.session {
+            let result = ask(session, self.session_answers);
+            if let Err(error) = &result {
+                stilra_log::warn!("app", "sound session request failed: {error}");
+            }
+            if result.is_err() || session.idle() && !self.apps.open() {
+                self.session = None;
+            }
         }
     }
 
@@ -210,10 +232,13 @@ impl Media {
         let Some(session) = &mut self.session else {
             return false;
         };
-        let alive = session.dispatch().is_ok();
+        let result = session.dispatch();
+        if let Err(error) = &result {
+            stilra_log::warn!("app", "sound session dispatch failed: {error}");
+        }
         let events = session.take_events();
 
-        if !alive || session.idle() && !self.apps.open() {
+        if result.is_err() || session.idle() && !self.apps.open() {
             self.session = None;
         }
         self.session_answers |= !events.is_empty();

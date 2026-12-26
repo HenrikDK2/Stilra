@@ -56,7 +56,7 @@ fn animations_off_jump_to_the_new_height() {
 #[test]
 fn rows_and_notice_cards_move_at_the_sessions_motion_speed() {
     const NAME: &str =
-        "drawer::expand::tests::rows_and_notice_cards_move_at_the_sessions_motion_speed";
+        "dashboard::drawer::expand::tests::rows_and_notice_cards_move_at_the_sessions_motion_speed";
     const CHILD: &str = "STILRA_PANEL_SPEED_CHILD";
 
     if std::env::var_os(CHILD).is_none() {
@@ -64,9 +64,13 @@ fn rows_and_notice_cards_move_at_the_sessions_motion_speed() {
             .args(["--exact", NAME])
             .env_clear()
             .envs([(CHILD, "1"), ("STILRA_MOTION_SPEED", "2")])
-            .status()
+            .output()
             .unwrap();
-        assert!(status.success());
+        assert!(status.status.success(), "{status:?}");
+        assert!(
+            String::from_utf8_lossy(&status.stdout).contains("1 passed"),
+            "{status:?}"
+        );
         return;
     }
 

@@ -9,8 +9,10 @@ impl System {
         if let (Some(network), Some(bus)) = (&mut self.network, &mut self.bus)
             && network.on_message(bus, &mut msg)?
         {
-            if msg.kind == Kind::Error {
-                self.last_error = network.take_error();
+            if msg.kind == Kind::Error
+                && let Some(error) = network.take_error()
+            {
+                self.last_error = Some(error);
             }
 
             self.alerts.observe(network.link_events());
@@ -22,8 +24,10 @@ impl System {
         if let (Some(bluetooth), Some(bus)) = (&mut self.bluetooth, &mut self.bus)
             && bluetooth.dispatch(bus, &mut msg)?
         {
-            if msg.kind == Kind::Error {
-                self.last_error = bluetooth.take_error();
+            if msg.kind == Kind::Error
+                && let Some(error) = bluetooth.take_error()
+            {
+                self.last_error = Some(error);
             }
 
             return Ok(Some(Change::Bluetooth));
@@ -32,8 +36,10 @@ impl System {
         if let (Some(battery), Some(bus)) = (&mut self.battery, &mut self.bus)
             && battery.on_message(bus, &mut msg)?
         {
-            if msg.kind == Kind::Error {
-                self.last_error = battery.take_error();
+            if msg.kind == Kind::Error
+                && let Some(error) = battery.take_error()
+            {
+                self.last_error = Some(error);
             }
 
             return Ok(Some(Change::Battery));
@@ -42,8 +48,10 @@ impl System {
         if let (Some(session), Some(bus)) = (&mut self.session, &mut self.bus)
             && let Some(event) = session.on_message(bus, &mut msg)?
         {
-            if msg.kind == Kind::Error {
-                self.last_error = session.take_error();
+            if msg.kind == Kind::Error
+                && let Some(error) = session.take_error()
+            {
+                self.last_error = Some(error);
             }
 
             match event {

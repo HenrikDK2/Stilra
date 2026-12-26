@@ -64,8 +64,18 @@ fn join_uses_the_entire_row_and_invalid_input_stays_editable() {
     assert!(view.invalid);
     assert_eq!(view.edit().unwrap().value(), "a");
     view.field = Field::plain("8056c2e21c000001");
-    assert!(
-        matches!(press(&mut view,28,&data),Some(Effect::Command(Command::Join(id))) if id=="8056c2e21c000001")
+    let Some(Effect::Command(command)) = press(&mut view, 28, &data) else {
+        panic!("missing join")
+    };
+    let (sender, inbox) = std::sync::mpsc::channel();
+    let mut service = crate::zerotier::Service {
+        sender: Some(panel_system::zerotier::Handle::detached(sender)),
+        ..Default::default()
+    };
+    service.submit(&mut view, command);
+    assert_eq!(
+        inbox.try_recv(),
+        Ok(Command::Join("8056c2e21c000001".into()))
     );
     assert!(view.page == Page::List);
     assert!(view.field.is_empty());
@@ -295,3 +305,5 @@ fn popup_frost_follows_reveal_and_clears_on_close() {
         }
     }
 }
+
+mod navigation;

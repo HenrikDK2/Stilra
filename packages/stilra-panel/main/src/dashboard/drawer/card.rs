@@ -107,9 +107,15 @@ impl Card {
             let footer = if clear_all { FOOTER } else { 0 };
             options
                 .history
-                .window(rect.height - ServiceCard::height(footer))
+                .window((ServiceCard(rect).viewport().height - footer).max(0))
         } else {
-            let (first, end) = window(options, rows::list_limit(options));
+            let available = if options.control == Some(Control::Volume) {
+                (rect.height - AUDIO_HEADER - ServiceCard::BOTTOM).max(0)
+            } else {
+                ServiceCard(rect).viewport().height
+            };
+            let limit = rows::list_limit(options) + if entry { ENTRY } else { 0 };
+            let (first, end) = window(options, limit.min(available));
             (first, end, 0)
         };
 
@@ -127,32 +133,29 @@ impl Card {
 
     /// Full height of the card for `options`.
     pub fn height(options: &Options) -> i32 {
-        let card = Self::new(Rect::default(), options, false);
+        let entry = if options.reply.is_some() { ENTRY } else { 0 };
+        let limit = rows::list_limit(options);
         if options.control == Some(Control::Notifications) && !options.rows.is_empty() {
-            let visible = rows::list_limit(options) + if card.entry { ENTRY } else { 0 };
-            return ServiceCard::height(
-                (options.history.total() + card.footer_height()).min(visible),
-            );
+            let footer = if notices::has_clear_all(options) {
+                FOOTER
+            } else {
+                0
+            };
+            return ServiceCard::height((options.history.total() + footer).min(limit + entry));
         }
-
-        // An overflowing list keeps one height while it scrolls.
-        let list: i32 = if card.end - card.first < rows::list_len(options) {
-            rows::list_limit(options)
-        } else {
-            (card.first..card.end)
-                .map(|index| row_height(options, index))
-                .sum::<i32>()
-                + card.footer_height()
-        };
-        let entry = if card.entry { ENTRY } else { 0 };
-        let list = if options.rows.is_empty() { EMPTY } else { list };
-
         if options.control == Some(Control::Volume) {
             // Both tabs share one height; lists scroll inside it.
-            AUDIO_HEADER + rows::list_limit(options) + entry + ServiceCard::BOTTOM
-        } else {
-            ServiceCard::height(list + entry)
+            return AUDIO_HEADER + limit + entry + ServiceCard::BOTTOM;
         }
+        let (first, end) = window(options, limit + entry);
+        let list = if options.rows.is_empty() {
+            EMPTY
+        } else if end - first < rows::list_len(options) {
+            limit
+        } else {
+            (first..end).map(|index| row_height(options, index)).sum()
+        };
+        ServiceCard::height(list + entry)
     }
 
     fn footer_height(&self) -> i32 {

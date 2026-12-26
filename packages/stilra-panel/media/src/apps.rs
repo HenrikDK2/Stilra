@@ -7,6 +7,7 @@
 //! another name than expected, the panel applies the choice once to the first stream. A level
 //! the app sets itself stands.
 
+mod choices;
 mod memory;
 mod owner;
 mod rows;
@@ -14,12 +15,12 @@ mod rows;
 pub use owner::Running;
 pub use rows::AppRow;
 
-use crate::{Audio, Endpoint};
+use crate::Audio;
 use memory::Memory;
-use owner::{Proc, Processes, owner};
+use owner::{Proc, Processes};
 use rows::event_sound;
-use std::collections::HashMap;
-use stilra_pulse::{Identity, Kept, scaled, spread};
+use std::collections::{HashMap, HashSet};
+use stilra_pulse::{Identity, Kept, scaled};
 
 /// Most choices that wait for a first stream.
 const MAX_CHOICES: usize = 32;
@@ -40,7 +41,8 @@ struct Choice {
     entry: Option<String>,
     volume: Vec<u32>,
     muted: bool,
-    kept: Kept,
+    /// None until a request leaves the panel.
+    kept: Option<Kept>,
 }
 
 /// A level to set on a stream that just appeared.
@@ -48,7 +50,7 @@ struct Choice {
 pub(crate) struct Fix {
     pub index: u32,
     pub volume: Vec<u32>,
-    pub muted: bool,
+    pub mute: Option<bool>,
 }
 
 /// A level for the server to keep.
@@ -78,7 +80,7 @@ pub struct Apps {
     /// Applications whose level was asked for since the list opened.
     asked: Vec<String>,
     /// Rows changed while silent that the server does not know about yet.
-    unsent: Vec<u32>,
+    unsent: HashSet<u32>,
     /// Streams of the last list.
     seen: Vec<u32>,
     next_id: u32,
@@ -103,7 +105,7 @@ impl Apps {
             memory,
             levels: HashMap::new(),
             asked: vec![],
-            unsent: vec![],
+            unsent: HashSet::new(),
             seen: vec![],
             next_id: 0,
         }
@@ -142,7 +144,6 @@ impl Apps {
 
     fn follow(&mut self, audio: &Audio, processes: &impl Processes) -> Vec<Fix> {
         let mut fixes = vec![];
-        let mut found = false;
 
         for stream in &audio.streams {
             if event_sound(&stream.app) {
@@ -154,7 +155,7 @@ impl Apps {
             let fix = fresh.then(|| self.choice_for(stream, processes)).flatten();
 
             if fresh {
-                found |= self.memory.learn(&stream.app);
+                self.memory.learn(&stream.app);
             }
             if let Some(fix) = fix {
                 fixes.push(fix);
@@ -165,9 +166,7 @@ impl Apps {
 
         self.seen = audio.streams.iter().map(|stream| stream.index).collect();
 
-        if found {
-            self.memory.save();
-        }
+        self.memory.save();
 
         if self.open {
             self.rebuild(audio, processes);
@@ -176,7 +175,9 @@ impl Apps {
                     if !fix.volume.is_empty() {
                         row.volume.clone_from(&fix.volume);
                     }
-                    row.muted = fix.muted;
+                    if let Some(mute) = fix.mute {
+                        row.muted = mute;
+                    }
                     row.stale = STALE_LISTS;
                 }
             }
@@ -229,10 +230,10 @@ impl Apps {
         let chosen = self
             .choices
             .iter_mut()
-            .find(|choice| choice.entry == app.entry);
+            .find(|choice| choice.entry == app.entry && choice.kept == Some(Kept::No));
 
         if let Some(choice) = chosen {
-            choice.kept = Kept::Yes;
+            choice.kept = Some(Kept::Yes);
             let (volume, muted) = (choice.volume.clone(), choice.muted);
             if !volume.is_empty() {
                 self.note(app, &volume, muted);
@@ -246,48 +247,6 @@ impl Apps {
 
     fn row_of_stream(&mut self, index: u32) -> Option<&mut AppRow> {
         self.rows.iter_mut().find(|row| row.stream == Some(index))
-    }
-
-    /// Uses up the choice made for the app of a new stream. `None` when there was none or the
-    /// server took care of it.
-    fn choice_for(&mut self, stream: &Endpoint, processes: &impl Processes) -> Option<Fix> {
-        if self.choices.is_empty() {
-            return None;
-        }
-
-        let apps: Vec<Running> = self
-            .choices
-            .iter()
-            .map(|choice| choice.app.clone())
-            .collect();
-        let place = owner(&stream.app, &apps, processes).or_else(|| {
-            self.choices
-                .iter()
-                .position(|choice| same_entry(choice.entry.as_ref(), stream.app.entry.as_ref()))
-        })?;
-        let choice = self.choices.remove(place);
-
-        if choice.kept == Kept::Yes && choice.entry == stream.app.entry {
-            return None;
-        }
-
-        // Without a level only the mute state was chosen.
-        let volume: Vec<u32> = match choice.volume.as_slice() {
-            [] => vec![],
-            chosen => spread(chosen).take(stream.volume.len()).collect(),
-        };
-        let settled = !stream.unsettled
-            && stream.muted == choice.muted
-            && volume
-                .iter()
-                .zip(&stream.volume)
-                .all(|(chosen, at)| chosen.abs_diff(*at) <= 1);
-
-        (!settled).then_some(Fix {
-            index: stream.index,
-            volume,
-            muted: choice.muted,
-        })
     }
 
     /// Changes a row: `volume` for its loudest channel, or its mute state.
@@ -313,57 +272,11 @@ impl Apps {
         row.muted = muted.unwrap_or(row.muted);
         row.stale = STALE_LISTS;
 
-        if !self.unsent.contains(&id) {
-            self.unsent.push(id);
-        }
+        self.unsent.insert(id);
         // Also for a stream that starts before the slider is let go.
-        self.choose(id, Kept::No);
+        self.choose(id);
 
         Some(Change::Silent)
-    }
-
-    /// Levels for the server, once the slider is let go. An app that plays by now already has
-    /// its level. Two apps under one name share the entry, so writing it would change both.
-    pub(crate) fn unsent(&mut self) -> Vec<Silent> {
-        let changed = std::mem::take(&mut self.unsent);
-        let rows = self.rows.iter().filter(|row| changed.contains(&row.id));
-
-        rows.filter(|row| row.stream.is_none() && !self.memory.shared(&row.app))
-            .map(|row| Silent {
-                app: row.app.clone(),
-                volume: row.volume.clone(),
-                muted: row.muted,
-            })
-            .collect()
-    }
-
-    /// Remembers a choice for the first stream; `kept` is what the server did with it.
-    fn choose(&mut self, id: u32, kept: Kept) {
-        let Some(row) = self.rows.iter().find(|row| row.id == id) else {
-            return;
-        };
-        let app = self
-            .running
-            .iter()
-            .find(|app| app.key == row.slot.0)
-            .cloned()
-            .unwrap_or_else(|| Running {
-                key: row.slot.0.clone(),
-                label: row.label.clone(),
-                ..Running::default()
-            });
-
-        self.choices.retain(|choice| choice.app.key != app.key);
-        if self.choices.len() == MAX_CHOICES {
-            self.choices.remove(0);
-        }
-        self.choices.push(Choice {
-            app,
-            entry: row.app.entry.clone(),
-            volume: row.volume.clone(),
-            muted: row.muted,
-            kept,
-        });
     }
 }
 

@@ -299,3 +299,33 @@ fn short_rail_overflows_dock_above_unified_grid() {
     assert_eq!(rail.hit(first.0, first.1), Some(dock_start));
     assert_eq!(rail.hit(second.0, second.1), Some(dock_start + 1));
 }
+
+#[test]
+fn short_rail_separates_workspace_and_status_hits() {
+    let plan = Plan {
+        numbers: (1..=10).collect(),
+        ..Default::default()
+    };
+    let rail = Rail::new(480, plan, &Desktop::default(), &status_with(5));
+    assert_eq!(rail.hit(36, 256), Some(8));
+    assert!(rail.widgets[..10].iter().all(|widget| !widget.invisible()));
+    for (index, widget) in rail
+        .widgets
+        .iter()
+        .enumerate()
+        .filter(|(_, w)| !w.invisible())
+    {
+        assert!(
+            !rail.widgets[..index]
+                .iter()
+                .any(|other| !other.invisible() && other.rect.intersects(widget.rect))
+        );
+    }
+    assert_eq!(
+        rail.widgets
+            .iter()
+            .filter(|w| !w.invisible() && w.rect.contains(36, 256))
+            .count(),
+        1
+    );
+}

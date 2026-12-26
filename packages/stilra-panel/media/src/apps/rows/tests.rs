@@ -114,3 +114,28 @@ fn the_list_opens_with_who_plays_first_and_keeps_its_order() {
     );
     assert_eq!(list.id("Firefox"), firefox);
 }
+
+#[test]
+fn removed_stream_id_never_controls_survivor() {
+    let mut list = List::open(vec![
+        stream(7, "Firefox", THIRTY),
+        stream(8, "Firefox", FULL),
+    ]);
+    let first = list.apps.rows[0].id;
+    let second = list.apps.rows[1].id;
+    list.play(vec![stream(8, "Firefox", FULL)]);
+    assert_eq!(list.apps.set(first, Some(500), None), None);
+    assert_eq!(
+        list.apps.set(second, Some(500), None),
+        Some(crate::apps::Change::Stream(8))
+    );
+}
+#[test]
+fn new_stream_displaces_silent_row_at_capacity() {
+    let mut list = List::open(vec![]);
+    list.run((0..MAX_ROWS).map(|i| app(&format!("App{i}"))).collect());
+    assert_eq!(list.apps.rows.len(), MAX_ROWS);
+    list.play(vec![stream(7, "Player", THIRTY)]);
+    assert!(list.apps.rows.iter().any(|row| row.stream == Some(7)));
+    assert_eq!(list.apps.rows.len(), MAX_ROWS);
+}

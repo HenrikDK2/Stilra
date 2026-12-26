@@ -22,7 +22,7 @@ impl View {
         }
         let row = self.row(0);
         let status = PropertyRow::value(row, &network.status, 200)
-            .positive(network.status == "Authorized")
+            .positive(network.connected)
             .value_style(Style::new(13, 500));
         let target = self.copy_value(brush, 0, status);
         brush.label_left(

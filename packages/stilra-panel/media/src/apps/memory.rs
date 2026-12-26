@@ -35,7 +35,14 @@ impl Memory {
     }
 
     pub fn at(path: Option<PathBuf>) -> Self {
-        let apps = path.as_ref().and_then(|path| read(path).ok());
+        let apps = path.as_ref().and_then(|path| match read(path) {
+            Ok(apps) => Some(apps),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => {
+                stilra_log::warn!("app", "could not read sound apps: {error}");
+                None
+            }
+        });
 
         Self {
             path,
@@ -91,18 +98,29 @@ impl Memory {
         if let Some(path) = &self.path
             && let Err(error) = write(path, &self.apps)
         {
+            self.changed = true;
             stilra_log::warn!("app", "could not remember sound apps: {error}");
         }
     }
 }
 
 fn read(path: &PathBuf) -> io::Result<Vec<Identity>> {
-    let mut text = String::new();
+    let mut bytes = vec![];
     File::open(path)?
-        .take(MAX_BYTES)
-        .read_to_string(&mut text)?;
-
-    Ok(text.lines().filter_map(parse).take(MAX_APPS).collect())
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_BYTES {
+        let end = bytes[..MAX_BYTES as usize]
+            .iter()
+            .rposition(|b| *b == b'\n')
+            .unwrap_or(0);
+        bytes.truncate(end);
+    }
+    Ok(bytes
+        .split(|b| *b == b'\n')
+        .filter_map(|line| parse(std::str::from_utf8(line).ok()?))
+        .take(MAX_APPS)
+        .collect())
 }
 
 fn parse(line: &str) -> Option<Identity> {
@@ -131,7 +149,11 @@ fn write(path: &PathBuf, apps: &[Identity]) -> io::Result<()> {
         // Names hold no control characters, so a tab separates them.
         let names = [&app.entry, &app.name, &app.id, &app.binary, &app.icon];
         let names = names.map(|name| name.as_deref().unwrap_or_default());
-        text.push_str(&names.join("\t"));
+        let record = names.join("\t");
+        if text.len() + record.len() + 1 > MAX_BYTES as usize {
+            break;
+        }
+        text.push_str(&record);
         text.push('\n');
     }
 

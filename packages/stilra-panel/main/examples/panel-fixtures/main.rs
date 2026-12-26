@@ -8,7 +8,7 @@
 //! Stdout gets one line per event, so a flow blocks on what the panel did:
 //! `ready <fixture>` once the fixture serves, then `nm ...`, `bluez ...`, `mpris ...`,
 //! `notify ...` lines for every command and signal the panel causes.
-use std::collections::HashMap;
+
 use std::os::fd::AsFd;
 use stilra_dbus::{Connection, DO_NOT_QUEUE, Kind, Message};
 use stilra_sys::event::Poll;
@@ -57,18 +57,28 @@ struct Peer {
 
 /// Backlight directory of the `power` fixture (`brightness` and `max_brightness` files), set
 /// up by the fixture and read by the panel through `WM_PANEL_BACKLIGHT_ROOT`.
-fn backlight() -> std::path::PathBuf {
+fn backlight() -> power::Login {
+    let maximum = std::env::var("WM_TEST_PANEL_MAX_BRIGHTNESS").map_or(100, |text| {
+        text.parse::<u32>().expect("invalid backlight maximum")
+    });
+    assert!(maximum > 0);
+    let initial = std::env::var("WM_TEST_PANEL_DEFAULT_BRIGHTNESS").map_or(maximum / 2, |text| {
+        text.parse::<u32>().expect("invalid initial brightness")
+    });
     let root = std::env::var("WM_PANEL_BACKLIGHT_ROOT").unwrap_or_default();
     let device = std::path::Path::new(&root).join("panel");
 
+    let login = power::Login {
+        backlight: device.join("brightness"),
+        maximum,
+    };
     if !root.is_empty() {
         std::fs::create_dir_all(&device).unwrap();
-        std::fs::write(device.join("max_brightness"), "100").unwrap();
-        let brightness = std::env::var("WM_TEST_PANEL_DEFAULT_BRIGHTNESS").unwrap_or("050".into());
-        std::fs::write(device.join("brightness"), brightness).unwrap();
+        std::fs::write(device.join("max_brightness"), maximum.to_string()).unwrap();
+        std::fs::write(&login.backlight, login.value(initial)).unwrap();
     }
 
-    device.join("brightness")
+    login
 }
 
 /// Fixtures named by `arguments`; `power:15` sets the battery percent.
@@ -90,9 +100,7 @@ fn selected(arguments: &[String]) -> Vec<Box<dyn Service>> {
     ];
 
     if arguments.is_empty() || arguments.contains(&"power") {
-        all.push(Box::new(power::Login {
-            backlight: backlight(),
-        }));
+        all.push(Box::new(backlight()));
     }
 
     all.into_iter()
@@ -142,7 +150,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         log("ready", peer.service.label());
     }
 
-    let mut started: HashMap<usize, bool> = HashMap::new();
+    // The benchmark starts driving both UPower and login1 on a single "ready power".
+    let mut power_ready = PowerReady(
+        peers
+            .iter()
+            .filter(|peer| peer.service.label() == "power")
+            .filter_map(|peer| peer.service.bus_name())
+            .collect(),
+    );
 
     loop {
         for (token, peer) in peers.iter().enumerate() {
@@ -160,17 +175,50 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
 
         for message in messages {
-            let own_reply = message.kind == Kind::Return
-                && message.reply_serial.is_some()
-                && message.reply_serial == peer.name_request;
-
-            if own_reply && started.insert(token, true).is_none() {
+            if peer.name_request.is_some() && message.reply_serial == peer.name_request {
+                if message.kind != Kind::Return
+                    || !matches!(message.body.as_slice(), [stilra_dbus::Value::U32(1 | 4)])
+                {
+                    return Err(format!("could not claim {:?}", peer.service.bus_name()).into());
+                }
+                peer.name_request = None;
                 peer.service.start(&mut peer.bus);
-                log("ready", peer.service.label());
+                let label = peer.service.label();
+                if label == "power" {
+                    let name = peer
+                        .service
+                        .bus_name()
+                        .expect("power service must claim a name");
+                    log("ready", name);
+                    if !power_ready.claimed(name) {
+                        continue;
+                    }
+                }
+                log("ready", label);
                 continue;
             }
 
             peer.service.handle(&mut peer.bus, &message);
         }
     }
+}
+
+struct PowerReady(std::collections::HashSet<&'static str>);
+
+impl PowerReady {
+    fn claimed(&mut self, name: &str) -> bool {
+        self.0.remove(name) && self.0.is_empty()
+    }
+}
+
+#[test]
+fn power_requires_each_distinct_name_in_either_order() {
+    for [first, last] in [["battery", "login"], ["login", "battery"]] {
+        let mut pending = PowerReady([first, last].into());
+        assert!(!pending.claimed(first));
+        assert!(!pending.claimed(first));
+        assert!(pending.claimed(last));
+        assert!(!pending.claimed(last));
+    }
+    assert!(PowerReady(["battery"].into()).claimed("battery"));
 }

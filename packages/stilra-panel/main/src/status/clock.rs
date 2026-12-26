@@ -27,11 +27,21 @@ impl crate::State {
     pub(crate) fn minute_tick(&mut self, content: &mut crate::Content) {
         for (_, screen) in self.screens.iter_mut() {
             screen.calendar.month.set_today(content.clock.local_date);
+            screen.calendar.keep_focus_visible();
             screen.invalidate_clock();
+            screen.refresh_tip(content);
             screen.trim_idle_caches();
         }
 
         self.live.tick();
         self.trim_idle_memory(content);
+    }
+}
+
+pub(crate) fn hour(clock: &stilra_app::ClockReading, clock12: bool) -> &str {
+    if clock12 {
+        &clock.hour12
+    } else {
+        &clock.hour24
     }
 }

@@ -64,7 +64,9 @@ impl State {
         };
         match effect {
             Some(Effect::Close) => screen.detail = None,
-            Some(Effect::Command(command)) => self.zerotier.send(command),
+            Some(Effect::Command(command)) => {
+                self.zerotier.submit(&mut screen.zerotier.view, command)
+            }
             Some(Effect::Copy(value)) => {
                 let offered = self.text_clipboard.as_mut().is_some_and(|clipboard| {
                     clipboard.copy(&self.text_queue, self.seat.serial(), &value)
