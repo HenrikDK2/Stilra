@@ -13,6 +13,8 @@ just doctor
 just build-dev
 ```
 
+Use `just --list` for everyday commands and `just commands` for the full catalog. Run `just affected` after editing to test the change.
+
 ## Before you change code
 
 Read [style](coding-style.md), [architecture](architecture.md), [usage](../README.md) and [documentation rules](documentation.md). Commands: [tool index](tool-index.md).

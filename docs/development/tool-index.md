@@ -1,6 +1,6 @@
 # Tool index
 
-Pick a tool for a task. Run commands from the repository root. If one reports a missing tool or variable, prefix it with `tools/scripts/dev/dev` to enter the full development shell. Complete lists: `just --list`, `just tool` and `tools/scripts/dev/stilra-bench`.
+Pick a tool for a task. Run commands from the repository root. If one reports a missing tool or variable, prefix it with `tools/scripts/dev/dev` to enter the full development shell. Run `just --list` for everyday commands, `just commands` for the full catalog and `just --usage NAME` for a recipe’s arguments. For lower-level commands, run `just tool` or `tools/scripts/dev/stilra-bench`.
 
 ## Read and navigate
 
