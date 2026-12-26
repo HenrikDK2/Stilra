@@ -45,6 +45,7 @@ fn write_threads(out: &mut impl Write) -> io::Result<()> {
         } else {
             out.write_all(b"null")?;
         }
+
         if let Some((user, system)) = ticks {
             write!(out, ",{user},{system}]")?;
         } else {
@@ -66,6 +67,7 @@ fn write_maps(out: &mut impl Write, maps: &str) -> io::Result<()> {
         if !paths.is_empty() {
             out.write_all(b",")?;
         }
+
         write!(out, "[{},{},{},", map.start, map.end, map.offset)?;
         json_string(out, map.path)?;
         out.write_all(b"]")?;

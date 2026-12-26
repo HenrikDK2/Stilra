@@ -9,6 +9,7 @@ pub(super) fn validate_index(index: &str, status: &str, names: &str) -> io::Resu
             *members.entry(file).or_insert(0usize) += 1;
         }
     }
+
     let valid = rows.items().iter().all(|row| {
         let Some(file) = row.path("file").as_str() else {
             return false;

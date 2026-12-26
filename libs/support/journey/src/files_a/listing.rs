@@ -17,11 +17,13 @@ impl Listing {
             if !self.partial.ends_with(b"\n") {
                 return false;
             }
+
             self.consumed += self.partial.len() as u64;
             let line = String::from_utf8_lossy(&self.partial);
             if self.found && line.starts_with("files-presented") {
                 return true;
             }
+
             self.found |= line.starts_with(entry) && line.contains(path);
             self.partial.clear();
         }
@@ -39,6 +41,7 @@ pub(super) fn contains_new(
     if needle.is_empty() || super::has(tail, needle) {
         return true;
     }
+
     tail.drain(..tail.len().saturating_sub(needle.len() - 1));
     false
 }
@@ -51,6 +54,7 @@ pub(super) fn acknowledged(log: &mut impl BufRead, partial: &mut Vec<u8>) -> boo
         if !partial.ends_with(b"\n") {
             break;
         }
+
         partial.clear();
     }
     false

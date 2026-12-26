@@ -276,6 +276,7 @@ pub fn paste(mut x: X, label: &str, color: u32, fifo: &Path, log: &Path) -> io::
             if end.remaining().is_zero() {
                 return out.write_all(b"timeout\n");
             }
+
             let event = match x.read32() {
                 Err(error)
                     if matches!(

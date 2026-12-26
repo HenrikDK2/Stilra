@@ -16,11 +16,13 @@ fn failed_mark_is_retryable() {
             profile::phase_once("first", &seen);
             profile::phase_tagged("init", 1);
         }
+
         let marks = fs::read_to_string(path).unwrap();
         assert_eq!(marks.matches("first ").count(), 1);
         assert_eq!(marks.matches("init#1 ").count(), 1);
         return;
     }
+
     let dir = stilra_test::Sandbox::new("marks");
     let path = dir.create_dir("marks");
     let result = Command::new(std::env::current_exe().unwrap())

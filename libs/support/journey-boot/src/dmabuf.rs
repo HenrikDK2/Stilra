@@ -101,6 +101,7 @@ fn client_input_remains_open_through_observation() {
     )
     .unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+
     let fifo = crate::fifo::Fifo::create(&root.join("input")).unwrap();
     let mut child = stilra_test::KillOnDrop::spawn(
         Command::new("sh")

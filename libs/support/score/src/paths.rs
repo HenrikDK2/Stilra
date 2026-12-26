@@ -66,6 +66,7 @@ impl Scan<'_> {
                                 (0xdc00..=0xdfff).contains(&low).then_some(())?;
                                 code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
                             }
+
                             bytes.extend_from_slice(
                                 char::from_u32(code)?.encode_utf8(&mut [0; 4]).as_bytes(),
                             );
@@ -99,16 +100,19 @@ impl Scan<'_> {
                 return Some(());
             }
         }
+
         self.at += usize::from(self.text.get(self.at) == Some(&b'-'));
         if self.text.get(self.at) == Some(&b'0') {
             self.at += 1;
         } else {
             self.digits()?;
         }
+
         if self.text.get(self.at) == Some(&b'.') {
             self.at += 1;
             self.digits()?;
         }
+
         if matches!(self.text.get(self.at), Some(b'e' | b'E')) {
             self.at += 1;
             self.at += usize::from(matches!(self.text.get(self.at), Some(b'+' | b'-')));
@@ -129,18 +133,21 @@ impl Scan<'_> {
                 if depth >= 128 {
                     return None;
                 }
+
                 self.at += 1;
                 let object = open == b'{';
                 let close = if object { b'}' } else { b']' };
                 if self.eat(close) {
                     return Some(());
                 }
+
                 loop {
                     if object {
                         let key = self.string()?;
                         self.eat(b':').then_some(())?;
                         self.path.push(key);
                     }
+
                     self.value(depth + 1)?;
                     if object {
                         self.path.pop();
@@ -148,6 +155,7 @@ impl Scan<'_> {
                     if self.eat(close) {
                         break;
                     }
+
                     self.eat(b',').then_some(())?;
                 }
             }
@@ -228,6 +236,7 @@ mod tests {
                 "{text}"
             );
         }
+
         assert_eq!(leaf_paths("test", r#"{"\u0061":1}"#), ["test:a"]);
     }
     #[test]

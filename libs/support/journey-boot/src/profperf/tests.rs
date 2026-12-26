@@ -16,6 +16,7 @@ fn idle_requires_complete_dispatch_and_timer_evidence() {
             "{key}"
         );
     }
+
     assert!(dispatches(&stilra_json::parse(valid.as_bytes()).unwrap()).is_ok());
     assert!(
         dispatches(

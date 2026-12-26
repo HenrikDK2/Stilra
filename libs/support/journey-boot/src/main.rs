@@ -91,6 +91,7 @@ fn ported(name: &str, runs: usize) -> std::io::Result<bool> {
         println!("{name} skipped");
         return Ok(true);
     }
+
     let host = Host::from_env(&std::env::current_dir()?)?;
     let mut failures = 0;
 
@@ -241,6 +242,7 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
                     "expected --full or --full-only",
                 ));
             }
+
             let mut names: Vec<String> = rest
                 .iter()
                 .filter(|arg| !matches!(**arg, "--full" | "--full-only"))

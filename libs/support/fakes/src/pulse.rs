@@ -196,6 +196,7 @@ fn accept(listener: &UnixListener, shared: &Arc<Shared>) {
                     if let Err(e) = socket.shutdown(std::net::Shutdown::Both) {
                         eprintln!("Pulse shutdown: {e}");
                     }
+
                     break;
                 }
             }
@@ -204,6 +205,7 @@ fn accept(listener: &UnixListener, shared: &Arc<Shared>) {
             if let Err(reason) = client(stream, &sending, &shared) {
                 shared.events.push(Event::Unexpected(reason));
             }
+
             shared
                 .clients
                 .lock()

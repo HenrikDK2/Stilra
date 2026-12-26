@@ -67,6 +67,7 @@ impl Fifo {
                 Err(e) => return Err(e),
             }
         };
+
         let mut bytes = text.as_bytes();
         while !bytes.is_empty() {
             remaining(end)?;

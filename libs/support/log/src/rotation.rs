@@ -89,6 +89,7 @@ fn trim_with(base: &Path, after_copy: impl FnOnce() -> io::Result<()>) -> io::Re
         if copied != len - start {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
+
         tail.sync_all()?;
         after_copy()?;
         fs::rename(&temp, shift(base)?)?;

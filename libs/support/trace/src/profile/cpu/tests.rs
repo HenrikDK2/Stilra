@@ -15,6 +15,7 @@ fn retained_kernel_rows_and_stopped_time() {
             source: 0,
         });
     }
+
     assert_eq!(store.dropped_rows, MAX_ROWS as u64 / 2);
     assert_eq!(store.kernel_rows, 0);
     assert_eq!(store.running_ns(), 10);

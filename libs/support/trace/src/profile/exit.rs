@@ -228,11 +228,13 @@ fn failed_publication_keeps_previous_tails() {
     for i in 0..FILE_LIMIT {
         fs::write(dir.join(format!("{i}.trace")), []).unwrap();
     }
+
     let target = dir.join("next.trace");
     assert!(publish(dir.path(), &target, || Err(io::Error::other("full"))).is_err());
     for i in 0..FILE_LIMIT {
         assert!(dir.join(format!("{i}.trace")).exists());
     }
+
     publish(dir.path(), &target, || fs::write(&target, [])).unwrap();
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), FILE_LIMIT + 1); // also .lock
     assert!(target.exists());

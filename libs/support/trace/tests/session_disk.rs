@@ -187,6 +187,7 @@ fn check_write_failure_and_restart(sandbox: &Sandbox, directory: &str) {
     for index in 0..EVENTS {
         stilra_trace::instant!("write-failure", [index, 0, 0, 0]);
     }
+
     settle();
     let failed = status();
     assert!(number(&failed, "dropped_samples") > before, "{failed}");

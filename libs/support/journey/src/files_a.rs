@@ -75,6 +75,7 @@ pub fn folder<C: Compositor>(journey: &Journey<C>, name: &str, names: &[String])
     {
         panic!("replace {}: {error}", folder.display());
     }
+
     std::fs::create_dir(&folder).expect("fixture folder");
 
     for file in names {
@@ -269,6 +270,7 @@ pub fn same_within(
     if rect == shifted {
         return !frame::differs(before, after, rect, tolerance);
     }
+
     before
         .pixels(rect)
         .zip(after.pixels(shifted))

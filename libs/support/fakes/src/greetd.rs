@@ -89,6 +89,7 @@ fn decode(text: &str) -> Option<Request> {
         let Value::List(items) = root.get(key) else {
             return None;
         };
+
         items
             .iter()
             .map(|item| item.as_str().map(str::to_owned))
@@ -97,6 +98,7 @@ fn decode(text: &str) -> Option<Request> {
     if (kind == "create_session" || root.has("username")) && text_of("username").is_none() {
         return None;
     }
+
     if (kind == "post_auth_message_response" || root.has("response"))
         && (!root.has("response") || !matches!(root.get("response"), Value::Null | Value::Str(_)))
     {
@@ -131,6 +133,7 @@ impl Conversation {
         if !(1..=64 * 1024).contains(&length) {
             return Err(std::io::ErrorKind::InvalidData.into());
         }
+
         let mut body = vec![0; length];
         self.0.read_exact(&mut body)?;
 
@@ -200,6 +203,7 @@ fn rejects_partial_lists_and_invalid_text() {
     ] {
         assert!(decode(line).is_none());
     }
+
     let (a, mut b) = UnixStream::pair().unwrap();
     let data = b"{\"type\":\"create_session\",\"username\":\"\xff\"}";
     b.write_all(&(data.len() as u32).to_ne_bytes()).unwrap();

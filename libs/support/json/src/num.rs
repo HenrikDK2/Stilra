@@ -66,6 +66,7 @@ fn float_integer(float: f64, integer: i128) -> Ordering {
     if float < i128::MIN as f64 {
         return Ordering::Less;
     }
+
     (float as i128)
         .cmp(&integer)
         .then_with(|| float.fract().partial_cmp(&0.0).expect("finite"))

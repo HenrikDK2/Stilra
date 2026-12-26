@@ -64,6 +64,7 @@ fn memory() -> io::Result<u64> {
     } else {
         root.join(group)
     };
+
     let host = std::fs::read_to_string("/proc/meminfo")?;
     let kib = host
         .lines()
@@ -156,6 +157,7 @@ pub fn run(requested: &[String], full: bool) -> io::Result<bool> {
     if list.is_empty() {
         return Ok(skipped > 0);
     }
+
     let _snapshot = if examples(&list) {
         host.snapshot_binaries()?
     } else {

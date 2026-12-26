@@ -153,6 +153,7 @@ pub fn write(dir: &Path, name: &str, records: &[Record]) -> io::Result<()> {
             format!("line {}: expected KIND", index + 2),
         ));
     }
+
     fs::create_dir_all(dir)?;
     let temp = file.with_extension(format!("{}.tmp", std::process::id()));
     let mut output = fs::File::create_new(&temp)?;

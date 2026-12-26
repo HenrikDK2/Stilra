@@ -108,6 +108,7 @@ fn until(
         if left.is_zero() {
             return Err(io::ErrorKind::TimedOut.into());
         }
+
         try_wait_ready(fd, false, left)?;
     }
     Ok(())

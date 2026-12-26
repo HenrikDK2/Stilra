@@ -126,6 +126,7 @@ fn banner_check(archive: &Path, work: &Path) -> io::Result<()> {
     if events.is_empty() {
         return Err(io::Error::other("missing trace events"));
     }
+
     let mut gated = false;
     for event in events
         .iter()
@@ -137,6 +138,7 @@ fn banner_check(archive: &Path, work: &Path) -> io::Result<()> {
             .ok_or_else(|| io::Error::other("missing banner gate flags"))?;
         gated |= flags & i128::from(BANNER_GATE) != 0;
     }
+
     if gated {
         return Err(io::Error::other(
             "profiling showed a banner (lazy gate bit 16)",
@@ -238,6 +240,7 @@ fn segments(home: &Path) -> io::Result<bool> {
         if !session.file_type()?.is_dir() {
             continue;
         }
+
         for file in fs::read_dir(session.path())? {
             if file?.file_name().to_string_lossy().ends_with(".seg") {
                 return Ok(true);
@@ -257,6 +260,7 @@ fn member(archive: &Path, suffix: &str) -> io::Result<String> {
     if matches.next().is_some() {
         return Err(io::Error::other(format!("duplicate {suffix}")));
     }
+
     output(
         Command::new("unzip")
             .arg("-p")

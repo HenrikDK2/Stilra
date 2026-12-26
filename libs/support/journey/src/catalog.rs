@@ -175,6 +175,7 @@ fn listed(listing: &str, module: &str, name: &str) -> bool {
     if name.is_empty() || name == "journey_catalog" {
         return false;
     }
+
     // libtest omits the binary name. A journey_<name> module can declare
     // one case for several tests (for example its HDR and SDR variants).
     let scope = module.split_once("::").map_or("", |(_, scope)| scope);
@@ -204,6 +205,7 @@ pub fn check_compiled(package: &str, module: &str, cases: &[&Meta], declarations
         if listed(listing, module, case.name) {
             continue;
         }
+
         let nested = declaration.rsplit_once("::").is_some_and(|(child, _)| {
             let child: String = child.split_whitespace().collect();
             listed(listing, &format!("{module}::{child}"), case.name)
@@ -283,6 +285,7 @@ fn catalog_matches_only_qualified_compiled_cases() {
             count
         );
     }
+
     assert!(!listed(&listing, "pkg::other", name));
     assert!(!listed(&listing, "pkg::catalog", "missing"));
 }

@@ -96,6 +96,7 @@ impl Agent {
                         if debug {
                             eprintln!("agent: {line}");
                         }
+
                         Event::parse(&line).unwrap_or_else(|| Event::Failed {
                             what: "protocol".into(),
                             reason: line,
@@ -106,6 +107,7 @@ impl Agent {
                         reason: error.to_string(),
                     },
                 };
+
                 if sender.send(event).is_err() {
                     break;
                 }
@@ -150,6 +152,7 @@ impl Agent {
             if left.is_zero() {
                 return Err(io::ErrorKind::TimedOut.into());
             }
+
             let event = match self.events.recv_timeout(left) {
                 Ok(event) => event,
                 Err(RecvTimeoutError::Timeout) => {
@@ -277,6 +280,7 @@ fn respawn_discards_only_prior_generation_lines() {
     ] {
         tx.send(Event::parse(line).unwrap()).unwrap();
     }
+
     let limit = Duration::from_secs(2);
     agent.exit("same", limit).unwrap();
     agent.spawn("same", &[], &["true"]).unwrap();

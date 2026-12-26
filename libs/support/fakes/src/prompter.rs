@@ -88,6 +88,7 @@ fn wait_current(peer: &mut Peer, name: &str, end: stilra_test::Deadline) -> Resu
         if end.remaining().is_zero() {
             return Err(std::io::ErrorKind::TimedOut.into());
         }
+
         let serial = peer.send(Message::bus("NameHasOwner", vec![string(name)]))?;
         let reply = peer.receive_before(end, |m| m.reply_serial == Some(serial))?;
         match reply.body.as_slice() {
@@ -100,6 +101,7 @@ fn wait_current(peer: &mut Peer, name: &str, end: stilra_test::Deadline) -> Resu
                 )));
             }
         }
+
         peer.receive_before(end, |message| {
             message.member.as_deref() == Some("NameOwnerChanged")
                 && message
@@ -144,6 +146,7 @@ fn stale_acquisition_requires_another_query() {
         ));
         return;
     };
+
     let mut peer = Peer::connect(bus.address()).unwrap();
     let serial = peer
         .bus

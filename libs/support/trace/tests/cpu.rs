@@ -23,6 +23,7 @@ fn export_releases_store_before_output_and_stop_freezes_stats() {
     cpu::start();
     cpu::stop();
     let first = cpu::stats().unwrap();
+
     let (started, waiting) = mpsc::sync_channel(0);
     let (resume, go) = mpsc::channel();
     let job = std::thread::spawn(move || cpu::write_samples(&mut Blocked(started, go), "test"));

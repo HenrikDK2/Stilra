@@ -250,6 +250,7 @@ fn dispatches(wakeups: &Value) -> io::Result<Vec<&Value>> {
             handled.push(row);
         }
     }
+
     need(!handled.is_empty(), || {
         "no source handled a dispatch".into()
     })?;

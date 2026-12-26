@@ -24,6 +24,7 @@ impl Key {
         if text.len() > MAX_CACHED_BYTES {
             return Self::from(text);
         }
+
         thread_local! {
             static KEYS: RefCell<HashSet<Arc<str>>> = RefCell::new(HashSet::new());
         }
@@ -153,6 +154,7 @@ fn paths_cannot_pin_large_buffers_or_starve_event_keys() {
     for i in 0..5000 {
         drop(Key::interned(&format!("path/{i}")));
     }
+
     let event = Key::interned("event_after_paths");
     assert!(Arc::ptr_eq(&event.0, &Key::interned("event_after_paths").0));
 }

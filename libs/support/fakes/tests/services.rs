@@ -236,6 +236,7 @@ fn pulse_masks_are_per_connection_and_replaceable() {
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
     }
+
     command(&mut a, 35, &number(1));
     command(&mut b, 35, &number(2));
     fake.emit(0x10, 1);

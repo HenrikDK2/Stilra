@@ -248,6 +248,7 @@ pub fn whole_difference(before: &Frame, after: &Frame) -> u8 {
     if before.width != after.width || before.height != after.height {
         return u8::MAX;
     }
+
     max_difference(
         before,
         after,

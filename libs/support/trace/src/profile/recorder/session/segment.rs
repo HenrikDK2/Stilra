@@ -148,6 +148,7 @@ pub(super) fn decode(file: &[u8]) -> Option<Vec<Sample>> {
     if length.checked_mul(RECORD_BYTES)? != reader.0.len() {
         return None;
     }
+
     let mut samples = Vec::with_capacity(length);
 
     for _ in 0..count {

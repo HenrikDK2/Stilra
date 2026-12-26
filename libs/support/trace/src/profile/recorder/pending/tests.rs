@@ -173,6 +173,7 @@ fn tied_events_remain_chronological_through_wrap_and_freeze() {
     for id in 0..4 {
         lane.push(sample(7, id));
     }
+
     assert_eq!(
         ids(&copy_private(std::slice::from_ref(&lane), &(1..9), false)),
         [1, 2, 3]

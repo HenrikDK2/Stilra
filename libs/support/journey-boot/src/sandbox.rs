@@ -52,6 +52,7 @@ fn scan_with(
         let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
             continue;
         };
+
         match namespace(&entry.path()) {
             Ok(found) if found == inode => pids.push(pid),
             Ok(_) => {}

@@ -101,5 +101,6 @@ fn fixture_cleanup_survives_client_failure() {
         });
         assert!(client.is_err());
     }
+
     assert!(!dir.exists());
 }

@@ -24,6 +24,7 @@ pub(super) fn record(name: &str, tag: Option<u64>) -> bool {
     else {
         return true;
     };
+
     let mut marks = MARKS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -45,12 +46,14 @@ impl Marks {
         if id.is_some_and(|id| self.seen.iter().any(|(n, t)| n == name && *t == id)) {
             return Ok(());
         }
+
         let file = match &mut self.file {
             Some(file) => file,
             None => self
                 .file
                 .insert(OpenOptions::new().append(true).create(true).open(path)?),
         };
+
         let instructions =
             user_instructions().map_or_else(|| "-".to_owned(), |count| count.to_string());
         let tag = id.map_or_else(String::new, |tag| format!("#{tag}"));

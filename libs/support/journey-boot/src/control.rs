@@ -305,6 +305,7 @@ impl Control {
         {
             return Err(io::ErrorKind::InvalidData.into());
         }
+
         let mut pixels = vec![0; length];
         file.read_exact_at(&mut pixels, 0)?;
 

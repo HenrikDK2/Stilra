@@ -159,6 +159,7 @@ impl Store {
             }
             None => std::mem::take(&mut self.heap),
         };
+
         events.rotate_left(std::mem::take(&mut self.first));
         events
     }

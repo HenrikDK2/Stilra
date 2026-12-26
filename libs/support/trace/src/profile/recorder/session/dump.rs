@@ -121,6 +121,7 @@ pub(super) fn read_segment(info: &super::Segment) -> io::Result<Vec<Sample>> {
     if bytes.len() as u64 != info.bytes {
         return Err(io::Error::other("segment length changed"));
     }
+
     segment::decode(&bytes)
         .filter(|samples| samples.len() == info.samples)
         .ok_or_else(|| io::Error::other("invalid profile segment"))

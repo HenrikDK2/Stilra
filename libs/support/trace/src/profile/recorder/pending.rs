@@ -130,11 +130,13 @@ impl Pending {
                 for chunk in frozen {
                     chunk.append_window(&mut samples, &window);
                 }
+
                 // Stable sort preserves capture order only when the older chunks come first.
                 samples.rotate_left(live);
                 for chunk in workers {
                     chunk.append_window(&mut samples, &window);
                 }
+
                 samples.extend(worker_tails);
 
                 let missing = if from_disk {
@@ -285,6 +287,7 @@ pub(super) fn collect_local(started_ns: u64, defer_filter: bool) -> Pending {
             lane.samples
                 .append_window(&mut worker_tails, &(started_ns..ended_ns));
         }
+
         workers.extend(lane.frozen.iter().cloned());
     }
 

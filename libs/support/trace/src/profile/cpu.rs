@@ -155,6 +155,7 @@ impl Store {
             self.dropped_rows += evicted.len() as u64;
             self.kernel_rows -= evicted.filter(|row| row.kernel()).count() as u64;
         }
+
         self.kernel_rows += u64::from(row.kernel());
         self.rows.push(row);
     }
@@ -170,6 +171,7 @@ pub fn stop() {
     if let Err(error) = running.wake.signal(1) {
         eprintln!("profile CPU wake: {error}");
     }
+
     if running.handle.join().is_err()
         && let Some(store) = STORE.lock().unwrap().as_mut()
     {
@@ -310,6 +312,7 @@ fn absorb(batch: &mut Vec<stilra_sys_profiling::perf::CpuSample>, lost: u64, unc
     } else {
         stilra_sys::event::long_dispatches()
     };
+
     let drain_cpu_ns = export::drain_time(std::path::Path::new("/proc/thread-self/schedstat"));
     let mut guard = STORE.lock().unwrap();
     let Some(store) = guard.as_mut() else {

@@ -58,6 +58,7 @@ fn threshold_matches_the_full_scan_even_with_different_clipping() {
             } else {
                 u8::MAX
             };
+
             assert_eq!(max_difference(&before, &after, rect), expected);
             for tolerance in [0, 5, 6, 16, 17, 255] {
                 assert_eq!(

@@ -152,6 +152,7 @@ impl X {
             if left.is_zero() {
                 return Err(io::ErrorKind::TimedOut.into());
             }
+
             self.stream.set_write_timeout(Some(left))?;
         }
         self.stream.write_all(&packet)
@@ -177,12 +178,15 @@ impl X {
                 if left.is_zero() {
                     return Err(io::ErrorKind::TimedOut.into());
                 }
+
                 self.stream.set_read_timeout(Some(left))?;
             }
+
             let read = self.stream.read(bytes)?;
             if read == 0 {
                 return Err(io::ErrorKind::UnexpectedEof.into());
             }
+
             bytes = &mut bytes[read..];
         }
         Ok(())
@@ -194,6 +198,7 @@ impl X {
         if words > 0x10_0000 {
             return Err(io::Error::other("oversized X11 reply"));
         }
+
         let mut data = vec![0; words as usize * 4];
         self.read_exact(&mut data)?;
         Ok(data)

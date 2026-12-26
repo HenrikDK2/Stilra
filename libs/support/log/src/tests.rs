@@ -18,6 +18,7 @@ fn flush_bounded_behind_stderr_lock() {
         flush();
         return;
     }
+
     let dir = std::env::temp_dir().join(format!("log-stall-{}", std::process::id()));
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
@@ -36,13 +37,16 @@ fn flush_bounded_behind_stderr_lock() {
             assert!(status.success());
             break;
         }
+
         if std::time::Instant::now() > end {
             child.kill().unwrap();
             child.wait().unwrap();
             panic!("flush hung");
         }
+
         std::thread::park_timeout(std::time::Duration::from_millis(10));
     }
+
     assert!(
         std::fs::read_to_string(dir.join("stall.log"))
             .unwrap()

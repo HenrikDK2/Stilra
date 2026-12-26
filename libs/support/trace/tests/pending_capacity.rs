@@ -28,11 +28,13 @@ fn shared_tail_does_not_double_the_dump_buffer() {
             drop(profile::snapshot_since_deferred(cutoff));
         }
     }
+
     drop(send);
     worker.join().unwrap();
     for id in 0..4096 {
         profile::interval("local", cutoff, 1, [id; 4]);
     }
+
     let pending = profile::snapshot_since_deferred(cutoff);
     AllocationProbe::reset();
     let snapshot = pending.finish();

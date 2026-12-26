@@ -62,9 +62,11 @@ fn place(source: &Path, target: &Path) -> io::Result<()> {
     {
         return Err(error);
     }
+
     if fs::hard_link(source, partial).is_ok() {
         return fs::rename(partial, target).inspect_err(|_| super::cleanup(partial));
     }
+
     let mut file = stilra_sys::fs::open_regular(source)?;
     stilra_os_api::AtomicWrite::private(target).write_with(|out| {
         if io::copy(&mut file, out)? != recorded.len() {
@@ -86,6 +88,7 @@ pub fn link_segments(destination: &Path) -> io::Result<usize> {
         if state.marker_dirty {
             return Err(io::Error::other("profile pruning history not published"));
         }
+
         (
             state.segments.clone(),
             state.dir.clone(),
@@ -123,6 +126,7 @@ pub fn link_segments(destination: &Path) -> io::Result<usize> {
     if pruned {
         place(&dir.join("pruned.json"), &target.join("pruned.json"))?;
     }
+
     super::write_atomic(&target.join("index.json"), index.as_bytes())?;
 
     Ok(linked)

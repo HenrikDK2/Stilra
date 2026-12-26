@@ -165,10 +165,12 @@ fn expired_wait_preserves_unrelated_messages() {
         ));
         return;
     };
+
     let mut peer = Peer::connect(bus.address()).unwrap();
     for _ in 0..100 {
         peer.pending.push_back(Message::bus("Unrelated", vec![]));
     }
+
     let count = peer.pending.len();
     let result = peer.receive_before(
         stilra_test::Deadline::after(std::time::Duration::ZERO),
@@ -192,11 +194,13 @@ fn incoming_traffic_does_not_extend_a_wait() {
         ));
         return;
     };
+
     let mut peer = Peer::connect(bus.address()).unwrap();
     let first = peer.send(Message::bus("ListNames", vec![])).unwrap();
     for _ in 0..50 {
         peer.send(Message::bus("ListNames", vec![])).unwrap();
     }
+
     let end = stilra_test::Deadline::after(Duration::from_millis(50));
     assert_eq!(
         peer.receive_before(end, |_| false).unwrap_err().kind(),

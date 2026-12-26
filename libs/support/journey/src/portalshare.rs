@@ -129,6 +129,7 @@ impl Desk {
             if left.is_zero() || !wait_readable(self.bus.as_fd(), left).expect("wait for the bus") {
                 return None;
             }
+
             self.pump();
         }
     }
@@ -311,6 +312,7 @@ fn portal_dispatches_pending_replies_with_one_deadline() {
         ));
         return;
     };
+
     let bus = Connection::connect_with_fds(daemon.address()).unwrap();
     let mut desk = Desk {
         backends: Vec::new(),

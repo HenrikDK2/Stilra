@@ -7,6 +7,7 @@ fn barrier(message: impl FnOnce(mpsc::Sender<()>) -> sink::Message) -> bool {
     let Some(sender) = &logger.sender else {
         return true;
     };
+
     let (done, wait) = mpsc::channel();
     let mut request = message(done);
     // Bound queue admission even with a paused session clock. A hung writer
@@ -27,6 +28,7 @@ fn barrier(message: impl FnOnce(mpsc::Sender<()>) -> sink::Message) -> bool {
             _ => break,
         }
     }
+
     logger
         .dropped
         .fetch_add(1, std::sync::atomic::Ordering::Relaxed);

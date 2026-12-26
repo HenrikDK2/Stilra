@@ -115,6 +115,7 @@ fn elements(parser: &mut Parser<'_>) -> Result<Vec<Range<usize>>, ParseError> {
         if start == parser.at {
             return Err(parser.error("expected array element"));
         }
+
         ranges.push(start..parser.at);
         parser.space();
 

@@ -229,6 +229,7 @@ pub fn forward_components(server: &Path, command: &str) -> io::Result<()> {
     if failures.is_empty() {
         return Ok(());
     }
+
     let error = io::Error::other(format!(
         "profile forwarding failed: {}",
         failures.join(", ")

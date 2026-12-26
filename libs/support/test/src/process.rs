@@ -80,6 +80,7 @@ fn readiness_requires_nonempty_output() {
     for command in ["exit 0", "printf '  \n'"] {
         assert!(KillOnDrop::spawn_ready(Command::new("sh").args(["-c", command])).is_err());
     }
+
     assert_eq!(
         KillOnDrop::spawn_ready(Command::new("echo").arg("ready"))
             .unwrap()

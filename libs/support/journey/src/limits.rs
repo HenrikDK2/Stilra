@@ -104,6 +104,7 @@ mod tests {
             } else {
                 spent.quiet(Duration::ZERO);
             }
+
             assert!(!spent.expired());
             spent.deadline = stilra_test::Deadline::after(Duration::ZERO);
             assert!(spent.expired());

@@ -29,6 +29,7 @@ fn prune_retries_marker_but_never_counts_failed_removal() {
             samples: 1,
         });
     }
+
     assert!(prune(&mut state, 2).is_err());
     assert_eq!((state.disk_bytes, state.segments.len()), (4, 2));
     fs::remove_dir(root.join("0.seg")).unwrap();
@@ -63,10 +64,12 @@ fn stale_cleanup_only_removes_canonical_dead_sessions() {
             .set_modified(std::time::UNIX_EPOCH)
             .unwrap();
     }
+
     remove_stale(root.path()).unwrap();
     for (i, name) in names.into_iter().enumerate() {
         assert_eq!(root.join(name).try_exists().unwrap(), i != 0);
     }
+
     assert_eq!(
         remove_stale(&root.join("missing")).unwrap_err().kind(),
         io::ErrorKind::NotFound

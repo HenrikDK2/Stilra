@@ -47,6 +47,7 @@ impl Args {
                 }
                 _ => (arg.clone(), None),
             };
+
             if inline.is_some()
                 && !matches!(
                     flag.as_str(),
@@ -55,11 +56,13 @@ impl Args {
             {
                 return Err(format!("{flag} takes no value"));
             }
+
             if matches!(flag.as_str(), "--ignored" | "--include-ignored")
                 && args.ignored != Ignored::Skip
             {
                 return Err("choose one ignored-test mode".into());
             }
+
             let mut value = || {
                 inline
                     .clone()

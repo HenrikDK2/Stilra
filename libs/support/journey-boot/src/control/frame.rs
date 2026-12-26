@@ -11,6 +11,7 @@ impl Frame {
         if x >= self.width || y >= self.height || self.width.checked_mul(4)? > self.stride {
             return None;
         }
+
         let at = (y as usize)
             .checked_mul(self.stride as usize)?
             .checked_add(x as usize * 4)?;

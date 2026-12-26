@@ -79,6 +79,7 @@ fn spawn(out: &Out, logs: &Path, name: &str, rest: &[&str]) -> io::Result<()> {
     if Path::new(name).file_name() != Some(std::ffi::OsStr::new(name)) {
         return Err(io::Error::other("invalid log name"));
     }
+
     let log = log_path(logs, name);
     let file = OpenOptions::new().create(true).append(true).open(&log)?;
     let mut command = Command::new(program);
@@ -143,6 +144,7 @@ fn forward(
                     } else {
                         eprintln!("late {lines_name} output: {error}");
                     }
+
                     break;
                 }
             }

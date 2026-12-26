@@ -292,6 +292,7 @@ fn selected_snapshot_omits_unused_examples_and_cleans_up() {
         fs::write(bin.join(file), file).unwrap();
         fs::set_permissions(bin.join(file), fs::Permissions::from_mode(0o700)).unwrap();
     }
+
     let mut host = super::Host {
         repo: repo.path().to_owned(),
         binaries: bin.clone(),

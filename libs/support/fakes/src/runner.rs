@@ -78,6 +78,7 @@ impl<T> Log<T> {
                 drop(entries);
                 panic!("service failed: {reason}");
             }
+
             let left = end.remaining();
             assert!(!left.is_zero(), "expected event never happened");
             let (guard, timeout) = self.arrived.wait_timeout(entries, left).unwrap();

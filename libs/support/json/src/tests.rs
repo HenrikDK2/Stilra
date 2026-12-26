@@ -176,6 +176,7 @@ fn split_member_is_unique_in_both_orders() {
     ] {
         assert!(parse_split(text.as_bytes(), "e").is_err(), "{text}");
     }
+
     let (meta, ranges) = parse_split(br#"{"e":[1]}"#, "e").unwrap();
     assert!(!meta.has("e"));
     assert_eq!(ranges.unwrap().len(), 1);

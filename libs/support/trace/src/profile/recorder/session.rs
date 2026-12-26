@@ -122,6 +122,7 @@ fn remove_stale(root: &Path) -> std::io::Result<()> {
         let Some(pid) = entry.file_name().to_str().and_then(session_pid) else {
             continue;
         };
+
         if entry.file_type()?.is_dir()
             && entry
                 .metadata()?

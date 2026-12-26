@@ -11,6 +11,7 @@ fn empty_or_clipped_regions_do_not_match() {
         assert!(!same(&frame, rect, &frame, rect));
         assert!(!same_within(&frame, [0, 0, 2, 2], &frame, rect, 1));
     }
+
     assert!(same(&frame, [0, 0, 1, 1], &frame, [1, 1, 1, 1]));
 }
 #[test]

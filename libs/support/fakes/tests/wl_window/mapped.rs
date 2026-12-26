@@ -13,6 +13,7 @@ pub(super) fn mapped(
     poll.watch(display, 1)?;
     poll.watch(stdout.as_fd(), 2)?;
     stilra_sys::inherit::nonblocking(stdout.as_fd())?;
+
     let mut reader = BufReader::new(stdout);
     let mut line = Vec::new();
     let end = std::time::Instant::now() + stilra_test::HANG_TIMEOUT;

@@ -136,6 +136,7 @@ impl Service for Fake {
                 } else {
                     vec![]
                 };
+
                 peer.send(call.reply(body)).expect("UDisks reply or signal");
             }
             _ => {

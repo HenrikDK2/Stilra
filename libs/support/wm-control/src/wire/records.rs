@@ -66,6 +66,7 @@ impl Wire for Frame {
         if width.checked_mul(height).and_then(|n| n.checked_mul(4)) != Some(bytes.len()) {
             return Err(invalid("BGRA dimensions"));
         }
+
         Ok(Self {
             width,
             height,
