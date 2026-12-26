@@ -79,12 +79,15 @@ fn covers(dirs: &[DirStamp], roots: &[PathBuf]) -> bool {
 /// Everything one scan learned.
 #[derive(Default)]
 pub(super) struct Snapshot {
-    /// The scanned roots, in search order.
+    /// An I/O failure left some files or directories unexamined.
     pub incomplete: bool,
+    /// The scanned roots, in search order.
     pub roots: Vec<PathBuf>,
     /// Every directory stat'd, including roots reached twice.
     pub dirs: Vec<DirStamp>,
     pub records: BTreeMap<PathBuf, Record>,
+    /// Unsupported or unfinished files can become indexable without a directory change.
+    pub skipped: BTreeMap<PathBuf, String>,
 }
 
 impl Snapshot {
@@ -100,6 +103,10 @@ impl Snapshot {
                 .records
                 .iter()
                 .all(|(path, record)| is_file_current(path, &record.stamp))
+            && self
+                .skipped
+                .iter()
+                .all(|(path, stamp)| is_file_current(path, stamp))
             && covers(&self.dirs, roots)
     }
 
@@ -134,11 +141,22 @@ impl Snapshot {
                     let dir = DirStamp::parse([field()?, field()?, field()?, field()?, field()?])?;
                     snapshot.dirs.push(dir);
                 }
+                "S" => {
+                    let (path, stamp) = (Path::new(field()?), field()?);
+                    if (current && !is_file_current(path, stamp))
+                        || snapshot.records.contains_key(path)
+                        || snapshot.skipped.insert(path.into(), stamp.into()).is_some()
+                    {
+                        return None;
+                    }
+                }
                 "F" => {
                     let (path, stamp) = (Path::new(field()?), field()?);
                     let (family, style, aliases) = (field()?, field()?, field()?);
 
-                    if current && !is_file_current(path, stamp) {
+                    if snapshot.skipped.contains_key(path)
+                        || (current && !is_file_current(path, stamp))
+                    {
                         return None;
                     }
 
@@ -197,6 +215,10 @@ impl Snapshot {
             )?;
         }
 
+        for (path, stamp) in &self.skipped {
+            writeln!(out, "S\t{}\t{stamp}", path.display())?;
+        }
+
         for (path, record) in &self.records {
             writeln!(
                 out,
@@ -235,6 +257,7 @@ impl Snapshot {
             .roots
             .iter()
             .chain(self.dirs.iter().map(|dir| &dir.path))
+            .chain(self.skipped.keys())
             .chain(self.records.keys());
         let names = self.records.values().flat_map(|record| {
             [

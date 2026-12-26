@@ -104,6 +104,54 @@ fn both_readers_reject_a_truncated_last_record_and_retry_partial_fonts() {
 }
 
 #[test]
+fn unsupported_fonts_allow_cache_reuse_and_finished_copies_are_discovered() {
+    let dir =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".font-mixed-").unwrap();
+    let roots = [dir.path().join("fonts")];
+    let cache = dir.path().join("index");
+    fs::create_dir(&roots[0]).unwrap();
+    // Minimal OTTO directory with one CFF table and a .notdef charstring.
+    let cff = b"OTTO\0\x01\0\x10\0\0\0\0CFF \0\0\0\0\0\0\0\x1c\0\0\0\x1e\
+                \x01\0\x04\x01\0\x01\x01\x01\x05Test\0\x01\x01\x01\x03\xa3\x11\
+                \0\0\0\0\0\x01\x01\x01\x02\x0e";
+    let unsupported = roots[0].join("unsupported.otf");
+    fs::write(&unsupported, cff).unwrap();
+    fs::write(roots[0].join("n.ttf"), NOTO).unwrap();
+    let directory = fs::File::open(&roots[0]).unwrap();
+    directory.set_modified(UNIX_EPOCH).unwrap();
+    let scan = || FontIndex::scan(&roots, Some(&cache));
+    let filtered = || FontIndex::scan_for(&roots, Some(&cache), &["Inter"]);
+    assert_eq!(families(&scan()), ["Noto Sans"]);
+    let original = fs::File::open(&cache).unwrap();
+    assert_eq!(families(&filtered()), ["Noto Sans"]);
+    assert_eq!(families(&scan()), ["Noto Sans"]);
+    // A rescan would atomically replace the file with a different inode.
+    assert_eq!(
+        original.metadata().unwrap().ino(),
+        cache.metadata().unwrap().ino()
+    );
+
+    let partial = roots[0].join("i.ttf");
+    fs::write(&partial, &INTER[..64]).unwrap();
+    directory
+        .set_modified(UNIX_EPOCH + std::time::Duration::from_secs(1))
+        .unwrap();
+    assert_eq!(families(&scan()), ["Noto Sans"]);
+    let snapshot = Snapshot::read(&cache).unwrap();
+    assert!(snapshot.is_current(&roots));
+    fs::write(&partial, INTER).unwrap();
+    assert!(!snapshot.is_current(&roots));
+    assert!(Snapshot::read_current(&cache, &roots, |_, _| true).is_none());
+    assert_eq!(families(&filtered()), ["Inter Variable", "Noto Sans"]);
+    assert_eq!(families(&scan()), ["Inter Variable", "Noto Sans"]);
+
+    // Replacing the skipped CFF data in place must also invalidate the cache.
+    fs::write(&unsupported, NOTO).unwrap();
+    assert!(filtered().records.contains_key(&unsupported));
+    assert!(scan().records.contains_key(&unsupported));
+}
+
+#[test]
 fn same_index_revalidates_held_faces() {
     let dir =
         stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".font-reload-").unwrap();

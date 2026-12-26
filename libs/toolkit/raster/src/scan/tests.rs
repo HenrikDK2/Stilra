@@ -1,4 +1,6 @@
-use crate::{Cap, FillRule, Mask, Path};
+mod stroke;
+
+use crate::{FillRule, Mask, Path};
 
 /// The working buffers of a mask that was drawn into.
 fn scratch(mask: &Mask) -> &crate::path::Scratch {
@@ -191,32 +193,6 @@ fn normal_diagonal_and_bowtie_accuracy_preserved() {
 }
 
 #[test]
-fn exhausted_allowance_aborts_fill_and_stroke_cleanly() {
-    let mut path = Path::new();
-    path.move_to(1.0, 1.0);
-    path.line_to(7.0, 7.0);
-    path.line_to(1.0, 7.0);
-    path.close();
-
-    let mut mask = Mask::new(8, 8);
-    mask.pixels.fill(255);
-    mask.limit_curve_points(0);
-
-    mask.fill(&path, FillRule::NonZero);
-    assert!(mask.curve_points_exhausted());
-    assert!(mask.pixels.iter().all(|&p| p == 0));
-
-    mask.pixels.fill(255);
-    mask.stroke(&path, 2.0, Cap::Round);
-    assert!(mask.curve_points_exhausted());
-    assert!(mask.pixels.iter().all(|&p| p == 0));
-    assert!(
-        scratch(&mask).stroke.outline.commands.is_empty(),
-        "exhausted stroke must return before constructing outline commands"
-    );
-}
-
-#[test]
 fn non_crossing_dense_vertex_row_is_budgeted() {
     // 1500 parallel sloped ribbons spanning y = 0..1 plus 500 tiny vertex steps inside y = 0..1.
     let mut path = Path::new();
@@ -336,23 +312,4 @@ fn partly_covered_columns_at_both_ends_of_a_span_are_stored() {
         mask.pixels,
         [0, 191, 255, 255, 255, 255, 128, 0, 0].repeat(2)
     );
-}
-
-#[test]
-fn stroke_allowance_survives_scratch_release_and_stops_before_retracing() {
-    let mut mask = Mask::new(8, 8);
-    let mut path = Path::new();
-    for _ in 0..1000 {
-        path.move_to(1., 1.);
-        path.line_to(6., 6.);
-    }
-    mask.limit_curve_points(32);
-    mask.release_scratch();
-    mask.stroke(&path, 1., Cap::Butt);
-    assert!(mask.curve_points_exhausted());
-    assert!(scratch(&mask).stroke.outline.commands.len() <= 32);
-    mask.release_scratch();
-    mask.fill(&path, FillRule::NonZero);
-    assert!(mask.curve_points_exhausted());
-    assert_eq!(mask.pixels, [0; 64]);
 }

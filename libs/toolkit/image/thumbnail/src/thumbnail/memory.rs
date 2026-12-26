@@ -112,13 +112,13 @@ impl<K: Copy + Eq + Hash> TileCache<K> {
     }
 
     pub fn insert(&mut self, key: K, tile: Option<Tile>) {
+        self.remove(key);
         if tile
             .as_ref()
             .is_some_and(|tile| tile.bytes() > self.max_bytes)
         {
             return;
         }
-        self.remove(key);
         self.tick += 1;
         self.bytes += tile.as_ref().map_or(0, Tile::bytes);
         self.entries.insert(

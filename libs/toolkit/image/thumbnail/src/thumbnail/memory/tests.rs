@@ -96,3 +96,26 @@ fn byte_shrink_inspects_once_and_oversize_keeps_hot_tiles() {
     assert_eq!(before, (cache.bytes, cache.recency(), cache.entries.len()));
     assert!(cache.get(511).is_some());
 }
+
+#[test]
+fn oversize_replacement_invalidates_both_hits_and_misses() {
+    let mut cache = TileCache::default();
+    cache.resize(3, 8);
+    let tile = |width| {
+        Some(Tile {
+            pixels: vec![0; width].into_boxed_slice(),
+            size: (width, 1),
+            source_pixels: width,
+        })
+    };
+    cache.insert(0, tile(1));
+    cache.insert(1, tile(1));
+    cache.insert(2, None);
+    for key in [1, 2] {
+        assert!(cache.touch(key));
+        cache.insert(key, tile(3));
+        assert!(!cache.touch(key));
+        assert_eq!(cache.retained_bytes(), 4);
+        assert!(cache.get(0).is_some());
+    }
+}

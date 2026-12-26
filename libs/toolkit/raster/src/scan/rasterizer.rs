@@ -294,6 +294,17 @@ impl Rasterizer<'_> {
     #[inline]
     fn accumulate_strip_with(&mut self, strip: Strip, edge_span: impl Fn(Edge) -> StripEdge) {
         let strip_height = strip.bottom - strip.top;
+        // A preceding strip may have unbalanced edges. Reset only groups
+        // used here when a sparse union has many more groups than edges.
+        if self.groups.len() <= self.active.len() {
+            for (_, winding) in &mut *self.groups {
+                *winding = 0;
+            }
+        } else {
+            for edge in self.active.iter() {
+                self.groups[edge.group as usize].1 = 0;
+            }
+        }
         let mut inside = 0i32;
         let mut span_start = StripEdge {
             top_x: 0.,
@@ -301,8 +312,7 @@ impl Rasterizer<'_> {
         };
 
         for &edge in self.active.iter() {
-            // Each closed path balances back to zero over the strip. Take the
-            // union of inside spans before integrating fractional coverage.
+            // Union the inside spans before integrating fractional coverage.
             let was_inside = inside > 0;
             let (rule, winding) = &mut self.groups[edge.group as usize];
             inside -= i32::from(rule.is_inside(*winding));
@@ -320,5 +330,41 @@ impl Rasterizer<'_> {
                 self.written.end = self.written.end.max(columns.end);
             }
         }
+    }
+}
+
+#[test]
+fn unbalanced_strip_does_not_change_the_next_rows_coverage() {
+    let mut edges = [
+        Edge::between((1., 0.), (1., 1.)).unwrap(),
+        Edge::between((1., 1.), (1., 2.)).unwrap(),
+        Edge::between((3., 2.), (3., 1.)).unwrap(),
+    ];
+    for edge in &mut edges {
+        edge.group = 1;
+    }
+    // Cover both dense and sparse group resets.
+    for count in [2, 3] {
+        let mut groups = [
+            (FillRule::EvenOdd, 0),
+            (FillRule::NonZero, 0),
+            (FillRule::EvenOdd, 0),
+        ];
+        let mut raster = Rasterizer {
+            pending: &edges,
+            active: &mut Vec::new(),
+            strips: &mut Vec::new(),
+            row: &mut [0.; 4],
+            inked: 0..4,
+            written: 0..0,
+            groups: &mut groups[..count],
+            height: 2,
+            allowance: None,
+            local_budget: 1024,
+            fill_splits: 0,
+        };
+        raster.rasterize_row(0);
+        raster.rasterize_row(1);
+        assert_eq!(raster.row, &[0., 1., 1., 0.]);
     }
 }

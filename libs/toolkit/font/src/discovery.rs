@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::UNIX_EPOCH;
 
 /// Cache file below the cache home; bump the version when the format changes.
-const CACHE_FILE: &str = "stilra/font-index-v5";
+const CACHE_FILE: &str = "stilra/font-index-v6";
 
 /// Family of the color emoji font.
 pub const EMOJI: &str = "Noto Color Emoji";
@@ -286,16 +286,19 @@ fn walk(roots: &[PathBuf], mut previous: Option<BTreeMap<PathBuf, Record>>) -> S
 
         // Reuse the cached names while the file is unchanged.
         let stamp = file_stamp(&meta);
-        let record = previous
+        let cached = previous
             .as_mut()
             .and_then(|records| records.remove(&path))
-            .filter(|record| record.stamp == stamp)
-            .or_else(|| read_record(&path, stamp, meta.len()));
+            .filter(|record| record.stamp == stamp);
 
-        if let Some(record) = record {
-            snapshot.records.insert(path, record);
-        } else {
-            snapshot.incomplete = true;
+        match cached.map_or_else(|| read_record(&path, &stamp, meta.len()), |r| Ok(Some(r))) {
+            Ok(Some(record)) => {
+                snapshot.records.insert(path, record);
+            }
+            Ok(None) => {
+                snapshot.skipped.insert(path, stamp);
+            }
+            Err(_) => snapshot.incomplete = true,
         }
     }
 

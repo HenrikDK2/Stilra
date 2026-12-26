@@ -77,7 +77,9 @@ impl Stylesheet {
         }
     }
 
-    /// Declarations of every matching rule, in source order.
+    /// Matching declarations in cascade order, weakest first. Importance
+    /// precedes specificity, inline styles outrank selectors at equal
+    /// importance, and source order breaks ties.
     pub fn matching(&self, element: &Element) -> impl Iterator<Item = (String, String)> {
         let mut matches = Vec::new();
         for rule in &self.rules {
