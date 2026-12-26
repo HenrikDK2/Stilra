@@ -268,6 +268,7 @@ impl State {
                 if !self.has_gpu_target() && self.owns_gpu_chain() {
                     self.retire_gpu_targets_for_dumb();
                 }
+
                 crate::render::hdr_surface::plan(self);
                 gpu.propagation.apply(self, &mut gpu.caches);
                 gpu.merge_dirty(self);

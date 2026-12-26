@@ -74,6 +74,7 @@ impl Wake {
                 if !sync_ready()? {
                     return Ok(false);
                 }
+
                 unwatch()?;
             }
             Self::Host(at) if now < at => {
@@ -83,6 +84,7 @@ impl Wake {
             Self::Host(_) => {}
             Self::Complete => return Ok(true),
         }
+
         if host_ready()? {
             *self = Self::Complete;
             return Ok(true);
@@ -110,6 +112,7 @@ impl Retry {
         if self.timer.is_none() {
             self.timer = Some(Timer::registered(poll, TOKEN)?);
         }
+
         self.timer.as_ref().unwrap().set_at(at)?;
         self.at = Some(at);
         Ok(())
@@ -149,6 +152,7 @@ fn early_sync_readiness_unwatches_the_fd_and_retries_the_host_fence_once_due() {
             )
             .unwrap()
     );
+
     writer.write_all(&[1]).unwrap();
     assert_eq!(poll.try_wait().unwrap(), Some(TOKEN));
     let mut timer = None;
@@ -184,6 +188,7 @@ fn early_sync_readiness_unwatches_the_fd_and_retries_the_host_fence_once_due() {
             .unwrap()
     );
     assert_eq!(timer, Some(RETRY_NS));
+
     let mut failed = Wake::Host(RETRY_NS);
     let error = failed
         .check(

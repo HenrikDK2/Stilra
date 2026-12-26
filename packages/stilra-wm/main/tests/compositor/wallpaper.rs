@@ -76,6 +76,7 @@ fn compositor_wallpaper_resets_override_the_shared_slideshow() {
             if seen.last() != Some(&colors) {
                 seen.push(colors);
             }
+
             if !reloading
                 && seen.ends_with(&[[RED, BLUE, RED], [GREEN, BLUE, RED], [RED, BLUE, RED]])
             {
@@ -90,7 +91,9 @@ fn compositor_wallpaper_resets_override_the_shared_slideshow() {
                 return;
             }
         }
+
         std::thread::sleep(Duration::from_millis(20));
     }
+
     panic!("expected an independent wallpaper on each monitor, saw {seen:x?}");
 }

@@ -282,6 +282,7 @@ impl Uploads<'_> {
                 "shared-memory source belongs to another Vulkan device",
             ));
         }
+
         let Some(texture) = canvas.textures.get(&id) else {
             return Ok(false);
         };

@@ -9,6 +9,7 @@ impl State {
         if self.direct.presented.is_none() {
             return;
         }
+
         let changed = self.compose();
 
         if !self.clock.fake_kms {

@@ -198,6 +198,7 @@ impl Transform {
         if neutral <= 0. || neutral >= peak {
             return [neutral; 3];
         }
+
         let mut scale = 1f32;
 
         for component in rgb {

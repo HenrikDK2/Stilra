@@ -47,6 +47,7 @@ fn abandoned_gpu_chain_is_replaced_before_the_dumb_mirror_draws() {
         let Some(mut gpu) = pq_scanout(size) else {
             return;
         };
+
         let canvas = &mut gpu.core.canvas;
         canvas.select(1);
         // Keep the installed scanout chain past a device-side import failure or TEST_ONLY refusal.
@@ -108,6 +109,7 @@ fn mixed_hdr_with_a_software_cursor_retires_the_displayed_pq_chain() {
     let images = [canvas.export(0).unwrap(), canvas.export(1).unwrap()];
     let mut targets = GpuTargets::new(&mut device, &images, *b"XR30").unwrap();
     let framebuffers: Vec<_> = targets.fbs().collect();
+
     let shown = targets.acquire().unwrap();
     canvas.select(shown);
     targets.rendered(shown);

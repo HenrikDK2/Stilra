@@ -29,6 +29,7 @@ fn primary_plane_uses_pq_only_when_the_output_preserves_every_code() {
     let buffer = client
         .create_resource::<WlBuffer, _, State>(&display.handle(), 1, image)
         .unwrap();
+
     surface.rect = Some(bounds);
     surface.mapped = true;
     surface.decoration.border = false;
@@ -36,6 +37,7 @@ fn primary_plane_uses_pq_only_when_the_output_preserves_every_code() {
     surface.image.h = bounds.h;
     surface.image.alpha = false;
     surface.image.ten_bit = true;
+
     surface.dma.current = Some(buffer.clone());
     surface.staged.buffer = Update::Set(buffer.clone());
     surface.held = DirectPresent::from_dmabuf(&buffer);

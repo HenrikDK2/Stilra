@@ -6,6 +6,7 @@ fn a_popup_preserves_the_output_peak_for_all_pq_content_descriptions() {
         let Some(mut scene) = bright_fullscreen(declared_peak) else {
             return;
         };
+
         check_popup(&mut scene, declared_peak, path);
     }
 }
@@ -19,6 +20,7 @@ fn bright_fullscreen(declared_peak: f32) -> Option<Scene> {
     start_with_target(&mut scene.state, settings, Pixels::Pending);
     let bounds = scene.state.bounds();
     let index = place(&mut scene, bounds, 1);
+
     let state = &mut scene.state;
     let mut source = state.render.output_color.as_ref().unwrap().description;
     source.luminance.max = declared_peak;

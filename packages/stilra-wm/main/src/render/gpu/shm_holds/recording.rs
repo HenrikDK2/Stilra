@@ -10,6 +10,7 @@ pub(super) fn copy<B: PartialEq>(
     let Some((mut buffer, damage)) = pending.take() else {
         return Ok(());
     };
+
     let mut recorded = false;
     let mut result = Ok(true);
     for (index, &rect) in damage.iter().enumerate() {
@@ -20,16 +21,19 @@ pub(super) fn copy<B: PartialEq>(
         if !matches!(result, Ok(true)) {
             break;
         }
+
         recorded = true;
     }
 
     if recorded {
         keep_for_frame(&buffer);
     }
+
     if !matches!(result, Ok(true)) {
         if matches!(result, Ok(false)) {
             use_cpu(&mut buffer);
         }
+
         drop(pending.commit(buffer, damage, 0));
     }
     result.map(drop)
@@ -44,6 +48,7 @@ fn one_texture_mismatch_keeps_its_hold_without_aborting_other_uploads() {
     let mut unrelated = Pending::default();
     refused.commit(("client one", false), [first, second], 10);
     unrelated.commit(("client two", false), [first], 10);
+
     let mut frame = Vec::new();
     let result = copy(
         &mut refused,
@@ -55,6 +60,7 @@ fn one_texture_mismatch_keeps_its_hold_without_aborting_other_uploads() {
     assert_eq!(refused.held(), Some(&("client one", true)));
     assert_eq!(refused.damage_mut(), &[first, second]);
     assert_eq!(refused.since_ns(), Some(0));
+
     copy(
         &mut unrelated,
         |_, _, _| Ok(true),

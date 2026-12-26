@@ -97,6 +97,7 @@ impl Holds {
                 if overlap {
                     uploads.order_upload_writes();
                 }
+
                 uploads.write_shm(
                     id,
                     scene::area(rect),
@@ -112,6 +113,7 @@ impl Holds {
         if !pending.is_held() {
             self.pending.remove(&id);
         }
+
         if cpu_only {
             // The incompatible hold is already due. Other surfaces finish this frame.
             self.armed = false;

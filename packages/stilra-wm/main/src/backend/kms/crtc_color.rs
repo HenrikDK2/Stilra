@@ -181,6 +181,7 @@ impl Head<'_> {
         if color.retry_at.is_some_and(|at| now < at) {
             return false;
         }
+
         color.retry_at = None;
         if !color.published {
             color.published = true;
@@ -270,6 +271,7 @@ fn apply_for_frame(
                 sdr_hardware::defer(state, pending);
                 return Err(error.reason());
             }
+
             // Only publish software tuning once requests contain the bypass.
             sdr_hardware::applied(state, &pending, Err(reason));
             sdr_hardware::take_pending(state);

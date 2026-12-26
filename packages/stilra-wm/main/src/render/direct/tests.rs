@@ -14,6 +14,7 @@ fn entering_headless_direct_presentation_leaves_no_repaint_pending() {
     let Some(renderer) = crate::gpu::test_vulkan::renderer(size) else {
         return;
     };
+
     state.render.gpu = Some(renderer);
 
     let bounds = state.bounds();
@@ -206,6 +207,7 @@ fn only_opaque_fullscreen_output_codes_skip_night_light() {
     output_color::start_with_target(&mut state, settings, Pixels::Pending);
     let output = state.render.output_color.as_ref().unwrap().description;
     let reaches = |state: &State| state.color_reaches_output(&state.surfaces[1]);
+
     let bounds = state.bounds();
     let surface = &mut state.surfaces[1];
     surface.hints.color = Some(Box::new(

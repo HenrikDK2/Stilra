@@ -176,14 +176,17 @@ fn wallpaper_resets_survive_validation_for_every_target() {
         if !target.is_empty() {
             expected.extend(["--output", target.trim().trim_matches('"')]);
         }
+
         for key in keys {
             source.push_str(key);
             source.push_str(" = @default\n");
             expected.extend(["--reset", key]);
         }
+
         source.push_str("}\n");
         assert_eq!(parse(&source).wallpaper.unwrap(), expected);
     }
+
     for setting in [
         "unknown = @default",
         "mode = @defaults",

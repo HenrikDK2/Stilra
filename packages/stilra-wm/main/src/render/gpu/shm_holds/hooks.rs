@@ -157,11 +157,13 @@ impl State {
             let Some(index) = lookups.find(&self.surfaces, id) else {
                 continue;
             };
+
             if let Some(_attachment) = incompatible {
                 if let Some(gpu) = &mut self.render.gpu {
                     gpu.release_commits(id);
                     gpu.forget(id);
                 }
+
                 let part = &mut self.surfaces[index];
                 let pending = std::mem::replace(
                     &mut part.damage,
@@ -170,10 +172,12 @@ impl State {
                 repaint |= self.restore_missing_lazy_pixels(index);
                 self.surfaces[index].damage = pending;
             }
+
             if let Some(rect) = self.surfaces[index].rect {
                 self.dirty.add(rect);
             }
         }
+
         if repaint {
             self.flush_configures();
         }

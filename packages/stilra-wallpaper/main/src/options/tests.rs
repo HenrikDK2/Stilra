@@ -116,6 +116,7 @@ fn compositor_resets_override_the_shared_arguments_after_loading_the_file() {
     ] {
         args.extend(["--reset", key]);
     }
+
     let (path, Options(changes)) =
         Options::command_line(args.into_iter().map(OsString::from)).unwrap();
     assert_eq!(path.as_deref(), Some("desktop.conf".as_ref()));

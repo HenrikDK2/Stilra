@@ -171,6 +171,7 @@ mod tests {
         let Some(mut gpu) = crate::gpu::test_vulkan::renderer((64, 64)) else {
             return;
         };
+
         let surface = &mut state.surfaces[1];
         surface.mapped = true;
         surface.image.w = 8;
