@@ -86,11 +86,17 @@ fn codes(text: &str) -> Option<[i32; 2]> {
     Some([first.parse().ok()?, second.parse().ok()?])
 }
 
+struct FailedRun {
+    code: i32,
+    log: String,
+    text: String,
+}
+
 /// The slower duration per test, or evidence of a failed command.
 #[derive(Default)]
 struct Pair {
     times: BTreeMap<String, f64>,
-    failed: Option<(i32, String, String)>,
+    failed: Option<FailedRun>,
 }
 
 /// One private log directory per invocation, inside the sandbox's writable mount.
@@ -160,7 +166,11 @@ fn pair(root: &Path, log_dir: &Path, label: &str, nextest: &[String]) -> Result<
         |log: &str| fs::read_to_string(root.join(log)).map_err(|error| format!("{log}: {error}"));
     if let Some((log, code)) = logs.iter().zip(codes).find(|(_, code)| *code != 0) {
         return Ok(Pair {
-            failed: Some((code, log.clone(), read(log)?)),
+            failed: Some(FailedRun {
+                code,
+                log: log.clone(),
+                text: read(log)?,
+            }),
             ..Pair::default()
         });
     }
@@ -222,7 +232,8 @@ fn judge(
     Ok((verdict, again))
 }
 
-fn show_failure((code, log, text): &(i32, String, String), out: &mut String) -> u8 {
+fn show_failure(failure: &FailedRun, out: &mut String) -> u8 {
+    let FailedRun { code, log, text } = failure;
     let mut shown = timing::failures(text, TAIL);
     if shown.is_empty() {
         shown = spawn::tail(text, TAIL);
