@@ -1,5 +1,5 @@
 # Seconds of each journey, the slower of two runs at once (just slowest).
-# Written by `just slowest --record NAME|all`; a rise needs a reason in the commit.
+# Written by `just slowest --record NAME|missing|all`; a rise needs a reason in the commit.
  3.264 stilra-files::journeys journey_appimage::appimage_icons
  0.005 stilra-files::journeys journey_appimage::journey_catalog
  2.301 stilra-files::journeys journey_archive::archive_extract
@@ -10,6 +10,7 @@
  1.773 stilra-files::journeys journey_compress::compress_encrypted
  3.580 stilra-files::journeys journey_compress::compress_menu
  0.007 stilra-files::journeys journey_compress::journey_catalog
+ 1.486 stilra-files::journeys journey_compress::search::compress_search
  0.008 stilra-files::journeys journey_desktop_launcher::journey_catalog
  2.391 stilra-files::journeys journey_desktop_launcher::launcher_entries
  3.806 stilra-files::journeys journey_ease::dialog_ease
@@ -62,6 +63,9 @@
  0.007 stilra-files::journeys journey_scroll::journey_catalog
  2.561 stilra-files::journeys journey_scroll::scroll_burst
  0.541 stilra-files::journeys journey_scroll::scroll_retained
+ 1.394 stilra-files::journeys journey_search::files_recursive_search
+ 1.117 stilra-files::journeys journey_search::files_search_clicks
+ 0.011 stilra-files::journeys journey_search::journey_catalog
  2.706 stilra-files::journeys journey_sharing::shared_folder_goes
  4.203 stilra-files::journeys journey_sharing::sharing_popover
  0.009 stilra-files::journeys journey_trash::journey_catalog
@@ -207,6 +211,7 @@
  1.182 stilra-screenshot::journey_capture capture_editor
  1.165 stilra-screenshot::journey_capture capture_editor_monitors
  0.011 stilra-screenshot::journey_capture journey_catalog
+ 0.004 stilra-screenshot::journey_capture window::keyboard_window
  0.007 stilra-seek::journey_monitors journey_catalog
  0.793 stilra-seek::journey_monitors seek_monitors
  0.014 stilra-seek::journey_placement journey_catalog
@@ -229,6 +234,7 @@
  1.081 stilra-wallpaper::journey_wallpaper monitors::wallpaper_per_monitor
  1.369 stilra-wallpaper::journey_wallpaper wallpaper_cut
  0.560 stilra-wallpaper::journey_wallpaper wallpaper_default
+ 1.893 stilra-wallpaper::journey_wallpaper wallpaper_long_interval
  1.780 stilra-wallpaper::journey_wallpaper wallpaper_plain_memory
  1.214 stilra-wallpaper::journey_wallpaper wallpaper_slideshow
  0.495 stilra-wallpaper::journey_wallpaper wallpaper_webp_folder
@@ -297,6 +303,9 @@
  0.781 stilra-wm::journeys_windows journey_move_trails::move_trails
  0.007 stilra-wm::journeys_windows journey_recorder::journey_catalog
  0.449 stilra-wm::journeys_windows journey_recorder::recorder_side_buttons
+ 0.007 stilra-wm::journeys_windows journey_retile::journey_catalog
+ 0.652 stilra-wm::journeys_windows journey_retile::retile_delayed_commit
+ 0.660 stilra-wm::journeys_windows journey_retile::retile_smaller_unacknowledged_buffer
  0.007 stilra-wm::journeys_windows journey_window_handle_damage::journey_catalog
  2.214 stilra-wm::journeys_windows journey_window_handle_damage::window_handle_damage
  1.480 stilra-wm::journeys_windows journey_window_handle_damage::window_outline_damage
