@@ -83,7 +83,9 @@ fn collapsed_track_drops_keyboard_focus() {
     let mut screen = crate::Screen::default();
     screen.drawer = Some(View::Dashboard);
     screen.drawer_input.focus.set(Some(MEDIA));
-    screen.tiles.media.length = Some(100);
+    let target = seekable_track();
+    screen.tiles.media.length = Some(60 * SECOND);
+    screen.tiles.media.target = Some(target);
     for height in [64, 63] {
         screen.logical.1 = (1..1200)
             .find(|h| {
@@ -92,8 +94,65 @@ fn collapsed_track_drops_keyboard_focus() {
             })
             .unwrap();
         screen.playback.focus = MediaFocus::Timeline;
-        screen.media_key(SliderKey::Step(5));
+        assert_eq!(screen.media_key(SliderKey::Step(5)), height == 64);
         assert_eq!(screen.playback.focus == MediaFocus::Timeline, height == 64);
+        if height == 64 {
+            assert!(matches!(screen.commands.pop(),
+                    Some(Command::Transport(Transport::SetPosition(track, at)))
+                    if track == target && at == 5 * SECOND));
+        }
         assert!(screen.commands.is_empty());
+    }
+}
+
+// TrackId is intentionally opaque. Obtain one from a real MPRIS snapshot.
+fn seekable_track() -> TrackId {
+    use std::os::fd::{AsFd, AsRawFd};
+    use stilra_dbus::{Value, testing::TestBus};
+    use stilra_sys::event::{Poll, Timer};
+    let bus = TestBus::start().expect("MPRIS test requires a private D-Bus daemon");
+    let mut player = bus.peer();
+    let serial = player
+        .bus
+        .request_name("org.mpris.MediaPlayer2.Test", 0)
+        .unwrap();
+    player.reply(serial);
+    let mut media = panel_media::Media::connect(Some(bus.address()), None);
+    let poll = Poll::new().unwrap();
+    let guard = Timer::registered(&poll, 2).unwrap();
+    guard.set(3_000_000_000).unwrap();
+    poll.watch(player.bus.as_fd(), 1).unwrap();
+    let fd = media.fds().next().unwrap().fd;
+    poll.watch(fd, 0).unwrap();
+    let fd = fd.as_raw_fd();
+    loop {
+        match poll.wait().unwrap() {
+            0 => {
+                media.dispatch(fd);
+                if let Some(player) = media.players().active() {
+                    return player.seek_target().expect("seekable snapshot");
+                }
+            }
+            1 => {
+                for msg in player.bus.poll_read().unwrap() {
+                    if msg.member.as_deref() == Some("GetAll") {
+                        let props = Value::dict_sv([
+                            ("CanSeek".into(), Value::Bool(true)),
+                            ("CanControl".into(), Value::Bool(true)),
+                            ("PlaybackStatus".into(), Value::String("Paused".into())),
+                            (
+                                "Metadata".into(),
+                                Value::dict_sv([
+                                    ("mpris:length".into(), Value::I64(60 * SECOND)),
+                                    ("mpris:trackid".into(), Value::Path("/track/1".into())),
+                                ]),
+                            ),
+                        ]);
+                        player.bus.send(msg.reply(vec![props])).unwrap();
+                    }
+                }
+            }
+            _ => panic!("MPRIS snapshot timed out"),
+        }
     }
 }

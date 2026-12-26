@@ -87,6 +87,8 @@ pub(crate) struct DockDrop {
     hover: Option<Hover>,
     ready: Option<(Placement, String)>,
     installing: bool,
+    // None when the panel has no configuration writeback path.
+    motion: Option<crate::config::DockMotion>,
 }
 
 impl State {
@@ -108,6 +110,7 @@ impl State {
         &mut self,
         runtime: &mut stilra_app::Runtime<'_, Self>,
         globals: &Globals,
+        motion: Option<crate::config::DockMotion>,
     ) -> Result<()> {
         let queue = runtime.queue();
         let Ok(manager) = globals.bind_range::<WlDataDeviceManager, _>(&queue, 3..=3) else {
@@ -155,6 +158,7 @@ impl State {
             hover: None,
             ready: None,
             installing: false,
+            motion,
         });
 
         Ok(())
@@ -202,48 +206,10 @@ impl State {
         path: Option<&Path>,
         monotonic_now_ns: u64,
     ) -> Option<u64> {
-        if let Some(drop) = &mut self.dock_drop
-            && let Some(hover) = &mut drop.hover
-        {
-            let screen = self.screens.get_mut(hover.output);
-            let target = hover
-                .item
-                .as_ref()
-                .zip(screen.as_ref())
-                .and_then(|(item, screen)| screen.dock_slot(hover.at, item.key()));
-            hover.slot = target.map(|(slot, _)| slot).filter(|_| {
-                path.is_some()
-                    && !drop.installing
-                    && drop.ready.is_none()
-                    && protocol::copy(&hover.offer)
-            });
-            let accepted = hover.slot.is_some();
-
-            if accepted != hover.accepted {
-                hover.accepted = accepted;
-                let item = hover.item.as_ref().filter(|_| accepted);
-                hover
-                    .offer
-                    .accept(hover.serial, item.map(|item| item.mime().into()));
-            }
-
-            if let Some(screen) = screen {
-                if let Some(slot) = hover.slot
-                    && let Some((_, source)) = target
-                    && let Some(item) = &hover.item
-                {
-                    screen.open_dock_gap(
-                        slot,
-                        source,
-                        item,
-                        monotonic_now_ns,
-                        content.config.dock_motion,
-                    );
-                } else {
-                    screen.close_dock_gap(monotonic_now_ns);
-                }
-            }
+        if let Some(drop) = &mut self.dock_drop {
+            drop.motion = path.map(|_| content.config.dock_motion);
         }
+        self.sync_dock_target(monotonic_now_ns);
 
         let monotonic_deadline_ns = self
             .screens
@@ -333,3 +299,6 @@ impl DockDrop {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

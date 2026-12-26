@@ -1,5 +1,5 @@
 use super::*;
-fn dock() -> Screen {
+pub(crate) fn dock() -> Screen {
     let mut screen = Screen::default();
     let plan = crate::rail::widgets::Plan {
         apps: vec![stilra_desktop::AppGroup {
@@ -23,6 +23,7 @@ fn dock() -> Screen {
     screen.reflow.clear();
     screen
 }
+
 #[test]
 fn fractional_launch_includes_symmetric_tile() {
     let screen = dock();
@@ -55,14 +56,6 @@ fn delayed_icon_exposes_shifted_tile() {
             .clips()
             .any(|clip| clip.contains(tile.x, tile.y + 40))
     );
-}
-
-#[test]
-fn drop_recomputes_slot_without_an_intervening_frame() {
-    let screen = dock();
-    let top = screen.rail.as_ref().unwrap().dock_top;
-    assert_eq!(screen.dock_slot((36, top), "new"), Some((0, None)));
-    assert_eq!(screen.dock_slot((36, top + 48), "new"), Some((1, None)));
 }
 
 #[test]

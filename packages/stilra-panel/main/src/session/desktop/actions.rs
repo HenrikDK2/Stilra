@@ -264,3 +264,10 @@ fn a_workspace_another_monitor_shows_is_not_the_active_one_here() {
     desktop.urgent[0].push("foot".into());
     assert!(states(&desktop, Some(9)) == [Workspace::Urgent, active, active]);
 }
+
+#[cfg(test)]
+impl Desktop {
+    pub(crate) fn attached_seat(&self) -> Option<&WlSeat> {
+        self.seat.as_ref()
+    }
+}

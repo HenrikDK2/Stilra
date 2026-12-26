@@ -151,13 +151,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // The benchmark starts driving both UPower and login1 on a single "ready power".
-    let mut power_ready = PowerReady(
-        peers
-            .iter()
-            .filter(|peer| peer.service.label() == "power")
-            .filter_map(|peer| peer.service.bus_name())
-            .collect(),
-    );
+    let mut power_ready = PowerReady::new(&peers);
 
     loop {
         for (token, peer) in peers.iter().enumerate() {
@@ -175,26 +169,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
 
         for message in messages {
-            if peer.name_request.is_some() && message.reply_serial == peer.name_request {
-                if message.kind != Kind::Return
-                    || !matches!(message.body.as_slice(), [stilra_dbus::Value::U32(1 | 4)])
-                {
-                    return Err(format!("could not claim {:?}", peer.service.bus_name()).into());
+            if let Some(ready) = peer.claim(&message, &mut power_ready)? {
+                if ready {
+                    log("ready", peer.service.label());
                 }
-                peer.name_request = None;
-                peer.service.start(&mut peer.bus);
-                let label = peer.service.label();
-                if label == "power" {
-                    let name = peer
-                        .service
-                        .bus_name()
-                        .expect("power service must claim a name");
-                    log("ready", name);
-                    if !power_ready.claimed(name) {
-                        continue;
-                    }
-                }
-                log("ready", label);
                 continue;
             }
 
@@ -205,7 +183,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 struct PowerReady(std::collections::HashSet<&'static str>);
 
+impl Peer {
+    // None is ordinary service traffic. A matching reply can start a peer
+    // before every peer sharing its readiness label has started.
+    fn claim(&mut self, message: &Message, power: &mut PowerReady) -> Result<Option<bool>, String> {
+        if self.name_request.is_none() || message.reply_serial != self.name_request {
+            return Ok(None);
+        }
+        if message.kind != Kind::Return
+            || !matches!(message.body.as_slice(), [stilra_dbus::Value::U32(1 | 4)])
+        {
+            return Err(format!("could not claim {:?}", self.service.bus_name()));
+        }
+        self.name_request = None;
+        self.service.start(&mut self.bus);
+        if self.service.label() != "power" {
+            return Ok(Some(true));
+        }
+        let name = self
+            .service
+            .bus_name()
+            .expect("power service must claim a name");
+        log("ready", name);
+        Ok(Some(power.claimed(name)))
+    }
+}
+
 impl PowerReady {
+    fn new(peers: &[Peer]) -> Self {
+        Self(
+            peers
+                .iter()
+                .filter(|peer| peer.service.label() == "power")
+                .filter_map(|peer| peer.service.bus_name())
+                .collect(),
+        )
+    }
+
     fn claimed(&mut self, name: &str) -> bool {
         self.0.remove(name) && self.0.is_empty()
     }

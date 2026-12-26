@@ -178,3 +178,6 @@ fn charge_threshold_and_backlight_width() {
         assert_eq!(login.value(maximum).len(), value.len());
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -121,7 +121,7 @@ impl Apps {
         let mut rows: Vec<AppRow> = vec![];
 
         for stream in &audio.streams {
-            if event_sound(&stream.app) || rows.len() == MAX_ROWS {
+            if event_sound(&stream.app) || rows.len() >= MAX_ROWS {
                 continue;
             }
 
@@ -162,7 +162,7 @@ impl Apps {
 
     fn add_silent(&self, audio: &Audio, processes: &impl Processes, rows: &mut Vec<AppRow>) {
         for (index, app) in self.running.iter().enumerate() {
-            if rows.len() == MAX_ROWS {
+            if rows.len() >= MAX_ROWS {
                 return;
             }
             if rows.iter().any(|row| row.slot.0 == app.key) {
@@ -196,7 +196,7 @@ impl Apps {
 
         // A player without window, tray item or media controls, such as a music server.
         for client in &audio.clients {
-            if rows.len() == MAX_ROWS {
+            if rows.len() >= MAX_ROWS {
                 return;
             }
             // Few clients ever played, so the cheap question comes first.

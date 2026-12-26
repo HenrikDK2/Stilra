@@ -134,3 +134,26 @@ impl Content {
         }
     }
 }
+
+#[cfg(test)]
+impl Content {
+    pub(crate) fn isolated() -> Self {
+        let services = services::Services::isolated();
+        let clock = MinuteClock::new()
+            .unwrap()
+            .start(&services.system.clock)
+            .unwrap();
+        Self {
+            services,
+            clock,
+            config: config::test_config(),
+            text: Text::new("Inter", "monospace"),
+            icons: Default::default(),
+            preloaded_icons: vec![],
+            dock: Default::default(),
+            measure: false,
+            profile: false,
+            report_icons_idle: false,
+        }
+    }
+}

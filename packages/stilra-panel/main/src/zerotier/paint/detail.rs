@@ -115,3 +115,43 @@ impl View {
 fn address(values: &[String]) -> &str {
     values.first().map_or("Unknown", String::as_str)
 }
+
+#[test]
+fn authorization_ink_uses_state() {
+    use panel_system::zerotier::Health;
+    use stilra_ui::{Scale, Shapes, Text, Theme, Widgets};
+    let theme = Theme::default();
+    let mut text = Text::hermetic();
+    let mut shapes = Shapes::default();
+    for (health, connected, status) in [
+        (Health::Online, true, "Autorisiert"),
+        (Health::Online, false, "Authorized"),
+        (Health::Offline, false, "Authorized"),
+    ] {
+        let data = Snapshot {
+            health,
+            networks: vec![Network {
+                connected,
+                status: status.into(),
+                ..Network::default()
+            }],
+            ..Snapshot::default()
+        };
+        let mut view = View::default();
+        let area = Rect::new(0, 0, 388, 320);
+        view.viewport = area;
+        let mut pixels = vec![0; 388 * 320];
+        Widgets::new(&mut text, &theme, &mut shapes).draw(&mut pixels, area, Scale::ONE, |b| {
+            view.properties(b, &data, &data.networks[0], None)
+        });
+        let row = &pixels[..388 * 36];
+        assert_eq!(
+            row.contains(&theme.positive().premultiplied_argb()),
+            connected,
+            "{health:?} {status}"
+        );
+        if !connected {
+            assert!(row.contains(&theme.text2.premultiplied_argb()));
+        }
+    }
+}

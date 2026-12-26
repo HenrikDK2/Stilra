@@ -25,7 +25,7 @@ fn data(offer: &WlDataOffer) -> MutexGuard<'_, Offer> {
         .unwrap()
 }
 
-pub(super) fn copy(offer: &WlDataOffer) -> bool {
+fn copy(offer: &WlDataOffer) -> bool {
     data(offer).copy
 }
 
@@ -181,7 +181,50 @@ impl State {
         }
     }
 
+    pub(super) fn sync_dock_target(&mut self, monotonic_now_ns: u64) {
+        if let Some(drop) = &mut self.dock_drop
+            && let Some(hover) = &mut drop.hover
+        {
+            let screen = self.screens.get_mut(hover.output);
+            let target = hover
+                .item
+                .as_ref()
+                .zip(screen.as_ref())
+                .and_then(|(item, screen)| screen.dock_slot(hover.at, item.key()));
+            hover.slot = target.map(|(slot, _)| slot).filter(|_| {
+                drop.motion.is_some()
+                    && !drop.installing
+                    && drop.ready.is_none()
+                    && copy(&hover.offer)
+            });
+            let accepted = hover.slot.is_some();
+
+            if accepted != hover.accepted {
+                hover.accepted = accepted;
+                let item = hover.item.as_ref().filter(|_| accepted);
+                hover
+                    .offer
+                    .accept(hover.serial, item.map(|item| item.mime().into()));
+            }
+
+            if let Some(screen) = screen {
+                if let Some(motion) = drop.motion
+                    && let Some(slot) = hover.slot
+                    && let Some((_, source)) = target
+                    && let Some(item) = &hover.item
+                {
+                    screen.open_dock_gap(slot, source, item, monotonic_now_ns, motion);
+                } else {
+                    screen.close_dock_gap(monotonic_now_ns);
+                }
+            }
+        }
+    }
+
     fn finish_dock_drop(&mut self) {
+        // Motion and Drop may arrive in the same dispatch, before idle paints the gap.
+        let now = monotonic_ns();
+        self.sync_dock_target(now);
         let Some(drop) = &mut self.dock_drop else {
             return;
         };
@@ -190,25 +233,14 @@ impl State {
             return;
         };
 
-        let copy = copy(&hover.offer);
-
-        if copy && hover.accepted {
+        if hover.accepted {
             hover.offer.finish();
         }
-
         hover.offer.destroy();
         let Some(screen) = self.screens.get_mut(hover.output) else {
             return;
         };
-
-        let target = hover
-            .item
-            .as_ref()
-            .and_then(|item| screen.dock_slot(hover.at, item.key()));
-
-        if let (true, Some((slot, _)), Some(item), Some(rail)) =
-            (copy && hover.accepted, target, hover.item, &screen.rail)
-        {
+        if let (Some(slot), Some(item), Some(rail)) = (hover.slot, hover.item, &screen.rail) {
             let before = rail
                 .plan
                 .apps
@@ -227,7 +259,7 @@ impl State {
             }
 
             if drop.installing || drop.ready.is_some() {
-                screen.settle_dock_gap(monotonic_ns());
+                screen.settle_dock_gap(now);
                 return;
             }
         }

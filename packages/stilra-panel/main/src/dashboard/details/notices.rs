@@ -5,7 +5,7 @@
 //! card geometry, hit areas and every output scale use the same layout.
 
 use super::{Action, Kind, Row};
-use crate::status::services::Services;
+use panel_media::Notifications;
 use std::borrow::Cow;
 use stilra_raster::IconKind;
 use stilra_ui::{Text, text::Style};
@@ -103,11 +103,10 @@ pub fn has_clear_all(options: &super::Options) -> bool {
 
 /// Entries newest first, then Clear all below two or more.
 pub(super) fn rows(
-    services: &Services,
+    notifications: &Notifications,
     text: &mut Text,
     mut ready: impl FnMut(&str) -> bool,
 ) -> Vec<Row> {
-    let notifications = services.media.notifications();
     let mut rows = Vec::new();
 
     for entry in notifications.history() {
@@ -185,7 +184,7 @@ fn append_actions<'a>(
             .measure(label, BUTTON)
             .saturating_add(2 * BUTTON_PAD)
             .clamp(0, tw);
-        if x + width > tw {
+        if x.saturating_add(width) > tw {
             x = 0;
         }
         if x == 0 {
@@ -250,3 +249,6 @@ mod tests {
         assert_eq!(entry_height(usize::MAX, true), i16::MAX);
     }
 }
+
+#[cfg(test)]
+mod geometry;

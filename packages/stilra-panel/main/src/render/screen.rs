@@ -324,3 +324,6 @@ impl Screen {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) use paint::tests::dock;

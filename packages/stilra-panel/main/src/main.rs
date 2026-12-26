@@ -40,7 +40,11 @@ fn run() -> Result<()> {
     runtime.on_fonts_ready(fonts_ready)?;
 
     state.setup_reply_field(&mut runtime, &content.borrow().config)?;
-    state.setup_dock_drop(&mut runtime, &globals)?;
+    state.setup_dock_drop(
+        &mut runtime,
+        &globals,
+        config_path.map(|_| content.borrow().config.dock_motion),
+    )?;
     runtime.roundtrip(&mut state)?;
     let events = runtime.attach(
         crate::status::services::ServiceEvents(&content),
@@ -100,8 +104,7 @@ fn run() -> Result<()> {
             let properties = state.property_deadline(monotonic_now_ns);
             let caret = state.reply_caret_deadline(monotonic_now_ns);
             state.refresh_resources(&resource_view)?;
-            state.sound_apps_stale |= state.desktop.changed;
-            state.sync_sound_apps(&mut content);
+            state.sync_desktop_sound_apps(&mut content);
             state.sync_screens(&mut content, &handle)?;
             let icons_pending = state.settle_icons(&mut content);
             state.desktop.changed = false;

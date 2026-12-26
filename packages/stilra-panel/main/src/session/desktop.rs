@@ -214,3 +214,6 @@ pub fn bind(
         _ => {}
     }
 }
+
+#[cfg(test)]
+mod panel_tests;

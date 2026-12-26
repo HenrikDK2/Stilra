@@ -1,149 +1,5 @@
-//! Cross-module wiring for protocol callbacks which need a compositor or service.
-#[test]
-fn dashboard_uses_the_rail_battery_glyph() {
-    assert!(include_str!("../dashboard/paint/drawer/header.rs").contains("battery_glyph"));
-    assert!(
-        !include_str!("../dashboard/paint/drawer/header.rs")
-            .contains("IconKind::Battery { level, charging }")
-    );
-}
-#[test]
-fn preview_uses_transformed_output() {
-    assert!(include_str!("../rail/previews.rs").contains("output.oriented_mode_size()"));
-}
-#[test]
-fn minute_refresh_includes_open_tooltips() {
-    assert!(include_str!("../status/clock.rs").contains("screen.refresh_tip(content)"));
-}
-#[test]
-fn pin_menu_receives_writeback_availability() {
-    assert!(
-        include_str!("../rail/rail_actions.rs")
-            .contains("open_app_menu(output, index, serial, config.is_some())")
-    );
-}
-#[test]
-fn slider_grab_precedes_rail_interception() {
-    assert!(include_str!("../input.rs").contains("!slider_grab && self.rail_pointer"));
-}
-#[test]
-fn workspace_hints_use_configurable_modifier() {
-    let source = include_str!("../dashboard/paint/detail.rs");
-    assert!(!source.contains("Super+"));
-    for digit in 0..10 {
-        assert!(source.contains(&format!("Mod+{digit}")));
-    }
-}
-#[test]
-fn show_consumes_focused_output() {
-    let source = include_str!("../session/desktop/panel_events.rs");
-    assert!(source.contains("Event::FocusedOutput { name }"));
-    assert!(source.contains("self.focused_output"));
-}
-#[test]
-fn seat_return_rebinds_data_devices() {
-    let source = include_str!("../session/protocol.rs")
-        .split("self.seat.attach(seat);")
-        .nth(1)
-        .unwrap()
-        .split('"')
-        .next()
-        .unwrap();
-    assert!(source.contains("restore_seat_devices"));
-    let restore = include_str!("../input/field.rs");
-    for call in [
-        "drop.attach(seat,",
-        "Clipboard::from_manager(",
-        "watch(clipboard.readiness()",
-    ] {
-        assert!(restore.contains(call));
-    }
-}
-#[test]
-fn audio_refresh_consumes_desktop_change_once() {
-    assert!(!include_str!("../status/apps.rs").contains("|| self.desktop.changed"));
-    assert!(include_str!("../main.rs").contains("sound_apps_stale |= state.desktop.changed"));
-}
-#[test]
-fn async_service_errors_have_a_consumer() {
-    let source = include_str!("../status/services.rs");
-    assert!(source.contains("self.system.take_error()"));
-    assert!(source.contains(r#"self.notify("System control failed", "dialog-error")"#));
-}
-
-#[test]
-fn dock_menus_subscribe_to_title_and_focus_updates() {
-    assert!(
-        include_str!("../session/desktop.rs")
-            .split_whitespace()
-            .collect::<String>()
-            .contains("screen.app_menu")
-    );
-    assert_eq!(
-        include_str!("../render/sync.rs")
-            .matches("screen.refresh_app_menu(")
-            .count(),
-        2
-    );
-}
-
-#[test]
-fn authorization_ink_uses_state() {
-    let source = include_str!("../zerotier/paint/detail.rs");
-    assert!(!source.contains("network.status =="));
-    assert!(source.contains(".positive(network.connected)"));
-}
-#[test]
-fn test_bus_absence_cannot_bypass_ci_requirements() {
-    for source in [
-        include_str!("../status/services/connection_tests.rs"),
-        include_str!("../../../system/src/alerts/tests.rs"),
-        include_str!("../../../system/src/bluetooth.rs"),
-        include_str!("../../../system/src/zerotier/units/tests.rs"),
-    ] {
-        assert!(!source.contains("TestBus::start() else"));
-        assert_eq!(
-            source.matches("TestBus::start()").count(),
-            source
-                .matches("service test requires a private D-Bus daemon")
-                .count()
-        );
-    }
-}
-
-#[test]
-fn fixture_power_requires_both_services() {
-    let source = include_str!("../../examples/panel-fixtures/main.rs");
-    assert!(source.contains("if !power_ready.claimed(name)"));
-    assert!(source.contains("message.reply_serial == peer.name_request"));
-}
-#[test]
-fn fixture_charge_updates_warning_and_supports_coarse_light() {
-    let source = include_str!("../../examples/panel-fixtures/power.rs");
-    assert_eq!(source.matches("WarningLevel").count(), 2);
-    assert!(
-        include_str!("../../examples/panel-fixtures/main.rs")
-            .contains("WM_TEST_PANEL_MAX_BRIGHTNESS")
-    );
-}
-
-#[test]
-fn shared_rail_geometry_and_clock() {
-    for source in [
-        include_str!("../render/sync.rs"),
-        include_str!("../render/screen.rs"),
-        include_str!("../render/screen/reflow.rs"),
-        include_str!("../dashboard/drawer/layout.rs"),
-    ] {
-        assert!(source.contains("RAIL_WIDTH"));
-    }
-    for source in [
-        include_str!("../rail/paint.rs"),
-        include_str!("../dashboard/paint/calendar.rs"),
-    ] {
-        assert!(!source.contains("clock.hour12"));
-    }
-}
+//! Cross-module behavior using a private client and compositor socket.
+pub(crate) mod wayland;
 
 #[test]
 fn clock_selects_hour_without_changing_the_minutes() {
@@ -183,4 +39,77 @@ fn header_keeps_external_power_when_charging_stops() {
         let glyph = battery_glyph(screen.drawer_battery().unwrap());
         assert_eq!(matches!(glyph, IconKind::BatteryExternal { .. }), external);
     }
+}
+
+pub(crate) use crate::render::screen::dock;
+use stilra_ui::Scale;
+#[test]
+fn preview_uses_transformed_output() {
+    use crate::{dashboard::popup::Detail, rail::previews::Previews, session::desktop::WindowInfo};
+    use stilra_ui::widgets::WindowPreviews;
+    use wayland::{OUTPUT, Panel};
+    let mut panel = Panel::new();
+    let mut screen = dock();
+    // At 3x, only the landscape output has room for two columns.
+    screen.scale = Scale::from_units(360);
+    screen.detail = Some(Detail::Previews(0));
+    screen.previews = Some(Previews::new(
+        "app".into(),
+        vec![
+            WindowInfo {
+                handle: None,
+                title: "A".into(),
+                active: false,
+                minimized: false
+            };
+            40
+        ],
+    ));
+    let mut layout = WindowPreviews::new(40);
+    let mut sizes = Vec::new();
+    for (rotation, w, h) in [(0, 640, 360), (1, 360, 640), (3, 360, 640)] {
+        panel.output(rotation);
+        let state = &mut panel.state;
+        let output = state.screens.outputs().get(OUTPUT).unwrap();
+        screen.sync_previews(state.panel.as_ref(), output, &state.text_queue);
+        layout.resize((w - crate::rail::paint::RAIL_WIDTH, h));
+        let size = screen.previews.as_ref().unwrap().size();
+        assert_eq!(size, layout.size());
+        sizes.push(size);
+    }
+    assert_ne!(sizes[0], sizes[1]);
+    assert_eq!(sizes[1], sizes[2]);
+}
+
+#[test]
+fn rail_reserves_its_layer_width_and_dashboard_starts_after_it() {
+    use crate::rail::paint::RAIL_WIDTH;
+    use wayland::{OUTPUT, Panel};
+    use wayland_client::Proxy;
+    use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1 as layer;
+    let mut p = Panel::new();
+    p.output(0);
+    let queue = p.state.text_queue.clone();
+    let mut content = crate::Content::isolated();
+    p.state.sync_screens(&mut content, &queue).unwrap();
+    let layer = p
+        .state
+        .screens
+        .layer(OUTPUT)
+        .unwrap()
+        .role()
+        .id()
+        .protocol_id();
+    let requests = p.requests(layer);
+    assert!(requests.contains(&(layer::REQ_SET_SIZE_OPCODE, vec![RAIL_WIDTH as u32, 0])));
+    assert!(requests.contains(&(
+        layer::REQ_SET_EXCLUSIVE_ZONE_OPCODE,
+        vec![RAIL_WIDTH as u32]
+    )));
+    let mut screen = crate::input::keyboard::test_screen();
+    screen.logical = (crate::dashboard::drawer::DASHBOARD_SURFACE as u32, 800);
+    screen.drawer = Some(crate::dashboard::drawer::View::Dashboard);
+    let glass = screen.full_drawer_layout().glass;
+    assert!(glass.x >= RAIL_WIDTH);
+    assert_eq!(glass.right(), screen.logical.0 as i32);
 }
