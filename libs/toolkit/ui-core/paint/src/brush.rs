@@ -1,4 +1,7 @@
-use crate::{Painter, Rect, Rgba, Scale, Shapes, Text, Theme, text::Style};
+use crate::{
+    Painter, Rect, Rgba, Scale, Shapes, Text, Theme,
+    text::{Style, paragraph::Paragraph},
+};
 
 mod feedback;
 
@@ -336,11 +339,14 @@ impl<'a, 'p> Brush<'a, 'p> {
         color: Rgba,
     ) -> i32 {
         let scale = self.painter.scale();
-        let used = self.text.draw_wrapped(
+        let used = self.text.paint_paragraph(
             &mut self.painter.canvas,
             value,
             style.scaled(scale),
-            (area.scaled(scale), max_lines),
+            Paragraph {
+                area: area.scaled(scale),
+                max_lines,
+            },
             color,
         );
 
