@@ -56,6 +56,8 @@ in pkgs.testers.runNixOSTest {
     # fingerprints and router keys, pinning, bans and Samba hardening. Helper calls run as root
     # with PKEXEC_UID, as pkexec would after authorization.
     import re
+    from datetime import timedelta
+    from shlex import quote
 
     HELPER = "PKEXEC_UID=1000 /etc/stilra/samba-admin"
     FOLDER = "/home/alice/Photos"
@@ -123,6 +125,36 @@ in pkgs.testers.runNixOSTest {
             for peer, _, peer_ip, _ in peers:
                 _, routes = peer.execute("ip -br address; ip -4 route")
                 print(f"Share peer {peer_ip} networking:\n{routes}")
+            raise
+
+
+    def wait_for_owner_view(view, query, requirement):
+        try:
+            server.wait_until_succeeds(
+                f"runuser -u alice -- jq -e {quote(query)} {view} >/dev/null",
+                timeout=timedelta(seconds=30),
+            )
+        except Exception:
+            print(f"Owner view did not publish {requirement}")
+            network_rows = (
+                '[.[] | {lan_address: (.addresses | index("192.168.1.2") != null), '
+                'lan_profile: (.name == "lan"), share_count: (.shares | length), '
+                'photos: (.shares | index("Photos") != null)}]'
+            )
+            owner_summary = (
+                '{pin_count: (.pins | length), device_count: (.devices | length)}, '
+                f'((.networks // []) | {network_rows})'
+            )
+            try:
+                _, status = server.execute(
+                    "systemctl is-active stilra-share-guard.service; "
+                    f"echo 'Owner view'; runuser -u alice -- jq -c {quote(owner_summary)} {view}; "
+                    f"echo 'Guard view'; jq -c {quote(network_rows)} /run/stilra-share-guard/networks.json",
+                    timeout=timedelta(seconds=5),
+                )
+                print(status)
+            except Exception as error:
+                print(f"Could not collect owner view diagnostics ({error})")
             raise
 
 
@@ -246,7 +278,7 @@ in pkgs.testers.runNixOSTest {
 
     with subtest("each owner reads only their own people and devices"):
         view = "/var/lib/stilra-samba/owners/1000.json"
-        server.wait_until_succeeds(f"runuser -u alice -- jq -e '.pins[\"{anna}\"][0]' {view}")
+        wait_for_owner_view(view, f'.pins["{anna}"][0]', "the pinned device")
         server.succeed(f"runuser -u alice -- jq -e '.people[0].name == \"Anna\"' {view}")
         for path in [
             view,
@@ -256,9 +288,11 @@ in pkgs.testers.runNixOSTest {
         ]:
             server.fail(f"runuser -u bob -- cat {path}")
         server.fail("getent passwd | grep -q Anna")
-        server.wait_until_succeeds(
-            f'runuser -u alice -- jq -e \'.networks[] | select(.addresses | index("192.168.1.2"))'
-            f' | select(.name == "lan") | .shares | index("Photos")\' {view}'
+        wait_for_owner_view(
+            view,
+            '.networks[] | select(.addresses | index("192.168.1.2"))'
+            ' | select(.name == "lan") | .shares | index("Photos")',
+            "the Photos share on the LAN profile",
         )
         server.succeed(f"runuser -u alice -- jq -e '.devices[\"mac:{mac}\"].seen > 0' {view}")
 

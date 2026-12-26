@@ -223,7 +223,7 @@ impl Guard {
         if std::fs::read_to_string(WSDD).ok().as_deref().unwrap_or("") != lines.as_str() {
             AtomicWrite::new(WSDD).mode(0o644).write(lines.as_bytes())?;
         }
-        let reach = observe::reach(&active, self.joined.as_deref(), &self.allowed);
+        let reach = observe::reach(&active, self.joined.as_deref(), &shares, &self.allowed);
         if self.reach.as_ref() != Some(&reach) {
             if let Some(text) = stilra_samba_admin::reach::encode(&reach) {
                 AtomicWrite::private(stilra_samba_admin::reach::REACH).write(text.as_bytes())?;
