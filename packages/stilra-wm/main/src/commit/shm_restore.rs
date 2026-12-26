@@ -62,7 +62,7 @@ impl Surface {
 impl State {
     /// The texture could not provide pixels. Restore the whole attachment or
     /// mark the placeholder so that the next buffer must be imported in full.
-    pub(super) fn restore_missing_lazy_pixels(&mut self, index: usize) -> bool {
+    pub(crate) fn restore_missing_lazy_pixels(&mut self, index: usize) -> bool {
         let surface = &mut self.surfaces[index];
         let bytes = surface.image.w.max(0) as usize * surface.image.h.max(0) as usize * 4;
         surface.image.upload.lazy = false;

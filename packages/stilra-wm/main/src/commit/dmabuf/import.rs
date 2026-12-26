@@ -5,7 +5,7 @@ use crate::{
     trace::Event,
 };
 
-use std::os::fd::AsFd;
+use std::{io, os::fd::AsFd};
 use stilra_sys_dmabuf::dmabuf::{Access, sync_end, sync_start};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::dmabuf::host_copy::Retained;
@@ -34,30 +34,76 @@ fn warn_copy(image: &Image, surface: u32, reason: &str) {
     );
 }
 
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn an_unavailable_host_copy_is_a_recoverable_placeholder() {
+    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    let surface = &mut state.surfaces[1];
+    let buffer = surface
+        .obj
+        .client()
+        .unwrap()
+        .create_resource::<WlBuffer, _, State>(&display.handle(), 1, Image::unmapped_for_test())
+        .unwrap();
+    surface.dma.current = Some(buffer.clone());
+    let image = buffer.data::<Image>().unwrap();
+    let size = (image.width, image.height);
+    let full = Rect::new(0, 0, size.0, size.1);
+    let pixels = [17, 43, 109, 255].repeat((size.0 * size.1) as usize);
+
+    for missing in [Ok(None), Err(io::Error::other("host fence failed"))] {
+        surface.damage.clear();
+        surface.damage.add(Rect::new(0, 0, 1, 1));
+        assert!(surface.import_cpu_readback(image, size, true, true, missing));
+        assert!(surface.dma.placeholder());
+        assert!(surface.dma.recovery_pending());
+        assert_eq!(surface.damage.iter().collect::<Vec<_>>(), [full]);
+
+        assert!(surface.import_cpu_readback(
+            image,
+            size,
+            false,
+            true,
+            Ok(Some((&pixels, image.stride)))
+        ));
+        assert!(!surface.dma.placeholder());
+        assert!(!surface.dma.recovery_pending());
+        assert_eq!(&surface.image.pixels[..], &pixels);
+    }
+}
+
 impl Surface {
     /// Copies the damaged pixels of `image` into the surface's own; `new` replaces them
     /// all. False when client memory is unreadable.
     pub(super) fn import_cpu(&mut self, image: &Image, w: i32, h: i32, new: bool) -> bool {
         let copy = self.dma.active_copy.take();
-        let copied = match copy
-            .as_ref()
-            .map(|copy| copy.pixels().map(|pixels| (pixels, copy.stride())))
-        {
-            Some(Ok((Some(pixels), stride))) => Some((pixels, stride)),
-            None => None,
-            Some(Ok((None, _))) => {
-                self.dma.active_copy = copy;
-                warn_copy(image, self.id, "host readback is still pending");
-                return false;
-            }
-            Some(Err(error)) => {
-                self.dma.active_copy = copy;
-                warn_copy(image, self.id, &error.to_string());
-                return false;
-            }
-        };
-        let imported = self.import_cpu_pixels(image, (w, h), new, copied);
+        let readback = copy.as_ref().map_or(Ok(None), |copy| {
+            copy.pixels()
+                .map(|pixels| pixels.map(|pixels| (pixels, copy.stride())))
+        });
+        let imported = self.import_cpu_readback(image, (w, h), new, copy.is_some(), readback);
         self.dma.active_copy = copy;
+        imported
+    }
+
+    fn import_cpu_readback(
+        &mut self,
+        image: &Image,
+        size: (i32, i32),
+        new: bool,
+        attempted: bool,
+        readback: io::Result<Option<(&[u8], usize)>>,
+    ) -> bool {
+        let copied = readback
+            .inspect_err(|error| warn_copy(image, self.id, &error.to_string()))
+            .ok()
+            .flatten();
+        let imported = self.import_cpu_pixels(image, size, new, copied);
+        // Missing compositor readback is recoverable. Only a client mapping that
+        // could not be read takes the protocol-error path.
+        if attempted && imported && copied.is_none() {
+            self.dma.request_recovery();
+        }
         imported
     }
 

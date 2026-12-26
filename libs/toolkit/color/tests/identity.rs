@@ -33,9 +33,8 @@ fn identity(source: &ColorDescription) -> bool {
     surface(source, Options::default()).is_identity()
 }
 
-/// Whether the shader leaves every channel alone: identity matrix, no tone map,
-/// equal transfers.
-fn shader_is_neutral(transform: &Transform) -> bool {
+/// Whether only the destination range can change the signal.
+fn shader_only_limits_range(transform: &Transform) -> bool {
     let params = transform.shader();
     let one = |row: usize, column: usize| (params.rows[row][column] - 1.).abs() < 1e-6;
     let zero = |row: usize, column: usize| params.rows[row][column].abs() < 1e-6;
@@ -53,10 +52,14 @@ fn shader_is_neutral(transform: &Transform) -> bool {
 }
 
 #[test]
-fn the_output_description_itself_is_the_identity() {
+fn the_output_description_still_caps_codes_at_its_peak() {
+    let pq = stilra_color::pq_encode;
     let transform = surface(&output(), Options::default());
-    assert!(transform.is_identity());
-    assert!(shader_is_neutral(&transform));
+    assert!(!transform.is_identity());
+    assert!(shader_only_limits_range(&transform));
+    for (input, expected) in [(400., 400.), (1000., 1000.), (4000., 1000.)] {
+        assert!((transform.pixel([pq(input); 3])[0] - pq(expected)).abs() < 0.0001);
+    }
 }
 
 #[test]
@@ -64,38 +67,54 @@ fn pq_content_within_the_output_peak_passes_whatever_its_luminance_fields_say() 
     let mut source = output();
     source.luminance.reference_white = 100.;
     source.luminance.min = 0.;
-    assert!(identity(&source), "reference white and black level");
+    let limits_only =
+        |source: &ColorDescription| shader_only_limits_range(&surface(source, Options::default()));
+    assert!(limits_only(&source), "reference white and black level");
 
     source.luminance.max = 400.;
     source.luminance.max_cll = Some(350.);
     source.luminance.max_fall = Some(120.);
-    assert!(identity(&source), "content light levels below the peak");
+    assert!(limits_only(&source), "content light levels below the peak");
 
     source.mastering = Some(MasteringDisplay {
         primaries: Primaries::Bt2020,
         min: 0.001,
         max: 1000.,
     });
-    assert!(identity(&source), "mastering display at the output peak");
-    assert!(shader_is_neutral(&surface(&source, Options::default())));
+    assert!(limits_only(&source), "mastering display at the output peak");
+    let transform = surface(&source, Options::default());
+    assert!(
+        !transform.is_identity(),
+        "metadata cannot constrain the codes"
+    );
+    let signal = stilra_color::pq_encode(350.);
+    assert!((transform.pixel([signal; 3])[0] - signal).abs() < 0.0001);
 }
 
 #[test]
 fn pq_without_metadata_counts_as_one_thousand_nits() {
-    assert!(identity(&pq(Primaries::Bt2020, 10_000.)));
+    let source = pq(Primaries::Bt2020, 10_000.);
+    assert!(shader_only_limits_range(&surface(
+        &source,
+        Options::default()
+    )));
+    assert!(!identity(&source));
     let mut output = output();
     output.luminance.max = 600.;
     let transform =
         Transform::from_surface(&pq(Primaries::Bt2020, 10_000.), &output, Options::default());
     assert!(!transform.is_identity());
-    assert!(!shader_is_neutral(&transform));
+    assert!(!shader_only_limits_range(&transform));
 }
 
 #[test]
 fn content_brighter_than_the_output_needs_tone_mapping() {
     let mut source = output();
     source.luminance.max_cll = Some(4000.);
-    assert!(!identity(&source), "max_cll above the peak");
+    assert!(
+        !shader_only_limits_range(&surface(&source, Options::default())),
+        "max_cll above the peak"
+    );
 
     let mut source = output();
     source.mastering = Some(MasteringDisplay {
@@ -105,11 +124,22 @@ fn content_brighter_than_the_output_needs_tone_mapping() {
     });
     let transform = surface(&source, Options::default());
     assert!(!transform.is_identity(), "mastering above the peak");
-    assert!(!shader_is_neutral(&transform));
+    assert!(!shader_only_limits_range(&transform));
+
+    let declared = pq(Primaries::Bt2020, 4000.);
+    assert!(!shader_only_limits_range(&surface(
+        &declared,
+        Options::default()
+    )));
 }
 
 #[test]
 fn other_primaries_or_transfers_are_never_the_identity() {
+    let full = pq(Primaries::Bt2020, 10_000.);
+    let identity = |source: &ColorDescription| {
+        Transform::from_surface(source, &full, Options::default()).is_identity()
+    };
+    assert!(identity(&full));
     assert!(!identity(&pq(Primaries::DisplayP3, 1000.)));
     assert!(!identity(&pq(Primaries::Srgb, 1000.)));
 
@@ -129,7 +159,8 @@ fn other_primaries_or_transfers_are_never_the_identity() {
 
 #[test]
 fn output_tuning_breaks_the_identity() {
-    let source = output();
+    let source = pq(Primaries::Bt2020, 10_000.);
+    let transform = |options| Transform::from_surface(&source, &source, options);
     let tuned = [
         Options {
             temperature: Some(4200.),
@@ -142,7 +173,7 @@ fn output_tuning_breaks_the_identity() {
     ];
 
     for options in tuned {
-        assert!(!surface(&source, options).is_identity(), "{options:?}");
+        assert!(!transform(options).is_identity(), "{options:?}");
     }
 
     // Vividness and the native panel gamut reshape SDR sRGB only.
@@ -150,17 +181,19 @@ fn output_tuning_breaks_the_identity() {
         native: Some([[0.68, 0.32], [0.265, 0.69], [0.15, 0.06], [0.3127, 0.329]]),
         ..Options::default()
     };
-    assert!(surface(&source, native).is_identity());
+    assert!(transform(native).is_identity());
     let vivid = Options {
         vividness: 1.,
         ..Options::default()
     };
-    assert!(surface(&source, vivid).is_identity());
+    assert!(transform(vivid).is_identity());
 }
 
 #[test]
 fn identity_keeps_every_pq_code() {
-    let transform = surface(&output(), Options::default());
+    let full = pq(Primaries::Bt2020, 10_000.);
+    let transform = Transform::from_surface(&output(), &full, Options::default());
+    assert!(transform.is_identity());
 
     for step in 0..=1023_u16 {
         let code = f32::from(step) / 1023.;

@@ -6,7 +6,7 @@
 Connectors identify serial-less displays.
 [Greeter handoff](display-handoff.md) keeps the picture through login.
 
-Each monitor has its own refresh rate, HDR, variable refresh and color profile. At the GPU's limit, an additional monitor gets a lower rate, then a smaller mode, or stays dark with a banner explaining why.
+Monitors have independent refresh rates, HDR, variable refresh and color profiles. At the GPU limit, another monitor gets a lower rate, then a smaller mode, or stays dark with an explanatory banner.
 
 A laptop's screen turns off while its lid is closed and another monitor is connected.
 
@@ -30,6 +30,7 @@ HDR needs display, GPU and driver support, else SDR.
 Verify HDR and scanout [on hardware](../development/testing.md).
 [Inspect or change HDR](cli.md#desktop-commands).
 Auto HDR ignores covered content and respects switch cooldowns. scRGB preserves highlights.
+Peak clipping requires composition.
 
 ## Color management
 

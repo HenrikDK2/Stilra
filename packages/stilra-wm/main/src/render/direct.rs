@@ -171,19 +171,20 @@ impl State {
 
     /// A plane must show the same colors as composition. Only the opaque
     /// fullscreen copy path in `hdr_surface::plan` bypasses output tuning.
-    /// Matching PQ windows still need the identity transform to use a plane.
+    /// Even that path must preserve every possible PQ code to use a plane.
     pub(crate) fn color_reaches_output(&self, surface: &Surface) -> bool {
         let source = self.surface_color(surface);
 
         match self.render.output_color.as_deref() {
             None => *source == ColorDescription::default(),
             Some(output) => {
-                self.hdr_output_copy(
+                let copy = self.hdr_output_copy(
                     surface,
                     source,
                     visibility::opaque_image(surface, image_rect(surface)),
-                ) || (source.transfer == Transfer::Pq
-                    && output.surface_transform(source, false).is_identity())
+                );
+                source.transfer == Transfer::Pq
+                    && output.surface_transform(source, copy).is_identity()
             }
         }
     }

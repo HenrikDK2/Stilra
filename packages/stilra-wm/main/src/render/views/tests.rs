@@ -27,8 +27,7 @@ fn desktop_of(left: (i32, i32), right: (i32, i32)) -> Option<Scene> {
     state.outputs[1].set_native_size(right);
     state.display_replaced(1, left, 60_000);
     let size = (state.w, state.h);
-    let renderer = crate::gpu::Selection::Vulkan.open("headless", size).ok()?;
-    state.render.gpu = Some(crate::gpu::Renderer::new(renderer));
+    state.render.gpu = Some(crate::gpu::test_vulkan::renderer(size)?);
     state.render.effects_enabled = true;
 
     let whole = state.bounds();

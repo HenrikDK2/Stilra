@@ -68,7 +68,9 @@ impl Head<'_> {
             );
         }
 
-        self.sync_crtc_color(state)?;
+        if !self.sync_crtc_color(state) {
+            return Ok(None);
+        }
 
         let enabled = self.plan.vrr.enabled(pacing::vrr_wants(state));
         let changed = enabled != self.vrr.enabled;

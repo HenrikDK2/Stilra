@@ -56,10 +56,9 @@ fn popup_preserves_native_luminance_across_ultrawide_output() {
 
 fn native_scene(alpha: bool) -> Option<Scene> {
     let mut scene = Scene::new(1);
-    let renderer = test_renderer(crate::gpu::Selection::Vulkan.open("headless", SIZE))
-        .expect("initialize Vulkan for HDR comparison")?;
+    let renderer = crate::gpu::test_vulkan::renderer(SIZE)?;
     scene.state.display_replaced(1, SIZE, 60_000);
-    scene.state.render.gpu = Some(crate::gpu::Renderer::new(renderer));
+    scene.state.render.gpu = Some(renderer);
     let mut settings = plain_settings();
     settings.white = Some(400);
     start_with_target(&mut scene.state, settings, Pixels::Pending);
@@ -82,36 +81,6 @@ fn native_scene(alpha: bool) -> Option<Scene> {
         hdr_surface::import(&mut scene.state, index);
     }
     Some(scene)
-}
-
-fn test_renderer<T>(opened: std::io::Result<T>) -> std::io::Result<Option<T>> {
-    match opened {
-        Ok(renderer) => Ok(Some(renderer)),
-        Err(error) => {
-            let reason = error.to_string();
-            if reason.contains("no matching Vulkan 1.2 device")
-                || reason.contains("could not load libvulkan.so.1")
-                || reason.contains("vkCreateInstance: VkResult -9")
-            {
-                eprintln!("skipped: {error}");
-                Ok(None)
-            } else {
-                Err(error)
-            }
-        }
-    }
-}
-
-#[stilra_unit::test]
-fn hdr_fixture_surfaces_an_initialization_failure() {
-    let renderer = test_renderer::<()>(Err(std::io::Error::other(
-        "vkCreateComputePipelines: VkResult -3",
-    )));
-    assert_eq!(
-        renderer.unwrap_err().to_string(),
-        "vkCreateComputePipelines: VkResult -3",
-    );
-    assert_eq!(test_renderer(Ok(7)).unwrap(), Some(7));
 }
 
 fn popup(scene: &mut Scene) {

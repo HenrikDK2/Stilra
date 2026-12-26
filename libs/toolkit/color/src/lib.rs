@@ -136,7 +136,9 @@ impl Transform {
             && gains == [1.; 3]
             && options.display.is_none()
             && match src.transfer {
-                Transfer::Pq => true,
+                // A PQ code can carry any light level up to 10,000 nits, even
+                // when the surface advertises a lower content or mastering peak.
+                Transfer::Pq => destination.peak >= PQ_PEAK,
                 Transfer::Hlg => source.peak == destination.peak && source.beta == destination.beta,
                 _ => source.white == destination.white,
             };
@@ -193,6 +195,9 @@ impl Transform {
 
         // Shorten the chroma vector toward equal-luminance neutral.
         let neutral = luminance.clamp(0., peak);
+        if neutral <= 0. || neutral >= peak {
+            return [neutral; 3];
+        }
         let mut scale = 1f32;
 
         for component in rgb {
@@ -307,8 +312,8 @@ fn native_conversion(panel: [[f32; 2]; 4], destination: Primaries) -> Matrix {
 const PQ_UNSTATED_CONTENT_PEAK: f32 = 1000.;
 
 /// Builds the highlight roll-off when the source content peak exceeds the destination peak.
-/// Content peak prefers MaxCLL, then a valid mastering display, then the source peak
-/// (`PQ_UNSTATED_CONTENT_PEAK` at most for PQ).
+/// Content peak prefers MaxCLL, then a valid mastering display, then the source peak.
+/// A PQ source at the signal ceiling with no other data uses the unstated estimate.
 fn tone_curve(
     src: &ColorDescription,
     dst: &ColorDescription,
@@ -324,7 +329,7 @@ fn tone_curve(
     let source_black = mastering.map_or(src.luminance.min, |display| display.min);
 
     let unstated = match src.transfer {
-        Transfer::Pq => source.peak.min(PQ_UNSTATED_CONTENT_PEAK),
+        Transfer::Pq if source.peak >= PQ_PEAK => PQ_UNSTATED_CONTENT_PEAK,
         _ => source.peak,
     };
 

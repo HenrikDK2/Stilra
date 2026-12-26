@@ -1,5 +1,9 @@
-use super::held;
+use super::{
+    held,
+    readback::{Readback, Retry},
+};
 use crate::state::State;
+use stilra_sys::event::Poll;
 use wayland_server::{Resource, protocol::wl_buffer};
 
 /// Buffers waiting for the frames of one monitor.
@@ -44,21 +48,22 @@ pub(crate) struct Release {
     queue: Queue,
     /// The others, in no order; a slow monitor delays only the buffers it showed.
     others: Vec<(u32, Queue)>,
-    pub(super) orphans: Vec<(stilra_sys_vulkan::vk::external::Copy, wl_buffer::WlBuffer)>,
+    pub(super) orphans: Vec<(Readback, wl_buffer::WlBuffer)>,
     pub(crate) syncobj: crate::commit::syncobj::Releases,
     /// Scratch for `held::Snapshot`; cleared at the start of every release pass.
     holds_scratch: Vec<wayland_server::backend::ObjectId>,
 }
 
 impl Release {
-    pub(super) fn reap_copies(&mut self) {
+    pub(super) fn reap_copies(&mut self, poll: &Poll, retry: &mut Retry) {
         let mut i = 0;
 
         while i < self.orphans.len() {
-            if matches!(
-                stilra_sys_dmabuf::dmabuf::sync_file_ready(self.orphans[i].0.completion()),
-                Ok(false)
-            ) {
+            let ready = self.orphans[i]
+                .0
+                .ready(poll, retry)
+                .inspect_err(|error| stilra_log::warn!("dmabuf", "retired readback: {error}"));
+            if matches!(ready, Ok(false)) {
                 i += 1;
             } else {
                 let (_, buffer) = self.orphans.swap_remove(i);

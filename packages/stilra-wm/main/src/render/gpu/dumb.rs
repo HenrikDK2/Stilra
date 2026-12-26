@@ -31,7 +31,7 @@ impl State {
             gpu.core.direct = false;
         }
 
-        self.cancel_gpu_frame();
+        self.retire_gpu_targets_for_dumb();
         gpu.cursor.sync(self, cursor);
         super::display::damage(self);
         crate::render::hdr_surface::plan(self);

@@ -106,10 +106,16 @@ impl Copy {
     /// Readiness is the submission fence (`VK_SUCCESS`), not the exported sync_file:
     /// only a host fence wait makes the device's writes visible to the CPU.
     pub fn pixels(&self) -> Result<Option<&[u8]>> {
-        if !self.work.fence_signalled()? {
-            return Ok(None);
-        }
+        Ok(self.work.fence_signalled()?.then(|| self.host_pixels()))
+    }
 
+    /// Blocks for the device's bounded fence wait. For synchronous dumps only.
+    pub fn wait_pixels(&self) -> Result<&[u8]> {
+        self.work.wait_for_host()?;
+        Ok(self.host_pixels())
+    }
+
+    fn host_pixels(&self) -> &[u8] {
         let mapping = self
             .work
             .host
@@ -118,9 +124,7 @@ impl Copy {
 
         // SAFETY: the completed copy wrote `len` initialized bytes at `pixels`. The
         // mapping and the imported allocation live in `self.work` and outlive the borrow.
-        Ok(Some(unsafe {
-            std::slice::from_raw_parts(mapping.pixels.cast(), self.len)
-        }))
+        unsafe { std::slice::from_raw_parts(mapping.pixels.cast(), self.len) }
     }
 }
 
@@ -361,6 +365,10 @@ mod tests {
         // Shrink the fence wait bound so Work::drop inside recycle() times out in 20 ms
         // and leaks rather than blocking for 2 s.
         device.wedged.record(super::super::VK_TIMEOUT);
+        assert!(
+            copy.wait_pixels().is_err(),
+            "a synchronous read must wait on the host fence"
+        );
         assert!(
             copy.recycle().is_none(),
             "recycle() returned host buffer while submission fence is unsignalled"

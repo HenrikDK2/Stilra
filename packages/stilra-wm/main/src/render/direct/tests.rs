@@ -4,6 +4,51 @@ use stilra_color::{ColorDescription, Transfer};
 use wm_buffer::staged::Update;
 use wm_core::layout::Rect;
 
+mod pq_scanout;
+
+#[stilra_unit::test]
+fn entering_headless_direct_presentation_leaves_no_repaint_pending() {
+    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    let size = (64, 32);
+    state.display_replaced(1, size, 60_000);
+    let Some(renderer) = crate::gpu::test_vulkan::renderer(size) else {
+        return;
+    };
+    state.render.gpu = Some(renderer);
+
+    let bounds = state.bounds();
+    let surface = &mut state.surfaces[1];
+    let client = surface.obj.client().unwrap();
+    let buffer = client
+        .create_resource::<WlBuffer, _, State>(
+            &display.handle(),
+            1,
+            Buffer::test_shm(&client, size.0, size.1),
+        )
+        .unwrap();
+    surface.held = DirectPresent::from_resource(&buffer);
+    surface.mapped = true;
+    surface.rect = Some(bounds);
+    surface.image.w = size.0;
+    surface.image.h = size.1;
+    surface.image.alpha = false;
+    surface.decoration.border = false;
+
+    state.dirty.add(Rect::new(0, 0, 1, 1));
+    let poll = state.sync.poll.clone();
+    state.headless_compose(&poll).unwrap();
+    assert!(state.direct.presented.is_some());
+    assert!(state.render.gpu.as_ref().unwrap().core.direct);
+    assert!(
+        state.dirty.is_empty(),
+        "a completed direct frame needs no redraw"
+    );
+
+    let shown = state.clock.seq;
+    state.headless_compose(&poll).unwrap();
+    assert_eq!(state.clock.seq, shown);
+}
+
 #[stilra_unit::test]
 fn leaving_direct_present_preserves_damage_for_the_next_commit() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
@@ -95,14 +140,17 @@ fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
     assert!(reaches(&mut state, ColorDescription::default()));
     assert!(!reaches(&mut state, pq(1000.)));
 
-    output_color::start_with_target(&mut state, settings, Pixels::Pending);
+    output_color::start_with_target(&mut state, settings.clone(), Pixels::Pending);
     let output = state.render.output_color.as_ref().unwrap().description;
-    assert!(reaches(&mut state, output), "the output's own description");
     assert!(
-        reaches(&mut state, pq(600.)),
-        "dimmer mastering needs no change"
+        !reaches(&mut state, output),
+        "matching tags still allow above-peak codes"
     );
-    assert!(reaches(&mut state, pq(1000.)));
+    assert!(
+        !reaches(&mut state, pq(600.)),
+        "mastering metadata cannot bound the actual pixels"
+    );
+    assert!(!reaches(&mut state, pq(1000.)));
     assert!(
         !reaches(&mut state, pq(4000.)),
         "brighter content is tone mapped"
@@ -115,6 +163,22 @@ fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
         !reaches(&mut state, bright),
         "a declared PQ peak also needs tone mapping"
     );
+    assert!(!reaches(
+        &mut state,
+        ColorDescription {
+            mastering: None,
+            ..pq(10_000.)
+        }
+    ));
+
+    let settings = Settings {
+        peak: Some(10_000.),
+        ..settings
+    };
+    output_color::start_with_target(&mut state, settings, Pixels::Pending);
+    let output = state.render.output_color.as_ref().unwrap().description;
+    assert!(reaches(&mut state, output));
+    assert!(reaches(&mut state, pq(600.)));
     assert!(
         !reaches(&mut state, ColorDescription::default()),
         "SDR is converted"
@@ -122,11 +186,31 @@ fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
     let mut p3 = pq(1000.);
     p3.primaries = Primaries::DisplayP3;
     assert!(!reaches(&mut state, p3), "other primaries are converted");
+}
 
-    // A matching PQ window moves between an overlay and composition when
-    // a popup crosses it. Both paths must agree on the night-light gains.
+#[stilra_unit::test]
+fn only_opaque_fullscreen_output_codes_skip_night_light() {
+    use crate::backend::kms::Pixels;
+    use crate::render::{hdr_white::Settings, output_color};
+
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let settings = Settings {
+        white: None,
+        frame_average: None,
+        peak: Some(10_000.),
+        min: None,
+        edid_primaries: None,
+        tuning: Default::default(),
+        monitor: Default::default(),
+    };
+    output_color::start_with_target(&mut state, settings, Pixels::Pending);
+    let output = state.render.output_color.as_ref().unwrap().description;
+    let reaches = |state: &State| state.color_reaches_output(&state.surfaces[1]);
     let bounds = state.bounds();
     let surface = &mut state.surfaces[1];
+    surface.hints.color = Some(Box::new(
+        crate::commit::color::SurfaceColor::described_for_test(output),
+    ));
     let id = surface.id;
     surface.rect = Some(bounds);
     surface.image.w = bounds.w;
@@ -136,19 +220,19 @@ fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
     state.model.insert_with_geometry(id, None, None);
 
     output_color::set_temperature(&mut state, Some(4200.));
-    assert!(!reaches(&mut state, output), "window needs night light");
+    assert!(!reaches(&state), "window needs night light");
     state.model.set_fullscreen(id, true);
-    assert!(reaches(&mut state, output), "opaque fullscreen copy");
+    assert!(reaches(&state), "opaque fullscreen copy");
 
     state.surfaces[1].image.alpha = true;
-    assert!(!reaches(&mut state, output), "translucent light blend");
+    assert!(!reaches(&state), "translucent light blend");
     state.surfaces[1].image.alpha = false;
     state.surfaces[1].image.ten_bit = false;
-    assert!(!reaches(&mut state, output), "no eight-bit copy");
+    assert!(!reaches(&state), "no eight-bit copy");
     state.model.set_fullscreen(id, false);
     state.surfaces[1].image.ten_bit = true;
     output_color::set_temperature(&mut state, None);
-    assert!(reaches(&mut state, output), "neutral window");
+    assert!(reaches(&state), "neutral window");
 }
 
 #[stilra_unit::test]
