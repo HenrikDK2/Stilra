@@ -219,6 +219,7 @@ impl<'a> Parser<'a> {
         if !digits.iter().all(u8::is_ascii_hexdigit) {
             return Err(self.error("bad \\u"));
         }
+
         self.at += 4;
 
         u32::from_str_radix(text, 16).map_err(|_| self.error("bad \\u"))
@@ -231,6 +232,7 @@ impl<'a> Parser<'a> {
             if !self.bytes[self.at..].starts_with(b"\\u") {
                 return Err(self.error("missing low surrogate"));
             }
+
             self.at += 2;
             let low = self.hex4()?;
             if !(0xDC00..0xE000).contains(&low) {

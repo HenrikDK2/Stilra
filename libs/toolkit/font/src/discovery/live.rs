@@ -37,6 +37,7 @@ pub(crate) fn shared_font(path: &Path) -> Option<Font> {
     if file_stamp(&before) != file_stamp(&file.metadata().ok()?) {
         return None;
     }
+
     LIVE.with_borrow_mut(|faces| {
         if let Some((_, font)) = faces.get(path)
             && let Some(inner) = font.upgrade()

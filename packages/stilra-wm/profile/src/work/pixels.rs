@@ -12,6 +12,7 @@ impl Costs {
         if width <= 0 || rows <= 0 || stride < width {
             return;
         }
+
         let flags = args["arg2"].i();
         let backend = match flags & 255 {
             1 => "hash",

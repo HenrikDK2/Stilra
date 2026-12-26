@@ -81,6 +81,7 @@ fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {
             .unwrap();
         drop(uploads.paint().submit().unwrap());
     }
+
     canvas.reap_completed().unwrap();
     assert!(canvas.has_texture(native));
 
@@ -92,6 +93,7 @@ fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {
         uploads.retain(retention.for_frame(&state));
         drop(uploads.paint().submit().unwrap());
     }
+
     canvas.reap_completed().unwrap();
     assert!(!canvas.has_texture(native));
 
@@ -104,6 +106,7 @@ fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {
             .unwrap();
         drop(uploads.paint().submit().unwrap());
     }
+
     canvas.reap_completed().unwrap();
     assert!(canvas.has_texture(native));
 }

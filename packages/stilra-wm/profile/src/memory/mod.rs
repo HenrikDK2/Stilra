@@ -181,6 +181,7 @@ impl State {
 
             return;
         }
+
         let mut names: Vec<String> = self
             .overall
             .rows

@@ -150,6 +150,7 @@ pub(super) fn spawn(stop: Arc<AtomicBool>, system: &str, session: &str) -> JoinH
             if stop.load(Ordering::Relaxed) {
                 break;
             }
+
             for call in due(tick) {
                 let bus = &buses[usize::from(!call.system)];
                 bus.call(call.destination, call.path, &call.member, &call.args)?;

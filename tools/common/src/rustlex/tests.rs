@@ -44,6 +44,7 @@ fn reference(text: &str) -> Vec<(Kind, usize, usize)> {
             at += first.len_utf8();
             continue;
         }
+
         let (kind, end) = token_at(text, at);
         tokens.push((kind, at, end));
         at = end;

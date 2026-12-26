@@ -102,6 +102,7 @@ fn greeter_monitors() {
                 login_on(frame, 2, column) && dots(frame, column) > half
             });
         }
+
         journey.text("t");
         journey.key("Return");
         journey.ctl("output off WM-1").expect("unplugged");

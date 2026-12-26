@@ -91,6 +91,7 @@ pub(super) fn artifacts(
     let Json::Arr(outputs) = meta.get("base-output-directories") else {
         return None;
     };
+
     let profiles = outputs
         .iter()
         .map(|dir| under_target(&target, dir.as_str()?))

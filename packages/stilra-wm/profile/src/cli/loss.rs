@@ -40,6 +40,7 @@ pub fn warning(directory: &Path) -> Option<String> {
             "warning: compositor dropped {dropped} trace events and overwrote {lost} trace events. Check retained session segments for coverage."
         ));
     }
+
     (lost != 0).then(|| {
         format!(
             "warning: the compositor ring overwrote {lost} trace events, check retained segments for the \

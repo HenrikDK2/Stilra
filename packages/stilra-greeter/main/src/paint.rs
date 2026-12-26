@@ -121,6 +121,7 @@ impl App {
                 if content == Some(id) {
                     self.sign_in.shown(id);
                 }
+
                 screen.set_levels(sample.frame.levels);
                 screen.set_backdrop_mix(mix);
                 screen.expect_unblur(leaving_soon);

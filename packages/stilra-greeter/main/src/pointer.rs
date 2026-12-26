@@ -55,6 +55,7 @@ impl App {
                     self.screens.invalidate_content();
                     self.refresh_sign_in_cursor();
                 }
+
                 return;
             }
             PointerEvent::Pinch { .. } => return,
@@ -261,6 +262,7 @@ fn scrolling_reaches_later_session_hit_targets() {
         for _ in 0..8 {
             assert!(scroll_session(&mut menu, 9, 1.));
         }
+
         assert!(
             (0..height)
                 .any(|y| (0..width).any(|x| layout.session_at(x, y, menu.unwrap(), 9) == Some(8)))
