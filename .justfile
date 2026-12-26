@@ -372,11 +372,12 @@ bench-stress *args:
 doctor *args:
     @tools/scripts/dev/doctor "$@"
 
+# Review branch changes against main, optionally scoped to paths.
+[doc]
 [private]
 [no-exit-message]
 [positional-arguments]
 review *paths:
-    # Review branch changes against main, optionally scoped to paths.
     @tools/scripts/dev/stilra-dev review "$@"
 
 # Explain the Nix source selection and declared runtime inputs of a Rust component.
