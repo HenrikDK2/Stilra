@@ -56,10 +56,7 @@ impl Model<'_> {
             size,
             scale,
             bounds,
-            visible: candidate
-                .unwrap_or_default()
-                .scaled(scale)
-                .intersection(extent(size)),
+            visible: crate::selection::preview_rect(candidate.unwrap_or_default(), bounds, size),
             overlays: overlays.map(|area| area.scaled(scale).intersection(extent(size))),
         })
     }

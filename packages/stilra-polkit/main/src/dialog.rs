@@ -4,7 +4,7 @@ use stilra_app::{
     motion::MotionPreference,
     overlay::Input,
     text_field::{self, Credential},
-    ui::{TextEdit, interact::PointerHit, widgets::DisclosureMotion},
+    ui::{TextEdit, widgets::DisclosureMotion},
 };
 
 use stilra_input::keys::{
@@ -38,6 +38,7 @@ pub struct Dialog {
     pub user: usize,
     pub picker: Option<usize>,
     pub details: DisclosureMotion,
+    pub detail_page: usize,
     duration_ns: u64,
     pub prompt: Option<(String, bool)>,
     pub notice: String,
@@ -60,6 +61,7 @@ impl Dialog {
             user,
             picker: None,
             details: DisclosureMotion::default(),
+            detail_page: 0,
             duration_ns: MotionPreference::session().duration_ns(DisclosureMotion::DURATION_MS),
             prompt: None,
             notice: String::new(),
@@ -161,6 +163,12 @@ impl Dialog {
         }
     }
 
+    fn page_details(&mut self, forward: bool) {
+        let count = self.detail_pages();
+        self.detail_page = (self.detail_page + if forward { 1 } else { count - 1 }) % count;
+        self.focus = 0;
+        self.dirty = true;
+    }
     fn activate(&mut self, control: usize) {
         match control {
             0 => self.details.toggle(monotonic_ns(), self.duration_ns),
@@ -254,6 +262,9 @@ impl Dialog {
         match event {
             Input::Key(key) => match key.key {
                 KEY_ESC => self.finish(Outcome::Cancelled),
+                KEY_UP | KEY_DOWN if self.focus == 0 && self.details.open() => {
+                    self.page_details(key.key == KEY_DOWN)
+                }
                 KEY_TAB => {
                     loop {
                         self.focus = (self.focus + if key.mods.shift() { 4 } else { 1 }) % 5;
@@ -278,6 +289,10 @@ impl Dialog {
                 x,
                 y,
             }) => {
+                if layout.next_page.contains(x as i32, y as i32) {
+                    self.page_details(true);
+                    return;
+                }
                 if let Some(control) = layout
                     .controls
                     .iter()
@@ -299,32 +314,5 @@ impl Dialog {
             _ => {}
         }
     }
-
-    pub fn hit(&self, layout: &Layout, x: f64, y: f64) -> PointerHit<usize> {
-        let (x, y) = (x as i32, y as i32);
-
-        if self.outcome != Outcome::Open {
-            return PointerHit::None;
-        }
-
-        if let Some(selected) = self.picker {
-            let count = self.request.challenge.users.len();
-
-            if layout.controls[1].contains(x, y) {
-                return PointerHit::Action(1);
-            }
-
-            return layout
-                .options(selected, count)
-                .find(|(_, rect)| rect.contains(x, y))
-                .map_or(PointerHit::None, |(index, _)| PointerHit::Action(5 + index));
-        }
-
-        match layout.controls.iter().position(|rect| rect.contains(x, y)) {
-            Some(2) if self.prompt.is_some() => PointerHit::Text,
-            Some(2) => PointerHit::None,
-            Some(index) if self.enabled(index) => PointerHit::Action(index),
-            _ => PointerHit::None,
-        }
-    }
 }
+mod hit;

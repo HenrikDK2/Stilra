@@ -1,12 +1,8 @@
 //! Repaint of the pixels cards share, so copied cards still blend exactly as painting the
-//! whole stack does. Fading cards are painted under their fade and opaque cards over it, so
-//! overlaps are mended per layer: fading cards over each other are repainted and faded, and
-//! opaque cards over anything are painted over the finished fading layer. A card faded out
-//! clears its area under the opaque cards, so overlapping it needs no repaint.
+//! whole stack does. Each translucent layer fades before source-over composition.
 
 use crate::{
     frame::Inputs,
-    motion::fade_rect,
     toast::{Card, Stack},
 };
 use stilra_ui::{Rect, Scale, Shapes, Text, Theme, widgets::Widgets};
@@ -37,17 +33,32 @@ impl Overlaps {
 
         for region in regions(stack, scale, |card, other| fading(card) && fading(other)) {
             let (at, mut scratch) = self.scratch(region, scale);
-            let mut widgets = Widgets::new(text, theme, &mut self.shapes);
-            widgets.draw(&mut scratch, region, scale, |brush| {
-                let picked = |card: &Card| card.alpha < 255 && card.area.intersects(region);
-                paint(brush, stack, inputs, picked);
-                Stack::paint_timers(brush, inputs.fading_fills);
-            });
-            for card in stack.cards.iter().filter(|card| card.alpha < 255) {
-                let area = card.area.scaled(scale);
-                let shifted = (area.x - at.x, area.y - at.y, area.width, area.height);
-                fade_rect(&mut scratch, at.width as usize, shifted, card.alpha);
+            let (_, mut layer) = self.scratch(region, scale);
+            for card in stack
+                .cards
+                .iter()
+                .filter(|card| fading(card) && card.area.intersects(region))
+            {
+                layer.fill(0);
+                Widgets::new(text, theme, &mut self.shapes).draw(
+                    &mut layer,
+                    region,
+                    scale,
+                    |brush| {
+                        paint(brush, stack, inputs, |candidate| candidate.id == card.id);
+                        if let Some(timer) = card.timer
+                            && let Some(fill) = inputs
+                                .fading_fills
+                                .iter()
+                                .find(|fill| fill.x == timer.x && fill.y == timer.y)
+                        {
+                            Stack::paint_timers(brush, std::slice::from_ref(fill));
+                        }
+                    },
+                );
+                composite(&mut scratch, &layer, card.alpha);
             }
+            self.spare.push(layer);
             put(pixels, stride, at, &scratch);
             self.spare.push(scratch);
         }
@@ -230,4 +241,21 @@ fn spans(
             let target = row as usize * stride + left as usize;
             (target, source..source + (right - left) as usize)
         })
+}
+
+fn composite(target: &mut [u32], layer: &[u32], alpha: u8) {
+    for (dst, src) in target.iter_mut().zip(layer) {
+        let pixel = stilra_sys_pixels::fade::fade_pixel(*src, alpha);
+        *dst = stilra_sys_pixels::solid::over_pixel(*dst, pixel, 255 - (pixel >> 24) as u8);
+    }
+}
+
+#[test]
+fn overlapping_half_opacity_cards_preserve_the_lower_layer() {
+    let mut pixels = [0];
+    composite(&mut pixels, &[0xffff0000], 128);
+    composite(&mut pixels, &[0xff0000ff], 128);
+    assert_eq!(pixels, [0xc0400080]);
+    composite(&mut pixels, &[0xffffffff], 0);
+    assert_eq!(pixels, [0xc0400080]);
 }

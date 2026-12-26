@@ -54,3 +54,21 @@ fn only_the_stock_stilra_session_requests_handoff() {
     session.command = vec!["different-session".into()];
     assert!(!session.is_stilra());
 }
+
+#[test]
+fn duplicate_sessions_show_distinct_ids_and_keep_launch_identity() {
+    let entries = [("one", "Work"), ("two", "WORK"), ("three", "Home")].map(|(id, label)| {
+        (
+            Session {
+                id: id.into(),
+                command: vec![id.into()],
+                desktop: id.into(),
+            },
+            label.to_owned(),
+        )
+    });
+    let mut sessions = Sessions::from_entries(entries);
+    assert_eq!(sessions.labels, ["Work · one", "WORK · two", "Home"]);
+    sessions.recall(Some("two"));
+    assert_eq!(sessions.current().command, ["two"]);
+}

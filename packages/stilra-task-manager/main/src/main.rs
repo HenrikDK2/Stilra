@@ -72,6 +72,7 @@ enum Hit {
 }
 
 enum Request {
+    Retry,
     Copy(String),
     CopyProperty(usize, String),
     Minimize,
@@ -92,6 +93,7 @@ struct App {
     sort: usize,
     descending: bool,
     query: TextEdit,
+    keyboard_focus: Option<()>,
     selection: BTreeSet<Key>,
     anchor: Option<table::RowKey>,
     cursor: Option<table::RowKey>,
@@ -144,6 +146,7 @@ impl App {
             filter: 1,
             sort: 3,
             descending: true,
+            keyboard_focus: Some(()),
             query: TextEdit::new(String::new(), 0),
             selection: BTreeSet::new(),
             anchor: None,
@@ -190,6 +193,9 @@ impl App {
         }
         self.repair_focus();
         self.track_pointer();
+        if self.performance.follow_pointer {
+            self.inspect_graph();
+        }
     }
 
     fn notify(&mut self, message: String) {

@@ -61,6 +61,7 @@ impl Stage {
 /// The UI owns each conversation; one request at a time borrows the socket.
 struct App {
     screens: LockViews<Self, Screen>,
+    sign_in: paint::SignIn,
     seat: Seat<OutputId>,
     pointer: pointer::Feedback,
     queue: stilra_wlclient::wayland_client::QueueHandle<Self>,
@@ -238,6 +239,7 @@ fn run_greeter() -> Result<i32> {
     let screens = greeter_screen_scale(LockViews::request(&globals, &queue)?);
     let mut app = App {
         screens,
+        sign_in: paint::SignIn::default(),
         seat,
         pointer: pointer::Feedback::new(&globals, &queue),
         queue,

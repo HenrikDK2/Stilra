@@ -4,34 +4,24 @@
 //! cards overlap, the overlap is repainted.
 
 use crate::{
-    body::spans,
     frame::Inputs,
     motion::{fade_into, fade_rect},
     overlaps::Overlaps,
     toast::{Card, Command, Stack},
 };
-use stilra_notifications::Notification;
-use stilra_ui::{
-    Rect, Scale, Shapes, Text, Theme, interact::State, text::spans::Span, widgets::Widgets,
-};
+use stilra_ui::{Rect, Scale, Shapes, Text, Theme, interact::State, widgets::Widgets};
 
 /// Everything a card's pixels depend on besides its position and fade.
 #[derive(PartialEq)]
-struct Key {
+struct Key<'a> {
     /// The card moved to the origin, opaque.
     card: Card,
-    item: Option<Item>,
+    item: Option<Item<'a>>,
     actions: Vec<Action>,
 }
 
-#[derive(PartialEq)]
-struct Item {
-    app: String,
-    body: String,
-    spans: Vec<Span>,
-    image: Option<(u32, u32, usize, bool, Vec<u8>)>,
-    progress: Option<u8>,
-}
+mod item;
+use item::{Item, item_key};
 
 #[derive(PartialEq)]
 struct Action {
@@ -43,7 +33,7 @@ struct Action {
 }
 
 struct Sprite {
-    key: Key,
+    key: Key<'static>,
     width: usize,
     pixels: Vec<u32>,
     /// Glass shapes the card registers, relative to its origin.
@@ -99,7 +89,11 @@ impl Sprites {
         // copied, get their bar fills, then fade.
         let geometry = (stride, rows, scale);
         let filled = |card: &Card| inputs.fading_fills.iter().any(|f| f.intersects(card.area));
-        let fading: Vec<_> = stack.cards.iter().filter(|card| card.alpha < 255).collect();
+        let fading: Vec<_> = stack
+            .cards
+            .iter()
+            .filter(|card| card.alpha > 0 && card.alpha < 255)
+            .collect();
         for card in &fading {
             let alpha = if filled(card) { 255 } else { card.alpha };
             self.copy(
@@ -117,9 +111,7 @@ impl Sprites {
         }
         for card in &fading {
             // Faded out, a card only clears what other fading cards left on it.
-            let shown = |other: &&Card| other.alpha > 0 && other.area.intersects(card.area);
-            let cleared = card.alpha == 0 && (filled(card) || fading.iter().any(shown));
-            if cleared || (card.alpha > 0 && filled(card)) {
+            if card.alpha > 0 && filled(card) {
                 let at = card.area.scaled(scale);
                 fade_rect(
                     pixels,
@@ -189,6 +181,11 @@ impl Sprites {
                 index
             }
             None => {
+                let key = Key {
+                    card: key.card,
+                    item: key.item.map(Item::into_owned),
+                    actions: key.actions,
+                };
                 let sprite = render((text, theme, shapes), stack, card, key, scale, inputs);
                 self.sprites.push(sprite);
                 self.sprites.len() - 1
@@ -219,7 +216,7 @@ fn reusable(stack: &Stack, scale: Scale, inputs: &Inputs<'_>) -> bool {
         .all(|card| whole(card.area.x) && whole(card.area.y) && !replying(card))
 }
 
-fn key(stack: &Stack, card: &Card, inputs: &Inputs<'_>) -> Key {
+fn key<'a>(stack: &Stack, card: &Card, inputs: &Inputs<'a>) -> Key<'a> {
     let item = inputs
         .history
         .history()
@@ -241,7 +238,10 @@ fn key(stack: &Stack, card: &Card, inputs: &Inputs<'_>) -> Key {
                     target.area.width,
                     target.area.height,
                 ),
-                label: target.label.clone()?,
+                label: target
+                    .label
+                    .clone()
+                    .or_else(|| (target.command == Command::More).then(String::new))?,
                 dismiss: target.command == Command::Dismiss(target.card),
                 state,
                 tint: inputs.tint.amount((target.card, index)).to_bits(),
@@ -256,31 +256,12 @@ fn key(stack: &Stack, card: &Card, inputs: &Inputs<'_>) -> Key {
     }
 }
 
-fn item_key(item: &Notification) -> Item {
-    Item {
-        app: item.app.clone(),
-        body: item.body.clone(),
-        spans: spans(item),
-        image: item.image.as_ref().map(|image| {
-            let (width, height) = (image.width, image.height);
-            (
-                width,
-                height,
-                image.stride,
-                image.alpha,
-                image.pixels.clone(),
-            )
-        }),
-        progress: item.progress,
-    }
-}
-
 /// Paint `card` and its actions alone into a buffer the size of the card.
 fn render(
     (text, theme, shapes): (&mut Text, &Theme, &mut Shapes),
     stack: &Stack,
     card: &Card,
-    key: Key,
+    key: Key<'static>,
     scale: Scale,
     inputs: &Inputs<'_>,
 ) -> Sprite {

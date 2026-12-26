@@ -71,8 +71,18 @@ fn wallpaper_monitor_memory() {
             format!("wallpaper {{\npath = {}\n}}\n", picture.display()),
         )
         .expect("write the config");
-        launch(journey, &config);
         let config = config.to_str().expect("utf-8 path").to_owned();
+        let state = journey.root().join("tested-wallpaper");
+        journey.launch_env(
+            env!("CARGO_BIN_EXE_stilra-wallpaper"),
+            &["--config", &config],
+            &[("XDG_STATE_HOME", state.to_str().unwrap())],
+        );
+        let record = state.join("stilra/wallpaper-shown");
+        let entry = format!("Stilra_Virtual_WM-3\t{}", picture.display());
+        let shown = |_: &mut Journey| {
+            fs::read_to_string(&record).is_ok_and(|text| text.lines().any(|line| line == entry))
+        };
         journey.until_frame("the picture on every monitor", |frame| {
             (0..3).all(|monitor| frame.rgb(monitor * 800 + 10, 10) == RED)
         });
@@ -80,8 +90,10 @@ fn wallpaper_monitor_memory() {
         let freed = |_: &mut Journey| resident(&config).is_some_and(|mib| mib < 40);
         journey.until("the shared picture to be freed", freed);
 
+        journey.until("first presentation on WM-3", shown);
         journey.ctl("output off WM-3").expect("unplugged");
         journey.frames(10);
+        fs::rename(&record, state.join("before-replug")).unwrap();
         journey.ctl("output on WM-3").expect("plugged in again");
         // The desktop's own wallpaper returns there too, over or under this one.
         journey.until("both wallpapers on the monitor that returned", |j| {
@@ -89,6 +101,9 @@ fn wallpaper_monitor_memory() {
             let there = layers.filter(|layer| layer.rect == Some([1600, 0, 800, 600]));
             there.filter(|layer| layer.namespace == "wallpaper").count() == 2
         });
+        // Both layers are mapped, but their stacking order can change on reconnect.
+        // Only this process writes its shown record, after committing its buffer.
+        journey.until("new picture presented on WM-3", shown);
         journey.until("the picture to be freed again", freed);
     });
 }

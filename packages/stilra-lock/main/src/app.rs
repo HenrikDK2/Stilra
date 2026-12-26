@@ -1,6 +1,8 @@
 //! The lock client: Wayland state, input handling and the event loop.
 
+mod note;
 mod paint;
+use note::Note;
 mod seat;
 
 use crate::{
@@ -71,7 +73,7 @@ pub struct App {
     /// Whether the password field showed the keyboard's focus in the last frame.
     field_focused: bool,
     caps: bool,
-    note: Option<String>,
+    note: Option<Note>,
     feel: Feel,
     /// Clock reading of the last motion frame: a wakeup at the same instant (a buffer
     /// release) has nothing new to draw.
@@ -137,7 +139,7 @@ impl App {
 
     fn submit(&mut self) {
         self.stage = Stage::Checking;
-        self.note = Some("Checking…".into());
+        self.note = Some(Note::Info("Checking…".into()));
         let password = std::mem::replace(&mut self.secret, Credential::field(PASSWORD_CAPACITY));
         self.auth.check(password, self.verdicts.clone());
         self.redraw();
@@ -162,10 +164,12 @@ impl App {
             }
             Verdict::Denied => {
                 println!("denied");
-                self.note = Some("Wrong password".into());
+                self.note = Some(Note::Failure("Wrong password".into()));
                 self.feel.start_shake(monotonic_ns());
             }
-            Verdict::Unavailable(why) => self.note = Some(format!("Cannot check password: {why}")),
+            Verdict::Unavailable(why) => {
+                self.note = Some(Note::Failure(format!("Cannot check password: {why}")))
+            }
         }
 
         self.redraw();

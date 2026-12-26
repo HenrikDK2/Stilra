@@ -61,3 +61,17 @@ fn reduced_motion_updates_hover_and_keeps_keyboard_sample_through_finger_scroll(
     app.inspect_graph();
     assert_ne!(app.performance.inspected, Some(sample));
 }
+
+#[test]
+fn resizing_a_paused_graph_recomputes_pointer_sample() {
+    let mut app = fixture();
+    history(&mut app);
+    app.paused = true;
+    app.switch(Hit::Performance);
+    let hero = app.charts().hero;
+    app.pointer = Some((hero.right() - 3, hero.center().1));
+    app.inspect_graph();
+    assert!(app.performance.inspected.is_some());
+    app.resize(Size::new(480, 380));
+    assert!(app.performance.inspected.is_none());
+}

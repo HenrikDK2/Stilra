@@ -99,7 +99,6 @@ impl Metric {
             Self::Memory => {
                 let total = point.memory_total.map(|size| size as f64 / GB);
                 let unit = match total {
-                    Some(size) if size >= 1.0 => format!("/ {size:.0} GB"),
                     Some(size) => format!("/ {size:.1} GB"),
                     None => "GB".to_owned(),
                 };
@@ -155,4 +154,17 @@ pub(super) fn reading(brush: &mut Brush, line: Rect, (value, unit): (String, Str
     if !area.is_empty() {
         brush.label_left(&unit, suffix, area, brush.theme.text2);
     }
+}
+
+#[test]
+fn memory_capacity_uses_the_same_precision_as_usage() {
+    let point = Point {
+        memory_total: Some(16_000_000 * 1024),
+        memory_used: Some(15_900_000 * 1024),
+        ..Default::default()
+    };
+    assert_eq!(
+        Metric::Memory.reading(point),
+        ("16.3".into(), "/ 16.4 GB".into())
+    );
 }

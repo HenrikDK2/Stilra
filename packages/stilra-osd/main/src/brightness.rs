@@ -33,7 +33,11 @@ impl Brightness {
             return None;
         };
 
-        if writer.pending.lock().unwrap().failed {
+        let idle = {
+            let state = writer.pending.lock().unwrap();
+            state.failed || (!state.writing && state.level.is_none())
+        };
+        if idle {
             if let Err(error) = backlight.refresh() {
                 stilra_log::warn!("app", "osd: reading brightness: {error}");
                 return None;
@@ -76,6 +80,7 @@ fn apply(backlight: &mut Backlight, writer: &Writer, command: &Command) -> io::R
 struct Pending {
     level: Option<u32>,
     failed: bool,
+    writing: bool,
 }
 
 struct Writer {
@@ -93,10 +98,15 @@ impl Writer {
             .name("brightness".into())
             .spawn(move || {
                 while ready.recv().is_ok() {
-                    let level = requests.lock().unwrap().level.take();
+                    let level = {
+                        let mut state = requests.lock().unwrap();
+                        state.writing = state.level.is_some();
+                        state.level.take()
+                    };
                     if let Some(level) = level {
                         let result = write(level);
                         let mut state = requests.lock().unwrap();
+                        state.writing = false;
                         state.failed = result.is_err() && state.level.is_none();
                         drop(state);
                         if let Err(error) = result {

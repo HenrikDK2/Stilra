@@ -213,3 +213,15 @@ fn process_shortcuts_keep_copy_and_destructive_confirmation_distinct() {
         }
     }
 }
+
+#[test]
+fn accented_names_sort_as_they_search() {
+    let mut app = fixture();
+    app.snapshot.processes[0].name = "Éz".into();
+    app.snapshot.processes[1].name = "éa".into();
+    app.query.replace("É");
+    app.sort_by(0);
+    app.rebuild(true);
+    assert_eq!(app.visible.len(), 2);
+    assert_eq!(app.row(0).display_name(), "éa");
+}

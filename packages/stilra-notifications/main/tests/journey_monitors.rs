@@ -60,6 +60,16 @@ fn notification_monitors() {
         let layers = journey.layers();
         let toasts = layers.iter().filter(|l| l.namespace == "notifications");
         assert_eq!(toasts.count(), 1);
+
+        // At 3x the default 320 logical pixels no longer fit between the margins.
+        let config = format!("{}\noutput {{\n scale = 3\n}}\n", panel_control());
+        assert_eq!(journey.configure(&config), Vec::<String>::new());
+        journey.until("the same toast to fit the smaller logical width", |j| {
+            let Some([x, _, w, _]) = j.layer("notifications").and_then(|l| l.rect) else {
+                return false;
+            };
+            x == 36 && w == WIDTH - 72
+        });
     });
 }
 

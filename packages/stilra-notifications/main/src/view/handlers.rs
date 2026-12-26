@@ -35,6 +35,7 @@ impl LayerHandler for State {
 impl ScaleHandler for State {
     type Key = u32;
     fn scale_changed(&mut self, _: u32, _: Scale) {
+        self.changed = true;
         self.repaint();
     }
 }

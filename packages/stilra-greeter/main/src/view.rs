@@ -150,6 +150,7 @@ impl App {
             .min(read_ns);
         let animating = sample.moving || fading;
 
+        self.check_handoff();
         if !self.screens.needs_paint(paced) {
             deadline_ns = deadline_ns.min(animation_deadline(
                 now_ns,
@@ -164,7 +165,7 @@ impl App {
             self.paint_sign_in(now_ns, (frame.position, paced), keyboard.is_some(), &sample)?;
 
         // Start the entrance once content is on screen, then draw its first moving frame.
-        let started = painted && self.screens.content().is_some() && self.feel.begin(now_ns);
+        let started = painted && self.sign_in.visible() && self.feel.begin(now_ns);
         if started {
             self.screens.invalidate_content();
         }

@@ -66,12 +66,35 @@ fn first_rows_icon_theme() {
         journey.until_mapped(APP_ID);
         let [x, y, w, _] = journey.content(APP_ID);
         let list = [x + 24, y + 300, w - 48, 150];
+        // Observe row text independently of artwork. A fallback in the first
+        // populated frame must fail even if the very next frame has the icon.
+        let populated = |frame: &stilra_journey::Frame| {
+            let ready = frame
+                .pixels([x + 72, y + 304, w / 4 - 56, 32])
+                .filter(|(_, _, [r, g, b])| *r > 150 && *g > 150 && *b > 150)
+                .count()
+                > 12;
+            if ready {
+                assert!(
+                    themed(frame, list),
+                    "the first populated frame already has the themed icon"
+                );
+            }
+            ready
+        };
         let first = journey.until_frame("the first Task Manager frame", |f| {
-            frame::changed(&blank, f, 8).is_some_and(|area| area[2] > 400 && area[3] > 400)
+            let mapped =
+                frame::changed(&blank, f, 8).is_some_and(|area| area[2] > 400 && area[3] > 400);
+            if mapped {
+                populated(f);
+            }
+            mapped
         });
-        let rows = journey.until_frame("the first process rows", |f| {
-            themed(f, list) || frame::max_difference(&first, f, list) > 30
-        });
+        let rows = if populated(&first) {
+            first
+        } else {
+            journey.until_frame("the first process rows", populated)
+        };
         journey.shot_frame("first-rows", &rows);
 
         assert!(

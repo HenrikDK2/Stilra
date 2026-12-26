@@ -9,7 +9,7 @@ Ctrl+Enter opens its containing folder. Seek also evaluates simple arithmetic
 and copies the result. Enter and Ctrl+Enter keep their action while waiting
 for results, even after the modifier is released.
 
-If a file disappears before scanning finishes, its pending open is canceled.
+If a selected file drops out during scanning, Seek waits for it to return. Its pending open is canceled if it’s still missing when scanning finishes.
 
 Seek searches visible home files and known Steam folders. For a versioned
 program like `Tool.2.1.exe`, try `tool.exe`. Linux programs, AppImages and
@@ -21,7 +21,7 @@ artwork.
 **Print** opens the editor to select a window, region or display, then
 annotate, blur or crop. **Ctrl+C** copies, **Ctrl+S** saves and **Escape**
 cancels capture and background export before publication. **Shift+Print** saves
-the full output under the pointer.
+the full output under the pointer. An unavailable named output stops capture. Tab reaches colors and widths. Escape cancels a restarted crop before leaving the editor.
 Delays allow pointer input through. Window crops stay inside the captured window.
 
 ## Screen sharing

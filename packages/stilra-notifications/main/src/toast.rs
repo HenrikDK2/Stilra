@@ -110,7 +110,9 @@ impl Stack {
             }
         }
 
-        stack.collapse(total);
+        if stack.height + MORE_HEIGHT + GAP <= room {
+            stack.collapse(total);
+        }
         stack
     }
 
@@ -173,7 +175,7 @@ impl Stack {
             2 * PAD + copy_height.max(if inset > 0 { ART } else { 0 }) + extra,
         );
 
-        if area.bottom() > room {
+        if area.bottom() > room || (!self.cards.is_empty() && area.bottom() + reserved > room) {
             return false;
         }
 
@@ -283,6 +285,10 @@ impl Stack {
                     target.area.width,
                     target.area.height,
                 );
+                // Keep indices stable for presses and keyboard focus during the push delay.
+                if pose.alpha == 0 {
+                    target.area.width = 0;
+                }
                 stack.targets.push(target);
             }
 
@@ -292,6 +298,11 @@ impl Stack {
         stack
     }
 
+    pub fn over_card(&self, (x, y): (f64, f64)) -> bool {
+        self.cards
+            .iter()
+            .any(|card| card.alpha > 0 && card.area.contains(x.floor() as i32, y.floor() as i32))
+    }
     pub fn hit(&self, x: f64, y: f64) -> Option<usize> {
         self.targets.iter().position(|target| {
             let area = target.area;

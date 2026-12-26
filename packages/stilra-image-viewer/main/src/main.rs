@@ -80,7 +80,19 @@ fn run() -> std::io::Result<()> {
                 app.loader.set_hidden(hidden.get(), Some(&app.view));
                 app.update()
             },
-            |app, brush, layout, _| app.view.paint(brush, layout, app.now),
+            |app, brush, layout, _| {
+                app.view.paint(brush, layout, app.now);
+                if app.open_error {
+                    let area = brush.painter.clip().place(320, 40, 0.5, 0.85);
+                    brush.frame(area, 8, brush.theme.popover, Some(brush.theme.border));
+                    brush.label(
+                        "Could not open the file chooser",
+                        stilra_app::ui::widgets::Modal::BODY,
+                        area,
+                        brush.theme.text1,
+                    );
+                }
+            },
         )?;
 
     Ok(())
@@ -95,6 +107,7 @@ struct Viewer {
     now: u64,
     dirty: bool,
     closed: bool,
+    open_error: bool,
 }
 
 impl Viewer {
@@ -112,18 +125,26 @@ impl Viewer {
             now: monotonic_ns(),
             dirty: true,
             closed: false,
+            open_error: false,
         })
     }
 
+    fn chooser_error(&mut self, error: &io::Error) {
+        stilra_log::warn!("chooser", "{error}");
+        self.open_error = true;
+        self.dirty = true;
+    }
     fn choose(&mut self) {
         if self.chooser.is_some() {
             return;
         }
 
+        self.open_error = false;
+        self.dirty = true;
         match Chooser::start(self.folder.clone(), self.loader.readiness_signal()) {
             Ok(chooser) => self.chooser = Some(chooser),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => stilra_log::warn!("chooser", "{error}"),
+
+            Err(error) => self.chooser_error(&error),
         }
     }
 
@@ -150,7 +171,7 @@ impl Viewer {
                             self.view = ImageView::new(paths, index, &mut self.loader);
                         }
                         Ok(None) => {}
-                        Err(error) => stilra_log::warn!("chooser", "{error}"),
+                        Err(error) => self.chooser_error(&error),
                     }
 
                     self.view.focus_open();
@@ -158,7 +179,7 @@ impl Viewer {
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.chooser = None;
-                    stilra_log::warn!("chooser", "file chooser exited unexpectedly");
+                    self.chooser_error(&io::Error::other("file chooser exited unexpectedly"));
                     self.view.focus_open();
                     self.dirty = true;
                 }
@@ -265,4 +286,22 @@ fn every_image_the_viewer_opens_is_listed_as_an_image() {
     assert!(stilra_app::image_view::supported_path(
         "photo.JFIF".as_ref()
     ));
+}
+
+#[test]
+fn missing_chooser_is_visible_and_retryable() {
+    let mut viewer = Viewer::new("/missing/image.png".into()).unwrap();
+    let (send, reply) = mpsc::channel();
+    viewer.chooser = Some(Chooser {
+        reply,
+        stop: EventFd::new(0, false).unwrap(),
+        worker: None,
+    });
+    viewer.dirty = false;
+    send.send(Err(io::ErrorKind::NotFound.into())).unwrap();
+    let ControlFlow::Continue(repaint) = viewer.update() else {
+        panic!("unexpected close");
+    };
+    assert!(repaint && viewer.open_error && viewer.chooser.is_none());
+    assert!(!viewer.closed);
 }

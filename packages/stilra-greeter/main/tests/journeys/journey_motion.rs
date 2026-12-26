@@ -106,6 +106,7 @@ fn run(animations: &str, wallpaper: bool, check: impl FnOnce(&mut Journey, usize
                 ("STILRA_DEFAULT_CONFIG", &config.display().to_string()),
                 ("WAYLAND_DEBUG", "client"),
                 ("WM_TEST_ANIMATIONS", animations),
+                ("WM_TEST_LATE_WALLPAPER", if wallpaper { "1" } else { "0" }),
             ],
         );
         journey.until("the greeter to draw", |journey| {

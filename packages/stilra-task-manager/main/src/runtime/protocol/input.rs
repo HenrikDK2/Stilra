@@ -66,11 +66,13 @@ impl SeatHandler for Client {
             && self.app.menu.is_none()
             && self.app.dialog.is_none()
             && !self.app.query.pointer_dragging();
+        let memory = self.app.memory_tooltip();
         let hover = self.app.hover;
         let inspected = self.app.performance.inspected;
         self.app.pointer_event(event, &mut self.text);
         if matches!(event, PointerEvent::Move { .. })
             && hover == self.app.hover
+            && memory == self.app.memory_tooltip()
             && inspected == self.app.performance.inspected
             && !matches!(self.app.pressed, Hit::Divider(_))
             && !self.app.query.pointer_dragging()
@@ -92,7 +94,7 @@ impl SeatHandler for Client {
             self.target.request_input_repaint();
         }
         if self.app.focus == Hit::Search
-            && !matches!(self.app.pressed, Hit::Divider(_))
+            && self.app.pressed == Hit::None
             && let Some(clipboard) = &mut self.clipboard
             && clipboard.key(
                 &self.shell.queue,
@@ -144,6 +146,7 @@ impl Client {
 impl crate::App {
     fn refresh_clipboard_query(&mut self, received: Option<&Paste>) -> bool {
         if self.focus != Hit::Search
+            || self.pressed != Hit::None
             || received.is_some_and(|paste| !paste.apply_if(&mut self.query, |_| true, 4096))
         {
             return false;
@@ -153,6 +156,16 @@ impl crate::App {
         true
     }
 
+    pub(crate) fn memory_tooltip(&self) -> bool {
+        let Hit::Row(index) = self.hover else {
+            return false;
+        };
+        self.visible.get(index).is_some_and(|row| row.group())
+            && self.pointer.is_some_and(|(x, _)| {
+                let cell = self.layout.columns[4];
+                (cell.x..cell.right()).contains(&x)
+            })
+    }
     fn cursor_hit(&self) -> PointerHit<Hit> {
         if matches!(self.pressed, Hit::Divider(_)) {
             return PointerHit::Resize(ResizeCursor::Horizontal);
@@ -204,4 +217,34 @@ fn async_paste_retargets_the_stationary_cursor_only_for_current_requests() {
     app.focus = Hit::Processes;
     assert!(!app.refresh_clipboard_query(Some(&late)));
     assert_eq!(app.query.value(), "Worker");
+}
+
+#[test]
+fn held_row_rejects_pending_paste() {
+    let mut app = crate::tests::fixture();
+    app.open_search();
+    let paste = Paste::new(app.query.begin_paste(), b"Worker-2".to_vec());
+    app.pressed = Hit::Row(1);
+    assert!(!app.refresh_clipboard_query(Some(&paste)));
+    assert!(app.query.is_empty());
+}
+
+#[test]
+fn crossing_memory_boundary_changes_group_tooltip() {
+    let mut app = crate::tests::fixture();
+    app.filter = 1;
+    app.snapshot.processes[1].parent_pid = app.snapshot.processes[0].key.pid;
+    app.snapshot.processes[1].scope = crate::Scope::Background;
+    app.rebuild(true);
+    app.hover = Hit::Row(0);
+    app.pointer = Some((
+        app.layout.columns[0].center().0,
+        app.layout.row(0).center().1,
+    ));
+    assert!(!app.memory_tooltip());
+    app.pointer = Some((
+        app.layout.columns[4].center().0,
+        app.layout.row(0).center().1,
+    ));
+    assert!(app.memory_tooltip());
 }

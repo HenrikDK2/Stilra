@@ -6,7 +6,7 @@
 Connectors identify serial-less displays.
 [Greeter handoff](display-handoff.md) keeps the picture through login.
 
-Monitors independently control refresh rate, HDR, variable refresh and color profile. GPU limits reduce added displays’ refresh, then resolution, then disable them with an explanatory banner.
+Each monitor controls refresh rate, HDR, variable refresh and color profile independently. When a new display exceeds GPU capacity, Stilra lowers its refresh rate, then resolution, then disables it with an explanatory banner.
 
 Targeted HDR preserves other monitors’ runtime white. `--persist` reports save failures without reverting live changes.
 
@@ -50,7 +50,7 @@ Files, Properties and Task Manager blur visible content (28 px, 7% visibility). 
 
 `theme` sets positive and error colors and `glass` (default `#14161ced`). Opaque tints, unsupported blur or `frost = off` give solid backgrounds. Apps can override opacity, blur and frost. Files supports `translucent = no`.
 
-`wallpaper` supports fill, fit, center and tile. Random slideshows choose uniformly among alternatives. Unreadable images use placeholders or solid colors. Without viewports, solids use shared memory. Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
+`wallpaper` supports fill, fit, center and tile. Random slideshows choose uniformly among alternatives. Transitions start from the displayed pixels. Unreadable images use placeholders or solid colors. Without viewports, solids use shared memory. Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
 
 The image viewer honors TIFF orientation and reads both PBM encodings.
 

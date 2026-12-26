@@ -19,9 +19,12 @@ impl State {
         let bounds = logical_bounds(physical, scale);
         let config = &service.config;
 
-        if service.server.history().toasts().count() <= config.count {
-            self.revealed = 0;
-        }
+        self.revealed = remaining_reveal(
+            &self.base,
+            service.server.history().toasts().map(|n| n.id),
+            config.count,
+            self.revealed,
+        );
 
         let stack = Stack::layout(
             config,
@@ -139,4 +142,52 @@ mod tests {
             (864, 1536)
         );
     }
+}
+
+fn remaining_reveal(
+    previous: &Stack,
+    ids: impl Iterator<Item = u32>,
+    count: usize,
+    revealed: usize,
+) -> usize {
+    if revealed == 0 {
+        return 0;
+    }
+    let mut total = 0;
+    let mut same = false;
+    for id in ids {
+        total += 1;
+        same |= previous
+            .cards
+            .iter()
+            .any(|card| card.id == id && card.more.is_none());
+    }
+    if same && total > count { revealed } else { 0 }
+}
+#[test]
+fn unrelated_groups_start_collapsed() {
+    let slide = crate::slide_fixture::Slide::arrival();
+    assert_eq!(remaining_reveal(&slide.stack, std::iter::empty(), 3, 3), 0);
+    assert_eq!(remaining_reveal(&slide.stack, 1000..1010, 3, 3), 0);
+    assert_eq!(
+        remaining_reveal(&slide.stack, slide.history.toasts().map(|n| n.id), 3, 3),
+        3
+    );
+}
+
+#[test]
+fn higher_scale_reflows_the_stack_to_the_smaller_output() {
+    let mut slide = crate::slide_fixture::Slide::arrival();
+    let mut layout = |scale| {
+        Stack::layout(
+            &slide.config,
+            &slide.history,
+            &mut slide.text,
+            logical_bounds((500, 600), scale),
+            (None, 3),
+        )
+    };
+    let first = layout(Scale::ONE);
+    let next = layout(Scale::from_integer(2));
+    assert!(next.width < first.width && next.height <= 276 && next.cards.len() < first.cards.len());
 }

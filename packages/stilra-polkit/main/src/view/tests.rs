@@ -177,3 +177,41 @@ fn escape_closes_the_account_list_before_it_cancels_the_request() {
     press(&mut dialog, KEY_ESC, KeyMods::NONE);
     assert!(dialog.outcome == Outcome::Cancelled);
 }
+
+#[test]
+fn overflow_details_page_by_pointer_and_keyboard() {
+    let mut dialog = prompt();
+    dialog.request.challenge.details = (1..=16).map(|i| format!("Detail {i}")).collect();
+    dialog.details.toggle(0, 0);
+    let layout = render(&dialog, &PointerFeedback::default());
+    let (x, y) = layout.next_page.center();
+    let signals = SignalWatch::new().unwrap();
+    let poll = Poll::new().unwrap();
+    assert!(dialog.hit(&layout, x.into(), y.into()) == PointerHit::Action(5));
+    dialog.input(
+        Input::Pointer(stilra_wlclient::PointerEvent::Button {
+            button: stilra_wlclient::BUTTON_LEFT,
+            pressed: true,
+            x: x.into(),
+            y: y.into(),
+        }),
+        &layout,
+        &signals,
+        &poll,
+    );
+    assert_eq!(dialog.detail_rows().nth(2), Some("Detail 9"));
+    dialog.input(
+        Input::Key(KeyEvent {
+            key: stilra_input::keys::KEY_DOWN,
+            sym: 0,
+            text: None,
+            mods: KeyMods::NONE,
+            repeated: false,
+        }),
+        &layout,
+        &signals,
+        &poll,
+    );
+    assert_eq!(dialog.detail_rows().last(), Some("Detail 16"));
+    assert!(dialog.can_submit());
+}
