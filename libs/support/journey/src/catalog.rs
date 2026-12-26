@@ -5,7 +5,7 @@
 //!
 //! ```text
 //! STILRA_JOURNEY_CATALOG=$PWD/.target/journey-catalog.jsonl \
-//!     cargo nextest run --workspace -E 'test(=journey_catalog)'
+//!     cargo nextest run --workspace -E 'test(/(^|::)journey_catalog$/)'
 //! ```
 
 use std::{fmt::Write as _, io::Write as _, path::Path};
@@ -32,7 +32,7 @@ impl Clock {
 /// What a case protects and what selects it.
 #[derive(Clone, Copy, Debug)]
 pub struct Meta {
-    /// Case name, equal to the test function name.
+    /// Test function name or the suffix of a populated `journey_<name>` module.
     pub name: &'static str,
     /// The failure this case exists to catch, in one sentence.
     pub risk: &'static str,
@@ -158,7 +158,6 @@ pub fn check(root: &str, cases: &[&Meta]) {
     }
 }
 
-/// The directory holding the workspace `Cargo.lock`, from a package directory.
 fn compiled_tests() -> String {
     let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
         .args(["--list", "--format", "terse"])
@@ -173,32 +172,51 @@ fn compiled_tests() -> String {
 }
 
 fn listed(listing: &str, module: &str, name: &str) -> bool {
-    let path = module.split_once("::").map_or_else(
-        || name.to_owned(),
-        |(_, prefix)| format!("{prefix}::{name}"),
-    );
-    listing
+    if name.is_empty() || name == "journey_catalog" {
+        return false;
+    }
+    // libtest omits the binary name. A journey_<name> module can declare
+    // one case for several tests (for example its HDR and SDR variants).
+    let scope = module.split_once("::").map_or("", |(_, scope)| scope);
+    let family = scope
+        .rsplit("::")
+        .next()
+        .and_then(|part| part.strip_prefix("journey_"))
+        == Some(name);
+    let mut matches = listing
         .lines()
-        .filter(|line| line.strip_suffix(": test") == Some(&path))
-        .count()
-        == 1
+        .filter_map(|line| line.strip_suffix(": test"))
+        .filter(|path| {
+            let (parent, test) = path.rsplit_once("::").unwrap_or(("", path));
+            parent == scope && test != "journey_catalog" && (family || test == name)
+        });
+    matches.next().is_some() && (family || matches.next().is_none())
 }
 
 #[doc(hidden)]
-pub fn check_compiled(package: &str, module: &str, cases: &[&Meta]) {
+pub fn check_compiled(package: &str, module: &str, cases: &[&Meta], declarations: &[&str]) {
     static LIST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     let listing = LIST.get_or_init(compiled_tests);
-    let missing: Vec<_> = cases
-        .iter()
-        .filter(|case| !listed(listing, module, case.name))
-        .map(|case| case.name)
-        .collect();
-    assert!(
-        missing.is_empty(),
-        "{package} {module}: no unique compiled journey for {missing:?}"
-    );
+    assert_eq!(cases.len(), declarations.len());
+    for (case, declaration) in cases.iter().zip(declarations) {
+        // A catalog can wrap a child's case locally or list its compiled
+        // test directly. Never search unrelated modules by short name.
+        if listed(listing, module, case.name) {
+            continue;
+        }
+        let nested = declaration.rsplit_once("::").is_some_and(|(child, _)| {
+            let child: String = child.split_whitespace().collect();
+            listed(listing, &format!("{module}::{child}"), case.name)
+        });
+        assert!(
+            nested,
+            "{package} {module} {declaration}: no compiled journey for {:?}",
+            case.name
+        );
+    }
 }
 
+/// The directory holding the workspace `Cargo.lock`, from a package directory.
 fn workspace_root(package: &Path) -> std::path::PathBuf {
     package
         .ancestors()
@@ -208,14 +226,16 @@ fn workspace_root(package: &Path) -> std::path::PathBuf {
 }
 
 /// Declares the cases of this test file to the catalog: generates the
-/// `journey_catalog` test. Use once per test binary, naming every case's `Meta`.
+/// `journey_catalog` test. Use once per module, naming every case's `Meta`.
 #[macro_export]
 macro_rules! catalog {
     ($($meta:expr),+ $(,)?) => {
         #[test]
         fn journey_catalog() {
-            let cases=&[$(&$meta),+];
-            $crate::catalog::check_compiled(env!("CARGO_PKG_NAME"), module_path!(), cases);
+            let cases = &[$(&$meta),+];
+            $crate::catalog::check_compiled(
+                env!("CARGO_PKG_NAME"), module_path!(), cases, &[$(stringify!($meta)),+],
+            );
             $crate::catalog::check(env!("CARGO_MANIFEST_DIR"), cases);
         }
     };
@@ -265,4 +285,56 @@ fn catalog_matches_only_qualified_compiled_cases() {
     }
     assert!(!listed(&listing, "pkg::other", name));
     assert!(!listed(&listing, "pkg::catalog", "missing"));
+}
+
+#[test]
+fn catalog_rejects_empty_selections_and_its_own_test() {
+    let listing = "journey_capture::journey_catalog: test\njourney_capture::unrelated: benchmark\nother::capture: test\n";
+    assert!(!listed(listing, "pkg::journey_capture", "journey_catalog"));
+    assert!(!listed(listing, "pkg::journey_capture", "capture"));
+    assert!(!listed(listing, "pkg::journey_capture", "missing"));
+    assert!(!listed(listing, "pkg", "capture"));
+}
+
+#[test]
+fn catalog_accepts_compiled_family_members() {
+    let listing = "journey_capture::journey_catalog: test\njourney_capture::hdr: test\njourney_capture::sdr: test\n";
+    assert!(listed(listing, "pkg::journey_capture", "capture"));
+    assert!(!listed(listing, "pkg::journey_capture", "cap"));
+    assert!(!listed(listing, "pkg::journey_capture", "missing"));
+}
+
+#[test]
+fn nested_catalog_requires_the_declared_module() {
+    let case = Meta {
+        name: "anchors_follow_github_slugs",
+        ..Meta::DEFAULT
+    };
+    check_compiled("pkg", module_path!(), &[&case], &["tests::META"]);
+    let wrapper = Meta {
+        name: "nested_catalog_requires_the_declared_module",
+        ..Meta::DEFAULT
+    };
+    check_compiled("pkg", module_path!(), &[&wrapper], &["tests::WRAPPED"]);
+    for declaration in ["META", "wrong::META"] {
+        assert!(
+            std::panic::catch_unwind(|| check_compiled(
+                "pkg",
+                module_path!(),
+                &[&case],
+                &[declaration]
+            ))
+            .is_err()
+        );
+    }
+}
+
+#[test]
+#[should_panic(expected = "no compiled journey for \"nonexistent\"")]
+fn catalog_rejects_nonexistent_compiled_case() {
+    let absent = Meta {
+        name: "nonexistent",
+        ..Meta::DEFAULT
+    };
+    check_compiled("pkg", module_path!(), &[&absent], &["tests::ABSENT"]);
 }

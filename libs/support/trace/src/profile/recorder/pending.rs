@@ -120,10 +120,12 @@ impl Pending {
                 }
 
                 let live = samples.len();
-                let extra: usize = frozen
+                let extra = frozen
                     .iter()
+                    .chain(&workers)
                     .map(|chunk| chunk.count_where(|at| window.contains(&at)))
-                    .sum();
+                    .sum::<usize>()
+                    + worker_tails.len();
                 samples.reserve_exact(extra);
                 for chunk in frozen {
                     chunk.append_window(&mut samples, &window);

@@ -36,6 +36,14 @@ pub fn processes_in(inode: u64) -> Vec<u32> {
 }
 
 fn scan(root: &std::path::Path, inode: u64) -> io::Result<Vec<u32>> {
+    scan_with(root, inode, read_namespace)
+}
+
+fn scan_with(
+    root: &std::path::Path,
+    inode: u64,
+    namespace: impl Fn(&std::path::Path) -> io::Result<u64>,
+) -> io::Result<Vec<u32>> {
     use std::os::unix::fs::MetadataExt;
     let uid = fs::metadata("/proc/self")?.uid();
     let mut pids = Vec::new();
@@ -44,15 +52,20 @@ fn scan(root: &std::path::Path, inode: u64) -> io::Result<Vec<u32>> {
         let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
             continue;
         };
-        match read_namespace(&entry.path()) {
+        match namespace(&entry.path()) {
             Ok(found) if found == inode => pids.push(pid),
             Ok(_) => {}
             Err(error)
                 if error.kind() == io::ErrorKind::NotFound && !entry.path().try_exists()? => {}
             // Bubblewrap runs as this uid; unrelated host users may hide their namespaces.
-            Err(error)
-                if error.kind() == io::ErrorKind::PermissionDenied
-                    && entry.metadata()?.uid() != uid => {}
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                match entry.metadata() {
+                    Ok(owner) if owner.uid() != uid => {}
+                    Ok(_) => return Err(error),
+                    Err(gone) if gone.kind() == io::ErrorKind::NotFound => {}
+                    Err(other) => return Err(other),
+                }
+            }
             Err(error) => return Err(error),
         }
     }

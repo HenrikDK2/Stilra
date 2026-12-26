@@ -128,3 +128,23 @@ fn unavailable_proc_is_not_an_empty_namespace() {
     std::os::unix::fs::symlink("bad", ns.join("pid")).unwrap();
     assert!(super::scan(dir.path(), 42).is_err());
 }
+
+#[test]
+fn inaccessible_process_can_exit_before_owner_lookup() {
+    let root = stilra_test::Sandbox::new("vanished-pid");
+    root.create_dir("123");
+    root.create_dir("456");
+    let pids = super::scan_with(root.path(), 42, |path| {
+        if path.ends_with("123") {
+            std::fs::remove_dir(path)?;
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(42)
+    })
+    .unwrap();
+    assert_eq!(pids, [456]);
+    let denied = super::scan_with(root.path(), 42, |_| {
+        Err(io::ErrorKind::PermissionDenied.into())
+    });
+    assert_eq!(denied.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+}
