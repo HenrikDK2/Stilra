@@ -136,9 +136,19 @@ pub fn gpu(args: &mut Args) {
 }
 
 pub fn shell_bind(args: &mut Args, user: &User) -> String {
+    // Scripts with fixed interpreters or a minimal PATH cannot rely on the login shell.
+    let interpreters = ["/bin/sh", "/bin/bash"];
+
+    for path in interpreters {
+        args.bind("--ro-bind", nix_binary(path, "bash"), path);
+    }
+
     let shell = user.shell.clone();
 
-    if Path::new(&shell).is_file() && !shell.starts_with("/nix/store/") && shell != "/bin/sh" {
+    if Path::new(&shell).is_file()
+        && !shell.starts_with("/nix/store/")
+        && !interpreters.contains(&shell.as_str())
+    {
         // Terminals spawn the login shell; an FHS shell cannot load here either.
         let mut source = host::resolve(Path::new(&shell));
 

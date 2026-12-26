@@ -150,9 +150,11 @@ fn system_files(args: &mut Args, target: &Path) -> Result<()> {
 
     args.bind("--ro-bind", group_file(target)?, "/etc/group");
 
-    for (path, name) in [("/bin/sh", "bash"), ("/usr/bin/env", "env")] {
-        args.bind("--ro-bind", nix_binary(path, name), path);
-    }
+    args.bind(
+        "--ro-bind",
+        nix_binary("/usr/bin/env", "env"),
+        "/usr/bin/env",
+    );
 
     let fonts = std::env::var_os("JOURNEY_FONTS").ok_or("JOURNEY_FONTS is not set")?;
     args.bind("--ro-bind", fonts, "/usr/share/fonts");
