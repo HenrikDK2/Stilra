@@ -474,17 +474,58 @@ in pkgs.testers.runNixOSTest {
 
     with subtest("idle guard: no wakeups, small memory"):
         pid = guard_pid()
+        assert pid.isdecimal() and int(pid) > 0, "Share guard has no live PID"
+        since = server.succeed("date +%s").strip()
+        sessions = "smbstatus --processes --json 2>/dev/null"
+        neighbours = "ip -j neighbour show"
+        photos = "jq -e '.shares.photos | length > 0' /run/stilra-share-guard/allowed.json >/dev/null"
 
-        def switches():
-            status = server.succeed(f"cat /proc/{pid}/status")
-            return sum(int(n) for n in re.findall(r"ctxt_switches:\s+(\d+)", status))
+        def guard_sample():
+            data = server.succeed(f"cat /proc/{pid}/stat /proc/{pid}/status")
+            stat, _, status = data.partition("\n")
+            start = stat.rsplit(")", 1)[1].split()[19]
+            switches = re.findall(r"ctxt_switches:\s+(\d+)", status)
+            assert len(switches) == 2, "Share guard context-switch counters are missing"
+            return start, sum(map(int, switches))
 
-        before = switches()
-        server.sleep(30)
-        after = switches()
-        rss = server.succeed(f"grep VmRSS /proc/{pid}/status").strip()
-        print(f"guard idle context switches in 30 s: {after - before}; {rss}")
-        assert after - before == 0, "the idle guard woke up"
+        try:
+            # Wait for disconnect and neighbour transitions before sampling. Active
+            # neighbour states still have timer events that the guard receives.
+            server.wait_until_succeeds(
+                f"{sessions} | jq -e '.sessions | type == \"object\" and length == 0' >/dev/null && "
+                f"{neighbours} | jq -e 'all(.[]; (.state | length > 0) and "
+                'all(.state[]; IN("STALE", "PERMANENT", "NOARP", "FAILED")))\' >/dev/null',
+                timeout=timedelta(seconds=60),
+            )
+            server.succeed("journalctl --sync", timeout=timedelta(seconds=10))
+            server.wait_until_succeeds(
+                f"{ALLOWED} && {photos} && systemctl is-active --quiet samba-smbd.service && "
+                f"grep -Exq 'do_epoll_wait|ep_poll' /proc/{pid}/wchan",
+                timeout=timedelta(seconds=15),
+            )
+            started, before = guard_sample()
+            server.sleep(30)
+            ended, after = guard_sample()
+            assert guard_pid() == pid and ended == started, "Share guard restarted during the idle sample"
+            server.succeed(f"{ALLOWED} && {photos} && systemctl is-active --quiet samba-smbd.service")
+            rss = server.succeed(f"grep VmRSS /proc/{pid}/status").strip()
+            print(f"guard idle context switches in 30 s: {after - before}; {rss}")
+            assert after - before == 0, "the idle guard woke up"
+        except Exception:
+            evidence = (
+                ("SMB sessions", f"{sessions} | jq '.sessions | length'"),
+                ("Neighbour states", f"{neighbours} | jq -c '[.[].state[]] | group_by(.) | map({{state: .[0], count: length}})'"),
+                ("Guard wait and counters", f"cat /proc/{pid}/wchan; grep -E '^(State|Threads|.*ctxt_switches):' /proc/{pid}/status"),
+                ("Samba journal records", f"journalctl -b --since=@{quote(since)} -u samba-smbd.service -o json --no-pager | wc -l"),
+                ("Kernel journal records", f"journalctl -b --since=@{quote(since)} -k -o json --no-pager | wc -l"),
+            )
+            for label, command in evidence:
+                try:
+                    status, summary = server.execute(command, timeout=timedelta(seconds=5))
+                    print(f"{label} (exit {status}) {summary.strip()}")
+                except Exception as error:
+                    print(f"Could not collect {label} ({type(error).__name__})")
+            raise
 
     with subtest("two lockouts within a day disable the person and ban the sources"):
         for _ in range(5):
