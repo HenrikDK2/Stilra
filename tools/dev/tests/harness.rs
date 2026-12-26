@@ -25,12 +25,15 @@ const ROLES: [&str; 5] = ["lead", "worker", "reviewer", "runner", "scout"];
 const CONFIG: &str = ".opencode/opencode.jsonc";
 const BASE: &str = ".agent-harness";
 const DOCS: &str = ".agent-harness/docs/agents";
-const DOCTOR: &str = ".agent-harness/bin/harness-doctor";
+const AGENT: &str = ".agent-harness/bin/agent";
 
 fn doctor(repo: &Repo, script: &str) {
-    repo.write(DOCTOR, &format!("#!/bin/sh\n{script}\n"));
+    repo.write(
+        AGENT,
+        &format!("#!/bin/sh\n[ \"$#\" = 2 ] && [ \"$1\" = harness ] && [ \"$2\" = doctor ] || exit 2\n{script}\n"),
+    );
     let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-    std::fs::set_permissions(repo.dir.join(DOCTOR), mode).unwrap();
+    std::fs::set_permissions(repo.dir.join(AGENT), mode).unwrap();
 }
 
 fn commit_base(repo: &Repo) {
@@ -50,13 +53,13 @@ fn valid_repo(name: &str) -> Repo {
     std::os::unix::fs::symlink("AGENTS.md", repo.dir.join("CLAUDE.md")).unwrap();
     repo.write("docs/agents/rules/project.md", "Project rules");
     repo.write(&format!("{DOCS}/rules/shared.md"), "Base");
-    let mut table = String::from("| Role | Use for |\n| --- | --- |\n");
+    let mut guide = String::from("## Roles\n\n");
     let mut upstream = vec![];
     let mut local = vec![];
     for role in ROLES {
         let path = format!("roles/{role}.md");
         repo.write(&format!("{DOCS}/{path}"), "Role");
-        writeln!(table, "| [{role}]({path}) | Work |").unwrap();
+        writeln!(guide, "- [{role}]({path}), 3: work.").unwrap();
         let base =
             format!(r"{{file:../docs/agents/rules/shared.md}}\n{{file:../docs/agents/{path}}}");
         let profile = |system: &str| format!(r#""{role}": {{"system": "{system}"}}"#);
@@ -73,7 +76,7 @@ fn valid_repo(name: &str) -> Repo {
         |profiles: Vec<String>| format!("{{// comment\n\"agents\": {{{}}}}}", profiles.join(","));
     repo.write(&format!("{BASE}/{CONFIG}"), &config(upstream));
     repo.write(CONFIG, &config(local));
-    repo.write(&format!("{DOCS}/README.md"), &table);
+    repo.write(&format!("{DOCS}/README.md"), &guide);
     let mut table = String::from("| Band | Model |\n| --- | --- |\n");
     for band in 1..=6 {
         writeln!(table, "| {band} | `model#{band}` |").unwrap();
@@ -132,6 +135,26 @@ fn rejects_long_docs_agents_file() {
         run.stderr
     );
     assert!(run.stderr.contains("limit 400"), "{}", run.stderr);
+}
+
+#[test]
+fn only_upstream_workflows_follow_the_harness_workflow_exemption() {
+    let repo = valid_repo("harness-workflow");
+    let long = "word ".repeat(401);
+    repo.write(&format!("{DOCS}/workflows/refactor.md"), &long);
+    commit_base(&repo);
+    let run = run_harness(&repo);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+
+    let rule = format!("{DOCS}/rules/refactor.md");
+    repo.write(&rule, &long);
+    commit_base(&repo);
+    let run = run_harness(&repo);
+    assert_eq!(run.code, 1);
+    assert!(
+        run.stderr
+            .contains(&format!("{rule}: 401 words (limit 400)"))
+    );
 }
 
 #[test]

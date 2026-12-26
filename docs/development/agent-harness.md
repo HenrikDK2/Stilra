@@ -4,12 +4,12 @@ Install and update the shared agent rules. Stilra pins [agent-harness](https://g
 
 ```sh
 git submodule update --init -- .agent-harness
-.agent-harness/bin/harness-doctor
+.agent-harness/bin/agent harness doctor
 python3 bin/tests/branch.py
 just check-docs
 ```
 
-The shims `bin/agent` and `bin/branch` search the current checkout, the main worktree, then the user installation. Successful fallback can hide an uninitialized submodule. Stilra's `check-harness` and documentation checks need a clean local checkout at the recorded revision.
+`bin/agent` locates the harness. `bin/branch` forwards to `bin/agent branch` for compatibility. Successful fallback can hide an uninitialized submodule. Stilra's `check-harness` and documentation checks need a clean local checkout at the recorded revision.
 
 ## Working in Stilra
 
@@ -21,4 +21,4 @@ The lead assigns work and review by band. Workers run cheap checks and provide e
 
 Use `AGENT_HARNESS_NO_SYNC=1` for reproducible sessions. The Claude session-start hook fetches a missing checkout first, as in fresh cloud clones. Session-start sync can advance a clean harness checkout. OpenCode skips automatic pulls for submodules. Use `git submodule status -- .agent-harness` to spot drift. A leading `+` means the checkout differs from the index.
 
-For an intentional update, run `.agent-harness/install.sh --update` from a clean project root. It moves the pin, refreshes `.opencode/compact/` and reports drift. Review the upstream changes. If the harness now covers one of our tools, replace ours. Its Rust parser versions (`bin/retrieval/requirements.txt`) must match the development shell's. Stage the pin and companion changes together, then run `just tool check-harness`, which also runs `harness-doctor`.
+For an intentional update, run `.agent-harness/install.sh --update` from a clean project root. It moves the pin, refreshes `.opencode/compact/` and reports drift. Review the upstream changes. If the harness now covers one of our tools, replace ours. Its Rust parser versions (`lib/requirements.txt`) must match the development shell's. Stage the pin and companion changes together, then run `just tool check-harness`, which also runs the pinned doctor. Upstream workflows follow the harness’s own length policy. Stilra’s agent guides retain the [documentation limit](documentation.md#style-and-size).

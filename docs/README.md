@@ -14,6 +14,7 @@ Find the guide for a task. See also the [project overview](../README.md), [produ
 
 ## Development
 
+- Review findings and proposed checks in the [audit roadmap](roadmap.md).
 - Take a change from setup to the gate: [work on a change](development/working.md)
 - Find a tool for a task: [tool index](development/tool-index.md)
 - Prepare the environment: [get started](development/README.md), [developer launchers](development/launchers.md), [developer tools](development/devtools.md), [CPU cap](development/cpu-cap.md)

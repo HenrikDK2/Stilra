@@ -22,10 +22,4 @@ Pick commands from the [tool index](../development/tool-index.md). It covers rea
 
 ## Workflows
 
-The harness provides three audits in `.agent-harness/docs/agents/workflows/`. Start one only when the user asks for it.
-
-| Workflow | File |
-| --- | --- |
-| Bugs & Performance | `bugs-and-perf.md` |
-| Architecture Drift & Duplication | `architecture-drift.md` |
-| Dev Loop Speed | `dev-speed.md` |
+Load a workflow only on request. The pinned harness provides [Refactor](../../.agent-harness/docs/agents/workflows/refactor.md) and [Reference Matching](../../.agent-harness/docs/agents/workflows/reference-matching.md).

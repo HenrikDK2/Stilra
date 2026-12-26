@@ -219,6 +219,21 @@ fn check_prompts(root: &Path, base: &Json, installed: &Json, problems: &mut Vec<
     }
 }
 
+fn guide_roles(markdown: &str) -> BTreeSet<String> {
+    markdown
+        .lines()
+        .skip_while(|line| *line != "## Roles")
+        .skip(1)
+        .take_while(|line| !line.starts_with("## "))
+        .filter_map(|line| line.strip_prefix("- [")?.split_once("](roles/"))
+        .filter(|(name, link)| {
+            link.split_once(".md)")
+                .is_some_and(|(file, _)| file == *name)
+        })
+        .map(|(name, _)| name.to_owned())
+        .collect()
+}
+
 fn check_table(
     root: &Path,
     path: &str,
@@ -238,7 +253,15 @@ fn check_table(
 pub(super) fn check(root: &Path, problems: &mut Vec<String>) {
     let expected = ROLES.iter().map(|role| (*role).to_string()).collect();
     let bands = BANDS.iter().map(|band| (*band).to_string()).collect();
-    check_table(root, AGENTS_README, ("role", "roles"), &expected, problems);
+    match std::fs::read_to_string(root.join(AGENTS_README)) {
+        Ok(text) => problems.extend(diff_names(
+            AGENTS_README,
+            "roles",
+            &expected,
+            &guide_roles(&text),
+        )),
+        Err(error) => problems.push(format!("{AGENTS_README}: cannot read: {error}")),
+    }
     for path in PROVIDER_DOCS {
         check_table(root, path, ("band", "bands"), &bands, problems);
     }

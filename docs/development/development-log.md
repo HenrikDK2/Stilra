@@ -26,9 +26,9 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 ## Maintenance
 
-[Tool index](tool-index.md), [pinned ABIs](upstream-pins.md), [agent harness](agent-harness.md#updating-the-pin).
+[Tool index](tool-index.md), [pinned ABIs](upstream-pins.md), [updated harness](agent-harness.md#updating-the-pin). [Roadmap](../roadmap.md) uncapped.
 
-[Host-tool launcher](launchers.md#host-tools) is std-only Rust. [Nightly pin](checks.md).
+[Std-only launcher](launchers.md#host-tools). [Nightly pin](checks.md).
 
 Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`.
 
@@ -68,4 +68,4 @@ Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simula
 
 KMS `--dry-run` needs VT. `wm-flow-client` CI, lint.
 
-WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s. CI checks [harness](agent-harness.md) pin, shims, plugin, overlays.
+WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s. CI checks pin, shims, plugin, overlays.

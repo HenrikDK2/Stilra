@@ -8,7 +8,7 @@ use std::process::{Command, ExitCode};
 const BASE: &str = ".agent-harness";
 const ROLES: &[&str] = &["lead", "worker", "reviewer", "runner", "scout"];
 const RESTORE: &str = "git submodule update --init -- .agent-harness";
-const DOCTOR: &str = ".agent-harness/bin/harness-doctor";
+const AGENT: &str = ".agent-harness/bin/agent";
 const UPDATE: &str = ".agent-harness/install.sh --update";
 
 const PROVIDER_SHIM_LIMIT: usize = 20;
@@ -42,7 +42,12 @@ fn check_word_cap(root: &Path, dir: &str, limit: usize, reason: &str, problems: 
     collect_markdown(&base, &mut files);
 
     for full in files {
-        let rel = full.strip_prefix(root).unwrap_or(&full).display();
+        let rel = full.strip_prefix(root).unwrap_or(&full);
+        // The pinned harness exempts its own workflows in tests/check-harness.
+        if rel.starts_with(".agent-harness/docs/agents/workflows") {
+            continue;
+        }
+        let rel = rel.display();
         match std::fs::read_to_string(&full) {
             Ok(text) => {
                 let words = text.split_whitespace().count();
@@ -100,17 +105,20 @@ fn checkout(root: &Path) -> Result<()> {
 /// Ask the harness itself: its doctor compares the installed OpenCode plugin, shell permissions and
 /// `bin/` shims with the pinned checkout.
 fn doctor(root: &Path, problems: &mut Vec<String>) {
-    let output = Command::new(root.join(DOCTOR)).current_dir(root).output();
+    let output = Command::new(root.join(AGENT))
+        .args(["harness", "doctor"])
+        .current_dir(root)
+        .output();
     let output = match output {
         Ok(output) if output.status.success() => return,
         Ok(output) => output,
         Err(error) => {
-            problems.push(format!("{DOCTOR}: cannot run: {error}"));
+            problems.push(format!("{AGENT} harness doctor: cannot run: {error}"));
             return;
         }
     };
     problems.push(format!(
-        "{DOCTOR} found drift, run `{UPDATE}` or restore the files:\n{}{}",
+        "{AGENT} harness doctor found drift, run `{UPDATE}` or restore the files:\n{}{}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     ));

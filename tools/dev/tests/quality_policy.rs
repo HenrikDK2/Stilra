@@ -163,7 +163,7 @@ fn docs_word_limit_counts_markdown_markup_and_preserves_input() {
 }
 
 #[test]
-fn docs_word_limit_exempts_only_the_named_reference_data_files() {
+fn docs_word_limit_keeps_reference_exemptions_specific() {
     let repo = Repo::new("test/docs-data", "docs-data");
     let reference = ["docs", "reference"].join("/");
     repo.write("README.md", &format!("[Reference]({reference})\n"));
@@ -188,6 +188,30 @@ fn docs_word_limit_exempts_only_the_named_reference_data_files() {
         run.stderr
             .contains(&format!("{guide}: 401 words (limit 400)"))
     );
+}
+
+#[test]
+fn roadmap_exemption_is_exact_and_still_checks_links() {
+    let repo = Repo::new("test/docs-roadmap", "docs-roadmap");
+    let roadmap = "docs/roadmap.md";
+    repo.write("README.md", &format!("[Roadmap]({roadmap})\n"));
+    let long = "word ".repeat(401);
+    repo.write(roadmap, &long);
+    let run = check(&repo, &["check-docs"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+
+    repo.write(roadmap, &format!("{long}[Broken](missing.md)\n"));
+    let run = check(&repo, &["check-docs"]);
+    assert_ne!(run.code, 0);
+    assert!(run.stderr.contains("missing.md"), "{}", run.stderr);
+
+    for sibling in ["Roadmap.md", "roadmap-notes.md", "usage/roadmap.md"] {
+        let path = format!("docs/{sibling}");
+        repo.write(&path, &long);
+        let run = check(&repo, &["doc-budget", roadmap, &path]);
+        assert_eq!(run.code, 0, "{}", run.stderr);
+        assert_eq!(run.stdout.trim(), format!("{path} 401/400 (1 OVER)"));
+    }
 }
 
 #[test]
