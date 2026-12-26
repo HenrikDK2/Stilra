@@ -197,3 +197,36 @@ fn a_replaced_portal_cannot_publish_the_old_pass() {
     fixture.run("dev", "C");
     assert_eq!(fixture.count_runs(), 2);
 }
+
+#[test]
+fn mismatched_profile_paths_cannot_skip_a_suite() {
+    for (from, to) in [
+        ("debug/portal", "bench-fast/portal"),
+        ("debug/deps/portal-test", "bench-fast/deps/portal-test"),
+    ] {
+        let fixture = Fixture::new();
+        let path = fixture.0.dir.join(".target/debug/inventory.json");
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains(from));
+        fs::write(path, text.replace(from, to)).unwrap();
+
+        fixture.run("dev", "C");
+        fixture.run("dev", "C");
+        assert_eq!(fixture.count_runs(), 2, "{to}");
+    }
+}
+
+#[test]
+fn an_inventory_for_another_profile_never_records_a_pass() {
+    let fixture = Fixture::new();
+    let target = fixture.0.dir.join(".target");
+    fixture.run("bench-fast", "C");
+    fs::copy(
+        target.join("bench-fast/inventory.json"),
+        target.join("debug/inventory.json"),
+    )
+    .unwrap();
+    fixture.run("dev", "C");
+    fixture.run("dev", "C");
+    assert_eq!(fixture.count_runs(), 3);
+}

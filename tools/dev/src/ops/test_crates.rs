@@ -277,7 +277,7 @@ fn regular(options: &[String], tail: &[String]) -> ExitCode {
         && !options.iter().any(|a| a == "--no-cache" || a == "--no-run"))
     .then(|| {
         let list = list_command(&profile, &selected, filters, tail);
-        test_cache_run::plan(list, &threads, &packages, journeys)
+        test_cache_run::plan(list, &threads, &packages, journeys, &profile)
     })
     .flatten();
     let skipped = cached

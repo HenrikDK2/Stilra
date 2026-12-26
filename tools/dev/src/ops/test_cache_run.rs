@@ -114,13 +114,14 @@ pub fn plan(
     threads: &str,
     packages: &[Package],
     journeys: bool,
+    profile: &str,
 ) -> Option<Plan> {
     let json = list(&request, Some(threads))?;
     let binaries = test_cache::binaries(&json)?;
     let remaining = binaries.iter().map(|binary| binary.tests.len()).sum();
     let candidates: Vec<_> = binaries
         .into_iter()
-        .filter_map(|binary| candidate(&json, binary, packages, journeys))
+        .filter_map(|binary| candidate(&json, binary, packages, journeys, profile))
         .collect();
     if candidates.is_empty() {
         return None;
@@ -164,6 +165,7 @@ fn candidate(
     mut binary: Binary,
     packages: &[Package],
     journeys: bool,
+    profile: &str,
 ) -> Option<Candidate> {
     let package = packages
         .iter()
@@ -173,7 +175,7 @@ fn candidate(
     }
 
     binary.path = runtime::worktree_path(&binary.path);
-    let files = runtime::artifacts(json, &binary, package, journeys)?;
+    let files = runtime::artifacts(json, &binary, package, journeys, profile)?;
     Some(Candidate { binary, files })
 }
 

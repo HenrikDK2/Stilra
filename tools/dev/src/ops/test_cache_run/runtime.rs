@@ -78,14 +78,33 @@ pub(super) fn artifacts(
     binary: &Binary,
     package: &Package,
     journeys: bool,
+    requested: &str,
 ) -> Option<Vec<PathBuf>> {
-    if !journeys && binary.kind != "test" {
-        return Some(Vec::new());
-    }
-
     let meta = list.get("rust-build-meta");
     let target = worktree_path(Path::new(meta.get("target-directory").as_str()?));
     if !target.is_absolute() {
+        return None;
+    }
+
+    // A sole reported profile is no substitute for matching the actual test
+    // path. Stale or ambiguous product metadata must force a real run.
+    let Json::Arr(outputs) = meta.get("base-output-directories") else {
+        return None;
+    };
+    let profiles = outputs
+        .iter()
+        .map(|dir| under_target(&target, dir.as_str()?))
+        .collect::<Option<Vec<_>>>()?;
+    let mut matching = profiles.iter().filter(|dir| binary.path.starts_with(dir));
+    let profile = matching.next()?;
+
+    let expected = if requested == "dev" {
+        "debug"
+    } else {
+        requested
+    };
+
+    if matching.next().is_some() || profile.file_name()? != expected {
         return None;
     }
 
@@ -96,24 +115,11 @@ pub(super) fn artifacts(
         Vec::new()
     };
 
-    if journeys {
-        let Json::Arr(outputs) = meta.get("base-output-directories") else {
-            return None;
-        };
+    if files.iter().any(|file| file.parent() != Some(profile)) {
+        return None;
+    }
 
-        let profiles = outputs
-            .iter()
-            .map(|dir| under_target(&target, dir.as_str()?))
-            .collect::<Option<Vec<_>>>()?;
-        let profile = profiles
-            .iter()
-            .find(|dir| binary.path.starts_with(dir))
-            .or_else(|| {
-                let [profile] = profiles.as_slice() else {
-                    return None;
-                };
-                Some(profile)
-            })?;
+    if journeys {
         files.extend(["journey-wm", "stilra-wallpaper"].map(|binary| profile.join(binary)));
         files.extend(
             ["standard-config", "wallpaper.png"]

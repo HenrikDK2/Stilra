@@ -92,6 +92,14 @@ fn only_declared_nonflaky_binaries_are_eligible() {
 
     assert!(eligible(&unit, Some(&declared)));
     assert!(!eligible(&unit, None), "undeclared packages never cache");
+
+    for kind in ["example", "bench", "unknown"] {
+        assert!(!eligible(
+            &binary(Path::new("x"), kind, &["a"]),
+            Some(&declared)
+        ));
+    }
+
     assert!(
         !eligible(&integration, Some(&declared)),
         "integration needs its own opt-in"

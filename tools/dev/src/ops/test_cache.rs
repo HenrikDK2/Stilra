@@ -143,10 +143,11 @@ pub fn eligible(binary: &Binary, declared: Option<&Declared>) -> bool {
     let Some(declared) = declared else {
         return false;
     };
-    let allowed = if binary.kind == "test" {
-        declared.integration
-    } else {
-        declared.unit
+
+    let allowed = match binary.kind.as_str() {
+        "test" => declared.integration,
+        "bin" | "lib" => declared.unit,
+        _ => false,
     };
 
     allowed
