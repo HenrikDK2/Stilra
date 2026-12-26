@@ -2,6 +2,18 @@ use super::evidence::{frames, switches};
 use crate::common::json::Json;
 use std::fmt::Write as _;
 
+#[test]
+fn hdr_without_a_render_node_is_an_explicit_failure() {
+    let args = [".", "--journey", "hdr"].map(str::to_owned);
+    let mut options = super::parse_on(&args, None).unwrap();
+    options.render_node = None;
+    let error = super::journey::run(&options).unwrap_err();
+    assert!(
+        error.contains("hdr unavailable") && error.contains("--render-node"),
+        "{error}"
+    );
+}
+
 fn events() -> Vec<Json> {
     Json::parse(
         r#"[
@@ -83,7 +95,8 @@ fn kept_report_distinguishes_missing_evidence_from_zero_latency() {
         lags: vec![],
         sent: vec![2_000_000],
     };
-    super::report(&folder, &out, &[phase], 1, 0).unwrap();
+    let error = super::report(&folder, &out, &[phase], 1, 0).unwrap_err();
+    assert!(error.contains("1 unconfirmed placements"));
     let report = fs::read_to_string(out.join("capture/stress.md")).unwrap();
     assert!(report.contains("2 overwritten trace entries"));
     assert!(report.contains("Placement unconfirmed"));
@@ -139,7 +152,8 @@ fn pointer_roundtrip_alone_or_a_late_focus_does_not_prove_a_switch() {
         lags: vec![0.2; 3],
         sent: vec![1_000_000, 2_000_000, 3_000_000],
     };
-    super::report(&folder, &out, &[phase], 0, 0).unwrap();
+    let error = super::report(&folder, &out, &[phase], 0, 0).unwrap_err();
+    assert!(error.contains("trace complete=false"));
     let report = fs::read_to_string(out.join("capture/stress.md")).unwrap();
     assert!(
         report.contains("| cursor A/B | 3 | 3 | 1 | 0/2 | 0 | 0.15 | 0.15 | incomplete focus |")

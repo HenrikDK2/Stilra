@@ -85,6 +85,16 @@ fn expand_switch(options: &mut Options) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn validate_lane(name: &str) -> Result<()> {
+    let valid = (1..=32).contains(&name.len())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
+    valid
+        .then_some(())
+        .ok_or_else(|| "--lane requires 1-32 characters of [A-Za-z0-9_-]".into())
+}
+
 pub(super) fn parse(args: &[String]) -> Result<Options> {
     let reference = args.first().ok_or(USAGE)?;
     if reference.is_empty() || reference.starts_with('-') || reference.chars().any(char::is_control)
@@ -117,13 +127,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options> {
             }
             "--lane" if options.lane.is_none() => {
                 let name = rest.next().ok_or("--lane requires a name")?;
-                let valid = (1..=32).contains(&name.len())
-                    && name
-                        .bytes()
-                        .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c));
-                if !valid {
-                    return Err("--lane requires 1-32 characters of [A-Za-z0-9_-]".into());
-                }
+                validate_lane(name)?;
                 options.lane = Some(name.clone());
             }
             "--profile" if !profile_given => {

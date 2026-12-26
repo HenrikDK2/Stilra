@@ -1,38 +1,40 @@
 # Optimize resource use
 
-Reduce CPU, wakeups, GPU, VRAM, duplicated RAM, copies and synchronization, and measure caches. Method: [measuring](measuring.md), [profiling](profiling.md), [stress loop](stress-loop.md).
+Measure CPU, wakeups, GPU, memory, copies and synchronization. See [measuring](measuring.md), [profiling](profiling.md) and [stress loop](stress-loop.md).
 
-Scope: `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-greeter`, `-polkit`, `-screenshot` and libraries; `stilra-files`, `-image-viewer` and `-task-manager` on request.
+Scope includes `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-lock`, `-greeter`, `-polkit`, `-screenshot` and libraries. `stilra-files`, `-image-viewer` and `-task-manager` on request.
 
 ## Desktop stress
 
-To run one revision, see [stress a branch](profiling.md#stress-a-branch); [startup](startup.md) times app launches. `--switch A,B` alternates switches off and on. `vram.sim.*` gauges count device allocations exactly (simulated, unscored). `input echo` drives `wm-bench surface echo`. `gauges.input_trace` gives keyboard and mouse p50/p99 per stage and end to end; without a flip it ends at render submit.
+[Branch stress](profiling.md#stress-a-branch) and [startup](startup.md). `--switch A,B` alternates off/on. `vram.sim.*` counts unscored simulated allocations. `input echo` drives `wm-bench surface echo`. `gauges.input_trace` reports keyboard/mouse p50/p99 through the last observed stage.
 
 ## Crate benchmarks
 
-`just bench CRATE [FILTER]` compares `origin/dev` with the working tree; a change needs twice the larger spread (min 1%). Targets are `benches/NAME.rs` (`harness = false`).
+`just bench CRATE [FILTER]` compares `origin/dev` against your tree. Effects need twice the larger spread (min 1%). Use `benches/NAME.rs` (`harness = false`).
 
-- Inner loops: `run_pair(name, old, new)` or `run_switch(name, "opt-switch", routine)` (feature `switches`) interleave both arms; `--head-only` runs only those.
-- `--counters` adds verdicts for allocations, bytes, peak bytes (`CountingAlloc`), context switches and syscalls.
+- `run_pair(name, old, new)` and `run_switch(name, "opt-switch", routine)` (feature `switches`) interleave arms. `--head-only` runs head.
+- `--counters` scores allocations, bytes, peaks (`CountingAlloc`), context switches and syscalls.
 - `vram_sim` needs `stilra_sys_vulkan::vk::register_bench_probe()`; `gpu.sim.*` ([gauges](../reference/trace.md#gpu-sim)) needs `vk::sim_counters::register_bench()`.
-- `--pin auto|off|CPUS` pins; contended rounds rerun.
+- `--pin auto|off|CPUS` sets affinity. Contended rounds rerun.
 
-Rejected techniques are listed in `tools/perf/techniques.toml`.
+Rejected techniques live in `tools/perf/techniques.toml`.
 
 ## Panel stress
 
-`just bench-stress` mixed runs report panel CPU and wakeups per phase. `--quick` is small; `--smoke` runs one in 10 s. `--only NAME` picks `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify`, a journey, `contend-cpu|io|mem` load or `scale-windows|outputs|hidpi|hdr` (60 windows, 3 outputs, scale 1.5, HDR). `stress-batch` scores `contend-*` as veto metrics and `scale-*` by lag, plus frame pacing and input-to-photon.
+`just bench-stress` reports panel CPU/wakeups per phase. `--quick` shrinks it. `--smoke` takes about 10 s. `--only NAME` selects `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify`, journeys, `contend-cpu|io|mem` or `scale-windows|outputs|hidpi|hdr` (60 windows, 3 outputs, 1.5 scale, HDR). `stress-batch` uses contention vetoes, scaling lag, frame pacing and input-to-photon. Single-factor controls are all-off. ABBA requires all four runs. Nonpositive gauges use absolute differences.
 
-Mixed runs with rounds start service workloads on private buses: `--panel-services` (`panel-fixtures`), `--zerotier` (`stilra-fakes zerotier`), `--notify-burst` (`stilra-notify` toasts); `--no-services` drops them.
+Mixed uses private buses for `--panel-services` (`panel-fixtures`), `--zerotier` (`stilra-fakes zerotier`) and `--notify-burst` (`stilra-notify` toasts). Omit with `--no-services`.
 
 ## Simulated display
 
-`--display sim` (also after `--` in `just stress REF`) runs real scheduling, deadlines and commits on a headless 120 Hz vblank clock. GPU time is a seeded model: `--gpu-model under|near|bursty|fixed:MS|counters[:SCALE]|FILE` (`pNN MS` percentiles or per-frame `MS`), `--gpu-seed N`. `stress.md` and `stress-batch` (`sim_*`) report missed vblanks, judder, frame time p50/p99/p99.9 and render-start slack.
+`--display sim` (also `just stress REF -- --display sim`) runs real scheduling, deadlines and commits on headless 120 Hz vblank. Seeded GPU time uses `--gpu-model under|near|bursty|fixed:MS|counters[:SCALE]|FILE` (`pNN MS` or per-frame `MS`) and `--gpu-seed N`. `stress.md` and `stress-batch` (`sim_*`) report missed vblanks, judder, p50/p99/p99.9 frame times and render-start slack.
 
 ## Bench fixtures
 
-`just bench-stress --quick --fixtures DIR` records `input`, `commits`, `wakeups`, `files-tree` and `panel` streams as `DIR/NAME.fix` ([format](../../libs/support/fixtures/src/lib.rs)). `stilra_fixtures::load("commits")` reads `$STILRA_FIXTURES` or `.target/fixtures`.
+`just bench-stress --quick --fixtures DIR` writes `input`, `commits`, `wakeups`, `files-tree` and `panel` to [`DIR/NAME.fix`](../../libs/support/fixtures/src/lib.rs). `stilra_fixtures::load("commits")` reads `$STILRA_FIXTURES` or `.target/fixtures`.
 
-## Hardware switches
+## Hardware checks
 
-`overlay-translucent-blend` (translucent surfaces on blending overlay planes) and `vrr-cursor-only` (cursor commits under VRR) stay off unless `STILRA_OPT_HW=1`, until measured on owner KMS hardware.
+HDR journeys require a render node and dma-buf. Mapping, presentation and luminance need separate evidence.
+
+`overlay-translucent-blend` (blending overlay planes) and `vrr-cursor-only` (cursor commits under VRR) stay off unless `STILRA_OPT_HW=1`, pending owner KMS measurements.

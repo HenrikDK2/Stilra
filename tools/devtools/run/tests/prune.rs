@@ -269,3 +269,6 @@ fn a_failure_while_looking_stops_instead_of_meaning_idle_or_clean() -> Outcome {
     assert!(!out.contains("clean"), "{out}");
     Ok(())
 }
+
+#[path = "prune/guardrails.rs"]
+mod guardrails;

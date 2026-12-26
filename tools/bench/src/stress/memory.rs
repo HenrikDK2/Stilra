@@ -52,16 +52,35 @@ impl Context {
 
     pub(super) fn record(
         &mut self,
-        name: &str,
-        start_ns: i64,
-        end_ns: i64,
+        phase: &super::Phase,
         before: Checkpoint,
         after: Checkpoint,
     ) -> Result<()> {
-        let name = Json::Str(name.into()).write();
+        let name = Json::Str(phase.name.into()).write();
+        let cpu = checkpoint::optional(phase.cpu_ns);
+        let peers = phase
+            .peers
+            .iter()
+            .map(|peer| {
+                let name = Json::Str(peer.name.into()).write();
+                let cpu = checkpoint::optional(peer.cpu_ns);
+                let wakeups = checkpoint::optional(peer.wakeups);
+                format!("{{\"name\":{name},\"cpu_ns\":{cpu},\"wakeups\":{wakeups}}}")
+            })
+            .collect::<Vec<_>>()
+            .join(",");
         self.phases.push(format!(
-            "{{\"name\":{name},\"start_ns\":{start_ns},\"end_ns\":{end_ns},\"before\":{},\"after\":{}}}",
-            before.json(), after.json()
+            concat!(
+                "{{\"name\":{},\"start_ns\":{},\"end_ns\":{},",
+                "\"cpu_ns\":{},\"peers\":[{}],\"before\":{},\"after\":{}}}"
+            ),
+            name,
+            phase.window.start,
+            phase.window.end,
+            cpu,
+            peers,
+            before.json(),
+            after.json()
         ));
         self.save()
     }
@@ -69,7 +88,7 @@ impl Context {
     fn save(&self) -> Result<()> {
         let text = format!(
             concat!(
-                "{{\"schema_version\":1,\"clock_domain\":\"linux-clock-monotonic\",",
+                "{{\"schema_version\":2,\"clock_domain\":\"linux-clock-monotonic\",",
                 "\"wm_pid\":{},\"phases\":[{}]}}\n"
             ),
             self.pid,
@@ -120,14 +139,21 @@ mod tests {
         let after = context.checkpoint();
         context
             .record(
-                "idle",
-                9_007_199_254_740_993,
-                9_007_199_254_740_995,
+                &phase::Phase {
+                    name: "idle",
+                    window: 9_007_199_254_740_993..9_007_199_254_740_995,
+                    cpu_ns: Some(1_234_567),
+                    peers: vec![],
+                    pss_kib: None,
+                    lags: vec![],
+                    sent: vec![],
+                },
                 before,
                 after,
             )
             .unwrap();
         let text = fs::read_to_string(root.path().join("stress.phases.json")).unwrap();
+        assert!(text.contains("\"cpu_ns\":1234567"));
         assert!(text.contains("\"start_ns\":9007199254740993"));
         assert!(text.contains("\"end_ns\":9007199254740995"));
         assert!(text.contains("\"owner_checkpoint\":null"));

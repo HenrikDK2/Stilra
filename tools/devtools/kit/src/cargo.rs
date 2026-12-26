@@ -1,6 +1,36 @@
 //! The nextest calls that match `stilra-dev test-crates`. Other features or profiles would rebuild the
 //! workspace, and the next gate would build it back.
 
+use std::io::Write as _;
+use std::process::{Command, Stdio};
+
+/// Read a tool's JSON using the dev shell's Python standard library.
+pub fn json_records(source: &[u8], script: &str) -> Result<Vec<u8>, String> {
+    let mut child = Command::new("python3")
+        .args(["-c", script])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("start python3: {error}"))?;
+    let written = child
+        .stdin
+        .take()
+        .ok_or("missing JSON input pipe")?
+        .write_all(source);
+    let output = child
+        .wait_with_output()
+        .map_err(|error| error.to_string())?;
+    if !output.status.success() {
+        return Err(format!(
+            "parse command JSON: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    written.map_err(|error| error.to_string())?;
+    Ok(output.stdout)
+}
+
 /// Only this package has the feature that turns the test switches on.
 const FEATURE_PACKAGE: &str = "stilra-sys";
 /// What every call shares with `test-crates`.

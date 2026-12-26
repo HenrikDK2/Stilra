@@ -49,15 +49,12 @@ fn summary(samples: &[(i64, u64)], windows: &[(i64, i64)]) -> Option<(u64, u64)>
 }
 
 /// Add `vram_peak_mib` and `vram_end_mib` to the wm `all` row when the capture has VRAM samples.
-pub fn add(rows: &mut Rows, capture: &Path) {
+pub fn add(rows: &mut Rows, capture: &Path, phases: &Json) {
     let read = |name: &str| fs::read_to_string(capture.join(name)).unwrap_or_default();
-    let Ok(json) = Json::parse(&read("stress.phases.json")) else {
+    let Some(pid) = phases.get("wm_pid").as_f64() else {
         return;
     };
-    let Some(pid) = json.get("wm_pid").as_f64() else {
-        return;
-    };
-    let windows: Vec<(i64, i64)> = json
+    let windows: Vec<(i64, i64)> = phases
         .get("phases")
         .items()
         .iter()
@@ -135,8 +132,7 @@ mod tests {
     fn the_capture_gains_two_veto_values() {
         let dir = std::env::temp_dir().join(format!("vram-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
-        fs::write(
-            dir.join("stress.phases.json"),
+        let phases = Json::parse(
             "{\"wm_pid\":7,\"phases\":[{\"name\":\"a\",\"start_ns\":0,\"end_ns\":500}]}",
         )
         .unwrap();
@@ -144,7 +140,7 @@ mod tests {
         fs::write(dir.join("samples.jsonl"), ring).unwrap();
         let mut rows = Rows::new();
 
-        add(&mut rows, &dir);
+        add(&mut rows, &dir, &phases);
 
         let all = &rows[&("wm".to_owned(), "all".to_owned())];
         assert_eq!(all["vram_peak_mib"], 3.0);

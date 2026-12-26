@@ -54,10 +54,9 @@ pub fn adopt(dir: &Path, extra: &Path, count: usize, planned: usize) -> Result<(
 
 /// Copy `seconds` and `failure_kind` of the manifest's runs into design rows `offset..`.
 pub fn note(dir: &Path, manifest_dir: &Path, offset: usize) -> Result<()> {
-    let text = fs::read_to_string(manifest_dir.join("manifest.json")).unwrap_or_default();
-    let Ok(manifest) = Json::parse(&text) else {
-        return Ok(());
-    };
+    let path = manifest_dir.join("manifest.json");
+    let text = fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let manifest = Json::parse(&text)?;
     edit(dir, |fields| {
         for (key, value) in fields.iter_mut() {
             let Json::Arr(list) = value else { continue };
@@ -65,14 +64,20 @@ pub fn note(dir: &Path, manifest_dir: &Path, offset: usize) -> Result<()> {
                 continue;
             }
             for record in manifest.get("runs").items() {
-                let Some(index) = record.get("index").as_f64() else {
+                let Some(index) = record
+                    .get("index")
+                    .as_f64()
+                    .filter(|index| *index >= 1.0 && index.fract() == 0.0)
+                else {
                     continue;
                 };
-                let Some(Json::Obj(row)) = list.get_mut(offset + index as usize - 1) else {
+                let Some(Json::Obj(row)) = list.get_mut(offset.saturating_add(index as usize - 1))
+                else {
                     continue;
                 };
-                row.retain(|(k, _)| k != "seconds" && k != "failure_kind");
+                row.retain(|(k, _)| !matches!(k.as_str(), "seconds" | "failure_kind" | "success"));
                 row.push(("seconds".into(), record.get("seconds").clone()));
+                row.push(("success".into(), record.get("success").clone()));
                 if let Some(kind) = record.get("failure_kind").as_str() {
                     row.push(("failure_kind".into(), Json::Str(kind.into())));
                 }
@@ -118,8 +123,8 @@ mod tests {
         let mut merged = screen_obs(&design, f);
         merged.extend(screen_obs(&mirror, f));
         let truth = -10.0;
-        let biased = effect(&first, 0, false).unwrap().effect;
-        let fixed = effect(&merged, 0, false).unwrap().effect;
+        let biased = effect(&first, 0).unwrap().effect;
+        let fixed = effect(&merged, 0).unwrap().effect;
         assert!((biased - truth).abs() > 1.0, "aliasing must bias {biased}");
         assert!(
             (fixed - truth).abs() < 1e-9,

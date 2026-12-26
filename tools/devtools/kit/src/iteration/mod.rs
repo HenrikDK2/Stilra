@@ -76,7 +76,7 @@ fn options(args: &[String]) -> Result<Options, String> {
 struct Bench {
     root: PathBuf,
     copy: PathBuf,
-    files: std::collections::BTreeSet<String>,
+    files: mutate::Files,
     _lock: fs::File,
 }
 

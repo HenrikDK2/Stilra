@@ -5,8 +5,9 @@ use crate::common::Result;
 use crate::common::rx::Regex;
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::{self, BufRead};
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
+use std::process::Child;
 use std::time::{Duration, Instant};
 
 /// A temporary directory removed on drop.
@@ -34,37 +35,48 @@ impl Drop for Scratch {
     }
 }
 
-/// Read lines until one matches `pattern`; the error carries the last lines read.
-pub fn wait_match(stream: &mut impl BufRead, pattern: &Regex) -> Result<String> {
-    let mut tail: Vec<String> = Vec::new();
-    let mut raw = Vec::new();
-
+/// Poll an owned child's regular output file, so a silent child or a partial line
+/// cannot keep startup waiting on a pipe. The caller retains the child on every error.
+pub fn wait_match(
+    path: &Path,
+    child: &mut Child,
+    pattern: &Regex,
+    timeout: Duration,
+) -> Result<String> {
+    let deadline = Instant::now() + timeout;
     loop {
-        raw.clear();
-
-        if stream
-            .read_until(b'\n', &mut raw)
-            .map_err(|e| e.to_string())?
-            == 0
-        {
+        if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
             return Err(format!(
-                "EOF waiting for {:?}\n{}",
-                pattern.as_str(),
-                tail.join("")
+                "child exited {status} waiting for {}",
+                pattern.as_str()
             ));
         }
-
-        let text = String::from_utf8_lossy(&raw).into_owned();
-
-        if pattern.is_match(text.trim_end_matches('\n')) {
-            return Ok(text);
+        let mut bytes = Vec::new();
+        fs::File::open(path)
+            .and_then(|file| file.take(65_537).read_to_end(&mut bytes))
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        if bytes.len() > 65_536 {
+            return Err(format!(
+                "{}: fixture readiness output exceeds 65536 bytes",
+                path.display()
+            ));
         }
-
-        tail.push(text);
-
-        if tail.len() > 48 {
-            tail.remove(0);
+        let text = String::from_utf8_lossy(&bytes);
+        if let Some(line) = text
+            .split_inclusive('\n')
+            .filter_map(|line| line.strip_suffix('\n'))
+            .find(|line| pattern.is_match(line))
+        {
+            return Ok(line.to_owned());
         }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "timed out waiting for {} in {}",
+                pattern.as_str(),
+                path.display()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -107,11 +119,21 @@ mod tests {
     use crate::common::rx::re;
 
     #[test]
-    fn wait_match_ignores_the_line_break_for_anchors() {
-        let mut input = io::Cursor::new(b"noise\nshown\nlater\n".to_vec());
-
-        assert_eq!(wait_match(&mut input, re("^shown$")).unwrap(), "shown\n");
-        assert!(wait_match(&mut input, re("^shown$")).is_err());
+    fn readiness_requires_a_complete_line_and_has_a_deadline() {
+        let scratch = Scratch::new("fixture-readiness").unwrap();
+        let log = scratch.path().join("stdout");
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        fs::write(&log, "noise\nshown").unwrap();
+        let incomplete = wait_match(&log, &mut child, re("^shown$"), Duration::ZERO);
+        fs::write(&log, "noise\nshown\nlater\n").unwrap();
+        let ready = wait_match(&log, &mut child, re("^shown$"), Duration::ZERO);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(incomplete.unwrap_err().contains("timed out"));
+        assert_eq!(ready.unwrap(), "shown");
     }
 
     #[test]

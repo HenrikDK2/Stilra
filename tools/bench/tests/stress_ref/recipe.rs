@@ -9,7 +9,7 @@ use stilra_tool_common::json::Json;
 use stilra_tool_common::testing::TempDir;
 
 /// Records argv in `calls.jsonl`, except the workspace query that the real Cargo answers; `cargo` exits 23 in the phase named by `RECIPE_FAIL`.
-const COMMAND: &str = r#"#!/bin/bash
+const COMMAND: &str = r#"#!/bin/sh
 name=${0##*/}
 if [ "$name $1" = "cargo metadata" ]; then exec "$REAL_CARGO" "$@"; fi
 phase=tool
@@ -24,7 +24,7 @@ exit 0
 "#;
 
 /// Counts invocations in `copies`; the `EXPORT_FAIL`th one exits 23, others run the real cp.
-const COPY: &str = r#"#!/bin/bash
+const COPY: &str = r#"#!/bin/sh
 count=1
 [ -f copies ] && count=$(( $(cat copies) + 1 ))
 printf %s "$count" > copies
@@ -65,7 +65,7 @@ fn just(root: &TempDir, args: &[&str], failure: &str) -> std::process::Output {
     executable(
         &root.join("tools/scripts/dev/run"),
         &format!(
-            "#!/bin/bash\nexec {} \"$@\"\n",
+            "#!/bin/sh\nexec {} \"$@\"\n",
             quote(&repository.join("tools/scripts/dev/run"))
         ),
     );

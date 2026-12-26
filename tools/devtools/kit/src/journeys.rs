@@ -9,11 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use crate::changed;
-
 pub const FILE: &str = "tools/devtools/kit/journeys.times";
-/// The packages that boot a case: only a test target that depends on one can hold journeys.
-const HARNESS: [&str; 2] = ["stilra-journey", "wm-journey"];
 /// The most a journey may take, as a multiple of its recorded time at the run's pace, plus a
 /// margin in seconds for the short ones.
 const RATIO: f64 = 1.3;
@@ -22,45 +18,6 @@ const MARGIN: f64 = 0.1;
 const SLOW_PACE: f64 = 1.2;
 /// Journeys a run needs before their median says something about the machine.
 const ENOUGH: usize = 10;
-
-/// Integration test targets that run journeys, as nextest names them (`package::target`):
-/// `tests/journeys.rs`, `tests/journeys_*.rs` or `tests/journey_*.rs` of a package that depends
-/// on the harness. The name of a test never matters.
-pub fn targets(root: &Path) -> Result<BTreeSet<String>, String> {
-    let mut found = BTreeSet::new();
-    for manifest in changed::manifests(root)? {
-        let text = std::fs::read_to_string(root.join(&manifest))
-            .map_err(|e| format!("{manifest}: {e}"))?;
-        let Some(package) = changed::package_name(&text).filter(|_| depends(&text)) else {
-            continue;
-        };
-        let tests = root.join(&manifest).with_file_name("tests");
-        let Ok(entries) = std::fs::read_dir(tests) else {
-            continue;
-        };
-        for entry in entries {
-            let path = entry.map_err(|e| e.to_string())?.path();
-            let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-            let target =
-                path.extension().is_some_and(|e| e == "rs") || path.join("main.rs").is_file();
-            if target && is_name(name) {
-                found.insert(format!("{package}::{name}"));
-            }
-        }
-    }
-    Ok(found)
-}
-
-fn is_name(target: &str) -> bool {
-    target == "journeys" || target.starts_with("journeys_") || target.starts_with("journey_")
-}
-
-fn depends(manifest: &str) -> bool {
-    manifest.lines().any(|line| {
-        let key = line.split(['=', '.', ' ']).next().unwrap_or("");
-        HARNESS.contains(&key)
-    })
-}
 
 /// nextest filters for the tests of `targets` alone and for all others; none without targets.
 pub fn filters(targets: &BTreeSet<String>) -> (Option<String>, Option<String>) {
@@ -81,7 +38,10 @@ pub fn parse(text: &str) -> Result<BTreeMap<String, f64>, String> {
             continue;
         }
         let entry = line.split_once(' ').and_then(|(seconds, name)| {
-            let seconds = seconds.parse::<f64>().ok().filter(|s| *s > 0.0)?;
+            let seconds = seconds
+                .parse::<f64>()
+                .ok()
+                .filter(|s| s.is_finite() && *s > 0.0)?;
             Some((name.trim().to_string(), seconds))
         });
         let (name, seconds) = entry.ok_or_else(|| format!("{FILE}: bad line `{line}`"))?;

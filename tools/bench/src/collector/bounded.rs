@@ -1,4 +1,4 @@
-//! Hidden-workspace opt-in: supervise the worker directly, without CLI daemonization.
+//! Supervise the profiler worker directly, with deadlines and retained failure evidence.
 
 use super::Collector;
 use super::owned::{Owned, POLL};
@@ -11,6 +11,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+pub(super) struct Settings<'a> {
+    pub timeout: Duration,
+    pub out: &'a Path,
+    pub label: &'static str,
+}
+
 impl Collector {
     /// Bound readiness and finalization while retaining failed captures outside the session.
     pub fn start_bounded(
@@ -21,10 +27,29 @@ impl Collector {
         timeout: Duration,
         preserve_out: &Path,
     ) -> Result<Self> {
+        Self::start_owned(
+            session,
+            extra,
+            perf,
+            cli,
+            Settings {
+                timeout,
+                out: preserve_out,
+                label: "hidden-workspace",
+            },
+        )
+    }
+
+    pub(super) fn start_owned(
+        session: &Session,
+        extra: &[(&str, &str)],
+        perf: bool,
+        cli: Option<PathBuf>,
+        settings: Settings<'_>,
+    ) -> Result<Self> {
         let mut collector = Self::configured(session, extra, cli)?;
-        // A failed bounded startup must never enter the legacy unbounded Drop path.
         collector.stopped = true;
-        let (bounded, folder) = start(&collector, &session.path, perf, timeout, preserve_out)?;
+        let (bounded, folder) = start(&collector, &session.path, perf, settings)?;
         collector.folder = folder;
         collector.bounded = Some(bounded);
         collector.stopped = false;
@@ -53,10 +78,14 @@ pub(super) fn start(
     collector: &Collector,
     session: &Path,
     perf: bool,
-    timeout: Duration,
-    out: &Path,
+    settings: Settings<'_>,
 ) -> Result<(Bounded, PathBuf)> {
-    let retention = Retention::new(session, out, timeout)?;
+    let Settings {
+        timeout,
+        out,
+        label,
+    } = settings;
+    let retention = Retention::new(session, out, timeout, label)?;
     let stdout = File::create(retention.stdout()).map_err(|e| e.to_string())?;
     let mut command = collector.run(&["_worker", if perf { "--perf" } else { "--no-perf" }]);
     command

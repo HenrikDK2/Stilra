@@ -1,7 +1,6 @@
 //! A changing object-file value or a real function-body edit in a scratch checkout.
 
 use crate::changed;
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -46,10 +45,10 @@ fn body(text: &str, name: &str) -> Result<usize, String> {
 }
 
 impl Edit {
-    pub fn open(copy: &Path, files: &BTreeSet<String>, spec: &str) -> Result<Self, String> {
+    pub fn open(copy: &Path, files: &crate::mutate::Files, spec: &str) -> Result<Self, String> {
         let read = |file: &str| fs::read_to_string(copy.join(file)).ok();
         let (package, source, function) = if let Some((file, name)) = spec.rsplit_once(':') {
-            if !files.contains(file)
+            if !files.contains(Path::new(file))
                 || !file.ends_with(".rs")
                 || name.is_empty()
                 || file.starts_with("tools/devtools/")
@@ -65,6 +64,7 @@ impl Edit {
         } else {
             let folder = files
                 .iter()
+                .filter_map(|path| path.to_str())
                 .filter(|file| {
                     file.ends_with("/Cargo.toml") && !file.starts_with("tools/devtools/")
                 })
@@ -80,14 +80,21 @@ impl Edit {
             let source = ["lib", "main"]
                 .map(|target| format!("{folder}/src/{target}.rs"))
                 .into_iter()
-                .find(|file| files.contains(file))
+                .find(|file| files.contains(Path::new(file)))
                 .ok_or_else(|| {
                     format!("no src/lib.rs or src/main.rs for {spec}, use --body FILE:FUNCTION")
                 })?;
             (spec.to_owned(), source, None)
         };
 
-        let file = copy.join(&source);
+        let base = copy.canonicalize().map_err(|error| error.to_string())?;
+        let file = copy
+            .join(&source)
+            .canonicalize()
+            .map_err(|error| format!("{source}: {error}"))?;
+        if !file.starts_with(&base) {
+            return Err(format!("{source} resolves outside the scratch checkout"));
+        }
         let text = fs::read_to_string(&file).map_err(|e| format!("{source}: {e}"))?;
         let offset = function.map(|name| body(&text, name)).transpose()?;
         Ok(Self {

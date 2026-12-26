@@ -145,7 +145,7 @@ fn trials(rows: &mut Vec<String>, phases: &[Phase], events: &[Json]) {
     super::shell::summary(rows, phases, &input);
 }
 
-pub(super) fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> Vec<String> {
+pub(super) fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> (Vec<String>, bool) {
     let mut rows = vec![
         "# WM stress".into(),
         "CPU and end PSS include profiling. Lag measures pointer roundtrips. A dash means unavailable.".into(),
@@ -239,7 +239,7 @@ pub(super) fn diagnostics(folder: &Path, phases: &[Phase], events: &[Json]) -> V
             log.len() - attributed
         ));
     }
-    rows
+    (rows, complete)
 }
 
 pub(super) fn report(
@@ -258,7 +258,7 @@ pub(super) fn report(
         },
         Err(_) => &[],
     };
-    let mut rows = diagnostics(&kept, phases, events);
+    let (mut rows, complete) = diagnostics(&kept, phases, events);
     rows.extend(super::sim_display::summary(&kept));
     if missing > 0 {
         rows.push(format!(
@@ -285,5 +285,26 @@ pub(super) fn report(
     let text = rows.join("\n") + "\n";
     println!("{text}stress: {}", path.display());
     fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(())
+    check_evidence(complete, unconfirmed, missing)
+}
+
+fn check_evidence(trace_complete: bool, unconfirmed: usize, missing: usize) -> Result<()> {
+    if trace_complete && unconfirmed == 0 && missing == 0 {
+        return Ok(());
+    }
+    Err(format!(
+        "incomplete stress evidence: trace complete={trace_complete}, {unconfirmed} unconfirmed placements, {missing} missing windows"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn missing_windows_placement_or_trace_keep_the_run_incomplete() {
+        assert!(check_evidence(true, 0, 0).is_ok());
+        assert!(check_evidence(false, 0, 0).is_err());
+        assert!(check_evidence(true, 1, 0).is_err());
+        assert!(check_evidence(true, 0, 1).is_err());
+    }
 }

@@ -1,6 +1,6 @@
 # Profiling
 
-Record what the desktop spends. Use `stilra-profile` for performance and [`stilra report`](../usage/troubleshooting.md) for diagnostics.
+Use `stilra-profile` for performance and [`stilra report`](../usage/troubleshooting.md) for diagnostics.
 
 ## Record
 
@@ -17,13 +17,14 @@ just stress main
 just stress HEAD --runs 1 -- --rounds 1
 ```
 
-Bare names fetch `origin`. The default is three release runs under Nix with lavapipe; evidence and ZIP land in `.target/stress/` and a failure stops repetition. Builds cache in `.target/stilra-stress-build` (2 refs; `STILRA_STRESS_CACHE=0` bypasses).
+Bare names fetch `origin`. Nix defaults to three release runs with lavapipe. `.target/stress/` keeps captures, ZIPs, and failure logs with `failure_kind`.
 
-- `--workloads FILE` takes JSON argument arrays, e.g. `[["--rounds","0"],["--hidden-workspace"]]`; `--runs` repeats each (batch schema 2, ordinary 1; conflicts with `--` arguments). Failures record `failure_kind` and keep `wm-log.txt`.
-- `just stress-baseline origin/dev` stores `.target/stress-baseline/<sha>/metrics.json` once per SHA (`STILRA_STRESS_BASELINE_DIR` moves it). `just stress HEAD --against-baseline` compares with the same arguments and profile into `against-baseline.md`. Cloud sessions start empty: run the baseline once.
+- `--workloads FILE` takes JSON argument arrays instead of inline `--` arguments. `--runs` repeats each workload.
+- `.target/stilra-stress-build` retains two revisions, leased through collection. `STILRA_STRESS_CACHE=0` isolates the checkout.
+- `just stress-baseline origin/dev` writes `.target/stress-baseline/<sha>/metrics.json`. `--against-baseline` requires matching host, profile, arguments and fitted shape, plus valid metrics per run. It writes `against-baseline.md`. Set `STILRA_STRESS_BASELINE_DIR` to relocate baselines.
 - `STILRA_PROFILE_DIAGNOSTICS=1` logs finalization stages and CPU to stderr.
 
-For one function or crate use [`just bench`](performance.md#crate-benchmarks); for hidden windows, [retention](hidden-workspaces.md).
+See [crate benchmarks](performance.md#crate-benchmarks) and [hidden window retention](hidden-workspaces.md).
 
 ## Results
 
@@ -31,7 +32,7 @@ Captures are in `${XDG_STATE_HOME:-~/.local/state}/stilra/profiles/`; rebuild wi
 
 ## Interpretation
 
-100% CPU means one core. Spans include waits. Missing samples, sources, clocks and feedback remain unknown. Headless runs cannot establish physical latency or software-rendered GPU behavior.
+100% CPU means one core. Phase CPU uses raw samples when available. Captures contain `instructions.tsv` for whole-run counts. Spans include waits. Missing samples and feedback stay unknown. Physical latency needs hardware.
 
 ## Memory
 
@@ -39,8 +40,7 @@ Branch stress saves `memory-diagnostics.md`, `stress.phases.json`, `memory-stats
 
 - PSS, buffer capacity, image size, resident-page estimates and Vulkan allocations overlap: never add them or infer leaks from their difference.
 - Swap evidence is SwapPss, faults and pressure stalls; host pressure alone does not prove WM swapping.
-- Boundary observations perturb sessions; compare matching setups.
-- Zero heap samples leave retention unknown. Missing readings, changed identities and resets invalidate deltas. Requested storage is not residency; GPU peaks need residency counters.
+- Boundary reads perturb sessions. Missing readings, changed identities and resets invalidate deltas. Zero heap samples leave retention unknown. GPU peaks need residency counters. Compare requested bytes and residency as distinct observations.
 - `owners.current_surface_groups` groups bytes by category, basis and lazy state; check coverage.
 
 Missed vblanks count frames with pending content.

@@ -1,55 +1,117 @@
 //! Base executables cached by (commit, crate, profile, head's bench sources): a rerun of an
 //! unchanged comparison skips the worktree reset, the overlay and cargo entirely.
 
-use crate::common::repo;
+use super::tree::{HARNESS, HOST_MODULE};
+use crate::common::{Result, repo};
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
+use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
-/// Where the entry for this key lives.
+/// Key the exact base build, including the compiler reached from that worktree.
 pub fn entry(
     commit: &str,
     package: &str,
     profile: &str,
+    base_root: &Path,
     head_root: &Path,
     directory: &Path,
-) -> PathBuf {
+) -> Result<PathBuf> {
     let mut hasher = DefaultHasher::new();
-    (commit, package, profile).hash(&mut hasher);
-
+    ("bench-cache-v2", commit, package, profile).hash(&mut hasher);
+    for command in ["cargo", "rustc"] {
+        let version = Command::new(command)
+            .arg("-vV")
+            .current_dir(base_root)
+            .output()
+            .map_err(|error| format!("{command}: {error}"))?;
+        if !version.status.success() {
+            return Err(format!(
+                "{command} -vV: {}",
+                String::from_utf8_lossy(&version.stderr)
+            ));
+        }
+        version.stdout.hash(&mut hasher);
+    }
+    let bindings = std::env::vars_os().collect::<BTreeMap<_, _>>();
+    for (name, value) in bindings.iter().filter(|(name, _)| build_variable(name)) {
+        (name, value).hash(&mut hasher);
+    }
+    for ancestor in base_root.ancestors() {
+        let config = ancestor.join(".cargo");
+        for name in ["config", "config.toml"] {
+            hash_tree(&config.join(name), &mut hasher)?;
+        }
+    }
+    let cargo_home = bindings
+        .get(OsStr::new("CARGO_HOME"))
+        .map(PathBuf::from)
+        .or_else(|| {
+            bindings
+                .get(OsStr::new("HOME"))
+                .map(|home| Path::new(home).join(".cargo"))
+        });
+    if let Some(home) = cargo_home {
+        for name in ["config", "config.toml"] {
+            hash_tree(&home.join(name), &mut hasher)?;
+        }
+    }
     for part in [
-        PathBuf::from("libs/platform/microbench"),
+        PathBuf::from(HARNESS),
+        PathBuf::from(HOST_MODULE),
         directory.join("benches"),
         directory.join("Cargo.toml"),
     ] {
-        hash_tree(&head_root.join(part), &mut hasher);
+        hash_tree(&head_root.join(part), &mut hasher)?;
     }
-
-    repo::root()
+    Ok(repo::root()
         .join(".target/b/cache")
-        .join(format!("{package}-{:016x}", hasher.finish()))
+        .join(format!("{package}-{:016x}", hasher.finish())))
 }
 
-fn hash_tree(path: &Path, hasher: &mut DefaultHasher) {
-    if path.is_dir() {
-        let mut names: Vec<_> = fs::read_dir(path)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|entry| entry.path())
-            .collect();
-        names.sort();
+fn build_variable(name: &OsStr) -> bool {
+    let name = name.to_string_lossy();
+    [
+        "RUST",
+        "CARGO_BUILD_",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "CARGO_TARGET_",
+        "CARGO_PROFILE_",
+        "CC",
+        "CFLAGS",
+        "AR",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix))
+        || matches!(
+            name.as_ref(),
+            "PATH" | "NIX_CFLAGS_COMPILE" | "NIX_LDFLAGS" | "LD_LIBRARY_PATH"
+        )
+}
 
-        for name in names {
-            hash_tree(&name, hasher);
+fn hash_tree(path: &Path, hasher: &mut DefaultHasher) -> Result<()> {
+    path.file_name().hash(hasher);
+    let mut read = || -> std::io::Result<()> {
+        match fs::symlink_metadata(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false.hash(hasher),
+            Err(error) => return Err(error),
+            Ok(meta) if meta.is_dir() => {
+                let mut children = fs::read_dir(path)?.collect::<std::io::Result<Vec<_>>>()?;
+                children.sort_by_key(std::fs::DirEntry::file_name);
+                for child in children {
+                    hash_tree(&child.path(), hasher).map_err(std::io::Error::other)?;
+                }
+            }
+            Ok(meta) if meta.is_file() || meta.is_symlink() => fs::read(path)?.hash(hasher),
+            Ok(_) => return Err(std::io::Error::other("not a file or directory")),
         }
-    } else if let Ok(bytes) = fs::read(path) {
-        path.file_name().hash(hasher);
-        bytes.hash(hasher);
-    }
+        Ok(())
+    };
+    read().map_err(|error| format!("{}: {error}", path.display()))
 }
 
 // Cargo reuses an executable path across source revisions. Hash the contents
@@ -123,4 +185,27 @@ fn shared_cargo_binary_must_still_match_the_cached_key() {
     fs::remove_file(binary).unwrap();
     assert!(load(&b).is_none());
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn compiler_flags_and_the_optional_host_overlay_participate_in_the_key() {
+    assert!(build_variable(OsStr::new("RUSTFLAGS")));
+    assert!(build_variable(OsStr::new(
+        "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS"
+    )));
+    assert!(build_variable(OsStr::new("CARGO_ENCODED_RUSTFLAGS")));
+    let dir = crate::fixture_io::Scratch::new("micro-overlay-key").unwrap();
+    let host = dir.path().join(HOST_MODULE);
+    let fingerprint = || {
+        let mut digest = DefaultHasher::new();
+        hash_tree(&host, &mut digest).unwrap();
+        digest.finish()
+    };
+    let absent = fingerprint();
+    fs::create_dir_all(host.parent().unwrap()).unwrap();
+    fs::write(&host, "one").unwrap();
+    let original = fingerprint();
+    fs::write(&host, "two").unwrap();
+    assert_ne!(absent, original);
+    assert_ne!(original, fingerprint());
 }

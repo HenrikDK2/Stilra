@@ -208,3 +208,29 @@ fn tracked_target_symlink_cannot_clear_logs_outside_the_owned_worktree() {
     assert_zip(&artifact, &output);
     fixture.assert_cleaned_worktrees();
 }
+
+#[test]
+fn an_empty_hardware_run_does_not_pass_for_a_capture() {
+    let fixture = Fixture::new();
+    let output = fixture
+        .command(&["HEAD", "--runs", "2", "--", "--journey", "hdr"])
+        .env("STRESS_REF_EMPTY_CAPTURE", "1")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert_eq!(fixture.call_count(), 1);
+    let artifact = fixture.artifact();
+    let evidence = manifest(&artifact);
+    let run = &evidence.get("runs").items()[0];
+    assert_eq!(run.get("exit_code").as_f64(), Some(0.0));
+    assert_eq!(run.get("success").as_bool(), Some(false));
+    assert_eq!(run.get("failure_kind").as_str(), Some("no-metrics"));
+    assert!(
+        run.get("error")
+            .as_str()
+            .unwrap()
+            .contains("no capture report")
+    );
+    assert_zip(&artifact, &output);
+    fixture.assert_cleaned_worktrees();
+}

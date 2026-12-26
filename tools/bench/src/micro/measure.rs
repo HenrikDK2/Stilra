@@ -94,6 +94,11 @@ pub fn measure(item: &Listed, exes: [&Path; 2], plan: &Plan, guard: &Guard) -> R
     let before = guard.mark();
     let name = item.name.as_str();
     let calibration = run(exes[0], name, None, 1, &plan.extra)?;
+    if calibration.1.is_some() != item.arms() {
+        return Err(format!(
+            "{name}: calibration does not match the listed benchmark arms"
+        ));
+    }
     let iters = calibration.0.iters.to_string();
     let (sides, reruns, contended_rounds) = collect(plan, name, |round| {
         one_round(item, exes, name, &iters, round, plan)
@@ -156,8 +161,7 @@ fn one_round(
 
     if item.arms() {
         let (new, old) = run(exes[1], name, Some(iters), SAMPLES, &plan.extra)?;
-        sides[0] = old.unwrap_or_default();
-        sides[0].iters = new.iters;
+        sides[0] = old.ok_or_else(|| format!("{name}: missing old benchmark arm"))?;
         sides[1] = new;
     } else {
         let order = if round.is_multiple_of(2) {
@@ -167,7 +171,14 @@ fn one_round(
         };
 
         for side in order {
-            sides[side] = run(exes[side], name, Some(iters), SAMPLES, &plan.extra)?.0;
+            let (new, old) = run(exes[side], name, Some(iters), SAMPLES, &plan.extra)?;
+            if old.is_some() {
+                return Err(format!(
+                    "{name}: expected a plain benchmark in {}",
+                    exes[side].display()
+                ));
+            }
+            sides[side] = new;
         }
     }
 
@@ -222,8 +233,8 @@ fn run(
     samples: usize,
     extra: &[String],
 ) -> Result<(Side, Option<Side>)> {
-    let samples = samples.to_string();
-    let mut args = vec![name, "--exact", "--json", "--samples", &samples];
+    let sample_arg = samples.to_string();
+    let mut args = vec![name, "--exact", "--json", "--samples", &sample_arg];
 
     match iters {
         Some(iters) => args.extend(["--iters", iters]),
@@ -232,9 +243,22 @@ fn run(
 
     args.extend(extra.iter().map(String::as_str));
     let text = output(exe, &args)?;
-    let line = text.lines().next().unwrap_or_default();
-
-    Ok((report::parse_line(line)?, report::parse_old(line)))
+    let mut lines = text.lines();
+    let line = lines
+        .next()
+        .ok_or_else(|| format!("{name}: empty benchmark output"))?;
+    if lines.any(|line| !line.trim().is_empty()) {
+        return Err(format!("{name}: expected one benchmark result"));
+    }
+    let result = report::parse_line(line).map_err(|error| format!("{name}: {error}"))?;
+    if result.0.ns.len() != samples
+        || iters.is_some_and(|iters| iters != result.0.iters.to_string())
+    {
+        return Err(format!(
+            "{name}: benchmark returned an unexpected sample or iteration count"
+        ));
+    }
+    Ok(result)
 }
 
 pub fn output(exe: &Path, args: &[&str]) -> Result<String> {

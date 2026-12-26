@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # prune [--yes] [--hours N]: free disk held by idle worktrees. Dry run unless --yes.
 # Run it in any worktree of the repository.
 usage() {
@@ -65,28 +65,48 @@ local_files() {
     printf '%s\n' "$listing" | cut -c4- | grep -qv '^target/\|^\.target/\|^$'
 }
 
-kb() { du -sk "$1" 2>/dev/null | cut -f1; }
+kb() {
+    local size
+    size=$(du -sk -- "$1") || return
+    printf '%s\n' "${size%%[[:space:]]*}"
+}
 
-git -C "$main" worktree list --porcelain | while read -r key value; do
-    case $key in
-        worktree) path=$value; branch= ;;
-        branch) branch=${value#refs/heads/} ;;
-        '') [ -n "$path" ] && printf '%s\t%s\n' "$path" "$branch"; path= ;;
+# Anchor removal in the opened build directory. Even if its original path is
+# replaced, relative operands cannot cross a symlink in a parent component.
+trim() (
+    build=$1
+    [ -d "$build" ] && [ ! -L "$build" ] || exit 0
+    cd -P -- "$build" || exit 1
+    [ "$(pwd -P)" = "$build" ] || exit 0
+    for dir in debug tmp; do
+        [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+        part=$(kb "$dir") || exit 1
+        if [ "$yes" = 1 ]; then rm -rf -- "$dir" || exit 1; fi
+        printf '%s\n' "$part"
+    done
+)
+
+listing=$(mktemp) || exit 1
+trap 'rm -f -- "$listing"' EXIT
+# Git may write some records before failing. Read nothing until it succeeded.
+git -C "$main" worktree list --porcelain -z >"$listing" || exit 1
+path= branch=
+while IFS= read -r -d '' field; do
+    case $field in
+        'worktree '*) path=${field#worktree }; branch=; continue ;;
+        'branch '*) branch=${field#branch refs/heads/}; continue ;;
+        '') ;;
+        *) continue ;;
     esac
-done >"${TMPDIR:-/tmp}/prune.$$"
-trap 'rm -f "${TMPDIR:-/tmp}/prune.$$" "${TMPDIR:-/tmp}/prune.kb.$$"' EXIT
-: >"${TMPDIR:-/tmp}/prune.kb.$$"
-
-while IFS="$(printf '\t')" read -r path branch; do
     case $path in "$trees"/*) ;; *) continue ;; esac
     name=${path#"$trees"/}
     case $name in page | handoffs | */*) continue ;; esac
-    [ -d "$path" ] || continue
+    [ -d "$path" ] && [ ! -L "$path" ] && [ ! -L "$trees" ] || continue
     if active "$path"; then
         echo "keep   $name: changed within $hours h"
         continue
     fi
-    size=$(kb "$path")
+    size=$(kb "$path") || { status=1; continue; }
     local_files "$path"
     found=$?
     if [ "$found" = 2 ]; then
@@ -94,27 +114,25 @@ while IFS="$(printf '\t')" read -r path branch; do
         status=1
         continue
     fi
-    if [ -n "$branch" ] && printf '%s\n' "$merged" | grep -qx -- "$branch" && [ "$found" = 1 ]; then
+    if [ -n "$branch" ] && printf '%s\n' "$merged" | grep -Fqx -- "$branch" && [ "$found" = 1 ]; then
         echo "remove $name: merged, clean, $((size / 1024)) MB"
         if [ "$yes" = 1 ]; then
             git -C "$main" worktree remove "$path" || { status=1; continue; }
         fi
-        echo "$size" >>"${TMPDIR:-/tmp}/prune.kb.$$"
+        kb_total=$((kb_total + size))
         continue
     fi
     freed=0
-    for dir in target/debug target/tmp .target/debug .target/tmp; do
-        [ -d "$path/$dir" ] || continue
-        part=$(kb "$path/$dir")
-        freed=$((freed + part))
-        if [ "$yes" = 1 ]; then rm -rf "${path:?}/$dir" || status=1; fi
+    for parent in target .target; do
+        parts=$(trim "$path/$parent") || status=1
+        for part in $parts; do freed=$((freed + part)); done
     done
     if [ "$freed" -gt 0 ]; then
         echo "trim   $name: target/debug and target/tmp, $((freed / 1024)) MB"
-        echo "$freed" >>"${TMPDIR:-/tmp}/prune.kb.$$"
+        kb_total=$((kb_total + freed))
     fi
-done <"${TMPDIR:-/tmp}/prune.$$"
+done <"$listing"
 
-total=$(awk '{ s += $1 } END { printf "%.2f", s / 1048576 }' "${TMPDIR:-/tmp}/prune.kb.$$")
+total=$(awk -v size="$kb_total" 'BEGIN { printf "%.2f", size / 1048576 }')
 if [ "$yes" = 1 ]; then echo "freed $total GB"; else echo "would free $total GB (run with --yes)"; fi
 exit $status

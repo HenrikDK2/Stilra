@@ -3,7 +3,7 @@
 
 use super::alias::ambiguous;
 use super::batch::{Batch, load, observations};
-use super::cells::{Grid, cell, judged_process, tiers};
+use super::cells::{Grid, Samples, judged_process, tiers};
 use super::hits::Source;
 use super::metrics::{Metric, metrics};
 use super::pool::load_many;
@@ -18,10 +18,13 @@ use std::path::{Path, PathBuf};
 pub use super::metrics::PRIMARY;
 
 fn has_primary(batch: &Batch) -> bool {
-    batch
-        .runs
-        .iter()
-        .any(|r| r.values.contains_key(&("wm+panel", "instructions_g")))
+    batch.runs.iter().any(|run| {
+        ["wm+panel", "wm", "panel"].iter().any(|process| {
+            run.values
+                .get(&(*process, "instructions_g"))
+                .is_some_and(|value| *value > 0.0)
+        })
+    })
 }
 
 /// Switch names whose main effect is confounded with an interaction above noise, per alias.
@@ -55,7 +58,7 @@ pub fn in_reach(dir: &Path, target_se: f64) -> Result<Vec<(usize, f64)>> {
         if unused(&batch, name) {
             continue;
         }
-        if let Some(c) = cell(&batch, *metric, s)
+        if let Some(c) = Samples::new(&batch, *metric).cell(s)
             && super::adaptive::in_reach(&c.est, target_se)
         {
             found.push((s, c.est.z()));
@@ -140,15 +143,14 @@ pub fn write(dirs: &[PathBuf], metric: Option<&str>) -> Result<()> {
         note = Some(
             "perf instructions were unavailable for these runs; the report falls back to wm+panel CPU s.",
         );
-        batch = load_many(dirs, Some("cpu-s"))?;
+        batch.metric = "cpu-s".into();
     }
     let list = metrics(&batch.metric);
     let grid: Grid = list
         .iter()
         .map(|m| {
-            (0..batch.names.len())
-                .map(|s| cell(&batch, *m, s))
-                .collect()
+            let samples = Samples::new(&batch, *m);
+            (0..batch.names.len()).map(|s| samples.cell(s)).collect()
         })
         .collect();
     let tier_grid = tiers(&batch, &list, &grid);
@@ -166,7 +168,7 @@ pub fn write(dirs: &[PathBuf], metric: Option<&str>) -> Result<()> {
             batch.planned
         ),
         format!(
-            "Primary metric: {}; veto: input lag p95, PSS, RSS, idle wakeups, RSS growth, disk writes, gauge score. Switches: {}. Effects are on the log scale after clipping outliers (shown as percent of the off side, negative is a gain); screening runs are pooled with paired ABBA blocks. `gain` / `regression`: beyond the 95% t bound (about 2 SE) and at least 1%. `likely gain` / `likely regression`: at least 1 SE and every judged metric moving the same way, or a paired p below 0.1. Any regression among the metrics vetoes. Each switch is judged on the process its hit counters are in. MDE is the minimum detectable effect, about 2 SE: `neutral` means no effect above the MDE was seen, not that there is none.",
+            "Primary metric: {}; veto: input lag p95, PSS, RSS, idle wakeups, RSS growth, disk writes, gauge score. Switches: {}. Effects use log ratios after clipping outliers (negative is a gain). Gauges with zero or negative readings use absolute differences. Screening runs are pooled with complete paired ABBA blocks. `gain` / `regression`: beyond the 95% t bound (about 2 SE) and at least 1%. `likely gain` / `likely regression`: at least 1 SE and every judged metric moving the same way, or a paired p below 0.1. Any regression among the metrics vetoes. Each switch is judged on the process its hit counters are in. MDE is the minimum detectable effect, about 2 SE: `neutral` means no effect above the MDE was seen, not that there is none.",
             batch.metric,
             batch.names.join(", ")
         ),

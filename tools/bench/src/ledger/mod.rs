@@ -82,11 +82,14 @@ fn ledger(args: &[String]) -> Result<()> {
     let mut all = Vec::new();
     for path in captures {
         let capture = collect::open(path)?;
-        let report = std::fs::read_to_string(capture.dir.join("report.json")).unwrap_or_default();
-        let rss = wm_rss_mib(&Json::parse(&report).unwrap_or(Json::Null));
+        let rss = wm_rss_mib(&capture.report);
         all.push((collect::rows(&capture, &repo), rss));
     }
-    std::fs::write(out, render::ledger(&all)).map_err(|e| format!("{out}: {e}"))
+    let target = std::path::Path::new(out);
+    let staging = target.with_extension(format!("ledger.{}.partial", std::process::id()));
+    std::fs::write(&staging, render::ledger(&all))
+        .and_then(|()| std::fs::rename(&staging, target))
+        .map_err(|error| format!("{out}: {error}"))
 }
 
 pub fn run(args: &[String]) -> ExitCode {

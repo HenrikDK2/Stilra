@@ -1,12 +1,9 @@
 //! Profiler gauges of a capture (`report.json` `gauges`) as batch metrics. They are veto-only:
 //! a switch that raises idle wakeups, RSS growth, disk writes or the session score is a
-//! regression whatever it gains elsewhere. Zero readings are left out, as the batch works on
-//! log ratios and zero cannot regress.
+//! regression whatever it gains elsewhere. A measured zero is preserved.
 
 use crate::common::json::Json;
 use crate::stress_compare::Rows;
-use std::fs;
-use std::path::Path;
 
 /// Veto metrics: process, key, label. `stilra` is the sum over every Stilra process.
 pub const VETO: &[(&str, &str, &str)] = &[
@@ -30,20 +27,18 @@ fn process(name: &str) -> Option<&'static str> {
     }
 }
 
-fn number(row: &Json, key: &str) -> f64 {
-    row.get(key).as_f64().unwrap_or(0.0)
+fn number(row: &Json, key: &str) -> Option<f64> {
+    row.get(key).as_f64().filter(|value| value.is_finite())
 }
 
 /// Add the gauge values of `capture` to the `all` rows.
-pub fn add_gauges(rows: &mut Rows, capture: &Path) {
-    let text = fs::read_to_string(capture.join("report.json")).unwrap_or_default();
-    let Ok(report) = Json::parse(&text) else {
-        return;
-    };
+pub fn add_gauges(rows: &mut Rows, report: &Json) {
     let gauges = report.get("gauges");
     let idle = gauges.get("idle");
-    let mut put = |process: &str, key: &'static str, value: f64| {
-        if value > 0.0 && value.is_finite() {
+    let mut put = |process: &str, key: &'static str, value: Option<f64>| {
+        if let Some(value) =
+            value.filter(|value| value.is_finite() && (*value >= 0.0 || key == "rss_slope_kib_min"))
+        {
             rows.entry((process.to_owned(), "all".to_owned()))
                 .or_default()
                 .insert(key, value);
@@ -58,11 +53,15 @@ pub fn add_gauges(rows: &mut Rows, capture: &Path) {
     put(
         "stilra",
         "idle_wakeups_s",
-        idle.get("processes")
-            .items()
-            .iter()
-            .map(|row| number(row, "wakeups_per_s"))
-            .sum(),
+        (!idle.get("processes").items().is_empty())
+            .then(|| {
+                idle.get("processes")
+                    .items()
+                    .iter()
+                    .map(|row| number(row, "wakeups_per_s"))
+                    .sum()
+            })
+            .flatten(),
     );
     let all = gauges.get("all");
     for row in all.get("processes").items() {
@@ -75,7 +74,7 @@ pub fn add_gauges(rows: &mut Rows, capture: &Path) {
             put(
                 "wm",
                 "write_mib_hour",
-                number(row, "write_bytes_per_hour") / 1_048_576.0,
+                number(row, "write_bytes_per_hour").map(|bytes| bytes / 1_048_576.0),
             );
         }
     }
@@ -87,26 +86,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn capture_gauges_become_veto_values_and_zero_readings_are_left_out() {
-        let dir = std::env::temp_dir().join(format!("gauges-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+    fn capture_gauges_distinguish_zero_readings_from_missing_fields() {
         let wm = |wake: f64, slope: f64| {
             format!(
                 "{{\"name\":\"stilra-wm\",\"wakeups_per_s\":{wake},\"cpu_percent\":0.5,\"rss_slope_kib_per_min\":{slope},\"write_bytes_per_hour\":2097152}}"
             )
         };
         let panel = "{\"name\":\"stilra-panel\",\"wakeups_per_s\":3,\"cpu_percent\":1}";
-        fs::write(
-            dir.join("report.json"),
-            format!(
-                "{{\"gauges\":{{\"idle\":{{\"processes\":[{},{panel}]}},\"all\":{{\"score_total\":7.5,\"processes\":[{}]}}}}}}",
-                wm(2.0, 0.0),
-                wm(2.0, 12.5)
-            ),
-        )
-        .unwrap();
+        let report = Json::parse(&format!(
+            "{{\"gauges\":{{\"idle\":{{\"processes\":[{},{panel}]}},\"all\":{{\"score_total\":7.5,\"processes\":[{}]}}}}}}",
+            wm(2.0, 0.0), wm(2.0, 12.5)
+        )).unwrap();
         let mut rows = Rows::new();
-        add_gauges(&mut rows, &dir);
+        add_gauges(&mut rows, &report);
         let wm_all = &rows[&("wm".to_owned(), "all".to_owned())];
         assert_eq!(wm_all["idle_wakeups_s"], 2.0);
         assert_eq!(wm_all["idle_cpu_pct"], 0.5);
@@ -115,14 +107,18 @@ mod tests {
         let total = &rows[&("stilra".to_owned(), "all".to_owned())];
         assert_eq!(total["idle_wakeups_s"], 5.0);
         assert_eq!(total["score"], 7.5);
-        fs::write(
-            dir.join("report.json"),
-            "{\"gauges\":{\"idle\":{\"available\":false}}}",
+        let measured = Json::parse(
+            r#"{"gauges":{"all":{"processes":[{"name":"stilra-wm","write_bytes_per_hour":0}]}}}"#,
         )
         .unwrap();
+        let mut rows = Rows::new();
+        add_gauges(&mut rows, &measured);
+        let wm = &rows[&("wm".to_owned(), "all".to_owned())];
+        assert_eq!(wm["write_mib_hour"], 0.0);
+        assert!(!wm.contains_key("rss_slope_kib_min"));
+        let missing = Json::parse(r#"{"gauges":{"idle":{"available":false}}}"#).unwrap();
         let mut empty = Rows::new();
-        add_gauges(&mut empty, &dir);
+        add_gauges(&mut empty, &missing);
         assert!(empty.is_empty());
-        let _ = fs::remove_dir_all(&dir);
     }
 }

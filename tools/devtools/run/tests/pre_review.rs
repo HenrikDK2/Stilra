@@ -117,3 +117,33 @@ fn all_steps_passing_ends_with_the_evidence_block() -> Outcome {
 
     Ok(())
 }
+
+#[test]
+fn quoted_refs_are_valid_json_and_unmeasured_fields_are_open() -> Outcome {
+    let checkout = Checkout::new("quoted")?;
+    let reference = "review\"quoted";
+    assert!(
+        Command::new("git")
+            .args(["branch", "-m", reference])
+            .current_dir(&checkout.0)
+            .status()?
+            .success()
+    );
+    let output = Command::new(checkout.0.join("tools/devtools/pre-review"))
+        .env("FAILS", "")
+        .args(["--base", reference])
+        .output()?;
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout)?;
+    assert!(text.contains("timing: <fill measured timings>"), "{text}");
+    assert!(
+        text.contains("gaps: <fill remaining verification>"),
+        "{text}"
+    );
+    let parsed = Command::new("python3")
+        .args(["-c", "import json, sys; row = json.loads(open(sys.argv[1]).read()); assert row['branch'] == row['base'] == sys.argv[2]"])
+        .arg(checkout.0.join("target/agent-metrics/pre-review.jsonl"))
+        .arg(reference).status()?;
+    assert!(parsed.success());
+    Ok(())
+}

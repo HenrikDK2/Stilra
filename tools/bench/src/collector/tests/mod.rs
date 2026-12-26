@@ -62,8 +62,11 @@ impl Fixture {
             &collector,
             self.path(),
             perf,
-            timeout,
-            &self.path().join("out"),
+            bounded::Settings {
+                timeout,
+                out: &self.path().join("out"),
+                label: "hidden-workspace",
+            },
         )?;
         collector.folder = folder;
         collector.bounded = Some(bounded);

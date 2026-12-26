@@ -1,10 +1,8 @@
 # Build and checks
 
-Probe the [development shell](README.md) with `just doctor docs|journey|nix`. `(CI)` marks commands that [staging CI](ci.md) runs.
+Check the [shell](README.md) with `just doctor docs|journey|nix`. [Staging](ci.md) runs `(CI)` commands.
 
 ## Checks
-
-While working:
 
 - `just health`: static tree health, failures first
 - `just lint-touched`: Clippy on changed crates
@@ -39,8 +37,8 @@ Gates:
 - `just check`: formatting, lints, packages, tests, journeys, release builds (CI)
 - `just full`: uncached gate, extended journeys, NixOS VMs (CI)
 
-Logs go to `.target/logs/`. Harness edges and hosts: `crates_tables.rs`.
+Logs go to `.target/logs/`. [Developer tools](devtools.md) covers log retention and timing validation. Harness edges and hosts: `crates_tables.rs`.
 
 ## Build profile
 
-`just build-dev` builds into `.target/`; `just build` makes a release. Builds, checks and tests use `dev`, benchmarks `bench-fast`, NixOS `vmtest`; VM tests exclude shipping builds. For stress-batch compiles: `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`. See [launchers](launchers.md) (`dev_launcher`) and the [Justfile](../../.justfile).
+`just build-dev` builds into `.target/`. `just build` makes a release. Builds, checks and tests use `dev`, benchmarks `bench-fast`, and NixOS `vmtest`. VM tests exclude shipping builds. Match stress-batch with `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`. See [launchers](launchers.md) (`dev_launcher`) and the [Justfile](../../.justfile).

@@ -19,6 +19,10 @@
  1.157 stilra-files::journeys journey_export::property_copy
  2.089 stilra-files::journeys journey_file_chooser::file_chooser_modes
  0.007 stilra-files::journeys journey_file_chooser::journey_catalog
+ 4.175 stilra-files::journeys journey_focus::focus_ring_grid
+ 4.082 stilra-files::journeys journey_focus::focus_ring_list
+ 2.208 stilra-files::journeys journey_focus::focus_ring_out_of_sight
+ 0.005 stilra-files::journeys journey_focus::journey_catalog
  0.992 stilra-files::journeys journey_frost::files_frost
  0.011 stilra-files::journeys journey_frost::journey_catalog
  1.252 stilra-files::journeys journey_grid_clip::grid_clip
@@ -46,6 +50,8 @@
  0.768 stilra-files::journeys journey_open::open_with_literal_percent
  1.893 stilra-files::journeys journey_ops::file_ops
  0.008 stilra-files::journeys journey_ops::journey_catalog
+ 0.005 stilra-files::journeys journey_permission::journey_catalog
+ 1.395 stilra-files::journeys journey_permission::permission_popup
  0.006 stilra-files::journeys journey_picker::journey_catalog
  2.734 stilra-files::journeys journey_picker::picker_modes
  1.259 stilra-files::journeys journey_picker::picker_single
@@ -56,6 +62,7 @@
  0.007 stilra-files::journeys journey_scroll::journey_catalog
  2.561 stilra-files::journeys journey_scroll::scroll_burst
  0.541 stilra-files::journeys journey_scroll::scroll_retained
+ 2.706 stilra-files::journeys journey_sharing::shared_folder_goes
  4.203 stilra-files::journeys journey_sharing::sharing_popover
  0.009 stilra-files::journeys journey_trash::journey_catalog
  1.149 stilra-files::journeys journey_trash::trash_delete
@@ -63,12 +70,14 @@
  0.009 stilra-files::journeys journey_viewer::journey_catalog
  0.864 stilra-files::journeys journey_viewer::viewer_fade
  0.790 stilra-files::journeys journey_viewer::viewer_none
+ 1.734 stilra-files::journeys journey_viewer::viewer_pointer
  1.036 stilra-files::journeys journey_viewer::viewer_slide
  1.007 stilra-files::journeys journey_viewer::viewer_zoom
  0.029 stilra-files::journeys portal_lifetime::replacing_the_portal_frontend_keeps_the_chooser_available_without_running_files
  0.113 stilra-files::journeys program_properties::properties_previews_only_one_regular_program_within_icon_limits
  1.800 stilra-greeter::journeys journey_greeter::greeter_choices
  0.006 stilra-greeter::journeys journey_greeter::journey_catalog
+ 1.212 stilra-greeter::journeys journey_handoff::greeter_wallpapers
  0.005 stilra-greeter::journeys journey_handoff::journey_catalog
  1.541 stilra-greeter::journeys journey_handoff::wallpaper_handoff
  0.008 stilra-greeter::journeys journey_login::journey_catalog
@@ -93,6 +102,7 @@
  0.005 stilra-lock::journeys journey_background::journey_catalog
  0.231 stilra-lock::journeys journey_background::lock_background
  0.497 stilra-lock::journeys journey_background::lock_current_slide
+ 1.405 stilra-lock::journeys journey_background::lock_wallpapers
  0.019 stilra-lock::journeys journey_lock::journey_catalog
  1.467 stilra-lock::journeys journey_lock::lock_device_loss
  0.874 stilra-lock::journeys journey_lock::lock_fingerprint
@@ -155,6 +165,7 @@
  1.007 stilra-panel::journeys journey_sound_apps::sound_silent_app_fallback
  1.037 stilra-panel::journeys journey_sound_apps::sound_unknown_level
  0.006 stilra-panel::journeys journey_sound_apps_focus::journey_catalog
+ 0.912 stilra-panel::journeys journey_sound_apps_focus::sound_silent_app_keys
  1.577 stilra-panel::journeys journey_sound_apps_focus::sound_silent_app_monitors
  0.006 stilra-panel::journeys journey_tray::journey_catalog
  1.067 stilra-panel::journeys journey_tray::panel_tray
@@ -174,6 +185,7 @@
  0.062 stilra-polkit::journeys secret_transport::encrypted_transfer_and_current_use_without_protected_storage
  0.009 stilra-portal::journey_portal journey_catalog
  0.977 stilra-portal::journey_portal portal_screenshot_access
+ 0.794 stilra-portal::journey_portal portal_screenshot_monitor
  0.413 stilra-portal::journey_portal portal_settings
  0.011 stilra-portal::journey_portal_cast journey_catalog
  0.887 stilra-portal::journey_portal_cast portal_cast_picker_cancel
@@ -217,6 +229,7 @@
  1.081 stilra-wallpaper::journey_wallpaper monitors::wallpaper_per_monitor
  1.369 stilra-wallpaper::journey_wallpaper wallpaper_cut
  0.560 stilra-wallpaper::journey_wallpaper wallpaper_default
+ 1.780 stilra-wallpaper::journey_wallpaper wallpaper_plain_memory
  1.214 stilra-wallpaper::journey_wallpaper wallpaper_slideshow
  0.495 stilra-wallpaper::journey_wallpaper wallpaper_webp_folder
  0.262 stilra-wm::journeys_display journey_capture_exclude::hdr_capture_exclude
@@ -229,6 +242,7 @@
  0.394 stilra-wm::journeys_display journey_capture_requirements::window_pixels_updates_privacy_lock_and_source_lifetime
  0.568 stilra-wm::journeys_display journey_device_loss_foreign::device_loss_drawn_once
  0.692 stilra-wm::journeys_display journey_device_loss_foreign::device_loss_foreign
+ 0.663 stilra-wm::journeys_display journey_device_loss_foreign::device_loss_no_lavapipe
  0.009 stilra-wm::journeys_display journey_device_loss_foreign::journey_catalog
  0.339 stilra-wm::journeys_display journey_dumb_buffer::dumb_buffer
  0.787 stilra-wm::journeys_display journey_dumb_buffer::dumb_buffer_cost_1080p
@@ -320,6 +334,7 @@
  1.487 stilra-wm::journeys_xwayland journey_xwayland::xwayland_focus_retry
  0.631 stilra-wm::journeys_xwayland journey_xwayland::xwayland_wine_focus
  0.007 stilra-wm::journeys_xwayland journey_xwayland_clipboard::journey_catalog
+ 1.736 stilra-wm::journeys_xwayland journey_xwayland_clipboard::xwayland_clipboard_long_text
  1.614 stilra-wm::journeys_xwayland journey_xwayland_clipboard::xwayland_clipboard_owner_exit
  0.972 stilra-wm::journeys_xwayland journey_xwayland_clipboard::xwayland_clipboard_wayland_to_x11
  0.985 stilra-wm::journeys_xwayland journey_xwayland_clipboard::xwayland_clipboard_x11_to_wayland
@@ -333,6 +348,8 @@
  0.699 stilra-wm::journeys_xwayland journey_xwayland_present::xwayland_cursor
  0.610 stilra-wm::journeys_xwayland journey_xwayland_present::xwayland_dri3
  0.672 stilra-wm::journeys_xwayland journey_xwayland_present::xwayland_glamor_fallback
+ 0.011 stilra-wm::journeys_xwayland journey_xwayland_resources::journey_catalog
+ 0.516 stilra-wm::journeys_xwayland journey_xwayland_resources::xwayland_resources
  0.010 stilra-wm::journeys_xwayland journey_xwayland_sizing::journey_catalog
  0.574 stilra-wm::journeys_xwayland journey_xwayland_sizing::xwayland_late_hints
  0.473 stilra-wm::journeys_xwayland journey_xwayland_sizing::xwayland_sizing

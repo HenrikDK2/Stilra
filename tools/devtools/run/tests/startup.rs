@@ -30,6 +30,7 @@ impl Fixture {
         for (tool, body) in [
             ("cargo", CARGO),
             ("rustc", "#!/bin/sh\necho version"),
+            ("git", "#!/bin/sh\nexit 0"),
             (
                 "nix",
                 "#!/bin/sh\necho nix >> \"$HOME/evals\"; echo 'export LOADED=1'",

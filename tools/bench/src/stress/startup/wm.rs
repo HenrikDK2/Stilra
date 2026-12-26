@@ -97,7 +97,7 @@ pub(super) fn settle(wm: &Wm, second_commit: Option<u64>, seen_ns: u64) -> Vec<P
     let row = |name: &str, from: u64, to: u64| Phase {
         name: name.to_owned(),
         wall_ms: to.saturating_sub(from) as f64 / 1e6,
-        cpu_ms: 0.0,
+        cpu_ms: None,
         mega: None,
     };
 
@@ -158,7 +158,7 @@ fn add(rows: &mut Vec<Phase>, reason: &str, from: u64, to: u64) {
         None => rows.push(Phase {
             name,
             wall_ms: ms,
-            cpu_ms: 0.0,
+            cpu_ms: None,
             mega: None,
         }),
     }

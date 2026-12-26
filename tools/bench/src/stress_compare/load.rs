@@ -1,6 +1,7 @@
 //! One capture directory as per-process, per-phase metrics.
 
 use super::table;
+mod phases;
 pub use super::table::Rows;
 use crate::common::{Result, json::Json};
 use crate::micro::report::summary;
@@ -18,6 +19,16 @@ const WORK: &[(&str, &str)] = &[
 
 fn read(path: &Path) -> Result<String> {
     fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn optional_json(path: &Path) -> Result<Option<Json>> {
+    match fs::read_to_string(path) {
+        Ok(text) => Json::parse(&text)
+            .map(Some)
+            .map_err(|error| format!("{}: {error}", path.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
 }
 
 struct Frames {
@@ -103,23 +114,18 @@ fn per(rows: &mut Rows, process: &str, phase: &str, metric: &'static str, cpu: f
     }
 }
 
-/// Load `dir` (holds `stress.phases.json`); adds `all` rows with whole-run totals.
-pub fn capture(dir: &Path) -> Result<Rows> {
+pub struct Capture {
+    pub rows: Rows,
+    pub phases: Json,
+    pub report: Json,
+    pub profiler: Option<Json>,
+}
+
+/// Load the metrics and the shared source documents once.
+pub fn capture(dir: &Path) -> Result<Capture> {
     let phases = Json::parse(&read(&dir.join("stress.phases.json"))?)?;
-    let mut visits = table::Visits::default();
-    let windows: Vec<(String, f64, f64)> = phases
-        .get("phases")
-        .items()
-        .iter()
-        .filter_map(|p| {
-            Some((
-                visits.name("", p.get("name").as_str()?),
-                p.get("start_ns").as_f64()?,
-                p.get("end_ns").as_f64()?,
-            ))
-        })
-        .collect();
     let mut rows = table::parse(&read(&dir.join("stress.md"))?);
+    let windows = phases::windows(&phases, &mut rows)?;
     let frames = frames(&read(&dir.join("frames.jsonl"))?, &windows)?;
     aggregate(&mut rows, &windows, &frames.counts);
     lag(&mut rows, &windows);
@@ -128,10 +134,19 @@ pub fn capture(dir: &Path) -> Result<Rows> {
             .or_default()
             .insert("compose_p50_ms", summary(&frames.durations_ms).0);
     }
-    instructions(dir, &mut rows);
-    super::input_trace::add(&mut rows, dir);
-    work(dir, &mut rows)?;
-    Ok(rows)
+    instructions(dir, &mut rows)?;
+    let profiler = optional_json(&dir.join("profiler.json"))?;
+    if let Some(profiler) = &profiler {
+        super::input_trace::add(&mut rows, profiler);
+    }
+    let report = optional_json(&dir.join("report.json"))?.unwrap_or(Json::Null);
+    work(&report, &mut rows);
+    Ok(Capture {
+        rows,
+        phases,
+        report,
+        profiler,
+    })
 }
 
 fn aggregate(rows: &mut Rows, windows: &[(String, f64, f64)], counts: &[(f64, f64)]) {
@@ -198,26 +213,44 @@ fn aggregate(rows: &mut Rows, windows: &[(String, f64, f64)], counts: &[(f64, f6
 }
 
 /// Whole-run user instructions in billions per process, when the run had perf.
-fn instructions(dir: &Path, rows: &mut Rows) {
-    let text = read(&dir.join(crate::stress::instructions::FILE)).unwrap_or_default();
-    for (process, count) in crate::stress::instructions::parse(&text) {
+fn instructions(dir: &Path, rows: &mut Rows) -> Result<()> {
+    let name = crate::stress::instructions::FILE;
+    let path = dir.join(name);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            // Old bench-stress wrote whole-run counters beside the capture.
+            let Some(parent) = dir.parent() else {
+                return Ok(());
+            };
+            let legacy = parent.join(name);
+            match std::fs::read_to_string(&legacy) {
+                Ok(text) if text.is_empty() => return Ok(()),
+                Ok(text) => text,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                Err(error) => return Err(format!("{}: {error}", legacy.display())),
+            }
+        }
+        Err(error) => return Err(format!("{}: {error}", path.display())),
+    };
+    for (process, count) in crate::stress::instructions::parse(&text)? {
         rows.entry((process, "all".into()))
             .or_default()
-            .insert("instructions_g", count / 1e9);
+            .insert("instructions_g", count as f64 / 1e9);
     }
+    Ok(())
 }
 
-fn work(dir: &Path, rows: &mut Rows) -> Result<()> {
-    let Ok(text) = read(&dir.join("report.json")) else {
-        return Ok(());
-    };
-    let costs = Json::parse(&text)?;
+fn work(costs: &Json, rows: &mut Rows) {
+    if *costs == Json::Null {
+        return;
+    }
     let wall: f64 = rows
         .iter()
         .filter(|((process, phase), _)| process == "wm" && phase != "all")
         .filter_map(|(_, m)| m.get("wall_s"))
         .sum();
-    let rates = super::gpu_sim::rates(&costs, wall);
+    let rates = super::gpu_sim::rates(costs, wall);
     let entry = rows.entry(("work".into(), "all".into())).or_default();
     entry.extend(rates);
     for (group, metric) in WORK {
@@ -230,7 +263,6 @@ fn work(dir: &Path, rows: &mut Rows) -> Result<()> {
             .sum();
         entry.insert(metric, total);
     }
-    Ok(())
 }
 
 #[cfg(test)]

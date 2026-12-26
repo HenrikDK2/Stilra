@@ -84,19 +84,24 @@ step devtools tools/devtools "$here/execute" cargo test --quiet --locked --manif
 step packages "stilra-dev package-source" "$here/execute" "$root/tools/scripts/dev/stilra-dev" package-source
 step slowest ".target/logs/slowest-*.log" "$here/review" slowest --base "$base"
 
-branch=$(git -C "$root" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
-commit=$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo "none")
-dirty=0
-if [ -n "$(git -C "$root" status --porcelain 2>/dev/null)" ]; then
-    dirty=1
-fi
+branch=$(git -C "$root" rev-parse --abbrev-ref HEAD)
+commit=$(git -C "$root" rev-parse --short HEAD)
+changes=$(git -C "$root" status --porcelain)
+dirty=false
+[ -z "$changes" ] || dirty=true
 ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-printf '{"ts":"%s","branch":"%s","commit":"%s","base":"%s","gate_pass":%s,"devtools_pass":%s,"packages_pass":%s,"slowest_pass":%s,"dirty":%s}\n' \
-    "$ts" "$branch" "$commit" "$base" \
-    "$(did_pass gate)" "$(did_pass devtools)" "$(did_pass packages)" "$(did_pass slowest)" \
-    "$([ "$dirty" -eq 1 ] && echo true || echo false)" \
-    >> "$metrics_dir/pre-review.jsonl"
+python3 - "$ts" "$branch" "$commit" "$base" "$(did_pass gate)" "$(did_pass devtools)" \
+    "$(did_pass packages)" "$(did_pass slowest)" "$dirty" >>"$metrics_dir/pre-review.jsonl" <<'PY'
+import json
+import sys
+
+keys = ("ts", "branch", "commit", "base", "gate_pass", "devtools_pass",
+        "packages_pass", "slowest_pass", "dirty")
+text = sys.argv[1:5]
+flags = [value == "true" for value in sys.argv[5:]]
+print(json.dumps(dict(zip(keys, text + flags)), separators=(",", ":")))
+PY
 
 if [ -n "$failed" ]; then
     [ "$failed" = gate ] || printf '%s\n' "$failure" >&2
@@ -105,7 +110,7 @@ if [ -n "$failed" ]; then
 fi
 
 echo "pre-review: PASS ($branch @ $commit vs $base)"
-if [ "$dirty" -eq 1 ]; then
+if [ "$dirty" = true ]; then
     echo "pre-review: WARN uncommitted changes exist; commit before DONE"
 fi
 git -C "$root" diff --stat "$base"...HEAD 2>/dev/null || true
@@ -113,5 +118,5 @@ echo "---"
 echo "DONE $commit"
 echo "mutate: <fill just mutate results>"
 echo "alloc: <fill per-thread allocation count or n/a>"
-echo "timing: all <1 s"
-echo "gaps: none"
+echo "timing: <fill measured timings>"
+echo "gaps: <fill remaining verification>"

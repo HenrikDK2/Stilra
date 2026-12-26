@@ -1,17 +1,16 @@
 //! CPU and wakeups of the panel and its fixture daemons per phase, read from procfs at the phase
-//! edges like the compositor's own CPU. Wakeups are voluntary context switches summed over live
-//! threads, so threads that exit during a phase can lower the count.
+//! edges like the compositor's own CPU. Wakeups sum voluntary context switches across threads
+//! with matching identities at both edges.
 
 use super::Phase;
-use crate::proc::{process_cpu_time, voluntary_switches};
+use crate::proc::{Switches, process_cpu_time};
 use std::fs;
 
 pub(super) type Peers = Vec<(&'static str, u32)>;
 
-#[derive(Clone, Copy)]
 pub(super) struct Counters {
     cpu_ns: Option<u64>,
-    switches: Option<i64>,
+    switches: Option<Switches>,
 }
 
 /// One process's use during a phase; `None` when a counter was unavailable at either edge.
@@ -26,7 +25,7 @@ pub(super) fn read(peers: &Peers) -> Vec<Counters> {
         .iter()
         .map(|(_, pid)| Counters {
             cpu_ns: process_cpu_time(*pid).ok(),
-            switches: voluntary_switches(*pid).ok(),
+            switches: Switches::read(*pid).ok(),
         })
         .collect()
 }
@@ -41,7 +40,11 @@ pub(super) fn used(peers: &Peers, before: &[Counters], after: &[Counters]) -> Ve
                 .cpu_ns
                 .zip(before.cpu_ns)
                 .and_then(|(a, b)| a.checked_sub(b)),
-            wakeups: after.switches.zip(before.switches).map(|(a, b)| a - b),
+            wakeups: after
+                .switches
+                .as_ref()
+                .zip(before.switches.as_ref())
+                .and_then(|(a, b)| a.since(b)),
         })
         .collect()
 }
@@ -108,10 +111,22 @@ mod tests {
         std::os::unix::fs::symlink(sleep, &probe).unwrap();
         let me = std::process::id();
         let mut sleeper = std::process::Command::new(&probe).arg("5").spawn().unwrap();
+        let comm = format!("/proc/{}/comm", sleeper.id());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        let ready = loop {
+            if fs::read_to_string(&comm).is_ok_and(|name| name.trim() == "peerprobe") {
+                break true;
+            }
+            if std::time::Instant::now() >= deadline {
+                break false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
         let found = child(me, "peerprobe");
         let missing = child(me, "no-such-command");
         let _ = sleeper.kill();
         let _ = sleeper.wait();
+        assert!(ready, "fixture did not publish its executable name");
         assert_eq!(found, Some(sleeper.id()));
         assert_eq!(missing, None);
     }
@@ -119,14 +134,14 @@ mod tests {
     #[test]
     fn deltas_are_per_process_and_missing_edges_stay_unavailable() {
         let peers: Peers = vec![("a", 1), ("b", 2)];
-        let counters = |cpu, switches| Counters {
+        let counters = |cpu| Counters {
             cpu_ns: cpu,
-            switches,
+            switches: None,
         };
-        let before = [counters(Some(10), Some(5)), counters(None, Some(1))];
-        let after = [counters(Some(40), Some(9)), counters(Some(7), Some(3))];
+        let before = [counters(Some(10)), counters(None)];
+        let after = [counters(Some(40)), counters(Some(7))];
         let used = used(&peers, &before, &after);
-        assert_eq!((used[0].cpu_ns, used[0].wakeups), (Some(30), Some(4)));
-        assert_eq!((used[1].cpu_ns, used[1].wakeups), (None, Some(2)));
+        assert_eq!((used[0].cpu_ns, used[0].wakeups), (Some(30), None));
+        assert_eq!((used[1].cpu_ns, used[1].wakeups), (None, None));
     }
 }

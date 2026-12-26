@@ -1,11 +1,14 @@
 //! The crates whose files differ from a base revision.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
+use std::path::PathBuf;
 use std::process::Command;
 
-/// Git's output for `args` in `root`, or its error.
-fn git(root: &Path, args: &[&str]) -> Result<String, String> {
+/// Git's output for the explicit base, preserving NUL-delimited paths.
+pub fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -19,30 +22,163 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    Ok(out.stdout)
 }
 
-/// Files changed since the merge base with `base`, committed or not, and untracked files.
-pub fn files(root: &Path, base: &str) -> Result<BTreeSet<String>, String> {
-    let fork = git(root, &["merge-base", base, "HEAD"])?;
-    let diff = git(root, &["diff", "--name-only", "-z", fork.trim()])?;
+pub fn paths(bytes: &[u8]) -> impl Iterator<Item = &Path> {
+    bytes
+        .split(|byte| *byte == 0)
+        .filter(|path| !path.is_empty())
+        .map(|path| Path::new(OsStr::from_bytes(path)))
+}
+
+fn files(root: &Path, base: &str) -> Result<BTreeSet<PathBuf>, String> {
+    let fork = git(root, &["merge-base", "--", base, "HEAD"])?;
+    let fork = std::str::from_utf8(&fork).map_err(|error| error.to_string())?;
+    // Treat renames as delete + add so the old owner is selected too.
+    let diff = git(
+        root,
+        &[
+            "diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            fork.trim(),
+            "--",
+        ],
+    )?;
     let new = git(root, &["ls-files", "-z", "--others", "--exclude-standard"])?;
-    Ok(diff
-        .split('\0')
-        .chain(new.split('\0'))
-        .filter(|p| !p.is_empty())
-        .map(str::to_string)
+    Ok(paths(&diff)
+        .chain(paths(&new))
+        .map(Path::to_owned)
         .collect())
 }
 
-/// Every tracked manifest of a package, relative to `root`.
-pub fn manifests(root: &Path) -> Result<Vec<String>, String> {
-    let list = git(root, &["ls-files", "-z", "--", "*/Cargo.toml"])?;
-    Ok(list
-        .split('\0')
-        .filter(|p| !p.is_empty() && !p.starts_with("tools/devtools/"))
-        .map(str::to_string)
-        .collect())
+/// Cargo resolves workspace membership, path dependencies and implicit test targets.
+pub struct Workspace {
+    packages: BTreeMap<String, PathBuf>,
+    callers: BTreeMap<PathBuf, BTreeSet<String>>,
+    pub journeys: BTreeSet<String>,
+}
+
+const CARGO_RECORDS: &str = r#"
+import json, os, sys
+metadata = json.load(sys.stdin)
+members = set(metadata["workspace_members"])
+
+def record(*fields):
+    for field in fields:
+        sys.stdout.buffer.write(os.fsencode(field) + b"\0")
+
+for package in metadata["packages"]:
+    if package["id"] not in members:
+        continue
+    name = package["name"]
+    record("package", name, os.path.dirname(package["manifest_path"]))
+    for dependency in package["dependencies"]:
+        if dependency.get("path"):
+            record("dependency", name, dependency["path"])
+    if any(d["name"] in ("stilra-journey", "wm-journey") for d in package["dependencies"]):
+        for target in package["targets"]:
+            test = target["name"]
+            if "test" in target["kind"] and (test == "journeys" or test.startswith(("journeys_", "journey_"))):
+                record("journey", name, test)
+"#;
+
+impl Workspace {
+    pub fn read(root: &Path) -> Result<Self, String> {
+        let output = Command::new("cargo")
+            .args(["metadata", "--no-deps", "--format-version", "1", "--locked"])
+            .current_dir(root)
+            .output()
+            .map_err(|error| format!("cargo metadata: {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "cargo metadata: {}",
+                String::from_utf8_lossy(&output.stderr)
+            ));
+        }
+        let raw = crate::cargo::json_records(&output.stdout, CARGO_RECORDS)?;
+        let mut workspace = Self {
+            packages: BTreeMap::new(),
+            callers: BTreeMap::new(),
+            journeys: BTreeSet::new(),
+        };
+        let mut fields = raw
+            .strip_suffix(&[0])
+            .unwrap_or(&raw)
+            .split(|byte| *byte == 0);
+        if raw.is_empty() {
+            return Ok(workspace);
+        }
+        while let Some(kind) = fields.next() {
+            let name = fields
+                .next()
+                .and_then(|field| std::str::from_utf8(field).ok())
+                .ok_or("invalid cargo package record")?;
+            let value = fields.next().ok_or("incomplete cargo package record")?;
+            match kind {
+                b"package" => {
+                    workspace
+                        .packages
+                        .insert(name.to_owned(), PathBuf::from(OsStr::from_bytes(value)));
+                }
+                b"dependency" => {
+                    workspace
+                        .callers
+                        .entry(PathBuf::from(OsStr::from_bytes(value)))
+                        .or_default()
+                        .insert(name.to_owned());
+                }
+                b"journey" => {
+                    let test = std::str::from_utf8(value).map_err(|error| error.to_string())?;
+                    workspace.journeys.insert(format!("{name}::{test}"));
+                }
+                _ => return Err("unknown cargo package record".into()),
+            }
+        }
+        Ok(workspace)
+    }
+
+    pub fn affected(&self, root: &Path, base: &str) -> Result<BTreeSet<String>, String> {
+        let mut selected = BTreeSet::new();
+        for path in files(root, base)? {
+            if path.starts_with("tools/devtools") {
+                continue;
+            }
+            if path.starts_with(".cargo")
+                || path.starts_with("nix")
+                || path.starts_with("tools/scripts")
+                || [
+                    "Cargo.toml",
+                    "Cargo.lock",
+                    "rust-toolchain.toml",
+                    "flake.nix",
+                    "flake.lock",
+                ]
+                .iter()
+                .any(|name| path == Path::new(name))
+            {
+                return Ok(self.packages.keys().cloned().collect());
+            }
+            let full = root.join(path);
+            let owner = self
+                .packages
+                .iter()
+                .filter(|(_, dir)| full.starts_with(dir))
+                .max_by_key(|(_, dir)| dir.components().count());
+            if let Some((name, dir)) = owner {
+                selected.insert(name.clone());
+                selected.extend(self.callers.get(dir).into_iter().flatten().cloned());
+            } else if full
+                .extension()
+                .is_some_and(|ext| ext == "rs" || ext == "toml")
+            {
+                return Ok(self.packages.keys().cloned().collect());
+            }
+        }
+        Ok(selected)
+    }
 }
 
 /// The `name` in a manifest's `[package]` table.
@@ -92,46 +228,5 @@ pub fn default_base(root: &Path) -> &'static str {
     "main"
 }
 
-/// Packages in the root workspace owning any changed file (skipping the standalone `tools/devtools/` workspace).
-pub fn crates(root: &Path, base: &str) -> Result<BTreeSet<String>, String> {
-    let read = |path: &str| std::fs::read_to_string(root.join(path)).ok();
-    Ok(files(root, base)?
-        .iter()
-        .filter(|file| !file.starts_with("tools/devtools/"))
-        .filter_map(|file| owner(file, "", read))
-        .collect())
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_the_package_name_only() {
-        let manifest = "[workspace]\nname = \"no\"\n[package]\nversion = 1\nname = \"maths\"\n";
-        assert_eq!(package_name(manifest), Some("maths".to_string()));
-        assert_eq!(package_name("[workspace]\nmembers = []\n"), None);
-    }
-
-    #[test]
-    fn the_nearest_package_manifest_owns_a_file() {
-        let read = |path: &str| match path {
-            "packages/stilra-wm/core/Cargo.toml" => {
-                Some("[package]\nname = \"wm-core\"".to_string())
-            }
-            "Cargo.toml" => Some("[workspace]\n".to_string()),
-            _ => None,
-        };
-        assert_eq!(
-            owner("packages/stilra-wm/core/src/x/y.rs", "", read),
-            Some("wm-core".into())
-        );
-        assert_eq!(
-            owner("packages/stilra-wm/core/Cargo.toml", "", read),
-            Some("wm-core".into())
-        );
-        assert_eq!(owner("notes/x.md", "", read), None);
-        assert_eq!(owner("Cargo.lock", "", read), None);
-        assert_eq!(owner("tools/devtools/execute", "", read), None);
-    }
-}
+mod tests;

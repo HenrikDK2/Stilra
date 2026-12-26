@@ -1,15 +1,15 @@
 //! Short default output for git and fmt. Options given on the command line are never
 //! overridden; the full output is always in the log.
 
-use crate::{execute, log};
-use std::io;
+use crate::{execute, kind::Kind, log, report::Run};
+use std::io::{self, BufReader, Seek as _};
 use std::path::Path;
+use std::time::Instant;
 
-const GIT_LINES: usize = 60;
 const FMT_FILES: usize = 20;
 const WIDTH: usize = 160;
 
-fn short(line: &str) -> String {
+pub fn short(line: &str) -> String {
     match line.char_indices().nth(WIDTH) {
         None => line.to_string(),
         Some((at, _)) => format!("{}…", &line[..at]),
@@ -33,72 +33,82 @@ pub fn git_defaults(args: &mut Vec<String>, at: usize) {
     }
 }
 
-/// The first lines, then where the rest is.
-pub fn bounded(log: &str, log_path: &str) -> String {
-    let lines: Vec<&str> = log.lines().collect();
-    let mut out: Vec<String> = lines.iter().take(GIT_LINES).map(|l| short(l)).collect();
-    if lines.len() > GIT_LINES {
-        let more = lines.len() - GIT_LINES;
-        out.push(format!("cut: {more} lines; full output: {log_path}"));
-    }
-    out.join("\n")
+/// rustfmt groups the hunks for a file together.
+#[derive(Default)]
+struct Files {
+    shown: Vec<String>,
+    last: String,
+    count: usize,
 }
 
-/// Paths from rustfmt's `Diff in PATH:LINE:` or `Diff in PATH at line N:` lines, once each.
-pub fn diff_files(log: &str) -> Vec<String> {
-    let mut files: Vec<String> = Vec::new();
-    for line in log.lines() {
+impl Files {
+    fn line(&mut self, line: &str) {
         let Some(rest) = line.strip_prefix("Diff in ") else {
-            continue;
+            return;
         };
         let rest = rest.trim_end_matches(':');
         let path = match rest.split_once(" at line ") {
             Some((path, _)) => path,
             None => rest.rsplit_once(':').map_or(rest, |(path, _)| path),
         };
-        if !files.iter().any(|f| f == path) {
-            files.push(path.to_string());
+        if self.last == path || self.shown.iter().any(|f| f == path) {
+            return;
+        }
+        self.last = path.to_owned();
+        self.count += 1;
+        if self.shown.len() < FMT_FILES {
+            self.shown.push(short(path));
         }
     }
-    files
 }
 
-/// Check first to learn which files change, then format. One line when nothing changed.
+fn failed(
+    file: &mut std::fs::File,
+    path: &Path,
+    code: i32,
+    started: Instant,
+) -> io::Result<String> {
+    file.rewind()?;
+    Run {
+        kind: Kind::Fmt,
+        command: "fmt",
+        code,
+        log_path: &path.display().to_string(),
+        seconds: started.elapsed().as_secs_f64(),
+    }
+    .report(BufReader::new(file))
+}
+
+/// Check first to learn which files change, then format.
 pub fn format(args: &[String], cwd: &Path) -> io::Result<(String, i32)> {
     let mut check = args.to_vec();
     if !check.iter().any(|a| a == "--") {
         check.push("--".to_string());
     }
     check.push("--check".to_string());
-    let (file, path) = log::create(cwd)?;
-    let code = execute(&check, file)?;
-    let log = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
-    let shown = path.display();
-    let files = diff_files(&log);
+    let (mut file, path) = log::create(cwd)?;
+    let started = Instant::now();
+    let code = execute(&check, file.try_clone()?)?;
     if code == 0 {
-        return Ok((format!("fmt: clean log: {shown}"), 0));
+        return Ok((format!("fmt: clean log: {}", path.display()), 0));
     }
-    if files.is_empty() {
-        let tail: Vec<&str> = log.lines().rev().take(40).collect();
-        let body = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
-        return Ok((
-            format!("{body}\nFAILED exit {code}: fmt log: {shown}"),
-            code,
-        ));
+    file.rewind()?;
+    let mut files = Files::default();
+    log::lines(BufReader::new(&file), |line| files.line(line))?;
+    if files.count == 0 {
+        return Ok((failed(&mut file, &path, code, started)?, code));
     }
-    let (file, path) = log::create(cwd)?;
-    let code = execute(args, file)?;
+    let (mut file, path) = log::create(cwd)?;
+    let started = Instant::now();
+    let code = execute(args, file.try_clone()?)?;
     if code != 0 {
-        let log = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
-        return Ok((
-            format!("{log}\nFAILED exit {code}: fmt log: {}", path.display()),
-            code,
-        ));
+        return Ok((failed(&mut file, &path, code, started)?, code));
     }
-    let mut out = vec![format!("fmt: {} files changed", files.len())];
-    out.extend(files.iter().take(FMT_FILES).cloned());
-    if files.len() > FMT_FILES {
-        out.push(format!("cut: {} more files", files.len() - FMT_FILES));
+    let mut out = vec![format!("fmt: {} files changed", files.count)];
+    let cut = files.count - files.shown.len();
+    out.extend(files.shown);
+    if cut > 0 {
+        out.push(format!("cut: {cut} more files"));
     }
     Ok((out.join("\n"), 0))
 }
@@ -129,6 +139,9 @@ mod tests {
     #[test]
     fn rustfmt_diff_lines_name_each_file_once() {
         let log = "Diff in /w/a.rs:3:\n-x\nDiff in /w/a.rs:9:\nDiff in /w/b.rs at line 2:\n";
-        assert_eq!(diff_files(log), ["/w/a.rs", "/w/b.rs"]);
+        let mut files = Files::default();
+        log.lines().for_each(|line| files.line(line));
+        assert_eq!(files.shown, ["/w/a.rs", "/w/b.rs"]);
+        assert_eq!(files.count, 2);
     }
 }

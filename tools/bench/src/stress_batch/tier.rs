@@ -30,7 +30,7 @@ impl Tier {
 /// paired test's p value when blocks exist.
 #[cfg(test)]
 pub fn classify(effect: f64, se: f64, rel: f64, same_way: bool, paired_p: Option<f64>) -> Tier {
-    classify_df(effect, se, rel, same_way, paired_p, f64::INFINITY)
+    classify_df(effect, se, Some(rel), same_way, paired_p, f64::INFINITY)
 }
 
 /// `classify` with the strict rule at the Student t critical value of `df`, the same bound the
@@ -38,7 +38,7 @@ pub fn classify(effect: f64, se: f64, rel: f64, same_way: bool, paired_p: Option
 pub fn classify_df(
     effect: f64,
     se: f64,
-    rel: f64,
+    rel: Option<f64>,
     same_way: bool,
     paired_p: Option<f64>,
     df: f64,
@@ -51,7 +51,7 @@ pub fn classify_df(
         f64::INFINITY
     };
     let strict = if df.is_finite() { t95(df) } else { 2.0 };
-    let floor = rel.abs() >= 0.01;
+    let floor = rel.is_none_or(|relative| relative.abs() >= 0.01);
     let pick = |gain, regression| if effect < 0.0 { gain } else { regression };
     if z > strict && floor {
         pick(Tier::Gain, Tier::Regression)
@@ -110,10 +110,13 @@ mod tests {
         // z = 2.1: beyond 2 SE, but the CI of 4 df (t = 2.78) still contains zero.
         assert_eq!(classify(-0.21, 0.1, -0.05, false, None), Tier::Gain);
         assert_eq!(
-            classify_df(-0.21, 0.1, -0.05, false, None, 4.0),
+            classify_df(-0.21, 0.1, Some(-0.05), false, None, 4.0),
             Tier::Neutral
         );
-        assert_eq!(classify_df(-0.3, 0.1, -0.05, false, None, 4.0), Tier::Gain);
+        assert_eq!(
+            classify_df(-0.3, 0.1, Some(-0.05), false, None, 4.0),
+            Tier::Gain
+        );
     }
 
     #[test]

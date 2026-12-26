@@ -82,3 +82,84 @@ fn a_sandbox_that_prints_no_codes_is_not_a_pass() {
     assert_eq!(codes("sandbox: no bwrap\n"), None);
     assert_eq!(codes(""), None);
 }
+
+#[test]
+fn separate_invocations_get_private_logs_and_missing_cases_fail_validation() {
+    let dir = std::env::temp_dir().join(format!("kit-log-dirs-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (a, b) = std::thread::scope(|scope| {
+        let a = scope.spawn(|| log_dir(&dir).unwrap());
+        let b = scope.spawn(|| log_dir(&dir).unwrap());
+        (a.join().unwrap(), b.join().unwrap())
+    });
+    assert_ne!(a, b);
+    assert!(dir.join(a).is_dir() && dir.join(b).is_dir());
+    let expected = ["first".into(), "second".into()];
+    assert!(same_cases(expected.iter(), expected[..1].iter(), "record").is_err());
+    assert!(same_cases(expected.iter(), expected.iter(), "record").is_ok());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn recording_retains_the_existing_baseline_if_a_timing_is_missing() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("kit-record-{}", std::process::id()));
+    let sandbox = dir.join("tools/scripts/dev/sandbox");
+    fs::create_dir_all(sandbox.parent().unwrap()).unwrap();
+    fs::write(
+        &sandbox,
+        r#"#!/bin/sh
+set -eu
+case "$*" in
+    *" nextest list "*)
+        printf '%s\n' '{"rust-suites":{"pkg::journeys":{"status":"listed","testcases":{"first":{"ignored":false,"filter-match":{"status":"matches"}},"second":{"ignored":false,"filter-match":{"status":"matches"}}}}}}'
+        ;;
+    *" --no-run "*) ;;
+    *)
+        one=$8 two=$9
+        printf 'PASS [0.200s] pkg::journeys first\n' >"$one"
+        cp "$one" "$two"
+        printf 'PASS [0.300s] pkg::journeys second\n' >>"$one"
+        if [ ! -e incomplete ]; then
+            printf 'PASS [0.300s] pkg::journeys second\n' >>"$two"
+        fi
+        for log in "$one" "$two"; do
+            printf 'Summary [0.300s] 2 tests run: 2 passed\n' >>"$log"
+        done
+        printf '0 0\n'
+        ;;
+esac
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&sandbox, fs::Permissions::from_mode(0o700)).unwrap();
+    let baseline = dir.join(journeys::FILE);
+    fs::create_dir_all(baseline.parent().unwrap()).unwrap();
+    let prior = " 0.123 pkg::journeys first\n 0.234 pkg::journeys second\n";
+    fs::write(&baseline, prior).unwrap();
+    let incomplete = dir.join("incomplete");
+    fs::write(&incomplete, "").unwrap();
+    let record = || {
+        record::record(
+            &dir,
+            &log_dir(&dir).unwrap(),
+            BTreeSet::from(["pkg::journeys".into()]),
+            "all",
+            &mut String::new(),
+        )
+    };
+    assert!(record().unwrap_err().contains("recorded 1 timings"));
+    assert_eq!(fs::read_to_string(&baseline).unwrap(), prior);
+    fs::remove_file(incomplete).unwrap();
+    assert_eq!(record(), Ok(0));
+    assert_eq!(
+        journeys::read(&dir)
+            .unwrap()
+            .values()
+            .copied()
+            .collect::<Vec<_>>(),
+        [0.2, 0.3]
+    );
+    fs::remove_dir_all(dir).unwrap();
+}

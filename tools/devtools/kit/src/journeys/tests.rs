@@ -108,43 +108,6 @@ fn recording_one_changes_only_that_one_at_the_pace_of_the_rest() {
 }
 
 #[test]
-fn a_journey_is_known_by_its_target_not_its_name() {
-    let dir = std::env::temp_dir().join(format!("kit-journeys-{}", std::process::id()));
-    let git = |args: &[&str]| {
-        let out = std::process::Command::new("git")
-            .arg("-C")
-            .arg(&dir)
-            .args(args)
-            .output();
-        assert!(out.unwrap().status.success(), "{args:?}");
-    };
-    for (package, harness) in [
-        ("with", "stilra-journey.workspace = true\n"),
-        ("without", ""),
-    ] {
-        let root = dir.join("packages").join(package);
-        std::fs::create_dir_all(root.join("tests/journeys_b")).unwrap();
-        let manifest = format!("[package]\nname = \"{package}\"\n[dev-dependencies]\n{harness}");
-        std::fs::write(root.join("Cargo.toml"), manifest).unwrap();
-        for file in [
-            "journeys.rs",
-            "journey_a.rs",
-            "journeys_b/main.rs",
-            "journeyish.rs",
-            "unit.rs",
-        ] {
-            std::fs::write(root.join("tests").join(file), "").unwrap();
-        }
-    }
-    git(&["init", "--quiet"]);
-    git(&["add", "."]);
-    let found = targets(&dir).unwrap();
-    std::fs::remove_dir_all(&dir).unwrap();
-    let expected = ["with::journey_a", "with::journeys", "with::journeys_b"];
-    assert_eq!(found, expected.map(str::to_string).into());
-}
-
-#[test]
 fn every_test_is_in_exactly_one_of_the_two_pairs() {
     let targets = ["p::journeys".to_string(), "q::journey_x".to_string()].into();
     let (only, rest) = filters(&targets);

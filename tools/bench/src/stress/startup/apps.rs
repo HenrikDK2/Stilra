@@ -3,7 +3,7 @@
 use super::{Duration, Instant, Path, PathBuf, Result, Session};
 use super::{
     phase,
-    sample::{Counter, Run, counter, drop_caches, kill_group},
+    sample::{Run, counter, drop_caches},
     wm,
 };
 use crate::client::Pipes;
@@ -172,29 +172,35 @@ impl Lane {
             drop_caches();
         }
 
-        if app.name == PANEL || app.name == "wallpaper" {
-            return self.boot(app);
+        let measured = if app.name == PANEL || app.name == "wallpaper" {
+            self.boot(app)
+        } else {
+            if self.session.is_none() {
+                self.start("")?;
+            }
+            self.client(app)
+        };
+        if measured.is_err() {
+            self.session = None;
         }
-
-        if self.session.is_none() {
-            self.start("")?;
-        }
-
-        self.client(app)
+        measured
     }
 
     /// Compositor spawn to the first frame of an app the compositor starts itself.
     fn boot(&mut self, app: &App) -> Result<Run> {
         self.session = None;
-        let spawned_ns = clock_ns()? as u64;
+        let spawned_ns = now_ns()?;
 
         self.start(if app.name == PANEL { "panel = on" } else { "" })?;
         let session = self.session()?;
         let wm = wait_applied(session, &wm::binary(app.binary), app.name)?;
 
+        let cpu = process_cpu_time(session.wm_pid).ok();
+        let observed_ns = now_ns()?;
         Ok(Run {
-            wall_ms: wm.applied.saturating_sub(spawned_ns) as f64 / 1e6,
-            cpu_ms: process_cpu_time(session.wm_pid).unwrap_or(0) as f64 / 1e6,
+            wall_ms: applied_ms(spawned_ns, wm.applied, observed_ns)?,
+            wm_cpu_ms: cpu.map(|ns| ns as f64 / 1e6),
+            cpu_observation_delay_ms: observation_delay(wm.applied, observed_ns, cpu),
             ..Run::default()
         })
     }
@@ -214,48 +220,131 @@ impl Lane {
         )];
         let session = self.session.as_mut().ok_or("no session")?;
 
-        let spawned_ns = clock_ns()? as u64;
+        let spawned_ns = now_ns()?;
         let proc = session.spawn(&self.bin.join(app.binary), &args, &extra, QUIET)?;
-        let counted = counter(proc.pid, &scratch);
-        let session = self.session()?;
-
-        let wm = wait_applied(session, &wm::pid(proc.pid), app.name)?;
-        let seen_ns = clock_ns()? as u64;
-        let mapped_ns = wm.applied.min(seen_ns);
-        let wall_ms = mapped_ns.saturating_sub(spawned_ns) as f64 / 1e6;
-        let mut settle = Vec::new();
-        let spent_ns = process_cpu_time(proc.pid).unwrap_or(0);
-        let cpu_ms = spent_ns as f64 / 1e6;
-        let instructions = counted.and_then(Counter::finish);
-
-        if self.settle {
-            let session = self.session()?;
-            scene::wait_for(session, app.role, Duration::from_secs(20), |s| {
-                s.visible.contains_key(app.role)
-            })?;
-            let seen = clock_ns()? as u64;
-            let second = phase::marks(&marks)
-                .iter()
-                .find(|mark| mark.name == "second-commit")
-                .map(|mark| mark.mono_ns);
-            let after = wm::read(&session.path.join("wm-marks"), &wm::pid(proc.pid)).unwrap_or(wm);
-            settle = wm::settle(&after, second, seen);
-        }
-        let found = phase::marks(&marks);
-        let phases = phase::split(spawned_ns, mapped_ns, spent_ns, &found);
-
-        kill_group(proc.pid)?;
-        // The next launch must find the compositor idle again.
-        scene::wait(self.session()?, app.role, |s| {
-            !s.visible.contains_key(app.role)
-        })?;
-
-        Ok(Run {
-            wall_ms,
-            cpu_ms,
-            instructions,
-            settle,
-            phases,
+        let pid = proc.pid;
+        drop(proc);
+        finish_client(session, pid, app.role, |session| {
+            let counted = counter(pid, &scratch)?;
+            let wm = wait_applied(session, &wm::pid(pid), app.name)?;
+            let spent_ns = process_cpu_time(pid).ok();
+            let observed_ns = now_ns()?;
+            let applied = wm.applied;
+            let wall_ms = applied_ms(spawned_ns, applied, observed_ns)?;
+            let instructions = counted
+                .map(crate::stress::instructions::Counter::finish)
+                .transpose()?;
+            let mut settle = Vec::new();
+            if self.settle {
+                scene::wait_for(session, app.role, Duration::from_secs(20), |s| {
+                    s.visible.contains_key(app.role)
+                })?;
+                let seen = now_ns()?;
+                let second = phase::marks(&marks)
+                    .iter()
+                    .find(|mark| mark.name == "second-commit")
+                    .map(|mark| mark.mono_ns);
+                let after = wm::read(&session.path.join("wm-marks"), &wm::pid(pid)).unwrap_or(wm);
+                settle = wm::settle(&after, second, seen);
+            }
+            let phases = phase::split(spawned_ns, applied, spent_ns, &phase::marks(&marks));
+            Ok(Run {
+                wall_ms,
+                cpu_ms: spent_ns.map(|ns| ns as f64 / 1e6),
+                cpu_observation_delay_ms: observation_delay(applied, observed_ns, spent_ns),
+                instructions,
+                settle,
+                phases,
+                ..Run::default()
+            })
         })
+    }
+}
+
+fn finish_client(
+    session: &mut Session,
+    pid: u32,
+    role: &str,
+    measure: impl FnOnce(&Session) -> Result<Run>,
+) -> Result<Run> {
+    let measured = measure(session);
+    let stopped = session.terminate_client(pid, Duration::from_secs(5));
+    match (measured, stopped) {
+        (Ok(run), Ok(())) => {
+            scene::wait(session, role, |scene| !scene.visible.contains_key(role))?;
+            Ok(run)
+        }
+        (Ok(_), Err(error)) | (Err(error), Ok(())) => Err(error),
+        (Err(measurement), Err(cleanup)) => {
+            Err(format!("{measurement}; startup cleanup: {cleanup}"))
+        }
+    }
+}
+
+fn now_ns() -> Result<u64> {
+    u64::try_from(clock_ns()?).map_err(|error| error.to_string())
+}
+
+fn applied_ms(spawned: u64, applied: u64, observed: u64) -> Result<f64> {
+    if applied > observed {
+        return Err("applied commit timestamp follows its observation".into());
+    }
+    applied
+        .checked_sub(spawned)
+        .map(|elapsed| elapsed as f64 / 1e6)
+        .ok_or_else(|| "applied commit timestamp precedes launch".into())
+}
+
+fn observation_delay(applied: u64, observed: u64, cpu: Option<u64>) -> Option<f64> {
+    cpu.and_then(|_| observed.checked_sub(applied))
+        .map(|delay| delay as f64 / 1e6)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_startup_measurement_reaps_the_client() {
+        let scratch = stilra_tool_common::testing::TempDir::new("bench-failed-launch");
+        let executable = std::env::current_exe().unwrap();
+        let wm = executable
+            .ancestors()
+            .skip(1)
+            .map(|dir| dir.join("bench-fixture-session-wm"))
+            .find(|path| path.is_file())
+            .expect("fixture compositor binary");
+        let mut session = Session::start_with(
+            scratch.path(),
+            &wm,
+            &[],
+            &[("STILRA_BENCH_TEST_WM_MODE", Some("ready"))],
+            None,
+        )
+        .unwrap();
+        let client = session
+            .spawn(Path::new("sh"), &["-c", "exec sleep 30"], &[], QUIET)
+            .unwrap();
+        let pid = client.pid;
+        drop(client);
+
+        let result = finish_client(&mut session, pid, "test", |session| {
+            assert!(session.client_alive(pid).unwrap());
+            Err("injected observation failure".into())
+        });
+        assert_eq!(
+            result.err().as_deref(),
+            Some("injected observation failure")
+        );
+        assert!(session.client_alive(pid).unwrap_err().contains("not owned"));
+    }
+
+    #[test]
+    fn startup_clock_boundaries_are_validated_without_replacing_unknown_cpu() {
+        assert_eq!(applied_ms(1_000_000, 2_000_000, 3_000_000), Ok(1.0));
+        assert!(applied_ms(2, 1, 3).is_err());
+        assert!(applied_ms(1, 3, 2).is_err());
+        assert_eq!(observation_delay(1_000_000, 2_000_000, Some(0)), Some(1.0));
+        assert_eq!(observation_delay(1_000_000, 2_000_000, None), None);
     }
 }

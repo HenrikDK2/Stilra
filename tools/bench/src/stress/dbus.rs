@@ -18,6 +18,8 @@ pub(crate) fn call(
     let output = Command::new("gdbus")
         .args([
             "call",
+            "--timeout",
+            "5",
             "--address",
             address,
             "--dest",
@@ -62,24 +64,28 @@ pub(crate) fn notify(address: &str, title: &str, body: &str) -> Result<()> {
     .map(|_| ())
 }
 
+pub(crate) fn owns(address: &str, name: &str) -> Result<bool> {
+    let reply = call(
+        address,
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus.NameHasOwner",
+        &[name],
+    )?;
+    match reply.trim() {
+        "(true,)" => Ok(true),
+        "(false,)" => Ok(false),
+        _ => Err(format!("invalid NameHasOwner reply for {name}: {reply}")),
+    }
+}
+
 pub(crate) fn wait_owner(address: &str) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(15);
-
     while Instant::now() < deadline {
-        let reply = call(
-            address,
-            "org.freedesktop.DBus",
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus.NameHasOwner",
-            &[NAME],
-        )?;
-
-        if reply.contains("true") {
+        if owns(address, NAME)? {
             return Ok(());
         }
-
         std::thread::sleep(Duration::from_millis(100));
     }
-
     Err(format!("nobody owns {NAME}"))
 }

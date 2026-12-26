@@ -19,27 +19,27 @@ fn names(runs: &[Run]) -> Vec<String> {
     names
 }
 
-fn values(runs: &[Run], name: &str, pick: fn(&Phase) -> f64) -> Vec<f64> {
+fn values(runs: &[Run], name: &str, pick: fn(&Phase) -> Option<f64>) -> Vec<f64> {
     runs.iter()
         .flat_map(|run| {
             run.phases
                 .iter()
                 .filter(|phase| phase.name == name)
-                .map(pick)
+                .filter_map(pick)
         })
         .collect()
 }
 
-fn wall(phase: &Phase) -> f64 {
-    phase.wall_ms
+fn wall(phase: &Phase) -> Option<f64> {
+    Some(phase.wall_ms)
 }
 
-fn cpu(phase: &Phase) -> f64 {
+fn cpu(phase: &Phase) -> Option<f64> {
     phase.cpu_ms
 }
 
-fn mega(phase: &Phase) -> f64 {
-    phase.mega.unwrap_or(f64::NAN)
+fn mega(phase: &Phase) -> Option<f64> {
+    phase.mega
 }
 
 /// One block: every phase with median wall ms, noise, CPU ms and share of the median total.
@@ -53,7 +53,7 @@ fn block(kind: &str, runs: &[Run]) -> Vec<String> {
     let total = median_noise(
         &runs
             .iter()
-            .map(|run| run.phases.iter().map(wall).sum())
+            .map(|run| run.phases.iter().filter_map(wall).sum())
             .collect::<Vec<_>>(),
     )
     .0;
@@ -69,19 +69,21 @@ fn block(kind: &str, runs: &[Run]) -> Vec<String> {
         } else {
             0.0
         };
-        let spent = median_noise(&values(runs, name, cpu)).0;
+        let spent = values(runs, name, cpu);
+        let spent = if spent.len() == runs.len() {
+            format!("{:.1}", median_noise(&spent).0)
+        } else {
+            "-".into()
+        };
 
-        let counted: Vec<f64> = values(runs, name, mega)
-            .into_iter()
-            .filter(|value| !value.is_nan())
-            .collect();
+        let counted = values(runs, name, mega);
         let instructions = if counted.is_empty() {
             "-".to_owned()
         } else {
             format!("{:.1}", median_noise(&counted).0)
         };
 
-        lines.push(format!("  {:<4}  {name:<12} {median:>9.1} {noise:>6.1}% {spent:>9.1} {share:>6.1}% {instructions:>9}", ""));
+        lines.push(format!("  {:<4}  {name:<12} {median:>9.1} {noise:>6.1}% {spent:>9} {share:>6.1}% {instructions:>9}", ""));
     }
 
     lines.push(format!("  {:<4}  {:<12} {total:>9.1}", "", "total"));

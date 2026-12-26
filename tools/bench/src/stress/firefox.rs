@@ -217,6 +217,7 @@ fn capture(options: &Options, path: &Path, rows: &mut Vec<String>) -> Result<()>
         &[],
         options.perf,
         Some(options.bin.join("stilra-profile")),
+        &options.out,
     )?
     .without_archive();
     let pid = session.wm_pid;
@@ -290,8 +291,9 @@ fn report(
     let events = trace.get("traceEvents").items();
     let complete = evidence::trace_covers(&trace, phases, pid) && phase::coverage(kept).is_ok();
     let valid = evidence::summary(rows, phases, shares, events, targets);
-    rows.extend(phase::diagnostics(kept, phases, events));
-    if !complete {
+    let (diagnostics, frame_coverage) = phase::diagnostics(kept, phases, events);
+    rows.extend(diagnostics);
+    if !complete || !frame_coverage {
         return Err("WM trace missing, lossy or outside the measured interval".into());
     }
     if !valid {

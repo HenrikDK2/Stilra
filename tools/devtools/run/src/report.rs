@@ -1,121 +1,98 @@
 //! What to print for a finished command.
 
 use crate::compiler::{self, Diagnostics};
-use crate::diff;
+use crate::diff::Patch;
 use crate::kind::Kind;
-use crate::testlog::{self, Failed, Tests};
+use crate::log::{self, SUMMARY_BYTES};
+use crate::testlog::{self, Tests};
 use crate::wrap;
+use std::collections::VecDeque;
+use std::io::{self, BufRead};
 
-const MAX_ERRORS: usize = 20;
-const MAX_TESTS: usize = 10;
-const TEST_LINES: usize = 20;
-const MAX_BYTES: usize = 6000;
 const TAIL: usize = 20;
 const WHOLE: usize = 40;
-/// Most failure lines printed, before the final status line.
 const MAX_LINES: usize = 60;
 
 /// A finished command.
 pub struct Run<'a> {
     pub kind: Kind,
-    /// The command line, for the summary.
     pub command: &'a str,
     pub code: i32,
-    pub log: &'a str,
     pub log_path: &'a str,
     pub seconds: f64,
 }
 
-fn test_block(test: &Failed) -> Vec<String> {
-    let mut out = vec![test.name.clone()];
-    let lines = &test.output;
-    let indent = |l: &String| format!("  {l}");
-    if lines.len() <= TEST_LINES {
-        out.extend(lines.iter().map(indent));
-        return out;
-    }
-    // The panic message is at the head; the end often explains it.
-    out.extend(lines[..TEST_LINES / 2].iter().map(indent));
-    out.push(format!("  cut: {} lines", lines.len() - TEST_LINES));
-    out.extend(lines[lines.len() - TEST_LINES / 2..].iter().map(indent));
-    out
-}
-
-/// Errors and failed tests, within the byte budget.
-fn failures(diagnostics: &Diagnostics, tests: &Tests) -> Vec<String> {
-    let errors = diagnostics.errors.iter().take(MAX_ERRORS).cloned();
-    let blocks = tests
-        .failed
-        .iter()
-        .take(MAX_TESTS)
-        .map(|t| test_block(t).join("\n"));
-    let total = diagnostics.errors.len() + tests.failed.len();
+/// Errors and failed tests, within the byte budget even when the first is oversized.
+fn failures(diagnostics: Diagnostics, tests: Tests) -> Vec<String> {
+    let total = diagnostics.errors.len() + tests.failed.len() + diagnostics.omitted + tests.omitted;
+    let blocks = tests.failed.into_iter().map(|test| {
+        let mut block = test.name;
+        for line in test.output {
+            block.push_str("\n  ");
+            block.push_str(&line);
+        }
+        block
+    });
     let mut out = Vec::new();
-    let mut used = 0;
-    for entry in errors.chain(blocks) {
-        if used + entry.len() > MAX_BYTES && !out.is_empty() {
+    let mut room = SUMMARY_BYTES;
+    for entry in diagnostics.errors.into_iter().chain(blocks) {
+        if room < '…'.len_utf8() || (!out.is_empty() && entry.len() > room) {
             break;
         }
-        used += entry.len();
+        let entry = log::clip(&entry, room);
+        room = room.saturating_sub(entry.len() + 1);
         out.push(entry);
     }
     let shown = out.len();
     if shown < total {
-        let names: Vec<&str> = tests
-            .failed
-            .iter()
-            .skip(shown.saturating_sub(diagnostics.errors.len().min(MAX_ERRORS)))
-            .map(|t| t.name.as_str())
-            .take(MAX_TESTS)
-            .collect();
+        out.push(format!("cut: {} more failures", total - shown));
+    }
+    out
+}
+
+/// Retains the first few lines, and the problems and tail for long failure logs.
+#[derive(Default)]
+struct Excerpt {
+    first: Vec<String>,
+    problems: Vec<String>,
+    tail: VecDeque<String>,
+    total: usize,
+}
+
+impl Excerpt {
+    fn line(&mut self, line: &str, first_limit: usize, failure: bool) {
+        self.total += 1;
+        if self.first.len() < first_limit {
+            self.first.push(line.to_owned());
+        }
+        if !failure {
+            return;
+        }
+        if self.tail.len() == TAIL {
+            let old = self.tail.pop_front().unwrap_or_default();
+            if self.problems.len() < TAIL
+                && ["error", "Error", "FAIL", "failed", "panicked"]
+                    .iter()
+                    .any(|word| old.contains(word))
+            {
+                self.problems.push(format!("{}: {old}", self.total - TAIL));
+            }
+        }
+        self.tail.push_back(line.to_owned());
+    }
+
+    fn failure(self) -> Vec<String> {
+        if self.total <= WHOLE {
+            return self.first;
+        }
+        let mut out = self.problems;
         out.push(format!(
-            "cut: {} more failures {}",
-            total - shown,
-            names.join(", ")
+            "cut: {} lines; last {TAIL}:",
+            self.total - TAIL - out.len()
         ));
+        out.extend(self.tail);
+        out
     }
-    out
-}
-
-/// The whole log when short, otherwise lines naming a problem plus the tail.
-fn generic_failure(log: &str) -> Vec<String> {
-    let lines: Vec<&str> = log.lines().collect();
-    if lines.len() <= WHOLE {
-        return lines.iter().map(|l| (*l).to_string()).collect();
-    }
-    let tail = lines.len() - TAIL;
-    let problem = |l: &str| {
-        ["error", "Error", "FAIL", "failed", "panicked"]
-            .iter()
-            .any(|w| l.contains(w))
-    };
-    let mut out: Vec<String> = lines[..tail]
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| problem(l))
-        .map(|(at, l)| format!("{}: {l}", at + 1))
-        .take(TAIL)
-        .collect();
-    out.push(format!("cut: {} lines; last {TAIL}:", tail - out.len()));
-    out.extend(lines[tail..].iter().map(|l| (*l).to_string()));
-    out
-}
-
-/// At most `max` printed lines; entries may hold several. The note names the full log.
-fn cap_lines(body: Vec<String>, max: usize, log_path: &str) -> Vec<String> {
-    let lines: Vec<String> = body
-        .iter()
-        .flat_map(|entry| entry.lines().map(str::to_string))
-        .collect();
-    if lines.len() <= max {
-        return body;
-    }
-    let mut out: Vec<String> = lines[..max].to_vec();
-    out.push(format!(
-        "cut: {} more lines; full output: {log_path}",
-        lines.len() - max
-    ));
-    out
 }
 
 fn warnings(count: usize) -> String {
@@ -135,83 +112,113 @@ impl Run<'_> {
         format!("ok: {}{what} {}", self.command, self.tail_note())
     }
 
-    fn failed(&self, mut body: Vec<String>, what: &str) -> String {
-        if body.is_empty() {
-            body = generic_failure(self.log);
+    fn failed(&self, body: Vec<String>, what: &str) -> String {
+        let mut lines = body.iter().flat_map(|entry| entry.split('\n'));
+        let chosen: Vec<_> = lines.by_ref().take(MAX_LINES).collect();
+        let omitted = lines.count();
+        let mut result = chosen.join("\n");
+        if result.len() > SUMMARY_BYTES {
+            result = log::clip(&result, SUMMARY_BYTES);
         }
-        let mut body = cap_lines(body, MAX_LINES, self.log_path);
-        body.push(format!(
+        if omitted > 0 {
+            result.push_str(&format!(
+                "\ncut: {omitted} more lines; full output: {}",
+                self.log_path
+            ));
+        }
+        if !result.is_empty() {
+            result.push('\n');
+        }
+        result.push_str(&format!(
             "FAILED exit {}: {}{what} {}",
             self.code,
             self.command,
             self.tail_note()
         ));
-        body.join("\n")
+        result
     }
 
-    fn cargo(&self) -> String {
-        let diagnostics = compiler::parse(self.log);
-        let tests = if self.kind == Kind::Test {
-            testlog::parse(self.log)
+    pub fn report(&self, reader: impl BufRead) -> io::Result<String> {
+        let mut excerpt = Excerpt::default();
+        let mut diagnostics = compiler::Parser::default();
+        let mut tests = testlog::Parser::default();
+        let mut patch = Patch::default();
+        let diff = matches!(self.kind, Kind::Diff(_)) && self.code <= 1;
+        let git = matches!(self.kind, Kind::Git(_)) && self.code == 0;
+        let cargo = matches!(self.kind, Kind::Test | Kind::Build);
+        let failure = self.code != 0 && !diff;
+        let first = if diff {
+            100
+        } else if git {
+            60
+        } else if failure {
+            WHOLE
         } else {
-            Tests::default()
+            0
         };
-        let mut what = tests
-            .summary
-            .as_ref()
-            .map_or_else(String::new, |s| format!(": {s}"));
-        what.push_str(&warnings(diagnostics.warnings));
-        if self.code == 0 {
-            return self.success(&what);
-        }
-        self.failed(failures(&diagnostics, &tests), &what)
-    }
-
-    /// A diff is what was asked for, so it prints on success too.
-    fn diff(&self) -> String {
-        // `--exit-code` returns 1 when there are differences.
-        if self.code > 1 {
-            return self.failed(Vec::new(), "");
-        }
-        if self.log.is_empty() {
-            return self.success(": no differences");
-        }
-        let (mut out, cut) = diff::compact(self.log).unwrap_or_else(|| {
-            // `--stat`, `--name-only` and the like are already short.
-            let lines: Vec<&str> = self.log.lines().collect();
-            let shown = lines.len().min(100);
-            let out = lines[..shown].iter().map(|l| (*l).to_string()).collect();
-            (out, lines.len() - shown)
-        });
-        if cut > 0 {
-            out.push(format!("cut: {cut} lines; full output: {}", self.log_path));
-        }
-        out.join("\n")
-    }
-
-    /// The text to print.
-    pub fn report(&self) -> String {
-        match self.kind {
-            Kind::Build | Kind::Test => self.cargo(),
-            Kind::Diff(_) => self.diff(),
-            Kind::Git(_) => self.git(),
-            Kind::Fmt | Kind::Other if self.code == 0 => {
-                let lines = self.log.lines().count();
-                self.success(&format!(", {lines} lines"))
+        log::lines(reader, |line| {
+            excerpt.line(line, first, failure);
+            if cargo {
+                diagnostics.line(line);
             }
-            Kind::Fmt | Kind::Other => self.failed(Vec::new(), ""),
-        }
-    }
-
-    /// Status, log and show are what was asked for, so they print on success.
-    fn git(&self) -> String {
-        if self.code != 0 {
-            return self.failed(Vec::new(), "");
-        }
-        if self.log.is_empty() {
-            return self.success(": nothing to show");
-        }
-        wrap::bounded(self.log, self.log_path)
+            if self.kind == Kind::Test {
+                tests.line(line);
+            }
+            if diff {
+                patch.line(line);
+            }
+        })?;
+        let text = if cargo {
+            let diagnostics = diagnostics.finish();
+            let tests = tests.finish();
+            let mut what = tests
+                .summary
+                .as_ref()
+                .map_or_else(String::new, |s| format!(": {s}"));
+            what.push_str(&warnings(diagnostics.warnings));
+            if failure {
+                let body = failures(diagnostics, tests);
+                self.failed(
+                    if body.is_empty() {
+                        excerpt.failure()
+                    } else {
+                        body
+                    },
+                    &what,
+                )
+            } else {
+                self.success(&what)
+            }
+        } else if failure {
+            self.failed(excerpt.failure(), "")
+        } else if diff && excerpt.total == 0 {
+            if self.code == 1 {
+                format!(
+                    "differences found (exit 1): {} {}",
+                    self.command,
+                    self.tail_note()
+                )
+            } else {
+                self.success(": no differences")
+            }
+        } else if git && excerpt.total == 0 {
+            self.success(": nothing to show")
+        } else if diff || git {
+            let (mut output, cut) = patch.finish().unwrap_or_else(|| {
+                let omitted = excerpt.total - excerpt.first.len();
+                (
+                    excerpt.first.iter().map(|line| wrap::short(line)).collect(),
+                    omitted,
+                )
+            });
+            if cut != 0 {
+                output.push(format!("cut: {cut} lines; full output: {}", self.log_path));
+            }
+            output.join("\n")
+        } else {
+            self.success(&format!(", {} lines", excerpt.total))
+        };
+        Ok(text)
     }
 }
 
@@ -229,11 +236,11 @@ mod tests {
             kind,
             command: "cmd",
             code,
-            log,
             log_path: "L",
             seconds: 0.0,
         }
-        .report()
+        .report(log.as_bytes())
+        .unwrap()
     }
 
     #[test]

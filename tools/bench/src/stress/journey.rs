@@ -61,7 +61,7 @@ impl Journey {
         ALL.iter().find(|(_, n)| *n == name).map(|(j, _)| *j)
     }
 
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         ALL.iter().find(|(j, _)| *j == self).map_or("", |(_, n)| n)
     }
 
@@ -193,8 +193,10 @@ impl Run<'_> {
 pub(super) fn run(options: &Options) -> Result<Duration> {
     let journey = options.journey.ok_or("--journey needs a name")?;
     if let Some(reason) = journey.unavailable(options) {
-        println!("bench-stress journey {}: skipped, {reason}", journey.name());
-        return Ok(Duration::ZERO);
+        return Err(format!(
+            "bench-stress journey {} unavailable: {reason}",
+            journey.name()
+        ));
     }
     let (scale_text, outputs) = journey.setup(options);
     let scale: f64 = scale_text.parse().map_err(|e| format!("--scale: {e}"))?;
@@ -238,7 +240,8 @@ pub(super) fn run(options: &Options) -> Result<Duration> {
     let mut input = Input::start(&mut session, bin, &options.size, scale)?;
     let mut launcher = Launcher::new(&session, bin)?;
     let cli = Some(bin.join("stilra-profile"));
-    let mut collector = Collector::start(&session, &[], options.perf, cli)?.without_archive();
+    let mut collector =
+        Collector::start(&session, &[], options.perf, cli, &options.out)?.without_archive();
     input.memory = Some(memory::Context::new(pid, &session.path, &collector.folder));
     println!(
         "bench-stress journey {}: {} at scale {}",

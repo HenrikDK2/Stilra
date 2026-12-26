@@ -67,9 +67,9 @@ prepare() {
     if command -v nix >/dev/null 2>&1 && [[ -f $root/flake.nix ]]; then
         # flake.nix builds the shell from nix/ too (packages.nix, the toolchain pin).
         local inputs files=() input key cache log
-        shopt -s globstar nullglob
-        inputs=("$root"/flake.nix "$root"/flake.lock* "$root"/rust-toolchain.toml* "$root"/nix/**)
-        shopt -u globstar nullglob
+        shopt -s globstar nullglob dotglob
+        inputs=("$root"/flake.nix "$root"/flake.lock* "$root"/rust-toolchain.toml* "$root"/nix/** "$root"/tools/scripts/dev/mold-linker)
+        shopt -u globstar nullglob dotglob
         ! inside || return 0
         for input in "${inputs[@]}"; do
             [[ ! -f $input ]] || files+=("$input")

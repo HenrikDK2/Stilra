@@ -1,4 +1,4 @@
-//! Which command is being run, found anywhere in it so wrappers like `nix develop -c` work.
+//! Classify the executable, following wrappers that name a command in argv.
 
 use std::path::Path;
 
@@ -45,35 +45,70 @@ fn subcommand(args: &[String], from: usize) -> Option<(usize, &str)> {
 /// Whether the command is a full gate (`stilra-dev gate`, `just gate`, or `cargo xtask gate`),
 /// wherever it sits behind wrappers.
 pub fn is_gate(args: &[String]) -> bool {
-    args.iter().enumerate().any(|(at, arg)| {
-        let program = Path::new(arg).file_name().and_then(|n| n.to_str());
-        match program {
-            Some("stilra-dev" | "just") => {
-                subcommand(args, at + 1).is_some_and(|(_, g)| g == "gate")
-            }
-            Some("cargo") => subcommand(args, at + 1).is_some_and(|(xtask, name)| {
-                name == "xtask" && subcommand(args, xtask + 1).is_some_and(|(_, g)| g == "gate")
-            }),
-            _ => false,
+    let Some((at, program)) = executable(args) else {
+        return false;
+    };
+    match (program, subcommand(args, at + 1)) {
+        ("stilra-dev" | "just", Some((_, "gate"))) => true,
+        ("cargo", Some((xtask, "xtask"))) => {
+            subcommand(args, xtask + 1).is_some_and(|(_, name)| name == "gate")
         }
-    })
+        _ => false,
+    }
+}
+
+fn env_command(args: &[String], mut at: usize) -> Option<usize> {
+    while let Some(word) = args.get(at) {
+        at += match word.as_str() {
+            "-u" | "--unset" | "-C" | "--chdir" => 2,
+            "--" | "-" | "-i" | "--ignore-environment" => 1,
+            word if word.starts_with("--unset=") || word.starts_with("--chdir=") => 1,
+            word if !word.starts_with('-') && word.contains('=') => 1,
+            word if !word.starts_with('-') => return Some(at),
+            _ => return None,
+        };
+    }
+    None
+}
+
+fn executable(args: &[String]) -> Option<(usize, &str)> {
+    let mut at = 0;
+    loop {
+        let word = args.get(at)?;
+        let program = Path::new(word).file_name()?.to_str()?;
+        at = match program {
+            "env" => env_command(args, at + 1)?,
+            "nix" => {
+                let (sub, "develop" | "shell") = subcommand(args, at + 1)? else {
+                    return None;
+                };
+                let command = args[sub + 1..]
+                    .iter()
+                    .position(|arg| matches!(arg.as_str(), "-c" | "--command"))?;
+                sub + 2 + command
+            }
+            "dev-env" | "execute" if word.contains("tools/devtools/") => at + 1,
+            "dev" if word.contains("tools/scripts/dev/") => at + 1,
+            _ => return Some((at, program)),
+        };
+    }
 }
 
 pub fn detect(args: &[String]) -> Kind {
-    for (at, arg) in args.iter().enumerate() {
-        let program = Path::new(arg).file_name().and_then(|n| n.to_str());
-        let found = subcommand(args, at + 1);
-        let kind = match (program, found) {
-            (Some("cargo"), Some((_, "check" | "c" | "clippy" | "build" | "b"))) => Kind::Build,
-            (Some("cargo"), Some((_, "nextest" | "test" | "t"))) => Kind::Test,
-            (Some("git"), Some((diff, "diff"))) => Kind::Diff(diff),
-            (Some("git"), Some((at, "status" | "log" | "show"))) => Kind::Git(at),
-            (Some("cargo"), Some((_, "fmt"))) if !args.iter().any(|a| a == "--check") => Kind::Fmt,
-            _ => continue,
-        };
-        return kind;
+    let Some((at, program)) = executable(args) else {
+        return Kind::Other;
+    };
+    match (program, subcommand(args, at + 1)) {
+        ("cargo", Some((_, "check" | "c" | "clippy" | "build" | "b"))) => Kind::Build,
+        ("cargo", Some((_, "nextest" | "test" | "t"))) => Kind::Test,
+        ("journey-boot", _) => Kind::Test,
+        ("git", Some((diff, "diff"))) => Kind::Diff(diff),
+        ("git", Some((at, "status" | "log" | "show"))) => Kind::Git(at),
+        ("cargo", Some((fmt, "fmt"))) if !args[fmt + 1..].iter().any(|a| a == "--check") => {
+            Kind::Fmt
+        }
+        _ => Kind::Other,
     }
-    Kind::Other
 }
 
 #[cfg(test)]
@@ -98,6 +133,10 @@ mod tests {
         assert_eq!(of("git branch"), Kind::Other);
         assert_eq!(of("cargo xtask gate"), Kind::Other);
         assert_eq!(of("echo cargo"), Kind::Other);
+        assert_eq!(of("echo git diff cargo fmt"), Kind::Other);
+        assert_eq!(of("git grep cargo fmt"), Kind::Other);
+        assert_eq!(of("env -u git MODE=debug git diff"), Kind::Diff(5));
+        assert_eq!(of("nix shell nixpkgs --command env cargo test"), Kind::Test);
     }
 
     #[test]
@@ -112,5 +151,7 @@ mod tests {
         assert!(!is("cargo xtask docs"));
         assert!(!is("cargo check gate"));
         assert!(!is("echo xtask gate"));
+        assert!(!is("echo just gate"));
+        assert!(is("env MODE=ci just gate"));
     }
 }

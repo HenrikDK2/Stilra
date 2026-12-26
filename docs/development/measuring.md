@@ -14,6 +14,7 @@ Measure speed so a loaded machine cannot excuse a result. Time with `just measur
 
 ## Tools
 
-- `just measure CMD...` takes an exclusive lock (one timing run at a time across agents) and pins `CMD` to four cores (the last four, or `MEASURE_CORES`). It prints the cores and load.
+- `just measure CMD...` takes an exclusive lock (one timing run at a time across agents) and pins `CMD` to four cores (the last four allowed by CPU affinity, or `MEASURE_CORES`). It prints the cores and load.
 - `just compile-bench --base REF --head REF [--prefixes]` measures `stilra-wm` rebuild cost by default in warm lanes (`sccache` off), using user instructions (`perf stat`) or wall time.
-- Microbenchmarks isolate base and head checkouts by role and exact reference. Cached executables are reused only while their SHA-256 digests match.
+- Compile comparisons require each `--touch` crate in the selected build's dependency closure. Compile and microbench commands hold their lanes through measurement. Microbench cache entries include compiler settings and the head's overlaid sources, and executable digests must match.
+- [Startup](startup.md) keeps client CPU and compositor CPU in separate series. CPU is sampled when the bench observes the applied commit. Missing readings keep their position in JSON as `null`.

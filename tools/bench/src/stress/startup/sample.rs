@@ -1,16 +1,19 @@
 //! One measured launch: wall time to the first mapped frame, CPU or instructions.
 
 use crate::common::Result;
-use crate::compile::measure::{parse_perf, perf_available};
+use crate::compile::measure::perf_available;
+use crate::stress::instructions::Counter;
 use std::fs;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::OnceLock;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Run {
     pub wall_ms: f64,
-    pub cpu_ms: f64,
+    pub cpu_ms: Option<f64>,
+    pub wm_cpu_ms: Option<f64>,
+    pub cpu_observation_delay_ms: Option<f64>,
     pub instructions: Option<u64>,
     /// After the applied commit, not startup: pacing, app work, wm settle and dump polling.
     pub settle: Vec<super::phase::Phase>,
@@ -27,50 +30,12 @@ pub(super) fn drop_caches() -> bool {
     fs::write("/proc/sys/vm/drop_caches", "3").is_ok() && *ALLOWED.get_or_init(|| true)
 }
 
-/// `perf stat` attached to `pid`, counting user instructions until [`Counter::finish`].
-pub(super) struct Counter {
-    child: Child,
-    file: std::path::PathBuf,
-}
-
-pub(super) fn counter(pid: u32, dir: &Path) -> Option<Counter> {
+pub(super) fn counter(pid: u32, dir: &Path) -> Result<Option<Counter>> {
     static PERF: OnceLock<bool> = OnceLock::new();
-
     if !*PERF.get_or_init(perf_available) {
-        return None;
+        return Ok(None);
     }
-
-    let file = dir.join(format!("perf-{pid}.txt"));
-    let child = Command::new("perf")
-        .args([
-            "stat",
-            "-x,",
-            "-e",
-            "instructions:u",
-            "-p",
-            &pid.to_string(),
-            "-o",
-        ])
-        .arg(&file)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-
-    Some(Counter { child, file })
-}
-
-impl Counter {
-    pub(super) fn finish(mut self) -> Option<u64> {
-        let _ = Command::new("kill")
-            .args(["-INT", &self.child.id().to_string()])
-            .status();
-        let _ = self.child.wait();
-        let count = parse_perf(&fs::read_to_string(&self.file).ok()?);
-        let _ = fs::remove_file(&self.file);
-
-        count
-    }
+    Counter::for_startup(pid, dir.join(format!("perf-{pid}.txt"))).map(Some)
 }
 
 /// Median and relative half-IQR (percent) of `values`.
@@ -95,15 +60,6 @@ pub(super) fn median_noise(values: &[f64]) -> (f64, f64) {
     };
 
     (median, noise)
-}
-
-pub(super) fn kill_group(pid: u32) -> Result<()> {
-    let pid = i32::try_from(pid).map_err(|_| format!("pid {pid}"))?;
-
-    // The group may already be gone (ESRCH): nothing is left to stop.
-    let _ = crate::signal::send(-pid, crate::signal::KILL);
-
-    Ok(())
 }
 
 #[cfg(test)]

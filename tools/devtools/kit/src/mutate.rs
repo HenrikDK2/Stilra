@@ -1,7 +1,9 @@
 //! `mutate FILE:LINE OLD NEW -- TEST_ARGS...`: make one edit in a scratch copy of the
 //! worktree, run the tests there, say whether they caught it, and undo the edit.
 
-use std::collections::BTreeSet;
+mod snapshot;
+
+pub(crate) use snapshot::{Files, listed, sync};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -48,77 +50,8 @@ pub fn apply(text: &str, line: usize, old: &str, new: &str) -> Result<String, St
     Ok(lines.concat())
 }
 
-/// Tracked and untracked, not ignored, files of the worktree at `root`. Submodules are listed
-/// as one folder each and stay out: they hold no code of the workspace.
-pub(crate) fn listed(root: &Path) -> Result<BTreeSet<String>, String> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args([
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ])
-        .output()
-        .map_err(|e| format!("cannot run git: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "git ls-files: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    let text = String::from_utf8(out.stdout).map_err(|_| "a file name is not UTF-8")?;
-    Ok(text
-        .split('\0')
-        .filter(|p| !p.is_empty() && !root.join(p).is_dir())
-        .map(str::to_string)
-        .collect())
-}
-
 fn io(path: &Path) -> impl Fn(std::io::Error) -> String + '_ {
     move |e| format!("{}: {e}", path.display())
-}
-
-/// Makes `copy` hold the same `files` as `from`, writing only those that differ so
-/// cargo rebuilds only what changed. Removes what an earlier sync left that is now gone.
-pub fn sync(from: &Path, copy: &Path, files: &BTreeSet<String>) -> Result<usize, String> {
-    let manifest = copy.join(".kit-files");
-    let earlier = match fs::read_to_string(&manifest) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        read => read.map_err(io(&manifest))?,
-    };
-    let mut written = 0;
-    for file in files {
-        let (source, dest) = (from.join(file), copy.join(file));
-        let bytes = match fs::read(&source) {
-            // A tracked file deleted in the worktree.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            read => read.map_err(io(&source))?,
-        };
-        if fs::read(&dest).ok().as_ref() != Some(&bytes) {
-            if let Some(parent) = dest.parent() {
-                fs::create_dir_all(parent).map_err(io(parent))?;
-            }
-            fs::write(&dest, &bytes).map_err(io(&dest))?;
-            let mode = fs::metadata(&source).map_err(io(&source))?.permissions();
-            fs::set_permissions(&dest, mode).map_err(io(&dest))?;
-            written += 1;
-        }
-    }
-    for gone in earlier
-        .lines()
-        .filter(|f| !files.contains(*f) || !from.join(f).exists())
-    {
-        let dest = copy.join(gone);
-        if dest.exists() {
-            fs::remove_file(&dest).map_err(io(&dest))?;
-        }
-    }
-    let list: Vec<&str> = files.iter().map(String::as_str).collect();
-    fs::write(&manifest, list.join("\n")).map_err(io(&manifest))?;
-    Ok(written)
 }
 
 /// The file's path relative to the worktree, from a path relative to the current folder.
@@ -148,8 +81,23 @@ pub fn verdict(code: i32) -> (&'static str, u8) {
 /// Makes `copy` a repository root of its own. The tools look upwards for `.git`; without one
 /// they would find the worktree around the copy and test that, where the edit is missing.
 pub(crate) fn own_root(copy: &Path) -> Result<(), String> {
-    if copy.join(".git").exists() {
-        return Ok(());
+    if !fs::symlink_metadata(copy).map_err(io(copy))?.is_dir() {
+        return Err(format!(
+            "{} is not a plain snapshot directory",
+            copy.display()
+        ));
+    }
+    let dot_git = copy.join(".git");
+    match fs::symlink_metadata(&dot_git) {
+        Ok(meta) if meta.is_dir() => return Ok(()),
+        Ok(_) => {
+            return Err(format!(
+                "{} is not a private Git directory",
+                dot_git.display()
+            ));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(io(&dot_git)(error)),
     }
     let made = Command::new("git")
         .args(["init", "--quiet"])
@@ -166,8 +114,13 @@ pub(crate) fn own_root(copy: &Path) -> Result<(), String> {
 }
 
 /// Runs the tests of the scratch copy in the sandbox and build of `test-crates`.
-fn test(root: &Path, copy: &Path, test_args: &[String]) -> Result<(i32, String), String> {
-    let log = spawn::log_path(root, "mutate")?;
+fn test(
+    root: &Path,
+    copy: &Path,
+    test_args: &[String],
+    name: &str,
+) -> Result<(i32, String), String> {
+    let log = spawn::log_path(root, name)?;
     let mut command = Command::new(root.join("tools/scripts/dev/sandbox"));
     command.current_dir(copy).args(cargo::given(test_args));
     spawn::logged(&mut command, &log)
@@ -191,8 +144,14 @@ pub fn main(args: &[String], out: &mut String) -> Outcome {
     let dest = copy.join(&file);
     let original = fs::read_to_string(&dest).map_err(io(&dest))?;
     let mutated = apply(&original, line, old, new)?;
+    let (control, output) = test(&root, &copy, test_args, "mutate-control")?;
+    if control != 0 {
+        sayln!(out, "UNDECIDED: unmutated control exited {control}");
+        say!(out, "{}", spawn::tail(&output, SHOWN));
+        return Ok(3);
+    }
     fs::write(&dest, mutated).map_err(io(&dest))?;
-    let result = test(&root, &copy, test_args);
+    let result = test(&root, &copy, test_args, "mutate");
     fs::write(&dest, &original).map_err(io(&dest))?;
     let (code, text) = result?;
     let (said, exit) = verdict(code);
@@ -254,12 +213,12 @@ mod tests {
         fs::create_dir_all(from.join("d")).unwrap();
         fs::write(from.join("d/a"), "1").unwrap();
         fs::write(from.join("b"), "2").unwrap();
-        let both: BTreeSet<String> = ["d/a".into(), "b".into()].into();
+        let both: Files = ["d/a".into(), "b".into()].into();
         assert_eq!(sync(&from, &copy, &both).unwrap(), 2);
         assert_eq!(sync(&from, &copy, &both).unwrap(), 0);
         fs::write(from.join("d/a"), "3").unwrap();
         fs::remove_file(from.join("b")).unwrap();
-        let one: BTreeSet<String> = ["d/a".into()].into();
+        let one: Files = ["d/a".into()].into();
         assert_eq!(sync(&from, &copy, &one).unwrap(), 1);
         assert_eq!(fs::read_to_string(copy.join("d/a")).unwrap(), "3");
         assert!(!copy.join("b").exists());
@@ -272,7 +231,7 @@ mod tests {
         let (from, copy) = (dir.join("from"), dir.join("copy"));
         // Reading a folder as a file fails with something other than "not found".
         fs::create_dir_all(from.join("x")).unwrap();
-        let listed: BTreeSet<String> = ["x".into()].into();
+        let listed: Files = ["x".into()].into();
         let error = sync(&from, &copy, &listed).unwrap_err();
         fs::remove_dir_all(&dir).unwrap();
         assert!(
@@ -309,7 +268,7 @@ mod tests {
         );
         let found = listed(&dir).unwrap();
         fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(found, ["a".to_string()].into());
+        assert_eq!(found, [PathBuf::from("a")].into());
     }
 
     #[test]

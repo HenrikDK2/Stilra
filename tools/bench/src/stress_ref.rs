@@ -16,6 +16,7 @@ mod wmlog;
 
 use crate::common::{Result, finish, repo};
 use manifest::Manifest;
+pub(crate) use options::validate_lane;
 use options::{Baseline, Options};
 use paths::Paths;
 use run::run_one;
@@ -27,6 +28,7 @@ use std::time::Instant;
 #[derive(Default)]
 struct Work {
     created: bool,
+    cache_lease: Option<crate::lane::Lease>,
     incomplete: bool,
     /// A stored baseline already covers this commit: nothing to build or run.
     skip: bool,
@@ -104,7 +106,8 @@ fn prepare(
             .map_or(String::new(), |lane| format!(", lane {lane}")),
         options.runs * options.workloads.len()
     );
-    if !cache::checkout(paths, &revision, options.lane.as_deref()) {
+    work.cache_lease = cache::checkout(paths, &revision, options.lane.as_deref())?;
+    if work.cache_lease.is_none() {
         revision::add(paths, &revision)?;
     }
     work.created = true;
@@ -214,6 +217,20 @@ fn run_inner(args: &[String]) -> Result<()> {
         Ok(()) => {}
     }
     complete(&paths, &mut manifest, &work)
+}
+
+pub(crate) fn pin_batch(reference: &str) -> Result<String> {
+    let stamp = format!(
+        "batch-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::UNIX_EPOCH
+            .elapsed()
+            .map_err(|error| error.to_string())?
+            .as_nanos()
+    );
+    let log = repo::root().join(format!(".target/stress-batch/{stamp}.log"));
+    revision::resolve_at(repo::root(), &log, &stamp, reference)
+        .map_err(|error| format!("{reference}: {error}; log {}", log.display()))
 }
 
 pub fn run(args: &[String]) -> ExitCode {

@@ -19,7 +19,7 @@ pub(super) const MAPPED: &str = "commit→mapped";
 pub(super) struct Phase {
     pub name: String,
     pub wall_ms: f64,
-    pub cpu_ms: f64,
+    pub cpu_ms: Option<f64>,
     /// Million user instructions, where `perf_event_open` is allowed.
     pub mega: Option<f64>,
 }
@@ -61,7 +61,7 @@ pub(super) fn parse_mark(line: &str) -> Option<Mark> {
 pub(super) fn split(
     spawned_ns: u64,
     mapped_ns: u64,
-    total_cpu_ns: u64,
+    total_cpu_ns: Option<u64>,
     marks: &[Mark],
 ) -> Vec<Phase> {
     let ms = |ns: u64| ns as f64 / 1e6;
@@ -69,20 +69,22 @@ pub(super) fn split(
     let mut phases = Vec::new();
     let committed = marks
         .iter()
-        .find(|mark| mark.name == "first-commit" && mark.mono_ns <= mapped_ns)
+        .find(|mark| {
+            mark.name == "first-commit" && (spawned_ns..=mapped_ns).contains(&mark.mono_ns)
+        })
         .map(|mark| mark.mono_ns);
     let until = committed.unwrap_or(mapped_ns);
 
     for (index, mark) in marks
         .iter()
-        .filter(|mark| mark.mono_ns <= until)
+        .filter(|mark| (spawned_ns..=until).contains(&mark.mono_ns))
         .enumerate()
     {
         let name = if index == 0 { EXEC } else { &mark.name };
         // The entry mark's CPU time already includes exec and dynamic linking.
         let (wall, spent) = (
             mark.mono_ns.saturating_sub(at),
-            mark.cpu_ns.saturating_sub(cpu),
+            mark.cpu_ns.checked_sub(cpu),
         );
 
         let mega = mark
@@ -93,7 +95,7 @@ pub(super) fn split(
         phases.push(Phase {
             name: name.to_owned(),
             wall_ms: ms(wall),
-            cpu_ms: ms(spent),
+            cpu_ms: spent.map(ms),
             mega,
         });
         (at, cpu) = (mark.mono_ns.max(at), mark.cpu_ns.max(cpu));
@@ -103,7 +105,9 @@ pub(super) fn split(
     phases.push(Phase {
         name: if committed.is_some() { MAPPED } else { GAP }.to_owned(),
         wall_ms: ms(mapped_ns.saturating_sub(at)),
-        cpu_ms: ms(total_cpu_ns.saturating_sub(cpu)),
+        cpu_ms: total_cpu_ns
+            .and_then(|total| total.checked_sub(cpu))
+            .map(ms),
         mega: None,
     });
 
@@ -144,12 +148,15 @@ mod tests {
                 instructions: Some(7_000_000),
             },
         ];
-        let phases = split(0, 10_000_000, 2_000_000, &marks);
+        let phases = split(0, 10_000_000, Some(2_000_000), &marks);
         let names: Vec<_> = phases.iter().map(|phase| phase.name.as_str()).collect();
 
         assert_eq!(names, [EXEC, "config", "wayland", GAP]);
         assert_eq!(phases.iter().map(|phase| phase.wall_ms).sum::<f64>(), 10.0);
-        assert_eq!(phases.iter().map(|phase| phase.cpu_ms).sum::<f64>(), 2.0);
+        assert_eq!(
+            phases.iter().filter_map(|phase| phase.cpu_ms).sum::<f64>(),
+            2.0
+        );
         assert_eq!((phases[0].wall_ms, phases[3].wall_ms), (1.0, 7.0));
         assert_eq!((phases[1].mega, phases[2].mega), (Some(5.0), Some(2.0)));
     }

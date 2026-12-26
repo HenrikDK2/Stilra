@@ -150,6 +150,32 @@ fn a_directory_without_scores_asks_for_a_report_rebuild() {
     assert!(err.contains("stilra-profile report"));
 }
 
+#[test]
+fn malformed_inputs_leave_the_prior_ledger_intact() {
+    let dir = TempDir::new("ledger-malformed");
+    let good = capture(&dir, "good");
+    let broken = capture(&dir, "broken");
+    let out = dir.write("saved.md", "previous ledger");
+    let args = [good, broken, out.to_string_lossy().into_owned()];
+    for (name, invalid) in [("report.json", "{"), ("scores.json", r#"{"rows":[false]}"#)] {
+        let original = if name == "report.json" {
+            REPORT
+        } else {
+            SCORES
+        };
+        dir.write(format!("broken/{name}"), invalid);
+        assert!(super::ledger(&args).unwrap_err().contains(name));
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "previous ledger");
+        dir.write(format!("broken/{name}"), original);
+    }
+    super::ledger(&args).unwrap();
+    assert!(
+        std::fs::read_to_string(out)
+            .unwrap()
+            .contains("captures: 2")
+    );
+}
+
 const WRAPPED_SCORES: &str = r#"{"version":1,"captures":["a"],"totals":[3],"rows":[
 {"area":"ram","weight":4,"key":"report:gauges.all.processes.wm.pss_kib","label":".stilra-wm-wrap (7)","values":[125000],"scores":[3.0],"rank_score":3},
 {"area":"other-ram","weight":1,"key":"report:gauges.all.processes.other.pss_kib","label":".stilra-files-w (8)","values":[44000],"scores":[0.4],"rank_score":0.4},

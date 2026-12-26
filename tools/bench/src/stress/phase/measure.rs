@@ -29,13 +29,7 @@ impl Pending {
         if let (Some(memory), Some(before), Some(after)) =
             (&mut input.memory, self.before, self.after)
         {
-            memory.record(
-                self.phase.name,
-                self.phase.window.start,
-                self.phase.window.end,
-                before,
-                after,
-            )?;
+            memory.record(&self.phase, before, after)?;
         }
         Ok(self.phase)
     }

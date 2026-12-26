@@ -110,6 +110,19 @@ fn a_change_under_nix_evaluates_the_flake_again() -> Outcome {
 }
 
 #[test]
+fn a_hidden_nested_flake_input_invalidates_the_cache() -> Outcome {
+    let checkout = Checkout::new("nested-hidden")?;
+    fs::create_dir(checkout.root.join("nix/.nested"))?;
+    let nested = checkout.root.join("nix/.nested/.input.nix");
+    fs::write(&nested, "one")?;
+    checkout.run(":", &[])?;
+    fs::write(&nested, "two")?;
+    checkout.run(":", &[])?;
+    assert_eq!(checkout.evaluations(), 2);
+    Ok(())
+}
+
+#[test]
 fn the_dev_wrappers_shell_is_kept_until_its_inputs_change() -> Outcome {
     let checkout = Checkout::new("inside")?;
     let env = [("STILRA_DEV_ENV", ".target/dev-env/0123456789abcdef.sh")];
