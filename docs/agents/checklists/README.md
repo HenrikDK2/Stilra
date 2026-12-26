@@ -1,6 +1,6 @@
 # Stilra failure checklists
 
-Apply these project checks in addition to the base harness checklists. Cite the test or measurement for each applicable item in the [verification handoff](../roles/runner.md).
+Apply the relevant checks to each change. Cite the test or measurement for each applicable item in the [verification handoff](../roles/runner.md).
 
 | Work | Checklist |
 | --- | --- |

@@ -8,7 +8,6 @@ Set up a checkout and follow the branch and CI rules. You need x86_64 Linux with
 git clone https://github.com/HenrikDK2/Stilra.git
 cd Stilra
 git switch dev
-git submodule update --init -- .agent-harness
 nix develop
 just doctor
 just build-dev
@@ -20,7 +19,7 @@ Read [style](coding-style.md), [architecture](architecture.md), [usage](../READM
 
 ## Branches and pushing
 
-- Start isolated worktrees from fresh `origin/dev`. Initialize the [pinned agent harness](agent-harness.md) in each.
+- Start isolated worktrees from fresh `origin/dev`.
 - One authorized integrator pushes checked increments to `dev`. If a push is rejected, fetch, reconcile and retest. Never force-push.
 - Keep parallel work local until merge. Coordinate fixes.
 

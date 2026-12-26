@@ -4,7 +4,6 @@
 - `just journey [CASE]`: session tests; `--full`: extended.
 - `just tool journey-skips LOG`: skips.
 - `just vm-test`: session integration.
-- `python3 tools/devtools/tests/branch.py`: branch ledger.
 
 ## Journeys
 

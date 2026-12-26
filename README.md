@@ -21,7 +21,6 @@ Then run `stilra-session` from a local TTY. [Installation](docs/usage/install.md
 ```sh
 git clone https://github.com/HenrikDK2/Stilra.git
 cd Stilra
-git submodule update --init -- .agent-harness
 nix develop
 ```
 

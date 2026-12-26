@@ -26,7 +26,7 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 ## Maintenance
 
-[Tools](tool-index.md), [ABI pins](upstream-pins.md). [Harness gates](agent-harness.md#updating-the-pin) check provider paths, production references and guide coverage. [Roadmap](../roadmap.md) uncapped.
+[Tools](tool-index.md), [ABI pins](upstream-pins.md). [Roadmap](../roadmap.md) retired HARNESS-01, H2a, H2b and H28-01 with their integrations.
 
 [Launcher](launchers.md#host-tools). [Nightly](checks.md). [Iteration](iteration.md), [APIs](thin-crates.md).
 

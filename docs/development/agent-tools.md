@@ -1,10 +1,6 @@
 # Agent tools
 
-Use the [harness](agent-harness.md) for branch state, code analysis and receipts. Run project review and profiling recipes through Just with [CPU controls](cpu-cap.md).
-
-## Branch ledger and receipts
-
-`bin/agent branch` records contracts and reviews; `bin/agent run` keeps a check's output as proof. See [the branch ledger](branch-ledger.md).
+Run project review and profiling recipes through Just with [CPU controls](cpu-cap.md). Record the tested commit, commands, results and any unresolved findings in the [review handoff](../agents/roles/reviewer.md).
 
 ## Runner checks
 
@@ -12,7 +8,7 @@ Use the [harness](agent-harness.md) for branch state, code analysis and receipts
 
 ## Compare revisions
 
-Index each revision with `bin/agent index refresh . --sha SHA`. Use `bin/agent analyze diff BASE_SHA --sha HEAD_SHA --callers` for symbol changes and `just run git diff BASE...HEAD -- FILE` for one patch.
+Use `git diff --stat BASE...HEAD` for the scope, `just run git diff BASE...HEAD -- FILE` for one patch and `git grep -n -w NAME HEAD -- "*.rs"` to check callers at the proposed revision.
 
 ## Mutation check: just mutate
 

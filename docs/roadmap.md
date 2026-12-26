@@ -100,7 +100,7 @@ The first snapshot covered 566 review IDs through L163, P157, H39 and M44. The s
 - **Confirmed** and **Code evidence** describe observed results or source behavior. Hardware reachability and user impact may still need verification.
 - **Investigate** and **Needs verification** mark hypotheses, coverage gaps or possible costs. Each check below is proposed unless an observed result is explicitly stated.
 - **Disproved** retains a negative result to avoid repeating work. **Requested** identifies unimplemented product scope.
-- **Owner approval required** marks protected work, including changes to developer checks, CI, baselines, toolchain or dependency policy and the harness pin. This is a scope restriction, independent of confidence. Upstream changes belong with the component owner.
+- **Owner approval required** marks protected work, including changes to developer checks, CI, baselines, toolchain or dependency policy. This is a scope restriction, independent of confidence. Upstream changes belong with the component owner.
 
 Source locations refer to the snapshot. Search by ID for an individual finding. The proposed checks are intended to distinguish the suspected failure from a passing control.
 
@@ -2686,29 +2686,6 @@ The scaled HDR claim exceeds unscaled test coverage. Filtered and animated textu
 - **Source** · `docs/development/development-log.md:55`, `packages/stilra-wm/main/src/render/hdr_surface/foreground.rs:18`
 - **Verification** · Compare scaled and unscaled inputs including opaque ten-bit copy eligibility. Separate software output from display luminance.
 
-### Harness
-
-**HARNESS-01** · Compatibility review · pin change requires owner approval
-
-The local harness at 6d05984 replaces commands expected by the pinned 88b4caa shims. Updating the pin alone would leave hooks, checks and overlays incompatible.
-
-- **Source** · `bin/branch:6`, `tools/dev/src/checks/harness.rs:72`, `.gitmodules`
-- **Verification** · Compare clean and linked checkouts, verify the approved doctor command and detect stale plugin copies or missing executables.
-
-**H2a** · Investigate · owner approval required
-
-Checking only the set of band names lets duplicate entries and missing model values pass.
-
-- **Source** · `tools/dev/src/checks/harness/profiles.rs:140`
-- **Verification** · Reject missing and blank models and duplicate provider rows.
-
-**H2b** · Investigate · owner approval required
-
-The JSONC scanner accepts a valid prefix followed by an unterminated block comment.
-
-- **Source** · `tools/dev/src/checks/harness/profiles.rs:21`
-- **Verification** · Reject malformed suffixes and preserve valid URLs and quoted comment markers.
-
 ### Command runner
 
 **RUN-01** · Needs verification
@@ -3456,13 +3433,6 @@ Partial timing sets can replace prior records when some samples fail to parse.
 
 - **Source** · `tools/devtools/kit/src/slowest.rs:226`
 - **Verification** · Verify parse failure, incomplete journey and previous record retention with H6-05.
-
-**H28-01** · Upstream only · owner approval required for pin changes
-
-Mirrored harness tests cover individual handlers but leave actual event wiring and recovery unverified.
-
-- **Source** · `.opencode/compact/index.ts:447`
-- **Verification** · Retain fixture coverage, clarify testing boundary without editing vendor or harness files.
 
 ### Benchmark isolation
 

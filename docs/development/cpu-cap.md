@@ -6,4 +6,4 @@
 
 Without user systemd, including many CI environments, `just run` executes directly. The [logging and output limits](devtools.md) still apply. Check the host quota before comparing timings.
 
-Stilra's `.opencode/opencode.jsonc` restricts direct systemd commands, cgroup access and changes to the cap scripts. Use `just cpu-cap` to apply the shared settings.
+Use `just cpu-cap` to apply the shared settings.

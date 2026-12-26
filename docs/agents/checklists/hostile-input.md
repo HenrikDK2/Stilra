@@ -1,6 +1,6 @@
 # Stilra untrusted input and files
 
-Apply the base [hostile-input checklist](../../../.agent-harness/docs/agents/checklists/hostile-input.md) to every Wayland client, IPC or D-Bus peer, file, URI and path. In Stilra, also cover:
+Treat every Wayland client, IPC or D-Bus peer, file, URI and path as untrusted. Check identity and permissions before acting. Bound work before allocation and validate lengths against available bytes. Test missing, malformed, empty and oversized inputs as well as partial failure and retry. Verify rollback and clean up resources after disconnects.
 
 - Files share-guard paths, thumbnails and cache entries: swap one for a symlink between steps.
 - Limits: Wayland and IPC connection caps, pending messages, SHM sizes, D-Bus bodies and PipeWire frames, plus overflow in offsets, strides and pixel counts.

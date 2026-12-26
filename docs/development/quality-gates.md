@@ -6,12 +6,11 @@ Turn a review reject that keeps coming back into a compiler or tool error, so no
 1. **1st reject** of a bug class: log in [common rejects](../agents/checklists/rejects.md) or its domain checklist.
 2. **2nd reject** of the same class: enforce via Clippy, newtype, `stilra-dev` check, or test macro below, then delete the text rule.
 
-## Live harness gates
+## Review and integration
 
-- `check-harness` verifies the [pinned submodule](agent-harness.md) and provider configuration against upstream roles and Stilra overlays.
-- Workers run cheap checks. Independent reviewers inspect the proposed commits. The runner verifies the integrated candidate using [Stilra checks](checks.md), including `just pre-review` when assigned.
-- The [shared branch ledger](branch-ledger.md) records contracts, review decisions and unresolved rejections. `bin/agent branch metrics` summarizes usage.
-- OpenCode's `.opencode/compact/` plugin routes sessions, masks older observations and stores searchable output under `target/agent-records/`.
+- Workers run affected checks and record the commit, commands and results.
+- Independent reviewers inspect the diff, test evidence and unresolved findings. Return fixes for review and verify the final revision.
+- The runner verifies the integrated candidate with [Stilra checks](checks.md), including `just pre-review`. Record failures and environment limits explicitly.
 - [Staging CI](checks.md) gates promotion to main with full suites, `smoke-de` journeys, `wm-pixels`, advisories and fuzzing.
 
 ## Progressive compiler & test guards

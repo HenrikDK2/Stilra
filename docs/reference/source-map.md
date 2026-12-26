@@ -1,6 +1,6 @@
 # Source map
 
-Use `bin/agent find PATTERN [PATH]` to search text, `bin/agent symbol NAME . --source` for Rust definitions, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
+Use `git grep -n -w NAME -- PATH` for definitions and callers, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
 
 ```text
 packages/<component>/<crate>/
@@ -146,7 +146,7 @@ libs/
     score/           performance score areas, weights and gauge keys (profile report, stress-batch)
 tools/
   dev/               bin stilra-dev; depends on stilra-tool-common, stilra-file-uri and regex-lite
-    src/checks/      check-* / lint / documentation links / harness parity
+    src/checks/      check-* / lint / documentation links
     src/ops/         gate/verdict/test-crates/review
     src/tables/      `tables` command: checked-in keysym and filename-fold generators (just tables)
     tests/           tooling/launcher tests

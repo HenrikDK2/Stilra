@@ -16,7 +16,7 @@ Check the [shell](README.md) with `just doctor docs|journey|nix`. [Staging](ci.m
 
 Docs and policy (unchanged passes are cached):
 
-- `just check-docs`: hashes, docs, [harness](agent-harness.md), 400-word caps, `tools/perf/techniques.toml`
+- `just check-docs`: hashes, docs, 400-word caps, `tools/perf/techniques.toml`
 - `just tool check-docs-sync [--base REF]`: docs coverage, uncommitted work included; `techniques.toml` exempt
 - `just tool check-shaders [--write]`: SPIR-V matches GLSL
 - `just tool check-dead-pub`: unused `pub` fn/type

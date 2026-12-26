@@ -5,7 +5,6 @@ Set up, change, test and gate. Other commands: [tool index](tool-index.md).
 ## 1. Set up
 
 ```sh
-git submodule update --init -- .agent-harness
 tools/scripts/dev/dev just doctor
 ```
 
@@ -14,7 +13,7 @@ tools/scripts/dev/dev just doctor
 ## 2. Find the owner
 
 1. Look up the component in the [source map](../reference/source-map.md).
-2. Search with `bin/agent find` and `bin/agent symbol NAME . --source`.
+2. Find [definitions and callers](context.md) with `git grep -n -w NAME`.
 3. Check the layer rules in [architecture](architecture.md#contracts).
 
 [AGENTS.md](../../AGENTS.md) lists paths that need owner approval.

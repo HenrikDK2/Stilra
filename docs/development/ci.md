@@ -4,7 +4,7 @@ Which pipelines run when, and what they cover. Costs and job layout: [CI costs](
 
 ## On `dev` pushes
 
-[Fast](../../.github/workflows/fast.yml) checks fmt, Clippy, policy, affected tests, WM `unit` and the lint cache. Its docs job runs `check-docs`, `check-harness` and `check-docs-sync --base origin/main`.
+[Fast](../../.github/workflows/fast.yml) checks fmt, Clippy, policy, affected tests, WM `unit` and the lint cache. Its docs job runs `check-docs` and `check-docs-sync --base origin/main`.
 
 ## On `staging` pushes and manual dispatch
 
