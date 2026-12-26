@@ -219,7 +219,7 @@ fn encoded_light_matches_the_light_image() {
 }
 
 #[test]
-#[ignore = "timing: cargo test -p stilra-sys-vulkan --test vk_hdr_frame -- --ignored --nocapture"]
+#[ignore = "timing: cargo test -p stilra-sys-vulkan --test all -- vk_hdr_frame:: --ignored --nocapture"]
 fn reports_frame_conversion_timing() {
     let size = (1920, 1080);
     let Some(mut canvas) = canvas(size.0, size.1) else {

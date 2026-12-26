@@ -133,6 +133,8 @@ jobs:
       - name: Check formatting and repository policy
         shell: bash tools/scripts/dev/run --tee ci-policy -- bash --noprofile --norc -euo pipefail {0}
         run: |
+          STILRA_CHECK_BASE=$(git merge-base "$STILRA_BASE_SHA" HEAD)
+          export STILRA_CHECK_BASE
           cargo fmt --all -- --check
           "$STILRA_DEV_BIN" check-lines
           "$STILRA_DEV_BIN" check-guards
@@ -552,9 +554,8 @@ jobs:
               | (binary_id(wm-gpu) & test(capture::tests)) | binary_id(wm-gpu::readback)
               | (binary_id(wm-buffer) & (test(shm::copies::orphans)
                 | test(truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers)))
-              | binary_id(stilra-sys-vulkan::vk_blit) | binary_id(stilra-sys-vulkan::vk_blur)
-              | binary_id(stilra-sys-vulkan::vk_capture) | binary_id(stilra-sys-vulkan::vk_commit_copy)
-              | binary_id(stilra-sys-vulkan::vk_retention)"
+              | (binary_id(stilra-sys-vulkan::all) & (test(vk_blit::) | test(vk_blur::)
+                | test(vk_capture::) | test(vk_commit_copy::) | test(vk_retention::)))"
             cargo nextest run --locked --features stilra-sys/test-switches -p stilra-wm --test unit --no-capture -E "
               test(render::gpu::retention::tests) | test(handlers::capture::share::session::tests)
               | test(capture::hdr::tests)"

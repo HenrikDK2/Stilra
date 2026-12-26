@@ -65,6 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -73,6 +74,12 @@ jobs:
           save: 'miss'
       - name: Check formatting
         run: cargo fmt --all -- --check
+      - name: Check changed code and crate boundaries
+        env:
+          STILRA_CHECK_BASE: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || 'origin/main' }}
+        run: |
+          "$STILRA_DEV_BIN" check-crates
+          "$STILRA_DEV_BIN" check-quality
       - name: Clippy tools and desktop packages
         run: |
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
