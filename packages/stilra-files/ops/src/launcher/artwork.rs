@@ -21,7 +21,7 @@ fn launcher_theme_fallback_preserves_limits_and_cache_identity() {
             .env("XDG_DATA_DIRS", root.join("unused"))
             .env("XDG_CACHE_HOME", root.join("cache"))
             .arg("--exact")
-            .arg(std::thread::current().name().unwrap())
+            .arg("launcher::artwork::launcher_theme_fallback_preserves_limits_and_cache_identity")
             .output()
             .unwrap();
         assert!(
