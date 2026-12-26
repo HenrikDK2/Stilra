@@ -101,6 +101,12 @@ impl Overview {
     }
 }
 
+struct DesktopLayers {
+    bounds: Rect,
+    image: LayerImage,
+    frost: Blurred,
+}
+
 pub(super) struct Frame {
     frost: Option<(Rect, Blurred)>,
     transition: Option<(Rect, LayerImage)>,
@@ -136,7 +142,7 @@ pub(super) fn prepare(
 
     let layers = overview.layers(state, &desktop, uploads, backdrops, bounds)?;
     let cache = overview.kept.is_some().then_some(&mut overview.previews);
-    let result = build(state, &desktop, uploads, bounds, layers, cache)?;
+    let result = build(state, &desktop, uploads, layers, cache)?;
 
     if state.capture.exclude.overview_redacted()
         && let Some(readback) = readback
@@ -147,7 +153,12 @@ pub(super) fn prepare(
             let redacted = desktop.with_exclusions(&state.capture.exclude);
             let image = paint_desktop(state, &redacted, uploads, backdrops, bounds)?;
             let frost = uploads.blur(&image, area(bounds), blur_spec(amount))?;
-            let capture = build(state, &redacted, uploads, bounds, (image, frost), None)?;
+            let layers = DesktopLayers {
+                bounds,
+                image,
+                frost,
+            };
+            let capture = build(state, &redacted, uploads, layers, None)?;
             let mut patch = uploads.layer(area(part))?;
             patch.overwrite(area(part), [0.0; 4])?;
 
@@ -183,7 +194,7 @@ impl Overview {
         uploads: &mut Uploads<'_>,
         backdrops: &Backdrops,
         bounds: Rect,
-    ) -> Result<(LayerImage, Blurred)> {
+    ) -> Result<DesktopLayers> {
         let amount = state.render.anim.overview.amount();
         let spec = blur_spec(amount);
         let kept = self.kept.take();
@@ -209,7 +220,11 @@ impl Overview {
             self.kept = Some(Kept { bounds, amount });
         }
 
-        Ok((image, frost))
+        Ok(DesktopLayers {
+            bounds,
+            image,
+            frost,
+        })
     }
 }
 
@@ -266,10 +281,14 @@ fn build(
     state: &State,
     desktop: &Scene<'_>,
     uploads: &mut Uploads<'_>,
-    bounds: Rect,
-    (image, frost): (LayerImage, Blurred),
+    layers: DesktopLayers,
     preview_cache: Option<&mut Option<PreviewLayout>>,
 ) -> Result<Frame> {
+    let DesktopLayers {
+        bounds,
+        image,
+        frost,
+    } = layers;
     let amount = state.render.anim.overview.amount();
     let mut result = Frame {
         frost: None,
