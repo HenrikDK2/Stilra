@@ -55,7 +55,7 @@ Files includes `iproute2` and `ffprobe`; the viewer falls back to Zenity without
 
 NixOS provides GVfs and `wsdd` on guarded interfaces. For mDNS, configure `services.avahi`.
 
-[Sharing](samba.md) covers `programs.stilra.sambaAdmin.enable`; see [network folders](files.md#network-shares). Files reads exports using `testparm` and `net usershare info`.
+[Sharing](samba.md) covers `programs.stilra.sambaAdmin.enable`; see [network folders](files.md#network-shares). Files reads exports using `testparm` and `net usershare info`. The [sharing VM](../../nix/tests/share.nix) verifies connectivity before testing Samba policy.
 
 Optional settings:
 
