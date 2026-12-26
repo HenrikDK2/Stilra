@@ -1,6 +1,6 @@
 # Measuring
 
-Measure speed so a loaded machine cannot excuse a result. Time with `bin/measure`, count with [crate benchmarks](performance.md#crate-benchmarks), test desktop workloads with `just stress` / `just stress-batch` ([stress loop](stress-loop.md)).
+Measure speed so a loaded machine cannot excuse a result. Time with `just measure`, count with [crate benchmarks](performance.md#crate-benchmarks), test desktop workloads with `just stress` / `just stress-batch` ([stress loop](stress-loop.md)).
 
 ## Rules
 
@@ -10,10 +10,10 @@ Measure speed so a loaded machine cannot excuse a result. Time with `bin/measure
 - Briefs and reviews state pass marks as numbers (max CPU time, 0 allocations, bounded work across 10 vs 60 windows), never "fast".
 - Cloud Lavapipe GPU, VRAM, pacing and latency numbers are `simulated` A/B evidence only; hardware absolutes require an owner capture.
 - Never read single stress runs: three identical full ones differed by 25% in compositor PSS and 12% in CPU.
-- Wall-clock reports go through `bin/measure` and state the cores and load it printed.
+- Wall-clock reports go through `just measure` and state the cores and load it printed.
 
 ## Tools
 
-- `bin/measure CMD...` takes an exclusive lock (one timing run at a time across agents) and pins `CMD` to four cores (the last four, or `MEASURE_CORES`). It prints the cores and load.
+- `just measure CMD...` takes an exclusive lock (one timing run at a time across agents) and pins `CMD` to four cores (the last four, or `MEASURE_CORES`). It prints the cores and load.
 - `just compile-bench --base REF --head REF [--prefixes]` measures `stilra-wm` rebuild cost by default in warm lanes (`sccache` off), using user instructions (`perf stat`) or wall time.
 - Microbenchmarks isolate base and head checkouts by role and exact reference. Cached executables are reused only while their SHA-256 digests match.

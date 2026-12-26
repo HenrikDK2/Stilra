@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # dev-env CMD...: run CMD in the flake's dev shell without evaluating the flake each time,
 # or directly when Nix is unavailable (e.g. cloud containers and CI).
-# `dev-env run|kit ...` (bin/run, and bin/mutate and its kin) build the tool if needed.
+# `dev-env run|kit ...` (just run and review recipes) build the tool if needed.
 # The Nix environment is saved under target/dev-env/, keyed on the files that define it.
 set -euo pipefail
 
@@ -24,6 +24,42 @@ inside() {
     done
 }
 
+# Other first starts wait for the same profile. Release the lock before the
+# caller runs, including on an evaluation failure.
+evaluate_shell() (
+    flock 9
+    [[ ! -f $cache ]] || exit 0
+    log=$cache.log.$$
+    # A profile per key is a garbage-collector root, so cached store paths stay.
+    if nix print-dev-env --no-warn-dirty --profile "$cache-profile" "$root" \
+        >"$cache.sh.$$" 2>"$log"; then
+        # Keep only what the shell changes; its search paths go in front of the caller's.
+        env -i PATH=/var/empty XDG_DATA_DIRS=/var/empty LD_LIBRARY_PATH=/var/empty "$BASH" --norc -c '
+            source "$1" >/dev/null 2>&1
+            for list in PATH XDG_DATA_DIRS LD_LIBRARY_PATH; do
+                value=${!list%:/var/empty}
+                value=${value#/var/empty:}
+                value=${value#/var/empty}
+                [[ -z $value ]] || printf "export %s=%q\"\${%s:+:\$%s}\"\n" "$list" "$value" "$list" "$list"
+                unset "$list"
+            done
+            unset HOME SHELL TERM TMP TMPDIR TEMP TEMPDIR NIX_BUILD_TOP PWD OLDPWD SHLVL _
+            export -p
+        ' dev-env "$cache.sh.$$" >"$cache.$$"
+        rm -f "$cache.sh.$$" "$log"
+        mv "$cache.$$" "$cache"
+    else
+        rm -f "$cache.sh.$$"
+        mv "$log" "${cache%/*}/failed.log"
+        if ! command -v cargo >/dev/null 2>&1; then
+            cat "${cache%/*}/failed.log" >&2
+            exit 1
+        fi
+        echo "dev-env: nix print-dev-env failed; running without the dev shell (log target/dev-env/failed.log)" >&2
+        return 0
+    fi
+)
+
 # Name the saved environment in $saved, making it first when needed; empty means rely on PATH.
 # The caller sources it outside any function, where `declare` cannot make its variables local.
 saved=
@@ -39,40 +75,14 @@ prepare() {
             [[ ! -f $input ]] || files+=("$input")
         done
         # The leading number changes with the format of the saved file.
-        key=$({ echo 2; sha256sum "${files[@]}"; } | sha256sum)
+        key=$({ echo 3; sha256sum "${files[@]}"; } | sha256sum)
         key=${key:0:16}
         cache=$root/target/dev-env/$key
         if [[ ! -f $cache ]]; then
             mkdir -p "${cache%/*}"
-            log=$cache.log.$$
-            # A profile per key is a garbage-collector root, so cached store paths stay.
-            if nix print-dev-env --no-warn-dirty --profile "$cache-profile" "$root" \
-                >"$cache.sh.$$" 2>"$log"; then
-                # Keep only what the shell changes; its search paths go in front of the caller's.
-                env -i PATH=/var/empty XDG_DATA_DIRS=/var/empty "$BASH" --norc -c '
-                    source "$1" >/dev/null 2>&1
-                    for list in PATH XDG_DATA_DIRS; do
-                        value=${!list%:/var/empty}
-                        printf "export %s=%q\"\${%s:+:\$%s}\"\n" "$list" "$value" "$list" "$list"
-                        unset "$list"
-                    done
-                    unset HOME SHELL TERM TMP TMPDIR TEMP TEMPDIR NIX_BUILD_TOP PWD OLDPWD SHLVL _
-                    export -p
-                ' dev-env "$cache.sh.$$" >"$cache.$$"
-                rm -f "$cache.sh.$$" "$log"
-                mv "$cache.$$" "$cache"
-            else
-                rm -f "$cache.sh.$$"
-                mv "$log" "${cache%/*}/failed.log"
-                if ! command -v cargo >/dev/null 2>&1; then
-                    cat "${cache%/*}/failed.log" >&2
-                    exit 1
-                fi
-                echo "dev-env: nix print-dev-env failed; running without the dev shell (log target/dev-env/failed.log)" >&2
-                return 0
-            fi
+            evaluate_shell 9>"$cache.lock"
         fi
-        saved=$cache
+        [[ ! -f $cache ]] || saved=$cache
         return 0
     fi
 
@@ -82,25 +92,109 @@ prepare() {
     fi
 }
 
-# Whether the tool is missing or older than its source.
-stale() {
+# The two std-only host tools have no build scripts, generated inputs or checkout-specific
+# paths. Hash their full source trees, including names: mtimes miss deleted and backdated files.
+tool_inputs() {
+    cd "$root" || exit 1
+    shopt -s globstar nullglob dotglob
+    local files=(tools/devtools/{dev-env,Cargo.toml,Cargo.lock} "tools/devtools/$tool/Cargo.toml")
     local file
-    [[ -x $1 ]] || return 0
-    for file in "$root/tools/devtools/Cargo.toml" "$root/tools/devtools/$2/Cargo.toml" "$root/tools/devtools/$2/src/"*; do
-        [[ ! $file -nt $1 ]] || return 0
+    for file in "tools/devtools/$tool/src"/**/* "tools/devtools/$tool/build.rs" .cargo/config{,.toml} tools/scripts/dev/mold-linker \
+        rust-toolchain{,.toml} nix/rust-toolchain.toml "$rustup_home/settings.toml" "$cargo_home"/config{,.toml}; do
+        [[ ! -f $file ]] || files+=("$file")
     done
-    return 1
+    exec sha256sum -- "${files[@]}"
 }
 
-# Build a tool, saying nothing unless it fails.
-build() {
-    local out
-    out=$(cargo build --quiet --release \
-        --manifest-path "$root/tools/devtools/Cargo.toml" \
-        --package "$1" \
-        --target-dir "$root/target/devtools" 2>&1) || { printf '%s\n' "$out" >&2; exit 1; }
-    # Cargo leaves the binary alone when only test code changed.
-    touch "$root/target/devtools/release/$1"
+# Only skip the shell for commands available on the caller's PATH. Unknown commands,
+# including env wrappers and all cargo invocations, keep the full shell.
+plain_command() {
+    case $tool:${1:-} in
+        run:--help | run:-h | kit:--help | kit:-h) return 0 ;;
+        run:*/dev-env) [[ $1 -ef $self && ${2:-} == kit ]] ;;
+        run:true | run:false) type -P "$1" >/dev/null ;;
+        run:git)
+            case ${2:-} in status | diff | log | show | --version) type -P git >/dev/null ;; *) return 1 ;; esac ;;
+        *) return 1 ;;
+    esac
+}
+
+# One entry per tool in the existing launcher cache. Only identical host builds can be
+# reused. Custom compiler setups and additional Cargo configuration remain private.
+shared_key() {
+    local dir=$root
+    [[ ${STILRA_TOOL_STORE:-1} != 0 && ! -e $root/tools/devtools/$tool/build.rs ]] || return 1
+    while [[ $dir != / ]]; do
+        dir=${dir%/*}
+        [[ ! -e $dir/.cargo/config && ! -e $dir/.cargo/config.toml ]] || return 1
+        [[ -n $dir ]] || break
+    done
+    dir=$cargo_home
+    [[ ! -e $dir/config && ! -e $dir/config.toml ]] || return 1
+    {
+        printf '%s\n' "$inputs" &&
+        command -v cargo rustc cc &&
+        cargo -Vv && rustc -vV
+    } | sha256sum
+}
+
+# Release builds are small and have no dependencies. Use a fresh target on a miss:
+# even Cargo's own timestamp checks can miss a backdated source edit.
+build_tool() (
+    local work out key cache digest saved_key
+    mkdir -p "${binary%/*}"
+    exec 9>"$binary.lock"
+    flock 9
+    fresh_tool && exit 0
+    work=$(mktemp -d "${binary%/*}/.build.XXXXXXXX")
+    trap 'rm -rf "$work"' EXIT
+    cache=${XDG_CACHE_HOME:-${HOME:-$root/target}/.cache}/stilra-launcher
+    if [[ -z $custom ]] && key=$(shared_key) && mkdir -p "$cache" &&
+        { exec 8>"$cache/$tool.lock"; } && flock 8; then
+        if [[ -x $cache/$tool && -f $cache/$tool.key ]] &&
+            read -r saved_key digest <"$cache/$tool.key" && [[ $saved_key == "${key%% *}" ]] &&
+            cp "$cache/$tool" "$work/candidate" &&
+            [[ $(sha256sum <"$work/candidate") == "$digest  -" ]]; then
+            mv "$work/candidate" "$work/tool"
+            cache=
+        fi
+    else
+        cache=
+    fi
+    if [[ ! -x $work/tool ]]; then
+        out=$(cargo build --quiet --locked --release \
+            --manifest-path "$root/tools/devtools/Cargo.toml" \
+            --package "$tool" --target-dir "$work" 2>&1) || { printf '%s\n' "$out" >&2; exit 1; }
+        mv "$work/release/$tool" "$work/tool"
+    fi
+    [[ $(tool_inputs) == "$sources" ]] || { echo "dev-env: $tool inputs changed; retry" >&2; exit 1; }
+    if [[ -n $cache ]]; then
+        digest=$(sha256sum <"$work/tool")
+        cp "$work/tool" "$cache/$tool.$$" &&
+            mv -f "$cache/$tool.$$" "$cache/$tool" &&
+            printf '%s %s\n' "${key%% *}" "${digest%% *}" >"$cache/$tool.key" ||
+            echo "dev-env: could not cache $tool" >&2
+    fi
+    printf '%s\n' "$inputs" >"$work/inputs"
+    mv -f "$work/tool" "$binary"
+    mv -f "$work/inputs" "$binary.inputs"
+)
+
+fresh_tool() {
+    [[ -x $binary && -s $binary && -f $binary.inputs && ! $binary -nt $binary.inputs &&
+        $(<"$binary.inputs") == "$inputs" ]]
+}
+
+# Opt in only at the project command boundary, after preparing the host tool.
+dependency_cache() {
+    [[ ${STILRA_SCCACHE:-} == deps && -x $root/tools/scripts/dev/cache-deps ]] || return 0
+    local name
+    for name in RUSTC RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC \
+        CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER; do
+        [[ ! -v $name ]] || return 0
+    done
+    command -v sccache >/dev/null || return 0
+    export RUSTC_WRAPPER=$root/tools/scripts/dev/cache-deps
 }
 
 (($#)) || { echo "usage: dev-env CMD..." >&2; exit 2; }
@@ -109,18 +203,35 @@ case $1 in
         tool=$1
         shift
         binary=$root/target/devtools/release/$tool
-        prepare
-        # shellcheck source=/dev/null
-        [[ -z $saved ]] || source "$saved"
-        ! stale "$binary" "$tool" || build "$tool"
-        # kit finds the worktree it works on through this.
+        rustup_home=${RUSTUP_HOME:-${HOME:-}/.rustup}
+        cargo_home=${CARGO_HOME:-${HOME:-}/.cargo}
+        custom=
+        for name in RUSTFLAGS RUSTC RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_ENCODED_RUSTFLAGS \
+            CARGO_BUILD_RUSTC CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_RUSTFLAGS CARGO_BUILD_TARGET \
+            ${!CARGO_PROFILE_RELEASE_@} ${!CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_@}; do
+            [[ ! -v $name ]] || printf -v custom '%s%s=%q ' "$custom" "$name" "${!name}"
+        done
+        [[ -z $custom ]] || custom=$(printf '%s' "$custom" | sha256sum)
+        sources=$(tool_inputs)
+        inputs="$sources
+${RUSTUP_TOOLCHAIN:-}
+$(type -P cargo rustc || :)
+flags=$custom"
+        if ! plain_command "$@" || ! fresh_tool; then
+            prepare
+            # shellcheck source=/dev/null
+            [[ -z $saved ]] || source "$saved"
+            fresh_tool || build_tool
+        fi
         [[ $tool != kit ]] || export KIT_ROOT=$root
+        [[ $tool != run || ${1:-} != cargo ]] || dependency_cache
         exec "$binary" "$@"
         ;;
     *)
         prepare
         # shellcheck source=/dev/null
         [[ -z $saved ]] || source "$saved"
+        dependency_cache
         exec "$@"
         ;;
 esac

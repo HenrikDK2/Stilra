@@ -8,7 +8,7 @@ use crate::{Error, field};
 use std::collections::HashSet;
 
 /// Cargo variables that cannot change what a build produces, or whose effect the stamp records.
-/// `tools/scripts/dev/dev` sets the job count and `bin/run` the progress bar: refusing them would
+/// `tools/scripts/dev/dev` sets the job count and `just run` the progress bar: refusing them would
 /// refuse the fast path inside the dev shell.
 const ALLOWED: [&str; 9] = [
     "CARGO_HOME",

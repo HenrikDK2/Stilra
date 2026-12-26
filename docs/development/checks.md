@@ -1,6 +1,6 @@
 # Build and checks
 
-Pick the check for your change. Use the [development shell](README.md); probe it with `just doctor docs|journey|nix`. `(CI)` marks commands that [staging CI](ci.md) runs.
+Probe the [development shell](README.md) with `just doctor docs|journey|nix`. `(CI)` marks commands that [staging CI](ci.md) runs.
 
 ## Checks
 
@@ -8,7 +8,7 @@ While working:
 
 - `just health`: static tree health, failures first
 - `just lint-touched`: Clippy on changed crates
-- `just affected [PATH...]`: pick tests, as `test-crates --changed` does
+- `just affected [PATH...]`: test affected crates
 - `just verdict`: test affected code (CI)
 - `just opt lint`: expire `opt!` switches
 - `just smoke-de`: desktop smoke journeys (`stilra-dev de-smoke`)
@@ -16,7 +16,7 @@ While working:
 - `just wait-for PATH [PATTERN] [TIMEOUT]`: wait for a file or pattern
 - `just wait [--max-minutes N] [--until-file PATH]`: wait up to 10 min for changes
 
-Docs and policy (these skip when nothing changed since they last passed):
+Docs and policy (unchanged passes are cached):
 
 - `just check-docs`: hashes, docs, [harness](agent-harness.md), 400-word caps, `tools/perf/techniques.toml`
 - `just tool check-docs-sync [--base REF]`: docs coverage, uncommitted work included; `techniques.toml` exempt
@@ -35,11 +35,11 @@ Gates:
 - `just lint`: format changed Rust; source checks and scoped Clippy
 - `just gate --changed`: lint, shipped programs, affected tests, journeys (CI)
 - `just gate`: lint, shipped programs, all test crates, normal journeys, test list (CI)
-- `bin/pre-review`: `stilra-dev gate`, `tools/devtools` tests, `stilra-dev package-source`, `bin/slowest`
+- `just pre-review`: `stilra-dev gate`, `tools/devtools` tests, `stilra-dev package-source`, `just slowest`
 - `just check`: formatting, lints, packages, tests, journeys, release builds (CI)
 - `just full`: uncached gate, extended journeys, NixOS VMs (CI)
 
-Logs go to `.target/logs/`. Harness edges and hosts are listed in `crates_tables.rs`.
+Logs go to `.target/logs/`. Harness edges and hosts: `crates_tables.rs`.
 
 ## Build profile
 

@@ -56,6 +56,7 @@ fn build_dir(dir: &Path, settings: &[(&str, &str)]) -> String {
 fn cloud_cache_tracks_inputs_and_respects_private_builds() {
     let tmp = TempDir::new("cloud-cache");
     let dir = tmp.path();
+    fs::create_dir_all(dir.join(".git")).unwrap();
     fs::create_dir_all(dir.join("tools/scripts/dev")).unwrap();
     fs::create_dir_all(dir.join("nix")).unwrap();
     fs::create_dir_all(dir.join(".cargo")).unwrap();
@@ -211,4 +212,86 @@ fn wait_for_blocks_until_done() {
         wait_for(&[job_text, "never appears", "0.1"]).status.code(),
         Some(124)
     );
+}
+
+#[test]
+fn only_registry_dev_libraries_enter_the_dependency_cache() {
+    let tmp = TempDir::new("registry cache");
+    let bin = tmp.path();
+    executable(&bin.join("rustc"), "#!/bin/sh\necho direct");
+    executable(
+        &bin.join("sccache"),
+        "#!/bin/sh\necho cache:\"$SCCACHE_BASEDIRS\"",
+    );
+
+    let run = |package: &str, profile: &str, extra: &[&str]| {
+        let manifest = bin.join(package);
+        let output = Command::new(root().join("tools/scripts/dev/cache-deps"))
+            .env_clear()
+            .current_dir(bin)
+            .env("CARGO_HOME", bin)
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("CARGO_MANIFEST_DIR", &manifest)
+            .arg(bin.join("rustc"))
+            .args(["--crate-type", "lib", "--out-dir"])
+            .arg(bin.join(profile).join("build/name/123/out"))
+            .arg(manifest.join("src/lib.rs"))
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+
+    let registry = "registry/src/id/pkg";
+    assert_eq!(
+        run(registry, "debug", &[]),
+        format!("cache:{}\n", root().display())
+    );
+    assert_eq!(run("local", "debug", &[]), "direct\n");
+    assert_eq!(run(registry, "release", &[]), "direct\n");
+
+    for args in [
+        &["--test"][..],
+        &["@flags"],
+        &["-C", "incremental=local"],
+        &["-Cincremental=local"],
+        &["--crate-type", "proc-macro"],
+        &["--extern", "derive=/tmp/libderive.so"],
+        &["--crate-name", "build_script_build"],
+    ] {
+        assert_eq!(run(registry, "debug", args), "direct\n", "{args:?}");
+    }
+}
+
+#[test]
+fn dependency_mode_preserves_incremental_and_caller_wrappers() {
+    let tmp = TempDir::new("shared-cache");
+    executable(&tmp.path().join("sccache"), "#!/bin/sh\nexit 1");
+    let settings = |override_name: Option<&str>| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_stilra-dev"));
+        cmd.args(["shared-cache", "--exports"])
+            .current_dir(root())
+            .env_clear()
+            .env("STILRA_SCCACHE", "deps")
+            .env("PATH", tmp.path());
+        if let Some(name) = override_name {
+            cmd.env(name, "custom");
+        }
+
+        let out = cmd.output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+
+    let shared = settings(None);
+    assert!(shared.contains("tools/scripts/dev/cache-deps"), "{shared}");
+    assert!(!shared.contains("CARGO_INCREMENTAL"), "{shared}");
+    for name in [
+        "RUSTC_WRAPPER",
+        "CARGO_BUILD_RUSTC_WRAPPER",
+        "RUSTC_WORKSPACE_WRAPPER",
+    ] {
+        assert!(!settings(Some(name)).contains("RUSTC_WRAPPER"), "{name}");
+    }
 }

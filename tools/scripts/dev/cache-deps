@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Cargo's optional rustc wrapper. Share only plain registry libraries across checkouts.
+# Never give a redirected compiler, incremental unit or program to the cache.
+set -eu
+# Cargo invokes rustc with the registry crate as its working directory.
+checkout=${BASH_SOURCE[0]%/tools/scripts/dev/cache-deps}
+cacheable() {
+    local compiler=$1 home=${CARGO_HOME:-${HOME:-}/.cargo} manifest=${CARGO_MANIFEST_DIR:-}
+    local previous= arg library= debug= source=
+    shift
+    [[ ${compiler##*/} == rustc && $manifest == "$home"/registry/src/* &&
+        -z ${CARGO_PRIMARY_PACKAGE:-} && -z ${OUT_DIR:-} && $checkout == /* && $checkout != *:* ]] || return 1
+    for arg; do
+        case $arg in
+            --test | @* | incremental=* | -Cincremental=* | *.so | --print* | --crate-name=build_script_*)
+                return 1 ;;
+            "$manifest"/*.rs) source=1 ;;
+            --crate-type=lib | --crate-type=rlib) library=1 ;;
+            --crate-type=*) return 1 ;;
+        esac
+        case $previous in
+            --crate-type) case $arg in lib | rlib) library=1 ;; *) return 1 ;; esac ;;
+            --crate-name) [[ $arg != build_script_* ]] || return 1 ;;
+            --out-dir) case $arg in */debug/deps | */debug/build/*/*/out) debug=1 ;; esac ;;
+        esac
+        previous=$arg
+    done
+    [[ $source && $library && $debug ]]
+}
+
+if cacheable "$@" && command -v sccache >/dev/null; then
+    # Only the compiler cache key is relative. A crate reading a build path must
+    # retain that exact path in its identity, even with SCCACHE_BASEDIRS enabled.
+    export SCCACHE_BASEDIRS=${SCCACHE_BASEDIRS-"$checkout"}
+    export SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS=CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH,OUT_DIR${SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS:+,$SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS}
+    export SCCACHE_ALLOW_INCREMENTAL=1
+    exec sccache "$@"
+fi
+exec "$@"

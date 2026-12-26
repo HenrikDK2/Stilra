@@ -1,3 +1,0 @@
-#!/bin/sh
-# slowest [--base REF] [--min SECS]: run the changed crates' tests twice at once; list slow ones.
-exec "$(dirname -- "$0")/kit" slowest "$@"

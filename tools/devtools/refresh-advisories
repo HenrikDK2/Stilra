@@ -2,7 +2,7 @@
 # Refresh the advisory database over SSH (the gate never fetches).
 # Uses your SSH key; fails loudly. Run it when the gate says the database is stale.
 set -eu
-case $0 in */*) root=${0%/*}/.. ;; *) root=.. ;; esac
+case $0 in */*) root=${0%/*}/../.. ;; *) root=../.. ;; esac
 export GIT_CONFIG_COUNT=1
 export GIT_CONFIG_KEY_0='url.git@github.com:RustSec/advisory-db.git.insteadOf'
 export GIT_CONFIG_VALUE_0='https://github.com/RustSec/advisory-db'

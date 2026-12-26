@@ -3,21 +3,26 @@
 # Skipped when an enclosing cgroup already has a cpu.max quota, or when systemd-run cannot connect
 # (e.g. containers, cloud devboxes, CI). Bounded output, target/run-logs/ archival, and the 2-slot
 # gate queue always apply via tools/devtools/run.
-here="$(dirname -- "$0")"
-uid="$(id -u)"
+case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
 capped() {
-  cg="/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)"
+  cg=/sys/fs/cgroup
+  if [ -r /proc/self/cgroup ]; then
+    while IFS= read -r line; do
+      case $line in 0::*) cg=$cg${line#0::}; break ;; esac
+    done < /proc/self/cgroup
+  fi
   while [ -n "$cg" ] && [ "$cg" != /sys/fs ] && [ "$cg" != / ]; do
     if [ -r "$cg/cpu.max" ]; then
       read -r quota _ < "$cg/cpu.max"
       [ "$quota" != max ] && return 0
     fi
-    cg="$(dirname -- "$cg")"
+    cg=${cg%/*}
   done
   return 1
 }
 if [ -z "${STILRA_CAPPED:-}" ] && ! capped; then
   if command -v systemd-run >/dev/null 2>&1 && command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+    uid="$(id -u)"
     if [ "$(cat "/sys/fs/cgroup/user.slice/user-$uid.slice/user@$uid.service/app.slice/cpu.max" 2>/dev/null)" != "1280000 100000" ]; then
       "$here/cpu-cap" >/dev/null 2>&1 || true
     fi
@@ -28,4 +33,4 @@ if [ -z "${STILRA_CAPPED:-}" ] && ! capped; then
     STILRA_CAPPED=1 exec systemd-run --user --scope --slice=stilra.slice -q "$0" "$@"
   fi
 fi
-exec "$here/../tools/devtools/dev-env" run "$@"
+exec "$here/dev-env" run "$@"

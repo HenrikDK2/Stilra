@@ -4,7 +4,7 @@
 # $MEASURE_CORES (default: the last four cores). Builds are not kept off these
 # cores; that needs a cgroup and root, so check the printed load.
 set -euo pipefail
-[[ $# -gt 0 ]] || { echo "usage: bin/measure CMD..." >&2; exit 2; }
+[[ $# -gt 0 ]] || { echo "usage: just measure CMD..." >&2; exit 2; }
 cpus=$(nproc --all)
 last=$((cpus - 1))
 first=$((cpus > 4 ? cpus - 4 : 0))

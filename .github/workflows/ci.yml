@@ -887,7 +887,7 @@ jobs:
           $ND cargo nextest run --locked -p stilra-dev -p stilra-tool-common -p stilra-login
           $ND cargo test --locked --doc -p stilra-login
           $ND cargo test --locked --manifest-path tools/devtools/Cargo.toml
-          python3 bin/tests/branch.py
+          python3 tools/devtools/tests/branch.py
           node --test .opencode/compact/*.test.ts
       - uses: ./.github/actions/command-costs
         if: always()

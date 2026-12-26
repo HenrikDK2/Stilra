@@ -21,6 +21,7 @@ const AGENT_ENTRY_POINTS: &[&str] = &[
     ".claude/settings.json",
     ".agent-harness",
     ".gitmodules",
+    "bin/agent",
 ];
 /// Configuration that a tool finds only at a fixed path (cargo-nextest).
 const TOOL_ENTRY_POINTS: &[&str] = &[".config/nextest.toml"];
@@ -28,7 +29,6 @@ const ROOT_DIRS: &[&str] = &[
     ".cargo",
     ".github",
     ".opencode",
-    "bin",
     "docs",
     "libs",
     "nix",
@@ -108,7 +108,7 @@ mod tests {
             "CLAUDE.md",
             ".claude/settings.json",
             ".opencode/opencode.jsonc",
-            "bin/run",
+            "bin/agent",
             "Cargo.toml",
             "flake.nix",
             "docs/README.md",
@@ -126,6 +126,7 @@ mod tests {
     #[test]
     fn loose_files_and_unowned_directories_are_rejected() {
         for name in [
+            "bin/local-tool",
             "notes.md",
             "migration.md",
             "bench/dependency-bench/Cargo.toml",

@@ -1,5 +1,0 @@
-#!/bin/sh
-# Keep existing branch-ledger callers on the worktree-aware agent launcher.
-set -eu
-case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
-exec "$here/agent" branch "$@"

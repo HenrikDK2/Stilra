@@ -8,8 +8,8 @@ Read [shared rules](.agent-harness/docs/agents/rules/shared.md) and the assigned
 
 | Placeholder | Value |
 | --- | --- |
-| `<verify-cmd>` | `bin/run cargo ...` or `bin/run just ...` |
-| `<project-gate>` | `bin/pre-review` |
+| `<verify-cmd>` | `bin/agent run --format check -- cargo ...` for runner receipts, `just run CMD...` for project commands |
+| `<project-gate>` | `just pre-review` |
 | `<base-branch>` | `dev` |
 | `<architecture-doc>` | [Architecture](docs/development/architecture.md) |
 | `<quality-gates>` | [Quality gates](docs/development/quality-gates.md) |
@@ -19,7 +19,7 @@ Read [shared rules](.agent-harness/docs/agents/rules/shared.md) and the assigned
 
 - Investigate before editing. Verify APIs against source. Use domain names, put changes in the owning layer and update its guide together. Keep topic pages concise and indexed.
 - Never weaken checks, raise limits, loosen tests, hide errors or invent measurements. Report conflicts and mark unknowns.
-- Keep provider settings separate from prompts. Use `bin/agent` for bounded reads and `bin/branch` for state.
+- Keep provider settings separate from prompts. Use `bin/agent` for bounded reads and `bin/agent branch` for state.
 
 ## Project extensions
 

@@ -3,7 +3,7 @@
 # Idempotent; it only ever sets 1280%. Gracefully skips when user systemd is unavailable.
 set -eu
 if ! command -v systemctl >/dev/null 2>&1 || ! systemctl --user show-environment >/dev/null 2>&1; then
-  echo "bin/cpu-cap: user systemd unavailable; skipping CPU cap" >&2
+  echo "just cpu-cap: user systemd unavailable; skipping CPU cap" >&2
   exit 0
 fi
 quota=1280%
@@ -28,8 +28,8 @@ for slice in app stilra; do
   group="$(systemctl --user show -p ControlGroup --value "$slice.slice")"
   got="$(cat "/sys/fs/cgroup$group/cpu.max" 2>/dev/null || echo missing)"
   if [ "$got" != "$want" ]; then
-    echo "bin/cpu-cap: $slice.slice cpu.max is '$got', want '$want'" >&2
+    echo "just cpu-cap: $slice.slice cpu.max is '$got', want '$want'" >&2
     exit 1
   fi
 done
-echo "bin/cpu-cap: app.slice cpu.max $(cat "/sys/fs/cgroup$(systemctl --user show -p ControlGroup --value app.slice)/cpu.max")"
+echo "just cpu-cap: app.slice cpu.max $(cat "/sys/fs/cgroup$(systemctl --user show -p ControlGroup --value app.slice)/cpu.max")"

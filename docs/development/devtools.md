@@ -1,11 +1,11 @@
 # Developer tools
 
-Find a tool by task in the [tool index](tool-index.md). `bin/agent` and `bin/branch` delegate to the [agent harness](agent-harness.md). Stilra maintains its Rust tools under `tools/devtools/`.
+Find a tool by task in the [tool index](tool-index.md). `bin/agent` delegates to the [agent harness](agent-harness.md). Stilra maintains its Rust tools under `tools/devtools/`.
 
 ```sh
 bin/agent find damage_decoration packages/stilra-wm
-bin/run cargo clippy --all-targets
-bin/run just check-docs
+bin/agent run --format check -- cargo clippy --all-targets
+just run just check-docs
 ```
 
 ## Reading code
@@ -21,11 +21,11 @@ bin/run just check-docs
 | `bin/agent section 'WORDS' [DIR] --preview` | Markdown sections |
 | `bin/agent data FILE --sql SELECT` | Rows of a CSV, JSONL or SQLite file |
 
-Replace `.` with a folder to search less. See [examples](context.md).
+See [examples](context.md).
 
-## run: execute
+## Project commands
 
-`bin/run CMD` enters the flake shell, logs to `target/run-logs/`, and returns the exit code. Success prints one line; failure prints <=60 lines then `cut:` with the log path:
+`just run CMD` logs to `target/run-logs/` and returns the exit code. Git queries can skip shell setup. Success prints one line; failure prints <=60 lines then `cut:` with the log path:
 
 - `cargo check`/`clippy`/`build`: one line per error, no source frames;
 - `cargo nextest`/`test`: failed tests and output;
@@ -34,16 +34,16 @@ Replace `.` with a folder to search less. See [examples](context.md).
 
 CPU cap: [CPU cap](cpu-cap.md).
 
-## prune, measure, kit, pre-review & branch
+## Measurement and review
 
-- `bin/prune [--yes] [--hours N]` cleans idle `.worktrees/` entries (default 12 h).
-- `bin/measure CMD...` runs timing commands alone under `flock` on fixed cores ([measuring](measuring.md)).
-- `bin/mutate`, `bin/load`, `bin/slowest`, `bin/profile`, `bin/pre-review`: [agent tools](agent-tools.md). `bin/branch`: [branch ledger](branch-ledger.md).
+- `just prune [--yes] [--hours N]` cleans idle `.worktrees/` entries (default 12 h).
+- `just measure CMD...` runs timing commands alone under `flock` on fixed cores ([measuring](measuring.md)).
+- `just mutate`, `just load`, `just slowest`, `just profile`, `just pre-review`: [agent tools](agent-tools.md). `bin/agent branch`: [branch ledger](branch-ledger.md).
 
 ## The shell
 
-`bin/run` and `bin/kit` cache the flake environment under `target/dev-env/` via `tools/devtools/dev-env` (`GIT_TERMINAL_PROMPT=0`, no `shellHook`), keyed on the flake and `nix/`. Inside `tools/scripts/dev/dev` they keep its shell. A failed evaluation leaves `target/dev-env/failed.log`.
+`just run` and review recipes cache the flake environment under `target/dev-env/` via `tools/devtools/dev-env` (`GIT_TERMINAL_PROMPT=0`, no `shellHook`), keyed on the flake and `nix/`. Inside `tools/scripts/dev/dev` they keep its shell. A failed evaluation leaves `target/dev-env/failed.log`.
 
 ## Advisories
 
-`just advisories` checks `tools/deny.toml` via `cargo-deny` ([hardening](hardening.md#advisories)).
+`just advisories` checks `tools/deny.toml` via `cargo-deny` ([hardening](hardening.md#advisories)). `just refresh-advisories` updates the database over SSH.

@@ -10,7 +10,7 @@ Search first, then narrow the query or read the exact line span. The harness cap
 bin/agent find damage_decoration packages/stilra-wm
 bin/agent outline packages/stilra-wm/main/src/render/damage.rs
 bin/agent read packages/stilra-wm/main/src/render/damage.rs 6-10
-bin/diff dev packages/stilra-wm/main/src/render/damage.rs
+just run git diff dev -- packages/stilra-wm/main/src/render/damage.rs
 ```
 
 For definitions, uses and Markdown sections, query the harness index. The first query builds it. Rust needs the parser in the development shell; without it, results are guesses.
@@ -25,6 +25,6 @@ bin/agent section 'Build profile' docs/development --preview
 
 ## Branch state and records
 
-- Use `bin/branch status` for the current branch's design contract and review history. See the [branch ledger](branch-ledger.md) for other branches.
+- Use `bin/agent branch status` for the current branch's design contract and review history. See the [branch ledger](branch-ledger.md) for other branches.
 - Find masked OpenCode output in the main worktree's `target/agent-records/`.
 - Check the [session-lock contract](../contracts/session-lock.md) for lock-screen, session-lock and lock-watch changes. For packaging changes in `nix/lib/component-source.nix` or `tools/dev/src/checks/package_source`, check [Nix packaging](nix-packaging.md).

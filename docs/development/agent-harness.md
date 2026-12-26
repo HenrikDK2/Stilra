@@ -5,11 +5,11 @@ Install and update the shared agent rules. Stilra pins [agent-harness](https://g
 ```sh
 git submodule update --init -- .agent-harness
 .agent-harness/bin/agent harness doctor
-python3 bin/tests/branch.py
+python3 tools/devtools/tests/branch.py
 just check-docs
 ```
 
-`bin/agent` locates the harness. `bin/branch` forwards to `bin/agent branch` for compatibility. Successful fallback can hide an uninitialized submodule. Stilra's `check-harness` and documentation checks need a clean local checkout at the recorded revision.
+`bin/agent` is the only project shim. It locates the harness in this worktree, the main checkout or the user configuration. Successful fallback can hide an uninitialized submodule. Stilra's `check-harness` and documentation checks need a clean local checkout at the recorded revision.
 
 ## Working in Stilra
 

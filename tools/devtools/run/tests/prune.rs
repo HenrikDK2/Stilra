@@ -1,4 +1,4 @@
-//! `bin/prune` against a throwaway repository with worktrees of every kind.
+//! `just prune` against a throwaway repository with worktrees of every kind.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -100,7 +100,7 @@ impl Repo {
         args: &[&str],
         configure: impl FnOnce(&mut Command),
     ) -> std::io::Result<(i32, String)> {
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../bin/prune");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../prune");
         let mut command = Command::new(script);
         command.args(args).current_dir(&self.0);
         configure(&mut command);

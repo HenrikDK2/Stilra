@@ -364,3 +364,56 @@ stress-compare *args:
 stress-batch *args:
     @tools/scripts/dev/run --tee stress-runner-build -- cargo build --quiet --locked -p stilra-bench
     @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" stress-batch "$@"
+
+# Run a local command under the project CPU cap with bounded output.
+[positional-arguments]
+run +args:
+    @tools/devtools/execute "$@"
+
+# Run all review checks, including devtools and the slowest tests.
+[positional-arguments]
+pre-review *args:
+    @tools/devtools/pre-review "$@"
+
+# Measure edits in a private copy under the CPU cap.
+[positional-arguments]
+iteration *args:
+    @tools/devtools/review iteration "$@"
+
+# Run a timing command alone on fixed cores.
+[positional-arguments]
+measure +args:
+    @tools/devtools/measure "$@"
+
+# Run CMD alongside N busy loops: just load N -- CMD...
+[positional-arguments]
+load +args:
+    @tools/devtools/review load "$@"
+
+# Check whether a test catches an edit in a scratch copy.
+[positional-arguments]
+mutate +args:
+    @tools/devtools/review mutate "$@"
+
+# Show the hottest symbols: just profile [--top N] -- CMD...
+[positional-arguments]
+profile +args:
+    @tools/devtools/review profile "$@"
+
+# Check changed crates under contention against the timing limits.
+[positional-arguments]
+slowest *args:
+    @tools/devtools/review slowest "$@"
+
+# Preview idle worktrees and build outputs eligible for cleanup (--yes applies).
+[positional-arguments]
+prune *args:
+    @tools/devtools/prune "$@"
+
+# Apply the project CPU quota on hosts with user systemd.
+cpu-cap:
+    @tools/devtools/cpu-cap
+
+# Refresh the RustSec database over SSH before an offline check.
+refresh-advisories:
+    @tools/devtools/refresh-advisories

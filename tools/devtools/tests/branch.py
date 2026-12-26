@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 
-SOURCE = Path(__file__).resolve().parents[2]
+SOURCE = Path(__file__).resolve().parents[3]
 
 
 class Launchers(unittest.TestCase):
@@ -23,8 +23,7 @@ class Launchers(unittest.TestCase):
         self.env["GIT_ALLOW_PROTOCOL"] = "file"
         self.command("git", "init", "-q", "-b", "base")
         (self.root / "bin").mkdir()
-        for tool in ("agent", "branch"):
-            shutil.copy(SOURCE / "bin" / tool, self.root / "bin" / tool)
+        shutil.copy(SOURCE / "bin/agent", self.root / "bin/agent")
         harness = SOURCE / ".agent-harness"
         self.assertTrue((harness / "bin/agent").is_file(),
                         "run git submodule update --init -- .agent-harness")
@@ -36,7 +35,7 @@ class Launchers(unittest.TestCase):
         )
 
     def invoke(self, *args):
-        return self.command("bin/branch", *args)
+        return self.command("bin/agent", "branch", *args)
 
     def test_linked_worktree_uses_shared_branch_directory(self):
         self.command("git", "add", "bin")
@@ -45,7 +44,7 @@ class Launchers(unittest.TestCase):
         linked = self.root.parent / "linked"
         self.command("git", "worktree", "add", "-q", "-b", "topic/a", linked)
         self.invoke("init", "base claim", "cargo check")
-        self.command("bin/branch", "init", "topic claim", "cargo test", cwd=linked)
+        self.command("bin/agent", "branch", "init", "topic claim", "cargo test", cwd=linked)
         self.assertEqual(json.loads(self.invoke("status"))["claim"], "base claim")
         topic = json.loads(self.invoke("--branch", "topic/a", "status"))
         self.assertEqual(topic["claim"], "topic claim")

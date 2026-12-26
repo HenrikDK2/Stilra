@@ -4,7 +4,7 @@
 set -eu
 
 case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
-root=$(cd "$here/.." && pwd)
+root=$(cd "$here/../.." && pwd)
 
 base=""
 while [ $# -gt 0 ]; do
@@ -15,9 +15,9 @@ while [ $# -gt 0 ]; do
             base=$1
             ;;
         -h | --help)
-            echo "usage: bin/pre-review [--base REF]"
-            echo "Runs Stilra gate (tools/scripts/dev/stilra-dev gate via bin/run), the tests of tools/devtools,"
-            echo "stilra-dev package-source and bin/slowest (--base REF),"
+            echo "usage: just pre-review [--base REF]"
+            echo "Runs Stilra gate (tools/scripts/dev/stilra-dev gate via just run), the tests of tools/devtools,"
+            echo "stilra-dev package-source and just slowest (--base REF),"
             echo "logs JSONL telemetry, and prints commit + diff stat + DONE evidence template."
             exit 0
             ;;
@@ -73,16 +73,16 @@ did_pass() {
     case $passed in *" $1 "*) echo true ;; *) echo false ;; esac
 }
 
-if "$here/run" "$root/tools/scripts/dev/stilra-dev" gate; then
+if "$here/execute" "$root/tools/scripts/dev/stilra-dev" gate; then
     passed=" gate "
 else
     failed=gate
 fi
 
 # tools/devtools is a workspace of its own, which the gate does not test.
-step devtools tools/devtools "$here/run" cargo test --quiet --locked --manifest-path "$root/tools/devtools/Cargo.toml"
-step packages "stilra-dev package-source" "$here/run" "$root/tools/scripts/dev/stilra-dev" package-source
-step slowest ".target/logs/slowest-*.log" "$here/slowest" --base "$base"
+step devtools tools/devtools "$here/execute" cargo test --quiet --locked --manifest-path "$root/tools/devtools/Cargo.toml"
+step packages "stilra-dev package-source" "$here/execute" "$root/tools/scripts/dev/stilra-dev" package-source
+step slowest ".target/logs/slowest-*.log" "$here/review" slowest --base "$base"
 
 branch=$(git -C "$root" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
 commit=$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo "none")
@@ -111,7 +111,7 @@ fi
 git -C "$root" diff --stat "$base"...HEAD 2>/dev/null || true
 echo "---"
 echo "DONE $commit"
-echo "mutate: <fill bin/mutate results>"
+echo "mutate: <fill just mutate results>"
 echo "alloc: <fill per-thread allocation count or n/a>"
 echo "timing: all <1 s"
 echo "gaps: none"

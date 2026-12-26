@@ -24,6 +24,6 @@ Run `cargo test -p files-ops --lib thumb` and `cargo test -p stilra-files --bin 
 
 ## Panel drawer memory and damage
 
-Run `bin/run cargo test -p stilra-panel --bin stilra-panel screen::rail::tests:: -- --nocapture`. Compare pixel capacity and mask bytes when the narrow rail returns after focus loss or an animated close. A drawer reopened before resize should reuse its buffer. Measure process PSS separately.
+Run `just run cargo test -p stilra-panel --bin stilra-panel screen::rail::tests:: -- --nocapture`. Compare pixel capacity and mask bytes when the narrow rail returns after focus loss or an animated close. A drawer reopened before resize should reuse its buffer. Measure process PSS separately.
 
 For rail hover and drawer motion use `screen::rail::glass_tests::`: compare damage bytes with full uploads and check shadow edges at fractional scales. A full frost paint can publish smaller changes; resize and theme changes still invalidate the whole surface.

@@ -14,7 +14,7 @@
     { "action": "shell", "resource": "git push * -f*", "effect": "deny" },
     { "action": "shell", "resource": "git push * main*", "effect": "deny" },
     { "action": "shell", "resource": "git push * *:main*", "effect": "deny" },
-    // Agents cannot lift or alter the CPU cap; only bin/cpu-cap is allowed.
+    // Agents cannot lift or alter the CPU cap; only just cpu-cap is allowed.
     { "action": "shell", "resource": "systemctl *", "effect": "deny" },
     { "action": "shell", "resource": "*systemctl *", "effect": "deny" },
     { "action": "shell", "resource": "systemd-run *", "effect": "deny" },
@@ -22,11 +22,11 @@
     { "action": "shell", "resource": "*/sys/fs/cgroup*", "effect": "deny" },
     { "action": "shell", "resource": "*systemd/user*", "effect": "deny" },
     { "action": "edit", "resource": "*/.config/systemd/*", "effect": "deny" },
-    { "action": "shell", "resource": "bin/cpu-cap", "effect": "allow" },
-    { "action": "edit", "resource": "bin/cpu-cap", "effect": "deny" },
-    { "action": "edit", "resource": "*/bin/cpu-cap", "effect": "deny" },
-    { "action": "edit", "resource": "bin/run", "effect": "deny" },
-    { "action": "edit", "resource": "*/bin/run", "effect": "deny" }
+    { "action": "shell", "resource": "just cpu-cap", "effect": "allow" },
+    { "action": "edit", "resource": "tools/devtools/cpu-cap", "effect": "deny" },
+    { "action": "edit", "resource": "*/tools/devtools/cpu-cap", "effect": "deny" },
+    { "action": "edit", "resource": "tools/devtools/execute", "effect": "deny" },
+    { "action": "edit", "resource": "*/tools/devtools/execute", "effect": "deny" }
   ],
   // Load the pinned harness before the Stilra project and role overlays.
   "agents": {
@@ -60,9 +60,17 @@
         { "action": "question", "resource": "*", "effect": "deny" },
         { "action": "shell", "resource": "git push *", "effect": "deny" },
         { "action": "shell", "resource": "cargo *", "effect": "deny" },
-        { "action": "shell", "resource": "bin/run cargo *", "effect": "allow" },
         { "action": "shell", "resource": "just *", "effect": "deny" },
-        { "action": "shell", "resource": "bin/run just *", "effect": "allow" }
+        { "action": "shell", "resource": "just run cargo *", "effect": "allow" },
+        { "action": "shell", "resource": "just run just *", "effect": "allow" },
+        { "action": "shell", "resource": "just iteration", "effect": "allow" },
+        { "action": "shell", "resource": "just iteration *", "effect": "allow" },
+        { "action": "shell", "resource": "just measure *", "effect": "allow" },
+        { "action": "shell", "resource": "just load *", "effect": "allow" },
+        { "action": "shell", "resource": "just mutate *", "effect": "allow" },
+        { "action": "shell", "resource": "just profile *", "effect": "allow" },
+        { "action": "shell", "resource": "just slowest", "effect": "allow" },
+        { "action": "shell", "resource": "just slowest *", "effect": "allow" }
       ]
     },
     "reviewer": {
@@ -80,9 +88,9 @@
         { "action": "question", "resource": "*", "effect": "deny" },
         { "action": "shell", "resource": "git push *", "effect": "deny" },
         { "action": "shell", "resource": "cargo *", "effect": "deny" },
-        { "action": "shell", "resource": "bin/run cargo *", "effect": "allow" },
         { "action": "shell", "resource": "just *", "effect": "deny" },
-        { "action": "shell", "resource": "bin/run just *", "effect": "allow" }
+        { "action": "shell", "resource": "just run cargo *", "effect": "allow" },
+        { "action": "shell", "resource": "just run just *", "effect": "allow" }
       ]
     },
     "runner": {
@@ -101,9 +109,19 @@
         { "action": "question", "resource": "*", "effect": "deny" },
         { "action": "shell", "resource": "git push *", "effect": "deny" },
         { "action": "shell", "resource": "cargo *", "effect": "deny" },
-        { "action": "shell", "resource": "bin/run cargo *", "effect": "allow" },
         { "action": "shell", "resource": "just *", "effect": "deny" },
-        { "action": "shell", "resource": "bin/run just *", "effect": "allow" }
+        { "action": "shell", "resource": "just run cargo *", "effect": "allow" },
+        { "action": "shell", "resource": "just run just *", "effect": "allow" },
+        { "action": "shell", "resource": "just iteration", "effect": "allow" },
+        { "action": "shell", "resource": "just iteration *", "effect": "allow" },
+        { "action": "shell", "resource": "just measure *", "effect": "allow" },
+        { "action": "shell", "resource": "just load *", "effect": "allow" },
+        { "action": "shell", "resource": "just mutate *", "effect": "allow" },
+        { "action": "shell", "resource": "just profile *", "effect": "allow" },
+        { "action": "shell", "resource": "just slowest", "effect": "allow" },
+        { "action": "shell", "resource": "just slowest *", "effect": "allow" },
+        { "action": "shell", "resource": "just pre-review", "effect": "allow" },
+        { "action": "shell", "resource": "just pre-review --base *", "effect": "allow" }
       ]
     },
     "scout": {
