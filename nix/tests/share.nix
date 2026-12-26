@@ -62,12 +62,18 @@ in pkgs.testers.runNixOSTest {
     # Stilra file sharing: on-demand services, firewall pairs, trusted network
     # fingerprints and router keys, pinning, bans and Samba hardening. Helper calls run as root
     # with PKEXEC_UID, as pkexec would after authorization.
+    import json
     import re
     from datetime import timedelta
     from shlex import quote
 
     HELPER = "PKEXEC_UID=1000 /etc/stilra/samba-admin"
     FOLDER = "/home/alice/Photos"
+    SHARE_PEERS = (
+        (lan, "eth1", "192.168.1.1", "192.168.1.2"),
+        (lan2, "eth1", "192.168.1.3", "192.168.1.2"),
+        (public, "eth2", "192.168.2.1", "192.168.2.2"),
+    )
 
 
     def helper(*args, fail=False):
@@ -156,11 +162,6 @@ in pkgs.testers.runNixOSTest {
 
 
     def wait_for_share_networks():
-        peers = (
-            (lan, "eth1", "192.168.1.1", "192.168.1.2"),
-            (lan2, "eth1", "192.168.1.3", "192.168.1.2"),
-            (public, "eth2", "192.168.2.1", "192.168.2.2"),
-        )
         try:
             server.wait_for_unit("NetworkManager.service")
             for profile, device in (("lan", "eth1"), ("public", "eth2")):
@@ -168,7 +169,7 @@ in pkgs.testers.runNixOSTest {
                 server.wait_until_succeeds(f"nmcli connection show id {profile}")
                 server.wait_until_succeeds(f"nmcli connection up id {profile} ifname {device}")
 
-            for peer, device, peer_ip, server_ip in peers:
+            for peer, device, peer_ip, server_ip in SHARE_PEERS:
                 peer.wait_until_succeeds(f"ping -c1 -I eth1 {server_ip}")
                 server.wait_until_succeeds(f"ping -c1 -I {device} {peer_ip}")
         except Exception:
@@ -177,7 +178,7 @@ in pkgs.testers.runNixOSTest {
                 "journalctl -b -n 80 -u NetworkManager -u NetworkManager-ensure-profiles --no-pager"
             )
             print(f"Share server networking:\n{status}")
-            for peer, _, peer_ip, _ in peers:
+            for peer, _, peer_ip, _ in SHARE_PEERS:
                 _, routes = peer.execute("ip -br address; ip -4 route")
                 print(f"Share peer {peer_ip} networking:\n{routes}")
             raise
@@ -479,6 +480,7 @@ in pkgs.testers.runNixOSTest {
         sessions = "smbstatus --processes --json 2>/dev/null"
         neighbours = "ip -j neighbour show"
         photos = "jq -e '.shares.photos | length > 0' /run/stilra-share-guard/allowed.json >/dev/null"
+        pinned = []
 
         def guard_sample():
             data = server.succeed(f"cat /proc/{pid}/stat /proc/{pid}/status")
@@ -488,17 +490,46 @@ in pkgs.testers.runNixOSTest {
             assert len(switches) == 2, "Share guard context-switch counters are missing"
             return start, sum(map(int, switches))
 
+        def verify_fixture_neighbours(expected):
+            entries = json.loads(server.succeed(neighbours, timeout=timedelta(seconds=5)))
+            permanent = {
+                (entry["dev"], entry["dst"]): entry.get("lladdr")
+                for entry in entries if entry.get("state") == ["PERMANENT"]
+            }
+            assert all(permanent.get(key) == value for key, value in expected.items()), "Fixture neighbours did not stay fixed"
+
         try:
-            # Wait for disconnect and neighbour transitions before sampling. Active
-            # neighbour states still have timer events that the guard receives.
             server.wait_until_succeeds(
-                f"{sessions} | jq -e '.sessions | type == \"object\" and length == 0' >/dev/null && "
-                f"{neighbours} | jq -e 'all(.[]; (.state | length > 0) and "
-                'all(.state[]; IN("STALE", "PERMANENT", "NOARP", "FAILED")))\' >/dev/null',
+                f"{sessions} | jq -e '.sessions | type == \"object\" and length == 0' >/dev/null",
                 timeout=timedelta(seconds=60),
             )
+
+            # Fix the three VM peer mappings during the sample. Their dynamic
+            # entries otherwise age on independent kernel clocks.
+            entries = json.loads(server.succeed(neighbours, timeout=timedelta(seconds=5)))
+            previous = {(entry["dev"], entry["dst"]): entry for entry in entries}
+            expected = {}
+            for peer, device, address, _ in SHARE_PEERS:
+                peer_mac = peer.succeed("cat /sys/class/net/eth1/address", timeout=timedelta(seconds=5)).strip()
+                assert re.fullmatch(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", peer_mac), "Invalid fixture peer address"
+                expected[device, address] = peer_mac
+                entry = previous.get((device, address), {})
+                old_mac = entry.get("lladdr")
+                assert old_mac is None or old_mac == peer_mac, "Fixture neighbour differs from its VM peer"
+                if entry.get("state") == ["PERMANENT"]:
+                    continue
+
+                server.succeed(
+                    f"ip neighbour replace {address} dev {device} lladdr {peer_mac} nud permanent",
+                    timeout=timedelta(seconds=5),
+                )
+                pinned.append((device, address, old_mac))
+
+            verify_fixture_neighbours(expected)
             server.succeed("journalctl --sync", timeout=timedelta(seconds=10))
             server.wait_until_succeeds(
+                f"{neighbours} | jq -e 'all(.[]; (.state | length > 0) and "
+                'all(.state[]; IN("STALE", "PERMANENT", "NOARP", "FAILED")))\' >/dev/null && '
                 f"{ALLOWED} && {photos} && systemctl is-active --quiet samba-smbd.service && "
                 f"grep -Exq 'do_epoll_wait|ep_poll' /proc/{pid}/wchan",
                 timeout=timedelta(seconds=15),
@@ -507,6 +538,7 @@ in pkgs.testers.runNixOSTest {
             server.sleep(30)
             ended, after = guard_sample()
             assert guard_pid() == pid and ended == started, "Share guard restarted during the idle sample"
+            verify_fixture_neighbours(expected)
             server.succeed(f"{ALLOWED} && {photos} && systemctl is-active --quiet samba-smbd.service")
             rss = server.succeed(f"grep VmRSS /proc/{pid}/status").strip()
             print(f"guard idle context switches in 30 s: {after - before}; {rss}")
@@ -514,7 +546,7 @@ in pkgs.testers.runNixOSTest {
         except Exception:
             evidence = (
                 ("SMB sessions", f"{sessions} | jq '.sessions | length'"),
-                ("Neighbour states", f"{neighbours} | jq -c '[.[].state[]] | group_by(.) | map({{state: .[0], count: length}})'"),
+                ("Neighbour states by device", f"{neighbours} | jq -c '[.[] | {{dev, state}}] | group_by(.) | map(.[0] + {{count: length}})'"),
                 ("Guard wait and counters", f"cat /proc/{pid}/wchan; grep -E '^(State|Threads|.*ctxt_switches):' /proc/{pid}/status"),
                 ("Samba journal records", f"journalctl -b --since=@{quote(since)} -u samba-smbd.service -o json --no-pager | wc -l"),
                 ("Kernel journal records", f"journalctl -b --since=@{quote(since)} -k -o json --no-pager | wc -l"),
@@ -526,6 +558,14 @@ in pkgs.testers.runNixOSTest {
                 except Exception as error:
                     print(f"Could not collect {label} ({type(error).__name__})")
             raise
+        finally:
+            for device, address, old_mac in pinned:
+                if old_mac is None:
+                    cmd = f"ip neighbour del {address} dev {device}"
+                else:
+                    # Resume ordinary neighbour discovery without certifying reachability.
+                    cmd = f"ip neighbour replace {address} dev {device} lladdr {old_mac} nud stale"
+                server.succeed(cmd, timeout=timedelta(seconds=5))
 
     with subtest("two lockouts within a day disable the person and ban the sources"):
         for _ in range(5):
