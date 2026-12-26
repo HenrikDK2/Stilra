@@ -46,6 +46,7 @@ fn scan_with(
 ) -> io::Result<Vec<u32>> {
     use std::os::unix::fs::MetadataExt;
     let uid = fs::metadata("/proc/self")?.uid();
+    let nested = inode != namespace_of(std::process::id())?;
     let mut pids = Vec::new();
     for entry in fs::read_dir(root)? {
         let entry = entry?;
@@ -56,15 +57,26 @@ fn scan_with(
         match namespace(&entry.path()) {
             Ok(found) if found == inode => pids.push(pid),
             Ok(_) => {}
-            Err(error)
-                if error.kind() == io::ErrorKind::NotFound && !entry.path().try_exists()? => {}
-            // Bubblewrap runs as this uid; unrelated host users may hide their namespaces.
-            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            Err(error) if vanished(&error) || error.kind() == io::ErrorKind::PermissionDenied => {
+                let path = entry.path();
                 match entry.metadata() {
-                    Ok(owner) if owner.uid() != uid => {}
-                    Ok(_) => return Err(error),
-                    Err(gone) if gone.kind() == io::ErrorKind::NotFound => {}
+                    // Bubblewrap runs as this uid. Other users can hide their namespaces.
+                    Ok(owner)
+                        if owner.uid() != uid
+                            && error.kind() == io::ErrorKind::PermissionDenied =>
+                    {
+                        continue;
+                    }
+                    Ok(_) => {}
+                    Err(gone) if vanished(&gone) => continue,
                     Err(other) => return Err(other),
+                }
+
+                if !nested || !host_only_or_gone(&path, pid)? {
+                    return Err(io::Error::new(
+                        error.kind(),
+                        format!("observe PID {pid}: {error}"),
+                    ));
                 }
             }
             Err(error) => return Err(error),
@@ -72,6 +84,31 @@ fn scan_with(
     }
     Ok(pids)
 }
+
+// Procfs can report ESRCH as a task exits after its directory was listed.
+fn vanished(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::NotFound || error.raw_os_error() == Some(3)
+}
+
+/// The leftmost NSpid is relative to this procfs mount. A sandbox has a distinct
+/// child PID namespace, so a member must have at least one more ID. Process names
+/// need not be UTF-8. Never infer absence from an unreadable or ambiguous record.
+fn host_only_or_gone(path: &std::path::Path, pid: u32) -> io::Result<bool> {
+    let status = match fs::read(path.join("status")) {
+        Ok(status) => status,
+        Err(error) if vanished(&error) => return Ok(!path.try_exists()?),
+        Err(error) => return Err(error),
+    };
+
+    let mut ids = status
+        .split(|byte| *byte == b'\n')
+        .filter_map(|line| line.strip_prefix(b"NSpid:"));
+    Ok(ids
+        .next()
+        .is_some_and(|id| id.trim_ascii() == pid.to_string().as_bytes())
+        && ids.next().is_none())
+}
+
 fn read_namespace(process: &std::path::Path) -> io::Result<u64> {
     let link = fs::read_link(process.join("ns/pid"))?;
     link.to_str()
