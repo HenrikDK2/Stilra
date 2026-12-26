@@ -63,11 +63,7 @@ impl<'a> Uploads<'a> {
     /// Begins the untuned scene pass into the scene image, for an HDR output beside
     /// tuned SDR outputs: `Paint::light` then samples the scene image.
     pub fn scene(self) -> Result<Paint<'a>> {
-        let canvas = self.canvas;
-        let paint = canvas.begin_scene()?;
-        paint.canvas.scene_light = true;
-
-        Ok(paint)
+        self.canvas.begin_scene()
     }
 }
 
@@ -109,6 +105,7 @@ impl Canvas {
             render_area,
         );
 
+        self.scene_pass = true;
         let origin = self.origin;
         Ok(Paint::new(self, origin, extent))
     }
@@ -203,7 +200,7 @@ impl Light<'_> {
     ) -> Result<()> {
         let canvas = &mut self.paint.canvas;
 
-        if tuning.is_some() != canvas.scene_light {
+        if tuning.is_some() != canvas.scene_pass {
             return Err(Error::other(
                 "tuning needs the scene image, and only tuning does",
             ));

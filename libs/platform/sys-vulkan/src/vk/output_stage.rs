@@ -247,7 +247,7 @@ impl<'a> Paint<'a> {
         let canvas = self.canvas;
         let command = canvas.slot.command;
 
-        if canvas.scene_light {
+        if canvas.scene_pass {
             canvas.end_scene();
         } else {
             // SAFETY: the canvas pass began exactly one inline subpass.
@@ -262,7 +262,7 @@ impl<'a> Paint<'a> {
         let scene_set = canvas
             .sdr
             .as_ref()
-            .filter(|_| canvas.scene_light)
+            .filter(|_| canvas.scene_pass)
             .map(|scene| scene.storage.set);
         let target_view = canvas.target.view;
         let stage = canvas.hdr.as_mut().expect("created above");
@@ -272,7 +272,7 @@ impl<'a> Paint<'a> {
         };
 
         // The scene image stays in GENERAL; the target was not drawn this frame.
-        if !canvas.scene_light {
+        if !canvas.scene_pass {
             canvas.transition(
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_IMAGE_LAYOUT_GENERAL,

@@ -155,8 +155,9 @@ impl Uploads<'_> {
         let cache = self.canvas.effects.cached(id)?;
 
         // Reconstruction may select plain sampling of already smoothed cells.
-        let (scale, sigma, reach, _) = cache.kernel?;
+        let (scale, sigma, reach, cached_smooth) = cache.kernel?;
         (cache.complete()
+            && (!spec.smooth || spec.scale != 4 || cached_smooth)
             && (scale, sigma, reach) == (spec.scale, spec.sigma.to_bits(), spec.reach))
             .then_some(Blurred {
                 source: Cells::Cache(id),

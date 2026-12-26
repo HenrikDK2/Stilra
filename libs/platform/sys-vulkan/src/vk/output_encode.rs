@@ -91,7 +91,7 @@ impl Light<'_> {
         };
         canvas.slot.gpu_boundary("gpu-hdr-code");
 
-        if !canvas.scene_light {
+        if !canvas.scene_pass {
             canvas.transition(
                 VK_IMAGE_LAYOUT_GENERAL,
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,

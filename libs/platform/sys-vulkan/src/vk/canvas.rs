@@ -73,8 +73,8 @@ pub struct Canvas {
     pub(super) direct_codes: Option<bool>,
     pub(super) sdr: Option<super::layers::EffectImage>,
     pub(super) capture: Readback,
-    /// The scene pass painted the scene image, which the light pass samples (sdr.rs).
-    pub(super) scene_light: bool,
+    /// This recording paints the SDR scene image for tuning or the light pass.
+    pub(super) scene_pass: bool,
     /// SDR tuning the light pass runs after its code pass.
     pub(super) tune: super::sdr::Tune,
     /// Displayed-frame mirror for CPU scanout buffers, and SDR display sprites.
@@ -117,7 +117,7 @@ impl Canvas {
             direct_codes: None,
             sdr: None,
             capture: Readback::default(),
-            scene_light: false,
+            scene_pass: false,
             tune: Default::default(),
             mirror: Default::default(),
             pq_reads: Default::default(),
@@ -185,7 +185,11 @@ impl Canvas {
         self.capture.rewind();
         self.mirror.rewind();
         self.direct_codes = None;
-        self.scene_light = false;
+        self.scene_pass = false;
+        // An abandoned first pass never transitioned the scene out of UNDEFINED.
+        if self.sdr.as_ref().is_some_and(|scene| !scene.initialized) {
+            self.sdr = None;
+        }
         self.tune.clear();
 
         for id in self.created.drain(..) {
@@ -330,8 +334,8 @@ impl Canvas {
         if mirrored {
             self.mirror.ready = true;
         }
-        if let Some(scene) = &mut self.sdr {
-            scene.initialized = true;
+        if self.scene_pass {
+            self.sdr.as_mut().expect("recorded scene").initialized = true;
         }
         self.effects.submitted();
         self.capture.submitted();

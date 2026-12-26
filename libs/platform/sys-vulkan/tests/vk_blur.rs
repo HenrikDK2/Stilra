@@ -248,3 +248,28 @@ fn only_complete_matching_blur_caches_survive() {
     assert!(uploads.blur_cache(1, FULL, kernel).unwrap());
     assert!(uploads.cached(1, kernel).is_none());
 }
+
+#[test]
+fn smooth_reconstruction_requires_averaged_cells_at_scale_four() {
+    let Some(mut canvas) = canvas() else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    let mut uploads = canvas.uploads().unwrap();
+    for (id, scale, smooth) in [(1, 4, false), (2, 4, true), (3, 2, false)] {
+        let kernel = BlurSpec {
+            smooth,
+            ..spec(scale)
+        };
+        uploads.blur_cache(id, FULL, kernel).unwrap();
+        let mut layer = uploads.layer(FULL).unwrap();
+        layer.overwrite(FULL, RED).unwrap();
+        let image = layer.finish();
+        uploads.blur_into(id, image, FULL, kernel).unwrap();
+        assert!(uploads.cached(id, spec(scale)).is_some());
+        let request = BlurSpec {
+            smooth: true,
+            ..kernel
+        };
+        assert_eq!(uploads.cached(id, request).is_some(), scale != 4 || smooth);
+    }
+}

@@ -40,10 +40,11 @@ fn valid_size(size: usize) -> bool {
 fn read_cache(path: PathBuf) -> Option<Vec<u8>> {
     let file = std::fs::File::open(path).ok()?;
     let metadata = file.metadata().ok()?;
-    if !metadata.is_file() || !valid_size(metadata.len() as usize) {
+    let size = usize::try_from(metadata.len()).ok()?;
+    if !metadata.is_file() || !valid_size(size) {
         return None;
     }
-    let mut data = Vec::with_capacity(metadata.len() as usize);
+    let mut data = Vec::with_capacity(size);
     file.take(MAX_BYTES as u64 + 1)
         .read_to_end(&mut data)
         .ok()?;

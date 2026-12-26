@@ -232,3 +232,38 @@ fn supported_device_setup_errors_fail_the_fixture() {
     );
     assert!(std::panic::catch_unwind(|| open_canvas(0, 8)).is_err());
 }
+
+#[test]
+fn abandoned_scene_is_discarded_before_an_ordinary_frame() {
+    let Some(mut canvas) = open_canvas(8, 8) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    let area = full(8, 8);
+    {
+        let mut scene = canvas.uploads().unwrap().scene().unwrap();
+        scene.overwrite(area, [1., 0., 0., 1.]).unwrap();
+    }
+    assert!(!canvas.sdr.as_ref().unwrap().initialized);
+
+    let uploads = canvas.uploads().unwrap();
+    assert!(uploads.canvas.sdr.is_none());
+    let mut paint = uploads.paint();
+    paint.overwrite(area, [0., 1., 0., 1.]).unwrap();
+    drop(paint.submit().unwrap());
+    assert!(canvas.sdr.is_none());
+
+    let params = color();
+    let mut scene = canvas.uploads().unwrap().scene().unwrap();
+    assert!(!scene.canvas.sdr.as_ref().unwrap().initialized);
+    scene.overwrite(area, [0., 0., 1., 1.]).unwrap();
+    let mut light = scene.light().unwrap();
+    light.frame(area, &params).unwrap();
+    assert!(!light.paint.canvas.sdr.as_ref().unwrap().initialized);
+    drop(
+        light
+            .submit([area], None, (&params, &[]), std::iter::empty())
+            .unwrap(),
+    );
+    canvas.completed().unwrap();
+    assert!(canvas.sdr.as_ref().unwrap().initialized);
+}

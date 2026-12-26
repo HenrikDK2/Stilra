@@ -191,19 +191,36 @@ fn work<T, J>(shared: &Shared<T, J>, run: fn(J) -> T) {
 
 #[test]
 fn caught_panic_preserves_later_results_and_worker() {
+    use std::time::Duration;
+    use stilra_sys::event::wait_readable;
+
     let worker = Background::<u32>::new("recover").unwrap();
+    let (release, blocked) = std::sync::mpsc::channel();
     let (sent, received) = std::sync::mpsc::channel();
     worker.spawn(|| 1);
     worker.spawn(|| panic!("job failed"));
     worker.spawn(|| 3);
     worker.spawn(move || {
+        // Keep job 4 from signalling until we verify the wake for job 3.
         sent.send(()).unwrap();
+        blocked.recv().unwrap();
         4
     });
     received.recv().unwrap();
     let mut results = Vec::new();
     assert!(catch_unwind(AssertUnwindSafe(|| worker.finished(&mut results))).is_err());
+    assert!(wait_readable(worker.as_fd(), Duration::ZERO).unwrap());
     worker.finished(&mut results);
-    assert!(results.starts_with(&[1, 3]));
+    assert_eq!(results, [1, 3]);
+    assert!(!wait_readable(worker.as_fd(), Duration::ZERO).unwrap());
+
+    release.send(()).unwrap();
+    assert!(wait_readable(worker.as_fd(), Duration::from_secs(2)).unwrap());
+    worker.finished(&mut results);
+    assert_eq!(results, [1, 3, 4]);
+
     worker.spawn(|| 5);
+    assert!(wait_readable(worker.as_fd(), Duration::from_secs(2)).unwrap());
+    worker.finished(&mut results);
+    assert_eq!(results, [1, 3, 4, 5]);
 }

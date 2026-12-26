@@ -51,7 +51,7 @@ impl Canvas {
         self.transition_image(image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
 
         // DISPLAY samples the SDR frame: the target, or the scene image (in GENERAL).
-        let sampled = !shown.is_empty() && !self.scene_light;
+        let sampled = !shown.is_empty() && !self.scene_pass;
 
         if sampled {
             self.transition(
