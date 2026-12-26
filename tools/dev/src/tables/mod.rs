@@ -54,7 +54,7 @@ fn body(args: &[String]) -> Result<()> {
         Some("filename-fold") => {
             let (bytes, summary) = fold::generate(&dir(&rest, "STILRA_UCD")?)?;
             eprintln!("{summary}");
-            write("libs/platform/os/src/filename-fold.bin", bytes, check)
+            write("libs/platform/os/files/src/filename-fold.bin", bytes, check)
         }
         _ => Err(USAGE.into()),
     }

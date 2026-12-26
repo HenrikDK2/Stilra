@@ -1,0 +1,10 @@
+[package]
+name = "stilra-trace-resources"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys-runtime.workspace = true

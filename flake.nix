@@ -79,7 +79,7 @@
           XCURSOR_PATH = "${packages.sunity-cursors}/share/icons";
           WM_APPS_MESA = "${pkgs.mesa}";
           # `just tables` (stilra-dev tables): sources of the checked-in keysym and filename-fold tables. The UCD
-          # is pinned to the Unicode version of libs/platform/os/src/filename-fold.bin.
+          # is pinned to the Unicode version of libs/platform/os/files/src/filename-fold.bin.
           STILRA_XKBCOMMON_SRC = "${pkgs.libxkbcommon.src}";
           STILRA_UCD = "${pkgs.fetchzip {
             url = "https://www.unicode.org/Public/16.0.0/ucd/UCD.zip";

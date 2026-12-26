@@ -6,8 +6,7 @@ edition.workspace = true
 [dependencies]
 stilra-os-api.workspace = true
 stilra-file-uri.workspace = true
-stilra-sys.workspace = true
-stilra-sys-net.workspace = true
+stilra-os-files.workspace = true
 
 [lints]
 workspace = true

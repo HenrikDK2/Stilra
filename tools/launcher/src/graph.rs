@@ -6,10 +6,46 @@ use crate::{Error, os_error, py};
 pub const PIN: &str = "1.102.0-nightly";
 /// Explicit members below the workspace globs. Track their manifests even when a tool
 /// does not link them, since Cargo unifies features across the workspace.
-pub const API_MEMBERS: [&str; 3] = [
+pub const NESTED_MEMBERS: [&str; 39] = [
+    "libs/facade/app/artwork",
+    "libs/facade/app/runtime",
+    "libs/facade/app/surfaces",
     "libs/platform/os/api",
+    "libs/platform/os/files",
+    "libs/platform/sys-vulkan/api",
+    "libs/platform/sys/mapping",
+    "libs/platform/sys/runtime",
+    "libs/protocol/dbus/wire",
+    "libs/protocol/pipewire/codec",
+    "libs/protocol/wlclient/transport",
     "libs/services/desktop/api",
+    "libs/services/desktop/entries",
+    "libs/services/desktop/launch",
+    "libs/services/desktop/picker",
+    "libs/services/desktop/search",
+    "libs/services/network/api",
+    "libs/services/network/client",
+    "libs/support/trace/resources",
     "libs/toolkit/icons/api",
+    "libs/toolkit/icons/pixels",
+    "libs/toolkit/icons/themes",
+    "libs/toolkit/image/api",
+    "libs/toolkit/image/decode",
+    "libs/toolkit/image/encode",
+    "libs/toolkit/image/render",
+    "libs/toolkit/image/thumbnail",
+    "libs/toolkit/image/wallpaper",
+    "libs/toolkit/ui-core/paint",
+    "libs/toolkit/ui/controls",
+    "libs/toolkit/ui/dialogs",
+    "libs/toolkit/ui/lists",
+    "libs/toolkit/ui/previews",
+    "packages/stilra-files/samba-admin/api",
+    "packages/stilra-files/samba-admin/client",
+    "packages/stilra-wm/core/api",
+    "packages/stilra-wm/kms/api",
+    "packages/stilra-wm/profile-report/api",
+    "packages/stilra-wm/session/api",
 ];
 
 /// Reviewed workspace libraries a tool may link, keyed by tool: name -> directory.

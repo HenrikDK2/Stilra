@@ -1,6 +1,6 @@
 //! The process's virtual clock, frozen and driven by the fixture.
 //!
-//! `stilra-sys` reads the clock page (layout in `libs/platform/sys/src/vclock.rs`) once
+//! `stilra-sys` reads the clock page (layout in `libs/platform/sys/runtime/src/vclock.rs`) once
 //! per process from `STILRA_VCLOCK`, before the first timer or clock read. A test process
 //! that lacks it re-executes itself with a fresh page (one nextest process per case), so
 //! no environment is mutated while threads run. [`Clock::open`] freezes the clock; skips

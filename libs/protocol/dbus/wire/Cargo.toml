@@ -1,0 +1,10 @@
+[package]
+name = "stilra-dbus-wire"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys.workspace = true

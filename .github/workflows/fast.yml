@@ -84,6 +84,15 @@ jobs:
         run: |
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
             -p stilra-trace -p stilra-microbench \
+            -p stilra-sys-runtime -p stilra-sys-mapping -p stilra-os-files -p stilra-trace-resources \
+            -p stilra-dbus-wire -p stilra-pipewire-codec -p stilra-wlclient-transport \
+            -p stilra-samba-admin-api -p stilra-samba-client -p stilra-network-api -p stilra-network-client \
+            -p stilra-app-runtime -p stilra-app-surfaces -p stilra-app-artwork \
+            -p stilra-desktop-entries -p stilra-desktop-launch -p stilra-desktop-picker -p stilra-desktop-search \
+            -p stilra-icons-themes -p stilra-icons-pixels -p stilra-ui-core-paint \
+            -p stilra-ui-controls -p stilra-ui-dialogs -p stilra-ui-lists -p stilra-ui-previews \
+            -p stilra-image-api -p stilra-image-decode -p stilra-image-thumbnail -p stilra-image-wallpaper \
+            -p stilra-image-render -p stilra-image-encode \
             -p stilra-os-api -p stilra-icons-api -p stilra-desktop-api \
             -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app \
             -p stilra-icons -p stilra-image -p stilra-network -p stilra-mpris \
@@ -96,6 +105,7 @@ jobs:
         run: |
           cargo clippy --locked --no-deps \
             -p stilra-wm -p stilra-portal -p wm-buffer -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
+            -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
             --all-targets -- -D warnings
 

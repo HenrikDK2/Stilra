@@ -26,6 +26,7 @@ Find the guide for a task. See also the [project overview](../README.md), [produ
 - Check compositor output: [WM pixels](development/wm-pixels.md)
 - Package components: [Nix source and build contracts](development/nix-packaging.md)
 - Measure [edit-to-answer time](development/iteration.md) and [crate boundaries](development/thin-crates.md).
+- Choose [foundation](development/foundation-crates.md), [widget](development/widget-crates.md) or [compositor](development/wm-crates.md) imports.
 - Optimize resource use: [methodology](development/performance.md), [measuring](development/measuring.md), [stress loop](development/stress-loop.md), [profiling](development/profiling.md), [CI costs](development/ci-performance.md), [CI cache](development/ci-cache.md)
 - Maintain documentation: [documentation rules](development/documentation.md)
 - Record internal changes: [development log](development/development-log.md)

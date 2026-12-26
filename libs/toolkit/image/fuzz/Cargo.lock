@@ -194,12 +194,35 @@ dependencies = [
 name = "stilra-image"
 version = "0.1.0"
 dependencies = [
+ "stilra-image-api",
+ "stilra-image-decode",
+ "stilra-image-encode",
+ "stilra-image-render",
+ "stilra-image-thumbnail",
+]
+
+[[package]]
+name = "stilra-image-api"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-image-decode"
+version = "0.1.0"
+dependencies = [
  "image-webp",
  "png",
- "stilra-svg",
+ "stilra-image-api",
+ "stilra-image-render",
  "stilra-sys",
  "stilra-trace",
  "zune-jpeg",
+]
+
+[[package]]
+name = "stilra-image-encode"
+version = "0.1.0"
+dependencies = [
+ "stilra-image-api",
 ]
 
 [[package]]
@@ -208,6 +231,24 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "stilra-image",
+]
+
+[[package]]
+name = "stilra-image-render"
+version = "0.1.0"
+dependencies = [
+ "stilra-image-api",
+]
+
+[[package]]
+name = "stilra-image-thumbnail"
+version = "0.1.0"
+dependencies = [
+ "stilra-image-api",
+ "stilra-image-decode",
+ "stilra-svg",
+ "stilra-sys",
+ "stilra-trace",
 ]
 
 [[package]]
@@ -236,12 +277,23 @@ dependencies = [
 [[package]]
 name = "stilra-sys"
 version = "0.1.0"
+dependencies = [
+ "stilra-sys-mapping",
+ "stilra-sys-runtime",
+]
+
+[[package]]
+name = "stilra-sys-mapping"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys-runtime",
+]
 
 [[package]]
 name = "stilra-sys-net"
 version = "0.1.0"
 dependencies = [
- "stilra-sys",
+ "stilra-sys-runtime",
 ]
 
 [[package]]
@@ -263,6 +315,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-sys-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-trace"
 version = "0.1.0"
 dependencies = [
@@ -271,6 +327,14 @@ dependencies = [
  "stilra-sys-net",
  "stilra-sys-proc",
  "stilra-sys-profiling",
+ "stilra-trace-resources",
+]
+
+[[package]]
+name = "stilra-trace-resources"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys-runtime",
 ]
 
 [[package]]

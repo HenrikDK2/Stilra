@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 
 use super::storage::Row;
 use super::*;
-use stilra_os::filename::{Filter, natural_cmp};
+use stilra_os_files::filename::{Filter, natural_cmp};
 
 impl Entries {
     pub fn view(&mut self, sort: Sort, hidden: bool, query: &str) {

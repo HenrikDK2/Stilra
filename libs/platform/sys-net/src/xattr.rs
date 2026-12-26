@@ -87,7 +87,7 @@ pub fn set(file: &File, name: &OsStr, value: &[u8]) -> io::Result<()> {
         )
     };
 
-    stilra_sys::syscall::check(result).map(drop)
+    stilra_sys_runtime::syscall::check(result).map(drop)
 }
 
 #[cfg(test)]

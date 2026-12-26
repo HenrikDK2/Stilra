@@ -2,7 +2,7 @@
 //! check's view in line with it.
 use std::{collections::BTreeMap, io};
 use stilra_dbus::Connection;
-use stilra_network::Network as Manager;
+use stilra_network_client::Network as Manager;
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
     Export,

@@ -33,7 +33,7 @@ fn seen(node: u64, ip: &str) -> Seen {
         neighbor: Neighbor {
             index: 1,
             ip: ip.parse().unwrap(),
-            mac: stilra_network::zerotier::mac(node, nwid()),
+            mac: stilra_network_api::zerotier::mac(node, nwid()),
             state: STALE,
         },
     }

@@ -312,28 +312,52 @@ name = "stilra-font"
 version = "0.1.0"
 dependencies = [
  "harfrust",
- "stilra-image",
+ "stilra-image-thumbnail",
  "stilra-os-api",
  "stilra-raster",
  "stilra-sys",
 ]
 
 [[package]]
-name = "stilra-image"
+name = "stilra-image-api"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-image-decode"
 version = "0.1.0"
 dependencies = [
  "image-webp",
  "png",
+ "stilra-image-api",
+ "stilra-image-render",
  "stilra-sys",
  "stilra-trace",
  "zune-jpeg",
 ]
 
 [[package]]
+name = "stilra-image-render"
+version = "0.1.0"
+dependencies = [
+ "stilra-image-api",
+]
+
+[[package]]
+name = "stilra-image-thumbnail"
+version = "0.1.0"
+dependencies = [
+ "stilra-image-api",
+ "stilra-image-decode",
+ "stilra-sys",
+ "stilra-trace",
+]
+
+[[package]]
 name = "stilra-log"
 version = "0.1.0"
 dependencies = [
- "stilra-sys",
+ "stilra-sys-mapping",
+ "stilra-sys-runtime",
 ]
 
 [[package]]
@@ -354,12 +378,23 @@ dependencies = [
 [[package]]
 name = "stilra-sys"
 version = "0.1.0"
+dependencies = [
+ "stilra-sys-mapping",
+ "stilra-sys-runtime",
+]
+
+[[package]]
+name = "stilra-sys-mapping"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys-runtime",
+]
 
 [[package]]
 name = "stilra-sys-net"
 version = "0.1.0"
 dependencies = [
- "stilra-sys",
+ "stilra-sys-runtime",
 ]
 
 [[package]]
@@ -381,6 +416,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-sys-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-trace"
 version = "0.1.0"
 dependencies = [
@@ -389,6 +428,14 @@ dependencies = [
  "stilra-sys-net",
  "stilra-sys-proc",
  "stilra-sys-profiling",
+ "stilra-trace-resources",
+]
+
+[[package]]
+name = "stilra-trace-resources"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys-runtime",
 ]
 
 [[package]]

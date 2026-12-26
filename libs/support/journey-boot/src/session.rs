@@ -302,7 +302,7 @@ impl Desktop {
         self.agent().exit(&name, Duration::from_secs(10))
     }
 
-    /// The session's virtual clock page (layout in libs/platform/sys/src/vclock.rs), shared by
+    /// The session's virtual clock page (layout in libs/platform/sys/runtime/src/vclock.rs), shared by
     /// every process of the session and kept across a compositor restart: virtual time only
     /// grows. Its path inside the sandbox.
     fn clock_page(&self) -> io::Result<String> {

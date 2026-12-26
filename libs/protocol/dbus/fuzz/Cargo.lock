@@ -85,6 +85,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 name = "stilra-dbus"
 version = "0.1.0"
 dependencies = [
+ "stilra-dbus-wire",
  "stilra-log",
  "stilra-sys",
 ]
@@ -98,12 +99,35 @@ dependencies = [
 ]
 
 [[package]]
-name = "stilra-log"
+name = "stilra-dbus-wire"
 version = "0.1.0"
 dependencies = [
  "stilra-sys",
 ]
 
 [[package]]
+name = "stilra-log"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys-mapping",
+ "stilra-sys-runtime",
+]
+
+[[package]]
 name = "stilra-sys"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys-mapping",
+ "stilra-sys-runtime",
+]
+
+[[package]]
+name = "stilra-sys-mapping"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys-runtime",
+]
+
+[[package]]
+name = "stilra-sys-runtime"
 version = "0.1.0"

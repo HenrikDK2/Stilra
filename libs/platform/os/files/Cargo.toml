@@ -1,0 +1,12 @@
+[package]
+name = "stilra-os-files"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-os-api.workspace = true
+stilra-sys.workspace = true
+stilra-sys-net.workspace = true

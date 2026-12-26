@@ -2,7 +2,7 @@
 //!
 //! Test switches (WM_TEST_* and the other test-only environment overrides, the virtual clock,
 //! the test-control global) exist only in builds with stilra-sys feature `test-switches`
-//! (libs/platform/sys/src/test_switch.rs). Two scans:
+//! (libs/platform/sys/runtime/src/test_switch.rs). Two scans:
 //!
 //!   check-test-switches                 source: every switch literal in shipped crate sources
 //!                                       sits inside test_var!/test_string!/fixture_var! or a
@@ -39,8 +39,8 @@ const GIT_ARGS: &[&str] = &[
 ];
 const GATED: &[&str] = &[
     "libs/platform/sys/src/opt.rs",
-    "libs/platform/sys/src/vclock.rs",
-    "libs/platform/sys/src/vclock/",
+    "libs/platform/sys/runtime/src/vclock.rs",
+    "libs/platform/sys/runtime/src/vclock/",
     "packages/stilra-wm/main/src/testing/",
     "packages/stilra-wm/main/src/handlers/test_control",
 ];
@@ -290,7 +290,7 @@ mod tests {
     fn gated_modules_and_comments_are_skipped() {
         let text = "// \"WM_TEST_PLANTED\"\n".to_string();
         let gated = (
-            "libs/platform/sys/src/vclock.rs".to_string(),
+            "libs/platform/sys/runtime/src/vclock.rs".to_string(),
             "x(\"WM_TEST_PLANTED\")".to_string(),
         );
 

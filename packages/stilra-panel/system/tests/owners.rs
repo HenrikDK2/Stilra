@@ -4,7 +4,7 @@ use stilra_dbus::{
     ALLOW_REPLACEMENT, Kind, Message, REPLACE_EXISTING, Service, Value,
     testing::{FixtureObjects, ScriptedPeer, TestBus},
 };
-use stilra_network::Network;
+use stilra_network_client::Network;
 use stilra_upower::BatteryMonitor;
 
 fn claim(peer: &mut ScriptedPeer, name: &str) {

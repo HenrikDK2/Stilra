@@ -1,7 +1,7 @@
 //! Current links from NetworkManager and the local ZeroTier service.
 use std::net::IpAddr;
 use stilra_json::{Value, parse};
-use stilra_network::{ActiveNetworks, Kind};
+use stilra_network_api::{ActiveNetworks, Kind};
 use stilra_samba_admin::{
     Network,
     reach::{Kind as Reach, Reachable},

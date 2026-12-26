@@ -7,6 +7,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-trace-resources.workspace = true
 stilra-os-api.workspace = true
 stilra-sys.workspace = true
 stilra-sys-net.workspace = true

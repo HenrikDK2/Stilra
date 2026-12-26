@@ -4,14 +4,14 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-stilra-announce.workspace = true
-stilra-dbus = { workspace = true, features = ["object-manager"] }
+stilra-network-api.workspace = true
+stilra-network-client.workspace = true
+stilra-dbus = { workspace = true, features = ["object-manager"], optional = true }
 stilra-desktop-api = { workspace = true, optional = true }
-stilra-sys.workspace = true
-stilra-sys-net.workspace = true
+stilra-sys = { workspace = true, optional = true }
 
 [features]
-secret-agent = ["dep:stilra-desktop-api"]
+secret-agent = ["dep:stilra-desktop-api", "dep:stilra-dbus", "dep:stilra-sys"]
 
 [dev-dependencies]
 stilra-dbus = { workspace = true, features = ["test-support"] }

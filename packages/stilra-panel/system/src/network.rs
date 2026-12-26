@@ -2,7 +2,7 @@ use crate::{System, unavailable};
 use std::io;
 use stilra_dbus::Connection;
 
-pub use stilra_network::{AccessPoint, Ethernet, Snapshot as Network, Vpn, VpnState};
+pub use stilra_network_client::{AccessPoint, Ethernet, Snapshot as Network, Vpn, VpnState};
 
 impl System {
     pub fn network(&self) -> Option<Network<'_>> {
@@ -10,11 +10,11 @@ impl System {
     }
 
     pub fn toggle_wifi(&mut self) -> io::Result<()> {
-        self.with_network(stilra_network::Network::toggle_wifi)
+        self.with_network(stilra_network_client::Network::toggle_wifi)
     }
 
     pub fn request_scan(&mut self) -> io::Result<()> {
-        self.with_network(stilra_network::Network::request_scan)
+        self.with_network(stilra_network_client::Network::request_scan)
     }
 
     /// Follow every access point while the Wi-Fi list is open, the connected one otherwise.
@@ -31,12 +31,12 @@ impl System {
     }
 
     pub fn toggle_ethernet(&mut self) -> io::Result<()> {
-        self.with_network(stilra_network::Network::toggle_ethernet)
+        self.with_network(stilra_network_client::Network::toggle_ethernet)
     }
 
     pub(crate) fn with_network(
         &mut self,
-        action: impl FnOnce(&mut stilra_network::Network, &mut Connection) -> io::Result<()>,
+        action: impl FnOnce(&mut stilra_network_client::Network, &mut Connection) -> io::Result<()>,
     ) -> io::Result<()> {
         let network = self.network.as_mut().ok_or_else(unavailable)?;
         let bus = self.bus.as_mut().ok_or_else(unavailable)?;

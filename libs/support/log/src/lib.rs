@@ -196,7 +196,8 @@ fn start_writer(
     let (sender, receiver) = mpsc::sync_channel(QUEUE_SIZE);
     let sink = sink::Sink::new(component, directory(), dropped);
     let worker = std::thread::Builder::new().name("stilra-log".into());
-    let spawned = stilra_sys::event::spawn_signal_blocked(worker, move || sink.run(receiver));
+    let spawned =
+        stilra_sys_mapping::event::spawn_signal_blocked(worker, move || sink.run(receiver));
 
     if let Err(error) = spawned {
         eprintln!("{component}: cannot start log writer: {error}");
@@ -287,7 +288,7 @@ pub fn record(
          category={category}{fields} msg={message}",
         timestamp.as_secs(),
         timestamp.subsec_nanos(),
-        stilra_sys::time::monotonic_ns(),
+        stilra_sys_runtime::time::monotonic_ns(),
         std::process::id(),
         logger.component
     );

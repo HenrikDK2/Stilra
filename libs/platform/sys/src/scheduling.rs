@@ -27,7 +27,6 @@ struct SchedulingParameters {
 }
 
 unsafe extern "C" {
-    fn gettid() -> i32;
     fn sched_getcpu() -> i32;
     fn getrlimit(resource: i32, limit: *mut Limit) -> i32;
     fn setrlimit(resource: i32, limit: *const Limit) -> i32;
@@ -67,47 +66,8 @@ pub fn set_thread_nice(tid: u32, nice: i32) -> io::Result<()> {
     check(unsafe { setpriority(PRIO_PROCESS, tid, nice) }).map(drop)
 }
 
-/// CPU time the calling thread has consumed, in nanoseconds.
-pub fn thread_cpu_ns() -> u64 {
-    const CLOCK_THREAD_CPUTIME_ID: i32 = 3;
-    cpu_clock_ns(CLOCK_THREAD_CPUTIME_ID)
-}
-
-/// CPU time all threads of the calling process have consumed, in nanoseconds.
-pub fn process_cpu_ns() -> u64 {
-    const CLOCK_PROCESS_CPUTIME_ID: i32 = 2;
-    cpu_clock_ns(CLOCK_PROCESS_CPUTIME_ID)
-}
-
-fn cpu_clock_ns(clock: i32) -> u64 {
-    #[repr(C)]
-    struct Timespec {
-        seconds: i64,
-        nanoseconds: i64,
-    }
-
-    unsafe extern "C" {
-        fn clock_gettime(clock: i32, time: *mut Timespec) -> i32;
-    }
-
-    let mut time = Timespec {
-        seconds: 0,
-        nanoseconds: 0,
-    };
-
-    // SAFETY: time is writable storage for the kernel's timespec.
-    if unsafe { clock_gettime(clock, &mut time) } != 0 {
-        return 0;
-    }
-
-    time.seconds as u64 * 1_000_000_000 + time.nanoseconds as u64
-}
-
-/// Kernel thread ID for a scheduling request, such as an RTKit request.
-pub fn thread_id() -> u64 {
-    // SAFETY: gettid takes no arguments and returns the calling thread's ID.
-    unsafe { gettid() as u64 }
-}
+pub use crate::syscall::thread_id;
+pub use crate::time::{process_cpu_ns, thread_cpu_ns};
 
 /// `RLIM_INFINITY`.
 #[cfg(test)]

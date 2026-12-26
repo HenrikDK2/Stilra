@@ -121,7 +121,7 @@ fn collect_protected_devices(
     swaps_raw: &[u8],
     resolve_swap: impl FnMut(&Path, bool) -> io::Result<[u32; 2]>,
 ) -> io::Result<Option<(BTreeSet<[u32; 2]>, bool)>> {
-    let parsed_mounts: Vec<_> = stilra_os::mountinfo::parse(mounts_raw).collect();
+    let parsed_mounts: Vec<_> = stilra_os_files::mountinfo::parse(mounts_raw).collect();
     let mut system = BTreeSet::new();
     let mut btrfs = false;
 

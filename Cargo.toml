@@ -2,9 +2,45 @@
 members = [
     "packages/*/*",
     "libs/*/*",
+    "libs/facade/app/artwork",
+    "libs/facade/app/runtime",
+    "libs/facade/app/surfaces",
     "libs/platform/os/api",
+    "libs/platform/os/files",
+    "libs/platform/sys-vulkan/api",
+    "libs/platform/sys/mapping",
+    "libs/platform/sys/runtime",
+    "libs/protocol/dbus/wire",
+    "libs/protocol/pipewire/codec",
+    "libs/protocol/wlclient/transport",
     "libs/services/desktop/api",
+    "libs/services/desktop/entries",
+    "libs/services/desktop/launch",
+    "libs/services/desktop/picker",
+    "libs/services/desktop/search",
+    "libs/services/network/api",
+    "libs/services/network/client",
+    "libs/support/trace/resources",
     "libs/toolkit/icons/api",
+    "libs/toolkit/icons/pixels",
+    "libs/toolkit/icons/themes",
+    "libs/toolkit/image/api",
+    "libs/toolkit/image/decode",
+    "libs/toolkit/image/encode",
+    "libs/toolkit/image/render",
+    "libs/toolkit/image/thumbnail",
+    "libs/toolkit/image/wallpaper",
+    "libs/toolkit/ui-core/paint",
+    "libs/toolkit/ui/controls",
+    "libs/toolkit/ui/dialogs",
+    "libs/toolkit/ui/lists",
+    "libs/toolkit/ui/previews",
+    "packages/stilra-files/samba-admin/api",
+    "packages/stilra-files/samba-admin/client",
+    "packages/stilra-wm/core/api",
+    "packages/stilra-wm/kms/api",
+    "packages/stilra-wm/profile-report/api",
+    "packages/stilra-wm/session/api",
     "tools/bench",
     "tools/common",
     "tools/dev",
@@ -25,26 +61,46 @@ edition = "2024"
 [workspace.dependencies]
 files-core = { path = "packages/stilra-files/core" }
 files-ops = { path = "packages/stilra-files/ops" }
+stilra-samba-client = { path = "packages/stilra-files/samba-admin/client" }
+stilra-samba-admin-api = { path = "packages/stilra-files/samba-admin/api" }
 stilra-samba-admin = { path = "packages/stilra-files/samba-admin" }
+stilra-app-surfaces = { path = "libs/facade/app/surfaces" }
+stilra-app-runtime = { path = "libs/facade/app/runtime" }
+stilra-app-artwork = { path = "libs/facade/app/artwork" }
 stilra-app = { path = "libs/facade/app" }
 stilra-lock-screen = { path = "libs/facade/lock-screen" }
 stilra-screenshot-editor = { path = "packages/stilra-screenshot/editor" }
 stilra-color = { path = "libs/toolkit/color" }
 stilra-config = { path = "libs/services/config" }
+stilra-dbus-wire = { path = "libs/protocol/dbus/wire" }
 stilra-dbus = { path = "libs/protocol/dbus" }
 stilra-dbusmenu = { path = "libs/services/dbusmenu" }
 stilra-tray = { path = "libs/services/tray" }
 stilra-desktop-api = { path = "libs/services/desktop/api" }
+stilra-desktop-search = { path = "libs/services/desktop/search" }
+stilra-desktop-picker = { path = "libs/services/desktop/picker" }
+stilra-desktop-launch = { path = "libs/services/desktop/launch" }
+stilra-desktop-entries = { path = "libs/services/desktop/entries" }
 stilra-desktop = { path = "libs/services/desktop" }
 stilra-font = { path = "libs/toolkit/font" }
 stilra-icons-api = { path = "libs/toolkit/icons/api" }
+stilra-icons-themes = { path = "libs/toolkit/icons/themes" }
+stilra-icons-pixels = { path = "libs/toolkit/icons/pixels" }
 stilra-icons = { path = "libs/toolkit/icons" }
+stilra-image-wallpaper = { path = "libs/toolkit/image/wallpaper" }
+stilra-image-thumbnail = { path = "libs/toolkit/image/thumbnail" }
+stilra-image-render = { path = "libs/toolkit/image/render" }
+stilra-image-encode = { path = "libs/toolkit/image/encode" }
+stilra-image-decode = { path = "libs/toolkit/image/decode" }
+stilra-image-api = { path = "libs/toolkit/image/api" }
 stilra-image = { path = "libs/toolkit/image" }
 stilra-input = { path = "libs/platform/input" }
 stilra-keymap = { path = "libs/platform/keymap" }
 stilra-notifications = { path = "libs/services/notifications" }
 stilra-mpris = { path = "libs/services/mpris" }
 stilra-announce = { path = "libs/services/announce" }
+stilra-network-client = { path = "libs/services/network/client" }
+stilra-network-api = { path = "libs/services/network/api" }
 stilra-network = { path = "libs/services/network" }
 stilra-bluetooth = { path = "libs/services/bluetooth" }
 stilra-upower = { path = "libs/services/upower" }
@@ -61,8 +117,10 @@ stilra-fakes = { path = "libs/support/fakes", default-features = false }
 stilra-greetd = { path = "libs/services/greetd" }
 stilra-backlight = { path = "libs/services/backlight" }
 stilra-os-api = { path = "libs/platform/os/api" }
+stilra-os-files = { path = "libs/platform/os/files" }
 stilra-os = { path = "libs/platform/os" }
 stilra-pulse = { path = "libs/services/pulse" }
+stilra-pipewire-codec = { path = "libs/protocol/pipewire/codec" }
 stilra-pipewire = { path = "libs/protocol/pipewire" }
 stilra-raster = { path = "libs/toolkit/raster" }
 stilra-scale = { path = "libs/platform/scale" }
@@ -71,6 +129,8 @@ stilra-file-uri = { path = "libs/platform/file-uri" }
 stilra-protocols = { path = "libs/protocol/protocols" }
 stilra-share-protocol ={ path = "libs/protocol/share-protocol" }
 stilra-svg = { path = "libs/toolkit/svg" }
+stilra-sys-runtime = { path = "libs/platform/sys/runtime" }
+stilra-sys-mapping = { path = "libs/platform/sys/mapping" }
 stilra-sys = { path = "libs/platform/sys" }
 stilra-sys-display = { path = "libs/platform/sys-display" }
 stilra-sys-dmabuf = { path = "libs/platform/sys-dmabuf" }
@@ -78,28 +138,41 @@ stilra-sys-net = { path = "libs/platform/sys-net" }
 stilra-sys-pixels = { path = "libs/platform/sys-pixels" }
 stilra-sys-proc = { path = "libs/platform/sys-proc" }
 stilra-sys-profiling = { path = "libs/platform/sys-profiling" }
+stilra-sys-vulkan-api = { path = "libs/platform/sys-vulkan/api" }
 stilra-sys-vulkan = { path = "libs/platform/sys-vulkan" }
 stilra-test = { path = "libs/support/test" }
 stilra-time = { path = "libs/platform/time" }
+stilra-trace-resources = { path = "libs/support/trace/resources" }
 stilra-trace = { path = "libs/support/trace" }
 stilra-unit = { path = "libs/support/unit" }
 stilra-unit-macros = { path = "libs/support/unit-macros" }
+stilra-ui-previews = { path = "libs/toolkit/ui/previews" }
+stilra-ui-lists = { path = "libs/toolkit/ui/lists" }
+stilra-ui-dialogs = { path = "libs/toolkit/ui/dialogs" }
+stilra-ui-controls = { path = "libs/toolkit/ui/controls" }
 stilra-ui = { path = "libs/toolkit/ui" }
+stilra-ui-core-paint = { path = "libs/toolkit/ui-core/paint" }
 stilra-ui-core = { path = "libs/toolkit/ui-core" }
+stilra-wlclient-transport = { path = "libs/protocol/wlclient/transport" }
 stilra-wlclient = { path = "libs/protocol/wlclient" }
 panel-media = { path = "packages/stilra-panel/media" }
 panel-system = { path = "packages/stilra-panel/system" }
+wm-settings = { path = "packages/stilra-wm/settings" }
+wm-core-api = { path = "packages/stilra-wm/core/api" }
 wm-core = { path = "packages/stilra-wm/core" }
 wm-ctl = { path = "packages/stilra-wm/ctl" }
 wm-output = { path = "packages/stilra-wm/output" }
 wm-effects = { path = "packages/stilra-wm/effects" }
 wm-buffer = { path = "packages/stilra-wm/buffer" }
 wm-gpu = { path = "packages/stilra-wm/gpu" }
+wm-kms-api = { path = "packages/stilra-wm/kms/api" }
 wm-kms = { path = "packages/stilra-wm/kms" }
 wm-capture = { path = "packages/stilra-wm/capture" }
+wm-session-api = { path = "packages/stilra-wm/session/api" }
 wm-session = { path = "packages/stilra-wm/session" }
 wm-input = { path = "packages/stilra-wm/input" }
 wm-profile-probe = { path = "packages/stilra-wm/profile-probe" }
+wm-profile-report-api = { path = "packages/stilra-wm/profile-report/api" }
 wm-profile-report = { path = "packages/stilra-wm/profile-report" }
 wm-xwayland = { path = "packages/stilra-wm/xwayland" }
 wm-portal-picker = { path = "packages/stilra-wm/portal-picker" }
@@ -203,6 +276,24 @@ opt-level = 1
 [profile.dev.package.stilra-image]
 opt-level = 1
 
+[profile.dev.package.stilra-image-api]
+opt-level = 1
+
+[profile.dev.package.stilra-image-decode]
+opt-level = 1
+
+[profile.dev.package.stilra-image-encode]
+opt-level = 1
+
+[profile.dev.package.stilra-image-render]
+opt-level = 1
+
+[profile.dev.package.stilra-image-thumbnail]
+opt-level = 1
+
+[profile.dev.package.stilra-image-wallpaper]
+opt-level = 1
+
 # Journey frames and HDR codes cross `journey-wm`'s process boundary through this codec.
 [profile.dev.package.stilra-wm-control]
 opt-level = 1
@@ -210,7 +301,22 @@ opt-level = 1
 [profile.dev.package.stilra-ui]
 opt-level = 1
 
+[profile.dev.package.stilra-ui-controls]
+opt-level = 1
+
+[profile.dev.package.stilra-ui-dialogs]
+opt-level = 1
+
+[profile.dev.package.stilra-ui-lists]
+opt-level = 1
+
+[profile.dev.package.stilra-ui-previews]
+opt-level = 1
+
 [profile.dev.package.stilra-ui-core]
+opt-level = 1
+
+[profile.dev.package.stilra-ui-core-paint]
 opt-level = 1
 
 [profile.dev.package.stilra-font]
@@ -223,6 +329,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.stilra-sys-vulkan]
+opt-level = 1
+
+[profile.dev.package.stilra-sys-vulkan-api]
 opt-level = 1
 
 [profile.release]

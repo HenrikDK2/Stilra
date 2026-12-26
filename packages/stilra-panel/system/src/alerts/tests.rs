@@ -3,9 +3,9 @@ use stilra_dbus::{
     Kind, Message, Value,
     testing::{FixtureObjects, TestBus},
 };
-use stilra_network::Network;
+use stilra_network_client::Network;
 
-fn internet(state: stilra_network::Connectivity) -> LinkEvent {
+fn internet(state: stilra_network_api::Connectivity) -> LinkEvent {
     LinkEvent::Connectivity {
         state,
         wireless: true,

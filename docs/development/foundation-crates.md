@@ -8,7 +8,10 @@ The existing imports stay valid. Choose a narrower dependency for code that need
 | `stilra_os::file_tree`, `permissions`, `filename`, `mountinfo`, `archive`, `file_usage` | `stilra_os_files`, same module |
 | `stilra_os::random`, `base64`, `sha256` | `stilra_os_api`, same module |
 | `stilra_trace::profile::resources` | `stilra_trace_resources::resources` |
-| `stilra_network::secret_agent` | `stilra_network_agent::secret_agent` |
+| `stilra_sys::time`, `eventfd`, `file_limit` | `stilra_sys_runtime`, same module |
+| `stilra_sys::memory`, `shared_mapping`, `inherit` | `stilra_sys_mapping`, same module |
+| `stilra_network::Identity`, `Ssid`, `Connectivity` | `stilra_network_api`, same type |
+| `stilra_network::Network` | `stilra_network_client::Network` |
 | `stilra_dbus::Message` | `stilra_dbus_wire::Message` |
 | `stilra_pipewire::protocol` | `stilra_pipewire_codec::protocol` |
 

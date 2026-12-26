@@ -11,6 +11,7 @@ workspace = true
 node-link = ["dep:stilra-sys"]
 
 [dependencies]
+stilra-pipewire-codec.workspace = true
 stilra-sys = { workspace = true, optional = true }
 
 [dev-dependencies]

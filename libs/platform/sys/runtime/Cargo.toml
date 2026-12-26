@@ -1,0 +1,11 @@
+[package]
+name = "stilra-sys-runtime"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+test-switches = []
+virtual-time-control = ["test-switches"]

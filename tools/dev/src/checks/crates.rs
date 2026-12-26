@@ -12,8 +12,8 @@
 //! - File includes (`include_str!`, `#[path]`) must not reach into another component.
 //! - Only the low-level crates in UNSAFE_CRATES may opt out of the workspace `unsafe_code` lint;
 //!   other files need an UNSAFE_FILES entry with a reason.
-//! - Among UNSAFE_CRATES only the SYS_EDGES edges exist: core and pixels are leaves, the others
-//!   build on core alone, so a crate that needs one of them never compiles the rest.
+//! - Among UNSAFE_CRATES only the SYS_EDGES edges exist: runtime and pixels are leaves.
+//!   Each higher layer links only the reviewed system owners it uses.
 
 pub(super) mod thin;
 

@@ -1,7 +1,7 @@
 //! The local network the computer is on, followed from NetworkManager's
 //! signals only while sharing has been opened. No polling.
 use stilra_app::{Runtime, system_bus::ServiceEvent};
-use stilra_network::Network as Manager;
+use stilra_network_client::Network as Manager;
 
 use super::{App, Network, sharing::Here};
 

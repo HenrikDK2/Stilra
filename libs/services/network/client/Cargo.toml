@@ -1,0 +1,16 @@
+[package]
+name = "stilra-network-client"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-network-api.workspace = true
+stilra-dbus = { workspace = true, features = ["object-manager"] }
+stilra-sys-net.workspace = true
+
+[dev-dependencies]
+stilra-sys.workspace = true
+stilra-dbus = { workspace = true, features = ["test-support"] }

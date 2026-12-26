@@ -73,9 +73,9 @@ pub fn scan(
     Ok(local)
 }
 
-/// Every workspace-candidate manifest, including explicit nested API packages.
+/// Every workspace-candidate manifest, including explicit nested packages.
 fn manifests(inventory: &mut Inventory, root: &[u8]) -> Result<(), Error> {
-    for member in crate::graph::API_MEMBERS {
+    for member in crate::graph::NESTED_MEMBERS {
         inventory.file(&join1(&join1(root, member), "Cargo.toml"))?;
     }
 

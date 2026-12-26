@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_os::file_uri::encode_path;
+use stilra_file_uri::encode_path;
 
 /// Linux NAME_MAX in bytes.
 const NAME_MAX: usize = 255;
