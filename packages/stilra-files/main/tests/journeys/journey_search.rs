@@ -131,7 +131,7 @@ fn files_recursive_search() {
         assert_eq!(fs::read(&renamed).unwrap(), b"beta\n");
         fs::remove_file(arriving).unwrap();
 
-        journey.key("Escape");
+        finish_operation(journey, app, "rename");
         // The native result is on the other simulated volume. The background targets the root.
         query(journey, app, "duplicate", 2);
         files_a::drag(journey, (x + 320, y + 106), (x + 520, y + 310));
@@ -143,7 +143,7 @@ fn files_recursive_search() {
         assert_eq!(fs::read(&first).unwrap(), b"alpha\n");
         assert!(renamed.exists());
 
-        journey.key("Escape");
+        finish_operation(journey, app, "copy");
         query(journey, app, "duplicate", 3);
         files_a::click(journey, x + 320, y + 190);
         journey.key("Delete");
@@ -153,7 +153,7 @@ fn files_recursive_search() {
         assert_eq!(fs::read(&copied).unwrap(), b"alpha\n");
         assert_eq!(fs::read(&first).unwrap(), b"alpha\n");
 
-        journey.key("Escape");
+        finish_operation(journey, app, "trash");
         query(journey, app, "destination", 1);
         journey.key("Return");
         journey.until("Enter to visit the matched directory", |j| {
@@ -161,6 +161,22 @@ fn files_recursive_search() {
         });
         settled(journey);
         assert!(renamed.parent().unwrap().is_dir());
+    });
+}
+
+// A file can appear before Files handles the operation's completion. That
+// handler refreshes the old query. Let Escape restore the directory before
+// counting the next query's generations, so the refresh cannot count as a key.
+fn finish_operation(journey: &mut Journey, app: usize, kind: &str) {
+    files_a::until_logged(
+        journey,
+        app,
+        &format!("files-op-done kind={kind} status=ok"),
+    );
+    let filters = journey.app(app).log().matches("files-filter n=").count();
+    journey.key("Escape");
+    journey.until("Escape to restore the directory after the operation", |j| {
+        j.app(app).log().matches("files-filter n=").count() > filters
     });
 }
 
