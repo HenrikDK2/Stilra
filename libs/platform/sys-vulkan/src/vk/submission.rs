@@ -17,6 +17,13 @@ mod completion;
 /// texture and destination, or a dump's staging buffer.
 type PendingRead = dyn std::any::Any;
 
+#[derive(PartialEq, Eq)]
+enum FenceState {
+    Idle,
+    Submitted,
+    Confirmed,
+}
+
 /// Reuses one command buffer once the event loop consumes its sync_file.
 pub(super) struct Submission {
     graphics: Rc<QuadPipelines>,
@@ -27,10 +34,7 @@ pub(super) struct Submission {
     fence: Handle,
     /// Signaled by each submission and exported as its sync_file.
     semaphore: Handle,
-    /// `fence` belongs to a submission that has not been waited for or reset.
-    pending: bool,
-    /// The event loop has checked completion after the exported fence signaled.
-    confirmed: bool,
+    state: FenceState,
     pub(super) timing: Option<SubmitDiagnostics>,
     queries: Option<Queries>,
     profile_gpu: bool,
@@ -38,6 +42,11 @@ pub(super) struct Submission {
     pub(super) probe_wait: Option<ProbeWait>,
     /// A failed synchronous download can still use its source and destination.
     pub(super) unfinished_read: Option<Box<PendingRead>>,
+    pub(super) retired_outputs: std::cell::RefCell<Vec<Box<PendingRead>>>,
+    /// A failed export leaves the binary semaphore signalled after completion.
+    replace_signal: bool,
+    #[cfg(test)]
+    pub(super) fail_export: bool,
     /// Unit tests only: make the next pending `wait()` report `VK_TIMEOUT`.
     #[cfg(test)]
     pub(in crate::vk) fail_next_wait: std::cell::Cell<bool>,
@@ -52,8 +61,11 @@ impl Submission {
             command: null_mut(),
             fence: null_mut(),
             semaphore: null_mut(),
-            pending: false,
-            confirmed: false,
+            state: FenceState::Idle,
+            retired_outputs: Default::default(),
+            replace_signal: false,
+            #[cfg(test)]
+            fail_export: false,
             timing: None,
             queries: None,
             profile_gpu: false,
@@ -75,16 +87,6 @@ impl Submission {
         let dev = &self.graphics.device;
         let pool = CommandPoolCreateInfo {
             queue_family_index: dev.family,
-            ..Default::default()
-        };
-
-        let export = ExportSemaphoreCreateInfo {
-            handle_types: SEMAPHORE_HANDLE_SYNC_FD,
-            ..Default::default()
-        };
-
-        let semaphore = SemaphoreCreateInfo {
-            p_next: from_ref(&export).cast(),
             ..Default::default()
         };
 
@@ -113,12 +115,8 @@ impl Submission {
                 ),
                 "vkCreateFence",
             )?;
-            check(
-                (dev.functions.semaphore)(dev.device, &semaphore, null(), &mut self.semaphore),
-                "vkCreateSemaphore",
-            )?;
         }
-
+        self.replace_semaphore()?;
         Ok(())
     }
 
@@ -128,8 +126,8 @@ impl Submission {
 
         // SAFETY: reset pool and fence only after the previous submission completes.
         unsafe {
-            if self.pending {
-                if !self.confirmed {
+            if self.queued() {
+                if !self.confirmed() {
                     let check_started = self
                         .timing
                         .as_ref()
@@ -147,11 +145,15 @@ impl Submission {
                     (dev.functions.reset)(dev.device, 1, &self.fence),
                     "vkResetFences",
                 )?;
+                self.retired_outputs.get_mut().clear();
                 self.unfinished_read = None;
-                self.pending = false;
-                self.confirmed = false;
+                self.state = FenceState::Idle;
             }
 
+            if self.replace_signal {
+                self.replace_semaphore()?;
+            }
+            let dev = &self.graphics.device;
             check(
                 (self.graphics.functions.reset_pool)(dev.device, self.pool, 0),
                 "vkResetCommandPool",
@@ -204,22 +206,24 @@ impl Submission {
         let Some(queries) = self
             .queries
             .as_mut()
-            .filter(|queries| self.pending && queries.ready_to_read())
+            .filter(|queries| self.state != FenceState::Idle && queries.ready_to_read())
         else {
             return;
         };
 
         let dev = &self.graphics.device;
 
-        // SAFETY: the live fence belongs to the pending submission.
-        if self.confirmed || unsafe { (dev.functions.status)(dev.device, self.fence) } == 0 {
+        if self.state == FenceState::Confirmed
+            // SAFETY: the live fence belongs to the pending submission.
+            || unsafe { (dev.functions.status)(dev.device, self.fence) } == 0
+        {
             queries.read(report);
         }
     }
 
     pub fn gpu_submit_timing(&self) -> Option<GpuSubmitTiming> {
         let timing = self.job_timing?;
-        (self.pending && timing.exported_ns != 0).then_some(timing)
+        (self.queued() && timing.exported_ns != 0).then_some(timing)
     }
 
     pub fn profile_gpu_jobs(&mut self, enabled: bool) {
@@ -316,7 +320,12 @@ impl Submission {
                 timing.queued_ns = stilra_sys::time::monotonic_ns();
             }
 
-            self.pending = true;
+            self.state = FenceState::Submitted;
+            self.replace_signal = true;
+            #[cfg(test)]
+            if std::mem::take(&mut self.fail_export) {
+                return Err(Error::other("injected export failure"));
+            }
 
             if let Some(probe) = &self.probe_wait {
                 probe.signal(self.job_timing.as_mut())?;
@@ -332,6 +341,7 @@ impl Submission {
 
             fd = export_sync_file(|fd| (dev.functions.export)(dev.device, &export, fd))?;
 
+            self.replace_signal = false;
             if let Some(timing) = &mut self.job_timing {
                 timing.exported_ns = stilra_sys::time::monotonic_ns();
             }

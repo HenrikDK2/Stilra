@@ -128,11 +128,21 @@ impl<T: Send + 'static, J: Send + 'static> Background<T, J> {
         let _ = self.shared.ready.read();
         let mut done = self.shared.done.lock().unwrap();
 
-        for result in done.drain(..) {
-            match result {
-                Ok(value) => into.push(value),
-                Err(payload) => resume_unwind(payload),
+        let completed = done.iter().position(Result::is_err).unwrap_or(done.len());
+        into.extend(
+            done.drain(..completed)
+                .map(|result| result.expect("checked successful job")),
+        );
+        if !done.is_empty() {
+            let Err(payload) = done.remove(0) else {
+                unreachable!()
+            };
+            let remaining = !done.is_empty();
+            drop(done);
+            if remaining {
+                let _ = self.shared.ready.signal(1);
             }
+            resume_unwind(payload);
         }
     }
 }
@@ -177,4 +187,23 @@ fn work<T, J>(shared: &Shared<T, J>, run: fn(J) -> T) {
         // Overflow needs 2^64 unread signals; a failed signal only delays the wake.
         let _ = shared.ready.signal(1);
     }
+}
+
+#[test]
+fn caught_panic_preserves_later_results_and_worker() {
+    let worker = Background::<u32>::new("recover").unwrap();
+    let (sent, received) = std::sync::mpsc::channel();
+    worker.spawn(|| 1);
+    worker.spawn(|| panic!("job failed"));
+    worker.spawn(|| 3);
+    worker.spawn(move || {
+        sent.send(()).unwrap();
+        4
+    });
+    received.recv().unwrap();
+    let mut results = Vec::new();
+    assert!(catch_unwind(AssertUnwindSafe(|| worker.finished(&mut results))).is_err());
+    worker.finished(&mut results);
+    assert!(results.starts_with(&[1, 3]));
+    worker.spawn(|| 5);
 }

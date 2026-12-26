@@ -55,6 +55,16 @@ pub(super) struct OutputStage {
 }
 
 impl OutputStage {
+    pub(super) fn submitted(&mut self, direct: bool) {
+        self.written = true;
+        if !direct {
+            self.lit = true;
+            self.idle_light_frames = 0;
+        } else if self.light.is_some() {
+            self.idle_light_frames = self.idle_light_frames.saturating_add(1);
+        }
+    }
+
     pub(super) fn image_bytes(&self) -> usize {
         self.light.as_ref().map_or(0, EffectImage::bytes)
             + self.codes.as_ref().map_or(0, EffectImage::bytes)
@@ -271,15 +281,10 @@ impl<'a> Paint<'a> {
 
         let extent = canvas.target.extent;
         let direct = if direct {
-            let stage = canvas.hdr.as_mut().expect("created above");
-            if stage.light.is_some() {
-                stage.idle_light_frames = stage.idle_light_frames.saturating_add(1);
-            }
             Some(canvas.begin_codes(None))
         } else {
             let graphics = canvas.target.graphics.clone();
             let stage = canvas.hdr.as_mut().expect("created above");
-            stage.idle_light_frames = 0;
             if stage.light.is_none() {
                 let light =
                     EffectImage::new(graphics.clone(), Kind::Float, extent.width, extent.height)?;

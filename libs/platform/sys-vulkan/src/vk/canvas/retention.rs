@@ -24,7 +24,10 @@ impl Canvas {
             return false;
         };
 
-        self.remove_texture(to);
+        if from != to {
+            self.discard_texture(to);
+            self.created.retain(|&id| id != to);
+        }
         self.textures.insert(to, texture);
 
         true

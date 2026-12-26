@@ -90,6 +90,12 @@ impl Canvas {
         }
 
         let Extent2D { width, height } = self.target.extent;
+        if self
+            .target_at(self.current)
+            .is_none_or(|target| target.format != format)
+        {
+            return Err(Error::other("scanout format differs from the swapchain"));
+        }
         let image = OutputTarget::with_modifiers(
             self.target.graphics.clone(),
             width,

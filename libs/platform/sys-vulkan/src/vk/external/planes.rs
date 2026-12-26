@@ -22,6 +22,20 @@ pub(super) struct PlaneFiles {
 }
 
 impl PlaneFiles {
+    /// Each distinct backing store carries independent implicit fences.
+    pub(super) fn storage_fds(&self) -> Result<Storage> {
+        let mut fds = Vec::new();
+        for (index, meta) in self.metas.iter().enumerate() {
+            if !self.metas[..index]
+                .iter()
+                .any(|other| (other.dev(), other.ino()) == (meta.dev(), meta.ino()))
+            {
+                fds.push(self.files[index].as_fd().try_clone_to_owned()?);
+            }
+        }
+        Ok(Storage(fds))
+    }
+
     pub(super) fn new(planes: &[Plane<'_>]) -> Result<Self> {
         let mut files = Vec::with_capacity(planes.len());
         let mut metas = Vec::with_capacity(planes.len());
@@ -70,10 +84,11 @@ impl PlaneFiles {
 
         // Subsampled planes are defined for even dimensions only; flooring them
         // would shrink the bounds checks below the real allocation.
-        if shapes
-            .iter()
-            .any(|shape| shape.x_div > 1 || shape.y_div > 1)
-            && (!size.width.is_multiple_of(2) || !size.height.is_multiple_of(2))
+        if (format == Format::YUYV && !size.width.is_multiple_of(2))
+            || shapes
+                .iter()
+                .any(|shape| shape.x_div > 1 || shape.y_div > 1)
+                && (!size.width.is_multiple_of(2) || !size.height.is_multiple_of(2))
         {
             return Err(Error::other("odd size for subsampled format"));
         }

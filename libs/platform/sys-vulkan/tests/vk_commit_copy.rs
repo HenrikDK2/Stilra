@@ -23,9 +23,9 @@ fn full() -> Area {
 
 fn canvas() -> Option<Canvas> {
     let device = Rc::new(Device::open(0).ok()?);
-    let graphics = QuadPipelines::new(device).ok()?;
+    let graphics = QuadPipelines::new(device).unwrap();
 
-    Canvas::new(Rc::new(graphics), 64, 48).ok()
+    Some(Canvas::new(Rc::new(graphics), 64, 48).unwrap())
 }
 
 fn submit(canvas: &mut Canvas, commit: bool) {

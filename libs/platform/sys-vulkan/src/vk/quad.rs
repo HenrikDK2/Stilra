@@ -21,6 +21,7 @@ const QUAD_VERTICES: u32 = 4;
 struct RoundedDraw {
     style: shaders::Rounded,
     signal_gain: f32,
+    crop: [i32; 4],
 }
 
 enum Texture<'a> {
@@ -28,7 +29,8 @@ enum Texture<'a> {
     Layer(&'a LayerImage),
 }
 
-const _: () = assert!(size_of::<RoundedDraw>() == 40);
+const _: () =
+    assert!(size_of::<RoundedDraw>() == 56 && std::mem::offset_of!(RoundedDraw, crop) == 40);
 
 struct ResolvedQuad {
     id: u32,
@@ -178,6 +180,7 @@ impl Paint<'_> {
         let rounded = style.map(|style| RoundedDraw {
             style,
             signal_gain: quad.signal_gain,
+            crop: quad.crop,
         });
         let blit = shaders::Blit {
             opacity,
@@ -209,9 +212,17 @@ impl Paint<'_> {
                     cmd,
                     quad.layout,
                     STAGE_FRAGMENT,
-                    48,
+                    64,
                     16,
                     phase.as_ptr().cast(),
+                );
+                (functions.push)(
+                    cmd,
+                    quad.layout,
+                    STAGE_FRAGMENT,
+                    80,
+                    16,
+                    quad.crop.as_ptr().cast(),
                 );
             }
 

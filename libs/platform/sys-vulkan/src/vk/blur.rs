@@ -52,6 +52,15 @@ impl BlurSpec {
         (first, last)
     }
 
+    pub(super) fn kernel(self) -> (i32, u32, i32, bool) {
+        (
+            self.scale,
+            self.sigma.to_bits(),
+            self.reach,
+            self.scale == 4 && self.smooth,
+        )
+    }
+
     pub(super) fn valid(&self, area: Area) -> bool {
         self.scale >= 1 && self.reach >= 0 && area.width != 0 && area.height != 0
     }
@@ -246,7 +255,9 @@ impl Paint<'_> {
         let set = match blurred.source {
             Cells::Pool(index) => self.canvas.effects.get(index).storage.set,
             Cells::Cache(id) => {
-                let cache = self.canvas.effects.cached(id);
+                let cache = self.canvas.effects.cached(id).filter(|cache| {
+                    cache.complete() && cache.cells == blurred.cells && cache.size == blurred.size
+                });
                 cache
                     .ok_or_else(|| Error::other("dropped blur cache"))?
                     .image

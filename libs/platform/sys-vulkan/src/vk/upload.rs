@@ -161,7 +161,7 @@ impl Uploads<'_> {
             .checked_mul(side)
             .ok_or_else(|| Error::other("color cube dimensions overflow"))?;
 
-        if side == 0 || u64::from(width) * u64::from(side) != texels.len() as u64 {
+        if side < 2 || u64::from(width) * u64::from(side) != texels.len() as u64 {
             return Err(Error::other("invalid color cube texel count"));
         }
 

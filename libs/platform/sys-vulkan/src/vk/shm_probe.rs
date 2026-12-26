@@ -40,7 +40,9 @@ impl Canvas {
             "memfd",
             (|| {
                 let pool = anonymous_file_named(c"stilra:shm-probe")?;
-                pool.set_len((OFFSET + span as u64).next_multiple_of(4096))?;
+                pool.set_len(
+                    (OFFSET + span as u64).next_multiple_of(stilra_sys::memory::page_size() as u64),
+                )?;
 
                 let mut line = Vec::with_capacity(row);
 

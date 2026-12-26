@@ -91,7 +91,7 @@ impl Canvas {
         let scene = self.sdr.as_ref().expect("created above");
         scene.barrier(
             command,
-            if fresh {
+            if !scene.initialized {
                 Stage::Discard
             } else {
                 Stage::Preserve

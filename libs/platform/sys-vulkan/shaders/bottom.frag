@@ -8,11 +8,16 @@ layout(push_constant) uniform Draw {
     float radius;
     float width;
     float opacity;
-    layout(offset=48) vec4 phase;
+    layout(offset=64) vec4 phase;
+    ivec2 cropOrigin;
+    ivec2 cropSize;
 } p;
 void main() {
-    float y = texture(source, uv).g;
-    vec2 crcb = texture(source, uv - vec2(0, p.phase.z)).rb;
+    vec2 at = p.cropSize.x > 0
+        ? (vec2(p.cropOrigin) + uv * vec2(p.cropSize)) / vec2(textureSize(source, 0))
+        : uv;
+    float y = texture(source, at).g;
+    vec2 crcb = texture(source, at - vec2(0, p.phase.z)).rb;
     float r = y + 2.0 * (1.0 - p.phase.x) * crcb.x;
     float b = y + 2.0 * (1.0 - p.phase.y) * crcb.y;
     float g = (y - p.phase.x * r - p.phase.y * b) / (1.0 - p.phase.x - p.phase.y);

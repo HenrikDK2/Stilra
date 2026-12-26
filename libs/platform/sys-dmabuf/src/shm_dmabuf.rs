@@ -24,7 +24,7 @@ pub use backing::{
 pub use budget::{Budget, Limits};
 pub use pending::Pending;
 
-const PAGE: u64 = 4096;
+use stilra_sys::memory::page_size;
 
 /// A dma-buf over the pages that hold one wl_shm buffer.
 pub struct Range {
@@ -37,8 +37,12 @@ pub struct Range {
 
 /// Pages `[start, start + len)` of the pool that hold `span` bytes at `offset`.
 pub fn pages(offset: u64, span: u64) -> Option<(u64, u64)> {
-    let start = offset / PAGE * PAGE;
-    let end = offset.checked_add(span)?.checked_next_multiple_of(PAGE)?;
+    pages_for(offset, span, page_size() as u64)
+}
+
+fn pages_for(offset: u64, span: u64, page: u64) -> Option<(u64, u64)> {
+    let start = offset / page * page;
+    let end = offset.checked_add(span)?.checked_next_multiple_of(page)?;
 
     (span > 0).then_some((start, end - start))
 }

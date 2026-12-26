@@ -90,17 +90,7 @@ fn fade8(pixels: __m256i, alpha: u8) -> __m256i {
     _mm256_or_si256(blue_red, _mm256_slli_epi16::<8>(green_alpha))
 }
 
-/// Sixteen-bit lanes of one channel each, multiplied by `alpha` and rounded.
-#[target_feature(enable = "avx2")]
-#[inline]
-fn scale(lanes: __m256i, alpha: __m256i) -> __m256i {
-    let t = _mm256_add_epi16(_mm256_mullo_epi16(lanes, alpha), _mm256_set1_epi16(127));
-    let t = _mm256_add_epi16(
-        _mm256_add_epi16(t, _mm256_set1_epi16(1)),
-        _mm256_srli_epi16::<8>(t),
-    );
-    _mm256_srli_epi16::<8>(t)
-}
+use crate::coverage::scale;
 
 #[cfg(test)]
 mod tests;

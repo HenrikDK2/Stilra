@@ -20,7 +20,15 @@ fn completed_images_release_without_clearing_profiler_dependencies() {
 }
 
 fn imported() -> Result<(Canvas, Canvas, DmabufTexture)> {
-    let graphics = Rc::new(QuadPipelines::new(Rc::new(Device::open(0)?))?);
+    let device = Device::open(0)?;
+    if !device.copy_supported {
+        return Err(std::io::Error::other("external copy unsupported"));
+    }
+    Ok(import_on(device).expect("linear dma-buf fixture on a modifier-capable device"))
+}
+
+fn import_on(device: Device) -> Result<(Canvas, Canvas, DmabufTexture)> {
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device))?);
     let mut producer = Canvas::new(graphics.clone(), 32, 16)?;
     producer.make_scanout(Format::AR24, Some(&[0]), 1)?;
     let mut paint = producer.begin()?;
@@ -32,6 +40,15 @@ fn imported() -> Result<(Canvas, Canvas, DmabufTexture)> {
             height: 16,
         },
         [0.2, 0.4, 0.6, 1.],
+    )?;
+    paint.overwrite(
+        Area {
+            x: 16,
+            y: 0,
+            width: 16,
+            height: 16,
+        },
+        [1., 0., 0., 1.],
     )?;
     drop(paint.submit()?);
     producer.reap_completed()?;
@@ -254,3 +271,5 @@ fn explicit_none_then_implicit_on_shared_dmabuf_waits_implicit_once() {
     drop(paint.submit().unwrap());
     canvas.reap_completed().unwrap();
 }
+
+mod crop;

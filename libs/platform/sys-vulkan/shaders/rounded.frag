@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 layout(location=0) in vec2 uv;
 layout(location=0) out vec4 pixel;
 layout(set=0,binding=0) uniform sampler2D source;
@@ -9,9 +10,12 @@ layout(push_constant) uniform Rounded {
     float width;
     float opacity;
     float signalGain;
+    ivec2 cropOrigin;
+    ivec2 cropSize;
 } p;
+#include "crop.glsl"
 void main() {
-    vec4 sampleColor = texture(source, uv);
+    vec4 sampleColor = p.cropSize.x > 0 ? sampleCropped() : texture(source, uv);
     if (p.signalGain != 1.0) {
         sampleColor.rgb = min(sampleColor.rgb, vec3(sampleColor.a)) * p.signalGain;
     }

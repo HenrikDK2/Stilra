@@ -35,6 +35,7 @@ const COUNTERS: usize = Counter::RenderCpuNs as usize + 1;
 /// These only grow, so a bench reads them beside a compositor that takes every frame.
 static SUMS: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
 /// The sums at the last [`take`].
+#[cfg(not(test))]
 static TAKEN: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
 
 /// Work recorded since the previous [`take`].
@@ -61,6 +62,8 @@ pub struct Frame {
 
 fn add(counter: Counter, amount: u64) {
     SUMS[counter as usize].fetch_add(amount, Relaxed);
+    #[cfg(test)]
+    fixtures::add(counter, amount);
 }
 
 /// A client buffer of `bytes` was imported as GPU memory.
@@ -75,6 +78,9 @@ pub(super) fn render_cpu(ns: u64) {
 
 /// Work since the last call.
 pub fn take() -> Frame {
+    #[cfg(test)]
+    let sum = fixtures::take;
+    #[cfg(not(test))]
     let sum = |counter: Counter| {
         let sum = SUMS[counter as usize].load(Relaxed);
         sum.wrapping_sub(TAKEN[counter as usize].swap(sum, Relaxed))
@@ -171,10 +177,23 @@ type SetViewport = unsafe extern "system" fn(Handle, u32, u32, *const Viewport);
 type SetScissor = unsafe extern "system" fn(Handle, u32, u32, *const Rect2D);
 
 /// The loader's entry points, as addresses, in `instrument` order.
+#[cfg(not(test))]
 static REAL: [AtomicUsize; 9] = [const { AtomicUsize::new(0) }; 9];
 
+#[inline]
+fn with_slot<T>(slot: usize, run: impl FnOnce(&AtomicUsize) -> T) -> T {
+    #[cfg(test)]
+    {
+        fixtures::REAL.with(|entries| run(&entries[slot]))
+    }
+    #[cfg(not(test))]
+    {
+        run(&REAL[slot])
+    }
+}
+
 fn real<F: Copy>(slot: usize) -> F {
-    let address = REAL[slot].load(Relaxed);
+    let address = with_slot(slot, |entry| entry.load(Relaxed));
 
     // SAFETY: `install` stored a function pointer of type `F` in this slot before it
     // handed out the matching hook, and fn pointers are address-sized.
@@ -213,6 +232,19 @@ unsafe extern "system" fn barrier(
     if image_count != 0 {
         // SAFETY: `image_count` valid barriers per the Vulkan contract.
         let images = unsafe { std::slice::from_raw_parts(images, image_count as usize) };
+        #[cfg(test)]
+        for barrier in images {
+            if barrier.old_layout == super::constants::VK_IMAGE_LAYOUT_UNDEFINED
+                && barrier.new_layout == super::constants::VK_IMAGE_LAYOUT_GENERAL
+            {
+                fixtures::IMAGE_EVENTS
+                    .with_borrow_mut(|events| events.push((barrier.image, "initialize")));
+            }
+            if barrier.dst_queue_family_index == super::constants::VK_QUEUE_FAMILY_FOREIGN_EXT {
+                fixtures::IMAGE_EVENTS
+                    .with_borrow_mut(|events| events.push((barrier.image, "release")));
+            }
+        }
         let changes = images.iter().filter(|b| b.old_layout != b.new_layout);
         add(Counter::Transitions, changes.count() as u64);
     }
@@ -256,6 +288,8 @@ unsafe extern "system" fn download(
     count: u32,
     copies: *const BufferImageCopy,
 ) {
+    #[cfg(test)]
+    fixtures::IMAGE_EVENTS.with_borrow_mut(|events| events.push((image, "download")));
     add(Counter::CopyBytes, texels(copies, count));
     // SAFETY: forwards the caller's arguments.
     unsafe { real::<Download>(4)(command, image, layout, buffer, count, copies) }
@@ -314,10 +348,11 @@ fn install<F: Copy>(slot: usize, field: &mut F, hook: F) {
     // SAFETY: fn pointers are address-sized.
     let address: usize = unsafe { std::mem::transmute_copy(field) };
 
-    if REAL[slot]
-        .compare_exchange(0, address, Relaxed, Relaxed)
-        .map_or_else(|known| known == address, |_| true)
-    {
+    if with_slot(slot, |entry| {
+        entry
+            .compare_exchange(0, address, Relaxed, Relaxed)
+            .map_or_else(|known| known == address, |_| true)
+    }) {
         *field = hook;
     }
 }
@@ -334,3 +369,8 @@ pub(super) fn instrument(functions: &mut GraphicsFns) {
     install(7, &mut functions.viewport, viewport);
     install(8, &mut functions.scissor, scissor);
 }
+
+#[cfg(test)]
+mod fixtures;
+#[cfg(test)]
+pub(super) use fixtures::image_events;

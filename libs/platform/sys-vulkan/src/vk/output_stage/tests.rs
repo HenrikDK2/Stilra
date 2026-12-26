@@ -26,9 +26,17 @@ fn color() -> Color {
 }
 
 fn open_canvas(width: u32, height: u32) -> Option<Canvas> {
+    open_with(width, height, QuadPipelines::new)
+}
+
+fn open_with(
+    width: u32,
+    height: u32,
+    pipelines: impl FnOnce(Rc<Device>) -> Result<QuadPipelines>,
+) -> Option<Canvas> {
     let device = Rc::new(Device::open(0).ok()?);
-    let graphics = Rc::new(QuadPipelines::new(device).ok()?);
-    Canvas::new(graphics, width, height).ok()
+    let graphics = Rc::new(pipelines(device).unwrap());
+    Some(Canvas::new(graphics, width, height).unwrap())
 }
 
 fn run_hdr_frame(canvas: &mut Canvas, direct: bool) {
@@ -206,3 +214,5 @@ fn consecutive_same_pipeline_quads_skip_redundant_binds() {
     assert_eq!(stats.draws, 6);
     assert_eq!(stats.pipeline_binds, 2);
 }
+
+mod recovery;

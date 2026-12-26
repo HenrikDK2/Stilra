@@ -44,7 +44,6 @@ impl Light<'_> {
             None => {
                 canvas.slot.gpu_boundary("gpu-hdr-light");
                 let stage = canvas.hdr.as_mut().expect("a light pass has a stage");
-                stage.lit = true;
                 let light = stage
                     .light_image()
                     .expect("an indirect pass drew into the light image");
@@ -99,14 +98,9 @@ impl Light<'_> {
             );
         }
 
-        canvas
-            .hdr
-            .as_mut()
-            .expect("a light pass has a stage")
-            .written = true;
+        canvas.direct_codes = Some(direct.is_some());
         canvas.record_capture_codes()?;
         canvas.after_capture(framebuffer, extent, (frame, shown), overlay)?;
-        canvas.release_pq();
 
         if canvas.tune.is_active() {
             canvas.submit_tuned()
@@ -153,7 +147,14 @@ impl Canvas {
         let functions = &graphics.functions;
         let command = self.slot.command;
 
-        let cube = icc.map(|(texture, _)| self.textures[&texture].set(self.recording));
+        let cube = icc
+            .map(|(texture, _)| {
+                self.textures
+                    .get(&texture)
+                    .map(|texture| texture.set(self.recording))
+                    .ok_or_else(|| Error::other("unknown ICC texture"))
+            })
+            .transpose()?;
         let sets = [light, cube.unwrap_or(null_mut())];
         let count = if cube.is_some() { 2 } else { 1 };
 
@@ -180,15 +181,12 @@ impl Canvas {
     }
 
     pub(super) fn code_image(&self) -> Option<Handle> {
-        self.hdr
-            .as_ref()
-            .filter(|stage| stage.written)
-            .and_then(|stage| {
-                stage
-                    .codes
-                    .as_ref()
-                    .map(|codes| codes.storage.image)
-                    .or_else(|| self.pq_chain.get(self.current).map(|target| target.image))
-            })
+        self.hdr.as_ref().and_then(|stage| {
+            stage
+                .codes
+                .as_ref()
+                .map(|codes| codes.storage.image)
+                .or_else(|| self.pq_chain.get(self.current).map(|target| target.image))
+        })
     }
 }

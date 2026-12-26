@@ -21,6 +21,40 @@ impl Layout {
     }
 }
 
+/// BLIT sees all the writes before it samples. A newer patch can supply
+/// only one of a pixel's four taps at the edge of an older scissor.
+pub(super) fn composed_rows<'a>(
+    base: &'a super::super::Pending,
+    newer: &[super::super::Pending],
+) -> std::borrow::Cow<'a, [u8]> {
+    let area = base.area;
+    let stride = area.width as usize * BYTES_PER_PIXEL;
+    let mut rows =
+        std::borrow::Cow::Borrowed(&base.staging.dump_bytes()[..stride * area.height as usize]);
+    for patch in newer {
+        let rect = patch.area;
+        let x = area.x.max(rect.x) as usize;
+        let y = area.y.max(rect.y) as usize;
+        let end_x =
+            (area.x as usize + area.width as usize).min(rect.x as usize + rect.width as usize);
+        let end_y =
+            (area.y as usize + area.height as usize).min(rect.y as usize + rect.height as usize);
+        if x >= end_x || y >= end_y {
+            continue;
+        }
+        let source = patch.staging.dump_bytes();
+        let count = (end_x - x) * BYTES_PER_PIXEL;
+        let target = rows.to_mut();
+        for row in y..end_y {
+            let from = ((row - rect.y as usize) * rect.width as usize + x - rect.x as usize)
+                * BYTES_PER_PIXEL;
+            let to = (row - area.y as usize) * stride + (x - area.x as usize) * BYTES_PER_PIXEL;
+            target[to..to + count].copy_from_slice(&source[from..from + count]);
+        }
+    }
+    rows
+}
+
 /// Writes the physical pixels whose bilinear taps lie in `area` of packed
 /// `rows`, as BLIT's cropped path samples them, into `out`.
 pub(super) fn overlay(

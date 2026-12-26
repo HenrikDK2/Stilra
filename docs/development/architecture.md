@@ -15,13 +15,15 @@ Stilra’s Wayland compositor owns windows, input and rendering.
 
 ## Contracts
 
-Packages use their component and libraries. Libraries use their own or lower layers. Tools depend only on tools. See [tiers and exceptions](../../tools/dev/src/checks/crates.rs).
+Packages use their component and libraries. Libraries depend laterally or downward. Tools depend exclusively on tools. [Tiers and exceptions](../../tools/dev/src/checks/crates.rs).
 
-Confine unsafe to `sys*` wrappers. `stilra-dbus` drops forged answers. Use `stilra-log` for operators. Never copy across components. Gate overrides and virtual clocks behind test switches; exclude from releases. Fuzz crates stay standalone ([hardening](hardening.md)). Development builds use one `dev` profile (opt-level 1 dependencies, macros 0, no ThinLTO), workspace feature unification, pinned nightly; releases and Nix use the stable pin ([checks](checks.md)).
+Isolate unsafe in `sys*`. `stilra-dbus` drops forged answers. Use `stilra-log` for operators. Never copy across components. Test-only switches gate overrides and virtual clocks. Fuzz crates stay standalone ([hardening](hardening.md)). Development shares one `dev` profile (opt-level 1 dependencies, macros 0, no ThinLTO), unified workspace features and pinned nightly. Releases/Nix pin stable ([checks](checks.md)).
 
 Harnesses reuse `stilra-test`; journeys drive `journey-wm`. `stilra-trace`/`stilra-microbench`: benches. `stilra-sys`: identities, counters, `user_paths`, lazy SHM, idle-parked watchdog; `sys-{dmabuf,net,proc}`: rarities (lazy pixel pool).
 
-Reuse implementations; record verdicts in [dependency register](../../tools/scripts/checks/baselines/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates need proof own code cannot be faster. Profiles name packages.
+SHM uses runtime page sizes. Synchronize every DMA-BUF backing store. `stilra-time` handles year-crossing transitions.
+
+Reuse implementations. Record [dependency verdicts](../../tools/scripts/checks/baselines/dependency-register.toml). `check-deps` verifies lockfile agreement. Third-party crates require proof local code cannot outperform them. Profiles name packages.
 
 Preferences: [configuration](../usage/configuration.md) or Home Manager; credentials, temporary state stay with their service.
 

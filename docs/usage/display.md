@@ -2,17 +2,16 @@
 
 ## Outputs
 
-Configure all outputs or one: [monitors](monitors.md). EDID supports 1024×768@70Hz.
-Connectors identify serial-less displays.
-[Greeter handoff](display-handoff.md) keeps the picture through login.
+[Configure monitors](monitors.md) together or individually. EDID supports 1024×768@70Hz.
+Connectors identify serial-less displays. [Greeter handoff](display-handoff.md) preserves the picture through login.
 
-Each monitor has its own refresh rate, HDR, variable refresh and color profile. If the graphics card cannot drive one more, that one gets a lower rate, then a smaller size, else stays dark and a banner says why.
+Per-output settings include refresh, VRR, HDR and color. Additional monitors try lower refresh, then resolution when GPU-limited. Otherwise a banner explains blank screens.
 
-A laptop's screen turns off while its lid is closed and another monitor is connected.
+Closing the lid disables the laptop display with external monitors connected.
 
 ## Scale
 
-Set fractional scale in [configuration](configuration.md):
+[Configure](configuration.md) fractional scale.
 
 ```conf
 output {
@@ -20,46 +19,38 @@ output {
 }
 ```
 
-`xwayland-scale` chooses native rendering or upscaling for X11 apps.
-
-Bilinear filtering preserves 1/256-pixel crops across transforms. Fractional crops use software, sometimes copying GPU buffers.
+`xwayland-scale` selects native or upscaled X11 rendering.
+Bilinear filtering preserves transformed 1/256-pixel crops. Fractional crops use software, sometimes copying GPU buffers.
 
 ## HDR
 
-HDR needs display, GPU and driver support, else SDR.
-Verify HDR and scanout [on hardware](../development/testing.md).
-[Inspect or change HDR](cli.md#desktop-commands).
-Auto HDR ignores covered content and respects switch cooldowns.
+HDR needs display, GPU and driver support, else SDR. [Inspect or change HDR](cli.md#desktop-commands).
+[Verify HDR and scanout on hardware](../development/testing.md).
+Auto HDR ignores covered content and respects cooldowns. scRGB preserves highlights.
 
-## Color management
-
-Configure brightness, night color, HDR reference white and ICC profiles per output. Untinted night light costs nothing. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
-HDR white adjustments reuse ICC calibration until configuration reload or output change.
-With a driver `GAMMA_LUT`, SDR brightness and night color run on display hardware; ICC profiles use the GPU.
-Wayland supports color descriptions.
-
-## Animations
-
-`animations` controls transitions (`off` disables them). Reduced motion applies. The panel fades during login and lock.
+Configure per-output brightness, night color, HDR reference white and ICC profiles. Untinted night light costs nothing.
+HDR white changes reuse calibration until configuration reload or output change.
+Driver `GAMMA_LUT` accelerates SDR brightness and night color. GPU ICC correction prefers relative tables.
+Pipelines cache in `$XDG_CACHE_HOME/stilra/`. Wayland supports color descriptions.
 
 ## Appearance
 
-Files, Properties and Task Manager blur visible content (28 px, 7% visibility). Opaque windows hide wallpaper. The [panel](panel.md) blurs live content. Separate menus use `popover`. Embedded menus stay opaque.
+`animations` controls transitions (`off` disables). Reduced motion applies. The [panel](panel.md) blurs live content and fades during login/lock.
 
-`theme` sets positive and error colors and `glass` (default `#14161ced`). Opaque tints, unsupported blur or `frost = off` give solid backgrounds. Apps can override opacity, blur and frost. Files supports `translucent = no`.
+Files, Properties and Task Manager blur visible content (28px, 7% visibility). Opaque windows hide wallpaper. Separate menus use `popover`. Embedded menus stay opaque.
 
-`wallpaper` supports fill, fit, center and tile. Random slideshows choose uniformly among alternatives. Unreadable images use placeholders or solid colors. Without viewports, solids use shared memory. Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
+`theme` sets positive/error colors and `glass` (default `#14161ced`). Opaque tints, unsupported blur or `frost = off` yield solid backgrounds. Apps can override opacity, blur and frost. Files supports `translucent = no`.
 
-The image viewer honors TIFF orientation and reads both PBM encodings.
+`wallpaper` supports fill, fit, center and tile. Slideshows choose alternatives uniformly at random. Unreadable images use placeholders or solids. Without viewports, solids use shared memory.
+[Panel fonts](configuration.md#defaults) have limited complex shaping.
 
+The viewer supports TIFF orientation and both PBM encodings.
 Restart GTK after portal updates for grayscale smoothing.
 
 ## Renderer selection and recovery
 
-See [CLI options and recovery](cli.md#renderer-selection-and-recovery).
+[CLI](cli.md#renderer-selection-and-recovery)
 
-## Updates and app buffers
-
-Hidden windows update only for capture or previews. Uploaded scaled surfaces release CPU pixels.
-KMS sends callbacks after queuing content. Repaint lead starts at 1 ms, grows after compose/GPU overruns, then decays. Shared-memory buffers import where supported, else copy.
-Gauges: [trace format](../reference/trace.md).
+Hidden windows update only for capture/previews. Uploaded scaled surfaces release CPU pixels.
+KMS queues content before callbacks. Repaint lead starts at 1ms, grows after compose/GPU overruns, then decays. Shared-memory buffers import where supported, else copy.
+[Gauge format](../reference/trace.md).

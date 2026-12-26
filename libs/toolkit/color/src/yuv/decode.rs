@@ -20,13 +20,9 @@ pub struct YuvImage<'a> {
 }
 
 impl<'a> YuvImage<'a> {
-    /// Width and height must be even.
+    /// Packed YUYV needs even width. Planar 4:2:0 needs both axes even.
+    /// Decoding checks the dimensions and requested slices together.
     pub fn new(format: YuvFormat, width: usize, height: usize, planes: [&'a [u8]; 3]) -> Self {
-        assert!(
-            width.is_multiple_of(2) && height.is_multiple_of(2),
-            "odd YCbCr size"
-        );
-
         Self {
             format,
             width,
@@ -45,6 +41,7 @@ impl<'a> YuvImage<'a> {
 /// Decodes rows of Y'CbCr images to electrical RGB with one matrix and range.
 /// Owns its row buffers; reuse one decoder across frames.
 pub struct YuvDecoder {
+    format: YuvFormat,
     siting: ChromaSiting,
     luma_offset: i32,
     chroma_offset: i32,
@@ -79,6 +76,7 @@ impl YuvDecoder {
         let fixed = |value: f32| (value * FIXED_ONE).round() as i32;
 
         Self {
+            format,
             siting,
             luma_offset: (offsets[0] * max).round() as i32,
             chroma_offset: (offsets[1] * max).round() as i32,
@@ -103,7 +101,12 @@ impl YuvDecoder {
         rows: Range<usize>,
         height: usize,
     ) -> Range<usize> {
-        if rows.is_empty() {
+        if format != self.format
+            || rows.is_empty()
+            || rows.end > height
+            || plane >= format.plane_count()
+            || (format.halves_rows() && !height.is_multiple_of(2))
+        {
             return 0..0;
         }
 
@@ -121,7 +124,40 @@ impl YuvDecoder {
     /// Decodes luma `rows` of `image` into `out`, `width` pixels per row, rows
     /// consecutive. Pixels are little-endian DRM words: XRGB8888 for 8-bit
     /// formats, XRGB2101010 with alpha bits set for 10-bit ones.
-    pub fn decode(&mut self, image: &YuvImage<'_>, rows: Range<usize>, out: &mut [[u8; 4]]) {
+    /// On failure no destination pixels are changed.
+    pub fn decode(
+        &mut self,
+        image: &YuvImage<'_>,
+        rows: Range<usize>,
+        out: &mut [[u8; 4]],
+    ) -> DecodeStatus {
+        if image.format != self.format {
+            return DecodeStatus::FormatMismatch;
+        }
+        if image.width == 0
+            || image.height == 0
+            || !image.width.is_multiple_of(2)
+            || (image.format.halves_rows() && !image.height.is_multiple_of(2))
+            || image.width.checked_mul(2).is_none()
+        {
+            return DecodeStatus::InvalidSize;
+        }
+        if rows.start > rows.end || rows.end > image.height {
+            return DecodeStatus::InvalidRows;
+        }
+        if rows.len() > out.len() / image.width {
+            return DecodeStatus::ShortOutput;
+        }
+        if rows.is_empty() {
+            return DecodeStatus::Complete;
+        }
+        for plane in 0..image.format.plane_count() {
+            let needed = self.source_rows(image.format, plane, rows.clone(), image.height);
+            let stride = image.format.row_bytes(plane, image.width);
+            if needed.end > image.planes[plane].len() / stride {
+                return DecodeStatus::ShortPlane(plane);
+            }
+        }
         let width = image.width;
         let ten_bit = image.format.bit_depth() == 10;
 
@@ -132,6 +168,7 @@ impl YuvDecoder {
             self.unpack_chroma(image, y);
             self.convert(out_row, ten_bit);
         }
+        DecodeStatus::Complete
     }
 
     fn prepare(&mut self, width: usize) {
@@ -271,4 +308,56 @@ impl YuvDecoder {
             *pixel = word.to_le_bytes();
         }
     }
+}
+
+/// Outcome of decoding a complete range of rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecodeStatus {
+    Complete,
+    InvalidSize,
+    InvalidRows,
+    FormatMismatch,
+    ShortPlane(usize),
+    ShortOutput,
+}
+
+#[test]
+fn rejects_bad_input_before_writing_any_pixels() {
+    let mut decoder = YuvDecoder::new(
+        YuvFormat::Yuyv,
+        YCbCrCoefficients::Bt709,
+        YCbCrRange::Limited,
+        ChromaSiting::default(),
+    );
+    let mut out = [[17; 4]; 2];
+    let packed = |w, h| YuvImage::new(YuvFormat::Yuyv, w, h, [&[125, 128, 125, 128], &[], &[]]);
+    for (w, h) in [(0, 2), (2, 0), (1, 1)] {
+        assert_eq!(
+            decoder.decode(&packed(w, h), 0..1, &mut out),
+            DecodeStatus::InvalidSize
+        );
+    }
+    let nv12 = YuvImage::new(YuvFormat::Nv12, 2, 2, [&[0; 4], &[0; 2], &[]]);
+    assert_eq!(
+        decoder.decode(&nv12, 0..1, &mut out),
+        DecodeStatus::FormatMismatch
+    );
+    assert_eq!(
+        decoder.decode(&packed(2, 1), 0..2, &mut out),
+        DecodeStatus::InvalidRows
+    );
+    assert_eq!(
+        decoder.decode(&packed(2, 2), 0..2, &mut out),
+        DecodeStatus::ShortOutput
+    );
+    assert_eq!(
+        decoder.decode(&packed(2, 2), 1..2, &mut out),
+        DecodeStatus::ShortPlane(0)
+    );
+    assert_eq!(out, [[17; 4]; 2]);
+    assert_eq!(
+        decoder.decode(&packed(2, 1), 0..1, &mut out),
+        DecodeStatus::Complete
+    );
+    assert_eq!(out, [[127, 127, 127, 255]; 2]);
 }

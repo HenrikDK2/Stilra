@@ -308,7 +308,8 @@ pub(crate) use mapping::size_sealed;
 pub use mapping::{Mapping, mappable_pool_file, take_pool_read};
 use mapping::{map_shared, rectangle_span};
 pub use pixels::{
-    PixelLease, PixelMemory, PixelPin, PixelRead, orphaned_pixel_bytes, pixel_lease_waits,
+    PixelLease, PixelMemory, PixelPin, PixelRead, orphaned_pixel_bytes, page_size,
+    pixel_lease_waits,
 };
 
 /// View initialized packed pixel words in native byte order.

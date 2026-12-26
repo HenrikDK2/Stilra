@@ -29,7 +29,7 @@ const SEEK_HOLE: i32 = 4;
 // asm-generic/unistd.h: the same number on every architecture.
 const SYS_CACHESTAT: i64 = 451;
 const ENOSYS: i32 = 38;
-const PAGE: u64 = 4096;
+use stilra_sys::memory::page_size;
 
 unsafe extern "C" {
     fn lseek(fd: i32, offset: i64, whence: i32) -> i64;
@@ -178,18 +178,25 @@ pub(super) fn populated_with_size(
 
     // Pages kept past the end of the file belong to no buffer. The page holding the
     // last byte does: pools sized `stride * height` rarely end on a page boundary.
-    if end as u64 > size.next_multiple_of(PAGE) {
+    let page = page_size() as u64;
+    if end as u64 > size.saturating_add(page - 1) / page * page {
         return Err(missing_pages());
     }
 
     if let Some(existing) = existing_pages(pool.as_raw_fd(), start, len) {
-        return if existing.map_err(|error| tag(error, Step::Cachestat))? >= len.div_ceil(PAGE) {
+        return if existing.map_err(|error| tag(error, Step::Cachestat))? >= len.div_ceil(page) {
             Ok(())
         } else {
             Err(missing_pages())
         };
     }
 
+    seek_populated(pool, start, end, size)
+}
+
+const ENXIO: i32 = 6;
+
+fn seek_populated(pool: BorrowedFd<'_>, start: u64, end: i64, size: u64) -> io::Result<()> {
     let own = OpenOptions::new()
         .read(true)
         .custom_flags(O_NONBLOCK | O_NOCTTY)
@@ -201,7 +208,11 @@ pub(super) fn populated_with_size(
         let found = unsafe { lseek(own.as_raw_fd(), start, whence) };
 
         if found < 0 {
-            Err(tag(io::Error::last_os_error(), Step::Populated))
+            let error = io::Error::last_os_error();
+            if whence == SEEK_DATA && error.raw_os_error() == Some(ENXIO) {
+                return Err(missing_pages());
+            }
+            Err(tag(error, Step::Populated))
         } else {
             Ok(found)
         }

@@ -170,3 +170,82 @@ fn identity_keeps_every_pq_code() {
         );
     }
 }
+
+#[test]
+fn scrgb_preserves_highlights_and_sdr_signals_remain_bounded() {
+    let mut source = output();
+    source.transfer = Transfer::Linear;
+    source.luminance.reference_white = 80.;
+    let transform = Transform::new(&source, &output(), Options::default());
+    for signal in [0., 1., 4., 12.5] {
+        let expected = stilra_color::pq_encode(signal * 80.);
+        for actual in transform.pixel([signal; 3]) {
+            assert!((actual - expected).abs() < 0.0001, "{signal} -> {actual}");
+        }
+    }
+    let sdr = surface(&ColorDescription::default(), Options::default());
+    assert_eq!(sdr.pixel([1.; 3]), sdr.pixel([4.; 3]));
+}
+
+#[test]
+fn reference_white_knee_and_premultiplied_blend() {
+    use stilra_color::{Input, pq_decode, pq_encode};
+    let sdr = ColorDescription::default();
+    let white = Transform::new(&sdr, &output(), Options::default()).pixel([1.; 3]);
+    assert!(
+        white
+            .iter()
+            .all(|v| (v - 0.5807).abs() < 0.0001 && (v * 1023.).round() == 594.)
+    );
+    for (nits, signal) in [(0., 0.), (100., 0.5080784), (10000., 1.)] {
+        assert!((pq_encode(nits) - signal).abs() < 0.00001);
+        assert!((pq_decode(signal) - nits).abs() < 0.01);
+    }
+    let mut hdr = output();
+    hdr.luminance.max_cll = Some(4000.);
+    hdr.luminance.min = 0.;
+    let mut dst = output();
+    dst.luminance.min = 0.;
+    let tone = Transform::new(&hdr, &dst, Options::default());
+    let knee = 1.5 * pq_encode(1000.) - 0.5 * pq_encode(4000.);
+    for step in [-0.001, 0.001] {
+        let slope = (tone.pixel([knee + step; 3])[0] - tone.pixel([knee; 3])[0]) / step;
+        assert!((slope - 1.).abs() < 0.02);
+    }
+    assert!((pq_decode(tone.pixel([pq_encode(4000.); 3])[0]) - 1000.).abs() < 0.1);
+    let mut out = [[0; 3]; 3];
+    Transform::new(&sdr, &sdr, Options::default()).rows().rgb16(
+        &[0, 0x80808080, 0xffffffff],
+        &mut out,
+        Input::ArgbOver([0.; 3]),
+    );
+    let expected = ((128f32 / 255.).powf(1. / 2.2) * 65535.).round() as u16;
+    assert_eq!(out[0], [0; 3]);
+    assert!(out[1].iter().all(|v| v.abs_diff(expected) <= 1));
+    assert_eq!(out[2], [65535; 3]);
+}
+
+#[test]
+fn flat_mixed_and_tail_codes_agree() {
+    use stilra_color::Input;
+    let mut source = output();
+    source.luminance.max_cll = Some(4000.);
+    let transform = surface(&source, Options::default());
+    let reference = transform.rows10();
+    let accelerated = transform
+        .rows10()
+        .with_kernel(stilra_sys_pixels::color_hdr::hdr);
+    for base in (0..1024).step_by(128) {
+        let pixels = std::array::from_fn::<_, 257, _>(|i| {
+            let code = base + if i < 128 { 0 } else { (i % 128) as u32 };
+            code * 0x00100401
+        });
+        let mut scalar = [0; 257];
+        let mut vector = [0; 257];
+        reference.xrgb2101010(&pixels, &mut scalar, Input::Xrgb);
+        accelerated.xrgb2101010(&pixels, &mut vector, Input::Xrgb);
+        for (i, (a, b)) in scalar.iter().zip(vector).enumerate() {
+            assert_eq!(*a, b, "code block {base} at {i}");
+        }
+    }
+}

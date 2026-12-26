@@ -41,7 +41,8 @@ unsafe extern "C" {
     fn getpagesize() -> i32;
 }
 
-fn page_size() -> usize {
+/// Linux base page size in bytes.
+pub fn page_size() -> usize {
     // SAFETY: Linux getpagesize has no preconditions and returns a positive size.
     unsafe { getpagesize() as usize }
 }

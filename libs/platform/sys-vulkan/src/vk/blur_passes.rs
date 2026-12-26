@@ -14,6 +14,7 @@ use super::upload::Uploads;
 use crate::shaders;
 use std::io::{Error, Result};
 
+mod coverage;
 mod input;
 use input::Input;
 
@@ -75,7 +76,13 @@ impl Uploads<'_> {
         let size = [last[0] - first[0] + 1, last[1] - first[1] + 1];
         let graphics = self.canvas.target.graphics.clone();
 
-        self.canvas.effects.cache(&graphics, id, first, size)
+        let fresh = self.canvas.effects.cache(&graphics, id, first, size)?;
+        let cache = self.canvas.effects.cached_mut(id).expect("just allocated");
+        if cache.kernel != Some(spec.kernel()) {
+            cache.kernel = Some(spec.kernel());
+            cache.written = false;
+        }
+        Ok(fresh || !cache.complete())
     }
 
     fn write_cache(
@@ -91,6 +98,14 @@ impl Uploads<'_> {
 
         let (first, last) = spec.cells(target);
         let size = [last[0] - first[0] + 1, last[1] - first[1] + 1];
+        let cache = self
+            .canvas
+            .effects
+            .cached(id)
+            .ok_or_else(|| Error::other("unknown blur cache"))?;
+        if cache.kernel != Some(spec.kernel()) {
+            return Err(Error::other("blur kernel differs from cache"));
+        }
         let horizontal = self.horizontal(layer, first, size, spec)?;
 
         let canvas = &mut *self.canvas;
@@ -129,7 +144,8 @@ impl Uploads<'_> {
         record(canvas, &cache.image, area, source, &push, stage);
         canvas.slot.gpu_boundary("gpu-blur-vertical");
         canvas.effects.recycle(horizontal);
-        canvas.effects.cached_mut(id).expect("cached above").written = true;
+        let cache = canvas.effects.cached_mut(id).expect("cached above");
+        cache.record_write(offset, size);
 
         Ok(())
     }
@@ -138,12 +154,16 @@ impl Uploads<'_> {
     pub fn cached(&self, id: u32, spec: BlurSpec) -> Option<Blurred> {
         let cache = self.canvas.effects.cached(id)?;
 
-        cache.written.then_some(Blurred {
-            source: Cells::Cache(id),
-            cells: cache.cells,
-            size: cache.size,
-            spec,
-        })
+        // Reconstruction may select plain sampling of already smoothed cells.
+        let (scale, sigma, reach, _) = cache.kernel?;
+        (cache.complete()
+            && (scale, sigma, reach) == (spec.scale, spec.sigma.to_bits(), spec.reach))
+            .then_some(Blurred {
+                source: Cells::Cache(id),
+                cells: cache.cells,
+                size: cache.size,
+                spec,
+            })
     }
 
     /// Frees blur caches whose id `keep` rejects, once this frame completes.

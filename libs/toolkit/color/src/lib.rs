@@ -32,7 +32,7 @@ pub use temperature::{MIN_KELVIN, NEUTRAL_KELVIN};
 
 pub use matrix::{YCbCrCoefficients, YCbCrRange, ycbcr_to_rgb};
 
-pub use yuv::{ChromaOffset, ChromaSiting, YuvDecoder, YuvFormat, YuvImage};
+pub use yuv::{ChromaOffset, ChromaSiting, DecodeStatus, YuvDecoder, YuvFormat, YuvImage};
 
 pub use rows::{
     BLUE_NOISE, Depth, HdrKernel, HdrLookupTables, HdrOverKernel, HdrTables, Input, Rows,
@@ -212,7 +212,13 @@ impl Transform {
             return rgb;
         }
 
-        let decoded = rgb.map(|signal| self.src.decode(signal.clamp(0., 1.)));
+        let decoded = rgb.map(|signal| {
+            self.src.decode(if self.src.kind == Transfer::Linear {
+                signal.max(0.)
+            } else {
+                signal.clamp(0., 1.)
+            })
+        });
         let light = self.src.display_light(decoded);
 
         self.dst

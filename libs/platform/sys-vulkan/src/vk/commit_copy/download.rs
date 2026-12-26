@@ -154,10 +154,14 @@ impl Canvas {
 
     fn overlay_commits(&self, id: u32, layout: Layout, out: &mut [u8]) {
         let width = layout.size.0;
-        for pending in self.commits.pending.get(&id).into_iter().flatten() {
+        let Some(commits) = self.commits.pending.get(&id) else {
+            return;
+        };
+        for (index, pending) in commits.iter().enumerate() {
             let area = pending.area;
             if let Some(buffer) = layout.downscaled {
-                resample::overlay(area, pending.staging.dump_bytes(), buffer, layout.size, out);
+                let rows = resample::composed_rows(pending, &commits[index + 1..]);
+                resample::overlay(area, &rows, buffer, layout.size, out);
                 continue;
             }
             let row = area.width as usize * BYTES_PER_PIXEL;

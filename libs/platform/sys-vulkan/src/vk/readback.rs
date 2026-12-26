@@ -33,6 +33,8 @@ pub(super) struct Readback {
     pub(super) area: Option<Area>,
     /// The submission that writes `area` was made.
     pub(super) ready: bool,
+    scene_initialized: bool,
+    codes_initialized: bool,
     /// Packed BGRA regions. The same offsets drive transfer and host unpacking.
     pub(super) copies: Vec<BufferImageCopy>,
     planes: CapturePlanes,
@@ -43,6 +45,12 @@ pub(super) struct Readback {
 }
 
 impl Readback {
+    pub(super) fn submitted(&mut self) {
+        self.ready = self.area.is_some();
+        self.scene_initialized |= self.ready;
+        self.codes_initialized |= self.codes_area.is_some();
+    }
+
     /// Forget the last frame's regions and keep the mappings.
     pub(super) fn rewind(&mut self) {
         self.area = None;
@@ -54,6 +62,8 @@ impl Readback {
 
     /// Drop the mappings, which have the size of the output.
     pub(super) fn release(&mut self) {
+        self.scene_initialized = false;
+        self.codes_initialized = false;
         self.staging = None;
         self.codes = None;
         self.ready = false;
@@ -89,10 +99,10 @@ impl Readback {
 }
 
 impl Uploads<'_> {
-    /// Whether the scene mapping already exists. Its first use always initializes
+    /// Whether a submitted frame initialized the scene mapping. Its first use covers
     /// the entire output, even if sparse damage happens to span both corners.
     pub fn has_capture_storage(&self) -> bool {
-        self.canvas.capture.staging.is_some()
+        self.canvas.capture.scene_initialized
     }
 
     /// Scene transfer regions selected by capture_output, before any later
@@ -125,10 +135,11 @@ impl Uploads<'_> {
         if planes != CapturePlanes::SceneAndPq {
             // Reopening PQ must initialize all codes even after partial damage.
             canvas.capture.codes = None;
+            canvas.capture.codes_initialized = false;
         }
 
         if planes == CapturePlanes::Disabled {
-            canvas.capture.staging = None;
+            canvas.capture.release();
             return Ok(None);
         }
 
@@ -143,12 +154,14 @@ impl Uploads<'_> {
         }
 
         if canvas.capture.staging.is_none() {
-            area = canvas.visible();
             canvas.capture.staging = Some(Staging::readback(
                 canvas.target.graphics.clone(),
                 extent.width as usize * extent.height as usize * BYTES_PER_CODE,
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             )?);
+        }
+        if !canvas.capture.scene_initialized {
+            area = canvas.visible();
             canvas.capture.single(area);
         } else if planes == CapturePlanes::Scene {
             canvas.capture.pack(area, regions)?;
@@ -163,7 +176,7 @@ impl Uploads<'_> {
 }
 
 impl Canvas {
-    fn record_download(
+    pub(super) fn record_download(
         &self,
         image: Handle,
         layout: u32,
@@ -258,7 +271,6 @@ impl Canvas {
                 (&self.capture.staging, self.code_image(), self.capture.area)
         {
             if self.capture.codes.is_none() {
-                area = self.visible();
                 self.capture.codes = Some(Staging::readback(
                     self.target.graphics.clone(),
                     staging.len(),
@@ -266,6 +278,9 @@ impl Canvas {
                 )?);
             }
 
+            if !self.capture.codes_initialized {
+                area = self.visible();
+            }
             self.record_codes(
                 image,
                 self.capture.codes.as_ref().expect("created above"),
@@ -278,7 +293,12 @@ impl Canvas {
         Ok(())
     }
 
-    fn record_codes(&self, image: Handle, staging: &Staging, copies: &[BufferImageCopy]) {
+    pub(super) fn record_codes(
+        &self,
+        image: Handle,
+        staging: &Staging,
+        copies: &[BufferImageCopy],
+    ) {
         let graphics = &self.target.graphics;
 
         let barrier = ImageMemoryBarrier {

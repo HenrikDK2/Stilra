@@ -260,3 +260,18 @@ impl AsFd for Timer {
         self.0.as_fd()
     }
 }
+
+#[test]
+fn suspend_timer_consumes_once_and_rearms() {
+    let mut timer = SuspendTimer::new().unwrap();
+    let poll = Poll::new().unwrap();
+    poll.watch(timer.as_fd(), 1).unwrap();
+    for _ in 0..2 {
+        timer.set(60_000_000_000).unwrap();
+        assert_eq!(poll.try_wait().unwrap(), None);
+        timer.set(1).unwrap();
+        assert_eq!(poll.next(1000).unwrap(), Some(1));
+        timer.consume().unwrap();
+        assert_eq!(poll.try_wait().unwrap(), None);
+    }
+}

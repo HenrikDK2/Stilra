@@ -45,7 +45,7 @@ fn memory_breakdown_keeps_retired_cache_allocations_without_reaping() {
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
     let mut effects = EffectImages::default();
     let index = effects.acquire(&graphics, Kind::Layer, 13, 17).unwrap();
-    let pooled = effects.images[index].storage.allocation_bytes;
+    let pooled = effects.get(index).storage.allocation_bytes;
     effects.cache(&graphics, 9, [0, 0], [40, 17]).unwrap();
     let retired = effects.caches[&9].image.storage.allocation_bytes;
     effects.cache(&graphics, 9, [0, 0], [13, 17]).unwrap();
@@ -59,7 +59,7 @@ fn memory_breakdown_keeps_retired_cache_allocations_without_reaping() {
         );
         assert_eq!(
             effects.bytes(),
-            effects.images[index].bytes() + effects.caches[&9].image.bytes()
+            effects.get(index).bytes() + effects.caches[&9].image.bytes()
         );
     }
     assert_eq!(
@@ -85,7 +85,7 @@ fn release_all_pooled_frees_last_frame_images_and_preserves_caches() {
     effects.rewind();
     let idx = effects.acquire(&graphics, Kind::Layer, 256, 256).unwrap();
     assert!(effects.has_pooled());
-    assert!(effects.images[idx].bytes() > 0);
+    assert!(effects.get(idx).bytes() > 0);
     effects.cache(&graphics, 7, [0, 0], [16, 16]).unwrap();
     let cache_bytes = effects.caches[&7].image.bytes();
 
@@ -182,4 +182,26 @@ fn held_images_serve_no_other_request_and_are_freed_like_the_rest() {
     effects.release_held(|_| false);
     effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
     assert_eq!(effects.images.len(), 1);
+}
+
+#[test]
+fn idle_predecessor_cannot_change_a_live_index() {
+    let Ok(device) = crate::vk::Device::open(0) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let mut effects = EffectImages::default();
+    effects.rewind();
+    effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
+    effects.rewind();
+    let live = effects.acquire(&graphics, Kind::Layer, 128, 128).unwrap();
+    let handle = effects.get(live).storage.image;
+    effects.hold(7, live);
+    effects.release_idle();
+    assert_eq!(effects.get(live).storage.image, handle);
+    assert_eq!(effects.held(7), Some(live));
+    assert_eq!(effects.bytes(), effects.get(live).bytes());
+    let replacement = effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
+    effects.hold(7, replacement);
+    assert_eq!(effects.held(7), Some(replacement));
 }

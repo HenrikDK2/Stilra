@@ -18,8 +18,8 @@ const fn area(x: i32, y: i32, width: u32, height: u32) -> Area {
 }
 
 fn open(width: u32, height: u32) -> Option<Canvas> {
-    let graphics = Rc::new(QuadPipelines::new(Rc::new(Device::open(0).ok()?)).ok()?);
-    Canvas::new(graphics, width, height).ok()
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(Device::open(0).ok()?)).unwrap());
+    Some(Canvas::new(graphics, width, height).unwrap())
 }
 
 fn clip(first: Area, second: Area) -> Area {
@@ -254,4 +254,21 @@ fn scanout_images_do_not_keep_the_size_of_the_last_monitor() {
     assert_eq!(canvas.targets(), 0, "the old images are not shown again");
     let (captured, _) = frame(&mut canvas, taller);
     assert_eq!(captured.len(), 40 * 48 * 4);
+}
+
+#[test]
+fn timed_out_screen_is_retained_until_completion() {
+    let Some(mut canvas) = open(8, 8) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    let mut screen = canvas.new_screen(RIGHT).unwrap();
+    let graphics = canvas.target.graphics.clone();
+    drop(canvas.begin().unwrap().submit().unwrap());
+    canvas.swap_screen(&mut screen);
+    let before = Rc::strong_count(&graphics);
+    canvas.slot.fail_next_wait.set(true);
+    assert!(canvas.drop_screen(screen).is_err());
+    assert_eq!(Rc::strong_count(&graphics), before);
+    canvas.reap_completed().unwrap();
+    assert!(Rc::strong_count(&graphics) < before);
 }

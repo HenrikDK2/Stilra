@@ -9,7 +9,6 @@ use super::texture::color_range;
 use super::ycbcr::{Ycbcr, YcbcrPipelines};
 use super::{Canvas, Format, QuadPipelines, check};
 use std::io::{Error, Result};
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
@@ -42,10 +41,8 @@ impl DmabufTexture {
 
 pub(super) struct Imported {
     pub height: u32,
-    graphics: Rc<QuadPipelines>,
+    pub(super) graphics: Rc<QuadPipelines>,
     pub image: SampledImage,
-    /// The dma-buf, for its implicit fences.
-    fd: OwnedFd,
     /// Views indexed by `OPAQUE` and `ALPHA`.
     views: [Handle; 2],
     /// Descriptor pool holding exactly `sets`.
@@ -59,10 +56,6 @@ pub(super) struct Imported {
 }
 
 impl Imported {
-    pub fn fd(&self) -> BorrowedFd<'_> {
-        self.fd.as_fd()
-    }
-
     /// Descriptor set sampling the alpha channel, or alpha as one, between texels when
     /// `linear` and the device can.
     pub fn set(&self, alpha: bool, linear: bool) -> Handle {
@@ -265,13 +258,11 @@ impl Canvas {
         };
 
         let image = SampledImage::import(&graphics.device, &size, format, modifier, planes)?;
-        let fd = planes[0].fd.try_clone_to_owned()?;
 
         let mut imported = Imported {
             height: size.height,
             graphics,
             image,
-            fd,
             views: [null_mut(); 2],
             pool: null_mut(),
             sets: [null_mut(); 4],

@@ -277,6 +277,11 @@ impl Uploads<'_> {
         stride: usize,
     ) -> Result<bool> {
         let canvas = &mut self.canvas;
+        if !Rc::ptr_eq(canvas.device(), &source.0.graphics.device) {
+            return Err(Error::other(
+                "shared-memory source belongs to another Vulkan device",
+            ));
+        }
         let texture = canvas
             .textures
             .get(&id)

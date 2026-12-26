@@ -60,7 +60,7 @@ impl ClearImage {
     /// released its previous use of this image before this call.
     pub fn draw(&mut self) -> Result<OwnedFd> {
         self.work.reset_completed()?;
-        self.work.submit_recorded(false)
+        self.work.submit_recorded()
     }
 }
 

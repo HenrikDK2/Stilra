@@ -9,7 +9,7 @@ mod crop;
 
 use std::rc::Rc;
 use std::time::Instant;
-use stilra_sys_vulkan::shaders::Color;
+use stilra_sys_vulkan::shaders::{Color, OPAQUE};
 use stilra_sys_vulkan::vk::{Area, Canvas, Device, Format, QuadPipelines};
 
 fn full(width: u32, height: u32) -> Area {
@@ -99,8 +99,8 @@ fn source(width: u32, height: u32) -> Vec<u8> {
 
 fn canvas(width: u32, height: u32) -> Option<Canvas> {
     let device = Rc::new(Device::open(0).ok()?);
-    let graphics = Rc::new(QuadPipelines::new(device).ok()?);
-    Canvas::new(graphics, width, height).ok()
+    let graphics = Rc::new(QuadPipelines::new(device).unwrap());
+    Some(Canvas::new(graphics, width, height).unwrap())
 }
 
 /// Records and completes one frame; returns its wall time in milliseconds.
@@ -112,7 +112,7 @@ fn frame(canvas: &mut Canvas, (width, height): (u32, u32), variant: Variant, upl
     // The client's new frame: a commit rewrites the sampled buffer.
     uploads
         .texture_as(1, width, height, true, Format::AR30)
-        .ok();
+        .unwrap();
     uploads.write(1, area, upload, &[]).unwrap();
     if variant.scene {
         uploads.shadow_target(2, width, height).unwrap();
@@ -137,12 +137,12 @@ fn frame(canvas: &mut Canvas, (width, height): (u32, u32), variant: Variant, upl
     };
 
     if variant.frame {
-        light.frame(area, &color(1, 256)).unwrap();
+        light.frame(area, &color(1, OPAQUE)).unwrap();
     }
 
-    light.texture(1, area, area, &color(1, 256)).unwrap();
+    light.texture(1, area, area, &color(1, OPAQUE)).unwrap();
     let fence = light
-        .submit([area], None, (&color(1, 256), &[]), std::iter::empty())
+        .submit([area], None, (&color(1, OPAQUE), &[]), std::iter::empty())
         .unwrap();
     canvas.completed().unwrap();
     drop(fence);
@@ -183,7 +183,7 @@ fn encoded_light_matches_the_light_image() {
         ..full(width, height)
     };
     let damage = Area {
-        x: 8,
+        x: 24,
         y: 4,
         width: 40,
         height: 30,
@@ -193,6 +193,7 @@ fn encoded_light_matches_the_light_image() {
     for encoded in [false, true] {
         let variant = if encoded { ENCODED } else { CURRENT };
         frame(&mut canvas, (width, height), variant, &upload);
+        let baseline = canvas.dump_codes().unwrap().unwrap();
         let mut uploads = canvas.uploads().unwrap();
         uploads.write(1, full(width, height), &upload, &[]).unwrap();
         let mut paint = uploads.paint();
@@ -202,16 +203,34 @@ fn encoded_light_matches_the_light_image() {
         } else {
             paint.light().unwrap()
         };
-        light.frame(damage, &color(1, 256)).unwrap();
+        light.frame(damage, &color(1, OPAQUE)).unwrap();
         light
-            .texture(1, full(width, height), half, &color(1, 256))
+            .texture(1, full(width, height), half, &color(1, OPAQUE))
             .unwrap();
         let fence = light
-            .submit([damage], None, (&color(1, 256), &[]), std::iter::empty())
+            .submit([damage], None, (&color(1, OPAQUE), &[]), std::iter::empty())
             .unwrap();
         canvas.completed().unwrap();
         drop(fence);
-        codes.push(canvas.dump_codes().unwrap().expect("PQ codes"));
+        let updated = canvas.dump_codes().unwrap().unwrap();
+        let visible = 4 * (10 * width as usize + 56);
+        assert_ne!(
+            baseline[visible..visible + 4],
+            updated[visible..visible + 4]
+        );
+        for (i, (old, new)) in baseline
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(updated.as_chunks::<4>().0.iter())
+            .enumerate()
+        {
+            let (x, y) = (i % width as usize, i / width as usize);
+            if !(48..64).contains(&x) || !(4..34).contains(&y) {
+                assert_eq!(old, new, "{x},{y}");
+            }
+        }
+        codes.push(updated);
     }
 
     assert!(codes[0].iter().any(|byte| *byte != 0), "image is drawn");
@@ -251,96 +270,5 @@ fn reports_frame_conversion_timing() {
     }
 }
 
-/// Words of `format` holding the same color: ABGR2101010 keeps red low.
-fn words_as(format: Format, bytes: &[u8]) -> Vec<u8> {
-    bytes
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .flat_map(|chunk| {
-            let word = u32::from_le_bytes(*chunk);
-            let word = match format {
-                Format::AB30 | Format::XB30 => {
-                    word & 0xc00f_fc00 | (word & 0x3ff) << 20 | (word >> 20 & 0x3ff)
-                }
-                _ => word,
-            };
-            word.to_le_bytes()
-        })
-        .collect()
-}
-
-/// An ABGR2101010 buffer shows the colors of the ARGB2101010 buffer with swapped
-/// red and blue words, byte for byte, through SHADOW and through the light pass.
-#[test]
-fn abgr_ten_bit_matches_argb_ten_bit() {
-    let size = (96, 64);
-    let Some(mut canvas) = canvas(size.0, size.1) else {
-        return eprintln!("skipped: no Vulkan device");
-    };
-    let argb = source(size.0, size.1);
-    let area = full(size.0, size.1);
-    let mut shadows = Vec::new();
-    let mut codes = Vec::new();
-
-    for format in [Format::AR30, Format::AB30, Format::XB30] {
-        let upload = words_as(format, &argb);
-        let mut uploads = canvas.uploads().unwrap();
-        uploads.texture_as(1, size.0, size.1, true, format).unwrap();
-        uploads.write(1, area, &upload, &[]).unwrap();
-        uploads.shadow_target(2, size.0, size.1).unwrap();
-        uploads.convert(1, 2, &color(3, 0)).unwrap();
-        let mut paint = uploads.paint();
-        paint.blit(2, area, area, 1.).unwrap();
-        let mut light = paint.light().unwrap();
-        light.texture(1, area, area, &color(1, 256)).unwrap();
-        let fence = light
-            .submit([area], None, (&color(1, 256), &[]), std::iter::empty())
-            .unwrap();
-        canvas.completed().unwrap();
-        drop(fence);
-        shadows.push(canvas.dump().unwrap());
-        codes.push(canvas.dump_codes().unwrap().expect("PQ codes"));
-    }
-
-    assert!(codes[0].iter().any(|byte| *byte != 0), "image is drawn");
-    assert_eq!(codes[0], codes[1], "AB30 light differs from AR30");
-    assert_eq!(codes[0], codes[2], "XB30 light differs from AR30");
-    assert_eq!(shadows[0], shadows[1], "AB30 shadow differs from AR30");
-}
-
-/// A fullscreen surface leaves and re-enters "direct" (no shadow target, no scene
-/// blit), as when a capture starts and ends: the frame after each switch must
-/// match a frame that always drew its shadow, in the SDR scene and in the codes.
-#[test]
-fn direct_and_fallback_frames_alternate_exactly() {
-    let size = (96, 64);
-    let Some(mut canvas) = canvas(size.0, size.1) else {
-        return eprintln!("skipped: no Vulkan device");
-    };
-    let upload = source(size.0, size.1);
-
-    frame(&mut canvas, size, CURRENT, &upload);
-    let (scene, codes) = (
-        canvas.dump().unwrap(),
-        canvas.dump_codes().unwrap().expect("PQ codes"),
-    );
-    assert!(scene.iter().any(|byte| *byte != 0), "the shadow is drawn");
-
-    for _ in 0..2 {
-        frame(&mut canvas, size, DIRECT, &upload);
-        assert_eq!(
-            codes,
-            canvas.dump_codes().unwrap().unwrap(),
-            "direct frame differs from the shadowed frame"
-        );
-
-        frame(&mut canvas, size, CURRENT, &upload);
-        assert_eq!(scene, canvas.dump().unwrap(), "scene after leaving direct");
-        assert_eq!(
-            codes,
-            canvas.dump_codes().unwrap().unwrap(),
-            "codes after leaving direct"
-        );
-    }
-}
+#[path = "vk_hdr_frame/formats.rs"]
+mod formats;

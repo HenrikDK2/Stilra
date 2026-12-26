@@ -3,7 +3,7 @@
 //! `pq_encode` predicts, and values above 1.0 keep their range and roll off.
 //! Host readers get the same codes as an AR30 copy (`Uploads::read_pq`).
 use std::rc::Rc;
-use stilra_sys_vulkan::shaders::Color;
+use stilra_sys_vulkan::shaders::{Color, OPAQUE};
 use stilra_sys_vulkan::vk::{Area, Canvas, Device, Format, QuadPipelines};
 
 fn full(width: u32, height: u32) -> Area {
@@ -17,8 +17,8 @@ fn full(width: u32, height: u32) -> Area {
 
 fn canvas(width: u32, height: u32) -> Option<Canvas> {
     let device = Rc::new(Device::open(0).ok()?);
-    let graphics = Rc::new(QuadPipelines::new(device).ok()?);
-    Canvas::new(graphics, width, height).ok()
+    let graphics = Rc::new(QuadPipelines::new(device).unwrap());
+    Some(Canvas::new(graphics, width, height).unwrap())
 }
 
 /// IEEE half-float bits of `value`, exact for the values the tests use.
@@ -49,7 +49,7 @@ fn scrgb_color(tone: [f32; 4], dst_peak: f32) -> Color {
         src: [SCRGB_WHITE, 10000., 1., 0.],
         dst: [203., dst_peak, 1., 0.],
         src_y: weights,
-        src_tf: 4 | 256,
+        src_tf: 4 | OPAQUE,
         dst_y: weights,
         dst_tf: 1,
         tone,
@@ -80,7 +80,7 @@ fn half_codes(format: Format, values: &[f32], color: &Color) -> Option<Vec<u32>>
     let mut canvas = canvas(size.0, size.1)?;
     let area = full(size.0, size.1);
     let mut uploads = canvas.uploads().unwrap();
-    uploads.texture_as(1, size.0, size.1, true, format).ok()?;
+    uploads.texture_as(1, size.0, size.1, true, format).unwrap();
     uploads
         .write(1, area, &half_bars(size, values), &[])
         .unwrap();
@@ -106,12 +106,12 @@ fn half_codes(format: Format, values: &[f32], color: &Color) -> Option<Vec<u32>>
 /// for alpha and for opaque buffers alike.
 #[test]
 fn half_float_words_give_the_predicted_pq_codes() {
-    let values = [0.25, 0.5, 1., 2., 4.];
+    let values = [0., 0.25, 0.5, 1., 2., 4., 12.5];
     let color = scrgb_color([0.; 4], 10000.);
 
     for format in [Format::AB4H, Format::XB4H] {
         let Some(codes) = half_codes(format, &values, &color) else {
-            return eprintln!("skipped: no Vulkan device or FP16 texture");
+            return eprintln!("skipped: no Vulkan device");
         };
 
         for (value, code) in values.iter().zip(&codes) {
@@ -151,7 +151,7 @@ fn half_float_values_above_one_roll_off() {
 
     let values = [0.5, 2., 4., 8., 12.];
     let Some(codes) = half_codes(Format::AB4H, &values, &scrgb_color(tone, 400.)) else {
-        return eprintln!("skipped: no Vulkan device or FP16 texture");
+        return eprintln!("skipped: no Vulkan device");
     };
 
     for (value, code) in values.iter().zip(&codes) {
@@ -177,7 +177,7 @@ fn read_pq(size: (u32, u32), words: &[u8], color: &Color) -> Option<Vec<u32>> {
     let mut uploads = canvas.uploads().unwrap();
     uploads
         .texture_as(1, size.0, size.1, true, Format::AB4H)
-        .ok()?;
+        .unwrap();
     uploads.write(1, area, words, &[]).unwrap();
     uploads.read_pq((1, 7), size, color).unwrap();
     let mut paint = uploads.paint();
@@ -222,7 +222,7 @@ fn half_float_reads_back_as_pq_ar30() {
         ..scrgb_color([0.; 4], 10000.)
     };
     let Some(codes) = read_pq(size, &words, &color) else {
-        return eprintln!("skipped: no Vulkan device or FP16 texture");
+        return eprintln!("skipped: no Vulkan device");
     };
 
     for (band, alpha) in alphas.iter().enumerate() {

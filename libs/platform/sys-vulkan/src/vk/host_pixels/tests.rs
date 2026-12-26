@@ -182,3 +182,38 @@ fn cpu_writes_never_land_in_pages_an_upload_still_reads() {
         "settled import still copies"
     );
 }
+
+#[test]
+fn failed_host_import_keeps_other_bindings_and_allows_retry() {
+    let Ok(device) = Device::open(0) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    if !device.host_import {
+        return eprintln!("skipped: no host import");
+    }
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let mut canvas = Canvas::new(graphics, 32, 32).unwrap();
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: 32,
+        height: 32,
+    };
+    let small = PixelMemory::new(4096);
+    let large = PixelMemory::new(8192);
+    let a = small.pin().unwrap();
+    let b = large.pin().unwrap();
+    let mut uploads = canvas.uploads().unwrap();
+    for id in [1, 2] {
+        uploads.texture(id, 32, 32, true).unwrap();
+    }
+    assert!(uploads.write_pinned(1, area, &a, 0, 128).unwrap());
+    let original = uploads.canvas.pixels[&1].buffer;
+    FAIL_IMPORT.set(true);
+    assert!(!uploads.write_pinned(2, area, &b, 0, 128).unwrap());
+    assert!(uploads.write_pinned(1, area, &a, 0, 128).unwrap());
+    assert_eq!(uploads.canvas.pixels[&1].buffer, original);
+    assert!(uploads.write_pinned(2, area, &b, 0, 128).unwrap());
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
+}

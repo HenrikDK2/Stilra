@@ -117,19 +117,46 @@ const _: () = {
 
 /// Issue ioctl `request` with `payload`, retrying on EINTR.
 fn call<T>(fd: BorrowedFd<'_>, request: usize, payload: &mut T) -> io::Result<i32> {
-    loop {
-        // SAFETY: `fd` is borrowed live for the call. Private callers pair each request
-        // with the UAPI struct its size encodes, and `payload` is a live exclusive borrow.
+    retry_ioctl(request, || {
+        // SAFETY: the caller pairs the ioctl request with a writable payload of its ABI type.
         let result = unsafe { ioctl(fd.as_raw_fd(), request, payload as *mut T) };
-
-        if result >= 0 {
-            return Ok(result);
+        if result < 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(result)
         }
+    })
+}
 
-        let error = io::Error::last_os_error();
+fn retry_ioctl(request: usize, mut attempt: impl FnMut() -> io::Result<i32>) -> io::Result<i32> {
+    loop {
+        match attempt() {
+            Err(error)
+                if error.kind() == io::ErrorKind::Interrupted
+                    || (request == DMA_BUF_IOCTL_SYNC
+                        && error.kind() == io::ErrorKind::WouldBlock) =>
+            {
+                continue;
+            }
+            result => return result,
+        }
+    }
+}
 
-        if error.kind() != io::ErrorKind::Interrupted {
-            return Err(error);
+#[test]
+fn sync_retries_temporary_failures_only() {
+    for request in [DMA_BUF_IOCTL_SYNC, DMA_BUF_IOCTL_EXPORT_SYNC_FILE] {
+        let mut results = [
+            Err(io::ErrorKind::Interrupted.into()),
+            Err(io::ErrorKind::WouldBlock.into()),
+            Ok(0),
+        ]
+        .into_iter();
+        let result = retry_ioctl(request, || results.next().unwrap());
+        if request == DMA_BUF_IOCTL_SYNC {
+            assert_eq!(result.unwrap(), 0);
+        } else {
+            assert_eq!(result.unwrap_err().kind(), io::ErrorKind::WouldBlock);
         }
     }
 }

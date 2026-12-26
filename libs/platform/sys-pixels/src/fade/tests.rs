@@ -45,3 +45,15 @@ fn vector_rows_match_the_pixel_fade() {
         assert_eq!(faded, expected, "in place at {alpha}");
     }
 }
+
+#[test]
+fn every_channel_and_alpha_match_integer_division() {
+    for alpha in 0..=255u8 {
+        let mut pixels = std::array::from_fn::<_, 256, _>(|i| u32::from_ne_bytes([i as u8; 4]));
+        super::fade(&mut pixels, alpha);
+        for (i, pixel) in pixels.into_iter().enumerate() {
+            let expected = ((i * usize::from(alpha) + 127) / 255) as u8;
+            assert_eq!(pixel.to_ne_bytes(), [expected; 4]);
+        }
+    }
+}

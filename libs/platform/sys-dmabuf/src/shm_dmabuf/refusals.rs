@@ -110,14 +110,14 @@ fn unsealed_write_sealed_and_non_page_aligned_pools_fail_before_ioctl() {
     }
 
     let unaligned = anonymous_file().unwrap();
-    let len = 3 * 4096 + 100;
+    let len = 3 * super::page_size() as u64 + 100;
     unaligned.set_len(len).unwrap();
     unaligned.write_all_at(&vec![2; len as usize], 0).unwrap();
     stilra_sys::memory::seal_size(&unaligned).unwrap();
     let file_size = super::check_pool(unaligned.as_fd()).unwrap();
     assert_eq!(file_size, len);
     let (start, pinned) = super::pages(0, len).unwrap();
-    assert_eq!((start, pinned), (0, 4 * 4096));
+    assert_eq!((start, pinned), (0, 4 * super::page_size() as u64));
     let error = super::check_range_fits(start, pinned, file_size).unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
     assert!(!super::ineligible(&error), "size mismatch is per-buffer");

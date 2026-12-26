@@ -37,4 +37,16 @@ fn first_deadline_survives_a_skip_before_the_helper_starts() {
     assert!(wait_readable(timer.as_fd(), Duration::from_secs(2)).unwrap());
     timer.consume().unwrap();
     assert!(!wait_readable(timer.as_fd(), Duration::ZERO).unwrap());
+
+    // Re-arm the same suspend timer for two successive minute boundaries.
+    #[cfg(feature = "virtual-time-control")]
+    for _ in 0..2 {
+        timer.set(60_000_000_000).unwrap();
+        control::advance(Duration::from_nanos(59_999_999_999)).unwrap();
+        assert!(!wait_readable(timer.as_fd(), Duration::ZERO).unwrap());
+        control::advance(Duration::from_nanos(1)).unwrap();
+        assert!(wait_readable(timer.as_fd(), Duration::from_secs(2)).unwrap());
+        timer.consume().unwrap();
+        assert!(!control::timers_due().unwrap());
+    }
 }
