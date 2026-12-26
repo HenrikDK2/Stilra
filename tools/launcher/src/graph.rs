@@ -4,6 +4,14 @@ use crate::json::Json;
 use crate::{Error, os_error, py};
 
 pub const PIN: &str = "1.102.0-nightly";
+/// Explicit members below the workspace globs. Track their manifests even when a tool
+/// does not link them, since Cargo unifies features across the workspace.
+pub const API_MEMBERS: [&str; 3] = [
+    "libs/platform/os/api",
+    "libs/services/desktop/api",
+    "libs/toolkit/icons/api",
+];
+
 /// Reviewed workspace libraries a tool may link, keyed by tool: name -> directory.
 pub const LIBRARIES: [(&str, &[(&str, &str)]); 2] = [
     (
