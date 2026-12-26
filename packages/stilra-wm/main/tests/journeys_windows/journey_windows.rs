@@ -15,7 +15,7 @@ const WINDOWS_SEND: Meta = Meta {
     doc: "docs/usage/shortcuts.md#keybindings",
     paths: &[
         "packages/stilra-wm/main/src/state",
-        "packages/stilra-wm/core/src/keymap.rs",
+        "packages/stilra-wm/core/api/src/keymap.rs",
     ],
     replaces: "python journey windows.py step 'send the focused foot window through every \
                workspace' (case windows; foot replaced by an in-process test client)",

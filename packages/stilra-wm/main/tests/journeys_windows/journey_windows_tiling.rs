@@ -15,7 +15,8 @@ const WINDOWS_TILING_SPLIT: Meta = Meta {
     doc: "docs/usage/desktop.md#floating",
     paths: &[
         "packages/stilra-wm/main/src/state",
-        "packages/stilra-wm/core/src/layout",
+        "packages/stilra-wm/core/api/src/layout",
+        "packages/stilra-wm/core/api/src/layout.rs",
     ],
     replaces: "python journey window_tiling.py normal_default and center_drop (case windows; \
                foot replaced by in-process test clients)",
@@ -27,7 +28,10 @@ const WINDOWS_TILING_GAPS: Meta = Meta {
     risk: "inner or outer gaps put a tile edge off by a pixel beside the output edge or \
            another tile",
     doc: "docs/usage/desktop.md#floating",
-    paths: &["packages/stilra-wm/core/src/layout"],
+    paths: &[
+        "packages/stilra-wm/core/api/src/layout",
+        "packages/stilra-wm/core/api/src/layout.rs",
+    ],
     replaces: "python journey window_tiling.py tile_gaps (case windows; gaps at start \
                instead of a live reload)",
     ..Meta::DEFAULT
