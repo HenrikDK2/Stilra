@@ -89,6 +89,7 @@ fn capture_with(
             if !matches!(killed, Ok(true)) {
                 child.kill()?;
             }
+
             child.wait()?;
         }
 
