@@ -126,10 +126,12 @@ fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
     surface.image.ten_bit = true;
     surface.image.alpha = false;
     state.model.insert_with_geometry(id, None, None);
+
     output_color::set_temperature(&mut state, Some(4200.));
     assert!(!reaches(&mut state, output), "window needs night light");
     state.model.set_fullscreen(id, true);
     assert!(reaches(&mut state, output), "opaque fullscreen copy");
+
     state.surfaces[1].image.alpha = true;
     assert!(!reaches(&mut state, output), "translucent light blend");
     state.surfaces[1].image.alpha = false;

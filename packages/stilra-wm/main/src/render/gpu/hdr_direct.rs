@@ -83,6 +83,7 @@ impl HdrScratch {
             if state.overlay_shows(surface.id) {
                 continue;
             }
+
             if let Some(parts) = state.hdr.foregrounds.get(surface.id) {
                 let transform = shader(&output.frame_transform(), false);
                 for &content in &parts.shadow {
@@ -131,6 +132,7 @@ impl HdrScratch {
             } else {
                 coverage.native.as_slice()
             };
+
             for &piece in pieces {
                 self.layers.push(HdrLayer {
                     texture: super::hdr::native_texture(surface.id),

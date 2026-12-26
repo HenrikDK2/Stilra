@@ -67,10 +67,12 @@ fn draw(canvas: &mut Canvas, event: Event, partial: bool) -> Vec<u8> {
             .write(1, WINDOW, &row.repeat(WINDOW.height as usize), &[])
             .unwrap();
     }
+
     let mut paint = uploads.paint();
     if !partial {
         paint.overwrite(OUTPUT, [0., 0., 0., 1.]).unwrap();
     }
+
     for x in LEFTS {
         let viewport = Area {
             x,
@@ -86,6 +88,7 @@ fn draw(canvas: &mut Canvas, event: Event, partial: bool) -> Vec<u8> {
                 ..viewport
             }
         };
+
         paint.blit(1, viewport, clip, 1.).unwrap();
         let patch = Area {
             width: 149,
@@ -105,11 +108,13 @@ fn draw(canvas: &mut Canvas, event: Event, partial: bool) -> Vec<u8> {
     } else {
         paint.light().unwrap()
     };
+
     let clips = LEFTS.map(damage);
     let regions = if partial { &clips[..] } else { &[OUTPUT][..] };
     for &clip in regions {
         light.frame(clip, &FRAME).unwrap();
     }
+
     let fence = light
         .submit(
             regions.iter().copied(),
@@ -165,6 +170,7 @@ fn unchanged_sdr_pixels_keep_their_pq_codes_across_the_output() {
                 rgb(&incremental, x + 208)
             );
         }
+
         if event == Event::Rest {
             assert!(incremental == baseline, "popup removal left stale codes");
         }

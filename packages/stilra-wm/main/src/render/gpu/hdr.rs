@@ -240,6 +240,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
                 if !visible(clip) {
                     continue;
                 }
+
                 light.texture(
                     layer.texture,
                     area(layer.buffer),

@@ -36,6 +36,7 @@ fn popup_preserves_native_luminance_across_ultrawide_output() {
     let Some(mut scene) = native_scene(false) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     popup(&mut scene);
 }
 
@@ -81,6 +82,7 @@ fn popup(scene: &mut Scene) {
         popups.push((index, rect));
         scene.state.dirty.add(rect);
     }
+
     let state = &mut scene.state;
     let clear = codes(state);
     let samples =
@@ -95,11 +97,13 @@ fn popup(scene: &mut Scene) {
             assert!(code.abs_diff(expected) <= 1, "unexpected input code {code}");
         }
     }
+
     assert!(clear == before, "transparent popup changed the frame");
     for &(index, rect) in &popups {
         state.surfaces[index].image.solid_pixel = Some([128; 4]);
         state.dirty.add(rect);
     }
+
     let hover = codes(state);
     eprintln!("hover {:?}", samples(&hover));
     for x in ORIGINS {
@@ -107,6 +111,7 @@ fn popup(scene: &mut Scene) {
         // Half coverage of 400-nit white over a ~12-nit patch, in light.
         assert!(sample(&hover, x + 32).abs_diff(595) <= 1);
     }
+
     state.dirty.add(state.bounds());
     assert!(
         hover == codes(state),
@@ -116,6 +121,7 @@ fn popup(scene: &mut Scene) {
         state.surfaces[index].rect = None;
         state.dirty.add(rect);
     }
+
     assert!(before == codes(state), "closing popup changed the frame");
 }
 
@@ -124,6 +130,7 @@ fn separate_popups_leave_the_gap_over_alpha_hdr_native() {
     let Some(mut scene) = native_scene(true) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let before = codes(&mut scene.state);
     let x = ORIGINS[1];
     let transparent = Rect::new(x + 48, 32, 16, 32);
@@ -141,6 +148,7 @@ fn separate_popups_leave_the_gap_over_alpha_hdr_native() {
         scene.state.surfaces[index].image.solid_pixel = Some([255; 4]);
         scene.state.dirty.add(rect);
     }
+
     let partial = codes(&mut scene.state);
     scene.state.dirty.add(scene.state.bounds());
     let full = codes(&mut scene.state);
@@ -157,6 +165,7 @@ fn textured_hover_over_translucent_hdr_changes_only_one_pixel() {
     let Some(mut scene) = native_scene(true) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let before = codes(&mut scene.state);
     let rect = Rect::new(ORIGINS[1] + 48, 48, 16, 16);
     let index = place(&mut scene, rect, 2);
@@ -170,6 +179,7 @@ fn textured_hover_over_translucent_hdr_changes_only_one_pixel() {
         before == codes(state),
         "clear ARGB texture changed native alpha"
     );
+
     let texel = Rect::new(0, 0, 1, 1);
     let mut previous = sample(&before, rect.x);
     for alpha in [128, 255] {
@@ -179,6 +189,7 @@ fn textured_hover_over_translucent_hdr_changes_only_one_pixel() {
         if alpha == 255 {
             popup.regions.opaque.add(texel);
         }
+
         popup.damage.clear();
         popup.damage.add(texel);
         state.render.gpu.as_mut().unwrap().damage(popup);

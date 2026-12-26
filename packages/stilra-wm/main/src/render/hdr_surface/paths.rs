@@ -77,6 +77,7 @@ fn prepare(state: &mut State, textures: bool) -> bool {
             } else {
                 coverage.native.as_slice()
             };
+
             for upper in scene
                 .ordered()
                 .skip(i + 1)
@@ -85,6 +86,7 @@ fn prepare(state: &mut State, textures: bool) -> bool {
                 if state.overlay_shows(upper.id) {
                     continue;
                 }
+
                 for &piece in native {
                     if !state.hdr.foregrounds.add(upper, piece) {
                         return false;
@@ -92,6 +94,7 @@ fn prepare(state: &mut State, textures: bool) -> bool {
                 }
             }
         }
+
         let path = path_for(state, surface, h, direct, over);
 
         h.above.set(if direct { above } else { Rect::default() });
@@ -180,6 +183,7 @@ fn path_for(
     if over {
         return "over";
     }
+
     if surface.image.ten_bit
         && state.model.fullscreen(surface.id)
         && state

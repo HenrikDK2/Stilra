@@ -262,6 +262,7 @@ pub(super) fn check(root: &Path, problems: &mut Vec<String>) {
         )),
         Err(error) => problems.push(format!("{AGENTS_README}: cannot read: {error}")),
     }
+
     for path in PROVIDER_DOCS {
         check_table(root, path, ("band", "bands"), &bands, problems);
     }

@@ -47,6 +47,7 @@ fn check_word_cap(root: &Path, dir: &str, limit: usize, reason: &str, problems: 
         if rel.starts_with(".agent-harness/docs/agents/workflows") {
             continue;
         }
+
         let rel = rel.display();
         match std::fs::read_to_string(&full) {
             Ok(text) => {

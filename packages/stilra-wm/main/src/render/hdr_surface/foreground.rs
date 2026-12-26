@@ -51,6 +51,7 @@ impl Foregrounds {
         if cut.is_empty() {
             return true;
         }
+
         let index = self.slots[..self.used]
             .iter()
             .position(|(id, _)| *id == surface.id)
@@ -58,6 +59,7 @@ impl Foregrounds {
                 if self.slots.len() == self.used {
                     self.slots.push(Default::default());
                 }
+
                 let index = self.used;
                 self.used += 1;
                 self.slots[index].0 = surface.id;
@@ -103,10 +105,12 @@ pub(super) fn stack<'a>(
         let Some(tile) = upper.visual.map(|v| v.tile).or(upper.rect) else {
             continue;
         };
+
         let overlap = tile.clip(area);
         if overlap.is_empty() || state.overlay_shows(upper.id) {
             continue;
         }
+
         let backdrop = state.render.effects_enabled
             && (upper.material.effects.blur > 0 || upper.material.effects.frost > 0);
         if upper.image.solid_pixel == Some([0; 4])
@@ -116,6 +120,7 @@ pub(super) fn stack<'a>(
         {
             continue;
         }
+
         if image_rect(upper).clip(overlap) == overlap
             && upper
                 .image
@@ -126,19 +131,23 @@ pub(super) fn stack<'a>(
         {
             continue;
         }
+
         if textures && translucent && texture(upper) {
             replay = true;
             continue;
         }
+
         include(overlap);
         filtered |= backdrop;
     }
+
     if let Some(banner) = &state.overlays.banner {
         include(banner.rect.clip(area));
     }
     if let Some(flash) = state.bell_flash_rect() {
         include(flash.clip(area));
     }
+
     // Closing snapshots follow normal windows in scene::paint_rects.
     if surface.order.layer <= 0 {
         for visual in state
@@ -150,12 +159,14 @@ pub(super) fn stack<'a>(
         {
             include(visual.tile.clip(area));
         }
+
         if surface.order.root.is_none()
             && let Some(preview) = state.tile_preview_bounds()
         {
             include(preview.clip(area));
         }
     }
+
     Stack {
         above,
         fits,

@@ -24,17 +24,20 @@ impl Coverage {
         if self.native.is_empty() && self.shadow.is_empty() {
             self.native.push(area);
         }
+
         self.next.clear();
         for &piece in &self.native {
             let covered = piece.clip(overlap);
             if !covered.is_empty() {
                 self.shadow.push(covered);
             }
+
             self.next.extend(piece.subtract(overlap));
             if self.shadow.len() + self.next.len() > MAX_PIECES {
                 return false;
             }
         }
+
         std::mem::swap(&mut self.native, &mut self.next);
         true
     }
@@ -51,12 +54,14 @@ mod tests {
         for x in [2, 3, 2] {
             assert!(coverage.cut(area, Rect::new(x, 0, 3, 1)));
         }
+
         for x in 0..area.w {
             let at = Rect::new(x, 0, 1, 1);
             let count = |pieces: &[Rect]| pieces.iter().filter(|r| r.clip(at) == at).count();
             assert_eq!(count(&coverage.native) + count(&coverage.shadow), 1);
             assert_eq!(count(&coverage.shadow), usize::from((2..6).contains(&x)));
         }
+
         coverage.clear();
         assert!(
             !(0..area.w)
