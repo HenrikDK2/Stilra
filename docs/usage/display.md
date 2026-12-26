@@ -6,7 +6,7 @@
 Connectors identify serial-less displays.
 [Greeter handoff](display-handoff.md) keeps the picture through login.
 
-Each monitor controls refresh rate, HDR, variable refresh and color profile independently. When a new display exceeds GPU capacity, Stilra lowers its refresh rate, then resolution, then disables it with an explanatory banner.
+Monitors independently control refresh rate, HDR, variable refresh and color profile. GPU limits lower added displays’ refresh, then resolution, then disable them with an explanatory banner.
 
 Targeted HDR preserves other monitors’ runtime white. `--persist` reports save failures without reverting live changes.
 
@@ -24,7 +24,7 @@ output {
 
 `xwayland-scale` selects native or upscaled X11 rendering.
 
-Bilinear filtering preserves 1/256-pixel crops and rounds pixel values once across transforms. Fractional crops use software, sometimes copying GPU buffers.
+Bilinear filtering preserves 1/256-pixel crops, rounding once across transforms. Fractional crops use software, sometimes copying GPU buffers.
 
 ## HDR
 
@@ -35,9 +35,9 @@ Auto HDR ignores covered content and respects switch cooldowns. scRGB preserves 
 
 ## Color management
 
-Configure brightness, night color, HDR reference white and ICC profiles per output. Untinted night light costs nothing. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
+Configure brightness, night color, HDR reference white and ICC profiles per output. Untinted night light is free. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
 HDR white adjustments reuse ICC calibration until reload or output change.
-Driver `GAMMA_LUT` runs SDR brightness and night color on display hardware. ICC profiles use the GPU, preferring relative-intent tables.
+Hardware `GAMMA_LUT` handles SDR brightness and night color. ICC profiles use the GPU, preferring relative-intent tables.
 Wayland supports color descriptions.
 
 ## Animations
@@ -50,9 +50,9 @@ Files, Properties and Task Manager blur visible content (28 px, 7% visibility). 
 
 `theme` sets positive and error colors and `glass` (default `#14161ced`). Opaque tints, unsupported blur or `frost = off` give solid backgrounds. Apps can override opacity, blur and frost. Files supports `translucent = no`.
 
-`wallpaper` supports fill, fit, center and tile. Random slideshows choose uniformly among alternatives. Transitions start from the displayed pixels. Unreadable images use placeholders or solid colors. Without viewports, solids use shared memory. Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
+`wallpaper` supports fill, fit, center and tile. Random slideshows sample alternatives uniformly. Transitions start from displayed pixels. Unreadable images use placeholders or solid colors. Without viewports, solids use shared memory. Panel [settings](configuration.md#defaults) control fonts. Complex shaping remains limited.
 
-The image viewer honors TIFF orientation and reads both PBM encodings.
+Image Viewer honors TIFF orientation and both PBM encodings.
 
 Restart GTK after portal updates for grayscale smoothing.
 
