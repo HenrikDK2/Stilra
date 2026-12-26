@@ -22,7 +22,7 @@ Group in `tests/<group>/main.rs`. Set absolute focus, mapping and reply deadline
 
 Use user namespaces and Bubblewrap (isolated homes, sockets, services, networks). Leases prevent reuse. Tier-2 concurrency (`JOURNEY_BOOT_JOBS`) defaults to CPU/cgroup memory limits. [Lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify teardown.
 
-App journeys rebuild wallpaper and [`journey-wm`](../../packages/stilra-wm/journey/src/host.rs) once per run. WM tests run in-process. Skips include first timers. `frame()` awaits idle trees and fences. `frame_unsettled(reason)` needs a `check-unsettled` entry. Disconnect fixtures assert EOF and protocol invalidation. `guest/session-diagnostics.json` captures process, DRM and journal state.
+App journeys rebuild wallpaper and [`journey-wm`](../../packages/stilra-wm/journey/src/host.rs) per run. In-process WM fixtures drain expired fence timers. Skips include first timers. `frame()` awaits idle trees and fences. `frame_unsettled(reason)` needs a `check-unsettled` entry. Disconnect fixtures assert EOF and protocol invalidation. `guest/session-diagnostics.json` captures process, DRM and journal state.
 
 Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`. `stilra-fakes` gates gcr and keyring fakes behind `polkit` (default on).
 

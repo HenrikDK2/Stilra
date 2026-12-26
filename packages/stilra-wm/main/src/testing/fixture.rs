@@ -170,6 +170,7 @@ impl Fixture {
         s.flush_capture();
         s.flush_client_events(&mut self.display)?;
         s.settle_shm();
+        s.settle_fence_timer();
         s.watch_overdue_frames()?;
 
         Ok(())
