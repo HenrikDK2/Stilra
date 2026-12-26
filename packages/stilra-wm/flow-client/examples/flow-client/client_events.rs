@@ -4,7 +4,9 @@ use stilra_wlclient::{ignore_registry, noop_core};
 
 impl Client {
     pub(super) fn draw(&mut self) {
-        if effect_client::patch_mode() && !self.busy.contains(&self.buffer) {
+        if (self.follow.is_some() || effect_client::patch_mode())
+            && !self.busy.contains(&self.buffer)
+        {
             self.busy.push(self.buffer.clone());
         }
 
@@ -74,7 +76,11 @@ noop_core!(
     Client: zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
     zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1
 );
-events!(wl_buffer::WlBuffer, |s, o, _e| {
+events!(wl_buffer::WlBuffer, |s, o, event| {
+    if !matches!(event, wl_buffer::Event::Release) {
+        return;
+    }
+
     if o == &s.buffer
         && std::env::args()
             .nth(2)
@@ -83,7 +89,12 @@ events!(wl_buffer::WlBuffer, |s, o, _e| {
         eprintln!("buffer released");
     }
 
-    s.busy.retain(|b| b != o);
+    if let Some(index) = s.busy.iter().position(|buffer| buffer == o) {
+        s.busy.remove(index);
+        if s.follow.is_some() && o != &s.buffer {
+            o.destroy();
+        }
+    }
 
     if std::env::args().nth(2).as_deref() == Some("--app-id") {
         eprintln!("mapped {}", std::process::id());

@@ -135,8 +135,11 @@ impl Client {
         if let Some(follow) = &mut self.follow
             && let Some(buffer) = follow.configure(size, fullscreen, handle)
         {
-            self.buffer.destroy();
-            self.buffer = buffer;
+            // Unsubmitted or already released buffers have no future release event.
+            let previous = std::mem::replace(&mut self.buffer, buffer);
+            if !self.busy.contains(&previous) {
+                previous.destroy();
+            }
         }
     }
 }
@@ -324,3 +327,6 @@ fn delayed_release_retires_only_the_corresponding_resize_buffer() {
     assert!(!first.is_alive());
     assert!(next.is_alive());
 }
+
+#[cfg(test)]
+mod follow;

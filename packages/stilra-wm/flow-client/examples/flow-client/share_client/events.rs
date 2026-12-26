@@ -23,12 +23,14 @@ impl Portal {
     }
 
     /// Queue a `ready` or `capture_failed` for `wait` and list it for `poll`.
-    fn deliver(&mut self, session: &str, slot: u32, frame: Result<Frame, u32>) {
+    fn deliver(&mut self, tag: &PoolTag, slot: u32, frame: Result<Frame, u32>) {
+        let session = &tag.session;
         let kind = if frame.is_ok() { "ready" } else { "failed" };
         self.events.push(format!("{kind}:{session}:{slot}"));
 
         self.deliveries.push_back(Delivery {
-            session: session.to_owned(),
+            session: session.clone(),
+            generation: tag.generation,
             slot,
             frame,
         });
@@ -278,7 +280,6 @@ impl Dispatch<WmSharePoolV1, PoolTag> for Portal {
                 };
 
                 let frame = Frame {
-                    generation: tag.generation,
                     crop: Rect {
                         x: crop_x,
                         y: crop_y,
@@ -289,14 +290,15 @@ impl Dispatch<WmSharePoolV1, PoolTag> for Portal {
                     rects: mem::take(&mut pool.damage),
                 };
 
-                state.deliver(name, slot, Ok(frame));
+                state.deliver(tag, slot, Ok(frame));
             }
             pool::Event::CaptureFailed { slot, reason } => {
-                if let Some(pool) = current {
-                    pool.damage.clear();
-                }
+                let Some(pool) = current else {
+                    return;
+                };
 
-                state.deliver(name, slot, Err(u32::from(reason)));
+                pool.damage.clear();
+                state.deliver(tag, slot, Err(u32::from(reason)));
             }
             _ => {}
         }

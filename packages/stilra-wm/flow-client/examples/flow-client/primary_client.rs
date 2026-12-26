@@ -102,3 +102,16 @@ impl Dispatch<source::ZwpPrimarySelectionSourceV1, ()> for Client {
         }
     }
 }
+
+#[cfg(test)]
+impl PrimarySide {
+    pub(super) fn inert(connection: &Connection) -> Self {
+        use wayland_client::Proxy;
+        let backend = connection.backend().downgrade();
+        Self {
+            device: device::ZwpPrimarySelectionDeviceV1::inert(backend.clone()),
+            source: source::ZwpPrimarySelectionSourceV1::inert(backend),
+            offer: None,
+        }
+    }
+}

@@ -141,7 +141,6 @@ struct Stream {
 
 /// A filled frame as reported by `ready`.
 struct Frame {
-    generation: u32,
     crop: Rect,
     seq: u32,
     rects: Vec<Rect>,
@@ -150,6 +149,7 @@ struct Frame {
 /// A `ready` or `capture_failed` (with its reason) waiting for `wait`.
 struct Delivery {
     session: String,
+    generation: u32,
     slot: u32,
     frame: Result<Frame, u32>,
 }

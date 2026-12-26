@@ -30,14 +30,14 @@ impl Driver {
         };
 
         let slot = delivery.slot;
+        if delivery.generation != self.current_pool(name)?.generation {
+            return Ok(format!("error stale frame {name} slot={slot}"));
+        }
+
         let frame = match delivery.frame {
             Ok(frame) => frame,
             Err(reason) => return Ok(format!("failed {name} slot={slot} reason={reason}")),
         };
-
-        if frame.generation != self.current_pool(name)?.generation {
-            return Ok(format!("error stale frame {name} slot={slot}"));
-        }
 
         if dump {
             let rgb = self.read_rgb(name, slot, frame.crop)?;
@@ -212,5 +212,42 @@ mod tests {
             "error stale frame left slot=0"
         );
         assert!(driver.state.events.is_empty());
+    }
+
+    #[test]
+    fn stale_failures_are_filtered_before_queueing_and_checked_again_at_wait() {
+        let (mut driver, conn, _peer) = fixture();
+        let object = WmSharePoolV1::inert(conn.backend().downgrade());
+        let handle = driver.queue.handle();
+        let fail = |driver: &mut Driver, generation| {
+            let tag = PoolTag {
+                session: "left".into(),
+                generation,
+            };
+            let event = pool::Event::CaptureFailed {
+                slot: 1,
+                reason: wayland_client::WEnum::Unknown(7),
+            };
+            Portal::event(&mut driver.state, &object, event, &tag, &conn, &handle);
+        };
+
+        fail(&mut driver, 1);
+        assert!(driver.state.events.is_empty());
+        assert!(driver.state.deliveries.is_empty());
+        fail(&mut driver, 2);
+        assert_eq!(
+            driver.wait("left", false).unwrap(),
+            "failed left slot=1 reason=7"
+        );
+
+        fail(&mut driver, 2);
+        let stream = driver.state.streams.get_mut("left").unwrap();
+        stream.pool.as_mut().unwrap().generation = 3;
+        assert_eq!(
+            driver.wait("left", false).unwrap(),
+            "error stale frame left slot=1"
+        );
+        assert!(driver.state.events.is_empty());
+        assert!(driver.state.deliveries.is_empty());
     }
 }

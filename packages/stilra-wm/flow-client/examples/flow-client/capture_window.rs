@@ -136,3 +136,39 @@ macro_rules! listing {
 }
 
 pub(super) use listing;
+
+#[test]
+fn app_ids_publish_on_done_and_closed_handles_retire() {
+    use wayland_client::Proxy;
+    struct Registry;
+    delegate_noop!(Registry: ignore wl_registry::WlRegistry);
+    delegate_noop!(Registry: ignore Handle);
+
+    let (client, _server) = std::os::unix::net::UnixStream::pair().unwrap();
+    let conn = Connection::from_socket(client).unwrap();
+    let queue = conn.new_event_queue::<Registry>();
+    let handle = &queue.handle();
+    let registry = conn.display().get_registry(handle, ());
+    let first: Handle = registry.bind(1, 1, handle, ());
+    let second: Handle = registry.bind(2, 1, handle, ());
+    let mut listing = Toplevels::default();
+    listing.add(first.clone());
+    listing.add(second.clone());
+
+    let app = |id: &str| handle::Event::AppId { app_id: id.into() };
+    listing.update(&first, app("alpha"));
+    listing.update(&second, handle::Event::Done);
+    assert_eq!(listing.entries[0].published, None);
+    assert_eq!(listing.entries[1].published.as_deref(), Some(""));
+    listing.update(&first, handle::Event::Done);
+    listing.update(&first, app("beta"));
+    assert_eq!(listing.entries[0].published.as_deref(), Some("alpha"));
+    listing.update(&first, handle::Event::Done);
+    assert_eq!(listing.entries[0].published.as_deref(), Some("beta"));
+
+    listing.update(&first, handle::Event::Closed);
+    assert!(!first.is_alive());
+    assert_eq!(listing.entries.len(), 1);
+    assert_eq!(listing.entries[0].object, second);
+    assert!(second.is_alive());
+}
