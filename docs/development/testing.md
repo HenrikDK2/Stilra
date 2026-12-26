@@ -7,7 +7,7 @@
 
 ## Journeys
 
-Group in `tests/<group>/main.rs`. Set absolute focus, mapping and reply deadlines. Catalog compiled `module::case` paths (`tests/all.rs`) or populated `journey_<case>` families. Isolate allocation probes.
+Group in `tests/<group>/main.rs`. Set absolute focus, mapping and reply deadlines. Catalog compiled `module::case` paths (`tests/all.rs`) or populated `journey_<case>` families. Isolate allocation probes. `cargo nextest run -p stilra-wm --test pointer_gap --no-capture` measures blocked motion across staggered displays.
 
 - Merge only matching apps, boots, fixtures and failures. Preserve assertions, risks, docs and paths.
 - Journeys and `just session` use default [config](../../tools/fixtures/standard-config) and wallpaper. Only override functional settings.
