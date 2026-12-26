@@ -188,6 +188,7 @@ fn overflow_details_page_by_pointer_and_keyboard() {
     let signals = SignalWatch::new().unwrap();
     let poll = Poll::new().unwrap();
     assert!(dialog.hit(&layout, x.into(), y.into()) == PointerHit::Action(5));
+
     dialog.input(
         Input::Pointer(stilra_wlclient::PointerEvent::Button {
             button: stilra_wlclient::BUTTON_LEFT,

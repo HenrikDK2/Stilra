@@ -106,12 +106,14 @@ impl Menu {
         if self.outcome != Outcome::Open {
             return;
         }
+
         if matches!(
             input,
             Input::Pointer(PointerEvent::Move { .. } | PointerEvent::Enter { .. })
         ) {
             self.dirty |= std::mem::take(&mut self.keyboard);
         }
+
         match input {
             Input::Key(event) => self.key(event),
             Input::Pointer(event) => self.pointer(event, layout),

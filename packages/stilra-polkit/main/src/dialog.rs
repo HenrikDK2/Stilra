@@ -293,6 +293,7 @@ impl Dialog {
                     self.page_details(true);
                     return;
                 }
+
                 if let Some(control) = layout
                     .controls
                     .iter()

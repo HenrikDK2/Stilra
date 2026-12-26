@@ -160,6 +160,7 @@ impl crate::App {
         let Hit::Row(index) = self.hover else {
             return false;
         };
+
         self.visible.get(index).is_some_and(|row| row.group())
             && self.pointer.is_some_and(|(x, _)| {
                 let cell = self.layout.columns[4];

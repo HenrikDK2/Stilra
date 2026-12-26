@@ -61,6 +61,7 @@ fn missing_interim_row_cannot_activate_from_retained_rows() {
     let mut interim = paths(&["x"]);
     interim.scanning = true;
     seek.receive_matches(interim, 2);
+
     seek.accept(false);
     assert!(seek.update(KeyMods::NONE).is_continue());
     assert!(seek.action.is_none());

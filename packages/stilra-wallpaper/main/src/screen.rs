@@ -150,6 +150,7 @@ impl Screen {
                 publish(&self.output, self.shown.as_deref(), size, || pixels.clone());
                 return Ok(Some(Shown { size, pixels }));
             }
+
             publish(&self.output, self.shown.as_deref(), size, pixels);
         }
 

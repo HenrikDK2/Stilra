@@ -90,6 +90,7 @@ fn notifications_delivery() {
             let commits = |j: &mut Journey| j.app(daemon).log().matches(".commit()").count();
             let before = commits(journey);
             assert!(before > 0);
+
             let (_, snapshot) = desk.snapshot(journey);
             assert!(snapshot.iter().any(|row| row.id == active && row.open));
             journey.settle();

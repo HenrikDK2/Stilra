@@ -175,6 +175,7 @@ impl Mark {
         if !self.outline().contains(x, y) {
             return false;
         }
+
         if matches!(self.tool, Tool::Highlighter | Tool::Arrow) {
             return self
                 .mask(Rect::new(x, y, 1, 1))

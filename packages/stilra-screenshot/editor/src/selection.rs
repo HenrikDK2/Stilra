@@ -121,6 +121,7 @@ pub(super) fn restore(current: &mut Selection, mut previous: Selection) {
     if current.output == previous.output {
         previous.marks = std::mem::take(&mut current.marks);
     }
+
     *current = previous;
 }
 

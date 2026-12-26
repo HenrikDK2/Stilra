@@ -19,6 +19,7 @@ impl Editor {
         {
             self.focus = None;
         }
+
         let id = key_output(self.focus, self.focus_owner, self.pointer, id);
         self.focus_owner = Some(id);
         self.change();
@@ -211,6 +212,7 @@ impl Editor {
                 if let Some(old) = self.selection.take().filter(|s| s.confirmed) {
                     self.previous_crop = Some((old, self.mode));
                 }
+
                 self.mode = mode;
                 self.tool = Tool::Select;
                 self.controls.style = false;
@@ -220,6 +222,7 @@ impl Editor {
                 if mode == Mode::Output {
                     self.start_capture();
                 }
+
                 self.focus = None;
             }
             Action::Tool(tool) => {

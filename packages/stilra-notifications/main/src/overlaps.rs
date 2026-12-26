@@ -58,6 +58,7 @@ impl Overlaps {
                 );
                 composite(&mut scratch, &layer, card.alpha);
             }
+
             self.spare.push(layer);
             put(pixels, stride, at, &scratch);
             self.spare.push(scratch);

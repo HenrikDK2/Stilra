@@ -229,6 +229,7 @@ fn paint_details(brush: &mut Brush, area: Rect, dialog: &Dialog, hover: f32) -> 
         );
         brush.label_left(line, Style::new(12, 400), row, brush.theme.text2);
     }
+
     let next = if dialog.detail_pages() > 1 && area.height == MAX_DETAIL_ROWS as i32 * DETAIL_HEIGHT
     {
         let row = Rect::new(
@@ -252,6 +253,7 @@ fn paint_details(brush: &mut Brush, area: Rect, dialog: &Dialog, hover: f32) -> 
     } else {
         Rect::default()
     };
+
     brush.painter.set_clip(clip);
     next
 }

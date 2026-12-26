@@ -37,6 +37,7 @@ fn busy_publisher_keeps_only_the_latest_pending_frame_per_output() {
     for id in 2..100 {
         assert!(!queue.schedule("A".into(), work(id)));
     }
+
     assert!(!queue.schedule("B".into(), work(100)));
     assert!(!queue.schedule("A".into(), work(101)));
     assert_eq!(queue.pending.len(), 2);
@@ -44,6 +45,7 @@ fn busy_publisher_keeps_only_the_latest_pending_frame_per_output() {
     while let Some(task) = queue.take() {
         task();
     }
+
     assert_eq!(recv.try_iter().collect::<Vec<_>>(), [0, 100, 101]);
     assert!(queue.schedule("A".into(), work(102)));
 }
@@ -89,6 +91,7 @@ pub(super) fn publish(
     if !queue.schedule(name, Box::new(work)) {
         return;
     }
+
     if let Err(error) = std::thread::Builder::new()
         .name("wallpaper-publish".into())
         .spawn(|| {
@@ -97,6 +100,7 @@ pub(super) fn publish(
                 let Some(task) = task else {
                     break;
                 };
+
                 task();
             }
         })

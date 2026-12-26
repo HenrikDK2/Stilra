@@ -17,6 +17,7 @@ fn keyboard_window() {
     if std::env::var("STILRA_CAPTURE_FIXTURE").as_deref() != Ok("window") {
         return;
     }
+
     Overlay::dialog("terminal", Size::new(480, 320))
         .movable("Terminal", Rect::default())
         .background(|_| Rgba::new(0x30, 0x40, 0x50, 255))
@@ -55,6 +56,7 @@ pub(super) fn window_capture(journey: &mut Journey, folder: &Path) {
     let window = journey.windows().remove(0);
     let exe = env!("CARGO_BIN_EXE_stilra-screenshot");
     escape(journey, exe, window.id);
+
     let [x, y, w, h] = window.content.unwrap();
     let before = journey.frame();
     journey.step("region containing the numbered window");
@@ -63,6 +65,7 @@ pub(super) fn window_capture(journey: &mut Journey, folder: &Path) {
     journey.pointer_to(FROM.0, FROM.1);
     journey.button(BUTTON_LEFT, true);
     journey.pointer_to(TO.0, TO.1);
+
     journey.button(BUTTON_LEFT, false);
     journey.key("Ctrl+s");
     journey.until("grid region PNG", |_| exported(folder).is_some());
@@ -95,6 +98,7 @@ pub(super) fn window_capture(journey: &mut Journey, folder: &Path) {
     journey.key("Return");
     let (cx, cy) = (x + w / 2, y + h / 2);
     click(journey, (cx, cy), BUTTON_LEFT);
+
     journey.pointer_to(10., 10.);
     journey.until_frame("window grid remains selected after moving away", |f| {
         (0..8).all(|n| {
@@ -127,6 +131,7 @@ fn escape(journey: &mut Journey, exe: &str, id: u32) {
     journey.start_profile();
     journey.send_key(1, true);
     assert!(journey.until_exit(editor));
+
     journey.until("focus restored", |j| j.focused() == Some(id));
     journey.send_key(1, false);
     journey.key("Escape");

@@ -153,6 +153,7 @@ fn remaining_reveal(
     if revealed == 0 {
         return 0;
     }
+
     let mut total = 0;
     let mut same = false;
     for id in ids {

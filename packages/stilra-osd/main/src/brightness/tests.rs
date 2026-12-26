@@ -61,6 +61,7 @@ fn idle_writer_refreshes_external_changes_before_stepping() {
     std::fs::create_dir(&device).unwrap();
     std::fs::write(device.join("max_brightness"), "100").unwrap();
     std::fs::write(device.join("brightness"), "20").unwrap();
+
     let light = Backlight::builder()
         .requested_level()
         .discover(&root)

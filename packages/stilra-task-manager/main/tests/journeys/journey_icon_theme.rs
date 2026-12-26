@@ -95,6 +95,7 @@ fn first_rows_icon_theme() {
         } else {
             journey.until_frame("the first process rows", populated)
         };
+
         journey.shot_frame("first-rows", &rows);
 
         assert!(

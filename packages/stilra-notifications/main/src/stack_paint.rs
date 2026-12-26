@@ -197,6 +197,7 @@ impl Stack {
             {
                 brush.focus_ring(target.area.inset(4), 8);
             }
+
             let Some(label) = &target.label else {
                 continue;
             };

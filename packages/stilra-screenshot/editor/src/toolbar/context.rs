@@ -119,6 +119,7 @@ impl Context {
             let x = track.x + (width - 1) * track.width / 11;
             brush.focus_ring(Rect::new(x - 7, track.y - 5, 14, 14), 7);
         }
+
         let label = if self.effect {
             format!("{}", model.width)
         } else {

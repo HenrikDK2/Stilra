@@ -206,6 +206,7 @@ impl Editor {
             } else {
                 bounds
             };
+
             let previous = crate::selection::restart(selection, id, bounds);
             if previous.confirmed {
                 self.previous_crop = Some((previous, self.mode));
@@ -294,6 +295,7 @@ impl Editor {
                 self.cancel_crop();
             }
         }
+
         if capture {
             self.start_capture();
         }
@@ -308,6 +310,7 @@ impl Editor {
             } else {
                 self.selection = Some(previous);
             }
+
             self.focus = None;
             self.mode = mode;
             self.controls.stage = crate::toolbar::Stage::Annotation;

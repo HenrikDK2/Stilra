@@ -19,6 +19,7 @@ fn constrained_stack_reserves_the_more_row() {
             saw_more = true;
         }
     }
+
     assert!(saw_more);
 }
 

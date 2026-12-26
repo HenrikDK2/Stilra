@@ -76,6 +76,7 @@ fn main() {
                     thread::sleep(Duration::from_millis(8));
                     view.advance(stilra_sys::time::monotonic_ns());
                 }
+
                 let mut painter = Painter::new(&mut pixels, (480, 360), 1, &mut shapes);
                 view.paint(
                     &mut painter.widgets(&mut text, &theme),

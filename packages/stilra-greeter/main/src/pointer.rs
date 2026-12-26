@@ -243,6 +243,7 @@ fn scroll_session(menu: &mut Option<usize>, count: usize, vertical: f64) -> bool
     let Some(cursor) = menu else {
         return false;
     };
+
     let old = *cursor;
     if vertical > 0. {
         *cursor = cursor.saturating_add(1).min(count.saturating_sub(1));

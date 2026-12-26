@@ -302,6 +302,7 @@ fn missing_chooser_is_visible_and_retryable() {
     let ControlFlow::Continue(repaint) = viewer.update() else {
         panic!("unexpected close");
     };
+
     assert!(repaint && viewer.open_error && viewer.chooser.is_none());
     assert!(!viewer.closed);
 }

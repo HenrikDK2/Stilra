@@ -256,6 +256,7 @@ impl App {
             m.rows.retain(|(key, _)| m.viewport.contains(key));
             m.groups.retain(|(key, _)| m.viewport.contains(key));
         }
+
         moving |= m.animate_popups(self.menu.as_ref(), self.dialog.as_ref(), now);
         // A sample may require a full frame while a row is fading. Resume
         // narrow damage on the following frame if no other transition remains.

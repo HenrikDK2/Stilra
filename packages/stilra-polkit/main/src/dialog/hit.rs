@@ -24,6 +24,7 @@ impl Dialog {
         if layout.next_page.contains(x, y) {
             return PointerHit::Action(5);
         }
+
         match layout.controls.iter().position(|rect| rect.contains(x, y)) {
             Some(2) if self.prompt.is_some() => PointerHit::Text,
             Some(2) => PointerHit::None,

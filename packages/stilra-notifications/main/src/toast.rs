@@ -289,6 +289,7 @@ impl Stack {
                 if pose.alpha == 0 {
                     target.area.width = 0;
                 }
+
                 stack.targets.push(target);
             }
 

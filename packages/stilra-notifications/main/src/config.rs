@@ -81,6 +81,7 @@ impl Config {
                     "mute" => config.policy.mute.clear(),
                     _ => {}
                 }
+
                 continue;
             }
             let value = value.trim_matches('"');

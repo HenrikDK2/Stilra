@@ -87,6 +87,7 @@ impl Sessions {
         for label in &labels {
             *counts.entry(label.to_lowercase()).or_insert(0) += 1;
         }
+
         for (label, session) in labels.iter_mut().zip(&list) {
             if counts[&label.to_lowercase()] > 1 {
                 label.push_str(" · ");

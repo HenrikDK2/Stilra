@@ -47,6 +47,7 @@ impl SignIn {
         if *self != Self::Clearing(id) {
             return false;
         }
+
         *self = Self::Empty;
         true
     }
@@ -104,6 +105,7 @@ fn old_primary_must_clear_before_moving_the_prompt() {
             None
         );
     }
+
     assert_eq!(callbacks, [1]);
     assert!(!sign_in.cleared(2));
     assert!(sign_in.cleared(1));
