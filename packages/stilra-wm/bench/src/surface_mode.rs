@@ -18,7 +18,7 @@ pub(crate) enum Mode {
     Still,
     /// Commit a new frame on every frame callback.
     Animate,
-    /// Commit a new frame for every key press and pointer motion or button, so input
+    /// Commit a new frame for every key event and pointer motion or button, so input
     /// latency can be traced to a client commit that reflects it.
     Echo,
 }

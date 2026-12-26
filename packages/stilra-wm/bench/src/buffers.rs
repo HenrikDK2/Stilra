@@ -167,8 +167,8 @@ impl Buffers {
         }
     }
 
-    /// Update and attach the next free slot. Returns None when both are busy.
-    pub(crate) fn attach(&mut self, surface: &wl_surface::WlSurface) -> Result<bool> {
+    /// Update and attach the next free slot. Returns false when both are busy.
+    pub(crate) fn attach(&mut self, surface: &wl_surface::WlSurface, scale: i32) -> Result<bool> {
         let Some(slot_index) = (0..2)
             .map(|distance| (distance + self.next) % 2)
             .find(|&index| !self.slots[index].busy)
@@ -186,7 +186,7 @@ impl Buffers {
         }
 
         surface.attach(Some(&self.slots[slot_index].buffer), 0, 0);
-        self.damage(surface, &patch);
+        self.damage(surface, &patch, scale);
         self.frame = self.frame.wrapping_add(1);
         self.slots[slot_index].busy = true;
         self.next = (slot_index + 1) % 2;
@@ -251,17 +251,23 @@ impl Buffers {
         }
     }
 
-    fn damage(&self, surface: &wl_surface::WlSurface, patch: &Patch) {
+    fn damage(&self, surface: &wl_surface::WlSurface, patch: &Patch, scale: i32) {
+        let damage = |x, y, w, h| {
+            let (left, width) = crate::damage::logical_span(x, w, scale);
+            let (top, height) = crate::damage::logical_span(y, h, scale);
+            surface.damage(left, top, width, height);
+        };
+
         let (width, height) = self.size;
 
         if self.frame == 0 || self.damage_mode.claims_all() {
-            surface.damage(0, 0, width, height);
+            damage(0, 0, width, height);
         } else if self.terminal && self.damage_mode == DamageMode::Auto {
             for y in (0..height).step_by(TEXT_LINE_HEIGHT as usize) {
-                surface.damage(0, y, width, DAMAGED_LINE_ROWS.min(height - y));
+                damage(0, y, width, DAMAGED_LINE_ROWS.min(height - y));
             }
         } else {
-            surface.damage(
+            damage(
                 patch.left,
                 patch.top,
                 (patch.right - patch.left).max(0),

@@ -44,7 +44,7 @@ const USAGE: &str = "usage: wm-bench COMMAND\n\
     \x20 key [tap:|down:|up:]COMBO...\n\
     \x20 stream\n\x20 share-session\n\
     \x20 pointer [move X Y | button left|right down|up | scroll DY | drag left|right X Y]\n\
-    \x20 surface [still|animate] [stress]\n\
+    \x20 surface [still|animate|echo] [stress]\n\
     \x20 dmabuf hdr|late\n\
     \x20 portal wait-owner ADDRESS NAME... | cast ADDRESS -- PROGRAM ARGS...\n\
     ";
