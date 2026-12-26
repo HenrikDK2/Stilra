@@ -93,10 +93,58 @@ in pkgs.testers.runNixOSTest {
 
 
     def smb(node, account, password, command="ls", share="Photos", extra="", min_protocol="SMB3"):
+        command_option = "" if command is None else f" -c '{command}'"
         return (
             f"smbclient //192.168.1.2/{share} -U '{account}%{password}' "
-            f"--option='client min protocol={min_protocol}' {extra} -c '{command}'"
+            f"--option='client min protocol={min_protocol}' {extra}{command_option}"
         )
+
+
+    def wait_for_held_smb(name, phase):
+        path = f"/tmp/{name}"
+        try:
+            lan.wait_until_succeeds(
+                f"test -f {path}-{phase} || test -f {path}-done", timeout=timedelta(seconds=30),
+            )
+            lan.succeed(f"test -f {path}-{phase}")
+        except Exception:
+            print(f"Held SMB fixture {name} did not reach {phase}")
+            try:
+                _, summary = lan.execute(
+                    "for marker in open released done; do "
+                    f"if test -f {path}-$marker; then echo $marker; fi; done; "
+                    f"if test -f {path}-status; then printf 'client exit status '; cat {path}-status; fi; "
+                    f"if test -f {path}.log; then stat -c 'client log bytes %s' {path}.log; fi",
+                    timeout=timedelta(seconds=5),
+                )
+                print(summary)
+            except Exception as error:
+                print(f"Could not collect held SMB diagnostics ({type(error).__name__})")
+            raise
+
+
+    def hold_smb(name, account, password, first_entry, after, share="Photos"):
+        path = f"/tmp/{name}"
+        lan.succeed(f"mkfifo -m 0600 {path}-resume")
+        # smbclient processes local ! commands on stdin, so pause inside the open connection.
+        commands = f"ls\n!touch {path}-open && cat {path}-resume >/dev/null && touch {path}-released\n{after}\n"
+        client = smb(lan, account, password, command=None, share=share)
+        status, _ = lan.execute(
+            f"umask 077; (result=0; timeout 120 stdbuf -oL {client} <<< {quote(commands)} || result=$?; "
+            f"printf '%s\\n' \"$result\" >{path}-status; touch {path}-done) </dev/null >{path}.log 2>&1 &",
+            timeout=timedelta(seconds=5),
+        )
+        assert status == 0, f"Could not start held SMB fixture {name} (exit {status})"
+        wait_for_held_smb(name, "open")
+        lan.succeed(f"grep -Fwq -- {quote(first_entry)} {path}.log")
+
+
+    def release_held_smb(*names):
+        for name in names:
+            lan.succeed(f"timeout 5 sh -c 'echo go >/tmp/{name}-resume'", timeout=timedelta(seconds=10))
+        for name in names:
+            wait_for_held_smb(name, "done")
+            lan.succeed(f"test -f /tmp/{name}-released")
 
 
     def sets():
@@ -388,21 +436,12 @@ in pkgs.testers.runNixOSTest {
         server.succeed(f"echo sun > {TRIPS}/sun.txt && chown alice {TRIPS}/sun.txt")
         carl, carl_password = helper("add", "Carl", TRIPS).split()
         change(None, ["Trips", carl, "", "private"], TRIPS)
-        lan.wait_until_succeeds(smb(lan, carl, carl_password, share="Trips"))
+        lan.wait_until_succeeds(smb(lan, carl, carl_password, share="Trips"), timeout=timedelta(seconds=30))
         # Both list their folder, wait, and list it again on the same connection.
-        lan.succeed("echo 'while ! test -e /tmp/go; do sleep 0.2; done' >/tmp/wait")
-        pause = "!touch /tmp/{0}-open; !sh /tmp/wait"
-        for name, account, password, share in [
-            ("anna", anna, anna_password, "Photos"),
-            ("carl", carl, carl_password, "Trips"),
-        ]:
-            held = smb(lan, account, password, f"ls; {pause.format(name)}; ls", share)
-            lan.execute(f"({held}; touch /tmp/{name}-done) >/tmp/{name}.log 2>&1 &")
-            lan.wait_for_file(f"/tmp/{name}-open")
+        hold_smb("anna", anna, anna_password, "hello.txt", "ls")
+        hold_smb("carl", carl, carl_password, "sun.txt", "ls", share="Trips")
         helper("restrict", "withdraw", TRIPS)
-        lan.succeed("touch /tmp/go")
-        lan.wait_for_file("/tmp/anna-done")
-        lan.wait_for_file("/tmp/carl-done")
+        release_held_smb("anna", "carl")
         lan.succeed("test $(grep -c hello.txt /tmp/anna.log) = 2")
         lan.succeed("test $(grep -c sun.txt /tmp/carl.log) = 1")
         server.succeed("systemctl is-active samba-smbd.service")
@@ -428,13 +467,9 @@ in pkgs.testers.runNixOSTest {
     with subtest("someone who may no longer edit loses that at once"):
         change(["Photos", anna, "", "private"], ["Photos", "", anna, "private"])
         lan.succeed(smb(lan, anna, anna_password, "mkdir first"))
-        lan.succeed("rm -f /tmp/go")
-        held = smb(lan, anna, anna_password, f"ls; {pause.format('edit')}; mkdir second")
-        lan.execute(f"({held}; touch /tmp/edit-done) >/tmp/edit.log 2>&1 &")
-        lan.wait_for_file("/tmp/edit-open")
+        hold_smb("edit", anna, anna_password, "first", "mkdir second")
         change(["Photos", "", anna, "private"], ["Photos", anna, "", "private"])
-        lan.succeed("touch /tmp/go")
-        lan.wait_for_file("/tmp/edit-done")
+        release_held_smb("edit")
         server.succeed(f"test -d {FOLDER}/first -a ! -e {FOLDER}/second")
 
     with subtest("idle guard: no wakeups, small memory"):
