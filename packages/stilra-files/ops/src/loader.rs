@@ -87,6 +87,7 @@ pub struct PathQuery {
 }
 
 pub enum Task {
+    CheckSave(PathBuf),
     CheckPicker(stilra_desktop_picker::file_picker::Mode, Vec<PathBuf>),
     PrepareDelete(u64, Vec<PathBuf>),
     FileAction {
@@ -121,10 +122,12 @@ pub enum Task {
 }
 
 mod icons;
+mod save;
 
 pub use icons::{ALL_SIDES, FileArt, IconTask, LIST_SIDES, Need, TILE_SIDES, TypeArt};
 
 pub enum Loaded {
+    SaveChecked(PathBuf, io::Result<bool>),
     PickerChecked(io::Result<Vec<PathBuf>>),
     DeletePrepared(u64, io::Result<Box<crate::fileops::Job>>),
     FileAction(PathBuf, FileAction),
@@ -152,7 +155,7 @@ pub enum Loaded {
     GvfsAction(GvfsAction, io::Result<String>),
     NetworkList(network::Location, io::Result<Vec<network::Entry>>),
     Thumbnail(u64, thumb::Result),
-    ThumbnailsFlushed,
+    ThumbnailsFlushed(io::Result<()>),
     SourcesMeasured(u64, Option<u64>),
 }
 
@@ -190,6 +193,10 @@ impl Task {
         thumbnails: &Mutex<thumb::Loader>,
     ) -> Loaded {
         match self {
+            Self::CheckSave(path) => {
+                let existing = save::existing_file(&path);
+                Loaded::SaveChecked(path, existing)
+            }
             Self::CheckPicker(mode, paths) => {
                 Loaded::PickerChecked(mode.validate_selection(&paths, || false).map(|()| paths))
             }
@@ -221,12 +228,12 @@ impl Task {
                 Loaded::PreparedText(font, mono, text)
             }
             Self::Thumbnail(request) => profile.measure("service:files-thumbnail", || {
-                Loaded::Thumbnail(request.generation, thumbnails.lock().unwrap().load(request))
+                Loaded::Thumbnail(
+                    request.generation,
+                    thumb::Decoder::default().load(request, thumbnails),
+                )
             }),
-            Self::FlushThumbnails => {
-                thumbnails.lock().unwrap().flush();
-                Loaded::ThumbnailsFlushed
-            }
+            Self::FlushThumbnails => Loaded::ThumbnailsFlushed(thumbnails.lock().unwrap().flush()),
             Self::List(path, sort) => {
                 let id = watch.add(&path).ok();
                 profile.measure("service:files-enumerate", || {
@@ -254,21 +261,7 @@ impl Task {
             Self::Metadata(path, names) => profile.measure("service:files-stat", || {
                 Loaded::Metadata(listing::metadata(path, names))
             }),
-            Self::Places(bookmark_file) => {
-                let watched = bookmark_file
-                    .as_deref()
-                    .and_then(|file| PlaceWatch::bookmark(watch, file))
-                    .into_iter()
-                    .chain(places::trash_files().and_then(|trash| {
-                        watch
-                            .add(&trash)
-                            .ok()
-                            .map(|id| PlaceWatch { id, name: None })
-                    }))
-                    .collect();
-                let (places, bookmarks, saved) = places::places(bookmark_file);
-                Loaded::Places(places, bookmarks, saved, watched)
-            }
+            Self::Places(bookmark_file) => load_places(watch, bookmark_file),
             Self::Devices(mounts, hidden) => {
                 let ended = devices::sharing::folders::refresh();
                 let local = devices::local_shares(&mounts, &hidden);
@@ -290,4 +283,20 @@ impl Task {
             }
         }
     }
+}
+
+fn load_places(watch: &DirectoryWatch, bookmark_file: Option<PathBuf>) -> Loaded {
+    let watched = bookmark_file
+        .as_deref()
+        .and_then(|file| PlaceWatch::bookmark(watch, file))
+        .into_iter()
+        .chain(places::trash_files().and_then(|trash| {
+            watch
+                .add(&trash)
+                .ok()
+                .map(|id| PlaceWatch { id, name: None })
+        }))
+        .collect();
+    let (places, bookmarks, saved) = places::places(bookmark_file);
+    Loaded::Places(places, bookmarks, saved, watched)
 }

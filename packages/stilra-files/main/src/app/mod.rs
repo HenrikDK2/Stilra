@@ -162,6 +162,8 @@ impl App {
         let count = self.list.entries.visible().len();
         self.list.scroll = self.list.scroll.clamp(0, self.layout.max_scroll(count));
         focus.restore(&mut self.list);
+        self.reconcile_rename();
+        self.update_drop_action();
     }
 
     fn finish_removal(&mut self, focus: filter::Focus) {
@@ -169,6 +171,8 @@ impl App {
         self.sync_sharing_menu();
         self.thumbnails.replan();
         self.list.finish_removal(self.layout, focus);
+        self.reconcile_rename();
+        self.update_drop_action();
         self.damage.add(self.layout.list.area());
         self.damage.add(self.layout.footer);
     }
@@ -283,3 +287,6 @@ pub fn run_picker(
 ) -> std::io::Result<()> {
     instance::run_picker(config, request)
 }
+
+#[cfg(test)]
+mod event_order;

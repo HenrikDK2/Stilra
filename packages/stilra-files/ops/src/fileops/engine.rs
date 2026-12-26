@@ -5,6 +5,7 @@ pub(crate) struct Engine(History);
 
 impl Engine {
     pub fn run(&mut self, mut job: Job) -> (Job, Notice) {
+        job.failed_source = None;
         let notice = self.advance(&mut job);
 
         if matches!(notice, Notice::Error(_)) {
@@ -137,7 +138,8 @@ impl Engine {
                         continue;
                     }
 
-                    let message = format!("{}: {error}", item.source.display());
+                    job.failed_source = Some(item.source.clone());
+                    let message = error.to_string();
                     job.pending.push_front(item);
                     return Some(Notice::Error(message));
                 }
@@ -198,9 +200,10 @@ impl Engine {
             Self::log_failure(job.kind, item, error);
         }
 
-        let message = failed
-            .first()
-            .map(|(item, error)| format!("{}: {error}", item.source.display()));
+        let message = failed.first().map(|(item, error)| {
+            job.failed_source = Some(item.source.clone());
+            error.to_string()
+        });
         for (item, _) in failed.into_iter().rev() {
             job.pending.push_front(item);
         }

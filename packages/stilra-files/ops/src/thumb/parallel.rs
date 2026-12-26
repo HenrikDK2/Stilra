@@ -209,13 +209,16 @@ mod tests {
 
         let mut file = open_regular(&path).unwrap();
         // Replace the path on disk with a blue pixel after open; decode_opened must decode red from the fd.
-        fs::write(&path, b"P3 1 1 255 0 0 255\n").unwrap();
+        let replacement = dir.join("replacement.ppm");
+        fs::write(&replacement, b"P3 1 1 255 0 0 255\n").unwrap();
+        fs::rename(replacement, &path).unwrap();
 
         let normal = super::super::Limits::default();
         let tile = decode_opened(&file, (1, 1), normal, || false).expect("valid red PNM");
-        // Tile pixels are 0xAA_BB_GG_RR: red (255,0,0) is 0xff00_00ff, blue (0,0,255) is 0xffff_0000.
-        assert_eq!(&*tile.pixels, &[0xff00_00ff]);
-        assert_ne!(&*tile.pixels, &[0xffff_0000]);
+        // ARGB pixels distinguish the original red descriptor from the new blue path.
+        assert_eq!(&*tile.pixels, &[0xffff_0000]);
+        let blue = decode_opened(&open_regular(&path).unwrap(), (1, 1), normal, || false).unwrap();
+        assert_eq!(&*blue.pixels, &[0xff00_00ff]);
 
         file.seek(SeekFrom::Start(0)).unwrap();
         let tight = super::super::Limits { bytes: 4, ..normal };

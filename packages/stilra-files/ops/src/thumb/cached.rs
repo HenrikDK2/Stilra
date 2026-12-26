@@ -30,11 +30,7 @@ fn load(
         if request.cancelled() {
             return None;
         }
-        let disk = loader.disk()?;
-        if let Err(error) = disk.trim(limits.disk) {
-            stilra_log::warn!("files", "cannot trim thumbnail cache: {error}");
-            return None;
-        }
+        let disk = loader.trimmed(limits.disk)?;
         disk.plan(key, request.size)
     };
     let payload = fetch(plan)?;
@@ -191,4 +187,58 @@ mod tests {
             assert_eq!(actual, hits);
         }
     }
+}
+
+#[test]
+fn insert_and_index_failures_reach_flush_and_allow_recovery() {
+    use stilra_image_thumbnail::thumbnail::DiskCache;
+    let stage =
+        stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".cache-fail-")
+            .unwrap();
+    let root = stage.path().join("tiles");
+    let disk = DiskCache::open(root.clone()).unwrap();
+    let mut loader = Loader {
+        disk: Some(Some(disk)),
+        ..Default::default()
+    };
+    let key = Key::new(&root.metadata().unwrap(), (1, 1));
+    let tile = Tile::decode(b"P3 1 1 255 255 0 0\n", (1, 1), 1).unwrap();
+    let limits = super::Limits {
+        disk: 1 << 20,
+        ..Default::default()
+    };
+    let index = root.join("index");
+    std::fs::create_dir(&index).unwrap();
+    loader.remember(key, &tile, limits);
+    assert!(loader.flush().is_err());
+    std::fs::remove_dir(&index).unwrap();
+    loader.remember(key, &tile, limits);
+    std::fs::create_dir(&index).unwrap();
+    assert!(loader.flush().is_err());
+    std::fs::remove_dir(&index).unwrap();
+    loader.flush().unwrap();
+    assert!(index.is_file());
+    std::fs::remove_file(&index).unwrap();
+    std::fs::create_dir(&index).unwrap();
+    assert!(
+        loader
+            .cached(key, (1, 1), super::Limits { disk: 1, ..limits })
+            .is_none()
+    );
+    assert!(loader.flush().is_err());
+    std::fs::remove_dir(&index).unwrap();
+    loader.flush().unwrap();
+
+    let blocked = stage.path().join("blocked");
+    std::fs::write(&blocked, b"obstruction").unwrap();
+    let mut loader = Loader::default();
+    assert!(Loader::open_cache(&mut loader.disk, &mut loader.failure, || Some(blocked)).is_none());
+    assert!(loader.flush().is_err());
+    assert!(
+        Loader::open_cache(&mut loader.disk, &mut loader.failure, || Some(
+            stage.path().to_owned()
+        ))
+        .is_some()
+    );
+    loader.flush().unwrap();
 }

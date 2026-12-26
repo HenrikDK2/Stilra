@@ -18,6 +18,17 @@ pub(super) struct Target {
 }
 
 impl Target {
+    fn matches_hit(&self, hit: &hit::Hit<'_>) -> bool {
+        self.drive == hit.drive
+            && match hit.child {
+                Some(name) => {
+                    self.folder.parent() == Some(hit.parent)
+                        && self.folder.file_name() == Some(name)
+                }
+                None => self.folder == hit.parent,
+            }
+    }
+
     pub(super) fn pin(area: Rect, folder: PathBuf, index: usize) -> Self {
         Self {
             area,
@@ -161,11 +172,18 @@ impl App {
             .as_ref()
             .map(|pin| (pin.area, pin.pin))
             .or(hit.as_ref().map(|hit| (hit.area, None)));
-        let target_changed = key
-            != hover
-                .target
-                .as_ref()
-                .map(|target| (target.area, target.pin));
+        let changed_folder = hover.target.as_ref().is_some_and(|target| {
+            if let Some(pin) = &pin {
+                return target.folder != pin.folder;
+            }
+            hit.as_ref().is_some_and(|hit| !target.matches_hit(hit))
+        });
+        let target_changed = changed_folder
+            || key
+                != hover
+                    .target
+                    .as_ref()
+                    .map(|target| (target.area, target.pin));
 
         let target = if target_changed && pin.is_some() {
             pin

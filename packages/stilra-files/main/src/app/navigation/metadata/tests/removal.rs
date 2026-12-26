@@ -52,8 +52,14 @@ fn apply_metadata_rows_pure_zip_deletion_preserves_order_settled_sizes_and_viewp
     }
     entries.view(sort, false, "");
 
-    // Late folder size updates in place and invalidates `entries.sort` for future explicit sorts.
-    entries.set_directory_size_in_place(dir_b, Some(50_000));
+    // Reset the measured size and verify the new order before removing the archive.
+    assert_eq!(&entries.visible()[..2], &[dir_a, dir_b]);
+    assert_eq!(entries.size(dir_b), Some(500));
+    entries.reset_directory_size(dir_b);
+    entries.set_directory_size(dir_b, Some(50_000));
+    entries.view(sort, false, "");
+    assert_eq!(entries.size(dir_b), Some(50_000));
+    assert_eq!(&entries.visible()[..2], &[dir_b, dir_a]);
 
     let layout = Layout::initial(Size::new(1240, 780), 200, Default::default(), None, None);
     let mut list = List::default();
@@ -78,7 +84,6 @@ fn apply_metadata_rows_pure_zip_deletion_preserves_order_settled_sizes_and_viewp
             column: sort.column,
             change: true,
             scanning: false,
-            size_settled: true,
             visible_rows: &visible_rows,
         },
         |_| {},
@@ -121,7 +126,6 @@ fn apply_metadata_rows_directory_deletion_invalidates_without_spurious_reorder()
             column: sort.column,
             change: true,
             scanning: false,
-            size_settled: false,
             visible_rows: &visible_rows,
         },
         |event| {
@@ -167,7 +171,6 @@ fn apply_metadata_rows_directory_reset_reorders_and_allows_subsequent_resize() {
             column: sort.column,
             change: true,
             scanning: false,
-            size_settled: false,
             visible_rows: &visible_rows,
         },
         |_| {},
@@ -208,7 +211,6 @@ fn apply_metadata_rows_create_and_active_key_change_reorder() {
                 column: col,
                 change: true,
                 scanning: false,
-                size_settled: false,
                 visible_rows: &visible_rows,
             },
             |_| {},

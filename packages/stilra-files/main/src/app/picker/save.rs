@@ -21,6 +21,7 @@ pub(super) struct Save {
     name: TextEdit,
     native_name: Option<OsString>,
     replace: Option<PathBuf>,
+    pub(super) pending: Option<(u64, u64, usize)>,
     dialog: ConfirmDialog,
     footer: Cell<Rect>,
 }
@@ -35,6 +36,7 @@ impl Save {
             name,
             native_name,
             replace: None,
+            pending: None,
             dialog: ConfirmDialog::new().icon(IconKind::Save).destructive(),
             footer: Cell::new(Rect::new(0, 0, 0, 0)),
         }
@@ -121,19 +123,10 @@ impl Save {
         is_single_component(path.as_os_str()).then_some(path)
     }
 
-    pub fn choose(&mut self, folder: &Path) -> Option<PathBuf> {
-        let path = folder.join(self.filename()?);
-
-        match path.symlink_metadata() {
-            Ok(existing) if existing.is_file() || existing.is_symlink() && path.is_file() => {
-                self.replace = Some(path);
-                self.dialog.focus_on(Decision::Cancel);
-                self.reset_footer();
-                None
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(path),
-            _ => None,
-        }
+    pub fn confirm_replacement(&mut self, path: PathBuf) {
+        self.replace = Some(path);
+        self.dialog.focus_on(Decision::Cancel);
+        self.reset_footer();
     }
 
     pub fn reset_footer(&self) {

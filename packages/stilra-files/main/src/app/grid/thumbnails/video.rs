@@ -60,16 +60,21 @@ impl Video {
     }
 }
 
+impl super::Thumbnails {
+    fn next_video(&self) -> Option<EntryId> {
+        if self.flush == super::Flush::Queued || self.video.pending.is_some() {
+            return None;
+        }
+        self.video.jobs.front().copied()
+    }
+}
+
 impl App {
     pub(super) fn queue_video(&mut self) {
         let limits = self.settings.grid.limits;
         let thumbs = &mut self.thumbnails;
 
-        if thumbs.video.pending.is_some() {
-            return;
-        }
-
-        let Some(&id) = thumbs.video.jobs.front() else {
+        let Some(id) = thumbs.next_video() else {
             return;
         };
 
@@ -124,4 +129,22 @@ fn earliest_retry_expires_once_and_navigation_cancels_it() {
     video.defer(60);
     video.clear();
     assert!(!video.due(65));
+}
+
+#[test]
+fn delayed_flush_keeps_video_work_until_acknowledged() {
+    use super::{Flush, Thumbnails};
+    let mut thumbs = Thumbnails {
+        flush: Flush::Queued,
+        ..Default::default()
+    };
+    thumbs.reset();
+    let mut entries = files_core::Entries::default();
+    let id = entries
+        .push("movie.mp4".as_ref(), files_core::Kind::File)
+        .unwrap();
+    thumbs.video.jobs.push_back(id);
+    assert!(thumbs.next_video().is_none());
+    thumbs.flush = Flush::Clean;
+    assert_eq!(thumbs.next_video(), Some(id));
 }

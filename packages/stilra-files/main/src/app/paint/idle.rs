@@ -35,6 +35,9 @@ impl App {
     }
 
     fn is_animating(&self, now: u64) -> bool {
+        if self.window.visibility == crate::app::window::Visibility::Suspended {
+            return false;
+        }
         self.window.awaiting_frame
             || self.list.scroller.animating()
             || self.sidebar.scroll_deadline(now).is_some()

@@ -27,7 +27,8 @@ fn save_name_editor_is_excluded_outside_its_focus_and_under_menus_or_modal() {
 
     let path = std::env::current_exe().unwrap();
     let mut save = Save::new(path.file_name().unwrap());
-    assert!(save.choose(path.parent().unwrap()).is_none());
+    save.confirm_replacement(path);
+    assert!(save.replacing());
     picker.save = Some(save);
     assert!(picker.active_edit().is_none());
 }

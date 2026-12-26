@@ -224,51 +224,48 @@ pub(super) fn paint(
             .paint(brush, State::default());
     }
 
-    if browsing {
-        return;
-    }
-
     let label_area = Sections::label_area(area);
     let bar = Rect::new(label_area.x, area.y + 32, label_area.width, 4);
-    let value = Rect::new(bar.x, area.y + 37, bar.width, 18);
-    let space = sum(drive, spaces);
-    let unmounted = drive.points.is_empty();
+    if !browsing {
+        let value = Rect::new(bar.x, area.y + 37, bar.width, 18);
+        let space = sum(drive, spaces);
+        let unmounted = drive.points.is_empty();
 
-    if unmounted {
-        capacity_outline(brush, bar);
-    } else {
-        capacity_bar(
-            brush,
-            bar,
-            space.map(|space| (space.available, space.total)),
-        );
+        if unmounted {
+            capacity_outline(brush, bar);
+        } else {
+            capacity_bar(
+                brush,
+                bar,
+                space.map(|space| (space.available, space.total)),
+            );
+        }
+
+        // Omit the size first so narrow sidebars preserve the status or free space.
+        let label = if let Some(space) = space {
+            // One String: the narrow form is a prefix of the full one.
+            let mut full = String::new();
+            super::super::list::write_bytes(&mut full, space.available);
+            let free = full.len();
+            full.push_str(" free of ");
+            super::super::list::write_bytes(&mut full, space.total);
+            if brush.text.measure(&full, CAPACITY_TEXT) > value.width {
+                full.truncate(free);
+                full.push_str(" free");
+            }
+            full
+        } else if unmounted {
+            let mut full = String::from("Not mounted · ");
+            super::super::list::write_bytes(&mut full, drive.size);
+            if brush.text.measure(&full, CAPACITY_TEXT) > value.width {
+                full.truncate("Not mounted".len());
+            }
+            full
+        } else {
+            "Measuring space…".into()
+        };
+        brush.label_left(&label, CAPACITY_TEXT, value, brush.theme.text2);
     }
-
-    // Omit the size first so narrow sidebars preserve the status or free space.
-    let label = if let Some(space) = space {
-        // One String: the narrow form is a prefix of the full one.
-        let mut full = String::new();
-        super::super::list::write_bytes(&mut full, space.available);
-        let free = full.len();
-        full.push_str(" free of ");
-        super::super::list::write_bytes(&mut full, space.total);
-        if brush.text.measure(&full, CAPACITY_TEXT) > value.width {
-            full.truncate(free);
-            full.push_str(" free");
-        }
-        full
-    } else if unmounted {
-        let mut full = String::from("Not mounted · ");
-        super::super::list::write_bytes(&mut full, drive.size);
-        if brush.text.measure(&full, CAPACITY_TEXT) > value.width {
-            full.truncate("Not mounted".len());
-        }
-        full
-    } else {
-        "Measuring space…".into()
-    };
-    brush.label_left(&label, CAPACITY_TEXT, value, brush.theme.text2);
-
     if let Some(error) = devices.error_for(drive) {
         let text = Rect::new(bar.x, area.y + DRIVE_HEIGHT, bar.width, 22);
         brush.label_left(&error.text, Style::new(12, 500), text, brush.theme.danger);

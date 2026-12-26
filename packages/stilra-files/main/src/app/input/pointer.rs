@@ -17,6 +17,9 @@ const BTN_BACK: u32 = 0x116;
 
 impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
+        if matches!(event, PointerEvent::Button { pressed: true, .. }) {
+            self.cancel_menu_probe();
+        }
         if let PointerEvent::Scroll {
             vertical,
             notches,

@@ -122,6 +122,6 @@ impl Declaration<'_> {
             push((Choice::Delete, delete));
         }
 
-        self.arrange(items, count)
+        (items, count)
     }
 }

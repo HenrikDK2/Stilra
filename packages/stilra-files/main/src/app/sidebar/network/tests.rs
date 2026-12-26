@@ -34,6 +34,14 @@ fn connected_shares_always_identify_the_host() {
     bar.drives.push(backup.clone());
     assert_eq!(super::share(&studio), ("Projects", Some("studio.local")));
     assert_eq!(super::share(&backup), ("Projects", Some("backup.local")));
+    for (drive, expected) in [(&studio, "studio.local"), (&backup, "backup.local")] {
+        let (_, host) = super::share(drive);
+        assert_eq!(connection_label(host, true), expected);
+        assert_eq!(
+            connection_label(host, false),
+            format!("Connected · {expected}")
+        );
+    }
     bar.drives.pop();
     assert_eq!(super::share(&studio), ("Projects", Some("studio.local")));
 }

@@ -50,7 +50,7 @@ pub fn list_sized(path: &Path, sizing: &Sizing) -> io::Result<Entries> {
         if let Some(&(bytes, modified)) = known
             && modified == data.modified
         {
-            entries.set_directory_size(id, Some(bytes));
+            entries.estimate_directory_size(id, bytes);
         }
     }
 
@@ -84,7 +84,7 @@ fn list_fused(path: &Path, sizing: &Sizing) -> io::Result<Entries> {
             && let Some(&(bytes, modified)) = sizing.known.get(name.as_os_str())
             && modified == data.modified
         {
-            entries.set_directory_size(id, Some(bytes));
+            entries.estimate_directory_size(id, bytes);
         }
     }
 
@@ -128,6 +128,47 @@ fn size_listing_reuses_only_current_folder_sizes_and_preserves_native_names() {
     assert_eq!(entries.len(), 4);
     assert_eq!(entries.size(find(&name)), Some(3));
     assert_eq!(entries.size(find("current".as_ref())), Some(42));
+    assert!(entries.needs_directory_size(find("current".as_ref())));
     assert!(entries.needs_directory_size(find("changed".as_ref())));
     assert_eq!(entries.kind(find("link".as_ref())), Some(Kind::Link));
+}
+
+#[test]
+fn descendant_growth_reorders_cached_directory_on_revisit() {
+    use files_core::{Column, Sort};
+    let root =
+        stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".sized-growth-")
+            .unwrap();
+    let leaf = root.path().join("a/nested/file");
+    std::fs::create_dir_all(leaf.parent().unwrap()).unwrap();
+    std::fs::create_dir(root.path().join("b")).unwrap();
+    std::fs::write(&leaf, b"a").unwrap();
+    let mut cached = Sizing::default();
+    for (folder, size) in [("a", 1), ("b", 3)] {
+        let data = super::read_metadata(&mut root.path().to_owned(), folder.as_ref()).unwrap();
+        cached.known.insert(folder.into(), (size, data.modified));
+    }
+    std::fs::write(&leaf, b"larger").unwrap();
+    for fused in [false, true] {
+        let mut entries = stilra_sys::opt::with_opt("files-list-fused-stat", fused, || {
+            list_sized(root.path(), &cached)
+        })
+        .unwrap();
+        entries.view(
+            Sort {
+                column: Column::Size,
+                ..Default::default()
+            },
+            false,
+            "",
+        );
+        let a = entries.find("a".as_ref()).unwrap();
+        assert_eq!(entries.visible()[0], a);
+        assert!(entries.needs_directory_size(a));
+        assert_eq!(
+            entries.set_directory_size(a, Some(leaf.metadata().unwrap().len())),
+            Some((0, 1))
+        );
+        assert_eq!(entries.visible()[1], a);
+    }
 }

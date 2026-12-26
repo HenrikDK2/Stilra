@@ -16,6 +16,15 @@ pub(super) fn share(drive: &Drive) -> (&str, Option<&str>) {
     }
 }
 
+pub(super) fn connection_label(host: Option<&str>, compact: bool) -> std::borrow::Cow<'_, str> {
+    use std::borrow::Cow;
+    match host {
+        None => Cow::Borrowed("Connected"),
+        Some(host) if compact => Cow::Borrowed(host),
+        Some(host) => Cow::Owned(format!("Connected · {host}")),
+    }
+}
+
 pub(super) struct Saved {
     pub entry: files_ops::network::Entry,
     pub detail: String,

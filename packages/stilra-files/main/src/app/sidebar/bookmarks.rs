@@ -42,7 +42,7 @@ pub(in crate::app) enum MenuAction {
 
 impl Editor {
     pub fn writing(&self) -> bool {
-        self.writing.is_some()
+        self.writing.is_some() || !self.pending.is_empty()
     }
 
     pub(super) fn paint_row(
@@ -207,7 +207,7 @@ impl App {
         self.write_bookmark();
     }
 
-    fn write_bookmark(&mut self) {
+    pub(in crate::app) fn write_bookmark(&mut self) {
         let editor = &mut self.sidebar.edits;
 
         if editor.writing.is_none()
@@ -251,4 +251,13 @@ impl App {
         self.queue_places();
         self.write_bookmark();
     }
+}
+
+#[test]
+fn rejected_bookmark_remains_outstanding_on_close() {
+    let mut editor = Editor::default();
+    editor
+        .pending
+        .push_back(("/tmp/bookmarks".into(), Edit::Remove("/tmp/gone".into())));
+    assert!(editor.writing());
 }

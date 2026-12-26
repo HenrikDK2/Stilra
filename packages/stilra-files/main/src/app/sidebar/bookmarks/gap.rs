@@ -43,7 +43,7 @@ impl Gap {
     pub(in crate::app) fn advance(&mut self, now: u64) -> bool {
         let moving = self.gap.advance(clock(now)).is_some();
 
-        moving || std::mem::replace(&mut self.moving, moving)
+        std::mem::replace(&mut self.moving, moving) || moving
     }
 
     /// The next frame while the gap eases, so a missed frame callback cannot stall it.
@@ -190,4 +190,16 @@ impl App {
 /// The easing clock; journeys slow it with the test time scale like the other drag timers.
 fn clock(now: u64) -> u64 {
     now / u64::from(stilra_os::time::scale())
+}
+
+#[test]
+fn stationary_gap_schedules_until_final_damage() {
+    let mut gap = Gap::default();
+    gap.gap.target(3, ROW_HEIGHT, Some((1, None)), 0, true);
+    assert!(gap.advance(1));
+    assert!(gap.deadline(1).is_some());
+    assert!(gap.advance(5_000_000_000));
+    assert_eq!(gap.shift(1), ROW_HEIGHT);
+    assert!(gap.deadline(5_000_000_000).is_none());
+    assert!(!gap.advance(5_000_000_001));
 }

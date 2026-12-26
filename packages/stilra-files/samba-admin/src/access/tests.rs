@@ -111,3 +111,20 @@ fn unreadable_trust_is_refused_not_replaced_by_an_empty_list() {
     ));
     assert!(matches!(load(b"garbage"), Err(Error::Unavailable)));
 }
+
+#[test]
+fn damaged_waiting_list_is_never_replaced_on_settlement() {
+    let stage = Stage::with_prefix(Path::new("/tmp"), ".waiting-").unwrap();
+    let path = stage.path().join("waiting.json");
+    let device = Device::Mac([2, 0, 0, 0, 0, 1]);
+    std::fs::write(&path, "damaged").unwrap();
+    let result = settle_in(&path, &Pins::new(), None, device, false);
+    assert_eq!(std::fs::read(&path).unwrap(), b"damaged");
+    assert_eq!(result, Err(Error::Unavailable));
+    std::fs::remove_file(&path).unwrap();
+    settle_in(&path, &Pins::new(), None, device, false).unwrap();
+    assert_eq!(
+        devices::decode_pins(&read(&path).unwrap()),
+        Some(Pins::new())
+    );
+}

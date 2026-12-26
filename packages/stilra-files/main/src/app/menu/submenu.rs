@@ -155,10 +155,10 @@ impl PopupMenu {
     pub(in crate::app) fn open_submenu(&self) -> Option<OpenSubmenu> {
         let (row, top) = self.open?;
         let child = self.child.as_ref()?;
-
+        let (x, y) = child.position.unwrap_or((self.area.width, top));
         Some(OpenSubmenu {
             row,
-            area: Rect::new(self.area.width, top, child.area.width, child.area.height),
+            area: Rect::new(x, y, child.area.width, child.area.height),
         })
     }
 

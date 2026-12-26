@@ -174,7 +174,6 @@ impl App {
             column: self.settings.sort.column,
             change,
             scanning,
-            size_settled: self.navigation.size_settled,
             visible_rows: &visible_rows,
         };
         let (thumbnails, folder_sizes) = (&mut self.thumbnails, &mut self.navigation.folder_sizes);
@@ -238,15 +237,29 @@ impl App {
     }
 
     /// Selects and reveals the item the owner just created once the listing shows it.
-    fn select_created(&mut self) {
-        let Some(name) = self.ops.created.as_ref() else {
+    pub(in crate::app) fn select_created(&mut self) {
+        let Some(created) = self
+            .ops
+            .created
+            .as_ref()
+            .filter(|created| created.completed)
+        else {
             return;
         };
 
+        let Some(name) = created
+            .path
+            .file_name()
+            .filter(|_| created.path.parent() == Some(self.current()))
+        else {
+            self.ops.created = None;
+            return;
+        };
         let Some(id) = self.list.entries.find(name) else {
             return;
         };
 
+        self.ops.created = None;
         if let Some(row) = self
             .list
             .entries
@@ -254,7 +267,6 @@ impl App {
             .iter()
             .position(|&entry| entry == id)
         {
-            self.ops.created = None;
             self.list.choose(row, self.layout, false, false);
             self.damage.add(self.layout.list.area());
         }

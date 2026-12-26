@@ -2,6 +2,7 @@ mod availability;
 mod folder;
 mod keys;
 mod paint;
+mod probe;
 
 use std::{path::PathBuf, sync::atomic::Ordering};
 
@@ -9,7 +10,7 @@ use files_ops::{
     extract::Placement,
     fileops::{Job, Progress, Stamp},
     lanes::Priority,
-    loader::{FileAction, Task},
+    loader::Task,
 };
 
 use stilra_app::ui::{TextEdit, interact::FocusRing};
@@ -18,10 +19,7 @@ use stilra_os::filename::is_single_component;
 use stilra_sys::time::monotonic_ns;
 
 use super::{
-    super::{
-        layout::Layout,
-        menu::{MenuKind, commands::ExtractAction},
-    },
+    super::{layout::Layout, menu::commands::ExtractAction},
     App, Operations,
 };
 
@@ -40,7 +38,7 @@ pub(in crate::app) enum ArchiveIntent {
 #[derive(Default)]
 pub(super) struct ArchiveUi {
     availability: availability::Availability,
-    probe: Option<(u64, PathBuf, ArchiveIntent)>,
+    probe: Option<(u64, u64, PathBuf, ArchiveIntent)>,
     edit: Option<DestinationEdit>,
 }
 
@@ -102,76 +100,6 @@ impl App {
 
             let state = if found { "ok" } else { "missing" };
             self.trace.emit(format_args!("files-archiver {state}"));
-        }
-    }
-
-    pub(in crate::app) fn probe_file_action(&mut self, path: PathBuf, intent: ArchiveIntent) {
-        let generation = self.navigation.generation;
-
-        if self.lanes.load(
-            generation,
-            self.mounts.device(&path),
-            Priority::Visible,
-            Task::FileAction {
-                path: path.clone(),
-                archive_only: matches!(intent, ArchiveIntent::Folder),
-            },
-        ) {
-            self.ops.archive.probe = Some((generation, path, intent));
-        }
-    }
-
-    pub(in crate::app) fn file_action_reply(
-        &mut self,
-        token: u64,
-        path: PathBuf,
-        action: FileAction,
-    ) {
-        if token != self.navigation.generation
-            || !self
-                .ops
-                .archive
-                .probe
-                .as_ref()
-                .is_some_and(|(generation, pending, intent)| {
-                    *generation == token
-                        && *pending == path
-                        && matches!(intent, ArchiveIntent::Folder)
-                            == matches!(action, FileAction::ArchiveOnly(_))
-                })
-        {
-            return;
-        }
-
-        let (_, _, intent) = self.ops.archive.probe.take().expect("matching probe");
-
-        match (intent, action) {
-            (ArchiveIntent::Open, action) => self.open_with_default(path, action),
-            (ArchiveIntent::Folder, FileAction::ArchiveOnly(Some(stamp))) => {
-                self.begin_extract(path, ExtractAction::ChooseFolder(stamp));
-            }
-            (ArchiveIntent::Menu { at, serial, shift }, action) => {
-                let enabled = self.archiver_available();
-
-                let kind = if let FileAction::Extract(stamp) = action {
-                    self.trace
-                        .emit(format_args!("files-archive-menu enabled={enabled}"));
-
-                    if !enabled {
-                        self.trace.emit(format_args!(
-                            "files-archiver-missing Install libarchive (bsdtar)"
-                        ));
-                    }
-
-                    MenuKind::archive(serial, enabled.then_some(stamp), shift)
-                } else if let FileAction::Run { terminal } = action {
-                    MenuKind::context(serial, true, terminal, shift)
-                } else {
-                    MenuKind::context(serial, false, None, shift)
-                };
-                self.show_menu(kind, at, Some(path));
-            }
-            _ => {}
         }
     }
 

@@ -128,6 +128,7 @@ impl App {
                 if let Some(picker) = &mut self.picker {
                     let header_edit = pathbar.edit.is_some() || query.is_some();
                     picker.paint(brush, layout, picker_enabled, header_edit, &picker_tint);
+                    picker.paint_status(brush, layout.footer, row_labels.0);
                 } else if layout.footer.intersects(clip) && !self.sidebar.browsing {
                     let state = (row_labels.0, query.is_some(), grid.active);
                     paint_status(brush, layout, &list.entries, sidebar, current, state);

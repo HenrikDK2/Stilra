@@ -103,32 +103,6 @@ impl Dialog {
         }
     }
 
-    pub fn error(kind: Kind, message: String, history: bool, elevate: Option<Kind>) -> Self {
-        let mut dialog = Self::Error {
-            human: human::summary(kind, &message),
-            message,
-            history,
-            focus: 0,
-            elevate,
-            all: false,
-        };
-
-        // Retry stays the default answer; the administrator action never is.
-        let retry = dialog
-            .choices()
-            .iter()
-            .position(|&(a, _)| a == Answer::Retry);
-
-        if elevate.is_none()
-            && let Some(index) = retry
-            && let Self::Error { focus, .. } = &mut dialog
-        {
-            *focus = index;
-        }
-
-        dialog
-    }
-
     fn all(&self) -> Option<bool> {
         match self {
             Self::Conflict {

@@ -1,6 +1,6 @@
 use super::{Rect, Row, Sections, Sidebar, devices, layout, network, places};
 use crate::app::Input;
-use std::{borrow::Cow, path::Path};
+use std::path::Path;
 use stilra_app::ui::{
     Brush, IconKind, Rgba, Theme, interact::State, text::Style, widgets::TreeRow,
 };
@@ -154,35 +154,35 @@ impl Sidebar {
         strength: f32,
     ) {
         let connected;
+        let compact = rect.width < 160;
         let (labels, points) = match row {
             Row::Local(share) => (
-                (share.name.as_str(), Some("This computer")),
+                (
+                    share.name.as_str(),
+                    Some(if compact { "Local" } else { "This computer" }),
+                ),
                 std::slice::from_ref(&share.path),
             ),
             Row::Saved(saved) => (
-                (saved.entry.name.as_str(), Some(saved.detail.as_str())),
+                (
+                    saved.entry.name.as_str(),
+                    Some(if compact {
+                        saved
+                            .detail
+                            .strip_prefix("Saved · ")
+                            .unwrap_or(&saved.detail)
+                    } else {
+                        &saved.detail
+                    }),
+                ),
                 [].as_slice(),
             ),
             Row::Drive(drive) => {
                 let (name, host) = network::share(drive);
-                connected = host.map_or(Cow::Borrowed("Connected"), |host| {
-                    Cow::Owned(format!("Connected · {host}"))
-                });
+                connected = network::connection_label(host, compact);
                 ((name, Some(&*connected)), drive.points.as_slice())
             }
             _ => return,
-        };
-        let labels = if rect.width < 160 {
-            (
-                labels.0,
-                Some(match row {
-                    Row::Local(_) => "Local",
-                    Row::Saved(_) => "Saved",
-                    _ => "Connected",
-                }),
-            )
-        } else {
-            labels
         };
         let selected = !browsing && points.iter().any(|point| point == active);
         let amount = if browsing {

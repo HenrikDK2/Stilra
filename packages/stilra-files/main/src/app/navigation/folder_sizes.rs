@@ -62,7 +62,7 @@ impl App {
             || self.navigation.pending.is_some()
             || self.navigation.rescan
             || self.window.closed
-            || self.settings.grid.active
+            || (self.settings.grid.active && self.settings.sort.column != Column::Size)
             || self.picker.is_some()
         {
             return;
@@ -146,19 +146,15 @@ impl App {
 
         let blank = self.list.entries.size(scan.id).is_none();
 
-        let movement = if self.navigation.size_settled {
-            self.list
-                .entries
-                .set_directory_size_in_place(scan.id, bytes);
-            None
-        } else {
-            self.list.entries.set_directory_size(scan.id, bytes)
-        };
+        let movement = self.list.entries.set_directory_size(scan.id, bytes);
 
         if blank && bytes.is_none() {
             return;
         }
 
+        if let Some(viewport) = &mut self.window.viewport {
+            viewport.invalidate();
+        }
         let rows = self.list.entries.visible();
         let visible = self.layout.list.visible(rows.len(), self.list.scroll);
 
@@ -189,10 +185,6 @@ impl App {
 
             let row = self.layout.list.cell(index, self.list.scroll);
             self.damage.add(row.intersection(self.layout.list.area()));
-        }
-
-        if let Some(viewport) = &mut self.window.viewport {
-            viewport.invalidate();
         }
     }
 }

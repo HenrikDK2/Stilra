@@ -38,7 +38,7 @@ type Result<T> = std::io::Result<T>;
 
 #[derive(Default)]
 pub(super) struct Services {
-    places_pending: bool,
+    pub(super) places_pending: bool,
     pub(super) text_pending: bool,
     mount_refresh: mounts::MountRefresh,
     gvfs: Option<stilra_app::system_bus::SystemHandle<'static, App, gvfs::MountTracker>>,
@@ -169,7 +169,8 @@ impl App {
             self.close_network();
         }
 
-        if self.window.closed && !self.sidebar.edits.writing() {
+        let waiting_for_flash = self.window.closed && self.finish_flash_on_close();
+        if self.window.closed {
             let operations = self.finish_operations_on_close(now);
             let thumbnails = self.finish_thumbnails_on_close(now);
 
@@ -180,6 +181,9 @@ impl App {
                 )));
             }
 
+            if waiting_for_flash || self.sidebar.edits.writing() {
+                return Ok(ControlFlow::Continue(self.lanes.advance(now)?));
+            }
             return Ok(ControlFlow::Break(()));
         }
 

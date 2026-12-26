@@ -9,6 +9,7 @@ use super::super::{
 
 impl App {
     pub fn key(&mut self, event: KeyEvent) {
+        self.cancel_menu_probe();
         if self.network_key(event) {
             return;
         }
@@ -108,6 +109,7 @@ impl App {
         } else if !self.move_cursor(event)
             && let Some(text) = typed(event)
         {
+            self.clear_sidebar_focus();
             self.filter.begin(&self.list);
 
             if let Some(query) = self.filter.query.as_mut() {
@@ -251,8 +253,13 @@ impl App {
     }
 
     fn query_changed(&mut self) {
+        if self.filter.query.is_some() && !self.filter.text_changed() {
+            self.damage.add(self.layout.path);
+            return;
+        }
         let start = stilra_sys::time::monotonic_ns();
         if self.filter.query.is_some() {
+            self.clear_sidebar_focus();
             self.apply_filter_preserving(Default::default());
             self.list.scroll = 0;
             self.list.cursor = (!self.list.entries.visible().is_empty()).then_some(0);

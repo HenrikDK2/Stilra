@@ -18,6 +18,30 @@ fn listing() -> Entries {
     entries
 }
 
+const QUERIES: [&str; 5] = ["img_2", "2026_0", "2026_00", "2026_003", "2026_00"];
+
+fn refilter(duplicate: bool) -> impl FnMut() -> usize {
+    let mut entries = if duplicate {
+        let mut entries = Entries::default();
+        for index in 0..FILES {
+            let name = format!("IMG_2026_{:07}.jpg", index / 2);
+            entries
+                .push(name.as_ref(), Kind::File)
+                .expect("duplicate basename");
+        }
+        entries
+    } else {
+        listing()
+    };
+    entries.order(Sort::default());
+    let mut queries = QUERIES.into_iter().cycle();
+    move || {
+        let query = queries.next().unwrap();
+        entries.view(Sort::default(), false, black_box(query));
+        black_box(entries.visible().len())
+    }
+}
+
 fn main() {
     let mut bench = Bench::from_args();
 
@@ -27,14 +51,28 @@ fn main() {
         entries.view(Sort::default(), false, "");
         black_box(entries.visible().len())
     });
-    // What is left for the window when the listing worker ordered the folder.
-    bench.run("listing/refilter_100k", {
-        let mut entries = listing();
-        move || {
-            entries.view(Sort::default(), false, "");
-            black_box(entries.visible().len())
+    for (name, duplicate) in [
+        ("listing/refilter_100k", false),
+        ("listing/duplicate_basenames_100k", true),
+    ] {
+        let mut run = refilter(duplicate);
+        let mut selected = false;
+        bench.run(name, || {
+            selected = true;
+            run()
+        });
+        if !selected {
+            continue;
         }
-    });
+        let mut samples = [0u128; 100];
+        for elapsed in &mut samples {
+            let start = std::time::Instant::now();
+            run();
+            *elapsed = start.elapsed().as_nanos();
+        }
+        samples.sort_unstable();
+        eprintln!("{name}: p99 {} ns, max {} ns", samples[98], samples[99]);
+    }
     bench.run("listing/remove_2k_of_100k", || {
         let mut entries = listing();
         entries.view(Sort::default(), false, "");

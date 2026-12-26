@@ -25,7 +25,7 @@ impl App {
 
     /// Asks a worker to type the listed files' extensions and names that are
     /// not yet known, so painting only ever reads resolved icons.
-    fn queue_file_types(&mut self) {
+    pub(in crate::app) fn queue_file_types(&mut self) {
         let list = &mut self.list;
         let names = list
             .entries
@@ -99,6 +99,7 @@ impl App {
                 result,
             } => {
                 self.lanes.finished(worker);
+                self.write_bookmark();
                 self.services.retry_devices(
                     &mut self.lanes,
                     &self.mounts,
@@ -112,6 +113,7 @@ impl App {
     fn loaded(&mut self, token: u64, result: Loaded) {
         match result {
             Loaded::NetworkList(location, result) => self.network_listed(token, location, result),
+            Loaded::SaveChecked(path, result) => self.save_checked(token, path, result),
             Loaded::PickerChecked(result) => self.picker_checked(token, result),
             Loaded::DeletePrepared(id, result) => self.delete_prepared(token, id, result),
             Loaded::FileAction(path, action) => self.file_action_reply(token, path, action),
@@ -122,7 +124,7 @@ impl App {
             }
             Loaded::Clipboard(result) => self.clipboard_reply(token, result),
             Loaded::Thumbnail(token, result) => self.thumbnail_reply(0, token, result),
-            Loaded::ThumbnailsFlushed => self.thumbnails_flushed(),
+            Loaded::ThumbnailsFlushed(result) => self.thumbnails_flushed(result),
             Loaded::TimeZone(Some(zone)) => {
                 self.zone = zone;
                 self.damage.add(self.layout.list.area());
@@ -143,7 +145,6 @@ impl App {
             Loaded::Listed(result, watch) => {
                 stilra_app::profiling::phase("startup:listed");
                 self.listed(token, result, watch);
-                self.queue_file_types();
             }
             Loaded::PathExpanded(path, query) if token == self.navigation.generation => {
                 self.path_expanded(path, query)
@@ -163,16 +164,12 @@ impl App {
                 stilra_app::profiling::phase("startup:places-ready");
                 self.services.places_pending = false;
 
-                for watch in &self.sidebar.watched {
-                    if Some(watch.id) != self.navigation.watch
-                        && !watched.iter().any(|entry| entry.id == watch.id)
-                    {
-                        let _ = self.watch.remove(watch.id);
-                    }
-                }
-
+                self.navigation
+                    .retired
+                    .extend(self.sidebar.watched.iter().map(|watch| watch.id));
                 self.replace_places(places, bookmarks, saved);
                 self.sidebar.watched = watched;
+                self.release_directory_watches();
                 self.damage.add(self.layout.sidebar);
 
                 if self.sidebar.edits.reload {

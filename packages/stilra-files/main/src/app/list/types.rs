@@ -12,7 +12,7 @@ use stilra_desktop::{FileCategory, file_category};
 
 /// Longest key kept; longer extensions use the built-in category glyph.
 const KEY_BYTES: usize = 40;
-/// Distinct keys remembered per session, bounding the map and worker batches.
+/// Distinct keys requested per listing, bounding the map and worker batches.
 const MAX_KEYS: usize = 512;
 /// Keys per worker task, so a first listing shows common types quickly.
 const BATCH: usize = 32;
@@ -26,7 +26,7 @@ struct Resolved {
 #[derive(Default)]
 pub(in crate::app) struct FileTypes {
     known: HashMap<Box<str>, Resolved>,
-    asked: HashSet<Box<str>>,
+    requested: HashSet<Box<str>>,
 }
 
 /// The lowercase lookup key: `.ext` for a name with an extension, otherwise the
@@ -77,23 +77,26 @@ impl FileTypes {
     /// Keys of `names` not yet asked about, in batches ready for a worker.
     pub fn unresolved(&mut self, names: impl Iterator<Item = impl AsRef<str>>) -> Vec<Vec<String>> {
         let mut fresh: Vec<String> = Vec::new();
+        let asked = &mut self.requested;
+        asked.clear();
 
         for name in names {
             let name = name.as_ref();
             let mut buffer = [0; KEY_BYTES];
 
-            if self.asked.len() >= MAX_KEYS {
+            if asked.len() >= MAX_KEYS {
                 break;
             }
 
             if let Some(key) = key(name, &mut buffer)
-                && !self.asked.contains(key)
+                && !asked.contains(key)
             {
-                self.asked.insert(key.into());
+                asked.insert(key.into());
                 fresh.push(key.to_owned());
             }
         }
 
+        self.known.retain(|key, _| asked.contains(key));
         fresh.chunks(BATCH).map(<[String]>::to_vec).collect()
     }
 
@@ -102,6 +105,9 @@ impl FileTypes {
         let mut art = Vec::new();
 
         for resolved in types {
+            if !self.requested.contains(resolved.key.as_str()) {
+                continue;
+            }
             let name = resolved.art.as_ref().map(|art| art.name().clone());
             self.known.insert(
                 resolved.key.into(),
@@ -114,5 +120,15 @@ impl FileTypes {
         }
 
         art
+    }
+}
+
+#[test]
+fn later_and_returning_types_can_request_evicted_art() {
+    let mut types = FileTypes::default();
+    let batch = types.unresolved((0..MAX_KEYS).map(|i| format!("x.{i}")));
+    assert_eq!(batch.iter().map(Vec::len).sum::<usize>(), MAX_KEYS);
+    for key in ["later.pdf", "x.0"] {
+        assert_eq!(types.unresolved([key, key].into_iter()).concat().len(), 1);
     }
 }

@@ -38,9 +38,18 @@ fn with_pins<T>(change: impl FnOnce(&mut Pins) -> Result<T, Error>) -> Result<T,
 fn settle(accounts: Option<&[String]>, device: Device, own: bool) -> Result<(), Error> {
     let _lock = devices::lock().map_err(|_| Error::Unavailable)?;
     let pins = devices::decode_pins(&read(Path::new(devices::PINS))?).ok_or(Error::Unavailable)?;
-    let path = Path::new(devices::WAITING);
-    let mut waiting = devices::decode_pins(&read(path)?).unwrap_or_default();
-    answer(&pins, &mut waiting, accounts, device, own)?;
+    settle_in(Path::new(devices::WAITING), &pins, accounts, device, own)
+}
+
+fn settle_in(
+    path: &Path,
+    pins: &Pins,
+    accounts: Option<&[String]>,
+    device: Device,
+    own: bool,
+) -> Result<(), Error> {
+    let mut waiting = devices::decode_pins(&read(path)?).ok_or(Error::Unavailable)?;
+    answer(pins, &mut waiting, accounts, device, own)?;
     write(path, devices::encode_pins(&waiting))
 }
 

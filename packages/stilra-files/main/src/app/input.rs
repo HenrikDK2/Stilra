@@ -46,7 +46,7 @@ pub(super) struct Input {
     last_click: Option<(files_core::EntryId, u64, u32)>,
     header_click: Option<u32>,
     details_gesture: Option<details::Gesture>,
-    sidebar_drag: Option<f64>,
+    pub(super) sidebar_drag: Option<f64>,
     pub(super) divider_active: Option<usize>,
     marquee: Option<marquee::Marquee>,
     pub(super) sidebar_focused: bool,
@@ -186,6 +186,7 @@ impl App {
     }
 
     pub(super) fn hide_menu(&mut self) {
+        self.cancel_menu_probe();
         self.menu = None;
 
         if let Some(pending) = self.pending_menu.take() {

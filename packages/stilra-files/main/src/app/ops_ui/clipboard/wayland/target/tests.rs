@@ -113,3 +113,51 @@ fn list_view_scroll_range_adds_two_trailing_rows_when_full() {
         grid_layout.list.max_scroll(many)
     );
 }
+
+#[test]
+fn stationary_drag_tracks_reordered_folder() {
+    let layout = sample_layout(false);
+    let mut entries = Entries::default();
+    entries.push("beta".as_ref(), Kind::Directory).unwrap();
+    entries.view(Sort::default(), false, "");
+    let at = layout.fields(layout.list.cell(0, 0))[0].center();
+    let hit = |entries: &Entries| {
+        let found =
+            list_or_chrome_drop_hit(layout, entries, 0, false, Path::new("/root"), at).unwrap();
+        (found.area, found.parent.join(found.child.unwrap()))
+    };
+    let before = hit(&entries);
+    let id = entries.push("alpha".as_ref(), Kind::Directory).unwrap();
+    entries.view(Sort::default(), false, "");
+    let cached = super::Target {
+        area: before.0,
+        folder: before.1.clone(),
+        spring_due: None,
+        drive: false,
+        pin: None,
+    };
+    let matches_cached = |entries: &Entries| {
+        cached.matches_hit(
+            &list_or_chrome_drop_hit(layout, entries, 0, false, Path::new("/root"), at).unwrap(),
+        )
+    };
+    assert!(!matches_cached(&entries));
+    let after = hit(&entries);
+    assert_eq!(before.0, after.0);
+    assert_ne!(before.1, after.1);
+    entries.remove(id);
+    assert_eq!(hit(&entries), before);
+    assert!(matches_cached(&entries));
+    let app = include_str!("../../../../mod.rs");
+    for body in ["fn apply_filter_preserving", "fn finish_removal"] {
+        assert!(
+            app.split(body)
+                .nth(1)
+                .unwrap()
+                .split("\n    }")
+                .next()
+                .unwrap()
+                .contains("update_drop_action()")
+        );
+    }
+}

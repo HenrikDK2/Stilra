@@ -109,7 +109,7 @@ impl MenuData {
                 _ => Command::Editors(path()?),
             },
             Choice::Custom(index) => {
-                let folder = matches!(self.kind, MenuKind::Folder { .. });
+                let folder = matches!(self.kind, MenuKind::Folder { .. } | MenuKind::Empty { .. });
                 Command::Custom(self.actions.get(index)?.clone(), path(), folder)
             }
             Choice::Run => Command::Run(path()?),

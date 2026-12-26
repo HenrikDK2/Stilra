@@ -15,7 +15,6 @@ pub(super) struct BatchContext<'a> {
     pub column: Column,
     pub change: bool,
     pub scanning: bool,
-    pub size_settled: bool,
     pub visible_rows: &'a HashMap<EntryId, usize>,
 }
 
@@ -45,9 +44,8 @@ pub(super) fn apply_metadata_rows(
         if ctx.change {
             let companion = crate::app::grid::companion_program(&name)
                 .and_then(|program| entries.find(program));
-            let folder = !ctx.size_settled
-                && id
-                    .is_some_and(|id| entries.kind(id).is_some_and(files_core::Kind::is_directory));
+            let folder =
+                id.is_some_and(|id| entries.kind(id).is_some_and(files_core::Kind::is_directory));
             on_event(RowEvent::Invalidate {
                 companion,
                 id,
@@ -65,7 +63,6 @@ pub(super) fn apply_metadata_rows(
         };
 
         if ctx.change
-            && !ctx.size_settled
             && let Some(id) = id
             && entries.kind(id).is_some_and(files_core::Kind::is_directory)
         {

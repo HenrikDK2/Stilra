@@ -190,7 +190,10 @@ impl Settings {
     fn device_setting(&mut self, key: &str, value: &str) -> bool {
         match key {
             "hide" => {
-                self.hidden_mounts = command(value).unwrap_or_default();
+                let Some(mounts) = command(value) else {
+                    return false;
+                };
+                self.hidden_mounts = mounts;
                 true
             }
             "show-unmounted" => yes_no(value).is_some_and(|show| {
@@ -324,3 +327,12 @@ fn command(value: &str) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn invalid_device_quotes_reject_candidate() {
+    let (mut settings, ok) = Settings::candidate("files {\n devices {\n hide = data\n }\n}\n");
+    assert!(ok);
+    assert!(!settings.device_setting("hide", "\"missing"));
+    assert_eq!(settings.hidden_mounts, ["data"]);
+    assert!(!Settings::candidate("files {\n devices {\n hide = \"missing\n }\n}\n").1);
+}

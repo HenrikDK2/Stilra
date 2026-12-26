@@ -47,6 +47,7 @@ enum Flush {
     Clean,
     Dirty,
     Queued,
+    Failed,
 }
 
 /// Viewport owns the wanted set. One thumbnail request is in the lanes, or one per decoder
@@ -293,7 +294,12 @@ impl App {
         }
     }
 
-    pub fn thumbnails_flushed(&mut self) {
+    pub fn thumbnails_flushed(&mut self, result: std::io::Result<()>) {
+        if let Err(error) = result {
+            self.thumbnails.flush = Flush::Failed;
+            self.report(format!("Thumbnail cache: {error}"));
+            return;
+        }
         self.thumbnails.flush = Flush::Clean;
         self.trace.emit(format_args!("files-thumbnails-flushed"));
     }
@@ -303,7 +309,7 @@ impl App {
         self.flush_thumbnails();
         let thumbs = &mut self.thumbnails;
 
-        if thumbs.flush == Flush::Clean {
+        if matches!(thumbs.flush, Flush::Clean | Flush::Failed) {
             return None;
         }
 

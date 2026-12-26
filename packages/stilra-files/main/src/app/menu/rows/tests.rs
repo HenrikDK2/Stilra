@@ -301,3 +301,5 @@ fn reloaded_keys_change_hints_and_measurement_without_changing_commands() {
 }
 
 mod shift;
+
+mod custom;

@@ -1,7 +1,7 @@
 //! Plain-language summary of a failed file operation. The raw message (path and
 //! system or tool text) still shows under it as secondary detail.
 
-use files_ops::fileops::Kind;
+use files_ops::fileops::{Answer, Kind};
 
 /// What the user was doing, as the end of "Could not … ".
 fn verb(kind: Kind) -> &'static str {
@@ -23,15 +23,7 @@ fn verb(kind: Kind) -> &'static str {
     }
 }
 
-/// The item a raw `"/path: error"` message names, if it starts with a path.
-fn item(message: &str) -> Option<&str> {
-    let (path, _) = message.split_once(": ")?;
-    let name = path.strip_prefix('/').map(|_| path.rsplit('/').next())??;
-
-    (!name.is_empty()).then_some(name)
-}
-
-/// Why it failed, from the errno or tool text in `message`.
+/// Interpret only the cause supplied by the worker.
 fn reason(kind: Kind, message: &str) -> &'static str {
     let has = |needles: &[&str]| needles.iter().any(|needle| message.contains(needle));
 
@@ -57,17 +49,56 @@ fn reason(kind: Kind, message: &str) -> &'static str {
 }
 
 /// One or two short sentences: what could not be done to which item, and why.
-pub(super) fn summary(kind: Kind, message: &str) -> String {
+pub(super) fn summary(kind: Kind, source: Option<&std::path::Path>, message: &str) -> String {
     let verb = verb(kind);
     let reason = reason(kind, message);
 
-    match item(message) {
+    match source
+        .and_then(std::path::Path::file_name)
+        .map(|name| name.to_string_lossy())
+    {
         Some(name) => format!("Could not {verb} “{name}”. {reason}"),
         None => format!("Could not {verb}. {reason}"),
     }
 }
 
 impl super::Dialog {
+    pub fn error(
+        kind: Kind,
+        source: Option<&std::path::Path>,
+        message: String,
+        history: bool,
+        elevate: Option<Kind>,
+    ) -> Self {
+        let mut dialog = Self::Error {
+            human: summary(kind, source, &message),
+            message: if let Some(path) = source {
+                format!("{}: {message}", path.display())
+            } else {
+                message
+            },
+            history,
+            focus: 0,
+            elevate,
+            all: false,
+        };
+
+        // Retry stays the default answer; the administrator action never is.
+        let retry = dialog
+            .choices()
+            .iter()
+            .position(|&(a, _)| a == Answer::Retry);
+
+        if elevate.is_none()
+            && let Some(index) = retry
+            && let Self::Error { focus, .. } = &mut dialog
+        {
+            *focus = index;
+        }
+
+        dialog
+    }
+
     /// Another sentence after an error's plain summary.
     pub fn add_to_summary(&mut self, line: &str) {
         if let Self::Error { human, .. } = self {
@@ -85,7 +116,8 @@ mod tests {
     fn archive_tool_text_becomes_a_plain_reason() {
         let text = summary(
             Kind::Extract,
-            "/home/u/broken.zip: bsdtar: Error exit delayed from previous errors.",
+            Some("/home/u/broken.zip".as_ref()),
+            "bsdtar: Error exit delayed from previous errors.",
         );
 
         assert_eq!(
@@ -97,7 +129,11 @@ mod tests {
 
     #[test]
     fn errno_maps_to_a_reason_and_names_the_item() {
-        let text = summary(Kind::Copy, "/srv/a/b.txt: Permission denied (os error 13)");
+        let text = summary(
+            Kind::Copy,
+            Some("/srv/a/b.txt".as_ref()),
+            "Permission denied (os error 13)",
+        );
 
         assert_eq!(
             text,
@@ -107,10 +143,10 @@ mod tests {
 
     #[test]
     fn a_shared_folder_that_stays_says_why() {
-        let error = "/home/u/Photos: Sharing couldn’t be stopped. Samba couldn’t confirm it.";
+        let error = "Sharing couldn’t be stopped. Samba couldn’t confirm it.";
 
         assert_eq!(
-            summary(Kind::Trash, error),
+            summary(Kind::Trash, Some("/home/u/Photos".as_ref()), error),
             "Could not move to Trash “Photos”. Its sharing couldn't be stopped."
         );
     }
@@ -118,9 +154,23 @@ mod tests {
     #[test]
     fn messages_without_a_path_still_read() {
         assert_eq!(
-            summary(Kind::Move, "something odd"),
+            summary(Kind::Move, None, "something odd"),
             "Could not move. The system reported an error."
         );
-        assert!(summary(Kind::Copy, "x: No space left on device (os error 28)").contains("space"));
+        assert!(
+            summary(Kind::Copy, None, "x: No space left on device (os error 28)").contains("space")
+        );
     }
+}
+
+#[test]
+fn filename_cannot_supply_error_reason() {
+    assert_eq!(
+        summary(
+            Kind::Copy,
+            Some("/tmp/foo: No space left".as_ref()),
+            "No such file or directory (os error 2)"
+        ),
+        "Could not copy “foo: No space left”. It was moved or deleted while the operation ran."
+    );
 }

@@ -47,6 +47,14 @@ impl Shared {
         })))
     }
 
+    fn stop_requested(&self) -> Result<bool> {
+        let mut stop = false;
+        while let Some(signal) = self.0.signals.borrow_mut().read()? {
+            stop |= signal == SignalEvent::Stop;
+        }
+        Ok(stop)
+    }
+
     pub fn clipboard(&self) -> &Clipboard {
         &self.0.clipboard
     }
@@ -103,8 +111,11 @@ pub(super) fn run_picker(
     let poll = Poll::new()?;
     poll.watch(window.runtime.as_fd(), FIRST_WINDOW)?;
 
+    poll.watch(shared.0.signals.borrow().as_fd(), SIGNAL)?;
     while window.dispatch()? {
-        poll.wait()?;
+        if poll.wait()? == SIGNAL && shared.stop_requested()? {
+            window.app.window.closed = true;
+        }
     }
 
     let (paths, filter) = window
@@ -113,7 +124,9 @@ pub(super) fn run_picker(
         .take()
         .map_or_else(<_>::default, |picker| (picker.result, picker.filter));
     stilra_desktop::file_picker::portal::reply_paths(&paths, filter, std::io::stdout().lock())?;
-    shared.preferences().save_picker_widths(&config)?;
+    if let Err(error) = shared.preferences().save_picker_widths(&config) {
+        stilra_log::warn!("config", "files: could not save picker widths: {error}");
+    }
     Ok(())
 }
 
@@ -181,13 +194,7 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
 
         match poll.wait()? {
             SIGNAL => {
-                let mut stop_requested = false;
-
-                while let Some(signal) = shared.0.signals.borrow_mut().read()? {
-                    stop_requested |= signal == SignalEvent::Stop;
-                }
-
-                if stop_requested && !stopping {
+                if shared.stop_requested()? && !stopping {
                     stopping = true;
                     bus = None;
                     windows.retain(|_, window| {

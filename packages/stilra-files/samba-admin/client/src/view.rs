@@ -205,7 +205,7 @@ pub fn load() -> io::Result<State> {
         runtime: super::runtime::measure(networks.is_some()),
         people: super::people()?,
         pins: devices::decode_pins(&root_read(Path::new(devices::PINS))?).ok_or_else(invalid)?,
-        waiting: devices::decode_pins(&root_read(Path::new(devices::WAITING))?).unwrap_or_default(),
+        waiting: waiting_devices(&root_read(Path::new(devices::WAITING))?)?,
         bans: Bans::decode(&root_read(Path::new(devices::BANS))?).ok_or_else(invalid)?,
         trusted,
         known: known::decode(&root_read(Path::new(known::KNOWN))?).unwrap_or_default(),
@@ -298,3 +298,13 @@ pub fn read(uid: u32) -> io::Result<View> {
 
 #[cfg(test)]
 mod tests;
+
+fn waiting_devices(bytes: &[u8]) -> io::Result<devices::Pins> {
+    devices::decode_pins(bytes).ok_or_else(invalid)
+}
+
+#[test]
+fn invalid_waiting_devices_cannot_publish_an_empty_view() {
+    assert!(waiting_devices(b"").unwrap().is_empty());
+    assert!(waiting_devices(b"damaged").is_err());
+}

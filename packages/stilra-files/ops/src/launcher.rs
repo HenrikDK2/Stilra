@@ -79,15 +79,32 @@ pub(crate) fn icon(
     let icon_size = size.0.min(size.1).try_into().ok()?;
     let icons = lookup.get_or_insert_with(|| IconLookup::new(Desktop::NONE));
     let name = entry.icon.as_deref().unwrap_or(&entry.id);
-    let source = if Path::new(name).is_absolute() && (installed(path) || installed(&path_for_read))
-    {
-        PathBuf::from(name)
-    } else {
-        icons
-            .theme_path(name, icon_size)
-            .or_else(|| icons.theme_path(&entry.id, icon_size))?
-    };
-    let bytes = stilra_sys::fs::read_regular_limited(&source, limits.bytes.min(4 << 20)).ok()?;
+    if Path::new(name).is_absolute() && (installed(path) || installed(&path_for_read)) {
+        return decode_icon(Path::new(name), size, limits);
+    }
+    let mut resolve = |name: &str| themed_icon(&icons.theme_path(name, icon_size)?, size, limits);
+    resolve(name).or_else(|| {
+        if name == entry.id {
+            None
+        } else {
+            resolve(&entry.id)
+        }
+    })
+}
+
+fn themed_icon(source: &Path, size: (usize, usize), limits: Limits) -> Option<Tile> {
+    decode_icon(source, size, limits).or_else(|| {
+        let alternate = match source.extension()?.to_str()? {
+            "png" => "svg",
+            "svg" => "png",
+            _ => return None,
+        };
+        decode_icon(&source.with_extension(alternate), size, limits)
+    })
+}
+
+fn decode_icon(source: &Path, size: (usize, usize), limits: Limits) -> Option<Tile> {
+    let bytes = stilra_sys::fs::read_regular_limited(source, limits.bytes.min(4 << 20)).ok()?;
     Tile::decode(&bytes, size, limits.pixels).ok()
 }
 
@@ -133,4 +150,21 @@ mod tests {
         fs::remove_file(path).unwrap();
         fs::remove_dir(dir).unwrap();
     }
+}
+
+#[test]
+fn broken_png_retries_bounded_svg() {
+    let dir =
+        stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".icon-").unwrap();
+    let png = dir.path().join("entry.png");
+    let svg = png.with_extension("svg");
+    std::fs::write(&png, b"not png").unwrap();
+    std::fs::write(&svg,br#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="red"/></svg>"#).unwrap();
+    let limits = Limits::default();
+    let expected = decode_icon(&svg, (32, 32), limits).unwrap();
+    assert_eq!(
+        themed_icon(&png, (32, 32), limits).unwrap().pixels,
+        expected.pixels
+    );
+    assert!(themed_icon(&png, (32, 32), Limits { bytes: 8, ..limits }).is_none());
 }

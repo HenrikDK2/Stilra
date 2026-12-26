@@ -97,6 +97,14 @@ impl App {
         }
     }
 
+    pub(super) fn finish_flash_on_close(&mut self) -> bool {
+        self.flash_decide(Decision::Cancel);
+        self.flash
+            .dialog
+            .as_ref()
+            .is_some_and(|dialog| matches!(dialog.step, Step::Cancelling))
+    }
+
     fn flash_update(&mut self) {
         let Some(dialog) = &mut self.flash.dialog else {
             return;
