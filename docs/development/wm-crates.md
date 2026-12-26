@@ -34,3 +34,34 @@ let last_disconnect = wm_session_api::greeter::disconnected_at();
 ```
 
 See [thin crates](thin-crates.md) for graph checks.
+
+## Rendering owners
+
+The compositor supplies Vulkan types to the worker queue and renderer. These substitutions are resolved by Rust at compile time. The device owner retains its mappings, driver calls and thread-local early device. Worker targets alone cross threads.
+
+| Previous type | Compositor type |
+| --- | --- |
+| `wm_buffer::shm::copies::ShmCopies` | `ShmCopies<Canvas>` |
+| `wm_gpu::Renderer` | `Renderer<Canvas>` |
+| `wm_effects::Scene<'a, Surface>` | `Scene<'a, Surface, Desktop>` |
+
+The concrete canvas is `stilra_sys_vulkan::vk::Canvas`. For example, an isolated renderer test can request the CPU driver.
+
+```rust
+let renderer = wm_gpu::Selection::Software.open::<Canvas>("headless", (64, 48))?;
+```
+
+A worker queue starts empty without a device.
+
+```rust
+let copies = wm_buffer::shm::copies::ShmCopies::<Canvas>::default();
+assert!(!copies.any_in_flight());
+```
+
+The scene uses only the model's visible floating stack.
+
+```rust
+fn top(model: &impl wm_core_api::workspace::FloatingStack) -> Option<u32> {
+    model.stack().last()
+}
+```
