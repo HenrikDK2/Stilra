@@ -226,7 +226,23 @@ in pkgs.testers.runNixOSTest {
         helper("trust", f"ethernet:{uuid}:{mac}", "Home")
         server.wait_until_succeeds(ALLOWED)
         server.wait_until_succeeds(f"jq -e '.private[0].anchor | startswith(\"ssh:\")' {NETWORKS}")
-        lan.succeed(smb(lan, anna, anna_password))
+        listing = lan.succeed(smb(lan, anna, anna_password))
+        assert re.search(r"\bhello\.txt\b", listing), listing
+        disk = re.search(r"(\d+) blocks of size (\d+)\. (\d+) blocks available", listing)
+        assert disk, listing
+        blocks, block_size, available = map(int, disk.groups())
+        assert blocks > 0 and block_size > 0 and available <= blocks, listing
+
+    with subtest("Samba receives EPERM for quota probes and retains its syscall allowlist"):
+        unit = server.succeed("systemctl cat samba-smbd.service")
+        assert "SystemCallFilter=~quotactl:EPERM" in unit.splitlines(), unit
+        assert not re.search(r"^SystemCallErrorNumber=", unit, re.M), unit
+        show_filter = "systemctl show -p SystemCallFilter --value"
+        samba_filter = server.succeed(f"{show_filter} samba-smbd.service").split()
+        guard_filter = server.succeed(f"{show_filter} stilra-share-guard.service").split()
+        assert samba_filter and not samba_filter[0].startswith("~"), samba_filter
+        assert samba_filter == guard_filter, (samba_filter, guard_filter)
+        assert {"quotactl", "quotactl_fd"}.isdisjoint(samba_filter), samba_filter
 
     with subtest("each owner reads only their own people and devices"):
         view = "/var/lib/stilra-samba/owners/1000.json"
