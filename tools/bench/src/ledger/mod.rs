@@ -11,6 +11,8 @@ mod tests;
 
 use crate::common::json::Json;
 use crate::common::{Result, finish};
+use std::fs::{self, OpenOptions};
+use std::io::{ErrorKind, Write};
 use std::process::ExitCode;
 use stilra_score::Area;
 
@@ -87,9 +89,21 @@ fn ledger(args: &[String]) -> Result<()> {
     }
     let target = std::path::Path::new(out);
     let staging = target.with_extension(format!("ledger.{}.partial", std::process::id()));
-    std::fs::write(&staging, render::ledger(&all))
-        .and_then(|()| std::fs::rename(&staging, target))
-        .map_err(|error| format!("{out}: {error}"))
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staging)
+        .map_err(|error| format!("{}: {error}", staging.display()))?;
+    let result = file
+        .write_all(render::ledger(&all).as_bytes())
+        .and_then(|()| fs::rename(&staging, target));
+    if result.is_err()
+        && let Err(error) = fs::remove_file(&staging)
+        && error.kind() != ErrorKind::NotFound
+    {
+        eprintln!("cleanup {}: {error}", staging.display());
+    }
+    result.map_err(|error| format!("{out}: {error}"))
 }
 
 pub fn run(args: &[String]) -> ExitCode {

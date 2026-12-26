@@ -141,8 +141,11 @@ impl Workspace {
     }
 
     pub fn affected(&self, root: &Path, base: &str) -> Result<BTreeSet<String>, String> {
+        let root = root
+            .canonicalize()
+            .map_err(|error| format!("{}: {error}", root.display()))?;
         let mut selected = BTreeSet::new();
-        for path in files(root, base)? {
+        for path in files(&root, base)? {
             if path.starts_with("tools/devtools") {
                 continue;
             }
@@ -167,9 +170,8 @@ impl Workspace {
                 .iter()
                 .filter(|(_, dir)| full.starts_with(dir))
                 .max_by_key(|(_, dir)| dir.components().count());
-            if let Some((name, dir)) = owner {
-                selected.insert(name.clone());
-                selected.extend(self.callers.get(dir).into_iter().flatten().cloned());
+            if let Some((name, _)) = owner {
+                selected.insert(name);
             } else if full
                 .extension()
                 .is_some_and(|ext| ext == "rs" || ext == "toml")
@@ -177,7 +179,19 @@ impl Workspace {
                 return Ok(self.packages.keys().cloned().collect());
             }
         }
-        Ok(selected)
+        let mut pending = selected.iter().copied().collect::<Vec<_>>();
+        while let Some(package) = pending.pop() {
+            let callers = self
+                .packages
+                .get(package)
+                .and_then(|directory| self.callers.get(directory));
+            for caller in callers.into_iter().flatten() {
+                if selected.insert(caller) {
+                    pending.push(caller);
+                }
+            }
+        }
+        Ok(selected.into_iter().cloned().collect())
     }
 }
 

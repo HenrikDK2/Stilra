@@ -5,8 +5,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::SystemTime;
 
 mod record;
@@ -93,18 +95,27 @@ struct Pair {
 
 /// One private log directory per invocation, inside the sandbox's writable mount.
 fn log_dir(root: &Path) -> Result<PathBuf, String> {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
     let time = SystemTime::UNIX_EPOCH
         .elapsed()
         .map_err(|error| error.to_string())?
         .as_nanos();
-    let dir = PathBuf::from(format!(
-        ".target/logs/slowest-{time}-{}",
-        std::process::id()
-    ));
-    fs::create_dir_all(root.join(".target/logs"))
-        .and_then(|()| fs::create_dir(root.join(&dir)))
-        .map_err(|error| format!("{}: {error}", dir.display()))?;
-    Ok(dir)
+    let parent = Path::new(".target/logs");
+    let absolute_parent = root.join(parent);
+    fs::create_dir_all(&absolute_parent)
+        .map_err(|error| format!("{}: {error}", absolute_parent.display()))?;
+    let pid = std::process::id();
+    loop {
+        let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = parent.join(format!("slowest-{time}-{pid}-{sequence}"));
+        let path = root.join(&dir);
+        match fs::create_dir(&path) {
+            Ok(()) => return Ok(dir),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(format!("{}: {error}", path.display())),
+        }
+    }
 }
 
 fn build(

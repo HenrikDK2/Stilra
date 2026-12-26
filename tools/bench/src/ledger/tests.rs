@@ -176,6 +176,25 @@ fn malformed_inputs_leave_the_prior_ledger_intact() {
     );
 }
 
+#[test]
+fn a_failed_ledger_rename_removes_its_staging_file() {
+    let dir = TempDir::new("ledger-rename");
+    let good = capture(&dir, "good");
+    let existing = dir.write("saved.md/evidence", "keep this directory");
+    let out = dir.join("saved.md");
+    let args = [good, out.to_string_lossy().into_owned()];
+
+    assert!(super::ledger(&args).unwrap_err().contains("saved.md"));
+    assert_eq!(
+        std::fs::read_to_string(existing).unwrap(),
+        "keep this directory"
+    );
+    assert!(
+        !out.with_extension(format!("ledger.{}.partial", std::process::id()))
+            .exists()
+    );
+}
+
 const WRAPPED_SCORES: &str = r#"{"version":1,"captures":["a"],"totals":[3],"rows":[
 {"area":"ram","weight":4,"key":"report:gauges.all.processes.wm.pss_kib","label":".stilra-wm-wrap (7)","values":[125000],"scores":[3.0],"rank_score":3},
 {"area":"other-ram","weight":1,"key":"report:gauges.all.processes.other.pss_kib","label":".stilra-files-w (8)","values":[44000],"scores":[0.4],"rank_score":0.4},

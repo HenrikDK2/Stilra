@@ -125,6 +125,16 @@ fn field(line: &str, name: &str) -> Option<String> {
     None
 }
 
+fn software_device(name: &str) -> bool {
+    ["llvmpipe", "lavapipe", "swiftshader"]
+        .iter()
+        .any(|marker| {
+            name.as_bytes()
+                .windows(marker.len())
+                .any(|window| window.eq_ignore_ascii_case(marker.as_bytes()))
+        })
+}
+
 pub(super) fn inspect(text: &str, node: Option<&Path>) -> Observation {
     let hardware = node.is_some();
     let lines: Vec<_> = text
@@ -143,14 +153,7 @@ pub(super) fn inspect(text: &str, node: Option<&Path>) -> Observation {
     let loader = selected.last().and_then(|line| field(line, "loader"));
     let software_count = selected
         .iter()
-        .filter(|line| {
-            field(line, "device").is_some_and(|name| {
-                let name = name.to_ascii_lowercase();
-                name.contains("llvmpipe")
-                    || name.contains("lavapipe")
-                    || name.contains("swiftshader")
-            })
-        })
+        .filter(|line| field(line, "device").is_some_and(|name| software_device(&name)))
         .count();
     let software = software_count > 0;
     let fallback = lines

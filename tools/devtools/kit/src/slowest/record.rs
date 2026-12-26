@@ -4,6 +4,7 @@ use super::{build, cargo, journeys, pair, same_cases, sandboxed, say, sayln, sho
 use crate::Outcome;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 
 /// Pairs of runs that one recording takes the median of.
@@ -88,19 +89,35 @@ pub(super) fn record(
     let path = root.join(journeys::FILE);
     let before = match fs::read_to_string(&path) {
         Ok(text) => journeys::parse(&text)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+        Err(error) if error.kind() == ErrorKind::NotFound => BTreeMap::new(),
         Err(error) => return Err(format!("{}: {error}", path.display())),
     };
     let after = journeys::update(&before, &ran, which)?;
     let text = journeys::format(&after);
     journeys::parse(&text)?;
-    let staging = path.with_extension(format!("times.{}.partial", std::process::id()));
-    fs::write(&staging, text)
-        .and_then(|()| fs::rename(&staging, &path))
-        .map_err(|error| format!("{}: {error}", path.display()))?;
+    publish(&path, &text)?;
     drop(lock);
     say!(out, "{}", journeys::changes(&before, &after));
     Ok(0)
+}
+
+fn publish(path: &Path, text: &str) -> Result<(), String> {
+    let staging = path.with_extension(format!("times.{}.partial", std::process::id()));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staging)
+        .map_err(|error| format!("{}: {error}", staging.display()))?;
+    let result = file
+        .write_all(text.as_bytes())
+        .and_then(|()| fs::rename(&staging, path));
+    if result.is_err()
+        && let Err(error) = fs::remove_file(&staging)
+        && error.kind() != ErrorKind::NotFound
+    {
+        eprintln!("cleanup {}: {error}", staging.display());
+    }
+    result.map_err(|error| format!("{}: {error}", path.display()))
 }
 
 fn record_lock(root: &Path) -> Result<File, String> {
@@ -114,4 +131,31 @@ fn record_lock(root: &Path) -> Result<File, String> {
     lock.lock()
         .map_err(|error| format!("{}: {error}", path.display()))?;
     Ok(lock)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_record_rename_removes_its_staging_file() {
+        let root = std::env::temp_dir().join(format!("kit-record-rename-{}", std::process::id()));
+        let path = root.join("journeys.times");
+        fs::create_dir_all(&path).unwrap();
+        let evidence = path.join("evidence");
+        fs::write(&evidence, "keep this directory").unwrap();
+
+        assert!(
+            publish(&path, "valid timings")
+                .unwrap_err()
+                .contains("journeys.times")
+        );
+        assert_eq!(fs::read_to_string(evidence).unwrap(), "keep this directory");
+        assert!(
+            !path
+                .with_extension(format!("times.{}.partial", std::process::id()))
+                .exists()
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
 }

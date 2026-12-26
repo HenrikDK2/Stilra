@@ -1,14 +1,11 @@
-//! Base executables cached by (commit, crate, profile, head's bench sources): a rerun of an
-//! unchanged comparison skips the worktree reset, the overlay and cargo entirely.
+//! Base executables cached by revision, build environment and the head's overlaid bench sources.
 
 use super::tree::{HARNESS, HOST_MODULE};
-use crate::common::{Result, repo};
+use crate::common::{Result, repo, sha256::Sha256};
 use std::collections::BTreeMap;
-use std::collections::hash_map::DefaultHasher;
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
-use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -21,8 +18,10 @@ pub fn entry(
     head_root: &Path,
     directory: &Path,
 ) -> Result<PathBuf> {
-    let mut hasher = DefaultHasher::new();
-    ("bench-cache-v2", commit, package, profile).hash(&mut hasher);
+    let mut digest = Sha256::default();
+    for field in ["bench-cache-v3", commit, package, profile] {
+        hash_field(&mut digest, field.as_bytes());
+    }
     for command in ["cargo", "rustc"] {
         let version = Command::new(command)
             .arg("-vV")
@@ -35,16 +34,19 @@ pub fn entry(
                 String::from_utf8_lossy(&version.stderr)
             ));
         }
-        version.stdout.hash(&mut hasher);
+        hash_field(&mut digest, &version.stdout);
     }
     let bindings = std::env::vars_os().collect::<BTreeMap<_, _>>();
     for (name, value) in bindings.iter().filter(|(name, _)| build_variable(name)) {
-        (name, value).hash(&mut hasher);
+        digest.update(b"env");
+        hash_field(&mut digest, name.as_encoded_bytes());
+        hash_field(&mut digest, value.as_encoded_bytes());
     }
+    digest.update(b"config");
     for ancestor in base_root.ancestors() {
         let config = ancestor.join(".cargo");
         for name in ["config", "config.toml"] {
-            hash_tree(&config.join(name), &mut hasher)?;
+            hash_tree(&config.join(name), &mut digest)?;
         }
     }
     let cargo_home = bindings
@@ -57,20 +59,21 @@ pub fn entry(
         });
     if let Some(home) = cargo_home {
         for name in ["config", "config.toml"] {
-            hash_tree(&home.join(name), &mut hasher)?;
+            hash_tree(&home.join(name), &mut digest)?;
         }
     }
+    digest.update(b"overlay");
     for part in [
         PathBuf::from(HARNESS),
         PathBuf::from(HOST_MODULE),
         directory.join("benches"),
         directory.join("Cargo.toml"),
     ] {
-        hash_tree(&head_root.join(part), &mut hasher)?;
+        hash_tree(&head_root.join(part), &mut digest)?;
     }
     Ok(repo::root()
         .join(".target/b/cache")
-        .join(format!("{package}-{:016x}", hasher.finish())))
+        .join(format!("{package}-{}", &digest.hex()[..32])))
 }
 
 fn build_variable(name: &OsStr) -> bool {
@@ -93,20 +96,34 @@ fn build_variable(name: &OsStr) -> bool {
         )
 }
 
-fn hash_tree(path: &Path, hasher: &mut DefaultHasher) -> Result<()> {
-    path.file_name().hash(hasher);
+/// Length-prefix raw inputs so file bytes and environment fields keep their boundaries.
+fn hash_field(digest: &mut Sha256, bytes: &[u8]) {
+    digest.update(&(bytes.len() as u64).to_le_bytes());
+    digest.update(bytes);
+}
+
+fn hash_tree(path: &Path, digest: &mut Sha256) -> Result<()> {
+    hash_field(
+        digest,
+        path.file_name().unwrap_or_default().as_encoded_bytes(),
+    );
     let mut read = || -> std::io::Result<()> {
         match fs::symlink_metadata(path) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false.hash(hasher),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => digest.update(b"missing"),
             Err(error) => return Err(error),
             Ok(meta) if meta.is_dir() => {
+                digest.update(b"dir");
                 let mut children = fs::read_dir(path)?.collect::<std::io::Result<Vec<_>>>()?;
                 children.sort_by_key(std::fs::DirEntry::file_name);
+                digest.update(&(children.len() as u64).to_le_bytes());
                 for child in children {
-                    hash_tree(&child.path(), hasher).map_err(std::io::Error::other)?;
+                    hash_tree(&child.path(), digest).map_err(std::io::Error::other)?;
                 }
             }
-            Ok(meta) if meta.is_file() || meta.is_symlink() => fs::read(path)?.hash(hasher),
+            Ok(meta) if meta.is_file() || meta.is_symlink() => {
+                digest.update(b"file");
+                hash_field(digest, &fs::read(path)?);
+            }
             Ok(_) => return Err(std::io::Error::other("not a file or directory")),
         }
         Ok(())
@@ -122,7 +139,7 @@ fn digest(path: &Path) -> Option<String> {
     if !file.metadata().ok()?.is_file() {
         return None;
     }
-    let mut hash = crate::common::sha256::Sha256::default();
+    let mut hash = Sha256::default();
     let mut buf = [0; 16384];
     loop {
         let count = file.read(&mut buf).ok()?;
@@ -197,11 +214,25 @@ fn compiler_flags_and_the_optional_host_overlay_participate_in_the_key() {
     let dir = crate::fixture_io::Scratch::new("micro-overlay-key").unwrap();
     let host = dir.path().join(HOST_MODULE);
     let fingerprint = || {
-        let mut digest = DefaultHasher::new();
-        hash_tree(&host, &mut digest).unwrap();
-        digest.finish()
+        entry(
+            "base-revision",
+            "fixture",
+            "bench-fast",
+            dir.path(),
+            dir.path(),
+            Path::new("fixture"),
+        )
+        .unwrap()
     };
     let absent = fingerprint();
+    let key = absent.file_name().unwrap().to_str().unwrap();
+    let hex = key.strip_prefix("fixture-").unwrap();
+    assert_eq!(hex.len(), 32);
+    assert!(
+        hex.bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    );
+    assert_eq!(absent, fingerprint());
     fs::create_dir_all(host.parent().unwrap()).unwrap();
     fs::write(&host, "one").unwrap();
     let original = fingerprint();

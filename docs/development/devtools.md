@@ -25,11 +25,19 @@ See [examples](context.md).
 
 ## Project commands
 
-Use `just run CMD` for compact output and the command's exit code. Open the full log in `target/run-logs/`. Pruning keeps active writers. Git queries can skip shell setup. Cargo shows diagnostics and failed tests, Git summarizes queries, and rustfmt names changed files. See the [CPU cap](cpu-cap.md).
+`just run CMD` returns the exit code and saves logs in `target/run-logs/`. Pruning keeps active writers. Success normally prints one line. Failures show up to 60 lines, then `cut:` with the log path if abridged. Git queries can skip shell setup. See the [CPU cap](cpu-cap.md).
 
-- `just prune [--yes] [--hours N]` previews idle `.worktrees/` cleanup (12 h by default). Trimming skips linked build directories.
+- `cargo check`/`clippy`/`build` show one line per error without source frames.
+- `cargo nextest`/`test` show failures and their output.
+- `git diff`/`status`/`log`/`show` print compact output.
+- `cargo fmt` prints `fmt: clean` or the changed files.
+
+## Measurement and review
+
+- `just prune [--yes] [--hours N]` previews idle `.worktrees/` cleanup (12 h by default). Use `--yes` to apply it. Trimming skips linked build directories.
+- `just measure CMD...` runs timing commands alone under `flock` on fixed cores. See [measuring](measuring.md).
 - `just mutate` checks the unedited control before testing the edit. `just slowest` uses a private log directory per run. Recording replaces timings only after every selected journey completes in every pair.
-- See [agent tools](agent-tools.md) for review and load, [measuring](measuring.md) for CPU pinning, and [branch ledger](branch-ledger.md) for `bin/agent branch`.
+- See [agent tools](agent-tools.md) for `just load`, `just profile` and `just pre-review`, and [branch ledger](branch-ledger.md) for `bin/agent branch`.
 
 ## The shell
 

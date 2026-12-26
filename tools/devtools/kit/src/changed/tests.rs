@@ -1,14 +1,22 @@
 use super::*;
 
 #[test]
-fn both_rename_owners_dependents_and_untracked_journeys_are_selected() {
+fn both_rename_owners_transitive_dependents_and_untracked_journeys_are_selected() {
     let root = std::env::temp_dir().join(format!("kit-scope-{}", std::process::id()));
-    for package in ["old name", "wm-journey", "caller", "journey"] {
+    let members = [
+        "old name",
+        "wm-journey",
+        "caller",
+        "grandchild",
+        "unrelated",
+    ];
+    for package in members.into_iter().chain(["journey"]) {
         std::fs::create_dir_all(root.join(package).join("src")).unwrap();
         std::fs::write(root.join(package).join("src/lib.rs"), "").unwrap();
         let name = package.replace(' ', "-");
         let dependencies = match package {
             "caller" => "[dependencies]\nold-name = { path = '../old name' }\n",
+            "grandchild" => "[build-dependencies]\ncaller = { path = '../caller' }\n",
             "journey" => "[dev-dependencies]\nwm-journey = { path = '../wm-journey' }\n",
             _ => "",
         };
@@ -21,16 +29,14 @@ fn both_rename_owners_dependents_and_untracked_journeys_are_selected() {
     let workspace = root.join("Cargo.toml");
     std::fs::write(
         &workspace,
-        "[workspace]\nmembers = ['old name', 'wm-journey', 'caller']\nresolver = '3'",
+        format!("[workspace]\nmembers = {members:?}\nresolver = '3'"),
     )
     .unwrap();
     std::fs::write(root.join("old name/src/renamed.rs"), "pub fn example() {}").unwrap();
     git(&root, &["init", "-q"]).unwrap();
-    git(
-        &root,
-        &["add", "old name", "wm-journey", "caller", "Cargo.toml"],
-    )
-    .unwrap();
+    let mut add = vec!["add", "Cargo.toml"];
+    add.extend(members);
+    git(&root, &add).unwrap();
     git(
         &root,
         &[
@@ -60,16 +66,21 @@ fn both_rename_owners_dependents_and_untracked_journeys_are_selected() {
     generate_lock();
     std::fs::write(root.join(".git/info/exclude"), "Cargo.lock\njourney/\n").unwrap();
     let initial = Workspace::read(&root).unwrap();
+    let expected = ["caller", "grandchild", "wm-journey", "old-name"]
+        .map(str::to_owned)
+        .into();
+    assert_eq!(initial.affected(&root, "HEAD").unwrap(), expected);
     assert_eq!(
-        initial.affected(&root, "HEAD").unwrap(),
-        ["caller", "wm-journey", "old-name"]
-            .map(str::to_owned)
-            .into()
+        initial.affected(&root.join("caller/.."), "HEAD").unwrap(),
+        expected
     );
     std::fs::write(root.join(".git/info/exclude"), "Cargo.lock\n").unwrap();
     std::fs::write(
         workspace,
-        "[workspace]\nmembers = ['old name', 'wm-journey', 'caller', 'journey']\nresolver = '3'",
+        format!(
+            "[workspace]\nmembers = {:?}\nresolver = '3'",
+            members.into_iter().chain(["journey"]).collect::<Vec<_>>()
+        ),
     )
     .unwrap();
     std::fs::create_dir(root.join("journey/tests")).unwrap();
