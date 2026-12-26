@@ -6,7 +6,7 @@
 use crate::{Renderer, area, visible};
 use std::io::Result;
 use stilra_sys_vulkan::vk::Uploads;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// A CPU-mapped scanout buffer: `bytes` rows of `pitch` bytes, XRGB8888 words, or
 /// XRGB2101010 when `ten_bit`.

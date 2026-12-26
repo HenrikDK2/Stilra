@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use stilra_json::{Dict, Style, Value, dumps, parse};
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 
 use super::{
     Export,

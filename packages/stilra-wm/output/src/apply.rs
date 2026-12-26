@@ -6,8 +6,8 @@
 use crate::outputs::Output;
 use crate::scale::Scale;
 use stilra_scale::Transform;
-use wm_core::config::{NamedOutput, XwaylandScale};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+use wm_settings::config::{NamedOutput, XwaylandScale};
 
 /// Scale policy of the loaded config, owned by the compositor root.
 #[derive(Clone, Debug, PartialEq, Eq)]

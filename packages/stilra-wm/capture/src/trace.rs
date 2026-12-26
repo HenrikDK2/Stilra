@@ -1,7 +1,7 @@
 use crate::target::Kind;
 
 use std::fmt;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Default output name for traces without explicit output data.
 pub const OUTPUT_NAME: &str = "WM-1";

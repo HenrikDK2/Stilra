@@ -140,7 +140,7 @@ fn read_head(row: &str, options: &Options) -> Result<Option<Head>> {
     }))
 }
 
-fn parse_mode(spec: &str) -> Result<wm_core::config::Mode> {
+fn parse_mode(spec: &str) -> Result<wm_settings::config::Mode> {
     let (size, refresh) = spec.split_once('@').ok_or("expected WxH@Hz")?;
     let (width, height) = size.split_once('x').ok_or("expected WxH@Hz")?;
     let (width, height) = (width.parse()?, height.parse()?);
@@ -153,7 +153,7 @@ fn parse_mode(spec: &str) -> Result<wm_core::config::Mode> {
         return Err("invalid snapshot mode".into());
     }
 
-    Ok(wm_core::config::Mode {
+    Ok(wm_settings::config::Mode {
         width,
         height,
         refresh_mhz: Some((refresh * 1000.).round() as i32),

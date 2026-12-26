@@ -1,6 +1,6 @@
 //! Widely separated dirty rects should cost their pixels, even on a large output.
 use stilra_sys_vulkan::vk::CapturePlanes;
-use wm_core::{layout::Rect, pixels::PixelStorage};
+use wm_core_api::{layout::Rect, pixels::PixelStorage};
 use wm_gpu::{Selection, area, capture::CaptureTargets};
 
 #[test]

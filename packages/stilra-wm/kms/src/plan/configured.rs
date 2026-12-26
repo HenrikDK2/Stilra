@@ -2,7 +2,7 @@
 use super::{Options, Result, hz, select, valid_mode};
 use stilra_display::Capabilities;
 use stilra_sys_display::drm::Mode;
-use wm_core::config::{self, NamedOutput, monitor_settings};
+use wm_settings::config::{self, NamedOutput, monitor_settings};
 
 #[cfg(test)]
 mod tests;

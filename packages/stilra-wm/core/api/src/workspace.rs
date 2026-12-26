@@ -1,6 +1,12 @@
 //! A set of workspaces, such as the ones a monitor owns.
 
-use super::WORKSPACES;
+/// Workspaces are zero-based, up to this limit.
+pub const WORKSPACES: usize = 10;
+
+/// Bottom-to-top order of the floating windows on the visible workspaces.
+pub trait FloatingStack {
+    fn stack(&self) -> impl Iterator<Item = u32> + '_;
+}
 
 /// Workspace indices, at most one of each.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

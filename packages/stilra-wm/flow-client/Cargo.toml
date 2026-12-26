@@ -19,7 +19,6 @@ stilra-share-protocol = { workspace = true, features = ["client"] }
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
 stilra-sys-display = { workspace = true }
-stilra-sys-vulkan = { workspace = true, features = ["flow-client"] }
 stilra-test = { workspace = true }
 stilra-wlclient = { workspace = true }
 wayland-client = "0.31"
@@ -27,3 +26,5 @@ wayland-protocols = { version = "0.32", features = ["client", "staging", "unstab
 wayland-protocols-misc = { version = "0.3", features = ["client"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 
+[dev-dependencies]
+stilra-sys-vulkan = { workspace = true, features = ["flow-client"] }

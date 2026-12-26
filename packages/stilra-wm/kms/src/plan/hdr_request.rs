@@ -5,8 +5,8 @@ use super::{Options, hdr};
 impl Options {
     /// The `hdr` mode of connector `name`: runtime choice, its `output NAME { hdr }`,
     /// `output { hdr }`, then `--hdr`; `None` follows the EDID.
-    pub fn hdr_mode(&self, name: &str) -> Option<wm_core::config::HdrMode> {
-        use wm_core::config::HdrMode;
+    pub fn hdr_mode(&self, name: &str) -> Option<wm_settings::config::HdrMode> {
+        use wm_settings::config::HdrMode;
 
         self.runtime_hdr
             .get(name)
@@ -26,7 +26,7 @@ impl Options {
     /// HDR request for connector `name`; no setting is automatic for displays
     /// whose EDID reports PQ.
     pub fn hdr_request(&self, name: &str) -> hdr::Request {
-        use wm_core::config::HdrMode;
+        use wm_settings::config::HdrMode;
 
         if let Some(request) = self.hdr_candidate {
             return request;
@@ -53,8 +53,8 @@ impl Options {
 
     /// Config reload: takes the settings that decide HDR signalling. A runtime
     /// `stilra hdr on|auto|off` holds until the config changes an `hdr`.
-    pub fn reload_hdr(&mut self, config: &wm_core::config::Config) {
-        let requested = |named: &[wm_core::config::NamedOutput], global| {
+    pub fn reload_hdr(&mut self, config: &wm_settings::config::Config) {
+        let requested = |named: &[wm_settings::config::NamedOutput], global| {
             (
                 global,
                 named

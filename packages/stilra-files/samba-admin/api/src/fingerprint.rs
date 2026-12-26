@@ -226,7 +226,7 @@ impl Anchor {
         let anchor = match text.split_once(':') {
             None if text == "none" => Self::None,
             Some(("tls", key)) => Self::Tls(
-                stilra_os::base64::decode(key).filter(|k| (1..=MAX_KEY).contains(&k.len()))?,
+                stilra_os_api::base64::decode(key).filter(|k| (1..=MAX_KEY).contains(&k.len()))?,
             ),
             Some(("ssh", rest)) => {
                 let (kind, digest) = rest.split_once(':')?;
@@ -246,7 +246,7 @@ impl fmt::Display for Anchor {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::None => formatter.write_str("none"),
-            Self::Tls(key) => write!(formatter, "tls:{}", stilra_os::base64::encode(key)),
+            Self::Tls(key) => write!(formatter, "tls:{}", stilra_os_api::base64::encode(key)),
             Self::Ssh { kind, digest } => write!(formatter, "ssh:{kind}:{digest}"),
         }
     }

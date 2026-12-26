@@ -2,7 +2,7 @@
 //! shared by the CRTC gamma/CTM plan and the renderer's SDR output stage.
 
 use stilra_color::{ColorDescription, IccProfile, Options, Transform};
-use wm_core::config::ColorTuning;
+use wm_settings::config::ColorTuning;
 
 /// The configured profile. An unreadable or unsupported file logs why and
 /// leaves the output uncorrected.

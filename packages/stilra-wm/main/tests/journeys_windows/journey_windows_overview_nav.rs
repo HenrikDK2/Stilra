@@ -182,7 +182,7 @@ const WINDOWS_OVERVIEW_DRAG: Meta = Meta {
     doc: "docs/usage/desktop.md#workspaces",
     paths: &[
         "packages/stilra-wm/main/src/render/overview",
-        "packages/stilra-wm/core/src/config",
+        "packages/stilra-wm/settings/src/config",
         "packages/stilra-wm/main/src/drag.rs",
     ],
     replaces: "",

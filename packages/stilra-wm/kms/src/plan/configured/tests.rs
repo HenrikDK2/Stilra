@@ -16,7 +16,8 @@ fn mode(width: u16, height: u16, refresh: u32) -> Mode {
 fn options(mode: &str) -> Options {
     let mut options = Options::default();
     let text = format!("output DP-1 {{\n mode = {mode}\n}}\n");
-    let config = wm_core::config::Config::parse(&text, wm_core::keymap::Mods::SUPER).unwrap();
+    let config =
+        wm_settings::config::Config::parse(&text, wm_core_api::keymap::Mods::SUPER).unwrap();
     options.named = config.named_outputs;
     options
 }

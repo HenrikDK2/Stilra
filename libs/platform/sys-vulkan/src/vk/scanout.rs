@@ -11,18 +11,8 @@ use super::texture::{color_range, record_image_barrier};
 
 use super::{Canvas, Format, OutputTarget, check};
 use std::io::{Error, Result};
-use std::os::fd::OwnedFd;
 
-/// One exported swapchain image: what `DRM_IOCTL_MODE_ADDFB2` needs.
-pub struct ScanoutImage {
-    pub fd: OwnedFd,
-    pub width: u32,
-    pub height: u32,
-    /// The modifier the driver picked among the allowed ones.
-    pub modifier: u64,
-    /// `(offset, pitch)` of each memory plane, first plane first; all in `fd`.
-    pub planes: Vec<(u32, u32)>,
-}
+pub use stilra_sys_vulkan_api::vk::ScanoutImage;
 
 impl Canvas {
     /// Rebuilds size-dependent resources when a nested window changes size.

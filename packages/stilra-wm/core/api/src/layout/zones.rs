@@ -10,13 +10,13 @@ struct Zone {
 
 /// Reusable full-layout geometry and row placement scratch for a workspace.
 #[derive(Default)]
-pub(crate) struct Zones {
+pub struct Zones {
     columns: Vec<Zone>,
     vertical: Spacing,
 }
 
 impl Zones {
-    pub(crate) fn rebuild(
+    pub fn rebuild(
         &mut self,
         layout: &Layout,
         area: Rect,
@@ -63,7 +63,7 @@ impl Zones {
         self.vertical = vertical;
     }
 
-    pub(crate) fn closest(&self, x: i32) -> Option<usize> {
+    pub fn closest(&self, x: i32) -> Option<usize> {
         let right = self.columns.partition_point(|zone| zone.rect.x <= x);
         let left = right.saturating_sub(1);
         let rect = self.columns.get(left)?.rect;
@@ -78,13 +78,7 @@ impl Zones {
     }
 
     /// Predicts the bottom row using the same fitted gaps as the next rebuild.
-    pub(crate) fn append_rect(
-        &self,
-        layout: &Layout,
-        area: Rect,
-        scale: u32,
-        column: usize,
-    ) -> Rect {
+    pub fn append_rect(&self, layout: &Layout, area: Rect, scale: u32, column: usize) -> Rect {
         let zone = &self.columns[column];
         let rows = zone.rows + 1;
         let most_rows = self.columns.iter().map(|zone| zone.rows).max().unwrap_or(0);
@@ -106,7 +100,7 @@ impl Zones {
         rect
     }
 
-    pub(crate) fn next_row(&mut self, column: usize) -> Rect {
+    pub fn next_row(&mut self, column: usize) -> Rect {
         let vertical = &self.vertical;
         let zone = &mut self.columns[column];
         let span = ColumnSpan {

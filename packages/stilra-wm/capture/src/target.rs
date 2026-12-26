@@ -7,7 +7,7 @@ use std::{
 use stilra_sys::shared_mapping::SharedMapping;
 use stilra_sys_dmabuf::dmabuf;
 use wayland_server::protocol::wl_buffer::WlBuffer;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 use crate::client::dmabuf_fd;
 pub use crate::client::{ClientBuffer, Dmabuf, Shm};

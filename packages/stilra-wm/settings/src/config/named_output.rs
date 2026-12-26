@@ -1,6 +1,6 @@
 //! Settings of one named `output NAME { ... }` block.
 
-use crate::focus::WorkspaceSet;
+use crate::workspace::WorkspaceSet;
 
 /// Mode requested for an output: size in physical pixels and refresh rate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,7 +45,7 @@ pub enum WorkspaceMode {
 /// unnamed `output { ... }` block or the backend default.
 ///
 /// ```text
-/// use wm_core::config::Config;
+/// use wm_settings::config::Config;
 ///
 /// let source = "output WM-2 {\n scale = 2\n position = 1920,0\n}\n";
 /// let config = Config::parse(source, 0).unwrap();

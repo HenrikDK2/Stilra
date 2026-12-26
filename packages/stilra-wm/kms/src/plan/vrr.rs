@@ -1,6 +1,6 @@
 use super::{Options, Result};
 use stilra_sys_display::drm::{self, Properties};
-use wm_core::config::Vrr;
+use wm_settings::config::Vrr;
 
 #[derive(Clone, Copy)]
 pub enum Policy {

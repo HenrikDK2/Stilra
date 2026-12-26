@@ -11,7 +11,7 @@ use wayland_server::{
     },
 };
 
-use wm_core::keymap::{ALT, SHIFT, SUPER};
+use wm_core_api::keymap::{ALT, SHIFT, SUPER};
 
 use crate::{
     KEY_CAPS_LOCK, LOCK_MODIFIER, NUM_LOCK_MODIFIER, Seat, keyboard::send_modifiers,
@@ -191,7 +191,7 @@ impl<H> Seat<H> {
 mod tests {
     use super::*;
     use crate::layouts::PreparedLayouts;
-    use wm_core::config::Config;
+    use wm_settings::config::Config;
     fn seat() -> Seat<()> {
         let mut config = Config::default();
         config.keyboard_layouts.push("de".into());

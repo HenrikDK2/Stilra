@@ -62,7 +62,7 @@ fn allowed(text: &str, data: &[u8]) -> io::Result<Vec<(u32, String, PathBuf)>> {
 }
 
 fn database() -> io::Result<Vec<(u32, String, PathBuf)>> {
-    let file = stilra_os::permissions::verified_tool(Path::new(super::USERS))?;
+    let file = stilra_os_files::permissions::verified_tool(Path::new(super::USERS))?;
     let names = stilra_sys::fs::read_regular_limited(&file, 256 * 1024)?;
     allowed(&fs::read_to_string("/etc/passwd")?, &names)
 }
@@ -138,7 +138,7 @@ fn check_path(uid: u32, path: &Path, home: &Path) -> io::Result<fs::Metadata> {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let source = fs::read("/proc/self/mountinfo")?;
-    let mount = stilra_os::mountinfo::parse(&source)
+    let mount = stilra_os_files::mountinfo::parse(&source)
         .filter(|m| path.starts_with(&m.point))
         .max_by_key(|m| m.point.components().count())
         .ok_or(io::ErrorKind::InvalidData)?;
@@ -202,7 +202,8 @@ fn only_nixos_normal_users_also_present_locally_are_allowed() {
 #[test]
 fn folder_walk_rejects_links_wrong_owners_and_shared_writable_directories() {
     use std::os::unix::fs::{PermissionsExt, symlink};
-    let temp = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".samba-path-").unwrap();
+    let temp =
+        stilra_os_files::file_tree::Stage::with_prefix(Path::new("/tmp"), ".samba-path-").unwrap();
     let dir = stilra_sys::fs::open_directory(temp.path()).unwrap();
     let nested = temp.path().join("docs");
     fs::create_dir(&nested).unwrap();

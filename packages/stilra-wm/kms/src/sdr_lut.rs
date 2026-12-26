@@ -10,7 +10,7 @@ use crate::plan::{gamma, matrix};
 use crate::sdr;
 use stilra_color::{IccProfile, Rgb};
 use stilra_sys_display::drm::Properties;
-use wm_core::config::ColorTuning;
+use wm_settings::config::ColorTuning;
 
 pub use crate::plan::gamma::GammaLut;
 

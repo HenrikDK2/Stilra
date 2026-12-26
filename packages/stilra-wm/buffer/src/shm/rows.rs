@@ -17,7 +17,7 @@ pub use history::{PendingRows, RowHistory, Unreadable};
 use std::cell::RefCell;
 use std::sync::Arc;
 use stilra_sys::memory::Mapping;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Unchanged rows between changed ones that still merge into one band.
 const GAP: usize = 4;

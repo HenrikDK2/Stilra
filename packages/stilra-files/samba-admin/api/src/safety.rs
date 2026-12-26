@@ -82,7 +82,7 @@ fn entries(path: &Path) -> Result<(), Unsafe> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use stilra_os::file_tree::Stage;
+    use stilra_os_files::file_tree::Stage;
 
     #[test]
     fn home_hidden_and_key_folders_are_refused_with_a_reason() {

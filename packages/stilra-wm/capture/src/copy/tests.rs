@@ -5,7 +5,8 @@ use crate::{
     target::Target,
 };
 use stilra_sys::shared_mapping::SharedMapping;
-use wm_core::{config::ExcludeMode, layout::Rect};
+use wm_core_api::layout::Rect;
+use wm_settings::config::ExcludeMode;
 
 const PUBLIC: u8 = 0x11;
 const HIDDEN: u8 = 0xBB;

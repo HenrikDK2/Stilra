@@ -239,7 +239,7 @@ impl Head<'_> {
                     "greeter neutral scanout handed off"
                 );
                 if content {
-                    state.login_handoff(self.output, wm_session::greeter::disconnected_at());
+                    state.login_handoff(self.output, wm_session_api::greeter::disconnected_at());
                 }
                 true
             }

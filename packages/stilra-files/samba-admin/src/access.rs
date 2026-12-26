@@ -1,7 +1,7 @@
 //! Trusted networks, pinned devices and bans. Granting access needs an
 //! administrator; `restrict` operations only take access away.
 use std::{collections::BTreeSet, path::Path};
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 use stilra_samba_admin::{
     Error, Network, attempt,
     devices::{self, Bans, Device, Pins},

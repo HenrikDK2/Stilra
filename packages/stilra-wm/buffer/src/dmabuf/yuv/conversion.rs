@@ -5,7 +5,7 @@ use super::super::Image;
 use crate::representation::{ChromaLocation, Coefficients, Range, SurfaceRepresentation};
 
 use stilra_color::{ChromaOffset, ChromaSiting, YCbCrCoefficients, YCbCrRange, YuvFormat};
-use stilra_sys_vulkan::vk::{ChromaSite, Ycbcr, YcbcrModel};
+use stilra_sys_vulkan_api::vk::{ChromaSite, Ycbcr, YcbcrModel};
 
 /// Largest height decoded with BT.601 when the client set no matrix; taller
 /// buffers are assumed to be HD video (BT.709).

@@ -1,5 +1,5 @@
 use super::{list, *};
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 use stilra_sys::peercred::effective_uid;
 
 fn record(path: &Path, place: Option<Place>) -> Record {

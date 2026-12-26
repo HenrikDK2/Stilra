@@ -1,6 +1,6 @@
 //! Surface probes: commit, upload and viewport evidence keyed by surface id.
 pub use stilra_sys::peercred::owner_start_ticks;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Identity of an Xwayland surface: arg1 X window, arg2 client pid, arg3 owner window.
 pub fn xwayland_identity(surface: u32, window: Option<u32>, pid: u32, owner: u32) {
@@ -22,7 +22,7 @@ pub fn oversized(surface: u32, width: i32, height: i32) {
             surface.into(),
             width.max(0) as u64,
             height.max(0) as u64,
-            stilra_sys_vulkan::vk::MAX_TEXTURE_EDGE as u64,
+            stilra_sys_vulkan_api::vk::MAX_TEXTURE_EDGE as u64,
         ]
     );
 }
@@ -70,10 +70,10 @@ pub fn upload_stats(
 pub fn upload_routes(
     span: &mut Option<stilra_trace::profile::Span>,
     surface: u32,
-    writes: &[stilra_sys_vulkan::vk::CommitStats],
+    writes: &[stilra_sys_vulkan_api::vk::CommitStats],
 ) {
     let Some(span) = span else { return };
-    let mut total = stilra_sys_vulkan::vk::CommitStats::default();
+    let mut total = stilra_sys_vulkan_api::vk::CommitStats::default();
     for write in writes {
         total.bytes += write.bytes;
         total.pinned_bytes += write.pinned_bytes;

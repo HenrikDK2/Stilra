@@ -1,5 +1,5 @@
 use super::*;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 #[test]
 fn a_removed_person_leaves_no_pinned_or_waiting_device() {

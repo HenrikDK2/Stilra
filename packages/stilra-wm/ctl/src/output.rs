@@ -6,7 +6,7 @@
 
 use super::Refusal;
 use std::{fmt::Write, path::PathBuf};
-use wm_core::config::NamedOutput;
+use wm_settings::config::NamedOutput;
 
 pub const USAGE: &str = "usage: output status [MONITOR]\n\
     output on|off|primary MONITOR [--persist]\n\

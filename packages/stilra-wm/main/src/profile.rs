@@ -14,7 +14,8 @@ pub(crate) mod storage;
 pub(crate) mod surfaces;
 
 pub(crate) use capture::Capture;
-use wm_profile_report::{frames, offload, private, retention, trim};
+use wm_profile_report::{frames, offload, retention};
+use wm_profile_report_api::{private, trim};
 
 use crate::State;
 use std::{

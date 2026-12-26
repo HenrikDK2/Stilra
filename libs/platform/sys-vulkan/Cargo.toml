@@ -8,6 +8,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-sys-vulkan-api.workspace = true
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
 stilra-sys-proc = { workspace = true }

@@ -50,7 +50,7 @@ impl Curve {
     /// Eased progress for linear progress `t`, clamped to 0 through 1.
     ///
     /// ```text
-    /// use wm_core::config::Curve;
+    /// use wm_settings::config::Curve;
     ///
     /// assert_eq!(Curve::Linear.apply(0.25), 0.25);
     /// assert!(Curve::EaseOut.apply(0.5) > 0.5);
@@ -155,7 +155,7 @@ pub(super) const SPEED_RANGE: RangeInclusive<f32> = 0.1..=10.0;
 ///
 /// ```text
 /// use std::time::Duration;
-/// use wm_core::config::Animations;
+/// use wm_settings::config::Animations;
 ///
 /// let mut animations = Animations::default();
 /// animations.speed = 2.0;

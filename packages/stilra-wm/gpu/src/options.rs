@@ -5,7 +5,7 @@ use std::process::Command;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
-use wm_core::phase::phase;
+use wm_core_api::phase::phase;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {

@@ -13,12 +13,13 @@ stilra-os-api = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-display = { workspace = true }
 stilra-trace.workspace = true
-wm-core = { workspace = true }
+wm-core-api.workspace = true
+wm-settings.workspace = true
 wm-output = { workspace = true }
 wayland-server = "0.31"
 
 [features]
-input-trace = ["wm-core/input-trace"]
+input-trace = ["wm-core-api/input-trace"]
 
 [lib]
 doctest = false

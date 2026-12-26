@@ -42,7 +42,7 @@ pub fn append(path: &Path, image: &Image) -> io::Result<()> {
         Err(error) => return Err(error),
     };
 
-    stilra_os::AtomicWrite::private(path).write_with(|file| {
+    stilra_os_api::AtomicWrite::private(path).write_with(|file| {
         for record in records(&saved).filter(|record| record.path != image.path) {
             writeln!(file, "{}", record.record())?;
         }

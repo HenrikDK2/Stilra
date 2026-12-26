@@ -3,7 +3,7 @@
 //! where outputs face each other and slides along edges where they do not. Hit tests
 //! keep using the canvas position (`hover.position`).
 
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 use wm_output::outputs::{Output, index_at};
 
 /// Canvas point in the global logical space, through the output under it.

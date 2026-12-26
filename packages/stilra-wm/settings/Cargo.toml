@@ -1,0 +1,17 @@
+[package]
+name = "wm-settings"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wm-core-api.workspace = true
+stilra-config.workspace = true
+stilra-input.workspace = true
+stilra-log.workspace = true
+stilra-scale.workspace = true
+
+[lib]
+doctest = false

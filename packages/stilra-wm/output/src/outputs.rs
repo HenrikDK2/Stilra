@@ -5,8 +5,8 @@
 use crate::scale::Scale;
 use stilra_scale::Transform;
 use wayland_backend::server::GlobalId;
-use wm_core::config::{NamedOutput, monitor_settings};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+use wm_settings::config::{NamedOutput, monitor_settings};
 
 /// One output (monitor, headless head).
 pub struct Output {

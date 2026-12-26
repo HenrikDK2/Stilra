@@ -164,7 +164,7 @@ impl Record {
 /// Whether every mount `/etc/fstab` promises at or above `home` is in place.
 fn mounted(table: &[u8], mountinfo: &[u8], home: &Path) -> bool {
     let table = String::from_utf8_lossy(table);
-    let mounts: HashSet<_> = stilra_os::mountinfo::parse(mountinfo)
+    let mounts: HashSet<_> = stilra_os_files::mountinfo::parse(mountinfo)
         .map(|mount| mount.point)
         .collect();
     table

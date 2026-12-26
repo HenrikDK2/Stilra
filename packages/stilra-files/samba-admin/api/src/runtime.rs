@@ -126,7 +126,7 @@ pub fn record(fault: Option<Fault>) -> io::Result<()> {
         dict.insert("fault", Value::Str(fault.code().into()));
     }
     let text = stilra_json::dumps(&Value::Dict(dict), stilra_json::Style::Indent) + "\n";
-    stilra_os::AtomicWrite::private(FILE).write(text.as_bytes())
+    stilra_os_api::AtomicWrite::private(FILE).write(text.as_bytes())
 }
 
 /// Whether smbd runs now: its pid file names a live `smbd`.

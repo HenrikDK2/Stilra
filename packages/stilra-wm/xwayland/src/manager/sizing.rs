@@ -107,7 +107,7 @@ impl Window {
 mod tests {
     use super::*;
     use stilra_x11::Property;
-    use wm_core::layout::Rect;
+    use wm_core_api::layout::Rect;
 
     fn atoms() -> Atoms {
         Atoms::from_ids(&(1..=Atoms::NAMES.len() as u32).collect::<Vec<_>>()).unwrap()

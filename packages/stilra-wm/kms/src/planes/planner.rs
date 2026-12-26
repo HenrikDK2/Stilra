@@ -1,6 +1,6 @@
 //! Stateful per-frame plane planner with bounded, surface-scoped refusal isolation.
 use super::{Cursor, Format, Layer, Plan, PlaneModel, Slot, plan};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Maximum per-surface refusal records kept in memory at once.
 pub const MAX_SCOPED_REJECTS: usize = 64;

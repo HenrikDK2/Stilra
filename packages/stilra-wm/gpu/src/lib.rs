@@ -24,7 +24,7 @@ pub use options::Selection;
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
 use stilra_sys_vulkan::vk::{Area, Canvas};
-use wm_core::{damage::Damage, layout::Rect};
+use wm_core_api::{damage::Damage, layout::Rect};
 
 /// Poll token of the frame fence; the other renderer tokens count up from it.
 pub const COMPLETE: u64 = 1 << 60;

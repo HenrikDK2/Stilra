@@ -5,7 +5,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
 use stilra_sys::event::Poll;
 use stilra_sys_vulkan::vk::Area;
-use wm_core::pixels::PixelStorage;
+use wm_core_api::pixels::PixelStorage;
 
 mod readback;
 

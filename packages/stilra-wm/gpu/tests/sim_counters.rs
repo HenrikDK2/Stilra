@@ -1,6 +1,6 @@
 //! A known scene yields known simulated GPU work counts, the same on every run.
 use stilra_sys_vulkan::vk::sim_counters::{self, Frame};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 use wm_gpu::{Selection, area};
 
 fn scene(renderer: &mut wm_gpu::Renderer) -> Frame {

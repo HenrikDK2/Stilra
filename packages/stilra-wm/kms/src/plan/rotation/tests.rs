@@ -1,6 +1,6 @@
 use super::refused;
 use stilra_scale::Transform;
-use wm_core::config::NamedOutput;
+use wm_settings::config::NamedOutput;
 
 #[test]
 fn a_rotated_monitor_is_shown_upright_with_a_reason() {

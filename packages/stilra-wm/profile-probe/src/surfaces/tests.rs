@@ -1,5 +1,5 @@
 use super::{upload, upload_routes};
-use stilra_sys_vulkan::vk::CommitStats;
+use stilra_sys_vulkan_api::vk::CommitStats;
 use stilra_trace::profile;
 
 #[test]

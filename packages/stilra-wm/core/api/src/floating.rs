@@ -147,7 +147,7 @@ fn dragged_length(length: i32, delta: i32, from_start: bool) -> i32 {
 
 /// Moves `rect` so at least `MIN_VISIBLE` pixels per axis stay inside `area`
 /// (less when the window or area is smaller).
-pub(crate) fn bounded(mut rect: Rect, area: Rect) -> Rect {
+pub fn bounded(mut rect: Rect, area: Rect) -> Rect {
     rect.x = area.x + keep_visible(rect.x - area.x, rect.w, area.w);
     rect.y = area.y + keep_visible(rect.y - area.y, rect.h, area.h);
 

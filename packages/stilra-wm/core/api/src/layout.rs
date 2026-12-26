@@ -2,7 +2,7 @@
 
 pub use stilra_scale::{Rect, Remainder};
 mod zones;
-pub(crate) use zones::Zones;
+pub use zones::Zones;
 
 /// Window border width in logical pixels on each side of a tile.
 pub const BORDER: i32 = 2;
@@ -11,9 +11,8 @@ pub const BORDER: i32 = 2;
 const MIN_TILE: i32 = 5;
 
 /// Configured gap sizes; `None` means no gap.
-#[derive(Clone, Copy, Default, PartialEq)]
-#[cfg_attr(test, derive(Debug))]
-pub(crate) struct Gaps {
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Gaps {
     pub inner: Option<i32>,
     pub outer: Option<i32>,
 }
@@ -75,10 +74,9 @@ fn spacing(length: i32, parts: i32, gaps: GapSizes) -> Spacing {
 /// Slots are window positions in stacking order. The first `explicit_slots`
 /// slots belong to the column chosen in the layout definition; later slots
 /// stack in the overflow columns.
-#[derive(PartialEq)]
-#[cfg_attr(test, derive(Debug))]
+#[derive(PartialEq, Debug)]
 pub struct Layout {
-    pub(crate) gaps: Gaps,
+    pub gaps: Gaps,
     pub name: String,
     columns: Vec<Column>,
     /// Column of each explicit slot.
@@ -86,13 +84,12 @@ pub struct Layout {
     /// Column index receiving slots past `explicit_slots`.
     overflow: usize,
     /// Second overflow column for the built-in centered layout.
-    pub(crate) alternate: Option<usize>,
+    pub alternate: Option<usize>,
     /// Keep width for columns without windows instead of collapsing them.
     keep_empty: bool,
 }
 
-#[derive(PartialEq)]
-#[cfg_attr(test, derive(Debug))]
+#[derive(PartialEq, Debug)]
 struct Column {
     /// Relative width against the other visible columns.
     weight: f64,
@@ -125,12 +122,12 @@ struct ColumnSpan {
 }
 
 impl Layout {
-    pub(crate) fn opening_slot(&self, tiled: usize) -> usize {
+    pub fn opening_slot(&self, tiled: usize) -> usize {
         if self.alternate.is_some() { tiled } else { 0 }
     }
 
     /// Column occupied by a slot, including overflow rows.
-    pub(super) fn slot_column(&self, slot: usize) -> usize {
+    pub fn slot_column(&self, slot: usize) -> usize {
         if let Some(&column) = self.slot_columns.get(slot) {
             return column;
         }
@@ -142,13 +139,13 @@ impl Layout {
         }
     }
 
-    pub(crate) fn column_count(&self) -> usize {
+    pub fn column_count(&self) -> usize {
         self.columns.len()
     }
 
     /// `weights` holds one entry per column; `order[slot]` is the column of
     /// each explicit slot.
-    pub(crate) fn new(
+    pub fn new(
         name: String,
         weights: Vec<f64>,
         order: Vec<usize>,

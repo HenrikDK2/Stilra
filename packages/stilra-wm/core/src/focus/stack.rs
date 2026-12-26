@@ -353,3 +353,10 @@ mod tests {
         assert_eq!(App::float_rule(&config.apps, "unrelated"), None);
     }
 }
+
+impl wm_core_api::workspace::FloatingStack for Desktop {
+    #[inline]
+    fn stack(&self) -> impl Iterator<Item = u32> + '_ {
+        Desktop::stack(self)
+    }
+}

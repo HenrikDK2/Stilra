@@ -226,17 +226,17 @@ fn max_fall_is_white_times_brightness() {
 #[test]
 fn reload_replans_hdr_peak_min_and_metadata() {
     let mut options = Options::default();
-    let mut config = wm_core::config::Config::default();
+    let mut config = wm_settings::config::Config::default();
     options.configure("kms", &config).unwrap();
     let before = plan_at(Request::Auto, &props());
     assert_eq!(options.hdr_request("DP-1"), Request::Auto);
 
-    config.named_outputs.push(wm_core::config::NamedOutput {
-        hdr: Some(wm_core::config::HdrMode::Off),
-        ..wm_core::config::NamedOutput::new("DP-1")
+    config.named_outputs.push(wm_settings::config::NamedOutput {
+        hdr: Some(wm_settings::config::HdrMode::Off),
+        ..wm_settings::config::NamedOutput::new("DP-1")
     });
     config.peak_nits = Some(600.);
-    config.color.metadata = wm_core::config::HdrMetadata::None;
+    config.color.metadata = wm_settings::config::HdrMetadata::None;
     config.color.brightness = 80;
     options.reload_hdr(&config);
 

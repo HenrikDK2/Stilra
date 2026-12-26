@@ -1,4 +1,4 @@
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Most damage rectangles reported per frame; more collapse into one bounding box.
 pub const MAX_RECTS: usize = 16;

@@ -1,7 +1,7 @@
 //! The damage a commit copies: inside its buffer, and whether it is worth the worker.
 
 use super::THRESHOLD;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Damage of `damage` inside `bounds`, as an inline copy takes it.
 pub fn clipped(damage: impl Iterator<Item = Rect>, bounds: Rect) -> Vec<Rect> {

@@ -1,4 +1,4 @@
-use wm_core::{focus::Desktop, layout::Rect};
+use wm_core_api::{layout::Rect, workspace::FloatingStack};
 
 /// Owners drawn lifted at once (the hovered window and those still fading
 /// out) and the highest peek rank: lifted windows draw above every window.
@@ -16,22 +16,22 @@ pub trait Stacked {
     fn lift(&self) -> u8;
 }
 
-pub struct Scene<'a, S> {
+pub struct Scene<'a, S, M> {
     pub surfaces: &'a [S],
-    pub model: &'a Desktop,
+    pub model: &'a M,
     pub bounds: Rect,
     pub background: [u8; 4],
 }
 
-impl<S> Clone for Scene<'_, S> {
+impl<S, M> Clone for Scene<'_, S, M> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<S> Copy for Scene<'_, S> {}
+impl<S, M> Copy for Scene<'_, S, M> {}
 
-impl<'a, S: Stacked> Scene<'a, S> {
+impl<'a, S: Stacked, M: FloatingStack> Scene<'a, S, M> {
     pub fn layer(self, layer: i8) -> impl Iterator<Item = &'a S> {
         self.paint_stage(layer, false)
     }

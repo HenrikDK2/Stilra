@@ -24,7 +24,7 @@ impl super::Manager {
     pub(super) fn notify_configure_denied(
         &mut self,
         window: u32,
-        rect: wm_core::layout::Rect,
+        rect: wm_core_api::layout::Rect,
     ) -> std::io::Result<()> {
         // ICCCM requires a synthetic ConfigureNotify when a tiled request is denied.
         let mut notify = [0; 32];

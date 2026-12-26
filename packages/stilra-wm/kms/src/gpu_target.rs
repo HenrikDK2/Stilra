@@ -9,11 +9,11 @@
 //! render sync_file through `IN_FENCE_FD`; the CPU never waits on the GPU.
 use super::scanout::Device;
 use crate::planes::Format;
-use wm_core::damage::Damage;
+use wm_core_api::damage::Damage;
 
 use std::io;
-use stilra_sys_vulkan::vk::ScanoutImage;
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_api::vk::ScanoutImage;
+use wm_core_api::layout::Rect;
 
 /// Most images per output.
 pub const SWAPCHAIN: usize = 3;

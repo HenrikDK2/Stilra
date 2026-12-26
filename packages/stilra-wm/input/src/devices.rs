@@ -6,7 +6,7 @@ use stilra_input::{
 };
 
 use stilra_input::tablet::{Pad, PadAxes, Tablet, TabletAxes};
-use wm_core::config::{InputRule, input_output, key_repeat, resolve_input};
+use wm_settings::config::{InputRule, input_output, key_repeat, resolve_input};
 
 /// Touchpad axis ranges, from the device or a flow.
 #[derive(Clone, Copy)]
@@ -199,7 +199,7 @@ impl Devices {
     }
 
     pub fn repeat(&self) -> (u32, u32) {
-        self.repeat.unwrap_or(wm_core::config::DEFAULT_REPEAT)
+        self.repeat.unwrap_or(wm_settings::config::DEFAULT_REPEAT)
     }
 
     /// A key was pressed at `time_us`: touchpads ignore new touches for a moment.

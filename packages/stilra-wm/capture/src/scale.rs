@@ -13,7 +13,7 @@ use std::{
 };
 
 use stilra_sys_dmabuf::pool::Pool;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
 

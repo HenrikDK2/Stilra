@@ -76,7 +76,7 @@ const LOCK_KEYBIND: Meta = Meta {
         "packages/stilra-wm/main/src/session/spawn.rs",
         "packages/stilra-wm/session/src/spawn.rs",
         "packages/stilra-wm/main/src/input",
-        "packages/stilra-wm/core/src/config",
+        "packages/stilra-wm/settings/src/config",
         "packages/stilra-wm/input/src",
     ],
     replaces: "python journey shell_cases.py lock (step 'lock with Super+L', spawn part; \

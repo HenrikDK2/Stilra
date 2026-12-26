@@ -1,8 +1,8 @@
 use crate::{
     action::{Action, Direction},
-    focus::WORKSPACES,
     keymap::{self, Mods},
     layout::{Gaps, Layout},
+    workspace::WORKSPACES,
 };
 
 use std::collections::BTreeMap;
@@ -21,7 +21,7 @@ mod parser;
 mod screenshare;
 
 pub use animations::{Animations, Curve, Motion};
-pub(crate) use app::MAX_TILE_SLOTS;
+pub use app::MAX_TILE_SLOTS;
 pub use app::{App, Effects, Window};
 pub use color::{
     ColorTuning, HdrMetadata, HdrMode, Moment, NightLight, Phase, SdrGamut, TimeOfYear,

@@ -27,7 +27,7 @@ use std::{
 use stilra_sys::memory::Mapping;
 use stilra_sys_dmabuf::pool::Background;
 use stilra_sys_vulkan::vk::{Canvas, DetachedRows, RowsTarget};
-use wm_core::{layout::Rect, pixels::PixelStorage};
+use wm_core_api::{layout::Rect, pixels::PixelStorage};
 
 mod damage;
 mod run;

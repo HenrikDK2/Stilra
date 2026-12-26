@@ -1,7 +1,7 @@
 //! Network identities and per-share availability. These are data only: the
 //! guard compares them with what NetworkManager and ZeroTier report and never
 //! trusts a name or an address alone. Local keys match
-//! `stilra_network::Identity::key`.
+//! `stilra_network_api::Identity::key`.
 use std::fmt;
 
 /// One network a share can be limited to or the owner can mark private.

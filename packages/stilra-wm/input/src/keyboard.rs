@@ -11,7 +11,7 @@ use wayland_server::{
     },
 };
 
-use wm_core::trace::{Detail, Event, Trace};
+use wm_core_api::trace::{Detail, Event, Trace};
 
 #[derive(Copy, Clone, Default, PartialEq, Eq)]
 pub enum KeyRoute {

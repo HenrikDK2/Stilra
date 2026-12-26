@@ -16,7 +16,7 @@ stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
 stilra-sys-vulkan = { workspace = true }
 stilra-trace.workspace = true
-wm-core = { workspace = true }
+wm-core-api.workspace = true
 
 [lib]
 doctest = false

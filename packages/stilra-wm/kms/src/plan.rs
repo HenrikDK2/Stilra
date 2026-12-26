@@ -31,15 +31,15 @@ pub struct Options {
     pub mode: Option<String>,
     pub vrr: Option<String>,
     vrr_policy: Option<vrr::Policy>,
-    vrr_default: wm_core::config::Vrr,
+    vrr_default: wm_settings::config::Vrr,
     pub hdr: bool,
     /// `--hdr on|off` as given; `None` leaves KMS to config and the EDID.
     pub hdr_flag: Option<bool>,
     /// `stilra hdr on|auto|off` by connector: wins over config and `--hdr`; never written
     /// to disk.
-    pub runtime_hdr: BTreeMap<String, wm_core::config::HdrMode>,
+    pub runtime_hdr: BTreeMap<String, wm_settings::config::HdrMode>,
     /// `output { hdr }` of the loaded config: the default of outputs without their own.
-    pub hdr_global: Option<wm_core::config::HdrMode>,
+    pub hdr_global: Option<wm_settings::config::HdrMode>,
     /// `hdr = auto`: the connectors that signal HDR because HDR content is visible.
     pub hdr_engaged: BTreeSet<String>,
     /// A plan under test asks for this instead of what the settings resolve to.
@@ -51,24 +51,24 @@ pub struct Options {
     pub fake: Option<super::scanout::FakeDevice>,
     pub scanout: bool,
     /// Color tuning of the config, for the planned gamma table.
-    pub tuning: wm_core::config::ColorTuning,
-    pub named: Vec<wm_core::config::NamedOutput>,
+    pub tuning: wm_settings::config::ColorTuning,
+    pub named: Vec<wm_settings::config::NamedOutput>,
     scale_120: u32,
     pub overrides: stilra_display::Overrides,
 }
 
 impl Options {
-    fn hdr_overrides(&mut self, config: &wm_core::config::Config) {
+    fn hdr_overrides(&mut self, config: &wm_settings::config::Config) {
         self.overrides.peak_nits = config.peak_nits;
         self.overrides.min_nits = config.min_nits;
         self.overrides.reference_white_nits = config.color.reference_white.map(f64::from);
         self.overrides.unknown_light_levels =
-            config.color.metadata == wm_core::config::HdrMetadata::None;
+            config.color.metadata == wm_settings::config::HdrMetadata::None;
         self.overrides.content_light_levels =
-            config.color.metadata == wm_core::config::HdrMetadata::Content;
+            config.color.metadata == wm_settings::config::HdrMetadata::Content;
     }
 
-    pub fn configure(&mut self, backend: &str, config: &wm_core::config::Config) -> Result<()> {
+    pub fn configure(&mut self, backend: &str, config: &wm_settings::config::Config) -> Result<()> {
         self.named.clone_from(&config.named_outputs);
         self.hdr_global = config.hdr;
         self.backend = backend.to_owned();

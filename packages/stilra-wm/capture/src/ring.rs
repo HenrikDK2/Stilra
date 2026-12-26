@@ -18,7 +18,7 @@ use std::{
 use stilra_sys::shared_mapping::SharedMapping;
 use stilra_sys_dmabuf::dmabuf::{self, Udmabuf};
 
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
 

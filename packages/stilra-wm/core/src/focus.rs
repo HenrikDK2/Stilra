@@ -12,18 +12,14 @@ mod stack;
 mod storage;
 mod tile_drop;
 mod tiling;
-mod workspace_set;
 pub use monitors::ArrangedWindow;
 pub use ownership::{ConnectedMonitor, WorkspaceRules};
 pub use tile_drop::TileDrop;
-pub use workspace_set::WorkspaceSet;
+pub use wm_core_api::workspace::{WORKSPACES, WorkspaceSet};
 
 use crate::config::App;
 use crate::floating::bounded;
 use crate::layout::{Layout, Rect};
-
-/// Number of workspaces; workspace indices run from 0 to `WORKSPACES - 1`.
-pub const WORKSPACES: usize = 10;
 
 /// One managed window's placement state.
 #[derive(Clone, Copy)]

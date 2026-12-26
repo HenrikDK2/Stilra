@@ -1,0 +1,17 @@
+[package]
+name = "stilra-samba-admin-api"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-announce.workspace = true
+stilra-json.workspace = true
+stilra-os-api.workspace = true
+stilra-os-files.workspace = true
+stilra-sys.workspace = true
+
+[lib]
+doctest = false

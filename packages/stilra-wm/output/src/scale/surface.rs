@@ -2,7 +2,7 @@
 //! physical size a committed buffer is drawn at.
 
 use super::Scale;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Damage covering any buffer; importers clip it to the buffer size.
 pub const WHOLE_BUFFER: Rect = Rect {

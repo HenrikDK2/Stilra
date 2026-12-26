@@ -10,18 +10,7 @@ impl Uploads<'_> {
     }
 }
 
-/// What the commits of one texture reserved since the stats were last taken.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct CommitStats {
-    pub bytes: u64,
-    pub rects: u64,
-    /// Reservations served by an idle pooled buffer.
-    pub pool_hits: u64,
-    /// Reservations that allocated a new staging buffer.
-    pub pool_misses: u64,
-    /// Bytes copied on the GPU straight from pinned client pages, with no staging.
-    pub pinned_bytes: u64,
-}
+pub use stilra_sys_vulkan_api::vk::CommitStats;
 
 /// Commit reservations live until their texture uploads; `frame` holds the composition-time
 /// writes of the current frame only (cleared on rewind, so unobserved textures never pile up).

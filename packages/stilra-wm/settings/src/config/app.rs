@@ -72,7 +72,7 @@ pub struct App {
     pub delay: Duration,
     pub workspace: Option<usize>,
     /// Zero-based reserved tile on the rule's explicit workspace.
-    pub(crate) tile_slot: Option<u8>,
+    pub tile_slot: Option<u8>,
     pub silent: bool,
     /// An explicit setting takes precedence over client placement hints.
     pub floating: Option<bool>,
@@ -92,13 +92,13 @@ pub struct App {
     pub share_dmabuf: Option<bool>,
 }
 
-pub(crate) const MAX_TILE_SLOTS: u8 = 32;
+pub const MAX_TILE_SLOTS: u8 = 32;
 
 /// What `app` rules match a window by: its app id, and its toplevel tag
 /// (`xdg_toplevel_tag_v1`) for rules labeled `tag:<name>`.
 ///
 /// ```text
-/// use wm_core::config::Window;
+/// use wm_settings::config::Window;
 ///
 /// let window = Window { app_id: Some("org.example.Settings"), tag: Some("prefs") };
 /// assert!(window.matches("org.example.*"));
