@@ -2,6 +2,8 @@
 
 use crate::common::rustlex::{Kind, Token, lex};
 
+mod item;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Value {
     No,
@@ -67,30 +69,17 @@ fn split<'a>(tokens: &'a [&'a str]) -> impl Iterator<Item = &'a [&'a str]> {
     })
 }
 
-fn closing(tokens: &[Token], at: usize, open: &str, close: &str) -> Option<usize> {
-    let mut depth = 1;
-    for (index, token) in tokens.iter().enumerate().skip(at + 1) {
-        depth += usize::from(token.value == open);
-        depth -= usize::from(token.value == close);
-        if depth == 0 {
-            return Some(index);
+/// A test attribute's path ends in `test`. Arguments follow the path.
+pub(crate) fn is_test_attribute(tokens: &[Token]) -> bool {
+    let mut last = "";
+    for token in tokens {
+        match token.value.as_str() {
+            "(" => break,
+            "=" | "," => return false,
+            word => last = word,
         }
     }
-    None
-}
-
-fn item_end(tokens: &[Token], mut at: usize) -> Option<usize> {
-    while let Some(token) = tokens.get(at) {
-        at = match token.value.as_str() {
-            "{" => return closing(tokens, at, "{", "}"),
-            "(" => closing(tokens, at, "(", ")")?,
-            "[" => closing(tokens, at, "[", "]")?,
-            ";" => return Some(at),
-            "}" => return None,
-            _ => at,
-        } + 1;
-    }
-    None
+    last == "test"
 }
 
 /// Blank the test item and its attributes while preserving the original source offsets.
@@ -104,30 +93,32 @@ pub(super) fn without_test_items(source: &str, code: String) -> String {
         .collect();
     let mut code = code.into_bytes();
     let value = |index: usize| tokens.get(index).map_or("", |token| token.value.as_str());
+    let mut scopes = item::Scopes::default();
     let mut at = 0;
     while at < tokens.len() {
         let first = at;
         let mut test = false;
         while value(at) == "#" && value(at + 1) == "[" {
-            let Some(closed) = closing(&tokens, at + 1, "[", "]") else {
+            let Some(end) = item::group_end(&tokens, at + 1) else {
                 break;
             };
-            let words: Vec<_> = tokens[at..=closed]
+            let words: Vec<_> = tokens[at..end]
                 .iter()
                 .map(|token| token.value.as_str())
                 .collect();
-            test |= only_for_tests(&words) || matches!(words.as_slice(), ["#", "[", "test", "]"]);
-            at = closed + 1;
+            test |= only_for_tests(&words) || is_test_attribute(&tokens[at + 2..end - 1]);
+            at = end;
         }
-        if test && let Some(last) = item_end(&tokens, at) {
-            let token = &tokens[last];
+        if test && let Some(end) = item::item_end(&tokens, at, scopes.in_fields()) {
+            let token = &tokens[end - 1];
             for byte in &mut code[tokens[first].offset..token.offset + token.value.len()] {
                 if *byte != b'\n' {
                     *byte = b' ';
                 }
             }
-            at = last + 1;
+            at = end;
         } else if at == first {
+            scopes.step(&tokens, at);
             at += 1;
         }
     }
@@ -135,22 +126,4 @@ pub(super) fn without_test_items(source: &str, code: String) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::common::rustlex::lex;
-
-    #[test]
-    fn production_features_in_any_branch_keep_the_item_visible() {
-        let test_only = |text| {
-            let tokens = lex(text);
-            let tokens: Vec<_> = tokens.iter().map(|token| token.value.as_str()).collect();
-            only_for_tests(&tokens)
-        };
-        assert!(!test_only(r#"#[cfg(any(test, feature = "shipped"))]"#));
-        assert!(test_only(r#"#[cfg(all(test, not(feature = "shipped")))]"#));
-        assert!(test_only(
-            r#"#[cfg(any(test, all(feature = "unit-tests", unix)))]"#
-        ));
-        assert!(!test_only("#[cfg(not(test))]"));
-    }
-}
+mod tests;

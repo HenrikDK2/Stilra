@@ -1,6 +1,7 @@
 //! Every test function in the sources must be in the list.
 
 use super::Test;
+use crate::checks::test_cfg::is_test_attribute;
 use crate::common::cargo;
 use crate::common::rustlex::{Kind, Token, lex};
 use crate::common::{Result, git, repo};
@@ -33,7 +34,7 @@ fn parse(text: &str) -> Source {
         match word(at) {
             "#" if word(at + 1) == "[" => {
                 let end = closing(&tokens, at + 1);
-                marked |= is_test(&tokens[at + 2..end]);
+                marked |= is_test_attribute(&tokens[at + 2..end]);
 
                 if word(at + 2) == "path" {
                     other_place = Some(word(at + 4).trim_matches('"').to_owned());
@@ -88,17 +89,6 @@ fn closing(tokens: &[Token], open: usize) -> usize {
     }
 
     tokens.len() - 1
-}
-
-/// `test` or a path that ends in it, such as `stilra_unit::test`, with or without arguments.
-fn is_test(attribute: &[Token]) -> bool {
-    let path: Vec<&str> = attribute
-        .iter()
-        .map(|token| token.value.as_str())
-        .take_while(|word| *word != "(")
-        .collect();
-
-    path.last() == Some(&"test") && !path.contains(&"=") && !path.contains(&",")
 }
 
 /// The module path that a file's place gives it, from the root of the repository:
