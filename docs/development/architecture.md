@@ -37,7 +37,7 @@ Pair `MenuStack::size_in` with `scroll_at`.
 | --- | --- |
 | Window / desktop surface | `App::window` / `App::layer` |
 | Multiple surfaces | `Runtime`, `LayerViews` |
-| Reusable viewer | `ImageLoader`, `cancel` on close |
+| Reusable viewer | [`ImageLoader`](../../libs/facade/app/src/image_view/tests.rs), [`cancel`](../../libs/facade/app/src/image_view/prefetch/tests.rs) on close |
 | Settings | `Runtime::watch_config` |
 | Services | [D-Bus helpers](../../libs/facade/app/runtime/src/system_bus.rs) |
 

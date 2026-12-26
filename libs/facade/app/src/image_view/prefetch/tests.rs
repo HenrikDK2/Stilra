@@ -8,26 +8,25 @@ use stilra_os_files::file_tree::Stage;
 
 const RED: &[u8] = b"P3 1 1 255 255 0 0\n";
 
+fn staged_image(data: &[u8]) -> (Stage, PathBuf) {
+    let dir = Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
+    let path = dir.path().join("b.ppm");
+    fs::write(&path, data).unwrap();
+    (dir, path)
+}
+
 fn cached(path: &Path) -> (Prefetch, Taker) {
     let pair = Prefetch::new(super::super::picture).unwrap();
     pair.0.want(vec![path.to_owned()], vec![path.to_owned()]);
-    let (state, changed) = &*pair.0.shared;
-    let (state, _) = changed
-        .wait_timeout_while(state.lock().unwrap(), Duration::from_secs(3), |s| {
-            !s.cache.contains_key(path)
-        })
-        .unwrap();
-    assert!(state.cache.contains_key(path));
-    drop(state);
+    wait_for(&pair.0, 1, Duration::from_secs(3));
+    assert!(pair.0.shared.0.lock().unwrap().cache.contains_key(path));
     pair
 }
 
 #[test]
 fn replacement_at_the_same_path_requires_fresh_pixels() {
-    let dir = Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
-    let path = dir.path().join("b.ppm");
+    let (dir, path) = staged_image(RED);
     let replacement = dir.path().join("new.ppm");
-    fs::write(&path, RED).unwrap();
     let (_prefetch, taker) = cached(&path);
     fs::write(&replacement, b"P3 1 1 255 0 0 255\n").unwrap();
     fs::rename(replacement, &path).unwrap();
@@ -38,9 +37,7 @@ fn replacement_at_the_same_path_requires_fresh_pixels() {
 fn closing_a_view_releases_neighbours_and_rejects_late_replies() {
     use super::super::{ImageLoader, motion_from_config};
 
-    let dir = Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
-    let path = dir.path().join("b.ppm");
-    fs::write(&path, RED).unwrap();
+    let (_dir, path) = staged_image(RED);
     let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
     let (prefetch, taker) = cached(&path);
     loader.prefetch = prefetch;
@@ -70,9 +67,7 @@ fn cancelled_decode_does_not_wait_for_busy_neighbour() {
 
 #[test]
 fn deleted_neighbour_is_a_miss() {
-    let dir = Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
-    let path = dir.path().join("b.ppm");
-    fs::write(&path, RED).unwrap();
+    let (_dir, path) = staged_image(RED);
     let (_prefetch, taker) = cached(&path);
     fs::remove_file(&path).unwrap();
     assert!(taker.take(&path).is_none());
@@ -80,9 +75,7 @@ fn deleted_neighbour_is_a_miss() {
 
 #[test]
 fn repair_invalidates_cached_failure() {
-    let dir = Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
-    let path = dir.path().join("b.ppm");
-    fs::write(&path, b"broken").unwrap();
+    let (_dir, path) = staged_image(b"broken");
     let (_prefetch, taker) = cached(&path);
     fs::write(&path, RED).unwrap();
     assert!(taker.take(&path).is_none());
@@ -90,9 +83,7 @@ fn repair_invalidates_cached_failure() {
 
 #[test]
 fn file_changed_during_decode_is_never_cached() {
-    let dir = Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
-    let path = dir.path().join("b.ppm");
-    fs::write(&path, RED).unwrap();
+    let (_dir, path) = staged_image(RED);
     let (prefetch, taker) = Prefetch::new(super::super::picture).unwrap();
     prefetch.want(vec![path.clone()], Vec::new());
     run(
@@ -181,9 +172,7 @@ fn odd_levels_and_foreground_handoff_respect_budget() {
         })),
         (9 + 4 + 1) * 4
     );
-    let dir = Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
-    let path = dir.path().join("a.ppm");
-    fs::write(&path, RED).unwrap();
+    let (_dir, path) = staged_image(RED);
 
     let (prefetch, taker) = Prefetch::new(super::super::picture).unwrap();
     prefetch.want(vec![path.clone()], Vec::new());
