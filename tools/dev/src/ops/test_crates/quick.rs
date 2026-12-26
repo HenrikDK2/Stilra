@@ -1,5 +1,7 @@
 //! Ordered editing feedback. No pass cache, doctests or gate/verdict publication.
-use super::{Package, Result, all_threads, journey, nextest_command, packages, repo, sandboxed};
+use super::{
+    Package, Result, all_threads, journey, nextest_command, packages, repo, sandboxed, test_profile,
+};
 use crate::checks::{scope, verified_references};
 use crate::common::{args::Args, git};
 use crate::ops::scope::{explain, text_paths};
@@ -98,9 +100,12 @@ impl Phase {
         }
 
         let timeout = std::env::var("FLOW_TEST_TIMEOUT").unwrap_or_else(|_| "1800".into());
-        let build = journey::prebuild(packages, &selected, &self.tests, &timeout);
-        if build != 0 {
-            return Ok(build);
+        let profile = test_profile();
+        if journey::required(packages, &selected, &self.tests) {
+            let build = journey::prebuild(&profile, &timeout);
+            if build != 0 {
+                return Ok(build);
+            }
         }
 
         let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| all_threads());
@@ -111,7 +116,7 @@ impl Phase {
             arguments.push(format!("stilra:{}", path.display()));
         }
 
-        let command = nextest_command(&selected, &arguments, &[], &threads, &[]);
+        let command = nextest_command(&profile, &selected, &arguments, &[], &threads, &[]);
         Ok(sandboxed(self.label, &command, &timeout))
     }
 }

@@ -1,7 +1,7 @@
 //! `check`: schedule the independent stages of the check gate (port of check-gate.py).
 
 use super::check_cache::{PassedSuites, test_artifacts};
-use super::gate_cache::lint_passed;
+use super::gate_cache::{lint_passed, profile_requested};
 use super::util::{allowed_cpus, format_cpu_list, parse_cpu_list, record_timing, uid};
 use crate::common::args::Args;
 use crate::common::{Result, cargo, finish, repo};
@@ -90,13 +90,20 @@ impl Gate {
 
         command.args(recipes).current_dir(repo::root());
 
-        if capture {
-            command.stdout(Stdio::piped());
-        }
-
-        let (code, stdout) = match command.output() {
-            Ok(out) => (out.status.code().unwrap_or(-1), out.stdout),
-            Err(_) => (127, Vec::new()),
+        let outcome = if capture {
+            command
+                .stderr(Stdio::inherit())
+                .output()
+                .map(|out| (out.status, out.stdout))
+        } else {
+            command.status().map(|status| (status, Vec::new()))
+        };
+        let (code, stdout) = match outcome {
+            Ok((status, stdout)) => (status.code().unwrap_or(-1), stdout),
+            Err(error) => {
+                eprintln!("{name}: could not run {command:?}: {error}");
+                (127, Vec::new())
+            }
         };
 
         let elapsed = start.elapsed().as_secs_f64();
@@ -145,7 +152,9 @@ fn run_suites(
         );
 
         if result.code != 0 {
-            let _ = std::io::stdout().write_all(&result.stdout);
+            if let Err(error) = std::io::stdout().write_all(&result.stdout) {
+                eprintln!("test artifacts: could not print command output: {error}");
+            }
             return result.code;
         }
 
@@ -266,7 +275,7 @@ fn check(args: &[String]) -> Result<i32> {
             .ok();
     }
 
-    let mut cache = PassedSuites::new(&target, !local);
+    let mut cache = PassedSuites::new(&target, !local && !profile_requested());
     let status = run_gate(&gate, &target, &cores, &mut cache);
     gate.summaries
         .lock()

@@ -38,16 +38,20 @@ fn sources() -> Result<Vec<String>> {
 fn scan_files(paths: &[String], memory: Option<&Clean>) -> (Vec<String>, Vec<u128>) {
     let (mut issues, mut clean) = (Vec::new(), Vec::new());
     for path in paths {
-        let Ok(source) = std::fs::read(repo::root().join(path)) else {
-            continue;
+        let source = match std::fs::read_to_string(repo::root().join(path)) {
+            Ok(source) => source,
+            Err(error) => {
+                issues.push(format!("{path}: cannot read source: {error}"));
+                continue;
+            }
         };
         // Without a memory nothing is remembered: skip hashing.
-        let id = memory.map_or(0, |_| digest(&source));
+        let id = memory.map_or(0, |_| digest(source.as_bytes()));
         if memory.is_some_and(|m| m.knows(id)) {
             clean.push(id);
             continue;
         }
-        let hits = rules(&String::from_utf8_lossy(&source)).1;
+        let hits = rules(&source).1;
         clean.extend((memory.is_some() && hits.is_empty()).then_some(id));
         for hit in hits {
             // perf-ok: one short name per hit
@@ -79,7 +83,17 @@ pub fn check() -> Result<()> {
                         let Some(batch) = batches.get(at) else {
                             break;
                         };
-                        let (issues, ok) = scan_files(batch, memory.as_ref());
+                        let (issues, ok) =
+                            std::panic::catch_unwind(|| scan_files(batch, memory.as_ref()))
+                                .unwrap_or_else(|_| {
+                                    (
+                                        vec![format!(
+                                            "performance scan panicked for {}",
+                                            batch.join(", ")
+                                        )],
+                                        Vec::new(),
+                                    )
+                                });
                         done.push((at, issues, ok));
                     }
                     done
@@ -87,9 +101,16 @@ pub fn check() -> Result<()> {
             })
             .collect();
         for job in jobs {
-            for (at, issues, ok) in job.join().unwrap_or_default() {
-                results.push((at, issues));
-                clean.extend(ok);
+            match job.join() {
+                Ok(batches) => {
+                    for (at, issues, ok) in batches {
+                        results.push((at, issues));
+                        clean.extend(ok);
+                    }
+                }
+                Err(_) => {
+                    results.push((usize::MAX, vec!["performance scan worker panicked".into()]))
+                }
             }
         }
     });
@@ -107,4 +128,22 @@ pub fn check() -> Result<()> {
 
 pub fn run(_args: &[String]) -> ExitCode {
     finish(check())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::common::testing::TempDir;
+
+    #[test]
+    fn missing_sources_are_findings_and_other_files_still_scan() {
+        let temp = TempDir::new("perf-reads");
+        let bad = temp.join("missing.rs").display().to_string();
+        let other = temp.join("a-directory.rs");
+        std::fs::create_dir(&other).unwrap();
+        let (issues, clean) = scan_files(&[bad.clone(), other.display().to_string()], None);
+        assert!(issues.iter().any(|issue| issue.contains(&bad)));
+        assert!(issues.iter().any(|issue| issue.contains("a-directory.rs")));
+        assert!(clean.is_empty());
+    }
 }

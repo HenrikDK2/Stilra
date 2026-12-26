@@ -5,8 +5,8 @@
 use super::calls::{self, TOOLS};
 use super::rows::{Row, median, time_ok, time_usage};
 use super::tools;
-use crate::common::repo;
-use std::path::PathBuf;
+use crate::common::{persist::Scratch, repo};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const SAMPLES: usize = 10;
@@ -27,50 +27,51 @@ fn latency(mut run: impl FnMut() -> Result<f64, String>) -> Result<f64, String> 
     Ok(median(&mut samples))
 }
 
-fn script(name: &str, args: &[&str]) -> Command {
-    let mut command = Command::new(repo::root().join("tools/scripts/dev").join(name));
-    command.args(args).current_dir(repo::root());
+fn script(root: &Path, name: &str, args: &[&str]) -> Command {
+    let mut command = Command::new(root.join("tools/scripts/dev").join(name));
+    command.args(args).current_dir(root);
 
     command
 }
 
+fn run_wrapper(root: &Path) -> Result<f64, String> {
+    time_ok(&mut script(root, "run", &["speed-session", "--", "true"]))
+}
+
 /// Per-call latency of each tool, in `TOOLS` order.
 fn latencies() -> [Result<f64, String>; 4] {
+    let root = repo::root();
+
     [
-        latency(|| time_ok(&mut script("run", &["speed-session", "--", "true"]))),
-        latency(|| time_ok(&mut script("dev", &["true"]))),
+        latency(|| run_wrapper(root)),
+        latency(|| time_ok(&mut script(root, "dev", &["true"]))),
         latency(|| time_ok(&mut tools::dev(&["just", "lint"]))),
-        latency(|| time_usage(&mut script("stilra-dev", &["--help"]))),
+        latency(|| time_usage(&mut script(root, "stilra-dev", &["--help"]))),
     ]
 }
 
-/// Cold build of a tool crate: `cargo clean -p`, then `cargo build -p`, through a copy of the
-/// running binary so the dev wrapper does not rebuild it behind the timer.
-fn cold_dev() -> Result<f64, String> {
-    cold_crate("stilra-dev")
-}
-
-fn cold_crate(package: &str) -> Result<f64, String> {
-    let copy = repo::root().join(".target/speed/stilra-dev-run");
-    let io = |e: std::io::Error| format!("{}: {e}", copy.display());
-
-    std::fs::create_dir_all(copy.parent().unwrap_or(repo::root())).map_err(io)?;
-    std::fs::copy(std::env::current_exe().map_err(io)?, &copy).map_err(io)?;
-    let run = |args: &[&str]| {
-        let mut command = tools::dev(args);
-        command.env("STILRA_DEV_BIN", &copy);
-
-        time_ok(&mut command)
-    };
-
-    run(&["cargo", "clean", "-p", package])?;
-
-    run(&["cargo", "build", "--locked", "--quiet", "-p", package])
+/// Cold build of the developer tool with private Cargo output.
+fn cold_dev(root: &Path) -> Result<f64, String> {
+    let scratch = Scratch::new(&std::env::temp_dir(), "stilra-speed-build")
+        .map_err(|error| format!("speed build directory: {error}"))?;
+    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut command = script(
+        root,
+        "dev",
+        &["cargo", "build", "--locked", "--quiet", "-p", "stilra-dev"],
+    );
+    command
+        .env("STILRA_DEV_BIN", executable)
+        .env("CARGO_TARGET_DIR", scratch.path())
+        .env("CARGO_BUILD_BUILD_DIR", scratch.path());
+    time_ok(&mut command)
 }
 
 /// Cold build of the launcher: the plain rustc line of tools/scripts/dev/lib/launcher.
 fn cold_launcher() -> Result<f64, String> {
-    let out = repo::root().join(".target/speed/stilra-launcher-cold");
+    let scratch = Scratch::new(&std::env::temp_dir(), "stilra-speed-launcher")
+        .map_err(|error| format!("speed launcher directory: {error}"))?;
+    let out = scratch.path().join("stilra-launcher");
     let mut command = Command::new("rustc");
     command
         .args([
@@ -85,10 +86,7 @@ fn cold_launcher() -> Result<f64, String> {
         .args(["--crate-type", "bin", "-o"])
         .arg(&out)
         .arg(repo::root().join("tools/launcher/src/main.rs"));
-    let seconds = time_ok(&mut command);
-    let _ = std::fs::remove_file(out);
-
-    seconds
+    time_ok(&mut command)
 }
 
 fn transcripts() -> PathBuf {
@@ -111,7 +109,7 @@ pub fn measure() -> Vec<Row> {
         calls,
         &source,
         latencies(),
-        [cold_dev(), cold_launcher()],
+        [cold_dev(repo::root()), cold_launcher()],
         chances,
     )
 }
@@ -184,6 +182,39 @@ fn session_rows(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::common::testing::TempDir;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn executable(root: &TempDir, name: &str, body: &str) {
+        let path = root.write(name, format!("#!/bin/sh\nset -eu\n{body}\n"));
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    #[test]
+    fn session_timings_run_current_commands_and_leave_shared_outputs_alone() {
+        let root = TempDir::new("speed-session");
+        let sentinel = root.write(".target/retained", "shared output");
+        executable(
+            &root,
+            "tools/scripts/dev/run",
+            "test \"$*\" = 'speed-session -- true'\nprintf 'run\\n' >> invocations\nexec \"$3\"",
+        );
+        executable(
+            &root,
+            "tools/scripts/dev/dev",
+            "test \"$*\" = 'cargo build --locked --quiet -p stilra-dev'\ntest -d \"$CARGO_TARGET_DIR\"\ntest \"$CARGO_TARGET_DIR\" = \"$CARGO_BUILD_BUILD_DIR\"\ntest \"$CARGO_TARGET_DIR\" != \"$PWD/.target\"\nprintf '%s' \"$CARGO_TARGET_DIR\" > target-path\nprintf 'build\\n' >> invocations",
+        );
+
+        run_wrapper(root.path()).unwrap();
+        cold_dev(root.path()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(root.join("invocations")).unwrap(),
+            "run\nbuild\n"
+        );
+        let target_path = std::fs::read_to_string(root.join("target-path")).unwrap();
+        assert!(!Path::new(&target_path).exists());
+        assert_eq!(std::fs::read_to_string(sentinel).unwrap(), "shared output");
+    }
 
     #[test]
     fn standalone_run_only_pays_for_calls_even_if_the_dev_build_fails() {

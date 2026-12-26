@@ -37,27 +37,25 @@ pub fn evidence(folder: &Path) -> Result<Evidence> {
         (96, 96)
     };
     let report = read_file(&folder.join("report.json"))?;
-    let fields = Json::parse(&String::from_utf8_lossy(&report))?;
-
-    if !matches!(fields, Json::Obj(_)) || fields.get("case").as_str() != Some(name.as_str()) {
+    let text = std::str::from_utf8(&report).map_err(|e| format!("report.json: {e}"))?;
+    let fields = Json::object_fields(text)?;
+    let field = |key| fields.iter().find(|(name, _, _)| name == key);
+    if field("case").and_then(|(_, value, _)| value.as_str()) != Some(name.as_str()) {
         return Err("invalid case in report.json".into());
     }
 
     for (key, expected) in [("width", width), ("height", height), ("changed_pixels", 0)] {
-        let got = fields.get(key);
-        // `Json` keeps numbers as f64, so `96.0` parses like `96`; Python required an int literal.
-        let literal = regex_lite::Regex::new(&format!(r#""{key}"\s*:\s*-?[0-9]+\s*[,}}]"#))
-            .expect("static pattern");
-        let integral = literal.is_match(&String::from_utf8_lossy(&report))
-            && got.as_f64().is_some_and(|n| n.fract() == 0.0);
-
-        if !integral || got.as_f64() != Some(expected as f64) {
+        let (got, spelling) =
+            field(key).map_or((&Json::Null, ""), |(_, value, text)| (value, *text));
+        if spelling.parse::<i64>().ok() != Some(expected as i64) {
             return Err(format!("expected {key}={expected}, received {}", repr(got)));
         }
     }
 
-    if *fields.get("first_mismatch") != Json::Null {
-        return Err("report includes a mismatch".into());
+    match field("first_mismatch") {
+        Some((_, Json::Null, _)) => {}
+        Some(_) => return Err("report includes a mismatch".into()),
+        None => return Err("report is missing first_mismatch".into()),
     }
 
     let expected = png(&folder.join("expected.png"), width, height)?;

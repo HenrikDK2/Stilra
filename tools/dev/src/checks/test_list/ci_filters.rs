@@ -16,11 +16,14 @@ fn problems(file: &str, text: &str, tests: &[Test]) -> Vec<String> {
     let mut problems = Vec::new();
 
     for command in commands(text) {
+        let place = format!("{file}:{}", command.line);
+        if let Some(error) = &command.problem {
+            problems.push(format!("{place}: {error}"));
+            continue;
+        }
         let Some(expression) = &command.filter else {
             continue;
         };
-        let place = format!("{file}:{}", command.line);
-
         match filter::parse(expression) {
             Ok(filter) => {
                 let selected: Vec<&Test> = tests.iter().filter(|t| command.selects(t)).collect();

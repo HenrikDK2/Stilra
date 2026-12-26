@@ -1,10 +1,10 @@
-//! `speed`: wall-time harness for the dev loop. Writes `.target/speed/latest.tsv`
+//! `speed`: dev-loop wall times. Writes `.target/speed/latest.tsv`
 //! (metric, seconds, note) and prints the same table.
 //!
 //! Default items: warm lint/docs/affected, launcher overhead, incremental
 //! compiles and the rebuild after a commit. `--quick` keeps only the first two groups,
 //! `--tests` adds the crate test run, `--ci` adds the last successful staging run per workflow,
-//! `--session` adds the per-tool session cost (cold compile × P(built) + calls × latency).
+//! `--session` adds the per-tool session cost (calls × latency plus expected compile cost where applicable).
 
 mod calls;
 mod ci;
@@ -12,6 +12,7 @@ mod compile;
 mod guard;
 mod rows;
 mod session;
+mod snapshot;
 mod tools;
 
 use crate::Command;
@@ -75,10 +76,18 @@ fn collect(options: &Options) -> Vec<Row> {
     rows.push(tools::launcher());
 
     if !options.quick {
-        progress("incremental compiles");
-        rows.extend(compile::incremental());
-        progress("rebuild after commit");
-        rows.push(compile::after_commit());
+        match snapshot::create(crate::common::repo::root()) {
+            Ok(snapshot) => {
+                progress("incremental compiles");
+                rows.extend(compile::incremental(snapshot.path()));
+                progress("rebuild after commit");
+                rows.push(compile::after_commit(snapshot.path()));
+            }
+            Err(error) => rows.push(Row::failed(
+                "incremental compiles and commit rebuild",
+                error,
+            )),
+        }
     }
 
     if options.tests {
@@ -109,7 +118,6 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     };
 
-    guard::recover();
     let rows = collect(&options);
     print!("{}", table(&rows));
 

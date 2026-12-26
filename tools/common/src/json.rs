@@ -1,6 +1,9 @@
 //! Minimal JSON: parse, navigate, write. Objects keep their key order.
 
+mod parser;
+
 use super::Result;
+use parser::Parser;
 use std::fmt::Write as _;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -17,19 +20,29 @@ static NULL: Json = Json::Null;
 
 impl Json {
     pub fn parse(text: &str) -> Result<Json> {
-        let mut parser = Parser {
-            bytes: text.as_bytes(),
-            at: 0,
-        };
+        let mut parser = Parser::new(text);
 
         let value = parser.value()?;
         parser.space();
 
-        if parser.at != parser.bytes.len() {
+        if parser.at != text.len() {
             return Err(parser.error("trailing data"));
         }
 
         Ok(value)
+    }
+
+    /// Top-level object fields paired with their original value spelling.
+    pub fn object_fields(text: &str) -> Result<Vec<(String, Json, &str)>> {
+        let mut parser = Parser::new(text);
+        parser.space();
+        let mut fields = Vec::new();
+        parser.fields(|key, value, range| fields.push((key, value, &text[range])))?;
+        parser.space();
+        if parser.at != text.len() {
+            return Err(parser.error("trailing data"));
+        }
+        Ok(fields)
     }
 
     /// Member of an object; `Null` when absent or not an object.
@@ -150,193 +163,6 @@ fn quote(text: &str, out: &mut String) {
     out.push('"');
 }
 
-struct Parser<'a> {
-    bytes: &'a [u8],
-    at: usize,
-}
-
-impl Parser<'_> {
-    fn error(&self, what: &str) -> String {
-        format!("json: {what} at byte {}", self.at)
-    }
-
-    fn space(&mut self) {
-        while self.bytes.get(self.at).is_some_and(u8::is_ascii_whitespace) {
-            self.at += 1;
-        }
-    }
-
-    fn eat(&mut self, byte: u8) -> bool {
-        self.space();
-        let hit = self.bytes.get(self.at) == Some(&byte);
-        self.at += usize::from(hit);
-
-        hit
-    }
-
-    fn word(&mut self, word: &str, value: Json) -> Result<Json> {
-        if self.bytes[self.at..].starts_with(word.as_bytes()) {
-            self.at += word.len();
-            return Ok(value);
-        }
-
-        Err(self.error("bad literal"))
-    }
-
-    fn value(&mut self) -> Result<Json> {
-        self.space();
-
-        match self.bytes.get(self.at) {
-            Some(b'{') => self.object(),
-            Some(b'[') => self.array(),
-            Some(b'"') => Ok(Json::Str(self.string()?)),
-            Some(b't') => self.word("true", Json::Bool(true)),
-            Some(b'f') => self.word("false", Json::Bool(false)),
-            Some(b'n') => self.word("null", Json::Null),
-            Some(_) => self.number(),
-            None => Err(self.error("unexpected end")),
-        }
-    }
-
-    fn number(&mut self) -> Result<Json> {
-        let start = self.at;
-
-        while self
-            .bytes
-            .get(self.at)
-            .is_some_and(|b| b"+-.eE0123456789".contains(b))
-        {
-            self.at += 1;
-        }
-
-        let text = std::str::from_utf8(&self.bytes[start..self.at]).unwrap_or("");
-
-        text.parse()
-            .map(Json::Num)
-            .map_err(|_| self.error("bad number"))
-    }
-
-    fn array(&mut self) -> Result<Json> {
-        self.at += 1;
-        let mut items = Vec::new();
-
-        if self.eat(b']') {
-            return Ok(Json::Arr(items));
-        }
-
-        loop {
-            items.push(self.value()?);
-
-            if self.eat(b']') {
-                return Ok(Json::Arr(items));
-            }
-
-            if !self.eat(b',') {
-                return Err(self.error("expected , or ]"));
-            }
-        }
-    }
-
-    fn object(&mut self) -> Result<Json> {
-        self.at += 1;
-        let mut fields = Vec::new();
-
-        if self.eat(b'}') {
-            return Ok(Json::Obj(fields));
-        }
-
-        loop {
-            self.space();
-            let key = self.string()?;
-
-            if !self.eat(b':') {
-                return Err(self.error("expected :"));
-            }
-
-            fields.push((key, self.value()?));
-
-            if self.eat(b'}') {
-                return Ok(Json::Obj(fields));
-            }
-
-            if !self.eat(b',') {
-                return Err(self.error("expected , or }"));
-            }
-        }
-    }
-
-    fn string(&mut self) -> Result<String> {
-        if self.bytes.get(self.at) != Some(&b'"') {
-            return Err(self.error("expected string"));
-        }
-
-        self.at += 1;
-        let mut out: Vec<u8> = Vec::new();
-
-        loop {
-            let Some(&byte) = self.bytes.get(self.at) else {
-                return Err(self.error("unterminated string"));
-            };
-
-            self.at += 1;
-
-            match byte {
-                b'"' => return String::from_utf8(out).map_err(|_| self.error("bad utf-8")),
-                b'\\' => self.escape(&mut out)?,
-                other => out.push(other),
-            }
-        }
-    }
-
-    fn escape(&mut self, out: &mut Vec<u8>) -> Result<()> {
-        let Some(&byte) = self.bytes.get(self.at) else {
-            return Err(self.error("bad escape"));
-        };
-
-        self.at += 1;
-
-        let plain = match byte {
-            b'n' => b'\n',
-            b'r' => b'\r',
-            b't' => b'\t',
-            b'b' => 8,
-            b'f' => 12,
-            b'u' => return self.unicode(out),
-            other => other,
-        };
-
-        out.push(plain);
-
-        Ok(())
-    }
-
-    fn hex4(&mut self) -> Result<u32> {
-        let digits = self
-            .bytes
-            .get(self.at..self.at + 4)
-            .ok_or_else(|| self.error("bad \\u"))?;
-        let text = std::str::from_utf8(digits).map_err(|_| self.error("bad \\u"))?;
-        self.at += 4;
-
-        u32::from_str_radix(text, 16).map_err(|_| self.error("bad \\u"))
-    }
-
-    fn unicode(&mut self, out: &mut Vec<u8>) -> Result<()> {
-        let mut code = self.hex4()?;
-
-        if (0xD800..0xDC00).contains(&code) && self.bytes[self.at..].starts_with(b"\\u") {
-            self.at += 2;
-            let low = self.hex4()?;
-            code = 0x10000 + ((code - 0xD800) << 10) + low.wrapping_sub(0xDC00);
-        }
-
-        let character = char::from_u32(code).unwrap_or('\u{fffd}');
-        out.extend_from_slice(character.to_string().as_bytes());
-
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::Json;
@@ -357,6 +183,27 @@ mod tests {
         assert_eq!(json.get("b").get("c").as_f64(), Some(-2.5));
         assert_eq!(json.get("a").items()[3].as_str(), Some("x\n\"yé😀"));
         assert_eq!(Json::parse(&json.write()).unwrap(), json);
+    }
+
+    #[test]
+    fn rejects_ambiguous_and_non_json_values() {
+        for text in [
+            r#"{"a":1,"\u0061":2}"#,
+            "+1",
+            "01",
+            ".5",
+            "1e999",
+            r#""\x""#,
+            r#""\ud800""#,
+            r#""\ud800\u0000""#,
+            "\"a\tb\"",
+        ] {
+            assert!(Json::parse(text).is_err(), "{text:?}");
+        }
+        assert_eq!(
+            Json::parse(r#""\ud83d\ude00""#).unwrap().as_str(),
+            Some("😀")
+        );
     }
 
     #[test]

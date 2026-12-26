@@ -11,6 +11,7 @@ mod gate_stages;
 mod quality_policy;
 mod run_metrics;
 mod support;
+mod test_crates_cache;
 
 use std::process::Command;
 use support::{Repo, Run};

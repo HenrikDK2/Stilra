@@ -18,7 +18,7 @@ const ACTIVE: &str = "WM_BENCH_SLOT_ACTIVE";
 const SELECTOR: &str = "WM_BENCH_SLOT";
 
 /// Open lock files; dropping one would release it, so they live until the process exits.
-static HELD: Mutex<Vec<File>> = Mutex::new(Vec::new());
+static HELD: Mutex<Option<[File; 2]>> = Mutex::new(None);
 
 fn lock_directory() -> String {
     std::env::var("WM_BENCH_LOCK_DIR").unwrap_or_else(|_| "/tmp".into())
@@ -142,7 +142,7 @@ fn blocking_lock(path: &str) -> Result<File> {
     Ok(file)
 }
 
-fn try_claim(candidates: &[usize]) -> Result<Option<usize>> {
+fn try_claim(candidates: &[usize]) -> Result<Option<(usize, [File; 2])>> {
     let dir = lock_directory();
 
     for &index in candidates {
@@ -157,11 +157,7 @@ fn try_claim(candidates: &[usize]) -> Result<Option<usize>> {
             &format!("{dir}/wm-bench-pair-{index}.lock"),
             Lock::Exclusive,
         )? {
-            HELD.lock()
-                .map_err(|e| e.to_string())?
-                .extend([group, slot]);
-
-            return Ok(Some(index));
+            return Ok(Some((index, [group, slot])));
         }
     }
 
@@ -238,20 +234,20 @@ fn ticket(candidates: &[usize]) -> Result<(String, File)> {
     Ok((path, owner))
 }
 
-fn claim_queued(candidates: &[usize]) -> Result<(usize, f64)> {
+fn claim_queued(candidates: &[usize]) -> Result<(usize, f64, [File; 2])> {
     let start = Instant::now();
     let (own, owner) = ticket(candidates)?;
     let mut announced = false;
     let dir = lock_directory();
 
-    let result = loop {
+    let result = (|| loop {
         let guard = blocking_lock(&format!("{dir}/wm-bench-queue.lock"))?;
         let choices = eligible(&own, candidates)?;
         let claimed = try_claim(&choices)?;
         drop(guard);
 
-        if let Some(index) = claimed {
-            break index;
+        if let Some(claimed) = claimed {
+            break Ok::<_, String>(claimed);
         }
 
         if !announced {
@@ -260,13 +256,13 @@ fn claim_queued(candidates: &[usize]) -> Result<(usize, f64)> {
         }
 
         std::thread::sleep(Duration::from_millis(50));
-    };
+    })();
 
     let _guard = blocking_lock(&format!("{dir}/wm-bench-queue.lock"))?;
-    let _ = fs::remove_file(&own);
+    fs::remove_file(&own).map_err(|error| format!("{own}: {error}"))?;
     drop(owner);
-
-    Ok((result, start.elapsed().as_secs_f64()))
+    let (index, locks) = result?;
+    Ok((index, start.elapsed().as_secs_f64(), locks))
 }
 
 /// Claim a slot and pin to it. Call after builds, before the compositor starts.
@@ -274,6 +270,11 @@ fn claim_queued(candidates: &[usize]) -> Result<(usize, f64)> {
 /// Idempotent: a bench started by another bench inherits the parent's claim.
 pub fn claim() -> Result<()> {
     if !matches!(std::env::var(ACTIVE).as_deref(), Err(_) | Ok("" | "none")) {
+        return Ok(());
+    }
+
+    let mut held = HELD.lock().map_err(|error| error.to_string())?;
+    if held.is_some() {
         return Ok(());
     }
 
@@ -301,10 +302,12 @@ pub fn claim() -> Result<()> {
         return Err("no CPU slots in current affinity; use sandbox --bench on the host".into());
     }
 
-    let (index, waited) = claim_queued(&candidates)?;
+    let (index, waited, locks) = claim_queued(&candidates)?;
     let cpus = format_cpu_list(&available[&index]);
-    pin(&cpus)?;
-    ACTIVE_SLOT.set(index).ok();
+    *held = Some(pin_slot(locks, || pin(&cpus))?);
+    ACTIVE_SLOT
+        .set(index)
+        .map_err(|_| "benchmark slot already published")?;
     eprintln!("bench slot {index}: cpus {cpus}, waited {waited:.3}s");
 
     Ok(())
@@ -318,6 +321,11 @@ pub fn mark_child(command: &mut Command) {
     if let Some(slot) = ACTIVE_SLOT.get() {
         command.env(ACTIVE, slot.to_string());
     }
+}
+
+fn pin_slot(locks: [File; 2], pin: impl FnOnce() -> Result<()>) -> Result<[File; 2]> {
+    pin()?;
+    Ok(locks)
 }
 
 fn pin(cpus: &str) -> Result<()> {
@@ -334,40 +342,4 @@ fn pin(cpus: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn set(items: &[usize]) -> BTreeSet<usize> {
-        items.iter().copied().collect()
-    }
-
-    #[test]
-    fn cpu_lists_round_trip() {
-        assert_eq!(
-            parse_cpu_list("4-7,12-15"),
-            set(&[4, 5, 6, 7, 12, 13, 14, 15])
-        );
-        assert_eq!(format_cpu_list(&set(&[0, 8])), "0,8");
-    }
-
-    #[test]
-    fn slots_skip_the_first_two_cores() {
-        let cores: Vec<_> = (0..6).map(|i| set(&[i, i + 6])).collect();
-        let allowed: BTreeSet<usize> = (0..12).collect();
-        let found = slots(&allowed, &cores);
-
-        assert_eq!(found.len(), 4);
-        assert!(
-            found
-                .values()
-                .all(|cpus| !cpus.contains(&0) && !cpus.contains(&1))
-        );
-    }
-
-    #[test]
-    fn small_machine_has_no_slot() {
-        let cores: Vec<_> = (0..4).map(|i| set(&[i])).collect();
-        assert_eq!(slots(&set(&[0, 1, 2, 3]), &cores).len(), 2);
-        assert!(slots(&set(&[0, 1]), &cores).is_empty());
-    }
-}
+mod tests;

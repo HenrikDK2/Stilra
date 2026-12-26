@@ -57,6 +57,8 @@ impl Doctor {
     fn output(&self, program: &str, args: &[&str]) -> String {
         let output = self.command(program, args).stderr(Stdio::null()).output();
         output
+            .ok()
+            .filter(|o| o.status.success())
             .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
             .unwrap_or_default()
     }
@@ -137,14 +139,16 @@ fn gate_dependencies(doctor: &mut Doctor, native: &str) {
     let path = doctor.path();
 
     for tool in ["glslangValidator", "spirv-val", "cargo-nextest", "bwrap"] {
-        if find_in(&path, tool).is_none() {
-            println!("Gate dependency missing  {tool}");
-        }
+        doctor.report(
+            &format!("Gate dependency {tool}"),
+            find_in(&path, tool).is_some(),
+        );
     }
 
-    if !var("JOURNEY_FONTS").is_some_and(|path| Path::new(&path).is_dir()) {
-        println!("Gate dependency missing  JOURNEY_FONTS");
-    }
+    doctor.report(
+        "JOURNEY_FONTS",
+        var("JOURNEY_FONTS").is_some_and(|path| Path::new(&path).is_dir()),
+    );
 
     doctor.report("Lavapipe library", library_found("libvulkan_lvp.so"));
     let manifest = Path::new(native).join("usr/share/vulkan/icd.d/lvp_icd.json");
@@ -159,15 +163,41 @@ fn gate_dependencies(doctor: &mut Doctor, native: &str) {
     }
 }
 
+fn compiler_matches(
+    pin: &str,
+    version: &str,
+    executable: Option<&Path>,
+    rustup_version: impl FnOnce() -> String,
+) -> bool {
+    if pin.is_empty() || version.trim().is_empty() {
+        return false;
+    }
+    if pin.starts_with("nightly-") {
+        if !version.contains("-nightly (") {
+            return false;
+        }
+        let matches_store = executable.is_some_and(|path| {
+            path.starts_with("/nix/store")
+                && path
+                    .ancestors()
+                    .nth(2)
+                    .and_then(Path::file_name)
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.ends_with(pin))
+        });
+        matches_store || rustup_version().trim() == version.trim()
+    } else {
+        version.starts_with(&format!("rustc {pin} "))
+    }
+}
+
 fn main_checks(doctor: &mut Doctor, task: &str, cloud: &[Setting]) {
     let root = repo::root();
     let pin = cloud_env::toolchain(root).unwrap_or_default();
     let version = doctor.output("rustc", &["--version"]);
-    // A nightly pin `nightly-YYYY-MM-DD` prints `-nightly (HASH YYYY-MM-DD)` of the day before.
-    let pinned = match pin.strip_prefix("nightly-") {
-        Some(_) => version.contains("-nightly ("),
-        None => version.contains(&format!("rustc {pin} ")),
-    };
+    let executable = find_in(&doctor.path(), "rustc").and_then(|path| path.canonicalize().ok());
+    let rustup = || doctor.output("rustup", &["run", &pin, "rustc", "--version"]);
+    let pinned = compiler_matches(&pin, &version, executable.as_deref(), rustup);
     doctor.report(&format!("rustc {pin}"), pinned);
     doctor.check("Just recipes", "just", &["--list"]);
 
@@ -290,5 +320,23 @@ pub fn run(args: &[String]) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+#[cfg(test)]
+mod toolchain_tests {
+    use super::*;
+
+    #[test]
+    fn unrelated_nightly_does_not_satisfy_the_pinned_toolchain() {
+        let version = "rustc 1.102.0-nightly (fixture 2026-12-03)";
+        let pin = "nightly-2026-12-04";
+        let compiler =
+            Path::new("/nix/store/hash-rust-minimal-1.102.0-nightly-2026-12-04/bin/rustc");
+        let wrong = Path::new("/nix/store/hash-rust-minimal-1.102.0-nightly-2026-12-05/bin/rustc");
+        assert!(compiler_matches(pin, version, Some(compiler), String::new));
+        assert!(!compiler_matches(pin, version, Some(wrong), String::new));
+        assert!(compiler_matches(pin, version, None, || version.to_owned()));
+        assert!(!compiler_matches(pin, version, None, || version.replace("fixture", "another")));
     }
 }

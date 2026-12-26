@@ -25,6 +25,7 @@ mod docs_unfree;
 mod ellipsis;
 mod guards;
 mod health;
+pub(crate) mod journey_meta;
 mod journey_skips;
 mod lines;
 mod lint;
@@ -58,6 +59,7 @@ mod structure;
 mod switches;
 mod switches_bin;
 mod techniques;
+mod test_cfg;
 mod test_list;
 #[cfg(test)]
 mod tool_lines;

@@ -75,10 +75,14 @@ pub fn png(path: &Path, width: usize, height: usize) -> Result<Vec<u8>> {
     }
 
     let channels = if header[9] == 2 { 3 } else { 4 };
-    let stride = 1 + width * channels;
-    let rows = zlib::decompress(idat)?;
+    let stride = width
+        .checked_mul(channels)
+        .and_then(|n| n.checked_add(1))
+        .ok_or("PNG stride out of range")?;
+    let size = stride.checked_mul(height).ok_or("PNG size out of range")?;
+    let rows = zlib::decompress(idat, size)?;
 
-    if rows.len() != stride * height || rows.iter().step_by(stride).any(|&filter| filter > 4) {
+    if rows.len() != size || rows.iter().step_by(stride).any(|&filter| filter > 4) {
         return Err(format!("invalid PNG scanlines in {name}"));
     }
 

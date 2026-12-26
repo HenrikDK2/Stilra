@@ -1,8 +1,11 @@
 //! `cloud-packages native|guest [--check]`: private Debian 13 amd64 tools. Prints the complete
 //! immutable installation path; `--check` never downloads (exit 1 when not cached).
 
+mod installed;
+
 use super::env_util::{is_executable, var};
 use crate::common::sha256::sha256;
+use installed::{installed, publish, ready};
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
@@ -253,25 +256,15 @@ fn download(mode: &str, cache: &Path, dest: &Path) -> Outcome<()> {
     }
 
     let local = dir.join("local");
-    let complete = if mode == "native" {
-        is_executable(&local.join("usr/bin/mold"))
-            && File::open(local.join("usr/share/vulkan/icd.d/lvp_icd.json")).is_ok()
-    } else {
-        is_executable(&local.join("usr/bin/bsdtar"))
-            && is_executable(&local.join("usr/bin/qemu-system-x86_64"))
-            && File::open(local.join(format!("boot/vmlinuz-{}", &kernel[12..]))).is_ok()
-    };
-
-    if !complete {
+    if !installed(mode, &local)
+        || (!kernel.is_empty()
+            && File::open(local.join(format!("boot/vmlinuz-{}", &kernel[12..]))).is_err())
+    {
         return fail("cloud-packages: the downloaded package set is incomplete");
     }
 
     File::create(local.join(".complete")).map_err(|_| 1u8)?;
-    fs::rename(&local, dest).map_err(|_| 1u8)
-}
-
-fn ready(dest: &Path) -> bool {
-    dest.join(".complete").is_file()
+    publish(&local, dest, cache)
 }
 
 fn resolve(args: &[String]) -> Outcome<()> {
@@ -305,7 +298,7 @@ fn resolve(args: &[String]) -> Outcome<()> {
     let dest = cache.join(format!("{mode}-{}", key(mode, packages, &sources())));
     let print = || println!("{}", dest.display());
 
-    if ready(&dest) {
+    if ready(mode, &dest) {
         print();
         return Ok(());
     }
@@ -330,7 +323,7 @@ fn resolve(args: &[String]) -> Outcome<()> {
         .map_err(|_| 1u8)?;
     lock.lock().map_err(|_| 1u8)?;
 
-    if !ready(&dest) {
+    if !ready(mode, &dest) {
         download(mode, &cache, &dest)?;
     }
 

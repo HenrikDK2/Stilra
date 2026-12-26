@@ -3,6 +3,7 @@
 //! it. The register is a small TOML subset: `[[technique]]` tables of `key = "value"` lines.
 
 use crate::common::repo;
+use std::collections::BTreeMap;
 
 const REGISTER: &str = "tools/perf/techniques.toml";
 const REQUIRED: &[&str] = &[
@@ -18,7 +19,7 @@ const STATUSES: &[&str] = &["accepted", "rejected", "untested"];
 /// One `[[technique]]` table: its header line and its key/value pairs.
 struct Entry {
     line: usize,
-    keys: Vec<(String, String)>,
+    keys: BTreeMap<String, String>,
 }
 
 fn entries_in(text: &str) -> std::result::Result<Vec<Entry>, String> {
@@ -34,7 +35,7 @@ fn entries_in(text: &str) -> std::result::Result<Vec<Entry>, String> {
         if line == "[[technique]]" {
             entries.push(Entry {
                 line: number,
-                keys: Vec::new(),
+                keys: BTreeMap::new(),
             });
             continue;
         }
@@ -52,10 +53,11 @@ fn entries_in(text: &str) -> std::result::Result<Vec<Entry>, String> {
                 "{REGISTER}:{number}: value of {key} must be quoted"
             ));
         }
-        entry.keys.push((
-            key.trim().to_string(),
-            value[1..value.len() - 1].to_string(),
-        ));
+        let key = key.trim();
+        let value = value[1..value.len() - 1].to_owned();
+        if entry.keys.insert(key.to_owned(), value).is_some() {
+            return Err(format!("{REGISTER}:{number}: duplicate key {key}"));
+        }
     }
 
     Ok(entries)
@@ -71,11 +73,7 @@ pub fn problems_in(text: &str) -> Vec<String> {
     let mut problems = Vec::new();
 
     for entry in &entries {
-        let mut by_key: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
-        for (key, value) in &entry.keys {
-            by_key.entry(key.as_str()).or_insert_with(|| value.trim());
-        }
-        let value = |name: &str| by_key.get(name).copied();
+        let value = |name: &str| entry.keys.get(name).map(|value| value.trim());
 
         for name in REQUIRED {
             if value(name).is_none_or(str::is_empty) {
@@ -133,6 +131,16 @@ mod tests {
     #[test]
     fn complete_entry_is_valid() {
         assert!(problems_in(ENTRY).is_empty(), "{:?}", problems_in(ENTRY));
+    }
+
+    #[test]
+    fn repeated_key_cannot_supply_a_valid_technique() {
+        let problems = problems_in(&format!("{ENTRY}status = \"accepted\"\n"));
+        assert!(
+            problems
+                .iter()
+                .any(|problem| problem.contains("duplicate key"))
+        );
     }
 
     #[test]

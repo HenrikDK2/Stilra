@@ -114,3 +114,22 @@ fn existing_configuration_bytes_and_mode_survive_appending() {
     );
     assert_eq!(combined, std::fs::read(path).unwrap());
 }
+
+#[test]
+fn interrupted_configuration_is_completed_once() {
+    let case = PreparationCase::new();
+    let path = case.path(".config/nix/nix.conf");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        "custom = value\n# stilra cloud-nix-prep v2\nssl-cert",
+    )
+    .unwrap();
+    case.success(Action::Configure);
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.starts_with("custom = value\n"));
+    assert_eq!(text.matches("# stilra cloud-nix-prep v2").count(), 1);
+    assert!(text.contains("extra-trusted-public-keys = "));
+    case.success(Action::Configure);
+    assert_eq!(std::fs::read_to_string(path).unwrap(), text);
+}

@@ -67,7 +67,7 @@ fn pick_switches(args: &Args, paths: &[String]) -> Result<Vec<String>> {
     }
 
     let known = scope::switch_names()?;
-    let names: Vec<String> = scope::touched_switches(paths)
+    let names: Vec<String> = scope::touched_switches(paths)?
         .into_iter()
         .filter(|n| known.contains(n))
         .collect();
@@ -98,7 +98,7 @@ fn verify(args: Args) -> Result<u8> {
     let names = pick_switches(&args, &paths)?;
 
     if names.is_empty() {
-        println!("opt-verify verdict: PASS (no opt! switches touched; --all-switches for all)");
+        println!("opt-verify: no opt! switches touched; --all-switches for all");
         return Ok(0);
     }
 
@@ -113,8 +113,7 @@ fn verify(args: Args) -> Result<u8> {
     }
 
     if results.is_empty() {
-        println!("opt-verify verdict: PASS (no affected steps; no switch exercised)");
-        return Ok(0);
+        return Err("opt-verify: no selected step exercises the requested switches".into());
     }
 
     report(&args, &names, &results)
@@ -163,7 +162,7 @@ fn report(args: &Args, names: &[String], results: &[(Vec<String>, exec::Outcome)
         }
     }
 
-    let (code, line) = exec::verdict(&failed, &warnings, &scope::gate_only(names));
+    let (code, line) = exec::verdict(&failed, &warnings, &scope::gate_only(names)?);
     println!("{line}");
 
     Ok(code)

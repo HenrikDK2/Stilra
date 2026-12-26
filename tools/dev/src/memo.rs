@@ -77,8 +77,8 @@ fn git_list(args: &[&str]) -> Option<Vec<u8>> {
 /// path, size and modification time, so hashing the file happens once per build.
 pub fn exe_digest(directory: &Path) -> Option<String> {
     use std::os::unix::fs::MetadataExt;
-    let exe = std::env::current_exe().ok()?;
-    let meta = std::fs::metadata(&exe).ok()?;
+    let exe = Path::new("/proc/self/exe");
+    let meta = std::fs::metadata(exe).ok()?;
     let stamp = format!(
         "{}\n{}\n{}\n{}.{}\n",
         exe.display(),
@@ -86,22 +86,20 @@ pub fn exe_digest(directory: &Path) -> Option<String> {
         meta.ino(),
         meta.mtime(),
         meta.mtime_nsec()
-    );
-    let name = sha256(exe.as_os_str().as_encoded_bytes());
+    ) + &format!("{}.{}\n", meta.ctime(), meta.ctime_nsec());
+    let path = std::fs::read_link(exe).ok()?;
+    let name = sha256(path.as_os_str().as_encoded_bytes());
     let note = directory.join(format!("exe-{}", &name[..32]));
     if let Some(hex) = std::fs::read_to_string(&note)
         .ok()
         .and_then(|text| text.strip_prefix(&stamp).map(|hex| hex.trim().to_string()))
-        .filter(|hex| hex.len() == 64)
+        .filter(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
     {
         return Some(hex);
     }
-    let hex = sha256(&std::fs::read(&exe).ok()?);
+    let hex = sha256(&std::fs::read(exe).ok()?);
     let _ = std::fs::create_dir_all(directory);
-    let partial = note.with_extension("partial");
-    if std::fs::write(&partial, format!("{stamp}{hex}")).is_ok() {
-        let _ = std::fs::rename(&partial, &note);
-    }
+    let _ = crate::common::persist::write(&note, format!("{stamp}{hex}").as_bytes());
     Some(hex)
 }
 
@@ -109,6 +107,7 @@ pub fn exe_digest(directory: &Path) -> Option<String> {
 fn key(check: &str) -> Option<String> {
     let mut digest = Sha256::default();
     digest.update(SCHEMA.as_bytes());
+    digest.update(exe_digest(&directory()?)?.as_bytes());
 
     // Identical files can have a different thin-crate debt ceiling on another branch.
     if check == "check-crates" {
@@ -147,7 +146,10 @@ fn key(check: &str) -> Option<String> {
                 digest.update(b"\0file\0");
                 digest.update(&std::fs::read(path).ok()?);
             }
-            _ => digest.update(b"\0absent"),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                digest.update(b"\0absent")
+            }
+            _ => return None,
         }
         digest.update(&[0]);
     }

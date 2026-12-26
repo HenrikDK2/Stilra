@@ -6,7 +6,7 @@
 //!
 //! The manifest lists `blob-id TAB path` per tracked file and is rewritten for the next run.
 
-use crate::common::{Result, finish, repo};
+use crate::common::{Result, finish, git, repo};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
@@ -60,14 +60,24 @@ fn stamp(root: &Path, manifest: &Path) -> Result<String> {
         return Err("git ls-files failed".into());
     }
 
-    let files = tracked(&output.stdout);
-    let old = fs::read_to_string(manifest).unwrap_or_default();
-    let known = previous(&old);
+    let files: Vec<_> = tracked(&output.stdout)
+        .into_iter()
+        .map(|(_, path)| path)
+        .filter(|path| fs::symlink_metadata(root.join(path)).is_ok_and(|info| info.is_file()))
+        .collect();
+    let blobs = git::blob_ids(root, &files)?;
+    let old = match fs::read_to_string(manifest) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(format!("{}: {error}", manifest.display())),
+    };
+    let known = previous(old.strip_prefix("working-files-v2\n").unwrap_or(""));
+
     let when = SystemTime::UNIX_EPOCH + Duration::from_secs(86_400);
     let mut kept = 0;
-    let mut text = String::new();
+    let mut text = String::from("working-files-v2\n");
 
-    for (id, path) in &files {
+    for (id, path) in blobs.iter().zip(&files) {
         if known.get(path.as_str()) == Some(&id.as_str()) && age(&root.join(path), when) {
             kept += 1;
         }
@@ -79,7 +89,8 @@ fn stamp(root: &Path, manifest: &Path) -> Result<String> {
         fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     }
 
-    fs::write(manifest, text).map_err(|e| format!("{}: {e}", manifest.display()))?;
+    crate::common::persist::write(manifest, text.as_bytes())
+        .map_err(|e| format!("{}: {e}", manifest.display()))?;
 
     Ok(format!(
         "stamp-sources: {kept} of {} tracked files unchanged since the cached build",
@@ -125,6 +136,33 @@ mod tests {
         let text = "abc123\tsrc/a.rs\n";
 
         assert_eq!(previous(text).get("src/a.rs"), Some(&"abc123"));
+    }
+
+    #[test]
+    fn cached_index_bytes_cannot_age_an_unstaged_edit() {
+        let temp = crate::common::testing::TempDir::new("stamp-working-bytes");
+        let root = temp.path();
+        let git = |args: &[&str]| {
+            assert!(
+                Command::new("git")
+                    .current_dir(root)
+                    .args(args)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+        git(&["init", "-q"]);
+        let edited = temp.write("edit.rs", "old");
+        let control = temp.write("control.rs", "unmodified");
+        git(&["add", "."]);
+        let manifest = root.join("source-manifest");
+        stamp(root, &manifest).unwrap();
+        fs::write(&edited, "new").unwrap();
+        stamp(root, &manifest).unwrap();
+        let aged = SystemTime::UNIX_EPOCH + Duration::from_secs(86_400);
+        assert_eq!(fs::metadata(control).unwrap().modified().unwrap(), aged);
+        assert_ne!(fs::metadata(edited).unwrap().modified().unwrap(), aged);
     }
 
     #[test]

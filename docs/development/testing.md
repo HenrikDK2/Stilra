@@ -15,14 +15,13 @@ Group in `tests/<group>/main.rs`. Set absolute focus, mapping and reply deadline
 - Call `stilra_journey::clock_page` before spawning virtual-clock children.
 - Sandbox only, inside `tools/scripts/dev/dev`: `tools/scripts/dev/sandbox env cargo nextest run --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. [nextest.toml](../../.config/nextest.toml) kills hangs; `cargo test` collides on `XDG_RUNTIME_DIR`.
 - Sandbox clears variables. Use `env` or `/etc/stilra/headless-fixtures`. Mount `/bin/sh` and `/bin/bash` read-only. `WM_APPS_MESA` supplies Xwayland EGL/GBM.
-- Lavapipe: `VK_LOADER_LAYERS_DISABLE='*'` (sandbox default), `VK_DRIVER_FILES=$WM_APPS_MESA/share/vulkan/icd.d/lvp_icd*.json`. Mesa cache `<target>/journey-cache/mesa` (`STILRA_JOURNEY_COLD_CACHE=1` disables). `STILRA_JOURNEY_TIMEOUT_SCALE` scales limits.
 - Scratch: `$TMPDIR`, never `/tmp`. Rust launch fixtures ([helpers](../../tools/launch/tests/launch_case/mod.rs)).
 
 ## Harness
 
 Use user namespaces and Bubblewrap (isolated homes, sockets, services, networks). Leases prevent reuse. Tier-2 concurrency (`JOURNEY_BOOT_JOBS`) defaults to CPU/cgroup memory limits. [Lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify teardown.
 
-App journeys rebuild wallpaper and [`journey-wm`](../../packages/stilra-wm/journey/src/host.rs) per run. In-process WM fixtures drain expired fence timers. Skips include first timers. `frame()` awaits idle trees and fences. `frame_unsettled(reason)` needs a `check-unsettled` entry. Disconnect fixtures assert EOF and protocol invalidation. `guest/session-diagnostics.json` captures process, DRM and journal state.
+App journeys rebuild wallpaper and [`journey-wm`](../../packages/stilra-wm/journey/src/host.rs) per run. In-process WM fixtures drain expired fence timers. Skips include first timers. `frame()` awaits idle trees and fences. `frame_unsettled(reason)` needs a `check-unsettled` entry. Disconnect fixtures assert EOF and protocol invalidation.
 
 Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`. `stilra-fakes` gates gcr and keyring fakes behind `polkit` (default on).
 
@@ -30,12 +29,12 @@ KVM [CI](ci.md) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot.
 
 ## Result cache
 
-`just test-crates` reuses passes when inputs (binary, package files, declared `inputs`, `STILRA_*`, `PATH`, toolchain, filter) match. Failures and `flaky` tests never cache. Package opt-in `[package.metadata.stilra-test-cache]` with `unit`, `integration`, `inputs` (`dir/*`: direct files). `--no-cache` runs all. Store: `.target/test-cache/`
+`just test-crates` reuses passes with complete nextest inventories and matching readable inputs (binaries, package files, fixtures, tools, sandbox environment, filters). Per-package opt-in uses `[package.metadata.stilra-test-cache]` with `unit`, `integration`, `inputs` (`dir/*` selects direct files). Failures and `flaky` tests never cache. `--no-cache` runs all. Profiling reruns tests. `--doc` selects Cargo doctests. Store `.target/test-cache/`.
 
 ## HDR
 
-[WM tests](../../packages/stilra-wm/main/src/render/views/tests/hdr/interaction.rs) check popup luminance. Planes must preserve compositor gains. [Vulkan](../../libs/platform/sys-vulkan/tests/vk_hdr_ultrawide.rs) checks incremental/full SDR across x=4096 through both HDR paths.
+[HDR evidence](quality-gates.md#display-and-hardware-evidence)
 
 ## Hardware
 
-Headless tests cannot verify GPU, display or input. Configure [NixOS](../usage/nix.md), run [`tty-check`](../../tools/scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT, no graphics, SysRq (`kernel.sysrq=1`), SSH and confirmed login from another device. Recovery: `loginctl terminate-session ID` over SSH or another TTY. Checklist: [hardware checks](hardware-checks.md).
+[Hardware setup](quality-gates.md#display-and-hardware-evidence)

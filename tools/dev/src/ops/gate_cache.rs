@@ -64,7 +64,7 @@ fn add_host(digest: &mut Sha256, kernel: &str, cpus: &[usize], compiler: &[u8]) 
     digest.update(compiler);
 }
 
-fn environment_key(cpus: &[usize]) -> Option<String> {
+pub(super) fn environment_key(cpus: &[usize]) -> Option<String> {
     let mut digest = Sha256::default();
 
     for (name, value) in suite_environment() {
@@ -78,6 +78,8 @@ fn environment_key(cpus: &[usize]) -> Option<String> {
         return None;
     }
     add_host(&mut digest, &uname(), cpus, &toolchain.stdout);
+    let tools = crate::common::repo::root().join(".target/dev-env/tool-digests");
+    digest.update(crate::memo::exe_digest(&tools)?.as_bytes());
     add_external(&mut digest).ok()?;
 
     Some(digest.hex())
@@ -103,6 +105,11 @@ impl Context {
     }
 }
 
+/// A profile output request applies to this invocation.
+pub(super) fn profile_requested() -> bool {
+    std::env::var_os("WM_PROFILE").is_some()
+}
+
 pub struct GateCache {
     directory: PathBuf,
     context: Option<Context>,
@@ -112,7 +119,9 @@ impl GateCache {
     pub fn new(directory: PathBuf, enabled: bool) -> GateCache {
         GateCache {
             directory,
-            context: enabled.then(Context::current).flatten(),
+            context: (enabled && !profile_requested())
+                .then(Context::current)
+                .flatten(),
         }
     }
 
@@ -120,13 +129,18 @@ impl GateCache {
         self.context.is_some()
     }
 
-    fn path(&self, stage: &str, scope: &[&str]) -> PathBuf {
+    fn key(&self, stage: &str, scope: &[&str]) -> String {
         let mut digest = Sha256::default();
-        let key = format!("{:?}|{stage}|{}", self.context, scope.join("\u{1}"));
-        digest.update(key.as_bytes());
+        for word in scope {
+            digest.update(word.as_bytes());
+            digest.update(&[0]);
+        }
+        digest.update(format!("v2|{:?}|{stage}", self.context).as_bytes());
+        digest.hex()
+    }
 
-        self.directory
-            .join(format!("{stage}-{}", &digest.hex()[..32]))
+    fn path(&self, stage: &str, key: &str) -> PathBuf {
+        self.directory.join(format!("{stage}-{}", &key[..32]))
     }
 
     /// Seconds of an earlier pass after rechecking its complete context.
@@ -135,8 +149,22 @@ impl GateCache {
             return None;
         }
 
-        let text = std::fs::read_to_string(self.path(stage, scope)).ok()?;
-        let seconds = text.split_whitespace().next()?;
+        let key = self.key(stage, scope);
+        let text = std::fs::read_to_string(self.path(stage, &key)).ok()?;
+        let mut lines = text.strip_suffix('\n')?.split('\n');
+        if lines.next()? != key {
+            return None;
+        }
+        let seconds = lines.next()?;
+        if !seconds
+            .parse::<f64>()
+            .ok()
+            .is_some_and(|s| s.is_finite() && s >= 0.0)
+            || lines.next()?.parse::<u64>().is_err()
+            || lines.next().is_some()
+        {
+            return None;
+        }
         if Context::current() != self.context {
             return None;
         }
@@ -150,10 +178,11 @@ impl GateCache {
             return false;
         }
 
-        let _ = std::fs::create_dir_all(&self.directory);
-        let entry = format!("{:.1} {}\n", seconds, now());
-
-        std::fs::write(self.path(stage, scope), entry).is_ok()
+        let key = self.key(stage, scope);
+        let entry = format!("{key}\n{seconds:.1}\n{}\n", now());
+        std::fs::create_dir_all(&self.directory)
+            .and_then(|()| crate::common::persist::write(&self.path(stage, &key), entry.as_bytes()))
+            .is_ok()
     }
 }
 

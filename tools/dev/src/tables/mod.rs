@@ -32,14 +32,28 @@ fn dir(rest: &[&str], variable: &str) -> Result<String> {
         .ok_or_else(|| USAGE.to_string())
 }
 
-fn body(args: &[String]) -> Result<()> {
-    let check = args.iter().any(|arg| arg == "--check");
-    let rest: Vec<&str> = args
-        .iter()
-        .map(String::as_str)
-        .filter(|arg| *arg != "--check")
-        .collect();
+fn arguments(args: &[String]) -> Result<(Vec<&str>, bool)> {
+    let mut operands = Vec::new();
+    let mut check = false;
+    let mut positional = false;
+    for arg in args.iter().map(String::as_str) {
+        match arg {
+            "--" if !positional => positional = true,
+            "--check" if !positional => check = true,
+            option if !positional && option.starts_with('-') => {
+                return Err(format!("unknown option {option}\n{USAGE}"));
+            }
+            value => operands.push(value),
+        }
+    }
+    if operands.len() > 2 {
+        return Err(USAGE.into());
+    }
+    Ok((operands, check))
+}
 
+fn body(args: &[String]) -> Result<()> {
+    let (rest, check) = arguments(args)?;
     match rest.first().copied() {
         Some("keysyms") => {
             let source = dir(&rest, "STILRA_XKBCOMMON_SRC")?;
@@ -75,8 +89,27 @@ fn write(relative: &str, bytes: Vec<u8>, check: bool) -> Result<()> {
         };
     }
 
-    std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    stilra_tool_common::persist::write(&path, &bytes)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     println!("{relative}: wrote {} bytes", bytes.len());
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn misspelled_check_cannot_start_table_generation() {
+        let wrong = ["filename-fold", "/data", "--chek"].map(String::from);
+        assert!(arguments(&wrong).is_err());
+        let check = ["filename-fold", "--check", "/data"].map(String::from);
+        assert_eq!(
+            arguments(&check).unwrap(),
+            (vec!["filename-fold", "/data"], true)
+        );
+        let extras = ["filename-fold", "/data", "extra"].map(String::from);
+        assert!(arguments(&extras).is_err());
+    }
 }

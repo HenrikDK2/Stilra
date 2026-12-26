@@ -43,9 +43,28 @@ pub fn user() -> User {
     }
 }
 
-/// `Path.resolve()`: canonical when it exists, else the path itself.
-pub fn resolve(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+/// Resolve an existing prefix before appending missing components.
+pub fn resolve(path: &Path) -> Result<PathBuf> {
+    let absolute =
+        std::path::absolute(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut suffix = Vec::new();
+    for prefix in absolute.ancestors() {
+        match fs::canonicalize(prefix) {
+            Ok(mut resolved) => {
+                resolved.extend(suffix.into_iter().rev());
+                return Ok(crate::common::repo::normalize(&resolved));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                suffix.push(
+                    prefix
+                        .file_name()
+                        .ok_or_else(|| format!("unresolved {}", path.display()))?,
+                );
+            }
+            Err(error) => return Err(format!("{}: {error}", prefix.display())),
+        }
+    }
+    Err(format!("unresolved {}", path.display()))
 }
 
 /// Host home, or its entries other than the ancestors of paths mounted inside it.
@@ -135,7 +154,7 @@ pub fn host_paths(home: &Path, runtime: &str, mounted: &[PathBuf]) -> Vec<OsStri
     paths.into_iter().map(PathBuf::into_os_string).collect()
 }
 
-pub fn host_state_paths(home: &Path) -> Vec<PathBuf> {
+pub fn host_state_paths(home: &Path) -> Result<BTreeSet<PathBuf>> {
     let mut homes = vec![home.to_path_buf()];
     homes.extend(
         std::env::var_os("HOME")
@@ -149,9 +168,7 @@ pub fn host_state_paths(home: &Path) -> Vec<PathBuf> {
         paths.extend(value.filter(|path| path.is_absolute()));
     }
 
-    let set: BTreeSet<PathBuf> = paths.iter().map(|p| resolve(p)).collect();
-
-    set.into_iter().collect()
+    paths.iter().map(|path| resolve(path)).collect()
 }
 
 /// Fill the host cargo registry before the offline sandbox starts: it binds the registry

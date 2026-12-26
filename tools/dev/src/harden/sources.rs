@@ -146,31 +146,48 @@ pub fn ci_log(text: &str) -> Vec<Finding> {
 }
 
 /// Audit finding lines: `id | class | severity | file | cause [| cloud|owner]`.
-pub fn audit_lines(text: &str) -> Vec<Finding> {
+pub fn audit_lines(text: &str) -> Result<Vec<Finding>, String> {
     let mut found = Vec::new();
-    for line in text.lines() {
+    let mut table = false;
+    for (line_number, line) in text.lines().enumerate() {
         let cells: Vec<&str> = line
             .trim()
             .trim_matches('|')
             .split('|')
             .map(str::trim)
             .collect();
-        if cells.len() < 5
-            || cells[0].is_empty()
-            || cells[0].eq_ignore_ascii_case("id")
-            || !matches!(cells[1], "sec" | "bug")
+        if cells
+            .first()
+            .is_some_and(|id| id.eq_ignore_ascii_case("id"))
+            && cells.get(1) == Some(&"class")
         {
+            table = true;
             continue;
         }
+        let candidate = cells
+            .get(1)
+            .is_some_and(|class| matches!(*class, "sec" | "bug"));
+        let separator = line
+            .trim()
+            .bytes()
+            .all(|b| matches!(b, b'|' | b'-' | b':' | b' '));
+        if !candidate && !(table && line.trim_start().starts_with('|') && !separator) {
+            continue;
+        }
+        if cells.len() < 5 || !candidate || cells[..5].iter().any(|cell| cell.is_empty()) {
+            return Err(format!("line {}: malformed audit finding", line_number + 1));
+        }
         let severity = cells[2].to_lowercase();
+        if !SEVERITIES.contains(&severity.as_str()) {
+            return Err(format!(
+                "line {}: invalid audit severity {severity:?}",
+                line_number + 1
+            ));
+        }
         found.push(Finding {
             id: cells[0].into(),
             class: cells[1].into(),
-            severity: if SEVERITIES.contains(&severity.as_str()) {
-                severity
-            } else {
-                "medium".into()
-            },
+            severity,
             source: "audit".into(),
             file: cells[3].into(),
             evidence: cells
@@ -181,7 +198,7 @@ pub fn audit_lines(text: &str) -> Vec<Finding> {
             cause: cells[4].into(),
         });
     }
-    found
+    Ok(found)
 }
 
 /// All findings of one input: a crash directory, or a log, JSON, JUnit or audit file.
@@ -195,9 +212,22 @@ pub fn parse_path(path: &Path) -> Result<Vec<Finding>, String> {
         return Ok(junit(&text));
     }
     let name = path.to_string_lossy();
+    if path
+        .extension()
+        .is_some_and(|extension| matches!(extension.to_str(), Some("json" | "jsonl")))
+    {
+        for (index, line) in text
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| !line.trim().is_empty())
+        {
+            Json::parse(line)
+                .map_err(|error| format!("{}:{}: {error}", path.display(), index + 1))?;
+        }
+    }
     let mut found = deny_json(&text);
     found.extend(sanitizer_log(&name, &text, None));
     found.extend(ci_log(&text));
-    found.extend(audit_lines(&text));
+    found.extend(audit_lines(&text).map_err(|error| format!("{}: {error}", path.display()))?);
     Ok(found)
 }

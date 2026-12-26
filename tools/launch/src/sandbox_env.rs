@@ -1,7 +1,7 @@
 //! Pieces of the sandbox command line: bwrap argument builder, host binaries, GPU and cargo
 //! registry mounts, and the clean environment.
 
-use crate::common::Result;
+use crate::common::{Result, process::which};
 use crate::host::{self, User};
 use std::ffi::OsString;
 use std::fs;
@@ -33,20 +33,12 @@ impl Args {
     }
 }
 
-pub fn which(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-
-    std::env::split_paths(&path)
-        .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
-}
-
 /// A host FHS binary cannot load inside the Nix-store-only sandbox: use the dev shell's own.
-pub fn nix_binary(path: &str, name: &str) -> PathBuf {
-    let real = host::resolve(Path::new(path));
+pub fn nix_binary(path: &str, name: &str) -> Result<PathBuf> {
+    let real = host::resolve(Path::new(path))?;
 
     if real.starts_with("/nix/store/") {
-        return real;
+        return Ok(real);
     }
 
     host::resolve(&which(name).unwrap_or_else(|| PathBuf::from(path)))
@@ -57,7 +49,7 @@ pub fn make_profile_dir(args: &mut Args, clean: &mut Vec<(String, String)>) -> R
         return Ok(());
     };
 
-    let destination = host::resolve(Path::new(&raw));
+    let destination = host::resolve(Path::new(&raw))?;
     let err = |e: std::io::Error| format!("profile output {}: {e}", destination.display());
     fs::create_dir_all(&destination).map_err(err)?;
     let stamp = std::time::SystemTime::now()
@@ -135,12 +127,12 @@ pub fn gpu(args: &mut Args) {
     }
 }
 
-pub fn shell_bind(args: &mut Args, user: &User) -> String {
+pub fn shell_bind(args: &mut Args, user: &User) -> Result<String> {
     // Scripts with fixed interpreters or a minimal PATH cannot rely on the login shell.
     let interpreters = ["/bin/sh", "/bin/bash"];
 
     for path in interpreters {
-        args.bind("--ro-bind", nix_binary(path, "bash"), path);
+        args.bind("--ro-bind", nix_binary(path, "bash")?, path);
     }
 
     let shell = user.shell.clone();
@@ -150,7 +142,7 @@ pub fn shell_bind(args: &mut Args, user: &User) -> String {
         && !interpreters.contains(&shell.as_str())
     {
         // Terminals spawn the login shell; an FHS shell cannot load here either.
-        let mut source = host::resolve(Path::new(&shell));
+        let mut source = host::resolve(Path::new(&shell))?;
 
         if !source.starts_with("/nix/store/") {
             let name = Path::new(&shell)
@@ -158,13 +150,15 @@ pub fn shell_bind(args: &mut Args, user: &User) -> String {
                 .and_then(|n| n.to_str())
                 .unwrap_or("bash");
             let nix_shell = which(name).or_else(|| which("bash"));
-            source = nix_shell.map_or(source, |p| host::resolve(&p));
+            if let Some(path) = nix_shell {
+                source = host::resolve(&path)?;
+            }
         }
 
         args.bind("--ro-bind", source, &shell);
     }
 
-    shell
+    Ok(shell)
 }
 
 /// The host registry at its host path: cargo fingerprints registry crates by source path.
@@ -179,9 +173,14 @@ pub fn cargo_registry(
     let cargo = std::env::var_os("CARGO_HOME")
         .filter(|value| !value.is_empty())
         .map_or(home.join(".cargo"), PathBuf::from);
-    let cargo = host::resolve(&repo.join(cargo));
+    let configured = repo.join(cargo);
+    let cargo = match fs::canonicalize(&configured) {
+        Ok(path) => path,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => configured,
+        Err(error) => return Err(format!("{}: {error}", configured.display())),
+    };
     host::prefetch_registry(repo, &cargo)?;
-    let cargo = host::resolve(&cargo);
+    let cargo = host::resolve(&cargo)?;
     let mut mounts = Vec::new();
 
     for component in ["src", "cache", "index"] {

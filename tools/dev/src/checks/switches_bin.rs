@@ -100,6 +100,16 @@ pub fn binary_problems(binaries: &[(String, Vec<u8>)], names: &BTreeSet<String>)
 
 /// Build `crates` like nix does (release, no features) and return their binaries.
 pub fn release_binaries(crates: &BTreeSet<String>) -> Result<Vec<PathBuf>> {
+    let packages = cargo::packages()?;
+    let missing: Vec<_> = crates
+        .iter()
+        .filter(|name| !packages.iter().any(|package| &package.name == *name))
+        .collect();
+    if crates.is_empty() || !missing.is_empty() {
+        return Err(format!(
+            "invalid shipped crate selection, missing {missing:?}"
+        ));
+    }
     let target = repo::root().join(".target/rel");
     let mut command = std::process::Command::new("cargo");
 
@@ -121,7 +131,7 @@ pub fn release_binaries(crates: &BTreeSet<String>) -> Result<Vec<PathBuf>> {
         return Err("cargo build --release failed".to_string());
     }
 
-    Ok(cargo::packages()?
+    let binaries: Vec<_> = packages
         .iter()
         .filter(|package| crates.contains(&package.name))
         .flat_map(|package| {
@@ -131,7 +141,11 @@ pub fn release_binaries(crates: &BTreeSet<String>) -> Result<Vec<PathBuf>> {
                 .filter(|t| t.kinds.iter().any(|k| k == "bin"))
         })
         .map(|target_info| target.join("release").join(&target_info.name))
-        .collect())
+        .collect();
+    if binaries.is_empty() {
+        return Err("shipped crate selection contains no binaries".into());
+    }
+    Ok(binaries)
 }
 
 #[cfg(test)]

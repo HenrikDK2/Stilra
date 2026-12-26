@@ -1,6 +1,7 @@
 //! Cloud cache boundary, `dev-guard` and `wait-for` regressions (ports of cloud_cache.sh and
 //! dev_guard.sh).
 
+mod cache_integrity;
 mod dependency_cache;
 
 use std::fs;

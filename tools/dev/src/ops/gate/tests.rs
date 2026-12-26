@@ -43,6 +43,7 @@ fn journey_selection() {
         "packages/stilra-notifications/src/main.rs",
         "packages/stilra-panel/src/main.rs",
         "packages/stilra-files/src/main.rs",
+        "packages/stilra-wallpaper/main/src/default.conf",
         "examples/panel-fixtures.rs",
         "Cargo.lock",
         "rust-toolchain.toml",
@@ -69,4 +70,23 @@ fn shared_build_inputs_cannot_skip_session_journeys() {
     ] {
         assert!(journey_needed(&Some([path.to_owned()].into())), "{path}");
     }
+}
+
+#[test]
+fn panicked_and_failed_stages_remain_failures() {
+    let panic = guarded_stage(|| panic!("fixture stage"));
+    let child = guarded_stage(|| Stage {
+        code: 23,
+        seconds: 0.1,
+        log: None,
+        note: String::new(),
+    });
+    let independent = guarded_stage(|| Stage {
+        code: 0,
+        seconds: 0.1,
+        log: None,
+        note: String::new(),
+    });
+    assert!(panic.note.contains("panicked"));
+    assert_eq!([panic.code, child.code, independent.code], [1, 23, 0]);
 }

@@ -5,7 +5,7 @@
 )]
 
 use std::cell::RefCell;
-use std::fs;
+use std::fs::{self, File};
 use std::io::Read;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 use stilra_tool_common::json::Json;
+use stilra_tool_common::persist::Scratch;
 use stilra_tool_common::testing::TempDir;
 
 /// A disposable root plus helpers; spawned process groups are killed on drop.
@@ -22,7 +23,7 @@ pub struct LaunchCase {
 }
 
 /// A spawned fixture process leading its own process group.
-pub struct Spawned(pub Child);
+pub struct Spawned(pub Child, Scratch);
 
 impl LaunchCase {
     pub fn new(prefix: &str) -> Self {
@@ -40,43 +41,31 @@ impl LaunchCase {
         self.root.write(name, contents)
     }
 
-    /// Starts `command` in its own session-like process group with piped output.
+    /// Starts the command in its own process group with private output files.
     pub fn spawn(&self, mut command: Command) -> Spawned {
+        // Some fixtures run Git and inspect every file in their working tree.
+        let output =
+            Scratch::new(&std::env::temp_dir(), "launch-output").expect("fixture output directory");
+        let stdout = File::create(output.path().join("stdout")).expect("open fixture stdout");
+        let stderr = File::create(output.path().join("stderr")).expect("open fixture stderr");
         let child = command
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stdout(Stdio::from(stdout))
+            .stderr(Stdio::from(stderr))
             .process_group(0)
             .spawn()
             .expect("spawn fixture");
         self.children.borrow_mut().push(child.id());
-        Spawned(child)
+        Spawned(child, output)
     }
 
-    /// Runs `command` to completion in its own process group; a timeout kills it and panics.
-    pub fn run(&self, mut command: Command, timeout: Duration, reason: &str) -> Output {
-        let child = command
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0)
-            .spawn()
-            .expect("spawn fixture");
-        self.finish(Spawned(child), timeout, reason)
+    /// Runs the command to completion in its own process group.
+    pub fn run(&self, command: Command, timeout: Duration, reason: &str) -> Output {
+        self.finish(self.spawn(command), timeout, reason)
     }
 
-    /// Waits up to `timeout`; a timeout kills the group and fails with `reason`.
+    /// Waits up to the deadline, then takes a snapshot of both streams.
     pub fn finish(&self, child: Spawned, timeout: Duration, reason: &str) -> Output {
-        let mut child = child.0;
-        let drain = |pipe: Option<Box<dyn Read + Send>>| {
-            std::thread::spawn(move || {
-                let mut bytes = Vec::new();
-                if let Some(mut pipe) = pipe {
-                    let _ = pipe.read_to_end(&mut bytes);
-                }
-                bytes
-            })
-        };
-        let out = drain(child.stdout.take().map(|p| Box::new(p) as _));
-        let err = drain(child.stderr.take().map(|p| Box::new(p) as _));
+        let Spawned(mut child, output) = child;
         let deadline = Instant::now() + timeout;
         let status = loop {
             if let Some(status) = child.try_wait().unwrap() {
@@ -84,15 +73,24 @@ impl LaunchCase {
             }
             if Instant::now() >= deadline {
                 kill_group(child.id());
-                let _ = child.wait();
+                child.wait().expect("reap timed-out fixture");
                 panic!("{reason}");
             }
             std::thread::sleep(Duration::from_millis(10));
         };
+        let collect = |name| {
+            let file = File::open(output.path().join(name)).expect("open fixture output");
+            let length = file.metadata().expect("fixture output size").len();
+            let mut bytes = Vec::new();
+            file.take(length)
+                .read_to_end(&mut bytes)
+                .expect("read fixture output");
+            bytes
+        };
         Output {
             status,
-            stdout: out.join().unwrap(),
-            stderr: err.join().unwrap(),
+            stdout: collect("stdout"),
+            stderr: collect("stderr"),
         }
     }
 
