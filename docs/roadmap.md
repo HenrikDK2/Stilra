@@ -1,11 +1,12 @@
 # Stilra audit roadmap
 
-**Report only · snapshot `571ac43d5` · audit stopped by request during the first review**
+**Historical audit · snapshot `571ac43d5` · discovery stopped during the first review**
 
 The first snapshot covered 2,620 of 5,153 tracked entries. The second reached 2,788. At the requested stopping point, the audit had reviewed 2,869 entries, including 1,118 library entries, 952 package entries and 799 infrastructure entries. Another 117 were partially traced and 2,167 were mapped only. Measurement work crosses those boundaries. A reviewed file may still contain defects.
 
 ## Contents
 
+- [Current status](#current-status)
 - [Verification issues after the audit](#verification-issues-after-the-audit)
   - [VERIFY-01 · Bubblewrap UID mapping](#verify-01-bubblewrap-uid-mapping)
   - [VERIFY-02 · Bash on the Nix PATH](#verify-02-bash-on-the-nix-path)
@@ -20,6 +21,15 @@ The first snapshot covered 2,620 of 5,153 tracked entries. The second reached 2,
 - [Applications and compositor](#applications-and-compositor)
 - [Infrastructure and checks](#infrastructure-and-checks)
 - [Measurements and journeys](#measurements-and-journeys)
+
+## Current status
+
+At `db55da06d` this page tracks **651 entries**. The [historical register](#reading-the-findings) had 651 review IDs. Counting two additional evidence labels and two verification blockers, then removing four retired entries, gives the same total for a different set of findings. The original observations and proposed checks remain below.
+
+- The earlier 647-entry inventory omitted six IDs. `d280e9cde` added [Vulkan recovery tests](../libs/platform/sys-vulkan/src/vk/output_stage/tests/recovery.rs) for L7-capture (abandoned capture), L8a (cached light), L8b (missing ICC texture) and L8c (scanout format mismatch). Record device and modifier skips separately. `acc840b0e` added [empty rectangle checks](../libs/toolkit/ui-core/paint/src/rect.rs) for L58a and [tall cell reveal checks](../libs/toolkit/ui-core/src/grid.rs) for L58b.
+- `b32246fc1` retired HARNESS-01, H2a, H2b and H28-01 with the integrations removed in `274e3bd74`. Only HARNESS-01 and H28-01 had entries in the 647-entry inventory.
+- [Shared search](#shared-search-criteria) is implemented. Comparative measurements remain open. [P122](#task-manager) remains disproved by the fixture.
+- [VERIFY-01 and VERIFY-02](#verification-issues-after-the-audit) await end-to-end verification. The [screenshot reports](#screenshot-reports) and [physical HDR checks](#hdr-and-verification-limits) require separate evidence.
 
 ## Verification issues after the audit
 
@@ -72,7 +82,9 @@ On a build from before the HDR corrections, selecting the T3 Code window produce
 
 ## Shared search criteria
 
-SEARCH-01 and SEARCH-02 are requested and unimplemented. Files should find names and paths recursively below the current directory with Seek's matching quality. Reuse traversal and ranking while keeping launcher applications, recent suggestions, cache writes and result limits specific to Seek. Preserve Files visibility settings, selection and navigation. The search must remain responsive when the query or folder changes.
+`de3f84273` added [shared traversal, matching and ranking](../libs/services/desktop/search/src/path_search.rs) for Seek and Files. `069e9addc` corrected Files row actions and warm cache replay. Seek owns launcher applications, recent suggestions, cache writes and result limits. Files searches recursively below the current directory and cancels superseded queries.
+
+The [worker fixture](../packages/stilra-files/ops/src/lanes/search/tests.rs) covers native names, duplicate matches and visibility. The [Files journey](../packages/stilra-files/main/tests/journeys/journey_search.rs) observes key response, first results and completion on a small tree. A comparison of first result, completion, warm queries and interaction latency on the same large tree outside the home directory remains open.
 
 A useful acceptance fixture lives outside the home directory and contains more than eight matches, duplicate basenames, hidden descendants, unreadable directories, a link cycle and filenames that cannot round-trip through Unicode. Exclude unrelated higher-ranked results from a warm launcher. Check cancellation, updates during selection, correct open and rename targets, keyboard access and worker shutdown. Measure first result, completion, warm queries and interaction latency separately.
 
@@ -99,7 +111,7 @@ The first snapshot covered 566 review IDs through L163, P157, H39 and M44. The s
 
 - **Confirmed** and **Code evidence** describe observed results or source behavior. Hardware reachability and user impact may still need verification.
 - **Investigate** and **Needs verification** mark hypotheses, coverage gaps or possible costs. Each check below is proposed unless an observed result is explicitly stated.
-- **Disproved** retains a negative result to avoid repeating work. **Requested** identifies unimplemented product scope.
+- **Disproved** retains a negative result to avoid repeating work. **Implemented** identifies code changes and lists remaining verification separately.
 - **Owner approval required** marks protected work, including changes to developer checks, CI, baselines, toolchain or dependency policy. This is a scope restriction, independent of confidence. Upstream changes belong with the component owner.
 
 Source locations refer to the snapshot. Search by ID for an individual finding. The proposed checks are intended to distinguish the suspected failure from a passing control.
@@ -998,18 +1010,18 @@ First-commit telemetry misses some solid and overlay paths while continuing atom
 
 ### Shared search
 
-**SEARCH-01** · Requested · unimplemented
+**SEARCH-01** · Implemented · comparative timings pending
 
-Extend the existing desktop search worker so Seek and Files share traversal, query handling, matching and ranking. Keep launcher apps, recent-path injection, cache and top results scoped to Seek.
+Seek and Files share traversal, query handling, matching and ranking. See [shared search criteria](#shared-search-criteria) for the implementation and remaining measurements.
 
 - **Source** · `L104`, `libs/services/desktop/src/search.rs:85–232`, `libs/services/desktop/src/search/rank.rs:25–125`, `libs/services/desktop/src/search/files.rs:102–179`
 - **Verification** · Exercise both real consumers with exact, prefix, unordered tokens, typo and activity ties. Preserve the 17 passing Seek library tests and compare first-hit, completion and warm-query times.
 
 ### Files search
 
-**SEARCH-02** · Requested · unimplemented
+**SEARCH-02** · Implemented · large-tree latency measurements pending
 
-Replace the ordinary local filter with cancellable recursive search rooted at the current folder. Retain every match with native full-path identity, show parent context and preserve hidden and accent settings. Keep portal filtering and path completion local.
+The [Files worker](../packages/stilra-files/ops/src/lanes/search.rs) runs cancellable recursive search from the current folder. Retain every match with its native path and show its parent context. Preserve hidden and accent settings and keep portal filtering and path completion local.
 
 - **Source** · `L104`, `packages/stilra-files/core/src/entry/view.rs:8–19`, `packages/stilra-files/main/src/app/input.rs:91–119`, `packages/stilra-files/ops/src/lanes.rs:124–181`
 - **Verification** · Test deep and duplicate names, hidden entries, link cycles, inaccessible folders, stale generations, Escape and navigation. Verify open, rename, drag and delete target the selected path and measure first match, completion and input latency on large trees.
@@ -2390,7 +2402,7 @@ Selection animation can rescan expanded groups repeatedly even with a small visi
 The suspected scrollbar fixture filtering issue is disproved. The journey explicitly selects the flat list before pausing.
 
 - **Source** · `packages/stilra-task-manager/main/tests/journeys/journey_scrollbars.rs:46–65`
-- **Verification** · Keep the existing fixture. Confirm that the flat-list selection precedes the paused sample.
+- **Evidence** · At `db55da06d`, the [scrollbar journey](../packages/stilra-task-manager/main/tests/journeys/journey_scrollbars.rs) selects the flat list at line 64, clicks pause at line 65 and waits for the paused sample at line 66. Keep this order.
 
 **P123** · Investigate
 
