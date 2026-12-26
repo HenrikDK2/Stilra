@@ -245,12 +245,12 @@ fn pulse_masks_are_per_connection_and_replaceable() {
     assert_eq!(packet(&mut b), stilra_fakes::pulse_wire::event(0x11, 2));
     command(&mut a, 35, &number(0));
     assert_eq!(fake.subscription(), 2);
-    drop(b);
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while fake.subscription() != 0 {
-        assert!(Instant::now() < deadline);
-        std::thread::yield_now();
-    }
+
+    // The server removes the subscriber before closing its socket. The read
+    // timeout bounds the wait for that acknowledgement.
+    b.shutdown(std::net::Shutdown::Write).unwrap();
+    assert_eq!(b.read(&mut [0]).unwrap(), 0);
+    assert_eq!(fake.subscription(), 0);
 }
 
 #[test]
