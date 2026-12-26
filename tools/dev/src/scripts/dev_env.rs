@@ -161,9 +161,9 @@ fn cloud(bash: &Path, env: Env, root: &Path, command: &[String]) -> u8 {
 
 /// Default to caching registry libraries only for local Nix Cargo commands.
 fn shared_cache(env: &Env, command: &[String]) -> Result<Env, u8> {
-    let cache_deps = command.first().is_some_and(|cmd| cmd == "cargo")
-        && set(env, "STILRA_CACHE_LINKER")
-        && !set(env, "CI");
+    let nix_cargo =
+        command.first().is_some_and(|cmd| cmd == "cargo") && set(env, "STILRA_CACHE_LINKER");
+    let cache_deps = nix_cargo && !set(env, "CI");
     let get = |name: &str| {
         env.get(OsStr::new(name))
             // Even an empty compiler wrapper is an explicit Cargo override.
@@ -175,6 +175,19 @@ fn shared_cache(env: &Env, command: &[String]) -> Result<Env, u8> {
     let mut shell = env.clone();
 
     for (name, value) in super::shared_cache::settings(&get, jobs) {
+        if nix_cargo
+            && name == "RUSTC_WRAPPER"
+            && value.ends_with("/cache-deps")
+            && !Command::new(&value)
+                .arg("--check-config")
+                .args(command)
+                .env_clear()
+                .envs(env)
+                .status()
+                .is_ok_and(|status| status.success())
+        {
+            continue;
+        }
         shell.insert(name.into(), value.into());
     }
 

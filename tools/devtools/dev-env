@@ -198,6 +198,9 @@ dependency_cache() {
         [[ ! -v $name ]] || return 0
     done
     command -v sccache >/dev/null || return 0
+    if [[ $1 == cargo && -n ${STILRA_CACHE_LINKER:-} ]]; then
+        "$root/tools/scripts/dev/cache-deps" --check-config "$@" || return 0
+    fi
     export RUSTC_WRAPPER=$root/tools/scripts/dev/cache-deps
 }
 
@@ -228,14 +231,14 @@ flags=$custom"
             fresh_tool || build_tool
         fi
         [[ $tool != kit ]] || export KIT_ROOT=$root
-        [[ $tool != run || ${1:-} != cargo ]] || dependency_cache "$1"
+        [[ $tool != run || ${1:-} != cargo ]] || dependency_cache "$@"
         exec "$binary" "$@"
         ;;
     *)
         prepare
         # shellcheck source=/dev/null
         [[ -z $saved ]] || source "$saved"
-        dependency_cache "$1"
+        dependency_cache "$@"
         exec "$@"
         ;;
 esac

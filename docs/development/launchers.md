@@ -16,7 +16,7 @@ Checkouts reuse verified `run` and `kit` binaries keyed by source, configuration
 
 ## Native caches and worktrees
 
-Local Nix builds (`just build-dev`, `just run cargo …`, `tools/scripts/dev/dev cargo …`) share eligible debug registry libraries through sccache. Workspace builds stay incremental. Custom wrappers take precedence. `STILRA_SCCACHE=0` disables sharing. CI and native cloud opt in with `STILRA_SCCACHE=deps`.
+Local Nix builds (`just build-dev`, `just run cargo …`, `tools/scripts/dev/dev cargo …`) share eligible debug registry libraries through sccache. Workspace builds stay incremental. Automatic caching skips compiler overrides in Cargo configuration or the environment and commands using `--config`. `STILRA_SCCACHE=0` disables sharing. CI and native cloud opt in with `STILRA_SCCACHE=deps`.
 
 Canonical checkout keys over 230 bytes are hashed. Explicit targets stay private. `seed-target` skips busy caches, primary checkouts, private targets and configs naming a linker path, and builds `stilra-launch` outside the worktree target. Cloud scripts (`cloud-env`, `doctor` and siblings) wrap `stilra-dev` subcommands.
 

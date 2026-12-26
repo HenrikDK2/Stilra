@@ -272,34 +272,60 @@ fn only_registry_dev_libraries_enter_the_dependency_cache() {
 #[test]
 fn local_cargo_defaults_to_dependency_cache_only_without_overrides() {
     let tmp = TempDir::new("local cache");
-    let bin = tmp.path();
+    let repo = tmp.path();
+    for dir in [".git", "tools/devtools", "tools/scripts/dev"] {
+        fs::create_dir_all(repo.join(dir)).unwrap();
+    }
+    for file in ["tools/devtools/dev-env", "tools/scripts/dev/cache-deps"] {
+        fs::copy(root().join(file), repo.join(file)).unwrap();
+    }
     executable(
-        &bin.join("cargo"),
-        "#!/bin/sh\necho \"${RUSTC_WRAPPER-unset}\"",
+        &repo.join("cargo"),
+        r#"#!/bin/sh
+if [ "$1" = -Zunstable-options ]; then
+    echo "$BUILD_CONFIG"
+else
+    echo "${RUSTC_WRAPPER-unset}"
+fi"#,
     );
-    executable(&bin.join("sccache"), "#!/bin/sh\nexit 1");
-    let run = |settings: &[(&str, &str)]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_stilra-dev"))
-            .args(["dev", "cargo", "--version"])
-            .current_dir(root())
-            .env_clear()
-            .env("STILRA_DEV_ENV", "1")
-            .env("STILRA_CACHE_LINKER", "/stable/mold-linker")
-            .env(
-                "PATH",
-                format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()),
-            )
-            .envs(settings.iter().copied())
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{out:?}");
-        String::from_utf8(out.stdout).unwrap()
-    };
-    assert!(run(&[]).ends_with("/tools/scripts/dev/cache-deps\n"));
-    assert_eq!(run(&[("STILRA_SCCACHE", "0")]), "unset\n");
-    assert_eq!(run(&[("CI", "true")]), "unset\n");
-    assert_eq!(run(&[("RUSTC_WRAPPER", "")]), "\n");
-    assert_eq!(run(&[("RUSTC", "custom")]), "unset\n");
+    executable(&repo.join("sccache"), "#!/bin/sh\nexit 1");
+    for bash in [false, true] {
+        let run = |settings: &[(&str, &str)], args: &[&str]| {
+            let mut cmd = if bash {
+                Command::new(repo.join("tools/devtools/dev-env"))
+            } else {
+                let mut cmd = Command::new(env!("CARGO_BIN_EXE_stilra-dev"));
+                cmd.arg("dev");
+                cmd
+            };
+            let out = cmd
+                .arg("cargo")
+                .args(args)
+                .current_dir(repo)
+                .env_clear()
+                .env("STILRA_DEV_ENV", "1")
+                .env("STILRA_CACHE_LINKER", "/stable/mold-linker")
+                .env("BUILD_CONFIG", r#"{"build":{}}"#)
+                .env(
+                    "PATH",
+                    format!("{}:{}", repo.display(), std::env::var("PATH").unwrap()),
+                )
+                .envs(settings.iter().copied())
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        assert!(run(&[], &[]).ends_with("/tools/scripts/dev/cache-deps\n"));
+        assert_eq!(run(&[("STILRA_SCCACHE", "0")], &[]), "unset\n");
+        assert_eq!(run(&[("CI", "true")], &[]), "unset\n");
+        assert_eq!(run(&[("RUSTC_WRAPPER", "")], &[]), "\n");
+        assert_eq!(run(&[("RUSTC", "custom")], &[]), "unset\n");
+        let custom = r#"{"build":{"rustc-wrapper":"/custom/wrapper"}}"#;
+        assert_eq!(run(&[("BUILD_CONFIG", custom)], &[]), "unset\n");
+        assert_eq!(run(&[], &["--config", "my.toml"]), "unset\n");
+        assert_eq!(run(&[], &["build", "--config=my.toml"]), "unset\n");
+    }
 }
 
 #[test]

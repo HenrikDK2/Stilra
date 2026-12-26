@@ -2,6 +2,18 @@
 # Cargo's optional rustc wrapper. Share only plain registry libraries across checkouts.
 # Never give a redirected compiler, incremental unit or program to the cache.
 set -eu
+# Ask the pinned Cargo to merge ancestor and CARGO_HOME settings itself.
+# Skip caching if the command could select a different configuration. Cargo
+# will report any invalid configuration when it runs the original command.
+if [[ ${1:-} == --check-config ]]; then
+    for arg; do
+        case $arg in --config | --config=* | -C* | +*) exit 1 ;; esac
+    done
+    build=$(cargo -Zunstable-options config get build --format=json 2>/dev/null) || exit 1
+    [[ $build == '{"build":{'* && $build != *'"rustc'* ]]
+    exit
+fi
+
 # Cargo invokes rustc with the registry crate as its working directory.
 checkout=${BASH_SOURCE[0]%/tools/scripts/dev/cache-deps}
 cacheable() {

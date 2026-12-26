@@ -119,7 +119,8 @@
               just bench-stress --hidden-workspace
                                     Profile hidden-window retention
               just bench CRATE      Compare a crate's benchmarks with origin/dev
-              just --list           See every command
+              just --list           See everyday commands
+              just commands         See the full catalog
 
             Stress captures, logs and ZIPs: .target/stress/
             Guides: docs/development/README.md and docs/development/profiling.md
