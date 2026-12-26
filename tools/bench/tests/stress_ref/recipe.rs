@@ -233,17 +233,36 @@ fn release_build_selects_each_shipped_package_alone() {
     let calls = calls(&root);
     let mut packages = Vec::new();
 
+    let tools = ["stilra-bench", "stilra-dev", "stilra-launch"];
     for call in calls.iter().filter(|call| call[1] == "build") {
-        let selected: Vec<_> = call.iter().skip_while(|word| *word != "-p").collect();
-        assert_eq!(selected.len(), 3, "one -p PACKAGE --bins: {call:?}");
-        for flag in ["--release", "--locked"] {
-            assert!(call.contains(&flag.to_owned()), "{flag}: {call:?}");
+        let package = call[6].as_str();
+        let mut expected = vec![
+            "cargo",
+            "build",
+            "--quiet",
+            "--locked",
+            "--release",
+            "-p",
+            package,
+        ];
+        if tools.contains(&package) {
+            // These packages also declare fixture binaries that must never ship.
+            expected.extend(["--bin", package]);
+        } else {
+            expected.push("--bins");
         }
-        packages.push(selected[1].as_str());
+
+        assert_eq!(call, &expected);
+        packages.push(package);
     }
 
-    for shipped in ["stilra-wm", "stilra-files", "stilra-panel", "wm-session"] {
-        assert!(packages.contains(&shipped), "{shipped}: {packages:?}");
+    let unique: std::collections::HashSet<_> = packages.iter().copied().collect();
+    assert_eq!(unique.len(), packages.len(), "duplicate release build");
+    for shipped in ["stilra-wm", "stilra-files", "stilra-panel", "wm-session"]
+        .into_iter()
+        .chain(tools)
+    {
+        assert!(unique.contains(shipped), "{shipped}: {packages:?}");
     }
     for harness in [
         "wm-bench",
@@ -251,7 +270,7 @@ fn release_build_selects_each_shipped_package_alone() {
         "stilra-fakes",
         "stilra-journey-boot",
     ] {
-        assert!(!packages.contains(&harness), "{harness} must not ship");
+        assert!(!unique.contains(harness), "{harness} must not ship");
     }
 }
 
