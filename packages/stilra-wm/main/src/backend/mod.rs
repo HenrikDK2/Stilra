@@ -12,7 +12,6 @@ pub(crate) fn initial_frame(
     poll: &Poll,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(kms) = kms {
-        kms.open_inputs(state)?;
         state.reveal_login();
         kms.draw(state, None)?;
     } else if state.clock.fake_kms

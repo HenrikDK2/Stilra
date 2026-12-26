@@ -20,7 +20,7 @@ Files R4 [sharing](../usage/samba.md) pins devices. Workers need admin approval 
 
 Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](../usage/desktop.md#focus-indicator) measures per-window dwell.
 
-[Greeter handoff](../usage/display-handoff.md) defaults on without boot passphrases.
+Default [greeter handoff](../usage/display-handoff.md) excludes passphrase boots. [Startup](startup.md).
 
 [Rendering, graphs, thumbnails](render-measurements.md). [Test cache](testing.md#result-cache). Memory trim (Task Manager scratch, `CroppedSurface::free_memory`, `LayerViews::trim_released`, `Text::trim_idle`, `Shapes::clear_masks`, `EffectImages`, `shm_copy`, `tune_heap`, scroll/reclaim).
 

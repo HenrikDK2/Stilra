@@ -126,8 +126,17 @@ fn first_frame(
     headless: &mut backend::headless::Events,
     restricted: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    if !restricted && kms.as_mut().is_some_and(|session| session.inherit_link()) {
-        state.begin_login(&[state.outputs[0].id]);
+    if let Some(kms) = &mut kms {
+        if !restricted && kms.inherit_link() {
+            state.begin_login(&[state.outputs[0].id]);
+        }
+
+        kms.open_inputs(state)?;
+        if !restricted && state.session.programs.wallpaper_wanted() {
+            // Answer output binds queued during input setup before the cold draw.
+            state.dispatch_clients(display)?;
+            state.flush_client_events(display)?;
+        }
     }
 
     let poll = state.sync.poll.clone();
