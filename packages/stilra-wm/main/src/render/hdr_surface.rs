@@ -1,4 +1,6 @@
 mod coverage;
+mod foreground;
+pub(crate) use foreground::Foregrounds;
 mod gpu;
 #[cfg(feature = "unit-tests")]
 mod gpu_tests;

@@ -53,7 +53,7 @@ fn native_scene(alpha: bool) -> Option<Scene> {
         surface.image.alpha = alpha;
         surface.hints.color = Some(Box::new(SurfaceColor::described_for_test(film())));
         paint(surface, 0);
-        for row in surface.image.pixels.chunks_exact_mut(128 * 4) {
+        for row in surface.image.pixels.as_chunks_mut::<{ 128 * 4 }>().0 {
             for (i, pixel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let value = [80, 110, 130, 192][(i / 8) % 4];
                 *pixel = if alpha {
@@ -150,4 +150,46 @@ fn separate_popups_leave_the_gap_over_alpha_hdr_native() {
     );
     assert_eq!(sample(&full, x + 56), sample(&before, x + 56));
     assert_ne!(sample(&full, x), sample(&before, x));
+}
+
+#[stilra_unit::test]
+fn textured_hover_over_translucent_hdr_changes_only_one_pixel() {
+    let Some(mut scene) = native_scene(true) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+    let before = codes(&mut scene.state);
+    let rect = Rect::new(ORIGINS[1] + 48, 48, 16, 16);
+    let index = place(&mut scene, rect, 2);
+    let state = &mut scene.state;
+    let popup = &mut state.surfaces[index];
+    popup.image.alpha = true;
+    paint(popup, 0);
+    popup.image.pixels.fill(0);
+    state.dirty.add(rect);
+    assert!(
+        before == codes(state),
+        "clear ARGB texture changed native alpha"
+    );
+    state.materialize_pixels(index, crate::profile::storage::Read::Hdr);
+    let popup = &mut state.surfaces[index];
+    popup.image.pixels[..4].fill(128);
+    popup.damage.clear();
+    popup.damage.add(Rect::new(0, 0, 1, 1));
+    state.render.gpu.as_mut().unwrap().damage(popup);
+    state.dirty.add(Rect::new(rect.x, rect.y, 1, 1));
+    let hover = codes(state);
+    assert_ne!(sample(&hover, rect.x), sample(&before, rect.x));
+    let changed = before
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(hover.as_chunks::<4>().0.iter())
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(changed, 1);
+    state.dirty.add(state.bounds());
+    assert!(
+        hover == codes(state),
+        "one-pixel hover differed from full redraw"
+    );
 }

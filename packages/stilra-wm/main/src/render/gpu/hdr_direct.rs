@@ -12,7 +12,7 @@ use wm_core::layout::Rect;
 
 /// One visible output-space HDR surface intersecting this frame's PQ damage.
 pub(super) struct HdrLayer {
-    pub id: u32,
+    pub texture: u32,
     pub opaque: bool,
     pub above: Rect,
     /// Where the native image lies; `content` clips it.
@@ -83,6 +83,20 @@ impl HdrScratch {
             if state.overlay_shows(surface.id) {
                 continue;
             }
+            if let Some(parts) = state.hdr.foregrounds.get(surface.id) {
+                let transform = shader(&output.frame_transform(), false);
+                for &content in &parts.shadow {
+                    self.layers.push(HdrLayer {
+                        texture: surface.id,
+                        opaque: false,
+                        above: Rect::default(),
+                        buffer: surface.buffer_rect(),
+                        content,
+                        transform,
+                    });
+                }
+                continue;
+            }
             let Some(image) = surface.image.hdr.as_deref() else {
                 continue;
             };
@@ -119,7 +133,7 @@ impl HdrScratch {
             };
             for &piece in pieces {
                 self.layers.push(HdrLayer {
-                    id: surface.id,
+                    texture: super::hdr::native_texture(surface.id),
                     opaque,
                     above: if opaque { above } else { Rect::default() },
                     buffer,

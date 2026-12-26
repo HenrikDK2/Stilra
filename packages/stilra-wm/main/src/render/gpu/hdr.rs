@@ -240,8 +240,12 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
                 if !visible(clip) {
                     continue;
                 }
-                let texture = native_texture(layer.id);
-                light.texture(texture, area(layer.buffer), area(clip), &layer.transform)?;
+                light.texture(
+                    layer.texture,
+                    area(layer.buffer),
+                    area(clip),
+                    &layer.transform,
+                )?;
                 record_pass(2, clip, &layer.transform);
                 let above = layer.above.clip(clip);
                 if visible(above) {

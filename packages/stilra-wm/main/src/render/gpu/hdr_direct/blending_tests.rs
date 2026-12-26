@@ -2,7 +2,7 @@ use super::*;
 
 fn layer(id: u32, opaque: bool, content: Rect) -> HdrLayer {
     HdrLayer {
-        id,
+        texture: id,
         opaque,
         above: Rect::default(),
         buffer: content,

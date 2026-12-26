@@ -1,5 +1,5 @@
 //! How each HDR image reaches the frame: as it is, over the scene, or as its SDR copy.
-use super::{Shadow, hdr_content, mirror};
+use super::{Shadow, foreground, hdr_content, mirror};
 use crate::{
     effects::Scene,
     render::{image_rect, visibility},
@@ -9,8 +9,16 @@ use crate::{
 use wm_core::layout::Rect;
 
 pub(crate) fn plan(state: &mut State) {
+    if !prepare(state, true) {
+        // A popup exceeded the partition limit. The regular scene handles it.
+        prepare(state, false);
+    }
+}
+
+fn prepare(state: &mut State, textures: bool) -> bool {
+    state.hdr.foregrounds.clear();
     if !state.hdr.active || state.dirty.is_empty() {
-        return;
+        return true;
     }
 
     let scene = Scene {
@@ -43,118 +51,48 @@ pub(crate) fn plan(state: &mut State) {
             continue;
         }
 
-        let intersects = |r: Rect| {
-            let a = area.clip(r);
-            a.w > 0 && a.h > 0
-        };
-
         // Keep the native image under SDR popups. The main scene accumulates
         // their premultiplied pixels over transparent black at this depth.
         let opaque = visibility::opaque_image(surface, area);
         let mut coverage = h.coverage.borrow_mut();
         coverage.clear();
-        let mut fits = true;
-        let mut above = Rect::default();
-        let mut include = |overlap: Rect| {
-            if !overlap.is_empty() {
-                above = above.union(overlap);
-                fits = fits && (opaque || coverage.cut(area, overlap));
-            }
-        };
-        let mut filtered = false;
-        for upper in scene.ordered().skip(i + 1) {
-            let Some(tile) = upper.visual.map(|v| v.tile).or(upper.rect) else {
-                continue;
-            };
-            let overlap = tile.clip(area);
-            if overlap.is_empty() || state.overlay_shows(upper.id) {
-                continue;
-            }
-            let backdrop = state.render.effects_enabled
-                && (upper.material.effects.blur > 0 || upper.material.effects.frost > 0);
-            if upper.image.solid_pixel == Some([0; 4])
-                && !upper.decoration.border
-                && !backdrop
-                && !(state.render.effects_enabled && upper.material.force_opaque)
-            {
-                continue;
-            }
-            if image_rect(upper).clip(overlap) == overlap
-                && upper
-                    .image
-                    .hdr
-                    .as_deref()
-                    .and_then(super::Image::output_path)
-                    .is_some()
-            {
-                continue;
-            }
-            include(overlap);
-            filtered |= backdrop;
-        }
-        if let Some(banner) = &state.overlays.banner {
-            include(banner.rect.clip(area));
-        }
-        if let Some(flash) = state.bell_flash_rect() {
-            include(flash.clip(area));
-        }
-        // Closing snapshots follow normal windows in scene::paint_rects.
-        if surface.order.layer <= 0 {
-            for visual in state
-                .render
-                .anim
-                .ghosts
-                .iter()
-                .filter_map(|ghost| ghost.drawn)
-            {
-                include(visual.tile.clip(area));
-            }
-            if surface.order.root.is_none()
-                && let Some(preview) = state.tile_preview_bounds()
-            {
-                include(preview.clip(area));
-            }
-        }
-        let effects_below = state.render.effects_enabled
-            && scene.ordered().take_while(|w| w.id != surface.id).any(|w| {
-                w.rect.is_some_and(intersects)
-                    && (w.material.effects.blur > 0 || w.material.effects.frost > 0)
-            });
-        // One across several monitors takes the path all of them have.
-        let direct = fits
-            && state.render.output_color.is_some()
-            && area.clip(drawn) == area
-            && !state.render.anim.scene_overlay()
-            && (!state.mixed_hdr()
-                || state
-                    .outputs
-                    .iter()
-                    .any(|output| output.hdr && area.clip(output.canvas) == area))
-            && !effects_below
-            && surface.full_opacity()
-            && surface.material.effects.blur == 0
-            && surface.material.effects.frost == 0
-            && !state.veil_active()
-            && !state.capture.covers(area);
+        let foreground::Stack {
+            above,
+            fits,
+            filtered,
+            replay,
+        } = foreground::stack(
+            state,
+            surface,
+            area,
+            scene.ordered().skip(i + 1),
+            (!opaque).then_some(&mut coverage),
+            textures,
+        );
+        let direct = fits && eligible(state, &scene, surface, area);
         let over = direct && !opaque;
-        let copy = direct
-            && !over
-            && surface.image.ten_bit
-            && state.model.fullscreen(surface.id)
-            && state
-                .render
-                .output_color
-                .as_ref()
-                .is_some_and(|o| o.description == h.source);
-        let path = if copy {
-            "copy"
-        } else if over {
-            "over"
-        } else if direct {
-            "direct"
-        } else {
-            "fallback"
-        };
+        if over && replay {
+            let native = if above.is_empty() {
+                std::slice::from_ref(&area)
+            } else {
+                coverage.native.as_slice()
+            };
+            for upper in scene
+                .ordered()
+                .skip(i + 1)
+                .filter(|s| foreground::texture(s))
+            {
+                if state.overlay_shows(upper.id) {
+                    continue;
+                }
+                for &piece in native {
+                    if !state.hdr.foregrounds.add(upper, piece) {
+                        return false;
+                    }
+                }
+            }
+        }
+        let path = path_for(state, surface, h, direct, over);
 
         h.above.set(if direct { above } else { Rect::default() });
         h.shadow
@@ -169,6 +107,7 @@ pub(crate) fn plan(state: &mut State) {
     prepare_shadows(state);
 
     state.hdr.active = active;
+    true
 }
 
 /// Clears the SDR rows under HDR overlays and redraws the SDR copy of HDR images that
@@ -202,5 +141,55 @@ fn prepare_shadows(state: &mut State) {
             mirror(h, shadow, full, state.shm.pool.as_ref());
             h.stale = false;
         }
+    }
+}
+
+fn eligible(state: &State, scene: &Scene<'_>, surface: &crate::state::Surface, area: Rect) -> bool {
+    let effects_below = state.render.effects_enabled
+        && scene.ordered().take_while(|w| w.id != surface.id).any(|w| {
+            w.rect.is_some_and(|r| !r.clip(area).is_empty())
+                && (w.material.effects.blur > 0 || w.material.effects.frost > 0)
+        });
+    // One across several monitors takes the path all of them have.
+    state.render.output_color.is_some()
+        && area.clip(state.drawn_area()) == area
+        && !state.render.anim.scene_overlay()
+        && (!state.mixed_hdr()
+            || state
+                .outputs
+                .iter()
+                .any(|output| output.hdr && area.clip(output.canvas) == area))
+        && !effects_below
+        && surface.full_opacity()
+        && surface.material.effects.blur == 0
+        && surface.material.effects.frost == 0
+        && !state.veil_active()
+        && !state.capture.covers(area)
+}
+
+fn path_for(
+    state: &State,
+    surface: &crate::state::Surface,
+    image: &super::Image,
+    direct: bool,
+    over: bool,
+) -> &'static str {
+    if !direct {
+        return "fallback";
+    }
+    if over {
+        return "over";
+    }
+    if surface.image.ten_bit
+        && state.model.fullscreen(surface.id)
+        && state
+            .render
+            .output_color
+            .as_ref()
+            .is_some_and(|o| o.description == image.source)
+    {
+        "copy"
+    } else {
+        "direct"
     }
 }

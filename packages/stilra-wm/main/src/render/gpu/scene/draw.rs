@@ -126,6 +126,11 @@ pub(in super::super) fn draw(
                         blit(frame, surface.id, &place, clip.clip(piece), opacity)?;
                     }
                 }
+                _ if focus && let Some(parts) = state.hdr.foregrounds.get(surface.id) => {
+                    for &piece in &parts.native {
+                        blit(frame, surface.id, &place, clip.clip(piece), opacity)?;
+                    }
+                }
                 _ => blit(frame, surface.id, &place, clip, opacity)?,
             }
         }

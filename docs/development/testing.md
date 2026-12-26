@@ -8,10 +8,10 @@
 
 ## Journeys
 
-Group `tests/journey_*.rs` in `tests/journeys/main.rs` or `tests/<group>/main.rs`. Use one module per file, one link per group and `file::case`. Bound waits by focus, map or reply events.
+Group `tests/journey_*.rs` in `tests/journeys/main.rs` or `tests/<group>/main.rs`. One module/file, one link/group, `file::case`. Use bounded waits for focus, map or reply events.
 
-- Merge matching journeys. Preserve assertions, risks, docs and paths. Separate apps, boots, fixtures or distinct failures.
-- Journeys and `just session` use the default [config](../../tools/fixtures/standard-config) and wallpaper. Add only functional settings.
+- Merge matching journeys. Preserve assertions, risks, docs and paths. Separate apps, boots, fixtures or failures.
+- Journeys and `just session` use the default [config](../../tools/fixtures/standard-config) and wallpaper. Only override functional settings.
 - Reuse [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs).
 - For a child’s virtual clock, call `stilra_journey::clock_page` before spawning.
 - Sandbox only, inside `tools/scripts/dev/dev`: `tools/scripts/dev/sandbox env cargo nextest run --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. [nextest.toml](../../.config/nextest.toml) kills hangs; `cargo test` collides on `XDG_RUNTIME_DIR`.
@@ -35,7 +35,7 @@ KVM [CI](ci.md) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot.
 
 ## HDR
 
-[WM tests](../../packages/stilra-wm/main/src/render/views/tests/hdr/interaction.rs) check popup luminance. [Vulkan](../../libs/platform/sys-vulkan/tests/vk_hdr_ultrawide.rs) compares incremental/full SDR encoding across x=4096 on both HDR paths.
+[WM tests](../../packages/stilra-wm/main/src/render/views/tests/hdr/interaction.rs) check popup luminance. Planes must preserve compositor gains. [Vulkan](../../libs/platform/sys-vulkan/tests/vk_hdr_ultrawide.rs) checks incremental/full SDR across x=4096 through both HDR paths.
 
 ## Hardware
 

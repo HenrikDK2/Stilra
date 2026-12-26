@@ -4,6 +4,7 @@ use wm_core::config::HdrMode;
 #[derive(Default)]
 pub(crate) struct HdrPolicy {
     pub(crate) active: bool,
+    pub(crate) foregrounds: crate::render::hdr_surface::Foregrounds,
     pub(crate) per_output: Option<bool>,
     /// `output NAME { hdr }` of the loaded config, kept for runtime re-evaluation.
     pub(crate) named: Vec<(String, HdrMode)>,
