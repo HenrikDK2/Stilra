@@ -8,6 +8,7 @@
 
 pub(crate) mod clock;
 mod data;
+mod mesa;
 
 use std::{
     ffi::OsString,
@@ -37,6 +38,8 @@ const KEEP: &[&str] = &[
     "XDG_CONFIG_DIRS",
     "VK_DRIVER_FILES",
     "VK_ICD_FILENAMES",
+    mesa::EGL,
+    mesa::GBM,
     "XCURSOR_PATH",
     "TMPDIR",
     "LP_NUM_THREADS",
@@ -172,18 +175,12 @@ fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
         Err(error) => return error,
     };
 
-    // The sandbox has the Nix store, but no host /run/opengl-driver.
-    // Let Xwayland find the dev shell's EGL vendor and GBM backend.
-    if let Some(mesa) = std::env::var_os("WM_APPS_MESA").map(PathBuf::from)
-        && mesa.starts_with("/nix/store")
-    {
-        command
-            .env(
-                "__EGL_VENDOR_LIBRARY_FILENAMES",
-                mesa.join("share/glvnd/egl_vendor.d/50_mesa.json"),
-            )
-            .env("GBM_BACKENDS_PATH", mesa.join("lib/gbm"));
-    }
+    mesa::configure(
+        &mut command,
+        Path::new("/etc/stilra/headless-fixtures"),
+        Path::new("/nix/store"),
+        std::env::var_os("WM_APPS_MESA").as_deref().map(Path::new),
+    );
 
     command.envs(environment.iter().copied());
 

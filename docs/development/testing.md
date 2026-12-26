@@ -14,7 +14,7 @@ Group in `tests/<group>/main.rs`. Set absolute focus, mapping and reply deadline
 - Reuse [helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs).
 - Call `stilra_journey::clock_page` before spawning virtual-clock children.
 - Sandbox only, inside `tools/scripts/dev/dev`: `tools/scripts/dev/sandbox env cargo nextest run --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. [nextest.toml](../../.config/nextest.toml) kills hangs; `cargo test` collides on `XDG_RUNTIME_DIR`.
-- Sandbox clears variables. Use `env` or `/etc/stilra/headless-fixtures`. Mount `/bin/sh` and `/bin/bash` read-only. `WM_APPS_MESA` supplies Xwayland EGL/GBM.
+- Sandbox clears variables. Use `env` or `/etc/stilra/headless-fixtures`. Mount `/bin/sh` and `/bin/bash` read-only. Only the headless sandbox uses `WM_APPS_MESA` for Xwayland EGL/GBM. Other hosts retain their driver settings.
 - Scratch: `$TMPDIR`, never `/tmp`. Rust launch fixtures ([helpers](../../tools/launch/tests/launch_case/mod.rs)).
 
 ## Harness
