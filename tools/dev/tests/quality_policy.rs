@@ -83,9 +83,35 @@ fn quality_checks_names_without_rewriting_formatting() {
     );
 }
 
+fn docs_repo(branch: &str, name: &str) -> Repo {
+    let repo = Repo::new(branch, name);
+    repo.write("AGENTS.md", "Project rules.\n");
+    std::os::unix::fs::symlink("AGENTS.md", repo.dir.join("CLAUDE.md")).unwrap();
+    repo
+}
+
+#[test]
+fn docs_require_a_direct_link_to_the_project_rules() {
+    let repo = docs_repo("test/agent-link", "agent-link");
+    let link = repo.dir.join("CLAUDE.md");
+    let reject = || {
+        let run = check(&repo, &["check-docs"]);
+        assert_eq!(run.code, 1, "{}", run.stderr);
+        assert!(run.stderr.contains("CLAUDE.md must link to AGENTS.md"));
+    };
+    assert_eq!(check(&repo, &["check-docs"]).code, 0);
+    std::fs::remove_file(&link).unwrap();
+    reject();
+    repo.write("CLAUDE.md", "AGENTS.md");
+    reject();
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink("README.md", &link).unwrap();
+    reject();
+}
+
 #[test]
 fn docs_check_keeps_plain_path_references_and_rejects_missing_targets() {
-    let repo = Repo::new("test/paths", "paths");
+    let repo = docs_repo("test/paths", "paths");
     let path = ["docs", "asset.txt"].join("/");
     repo.write(&path, "asset");
     repo.write("tools/scripts/tool", &path);
@@ -100,7 +126,7 @@ fn docs_check_keeps_plain_path_references_and_rejects_missing_targets() {
 
 #[test]
 fn docs_are_reachable_from_project_readmes() {
-    let repo = Repo::new("test/docs", "docs");
+    let repo = docs_repo("test/docs", "docs");
     repo.write("README.md", "[Guide](docs/README.md)\n");
     repo.write(
         "docs/README.md",
@@ -120,7 +146,7 @@ fn docs_are_reachable_from_project_readmes() {
 
 #[test]
 fn docs_word_limit_counts_markdown_markup_and_preserves_input() {
-    let repo = Repo::new("test/docs-length", "docs-length");
+    let repo = docs_repo("test/docs-length", "docs-length");
     // Heading, fences and table contribute thirteen words beyond the code text.
     let exact = format!(
         "# Overview\n\n```text\n{}\n```\n\n| Detail |\n| --- |\n| Value |\n",
@@ -149,7 +175,7 @@ fn docs_word_limit_counts_markdown_markup_and_preserves_input() {
 
 #[test]
 fn docs_word_limit_keeps_reference_exemptions_specific() {
-    let repo = Repo::new("test/docs-data", "docs-data");
+    let repo = docs_repo("test/docs-data", "docs-data");
     let reference = ["docs", "reference"].join("/");
     repo.write("README.md", &format!("[Reference]({reference})\n"));
 
@@ -177,7 +203,7 @@ fn docs_word_limit_keeps_reference_exemptions_specific() {
 
 #[test]
 fn roadmap_exemption_is_exact_and_still_checks_links() {
-    let repo = Repo::new("test/docs-roadmap", "docs-roadmap");
+    let repo = docs_repo("test/docs-roadmap", "docs-roadmap");
     let roadmap = "docs/roadmap.md";
     repo.write("README.md", &format!("[Roadmap]({roadmap})\n"));
     let long = "word ".repeat(401);
@@ -201,7 +227,7 @@ fn roadmap_exemption_is_exact_and_still_checks_links() {
 
 #[test]
 fn docs_word_limit_is_400_for_agent_pages_too() {
-    let repo = Repo::new("test/docs-agents-cap", "docs-agents-cap");
+    let repo = docs_repo("test/docs-agents-cap", "docs-agents-cap");
     let role = ["docs", "agents", "roles", "worker.md"].join("/");
     let normal = ["docs", "normal.md"].join("/");
     repo.write("README.md", &format!("[Normal]({normal})\n"));
@@ -228,7 +254,7 @@ fn docs_word_limit_is_400_for_agent_pages_too() {
 
 #[test]
 fn docs_word_limit_ignores_other_repository_markdown_and_non_markdown() {
-    let repo = Repo::new("test/docs-scope", "docs-scope");
+    let repo = docs_repo("test/docs-scope", "docs-scope");
     let asset = ["docs", "asset.txt"].join("/");
     repo.write("README.md", &format!("[Asset]({asset})\n"));
 
@@ -243,7 +269,7 @@ fn docs_word_limit_ignores_other_repository_markdown_and_non_markdown() {
 
 #[test]
 fn docs_word_limit_reports_unreadable_markdown() {
-    let repo = Repo::new("test/docs-unreadable", "docs-unreadable");
+    let repo = docs_repo("test/docs-unreadable", "docs-unreadable");
     let readme = repo.dir.join("README.md");
     std::fs::write(&readme, [b'#', b' ', 0xff]).unwrap();
     let run = check(&repo, &["check-docs"]);
@@ -259,7 +285,7 @@ fn docs_word_limit_reports_unreadable_markdown() {
 
 #[test]
 fn docs_word_limit_allows_deleted_documents() {
-    let repo = Repo::new("test/docs-deleted", "docs-deleted");
+    let repo = docs_repo("test/docs-deleted", "docs-deleted");
     let guide = ["docs", "old-guide.md"].join("/");
     repo.write("README.md", &format!("[Guide]({guide})\n"));
     repo.write(&guide, "Old guide\n");

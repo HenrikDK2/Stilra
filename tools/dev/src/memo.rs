@@ -135,6 +135,7 @@ fn key(check: &str) -> Option<String> {
         digest.update(name);
         match std::fs::symlink_metadata(path) {
             Ok(meta) if meta.is_symlink() => {
+                digest.update(b"\0link\0");
                 digest.update(
                     std::fs::read_link(path)
                         .ok()?
@@ -142,7 +143,10 @@ fn key(check: &str) -> Option<String> {
                         .as_encoded_bytes(),
                 );
             }
-            Ok(meta) if meta.is_file() => digest.update(&std::fs::read(path).ok()?),
+            Ok(meta) if meta.is_file() => {
+                digest.update(b"\0file\0");
+                digest.update(&std::fs::read(path).ok()?);
+            }
             _ => digest.update(b"\0absent"),
         }
         digest.update(&[0]);

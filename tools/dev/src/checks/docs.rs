@@ -301,6 +301,12 @@ fn problems_in(files: &[String]) -> Vec<String> {
 pub fn check() -> Result<()> {
     let files = git::working_files(&[])?;
     let mut problems = super::docs_style::problems(&files);
+    if !repo::root().join("AGENTS.md").is_file()
+        || !std::fs::read_link(repo::root().join("CLAUDE.md"))
+            .is_ok_and(|target| target == Path::new("AGENTS.md"))
+    {
+        problems.push("CLAUDE.md must link to AGENTS.md".into());
+    }
     let files: Vec<String> = files
         .into_iter()
         .filter(|p| repo::root().join(p).is_file())

@@ -105,18 +105,51 @@ pub fn measure() -> Vec<Row> {
     } else {
         format!("calls avg of {sessions} transcripts")
     };
-    let latencies = latencies();
+
+    let chances = [DEV_CRATE, LAUNCHER_CRATE].map(|(_, paths)| calls::built_probability(paths));
+    session_rows(
+        calls,
+        &source,
+        latencies(),
+        [cold_dev(), cold_launcher()],
+        chances,
+    )
+}
+
+fn session_rows(
+    calls: [f64; 4],
+    source: &str,
+    latencies: [Result<f64, String>; 4],
+    compiles: [Result<f64, String>; 2],
+    chances: [f64; 2],
+) -> Vec<Row> {
     let groups = [DEV_CRATE, LAUNCHER_CRATE];
-    let compiles = [cold_dev(), cold_launcher()];
-    let chances = groups.map(|(_, paths)| calls::built_probability(paths));
     let mut rows = Vec::new();
     let mut total = 0.0;
     let mut counted = [false; 2];
 
     for (i, (tool, latency)) in TOOLS.iter().zip(&latencies).enumerate() {
+        let metric = format!("session {tool}");
+        // The run wrapper has its own rustc build outside both Cargo groups.
+        if *tool == "run" {
+            match latency {
+                Ok(seconds) => {
+                    let cost = calls[i] * seconds;
+                    let note = format!(
+                        "{:.0} calls x {seconds:.3}s (latency only); {source}",
+                        calls[i]
+                    );
+                    total += cost;
+                    rows.push(Row::new(metric, cost, note));
+                }
+                Err(error) => rows.push(Row::failed(metric, error.clone())),
+            }
+
+            continue;
+        }
+
         let group = usize::from(*tool == "launcher");
         let (name, _) = groups[group];
-        let metric = format!("session {tool}");
 
         match (latency, &compiles[group]) {
             (Ok(latency), Ok(compile)) => {
@@ -146,4 +179,26 @@ pub fn measure() -> Vec<Row> {
     ));
 
     rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn standalone_run_only_pays_for_calls_even_if_the_dev_build_fails() {
+        let rows = session_rows(
+            [3.0, 1.0, 2.0, 1.0],
+            "fixture",
+            [Ok(0.5), Ok(1.0), Ok(2.0), Ok(0.25)],
+            [Err("build failed".into()), Ok(4.0)],
+            [1.0, 0.5],
+        );
+        assert_eq!(rows[0].metric, "session run");
+        assert_eq!(rows[0].seconds, 1.5);
+        assert!(rows[0].note.contains("latency only"));
+        assert_eq!(rows[1].seconds, -1.0);
+        assert_eq!(rows[3].seconds, 2.25);
+        assert_eq!(rows[4].seconds, 3.75);
+    }
 }
