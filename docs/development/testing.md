@@ -25,7 +25,7 @@ App journeys rebuild wallpaper and [`journey-wm`](../../packages/stilra-wm/journ
 
 Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`. `stilra-fakes` gates gcr and keyring fakes behind `polkit` (default on).
 
-[VKMS](../../nix/tests/desktop-monitors.nix) checks overview’s single-monitor CRC change. [CI](ci.md) requires `/dev/kvm`. `just vm-test` rejects filters. `vm-test REDUCED` covers greeter boot only. [Session VM](../../nix/tests/session.nix) logs via PATH and tests the packaged entry, greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching. See `.target/logs/vm-test.log`. [Stress VM](../../nix/tests/stress.nix) checks [hidden-window lifecycle](hidden-workspaces.md), scene identity, client destruction, memory, ZIP and timings in isolated main and HEAD sandboxes.
+[VKMS](../../nix/tests/desktop-monitors.nix) checks overview’s single-monitor CRC change. [CI](ci.md) requires `/dev/kvm`. `just vm-test` rejects filters. `vm-test REDUCED` covers greeter boot only. [Session VM](../../nix/tests/session.nix) tests packaged login with PATH logging, greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching. See `.target/logs/vm-test.log`. [Stress VM](../../nix/tests/stress.nix) checks [hidden-window lifecycle](hidden-workspaces.md), scene identity, client destruction, memory, ZIP and timings in isolated main and HEAD sandboxes.
 
 ## Result cache
 
