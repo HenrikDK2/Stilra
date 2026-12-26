@@ -25,7 +25,7 @@ build:
 
 # Build the compositor for development.
 build-dev:
-    @cargo dev-build --quiet --locked -p stilra-wm
+    @tools/devtools/dev-env cargo dev-build --quiet --locked -p stilra-wm
 
 # Run journeys and workspace tests.
 [private]
