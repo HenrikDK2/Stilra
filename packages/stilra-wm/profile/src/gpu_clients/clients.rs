@@ -51,25 +51,8 @@ pub fn client_summary(events: &[crate::events::Event], surfaces: &Value) -> Valu
         .map(|event| event["ts"].f())
         .reduce(f64::max)
         .unwrap_or(0.0);
-    let mut ordered: Vec<&Value> = events.iter().map(|event| &**event).collect();
-    // perf-ok: stable order matters (ties keep input order)
-    ordered.sort_by(|a, b| {
-        a["ts"]
-            .f()
-            .partial_cmp(&b["ts"].f())
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-
-    for event in ordered {
-        let name = event["name"].s();
-
-        let key = if GPU_SURFACE.contains(&name) && gpu_pass(event) {
-            int(&event["args"]["arg3"])
-        } else if PATHS.contains(&name) || SETUP.contains(&name) {
-            int(&event["args"]["arg0"])
-        } else {
-            continue;
-        };
+    let ordered = surface_events(events);
+    for (key, event) in ordered {
         let row = rows.entry(key).or_insert_with(|| {
             keys.push(key);
             Row::default()
@@ -142,4 +125,42 @@ fn observe(row: &mut Row, event: &Value) {
         row.cpu
             .push((start, start + crate::py::round0(event["dur"].f() * 1000.0)));
     }
+}
+
+fn surface_events(events: &[crate::events::Event]) -> Vec<(i128, &Value)> {
+    let mut ordered: Vec<_> = events
+        .iter()
+        .filter_map(|event| {
+            let name = event["name"].s();
+            let key = if GPU_SURFACE.contains(&name) && gpu_pass(event) {
+                int(&event["args"]["arg3"])
+            } else if PATHS.contains(&name) || SETUP.contains(&name) {
+                int(&event["args"]["arg0"])
+            } else {
+                return None;
+            };
+            Some((key, &**event))
+        })
+        .collect();
+    // perf-ok: stable order matters (ties keep input order)
+    ordered.sort_by(|a, b| crate::num::cmp(&a.1["ts"], &b.1["ts"]));
+    ordered
+}
+#[test]
+fn sort_input_excludes_unrelated_jobs() {
+    let events = [
+        "gpu-job-fence",
+        "surface-buffer",
+        "gpu-job-dependency",
+        "surface-applied",
+    ]
+    .map(|name| std::rc::Rc::new(obj! {"name"=>name,"ts"=>3,"args"=>obj!{"arg0"=>7}}));
+    let ordered = surface_events(&events);
+    assert_eq!(
+        ordered
+            .iter()
+            .map(|(_, event)| event["name"].s())
+            .collect::<Vec<_>>(),
+        ["surface-buffer", "surface-applied"]
+    );
 }

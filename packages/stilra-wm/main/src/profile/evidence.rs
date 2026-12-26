@@ -32,6 +32,8 @@ fn settings() -> profile::Settings {
 /// Start the trace recording and the wm-owned resource sampler together.
 pub(super) fn start_recording() {
     stilra_sys::test_only!(stilra_sys::opt::set_profiling(true));
+    wm_profile_report::gauges::scanout::reset();
+    wm_profile_report::gauges::shm_routes::reset();
     profile::start_with(settings());
     resources::start();
     // The loop thread's policy and nice decide how late its wakes run; nice is offset by 20
@@ -239,9 +241,10 @@ pub(super) use super::memory::write_snapshot as memory_snapshot;
 /// `profiler.json`: what the profiler itself costs.
 /// `rings` is `profile::ring_bytes()`, read on the control thread that owns private lanes.
 pub(super) fn overhead(
+    snapshot: &CaptureGauges,
+    samples: &[(i64, u64)],
     out: &mut impl Write,
     rings: (usize, usize, usize),
-    overwritten: usize,
     loop_block_ns: u64,
     owner: &wm_profile_report::frames::gauges::Gauges,
 ) -> io::Result<()> {
@@ -280,32 +283,44 @@ pub(super) fn overhead(
         reserved,
         resident,
         occupied,
-        overwritten,
+        snapshot.overwritten,
         loop_block_ns
     )?;
-    gauges(out)?;
+    gauges(out, snapshot, samples)?;
     opt_switches(out)?;
     owner.write(out)?;
     writeln!(out, "}}")
 }
 
-/// The gauges beside the resource sampler: VRAM from its ring, scanout and shm-route counts,
-/// and the CPU sampler (kernel inclusion, drops and lost samples). Counts only.
-fn gauges(out: &mut impl Write) -> io::Result<()> {
-    use wm_profile_report::gauges::{cpu_sampler, scanout, shm_routes, vram};
+use wm_profile_report::gauges::{cpu_sampler, scanout, shm_routes, vram};
 
-    let mut ring = Vec::new();
-    profile::resources::export(&mut ring, 0)?;
-    let samples = vram::parse_samples(&String::from_utf8_lossy(&ring), std::process::id());
+pub(super) struct CaptureGauges {
+    overwritten: usize,
+    scanout: scanout::Counts,
+    routes: Vec<(shm_routes::Key, u64)>,
+}
 
+pub(super) fn capture_gauges(overwritten: usize) -> CaptureGauges {
+    CaptureGauges {
+        overwritten,
+        scanout: scanout::read(),
+        routes: shm_routes::rows(),
+    }
+}
+
+fn gauges(
+    out: &mut impl Write,
+    snapshot: &CaptureGauges,
+    samples: &[(i64, u64)],
+) -> io::Result<()> {
     out.write_all(b",")?;
     let mut sim = Vec::new();
     stilra_sys_vulkan::vk::write_memory_gauges(&mut sim)?;
-    vram::write_with_sim(out, &samples, &[], &sim)?;
+    vram::write_with_sim(out, samples, &[], &sim)?;
     out.write_all(b",")?;
-    scanout::write(out, scanout::read())?;
+    scanout::write(out, snapshot.scanout)?;
     out.write_all(b",")?;
-    shm_routes::write(out, &shm_routes::rows())?;
+    shm_routes::write(out, &snapshot.routes)?;
     out.write_all(b",")?;
     cpu_sampler::write(out, profile::cpu_stats().as_ref())
 }

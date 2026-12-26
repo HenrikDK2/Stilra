@@ -5,34 +5,14 @@ use crate::events::{Applied, Events};
 use crate::json::{self, Dict, Style, Value};
 use crate::session_segments::Recording;
 use crate::trace_counters::{counters, thread_counters};
-use crate::{diag_stats, evidence, flows, gpu_clients, obj, repaint};
+use crate::{evidence, flows, gpu_clients, obj};
 use std::collections::HashSet;
 use std::fs;
-use std::io::{self, BufWriter, Write};
+use std::io::{self, BufWriter, Read, Write};
 use std::path::Path;
-use std::rc::Rc;
 
-/// Compositor event names with their own bucket.
-const NAMED: [&str; 11] = [
-    "surface-commit",
-    "event-handler",
-    "capture-frame",
-    "profile-marker",
-    "pointer-motion",
-    "pointer-delivery",
-    "motion-cpu",
-    "compose-damage",
-    "cursor-path",
-    "cursor-refused",
-    "shm-route",
-];
-const FLOW: [&str; 3] = ["surface-applied", "surface-superseded", "output-frame"];
+mod buckets;
 const GPU_LANE_TID: i64 = 2147483647;
-
-fn repaint_event(name: &str) -> bool {
-    repaint::WORK.iter().any(|(work, _)| *work == name)
-        || matches!(name, "repaint-wait" | "surface-applied" | "surface-buffer")
-}
 
 /// What the merge learned besides the events: per-file loss and producers, applied commits.
 #[derive(Default)]
@@ -47,77 +27,15 @@ pub struct Merged {
 
 /// An event's start in ns.
 pub fn stamp(event: &Value) -> i64 {
-    crate::py::round0(event["ts"].f() * 1000.0)
+    match event["ts"] {
+        Value::Int(ns) => ns.saturating_mul(1000),
+        _ => crate::py::round0(event["ts"].f() * 1000.0),
+    }
 }
 
 struct Export<'a> {
     name: String,
     analyzer_kinds: &'a HashSet<&'a str>,
-}
-
-impl Export<'_> {
-    /// File `event` into its buckets; moves it into the last one (clones only for extra buckets).
-    fn bucket(&self, merged: &mut Merged, event: Value) {
-        let name = event["name"].s();
-        let compositor = self.name == "wm.trace.json";
-        merged.work.observe(compositor, name, &event);
-        let analyzer = compositor && self.analyzer_kinds.contains(name);
-        // `None` stands for the event's own name, read back once the event is kept.
-        let mut targets: Vec<Option<&'static str>> = Vec::new();
-
-        if event["ph"].s() == "C" && name.starts_with("memory:") {
-            targets.push(Some("memory"));
-        }
-
-        if compositor {
-            if diag_stats::is_kind(name) && event["ph"].s() != "M" {
-                targets.push(Some("diagnosis"));
-            }
-
-            if repaint_event(name) {
-                targets.push(Some("repaint"));
-            }
-
-            if NAMED.contains(&name) || crate::attribution::FRAME_KINDS.contains(&name) {
-                targets.push(None);
-            }
-
-            if FLOW.contains(&name) {
-                targets.push(Some("flow"));
-            }
-
-            if name == "surface-applied" {
-                let args = &event["args"];
-
-                if let (Value::Int(surface), Value::Int(_)) = (&args["arg0"], &args["arg1"]) {
-                    merged.applied.add(*surface);
-                }
-            }
-
-            if gpu_clients::observed(&event) {
-                targets.push(Some("gpu_clients"));
-            }
-        }
-
-        if targets.is_empty() && !analyzer {
-            return;
-        }
-
-        // One shared event per trace record, whatever the number of buckets.
-        let event = Rc::new(event);
-
-        if analyzer {
-            merged
-                .events
-                .analyzer
-                .push(event["name"].s(), Rc::clone(&event));
-        }
-
-        for target in targets {
-            let target = target.unwrap_or_else(|| event["name"].s());
-            merged.events.push(target, Rc::clone(&event));
-        }
-    }
 }
 
 /// What [`merge`] reads besides the producer files.
@@ -136,15 +54,22 @@ pub fn merge(
     inputs: &Inputs<'_>,
     mut recording: Option<&mut Recording>,
 ) -> io::Result<Merged> {
-    let mut paths: Vec<_> = fs::read_dir(directory)?
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.ends_with(".trace.json"))
-        })
-        .collect();
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        if entry
+            .file_name()
+            .as_encoded_bytes()
+            .ends_with(b".trace.json")
+        {
+            if !entry.file_type()?.is_file() || entry.file_name().to_str().is_none() {
+                return Err(io::Error::other(
+                    "expected regular trace file with UTF-8 name",
+                ));
+            }
+            paths.push(entry.path());
+        }
+    }
     paths.sort_unstable();
     let mut stream = BufWriter::with_capacity(1 << 20, target);
     stream.write_all(br#"{"displayTimeUnit":"ns","traceEvents":["#)?;
@@ -170,13 +95,19 @@ pub fn merge(
             .and_then(|n| n.to_str())
             .unwrap_or_default()
             .to_owned();
-        let bytes = fs::read(path)?;
+        let mut bytes = Vec::new();
+        stilra_sys::fs::open_regular(path)?.read_to_end(&mut bytes)?;
         let (data, ranges) = json::parse_split(&bytes, "traceEvents")?;
         let source = Source {
             name: &name,
             data: &data,
             bytes: &bytes,
-            ranges: ranges.unwrap_or_default(),
+            ranges: ranges.ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("{name} missing traceEvents array"),
+                )
+            })?,
         };
 
         export(
@@ -198,8 +129,7 @@ pub fn merge(
     stream
         .into_inner()
         .map_err(io::IntoInnerError::into_error)?
-        .sync_data()
-        .ok();
+        .sync_data()?;
 
     Ok(merged)
 }
@@ -222,14 +152,7 @@ impl Source<'_> {
     }
 }
 
-fn export(
-    merged: &mut Merged,
-    source: Source<'_>,
-    inputs: &Inputs<'_>,
-    recording: Option<&mut Recording>,
-    write: &mut impl FnMut(&Value) -> io::Result<()>,
-) -> io::Result<()> {
-    let (name, data, capture) = (source.name, source.data, inputs.capture);
+fn producer(merged: &mut Merged, name: &str, data: &Value) -> Value {
     let provenance = data["profile"]
         .as_dict()
         .cloned()
@@ -250,6 +173,17 @@ fn export(
             .insert(name, data["overwrittenEvents"].clone());
     }
 
+    provenance
+}
+fn export(
+    merged: &mut Merged,
+    source: Source<'_>,
+    inputs: &Inputs<'_>,
+    recording: Option<&mut Recording>,
+    write: &mut impl FnMut(&Value) -> io::Result<()>,
+) -> io::Result<()> {
+    let (name, data, capture) = (source.name, source.data, inputs.capture);
+    let provenance = producer(merged, name, data);
     if evidence::clock_mismatch(capture, &provenance) {
         return Ok(());
     }
@@ -306,6 +240,13 @@ fn export(
     for event in history.map(Ok).chain(events) {
         let event = event?;
 
+        if let Some(record) = crate::services::component_record(data, name, &event) {
+            merged
+                .events
+                .analyzer
+                .services
+                .push((name.to_owned(), record));
+        }
         if !(compositor && gpu_clients::gpu_pass(&event)) {
             write(&event)?;
             exporter.bucket(merged, event);

@@ -111,15 +111,29 @@ pub(super) fn resolve(
         }
     };
 
+    let mut matched = std::collections::HashSet::new();
     for &(kind, start) in &requests {
         let end = if NEW_SURFACE.contains(&kind) {
             first_present
                 .iter()
                 .filter(|(surface, at)| {
-                    **at >= start && first_commit.get(surface).is_some_and(|c| *c >= start)
+                    !matched.contains(*surface)
+                        && (kind != LAUNCHER
+                            || app_ids.get(surface).is_some_and(|id| {
+                                matches!(
+                                    id.as_str(),
+                                    "stilra-seek" | "seek" | "launcher" | "stilra-launcher"
+                                )
+                            }))
+                        && first_commit
+                            .get(surface)
+                            .is_some_and(|c| *c >= start && *c <= **at)
                 })
-                .map(|(_, at)| *at)
-                .min()
+                .min_by_key(|(surface, at)| (**at, **surface))
+                .map(|(&surface, &at)| {
+                    matched.insert(surface);
+                    at
+                })
         } else {
             presents
                 .get(presents.partition_point(|&flip| flip < start))

@@ -17,21 +17,27 @@ use crate::rule_text::{
 const PROFILER_OWN: &str = "Profiler rings resident";
 
 /// MiB of profiler ring growth of process `pid` over the capture.
-fn profiler_own_mib(data: &Value, pid: &Value) -> f64 {
-    let rows = data["memory"]["owners"]
-        .items()
-        .iter()
-        .filter(|row| row["pid"] == *pid && row["source"].s() == PROFILER_OWN);
+fn profiler_own_mib(data: &Value, pid: &Value, started: &Value) -> f64 {
+    let rows = data["memory"]["owners"].items().iter().filter(|row| {
+        row["pid"] == *pid
+            && row["process_start_ticks"] == *started
+            && row["source"].s() == PROFILER_OWN
+    });
     num::sum(rows.map(|row| &row["growth"])).f() / MIB
 }
 
 /// `(pid, name, (mono ns, PSS MiB) samples)`.
-type Series<'a> = (&'a Value, &'a Value, Vec<(i64, f64)>);
+type Series<'a> = (&'a Value, &'a Value, &'a Value, Vec<(i64, f64)>);
 /// `(pid, name, first (mono ns, process), last (mono ns, process))`.
 type Span<'a> = (&'a Value, &'a Value, (i64, &'a Value), (i64, &'a Value));
 
 fn key_of(process: &Value) -> String {
-    format!("{}\0{}", repr(&process["pid"]), repr(&process["name"]))
+    format!(
+        "{}\0{}\0{}",
+        repr(&process["pid"]),
+        repr(&process["name"]),
+        repr(&process["started"])
+    )
 }
 
 /// The larger or smaller float: the first unless the second is
@@ -56,9 +62,14 @@ pub fn memory_growth(
         for process in sample["processes"].items() {
             if !process["pss_kib"].is_null() {
                 let row = series.entry(key_of(process), || {
-                    (&process["pid"], &process["name"], Vec::new())
+                    (
+                        &process["pid"],
+                        &process["name"],
+                        &process["started"],
+                        Vec::new(),
+                    )
                 });
-                row.2
+                row.3
                     .push((sample["mono_ns"].i(), process["pss_kib"].f() / 1024.0));
             }
         }
@@ -66,10 +77,10 @@ pub fn memory_growth(
 
     let mut found = Vec::new();
 
-    for (pid, name, rows) in series.values() {
+    for (pid, name, started, rows) in series.values() {
         let (first, last) = (rows[0], rows[rows.len() - 1]);
         let seconds = (last.0 - first.0) as f64 / 1e9;
-        let own = py_max(0.0, profiler_own_mib(data, pid));
+        let own = py_max(0.0, profiler_own_mib(data, pid, started));
         let total = last.1 - first.1;
         let growth = total - py_min(own, py_max(total, 0.0));
         let base = if 1.0 > first.1 { 1.0 } else { first.1 };
@@ -99,7 +110,9 @@ pub fn memory_growth(
 
             found.push(
                 Finding::new("memory-growth", 1, 0, symptom, numbers)
-                    .culprit(obj! { "process" => *name, "pid" => *pid })
+                    .culprit(
+                        obj! { "process" => *name, "pid" => *pid,"process_start_ticks"=>*started },
+                    )
                     .make(),
             );
         }

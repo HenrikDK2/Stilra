@@ -82,22 +82,44 @@ impl BeforeCopy {
     /// (per-mapping Pss rounds down, so Pss totals may read up to 1 KiB per mapping lower).
     /// Saves the second page-table walk; the window becomes the smaps read's.
     pub(super) fn rollup_from_smaps(&mut self, smaps: &str, window: Window) {
-        let mut sums = [None::<u64>; ROLLUP.len()];
+        fn finish(sums: &mut [Option<u64>], seen: [bool; ROLLUP.len()]) {
+            for (sum, present) in sums.iter_mut().zip(seen) {
+                if !present {
+                    *sum = None;
+                }
+            }
+        }
+        let mut sums = [Some(0_u64); ROLLUP.len()];
+        let mut seen = [false; ROLLUP.len()];
+        let mut started = false;
         for line in smaps.lines() {
+            if line
+                .split_whitespace()
+                .next()
+                .is_some_and(|range| range.contains('-') && !range.contains(':'))
+            {
+                if started {
+                    finish(&mut sums, seen);
+                }
+                started = true;
+                seen.fill(false);
+                continue;
+            }
             let Some((key, rest)) = line.split_once(':') else {
                 continue;
             };
             let Some(slot) = ROLLUP.iter().position(|(_, name)| *name == key) else {
                 continue;
             };
-            if let Some(value) = rest
-                .split_whitespace()
+            let mut fields = rest.split_whitespace();
+            let value = fields
                 .next()
                 .and_then(|v| v.parse::<u64>().ok())
-            {
-                sums[slot] = Some(sums[slot].unwrap_or(0) + value);
-            }
+                .filter(|_| fields.next() == Some("kB") && !seen[slot]);
+            sums[slot] = sums[slot].zip(value).and_then(|(a, b)| a.checked_add(b));
+            seen[slot] = true;
         }
+        finish(&mut sums, seen);
         self.rollup = sums;
         self.window = window;
     }

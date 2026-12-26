@@ -192,7 +192,7 @@ pub fn details(path: &Path, stat: &Dict) -> Value {
     );
     row.insert(
         "fds",
-        if fd_paths.is_empty() {
+        if !fd_inventory_complete {
             Value::Null
         } else {
             fd_paths.len().into()

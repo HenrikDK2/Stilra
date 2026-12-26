@@ -107,3 +107,23 @@ fn wakeup_data_keeps_every_source_and_timer_while_the_report_points_to_the_rest(
     let lines = markdown(&obj! {"wakeups" => vec![report]}).join("\n");
     assert!(lines.contains("10 more in report.json"), "{lines}");
 }
+
+#[test]
+fn no_cpu_file_means_unknown_overhead() {
+    let wake = obj! {"component"=>"wm","pid"=>7};
+    let result = self_cost(&[], &[wake], 1.);
+    assert!(result[0]["cpu_drain_cpu_percent"].is_null());
+    assert!(result[0]["resource_sampler_cpu_percent"].is_null());
+}
+
+#[test]
+fn overhead_distinguishes_zero_from_a_reused_pid() {
+    let row = |start, ns| obj! {"component"=>"wm","pid"=>7,"process_start_ticks"=>start,"drain_cpu_ns"=>ns};
+    let cpu = [row(4, 900), row(5, 0)].map(|data| {
+        let stacks = Stacks::locate(&data, &mut Requests::default());
+        (data, stacks)
+    });
+    let result = self_cost(&cpu, &[row(5, 0), row(6, 0)], 1.);
+    assert_eq!(result[0]["cpu_drain_cpu_percent"].as_f64(), Some(0.));
+    assert!(result[1]["cpu_drain_cpu_percent"].is_null());
+}

@@ -4,8 +4,29 @@ use super::checkpoint::{Identity, Window, identity, uint, window};
 use crate::json::Value;
 use crate::obj;
 
+fn resident(process: &Value, read: Window) -> Option<u64> {
+    let coverage = &process["gpu_fdinfo"];
+    if !coverage.is_null() {
+        if coverage["status"].s() != "complete" {
+            return None;
+        }
+        let observed = window(coverage, "observed_ns", "sample_end_ns")?;
+        if observed.start < read.start || observed.end > read.end {
+            return None;
+        }
+    }
+    let mut values = process["gpu_memory_bytes"]
+        .as_dict()?
+        .iter()
+        .filter(|(key, _)| key.ends_with("/drm-resident-vram"))
+        .map(|(_, value)| uint(value));
+    let first = values.next()??;
+    values.try_fold(first, |sum, value| sum.checked_add(value?))
+}
+
 pub(super) fn peak(samples: &[Value], phase: Window, expected: Option<Identity>) -> Value {
     let mut rows = Vec::new();
+    let mut vram = Vec::new();
     let mut excluded = 0;
     let mut missing_time = 0;
     let mut missing_pss = 0;
@@ -40,6 +61,9 @@ pub(super) fn peak(samples: &[Value], phase: Window, expected: Option<Identity>)
             wrong_identity += 1;
             continue;
         }
+        if let Some(bytes) = resident(process, read) {
+            vram.push((read.end, bytes));
+        }
         if let Some(pss) = uint(&process["pss_kib"]) {
             rows.push((read, pss));
         } else {
@@ -58,18 +82,20 @@ pub(super) fn peak(samples: &[Value], phase: Window, expected: Option<Identity>)
     let trailing = observed.map(|_| phase.end - covered_end);
     max_gap = max_gap.max(phase.end - covered_end);
     obj! {
-        "status" => if observed.is_some() { "observed" } else { "unavailable" },
-        "peak_kib" => observed.map(|(_, pss)| *pss),
-        "peak_start_ns" => observed.map(|(read, _)| read.start),
-        "peak_end_ns" => observed.map(|(read, _)| read.end),
-        "sample_count" => rows.len(),
-        "leading_gap_ns" => leading,
-        "trailing_gap_ns" => trailing,
-        "max_gap_ns" => max_gap,
-        "boundary_excluded" => excluded,
-        "missing_sample_window" => missing_time,
-        "missing_pss" => missing_pss,
-        "identity_excluded" => wrong_identity,
-        "basis" => "Whole periodic read windows inside the phase; unobserved gaps can hide a higher peak.",
-    }
+           "status" => if observed.is_some() { "observed" } else { "unavailable" },
+    "vram"=>obj!{"samples"=>vram.len(),"peak_bytes"=>vram.iter().map(|(_,bytes)|*bytes).max(),
+    "end_bytes"=>vram.iter().max_by_key(|(end,_)|*end).map(|(_,bytes)|*bytes)},
+           "peak_kib" => observed.map(|(_, pss)| *pss),
+           "peak_start_ns" => observed.map(|(read, _)| read.start),
+           "peak_end_ns" => observed.map(|(read, _)| read.end),
+           "sample_count" => rows.len(),
+           "leading_gap_ns" => leading,
+           "trailing_gap_ns" => trailing,
+           "max_gap_ns" => max_gap,
+           "boundary_excluded" => excluded,
+           "missing_sample_window" => missing_time,
+           "missing_pss" => missing_pss,
+           "identity_excluded" => wrong_identity,
+           "basis" => "Whole periodic read windows inside the phase; unobserved gaps can hide a higher peak.",
+       }
 }

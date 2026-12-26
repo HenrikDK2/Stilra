@@ -175,7 +175,7 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
         "idle_budget",
         dumps.map_or(Value::Null, |dumps| dumps.summarize(seconds, &answers)),
     );
-    data.set("idle_motion", idle_motion::summarize(events));
+    data.set("idle_motion", idle_motion::summarize(events, capture));
     data.set(
         "gauges",
         gauges::summarize(
@@ -204,6 +204,7 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
         "phase_diagnostics",
         memory_diagnostics::write(directory, samples, capture)?,
     );
+    add_phase_vram(data, &memory_data);
     data.set("memory", memory_data);
     let context =
         diag_stats::Context::new(events.get("diagnosis"), capture, session, samples, frames);
@@ -264,4 +265,25 @@ fn finish(directory: &Path, capture: &Value, sources: &Value, data: &Value) -> i
     )?;
 
     atomic(directory, "report.json", &pretty(data))
+}
+
+fn add_phase_vram(data: &mut Value, memory_data: &Value) {
+    let phases: Vec<_> = memory_data["phase_diagnostics"]["phases"]["rows"]
+        .items()
+        .iter()
+        .filter(|row| row["status"].s() == "observed")
+        .map(|row| row["sampled_vram"].clone())
+        .collect();
+    if !phases.is_empty()
+        && let Some(vram) = data
+            .as_dict_mut()
+            .and_then(|d| d.get_mut("extras"))
+            .and_then(Value::as_dict_mut)
+            .and_then(|d| d.get_mut("profiler"))
+            .and_then(Value::as_dict_mut)
+            .and_then(|d| d.get_mut("vram"))
+        && vram.as_dict().is_some()
+    {
+        vram.set("phases", phases);
+    }
 }

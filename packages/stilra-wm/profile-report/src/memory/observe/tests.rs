@@ -75,3 +75,13 @@ fn rollup_from_live_smaps_matches_the_kernel_rollup() {
     // Test threads allocate between the reads; allow a few MiB of drift.
     assert!((rss(&summed) - rss(&read)).abs() < 8 << 10);
 }
+
+#[test]
+fn incomplete_or_overflowed_rollup_is_unknown() {
+    let mut before = BeforeCopy::read_without_rollup();
+    before.rollup_from_smaps(
+        "10-20 r--p\nRss: 0 kB\nPss: 18446744073709551615 kB\n20-30 rw-p\nPss: 1 kB\n",
+        Window::since(0),
+    );
+    assert!(heap(&before).contains(r#""rss_kib":null,"pss_kib":null"#));
+}

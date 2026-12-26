@@ -52,7 +52,7 @@ impl Trace {
             Device::Mouse => 1,
             Device::Other => return,
         };
-        let Some(end) = one.present.or(one.submit_end) else {
+        let Some(end) = one.present.or(one.submit_end.filter(|_| one.simulated)) else {
             return;
         };
         let start = one.arrival.unwrap_or(one.dispatch);
@@ -189,6 +189,17 @@ mod tests {
             "{text}"
         );
         assert!(text.contains(r#""mouse":{"end_to_end":{"n":0"#), "{text}");
+    }
+
+    #[test]
+    fn real_submit_does_not_consume_a_later_flip() {
+        let mut trace = Trace::default();
+        let mut obs = one(1000, None);
+        obs.simulated = false;
+        trace.observe(&obs);
+        obs.present = Some(9000);
+        trace.observe(&obs);
+        assert_eq!(trace.devices[0].end_to_end, [8100]);
     }
 
     #[test]

@@ -310,3 +310,5 @@ fn unpack_preserves_existing_directory_and_returns_confined_capture() {
     assert_eq!(fs::read(directory.join("capture.json")).unwrap(), b"{}");
     assert_eq!(fs::read(existing).unwrap(), b"keep");
 }
+
+mod replay;

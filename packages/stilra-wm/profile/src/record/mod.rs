@@ -11,9 +11,9 @@ use crate::proc::{Sampler, cache::Sample};
 use crate::session::Session;
 use perf::Perf;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::os::fd::AsFd;
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use stilra_sys::event::{Poll, SignalEvent, SignalWatch, wait_readable};
@@ -32,7 +32,11 @@ struct Unlink(PathBuf);
 
 impl Drop for Unlink {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
+        if let Err(error) = fs::remove_file(&self.0)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            eprintln!("collector socket cleanup failed: {error}");
+        }
     }
 }
 
@@ -59,8 +63,24 @@ pub(crate) fn dump_memory(
                 directory.display()
             ))
         })?;
+    same_responder(pid, replied_pid)?;
     let after = crate::proc::memory::checkpoint(replied_pid);
     Ok((replied_pid, crate::proc::memory::dump_pair(before, after)))
+}
+
+fn same_responder(expected: i64, actual: i64) -> io::Result<()> {
+    if expected != actual {
+        return Err(io::Error::other(format!(
+            "compositor changed from {expected} to {actual} during dump"
+        )));
+    }
+    Ok(())
+}
+fn gpu_due(previous: Option<i64>, now: i64, present: bool) -> Option<i64> {
+    present.then_some(previous.unwrap_or(now))
+}
+fn next_tick(due: i64, now: i64, interval: i64) -> i64 {
+    due + ((now - due) / interval + 1) * interval
 }
 
 /// The sampling loop's state (`run()` arguments).
@@ -75,24 +95,6 @@ struct Recorder<'a, 'b> {
 }
 
 impl Recorder<'_, '_> {
-    /// Serve one control client; returns it when it asked to stop.
-    fn serve(&self, mut client: UnixStream) -> Option<Stop> {
-        let _ = client.set_read_timeout(Some(Duration::from_secs(1)));
-        let _ = client.set_write_timeout(Some(Duration::from_secs(1)));
-        let mut command = [0; 256];
-        let length = client.read(&mut command).ok()?;
-
-        if command[..length].starts_with(b"stop") {
-            return Stop::parse(&command[..length], client);
-        }
-
-        let mut reply = self.directory.as_os_str().as_encoded_bytes().to_vec();
-        reply.push(b'\n');
-        let _ = client.write_all(&reply);
-
-        None
-    }
-
     /// Sample until a `stop` client or SIGINT/SIGTERM/SIGHUP.
     fn run(&mut self) -> io::Result<(Option<Stop>, Dict)> {
         let begin = monotonic();
@@ -110,17 +112,20 @@ impl Recorder<'_, '_> {
         let mut stop_client = None;
 
         loop {
-            let now = monotonic();
+            let mut now = monotonic();
 
             if now >= next_sample {
                 sample(Sample::Interval, self.sampler, self.output)?;
-                next_sample += ((now - next_sample) / SAMPLE_NS + 1) * SAMPLE_NS;
-                continue;
+                self.gpu = GpuState::new(self.sampler.wm_pid());
+                next_gpu = gpu_due(next_gpu, now, !self.gpu.targets.is_empty());
+                now = monotonic();
+                next_sample = next_tick(next_sample, now, SAMPLE_NS);
             }
 
             if let Some(due) = next_gpu.filter(|due| now >= *due) {
                 self.gpu.write(&mut self.gpu_output)?;
-                next_gpu = Some(due + ((now - due) / INTERVAL_NS + 1) * INTERVAL_NS);
+                now = monotonic();
+                next_gpu = Some(next_tick(due, now, INTERVAL_NS));
             }
 
             let wake = [Some(next_sample), next_gpu]
@@ -143,11 +148,14 @@ impl Recorder<'_, '_> {
                     }
                 }
                 Some(_) => {
-                    if let Ok((client, _)) = self.listener.accept()
-                        && let Some(client) = self.serve(client)
-                    {
-                        stop_client = Some(client);
-                        break;
+                    let (client, _) = self.listener.accept()?;
+                    match stop::serve(client, self.directory) {
+                        Ok(Some(client)) => {
+                            stop_client = Some(client);
+                            break;
+                        }
+                        Ok(None) => {}
+                        Err(error) => eprintln!("profile control request failed: {error}"),
                     }
                 }
                 None => {}
@@ -193,7 +201,8 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
     let mut output = File::create(&samples).map_err(|error| host::os_error(error, &samples))?;
     let mut signals = SignalWatch::shutdown_only()?;
 
-    let pid = match session.request("start", None) {
+    let cutoff = monotonic();
+    let (pid, ownership) = match session.exchange("timed-start", None) {
         Ok(pid) => pid,
         Err(error) => {
             drop(output);
@@ -203,8 +212,9 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
         }
     };
 
+    let endpoints = session.components();
     let targets: Vec<i64> = std::iter::once(pid)
-        .chain(session.components().into_keys())
+        .chain(endpoints.keys().copied())
         .collect();
     let mut stacks = Perf::new(&directory, &targets, options.perf, &|command| {
         signals.restore_in_child(command)
@@ -227,27 +237,32 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
         });
     let _finalization = diagnostics::stage(Stage::Finalization);
     diagnostics::during(Stage::PerfInterrupt, || stacks.interrupt());
-    let endpoints = session.components();
-
-    let (_, dump_memory) = diagnostics::during(Stage::CompositorDump, || {
-        dump_memory(session, pid, &directory, "dump")
-    })?;
-
+    let dump = diagnostics::during(Stage::CompositorDump, || {
+        let command = if ownership == "active" {
+            format!("rolling {cutoff}")
+        } else {
+            "dump".to_owned()
+        };
+        dump_memory(session, pid, &directory, &command)
+    });
+    let stopped = if ownership == "active" {
+        Ok(())
+    } else {
+        session
+            .request(&format!("timed-stop {pid} {ownership}"), None)
+            .and_then(|actual| same_responder(pid, actual))
+    };
+    if let Err(error) = &stopped {
+        eprintln!("failed to stop timed recording: {error}");
+    }
+    let (_, dump_memory) = dump?;
+    stopped?;
     let (mut stop_client, mut metadata) = ran?;
     diagnostics::during(Stage::PerfClose, || stacks.close());
     drop(output);
-    let identity = host::identity()?;
-    metadata.extend(
-        identity
-            .as_dict()
-            .into_iter()
-            .flat_map(Dict::iter)
-            .map(|(key, value)| (key.clone(), value.clone())),
-    );
-    metadata.insert("wm_pid", pid);
-    metadata.insert("wayland_display", session.display.as_str());
-    metadata.insert("os_release", host::os_release());
+    insert_host(&mut metadata, session, pid)?;
     metadata.insert("mode", "timed");
+
     metadata.insert("deep_perf", options.perf);
     metadata.insert("dump_memory", dump_memory);
     metadata.insert(
@@ -299,4 +314,22 @@ pub fn record(session: &Session, options: &Options<'_>) -> io::Result<PathBuf> {
     }
 
     Ok(directory)
+}
+
+#[cfg(test)]
+mod tests;
+
+pub(super) fn insert_host(metadata: &mut Dict, session: &Session, pid: i64) -> io::Result<()> {
+    let identity = host::identity()?;
+    metadata.extend(
+        identity
+            .as_dict()
+            .into_iter()
+            .flat_map(Dict::iter)
+            .map(|(key, value)| (key.clone(), value.clone())),
+    );
+    metadata.insert("wm_pid", pid);
+    metadata.insert("wayland_display", session.display.as_str());
+    metadata.insert("os_release", host::os_release());
+    Ok(())
 }

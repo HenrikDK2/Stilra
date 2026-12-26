@@ -39,42 +39,35 @@ fn micros_to_ns(value: &Value) -> Value {
     }
 }
 
-/// Append the service records of a component trace.
-fn component_records(trace: &Value, component: &str, out: &mut Vec<Value>) {
+/// Keep only service stages while the merge already holds the producer event.
+pub(crate) fn component_record(trace: &Value, file: &str, event: &Value) -> Option<Value> {
+    let name = file.strip_suffix(".trace.json")?;
+    let (base, suffix) = name.rsplit_once('-').unwrap_or(("", name));
+    let component = if digits(suffix) { base } else { name };
+    let kind = service_kind(event["name"].s(), component)?;
     let (pid, started) = (&trace["processId"], &trace["processStartTicks"]);
 
-    if !pid.is_int() || !started.is_int() {
-        return;
+    if !pid.is_int() || !started.is_int() || !py_eq(&event["pid"], pid) {
+        return None;
     }
+    let mut args = event["args"].clone();
+    args.set("component", component);
+    args.set("trace_lane", event["tid"].clone());
 
-    for event in trace["traceEvents"].items() {
-        let Some(kind) = service_kind(event["name"].s(), component) else {
-            continue;
-        };
-
-        if !py_eq(&event["pid"], pid) {
-            continue;
-        }
-
-        let mut args = event["args"].clone();
-        args.set("component", component);
-        args.set("trace_lane", event["tid"].clone());
-
-        let duration = if event.has("dur") {
-            event["dur"].clone()
-        } else {
-            Value::Int(0)
-        };
-        out.push(obj! {
-            "kind" => kind,
-            "pid" => pid,
-            "process_start_ticks" => started,
-            "timestamp_ns" => micros_to_ns(&event["ts"]),
-            "uncertainty_ns" => 1000,
-            "duration_ns" => micros_to_ns(&duration),
-            "args" => args,
-        });
-    }
+    let duration = if event.has("dur") {
+        event["dur"].clone()
+    } else {
+        Value::Int(0)
+    };
+    Some(obj! {
+                "kind" => kind,
+                "pid" => pid,
+                "process_start_ticks" => started,
+                "timestamp_ns" => micros_to_ns(&event["ts"]),
+                "uncertainty_ns" => 1000,
+                "duration_ns" => micros_to_ns(&duration),
+                "args"=>args,
+    })
 }
 
 /// Append the service records of an exit tail.
@@ -139,7 +132,7 @@ fn digits(text: &str) -> bool {
 /// Writes `services.evidence.json`.
 pub fn write_service_evidence(
     directory: &Path,
-    _events: &Analyzer,
+    events: &Analyzer,
     capture: &Value,
     _session: &Value,
     coverage: &Value,
@@ -155,23 +148,12 @@ pub fn write_service_evidence(
         return Ok(());
     }
 
-    let mut stages = Vec::new();
-
-    for path in glob(directory, ".trace.json") {
-        let file = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("");
-
-        if coverage[file]["status"].s() == "unavailable" {
-            continue;
-        }
-
-        let name = file.strip_suffix(".trace.json").unwrap_or(file);
-        let (base, suffix) = name.rsplit_once('-').unwrap_or(("", name));
-        let component = if digits(suffix) { base } else { name };
-        component_records(&json::parse(&fs::read(&path)?)?, component, &mut stages);
-    }
+    let mut stages: Vec<Value> = events
+        .services
+        .iter()
+        .filter(|(file, _)| coverage[file.as_str()]["status"].s() != "unavailable")
+        .map(|(_, record)| record.clone())
+        .collect();
 
     for path in glob(directory, ".evidence.json") {
         let file = path

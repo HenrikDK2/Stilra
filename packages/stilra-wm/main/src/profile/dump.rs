@@ -131,7 +131,8 @@ fn dump(
         profile::write_session_status(out)
     });
 
-    queue_recordings(&writer, &directory, cutoff);
+    let counts = evidence::capture_gauges(overwritten);
+    let samples = queue_recordings(&writer, &directory, cutoff);
 
     // The dump's loop block up to queueing the worker; also in this capture as `dump-block`.
     let block_ns = stilra_sys::time::monotonic_ns().saturating_sub(started_ns);
@@ -148,7 +149,10 @@ fn dump(
         let gauges = computed_gauges
             .get()
             .ok_or_else(|| io::Error::other("no frame gauges"))?;
-        evidence::overhead(out, rings, overwritten, block_ns, gauges)
+        let samples = samples
+            .get()
+            .ok_or_else(|| io::Error::other("no sampler export"))?;
+        evidence::overhead(&counts, samples, out, rings, block_ns, gauges)
     });
 
     let reply = format!("ok {}", directory.display());
@@ -168,8 +172,10 @@ fn dump(
     Ok(directory)
 }
 
+type Samples = Arc<OnceLock<Vec<(i64, u64)>>>;
+
 /// Session segments and the sampler ring, written by the worker.
-fn queue_recordings(writer: &offload::Writer, directory: &Path, cutoff: Option<u64>) {
+fn queue_recordings(writer: &offload::Writer, directory: &Path, cutoff: Option<u64>) -> Samples {
     // Spilled segments already on disk travel in the dump (hard links) so the zip holds the whole
     // recording even where the trace above covers only the newest samples. A cutoff inside the
     // recording asks for a shorter window and takes none.
@@ -183,14 +189,26 @@ fn queue_recordings(writer: &offload::Writer, directory: &Path, cutoff: Option<u
     // ours next to it.
     let from = cutoff.unwrap_or(0);
 
-    let name = if cutoff.is_none() && directory.join("samples.jsonl").exists() {
+    let name = if directory.join("samples.jsonl").exists() {
         "profiler.samples.jsonl"
     } else {
         "samples.jsonl"
     };
+    let samples = Samples::default();
+    let store = Arc::clone(&samples);
     writer.file(directory.join(name), move |out| {
-        profile::resources::export(out, from)
+        let mut bytes = Vec::new();
+        profile::resources::export(&mut bytes, from)?;
+        let rows = wm_profile_report::gauges::vram::parse_samples(
+            std::str::from_utf8(&bytes).map_err(io::Error::other)?,
+            std::process::id(),
+        );
+        std::io::Write::write_all(out, &bytes)?;
+        store
+            .set(rows)
+            .map_err(|_| io::Error::other("duplicate sampler export"))
     });
+    samples
 }
 
 /// Output ids and names, copied on the loop thread so the render needs no `State`.

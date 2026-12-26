@@ -3,8 +3,8 @@
 use crate::json::Value;
 use crate::py::str_of;
 
-/// Upper bound in µs of the log2 bucket holding `fraction` of handlers (`None` if unknown).
-fn handler_percentile(histogram: &Value, fraction: f64) -> Option<u128> {
+/// Bound in µs of the log2 bucket holding `fraction` of handlers (`None` if unknown).
+fn handler_percentile(histogram: &Value, fraction: f64) -> Option<String> {
     let total: f64 = histogram.items().iter().map(Value::f).sum();
 
     if total == 0.0 {
@@ -17,10 +17,10 @@ fn handler_percentile(histogram: &Value, fraction: f64) -> Option<u128> {
         seen += count.f();
 
         if seen >= fraction * total {
-            return Some(if bucket == 0 {
-                0
+            return Some(if bucket + 1 == histogram.items().len() && bucket > 0 {
+                format!("≥{}", 1u128.checked_shl((bucket - 1).try_into().ok()?)?)
             } else {
-                1u128 << bucket.min(127)
+                format!("<{}", 1u128.checked_shl(bucket.try_into().ok()?)?)
             });
         }
     }
@@ -35,11 +35,10 @@ fn handler_text(row: &Value) -> String {
         return String::new();
     };
 
-    let p99 = handler_percentile(histogram, 0.99)
-        .map_or_else(|| "None".to_owned(), |value| value.to_string());
+    let p99 = handler_percentile(histogram, 0.99).unwrap_or_else(|| "None".to_owned());
     let busy = row["busy_ns"].f() / 1e6;
 
-    format!(" · handler {busy:.1} ms total, p50 <{p50} µs, p99 <{p99} µs")
+    format!(" · handler {busy:.1} ms total, p50 {p50} µs, p99 {p99} µs")
 }
 
 fn overhead_line(row: &Value) -> String {
@@ -224,4 +223,16 @@ pub fn markdown(data: &Value) -> Vec<String> {
     }
 
     lines
+}
+
+#[test]
+fn handler_bounds() {
+    let mut counts = vec![Value::Int(0); 16];
+    counts[0] = 1.into();
+    counts[15] = 1.into();
+    let text = handler_text(&crate::obj! {"handler_log2_us"=>counts});
+    assert!(
+        text.contains("p50 <1 µs") && text.contains("p99 ≥16384 µs"),
+        "{text}"
+    );
 }

@@ -112,11 +112,15 @@ fn interval(before: &Value, after: &Value, duration: f64, ticks: &Value) -> Valu
         .collect();
     let engines = &before["gpu_engine_ns"];
     let gpu_ns = if gpu::engines_available(before) && gpu::engines_available(after) {
-        optional_sum(
-            after["gpu_engine_ns"]
-                .entries()
-                .map(|(engine, now)| delta(&engines[engine.as_str()], now)),
-        )
+        let changes: Vec<_> = after["gpu_engine_ns"]
+            .entries()
+            .map(|(engine, now)| delta(&engines[engine.as_str()], now))
+            .collect();
+        if changes.iter().any(Value::is_null) || changes.len() != engines.entries().count() {
+            Value::Null
+        } else {
+            optional_sum(changes)
+        }
     } else {
         Value::Null
     };

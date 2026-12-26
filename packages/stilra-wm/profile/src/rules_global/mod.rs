@@ -136,12 +136,12 @@ fn idle_wakeups(
     found
 }
 
-/// `(output, count)` counters in first-seen order.
-fn bump(rows: &mut Vec<(Value, i64)>, key: &Value, by: i64) {
-    match rows.iter_mut().find(|row| row.0 == *key) {
-        Some(row) => row.1 += by,
-        None => rows.push((key.clone(), by)),
-    }
+#[derive(Default)]
+struct OutputFrames {
+    output: Value,
+    last: Vec<(Value, Value)>,
+    count: i64,
+    unchanged: i64,
 }
 
 fn no_change_frames(
@@ -161,9 +161,7 @@ fn no_change_frames(
 
     // perf-ok: stable order matters (ties keep input order)
     frames.sort_by(|a, b| num::cmp(&order(a), &order(b)));
-    let mut last: Vec<(Value, Vec<(Value, Value)>)> = Vec::new();
-    let mut same: Vec<(Value, i64)> = Vec::new();
-    let mut total: Vec<(Value, i64)> = Vec::new();
+    let mut outputs = Ordered::default();
 
     for frame in frames {
         let mut key: Vec<(Value, Value)> = frame["surfaces"]
@@ -174,24 +172,25 @@ fn no_change_frames(
         // perf-ok: stable order matters (ties keep input order)
         key.sort_by(|a, b| num::cmp(&a.0, &b.0).then_with(|| num::cmp(&a.1, &b.1)));
         let output = &frame["output"];
-        bump(&mut total, output, 1);
-        let previous = last.iter_mut().find(|row| row.0 == *output);
-        let unchanged = previous.as_ref().is_some_and(|row| row.1 == key) && !key.is_empty();
-        bump(&mut same, output, i64::from(unchanged));
-
-        match previous {
-            Some(row) => row.1 = key,
-            None => last.push((output.clone(), key)),
-        }
+        let history = outputs.entry(crate::tally::key_of(output), || OutputFrames {
+            output: output.clone(),
+            ..Default::default()
+        });
+        history.count += 1;
+        history.unchanged += i64::from(!key.is_empty() && key == history.last);
+        history.last = key;
     }
-
     let mut found = Vec::new();
-
-    for (output, count) in total {
-        let unchanged = same
-            .iter()
-            .find(|row| row.0 == output)
-            .map_or(0, |row| row.1);
+    for (
+        _,
+        OutputFrames {
+            output,
+            count,
+            unchanged,
+            ..
+        },
+    ) in outputs.items
+    {
         let share = unchanged as f64 / count as f64;
 
         if count as f64 >= NO_CHANGE_MIN_FRAMES && share >= NO_CHANGE_FRAME_SHARE {

@@ -11,24 +11,18 @@ const IDLE_GAP_NS: i64 = 2_000_000_000;
 /// Periods without a frame. `partial` frame rows leave out the oldest frames, so nothing is
 /// known about the time before the first row.
 fn spans_idle(frames: &[Value], begin: i64, end: i64, partial: bool) -> Vec<(i64, i64)> {
-    let mut markers: Vec<i64> = frames
+    let markers: Vec<_> = frames
         .iter()
-        .filter(|row| row["presented_ns"].truthy())
-        .map(|row| row["presented_ns"].i())
+        .filter_map(|row| {
+            row["presented_ns"]
+                .as_i64()
+                .filter(|n| *n > 0)
+                .or_else(|| row["frame_ns"].as_i64().filter(|n| *n > 0))
+        })
         .collect();
-
     if markers.is_empty() {
-        markers = frames
-            .iter()
-            .filter(|row| row["frame_ns"].truthy())
-            .map(|row| row["frame_ns"].i())
-            .collect();
-
-        if markers.is_empty() {
-            return Vec::new();
-        }
+        return Vec::new();
     }
-
     let mut stamps: Vec<i64> = markers
         .into_iter()
         .filter(|stamp| begin < *stamp && *stamp < end)
@@ -182,4 +176,10 @@ pub fn summarize_resources(
     dict.insert("idle", obj! { "periods" => periods, "sources" => sources });
 
     dict
+}
+
+#[test]
+fn unpresented_frame_interrupts_idle_gap() {
+    let frames = [obj! {"presented_ns"=>1}, obj! {"frame_ns"=>1500000000}];
+    assert!(spans_idle(&frames, 0, 3_000_000_000, false).is_empty());
 }

@@ -22,29 +22,33 @@ static TABLE: Mutex<BTreeMap<Key, u64>> = Mutex::new(BTreeMap::new());
 /// Distinct rows kept; further new keys are not counted.
 const MAX_ROWS: usize = 512;
 
+fn table() -> std::sync::MutexGuard<'static, BTreeMap<Key, u64>> {
+    TABLE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Clear failure counts when a new recording starts.
+pub fn reset() {
+    table().clear();
+}
+
 /// Counts one failure.
 pub fn record(key: Key) {
-    if let Ok(mut table) = TABLE.lock()
-        && (table.len() < MAX_ROWS || table.contains_key(&key))
-    {
+    let mut table = table();
+    if table.len() < MAX_ROWS || table.contains_key(&key) {
         *table.entry(key).or_insert(0) += 1;
     }
 }
 
 /// The counted rows, ordered by key.
 pub fn rows() -> Vec<(Key, u64)> {
-    TABLE
-        .lock()
-        .map(|table| {
-            table
-                .iter()
-                .map(|(key, count)| (key.clone(), *count))
-                .collect()
-        })
-        .unwrap_or_default()
+    table()
+        .iter()
+        .map(|(key, count)| (key.clone(), *count))
+        .collect()
 }
 
-/// `"shm_routes":[{step,errno,count,width,height,bytes,format,driver}…]`
 pub fn write(out: &mut impl Write, rows: &[(Key, u64)]) -> io::Result<()> {
     out.write_all(br#""shm_routes":["#)?;
 
@@ -96,6 +100,8 @@ mod tests {
 
         assert_eq!(count("allocate", 12), Some(2));
         assert_eq!(count("bind", 22), Some(1));
+        reset();
+        assert!(super::rows().is_empty());
     }
 
     #[test]

@@ -62,3 +62,39 @@ pub fn cursor_path(path: u64) {
 pub fn refused(reason: Refusal) {
     profile::instant!("cursor-refused", [reason as u64, 0, 0, 0]);
 }
+
+#[cfg(test)]
+#[path = "../../profile/src/idle_motion/labels.rs"]
+mod labels;
+
+#[test]
+fn every_wire_id_decodes_to_its_motion_reason() {
+    assert_eq!(
+        [PATH_PLANE, PATH_GPU_PASS, PATH_CPU].map(|id| labels::PATHS[id as usize]),
+        ["plane", "gpu-pass", "cpu-blend"]
+    );
+    let reasons = [
+        (Refusal::NoPlane, "no-plane"),
+        (Refusal::NotMoved, "not-moved"),
+        (Refusal::Dirty, "scene-dirty"),
+        (Refusal::NotGpuFrame, "not-gpu-frame"),
+        (Refusal::ScannedOut, "scanned-out"),
+        (Refusal::Modeset, "modeset"),
+        (Refusal::Variable, "variable-refresh"),
+        (Refusal::NotVsync, "not-vsync"),
+        (Refusal::MayTear, "may-tear"),
+        (Refusal::Hidden, "plane-hidden"),
+        (Refusal::DoesNotFit, "sprite-too-big"),
+        (Refusal::SoftwareCursor, "software-cursor-forced"),
+        (Refusal::Capture, "capture-blocks"),
+        (Refusal::OutputColor, "output-color"),
+        (Refusal::SdrOutput, "sdr-output"),
+        (Refusal::Presented, "presented-direct"),
+        (Refusal::DmaRelease, "dma-release-pending"),
+        (Refusal::ImagesDirty, "gpu-images-dirty"),
+    ];
+    assert_eq!(reasons.len(), labels::REFUSALS.len());
+    for (reason, label) in reasons {
+        assert_eq!(labels::REFUSALS[reason as usize - 1], label);
+    }
+}

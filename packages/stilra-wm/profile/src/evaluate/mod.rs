@@ -6,6 +6,7 @@ mod case_table;
 mod cases;
 mod corpus;
 mod corpus_rows;
+mod emitter;
 mod run_case;
 mod rust_text;
 mod span_map;

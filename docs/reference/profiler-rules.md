@@ -74,6 +74,12 @@ Rules evaluate the full capture and non-idle episodes ≥1 s. Each threshold is 
 
 ## Reading incomplete evidence
 
+Rebuilds serialize writers and retain prior report files for rollback on a reported failure. Readers can see updates in progress. A crash or failed recovery may require another rebuild. Inspect segment loss alongside ring drops and overwrites. Missing trace arrays and unreadable trace inputs fail the merge.
+
+An input with an ambiguous dispatch timestamp cannot establish a unique response. Launch requests consume matching launcher surfaces once. Frame membership indicates output overlap. A frame's late flag tests its planned target, while aggregate misses count vblanks with pending content and use sequence gaps when targets are unavailable.
+
+Phase coverage requires compatible checkpoint identities. Missing mappings, CPU counters and invalid deltas stay unknown. `basis_conflicts` counts owner keys with multiple measurement bases. A changed basis cannot establish retained growth from an absent endpoint.
+
 `idle_budget.cpu[].inclusive` ranks the top 20 frames by sampled stacks containing them. Each distinct function, file and line counts once per stack. Counts overlap. Compare self samples to distinguish leaf costs from frequent callers. Missing samples cannot establish inactivity.
 
 `idle_motion.dispatch_delivery` matches a unique motion dispatch (send requested) to its first recorded `pointer-delivery` marker by PID, thread and exact dispatch timestamp in arg3. Nearest-rank percentiles measure elapsed time to the WM send marker, including coalescing. Missing or ambiguous matches stay outside the distribution. Client receipt and presentation require separate evidence.
@@ -100,7 +106,7 @@ Row events lack surface and job identifiers. Do not infer discarded jobs, direct
 
 ## Gauges
 
-`gauges` in `report.json` derives from `samples.jsonl` per Stilra process: wakeups/s (context switches of threads alive at both ends), CPU, RSS, PSS, RSS slope, minor and major faults/s, written bytes/hour and write syscalls/s. `idle` covers the longest period without a frame, with poll sources and timer arms per component; `all` covers the capture. `score` adds 1% of a core, 100 MiB PSS, 50 wakeups/s, 10 MiB/h written and 0.1 MiB/min growth, one point each. `cache` is the growth of `~/.cache/stilra`. `client` reports composed frames/s, commits/s per surface, direct-scanout hit rate and copies per frame; the last two read optional `direct_scanout` and `copies` fields of frame surface rows and stay null when absent. `/proc/PID/io` has no fsync counter. The idle stress phase holds a static screen 8 s; stress-batch vetoes on idle wakeups, RSS growth, writes and score.
+`gauges` in `report.json` derives from `samples.jsonl` per Stilra process: wakeups/s (context switches of threads alive at both ends), CPU, RSS, PSS, RSS slope, minor and major faults/s, written bytes/hour and write syscalls/s. `idle` covers the longest period without a frame, with poll sources and timer arms per component; `all` covers the capture. `score` adds 1% of a core, 100 MiB PSS, 50 wakeups/s, 10 MiB/h written and 0.1 MiB/min growth, one point each. `cache` is the growth of `~/.cache/stilra`. `client` reports composed frames/s, commits/s per surface, direct-scanout hit rate and copies per frame; cadence counts intervals between distinct frame stamps. Scanout uses the frame's `direct_scanout` flag, falling back to legacy surface flags. Copies use surface `copies`. Both stay null without observations. `/proc/PID/io` has no fsync counter. The idle stress phase holds a static screen 8 s; stress-batch vetoes on idle wakeups, RSS growth, writes and score.
 
 ## Missing evidence
 
@@ -108,4 +114,4 @@ Coverage includes resource samples (`samples.jsonl`), `exe`, `focus-change`, `wi
 
 ## Evaluation corpus
 
-`packages/stilra-wm/profile/src/evaluate/{corpus,cases}.rs` constructs synthetic captures with production trace names/args. Assertions cover rule/entry/culprit surface; `fence-wait` (async only) and `clean-typing` yield none. Threshold and span-map checks validate the reference against source.
+`packages/stilra-wm/profile/src/evaluate/{corpus,cases}.rs` constructs synthetic captures with production trace names/args. Assertions cover rule/entry/culprit surface; `fence-wait` (async only) and `clean-typing` yield none. The test runner schedules each case independently. Threshold and span-map checks validate the reference against source. Emitter checks ignore quoted examples, comments and test fixtures.

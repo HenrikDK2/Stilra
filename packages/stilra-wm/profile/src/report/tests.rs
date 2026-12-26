@@ -195,3 +195,17 @@ fn lost_events_leave_unknown_time() {
         "{missing}"
     );
 }
+
+#[test]
+fn failed_rebuild_restores_previous_products() {
+    let stage = stage();
+    let root = stage.path();
+    write_capture(root, "timed", false);
+    fs::write(root.join("trace.json"), b"original").unwrap();
+    fs::write(root.join("report.json"), b"proven").unwrap();
+    fs::write(root.join("perf-status.json"), b"{").unwrap();
+    assert!(report(root, None).is_err());
+    assert_eq!(fs::read(root.join("trace.json")).unwrap(), b"original");
+    assert_eq!(fs::read(root.join("report.json")).unwrap(), b"proven");
+    assert!(!root.join("memory-diagnostics.json").exists());
+}

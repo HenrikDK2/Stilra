@@ -2,6 +2,8 @@
 
 Windows, workspaces and focus. See also [panel](panel.md) and [shortcuts](shortcuts.md).
 
+Changing [HDR](display.md#hdr) preserves other monitors’ runtime reference white.
+
 The desktop test client checks independent popup scaling, capture resizing and delayed buffer releases.
 
 ## Workspaces

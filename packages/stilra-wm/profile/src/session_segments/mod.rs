@@ -11,7 +11,7 @@ mod zip;
 
 use crate::json::{self, Value};
 use decode::{Record, decode, event, name_of};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 #[cfg(test)]
@@ -24,8 +24,17 @@ const DIRECTORY: &str = "session-segments";
 /// The dump keeps about this many samples (DECODE_BUDGET in recorder/session.rs) for analysis.
 const ANALYSIS_BUDGET: i64 = 1_300_000;
 
+fn regular(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    stilra_sys::fs::open_regular(path)
+        .ok()?
+        .read_to_end(&mut bytes)
+        .ok()?;
+    Some(bytes)
+}
 fn read_json(path: &Path) -> Option<Value> {
-    json::parse(&std::fs::read(path).ok()?).ok()
+    json::parse(&regular(path)?).ok()
 }
 
 /// One segment file and its `index.json` row.
@@ -34,6 +43,7 @@ struct Row {
     index: Value,
     /// `None` before the scan and for an unreadable segment.
     found: Option<scan::Found>,
+    duplicates: Vec<usize>,
 }
 
 impl Row {
@@ -49,7 +59,8 @@ pub struct Recording {
     rows: Vec<Row>,
     pruned: Value,
     /// Every event of the compositor trace, hashed.
-    held: HashSet<u64>,
+    held: HashMap<u64, usize>,
+    held_count: i64,
     /// Oldest event of each thread in the trace.
     held_from_ns: HashMap<i64, i64>,
     /// When the dump ended. Later samples are not part of the capture.
@@ -85,10 +96,20 @@ impl Recording {
             .filter(|name| name.starts_with("seg-") && name.ends_with(".seg") && name.len() >= 8)
             .map(|name| root.join(name))
             .collect();
+        files.extend(
+            listed
+                .keys()
+                .filter(|name| {
+                    name.strip_prefix("seg-")
+                        .and_then(|n| n.strip_suffix(".seg"))
+                        .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                })
+                .map(|name| root.join(name)),
+        );
         files.sort_unstable();
+        files.dedup();
         let rows = files
             .into_iter()
-            .filter(|path| path.is_file())
             .map(|path| {
                 let name = path
                     .file_name()
@@ -99,6 +120,7 @@ impl Recording {
                     index: listed.get(&name).cloned().unwrap_or_else(|| crate::obj! {}),
                     path,
                     found: None,
+                    duplicates: Vec::new(),
                 }
             })
             .collect();
@@ -116,7 +138,8 @@ impl Recording {
         Self {
             rows,
             pruned,
-            held: HashSet::new(),
+            held: HashMap::new(),
+            held_count: 0,
             held_from_ns: HashMap::new(),
             held_until_ns: 0,
             budget: ANALYSIS_BUDGET,
@@ -161,7 +184,7 @@ impl Recording {
     }
 
     fn load(&self, index: usize) -> Option<(Vec<String>, Vec<Record>)> {
-        decode(&std::fs::read(&self.rows[index].path).ok()?)
+        decode(&regular(&self.rows[index].path)?)
     }
 
     fn count(&mut self, name: &str, events: i128, busy_ns: i128) {
@@ -198,7 +221,8 @@ impl Recording {
                 let end = i128::from(stamp) + busy;
                 let oldest = self.held_from_ns.entry(item["tid"].i()).or_insert(stamp);
                 *oldest = stamp.min(*oldest);
-                self.held.insert(scan::of_event(&name, item));
+                *self.held.entry(scan::of_event(&name, item)).or_default() += 1;
+                self.held_count += 1;
                 newest_end = newest_end.max(Some(end));
                 self.count(&name, 1, busy);
             }
@@ -213,26 +237,47 @@ impl Recording {
     /// only what the trace leaves of `ANALYSIS_BUDGET` is yielded, newest first in line.
     pub fn events(&mut self, pid: i64) -> impl Iterator<Item = Value> + '_ {
         self.scan();
-        let kept: Vec<usize> = (self.keep..self.rows.len())
-            .filter(|&position| {
-                self.rows[position]
-                    .found
-                    .is_some_and(|found| found.fresh > 0)
-            })
-            .collect();
-        self.analysed = kept.len() as i64;
-
-        kept.into_iter()
-            .flat_map(move |position| self.fresh_events(position, pid))
+        (self.keep..self.rows.len()).flat_map(move |position| {
+            if self.rows[position]
+                .found
+                .is_some_and(|found| found.fresh > 0)
+            {
+                self.fresh_events(position, pid)
+            } else {
+                Vec::new()
+            }
+        })
     }
 
     /// The events of one segment that the trace does not hold, in time order.
-    fn fresh_events(&self, position: usize, pid: i64) -> Vec<Value> {
-        let Some((names, mut records)) = self.load(position) else {
+    fn fresh_events(&mut self, position: usize, pid: i64) -> Vec<Value> {
+        let row = &self.rows[position];
+        let failed = || row.found.map_or(0, |f| f.last_fresh_ns);
+        let Some((names, records)) = self.load(position) else {
+            self.skipped += 1;
+            self.read -= 1;
+            self.events_from_ns = self.events_from_ns.max(failed());
             return Vec::new();
         };
-
-        records.retain(|record| self.lacks(name_of(&names, record), record));
+        let mut duplicates = row.duplicates.iter().copied().peekable();
+        let mut records: Vec<_> = records
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, record)| {
+                if duplicates.next_if_eq(&i).is_some() || !self.in_window(&record) {
+                    None
+                } else {
+                    Some(record)
+                }
+            })
+            .collect();
+        if row.found.is_none_or(|f| f.fresh != records.len() as i64) {
+            self.skipped += 1;
+            self.read -= 1;
+            self.events_from_ns = self.events_from_ns.max(failed());
+            return Vec::new();
+        }
+        self.analysed += 1;
         // perf-ok: stable order matters (ties keep input order)
         records.sort_by_key(|record| record.stamp);
         records

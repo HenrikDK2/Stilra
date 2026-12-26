@@ -43,7 +43,11 @@ impl Writer {
             for message in queue {
                 match message {
                     Message::Job(job) => {
-                        if let Err(error) = job()
+                        if let Err(error) =
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
+                                .unwrap_or_else(|_| {
+                                    Err(io::Error::other("profile dump job panicked"))
+                                })
                             && result.is_ok()
                         {
                             result = Err(error);
@@ -100,7 +104,11 @@ impl Writer {
 
     /// Return at once; `done` runs on the worker after every queued file is on disk.
     pub fn finish_async(self, done: impl FnOnce(io::Result<()>) + Send + 'static) {
-        let _ = self.jobs.send(Message::Done(Box::new(done)));
+        if let Err(mpsc::SendError(Message::Done(done))) =
+            self.jobs.send(Message::Done(Box::new(done)))
+        {
+            done(Err(io::Error::other("profile dump worker stopped")));
+        }
         // The worker ends itself after `done`; nothing joins it.
         drop(self.worker);
     }
@@ -119,6 +127,14 @@ impl Writer {
 mod tests {
     use super::*;
 
+    #[test]
+    fn panicking_job_still_replies() {
+        let writer = Writer::start().unwrap();
+        let (send, recv) = mpsc::channel();
+        writer.job(|| panic!("job failed"));
+        writer.finish_async(move |result| send.send(result).unwrap());
+        assert!(recv.recv().unwrap().is_err());
+    }
     #[test]
     fn first_error_is_reported_after_the_rest_ran() {
         let writer = Writer::start().unwrap();

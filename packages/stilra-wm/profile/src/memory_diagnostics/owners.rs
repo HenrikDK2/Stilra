@@ -28,27 +28,25 @@ fn changed_generation(key: &Key, first: &Owner, last: &Owner) -> bool {
     }
 }
 
-fn missing_as_zero(key: &Key, owner: &Owner) -> bool {
-    owner.complete
-        && key.basis != "driver_estimate"
-        && !owner.gauges.keys().any(|other| {
-            other.name == key.name
-                && other.kind == key.kind
-                && other.id == key.id
-                && other.basis != key.basis
-        })
-}
-
-fn changes(first: &Owner, last: &Owner, valid: bool) -> (Vec<Value>, usize, usize) {
+fn changes(first: &Owner, last: &Owner, valid: bool) -> (Vec<Value>, usize, usize, usize) {
     let keys: BTreeSet<_> = first.gauges.keys().chain(last.gauges.keys()).collect();
+    let mut bases = BTreeMap::new();
+    for key in &keys {
+        let count = bases
+            .entry((&key.name, &key.kind, key.id))
+            .or_insert(0usize);
+        *count += 1;
+    }
     let mut positive = Vec::new();
     let (mut unavailable, mut compared) = (0, 0);
     for key in keys {
         let before = first.gauges.get(key);
         let after = last.gauges.get(key);
         let absent_zero = (before.is_none() || after.is_none())
-            && missing_as_zero(key, first)
-            && missing_as_zero(key, last);
+            && first.complete
+            && last.complete
+            && key.basis != "driver_estimate"
+            && bases[&(&key.name, &key.kind, key.id)] == 1;
         let value = |row: Option<&Value>| {
             row.and_then(|row| uint(&row["bytes"]))
                 .or_else(|| absent_zero.then_some(0))
@@ -73,7 +71,12 @@ fn changes(first: &Owner, last: &Owner, valid: bool) -> (Vec<Value>, usize, usiz
     }
     // perf-ok: stable order matters (ties keep input order)
     positive.sort_by_key(|row| std::cmp::Reverse(uint(&row["delta_bytes"]).unwrap_or(0)));
-    (positive, compared, unavailable)
+    (
+        positive,
+        compared,
+        unavailable,
+        bases.values().filter(|&&count| count > 1).count(),
+    )
 }
 
 fn scalars(first: Option<&Owner>, last: Option<&Owner>, valid: bool) -> Value {
@@ -136,9 +139,9 @@ pub(super) fn compare(directory: &Path, before: &Value, after: &Value, capture: 
         .is_some_and(|(first, last)| {
             first.identity == last.identity && first.window.end <= last.window.start
         });
-    let (positive, compared, unavailable) =
+    let (positive, compared, unavailable, basis_conflicts) =
         first.as_ref().ok().zip(last.as_ref().ok()).map_or_else(
-            || (Vec::new(), 0, 0),
+            || (Vec::new(), 0, 0, 0),
             |(first, last)| changes(first, last, valid),
         );
     let mut surfaces: Vec<_> = last
@@ -154,7 +157,7 @@ pub(super) fn compare(directory: &Path, before: &Value, after: &Value, capture: 
     obj! {
         "status" => if valid { "observed" } else { "unavailable" },
         "before" => summary(&first), "after" => summary(&last),
-        "compared_rows" => compared, "unavailable_deltas" => unavailable,
+        "basis_conflicts"=>basis_conflicts,"compared_rows" => compared, "unavailable_deltas" => unavailable,
         "largest_positive_changes" => positive,
         "current_surface_groups" => last.as_ref().ok().map(surface_groups),
         "largest_current_surfaces" => surfaces,

@@ -31,21 +31,19 @@ pub fn dir_bytes(root: &Path) -> Option<u64> {
     let (mut pending, mut total, mut visited) = (vec![root.to_path_buf()], 0_u64, 0_usize);
 
     while let Some(directory) = pending.pop() {
-        for entry in std::fs::read_dir(&directory).ok()?.flatten() {
+        for entry in std::fs::read_dir(&directory).ok()? {
             visited += 1;
 
             if visited > LIMIT {
                 return None;
             }
 
-            let Ok(metadata) = std::fs::symlink_metadata(entry.path()) else {
-                continue;
-            };
-
+            let entry = entry.ok()?;
+            let metadata = std::fs::symlink_metadata(entry.path()).ok()?;
             if metadata.is_dir() {
                 pending.push(entry.path());
             } else if metadata.is_file() {
-                total += metadata.len();
+                total = total.checked_add(metadata.len())?;
             }
         }
     }
@@ -76,6 +74,19 @@ mod tests {
         std::fs::write(root.join("a/b/two"), [0_u8; 25]).unwrap();
         std::os::unix::fs::symlink(root.join("one"), root.join("a/link")).unwrap();
         assert_eq!(dir_bytes(&root), Some(35));
+        let mut walks = 0;
+        for kind in [
+            Sample::Boundary,
+            Sample::Interval,
+            Sample::Interval,
+            Sample::Boundary,
+        ] {
+            kind.bytes(|| {
+                walks += 1;
+                dir_bytes(&root)
+            });
+        }
+        assert_eq!(walks, 2);
         assert_eq!(dir_bytes(&root.join("missing")), None);
         std::fs::remove_dir_all(&root).unwrap();
     }

@@ -26,7 +26,7 @@ fn absent(
 ) -> Value {
     let covered = |capability: &&str| {
         let window = coverage.map_or(&crate::json::NULL, |coverage| &coverage[*capability]);
-        let int = |value: &Value| matches!(value, Value::Int(_) | Value::Big(_) | Value::Bool(_));
+        let int = |value: &Value| matches!(value, Value::Int(_) | Value::Big(_));
         let (lower, upper) = (&window["start_ns"], &window["end_ns"]);
 
         complete(window)
@@ -50,7 +50,8 @@ fn dispatch_rows(
     coverage: Option<&Value>,
 ) -> (Vec<Dict>, HashMap<i64, usize>) {
     let mut rows: Vec<Dict> = Vec::new();
-    let mut index = HashMap::new();
+    let mut index: HashMap<i64, usize> = HashMap::new();
+    let mut ambiguous = std::collections::HashSet::new();
 
     for (name, kind) in INPUT_KINDS {
         for event in events.bucket(name) {
@@ -106,22 +107,22 @@ fn dispatch_rows(
                 absent(
                     coverage,
                     dispatch,
-                    dispatch + RESPONSE_NS,
+                    dispatch.saturating_add(RESPONSE_NS),
                     &["input"],
                     "no-client-delivery",
                 ),
             );
 
-            match index.get(&dispatch) {
-                Some(&slot) => rows[slot] = row,
-                None => {
-                    index.insert(dispatch, rows.len());
-                    rows.push(row);
-                }
+            if let Some(slot) = index.insert(dispatch, rows.len()) {
+                rows[slot].insert("status", "unknown");
+                row.insert("status", "unknown");
+                ambiguous.insert(dispatch);
             }
+            rows.push(row);
         }
     }
 
+    index.retain(|stamp, _| !ambiguous.contains(stamp));
     (rows, index)
 }
 
@@ -170,7 +171,7 @@ fn input_links(events: &dyn Source, frames: &[Value], coverage: Option<&Value>) 
         }
 
         let delivered = stamp(event);
-        let deadline = delivered + RESPONSE_NS;
+        let deadline = delivered.saturating_add(RESPONSE_NS);
         let received = index
             .commits
             .get(&key(surface))
@@ -210,7 +211,10 @@ fn input_links(events: &dyn Source, frames: &[Value], coverage: Option<&Value>) 
         row.insert("ready_ns", Value::from(index.ready.get(&identity).copied()));
 
         let Some((_, frame, surface)) = presented.get(&identity) else {
-            let end = row.get("delivery_ns").map_or(0, Value::i) + RESPONSE_NS;
+            let end = row
+                .get("delivery_ns")
+                .map_or(0, Value::i)
+                .saturating_add(RESPONSE_NS);
             row.insert(
                 "status",
                 absent(coverage, receipt, end, &["presentation"], "not-presented"),

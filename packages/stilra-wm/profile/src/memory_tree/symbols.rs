@@ -94,32 +94,30 @@ fn file_name(path: &str) -> &str {
 ///
 /// With the `recorded` build id of the capture, the binary carrying that id wins: the mapped
 /// file when it still matches, else a listed one that does.
-fn module_file(path: &str, recorded: Option<&str>, offsets: &[i128]) -> PathBuf {
+fn module_file(path: &str, recorded: Option<&str>, offsets: &[i128]) -> Option<PathBuf> {
     if let Some(recorded) = recorded {
         let mapped = Path::new(path);
 
         if mapped.is_file() && elf_id(mapped).as_deref() == Some(recorded) {
-            return path.into();
+            return Some(path.into());
         }
 
-        if let Some(found) = with_build_id(path, recorded) {
-            return found;
-        }
+        return with_build_id(path, recorded);
     }
 
     if Path::new(path).is_file() {
-        return path.into();
+        return Some(path.into());
     }
 
     let Some(stand_in) = stand_in(path) else {
-        return path.into();
+        return Some(path.into());
     };
     // Offsets are call sites; their return addresses are one past.
     let returns: Vec<i128> = offsets.iter().map(|offset| offset + 1).collect();
 
     match verify(&stand_in, &returns) {
-        Ok(()) => stand_in,
-        Err(_) => path.into(),
+        Ok(()) => Some(stand_in),
+        Err(_) => None,
     }
 }
 
@@ -138,7 +136,7 @@ pub fn locate(addresses: &[String], modules: &Value, requests: &mut Requests) ->
         .items()
         .iter()
         .map(|row| {
-            if row.has("build_id") {
+            if !row["build_id"].s().is_empty() {
                 identities.insert(row["path"].s().to_owned(), row["build_id"].s().to_owned());
             }
 
@@ -186,12 +184,12 @@ pub fn locate(addresses: &[String], modules: &Value, requests: &mut Requests) ->
 
     let modules = by_module
         .into_iter()
-        .map(|(path, rows)| {
+        .filter_map(|(path, rows)| {
             let offsets: Vec<i128> = rows.iter().map(|(_, offset)| *offset).collect();
             let recorded = identities.get(&path).map(String::as_str);
-            let binary = debug_file(module_file(&path, recorded, &offsets));
+            let binary = debug_file(module_file(&path, recorded, &offsets)?);
             requests.add(&binary, offsets.into_iter().filter(|offset| *offset >= 0));
-            (binary, rows)
+            Some((binary, rows))
         })
         .collect();
 
@@ -234,4 +232,15 @@ fn sampled_allocator_frames_do_not_hide_the_client_owner() {
     ];
     assert_eq!(primary(&frames), frames[2]);
     assert_eq!(primary(&frames[..2]).0, "?");
+}
+
+#[test]
+fn mismatched_module_retains_offset() {
+    let exe = std::env::current_exe().unwrap();
+    let modules = crate::list![
+        crate::obj! {"path"=>exe.display().to_string(),"build_id"=>"deadbeef","base"=>"100","end"=>"200"}
+    ];
+    let located = locate(&["110".into()], &modules, &mut Requests::default());
+    assert!(located.modules.is_empty());
+    assert!(located.fallback["110"][0].0.ends_with("+0x10"));
 }

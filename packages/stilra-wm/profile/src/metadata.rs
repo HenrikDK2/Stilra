@@ -114,6 +114,8 @@ fn inspect(text: &str, pids: &Identities, builds: &mut Dict, wm: &mut Dict) {
             let config = config.clone();
             wm.insert("config", config.clone());
 
+            wm.insert("config_sha256", Value::Null);
+            wm.insert("config_sha256_source", "file_at_collection");
             if let Ok(bytes) = std::fs::read(crate::py::str_of(&config)) {
                 wm.insert("config_sha256", stilra_os::sha256::hex(&bytes));
             }

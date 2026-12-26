@@ -99,7 +99,7 @@ fn summarize_wakeups(data: &Value, duration_s: f64) -> Value {
         "sources" => sources,
         "unattached_timers" => unattached,
         "timer_sites" => sites,
-        "profiler" => &data["profiler"],
+        "profiler" => &data["profiler"],"process_start_ticks"=>&data["process_start_ticks"],
     }
 }
 
@@ -132,16 +132,25 @@ fn percent(numerator: f64, window: f64) -> Value {
 }
 
 fn self_cost(cpu_rows: &[(Value, Stacks)], wakeup_rows: &[Value], duration_s: f64) -> Vec<Value> {
+    let mut by_identity = HashMap::new();
+    for (row, _) in cpu_rows {
+        if let Some(identity) = process(row) {
+            by_identity
+                .entry((identity, key_of(&row["process_start_ticks"])))
+                .and_modify(|previous| *previous = None)
+                .or_insert(Some(row));
+        }
+    }
     wakeup_rows
         .iter()
         .map(|wake| {
             let profiler = &wake["profiler"];
             let sampler = &profiler["sampler"];
-            let cpu = cpu_rows
-                .iter()
-                .map(|(data, _)| data)
-                .find(|row| key_of(&row["pid"]) == key_of(&wake["pid"]));
-            let drain = cpu.map_or(0.0, |cpu| cpu["drain_cpu_ns"].f());
+            let cpu = process(wake)
+                .and_then(|identity| by_identity.get(&(identity, key_of(&wake["process_start_ticks"]))))
+                .copied()
+                .flatten();
+            let drain = cpu.and_then(|cpu| cpu["drain_cpu_ns"].as_f64());
             let elapsed = &sampler["elapsed_ns"];
 
             let window = if elapsed.truthy() {
@@ -152,8 +161,8 @@ fn self_cost(cpu_rows: &[(Value, Stacks)], wakeup_rows: &[Value], duration_s: f6
             obj! {
                 "component" => &wake["component"],
                 "pid" => &wake["pid"],
-                "resource_sampler_cpu_percent" => percent(sampler["cpu_ns"].f(), window),
-                "cpu_drain_cpu_percent" => percent(drain, window),
+                "resource_sampler_cpu_percent" => sampler["cpu_ns"].as_f64().map(|ns|percent(ns,window)),
+                "cpu_drain_cpu_percent" => drain.map(|ns|percent(ns,window)),
                 "ring_bytes_reserved" => &profiler["ring_bytes_reserved"],
                 "ring_bytes_resident" => &profiler["ring_bytes_resident"],
                 "cpu_store_bytes" => cpu.map_or(Value::Null, |cpu| cpu["store_bytes"].clone()),

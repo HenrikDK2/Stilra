@@ -149,3 +149,17 @@ fn persist_writes_the_block_that_decides_and_keeps_one_primary() {
         "output DP-1 {\n    primary = no # desk\n    scale = 2\n}\noutput \"ACM Wide 43\" {\n    primary = yes\n}\n"
     );
 }
+
+#[test]
+fn persistence_failure_reports_live_change() {
+    for path in [None, Some(PathBuf::from("/dev/null/settings"))] {
+        let mut desk = desk();
+        desk.path = path;
+        let error = run(&mut desk, "scale 1.5 DP-1 --persist").unwrap_err();
+        assert!(
+            error.contains("DP-1") && error.contains("applied live") && error.contains("not saved"),
+            "{error}"
+        );
+        assert_eq!(desk.changes[0].1.scale_120, Some(180));
+    }
+}

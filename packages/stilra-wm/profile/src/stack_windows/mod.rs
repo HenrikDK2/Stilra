@@ -37,7 +37,7 @@ pub fn stack_names(record: &Value) -> Value {
 }
 
 fn int(value: &Value) -> Option<i128> {
-    if value.is_int() {
+    if matches!(value, Value::Int(_) | Value::Big(_)) {
         value.as_i128()
     } else {
         None
@@ -51,7 +51,7 @@ fn valid_span(record: &Value) -> bool {
 
 /// When the record ended, in ns.
 pub fn end(record: &Value) -> i128 {
-    record["timestamp_ns"].as_i128().unwrap_or(0) + record["duration_ns"].as_i128().unwrap_or(0)
+    start(record).saturating_add(record["duration_ns"].as_i128().unwrap_or(0))
 }
 
 fn start(record: &Value) -> i128 {
@@ -72,6 +72,7 @@ struct Thread {
     ids_key: String,
     cpu: bool,
     ends: Vec<i128>,
+    earliest_remaining: Vec<i128>,
     rows: Vec<usize>,
 }
 
@@ -100,6 +101,11 @@ impl StackIndex {
             // perf-ok: stable order matters (ties keep input order)
             rows.sort_by_key(|row| end(&records[*row]));
             let ends = rows.iter().map(|row| end(&records[*row])).collect();
+            let mut earliest_remaining: Vec<_> =
+                rows.iter().map(|row| start(&records[*row])).collect();
+            for i in (1..earliest_remaining.len()).rev() {
+                earliest_remaining[i - 1] = earliest_remaining[i - 1].min(earliest_remaining[i]);
+            }
             let cpu = group[1].s() == "stack-cpu";
             let ids_key = key_of(&Value::List(thread[2..].to_vec()));
             threads
@@ -109,6 +115,7 @@ impl StackIndex {
                     ids_key,
                     cpu,
                     ends,
+                    earliest_remaining,
                     rows,
                 });
         }
@@ -146,9 +153,15 @@ impl StackIndex {
                     thread.ends.partition_point(|end| *end <= first)
                 };
 
-                for row in &thread.rows[from..] {
-                    if start(&records[*row]) >= finish {
+                for (row, earliest) in thread.rows[from..]
+                    .iter()
+                    .zip(&thread.earliest_remaining[from..])
+                {
+                    if *earliest >= finish {
                         break;
+                    }
+                    if start(&records[*row]) >= finish {
+                        continue;
                     }
 
                     found.push(*row);
@@ -277,4 +290,11 @@ mod tests {
     fn union_merges_overlaps() {
         assert_eq!(union_duration(vec![(5, 10), (0, 3), (8, 12)]), 10);
     }
+}
+
+#[test]
+fn enclosing_wait_after_shorter_later_wait() {
+    let span = |start, duration| obj! {"kind"=>"stack-off_cpu","timestamp_ns"=>start,"duration_ns"=>duration,"pid"=>1,"process_start_ticks"=>1};
+    let rows = [span(20, 1), span(0, 30)];
+    assert_eq!(StackIndex::new(&rows).matches(&rows, &span(5, 5)), [1]);
 }

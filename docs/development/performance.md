@@ -6,7 +6,7 @@ Scope includes `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-l
 
 ## Desktop stress
 
-[Branch stress](profiling.md#stress-a-branch) and [startup](startup.md). `--switch A,B` alternates off/on. `vram.sim.*` counts unscored simulated allocations. `input echo` drives `wm-bench surface echo`. `gauges.input_trace` reports keyboard/mouse p50/p99 through the last observed stage.
+[Branch stress](profiling.md#stress-a-branch) and [startup](startup.md). `--switch A,B` alternates off/on. `vram.sim.*` counts unscored simulated allocations. `input echo` drives `wm-bench surface echo`. `gauges.input_trace` reports keyboard/mouse p50/p99 through the last observed stage. Only simulated traces may end at submission without a flip. Compare distinct GPU clock readings alongside matched frame counts. A slow frame can share a reading with its neighbors. The collector walks the cache at capture boundaries.
 
 ## Crate benchmarks
 
