@@ -114,4 +114,29 @@ fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
     let mut p3 = pq(1000.);
     p3.primaries = Primaries::DisplayP3;
     assert!(!reaches(&mut state, p3), "other primaries are converted");
+
+    // A matching PQ window moves between an overlay and composition when
+    // a popup crosses it. Both paths must agree on the night-light gains.
+    let bounds = state.bounds();
+    let surface = &mut state.surfaces[1];
+    let id = surface.id;
+    surface.rect = Some(bounds);
+    surface.image.w = bounds.w;
+    surface.image.h = bounds.h;
+    surface.image.ten_bit = true;
+    surface.image.alpha = false;
+    state.model.insert_with_geometry(id, None, None);
+    output_color::set_temperature(&mut state, Some(4200.));
+    assert!(!reaches(&mut state, output), "window needs night light");
+    state.model.set_fullscreen(id, true);
+    assert!(reaches(&mut state, output), "opaque fullscreen copy");
+    state.surfaces[1].image.alpha = true;
+    assert!(!reaches(&mut state, output), "translucent light blend");
+    state.surfaces[1].image.alpha = false;
+    state.surfaces[1].image.ten_bit = false;
+    assert!(!reaches(&mut state, output), "no eight-bit copy");
+    state.model.set_fullscreen(id, false);
+    state.surfaces[1].image.ten_bit = true;
+    output_color::set_temperature(&mut state, None);
+    assert!(reaches(&mut state, output), "neutral window");
 }

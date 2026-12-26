@@ -169,20 +169,21 @@ impl State {
             && self.color_reaches_output(surface)
     }
 
-    /// Whether a buffer in `surface`'s color description is the output's signal as
-    /// it is: the output's own description, or PQ content the compositor would
-    /// convert by the identity (`Transform::is_identity`: same primaries and
-    /// transfer, no tone mapping, no output tuning). The KMS HDR metadata always
-    /// describes the output (`backend/kms/hdr_metadata.rs`), never the client.
+    /// A plane must show the same colors as composition. Only the opaque
+    /// fullscreen copy path in `hdr_surface::plan` bypasses output tuning.
+    /// Matching PQ windows still need the identity transform to use a plane.
     pub(crate) fn color_reaches_output(&self, surface: &Surface) -> bool {
         let source = self.surface_color(surface);
 
         match self.render.output_color.as_deref() {
             None => *source == ColorDescription::default(),
             Some(output) => {
-                *source == output.description
-                    || (source.transfer == Transfer::Pq
-                        && output.surface_transform(source, false).is_identity())
+                let copy = *source == output.description
+                    && surface.image.ten_bit
+                    && self.model.fullscreen(surface.id)
+                    && visibility::opaque_image(surface, image_rect(surface));
+                copy || (source.transfer == Transfer::Pq
+                    && output.surface_transform(source, false).is_identity())
             }
         }
     }
