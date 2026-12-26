@@ -69,7 +69,7 @@ fn only_authorized_virtual_fields_survive() {
         (
             "central",
             format!(
-                r#"{{"deviceId":"{DEVICE}","networkId":"{NETWORK}","status":"{{}}","ipv4Assignments":["{IP}"],"ipv6Assignments":["2001:db8::1"],"ipAssignment6plane":"2001:db8::1","ipAssignmentRfc4193":"2001:db8::2",{extra}"#
+                r#"{{"deviceId":"{DEVICE}","networkId":"{NETWORK}","status":"{{}}","ipv4Assignments":["{IP}"],"ipv6Assignments":["2001:db8::1"],"ipAssignment6plane":"2001:0db8:0:0:0:0:0:1","ipAssignmentRfc4193":"2001:db8::2",{extra}"#
             ),
             r#""status":"rejected""#,
             vec![IP, "2001:db8::1", "2001:db8::2"],
@@ -271,4 +271,37 @@ fn configuration_and_timestamps_are_validated() {
     );
     assert!(shot(&format!(r#"[{{"nwid":"{NETWORK}","authorized":true,"address":"{DEVICE}","ipAssignments":["fe80::1%eth0"]}}]"#), "controller").is_err());
     assert!(shot(&format!(r#"[{{"nwid":"{NETWORK}","authorized":true,"address":"{DEVICE}","ipAssignments":["010.0.0.1"]}}]"#), "controller").is_err());
+}
+
+#[test]
+fn failed_publish_still_withdraws_later_missing_exports() {
+    let scratch = Scratch::new("independent");
+    let (source, output) = (scratch.dir("source"), scratch.dir("output"));
+    let file = format!("{NETWORK}.json");
+    fs::create_dir(output.join(&file)).unwrap();
+    fs::write(source.join(file), "[]").unwrap();
+    let mut configured = networks("central");
+    let other = "fedcba9876543210";
+    configured.push((other.into(), Json::Str("central".into())));
+    let stale = output.join(format!("{other}.json"));
+    fs::write(&stale, "stale").unwrap();
+
+    let error = refresh(&configured, &source, &output).unwrap_err();
+    assert!(!error.contains(NETWORK));
+    assert!(!stale.exists());
+}
+
+#[test]
+fn snapshot_limit_counts_canonical_bytes_after_deduplication() {
+    use crate::directory::MAX_OUTPUT;
+
+    let input = |size| {
+        let label = "A".repeat(size);
+        format!(
+            r#"[{{"deviceId":"{DEVICE}","networkId":"{NETWORK}","status":"authorized","name":"{label}","ipv6Assignments":["2001:db8::1","2001:db8:0::1"]}}]"#
+        )
+    };
+    let padding = MAX_OUTPUT - shot(&input(1), "central").unwrap().len() + 1;
+    assert_eq!(shot(&input(padding), "central").unwrap().len(), MAX_OUTPUT);
+    assert!(shot(&input(padding + 1), "central").is_err());
 }

@@ -140,7 +140,9 @@ pub const SHADOW_CLEAR: u32 = 1 << 9;
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Color {
-    /// Source-to-destination primaries matrix including vividness. Fourth lane unused.
+    /// Source-to-destination primaries matrix including vividness. The fourth lanes
+    /// hold target width, height and x for stepped sampling (y in dst.w).
+    /// DISPLAY instead reads veil alpha and mode from the first two.
     pub rows: [[f32; 4]; 3],
     pub src: [f32; 4],
     pub dst: [f32; 4],

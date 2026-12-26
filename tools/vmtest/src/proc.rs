@@ -1,10 +1,10 @@
 //! Child processes with a hard time limit and partial output kept on expiry.
 
 use std::io::{self, Read};
-use std::os::unix::process::ExitStatusExt;
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub struct Captured {
@@ -16,71 +16,73 @@ pub struct Captured {
 
 /// Run `command` with stdout captured (stderr discarded) and kill it after `limit`.
 pub fn capture(mut command: Command, limit: Duration) -> io::Result<Captured> {
+    let (mut output, writer) = UnixStream::pair()?;
     let mut child = command
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
+        .stdout(OwnedFd::from(writer))
         .stderr(Stdio::null())
+        .process_group(0)
         .spawn()?;
-    let mut stdout = child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?;
-    let bytes = Arc::new(Mutex::new(Vec::new()));
-    let done = Arc::new(AtomicBool::new(false));
-    let (sink, finished) = (Arc::clone(&bytes), Arc::clone(&done));
+    drop(command);
+    let deadline = Instant::now() + limit;
+    let mut bytes = Vec::new();
+    let mut chunk = [0; 8192];
+    let mut eof = false;
 
-    std::thread::spawn(move || {
-        let mut chunk = [0u8; 8192];
-
-        while let Ok(read) = stdout.read(&mut chunk) {
-            if read == 0 {
+    // Keep draining after the excerpt fills. Wait for EOF before reaping
+    // so the process group ID cannot be reused while a descendant writes.
+    let result = (|| -> io::Result<_> {
+        while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+            if left.is_zero() {
                 break;
             }
 
-            sink.lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .extend_from_slice(&chunk[..read]);
-        }
+            if eof {
+                if let Some(status) = child.try_wait()? {
+                    return Ok(Some(status));
+                }
 
-        finished.store(true, Ordering::SeqCst);
-    });
-
-    let deadline = Instant::now() + limit;
-    let mut status = None;
-
-    loop {
-        if status.is_none() {
-            status = child.try_wait()?;
-        }
-
-        if status.is_some() && done.load(Ordering::SeqCst) {
-            break;
-        }
-
-        if Instant::now() >= deadline {
-            let timed_out = status.is_none();
-
-            if timed_out {
-                let _ = child.kill();
-                let _ = child.wait();
+                std::thread::sleep(left.min(Duration::from_millis(5)));
+                continue;
             }
 
-            let bytes = std::mem::take(&mut *bytes.lock().unwrap_or_else(|e| e.into_inner()));
-
-            return Ok(Captured {
-                status: None,
-                bytes,
-                timed_out: true,
-            });
+            output.set_read_timeout(Some(left))?;
+            match output.read(&mut chunk) {
+                Ok(0) => eof = true,
+                Ok(n) => {
+                    let room = crate::diagnostics::COMMAND_BYTES - bytes.len();
+                    bytes.extend_from_slice(&chunk[..n.min(room)]);
+                }
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::Interrupted
+                            | io::ErrorKind::TimedOut
+                            | io::ErrorKind::WouldBlock
+                    ) => {}
+                Err(error) => return Err(error),
+            }
         }
+        Ok(None)
+    })();
 
-        std::thread::sleep(Duration::from_millis(5));
+    if !matches!(result, Ok(Some(_))) {
+        let group = format!("-{}", child.id());
+        let killed = Command::new("kill").args(["-KILL", "--", &group]).status();
+        if !matches!(killed, Ok(status) if status.success()) {
+            child.kill()?;
+        }
+        child.wait()?;
+        if !killed?.success() {
+            return Err(io::Error::other("could not stop collector process group"));
+        }
     }
 
-    let code = status.and_then(|s| s.code().or_else(|| s.signal().map(|signal| -signal)));
-    let bytes = std::mem::take(&mut *bytes.lock().unwrap_or_else(|e| e.into_inner()));
-
+    let status = result?;
     Ok(Captured {
-        status: code,
+        status: status.and_then(|s| s.code().or_else(|| s.signal().map(|signal| -signal))),
         bytes,
-        timed_out: false,
+        timed_out: status.is_none(),
     })
 }
 

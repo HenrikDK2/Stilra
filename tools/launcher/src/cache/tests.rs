@@ -68,6 +68,7 @@ impl Case {
         environment.set("PWD", bytes(&root));
         environment.set("OLDPWD", bytes(&base));
         let mut saved = Json::obj();
+        saved.set("tool", Json::str("dev"));
         saved.set("version", Json::Int(inputs::VERSION));
         saved.set("root", Json::str(bytes(&root)));
         saved.set("target", Json::str(bytes(&target)));
@@ -102,7 +103,12 @@ impl Case {
             saved,
         };
         case.rebase();
-        assert!(inputs::current(&case.saved, &case.root, &case.environment));
+        assert!(inputs::current(
+            &case.saved,
+            &case.root,
+            "dev",
+            &case.environment
+        ));
         case
     }
 
@@ -145,7 +151,7 @@ impl Hooks for Probe<'_> {
         self.case.saved.clone()
     }
 
-    fn current(&mut self, saved: &Json, root: &[u8], environment: &Env) -> bool {
+    fn current(&mut self, saved: &Json, root: &[u8], tool: &str, environment: &Env) -> bool {
         self.full_checks += 1;
         let held = if self.mode == Mode::Alias {
             &self.case.other
@@ -156,7 +162,7 @@ impl Hooks for Probe<'_> {
             locked(held),
             "the full check ran without the canonical lock"
         );
-        let result = inputs::current(saved, root, environment);
+        let result = inputs::current(saved, root, tool, environment);
         assert_eq!(result, self.mode != Mode::Stale);
         result
     }
@@ -248,7 +254,12 @@ fn eligible_target_runs_one_full_check_under_the_canonical_lock() {
     case.saved.set("build_directory", Json::str(&alias));
     case.rebase();
     // The current schema and full inventory must pass before introducing B -> A -> B.
-    assert!(inputs::current(&case.saved, &case.root, &case.environment));
+    assert!(inputs::current(
+        &case.saved,
+        &case.root,
+        "dev",
+        &case.environment
+    ));
     run(&case, Mode::Alias);
 }
 
@@ -267,13 +278,13 @@ impl Hooks for Moving<'_> {
         self.case.saved.clone()
     }
 
-    fn current(&mut self, saved: &Json, root: &[u8], environment: &Env) -> bool {
+    fn current(&mut self, saved: &Json, root: &[u8], tool: &str, environment: &Env) -> bool {
         if self.swap {
-            assert!(locked(&self.case.target) && inputs::current(saved, root, environment));
+            assert!(locked(&self.case.target) && inputs::current(saved, root, tool, environment));
             point(&self.case.alias, &self.case.other);
             return true;
         }
-        inputs::current(saved, root, environment)
+        inputs::current(saved, root, tool, environment)
     }
 }
 
@@ -304,3 +315,5 @@ fn selection_moved_after_the_scan_is_denied_then_accepted_once_stable() {
     assert_eq!(binary.ok().as_deref(), Some(files::binary_of(&case.saved)));
     assert!(locked(&case.target));
 }
+
+mod identity;

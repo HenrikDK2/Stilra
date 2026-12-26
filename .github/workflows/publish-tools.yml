@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [dev, staging]
-    paths: ['tools/**', 'libs/platform/file-uri/**', '.cargo/config.toml', 'nix/rust-toolchain.toml', '.github/workflows/publish-tools.yml']
+    paths: ['Cargo.lock', 'Cargo.toml', 'tools/**', 'libs/platform/file-uri/**', '.cargo/config.toml', 'nix/rust-toolchain.toml', '.github/workflows/publish-tools.yml']
 
 concurrency:
   group: publish-tools-${{ github.ref }}

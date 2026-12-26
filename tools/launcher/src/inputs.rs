@@ -6,9 +6,9 @@ use crate::realpath::Links;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 
-pub const VERSION: i128 = 6;
+pub const VERSION: i128 = 7;
 pub const REGEX: &str = "0.1.9";
-pub const TOOLS: [&str; 4] = ["dev", "hot", "bench", "launch"];
+pub const TOOLS: [&str; 3] = ["dev", "bench", "launch"];
 
 /// The process environment as the launcher validates it (`PWD` and `OLDPWD` rebased).
 #[derive(Clone, PartialEq)]
@@ -116,8 +116,9 @@ fn nonempty_obj(value: Option<&Json>) -> bool {
         .is_some_and(|fields| !fields.is_empty())
 }
 
-pub fn valid_header(saved: &Json, root: &[u8], environment: &Env) -> bool {
+pub fn valid_header(saved: &Json, root: &[u8], tool: &str, environment: &Env) -> bool {
     if saved.get("version") != Some(&Json::Int(VERSION))
+        || saved.get("tool") != Some(&Json::str(tool))
         || saved.get("root") != Some(&Json::str(root))
     {
         return false;
@@ -134,12 +135,18 @@ pub fn valid_header(saved: &Json, root: &[u8], environment: &Env) -> bool {
         && nonempty_obj(saved.get("files"))
         && nonempty_obj(saved.get("directories"))
         && saved.get("absent").and_then(Json::as_arr).is_some()
-        && binary.is_some_and(|binary| binary.len() == 2 && absolute(binary.first()))
+        && binary.is_some_and(|binary| {
+            binary.len() == 2
+                && absolute(binary.first())
+                && binary[0]
+                    .as_bytes()
+                    .is_some_and(|path| path.ends_with(format!("/stilra-{tool}").as_bytes()))
+        })
 }
 
 /// Every recorded identity, listing and absence still holds.
-pub fn current(saved: &Json, root: &[u8], environment: &Env) -> bool {
-    valid_header(saved, root, environment) && unchanged(saved).unwrap_or(false)
+pub fn current(saved: &Json, root: &[u8], tool: &str, environment: &Env) -> bool {
+    valid_header(saved, root, tool, environment) && unchanged(saved).unwrap_or(false)
 }
 
 fn unchanged(saved: &Json) -> Option<bool> {

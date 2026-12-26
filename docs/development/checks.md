@@ -1,13 +1,13 @@
 # Build and checks
 
-Check the [shell](README.md) with `just doctor docs|journey|nix`. [Staging](ci.md) runs `(CI)` commands.
+Check the [shell](README.md) with `just doctor docs|journey|nix`. [Staging](ci.md) runs dedicated jobs for workspace tests, desktop journeys, policy, packaging and KVM session and sharing tests. Local recipes combine these checks differently.
 
 ## Checks
 
 - `just health`: static tree health, failures first
 - `just lint-touched`: Clippy on changed crates
 - `just affected [PATH...]`: test affected crates
-- `just verdict`: test affected code (CI)
+- `just verdict`: test affected code
 - `just opt lint`: expire `opt!` switches
 - `just smoke-de`: desktop smoke journeys (`stilra-dev de-smoke`)
 - `just speed [FLAGS]`: dev-loop timings; `--session` costs each tool
@@ -31,14 +31,14 @@ Gates:
 
 - `just prepush`: `stilra-dev prepush`
 - `just lint`: format changed Rust; source checks and scoped Clippy
-- `just gate --changed`: lint, shipped programs, affected tests, journeys (CI)
-- `just gate`: lint, shipped programs, all test crates, normal journeys, test list (CI)
+- `just gate --changed`: lint, shipped programs, affected tests, journeys
+- `just gate`: lint, shipped programs, all test crates, normal journeys, test list
 - `just pre-review`: `stilra-dev gate`, `tools/devtools` tests, `stilra-dev package-source`, `just slowest`
-- `just check`: formatting, lints, packages, tests, journeys, release builds (CI)
-- `just full`: uncached gate, extended journeys, NixOS VMs (CI)
+- `just check`: formatting, lints, packages, tests, journeys, release builds
+- `just full`: uncached gate, extended journeys, NixOS VMs
 
-Logs go to `.target/logs/`. [Developer tools](devtools.md) covers log retention and timing validation. Harness edges and hosts: `crates_tables.rs`.
+Verdicts wait for changed host tools. Logs go to `.target/logs/`. [Developer tools](devtools.md) covers log retention and timing validation. Harness edges and hosts: `crates_tables.rs`.
 
 ## Build profile
 
-`just build-dev` builds into `.target/`. `just build` makes a release. Builds, checks and tests use `dev`, benchmarks `bench-fast`, and NixOS `vmtest`. VM tests exclude shipping builds. Match stress-batch with `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`. See [launchers](launchers.md) (`dev_launcher`) and the [Justfile](../../.justfile).
+`just build-dev` builds into `.target/`. `just build` builds release programs and developer tools without fixture binaries. Builds, checks and tests use `dev`, benchmarks `bench-fast`, and NixOS `vmtest`. VM tests exclude shipping builds. Match stress-batch with `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`. See [launchers](launchers.md) (`dev_launcher`) and the [Justfile](../../.justfile).

@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# Offline wrapper, linker, recipe and revision tests. Run inside the dev shell.
+set -euo pipefail
+repo=$(pwd -P)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+dev=$repo/tools/scripts/dev
+export XDG_CACHE_HOME=$tmp/cache CARGO_TARGET_DIR=$tmp/target
+mkdir -p "$tmp"/{a,b,bin}
+fixture() {
+  printf '#!/usr/bin/env bash\nset -eu\n%s\n' "$2" > "$1"
+  chmod +x "$1"
+}
+
+# A failed generator must never apply partial exports.
+fixture "$tmp/bin/generator" 'echo "export INCOMPLETE=1"; exit 42'
+export STILRA_DEV_BIN=$tmp/bin/generator
+status=0
+bash "$dev/cloud-env" || status=$?
+[[ $status == 42 ]]
+status=0
+source "$dev/cloud-env" || status=$?
+[[ $status == 42 && -z ${INCOMPLETE:-} ]]
+unset STILRA_DEV_BIN
+
+# A dependency beneath debug/ cannot turn a release link into a debug link.
+fixture "$tmp/bin/cc" 'for arg; do case $arg in -B*) readlink "${arg#-B}/ld"; exit;; esac; done; echo normal'
+fixture "$tmp/a/wild" 'exit 1'
+fixture "$tmp/b/wild" 'exit 1'
+export STILRA_WILD_LD=$tmp/link
+for route in a b; do
+  actual=$(PATH="$tmp/bin:$tmp/$route:$PATH" "$dev/mold-linker" -o "/a path/debug/out" -fuse-ld=lld)
+  [[ $actual == "$tmp/$route/wild" ]]
+done
+[[ $(PATH="$tmp/bin:$tmp/a:$PATH" "$dev/mold-linker" -o /release/out /debug/input) == normal ]]
+
+# Test the actual recipes with stand-ins, including literal punctuation.
+mkdir -p "$tmp/tree/tools/scripts/dev"
+cp .justfile "$tmp/tree"
+fixture "$tmp/tree/tools/scripts/dev/stilra-dev" 'printf "%s\n" "$@"'
+(
+  cd "$tmp/tree"
+  [[ $(just tables 'a b[1]' '*') == $'tables\na b[1]\n*' ]]
+  if just vm-test arbitrary > vm-result 2>&1; then exit 1; fi
+  grep -F 'one ordered session' vm-result
+  fixture tools/scripts/dev/run 'printf "%s\n" "$@" >> plan'
+  just bench-stress --files 0 --rounds 0 --quick --no-fit --panel-services --no-services
+  grep -Fx stilra-files plan
+  grep -Fx panel-fixtures plan
+  : > plan
+  just bench-stress --quick --rounds 0 --files 0
+  if grep -Ex 'stilra-files|panel-fixtures' plan; then exit 1; fi
+  : > plan
+  just bench-stress --files 0 --no-fit --quick --rounds 0
+  grep -Fx stilra-files plan
+  : > plan
+  just bench-stress --only notify
+  if grep -Fx panel-fixtures plan; then exit 1; fi
+  : > plan
+  just bench-stress --only panel
+  grep -Fx panel-fixtures plan
+)
+
+# A checkout with no Git status cannot supply a prebuilt key.
+fixture "$tmp/bin/git" 'if [[ $1 == status ]]; then exit 9; fi; echo tree'
+if PATH="$tmp/bin:$PATH" "$dev/lib/tool-key" dev "$tmp/tree"; then exit 1; fi
+
+# Exercise hash validation with local candidates, without a network request.
+if [[ $(uname -sm) == 'Linux x86_64' ]]; then
+  (
+    cd "$tmp"
+    cp "$dev/lib/tool-fetch" .
+    fixture tool-key 'echo fixture'
+    fixture candidate 'echo "usage: fixture"; exit 2'
+    hash=00000000000000000000000000000000
+    export STILRA_CACHIX_API="file://$tmp" STILRA_CACHIX_URL="file://$tmp"
+    printf '[{"createdOn":"","storePath":"/nix/store/%s-tool","name":"tools-dev-fixture"}]' "$hash" > pin
+    nix-store --dump candidate > candidate.nar
+    sum=$(nix hash file --type sha256 --base32 --extra-experimental-features nix-command candidate.nar)
+    printf 'URL: candidate.nar\nCompression: none\nNarSize: %s\nNarHash: sha256:%s\n' \
+      "$(stat -c %s candidate.nar)" "$sum" > "$hash.narinfo"
+    ./tool-fetch dev . "$tmp/fetched"
+    cmp candidate fetched
+    sed -i "s/$sum/invalid/" "$hash.narinfo"
+    if ./tool-fetch dev . "$tmp/rejected"; then exit 1; fi
+    [[ ! -e rejected ]]
+  )
+fi
+
+source "$dev/lib/tool-run"
+mkdir -p "$tmp/tree"/{tools/dev/src,tools/common,libs/platform/file-uri,.cargo,nix}
+touch "$tmp/tree"/{Cargo.toml,Cargo.lock,.cargo/config.toml,nix/rust-toolchain.toml,tools/scripts/dev/mold-linker}
+touch "$tmp/tree/tools/dev/src/obsolete.rs" "$tmp/tool"
+if tool_stale "$tmp/tree" "$tmp/tool"; then exit 1; fi
+rm "$tmp/tree/tools/dev/src/obsolete.rs"
+touch -d 'next hour' "$tmp/tree/tools/dev/src"
+tool_stale "$tmp/tree" "$tmp/tool"
+touch "$tmp/tree/tools/dev/src"
+touch -d '1 hour ago' "$tmp/tool.refreshed"
+touch "$tmp/tree/Cargo.toml" "$tmp/tool"
+tool_stale "$tmp/tree" "$tmp/tool"
+
+# A second producer must keep both logs when the first still owns its file.
+mkdir -p "$CARGO_TARGET_DIR/logs"
+logs=$CARGO_TARGET_DIR/logs
+(
+  flock 9
+  echo first >&9
+  "$dev/run" concurrent -- echo second
+) 9>"$logs/concurrent.log"
+grep -Fx first "$logs/concurrent.log"
+grep -Fx second "$logs"/concurrent.*.log
+ln -s /dev/full "$logs/full.log"
+status=0
+timeout 10 "$dev/run" --tee full -- bash -c 'echo $$ > "$1"; echo write; exec sleep 60' bash "$tmp/child" || status=$?
+[[ $status == 127 && -s $tmp/child ]]
+if kill -0 "$(cat "$tmp/child")" 2>/dev/null; then exit 1; fi
+status=0
+"$dev/run" --tee mirror -- bash -c 'head -c 100000 /dev/zero; exit 23' | head -c 0 || status=$?
+[[ $status == 23 && $(stat -c %s "$logs/mirror.log") == 100000 ]]
+
+# Watch an optimized build across loose, packed and recreated nested refs.
+(
+  unset STILRA_BUILD_COMMIT
+  cd "$tmp"
+  git init -q -b topic/nested revision
+  cd revision
+  git config user.name Fixture
+  git config user.email fixture@example.invalid
+  git config commit.gpgsign false
+  mkdir src
+  cp "$repo/libs/support/log/build.rs" .
+  printf '[package]\nname="revision"\nversion="0.1.0"\nedition="2024"\n' > Cargo.toml
+  echo 'fn main() { println!("{}", env!("STILRA_BUILD_COMMIT")); }' > src/main.rs
+  check_revision() {
+    actual=$(cargo run --offline --quiet --release)
+    [[ $actual == "$(git rev-parse HEAD)" ]]
+  }
+  git commit -qm initial --allow-empty
+  check_revision
+  git pack-refs --all
+  check_revision
+  git commit -qm second --allow-empty
+  check_revision
+  git commit -qm third --allow-empty
+  check_revision
+)

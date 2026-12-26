@@ -11,7 +11,7 @@ Stilra’s Wayland compositor owns windows, input and rendering.
 | `tools/` | Development commands, benchmarks and launchers |
 | `tools/scripts/`, `nix/` | Thin wrappers over `stilra-dev`, packaging, system integration |
 
-`packages/stilra-wm/main` connects clients, devices, services: `handlers` and `backend` use `commit`, `render` and `capture`; those use `state` (`check-structure`). `wm-*` crates split subsystems, session, flow-client. Rendering uses Vulkan (software: lavapipe). Owners: [source map](../reference/source-map.md).
+`packages/stilra-wm/main` connects clients, devices, services: `handlers` and `backend` use `commit`, `render` and `capture`; those use `state` (`check-structure`). `wm-*` crates split subsystems, session, flow-client, journeys. Rendering uses Vulkan (software: lavapipe). Owners: [source map](../reference/source-map.md).
 
 ## Contracts
 
@@ -19,7 +19,7 @@ Packages use their component and libraries. Libraries depend laterally or downwa
 
 Confine unsafe to `sys*` wrappers. `stilra-dbus` drops forged answers. Use `stilra-log` for operators. Never copy across components. Gate overrides and virtual clocks behind test switches; exclude from releases. Fuzz crates stay standalone ([hardening](hardening.md)). Development shares one `dev` profile (opt-level 1 dependencies, macros 0, no ThinLTO), unified workspace features and pinned nightly. Releases/Nix pin stable ([checks](checks.md)).
 
-Harnesses reuse `stilra-test`; journeys drive `journey-wm`. `stilra-trace`/`stilra-microbench`: benches. `stilra-sys`: identities, counters, `user_paths`, lazy SHM (host pages), idle-parked watchdog; `sys-{dmabuf,net,proc}`: rarities (lazy pixel pool).
+Harnesses reuse `stilra-test`; journeys drive `journey-wm`. `stilra-trace`/`stilra-microbench`/`stilra-fixtures`: benches. `stilra-sys`: identities, counters, `user_paths`, lazy SHM (host pages), idle-parked watchdog; `sys-{dmabuf,net,proc}`: rarities (lazy pixel pool).
 
 Synchronize each DMA-BUF backing. `stilra-time` handles year-crossing transitions.
 
@@ -44,7 +44,7 @@ Pair `MenuStack::size_in` with `scroll_at`.
 [`stilra-ui`](../../libs/toolkit/ui/src) owns widgets, layout, paint, input, focus, selection and transitions. Apps own [state/actions](design.md). [`stilra-ui-core`](../../libs/toolkit/ui-core/src) provides painting, text and input through `stilra-ui` re-exports.
 `SectionList::open_amount` synchronizes `TreeRow` disclosures with layout.
 Pair `paint_checked_link` with `checked_link_height` for two-line destinations.
-`ScrollWindow::with_height` handles partial uniform rows. Use `ScrollDriver` for variable layouts. Share `scroll::thumb` for painting and dragging.
+`ScrollWindow::with_height` handles partial uniform rows. `ScrollDriver` handles variable layouts. Share `scroll::thumb` for painting and dragging.
 `NotificationCard::reply_with_focus` preserves drafts across focus changes.
 Name key codes from `stilra-input`. Filter untrusted names with `stilra_announce`.
 `Icons::preload` and `Hold` cap icon waits at 100 ms. Misses persist once.

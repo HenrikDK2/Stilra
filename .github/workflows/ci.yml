@@ -17,7 +17,6 @@ permissions:
   contents: read
 
 env:
-  CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
   CARGO_INCREMENTAL: '0'
   CARGO_TERM_COLOR: never
   # dev-build's test features; dev-cache test steps pass them (adding -p stilra-network where Cargo
@@ -44,8 +43,13 @@ jobs:
             base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=staging&status=success&per_page=1" \
               --jq '.workflow_runs[0].head_sha // empty' || true)
             if [[ -n "$base" ]] && git fetch --no-tags --depth=1 origin "$base" 2>/dev/null; then
-              if ! git diff --name-only "$base" HEAD | grep -Eqv '^(docs/(agents/|contracts/|development/|usage/)?)?[^/]+\.md$'; then
+              git diff --no-renames --name-only "$base" HEAD > "$RUNNER_TEMP/changed"
+              if grep -Eqv '^(docs/(agents/|contracts/|development/|usage/)?)?[^/]+\.md$' "$RUNNER_TEMP/changed"; then
+                code=true
+              elif [[ $? == 1 ]]; then
                 code=false
+              else
+                exit 1
               fi
             fi
           fi
@@ -410,6 +414,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
           save: 'true'
@@ -441,6 +446,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - name: Exercise shared memory
@@ -520,6 +526,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - name: Prepare the native DMA-BUF capture device
@@ -635,6 +642,7 @@ jobs:
           rust: 'true'
           nextest: 'true'
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           apt: libvulkan1 mesa-vulkan-drivers vulkan-tools
           cache: dev
@@ -689,6 +697,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - name: Compare exact WM frames in two processes
@@ -743,6 +752,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - name: Verify font settings response
@@ -792,6 +802,7 @@ jobs:
         with:
           apt: bubblewrap apparmor apparmor-profiles
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - name: Enable the packaged Bubblewrap sandbox
@@ -815,6 +826,7 @@ jobs:
           # One checkout per job. Keep its launcher outside the sandbox-writable target
           # so subsequent cases can safely reuse it without repeating Cargo validation.
           export STILRA_LAUNCH_BIN="$host_tools/stilra-launch"
+          cargo build --locked --target-dir .target -p stilra-launch --bin stilra-launch
           install -m 0555 .target/debug/stilra-launch "$STILRA_LAUNCH_BIN"
           for tool in bwrap dbus-daemon; do
             command -v "$tool" >/dev/null
@@ -865,6 +877,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - name: Verify isolated Nix component sources
@@ -907,6 +920,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -919,11 +933,43 @@ jobs:
           $ND cargo test --locked --doc -p stilra-login
           $ND cargo test --locked --manifest-path tools/devtools/Cargo.toml
           python3 tools/devtools/tests/branch.py
+          $ND bash tools/scripts/checks/infra-tests
           node --test .opencode/compact/*.test.ts
       - uses: ./.github/actions/command-costs
         if: always()
         with:
           artifact: repo-tools
+
+  workspace-tests:
+    needs: flow-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ND: ${{ github.workspace }}/tools/scripts/dev/nd
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+          devshell: 'true'
+          apt: bubblewrap apparmor apparmor-profiles
+          cache: flow
+      - uses: ./.github/actions/test-host
+      - name: Run the workspace test binaries in the sandbox
+        shell: bash tools/scripts/dev/run --tee ci-workspace-tests -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -euo pipefail <<'SH'
+          export PATH="$RUNNER_TEMP/host-tools:$PATH"
+          cargo fetch --locked
+          "$STILRA_DEV_BIN" test-crates --no-cache --no-doc
+          SH
+          grep -E '^ *Summary \[.*\] [1-9][0-9]* tests? run:' .target/logs/test-crates.log
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: workspace-tests
 
   nixchecks:
     needs: [changes, tools]
@@ -937,6 +983,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
       # nix-fast-build evaluates and builds in parallel and skips outputs a substituter already
       # has; the full-flake evaluation overlaps the build instead of running before it.
@@ -975,6 +1022,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
       # Only derivations missing from every substituter are built; the Cachix action pushes them
       # after the job. Fetching cached outputs here would only be downloaded again by `session`.
       - name: Build session components missing from the binary caches
@@ -1004,13 +1052,32 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
+          session-cache: 'true'
       - name: Prepare session cache identity
         id: session-cache-key
         shell: bash tools/scripts/dev/run --tee ci-prepare-session-cache -- bash --noprofile --norc -euo pipefail {0}
         run: tools/scripts/dev/stilra-dev session-cache prepare
+      # Restore a file substituter, never a live store or its database.
+      # Only NARs accepted by the normal Nix signature policy are reusable.
+      - name: Restore session binary cache
+        id: session-restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/session-nars
+          key: ${{ steps.session-cache-key.outputs.key }}
+          restore-keys: ${{ steps.session-cache-key.outputs.prefix }}
       - name: Validate session store before building
+        env:
+          RESTORE_HIT: ${{ steps.session-restore.outputs.cache-hit }}
+          RESTORED_KEY: ${{ steps.session-restore.outputs.cache-matched-key }}
         shell: bash tools/scripts/dev/run --tee ci-validate-session-store -- bash --noprofile --norc -euo pipefail {0}
-        run: tools/scripts/dev/stilra-dev session-cache validate
+        run: |
+          if [[ -n "$RESTORED_KEY" ]]; then
+            test -s "$RUNNER_TEMP/session-nars/nix-cache-info"
+            nix config show substituters | tr ' ' '\n' | grep -Fx "file://$RUNNER_TEMP/session-nars"
+          fi
+          tools/scripts/dev/stilra-dev session-cache validate
       # Substitutes the components from Cachix (Nix checks every NAR hash and signature) and builds
       # anything a shard could not push, such as on a run without the push token.
       - name: Build session driver
@@ -1047,6 +1114,20 @@ jobs:
       - name: Explain session runtime references
         shell: bash tools/scripts/dev/run --tee ci-explain-session-references -- bash --noprofile --norc -euo pipefail {0}
         run: tools/scripts/dev/stilra-dev session-cache references
+      - name: Export verified session closure
+        if: steps.session-restore.outputs.cache-hit != 'true'
+        run: |
+          nix copy --to "file://$RUNNER_TEMP/session-export" "$(readlink -f "$RUNNER_TEMP/stilra-session-driver")"
+          if [[ -d "$RUNNER_TEMP/session-nars" ]]; then
+            mv "$RUNNER_TEMP/session-nars" "$RUNNER_TEMP/session-previous"
+          fi
+          mv "$RUNNER_TEMP/session-export" "$RUNNER_TEMP/session-nars"
+      - name: Save session binary cache
+        if: steps.session-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/session-nars
+          key: ${{ steps.session-cache-key.outputs.key }}
       - name: Keep session evidence
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -1062,6 +1143,32 @@ jobs:
         if: always()
         with:
           artifact: session
+
+  share:
+    needs: [changes, tools, components]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+          apt: acl
+      - name: Exercise file sharing across virtual networks
+        shell: bash tools/scripts/dev/run --tee ci-share -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          driver=$(nix build --no-link --no-write-lock-file --print-out-paths .#checks.x86_64-linux.share.driver)
+          mkdir -m 700 "$RUNNER_TEMP/share-driver"
+          XDG_RUNTIME_DIR="$RUNNER_TEMP/share-driver" "$driver/bin/nixos-test-driver" -o "$RUNNER_TEMP/share-driver"
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: share
 
   advisories:
     needs: [changes, tools]
@@ -1155,9 +1262,11 @@ jobs:
       - de-journeys
       - packages
       - repo-tools
+      - workspace-tests
       - nixchecks
       - components
       - session
+      - share
       - advisories
       - fuzz
     runs-on: ubuntu-24.04
@@ -1185,5 +1294,6 @@ jobs:
         with:
           name: command-costs
           pattern: costs-*
+          separate-directories: true
           delete-merged: true
           retention-days: 14

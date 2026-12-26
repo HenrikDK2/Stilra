@@ -194,7 +194,10 @@ pub fn memory_phases(
     ensure!(unique.len() == paths.len(), "duplicate evidence: {paths:?}");
     let mut found: Vec<PathBuf> = std::fs::read_dir(directory)
         .map_err(|error| error.to_string())?
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .collect::<std::io::Result<Vec<_>>>()
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .map(|entry| entry.path())
         .filter(|path| {
             let name = path
                 .file_name()

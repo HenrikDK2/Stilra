@@ -64,7 +64,7 @@ fn request(guard: &mut Guard, line: &str) -> Result<bool> {
 
     match line {
         "stop clean" => {
-            guard.scan()?;
+            guard.finish()?;
             guard.record_time();
             Ok(true)
         }
@@ -83,14 +83,10 @@ pub fn run(
     daemon_warnings: HashMap<String, stilra_tool_common::rx::Regex>,
 ) -> Result<()> {
     let mut guard = Guard::new(directories, daemon_warnings)?;
-    let (sender, lines) = mpsc::channel::<String>();
+    let (sender, lines) = mpsc::channel();
 
     std::thread::spawn(move || {
-        for line in std::io::stdin()
-            .lock()
-            .lines()
-            .map_while(std::result::Result::ok)
-        {
+        for line in std::io::stdin().lock().lines() {
             if sender.send(line).is_err() {
                 return;
             }
@@ -102,7 +98,8 @@ pub fn run(
 
     loop {
         match lines.recv_timeout(POLL) {
-            Ok(line) => match request(&mut guard, &line) {
+            Ok(Err(error)) => return Err(format!("log-guard input: {error}")),
+            Ok(Ok(line)) => match request(&mut guard, &line) {
                 Ok(stop) => {
                     reply(&mut out, "ok");
 
@@ -119,7 +116,7 @@ pub fn run(
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return guard.finish(),
         }
     }
 }

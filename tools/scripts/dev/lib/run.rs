@@ -153,13 +153,18 @@ fn execute(args: &Args, log: File) -> std::io::Result<i64> {
         std::thread::sleep(grace);
         forward(9);
     });
+    let mut failure = None;
     if let Some(mut reader) = reader {
         let (mut log, mut mirror, mut chunk) = (log, true, vec![0u8; 65536]);
         loop {
             match reader.read(&mut chunk) {
                 Ok(0) => break,
                 Ok(n) => {
-                    log.write_all(&chunk[..n])?;
+                    if let Err(error) = log.write_all(&chunk[..n]) {
+                        failure = Some(error);
+                        break;
+                    }
+
                     if mirror {
                         let mut out = std::io::stdout().lock();
                         mirror = out
@@ -169,11 +174,23 @@ fn execute(args: &Args, log: File) -> std::io::Result<i64> {
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => break,
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
             }
         }
     }
+
+    if failure.is_some() {
+        forward(9);
+    }
+
     let status = child.wait()?;
+    if let Some(error) = failure {
+        return Err(error);
+    }
+
     let cancelled = CANCEL.load(SeqCst);
     if cancelled != 0 {
         forward(9);
@@ -202,16 +219,33 @@ pub fn main() -> ExitCode {
         .ok()
         .filter(|v| !v.is_empty())
         .unwrap_or(".target".into());
-    let log_path = PathBuf::from(&root)
+    let mut log_path = PathBuf::from(&root)
         .join("logs")
         .join(format!("{}.log", args.name));
     let name = &args.name;
     let start = Instant::now();
-    let opened =
-        std::fs::create_dir_all(log_path.parent().unwrap()).and_then(|()| File::create(&log_path));
-    let ran = opened.and_then(|log| execute(&args, log));
-    let code = match ran {
-        Ok(code) => code,
+    let ran = (|| {
+        std::fs::create_dir_all(log_path.parent().unwrap())?;
+        let mut log = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(&log_path)?;
+        match log.try_lock() {
+            Ok(()) if log.metadata()?.is_file() => log.set_len(0)?,
+            Ok(()) => {}
+            Err(std::fs::TryLockError::WouldBlock) => {
+                log_path.set_file_name(format!("{name}.{}.log", std::process::id()));
+                log = File::create_new(&log_path)?;
+            }
+            Err(std::fs::TryLockError::Error(error)) => return Err(error),
+        }
+
+        let code = execute(&args, log.try_clone()?)?;
+        Ok::<_, std::io::Error>((code, log))
+    })();
+    let (code, _log_lock) = match ran {
+        Ok(result) => result,
         Err(error) => {
             eprintln!("{name}: cannot run {}: {error}", args.command[0]);
             record(&root, name, start.elapsed().as_secs_f64(), 127);

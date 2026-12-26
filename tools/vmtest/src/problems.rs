@@ -68,38 +68,34 @@ fn key(row: &str) -> (f64, u64) {
 }
 
 /// Every `wall=` row of the log files, newest first.
-pub fn rows(directory: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(directory)
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| {
-            entry
-                .ok()
-                .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        })
-        .filter(|name| !name.starts_with("crash-") && re(r"^.+\.log(\.[12])?$").is_match(name))
-        .collect();
-    names.sort_unstable();
-    let mut found = Vec::new();
-
-    for name in names {
-        let text = std::fs::read(directory.join(name))
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-        found.extend(
-            text.unwrap_or_default()
-                .lines()
-                .filter(|row| row.starts_with("wall="))
-                .map(String::from),
-        );
+pub fn rows(directory: &Path) -> Result<Vec<String>> {
+    let report = |error| format!("{}: {error}", directory.display());
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(directory).map_err(report)? {
+        let entry = entry.map_err(report)?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with("crash-") && re(r"^.+\.log(\.[12])?$").is_match(&name) {
+            names.push(entry.path());
+        }
     }
 
-    found.sort_by(|a, b| {
-        key(b)
-            .partial_cmp(&key(a))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    names.sort_unstable();
+    let mut found = Vec::new();
+    for path in names {
+        let bytes = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        for row in String::from_utf8_lossy(&bytes)
+            .lines()
+            .filter(|row| row.starts_with("wall="))
+        {
+            found.push((key(row), row.to_owned()));
+        }
+    }
 
-    found
+    found.sort_by(|((wall_a, mono_a), _), ((wall_b, mono_b), _)| {
+        wall_b.total_cmp(wall_a).then_with(|| mono_b.cmp(mono_a))
+    });
+    Ok(found.into_iter().map(|(_, row)| row).collect())
 }
 
 /// The summary text for `rows`, restricted to `level` ("" for warnings and errors).
@@ -187,10 +183,17 @@ pub fn summary(rows: &[String], level: &str) -> String {
 
 pub fn run(args: &[String]) -> Result<()> {
     let level = match args {
-        [flag, level, ..] if flag == "--level" => level.to_lowercase(),
-        _ => String::new(),
+        [] => String::new(),
+        [flag, level]
+            if flag == "--level"
+                && matches!(level.to_ascii_lowercase().as_str(), "warn" | "error") =>
+        {
+            level.to_ascii_lowercase()
+        }
+        _ => return Err("usage: problems [--level warn|error]".into()),
     };
-    print!("{}", summary(&rows(&log_dir()?), &level));
+
+    print!("{}", summary(&rows(&log_dir()?)?, &level));
 
     Ok(())
 }

@@ -104,9 +104,10 @@ fn withdraw(path: &Path) -> std::io::Result<()> {
 /// is a fatal problem (bad network ID in the configuration, unwritable output).
 pub fn refresh(networks: &[(String, Json)], source: &Path, output: &Path) -> Result<bool, String> {
     let mut failed = false;
+    let mut errors = Vec::new();
     let mut file = String::new();
 
-    for (network, provider) in networks {
+    for (index, (network, provider)) in networks.iter().enumerate() {
         check(identifier(&Json::Str(network.clone()), 16).is_ok_and(|id| id == *network))
             .map_err(|_| "Invalid member directory".to_string())?;
         file.clear();
@@ -114,18 +115,26 @@ pub fn refresh(networks: &[(String, Json)], source: &Path, output: &Path) -> Res
         file.push_str(".json");
         let path = output.join(&file);
 
-        match read_export(&source.join(&file), network, provider) {
+        let result = match read_export(&source.join(&file), network, provider) {
             Ok(payload) => {
                 debug_assert!(payload.len() <= MAX_OUTPUT);
-                publish(&path, &payload).map_err(|error| error.to_string())?;
+                publish(&path, &payload)
             }
-            Err(Failure::Missing) => withdraw(&path).map_err(|error| error.to_string())?,
+            Err(Failure::Missing) => withdraw(&path),
             Err(Failure::Rejected) => {
-                withdraw(&path).map_err(|error| error.to_string())?;
                 failed = true;
+                withdraw(&path)
             }
+        };
+
+        if let Err(error) = result {
+            errors.push(format!("network {}: {error}", index + 1));
         }
     }
 
-    Ok(!failed)
+    if errors.is_empty() {
+        Ok(!failed)
+    } else {
+        Err(errors.join(", "))
+    }
 }

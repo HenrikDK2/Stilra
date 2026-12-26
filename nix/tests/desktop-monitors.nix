@@ -88,7 +88,13 @@ let
       printf "$time\\1\\0\\$(printf %o $1)\\0\\$2\\0\\0\\0$time\\0\\0\\0\\0\\0\\0\\0\\0" > /dev/input/event0
     }
     # Checksum of what a monitor shows.
-    picture() { timeout 5 head -n 1 /sys/kernel/debug/dri/0/crtc-$1/crc/data | cut -d' ' -f2; }
+    picture() {
+      local frame crc rest row
+      row=$(timeout 5 head -n 1 /sys/kernel/debug/dri/0/crtc-$1/crc/data) || return 1
+      read -r frame crc rest <<< "$row"
+      [[ $crc =~ ^[[:xdigit:]]+$ ]] || return 1
+      echo "$crc"
+    }
     exec 3>&1 > /tmp/steps 2>&1
 
     expect "boot with two" "Virtual-1 Virtual-2 2"
@@ -99,12 +105,16 @@ let
     # The overview shows on one monitor. Drawing it for the other one as well would cost the
     # session its renderer. Super+W, which opens it, needs a window.
     foot sleep 600 > /tmp/foot 2>&1 & sleep 5
-    desktop="$(picture 0) $(picture 1)"
+    first=$(picture 0) && second=$(picture 1) || fail "missing desktop checksum"
     key 125 1; key 17 1; key 17 0
     asleep "overview on one of two"
-    shown="$(picture 0) $(picture 1)"
+    left=$(picture 0) && right=$(picture 1) || fail "missing overview checksum"
     key 125 0
-    [ "$shown" != "$desktop" ] || fail "no overview: $shown"
+    if [ "$first" = "$left" ]; then
+      [ "$second" != "$right" ] || fail "no overview"
+    else
+      [ "$second" = "$right" ] || fail "overview changed both monitors"
+    fi
     ! grep "device lost" /tmp/wm.log >&3 || fail "the overview took the renderer"
     kill %%; sleep 2
 

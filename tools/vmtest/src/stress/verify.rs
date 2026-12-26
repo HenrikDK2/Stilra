@@ -19,16 +19,25 @@ fn read(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn find_all(directory: &Path, name: &str, found: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+fn find_all(directory: &Path, name: &str, found: &mut Vec<PathBuf>) -> Result<()> {
+    let report = |error| format!("{}: {error}", directory.display());
+    for entry in std::fs::read_dir(directory).map_err(report)? {
+        let entry = entry.map_err(report)?;
+        let kind = entry.file_type().map_err(report)?;
+        ensure!(
+            !kind.is_symlink(),
+            "linked capture: {}",
+            entry.path().display()
+        );
         let path = entry.path();
 
-        if path.is_dir() {
-            find_all(&path, name, found);
+        if kind.is_dir() {
+            find_all(&path, name, found)?;
         } else if path.file_name().is_some_and(|file| file == name) {
             found.push(path);
         }
     }
+    Ok(())
 }
 
 fn harness(directory: &Path, run: &Json, hidden: bool) -> Result<PathBuf> {
@@ -119,9 +128,27 @@ fn verify_run(
         &[
             ("success", Json::Bool(true)),
             ("exit_code", n(0)),
+            ("captures", s(&format!("run-{index:03}/captures"))),
+            ("console_log", s(&format!("run-{index:03}/console.log"))),
+            (
+                "harness_log",
+                s(&format!("run-{index:03}/bench-stress.log")),
+            ),
             ("error", Json::Null),
         ],
     )?;
+    for name in [
+        format!("run-{index:03}"),
+        run.at("captures")?.text()?.to_owned(),
+        run.at("harness_log")?.text()?.to_owned(),
+        run.at("console_log")?.text()?.to_owned(),
+    ] {
+        ensure!(
+            !directory.join(&name).is_symlink(),
+            "linked evidence: {name}"
+        );
+    }
+
     let console = directory.join(run.at("console_log")?.text()?);
     ensure!(
         !re(r"error \(ignored\):.*bash-interactive").is_match(&read(&console)?),
@@ -144,7 +171,7 @@ fn verify_run(
     let captures = directory.join(run.at("captures")?.text()?);
     let log = harness(directory, run, hidden)?;
     let mut traces = Vec::new();
-    find_all(&captures, "wm.trace.json", &mut traces);
+    find_all(&captures, "wm.trace.json", &mut traces)?;
     ensure!(traces.len() == 1, "expected one trace: {traces:?}");
     let (frames, report_path) = trace_rows(&traces[0], revision)?;
     let report = parse_file(&report_path)?;
@@ -172,6 +199,7 @@ fn check_manifest(
     revision: &str,
     workloads: &[Vec<&str>],
 ) -> Result<()> {
+    ensure!(!workloads.is_empty(), "no stress workloads");
     let wants = [
         ("requested_ref", s(reference)),
         ("resolved_revision", s(revision)),

@@ -6,7 +6,7 @@
 Connectors identify serial-less displays.
 [Greeter handoff](display-handoff.md) keeps the picture through login.
 
-Each monitor has its own refresh rate, HDR, variable refresh and color profile. If the graphics card cannot drive one more, that one gets a lower rate, then a smaller size, else stays dark and a banner says why.
+Set refresh rate, HDR and variable refresh per monitor. If another display exceeds GPU capacity, Stilra tries lower refresh, then smaller modes. A banner explains any remaining dark display.
 
 A laptop's screen turns off while its lid is closed and another monitor is connected.
 
@@ -33,7 +33,7 @@ Auto HDR ignores covered content and respects switch cooldowns. scRGB preserves 
 
 ## Color management
 
-Configure brightness, night color, HDR reference white and ICC profiles per output. Untinted night light costs nothing. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
+The shared `output` block sets brightness, night color, HDR reference white and ICC. Saved white levels are per monitor. Untinted night light costs nothing. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
 HDR white adjustments reuse ICC calibration until configuration reload or output change.
 Driver `GAMMA_LUT` runs SDR brightness and night color on display hardware. ICC profiles use the GPU, preferring relative-intent tables.
 Wayland supports color descriptions.

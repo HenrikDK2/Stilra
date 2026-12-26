@@ -8,7 +8,7 @@ bench_profile := STILRA_BENCH_PROFILE
 
 # Build PACKAGE...'s binaries with each package's own features, as shipped: one Cargo call per package, since
 # package feature unification links a crate against two builds of a dependency when one call selects several (E0308).
-build_each := 'flags=(); while [[ $1 != -- ]]; do flags+=("$1"); shift; done; shift; export CARGO_RESOLVER_FEATURE_UNIFICATION=package; for package; do cargo build --quiet --locked "${flags[@]}" -p "$package" --bins || exit; done'
+build_each := 'flags=(); while [[ $1 != -- ]]; do flags+=("$1"); shift; done; shift; export CARGO_RESOLVER_FEATURE_UNIFICATION=package; for package; do case $package in stilra-bench|stilra-dev|stilra-launch) bins=(--bin "$package");; *) bins=(--bins);; esac; cargo build --quiet --locked "${flags[@]}" -p "$package" "${bins[@]}" || exit; done'
 
 # Build the release binaries; the harness and bench crates, which turn test switches on, stay out.
 build:
@@ -103,12 +103,14 @@ opt *args:
     @tools/scripts/dev/stilra-dev opt "$@"
 
 # Run affected tests, journeys and the wm-pixels scenes with every opt! switch on and both branches compared; bisects a failure to its switch. `just opt-verify [--switches a,b | --all-switches] [--no-pixels] [PATH...]` (default: switches in changed files). Never for timing.
+[positional-arguments]
 opt-verify *args:
-    @tools/scripts/dev/stilra-dev opt-verify {{args}}
+    @tools/scripts/dev/stilra-dev opt-verify "$@"
 
 # Compile cost of a change, base against head in warm lanes (perf instructions; wall time and per-unit timings without perf): `just compile-bench [--base REF] [--head REF] [--profile dev|bench-fast|release] [--touch CRATE]... [--prefixes]`.
+[positional-arguments]
 compile-bench *args:
-    @tools/scripts/dev/stilra-bench compile {{args}}
+    @tools/scripts/dev/stilra-bench compile "$@"
 
 # The repository dev tool (tools/dev): `just tool check-docs`; `just tool` lists its commands.
 [positional-arguments]
@@ -188,20 +190,25 @@ journey *cases:
 vm-test *cases:
     #!/usr/bin/env bash
     set -euo pipefail
+    if (( $# )); then
+        echo "vm-test runs one ordered session. Use just journey for named cases." >&2
+        exit 2
+    fi
     driver=$(nix build --no-link --print-out-paths .#checks.x86_64-linux.session.driver)
     output=$(mktemp -d)
     trap 'rm -rf "$output"' EXIT
     # Keep the caller's CPU affinity for the VM.
     code=0
     env -u DISPLAY -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$output" LOGFILE=/dev/null \
-        STILRA_VM_JOURNEY_CASES="$*" tools/scripts/dev/run vm-test -- "$driver/bin/nixos-test-driver" -o "$output" || code=$?
+        tools/scripts/dev/run vm-test -- "$driver/bin/nixos-test-driver" -o "$output" || code=$?
     # Without /dev/kvm only the boot proof runs and the exit code is still 0: say so after the digest.
     grep -h "vm-test REDUCED" "${CARGO_TARGET_DIR:-.target}/logs/vm-test.log" || true
     exit "$code"
 
 # Regenerate or check a checked-in table from data files (dev shell supplies the sources): keysyms | filename-fold [--check].
+[positional-arguments]
 tables *args:
-    @tools/scripts/dev/stilra-dev tables {{args}}
+    @tools/scripts/dev/stilra-dev tables "$@"
 
 # Benchmark one crate's benches/ at two versions side by side, building only that crate:
 # CRATE [FILTER] [--base REF (origin/dev)] [--head REF|worktree (worktree)] [--rounds N] [--json].
@@ -223,20 +230,23 @@ ledger-status *args:
     @"${CARGO_TARGET_DIR:-.target}/debug/stilra-bench" ledger-status "$@"
 
 # Harden workflow: cargo-fuzz one target on the pinned toolchain (`just fuzz` lists targets, `all` runs each). Crashes stay in .target/harden/fuzz/NAME/crashes.
+[positional-arguments]
 fuzz *args:
-    @tools/scripts/dev/stilra-dev fuzz {{args}}
+    @tools/scripts/dev/stilra-dev fuzz "$@"
 
 # Harden workflow: ASan test run of CRATE when the toolchain ships the runtime, else Miri on its `unsafe` modules; exit 3 when neither exists.
 sanitize crate:
     @tools/scripts/dev/stilra-dev sanitize {{crate}}
 
 # Harden workflow: cargo-deny advisories, licenses and bans from deny.toml; nonzero on unignored findings. `--db DIR` uses an offline advisory-db snapshot, `--json OUT` keeps diagnostics.
+[positional-arguments]
 advisories *args:
-    @tools/scripts/dev/stilra-dev advisories {{args}}
+    @tools/scripts/dev/stilra-dev advisories "$@"
 
 # Harden workflow: merge fuzz crash dirs, sanitizer logs, cargo-deny JSON, nextest JUnit or CI logs and audit files into one findings table. `just harden-ledger OUT.md [INPUT...]`.
+[positional-arguments]
 harden-ledger *args:
-    @tools/scripts/dev/stilra-dev harden-ledger {{args}}
+    @tools/scripts/dev/stilra-dev harden-ledger "$@"
 
 # Stress a branch or commit in isolation; keep repeated captures, logs and a ZIP. `--lane NAME` reuses one
 # persistent worktree and target across commits; `--profile bench-fast` (default release) builds incrementally for iteration.
@@ -263,20 +273,22 @@ bench-stress *args:
     # Match stress::parse: the last --files / --rounds wins.
     # Forward every argument unchanged so the runner still reports invalid inputs.
     build_stress() {
-        local files=default rounds=default mode=default services=1
+        local files=default rounds=default mode=default services=1 panel=0
         while (( $# )); do
             case "$1" in
                 --no-perf) shift; continue ;;
-                --panel-services) services=1; shift; continue ;;
+                --panel-services) panel=1; shift; continue ;;
                 --no-services) services=0; shift; continue ;;
-                --quick|--no-probes) shift; continue ;;
+                --quick) files=1; rounds=1; shift; continue ;;
+                --no-fit|--no-probes) shift; continue ;;
                 --startup) mode=--desktop-only; shift; continue ;;
                 --only)
                     case ${2-} in
                         desktop) mode=--desktop-only ;;
                         focus) mode=--focus-only ;;
-                        panel) services=1 ;;
-                        zerotier|notify|mixed) ;;
+                        panel) panel=1; services=0 ;;
+                        zerotier|notify) services=0 ;;
+                        mixed) ;;
                         *) mode=--hidden-workspace ;;
                     esac
                     (( $# >= 2 )) || break
@@ -303,7 +315,7 @@ bench-stress *args:
         fi
         # --panel-services serves the panel's buses with its fixture example (mixed run only).
         local fixtures=0
-        (( ! services )) || [[ $mode != default || $rounds =~ ^[+]?0+$ ]] || fixtures=1
+        (( ! services && ! panel )) || [[ $mode != default || $rounds =~ ^[+]?0+$ ]] || fixtures=1
         # Fat LTO links peak at several GiB each: size cargo's jobs to available RAM (about 6 GiB per job)
         # for the shipping profile only. The profile itself is untouched; STILRA_STRESS_BUILD_JOBS overrides.
         if [[ $STILRA_BENCH_PROFILE == release && -z ${CARGO_BUILD_JOBS-} ]]; then

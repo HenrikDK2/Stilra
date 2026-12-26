@@ -31,7 +31,7 @@ let
     else if lib.hasPrefix "action " parent && name == "command" && builtins.isList value then
       concatStringsSep " " (map (arg: quote (toString arg)) value)
     else if parent == "menu" && builtins.isList value then
-      (if value == [] then "none" else concatStringsSep " " (map toString value))
+      (if value == [] then "none" else line (concatStringsSep " " (map toString value)))
     else if builtins.isList value then
       concatStringsSep (if builtins.elem name [ "columns" "dock" "hide" "workspaces" ] then " " else ", ")
         (map (scalar parent name) value)

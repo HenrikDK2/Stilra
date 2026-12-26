@@ -176,7 +176,8 @@ jobs:
           if [[ "$BEFORE" =~ [1-9a-f] ]] && git fetch --no-tags --depth=1 origin "$BEFORE" 2>/dev/null; then
             base=$BEFORE
           fi
-          mapfile -t paths < <(git diff --name-only "$base" HEAD)
+          git diff --name-only --no-renames -z "$base" HEAD > "$RUNNER_TEMP/changed"
+          mapfile -d '' -t paths < "$RUNNER_TEMP/changed"
           echo "${#paths[@]} files changed since ${base:0:9}"
           [[ ${#paths[@]} -gt 0 ]] || exit 0
           plan=$("$STILRA_DEV_BIN" affected "${paths[@]}")
