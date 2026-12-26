@@ -13,6 +13,7 @@ mod guard;
 mod hooks;
 mod rows;
 mod session;
+mod snapshot;
 mod tools;
 
 use crate::Command;
@@ -78,10 +79,18 @@ fn collect(options: &Options) -> Vec<Row> {
     rows.push(tools::launcher());
 
     if !options.quick {
-        progress("incremental compiles");
-        rows.extend(compile::incremental());
-        progress("rebuild after commit");
-        rows.push(compile::after_commit());
+        match snapshot::create(crate::common::repo::root()) {
+            Ok(snapshot) => {
+                progress("incremental compiles");
+                rows.extend(compile::incremental(snapshot.path()));
+                progress("rebuild after commit");
+                rows.push(compile::after_commit(snapshot.path()));
+            }
+            Err(error) => rows.push(Row::failed(
+                "incremental compiles and commit rebuild",
+                error,
+            )),
+        }
     }
 
     if options.tests {
@@ -112,7 +121,6 @@ pub fn run(args: &[String]) -> ExitCode {
         }
     };
 
-    guard::recover();
     let rows = collect(&options);
     print!("{}", table(&rows));
 

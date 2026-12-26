@@ -70,8 +70,8 @@ fn image(width: u32, height: u32, pixel: u8) -> Vec<u8> {
     let mut zlib = vec![0x78, 1, 1];
     zlib.extend((rows.len() as u16).to_le_bytes());
     zlib.extend((!(rows.len() as u16)).to_le_bytes());
-    zlib.extend(rows);
-    zlib.extend([0; 4]);
+    zlib.extend(&rows);
+    zlib.extend(crate::common::zlib::adler32(&rows).to_be_bytes());
     let mut head = Vec::from(width.to_be_bytes());
     head.extend(height.to_be_bytes());
     head.extend([8, 2, 0, 0, 0]);
@@ -131,6 +131,12 @@ fn evidence_requires_matching_report_and_identical_images() {
         r#"{"case":"window-gap","width":96,"height":96,"changed_pixels":0,"first_mismatch":null}"#;
 
     assert!(case(ok, 5).is_ok());
+
+    assert!(
+        case(&ok.replace(r#","first_mismatch":null"#, ""), 5)
+            .unwrap_err()
+            .contains("first_mismatch")
+    );
     assert!(case(ok, 6).unwrap_err().contains("differ"));
     assert!(
         case(&ok.replace("\"width\":96", "\"width\":95"), 5)

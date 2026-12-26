@@ -32,6 +32,14 @@ fn extension(name: &str) -> String {
         .map_or(String::new(), |(_, extension)| extension.to_lowercase())
 }
 
+fn allowed(name: &str, path: &str) -> bool {
+    if path.ends_with('/') {
+        name.starts_with(path)
+    } else {
+        name == path
+    }
+}
+
 pub fn check() -> Result<Vec<String>> {
     let mut problems = Vec::new();
     let mut used = vec![false; ALLOWED.len()];
@@ -41,10 +49,7 @@ pub fn check() -> Result<Vec<String>> {
         problems.extend(repo::layout_problem(name));
 
         if EXTENSIONS.contains(&extension(name).as_str()) {
-            match ALLOWED
-                .iter()
-                .position(|(prefix, _)| name.starts_with(prefix))
-            {
+            match ALLOWED.iter().position(|(path, _)| allowed(name, path)) {
                 Some(index) => used[index] = true,
                 None => problems.push(format!(
                     "{name}: stored image, dump or bundle; evidence stays out of git"
@@ -62,4 +67,20 @@ pub fn check() -> Result<Vec<String>> {
     }
 
     Ok(problems)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_exceptions_require_the_complete_name() {
+        let permitted = |name| ALLOWED.iter().any(|(path, _)| allowed(name, path));
+        assert!(permitted("tools/fixtures/wallpaper.png"));
+        assert!(!permitted("tools/fixtures/wallpaper.png.preview.png"));
+        assert!(permitted("libs/toolkit/image/tests/images/decodes.png"));
+        assert!(!permitted(
+            "libs/toolkit/image/tests/images-other/decodes.png"
+        ));
+    }
 }

@@ -49,16 +49,37 @@ fn key(name: &str) -> Result<String> {
 
     if name != "look" {
         hash.update(&process::stdout("git", &["rev-parse", "HEAD^{tree}"])?);
-        hash.update(&process::stdout("git", &["diff", "HEAD"])?);
+        hash.update(&process::stdout(
+            "git",
+            &["diff", "--binary", "--no-ext-diff", "HEAD"],
+        )?);
     }
 
     Ok(hash.hex()[..16].to_string())
 }
 
+fn discard_link(path: &Path) -> Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_symlink() => {
+            std::fs::remove_file(path).map_err(|error| format!("{}: {error}", path.display()))
+        }
+        Ok(_) => Err(format!("{}: expected a Nix out-link", path.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
 fn resolve(name: &str) -> Result<Option<PathBuf>> {
     let dir = Path::new(".target/dev-env/nix-out");
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let link = dir.join(format!("{name}-{}", key(name)?));
+    let lock = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(dir.join(format!(".{name}.lock")))
+        .map_err(|error| error.to_string())?;
+    lock.lock().map_err(|error| error.to_string())?;
+    let before = key(name)?;
+    let link = dir.join(format!("{name}-{before}"));
 
     if link.is_symlink() && link.exists() {
         return std::fs::read_link(&link)
@@ -66,30 +87,47 @@ fn resolve(name: &str) -> Result<Option<PathBuf>> {
             .map_err(|e| e.to_string());
     }
 
-    let prefix = format!("{name}-");
-
-    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
-        if entry.file_name().to_string_lossy().starts_with(&prefix) {
-            let _ = std::fs::remove_file(entry.path());
-        }
-    }
-
     let built = Command::new("nix")
         .arg("build")
         .arg("--out-link")
         .arg(&link)
         .arg(format!(".#{name}"))
-        .stderr(Stdio::null())
+        .stdout(Stdio::null())
         .status()
-        .is_ok_and(|status| status.success());
+        .map_err(|error| format!("nix build .#{name}: {error}"))?;
 
-    if !built {
+    if !built.success() {
+        discard_link(&link)?;
         return Ok(None);
     }
 
-    std::fs::read_link(&link)
-        .map(Some)
-        .map_err(|e| e.to_string())
+    let output =
+        std::fs::read_link(&link).map_err(|error| format!("{}: {error}", link.display()))?;
+    let after = key(name);
+    if after.as_deref() != Ok(before.as_str()) {
+        discard_link(&link)?;
+        after?;
+        return Err("nix-out: inputs changed during the build; retry".into());
+    }
+    for entry in std::fs::read_dir(dir).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let path = entry.path();
+        if path != link && previous_link(name, &entry.file_name()) && path.is_symlink() {
+            std::fs::remove_file(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        }
+    }
+    Ok(Some(output))
+}
+
+fn previous_link(name: &str, entry: &std::ffi::OsStr) -> bool {
+    entry
+        .to_str()
+        .and_then(|entry| entry.rsplit_once('-'))
+        .is_some_and(|(package, digest)| {
+            package == name
+                && digest.len() == 16
+                && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
 }
 
 pub fn run(args: &[String]) -> ExitCode {
@@ -97,6 +135,15 @@ pub fn run(args: &[String]) -> ExitCode {
         eprintln!("usage: nix-out NAME");
         return ExitCode::FAILURE;
     };
+
+    if name.contains('/')
+        || !matches!(
+            Path::new(name).components().next(),
+            Some(std::path::Component::Normal(_))
+        )
+    {
+        return finish(Err(format!("invalid flake package name {name:?}")));
+    }
 
     match resolve(name) {
         Ok(Some(path)) => {

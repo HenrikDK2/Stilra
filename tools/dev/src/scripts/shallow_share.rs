@@ -2,9 +2,10 @@
 //!
 //! Nix reads a worktree through its private gitdir (`.git/worktrees/<name>`), which has no
 //! `shallow` file, so flake evaluation walks past the boundary and fails with "missing git
-//! object". Copy the common `shallow` file there. Full clones and plain checkouts are untouched.
-//! The dev wrapper runs it before preparing the environment. Always exits 0.
+//! object". Mirror the common `shallow` file there. Full clones and plain checkouts are untouched.
+//! The dev wrapper runs it before preparing the environment.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -21,27 +22,40 @@ fn linked(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     ))
 }
 
-/// Copy the common `shallow` file into the worktree's private gitdir; `None` when nothing applies.
-pub fn share(dir: &str) -> Option<()> {
-    let (gitdir, common) = linked(Path::new(dir))?;
+/// Update the worktree mirror. Git keeps the authoritative boundary in the common gitdir.
+pub fn share(dir: &str) -> crate::common::Result<bool> {
+    let Some((gitdir, common)) = linked(Path::new(dir)) else {
+        return Ok(false);
+    };
     let shallow = common.join("shallow");
-
-    if !shallow.is_file() {
-        return None;
+    let target = gitdir.join("shallow");
+    let lock = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(gitdir.join(".stilra-shallow.lock"))
+        .map_err(|error| error.to_string())?;
+    lock.lock().map_err(|error| error.to_string())?;
+    let read = |path: &Path| match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    };
+    let current = read(&target)?;
+    let wanted = read(&shallow)?;
+    if current == wanted {
+        return Ok(false);
     }
 
-    let target: &Path = &gitdir.join("shallow");
-
-    if std::fs::read(target).ok() != std::fs::read(&shallow).ok() {
-        std::fs::copy(&shallow, target).ok()?;
+    match wanted {
+        Some(bytes) => crate::common::persist::write(&target, &bytes),
+        None => std::fs::remove_file(&target),
     }
-
-    Some(())
+    .map_err(|error| format!("{}: {error}", target.display()))?;
+    Ok(true)
 }
 
 pub fn run(args: &[String]) -> ExitCode {
-    let _ = share(args.first().map_or(".", String::as_str));
-    ExitCode::SUCCESS
+    crate::common::finish(share(args.first().map_or(".", String::as_str)).map(drop))
 }
 
 #[cfg(test)]
@@ -91,6 +105,9 @@ mod tests {
             std::fs::read_to_string(private.join("shallow")).unwrap(),
             head
         );
-        assert!(share(main.to_str().unwrap()).is_none());
+        assert!(!share(main.to_str().unwrap()).unwrap());
+        std::fs::remove_file(main.join(".git/shallow")).unwrap();
+        assert!(share(tree.to_str().unwrap()).unwrap());
+        assert!(!private.join("shallow").exists());
     }
 }

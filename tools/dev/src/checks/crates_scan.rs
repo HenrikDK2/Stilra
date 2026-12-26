@@ -159,8 +159,13 @@ fn reach_problem(graph: &Graph, owner: &str, source: &str, target: &Path) -> Opt
 fn root_problems(package: &Package, problems: &mut Vec<String>) {
     for root in ["src/lib.rs", "src/main.rs"] {
         let path = package.directory().join(root);
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                problems.push(format!("{}: {error}", path.display()));
+                continue;
+            }
         };
 
         if lacks_purpose(&text) {
@@ -198,7 +203,14 @@ pub fn scan(
         let crate_dir = package.directory();
         root_problems(package, problems);
 
-        for source in files_with_extension(crate_dir, "rs") {
+        let files = match files_with_extension(crate_dir, "rs") {
+            Ok(files) => files,
+            Err(error) => {
+                problems.push(error);
+                continue;
+            }
+        };
+        for source in files {
             let Some(local) = sources.relative(name, &source) else {
                 continue;
             };

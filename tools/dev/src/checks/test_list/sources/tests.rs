@@ -41,12 +41,67 @@ fn test_functions_are_read_with_their_modules() {
 
 #[test]
 fn a_test_counts_only_under_its_own_modules() {
-    let names = BTreeSet::from(["state::tests::known", "journey_a::slide", "alone"]);
-    let has = |file: &str, function: &[&str]| listed(&names, &modules(file), &owned(function));
+    let target = |name: &str, kind: &str, source: &str| cargo::Target {
+        name: name.into(),
+        kinds: vec![kind.into()],
+        doctest: false,
+        source: Path::new("/r").join(source),
+    };
+    let package = cargo::Package {
+        name: "p".into(),
+        edition: "2024".into(),
+        manifest: "/r/p/Cargo.toml".into(),
+        dependencies: Vec::new(),
+        targets: vec![
+            target("p", "lib", "p/src/lib.rs"),
+            target("journeys", "test", "p/tests/journeys/main.rs"),
+            target("alone", "test", "p/tests/alone.rs"),
+            target("other", "test", "p/tests/other.rs"),
+        ],
+    };
+    let names = BTreeMap::from([
+        (("p", "lib", "p"), BTreeSet::from(["state::tests::known"])),
+        (
+            ("p", "test", "journeys"),
+            BTreeSet::from(["journey_a::slide"]),
+        ),
+        (
+            ("p", "test", "alone"),
+            BTreeSet::from(["alone", "nested::has_test"]),
+        ),
+        (("another", "test", "other"), BTreeSet::from(["alone"])),
+    ]);
+    let has = |file: &str, function: &[&str]| {
+        listed(
+            &package,
+            Path::new("/r"),
+            &names,
+            file,
+            &[modules(file)],
+            &owned(function),
+        )
+    };
     assert!(has("p/src/state.rs", &["tests", "known"]));
     assert!(has("p/src/state/tests.rs", &["known"]));
     assert!(has("p/tests/journeys/journey_a.rs", &["slide"]));
     assert!(has("p/tests/alone.rs", &["alone"]));
+    assert!(!has("p/tests/other.rs", &["alone"]));
+    assert!(!has("p/tests/journeys/fixture/journey_a.rs", &["slide"]));
+    let renamed = [Renamed::new(
+        "p/tests/alone.rs",
+        ("fixture/inner.rs".into(), "nested".into()),
+    )];
+    let place = "p/tests/fixture/inner.rs";
+    let paths = module_paths(modules(place), &renamed);
+    assert!(listed(
+        &package,
+        Path::new("/r"),
+        &names,
+        place,
+        &paths,
+        &owned(&["has_test"])
+    ));
+
     // A library without tests of its own compiles none of these.
     assert!(!has("p/src/session.rs", &["tests", "known"]));
     assert!(!has("p/src/state.rs", &["tests", "unknown"]));

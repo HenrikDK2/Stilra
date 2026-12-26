@@ -1,10 +1,11 @@
 //! File and environment hashing shared by the gate's pass caches (check_gate_cache.py).
 
 use crate::common::sha256::Sha256;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-pub const RUNTIME_TOOLS: [&str; 19] = [
+pub const RUNTIME_TOOLS: &[&str] = &[
     "bash",
     "bsdtar",
     "cargo",
@@ -24,18 +25,27 @@ pub const RUNTIME_TOOLS: [&str; 19] = [
     "weston",
     "wlr-randr",
     "wtype",
+    "xdg-desktop-portal",
 ];
-pub const EXTERNAL_FIXTURES: [&str; 11] = [
+pub const EXTERNAL_FIXTURES: &[&str] = &[
     "DBUS_TEST_SESSION_CONFIG",
     "FONTCONFIG_FILE",
     "FONTCONFIG_PATH",
+    "GST_PLUGIN_SYSTEM_PATH_1_0",
+    "JOURNEY_FILES_RUNTIME",
+    "JOURNEY_FONTS",
+    "JOURNEY_LOOK",
     "LD_LIBRARY_PATH",
     "LD_PRELOAD",
+    "STILRA_ZIP_BSDTAR",
     "VK_DRIVER_FILES",
     "VK_ICD_FILENAMES",
     "VK_LAYER_PATH",
+    "WM_APPS_MESA",
+    "XCURSOR_PATH",
     "XDG_CONFIG_DIRS",
     "XDG_DATA_DIRS",
+    "XDG_DESKTOP_PORTAL_LIBEXEC",
     "XKB_CONFIG_ROOT",
 ];
 
@@ -149,40 +159,47 @@ fn content_hashes(paths: &[&PathBuf]) -> Result<Vec<String>, String> {
             return Err(format!("sha256sum failed: {}", message.trim()));
         }
 
-        for record in out.stdout.split(|b| *b == 0).filter(|r| !r.is_empty()) {
-            let text = String::from_utf8_lossy(record);
-            let (hash, _) = text.split_once("  ").ok_or("bad sha256sum output")?;
-            hashes.push(hash.to_string());
+        let mut records = out.stdout.split_inclusive(|byte| *byte == 0);
+        for path in batch {
+            let record = records
+                .next()
+                .and_then(|record| record.strip_suffix(&[0]))
+                .ok_or("incomplete sha256sum output")?;
+            let (hash, named) = record.split_at_checked(64).ok_or("bad sha256sum output")?;
+            if !hash.iter().all(u8::is_ascii_hexdigit)
+                || named.strip_prefix(b"  ") != Some(path.as_os_str().as_bytes())
+            {
+                return Err("sha256sum output does not match the requested input".into());
+            }
+            hashes.push(
+                std::str::from_utf8(hash)
+                    .map_err(|error| error.to_string())?
+                    .to_owned(),
+            );
+        }
+        if records.next().is_some() {
+            return Err("unexpected sha256sum output".into());
         }
     }
 
-    if hashes.len() == paths.len() {
-        Ok(hashes)
-    } else {
-        Err("sha256sum output mismatch".into())
-    }
+    Ok(hashes)
 }
 
-fn which(name: &str) -> Option<PathBuf> {
-    std::env::split_paths(&std::env::var_os("PATH")?)
-        .map(|dir| dir.join(name))
-        .find(|candidate| candidate.is_file())
-}
-
-fn files_below(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-
-    for entry in entries.flatten() {
+fn files_below(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    let error = |e| format!("{}: {e}", dir.display());
+    for entry in std::fs::read_dir(dir).map_err(error)? {
+        let entry = entry.map_err(error)?;
         let path = entry.path();
-
-        if path.is_dir() {
-            files_below(&path, out);
-        } else if path.is_file() {
+        let kind = entry.file_type().map_err(error)?;
+        if kind.is_dir() {
+            files_below(&path, out)?;
+        } else if kind.is_file()
+            || (kind.is_symlink() && std::fs::metadata(&path).map_err(error)?.is_file())
+        {
             out.push(path);
         }
     }
+    Ok(())
 }
 
 /// Hash the external runtime inputs: tools, fixtures, drivers (Nix store paths by name only).
@@ -197,9 +214,13 @@ pub fn add_external(digest: &mut Sha256) -> Result<(), String> {
     .iter()
     .map(PathBuf::from)
     .collect();
-    paths.extend(RUNTIME_TOOLS.iter().filter_map(|name| which(name)));
+    paths.extend(
+        RUNTIME_TOOLS
+            .iter()
+            .filter_map(|name| crate::common::process::which(name)),
+    );
 
-    for name in EXTERNAL_FIXTURES {
+    for &name in EXTERNAL_FIXTURES {
         let value = std::env::var(name).unwrap_or_default();
         paths.extend(
             value
@@ -209,24 +230,39 @@ pub fn add_external(digest: &mut Sha256) -> Result<(), String> {
         );
     }
 
+    add_external_paths(digest, paths)
+}
+
+/// Record filesystem inputs, including the absence of an optional search path.
+pub(super) fn add_external_paths(
+    digest: &mut Sha256,
+    mut paths: Vec<PathBuf>,
+) -> Result<(), String> {
     paths.sort_unstable();
     paths.dedup();
 
     for path in paths {
-        let resolved = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
         digest.update(path.as_os_str().as_encoded_bytes());
         digest.update(&[0]);
+        let resolved = match std::fs::canonicalize(&path) {
+            Ok(path) => path,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                digest.update(b"missing\0");
+                continue;
+            }
+            Err(error) => return Err(format!("{}: {error}", path.display())),
+        };
         digest.update(resolved.as_os_str().as_encoded_bytes());
         digest.update(&[0]);
 
-        if resolved.starts_with("/nix/store") || !resolved.exists() {
+        if resolved.starts_with("/nix/store") {
             continue;
         }
 
         let mut files = Vec::new();
 
         if resolved.is_dir() {
-            files_below(&resolved, &mut files);
+            files_below(&resolved, &mut files)?;
         } else {
             files.push(resolved);
         }

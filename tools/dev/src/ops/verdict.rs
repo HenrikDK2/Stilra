@@ -5,8 +5,8 @@
 //! the doc checks; anything else runs `test-crates --changed`.
 
 use super::scope::branch_changes;
-use super::util::{allowed_cpus, target_dir};
-use super::verdict_base::{changes_since_green, record_green, working_tree};
+use super::util::allowed_cpus;
+use super::verdict_base::{changes_since_green, context, record_green, working_tree};
 use crate::common::repo;
 use regex_lite::Regex;
 use std::path::PathBuf;
@@ -86,11 +86,11 @@ fn plan() -> Plan {
                 .ok()
         };
 
-        let dirty =
-            git(&["status", "--porcelain"]).is_some_and(|o| !o.stdout.trim_ascii().is_empty());
+        let clean = git(&["status", "--porcelain"])
+            .is_some_and(|o| o.status.success() && o.stdout.trim_ascii().is_empty());
         let differs = git(&["diff", "--quiet", "main"]).is_none_or(|o| !o.status.success());
 
-        if !dirty && !differs {
+        if clean && !differs {
             return ("nothing (no diff against main)".into(), None, None);
         }
 
@@ -200,14 +200,17 @@ fn first_failure(text: &str, code: i32) -> String {
 
 pub fn run_verdict(_args: &[String]) -> ExitCode {
     let start = Instant::now();
-    let log = target_dir().join("logs/verdict.log");
+    let log = root().join(".target/logs/verdict.log");
+    let context_before = context();
     let (label, command, record) = plan();
     let (code, text) = command
         .as_ref()
         .map_or((0, String::new()), |c| run(c, &log));
     // Record only when nothing was edited while the tests ran.
-    if code == 0 && record.is_some() && working_tree() == record {
-        record.iter().for_each(|tree| record_green(tree));
+    if let (0, Some(tree), Some(selected)) = (code, record, context_before)
+        && working_tree().as_deref() == Some(tree.as_str())
+    {
+        record_green(&tree, &selected);
     }
 
     let verdict = if code == 0 {

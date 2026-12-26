@@ -18,7 +18,7 @@ const PROVIDER_DOCS: &[&str] = &[
 const BANDS: &[&str] = &["1", "2", "3", "4", "5", "6"];
 
 /// Strip `//` and `/* ... */` comments outside JSON strings so JSONC parses as strict JSON.
-fn strip_jsonc_comments(input: &str) -> String {
+fn strip_jsonc_comments(input: &str) -> Result<String, &'static str> {
     let bytes = input.as_bytes();
     let mut out = String::with_capacity(input.len());
     let mut idx = 0;
@@ -43,18 +43,18 @@ fn strip_jsonc_comments(input: &str) -> String {
 
         if bytes[idx] == b'/' && idx + 1 < bytes.len() && bytes[idx + 1] == b'/' {
             idx += 2;
-            while idx < bytes.len() && bytes[idx] != b'\n' {
+            while idx < bytes.len() && !matches!(bytes[idx], b'\r' | b'\n') {
                 idx += 1;
             }
             continue;
         }
 
         if bytes[idx] == b'/' && idx + 1 < bytes.len() && bytes[idx + 1] == b'*' {
-            idx += 2;
-            while idx + 1 < bytes.len() && !(bytes[idx] == b'*' && bytes[idx + 1] == b'/') {
-                idx += 1;
-            }
-            idx = (idx + 2).min(bytes.len());
+            let end = input[idx + 2..]
+                .find("*/")
+                .ok_or("unterminated block comment")?;
+            out.push(' ');
+            idx += end + 4;
             continue;
         }
 
@@ -66,7 +66,7 @@ fn strip_jsonc_comments(input: &str) -> String {
         idx += ch.len_utf8();
     }
 
-    out
+    Ok(out)
 }
 
 fn config(
@@ -76,10 +76,13 @@ fn config(
     problems: &mut Vec<String>,
 ) -> Option<Json> {
     let file = root.join(path);
-    let text = match std::fs::read_to_string(&file) {
-        Ok(text) => strip_jsonc_comments(&text),
+    let text = match std::fs::read_to_string(&file)
+        .map_err(|error| format!("cannot read: {error}"))
+        .and_then(|text| strip_jsonc_comments(&text).map_err(str::to_string))
+    {
+        Ok(text) => text,
         Err(error) => {
-            problems.push(format!("{path}: cannot read: {error}"));
+            problems.push(format!("{path}: {error}"));
             return None;
         }
     };
@@ -137,32 +140,70 @@ fn is_separator_row(line: &str) -> bool {
             .all(|ch| matches!(ch, '|' | '-' | ':' | ' '))
 }
 
-/// Extract the names in the first column of the table whose first heading is `heading`.
-fn extract_table_names(markdown: &str, heading: &str) -> BTreeSet<String> {
+/// Validate each row against the model columns declared by its heading.
+fn provider_bands(
+    markdown: &str,
+    path: &str,
+    heading: &str,
+    problems: &mut Vec<String>,
+) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
-    let mut lines = markdown.lines();
+    let mut lines = markdown.lines().enumerate();
 
-    while let Some(line) = lines.next() {
-        if first_cell(line).is_some_and(|cell| cell.eq_ignore_ascii_case(heading)) {
-            let Some(next) = lines.next() else {
+    while let Some((_, line)) = lines.next() {
+        if !first_cell(line).is_some_and(|cell| cell.eq_ignore_ascii_case(heading)) {
+            continue;
+        }
+        let Some((_, separator)) = lines.next() else {
+            break;
+        };
+        if !is_separator_row(separator) {
+            continue;
+        }
+        let mut columns = table_cells(line);
+        columns.next();
+        let columns: Vec<_> = columns.collect();
+        if columns.is_empty() {
+            problems.push(format!("{path}: provider table has no model columns"));
+        }
+
+        for (index, row) in lines.by_ref() {
+            let mut cells = table_cells(row);
+            let Some(cell) = cells.next() else {
                 break;
             };
-            if !is_separator_row(next) {
+            let location = index + 1;
+            let Some(band) = parse_name_cell(cell) else {
+                problems.push(format!("{path}:{location}: missing band"));
                 continue;
+            };
+            if !names.insert(band.clone()) {
+                problems.push(format!("{path}:{location}: duplicate band {band}"));
             }
-            for row in lines.by_ref() {
-                let Some(cell) = first_cell(row) else {
-                    break;
-                };
-                if let Some(name) = parse_name_cell(cell) {
-                    names.insert(name);
+            for column in &columns {
+                if cells
+                    .next()
+                    .is_none_or(|value| value.trim_matches('`').trim().is_empty())
+                {
+                    problems.push(format!(
+                        "{path}:{location}: band {band} is missing {column}"
+                    ));
                 }
             }
-            break;
         }
+
+        break;
     }
 
     names
+}
+
+fn table_cells(row: &str) -> impl Iterator<Item = &str> {
+    row.trim()
+        .strip_prefix('|')
+        .into_iter()
+        .flat_map(|cells| cells.strip_suffix('|').unwrap_or(cells).split('|'))
+        .map(str::trim)
 }
 
 fn diff_names(
@@ -243,7 +284,7 @@ fn check_table(
 ) {
     match std::fs::read_to_string(root.join(path)) {
         Ok(text) => {
-            let names = extract_table_names(&text, heading);
+            let names = provider_bands(&text, path, heading, problems);
             problems.extend(diff_names(path, what, expected, &names));
         }
         Err(error) => problems.push(format!("{path}: cannot read: {error}")),
@@ -279,31 +320,4 @@ pub(super) fn check(root: &Path, problems: &mut Vec<String>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn jsonc_comment_stripping_preserves_urls_inside_strings() {
-        let input = r#"{
-  // leading comment
-  "$schema": "https://opencode.ai/config.json",
-  /* block comment */
-  "agents": { "lead": { "system": "{file:../docs/agents/rules/shared.md}" } }
-}"#;
-        let json = Json::parse(&strip_jsonc_comments(input)).unwrap();
-        assert_eq!(
-            json.get("$schema").as_str(),
-            Some("https://opencode.ai/config.json")
-        );
-        assert_eq!(json.get("agents").fields()[0].0, "lead");
-    }
-
-    #[test]
-    fn table_names_extract_links_and_plain_cells() {
-        let readme = "# Guide\n| Role | Use for |\n| --- | --- |\n| [lead](roles/lead.md) | Plan |\n| `worker` | Code |\n";
-        assert_eq!(
-            extract_table_names(readme, "role"),
-            BTreeSet::from(["lead".to_string(), "worker".to_string()])
-        );
-    }
-}
+mod tests;

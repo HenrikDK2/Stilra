@@ -72,7 +72,10 @@ fn main(root: &Path, command: &[String]) -> u8 {
         return cloud(&bash, env, root, command);
     }
     let origin = std::env::current_dir().unwrap_or_else(|_| root.to_path_buf());
-    super::shallow_share::share(&root.display().to_string());
+    if let Err(error) = super::shallow_share::share(&root.display().to_string()) {
+        eprintln!("shallow-share: {error}");
+        return 1;
+    }
     let prepared = match super::dev_prepare::prepare(root, &env) {
         Ok(prepared) => prepared,
         Err(super::dev_prepare::Stop::Exit(code)) => return code,

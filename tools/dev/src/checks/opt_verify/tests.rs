@@ -43,7 +43,7 @@ fn touched_names_come_from_grep_output() {
         names_in("opt!(\"a\"\nopt_pick!(\"b\"\nopt!(\"a\"\n"),
         ["a", "b"]
     );
-    assert!(touched_switches(&paths(&["notes.txt"])).is_empty());
+    assert!(touched_switches(&paths(&["notes.txt"])).unwrap().is_empty());
 }
 
 #[test]
@@ -109,9 +109,15 @@ fn pixel_env_falls_back_to_cloud_image_icd() {
 fn changed_paths_union_branch_worktree_and_untracked() {
     let git = |args: &[&str]| -> Result<Vec<String>, String> {
         Ok(match args {
-            ["diff", "--name-only", "origin/dev...HEAD"] => names(&["a.rs"]),
-            ["diff", "--name-only", "HEAD"] => names(&["b.rs", "a.rs"]),
-            ["ls-files", "--others", "--exclude-standard"] => names(&["c.py"]),
+            [
+                "diff",
+                "--no-renames",
+                "--name-only",
+                "-z",
+                "origin/dev...HEAD",
+            ] => names(&["a.rs"]),
+            ["diff", "--no-renames", "--name-only", "-z", "HEAD"] => names(&["b.rs", "a.rs"]),
+            ["ls-files", "-z", "--others", "--exclude-standard"] => names(&["c.py"]),
             other => panic!("{other:?}"),
         })
     };

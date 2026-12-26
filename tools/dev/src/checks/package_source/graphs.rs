@@ -52,24 +52,36 @@ fn targets(cargo: &str, directory: &Path, env: &Env) -> Result<BTreeMap<String, 
         .collect())
 }
 
-fn same_files(original: &Path, target: &Path, member: &str) -> Result<()> {
-    let Ok(listing) = fs::read_dir(original.join(member)) else {
-        return Ok(());
-    };
-
-    for entry in listing.flatten() {
-        let path = entry.path();
-        let relative = path.strip_prefix(original).unwrap_or(&path);
-
-        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            same_files(original, target, &relative.display().to_string())?;
-        } else if fs::metadata(&path).is_ok_and(|meta| meta.is_file())
-            && fs::read(&path).ok() != fs::read(target.join(relative)).ok()
-        {
-            return Err(format!("{}: source bytes differ", path.display()));
-        }
+fn same_files(original: &Path, target: &Path, relative: &Path) -> Result<()> {
+    let path = original.join(relative);
+    let output = target.join(relative);
+    let error = |e| format!("{}: {e}", path.display());
+    let kind = fs::symlink_metadata(&path).map_err(error)?.file_type();
+    let filtered = fs::symlink_metadata(&output)
+        .map_err(|e| format!("{}: {e}", output.display()))?
+        .file_type();
+    if kind != filtered {
+        return Err(format!(
+            "{}: filtered source has a different file type",
+            relative.display()
+        ));
     }
-
+    let identical = if kind.is_dir() {
+        for entry in fs::read_dir(&path).map_err(error)? {
+            let entry = entry.map_err(error)?;
+            same_files(original, target, &relative.join(entry.file_name()))?;
+        }
+        true
+    } else if kind.is_symlink() {
+        io(fs::read_link(&path), &path.display().to_string())?
+            == io(fs::read_link(&output), &output.display().to_string())?
+    } else {
+        io(fs::read(&path), &path.display().to_string())?
+            == io(fs::read(&output), &output.display().to_string())?
+    };
+    if !identical {
+        return Err(format!("{}: source bytes differ", relative.display()));
+    }
     Ok(())
 }
 
@@ -142,15 +154,20 @@ impl Graph<'_> {
             Ok(())
         })?;
         phase("source-bytes", name, || {
-            let selected = package
-                .get("scope")
-                .get("selected")
-                .items()
-                .iter()
-                .filter_map(Json::as_str);
-            selected
-                .into_iter()
-                .try_for_each(|member| same_files(original, &target, member))
+            let scope = package.get("scope");
+            for key in ["selected", "resources"] {
+                let Json::Arr(paths) = scope.get(key) else {
+                    return Err(format!("missing {key} for {name}"));
+                };
+                for path in paths {
+                    let path = Path::new(
+                        path.as_str()
+                            .ok_or("invalid path in component source scope")?,
+                    );
+                    same_files(original, &target, path)?;
+                }
+            }
+            Ok(())
         })?;
         let flags: Vec<&str> = package
             .get("cargoBuildFlags")
@@ -249,4 +266,24 @@ pub fn check_graphs(snapshot: &Json, temporary: &Path) -> Result<()> {
     );
 
     Ok(())
+}
+
+#[cfg(test)]
+mod source_byte_tests {
+    use super::*;
+    use crate::common::testing::TempDir;
+
+    #[test]
+    fn selected_resources_require_complete_identical_bytes() {
+        let from = TempDir::new("source-graph-original");
+        let filtered = TempDir::new("source-graph-filtered");
+        let path = Path::new("assets/resource");
+        assert!(same_files(from.path(), filtered.path(), path).is_err());
+        from.write("assets/resource", "original");
+        assert!(same_files(from.path(), filtered.path(), path).is_err());
+        filtered.write("assets/resource", "different");
+        assert!(same_files(from.path(), filtered.path(), path).is_err());
+        filtered.write("assets/resource", "original");
+        assert!(same_files(from.path(), filtered.path(), path).is_ok());
+    }
 }

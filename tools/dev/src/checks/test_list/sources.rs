@@ -156,30 +156,56 @@ fn module_paths(place: Vec<String>, renamed: &[Renamed]) -> Vec<Vec<String>> {
     paths
 }
 
-/// Whether `names` has the test. The names of a program start at its root, somewhere in `path`.
-fn listed(names: &BTreeSet<&str>, path: &[String], function: &[String]) -> bool {
-    let whole = [path, function].concat();
-
-    (0..=path.len()).any(|from| names.contains(whole[from..].join("::").as_str()))
-}
-
-/// The directory and name of every package in the workspace.
-fn packages() -> Result<Vec<(String, String)>> {
-    Ok(cargo::packages()?
-        .into_iter()
-        .filter_map(|package| {
-            let directory = repo::relative(package.directory())?.to_str()?.to_owned();
-            Some((directory + "/", package.name))
-        })
-        .collect())
+/// Look up exact Rust test names in the Cargo targets whose module tree can contain this file.
+fn listed(
+    package: &cargo::Package,
+    root: &Path,
+    names: &BTreeMap<(&str, &str, &str), BTreeSet<&str>>,
+    file: &str,
+    paths: &[Vec<String>],
+    function: &[String],
+) -> bool {
+    let source = root.join(file);
+    let primary = package.targets.iter().any(|target| target.source == source);
+    package.targets.iter().any(|target| {
+        if primary && target.source != source {
+            return false;
+        }
+        let Some(relative) = target.source.strip_prefix(root).ok().and_then(Path::to_str) else {
+            return false;
+        };
+        let Some(parent) = Path::new(relative).parent().and_then(Path::to_str) else {
+            return false;
+        };
+        let parent: Vec<_> = parent.split('/').map(str::to_string).collect();
+        let kind = target.kinds.first().map_or("", String::as_str);
+        let Some(names) = names.get(&(package.name.as_str(), kind, target.name.as_str())) else {
+            return false;
+        };
+        if target.source == source {
+            return names.contains(function.join("::").as_str());
+        }
+        let crate_root = modules(relative);
+        paths
+            .iter()
+            .filter_map(|path| {
+                path.strip_prefix(crate_root.as_slice())
+                    .or_else(|| path.strip_prefix(parent.as_slice()))
+            })
+            .any(|module| names.contains([module, function].concat().join("::").as_str()))
+    })
 }
 
 pub fn check(tests: &[Test]) -> Result<Vec<String>> {
-    let packages = packages()?;
-    let mut names: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let packages = cargo::packages()?;
+    let root = repo::root();
+    let mut names: BTreeMap<(&str, &str, &str), BTreeSet<&str>> = BTreeMap::new();
 
     for test in tests {
-        names.entry(&test.package).or_default().insert(&test.name);
+        names
+            .entry((&test.package, &test.kind, &test.binary))
+            .or_default()
+            .insert(&test.name);
     }
 
     let mut renamed = Vec::new();
@@ -187,15 +213,21 @@ pub fn check(tests: &[Test]) -> Result<Vec<String>> {
 
     for file in git::working_files(&["packages", "libs", "tools"])? {
         // A file outside every package belongs to a workspace of its own.
+        let path = root.join(&file);
         let package = packages
             .iter()
-            .filter(|(directory, _)| file.starts_with(directory.as_str()))
-            .max_by_key(|(directory, _)| directory.len());
-        let Some((_, package)) = package.filter(|_| file.ends_with(".rs")) else {
+            .filter(|package| path.starts_with(package.directory()))
+            .max_by_key(|package| package.directory().components().count());
+        let Some(package) = package.filter(|_| file.ends_with(".rs")) else {
             continue;
         };
-        let text = std::fs::read_to_string(repo::root().join(&file))
-            .map_err(|e| format!("{file}: {e}"))?;
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
+                continue;
+            }
+            Err(error) => return Err(format!("{file}: {error}")),
+        };
         let source = parse(&text);
         renamed.extend(source.renamed.into_iter().map(|r| Renamed::new(&file, r)));
 
@@ -205,14 +237,12 @@ pub fn check(tests: &[Test]) -> Result<Vec<String>> {
     }
 
     let mut found = Vec::new();
-    let none = BTreeSet::new();
 
     for (file, package, functions) in functions {
-        let names = names.get(package.as_str()).unwrap_or(&none);
         let paths = module_paths(modules(&file), &renamed);
 
         for function in functions {
-            if !paths.iter().any(|path| listed(names, path, &function)) {
+            if !listed(package, root, &names, &file, &paths, &function) {
                 let function = function.join("::");
                 found.push(format!("{file}: `{function}` is in no test program"));
             }

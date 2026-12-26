@@ -8,17 +8,30 @@ use std::fs;
 use stilra_tool_common::Result;
 
 pub fn generate(header: &str, utf_source: &str) -> Result<String> {
-    let header = fs::read_to_string(header).map_err(|e| format!("{header}: {e}"))?;
+    let header_text = fs::read_to_string(header).map_err(|e| format!("{header}: {e}"))?;
     let source = fs::read_to_string(utf_source).map_err(|e| format!("{utf_source}: {e}"))?;
     let table = parse_table(&source)?;
     let defines =
-        Regex::new(r"(?m)^#define XKB_KEY_(\w+)\s+(0x[0-9a-fA-F]+)").map_err(|e| e.to_string())?;
+        Regex::new(r"^XKB_KEY_(\w+)\s+(0x[0-9a-fA-F]+)(?:\s|$)").map_err(|e| e.to_string())?;
     let mut rows: Vec<(String, u32)> = Vec::new();
-
-    for capture in defines.captures_iter(&header) {
-        rows.push((capture[1].to_string(), hex(&capture[2])?));
+    let mut names = std::collections::BTreeSet::new();
+    for (index, line) in header_text.lines().enumerate() {
+        let Some(row) = line.trim_start().strip_prefix("#define") else {
+            continue;
+        };
+        let row = row.trim_start();
+        if !row.starts_with("XKB_KEY_") {
+            continue;
+        }
+        let capture = defines
+            .captures(row)
+            .ok_or_else(|| format!("{header}:{}: invalid keysym definition", index + 1))?;
+        let name = capture[1].to_owned();
+        if !names.insert(name.clone()) {
+            return Err(format!("{header}:{}: duplicate keysym {name}", index + 1));
+        }
+        rows.push((name, hex(&capture[2])?));
     }
-
     let rules = Rules::new(&rows, table)?;
     let mut lines: Vec<(String, String)> = rows
         .iter()
@@ -54,15 +67,25 @@ fn parse_table(source: &str) -> Result<HashMap<u32, u32>> {
     let start = source
         .find("keysymtab[] = {")
         .ok_or("keysym-utf.c has no keysymtab")?;
-    let end = source[start..]
-        .find("\n};")
-        .map_or(source.len(), |at| start + at);
-    let rows = Regex::new(r"\{\s*(0x[0-9a-fA-F]+),\s*\w+,\s*(0x[0-9a-fA-F]+)\s*\}")
-        .map_err(|e| e.to_string())?;
+    let rows = &source[start + "keysymtab[] = {".len()..];
+    let (rows, _) = rows
+        .split_once("\n};")
+        .ok_or("keysymtab has no closing brace")?;
+    let definition =
+        Regex::new(r"^\{\s*(0x[0-9a-fA-F]+),\s*(?:true|false),\s*(0x[0-9a-fA-F]+)\s*\},?")
+            .map_err(|e| e.to_string())?;
     let mut table = HashMap::new();
 
-    for capture in rows.captures_iter(&source[start..end]) {
-        table.insert(hex(&capture[1])?, hex(&capture[2])?);
+    for line in rows.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        if line.starts_with("/*") || line.starts_with("//") {
+            continue;
+        }
+        let row = definition
+            .captures(line)
+            .ok_or_else(|| format!("invalid keysymtab row {line:?}"))?;
+        if table.insert(hex(&row[1])?, hex(&row[2])?).is_some() {
+            return Err(format!("duplicate keysymtab entry {}", &row[1]));
+        }
     }
 
     if table.len() < 500 {

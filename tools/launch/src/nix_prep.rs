@@ -28,8 +28,8 @@ use crate::nix_prep_record::{read_completion, write_completion};
 use crate::nix_prep_state::{Fault, input_key, preparation_lock};
 use crate::nix_prep_store::{flake_inputs, github_sources, store_valid};
 use std::fs;
-use std::io::{ErrorKind, Write};
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -77,10 +77,11 @@ impl Config {
 
 fn configure_nix(config: &Config) -> Result<()> {
     let failed = |error: std::io::Error| format!("{}: {error}", config.conf.display());
-    let create = match fs::read_to_string(&config.conf) {
-        Ok(text) if text.contains(MARK) => return Ok(()),
-        Ok(_) => false,
-        Err(error) if error.kind() == ErrorKind::NotFound => true,
+    let directory = config.conf.parent().unwrap_or(Path::new("."));
+    let _lock = preparation_lock(directory)?;
+    let mut existing = match fs::read_to_string(&config.conf) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
         Err(error) => return Err(failed(error)),
     };
 
@@ -93,19 +94,24 @@ fn configure_nix(config: &Config) -> Result<()> {
          extra-trusted-public-keys = stilra.cachix.org-1:vzsmLN8TjDUunNDfr+DO9liHNcRfMyKD8u4HLycPAlM=\n"
     );
 
-    // The per-user file overrides /etc/nix (whose ssl-cert-file names the system bundle)
-    // without touching system config; root is trusted, so the sandbox and impure-env settings
-    // apply.
-    if let Some(parent) = config.conf.parent() {
-        fs::create_dir_all(parent).map_err(failed)?;
+    if existing.match_indices(MARK).any(|(start, _)| {
+        (start == 0 || existing.as_bytes()[start - 1] == b'\n')
+            && existing[start..].starts_with(&block)
+    }) {
+        return Ok(());
     }
 
-    fs::OpenOptions::new()
-        .create_new(create)
-        .append(true)
-        .open(&config.conf)
-        .and_then(|mut file| file.write_all(format!("\n\n{block}").as_bytes()))
-        .map_err(failed)?;
+    // Repair an interrupted append from the old writer. Unrelated settings stay intact.
+    if let Some((start, _)) = existing.rmatch_indices(MARK).next()
+        && (start == 0 || existing.as_bytes()[start - 1] == b'\n')
+        && block.starts_with(&existing[start..])
+    {
+        existing.truncate(start);
+    } else if !existing.is_empty() {
+        existing.push_str("\n\n");
+    }
+    existing.push_str(&block);
+    common::persist::write(&config.conf, existing.as_bytes()).map_err(failed)?;
     println!("configured {}", config.conf.display());
 
     Ok(())

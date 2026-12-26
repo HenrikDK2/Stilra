@@ -5,31 +5,113 @@ use super::cache::base_name;
 use super::json_out::{num, obj, set, text};
 use crate::common::Result;
 use crate::common::json::Json;
-use std::io::Read;
-use std::os::unix::process::ExitStatusExt;
-use std::process::{Child, Command, Stdio};
+use std::io::{self, Read};
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 const REFERENCE_BYTES: usize = 262_144;
 const REFERENCE_SECONDS: f64 = 30.0;
 
-fn pump(mut stream: impl Read + Send + 'static, name: bool, sender: mpsc::Sender<(bool, Vec<u8>)>) {
+type Fragment = io::Result<(bool, Vec<u8>)>;
+
+fn read_until(stream: &mut UnixStream, buffer: &mut [u8], deadline: Instant) -> io::Result<usize> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    stream.set_read_timeout(Some(remaining))?;
+    stream.read(buffer)
+}
+
+fn pump(
+    mut stream: UnixStream,
+    name: bool,
+    sender: mpsc::SyncSender<Fragment>,
+    deadline: Instant,
+) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        let mut buffer = vec![0u8; 65536];
-        while let Ok(count) = stream.read(&mut buffer) {
-            if count == 0 || sender.send((name, buffer[..count].to_vec())).is_err() {
+        let mut buffer = [0; 8192];
+        loop {
+            let item = match read_until(&mut stream, &mut buffer, deadline) {
+                Ok(0) => break,
+                Ok(count) => Ok((name, buffer[..count].to_vec())),
+                Err(error) => {
+                    let _ = sender.send(Err(error));
+                    break;
+                }
+            };
+            if sender.send(item).is_err() {
                 break;
             }
         }
-    });
+    })
 }
 
-fn exit_code(child: &mut Child) -> Option<i32> {
-    let status = child.wait().ok()?;
+fn capture(command: &mut Command) -> io::Result<(Child, [UnixStream; 2])> {
+    let (out, stdout) = UnixStream::pair()?;
+    let (err, stderr) = UnixStream::pair()?;
+    let child = command
+        .process_group(0)
+        .stdout(Stdio::from(OwnedFd::from(stdout)))
+        .stderr(Stdio::from(OwnedFd::from(stderr)))
+        .spawn()?;
+    Ok((child, [out, err]))
+}
+
+fn exit_code(status: ExitStatus) -> Option<i32> {
     status
         .code()
         .or_else(|| status.signal().map(|signal| -signal))
+}
+
+fn wait_until(child: &mut Child, deadline: Instant) -> io::Result<Option<ExitStatus>> {
+    loop {
+        if let Some(done) = child.try_wait()? {
+            return Ok(Some(done));
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Ok(None);
+        }
+        std::thread::sleep(remaining.min(Duration::from_millis(5)));
+    }
+}
+
+fn stop_group(child: &mut Child) -> io::Result<()> {
+    let stop = Command::new("kill")
+        .args(["-KILL", "--", &format!("-{}", child.id())])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if stop.is_ok_and(|status| status.success()) {
+        return Ok(());
+    }
+    child.kill()
+}
+
+fn reap(mut child: Child, deadline: Instant, error: &mut Option<String>) -> Option<i32> {
+    match wait_until(&mut child, deadline) {
+        Ok(Some(done)) => exit_code(done),
+        Ok(None) => {
+            // A process blocked in the kernel can outlive a delivered kill signal.
+            // Keep reaping it without blocking the reference report.
+            error.get_or_insert_with(|| format!("process {} is still being reaped", child.id()));
+            std::thread::spawn(move || {
+                if let Err(failure) = child.wait() {
+                    eprintln!("reference process {}: {failure}", child.id());
+                }
+            });
+            None
+        }
+        Err(failure) => {
+            error.get_or_insert(failure.to_string());
+            None
+        }
+    }
 }
 
 /// Run with a time and output budget; the record says how it ended.
@@ -46,18 +128,17 @@ pub fn reference_output(
     let mut total = 0usize;
     let mut code = None;
     let mut error = None;
-    let spawned = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn();
-    match spawned {
+    let mut command = Command::new(program);
+    command.args(args).stdin(Stdio::null());
+    match capture(&mut command) {
         Err(failure) => error = Some(failure.to_string()),
-        Ok(mut child) => {
-            let (sender, receiver) = mpsc::channel();
-            pump(child.stdout.take().expect("piped"), false, sender.clone());
-            pump(child.stderr.take().expect("piped"), true, sender);
+        Ok((mut child, [out, err])) => {
+            drop(command);
+            let (sender, receiver) = mpsc::sync_channel(2);
+            let readers = [
+                pump(out, false, sender.clone(), deadline),
+                pump(err, true, sender, deadline),
+            ];
             let mut timed_out = false;
             loop {
                 let remaining = deadline.saturating_duration_since(Instant::now());
@@ -66,7 +147,7 @@ pub fn reference_output(
                     break;
                 }
                 match receiver.recv_timeout(remaining) {
-                    Ok((is_error, chunk)) => {
+                    Ok(Ok((is_error, chunk))) => {
                         let kept = chunk.len().min(maximum - total);
                         streams[usize::from(is_error)].extend_from_slice(&chunk[..kept]);
                         total += kept;
@@ -80,24 +161,42 @@ pub fn reference_output(
                         timed_out = true;
                         break;
                     }
+                    Ok(Err(failure)) => {
+                        if matches!(
+                            failure.kind(),
+                            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                        ) {
+                            timed_out = true;
+                        } else {
+                            error = Some(failure.to_string());
+                        }
+                        break;
+                    }
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 }
             }
+            drop(receiver);
             if timed_out {
                 status = "timeout";
-            } else if !truncated {
-                while matches!(child.try_wait(), Ok(None)) && Instant::now() < deadline {
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                match child.try_wait() {
+            } else if !truncated && error.is_none() {
+                match wait_until(&mut child, deadline) {
                     Ok(Some(done)) => status = if done.success() { "complete" } else { "failed" },
-                    _ => status = "timeout",
+                    Ok(None) => status = "timeout",
+                    Err(failure) => error = Some(failure.to_string()),
                 }
             }
-            if matches!(child.try_wait(), Ok(None)) {
-                let _ = child.kill();
+            if !matches!(status, "complete" | "failed")
+                && let Err(failure) = stop_group(&mut child)
+            {
+                error.get_or_insert(failure.to_string());
             }
-            code = exit_code(&mut child);
+            for reader in readers {
+                if reader.join().is_err() {
+                    status = "incomplete";
+                    error.get_or_insert("reference reader panicked".into());
+                }
+            }
+            code = reap(child, deadline, &mut error);
         }
     }
     let mut record = vec![

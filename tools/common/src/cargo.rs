@@ -1,8 +1,9 @@
 //! Workspace facts from `cargo metadata`.
 
 use super::json::Json;
-use super::{Result, process, repo};
+use super::{Result, repo};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 pub struct Dependency {
     pub name: String,
@@ -16,6 +17,8 @@ pub struct Dependency {
 pub struct Target {
     pub name: String,
     pub kinds: Vec<String>,
+    pub doctest: bool,
+    pub source: PathBuf,
 }
 
 pub struct Package {
@@ -43,79 +46,31 @@ pub fn packages() -> Result<Vec<Package>> {
     parse_packages(&metadata()?)
 }
 
-/// `cargo metadata --no-deps`, run once and remembered in `.target/dev-env/cargo-metadata`
-/// together with the stamp (mtime, size) of the lock, the root manifest and every member
-/// manifest: a new member needs a root manifest edit, so any change moves a stamp.
+/// Get Cargo's current view, including implicit targets, members and configuration.
 pub fn metadata() -> Result<Json> {
-    let cache = repo::root().join(".target/dev-env/cargo-metadata");
+    metadata_at(repo::root())
+}
 
-    if let Some(json) = std::fs::read_to_string(&cache)
-        .ok()
-        .and_then(|text| fresh(&text))
-    {
-        return Ok(json);
-    }
-
-    let bytes = process::stdout(
-        "cargo",
-        &[
+fn metadata_at(root: &Path) -> Result<Json> {
+    let output = Command::new("cargo")
+        .args([
             "metadata",
             "--format-version",
             "1",
             "--no-deps",
             "--locked",
             "--offline",
-        ],
-    )?;
-    let text = String::from_utf8(bytes).map_err(|error| error.to_string())?;
-    let json = Json::parse(&text)?;
-    let mut inputs = vec!["Cargo.toml".to_string(), "Cargo.lock".to_string()];
-    inputs.extend(
-        json.get("packages")
-            .items()
-            .iter()
-            .filter_map(|p| p.get("manifest_path").as_str().map(str::to_string)),
-    );
-    let stamps: Vec<String> = inputs.iter().filter_map(|path| stamp(path)).collect();
-
-    if stamps.len() == inputs.len() {
-        let _ = std::fs::create_dir_all(cache.parent().unwrap_or(Path::new(".")));
-        let temp = cache.with_extension(format!("tmp{}", std::process::id()));
-
-        if std::fs::write(&temp, format!("{}\n---\n{text}", stamps.join("\n"))).is_ok() {
-            let _ = std::fs::rename(&temp, &cache);
-        }
+        ])
+        .current_dir(root)
+        .output()
+        .map_err(|error| format!("cargo metadata: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "cargo metadata: {}",
+            String::from_utf8_lossy(&output.stderr)
+        ));
     }
-
-    Ok(json)
-}
-
-/// `path<TAB>mtime-ns<TAB>size`, the path made absolute against the repository root.
-fn stamp(path: &str) -> Option<String> {
-    use std::os::unix::fs::MetadataExt;
-    let meta = std::fs::metadata(repo::root().join(path)).ok()?;
-
-    Some(format!(
-        "{path}\t{}.{}\t{}",
-        meta.mtime(),
-        meta.mtime_nsec(),
-        meta.len()
-    ))
-}
-
-/// The cached metadata when every recorded stamp still holds.
-fn fresh(text: &str) -> Option<Json> {
-    let (head, body) = text.split_once("\n---\n")?;
-
-    head.lines()
-        .all(|line| {
-            line.split('\t')
-                .next()
-                .and_then(stamp)
-                .is_some_and(|now| now == line)
-        })
-        .then(|| Json::parse(body).ok())
-        .flatten()
+    Json::parse(std::str::from_utf8(&output.stdout).map_err(|error| error.to_string())?)
 }
 
 fn text(json: &Json, key: &str) -> String {
@@ -148,6 +103,8 @@ pub fn parse_packages(metadata: &Json) -> Result<Vec<Package>> {
             .iter()
             .map(|target| Target {
                 name: text(target, "name"),
+                doctest: target.get("doctest").as_bool() == Some(true),
+                source: PathBuf::from(text(target, "src_path")),
                 kinds: target
                     .get("kind")
                     .items()
@@ -167,4 +124,63 @@ pub fn parse_packages(metadata: &Json) -> Result<Vec<Package>> {
     }
 
     Ok(packages)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::TempDir;
+
+    #[test]
+    fn metadata_reflects_new_targets_member_globs_and_target_dir() {
+        let repo = TempDir::new("cargo-metadata");
+        repo.write(
+            "Cargo.toml",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"members/*\"]\n",
+        );
+        repo.write(
+            "members/first/Cargo.toml",
+            "[package]\nname = \"first\"\nversion = \"0.1.0\"\n",
+        );
+        repo.write("members/first/src/lib.rs", "");
+        let lock = |root: &Path| {
+            assert!(
+                Command::new("cargo")
+                    .args(["generate-lockfile", "--offline"])
+                    .current_dir(root)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+        lock(repo.path());
+        let packages = || parse_packages(&metadata_at(repo.path()).unwrap()).unwrap();
+        assert_eq!(packages()[0].targets.len(), 1);
+        let test = repo.write("members/first/tests/new_test.rs", "");
+        assert_eq!(packages()[0].targets.len(), 2);
+        std::fs::remove_file(test).unwrap();
+        assert_eq!(packages()[0].targets.len(), 1);
+
+        repo.write(
+            "members/second/Cargo.toml",
+            "[package]\nname = \"second\"\nversion = \"0.1.0\"\n",
+        );
+        repo.write("members/second/src/lib.rs", "");
+        lock(repo.path());
+        assert_eq!(packages().len(), 2);
+        repo.write(
+            ".cargo/config.toml",
+            "[build]\ntarget-dir = \"elsewhere\"\n",
+        );
+        let target = metadata_at(repo.path()).unwrap();
+        if std::env::var_os("CARGO_TARGET_DIR").is_none() {
+            assert!(
+                target
+                    .get("target_directory")
+                    .as_str()
+                    .unwrap()
+                    .ends_with("/elsewhere")
+            );
+        }
+    }
 }

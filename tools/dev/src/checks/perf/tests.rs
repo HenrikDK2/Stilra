@@ -83,6 +83,28 @@ fn clone_that_is_used_before_the_comparison_passes() {
 }
 
 #[test]
+fn production_items_after_tests_are_still_checked() {
+    let code = r#"
+        #[cfg(test)]
+        mod fixture {
+            fn work(items: &[u32], ids: &[u32]) {
+                for id in ids {
+                    if items.contains(id) {}
+                }
+            }
+        }
+        fn work(items: &[u32], ids: &[u32]) {
+            for id in ids {
+                if items.contains(id) {}
+            }
+        }
+    "#;
+    let (_, hits) = rules(code);
+    assert!(!hits.is_empty());
+    assert!(hits.iter().all(|hit| hit.line >= 9));
+}
+
+#[test]
 fn test_modules_are_skipped() {
     let source = "#[cfg(test)]\nmod tests {\n    fn f(v: Vec<u32>, ids: &[u32]) {\n        for id in ids {\n            if v.contains(id) {}\n        }\n    }\n}\n";
     assert!(ids(source).is_empty());

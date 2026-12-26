@@ -5,6 +5,7 @@ pub mod cargo;
 pub mod git;
 pub mod inflate;
 pub mod json;
+pub mod persist;
 pub mod process;
 pub mod repo;
 pub mod rustlex;

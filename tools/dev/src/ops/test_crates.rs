@@ -4,7 +4,7 @@
 //! NAME is a package name (`stilra-wlclient`), a short name (`wlclient`) or a crate directory.
 //! An unknown name fails before cargo starts and lists the nearest matches. `--changed` tests
 //! the crates affected by the working tree against main. Doctests run in a second pass only for
-//! library crates whose sources contain examples; `--no-doc` skips that pass.
+//! crate targets for which Cargo enables them; `--no-doc` skips that pass.
 
 use super::scope::{affected_by, branch_changes};
 use super::test_packages::{packages, resolve};
@@ -46,28 +46,7 @@ fn parse(arguments: &[String]) -> (Vec<String>, bool, Vec<String>) {
 }
 
 fn has_doctests(package: &Package) -> bool {
-    let library = package
-        .targets
-        .iter()
-        .flat_map(|t| &t.kinds)
-        .any(|k| matches!(k.as_str(), "lib" | "rlib" | "proc-macro"));
-
-    if !library {
-        return false;
-    }
-
-    crate::common::scan::files_with_extension(&package.directory().join("src"), "rs")
-        .iter()
-        .any(|path| {
-            let text =
-                String::from_utf8_lossy(&std::fs::read(path).unwrap_or_default()).into_owned();
-
-            text.lines().any(|line| {
-                let line = line.trim_start();
-
-                (line.starts_with("///") || line.starts_with("//!")) && line[3..].contains("```")
-            })
-        })
+    package.targets.iter().any(|target| target.doctest)
 }
 
 /// `STILRA_TEST_PROFILE=bench-fast` reuses the stress-batch build; the default is `dev`.
@@ -104,6 +83,7 @@ fn scope_and_terms(selected: &[String]) -> (Vec<String>, Vec<String>) {
 /// Cargo arguments must match `nextest_command` exactly (no `--config`): the list runs in the same
 /// sandbox, and any difference invalidates the shared build (a full rebuild per run) or fails it.
 pub(super) fn list_command(
+    profile: &str,
     selected: &[String],
     filters: &[String],
     positional: &[String],
@@ -114,7 +94,7 @@ pub(super) fn list_command(
         "nextest",
         "list",
         "--cargo-profile",
-        &test_profile(),
+        profile,
         "--features",
         "stilra-sys/test-switches",
         "--locked",
@@ -131,11 +111,15 @@ pub(super) fn list_command(
 
 /// Every test of the workspace as `cargo nextest list` prints it, from the build of `test-crates`.
 pub(crate) fn list_tests() -> Result<Json> {
-    test_cache_run::list(&list_command(&[], &[], &[])).ok_or("cargo nextest list failed".into())
+    let list = test_cache_run::list(&list_command(&test_profile(), &[], &[], &[]), None)
+        .ok_or("cargo nextest list failed")?;
+    test_cache::binaries(&list).ok_or("cargo nextest returned an incomplete suite inventory")?;
+    Ok(list)
 }
 
 /// The nextest argv. A `-p` set without the feature's package adds it and filters its tests out.
 fn nextest_command(
+    profile: &str,
     selected: &[String],
     filters: &[String],
     positional: &[String],
@@ -153,7 +137,7 @@ fn nextest_command(
         "nextest",
         "run",
         "--cargo-profile",
-        &test_profile(),
+        profile,
         "--features",
         "stilra-sys/test-switches",
         "--locked",
@@ -278,16 +262,23 @@ fn regular(options: &[String], tail: &[String]) -> ExitCode {
     }
 
     let filters = rest.as_slice();
+    let profile = test_profile();
     let timeout = std::env::var("FLOW_TEST_TIMEOUT").unwrap_or_else(|_| "1800".into());
     let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| all_threads());
-    let cached = (!options.iter().any(|a| a == "--no-cache" || a == "--no-run"))
-        .then(|| {
-            let key_arguments = [filters, tail].concat();
-            let list = list_command(&selected, filters, tail);
-
-            test_cache_run::plan(&list, &key_arguments, &packages)
-        })
-        .flatten();
+    let journeys = journey::required(&packages, &selected, filters);
+    let prepared = if journeys {
+        journey::prebuild(&profile, &timeout)
+    } else {
+        0
+    };
+    let cached = (prepared == 0
+        && !super::gate_cache::profile_requested()
+        && !options.iter().any(|a| a == "--no-cache" || a == "--no-run"))
+    .then(|| {
+        let list = list_command(&profile, &selected, filters, tail);
+        test_cache_run::plan(list, &threads, &packages, journeys)
+    })
+    .flatten();
     let skipped = cached
         .as_ref()
         .map_or(Vec::new(), |plan| plan.skipped_ids());
@@ -297,24 +288,18 @@ fn regular(options: &[String], tail: &[String]) -> ExitCode {
     }
 
     let started = std::time::Instant::now();
-    let mut code = if cached
-        .as_ref()
-        .is_some_and(|plan| plan.hit_any() && plan.remaining == 0)
+    let mut code = prepared;
+    if code == 0
+        && !cached
+            .as_ref()
+            .is_some_and(|plan| plan.hit_any() && plan.remaining == 0)
     {
-        0
-    } else {
-        let nextest = nextest_command(&selected, filters, tail, &threads, &skipped);
-        let host = journey::prebuild(&packages, &selected, options, &timeout);
-
-        if host == 0 {
-            sandboxed("test-crates", &nextest, &timeout)
-        } else {
-            host
-        }
-    };
+        let nextest = nextest_command(&profile, &selected, filters, tail, &threads, &skipped);
+        code = sandboxed("test-crates", &nextest, &timeout);
+    }
 
     if let Some(plan) = &cached {
-        plan.record(code, started.elapsed());
+        plan.record(code, started.elapsed(), &packages);
     }
 
     let docs: Vec<&String> = packages
@@ -332,7 +317,7 @@ fn regular(options: &[String], tail: &[String]) -> ExitCode {
         doc.extend(tail.iter().cloned());
         let doc_code = sandboxed("test-crates-doc", &doc, &timeout);
 
-        if doc_code != 0 {
+        if code == 0 {
             code = doc_code;
         }
     }

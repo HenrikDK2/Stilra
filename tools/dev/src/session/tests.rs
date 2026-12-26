@@ -66,3 +66,28 @@ fn reference_output_reports_each_ending() {
     assert_eq!(field(&missing, "status").as_str(), Some("incomplete"));
     assert!(missing.iter().any(|(k, _)| k == "error"));
 }
+
+#[test]
+fn continuous_output_and_inherited_streams_respect_the_reference_budget() {
+    let big = reference_output("sh", &["-c", "yes x & yes y >&2 & wait"], 1.0, 65_536);
+    assert_eq!(field(&big, "status").as_str(), Some("output-truncated"));
+    assert_eq!(field(&big, "output_bytes").as_f64(), Some(65_536.0));
+    let before = std::time::Instant::now();
+    let inherited = reference_output("sh", &["-c", "sleep 5 & echo $!; exit 0"], 0.1, 1000);
+    assert_eq!(field(&inherited, "status").as_str(), Some("timeout"));
+    assert!(before.elapsed() < std::time::Duration::from_secs(2));
+    let stdout = field(&inherited, "stdout");
+    let pid = stdout.as_str().unwrap().trim().parse::<u32>().unwrap();
+    let stat = format!("/proc/{pid}/stat");
+    loop {
+        match std::fs::read_to_string(&stat) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
+            Ok(line) if line.rsplit_once(") Z ").is_some() => break,
+            result => assert!(
+                before.elapsed() < std::time::Duration::from_secs(2),
+                "descendant is still running: {result:?}"
+            ),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}

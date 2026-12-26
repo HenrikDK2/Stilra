@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Instant, SystemTime};
 
-const BOOT_PREFIXES: [&str; 11] = [
+const BOOT_PREFIXES: [&str; 12] = [
     "libs/support/journey-boot/",
     "libs/platform/",
     "packages/stilra-wm/",
@@ -28,6 +28,7 @@ const BOOT_PREFIXES: [&str; 11] = [
     "packages/stilra-notifications/",
     "packages/stilra-panel/",
     "packages/stilra-files/",
+    "packages/stilra-wallpaper/",
     "examples/",
     "Cargo.lock",
     "rust-toolchain.toml",
@@ -122,6 +123,15 @@ fn list_plan() -> Plan {
     vec![("list", command.into())]
 }
 
+fn guarded_stage(work: impl FnOnce() -> Stage + std::panic::UnwindSafe) -> Stage {
+    std::panic::catch_unwind(work).unwrap_or_else(|_| Stage {
+        code: 1,
+        seconds: 0.0,
+        log: None,
+        note: "FAILED: stage panicked".into(),
+    })
+}
+
 /// Run every stage of `plan` that the cache cannot answer; results in plan order.
 fn run_plan(plan: &Plan, cache: &GateCache) -> Vec<(String, Stage)> {
     let mut results: Vec<(String, Option<Stage>)> = Vec::new();
@@ -168,17 +178,30 @@ fn run_plan(plan: &Plan, cache: &GateCache) -> Vec<(String, Stage)> {
                 .map(|(name, command)| {
                     let cpus = cpus_for(name);
 
-                    threads.spawn(move || (name.to_string(), work(name, command, cache, &cpus)))
+                    let handle =
+                        threads.spawn(move || guarded_stage(|| work(name, command, cache, &cpus)));
+                    (*name, handle)
                 })
                 .collect();
 
-            handles.into_iter().filter_map(|h| h.join().ok()).collect()
+            handles
+                .into_iter()
+                .map(|(name, handle)| {
+                    let stage = handle.join().unwrap_or_else(|_| Stage {
+                        code: 1,
+                        seconds: 0.0,
+                        log: None,
+                        note: "FAILED: stage worker panicked".into(),
+                    });
+                    (name.to_owned(), stage)
+                })
+                .collect()
         })
     } else {
         let one = |(name, command): &(&str, &Vec<String>)| {
             (
                 name.to_string(),
-                work(name, command, cache, &cpus_for(name)),
+                guarded_stage(|| work(name, command, cache, &cpus_for(name))),
             )
         };
 

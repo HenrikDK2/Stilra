@@ -1,11 +1,12 @@
 //! `stilra-launch sandbox`: run a desktop test in an empty mount, process, network and IPC
 //! namespace (bubblewrap). Port of the former `tools/scripts/dev/sandbox` Python.
 
+use crate::common::process::which;
 use crate::common::{Result, repo, slot};
 use crate::host;
 use crate::sandbox_env::{
     Args, cargo_registry, environment, gpu, group_file, make_profile_dir, mount_checkout,
-    nix_binary, shell_bind, which,
+    nix_binary, shell_bind,
 };
 
 use std::ffi::OsString;
@@ -92,10 +93,16 @@ impl<'a> Request<'a> {
         }
 
         let mut appimage = None;
-
-        if command.first().is_some_and(|a| a == "--appimage-runtime") && command.len() > 1 {
-            appimage = Some(host::resolve(Path::new(&command[1])));
+        if command.first().is_some_and(|a| a == "--appimage-runtime") {
+            let path = command
+                .get(1)
+                .filter(|path| !path.is_empty() && *path != "--")
+                .ok_or("sandbox: --appimage-runtime requires a path")?;
+            appimage = Some(host::resolve(Path::new(path))?);
             command = &command[2..];
+        }
+        if command.first().is_some_and(|arg| arg == "--") {
+            command = &command[1..];
         }
 
         if command.is_empty() {
@@ -116,7 +123,7 @@ impl<'a> Request<'a> {
 fn build_output(repo: &Path, appimage: Option<&Path>) -> Result<PathBuf> {
     let target_env =
         std::env::var_os("CARGO_TARGET_DIR").map_or(repo.join(".target"), PathBuf::from);
-    let target = host::resolve(&target_env);
+    let target = host::resolve(&target_env)?;
 
     if target != repo.join(".target") {
         return Err("sandbox requires build output in the worktree .target".into());
@@ -130,7 +137,7 @@ fn build_output(repo: &Path, appimage: Option<&Path>) -> Result<PathBuf> {
 }
 
 fn refuse_host_state(home: &Path, target: &Path) -> Result<()> {
-    for path in host::host_state_paths(home) {
+    for path in host::host_state_paths(home)? {
         if path.starts_with(target) || target.starts_with(&path) {
             return Err(format!(
                 "sandbox build output overlaps host state: {}",
@@ -150,8 +157,12 @@ fn system_files(args: &mut Args, target: &Path) -> Result<()> {
 
     args.bind("--ro-bind", group_file(target)?, "/etc/group");
 
-    for (path, name) in [("/bin/sh", "bash"), ("/usr/bin/env", "env")] {
-        args.bind("--ro-bind", nix_binary(path, name), path);
+    for (path, name) in [
+        ("/bin/sh", "bash"),
+        ("/bin/bash", "bash"),
+        ("/usr/bin/env", "env"),
+    ] {
+        args.bind("--ro-bind", nix_binary(path, name)?, path);
     }
 
     let fonts = std::env::var_os("JOURNEY_FONTS").ok_or("JOURNEY_FONTS is not set")?;
@@ -191,11 +202,11 @@ fn launch(words: &[String]) -> Result<u8> {
     let user = host::user();
     let home = user.home.clone();
     refuse_host_state(&home, &target)?;
-    let _ = fs::create_dir(&target);
+    fs::create_dir_all(&target).map_err(|error| format!("{}: {error}", target.display()))?;
     let runtime = format!("/run/user/{}", user.uid);
     let mut args = base_args(bwrap, &repo, &target, &runtime, appimage);
     system_files(&mut args, &target)?;
-    let shell = shell_bind(&mut args, &user);
+    let shell = shell_bind(&mut args, &user)?;
     let (cargo_in_box, mut mounts) = cargo_registry(&mut args, &home, &repo)?;
     let mut clean = environment(&user, &runtime, &shell, &cargo_in_box, &target);
     mount_checkout(&mut args, &repo, &target);
@@ -290,4 +301,35 @@ fn base_args(
     );
     gpu(&mut args);
     args
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn appimage_runtime_option_requires_a_path() {
+        for words in [
+            &["--appimage-runtime"][..],
+            &["--bench", "--appimage-runtime"],
+        ] {
+            assert!(
+                Request::parse(
+                    &words
+                        .iter()
+                        .map(|word| (*word).to_string())
+                        .collect::<Vec<_>>()
+                )
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn sandbox_build_path_can_be_missing_and_relative() {
+        let path = Path::new("not-yet-created/subdir");
+        let absolute = host::resolve(path).unwrap();
+        assert!(absolute.is_absolute());
+        assert!(absolute.ends_with(path));
+    }
 }

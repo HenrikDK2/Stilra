@@ -12,7 +12,7 @@ While working:
 - `just verdict`: test affected code (CI)
 - `just opt lint`: expire `opt!` switches
 - `just smoke-de`: desktop smoke journeys (`stilra-dev de-smoke`)
-- `just speed [FLAGS]`: dev-loop timings; `--session` costs each tool
+- `just speed [FLAGS]`: isolated dev-loop timings; `--session` costs each tool
 - `just wait-for PATH [PATTERN] [TIMEOUT]`: wait for a file or pattern
 - `just wait [--max-minutes N] [--until-file PATH]`: wait up to 10 min for changes
 

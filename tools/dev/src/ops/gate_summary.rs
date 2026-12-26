@@ -170,10 +170,14 @@ pub fn render(
         ));
 
         if stage.code != 0 {
-            let log = stage.log.clone().unwrap_or_default();
-            failures.push(failed(name, &log));
-            detail.push(format!("{name}: {}", log.display()));
-            detail.extend(excerpt(&log).iter().map(|l| format!("    {l}")));
+            if let Some(log) = &stage.log {
+                failures.push(failed(name, log));
+                detail.push(format!("{name}: {}", log.display()));
+                detail.extend(excerpt(log).iter().map(|l| format!("    {l}")));
+            } else {
+                failures.push(format!("{name} {}", stage.note));
+                detail.push(format!("{name}: {}", stage.note));
+            }
         }
     }
 
