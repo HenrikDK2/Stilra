@@ -139,6 +139,8 @@ A useful acceptance fixture lives outside the home directory and contains more t
 
 ## HDR and verification limits
 
+**HDR-01 through HDR-04.** At `5d3d85dfe` the CI filters ran locally on Nix Lavapipe. All 73 Vulkan and 40 WM cases passed without capability skips. The [combined Vulkan binary](../libs/platform/sys-vulkan/tests/all.rs) includes the ultrawide strip. Forcing full damage made the repair check fail. A 2× ten-bit viewport matched unscaled PQ codes before, during and after a popup on both direct and copy paths. GPU work, physical plane assignments, luminance and monitor processing still need hardware evidence.
+
 An earlier 5120×1440 software Vulkan probe placed identical native HDR ramps at x=384, 2496 and 4608. A transparent popup changed the sampled ten-bit channel at **all three positions**. The earlier compositor could switch overlapping native content to its SDR copy. The revised path preserves eligible native content and composites the foreground separately.
 
 | Observation | Sampled codes at each position |
