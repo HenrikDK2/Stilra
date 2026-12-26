@@ -73,6 +73,28 @@ fn a_disabled_monitor_stays_off_when_plugged_in() {
     }
 }
 
+#[stilra_unit::test]
+fn a_returning_monitor_uses_its_new_connectors_layout_on_first_announcement() {
+    let (harness, _client) = crate::testing::PassHarness::new(false);
+    let (_display, mut state) = harness.into_parts();
+    let config = Config::parse(
+        "output DP-1 {\n scale = 1.25\n position = 1000,0\n}\n\
+         output DP-2 {\n scale = 2\n position = 0,900\n}\n",
+        wm_core::keymap::Mods::SUPER,
+    )
+    .unwrap();
+    state.reload_outputs(&config);
+    state.monitors_connected(&[monitor(1, "eDP-1"), monitor(2, "DP-1")]);
+    assert_eq!(state.outputs[1].scale, crate::scale::Scale::from_120(150));
+    state.monitors_connected(&[monitor(1, "eDP-1")]);
+    state.monitors_connected(&[monitor(1, "eDP-1"), monitor(2, "DP-2")]);
+
+    let returned = &state.outputs[1];
+    assert_eq!(returned.id, 2);
+    assert_eq!(returned.scale, crate::scale::Scale::from_120(240));
+    assert_eq!(returned.configured_position, Some((0, 900)));
+}
+
 /// The only monitor is swapped for another one, or turned off and on by its button.
 #[stilra_unit::test]
 fn the_only_monitor_can_drop_and_return_or_be_swapped() {

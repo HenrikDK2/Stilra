@@ -4,7 +4,7 @@ A new monitor joins on the right, with its own workspace, wallpaper and panel.
 
 ## Name a monitor
 
-Name one by its connector, or by make, model and serial to follow it to another port. `stilra output` lists both.
+Use its connector or make, model and serial to follow it between ports. `stilra output` lists both.
 
 ```conf
 output DP-1 {
@@ -16,7 +16,7 @@ output "DEL U2720Q 8B7Q2H3" {
 }
 ```
 
-If two blocks match, the one that names the monitor wins, setting by setting.
+Monitor settings override connector settings individually, including HDR and variable refresh. Returning monitors inherit unset settings from their current port.
 
 ## Wallpaper and panel
 

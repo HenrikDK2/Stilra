@@ -8,7 +8,7 @@ use super::{Error, Image, Plane};
 
 use std::ops::Range;
 use std::os::fd::AsFd;
-use stilra_color::{YuvDecoder, YuvFormat, YuvImage};
+use stilra_color::{DecodeStatus, YuvDecoder, YuvFormat, YuvImage};
 
 use stilra_sys::memory::Mapping;
 use stilra_sys_dmabuf::dmabuf::{self, Access, sync_end, sync_start};
@@ -144,7 +144,7 @@ impl Image {
     pub fn decode_yuv(
         &self,
         decoding: &mut Decoding,
-        damage: impl Iterator<Item = Range<usize>>,
+        mut damage: impl Iterator<Item = Range<usize>>,
         copied: Option<&[u8]>,
         (pixels, width): (&mut [u8], usize),
     ) -> bool {
@@ -152,16 +152,21 @@ impl Image {
             return false;
         };
 
+        if width == 0 || width > self.width as usize {
+            return false;
+        }
+
+        let height = (pixels.len() / 4 / width).min(self.height as usize);
+        let valid_rows = |rows: &Range<usize>| rows.start <= rows.end && rows.end <= height;
+
         if let Some(source) = copied.filter(|_| self.map.is_none()) {
             let Some(image) = self.host_image(yuv.format, source) else {
                 return false;
             };
 
-            for rows in damage {
-                self.decode_image(decoding, &image, rows, pixels, width);
-            }
-
-            return true;
+            return damage.all(|rows| {
+                valid_rows(&rows) && self.decode_image(decoding, &image, rows, pixels, width)
+            });
         }
 
         let mut ok = true;
@@ -171,7 +176,7 @@ impl Image {
         }
 
         for rows in damage {
-            ok = ok && self.decode_mapped(yuv, decoding, rows, pixels, width);
+            ok = ok && valid_rows(&rows) && self.decode_mapped(yuv, decoding, rows, pixels, width);
         }
 
         for (fd, _, _) in self.memory_planes() {
@@ -265,10 +270,10 @@ impl Image {
         let planes = std::mem::take(&mut decoding.planes);
         let [luma, first, second] = &planes;
         let image = YuvImage::new(format, width, height, [luma, first, second]);
-        self.decode_image(decoding, &image, rows, pixels, out_width);
+        let complete = self.decode_image(decoding, &image, rows, pixels, out_width);
         decoding.planes = planes;
 
-        true
+        complete
     }
 
     /// Decodes surface `rows` of `image` into `pixels`, `out_width` pixels per row.
@@ -279,11 +284,11 @@ impl Image {
         rows: Range<usize>,
         pixels: &mut [u8],
         out_width: usize,
-    ) {
+    ) -> bool {
         let width = self.width as usize;
         let height = self.height as usize;
         let Some((_, decoder)) = decoding.decoder.as_mut() else {
-            return;
+            return false;
         };
 
         decoding.row.resize(width, [0; 4]);
@@ -293,12 +298,21 @@ impl Image {
             let target = &mut pixels[y * out_width * 4..(y + 1) * out_width * 4];
             let target = target.as_chunks_mut::<4>().0;
 
-            if out_width == width {
-                decoder.decode(image, source..source + 1, target);
+            let status = if out_width == width {
+                decoder.decode(image, source..source + 1, target)
             } else {
-                decoder.decode(image, source..source + 1, &mut decoding.row);
-                target.copy_from_slice(&decoding.row[..out_width]);
+                let result = decoder.decode(image, source..source + 1, &mut decoding.row);
+                if result == DecodeStatus::Complete {
+                    target.copy_from_slice(&decoding.row[..out_width]);
+                }
+                result
+            };
+
+            if status != DecodeStatus::Complete {
+                return false;
             }
         }
+
+        true
     }
 }

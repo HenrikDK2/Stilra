@@ -107,6 +107,14 @@ fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
         !reaches(&mut state, pq(4000.)),
         "brighter content is tone mapped"
     );
+    let bright = ColorDescription {
+        mastering: None,
+        ..pq(4000.)
+    };
+    assert!(
+        !reaches(&mut state, bright),
+        "a declared PQ peak also needs tone mapping"
+    );
     assert!(
         !reaches(&mut state, ColorDescription::default()),
         "SDR is converted"
@@ -141,4 +149,43 @@ fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
     state.surfaces[1].image.ten_bit = true;
     output_color::set_temperature(&mut state, None);
     assert!(reaches(&mut state, output), "neutral window");
+}
+
+#[stilra_unit::test]
+fn refused_unreadable_primary_releases_the_lease_into_the_composed_fallback() {
+    use crate::backend::kms::scanout::{FakeDevice, Scanout};
+    use crate::render::planes::{PlaneModel, Planner};
+    use wm_buffer::dmabuf::Image;
+
+    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    state.display_replaced(1, (8, 4), 60_000);
+    let bounds = state.bounds();
+    let model: PlaneModel = "default".parse().unwrap();
+    state.direct.scanout = Some(Scanout::fake("default".parse().unwrap(), &model));
+    state.direct.planes = Some(Planner::new(model));
+    state.direct.cpu_dmabuf = true;
+    let surface = &mut state.surfaces[1];
+    let client = surface.obj.client().unwrap();
+    let buffer = client
+        .create_resource::<WlBuffer, _, State>(&display.handle(), 1, Image::unmapped_for_test())
+        .unwrap();
+    surface.rect = Some(bounds);
+    surface.mapped = true;
+    surface.image.w = 8;
+    surface.image.h = 4;
+    surface.dma.current = Some(buffer.clone());
+    surface.held = DirectPresent::from_dmabuf(&buffer);
+    state.dirty.add(bounds);
+    state.prepare_present();
+    assert!(state.direct.presented.is_some());
+
+    let mut refusing: FakeDevice = "noimport=XR24".parse().unwrap();
+    assert!(state.scan_out(&mut refusing, None).is_none());
+    state.repair_scanout_leases(false);
+    assert!(state.direct.presented.is_none());
+    let surface = &state.surfaces[1];
+    assert!(surface.held.is_none());
+    assert_eq!(surface.dma.current.as_ref(), Some(&buffer));
+    assert_eq!(surface.image.pixels.len(), 8 * 4 * 4);
+    assert!(!state.dirty.is_empty());
 }

@@ -43,7 +43,7 @@ impl State {
 
         let fb = scanout
             .imports
-            .fb(device, buffer, &import::fb_source(image))
+            .fb(device, buffer, &import::fb_source(image), &scanout.request)
             .map_err(|_| Refused(plane.slot, Some(id), format))?;
 
         let origin = surface.buffer_rect();

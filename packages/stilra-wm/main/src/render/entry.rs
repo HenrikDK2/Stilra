@@ -15,6 +15,9 @@ impl State {
         } else {
             self.prepare_present();
             self.scan_out_fake();
+            if self.direct.presented.is_none() {
+                return;
+            }
             self.compose()
         };
 

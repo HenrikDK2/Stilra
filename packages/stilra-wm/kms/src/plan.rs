@@ -42,6 +42,8 @@ pub struct Options {
     pub hdr_global: Option<wm_settings::config::HdrMode>,
     /// `hdr = auto`: the connectors that signal HDR because HDR content is visible.
     pub hdr_engaged: BTreeSet<String>,
+    /// EDID descriptions of the connectors that have entered the session.
+    monitor_descriptions: BTreeMap<String, String>,
     /// A plan under test asks for this instead of what the settings resolve to.
     hdr_candidate: Option<hdr::Request>,
     pub dry: bool,
@@ -160,23 +162,42 @@ fn select(
             .ok_or_else(|| ModeUnavailable.into());
     }
 
-    let preferred = caps
-        .into_iter()
-        .flat_map(|c| &c.modes)
-        .filter(|m| m.preferred_by.contains(&stilra_display::Source::DisplayId))
-        .find_map(|m| {
-            modes.iter().find(|k| {
-                valid_mode(k)
-                    && u32::from(k.hdisplay) == m.timing.width
-                    && u32::from(k.vdisplay) == m.timing.height
-                    && (hz(k) - m.timing.refresh_hz()).abs() < 0.1
-            })
-        });
-    preferred
+    caps.and_then(|caps| displayid_preferred(modes, caps))
         .or_else(|| modes.iter().find(|m| valid_mode(m) && m.mode_type & 8 != 0))
         .or_else(|| modes.iter().find(|m| valid_mode(m)))
         .copied()
         .ok_or_else(|| "no modes".into())
+}
+
+fn displayid_preferred<'a>(
+    modes: &'a [Mode],
+    caps: &stilra_display::Capabilities,
+) -> Option<&'a Mode> {
+    let mut preferences = caps
+        .modes
+        .iter()
+        .filter(|mode| {
+            mode.preferred_by
+                .contains(&stilra_display::Source::DisplayId)
+        })
+        .map(|mode| mode.timing)
+        .peekable();
+    preferences.peek()?;
+
+    // Keep driver order within each size. The first timing within tolerance wins.
+    let mut by_size = std::collections::HashMap::<_, Vec<_>>::new();
+    for mode in modes.iter().filter(|mode| valid_mode(mode)) {
+        let size = (u32::from(mode.hdisplay), u32::from(mode.vdisplay));
+        by_size.entry(size).or_default().push((hz(mode), mode));
+    }
+
+    preferences.find_map(|timing| {
+        let wanted = timing.refresh_hz();
+        let candidates = by_size.get(&(timing.width, timing.height))?;
+        candidates
+            .iter()
+            .find_map(|&(refresh, mode)| ((refresh - wanted).abs() < 0.1).then_some(mode))
+    })
 }
 
 impl Plan {

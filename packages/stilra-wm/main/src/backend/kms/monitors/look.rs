@@ -159,6 +159,10 @@ impl Session<'_> {
             Some((name.clone(), reason.to_owned()))
         }));
 
+        for head in self.heads() {
+            options.note_monitor(&head.plan.name, &head.plan.description);
+        }
+
         dark.sort_unstable();
 
         if dark != self.monitors.dark {

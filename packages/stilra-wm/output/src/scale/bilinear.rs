@@ -4,17 +4,12 @@
 
 use super::resample::{Area, Source};
 use super::surface::Placement;
-use stilra_sys_pixels::bilinear::{HorizontalFilter, blend_rows};
 
 /// Weight bits; weights run 0..=256.
-const WEIGHT_BITS: u32 = 8;
-const WEIGHT_ONE: u32 = 1 << WEIGHT_BITS;
-/// The even bytes stay in the low word; the odd bytes move to the high word.
-const EVEN: u32 = 0x00ff_00ff;
-const ODD: u32 = 0xff00_ff00;
-/// Each horizontal filter block generates four pixels (16 bytes).
+pub(super) const WEIGHT_BITS: u32 = 8;
+pub(super) const WEIGHT_ONE: u32 = 1 << WEIGHT_BITS;
+/// Each horizontal filter block holds four unrounded pixels.
 const BLOCK_PIXELS: usize = 4;
-const BLOCK_BYTES: usize = BLOCK_PIXELS * 4;
 
 /// One destination column or row: the first source index and the weight of
 /// the next one.
@@ -65,19 +60,23 @@ fn taps(
         .collect()
 }
 
-/// Blends two pixel words: `weight` / 256 of `second` over `first`.
+/// Keeps the fractional bits from the horizontal pass for the vertical pass.
 #[inline]
-fn mix(first: u32, second: u32, weight: u32) -> u32 {
-    let expand = |word| u64::from(word & EVEN) | u64::from(word & ODD) << 24;
-    let first = expand(first);
-    let second = expand(second);
-    // Evaluate first * 256 + (second - first) * weight modulo 2^64.
-    // Each weighted sum fits in its 16-bit lane.
-    let weighted = (first << WEIGHT_BITS)
-        .wrapping_add(second.wrapping_sub(first).wrapping_mul(u64::from(weight)));
-    let result = weighted >> WEIGHT_BITS;
+pub(super) fn horizontal_sum(first: [u8; 4], second: [u8; 4], weight: u32) -> [u16; 4] {
+    std::array::from_fn(|channel| {
+        (u32::from(first[channel]) * (WEIGHT_ONE - weight) + u32::from(second[channel]) * weight)
+            as u16
+    })
+}
 
-    (result as u32 & EVEN) | ((result >> 24) as u32 & ODD)
+/// One rounding after both axes gives the same answer for oriented and untransformed crops.
+#[inline]
+pub(super) fn vertical_pixel(upper: [u16; 4], lower: [u16; 4], weight: u32) -> [u8; 4] {
+    std::array::from_fn(|channel| {
+        let sum =
+            u32::from(upper[channel]) * (WEIGHT_ONE - weight) + u32::from(lower[channel]) * weight;
+        ((sum + WEIGHT_ONE * WEIGHT_ONE / 2) >> (2 * WEIGHT_BITS)) as u8
+    })
 }
 
 /// Writes `area` of the physical image; `false` when this path does not apply.
@@ -112,9 +111,7 @@ pub(super) fn normal(
     let tiled = if enlarge {
         columns.len() >= 64
     } else {
-        columns.len() >= 32
-            && crop_w <= i64::from(target_w) * 512
-            && std::is_x86_feature_detected!("avx2")
+        columns.len() >= 32 && crop_w <= i64::from(target_w) * 512
     };
 
     if tiled && rows.len() >= 8 {
@@ -141,7 +138,7 @@ pub(super) fn normal(
         return true;
     }
 
-    let word = |row: usize, column: usize| u32::from_ne_bytes(pixels[row * source_stride + column]);
+    let texel = |row: usize, column: usize| pixels[row * source_stride + column];
 
     for (y, row) in rows.zip(row_taps) {
         let start = (y as usize * target_w as usize + columns.start as usize) * 4;
@@ -149,17 +146,17 @@ pub(super) fn normal(
         let out = target[start..end].as_chunks_mut::<4>().0;
 
         for (pixel, column) in out.iter_mut().zip(&column_taps) {
-            let upper = mix(
-                word(row.index, column.index),
-                word(row.index, column.next),
+            let upper = horizontal_sum(
+                texel(row.index, column.index),
+                texel(row.index, column.next),
                 column.weight,
             );
-            let lower = mix(
-                word(row.next, column.index),
-                word(row.next, column.next),
+            let lower = horizontal_sum(
+                texel(row.next, column.index),
+                texel(row.next, column.next),
                 column.weight,
             );
-            *pixel = mix(upper, lower, row.weight).to_ne_bytes();
+            *pixel = vertical_pixel(upper, lower, row.weight);
         }
     }
 
@@ -174,19 +171,12 @@ fn filter_rows<const BLOCKS: usize>(
     columns: &[Tap],
     rows: &[Tap],
 ) {
-    let mut filtered = [[[0; BLOCK_BYTES]; BLOCKS]; 2];
+    let mut filtered = [[[[0; 4]; BLOCK_PIXELS]; BLOCKS]; 2];
 
     for (tile, taps) in columns.chunks(BLOCKS * BLOCK_PIXELS).enumerate() {
         let mut cached = [usize::MAX; 2];
-        let left = tile * BLOCKS * BLOCK_BYTES;
+        let left = tile * BLOCKS * BLOCK_PIXELS * 4;
         let bytes = taps.len() * 4;
-        let (groups, tail) = taps.as_chunks::<4>();
-        let filter = HorizontalFilter::<BLOCKS>::new(
-            source_stride,
-            groups
-                .iter()
-                .map(|group| group.map(|tap| (tap.index, tap.next, tap.weight as u8))),
-        );
 
         for (row, out) in rows.iter().zip(target.chunks_mut(target_stride)) {
             for index in [row.index, row.next] {
@@ -196,41 +186,21 @@ fn filter_rows<const BLOCKS: usize>(
                 if cached[slot] != index {
                     let start = index * source_stride;
                     let input = &source[start..start + source_stride];
-                    let output = filtered[slot].as_flattened_mut()[..bytes]
-                        .as_chunks_mut::<4>()
-                        .0;
-                    let (output_groups, output_tail) = output.as_chunks_mut::<4>();
-
-                    if filter
-                        .as_ref()
-                        .is_some_and(|filter| filter.filter(input, output_groups))
-                    {
-                        horizontal(input, output_tail, tail);
-                    } else {
-                        horizontal(input, output, taps);
+                    let output = filtered[slot].as_flattened_mut();
+                    for (pixel, tap) in output.iter_mut().zip(taps) {
+                        *pixel = horizontal_sum(input[tap.index], input[tap.next], tap.weight);
                     }
 
                     cached[slot] = index;
                 }
             }
 
-            let upper = &filtered[row.index % 2].as_flattened()[..bytes];
-            let lower = &filtered[row.next % 2].as_flattened()[..bytes];
-            let out = &mut out[left..left + bytes];
-
-            if row.index == row.next {
-                out.copy_from_slice(upper);
-            } else {
-                blend_rows(out, upper, lower, row.weight as u8);
+            let upper = filtered[row.index % 2].as_flattened();
+            let lower = filtered[row.next % 2].as_flattened();
+            let out = out[left..left + bytes].as_chunks_mut::<4>().0;
+            for (pixel, (&top, &bottom)) in out.iter_mut().zip(upper.iter().zip(lower)) {
+                *pixel = vertical_pixel(top, bottom, row.weight);
             }
         }
-    }
-}
-
-fn horizontal(source: &[[u8; 4]], target: &mut [[u8; 4]], taps: &[Tap]) {
-    for (pixel, tap) in target.iter_mut().zip(taps) {
-        let first = u32::from_ne_bytes(source[tap.index]);
-        let next = u32::from_ne_bytes(source[tap.next]);
-        *pixel = mix(first, next, tap.weight).to_ne_bytes();
     }
 }

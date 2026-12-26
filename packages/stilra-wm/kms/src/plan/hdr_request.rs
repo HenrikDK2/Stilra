@@ -1,23 +1,42 @@
 //! The HDR setting of a connector: mode precedence and the request it plans.
 
 use super::{Options, hdr};
+use wm_settings::config::{HdrMode, NamedOutput, monitor_settings};
+
+fn configured(
+    named: &[NamedOutput],
+    global: Option<HdrMode>,
+    name: &str,
+    description: &str,
+) -> Option<HdrMode> {
+    monitor_settings(named, name, description)
+        .and_then(|output| output.hdr)
+        .or(global)
+}
 
 impl Options {
-    /// The `hdr` mode of connector `name`: runtime choice, its `output NAME { hdr }`,
-    /// `output { hdr }`, then `--hdr`; `None` follows the EDID.
-    pub fn hdr_mode(&self, name: &str) -> Option<wm_settings::config::HdrMode> {
-        use wm_settings::config::HdrMode;
+    /// Updates the monitor identity used by live requests and status on this connector.
+    pub fn note_monitor(&mut self, name: &str, description: &str) {
+        self.monitor_descriptions
+            .insert(name.to_owned(), description.to_owned());
+    }
 
+    fn description(&self, name: &str) -> &str {
+        self.monitor_descriptions
+            .get(name)
+            .map_or("", String::as_str)
+    }
+
+    /// The HDR mode of a running output, resolved with the monitor's identity.
+    pub fn hdr_mode(&self, name: &str) -> Option<HdrMode> {
+        self.mode_on(name, self.description(name))
+    }
+
+    fn mode_on(&self, name: &str, description: &str) -> Option<HdrMode> {
         self.runtime_hdr
             .get(name)
             .copied()
-            .or_else(|| {
-                self.named
-                    .iter()
-                    .find(|output| output.name == name)
-                    .and_then(|output| output.hdr)
-            })
-            .or(self.hdr_global)
+            .or_else(|| configured(&self.named, self.hdr_global, name, description))
             .or(self
                 .hdr_flag
                 .map(|on| if on { HdrMode::On } else { HdrMode::Off }))
@@ -26,13 +45,15 @@ impl Options {
     /// HDR request for connector `name`; no setting is automatic for displays
     /// whose EDID reports PQ.
     pub fn hdr_request(&self, name: &str) -> hdr::Request {
-        use wm_settings::config::HdrMode;
+        self.hdr_request_for(name, self.description(name))
+    }
 
+    pub(super) fn hdr_request_for(&self, name: &str, description: &str) -> hdr::Request {
         if let Some(request) = self.hdr_candidate {
             return request;
         }
 
-        match self.hdr_mode(name) {
+        match self.mode_on(name, description) {
             Some(HdrMode::On) => hdr::Request::On,
             Some(HdrMode::Off) => hdr::Request::Off,
             Some(HdrMode::Auto) => hdr::Request::Content {
@@ -54,19 +75,12 @@ impl Options {
     /// Config reload: takes the settings that decide HDR signalling. A runtime
     /// `stilra hdr on|auto|off` holds until the config changes an `hdr`.
     pub fn reload_hdr(&mut self, config: &wm_settings::config::Config) {
-        let requested = |named: &[wm_settings::config::NamedOutput], global| {
-            (
-                global,
-                named
-                    .iter()
-                    .map(|output| (output.name.clone(), output.hdr))
-                    .collect::<std::collections::BTreeMap<_, _>>(),
-            )
-        };
-
-        if requested(&self.named, self.hdr_global) != requested(&config.named_outputs, config.hdr) {
-            self.runtime_hdr.clear();
-        }
+        let descriptions = &self.monitor_descriptions;
+        self.runtime_hdr.retain(|name, _| {
+            let description = descriptions.get(name).map_or("", String::as_str);
+            configured(&self.named, self.hdr_global, name, description)
+                == configured(&config.named_outputs, config.hdr, name, description)
+        });
 
         self.hdr_global = config.hdr;
         self.named.clone_from(&config.named_outputs);

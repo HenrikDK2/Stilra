@@ -178,14 +178,30 @@ impl State {
         match self.render.output_color.as_deref() {
             None => *source == ColorDescription::default(),
             Some(output) => {
-                let copy = *source == output.description
-                    && surface.image.ten_bit
-                    && self.model.fullscreen(surface.id)
-                    && visibility::opaque_image(surface, image_rect(surface));
-                copy || (source.transfer == Transfer::Pq
+                self.hdr_output_copy(
+                    surface,
+                    source,
+                    visibility::opaque_image(surface, image_rect(surface)),
+                ) || (source.transfer == Transfer::Pq
                     && output.surface_transform(source, false).is_identity())
             }
         }
+    }
+
+    pub(super) fn hdr_output_copy(
+        &self,
+        surface: &Surface,
+        source: &ColorDescription,
+        opaque: bool,
+    ) -> bool {
+        opaque
+            && surface.image.ten_bit
+            && self.model.fullscreen(surface.id)
+            && self
+                .render
+                .output_color
+                .as_ref()
+                .is_some_and(|output| output.description == *source)
     }
 
     pub(crate) fn retain_candidate(&self, index: usize) -> bool {
@@ -273,11 +289,10 @@ impl State {
 
         // Every scene change adds output damage, including a newly held buffer
         // (`State::import_shm`), so a clean frame keeps the last plan.
-        let cursor_changed = self
-            .direct
-            .planes
-            .as_ref()
-            .is_some_and(|planner| planner.cursor_changed(self.pointer.cursor.generation()));
+        let cursor_changed = self.direct.planes.as_ref().is_some_and(|planner| {
+            planner.cursor_changed(self.pointer.cursor.generation())
+                || planner.software_cursor_moved(self.plane_cursor().rect)
+        });
 
         if self.direct.planes.is_some() && (!self.dirty.is_empty() || cursor_changed) {
             self.plan_planes();
@@ -323,27 +338,7 @@ impl State {
             self.direct.path = Some(path);
         }
 
-        for index in 0..self.surfaces.len() {
-            let surface = &self.surfaces[index];
-            let leased = surface.held.is_some()
-                && !self.overlay_shows(surface.id)
-                && surface.output.is_none_or(|output| self.views.draws(output));
-
-            if Some(index) != direct_index && leased {
-                if self.restore_lease(index) {
-                    trace_import(&mut self.trace, self.surfaces[index].id);
-                }
-
-                // Restore the full current image without consuming damage already
-                // received for the next wl_surface.commit.
-                let surface = &mut self.surfaces[index];
-                let full = super::Damage::full(surface.image.w, surface.image.h);
-                let pending = std::mem::replace(&mut surface.damage, full);
-                super::hdr_surface::import(self, index);
-                self.surfaces[index].damage = pending;
-            }
-        }
-
+        self.restore_composing_leases(direct_index);
         self.direct.presented = direct_index.and_then(|index| self.surfaces[index].held.clone());
     }
 }

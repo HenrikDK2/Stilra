@@ -141,9 +141,9 @@ impl Head<'_> {
     /// Applies pending SDR tables before the frame composes. A modeset frame takes only
     /// fade steps; a configuration change waits for the next flip, with bypass tables
     /// meanwhile so the shader alone tunes the modeset frame.
-    pub(super) fn sync_crtc_color(&mut self, state: &mut State) {
+    pub(super) fn sync_crtc_color(&mut self, state: &mut State) -> Result<(), String> {
         let Some(color) = &mut self.crtc_color else {
-            return;
+            return Ok(());
         };
 
         if !color.published {
@@ -152,14 +152,14 @@ impl Head<'_> {
         }
 
         let Some(mut pending) = sdr_hardware::take_pending(state) else {
-            return;
+            return Ok(());
         };
 
         if self.modeset && pending.test {
             sdr_hardware::defer(state, pending);
 
             if !color.active {
-                return;
+                return Ok(());
             }
 
             pending = Pending {
@@ -169,12 +169,14 @@ impl Head<'_> {
         }
 
         let prev_active = color.active;
-        let result = color.apply(&pending, [&mut self.flip, &mut self.initial]);
-        let ok = result.is_ok();
-        sdr_hardware::applied(state, &pending, result);
-        if ok {
+        let staged = apply_for_frame(state, pending, |pending| {
+            color.apply(pending, [&mut self.flip, &mut self.initial])
+        })?;
+        if let Some(pending) = staged {
             color.staged = Some((prev_active, pending));
         }
+
+        Ok(())
     }
 
     /// Finalizes or rolls back a staged CRTC LUT update after an atomic commit.
@@ -183,6 +185,80 @@ impl Head<'_> {
             color.committed(state, ok);
         }
     }
+}
+
+/// Stages the bypass with the same frame that starts using software tuning.
+fn apply_for_frame(
+    state: &mut State,
+    mut pending: Pending,
+    mut set: impl FnMut(&Pending) -> Result<(), String>,
+) -> Result<Option<Pending>, String> {
+    if let Err(reason) = set(&pending) {
+        if pending.tables.is_none() {
+            sdr_hardware::defer(state, pending);
+            return Err(reason);
+        }
+
+        sdr_hardware::applied(state, &pending, Err(reason));
+        let Some(bypass) = sdr_hardware::take_pending(state) else {
+            return Ok(None);
+        };
+        if let Err(reason) = set(&bypass) {
+            sdr_hardware::defer(state, bypass);
+            return Err(reason);
+        }
+        pending = bypass;
+    }
+
+    sdr_hardware::applied(state, &pending, Ok(()));
+    Ok(Some(pending))
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn refusal_bypasses_the_previously_active_tables_before_using_software() {
+    use crate::render::sdr_output;
+    use wm_core::config::ColorTuning;
+
+    let (harness, _socket) = crate::testing::PassHarness::new(false);
+    let mut state = harness.into_parts().1;
+    sdr_hardware::set_caps(
+        &mut state,
+        Some(Caps {
+            gamma: 1024,
+            degamma: None,
+            ctm: false,
+        }),
+    );
+    let tune = |state: &mut State, brightness| {
+        sdr_output::configure(
+            state,
+            &ColorTuning {
+                brightness,
+                ..Default::default()
+            },
+        );
+        sdr_hardware::take_pending(state).unwrap()
+    };
+    let original = tune(&mut state, 60);
+    sdr_hardware::applied(&mut state, &original, Ok(()));
+    let updated = tune(&mut state, 75);
+    let mut calls = Vec::new();
+    let staged = apply_for_frame(&mut state, updated, |pending| {
+        calls.push(pending.tables.is_some());
+        if pending.tables.is_some() {
+            Err("TEST_ONLY refused".into())
+        } else {
+            Ok(())
+        }
+    })
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(calls, [true, false]);
+    assert!(staged.tables.is_none());
+    assert!(!state.render.sdr_hardware.active());
+    assert!(state.render.sdr_output.is_some());
 }
 
 impl CrtcColor {

@@ -1,5 +1,7 @@
 //! Reuse partition buffers on the renderer thread, like the scene scratch.
-use super::{Rect, visible};
+use super::Rect;
+#[cfg(feature = "unit-tests")]
+use super::visible;
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -72,39 +74,7 @@ impl Scratch {
         parts.push(base);
         for &cut in pieces.iter() {
             next.clear();
-            for rect in parts.drain(..) {
-                let overlap = rect.clip(cut);
-                if !visible(overlap) {
-                    next.push(rect);
-                    continue;
-                }
-                if overlap.y > rect.y {
-                    next.push(Rect::new(rect.x, rect.y, rect.w, overlap.y - rect.y));
-                }
-                let overlap_bottom = overlap.y + overlap.h;
-                let rect_bottom = rect.y + rect.h;
-                if overlap_bottom < rect_bottom {
-                    next.push(Rect::new(
-                        rect.x,
-                        overlap_bottom,
-                        rect.w,
-                        rect_bottom - overlap_bottom,
-                    ));
-                }
-                if overlap.x > rect.x {
-                    next.push(Rect::new(rect.x, overlap.y, overlap.x - rect.x, overlap.h));
-                }
-                let overlap_right = overlap.x + overlap.w;
-                let rect_right = rect.x + rect.w;
-                if overlap_right < rect_right {
-                    next.push(Rect::new(
-                        overlap_right,
-                        overlap.y,
-                        rect_right - overlap_right,
-                        overlap.h,
-                    ));
-                }
-            }
+            next.extend(parts.drain(..).flat_map(|rect| rect.subtract(cut)));
             std::mem::swap(parts, next);
             if parts.is_empty() {
                 break;
@@ -134,4 +104,21 @@ fn subtract_rects_partitions_unfiltered_panel_edges_without_overlap() {
     scratch.pieces.clear();
     scratch.pieces.push(panel);
     assert!(scratch.partition(panel).is_empty());
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn partition_preserves_strip_order_at_saturating_edges() {
+    let edge = i32::MAX;
+    let base = Rect::new(edge - 5, edge - 5, 6, 6);
+    let mut scratch = Scratch::default();
+    scratch.pieces.push(Rect::new(edge - 3, edge - 3, 5, 2));
+    assert_eq!(
+        scratch.partition(base),
+        [
+            Rect::new(edge - 5, edge - 5, 6, 2),
+            Rect::new(edge - 5, edge - 1, 6, 1),
+            Rect::new(edge - 5, edge - 3, 2, 2),
+        ],
+    );
 }

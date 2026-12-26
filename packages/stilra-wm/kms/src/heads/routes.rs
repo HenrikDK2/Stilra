@@ -264,13 +264,14 @@ fn planes(topology: &Topology, kind: Kind, pipe: Option<usize>) -> impl Iterator
 
 /// Deals out the overlay planes nobody holds, one per monitor and round.
 fn share_overlays(topology: &Topology, held: &[Route], routes: &mut [Result<Route, NoRoute>]) {
+    let held_overlays: std::collections::HashSet<u32> = held
+        .iter()
+        .flat_map(|route| route.overlays.iter().copied())
+        .collect();
     let mut free: Vec<&Plane> = topology
         .planes
         .iter()
-        .filter(|plane| {
-            plane.kind == Kind::Overlay
-                && held.iter().all(|route| !route.overlays.contains(&plane.id))
-        })
+        .filter(|plane| plane.kind == Kind::Overlay && !held_overlays.contains(&plane.id))
         .collect();
 
     loop {

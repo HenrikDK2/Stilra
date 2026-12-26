@@ -1,6 +1,32 @@
-use super::{Event, Rect, Slot, State, request};
+use super::{CursorImage, Event, Rect, Slot, State, request};
 
 impl State {
+    /// The cursor sprite of fake-device frames.
+    pub(super) fn fake_cursor(&self) -> CursorImage {
+        // The plane buffer has the device's cursor size, whatever the image size.
+        let side = self
+            .direct
+            .planes
+            .as_ref()
+            .and_then(|planner| planner.cursor_buffer_size())
+            .unwrap_or((64, 64));
+
+        CursorImage {
+            fb: 1000,
+            rect: self.kms_cursor_rect(side),
+        }
+    }
+
+    pub(in crate::backend::kms) fn kms_cursor_rect(&self, size: (i32, i32)) -> Rect {
+        let hotspot = self.pointer.cursor.image().hotspot;
+        self.on_monitor(Rect::new(
+            self.pointer.hover.position.0 as i32 - hotspot.0 as i32,
+            self.pointer.hover.position.1 as i32 - hotspot.1 as i32,
+            size.0,
+            size.1,
+        ))
+    }
+
     pub(in crate::backend::kms) fn fake_cursor_attached(&self) -> bool {
         let Some(scanout) = self.direct.scanout.as_ref() else {
             return false;

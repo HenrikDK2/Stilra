@@ -20,6 +20,7 @@ pub use wm_core_api::workspace::{WORKSPACES, WorkspaceSet};
 use crate::config::App;
 use crate::floating::bounded;
 use crate::layout::{Layout, Rect};
+use std::collections::HashMap;
 
 /// One managed window's placement state.
 #[derive(Clone, Copy)]
@@ -81,6 +82,14 @@ struct Workspace {
 }
 
 impl Workspace {
+    fn focused(&self) -> Option<&Window> {
+        if self.focus_selection == FocusSelection::Unfocused {
+            return None;
+        }
+
+        self.windows.get(self.index)
+    }
+
     fn tiled(&self) -> usize {
         self.windows.partition_point(|w| !w.floating)
     }
@@ -113,6 +122,8 @@ impl Workspace {
 /// usable area.
 pub struct Desktop {
     spaces: [Workspace; WORKSPACES],
+    /// Workspace of each window, including windows removed from the layout by minimization.
+    by_window: HashMap<u32, usize>,
     /// One per output, never empty; each shows a different workspace.
     monitors: Vec<Monitor>,
     /// Every monitor of this session in the order of their numbers; empty until the
@@ -167,6 +178,7 @@ impl Desktop {
 
         let mut desktop = Self {
             spaces,
+            by_window: HashMap::new(),
             known: Vec::new(),
             monitors: vec![Monitor {
                 id: 0,
@@ -231,18 +243,23 @@ impl Desktop {
         workspace: usize,
     ) -> impl Iterator<Item = (u32, Rect, bool)> + '_ {
         let space = &self.spaces[workspace];
-        let fullscreen = space
-            .windows
-            .get(space.index)
-            .filter(|window| window.fullscreen);
+        let fullscreen = self.workspace_fullscreen(workspace);
 
         space.windows.iter().filter_map(move |window| {
-            if fullscreen.is_some_and(|full| full.id != window.id) {
+            if fullscreen.is_some_and(|id| id != window.id) {
                 return None;
             }
 
             Some((window.id, window.rect, window.floating))
         })
+    }
+
+    /// Window that covers this workspace, including when the workspace is hidden.
+    pub fn workspace_fullscreen(&self, workspace: usize) -> Option<u32> {
+        self.spaces[workspace]
+            .focused()
+            .filter(|window| window.fullscreen)
+            .map(|window| window.id)
     }
 
     /// Adds a window to the rule's workspace, else the active one.
@@ -300,35 +317,32 @@ impl Desktop {
         );
         space.index = index;
         space.mark_used(reservation);
+        self.by_window.insert(id, target);
 
         self.retile(target)
     }
 
     pub fn remove(&mut self, id: u32) {
-        for (i, space) in self.spaces.iter_mut().enumerate() {
-            if let Some(removed) = space.remove(id) {
-                self.fullscreen_count -= usize::from(removed.fullscreen);
-                self.retile(i);
-                break;
-            }
+        let Some(workspace) = self.by_window.remove(&id) else {
+            return;
+        };
+        let space = &mut self.spaces[workspace];
 
-            if let Some(index) = space
-                .minimized
-                .iter()
-                .position(|(_, window)| window.id == id)
-            {
-                let (_, removed) = space.minimized.remove(index);
-                self.fullscreen_count -= usize::from(removed.fullscreen);
-                break;
-            }
+        if let Some(removed) = space.remove(id) {
+            self.fullscreen_count -= usize::from(removed.fullscreen);
+            self.retile(workspace);
+        } else if let Some(index) = space
+            .minimized
+            .iter()
+            .position(|(_, window)| window.id == id)
+        {
+            let (_, removed) = space.minimized.remove(index);
+            self.fullscreen_count -= usize::from(removed.fullscreen);
         }
     }
 
     pub fn workspace_of(&self, id: u32) -> Option<usize> {
-        self.spaces.iter().position(|space| {
-            space.windows.iter().any(|w| w.id == id)
-                || space.minimized.iter().any(|(_, window)| window.id == id)
-        })
+        self.by_window.get(&id).copied()
     }
 
     pub fn tiled(&self, id: u32) -> bool {

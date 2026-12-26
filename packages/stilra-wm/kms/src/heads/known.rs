@@ -5,6 +5,7 @@
 //! make, model and serial decide. The connector decides only between monitors that the
 //! EDID cannot tell apart: a dock can give new connector names on each plug.
 
+use std::collections::HashSet;
 use stilra_display::EdidIdentity;
 
 #[cfg(test)]
@@ -25,11 +26,15 @@ pub struct Seen {
 struct Known {
     number: u32,
     monitor: Seen,
+    last_seen: u64,
 }
 
 /// Monitors by their number, oldest first.
 #[derive(Default)]
-pub struct Monitors(Vec<Known>);
+pub struct Monitors {
+    registered: Vec<Known>,
+    observation: u64,
+}
 
 /// How sure it is that a remembered monitor is the one just seen, the surest first.
 const RULES: [fn(&Seen, &Seen) -> bool; 4] = [
@@ -52,7 +57,9 @@ impl Monitors {
     /// The number of each monitor in `connected`, which lists all that are connected now.
     /// A monitor never seen before gets a new number.
     pub fn numbers(&mut self, connected: &[Seen]) -> Vec<u32> {
+        self.observation += 1;
         let mut found: Vec<Option<usize>> = vec![None; connected.len()];
+        let mut claimed = vec![false; self.registered.len()];
 
         for rule in RULES {
             for (index, seen) in connected.iter().enumerate() {
@@ -60,54 +67,68 @@ impl Monitors {
                     continue;
                 }
 
-                found[index] = (0..self.0.len())
-                    .find(|at| !found.contains(&Some(*at)) && rule(&self.0[*at].monitor, seen));
+                if let Some(at) = self
+                    .registered
+                    .iter()
+                    .enumerate()
+                    .position(|(at, known)| !claimed[at] && rule(&known.monitor, seen))
+                {
+                    claimed[at] = true;
+                    found[index] = Some(at);
+                }
             }
         }
 
         let numbers: Vec<Option<u32>> = found
             .iter()
-            .map(|at| at.map(|at| self.0[at].number))
+            .map(|at| at.map(|at| self.registered[at].number))
             .collect();
 
         for (at, seen) in found.iter().zip(connected) {
             if let Some(at) = at {
-                self.0[*at].monitor.connector.clone_from(&seen.connector);
+                let known = &mut self.registered[*at];
+                known.monitor.connector.clone_from(&seen.connector);
+                known.last_seen = self.observation;
             }
         }
 
-        let mut present: Vec<u32> = numbers.iter().flatten().copied().collect();
+        let mut present: HashSet<u32> = numbers.iter().flatten().copied().collect();
+        let mut occupied: HashSet<u32> = self.registered.iter().map(|known| known.number).collect();
 
         numbers
             .into_iter()
             .zip(connected)
             .map(|(number, seen)| {
                 number.unwrap_or_else(|| {
-                    let number = self.add(seen, &present);
-                    present.push(number);
+                    let number = self.add(seen, &present, &mut occupied);
+                    present.insert(number);
                     number
                 })
             })
             .collect()
     }
 
-    fn add(&mut self, seen: &Seen, present: &[u32]) -> u32 {
+    fn add(&mut self, seen: &Seen, present: &HashSet<u32>, occupied: &mut HashSet<u32>) -> u32 {
         // The monitor that has been away longest gives up its number.
-        if self.0.len() >= MAX_KNOWN
-            && let Some(at) = self
-                .0
+        if self.registered.len() >= MAX_KNOWN
+            && let Some((at, _)) = self
+                .registered
                 .iter()
-                .position(|known| !present.contains(&known.number))
+                .enumerate()
+                .filter(|(_, known)| !present.contains(&known.number))
+                .min_by_key(|(_, known)| known.last_seen)
         {
-            self.0.remove(at);
+            occupied.remove(&self.registered.remove(at).number);
         }
 
         let number = (1..)
-            .find(|number| self.0.iter().all(|known| known.number != *number))
+            .find(|number| !occupied.contains(number))
             .expect("fewer monitors than numbers");
-        self.0.push(Known {
+        occupied.insert(number);
+        self.registered.push(Known {
             number,
             monitor: seen.clone(),
+            last_seen: self.observation,
         });
 
         number

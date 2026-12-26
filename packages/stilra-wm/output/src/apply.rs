@@ -40,7 +40,7 @@ impl ScalePolicy {
 /// Everything [`apply_scales`] reads or writes.
 pub struct ScaleContext<'a> {
     pub policy: &'a mut ScalePolicy,
-    /// Plugged outputs; the first is the primary.
+    /// Plugged outputs.
     pub outputs: &'a mut [Output],
     /// Outputs turned off or unplugged; they keep their settings for return.
     pub unplugged: &'a mut [Output],
@@ -113,10 +113,40 @@ pub fn apply_scales(context: ScaleContext<'_>, request: &ScaleRequest<'_>) -> Ap
         output.set_transform(transform);
     }
 
-    policy.configured_scale = outputs[0]
-        .settings(request.named)
+    policy.configured_scale = outputs
+        .get(crate::outputs::primary(outputs, request.named))
+        .and_then(|output| output.settings(request.named))
         .and_then(|output| output.scale_120)
         .or(request.scale_120);
 
     applied
+}
+
+#[cfg(test)]
+#[test]
+fn configured_scale_comes_from_the_selected_primary() {
+    let mut policy = ScalePolicy::default();
+    let mut outputs = [Output::new(1, 1280, 720), Output::new(2, 1280, 720)];
+    outputs[0].name = "eDP-1".into();
+    outputs[1].name = "DP-1".into();
+    let mut first = NamedOutput::new("eDP-1");
+    first.scale_120 = Some(120);
+    let mut second = NamedOutput::new("DP-1");
+    second.scale_120 = Some(180);
+    second.primary = true;
+
+    apply_scales(
+        ScaleContext {
+            policy: &mut policy,
+            outputs: &mut outputs,
+            unplugged: &mut [],
+        },
+        &ScaleRequest {
+            scale_120: None,
+            named: &[first, second],
+            xwayland: XwaylandScale::Native,
+            record_previous: false,
+        },
+    );
+    assert_eq!(policy.configured_scale, Some(180));
 }

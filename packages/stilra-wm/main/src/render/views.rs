@@ -132,16 +132,30 @@ impl Views {
         index: usize,
         render: &'a super::Renderer,
     ) -> Option<&'a OutputColor> {
+        self.held_parts(index)
+            .map_or(&render.output_color, |parts| &parts.color.output_color)
+            .as_deref()
+    }
+
+    fn held_parts(&self, index: usize) -> Option<&Parts> {
         let parts = |index: usize| self.list.get(index).and_then(|view| view.parts.as_deref());
         // The monitor whose turn it is left the home parts in its place.
-        let held = match (self.entered, parts(index)) {
+        match (self.entered, parts(index)) {
             (Some(entered), _) if entered == index => None,
             (Some(entered), None) => parts(entered),
             (_, held) => held,
-        };
+        }
+    }
 
-        held.map_or(&render.output_color, |parts| &parts.color.output_color)
-            .as_deref()
+    pub(super) fn monitor_color<'a>(
+        &'a self,
+        output: u32,
+        render: &'a super::Renderer,
+    ) -> (&'a super::color_control::MonitorColor, bool) {
+        match self.index(output).and_then(|index| self.held_parts(index)) {
+            Some(parts) => (&parts.color.control, parts.color.output_color.is_some()),
+            None => (&render.color_control.monitor, render.output_color.is_some()),
+        }
     }
 
     /// Whether any monitor shows HDR.

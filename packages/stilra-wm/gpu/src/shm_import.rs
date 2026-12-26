@@ -23,7 +23,7 @@ impl ShmImport {
     /// Probes `canvas`'s device once. Logs the reason when the path stays off.
     pub fn probe(canvas: &impl RenderCanvas) -> Self {
         let disabled = std::env::var_os(SWITCH).is_some_and(|value| value == "0");
-        let import = Self::decide(disabled, Udmabuf::open(), |device| {
+        let import = Self::decide(disabled, Udmabuf::open, |device| {
             canvas.probe_shm_source(device)
         });
 
@@ -36,14 +36,14 @@ impl ShmImport {
 
     fn decide(
         disabled: bool,
-        device: std::io::Result<Udmabuf>,
+        open: impl FnOnce() -> std::io::Result<Udmabuf>,
         probe: impl FnOnce(&Udmabuf) -> Result<(), ProbeFailure>,
     ) -> Self {
         if disabled {
             return Self::Copy(format!("{SWITCH}=0"));
         }
 
-        let device = match device {
+        let device = match open() {
             Ok(device) => device,
             Err(error) => return Self::Copy(format!("open /dev/udmabuf: {error}")),
         };
@@ -75,13 +75,13 @@ mod tests {
 
     #[test]
     fn the_kill_switch_wins_without_opening_the_device() {
-        let import = ShmImport::decide(true, missing(), |_| panic!("probed"));
+        let import = ShmImport::decide(true, || panic!("opened"), |_| panic!("probed"));
         assert_eq!(import.report(), "copy (STILRA_SHM_IMPORT=0)");
     }
 
     #[test]
     fn a_missing_device_node_keeps_the_copy_path() {
-        let import = ShmImport::decide(false, missing(), |_| panic!("probed"));
+        let import = ShmImport::decide(false, missing, |_| panic!("probed"));
         assert_eq!(import.report(), "copy (open /dev/udmabuf: absent)");
     }
 
@@ -92,12 +92,16 @@ mod tests {
             return;
         };
 
-        let import = ShmImport::decide(false, Ok(device), |_| {
-            Err(ProbeFailure {
-                step: "compare",
-                error: Error::other("texture differs from the pattern"),
-            })
-        });
+        let import = ShmImport::decide(
+            false,
+            || Ok(device),
+            |_| {
+                Err(ProbeFailure {
+                    step: "compare",
+                    error: Error::other("texture differs from the pattern"),
+                })
+            },
+        );
 
         assert_eq!(
             import.report(),

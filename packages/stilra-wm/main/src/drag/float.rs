@@ -25,8 +25,6 @@ impl State {
             }
         }
         self.scratch.arrange.floating = floating;
-        // Stacking changed: a peek whose window left the screen or rose ends.
-        self.peek_validate();
     }
 
     pub fn set_floating(&mut self, id: u32, on: bool, center: Option<(i32, i32)>) {

@@ -107,10 +107,10 @@ impl State {
         index: usize,
         attachment: &DirectPresent,
         bounds: Rect,
-    ) -> bool {
+    ) -> std::io::Result<bool> {
         // Without imports nothing is held, now or before: the copy path is as it was.
         if !self.render.gpu.as_ref().is_some_and(|gpu| gpu.copies_shm()) {
-            return false;
+            return Ok(false);
         }
 
         let surface = &self.surfaces[index];
@@ -136,7 +136,7 @@ impl State {
             Vec::new()
         };
         let Some(gpu) = &mut self.render.gpu else {
-            return false;
+            return Ok(false);
         };
 
         let held = eligible.and_then(|()| {
@@ -152,9 +152,9 @@ impl State {
         route(id, APPLY, held.err(), cause, bounds);
 
         if held.is_err() {
-            gpu.flush_shm_hold(id);
+            gpu.flush_shm_hold(id)?;
 
-            return false;
+            return Ok(false);
         }
 
         let surface = &mut self.surfaces[index];
@@ -170,6 +170,6 @@ impl State {
         // The rows reach the texture unread.
         surface.image.upload.rows.uploaded(&damage);
 
-        true
+        Ok(true)
     }
 }

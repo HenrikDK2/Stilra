@@ -77,6 +77,23 @@ struct Key {
     inactive_outline: stilra_color::Rgba,
 }
 
+impl Key {
+    fn for_surface(state: &State, surface: &Surface, bounds: Rect) -> Self {
+        let clamp = surface
+            .blur_extent()
+            .map_or(bounds, |region| region.clip(bounds));
+        let extent = surface.backdrop_extent().unwrap_or_default();
+        Self {
+            background: state.desktop_pixel(),
+            inactive_outline: state.style.theme.outline_inactive,
+            area: extent.clip(clamp),
+            clamp,
+            radius: surface.material.effects.blur,
+            backdrop: surface.material.backdrop,
+        }
+    }
+}
+
 struct Entry {
     key: Key,
     /// Output rects whose cells must be filtered again.
@@ -231,20 +248,7 @@ impl Frame<'_, '_, '_> {
     /// Filters the stale cells of `surface`'s cache and records its backdrop.
     fn backdrop(&mut self, surface: &Surface) -> Result<()> {
         let grid = Grid::new(surface.material.effects.blur);
-        let bounds = self.scene.bounds;
-
-        // A blur region clamps samples to its bounds, like effects/cache.
-        let region = surface.blur_extent();
-        let clamp = region.map_or(bounds, |region| region.clip(bounds));
-        let extent = surface.backdrop_extent().unwrap_or_default();
-        let mut key = Key {
-            background: self.state.desktop_pixel(),
-            inactive_outline: self.state.style.theme.outline_inactive,
-            area: extent.clip(clamp),
-            clamp,
-            radius: surface.material.effects.blur,
-            backdrop: surface.material.backdrop,
-        };
+        let mut key = Key::for_surface(self.state, surface, self.scene.bounds);
 
         // Filtering a whole window costs more than keeping a larger cache for the rest of
         // an animation.

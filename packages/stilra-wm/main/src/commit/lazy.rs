@@ -349,10 +349,16 @@ impl State {
         self.surfaces[index].set_shm_image(bounds, buffer);
 
         // The GPU copies the damage from the client's pages when it can.
-        if self.commit_from_client_pages(index, attachment, bounds)
-            || self.commit_lazily(index, buffer, bounds)
-        {
-            return true;
+        match self.commit_from_client_pages(index, attachment, bounds) {
+            Ok(true) => return true,
+            Ok(false) if self.commit_lazily(index, buffer, bounds) => return true,
+            Ok(false) => {}
+            Err(error) => {
+                stilra_log::warn!("renderer", "stage held SHM damage before commit: {error}");
+                self.drop_lazy(index);
+                self.surfaces[index].image.upload.lost = true;
+                return self.import_shm_image(index, attachment, false);
+            }
         }
 
         self.surfaces[index]
@@ -371,21 +377,8 @@ impl State {
         let mut asked = false;
 
         for index in 0..self.surfaces.len() {
-            let surface = &mut self.surfaces[index];
-
-            if surface.image.upload.lazy {
-                let bytes = surface.image.w.max(0) as usize * surface.image.h.max(0) as usize * 4;
-                surface.image.upload.lazy = false;
-                surface.image.upload.lost = true;
-                surface.forget_native_texture();
-
-                if !self.reimport_pixels(index) {
-                    let surface = &mut self.surfaces[index];
-                    surface.image.pixels = PixelStorage::new(bytes);
-                    asked |= surface.request_repaint(&mut self.serial);
-                }
-
-                self.surfaces[index].image.upload.rows.discard();
+            if self.surfaces[index].image.upload.lazy {
+                asked |= self.restore_missing_lazy_pixels(index);
             }
         }
 

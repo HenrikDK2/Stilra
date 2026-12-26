@@ -1,4 +1,5 @@
 //! An HDR monitor beside an SDR one.
+mod calibration;
 mod interaction;
 use super::*;
 use crate::{
@@ -53,8 +54,13 @@ fn paths(state: &State) -> Vec<Option<&'static str>> {
     let films = state.surfaces.iter();
     films
         .filter_map(|surface| surface.image.hdr.as_ref())
-        .map(|image| image.output_path())
+        .map(|image| image.output_path().map(hdr_surface::Path::as_str))
         .collect()
+}
+
+fn pq(state: &mut State) -> Vec<u8> {
+    let gpu = state.render.gpu.as_mut().unwrap();
+    gpu.core.canvas.dump_codes().unwrap().expect("HDR codes")
 }
 
 #[stilra_unit::test]
@@ -70,15 +76,26 @@ fn an_hdr_monitor_and_an_sdr_one_each_show_a_film_their_way() {
     state.in_view(ids[1], start_hdr);
     state.in_view(ids[0], |state| start_sdr(state, plain_settings()));
 
-    let expected = [
-        draw(&mut sdr.state).swap_remove(0),
-        draw(&mut hdr.state).swap_remove(1),
-    ];
+    let expected_sdr = draw(&mut sdr.state).swap_remove(0);
+    draw(&mut hdr.state);
+    let width = hdr.state.w as usize;
+    let area = hdr.state.outputs[1].canvas;
+    let expected_pq = crop(&pq(&mut hdr.state), width, area);
     let shown = draw(state);
+    let shown_pq = state.draw_view(ids[1], pq).unwrap();
 
     assert_eq!(paths(state), [None, Some("direct")]);
-    assert!(shown[0] == expected[0], "the SDR monitor");
-    assert!(shown[1] == expected[1], "the HDR monitor");
+    assert!(shown[0] == expected_sdr, "the SDR monitor");
+    assert!(shown_pq == expected_pq, "the HDR monitor's PQ output");
+
+    // Change only the output encode. Comparing the SDR attachment would miss it.
+    state.in_view(ids[1], |state| {
+        state.set_reference_white(280);
+    });
+    state.dirty.add(area);
+    let retuned = draw(state);
+    assert!(retuned[0] == shown[0]);
+    assert!(state.draw_view(ids[1], pq).unwrap() != shown_pq);
 
     // One monitor's frame changes nothing for the other's.
     state.dirty.add(state.outputs[0].canvas);
@@ -120,4 +137,33 @@ fn programs_learn_the_colours_of_their_monitor() {
         state.render.output_color.as_ref().map(|c| c.description),
         Some(hdr)
     );
+}
+
+#[stilra_unit::test]
+fn global_panel_controls_use_primary_color_during_either_views_turn() {
+    let mut scene = Scene::new(1);
+    let state = &mut scene.state;
+    state.add_outputs(1);
+    let ids = [state.outputs[0].id, state.outputs[1].id];
+    state.split_views(&ids);
+    state.in_view(ids[0], |state| {
+        let mut settings = plain_settings();
+        settings.tuning.brightness = 75;
+        start_sdr(state, settings);
+    });
+    state.in_view(ids[1], start_hdr);
+
+    let report = |state: &State| {
+        let report = state.panel_color_report();
+        (report.brightness, report.kelvin)
+    };
+    for output in ids.into_iter().chain(ids.into_iter().rev()) {
+        assert_eq!(state.in_view(output, |state| report(state)), (75, 0));
+    }
+
+    state.set_night_light(true, 3200);
+    state.set_brightness(60);
+    for output in ids.into_iter().rev() {
+        assert_eq!(state.in_view(output, |state| report(state)), (60, 3200));
+    }
 }

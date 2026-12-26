@@ -37,12 +37,13 @@ impl Imports {
         device: &mut dyn Device,
         buffer: &WlBuffer,
         image: &FbSource<'_>,
+        request: &[Assignment],
     ) -> io::Result<u32> {
         if let Some((_, fb)) = self.entries.iter().find(|(known, _)| known == buffer) {
             return Ok(*fb);
         }
 
-        self.sweep(device);
+        self.sweep(device, request);
 
         let fb = device.add_fb(image)?;
         self.entries.push((buffer.clone(), fb));
@@ -61,16 +62,21 @@ impl Imports {
 
     /// Frees framebuffers of destroyed buffers, and the oldest beyond [`MAX_IMPORTS`],
     /// unless a queued or displayed request still shows them.
-    fn sweep(&mut self, device: &mut dyn Device) {
+    fn sweep(&mut self, device: &mut dyn Device, request: &[Assignment]) {
         let mut excess = self.entries.len().saturating_sub(MAX_IMPORTS - 1);
         let (queued, displayed) = (&self.queued, &self.displayed);
+        let referenced = |fb: &u32| {
+            // Each of these lists holds at most one atomic request's fixed plane slots.
+            queued.contains(fb)
+                || displayed.contains(fb)
+                || request
+                    .iter()
+                    .any(|entry| entry.prop == Prop::FbId && entry.value == u64::from(*fb))
+        };
 
         self.entries.retain(|(buffer, fb)| {
             let evict = !buffer.is_alive() || excess > 0;
-            // perf-ok: `queued` and `displayed` hold one request's planes (a handful).
-            let shown = queued.contains(fb) || displayed.contains(fb);
-
-            if evict && !shown {
+            if evict && !referenced(fb) {
                 excess = excess.saturating_sub(1);
                 device.remove_fb(*fb);
                 return false;
@@ -101,7 +107,7 @@ impl Imports {
             .iter()
             .any(|(buffer, fb)| !buffer.is_alive() && !self.in_use(*fb))
         {
-            self.sweep(device);
+            self.sweep(device, &[]);
         }
     }
 }

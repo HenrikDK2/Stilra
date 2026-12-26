@@ -94,24 +94,38 @@ impl State {
         global: Option<wm_core::config::HdrMode>,
         settings: &crate::render::output_color::Settings,
     ) {
-        self.hdr.named = named
+        let configured: Vec<_> = named
             .iter()
             .filter_map(|output| Some((output.name.clone(), output.hdr?)))
             .collect();
+        if self.hdr.per_output.is_some() {
+            let hdr = &mut self.hdr;
+            let outputs = self.outputs.iter().chain(&self.displays.unplugged);
+            hdr.overrides.retain(|(name, _)| {
+                let description = outputs
+                    .clone()
+                    .find(|output| output.name == *name)
+                    .map_or("", |output| output.description.as_str());
+                lookup_hdr(&hdr.named, name, description).or(hdr.global)
+                    == lookup_hdr(&configured, name, description).or(global)
+            });
+        }
+        self.hdr.named = configured;
         self.hdr.global = global;
         self.reapply_hdr(settings);
     }
 
     /// The `hdr` mode of output `name`: runtime choice, config, `output { hdr }`.
     pub(crate) fn hdr_mode(&self, name: &str) -> Option<wm_core::config::HdrMode> {
-        let lookup = |list: &[(String, wm_core::config::HdrMode)]| {
-            list.iter()
-                .find(|(held, _)| held == name)
-                .map(|(_, mode)| *mode)
-        };
+        let description = self
+            .outputs
+            .iter()
+            .chain(&self.displays.unplugged)
+            .find(|output| output.name == name)
+            .map_or("", |output| output.description.as_str());
 
-        lookup(&self.hdr.overrides)
-            .or_else(|| lookup(&self.hdr.named))
+        lookup_hdr(&self.hdr.overrides, name, "")
+            .or_else(|| lookup_hdr(&self.hdr.named, name, description))
             .or(self.hdr.global)
     }
 
@@ -123,6 +137,7 @@ impl State {
             return;
         };
 
+        let was_mixed = self.mixed_hdr();
         let mut changed = false;
 
         let plugged = self.outputs.len();
@@ -161,7 +176,14 @@ impl State {
         let has_stage = self.render.output_color.is_some();
         self.sync_per_output_hdr(settings);
 
-        if changed && has_stage && self.render.output_color.is_some() {
+        if changed
+            && has_stage
+            && let Some(hdr) = &self.render.output_color
+        {
+            if was_mixed != self.mixed_hdr() {
+                let tuning = hdr.tuning.clone();
+                crate::render::sdr_output::configure(self, &tuning);
+            }
             self.announce_output_color();
         }
     }
@@ -222,4 +244,20 @@ impl State {
             self.apply_client_cursor();
         }
     }
+}
+
+fn lookup_hdr(
+    list: &[(String, wm_core::config::HdrMode)],
+    connector: &str,
+    description: &str,
+) -> Option<wm_core::config::HdrMode> {
+    let lookup = |name| {
+        list.iter()
+            .find(|(held, _)| held == name)
+            .map(|(_, mode)| *mode)
+    };
+    (!description.is_empty())
+        .then(|| lookup(description))
+        .flatten()
+        .or_else(|| lookup(connector))
 }

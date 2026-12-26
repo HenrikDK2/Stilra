@@ -25,6 +25,30 @@ use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
 use stilra_sys_vulkan::vk::external::Copy;
 pub(crate) const TOKEN: u64 = u64::MAX - 1;
 
+/// A readable sync file wakes the loop. The Vulkan fence still has to make
+/// the transfer visible on the host before taking the copy off the poll.
+pub(super) fn host_copy_ready(copy: &Copy) -> io::Result<bool> {
+    both_ready(sync_file_ready(copy.completion()), || {
+        copy.pixels().map(|pixels| pixels.is_some())
+    })
+}
+
+fn both_ready(
+    completion: io::Result<bool>,
+    host: impl FnOnce() -> io::Result<bool>,
+) -> io::Result<bool> {
+    if completion? { host() } else { Ok(false) }
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn a_ready_sync_file_can_still_wait_for_host_pixels() {
+    assert!(!both_ready(Ok(false), || panic!("host polled before completion")).unwrap());
+    assert!(!both_ready(Ok(true), || Ok(false)).unwrap());
+    assert!(both_ready(Ok(true), || Ok(true)).unwrap());
+    assert!(both_ready(Ok(true), || Err(io::Error::other("host fence failed"))).is_err());
+}
+
 /// Fenced GPU commits one client may keep queued across its surfaces.
 const FENCED_PER_CLIENT: usize = 128;
 

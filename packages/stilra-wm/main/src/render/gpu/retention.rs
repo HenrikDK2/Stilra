@@ -72,10 +72,12 @@ impl Retention {
     /// Texture residency also covers frame resources that have no surface.
     /// Borrow the prepared membership and scene for this retain call only.
     pub(super) fn for_frame<'a>(&'a self, state: &'a State) -> impl Fn(u32) -> bool + 'a {
-        let uses_lut = state.render.sdr_output.is_some() || color::cube(state).is_some();
+        let tuned = state.render.sdr_output.is_some();
+        let pq_grid = color::hdr_cube(state).is_some();
         let overview_visible = state.render.anim.overview.visible();
         move |id| {
-            (id == color::LUT && uses_lut)
+            (id == color::SDR_LUT && tuned)
+                || (id == color::HDR_LUT && pq_grid)
                 || (id == overview::CHROME_TEXTURE && overview_visible)
                 || self.texture(id) == Some(true)
                 || ghost::ghost_shown(state, id)

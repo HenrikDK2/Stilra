@@ -6,7 +6,7 @@
 Connectors identify serial-less displays.
 [Greeter handoff](display-handoff.md) keeps the picture through login.
 
-Each monitor has its own refresh rate, HDR, variable refresh and color profile. If the graphics card cannot drive one more, that one gets a lower rate, then a smaller size, else stays dark and a banner says why.
+Each monitor has its own refresh rate, HDR, variable refresh and color profile. At the GPU's limit, an additional monitor gets a lower rate, then a smaller mode, or stays dark with a banner explaining why.
 
 A laptop's screen turns off while its lid is closed and another monitor is connected.
 
@@ -22,7 +22,7 @@ output {
 
 `xwayland-scale` selects native or upscaled X11 rendering.
 
-Bilinear filtering preserves 1/256-pixel crops across transforms. Fractional crops use software, sometimes copying GPU buffers.
+Bilinear filtering preserves 1/256-pixel crops and rounds pixel values once across transforms. Fractional crops use software, sometimes copying GPU buffers.
 
 ## HDR
 
@@ -34,7 +34,7 @@ Auto HDR ignores covered content and respects switch cooldowns. scRGB preserves 
 ## Color management
 
 Configure brightness, night color, HDR reference white and ICC profiles per output. Untinted night light costs nothing. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
-HDR white adjustments reuse ICC calibration until configuration reload or output change.
+HDR white adjustments reuse ICC calibration until reload or output change.
 Driver `GAMMA_LUT` runs SDR brightness and night color on display hardware. ICC profiles use the GPU, preferring relative-intent tables.
 Wayland supports color descriptions.
 

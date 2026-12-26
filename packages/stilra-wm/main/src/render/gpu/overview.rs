@@ -1,11 +1,13 @@
+mod cards;
+
 use super::{
     effects::{self, Backdrops},
     scene::{self, area, visible},
 };
+use cards::paint_workspace;
 
 use crate::{
     render::{
-        animated::Placement,
         effects::Grid,
         overview::{SCRIM, Scene, blur_mix},
     },
@@ -29,7 +31,10 @@ pub(super) struct Overview {
     /// Generation of the uploaded chrome.
     chrome: u64,
     kept: Option<Kept>,
+    previews: Option<PreviewLayout>,
 }
+
+type PreviewLayout = [Option<(usize, Rect)>; wm_core::focus::WORKSPACES];
 
 /// The kept layers, which the canvas may have freed since.
 #[derive(Clone, Copy)]
@@ -55,6 +60,9 @@ impl Overview {
         self.kept = self
             .kept
             .filter(|kept| usable && here && kept.bounds == area);
+        if self.kept.is_none() {
+            self.previews = None;
+        }
         state.place_overview(self.kept.is_some());
     }
 
@@ -66,6 +74,7 @@ impl Overview {
     /// The frame that wrote the layers was not submitted.
     pub fn forget(&mut self) {
         self.kept = None;
+        self.previews = None;
     }
 
     pub fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
@@ -125,7 +134,8 @@ pub(super) fn prepare(
     };
 
     let layers = overview.layers(state, &desktop, uploads, backdrops, bounds)?;
-    let result = build(state, &desktop, uploads, bounds, layers)?;
+    let cache = overview.kept.is_some().then_some(&mut overview.previews);
+    let result = build(state, &desktop, uploads, bounds, layers, cache)?;
 
     if state.capture.exclude.overview_redacted()
         && let Some(readback) = readback
@@ -136,7 +146,7 @@ pub(super) fn prepare(
             let redacted = desktop.with_exclusions(&state.capture.exclude);
             let image = paint_desktop(state, &redacted, uploads, backdrops, bounds)?;
             let frost = uploads.blur(&image, area(bounds), blur_spec(amount))?;
-            let capture = build(state, &redacted, uploads, bounds, (image, frost))?;
+            let capture = build(state, &redacted, uploads, bounds, (image, frost), None)?;
             let mut patch = uploads.layer(area(part))?;
             patch.overwrite(area(part), [0.0; 4])?;
 
@@ -257,6 +267,7 @@ fn build(
     uploads: &mut Uploads<'_>,
     bounds: Rect,
     (image, frost): (LayerImage, Blurred),
+    preview_cache: Option<&mut Option<PreviewLayout>>,
 ) -> Result<Frame> {
     let amount = state.render.anim.overview.amount();
     let mut result = Frame {
@@ -282,49 +293,10 @@ fn build(
     }
 
     if let Some((rect, _, _)) = state.render.anim.overview.pixels() {
-        let mut layer = uploads.layer(area(rect))?;
-        layer.overwrite(area(rect), [0.0; 4])?;
-        layer.blit(CHROME_TEXTURE, area(rect), area(rect), 1.0)?;
-
-        for (workspace, clip) in desktop.previews() {
-            paint_workspace(desktop, &mut layer, workspace, clip)?;
-        }
-
-        result.cards = Some((rect, layer.finish()));
+        result.cards = Some((rect, cards::draw(desktop, uploads, rect, preview_cache)?));
     }
 
     Ok(result)
-}
-
-fn paint_workspace(
-    desktop: &Scene<'_>,
-    frame: &mut Paint<'_>,
-    workspace: usize,
-    bounds: Rect,
-) -> Result<()> {
-    frame.overwrite(area(bounds), scene::background(desktop.desktop.background))?;
-    desktop.draw(workspace, bounds, |surface, picture, visual| {
-        let place = Placement::animated(&picture, visual);
-        let clip = visual.visible();
-        let opacity = place.opacity * (picture.multiplier as f32 / u32::MAX as f32);
-        scene::border(frame, place.outline, clip, place.border)?;
-
-        if desktop.effects && surface.material.force_opaque {
-            let content = place.content.clip(clip);
-
-            if visible(content) {
-                frame.fill(area(content), [0.0, 0.0, 0.0, 1.0])?;
-            }
-        }
-
-        if let Some(color) = picture.solid {
-            scene::solid(frame, &place, clip, color, opacity)
-        } else if surface.image.w > 0 && surface.image.h > 0 {
-            scene::blit(frame, surface.id, &place, clip, opacity)
-        } else {
-            Ok(())
-        }
-    })
 }
 
 impl Frame {

@@ -3,6 +3,7 @@ use super::effects::{BlurCaches, expand, filtered};
 use super::scene::visible;
 use crate::effects::{GeometryMode, Grid, History, Scene};
 use crate::state::{State, Surface};
+use std::collections::HashSet;
 use wm_core::layout::Rect;
 
 #[cfg(feature = "unit-tests")]
@@ -26,6 +27,10 @@ pub(super) struct Propagation {
     history: History,
     /// Output areas that changed under whatever lies above their surface.
     changes: Vec<(u32, Rect)>,
+    /// Exact partial dependencies already scheduled, in the same scene stack.
+    scheduled: HashSet<(u32, [i32; 4])>,
+    open: Vec<Rect>,
+    uncovered: Vec<Rect>,
     /// Sources whose complete current tile received dirty and stale coverage.
     full_tiles: Vec<u32>,
     /// Sorted source IDs with damage committed before an output placement exists.
@@ -53,6 +58,7 @@ impl Propagation {
     /// Frames Vulkan does not compose (direct scanout, resized target) drop pending changes.
     pub fn clear(&mut self) {
         self.changes.clear();
+        self.scheduled.clear();
         self.full_tiles.clear();
         self.unplaced.clear();
     }
@@ -167,6 +173,7 @@ impl Propagation {
             return;
         }
 
+        let scheduled = &mut self.scheduled;
         let mut next = 0;
         let mut filtered_count = None;
 
@@ -175,7 +182,9 @@ impl Propagation {
 
             // Part of the change not yet hidden by an opaque surface between the source
             // and the filtered surface: backdrops show that surface, not what lies below.
-            let mut open = vec![area];
+            let open = &mut self.open;
+            open.clear();
+            open.push(area);
 
             for above in scene.ordered().skip_while(|s| s.id != source).skip(1) {
                 let Some(tile) = above.backdrop_extent().filter(|_| filtered(enabled, above))
@@ -183,10 +192,10 @@ impl Propagation {
                     if let Some(cover) =
                         crate::render::visibility::occluder(state, above, area, enabled)
                     {
-                        open = open
-                            .iter()
-                            .flat_map(|piece| piece.subtract(cover))
-                            .collect();
+                        self.uncovered.clear();
+                        self.uncovered
+                            .extend(open.iter().flat_map(|piece| piece.subtract(cover)));
+                        std::mem::swap(open, &mut self.uncovered);
                     }
 
                     if open.is_empty() {
@@ -210,36 +219,45 @@ impl Propagation {
                 let reach =
                     expand(sampled, Grid::new(above.material.effects.blur).halo()).clip(tile);
 
-                if visible(reach) {
-                    state.dirty.add(reach);
-                    caches.stale(above.id, reach);
-                    if reach != tile {
-                        changes.push((above.id, reach));
-                        continue;
-                    }
-                    // perf-ok: `full_tiles` holds the few surfaces covering one tile.
-                    if self.full_tiles.contains(&above.id) {
-                        continue;
-                    }
-                    self.full_tiles.push(above.id);
-                    let remaining = changes.len() - next + 1;
-                    if Self::fully_covered(
-                        scene.surfaces,
-                        enabled,
-                        self.full_tiles.len(),
-                        remaining,
-                        &mut filtered_count,
-                    ) {
-                        // Every later reach is a subset of an already-covered
-                        // fixed tile, so dirty/stale would both be no-ops.
-                        break 'propagate;
-                    }
-                    changes.push((above.id, reach));
+                if !visible(reach) {
+                    continue;
                 }
+
+                state.dirty.add(reach);
+                caches.stale(above.id, reach);
+                if reach != tile {
+                    if scheduled.insert(dependency(above.id, reach)) {
+                        changes.push((above.id, reach));
+                    }
+                    continue;
+                }
+                // perf-ok: `full_tiles` holds the few surfaces covering one tile.
+                if self.full_tiles.contains(&above.id) {
+                    continue;
+                }
+                self.full_tiles.push(above.id);
+                let remaining = changes.len() - next + 1;
+                if Self::fully_covered(
+                    scene.surfaces,
+                    enabled,
+                    self.full_tiles.len(),
+                    remaining,
+                    &mut filtered_count,
+                ) {
+                    // Every later reach is a subset of an already-covered
+                    // fixed tile, so dirty/stale would both be no-ops.
+                    break 'propagate;
+                }
+                changes.push((above.id, reach));
             }
         }
 
         changes.clear();
+        scheduled.clear();
         self.full_tiles.clear();
     }
+}
+
+fn dependency(source: u32, area: Rect) -> (u32, [i32; 4]) {
+    (source, [area.x, area.y, area.w, area.h])
 }

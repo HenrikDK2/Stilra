@@ -94,6 +94,7 @@ impl<'a> Scene<'a> {
         draw: &mut impl FnMut(&Surface, Picture<'_>, Visual) -> Result<(), E>,
     ) -> Result<(), E> {
         let surfaces = self.desktop.surfaces;
+        let fullscreen = self.desktop.model.workspace_fullscreen(workspace);
 
         for (id, model_rect, floating) in self.desktop.model.workspace_scene(workspace) {
             // perf-ok: the loop below already scans every surface per window.
@@ -108,7 +109,7 @@ impl<'a> Scene<'a> {
                 continue;
             }
 
-            let fullscreen = self.desktop.model.fullscreen(id);
+            let fullscreen = fullscreen == Some(id);
 
             let base = if fullscreen {
                 source

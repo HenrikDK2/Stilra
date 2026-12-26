@@ -85,11 +85,9 @@ pub(super) fn draw(
     shadows: &mut HashMap<u32, Drawn>,
 ) -> Result<()> {
     let (width, height) = (surface.image.w as u32, surface.image.h as u32);
-    let clear = surface
-        .image
-        .hdr
-        .as_ref()
-        .is_some_and(|image| image.path.get() == Some("over") && !image.shadow.get());
+    let clear = surface.image.hdr.as_ref().is_some_and(|image| {
+        image.output_path() == Some(crate::render::hdr_surface::Path::Over) && !image.shadow.get()
+    });
     // The light pass paints a "direct" or "copy" image over every pixel of the
     // shadow, and no capture or SDR output sees it (`hdr_surface::plan`): the
     // CPU path draws none either, and the scene skips the surface

@@ -104,15 +104,11 @@ impl State {
             let ghost = &mut self.render.anim.ghosts[i];
             let (t, done) = ghost.clock.progress(now);
 
-            let visual = if done {
-                None
-            } else {
-                ghost.path.visual(t, None)
-            };
+            let visual = if done { None } else { Some(ghost.visual(t)) };
 
             if visual != ghost.drawn {
                 for v in [ghost.drawn, visual].into_iter().flatten() {
-                    self.dirty.add(v.tile);
+                    self.dirty.add(v.visible());
                 }
 
                 ghost.drawn = visual;

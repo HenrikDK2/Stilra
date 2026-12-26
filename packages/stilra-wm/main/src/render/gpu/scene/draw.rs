@@ -119,7 +119,10 @@ pub(in super::super) fn draw(
     } else if !lazy::without_texture(surface) && !lazy::shadowless(surface) {
         if !fused {
             match surface.image.hdr.as_deref() {
-                Some(image) if focus && image.output_path() == Some("over") => {
+                Some(image)
+                    if focus
+                        && image.output_path() == Some(crate::render::hdr_surface::Path::Over) =>
+                {
                     // The native translucent image blends over the scene
                     // except where an SDR foreground also needs this pixel.
                     for &piece in &image.coverage.borrow().shadow {
@@ -143,7 +146,10 @@ pub(in super::super) fn draw(
     // opaque HDR separate. The light pass blends it once over native light.
     if focus
         && let Some(image) = surface.image.hdr.as_deref()
-        && matches!(image.output_path(), Some("direct" | "copy"))
+        && matches!(
+            image.output_path(),
+            Some(crate::render::hdr_surface::Path::Direct | crate::render::hdr_surface::Path::Copy)
+        )
     {
         let overlay = image.above.get().clip(content).clip(place.image);
         if visible(overlay) {

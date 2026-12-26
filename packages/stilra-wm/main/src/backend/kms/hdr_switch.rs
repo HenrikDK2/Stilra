@@ -238,7 +238,11 @@ pub(crate) fn reload(
 
     for output in outputs {
         if let Err(reason) = reload_monitor(parts, output, options, state) {
-            options.runtime_hdr.clone_from(&held);
+            if let Ok(head) = running(parts, output)
+                && let Some(&mode) = held.get(&head.plan.name)
+            {
+                options.runtime_hdr.insert(head.plan.name.clone(), mode);
+            }
             stilra_log::warn!("kms", "config reload kept the HDR signalling: {reason}");
         }
     }

@@ -86,7 +86,8 @@ pub fn load(dir: &Path) -> Result<Loaded> {
 pub fn print(dir: &Path, opts: &Options) -> Result<()> {
     let (mut caps, props, formats) = load(dir)?;
     let name = opts.output.as_deref().unwrap_or("snapshot");
-    let request = opts.hdr_request(name);
+    let description = caps.description();
+    let request = opts.hdr_request_for(name, &description);
     let color = ConnectorPlan::new(
         request,
         Some(&mut caps),
@@ -103,7 +104,7 @@ pub fn print(dir: &Path, opts: &Options) -> Result<()> {
     );
 
     if props.contains_key(drm::VRR_CAPABLE) || props.contains_key(drm::VRR_ENABLED) {
-        super::vrr::Plan::new(opts, name, &props, &props).print();
+        super::vrr::Plan::new(opts, name, &description, &props, &props).print();
     }
 
     super::print_dpms(props.get("ACTIVE"));

@@ -117,7 +117,7 @@ pub(super) fn mix_rect(from: Rect, to: Rect, progress: f32) -> Rect {
 }
 
 /// `rect` scaled by `fraction` about its center.
-fn zoom(rect: Rect, fraction: f32) -> Rect {
+pub(super) fn zoom(rect: Rect, fraction: f32) -> Rect {
     let w = ((rect.w as f32 * fraction).round() as i32).max(1);
     let h = ((rect.h as f32 * fraction).round() as i32).max(1);
 

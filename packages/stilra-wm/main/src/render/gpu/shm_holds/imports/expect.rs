@@ -6,6 +6,20 @@ use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 
+pub(super) enum Admission<S> {
+    Imported((S, usize)),
+    Offer(Offer),
+}
+
+pub(super) struct Offer {
+    pub(super) layout: Layout,
+    pub(super) client: ClientId,
+    pub(super) len: u64,
+    pub(super) crowding: Option<ClientId>,
+    pub(super) retry: bool,
+    pub(super) backoff: Option<u64>,
+}
+
 impl<S: Clone> Imports<S> {
     /// Returns a cached terminal answer from `self.slots` without touching `WlBuffer`
     /// data or pool syscalls. `None` means the buffer still needs evaluation.
@@ -16,6 +30,7 @@ impl<S: Clone> Imports<S> {
     ) -> Option<Result<(S, usize), Miss>> {
         match self.slots.get(key) {
             Some(Slot::Imported { source, offset, .. }) => Some(Ok((source.clone(), *offset))),
+            Some(Slot::InvalidLayout) => Some(Err(Miss::Layout)),
             Some(Slot::Refused(cause)) => {
                 let cause = *cause;
                 Some(Err(self.refused(cause)))
@@ -69,19 +84,25 @@ impl<S: Clone> Imports<S> {
         candidate: Option<(Layout, ClientId)>,
         now: u64,
     ) -> Result<(), Miss> {
-        let (seen, retrying) = match self.slots.get(&key) {
-            Some(Slot::Imported { .. }) => return Ok(()),
-            Some(Slot::Refused(cause)) => return Err(self.refused(*cause)),
-            Some(Slot::Backoff {
-                retry_at, cause, ..
-            }) if now < *retry_at => return Err(self.refused(*cause)),
-            Some(Slot::Backoff { .. }) => (Some(Seen::Committed), true),
-            Some(Slot::Unwritten { retry_at, .. }) if now < *retry_at => {
-                return Err(Miss::Unwritten);
+        self.admit(&key, candidate, now, true).map(drop)
+    }
+
+    pub(super) fn admit(
+        &mut self,
+        key: &ObjectId,
+        candidate: Option<(Layout, ClientId)>,
+        now: u64,
+        prepare: bool,
+    ) -> Result<Admission<S>, Miss> {
+        if let Some(cached) = self.cached_slot(key, now) {
+            return cached.map(Admission::Imported);
+        }
+        let (seen, backoff) = match self.slots.get(key) {
+            Some(Slot::Backoff { backoff, .. } | Slot::Unwritten { backoff, .. }) => {
+                (Some(Seen::Committed), Some(*backoff))
             }
-            Some(Slot::Unwritten { .. }) => (Some(Seen::Committed), true),
-            Some(Slot::Seen(seen)) => (Some(*seen), false),
-            None => (None, false),
+            Some(Slot::Seen(seen)) => (Some(*seen), None),
+            _ => (None, None),
         };
 
         // opt-switch: owner=lead since=2026-12-16
@@ -95,24 +116,34 @@ impl<S: Clone> Imports<S> {
         }
 
         let (layout, client) = candidate.ok_or(Miss::Small)?;
-        let (seen, import) = Seen::again(seen, true);
+        let (seen, import) = Seen::again(seen, prepare);
 
         // A retry keeps its backoff until it succeeds.
-        if !retrying {
-            self.slots.insert(key, Slot::Seen(seen));
+        if backoff.is_none() {
+            self.slots.insert(key.clone(), Slot::Seen(seen));
         }
 
         if !import {
             return Err(Miss::SeenOnce);
         }
 
-        let (_, len) = shm_dmabuf::admit(&layout, self.limit).map_err(|_| Miss::Layout)?;
+        let Ok((_, len)) = shm_dmabuf::admit(&layout, self.limit) else {
+            self.slots.insert(key.clone(), Slot::InvalidLayout);
+            return Err(Miss::Layout);
+        };
 
-        // A client at its limits keeps its copies off the loop.
-        if self.budget.allows(&client, len) || self.budget.crowding(&client, len).is_some() {
-            Ok(())
-        } else {
-            Err(Miss::Limits)
+        // Limits can free up later: the buffer stays seen, rather than refused.
+        let crowding = self.budget.crowding(&client, len);
+        if !self.budget.allows(&client, len) && crowding.is_none() {
+            return Err(Miss::Limits);
         }
+        Ok(Admission::Offer(Offer {
+            layout,
+            client,
+            len,
+            crowding,
+            retry,
+            backoff,
+        }))
     }
 }

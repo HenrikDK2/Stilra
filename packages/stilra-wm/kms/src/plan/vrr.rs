@@ -29,12 +29,9 @@ impl Policy {
     }
 }
 
-fn policy(opts: &Options, name: &str) -> Policy {
+fn policy(opts: &Options, name: &str, description: &str) -> Policy {
     opts.vrr_policy.unwrap_or_else(|| {
-        let configured = opts
-            .named
-            .iter()
-            .find(|output| output.name == name)
+        let configured = wm_settings::config::monitor_settings(&opts.named, name, description)
             .and_then(|output| output.vrr);
         Policy::Config(configured.unwrap_or(opts.vrr_default))
     })
@@ -57,9 +54,15 @@ pub struct Plan {
 }
 
 impl Plan {
-    pub fn new(opts: &Options, name: &str, connector: &Properties, crtc: &Properties) -> Self {
+    pub(super) fn new(
+        opts: &Options,
+        name: &str,
+        description: &str,
+        connector: &Properties,
+        crtc: &Properties,
+    ) -> Self {
         Self {
-            policy: policy(opts, name),
+            policy: policy(opts, name, description),
             property: crtc.get(drm::VRR_ENABLED).map(|property| property.id),
             capable: connector
                 .get(drm::VRR_CAPABLE)
@@ -69,7 +72,7 @@ impl Plan {
 
     pub fn fake(opts: &Options) -> Self {
         Self {
-            policy: policy(opts, "WM-1"),
+            policy: policy(opts, "WM-1", ""),
             property: Some(51),
             capable: true,
         }
@@ -108,4 +111,43 @@ impl Plan {
             Policy::Fullscreen => wants(Want::AdaptiveSync),
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn monitor_description_precedes_connector_vrr_and_cli_mode_still_wins() {
+    use wm_settings::config::{Config, NamedOutput};
+
+    let mut config = Config::default();
+    let identifier = "ACM VRR 999";
+    config.named_outputs = vec![
+        NamedOutput {
+            vrr: Some(Vrr::Off),
+            ..NamedOutput::new("DP-1")
+        },
+        NamedOutput {
+            vrr: Some(Vrr::On),
+            ..NamedOutput::new(identifier)
+        },
+    ];
+    let mut options = Options::default();
+    options.configure("kms", &config).unwrap();
+    assert!(matches!(
+        policy(&options, "DP-1", identifier),
+        Policy::Config(Vrr::On)
+    ));
+    assert!(matches!(
+        policy(&options, "DP-2", identifier),
+        Policy::Config(Vrr::On)
+    ));
+    assert!(matches!(
+        policy(&options, "DP-1", ""),
+        Policy::Config(Vrr::Off)
+    ));
+    options.vrr = Some("fullscreen".into());
+    options.configure("kms", &config).unwrap();
+    assert!(matches!(
+        policy(&options, "DP-1", identifier),
+        Policy::Fullscreen
+    ));
 }

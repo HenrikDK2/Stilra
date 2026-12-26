@@ -11,13 +11,13 @@ use super::coalesce;
 use super::scene::{area, visible};
 use crate::profile::surfaces;
 use crate::render::Damage;
-use crate::render::hdr_surface::Image;
+use crate::render::hdr_surface::{Image, Path};
 use crate::state::{State, Surface};
 use std::collections::HashMap;
 use std::io::Result;
 use std::os::fd::OwnedFd;
 use stilra_color::Transform;
-use stilra_sys_vulkan::shaders::Color;
+use stilra_sys_vulkan::shaders::{Color, OPAQUE};
 use stilra_sys_vulkan::vk::{Format, Paint, Shown, Uploads};
 use wm_core::layout::Rect;
 use wm_core::sprite::sprite_rect;
@@ -25,13 +25,10 @@ use wm_core::sprite::sprite_rect;
 /// Bit of a native-image texture id; below the closing-snapshot bit.
 const NATIVE_TEXTURE: u32 = 1 << 30;
 
-/// `src_tf` flag of the COLOR shader: source alpha reads as one.
-pub(super) const OPAQUE: u32 = 1 << 8;
-
 /// Native image paths seen by the previous frame, by surface id.
 #[derive(Default)]
 pub(super) struct NativeImages {
-    paths: HashMap<u32, (&'static str, bool)>,
+    paths: HashMap<u32, (Path, bool)>,
 }
 
 impl NativeImages {
@@ -262,7 +259,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
         scratch.prepare_sdr(state);
         let tuning = state.render.sdr_output.as_ref().map(|tuned| {
             (
-                super::color::LUT,
+                super::color::SDR_LUT,
                 shader(&tuned.transform, true),
                 scratch.sdr_damage.as_slice(),
             )
@@ -274,7 +271,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
 
         let result = light.submit(
             scratch.pq.iter().copied().map(area),
-            icc.as_ref().map(|params| (super::color::LUT, params)),
+            icc.as_ref().map(|params| (super::color::HDR_LUT, params)),
             (&frame, &scratch.shown),
             super::scene::indicator(state, true),
         );

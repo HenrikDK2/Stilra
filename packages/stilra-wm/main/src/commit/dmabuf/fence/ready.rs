@@ -190,16 +190,19 @@ impl State {
         let mut retry = false;
 
         if let Some(copy) = &surface.dma.active_copy {
-            match sync_file_ready(copy.completion()) {
+            match host_copy_ready(copy) {
                 Ok(false) => return false,
                 Ok(true) => {
                     stilra_trace::profile::instant!(
                         "buffer-ready",
                         [u64::from(surface.id), head.profile_received_ns, 0, 0]
                     );
-                    let _ = self.sync.poll.unwatch(copy.completion());
+                    if let Err(error) = self.sync.poll.unwatch(copy.completion()) {
+                        stilra_log::warn!("dmabuf", "remove ready readback from poll: {error}");
+                    }
                 }
-                Err(_) => {
+                Err(error) => {
+                    stilra_log::warn!("dmabuf", "queued readback failed: {error}");
                     retry = self.render.copier.copy_failed(copy);
                     surface.dma.active_copy = None;
                 }
