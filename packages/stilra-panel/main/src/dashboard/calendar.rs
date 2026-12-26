@@ -291,3 +291,33 @@ fn adjacent_day_keeps_keyboard_focus_after_selection() {
         assert_eq!(calendar.month.selected, date);
     }
 }
+
+#[test]
+fn minute_ticks_preserve_the_selection_but_navigation_clears_it() {
+    let last = Date {
+        year: 2026,
+        month: 12,
+        day: 31,
+    };
+    let next = Date {
+        year: 2027,
+        month: 1,
+        day: 1,
+    };
+
+    for action in [Target::Previous, Target::Next, Target::Today] {
+        let mut calendar = Calendar::new(last);
+        calendar.month.select(last);
+
+        for today in [last, last, next, next] {
+            calendar.month.set_today(today);
+            assert_eq!(calendar.month.selected, Some(last));
+            assert_eq!(calendar.month.shown().month, 12);
+        }
+
+        assert!(calendar.click(Some(action)));
+        assert_eq!(calendar.month.selected, None);
+        calendar.month.set_today(next);
+        assert_eq!(calendar.month.selected, None);
+    }
+}

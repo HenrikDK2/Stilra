@@ -8,7 +8,7 @@ All [monitors](monitors.md) show panels unless `outputs` in `panel` selects `pri
 
 ## Dock
 
-Click to launch or switch. Right-click or drag to pin, unpin or reorder (requires writable configuration).
+Click to launch or switch. Drag to pin or reorder. Right-click to pin. Use the right-click menu to unpin. Changes require writable configuration.
 [Configure](configuration.md) entries, clock and appearance in `panel`.
 
 Icons bounce once, then every 800 ms until launch or 10 seconds.
@@ -21,7 +21,7 @@ Indicators show apps starting.
 ## System controls
 
 **Mod+S** opens controls on the focused panel. Clocks include suspend time.
-**Mod+N** opens the calendar. Selections persist across months.
+**Mod+N** opens the calendar. Clock updates preserve the selected date, even at month or year rollover. Previous, Next and Today clear the selection.
 Escape closes popovers. Click the clock or indicator to reopen.
 
 Set [app volume](panel-sound.md) before playback. Shift+Tab returns from the first row to tabs.
