@@ -29,6 +29,7 @@ impl Change {
                 return Err(Error::Invalid);
             }
         }
+
         Ok(Self {
             before,
             after,
@@ -93,6 +94,7 @@ impl Change {
             if name.is_empty() && readers.is_empty() && writers.is_empty() && available.is_empty() {
                 return Ok(None);
             }
+
             Ok(Some(Export {
                 owner: login.into(),
                 name: name.into(),

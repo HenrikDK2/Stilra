@@ -114,6 +114,7 @@ fn rejects_special_and_oversized_artwork_and_resolves_linked_icon() {
                 .unwrap(),
         );
     }
+
     worker.join().unwrap();
     assert!(result.unwrap());
 

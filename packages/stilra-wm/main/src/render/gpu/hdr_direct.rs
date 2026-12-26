@@ -97,6 +97,7 @@ impl HdrScratch {
                         transform,
                     });
                 }
+
                 continue;
             }
             let Some(image) = surface.image.hdr.as_deref() else {

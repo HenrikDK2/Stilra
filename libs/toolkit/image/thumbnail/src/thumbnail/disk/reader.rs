@@ -52,6 +52,7 @@ impl DiskCache {
         {
             return None;
         }
+
         if self.writer.is_none() {
             let opened = file.metadata().ok()?;
             let current = fs::metadata(plan.path).ok()?;

@@ -105,6 +105,7 @@ fn fingerprints_and_anchors_round_trip_and_reject_junk() {
         let anchor = Anchor::parse(text).unwrap();
         assert_eq!(anchor.to_string(), text);
     }
+
     assert_eq!(
         Anchor::parse("none").unwrap().strength(),
         Strength::Recognized

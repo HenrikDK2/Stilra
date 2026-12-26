@@ -106,6 +106,7 @@ impl BeforeCopy {
                 seen.fill(false);
                 continue;
             }
+
             let Some((key, rest)) = line.split_once(':') else {
                 continue;
             };

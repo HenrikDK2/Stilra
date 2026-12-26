@@ -99,6 +99,7 @@ impl Latency {
                     demotion.failures
                 );
             }
+
             stilra_log::warn!(
                 "scheduling",
                 "Realtime thread ran past the RLIMIT_RTTIME soft limit ({}) {} time(s) (successful demotions: {}) during {}",

@@ -95,6 +95,7 @@ fn stays_close_to_box_averages() {
                 } else {
                     (28.0, 48)
                 };
+
                 assert!(
                     mean < mean_limit && largest <= largest_limit,
                     "{case}: mean {mean} max {largest}"
