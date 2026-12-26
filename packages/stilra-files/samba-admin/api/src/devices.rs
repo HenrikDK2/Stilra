@@ -191,6 +191,7 @@ pub fn entries(value: &Value) -> Option<Vec<Entry>> {
     let Value::List(items) = value else {
         return None;
     };
+
     items
         .iter()
         .map(|row| {

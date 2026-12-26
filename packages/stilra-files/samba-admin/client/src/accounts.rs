@@ -47,6 +47,7 @@ fn allowed(text: &str, data: &[u8]) -> io::Result<Vec<(u32, String, PathBuf)>> {
     let Ok(stilra_json::Value::List(rows)) = stilra_json::parse(data) else {
         return Err(io::ErrorKind::InvalidData.into());
     };
+
     let names = rows
         .iter()
         .map(|name| name.as_str().ok_or(io::ErrorKind::InvalidData))

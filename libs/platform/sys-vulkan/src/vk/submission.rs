@@ -4,7 +4,7 @@ use super::result::export_sync_file;
 use super::timestamps::{GpuSubmitTiming, GpuTiming, Queries, SubmitDiagnostics};
 use super::{QuadPipelines, SEMAPHORE_HANDLE_SYNC_FD, check, leak};
 use std::io::{Error, Result};
-use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
 
@@ -289,7 +289,7 @@ impl Submission {
             ..Default::default()
         };
 
-        let fd;
+        let completion;
 
         if let Some(timing) = &mut self.timing {
             timing.submit_ns = stilra_sys::time::monotonic_ns();
@@ -341,7 +341,7 @@ impl Submission {
                 timing.export_ns = stilra_sys::time::monotonic_ns();
             }
 
-            fd = export_sync_file(|fd| (dev.functions.export)(dev.device, &export, fd))?;
+            completion = export_sync_file(|fd| (dev.functions.export)(dev.device, &export, fd))?;
 
             self.replace_signal = false;
             if let Some(timing) = &mut self.job_timing {
@@ -349,20 +349,16 @@ impl Submission {
             }
         }
 
-        // A SYNC_FD export can return -1 for already completed work. Private
-        // targets only need a readable descriptor for the compositor event loop.
-        if fd == -1 && dev.modifier_fns.is_none() {
-            let signalled = || stilra_sys::eventfd::EventFd::new(1, false);
-            return Ok(stilra_sys::file_limit::with_spare(signalled)?.into_fd());
-        }
-
-        if fd < 0 {
-            return Err(Error::other(
+        match completion {
+            Some(fd) => Ok(fd),
+            // Private targets only need a readable descriptor for the compositor event loop.
+            None if dev.modifier_fns.is_none() => {
+                let signalled = || stilra_sys::eventfd::EventFd::new(1, false);
+                Ok(stilra_sys::file_limit::with_spare(signalled)?.into_fd())
+            }
+            None => Err(Error::other(
                 "graphics sync_file export returned no descriptor",
-            ));
+            )),
         }
-
-        // SAFETY: successful export transferred this descriptor to the caller.
-        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
     }
 }

@@ -139,6 +139,7 @@ fn unchanged_sdr_pixels_keep_their_pq_codes_across_the_output() {
     let Some(device) = super::vk_hdr_frame::device() else {
         return;
     };
+
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
     let mut canvas = Canvas::new(graphics, OUTPUT.width, OUTPUT.height).unwrap();
     let baseline = draw(&mut canvas, Event::Rest, false);

@@ -1,6 +1,6 @@
 //! Image selection for one output: directory scan, ordering and decoding.
 
-use crate::{Mode, Pictures};
+use crate::{Mode, Pictures, pictures::Placement};
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -166,8 +166,14 @@ impl Playlist {
 
             match pictures.decode(path) {
                 Ok(picture) => {
+                    let placement = Placement {
+                        width: size.0,
+                        height: size.1,
+                        mode: self.mode,
+                        color: self.color,
+                    };
                     let pixels = pictures
-                        .place(picture, keep, size, self.mode, self.color)
+                        .place(picture, keep, placement)
                         .map_err(String::from)?;
                     self.last = Some(path.clone());
                     self.index += 1;

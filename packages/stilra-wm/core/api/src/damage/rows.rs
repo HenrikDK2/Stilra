@@ -50,6 +50,7 @@ mod tests {
         for (x, y) in [(1, 60), (2, 20), (3, 0), (4, 16), (5, 80)] {
             d.add(Rect::new(x, y, 1, 20));
         }
+
         assert_eq!(
             d.rows(Rect::new(0, 0, 100, 100)).collect::<Vec<_>>(),
             [0..40, 60..100]

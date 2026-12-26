@@ -10,6 +10,7 @@ fn device_keys_are_canonical() {
     ] {
         assert_eq!(Device::parse(text).unwrap().to_string(), text);
     }
+
     for text in [
         "zt:89E92CEEE5",
         "zt:89e92ceee",

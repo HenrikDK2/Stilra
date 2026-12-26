@@ -5,7 +5,7 @@ use super::*;
 use std::ptr::{from_mut, from_ref, null, null_mut};
 
 /// Logical Vulkan device with one queue, plus a prerecorded empty command buffer
-/// whose submissions export sync_files (see `Device::submit`).
+/// whose submissions report completion through `Device::submit`.
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent device capability flags"

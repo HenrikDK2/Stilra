@@ -22,6 +22,7 @@ stilra-image-thumbnail.workspace = true
 stilra-image-wallpaper = { workspace = true, optional = true }
 
 [dev-dependencies]
+stilra-image = { path = ".", features = ["svg"] }
 image-webp = { version = "=0.2.5", default-features = false }
 png = { version = "=0.18.1", default-features = false }
 stilra-os.workspace = true

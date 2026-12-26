@@ -24,6 +24,7 @@ mod verdict;
 mod verdict_base;
 
 use crate::Command;
+pub(crate) use affected::UNIT_FILTER;
 pub(crate) use test_crates::list_tests;
 
 fn run_layout_tests(args: &[String]) -> std::process::ExitCode {
@@ -41,7 +42,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "affected",
-        help: "targeted crate tests and journeys for a change: [PATH...] (default: branch + edits)",
+        help: "targeted crate tests and journeys: [--units] [PATH...] (default: branch + edits)",
         run: affected::run,
     },
     Command {

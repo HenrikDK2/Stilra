@@ -282,6 +282,7 @@ pub fn read(uid: u32) -> io::Result<View> {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
     }
+
     let file = match stilra_sys::fs::open_regular(&path(uid)) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(View::default()),
@@ -291,6 +292,7 @@ pub fn read(uid: u32) -> io::Result<View> {
     if meta.uid() != uid || meta.nlink() != 1 || meta.len() > LIMIT {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
+
     let mut bytes = Vec::new();
     io::Read::read_to_end(&mut io::Read::take(file, LIMIT), &mut bytes)?;
     View::decode(&bytes).ok_or_else(invalid)

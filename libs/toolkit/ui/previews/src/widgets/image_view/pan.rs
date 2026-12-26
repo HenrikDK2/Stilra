@@ -6,6 +6,11 @@ use super::{
 };
 use crate::scroll::{AxisFrame, Feed, Scroller, Tuning};
 
+struct ScrollAxes {
+    horizontal: AxisFrame,
+    vertical: AxisFrame,
+}
+
 /// Two scroll axes over the zoomed picture, in logical stage pixels from its
 /// top-left, so wheel and touchpad distances match the rest of the desktop.
 #[derive(Default)]
@@ -78,17 +83,18 @@ impl Pan {
         }
     }
 
-    pub fn scroll(
+    fn scroll(
         &mut self,
         zoom: &mut Zoom,
-        (geometry, factor): (Geometry, f64),
-        (x, y): (AxisFrame, AxisFrame),
+        geometry: Geometry,
+        factor: f64,
+        axes: ScrollAxes,
         now: u64,
     ) {
         zoom.settle();
         self.adopt(zoom, geometry, factor);
-        self.feed.0.apply(&mut self.x, x, now);
-        self.feed.1.apply(&mut self.y, y, now);
+        self.feed.0.apply(&mut self.x, axes.horizontal, now);
+        self.feed.1.apply(&mut self.y, axes.vertical, now);
         self.publish(zoom);
     }
 
@@ -112,7 +118,11 @@ impl ImageView {
         self.pan.set_tuning(self.settings.zoom != 0);
         let now = source.now();
         let factor = self.factor();
-        self.pan
-            .scroll(&mut self.zoom, (geometry, factor), axes, now);
+        let axes = ScrollAxes {
+            horizontal: axes.0,
+            vertical: axes.1,
+        };
+
+        self.pan.scroll(&mut self.zoom, geometry, factor, axes, now);
     }
 }

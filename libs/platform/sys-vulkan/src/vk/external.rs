@@ -2,7 +2,7 @@
 //! metadata planes, and Y'CbCr planes stored one after another.
 use super::{Device, Format, VK_SUCCESS, check, ffi::*, leak};
 use std::io::{Error, Result};
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, IntoRawFd, OwnedFd};
 use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
 use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, import_sync_file};

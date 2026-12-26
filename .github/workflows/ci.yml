@@ -450,7 +450,13 @@ jobs:
       - name: Exercise shared memory
         shell: bash tools/scripts/dev/run --tee ci-exercise-shared-memory -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          $ND cargo nextest run --locked --features stilra-sys/test-switches -p stilra-wm --test unit 2>&1 | tee "$RUNNER_TEMP/shm.log"
+          $ND bash -euo pipefail -c '
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            export VK_LOADER_LAYERS_DISABLE="*"
+            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-wm --test unit
+          ' 2>&1 | tee "$RUNNER_TEMP/shm.log"
           grep -E 'PASS \[.*::quiet_pools_are_unmapped_one_sweep_after_their_last_read$' "$RUNNER_TEMP/shm.log"
       - name: Verify native Files network browsing
         shell: bash tools/scripts/dev/run --tee ci-verify-native-files-network-browsing -- bash --noprofile --norc -euo pipefail {0}

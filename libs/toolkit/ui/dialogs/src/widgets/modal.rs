@@ -6,7 +6,13 @@ mod heading;
 pub use drag::ModalDrag;
 
 use super::{Brush, dialog_controls::trailing_actions};
-use crate::{Rect, Text, text::Style};
+use crate::{Rect, Rgba, Text, text::Style};
+
+struct LineStyle {
+    font: Style,
+    height: i32,
+    color: Rgba,
+}
 
 /// Geometry and chrome of a modal prompt.
 ///
@@ -230,14 +236,22 @@ impl Modal {
             body,
             area,
             max_lines,
-            (Self::BODY, Self::BODY_LINE, color),
+            LineStyle {
+                font: Self::BODY,
+                height: Self::BODY_LINE,
+                color,
+            },
         )
     }
 
     /// Paint secondary detail, such as a tool's raw error output, below the body.
     pub fn paint_detail(brush: &mut Brush, detail: &str, area: Rect, max_lines: usize) -> i32 {
         let color = brush.theme.text3;
-        let style = (Self::DETAIL, Self::DETAIL_LINE, color);
+        let style = LineStyle {
+            font: Self::DETAIL,
+            height: Self::DETAIL_LINE,
+            color,
+        };
 
         Self::paint_lines(brush, detail, area, max_lines, style)
     }
@@ -258,14 +272,18 @@ impl Modal {
         body: &str,
         area: Rect,
         max_lines: usize,
-        (style, height, color): (Style, i32, crate::Rgba),
+        LineStyle {
+            font,
+            height,
+            color,
+        }: LineStyle,
     ) -> i32 {
         let width = Self::wrap_width(area.width);
-        let lines = brush.text.wrap(body, style, width, max_lines).to_vec();
+        let lines = brush.text.wrap(body, font, width, max_lines).to_vec();
 
         for (index, line) in lines.iter().enumerate() {
             let row = Rect::new(area.x, area.y + index as i32 * height, area.width, height);
-            brush.label_left(line, style, row, color);
+            brush.label_left(line, font, row, color);
         }
 
         lines.len() as i32 * height

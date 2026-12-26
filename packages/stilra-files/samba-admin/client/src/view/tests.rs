@@ -216,6 +216,7 @@ fn an_oversized_owner_file_is_stale_and_never_read() {
                 .set_len(len)
                 .unwrap();
         }
+
         fs::set_permissions(&file, fs::Permissions::from_mode(0o400)).unwrap();
         file
     };

@@ -143,14 +143,8 @@ impl Work {
         };
 
         // SAFETY: `outgoing` has a pending signal operation, as SYNC_FD export requires.
-        let fd = export_sync_file(|fd| unsafe { (dev.functions.export)(dev.device, &get, fd) })?;
-
-        if fd < 0 {
-            return Err(Error::other("missing sync_file"));
-        }
-
-        // SAFETY: a successful export transfers ownership of a new, valid fd.
-        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+        unsafe { export_sync_file(|fd| (dev.functions.export)(dev.device, &get, fd)) }?
+            .ok_or_else(|| Error::other("missing sync_file"))
     }
 }
 

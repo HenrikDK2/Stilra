@@ -30,6 +30,7 @@ pub(super) fn append_filters(
     if !expressions.is_empty() {
         terms.push(format!("({})", expressions.join(" | ")));
     }
+
     if !terms.is_empty() {
         let index = insertion.unwrap_or(command.len());
         command.splice(index..index, ["-E".to_string(), terms.join(" & ")]);

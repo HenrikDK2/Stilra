@@ -3,7 +3,7 @@ use super::ffi::*;
 use super::result::export_sync_file;
 use super::{Device, SEMAPHORE_HANDLE_SYNC_FD, check};
 use std::io::{Error, Result};
-use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::ptr::{from_ref, null, null_mut};
 
 /// `VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT`: the buffer may be pending several times.
@@ -113,8 +113,9 @@ impl Device {
         }
     }
 
-    /// Submit the recorded empty buffer. Watch the returned sync_file for EPOLLIN.
-    pub fn submit(&mut self) -> Result<OwnedFd> {
+    /// Submit the recorded empty buffer. Watch a returned sync_file for EPOLLIN.
+    /// `None` means the semaphore has already signaled.
+    pub fn submit(&mut self) -> Result<Option<OwnedFd>> {
         if self.submission_failed {
             return Err(Error::other("reopen device after submission failure"));
         }
@@ -139,26 +140,18 @@ impl Device {
             ..Default::default()
         };
 
-        let fd;
-
         // SAFETY: unsignaled fence and binary semaphore, recorded simultaneous-use buffer.
         // The device retains all objects until fence completion, including on export error.
-        unsafe {
+        let completion = unsafe {
             check(
                 (self.functions.submit)(self.queue, 1, &info, slot.fence),
                 "vkQueueSubmit",
             )?;
-            fd = export_sync_file(|fd| (self.functions.export)(self.device, &export, fd))?;
-        }
+            export_sync_file(|fd| (self.functions.export)(self.device, &export, fd))?
+        };
 
         self.submission_failed = false;
-
-        if fd < 0 {
-            return Err(Error::other("SYNC_FD export returned no descriptor"));
-        }
-
-        // SAFETY: successful SYNC_FD export transfers ownership of this new descriptor.
-        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+        Ok(completion)
     }
 }
 

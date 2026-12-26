@@ -17,6 +17,13 @@ pub(crate) struct Decoded {
     image: Image,
 }
 
+pub(crate) struct Placement {
+    pub width: usize,
+    pub height: usize,
+    pub mode: Mode,
+    pub color: u32,
+}
+
 /// Holds at most one decoded file; [`Pictures::forget`] frees it.
 ///
 /// ```no_run
@@ -74,10 +81,14 @@ impl Pictures {
         &mut self,
         picture: Decoded,
         keep: bool,
-        (width, height): (usize, usize),
-        mode: Mode,
-        color: u32,
+        placement: Placement,
     ) -> Result<Vec<u32>, Error> {
+        let Placement {
+            width,
+            height,
+            mode,
+            color,
+        } = placement;
         let _place = stilra_trace::profile::span!(
             "wallpaper-place",
             [
@@ -170,7 +181,14 @@ mod tests {
 
     fn fill(pictures: &mut Pictures, path: &Path, keep: bool, size: (usize, usize)) -> Vec<u32> {
         let picture = pictures.decode(path).unwrap();
-        pictures.place(picture, keep, size, Mode::Fill, 0).unwrap()
+        let placement = Placement {
+            width: size.0,
+            height: size.1,
+            mode: Mode::Fill,
+            color: 0,
+        };
+
+        pictures.place(picture, keep, placement).unwrap()
     }
 
     #[test]
