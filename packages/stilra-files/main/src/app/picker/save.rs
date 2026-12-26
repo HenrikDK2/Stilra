@@ -217,6 +217,7 @@ impl super::App {
         if !save.accept_check((token, self.navigation.generation, picker.filter), &path) {
             return;
         }
+
         match result {
             Ok(true) => save.confirm_replacement(path),
             Ok(false) => self.finish_save(path),
