@@ -26,7 +26,7 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 ## Maintenance
 
-[Tools](tool-index.md), [ABI pins](upstream-pins.md). [Roadmap](../roadmap.md#integration-checkpoints) covers 651 entries. Retired HARNESS-01, H2a, H2b and H28-01.
+[Tools](tool-index.md), [ABI pins](upstream-pins.md). [Roadmap](../roadmap.md) covers 651 entries. Retired HARNESS-01, H2a, H2b and H28-01.
 
 [Launcher](launchers.md#host-tools). [Nightly](checks.md). [Iteration](iteration.md), [APIs](thin-crates.md).
 
@@ -62,7 +62,7 @@ Nix inventories `stilra-vmtest`. `stilra-bench` uses `stilra-fixtures`.
 
 ## CI performance
 
-[362 journeys](../roadmap.md#launcher) passed six runs.
+[362 journeys](../roadmap.md) passed six runs.
 
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
 
