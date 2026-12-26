@@ -191,10 +191,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "stilra-file-uri"
-version = "0.1.0"
-
-[[package]]
 name = "stilra-image"
 version = "0.1.0"
 dependencies = [
@@ -215,12 +211,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "stilra-os"
+name = "stilra-os-api"
 version = "0.1.0"
 dependencies = [
- "stilra-file-uri",
  "stilra-sys",
- "stilra-sys-net",
 ]
 
 [[package]]
@@ -272,7 +266,7 @@ dependencies = [
 name = "stilra-trace"
 version = "0.1.0"
 dependencies = [
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
  "stilra-sys-net",
  "stilra-sys-proc",

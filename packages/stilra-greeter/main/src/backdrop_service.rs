@@ -16,7 +16,7 @@ pub(super) fn run() -> io::Result<()> {
     }
 
     published::sweep(&directory);
-    let listener = stilra_os::private_socket::bind_public_stream(&socket)?;
+    let listener = stilra_os_api::private_socket::bind_public_stream(&socket)?;
     stilra_log::info!("app", path = socket, "backdrop service ready");
     let report: published::Report =
         Arc::new(|error| stilra_log::warn!("app", "backdrop refused: {error}"));

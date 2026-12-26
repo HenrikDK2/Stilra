@@ -4,7 +4,7 @@
 //! the limits, UTF-8 check, line reading, checked bind and reply prefix live here.
 //!
 //! ```
-//! use stilra_os::private_socket::{decode, reply};
+//! use stilra_os_api::private_socket::{decode, reply};
 //! assert_eq!(decode(b"report", 512).unwrap(), "report");
 //! assert!(decode(&[0; 512], 512).is_err());
 //! assert_eq!(reply(Err("no".into())), "err no\n");

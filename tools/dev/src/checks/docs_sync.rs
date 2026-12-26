@@ -1,5 +1,6 @@
 //! Require a documentation companion for code changes; the lead reviews its relevance.
 
+use super::comparison::{commit, merge_base_with};
 use crate::common::{Result, finish, git, process, repo};
 use crate::ops::agent_routes;
 use std::collections::BTreeSet;
@@ -19,46 +20,6 @@ const ROOT_CONFIG: &[&str] = &[
     "Dockerfile",
     "rust-toolchain",
 ];
-
-fn commit(reference: &str) -> Result<String> {
-    git::output(&[
-        "rev-parse",
-        "--verify",
-        "--end-of-options",
-        &format!("{reference}^{{commit}}"),
-    ])
-}
-
-/// Merge-base of HEAD with the first of `references` that exists and shares history.
-fn merge_base_with(references: &[&str]) -> Result<Option<(String, String)>> {
-    let head = commit("HEAD")?;
-    let existing = git::output(&["for-each-ref", "--format=%(refname)"])?;
-
-    for reference in references {
-        if !existing.lines().any(|name| name == *reference) {
-            continue;
-        }
-
-        let target = commit(reference)?;
-        let output = process::capture("git", &["merge-base", &target, &head])?;
-
-        match output.status.code() {
-            Some(0) => {
-                let base = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                return Ok(Some((base, (*reference).to_string())));
-            }
-            Some(1) => continue,
-            _ => {
-                return Err(format!(
-                    "git merge-base failed: {}",
-                    String::from_utf8_lossy(&output.stderr).trim()
-                ));
-            }
-        }
-    }
-
-    Ok(None)
-}
 
 const DEV_REF: &str = "refs/remotes/origin/dev";
 

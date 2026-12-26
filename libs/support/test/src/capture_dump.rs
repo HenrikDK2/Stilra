@@ -5,7 +5,7 @@ use std::{
     path::PathBuf,
 };
 
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 
 const PIXELS_PER_CHUNK: usize = 4096;
 

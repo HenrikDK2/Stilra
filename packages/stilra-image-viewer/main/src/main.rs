@@ -43,7 +43,7 @@ fn run() -> std::io::Result<()> {
 
         std::env::current_dir()?.join(path)
     } else {
-        let Some(path) = choose(stilra_os::xdg::pictures_dir().or_else(stilra_os::xdg::home))?
+        let Some(path) = choose(stilra_os_api::xdg::pictures_dir().or_else(stilra_os_api::xdg::home))?
         else {
             return Ok(());
         };

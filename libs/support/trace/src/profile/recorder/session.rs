@@ -92,7 +92,7 @@ fn session_dir() -> Option<PathBuf> {
         .filter(char::is_ascii_hexdigit)
         .take(8)
         .collect();
-    let root = stilra_os::xdg::state_home()?.join("stilra/profiles");
+    let root = stilra_os_api::xdg::state_home()?.join("stilra/profiles");
 
     Some(root.join(format!("session-{boot}-{}", std::process::id())))
 }

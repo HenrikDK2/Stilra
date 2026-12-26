@@ -93,7 +93,7 @@ impl Picker for Real {
 
 /// `WM_TEST_TIME_SCALE`: positive integer divisor of product timeouts.
 pub(super) fn time_scale() -> u32 {
-    stilra_os::time::scale()
+    stilra_os_api::time::scale()
 }
 
 impl Host {

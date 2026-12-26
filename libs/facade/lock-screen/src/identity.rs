@@ -51,7 +51,7 @@ impl Identity {
 
 /// `~/.face`, else the AccountsService icon.
 fn picture(user: &str) -> Option<Vec<u32>> {
-    stilra_os::xdg::home()
+    stilra_os_api::xdg::home()
         .and_then(|home| read_picture(&home.join(".face")))
         .or_else(|| Identity::account_picture(user))
 }

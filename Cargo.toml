@@ -2,6 +2,9 @@
 members = [
     "packages/*/*",
     "libs/*/*",
+    "libs/platform/os/api",
+    "libs/services/desktop/api",
+    "libs/toolkit/icons/api",
     "tools/bench",
     "tools/common",
     "tools/dev",
@@ -31,8 +34,10 @@ stilra-config = { path = "libs/services/config" }
 stilra-dbus = { path = "libs/protocol/dbus" }
 stilra-dbusmenu = { path = "libs/services/dbusmenu" }
 stilra-tray = { path = "libs/services/tray" }
+stilra-desktop-api = { path = "libs/services/desktop/api" }
 stilra-desktop = { path = "libs/services/desktop" }
 stilra-font = { path = "libs/toolkit/font" }
+stilra-icons-api = { path = "libs/toolkit/icons/api" }
 stilra-icons = { path = "libs/toolkit/icons" }
 stilra-image = { path = "libs/toolkit/image" }
 stilra-input = { path = "libs/platform/input" }
@@ -55,6 +60,7 @@ stilra-wm-control = { path = "libs/support/wm-control" }
 stilra-fakes = { path = "libs/support/fakes", default-features = false }
 stilra-greetd = { path = "libs/services/greetd" }
 stilra-backlight = { path = "libs/services/backlight" }
+stilra-os-api = { path = "libs/platform/os/api" }
 stilra-os = { path = "libs/platform/os" }
 stilra-pulse = { path = "libs/services/pulse" }
 stilra-pipewire = { path = "libs/protocol/pipewire" }

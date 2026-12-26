@@ -5,7 +5,7 @@ use std::marker::PhantomData;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::rc::Rc;
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 use stilra_sys::time::monotonic_ns;
 
 const FILE_LIMIT: usize = 64;

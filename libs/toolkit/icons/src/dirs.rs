@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_os::xdg;
+use stilra_os_api::xdg;
 
 /// `XDG_DATA_HOME` first, then `XDG_DATA_DIRS`, highest priority first.
 fn data_dirs() -> Vec<PathBuf> {

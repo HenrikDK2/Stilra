@@ -8,7 +8,7 @@ use stilra_display::{MAX_STATE_BYTES, MonitorId, MonitorState};
 
 /// `$XDG_STATE_HOME/stilra/monitors`.
 pub fn directory() -> Option<PathBuf> {
-    stilra_os::xdg::state_home().map(|home| home.join("stilra/monitors"))
+    stilra_os_api::xdg::state_home().map(|home| home.join("stilra/monitors"))
 }
 
 /// State file of monitor `id`.
@@ -69,7 +69,7 @@ pub fn update(id: &MonitorId, change: impl FnOnce(&mut MonitorState)) -> Result<
     let failed = |error: std::io::Error| format!("{}: {error}", path.display());
 
     std::fs::create_dir_all(path.parent().unwrap_or(&path)).map_err(failed)?;
-    stilra_os::AtomicWrite::private(&path)
+    stilra_os_api::AtomicWrite::private(&path)
         .write_with(|file| std::io::Write::write_all(file, text.as_bytes()))
         .map_err(failed)?;
 

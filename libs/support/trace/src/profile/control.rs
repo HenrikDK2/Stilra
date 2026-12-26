@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 
 /// Nonblocking profile command endpoint for an existing event loop.
 ///
@@ -29,7 +29,7 @@ impl Endpoint {
     /// Bind an owner-only endpoint. The socket path is removed on drop.
     pub fn bind(path: PathBuf) -> io::Result<Self> {
         let endpoint = Self {
-            socket: stilra_os::private_socket::bind_datagram(&path)?,
+            socket: stilra_os_api::private_socket::bind_datagram(&path)?,
             path,
             dump_error: RefCell::default(),
         };
@@ -44,7 +44,7 @@ impl Endpoint {
         }
 
         let (Some(runtime), Some(display)) = (
-            stilra_os::xdg::runtime_dir(),
+            stilra_os_api::xdg::runtime_dir(),
             std::env::var_os("WAYLAND_DISPLAY"),
         ) else {
             return Ok(None);
@@ -85,7 +85,7 @@ impl Endpoint {
         // Loop-thread block time of one control handler: arg0 request bytes.
         let block = super::span("control-handler", || [size as u64, 0, 0, 0]);
 
-        let result = stilra_os::private_socket::decode(&request[..size], request.len())
+        let result = stilra_os_api::private_socket::decode(&request[..size], request.len())
             .and_then(|text| command(text, replier.clone()));
         drop(block);
 

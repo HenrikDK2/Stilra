@@ -84,6 +84,7 @@ jobs:
         run: |
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
             -p stilra-trace -p stilra-microbench \
+            -p stilra-os-api -p stilra-icons-api -p stilra-desktop-api \
             -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app \
             -p stilra-icons -p stilra-image -p stilra-network -p stilra-mpris \
             -p stilra-bluetooth -p files-ops -p stilra-samba-admin -p stilra-files -p stilra-seek \

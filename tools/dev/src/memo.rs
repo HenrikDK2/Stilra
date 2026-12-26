@@ -108,9 +108,17 @@ pub fn exe_digest(directory: &Path) -> Option<String> {
 }
 
 /// Hex digest over the tool binary and the repository content, or None when not computable.
-fn key() -> Option<String> {
+fn key(check: &str) -> Option<String> {
     let mut digest = Sha256::default();
     digest.update(SCHEMA.as_bytes());
+
+    // Identical files can have a different thin-crate debt ceiling on another branch.
+    if check == "check-crates" {
+        for revision in crate::checks::thin_revisions().ok()? {
+            digest.update(revision.as_bytes());
+        }
+    }
+
     // The three listings walk the tree independently: run them side by side.
     let (staged, modified, untracked) = std::thread::scope(|scope| {
         let staged = scope.spawn(|| git_list(&["ls-files", "-s", "-z"]));
@@ -189,7 +197,8 @@ pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> Exi
     ) else {
         return ran(name, args, check);
     };
-    let Some(before) = key() else {
+
+    let Some(before) = key(name) else {
         return ran(name, args, check);
     };
     let entry = directory.join(format!("{name}-{}", &before[..32]));
@@ -201,7 +210,7 @@ pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> Exi
     }
 
     let code = ran(name, args, check);
-    if code == ExitCode::SUCCESS && key().as_deref() == Some(&before) {
+    if code == ExitCode::SUCCESS && key(name).as_deref() == Some(&before) {
         store(&directory, &entry, &before);
     }
     code

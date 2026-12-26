@@ -24,7 +24,7 @@ use std::{
     sync::{Mutex, PoisonError},
     time::Duration,
 };
-use stilra_os::{AtomicWrite, xdg};
+use stilra_os_api::{AtomicWrite, xdg};
 use stilra_sys::{fs::open_regular, peercred};
 
 mod names;

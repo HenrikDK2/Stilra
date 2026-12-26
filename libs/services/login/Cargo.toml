@@ -6,7 +6,7 @@ edition.workspace = true
 [dependencies]
 stilra-dbus = { workspace = true, features = ["object-manager"] }
 stilra-sys = { workspace = true }
-stilra-os = { workspace = true }
+stilra-os-api = { workspace = true }
 
 [lints]
 workspace = true

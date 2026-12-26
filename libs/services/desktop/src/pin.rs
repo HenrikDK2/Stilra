@@ -213,7 +213,7 @@ fn remember_source_id(text: &mut String, desktop: &DesktopEntry) {
     let mut offset = 0;
     for line in text.split_inclusive('\n') {
         offset += line.len();
-        if stilra_icons::keyfile::group(line) == Some("Desktop Entry") {
+        if crate::keyfile::group(line) == Some("Desktop Entry") {
             text.insert_str(offset, &hint);
             return;
         }

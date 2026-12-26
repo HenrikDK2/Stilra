@@ -69,7 +69,8 @@ libs/
     sys-proc/        child-process output capture, named anonymous maps, map cleaning
     sys-profiling/   perf CPU sampler, heap sampler/allocation probe (largest allocation, live peak)
     sys-vulkan/      Vulkan device/allocator/textures/imports/pipelines, embedded SPIR-V
-    os/              xdg::{expand_path, resolve_path}, AtomicWrite with bounded temporary names and trace cleanup, random bytes/hex, time::scale, Linux CPU/RAM samples
+    os/api/          xdg paths, AtomicWrite, private sockets, random bytes and time::scale
+    os/              reexports os-api plus filesystem trees, URI, archive, random hex, Linux CPU/RAM samples
     scale/           Scale (1/120), logical/physical rounding, orthogonal transforms, Rect/Region; UI/Wayland/capture edges
     time/            TZif TimeZone, LocalTime::now, Date/MonthSelection, clock/filename formats
     input/           pointing-device logic; no I/O
@@ -85,14 +86,16 @@ libs/
   toolkit/
     image/           codecs, opaque raster packing, scaling/previews, backdrop blur/slideshows
     raster/          antialiased fill/stroke, rounded rectangles/shadows/icons, premultiplied blits/masks
-    icons/           cached window/freedesktop icons; key-file parser (keyfile) for desktop entries/config/MIME; worker AppImage/PNG/SVG/file symbols; raster sources capped at 16 Mpx by header; themed rasters shared across apps in a private per-user disk cache (disk). Misses expire after 30 s and searches periodically reopen GTK indexes. Each resolver retains up to 32 recent writes (2 MiB), batches publication and drains the UI queue on its last request
+    icons/api/       desktop keyfile scanner
+    icons/           cached window/freedesktop icons; reexports keyfile; worker AppImage/PNG/SVG/file symbols; raster sources capped at 16 Mpx by header; themed rasters shared across apps in a private per-user disk cache (disk). Misses expire after 30 s and searches periodically reopen GTK indexes. Each resolver retains up to 32 recent writes (2 MiB), batches publication and drains the UI queue on its last request
     svg/             static paths/shapes/gradients/transforms/clips/simple CSS over stilra-raster
     font/            TrueType/OpenType, variable weights, glyph cache/line layout; HarfRust shaping
     ui/              widget library over stilra-ui-core (re-exported); breadcrumbs share measured keyboard and pointer targets after truncation
     ui-core/         geometry, damage, theme, paint, text, input, scroll, text edit, Brush/Banner/workspace grid; all stilra-wm links (no widgets)
     color/           pure HDR/SDR models/transforms
   services/
-    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-icons keyfile; data/stilra.desktop stock session entry, data/stilra-session.target systemd graphical user target
+    desktop/api/     ini sections and Locale matching over icons/api keyfile
+    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; reexports desktop-api parsing; data/stilra.desktop stock session entry, data/stilra-session.target systemd graphical user target
                      Applications (IDs/menus/MIME); MimeParents (subclasses); MimeGlobs (globs2)
                      AppGroups (bookmarks/windows/detached launches); installed wayland_sessions
                      file_picker (Files requests/results/child lifecycle); Launch/Children (clean env, setsid/activation, capture/reap)

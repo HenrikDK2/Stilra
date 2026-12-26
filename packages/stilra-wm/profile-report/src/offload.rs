@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 
 type Job = Box<dyn FnOnce() -> io::Result<()> + Send>;
 type Done = Box<dyn FnOnce(io::Result<()>) + Send>;

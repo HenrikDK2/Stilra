@@ -7,7 +7,7 @@ use std::{
     io,
     path::{Path, PathBuf},
 };
-use stilra_os::{AtomicWrite, xdg};
+use stilra_os_api::{AtomicWrite, xdg};
 
 /// Outputs remembered; older entries drop off.
 const MAX_ENTRIES: usize = 16;

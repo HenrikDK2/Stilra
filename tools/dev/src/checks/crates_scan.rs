@@ -187,7 +187,11 @@ fn lacks_purpose(text: &str) -> bool {
 
 /// Scan every workspace source; returns include-file -> crates that read it, and appends
 /// problems. The map feeds change-to-crate resolution in the lint driver.
-pub fn scan(graph: &Graph, problems: &mut Vec<String>) -> BTreeMap<String, Vec<String>> {
+pub fn scan(
+    graph: &Graph,
+    problems: &mut Vec<String>,
+    sources: &mut super::crates::thin::Sources,
+) -> BTreeMap<String, Vec<String>> {
     let mut references: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
     for (name, package) in &graph.packages {
@@ -195,9 +199,19 @@ pub fn scan(graph: &Graph, problems: &mut Vec<String>) -> BTreeMap<String, Vec<S
         root_problems(package, problems);
 
         for source in files_with_extension(crate_dir, "rs") {
-            let Ok(text) = std::fs::read_to_string(&source) else {
+            let Some(local) = sources.relative(name, &source) else {
                 continue;
             };
+
+            let text = match std::fs::read_to_string(&source) {
+                Ok(text) => text,
+                Err(error) => {
+                    problems.push(format!("{}: {error}", source.display()));
+                    continue;
+                }
+            };
+
+            sources.count(name, local, &text);
 
             let relative = repo::relative(&source)
                 .unwrap_or(&source)

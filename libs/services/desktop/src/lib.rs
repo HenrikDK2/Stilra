@@ -20,7 +20,7 @@
 
 #![forbid(unsafe_code)]
 
-pub use stilra_icons::keyfile;
+pub use stilra_desktop_api::{Locale, ini, keyfile};
 mod app_child;
 mod appimage;
 mod appimage_icon;
@@ -34,9 +34,7 @@ mod entry;
 mod exec;
 pub mod file_picker;
 mod groups;
-pub mod ini;
 mod launch;
-mod locale;
 mod mime;
 mod mime_icon;
 mod parents;
@@ -63,7 +61,6 @@ pub use launch::{
 mod icon_lookup;
 pub use icon_lookup::icon_lookup;
 
-pub use locale::Locale;
 pub use mime::MimeGlobs;
 pub use mime_icon::{FileCategory, FileType, file_category};
 pub use parents::MimeParents;

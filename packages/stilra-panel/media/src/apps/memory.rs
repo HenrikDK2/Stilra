@@ -10,7 +10,7 @@ use std::{
     io::{self, Read},
     path::PathBuf,
 };
-use stilra_os::{AtomicWrite, xdg};
+use stilra_os_api::{AtomicWrite, xdg};
 use stilra_pulse::Identity;
 
 const MAX_APPS: usize = 64;

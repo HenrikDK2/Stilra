@@ -7,6 +7,7 @@ mod audited_hashes;
 mod build_shape;
 mod cargo_runs;
 mod ci_summary;
+mod comparison;
 mod crate_line_report;
 mod crates;
 mod crates_scan;
@@ -66,7 +67,8 @@ mod unsettled;
 mod vclock;
 mod wm_pixels;
 
-pub(crate) use crates::verified_references;
+pub(super) use comparison::check_base;
+pub(crate) use crates::{thin::thin_revisions, verified_references};
 
 use crate::Command;
 

@@ -7,18 +7,7 @@
 
 use std::io;
 
-/// Fill `buffer` with random bytes.
-pub fn fill(buffer: &mut [u8]) -> io::Result<()> {
-    stilra_sys::random::fill(buffer)
-}
-
-/// `N` random bytes.
-pub fn bytes<const N: usize>() -> io::Result<[u8; N]> {
-    let mut buffer = [0; N];
-    fill(&mut buffer)?;
-
-    Ok(buffer)
-}
+pub use stilra_os_api::random::{bytes, fill};
 
 /// Lowercase hex of `count` random bytes, `2 * count` characters.
 pub fn hex(count: usize) -> io::Result<String> {

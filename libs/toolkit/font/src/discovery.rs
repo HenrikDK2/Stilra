@@ -15,7 +15,7 @@ use names::{
 use cache::{DirStamp, Record, Snapshot};
 pub(crate) use live::shared_font;
 use roots::font_roots;
-use stilra_os::xdg;
+use stilra_os_api::xdg;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;

@@ -12,6 +12,7 @@
 //! ```
 
 pub mod archive;
+#[cfg(test)]
 mod atomic;
 pub mod base64;
 pub mod file_tree;
@@ -21,12 +22,9 @@ pub mod filename;
 mod hex;
 pub mod mountinfo;
 pub mod permissions;
-pub mod private_socket;
 pub mod programs;
 pub mod random;
 pub mod sha256;
-pub mod time;
 pub mod usage;
-pub mod xdg;
 
-pub use atomic::{AtomicWrite, PreparedWrite};
+pub use stilra_os_api::{AtomicWrite, PreparedWrite, private_socket, time, xdg};

@@ -10,7 +10,7 @@ use std::{
 /// Unknown or malformed tokens stay literal. Replacement values are used once.
 ///
 /// ```text
-/// use stilra_os::xdg::expand_path;
+/// use stilra_os_api::xdg::expand_path;
 /// let path = expand_path("${HOME}/My Files", |name| {
 ///     (name == "HOME").then(|| "/home/alex".into())
 /// }, |_| None);
@@ -104,7 +104,7 @@ fn name_len(input: &str) -> usize {
 ///
 /// ```no_run
 /// use std::path::Path;
-/// let path = stilra_os::xdg::resolve_path("$HOME/My Files", Path::new("/"));
+/// let path = stilra_os_api::xdg::resolve_path("$HOME/My Files", Path::new("/"));
 /// ```
 pub fn resolve_path(input: &str, current: &Path) -> PathBuf {
     current.join(expand_path(

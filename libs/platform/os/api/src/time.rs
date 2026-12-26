@@ -9,7 +9,7 @@ use std::{num::NonZeroU32, sync::OnceLock};
 /// ```text
 /// use std::time::Duration;
 ///
-/// let timeout = Duration::from_secs(5) / stilra_os::time::scale();
+/// let timeout = Duration::from_secs(5) / stilra_os_api::time::scale();
 /// assert!(timeout <= Duration::from_secs(5));
 /// ```
 #[inline]

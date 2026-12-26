@@ -182,6 +182,7 @@ jobs:
           cargo test --locked --no-run --timings \
             -p stilra-dev -p stilra-tool-common -p stilra-login -p stilra-bench -p stilra-profile \
             -p stilra-trace -p stilra-microbench \
+            -p stilra-os-api -p stilra-icons-api -p stilra-desktop-api \
             -p stilra-sys -p stilra-sys-proc -p stilra-sys-net -p stilra-os -p stilra-wlclient -p stilra-app \
             -p stilra-icons -p stilra-image -p stilra-network -p stilra-samba-admin -p files-ops -p stilra-files -p stilra-seek \
             -p stilra-screenshot-editor -p stilra-task-manager -p stilra-ui -p stilra-ui-core -p wm-portal-picker \
@@ -234,6 +235,7 @@ jobs:
             -p stilra-screenshot-editor -p stilra-screenshot -p stilra-task-manager
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
             -p stilra-trace -p stilra-microbench \
+            -p stilra-os-api -p stilra-icons-api -p stilra-desktop-api \
             -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app \
             -p stilra-icons -p stilra-image -p stilra-network -p stilra-mpris \
             -p stilra-bluetooth -p files-ops -p stilra-samba-admin -p stilra-files -p stilra-seek \
@@ -306,15 +308,17 @@ jobs:
       - name: Check the smoke runner and package scope
         shell: bash tools/scripts/dev/run --tee ci-check-desktop-tooling -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo nextest run --locked -p stilra-dev --bin stilra-dev -E 'test(de_smoke::) | test(package_scope)'
+          cargo nextest run --locked -p stilra-dev --bin stilra-dev -E 'test(de_smoke::) | test(package_scope) | test(crates::thin::)'
       - name: Verify process, transfer and asset owners
         shell: bash tools/scripts/dev/run --tee ci-verify-process-transfer-and-asset-owners -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo nextest run --locked --lib \
+            -p stilra-os-api -p stilra-icons-api -p stilra-desktop-api \
             -p stilra-sys -p stilra-sys-proc -p stilra-os -p stilra-wlclient -p stilra-app -p stilra-icons \
             -p stilra-image --features "$DEV_FEATURES" -E '
               (package(stilra-sys) & test(fs::)) | (package(stilra-sys-proc) & test(process_output::))
               | (package(stilra-os) & test(file_tree::tests::)) | package(stilra-wlclient)
+              | package(stilra-os-api) | package(stilra-icons-api) | package(stilra-desktop-api)
               | (package(stilra-app) & test(timed_overlay::)) | package(stilra-icons)
               | (package(stilra-image) & test(thumbnail::disk::tests))'
       - name: Verify desktop workflow recovery

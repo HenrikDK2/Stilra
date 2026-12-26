@@ -15,6 +15,8 @@
 //! - Among UNSAFE_CRATES only the SYS_EDGES edges exist: core and pixels are leaves, the others
 //!   build on core alone, so a crate that needs one of them never compiles the rest.
 
+pub(super) mod thin;
+
 use super::crates_scan;
 pub use super::crates_tables::SYS_EDGES;
 use super::crates_tables::{COMPONENT_TIERS, HARNESS, HARNESS_HOSTS, TEST_ONLY, TOOL_EDGES};
@@ -318,7 +320,8 @@ fn check(args: &[String]) -> Result<()> {
 pub fn references(list: &[Package]) -> Result<BTreeMap<String, Vec<String>>> {
     let graph = Graph::new(list)?;
 
-    Ok(crates_scan::scan(&graph, &mut Vec::new()))
+    let mut sources = thin::Sources::new(&graph);
+    Ok(crates_scan::scan(&graph, &mut Vec::new(), &mut sources))
 }
 
 /// Check the graph and print the summary. Returns the include references.
@@ -334,7 +337,12 @@ pub(crate) fn verified_references(
 ) -> Result<BTreeMap<String, Vec<String>>> {
     let graph = Graph::new(list)?;
     let mut problems = graph.dependency_problems(verbose);
-    let found = crates_scan::scan(&graph, &mut problems);
+    let mut sources = thin::Sources::new(&graph);
+    let found = crates_scan::scan(&graph, &mut problems, &mut sources);
+
+    if let Err(error) = sources.check() {
+        problems.push(error);
+    }
 
     if !problems.is_empty() {
         return Err(format!(

@@ -11,7 +11,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 
 /// Filesystem timestamps tick every few milliseconds; a directory modified
 /// within this window of the scan could change again without a new mtime.

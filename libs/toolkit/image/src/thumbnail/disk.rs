@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 use stilra_sys::{
     fs::{open_regular, read_regular_limited},
     memory::{pixel_bytes, pixel_bytes_mut},

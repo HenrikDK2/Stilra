@@ -11,7 +11,7 @@ use std::{
     os::unix::fs::FileExt,
     path::{Path, PathBuf},
 };
-use stilra_os::xdg;
+use stilra_os_api::xdg;
 pub use wm_core::sprite::Image;
 
 /// Where and what to look up; `from_env` reads the libXcursor variables.

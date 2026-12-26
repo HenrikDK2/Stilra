@@ -396,7 +396,7 @@ dependencies = [
  "stilra-log",
  "stilra-mpris",
  "stilra-notifications",
- "stilra-os",
+ "stilra-os-api",
  "stilra-pulse",
  "stilra-sys",
  "stilra-test",
@@ -415,6 +415,7 @@ dependencies = [
  "stilra-login",
  "stilra-network",
  "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
  "stilra-sys-net",
  "stilra-sys-proc",
@@ -659,7 +660,7 @@ dependencies = [
  "stilra-color",
  "stilra-font",
  "stilra-log",
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
  "stilra-test",
 ]
@@ -688,6 +689,7 @@ name = "stilra-desktop"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+ "stilra-desktop-api",
  "stilra-icons",
  "stilra-log",
  "stilra-microbench",
@@ -696,6 +698,13 @@ dependencies = [
  "stilra-sys-proc",
  "stilra-test",
  "stilra-trace",
+]
+
+[[package]]
+name = "stilra-desktop-api"
+version = "0.1.0"
+dependencies = [
+ "stilra-icons-api",
 ]
 
 [[package]]
@@ -774,6 +783,7 @@ dependencies = [
  "stilra-image",
  "stilra-microbench",
  "stilra-os",
+ "stilra-os-api",
  "stilra-raster",
  "stilra-sys",
 ]
@@ -799,7 +809,7 @@ dependencies = [
  "stilra-lock-screen",
  "stilra-log",
  "stilra-login",
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
  "stilra-time",
  "stilra-ui",
@@ -810,15 +820,21 @@ dependencies = [
 name = "stilra-icons"
 version = "0.1.0"
 dependencies = [
+ "stilra-icons-api",
  "stilra-image",
  "stilra-log",
  "stilra-microbench",
  "stilra-os",
+ "stilra-os-api",
  "stilra-raster",
  "stilra-svg",
  "stilra-sys",
  "stilra-sys-dmabuf",
 ]
+
+[[package]]
+name = "stilra-icons-api"
+version = "0.1.0"
 
 [[package]]
 name = "stilra-image"
@@ -828,6 +844,7 @@ dependencies = [
  "png",
  "stilra-microbench",
  "stilra-os",
+ "stilra-os-api",
  "stilra-svg",
  "stilra-sys",
  "stilra-test",
@@ -844,7 +861,7 @@ dependencies = [
  "stilra-journey",
  "stilra-log",
  "stilra-microbench",
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
 ]
 
@@ -932,7 +949,7 @@ dependencies = [
  "stilra-log",
  "stilra-login",
  "stilra-microbench",
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
  "stilra-test",
  "stilra-time",
@@ -952,7 +969,7 @@ name = "stilra-login"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
 ]
 
@@ -976,7 +993,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-announce",
  "stilra-dbus",
- "stilra-desktop",
+ "stilra-desktop-api",
  "stilra-sys",
  "stilra-sys-net",
 ]
@@ -1019,8 +1036,16 @@ name = "stilra-os"
 version = "0.1.0"
 dependencies = [
  "stilra-file-uri",
+ "stilra-os-api",
  "stilra-sys",
  "stilra-sys-net",
+]
+
+[[package]]
+name = "stilra-os-api"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
 ]
 
 [[package]]
@@ -1212,7 +1237,7 @@ dependencies = [
  "stilra-image",
  "stilra-journey",
  "stilra-log",
- "stilra-os",
+ "stilra-os-api",
  "stilra-screenshot-editor",
  "stilra-sys",
 ]
@@ -1356,7 +1381,7 @@ dependencies = [
 name = "stilra-test"
 version = "0.1.0"
 dependencies = [
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
  "stilra-sys-profiling",
 ]
@@ -1377,7 +1402,7 @@ name = "stilra-trace"
 version = "0.1.0"
 dependencies = [
  "stilra-microbench",
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
  "stilra-sys-net",
  "stilra-sys-proc",
@@ -1793,7 +1818,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-config",
  "stilra-log",
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
  "wm-core",
 ]
@@ -1845,7 +1870,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-input",
  "stilra-keymap",
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
  "stilra-sys-display",
  "stilra-trace",
@@ -1872,7 +1897,7 @@ dependencies = [
  "stilra-display",
  "stilra-log",
  "stilra-login",
- "stilra-os",
+ "stilra-os-api",
  "stilra-scale",
  "stilra-sys",
  "stilra-sys-display",
@@ -1902,7 +1927,7 @@ dependencies = [
  "stilra-config",
  "stilra-image",
  "stilra-keymap",
- "stilra-os",
+ "stilra-os-api",
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-ui",
@@ -1926,7 +1951,7 @@ name = "wm-profile-report"
 version = "0.1.0"
 dependencies = [
  "stilra-microbench",
- "stilra-os",
+ "stilra-os-api",
  "stilra-score",
  "stilra-sys",
  "stilra-sys-profiling",

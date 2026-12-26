@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_os::random;
+use stilra_os_api::random;
 
 /// File extensions included in wallpaper folder scans, compared case-insensitively.
 const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "webp", "pgm", "ppm", "pnm"];

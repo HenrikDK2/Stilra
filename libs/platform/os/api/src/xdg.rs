@@ -4,7 +4,7 @@
 //! to their `$HOME` default; [`runtime_dir`] has none.
 //!
 //! ```no_run
-//! let config = stilra_os::xdg::config_home().map(|dir| dir.join("stilra/config"));
+//! let config = stilra_os_api::xdg::config_home().map(|dir| dir.join("stilra/config"));
 //! ```
 
 use std::{
@@ -72,7 +72,7 @@ pub fn runtime_dir() -> Option<PathBuf> {
 /// `$XDG_PICTURES_DIR`, else the entry of `user-dirs.dirs`, else `~/Pictures`.
 ///
 /// ```no_run
-/// let shots = stilra_os::xdg::pictures_dir().map(|dir| dir.join("Screenshots"));
+/// let shots = stilra_os_api::xdg::pictures_dir().map(|dir| dir.join("Screenshots"));
 /// ```
 pub fn pictures_dir() -> Option<PathBuf> {
     named_user_dir("XDG_PICTURES_DIR", "Pictures")
@@ -99,7 +99,7 @@ fn user_dirs_entry(variable: &str) -> Option<PathBuf> {
 /// ```text
 /// use std::path::Path;
 /// let source = r#"XDG_DOWNLOAD_DIR="$HOME/My Downloads""#;
-/// let dir = stilra_os::xdg::parse_user_dir(source, Path::new("/home/sam"), "XDG_DOWNLOAD_DIR");
+/// let dir = stilra_os_api::xdg::parse_user_dir(source, Path::new("/home/sam"), "XDG_DOWNLOAD_DIR");
 /// assert_eq!(dir.unwrap(), Path::new("/home/sam/My Downloads"));
 /// ```
 pub fn parse_user_dir(text: &str, home: &Path, variable: &str) -> Option<PathBuf> {

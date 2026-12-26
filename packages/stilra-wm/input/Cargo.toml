@@ -9,7 +9,7 @@ workspace = true
 [dependencies]
 stilra-input = { workspace = true }
 stilra-keymap = { workspace = true }
-stilra-os = { workspace = true }
+stilra-os-api = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-display = { workspace = true }
 stilra-trace.workspace = true

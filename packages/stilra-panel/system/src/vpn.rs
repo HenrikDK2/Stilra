@@ -9,7 +9,7 @@ use std::{
     io,
     path::{Path, PathBuf},
 };
-use stilra_os::{AtomicWrite, xdg};
+use stilra_os_api::{AtomicWrite, xdg};
 
 /// UUIDs are short; ignore anything larger than a corrupt or hostile file.
 const MAX_LEN: usize = 64;

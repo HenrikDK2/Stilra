@@ -14,7 +14,7 @@ mod file_art;
 mod file_symbols;
 mod hold;
 mod index;
-pub mod keyfile;
+pub use stilra_icons_api::keyfile;
 mod load;
 mod lookup;
 mod pixel_icon;

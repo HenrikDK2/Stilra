@@ -295,7 +295,7 @@ dependencies = [
  "stilra-color",
  "stilra-font",
  "stilra-log",
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
 ]
 
@@ -308,16 +308,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "stilra-file-uri"
-version = "0.1.0"
-
-[[package]]
 name = "stilra-font"
 version = "0.1.0"
 dependencies = [
  "harfrust",
  "stilra-image",
- "stilra-os",
+ "stilra-os-api",
  "stilra-raster",
  "stilra-sys",
 ]
@@ -341,12 +337,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "stilra-os"
+name = "stilra-os-api"
 version = "0.1.0"
 dependencies = [
- "stilra-file-uri",
  "stilra-sys",
- "stilra-sys-net",
 ]
 
 [[package]]
@@ -390,7 +384,7 @@ dependencies = [
 name = "stilra-trace"
 version = "0.1.0"
 dependencies = [
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
  "stilra-sys-net",
  "stilra-sys-proc",

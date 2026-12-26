@@ -69,7 +69,7 @@ impl Disk {
     /// `None` when the cache directory is missing, unsafe or not the user's own.
     pub fn open(requested: &[&str], icon_dirs: &[PathBuf], pixmaps: &[PathBuf]) -> Option<Self> {
         Self::open_in(
-            &stilra_os::xdg::cache_home()?,
+            &stilra_os_api::xdg::cache_home()?,
             requested,
             icon_dirs,
             pixmaps,

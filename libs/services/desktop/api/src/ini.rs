@@ -1,12 +1,12 @@
-//! Sections of `.desktop`-style key files over the shared `stilra_icons` line parser.
+//! Sections of `.desktop`-style key files over the shared keyfile scanner.
 
 use super::Locale;
-use stilra_icons::keyfile::{self, Line};
+use crate::keyfile::{self, Line};
 
 /// One `[Name]` group with its `key=value` lines in file order.
 ///
 /// ```text
-/// use stilra_desktop::ini;
+/// use stilra_desktop_api::ini;
 ///
 /// let sections = ini::parse("[Group]\nKey=value\nKey[de]=Wert\n");
 /// let group = ini::section(&sections, "Group").unwrap();
@@ -60,7 +60,7 @@ pub fn parse(text: &str) -> Vec<Section> {
 
 /// Parses only `group`, keeping the keys `keep` accepts; everything else is
 /// skipped without allocating. Stops at the first group after `group`.
-pub(crate) fn parse_group(text: &str, group: &str, keep: impl Fn(&str) -> bool) -> Option<Section> {
+pub fn parse_group(text: &str, group: &str, keep: impl Fn(&str) -> bool) -> Option<Section> {
     let mut found: Option<Section> = None;
 
     for line in keyfile::selected(text, keep) {
@@ -95,7 +95,7 @@ pub fn section<'a>(sections: &'a [Section], name: &str) -> Option<&'a Section> {
 /// Splits a semicolon-separated list value (`.desktop` style); `\;` is a literal semicolon.
 ///
 /// ```text
-/// use stilra_desktop::ini;
+/// use stilra_desktop_api::ini;
 ///
 /// assert_eq!(ini::semicolon_list("a;b\\;c;"), ["a", "b;c"]);
 /// ```
@@ -128,7 +128,7 @@ pub fn semicolon_list(value: &str) -> Vec<String> {
 /// Resolves the string escapes `\s \n \t \r \\`; unknown escapes stay as written.
 ///
 /// ```text
-/// use stilra_desktop::ini;
+/// use stilra_desktop_api::ini;
 ///
 /// assert_eq!(ini::unescape("a\\sb\\\\c"), "a b\\c");
 /// ```
