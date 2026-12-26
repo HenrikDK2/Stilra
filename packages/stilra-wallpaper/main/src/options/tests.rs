@@ -75,6 +75,7 @@ fn shared_reset_obeys_file_order_and_only_config_reserves_default() {
     let Parsed::Change(image) = parse_option("--image", "@default".into()).unwrap() else {
         panic!("expected an image path");
     };
+
     let mut cli = Settings::defaults();
     cli.apply(&image);
     assert_eq!(cli.path.as_deref(), Some("@default".as_ref()));

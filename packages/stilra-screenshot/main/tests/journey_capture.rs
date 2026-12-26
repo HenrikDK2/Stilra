@@ -118,6 +118,7 @@ fn capture_editor() {
         click(journey, (410, 335), BUTTON_LEFT);
         journey.key("Ctrl+Shift+z");
         journey.until_frame("Redo restores the rectangle", rectangle);
+
         interrupt_crop(journey, rectangle);
         journey.key("Tab");
         journey.key("Return");
@@ -148,18 +149,21 @@ fn interrupt_crop(journey: &mut Journey, rectangle: impl Fn(&stilra_journey::Fra
         for _ in 0..tabs {
             journey.key("Tab");
         }
+
         journey.key("Return");
         journey.button(BUTTON_LEFT, false);
         if tabs == 1 {
             journey.until_frame("Region leaves the old crop", |f| !rectangle(f));
             journey.key("Escape");
         }
+
         journey.until_frame("the interrupted crop keeps the mark", &rectangle);
         journey.key("Ctrl+z");
         journey.until_frame("Undo after interrupting Crop", |f| !rectangle(f));
         journey.key("Ctrl+Shift+z");
         journey.until_frame("Redo after interrupting Crop", &rectangle);
     }
+
     click(journey, (372, 752), BUTTON_LEFT); // Select resets keyboard focus
 }
 

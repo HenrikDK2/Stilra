@@ -43,6 +43,7 @@ fn mode_and_tool_interruptions_preserve_both_history_stacks() {
             current.marks.begin(Tool::Pen, (x, 5), Rgba::BLACK, 3);
             current.marks.finish(String::new());
         }
+
         current.marks.undo();
         let mut previous = Some((restart(&mut current, 1, bounds), Mode::Window));
         current.crop.press(80, 80);
@@ -69,6 +70,7 @@ fn mode_and_tool_interruptions_preserve_both_history_stacks() {
             }
             _ => unreachable!(),
         };
+
         assert_eq!(restored.crop.rect(), Some(crop));
         assert!(restored.confirmed && !restored.crop.dragging());
         let marks = &mut restored.marks;
