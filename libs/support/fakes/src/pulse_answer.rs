@@ -102,10 +102,8 @@ pub fn answer(state: &mut State, command: u32, body: &[u8]) -> Outcome {
             None => Err(REFUSED.into()),
         },
         GET_CLIENT_INFO_LIST => none(state.apps.list_clients()),
-        SUBSCRIBE => {
-            state.apps.mask = tail_number(body);
-            none(vec![])
-        }
+        SUBSCRIBE if body.len() == 5 && body[0] == b'L' => none(vec![]),
+        SUBSCRIBE => Err("invalid subscription mask".into()),
         SET_SINK_VOLUME => {
             if body.len() < 10 || &body[body.len() - 10..body.len() - 8] != b"v\x02" {
                 return Err(format!("sink volume body {body:?}"));

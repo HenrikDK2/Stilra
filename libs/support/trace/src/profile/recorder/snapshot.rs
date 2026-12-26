@@ -83,7 +83,7 @@ impl Snapshot {
         if first != 0 {
             self.samples = Arc::new(self.samples[first..].into());
         }
-        self.started_ns = self.started_ns.max(cutoff);
+        self.started_ns = self.started_ns.max(cutoff).min(self.ended_ns);
         self
     }
 

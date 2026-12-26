@@ -32,33 +32,64 @@ pub struct Sandbox {
 
 /// Every host pid in pid namespace `inode`.
 pub fn processes_in(inode: u64) -> Vec<u32> {
-    let Ok(entries) = fs::read_dir("/proc") else {
-        return Vec::new();
-    };
-
-    entries
-        .flatten()
-        .filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok())
-        .filter(|pid| namespace_of(*pid) == Some(inode))
-        .collect()
+    scan(std::path::Path::new("/proc"), inode).expect("observe sandbox processes")
 }
 
-fn namespace_of(pid: u32) -> Option<u64> {
-    let link = fs::read_link(format!("/proc/{pid}/ns/pid")).ok()?;
-    let text = link.to_str()?;
-
-    text.strip_prefix("pid:[")?.strip_suffix(']')?.parse().ok()
+fn scan(root: &std::path::Path, inode: u64) -> io::Result<Vec<u32>> {
+    scan_with(root, inode, read_namespace)
 }
 
-fn children(pid: u32) -> Vec<u32> {
-    fs::read_to_string(format!("/proc/{pid}/task/{pid}/children"))
-        .unwrap_or_default()
+fn scan_with(
+    root: &std::path::Path,
+    inode: u64,
+    namespace: impl Fn(&std::path::Path) -> io::Result<u64>,
+) -> io::Result<Vec<u32>> {
+    use std::os::unix::fs::MetadataExt;
+    let uid = fs::metadata("/proc/self")?.uid();
+    let mut pids = Vec::new();
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+            continue;
+        };
+        match namespace(&entry.path()) {
+            Ok(found) if found == inode => pids.push(pid),
+            Ok(_) => {}
+            Err(error)
+                if error.kind() == io::ErrorKind::NotFound && !entry.path().try_exists()? => {}
+            // Bubblewrap runs as this uid; unrelated host users may hide their namespaces.
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                match entry.metadata() {
+                    Ok(owner) if owner.uid() != uid => {}
+                    Ok(_) => return Err(error),
+                    Err(gone) if gone.kind() == io::ErrorKind::NotFound => {}
+                    Err(other) => return Err(other),
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(pids)
+}
+fn read_namespace(process: &std::path::Path) -> io::Result<u64> {
+    let link = fs::read_link(process.join("ns/pid"))?;
+    link.to_str()
+        .and_then(|s| s.strip_prefix("pid:["))
+        .and_then(|s| s.strip_suffix(']'))
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| io::Error::other("invalid pid namespace"))
+}
+
+fn namespace_of(pid: u32) -> io::Result<u64> {
+    read_namespace(&std::path::Path::new("/proc").join(pid.to_string()))
+}
+fn children(pid: u32) -> io::Result<Vec<u32>> {
+    fs::read_to_string(format!("/proc/{pid}/task/{pid}/children"))?
         .split_whitespace()
-        .filter_map(|pid| pid.parse().ok())
+        .map(|pid| pid.parse().map_err(io::Error::other))
         .collect()
 }
 
-/// Environment of every process in the case: nothing from the host but the dev-shell paths.
 pub fn environment(host: &Host, extra: &[(&str, String)]) -> Vec<(String, OsString)> {
     let runtime = flags::runtime_dir(host.uid);
     let home = flags::HOME;
@@ -173,8 +204,13 @@ impl Sandbox {
         processes_in(self.namespace)
             .into_iter()
             .filter(|pid| {
-                fs::read_to_string(format!("/proc/{pid}/comm"))
-                    .is_ok_and(|text| text.trim() == comm)
+                fs::read_to_string(format!("/proc/{pid}/comm")).map_or_else(
+                    |error| match error.kind() {
+                        io::ErrorKind::NotFound => false,
+                        _ => panic!("read process {pid}: {error}"),
+                    },
+                    |text| text.trim() == comm,
+                )
             })
             .collect()
     }
@@ -183,7 +219,7 @@ impl Sandbox {
     pub fn teardown(mut self) -> io::Result<Vec<u32>> {
         self.stop()?;
 
-        Ok(processes_in(self.namespace))
+        scan(std::path::Path::new("/proc"), self.namespace)
     }
 
     fn stop(&mut self) -> io::Result<()> {

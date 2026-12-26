@@ -70,26 +70,27 @@ pub(crate) fn settle(desktop: &mut Desktop) -> io::Result<()> {
     ))
 }
 
-fn archives(home: &Path) -> Vec<PathBuf> {
-    fs::read_dir(home)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("stilra-report-") && name.ends_with(".zip"))
-        })
-        .collect()
+fn archives(home: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(home)? {
+        let path = entry?.path();
+        if path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|name| name.starts_with("stilra-report-") && name.ends_with(".zip"))
+        {
+            paths.push(path);
+        }
+    }
+    Ok(paths)
 }
 
 /// Wait for `ready` on a 10 ms tick (a log line and a written file have no event source).
-fn until<T>(what: &str, mut ready: impl FnMut() -> Option<T>) -> io::Result<T> {
+fn until<T>(what: &str, mut ready: impl FnMut() -> io::Result<Option<T>>) -> io::Result<T> {
     let deadline = Instant::now() + STEP;
 
     loop {
-        if let Some(found) = ready() {
+        if let Some(found) = ready()? {
             return Ok(found);
         }
 
@@ -120,17 +121,22 @@ fn banner_check(archive: &Path, work: &Path) -> io::Result<()> {
         .find(|path| path.is_file())
         .ok_or_else(|| io::Error::other("no wm.trace.json in the profile zip"))?;
     let text = fs::read_to_string(trace)?;
-    let events: Vec<&str> = text.split("\"name\":").skip(1).collect();
-    let gated = events.iter().any(|event| {
-        event.starts_with("\"surface-lazy-gate\"")
-            && event
-                .split("\"arg1\":")
-                .nth(1)
-                .and_then(|rest| rest.split([',', '}']).next())
-                .and_then(|number| number.trim().parse::<u64>().ok())
-                .is_some_and(|arg| arg & BANNER_GATE != 0)
-    });
-
+    let trace = stilra_json::parse(text.as_bytes())?;
+    let events = trace.path("traceEvents").items();
+    if events.is_empty() {
+        return Err(io::Error::other("missing trace events"));
+    }
+    let mut gated = false;
+    for event in events
+        .iter()
+        .filter(|event| event.path("name").s() == "surface-lazy-gate")
+    {
+        let flags = event
+            .path("args.arg1")
+            .as_i128()
+            .ok_or_else(|| io::Error::other("missing banner gate flags"))?;
+        gated |= flags & i128::from(BANNER_GATE) != 0;
+    }
     if gated {
         return Err(io::Error::other(
             "profiling showed a banner (lazy gate bit 16)",
@@ -139,7 +145,7 @@ fn banner_check(archive: &Path, work: &Path) -> io::Result<()> {
 
     if events
         .iter()
-        .any(|event| event.starts_with("\"scale\"") && event.contains("\"ph\":\"X\""))
+        .any(|e| e.path("name").s() == "scale" && e.path("ph").s() == "X")
     {
         return Err(io::Error::other("CPU scale stage on a Vulkan session"));
     }
@@ -165,7 +171,7 @@ fn answer_and_collect(desktop: &mut Desktop) -> io::Result<PathBuf> {
         chord(desktop.control(), &[key])?;
     }
 
-    let archive = until("the profile zip", || archives(&home).pop())?;
+    let archive = until("the profile zip", || Ok(archives(&home)?.pop()))?;
     let capture = member(&archive, "/capture.json")?;
 
     if !capture.contains(&format!("\"workload\": \"{WORKLOAD}\"")) {
@@ -183,22 +189,24 @@ fn steps(desktop: &mut Desktop) -> io::Result<()> {
         |desktop: &Desktop, needle: &str| desktop.log_tail("wm.log", 1 << 20).contains(needle);
     chord(desktop.control(), &[KEY_SUPER, KEY_LEFTSHIFT, KEY_F12])?;
     until("the recording notice", || {
-        log(
+        Ok(log(
             desktop,
             "Profiling… press Super+Shift+F12 again to stop and save",
         )
-        .then_some(())
+        .then_some(()))
     })?;
     desktop.control().advance_clock(31_000_000_000)?;
 
-    if log(desktop, SAVING) || !archives(&home).is_empty() {
+    if log(desktop, SAVING) || !archives(&home)?.is_empty() {
         return Err(io::Error::other(
             "the recording ended before the second press",
         ));
     }
 
     chord(desktop.control(), &[KEY_SUPER, KEY_LEFTSHIFT, KEY_F12])?;
-    until("the saving notice", || log(desktop, SAVING).then_some(()))?;
+    until("the saving notice", || {
+        Ok(log(desktop, SAVING).then_some(()))
+    })?;
     let archive = answer_and_collect(desktop)?;
 
     banner_check(&archive, &home)
@@ -220,36 +228,61 @@ fn run(host: &Host, index: usize) -> io::Result<()> {
     )
 }
 
-fn segments(home: &Path) -> bool {
-    let Ok(sessions) = fs::read_dir(home.join("state/stilra/profiles")) else {
-        return false;
+fn segments(home: &Path) -> io::Result<bool> {
+    let sessions = match fs::read_dir(home.join("state/stilra/profiles")) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        result => result?,
     };
-
-    sessions.flatten().any(|session| {
-        fs::read_dir(session.path())
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|file| file.file_name().to_string_lossy().ends_with(".seg"))
-    })
+    for entry in sessions {
+        let session = entry?;
+        if !session.file_type()?.is_dir() {
+            continue;
+        }
+        for file in fs::read_dir(session.path())? {
+            if file?.file_name().to_string_lossy().ends_with(".seg") {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// The one member of the zip whose name ends with `suffix`, as text.
 fn member(archive: &Path, suffix: &str) -> io::Result<String> {
-    let listing = Command::new("unzip").arg("-Z1").arg(archive).output()?;
-    let names = String::from_utf8_lossy(&listing.stdout).into_owned();
-    let name = names
-        .lines()
-        .find(|name| name.ends_with(suffix))
-        .ok_or_else(|| io::Error::other(format!("no {suffix} in the profile zip")))?;
-    let out = Command::new("unzip")
-        .arg("-p")
-        .arg(archive)
-        .arg(name)
-        .output()?;
-
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    let names = listing(archive)?;
+    let mut matches = names.lines().filter(|name| name.ends_with(suffix));
+    let name = matches
+        .next()
+        .ok_or_else(|| io::Error::other(format!("no {suffix} in zip")))?;
+    if matches.next().is_some() {
+        return Err(io::Error::other(format!("duplicate {suffix}")));
+    }
+    output(
+        Command::new("unzip")
+            .arg("-p")
+            .arg(archive)
+            .arg(name)
+            .output()?,
+    )
 }
+
+fn output(result: std::process::Output) -> io::Result<String> {
+    if !result.status.success() {
+        return Err(io::Error::other(format!(
+            "unzip {}: {}",
+            result.status,
+            String::from_utf8_lossy(&result.stderr)
+        )));
+    }
+    String::from_utf8(result.stdout).map_err(io::Error::other)
+}
+
+fn listing(archive: &Path) -> io::Result<String> {
+    output(Command::new("unzip").arg("-Z1").arg(archive).output()?)
+}
+
+mod index;
+use index::validate_index;
 
 fn session_steps(desktop: &mut Desktop) -> io::Result<()> {
     let home = desktop.dir.home.clone();
@@ -261,7 +294,7 @@ fn session_steps(desktop: &mut Desktop) -> io::Result<()> {
     // The terminal repaints without pause; the recorder drains a segment each time a sample
     // lane fills (volume, not time), so the first one appears after real repaints.
     until("a session segment on the disk", || {
-        segments(&home).then_some(())
+        Ok(segments(&home)?.then_some(()))
     })?;
 
     chord(desktop.control(), &[KEY_SUPER, KEY_LEFTSHIFT, KEY_F12])?;
@@ -269,15 +302,7 @@ fn session_steps(desktop: &mut Desktop) -> io::Result<()> {
     let index = member(&archive, "session-segments/index.json")?;
     let status = member(&archive, "/session.recording.json")?;
 
-    if !index.contains("first_ns")
-        || !status.contains("\"enabled\":true")
-        || status.contains("\"segments\":0,")
-    {
-        return Err(io::Error::other(format!(
-            "session zip incomplete: {status}"
-        )));
-    }
-
+    validate_index(&index, &status, &listing(&archive)?)?;
     banner_check(&archive, &home)
 }
 
@@ -304,3 +329,6 @@ pub const SESSION: Case = Case {
     risk: "STILRA_PROFILE=1 never drains segments to disk, or the save omits the recorded session",
     run: run_session,
 };
+
+#[cfg(test)]
+mod tests;

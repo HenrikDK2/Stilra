@@ -30,10 +30,25 @@ fn document(count: usize) -> String {
 fn main() {
     let mut bench = Bench::from_args();
 
+    let unique = (0..5000)
+        .map(|i| format!(r#"{{"path/{i}":1}}"#))
+        .collect::<Vec<_>>()
+        .join(",");
+    let cold = format!(r#"{{"events":[{unique},{}]}}"#, document(100));
+    bench.run("parse/path-churn", || {
+        parse(black_box(cold.as_bytes())).unwrap()
+    });
     for count in [100, 10_000] {
         let text = document(count);
         bench.run(&format!("parse/events{count}"), || {
             parse(black_box(text.as_bytes())).unwrap()
+        });
+        bench.run(&format!("lazy/events{count}"), || {
+            let bytes = black_box(text.as_bytes());
+            let (_, ranges) = stilra_json::parse_split(bytes, "events").unwrap();
+            for range in ranges.unwrap() {
+                black_box(stilra_json::parse_range(bytes, range).unwrap());
+            }
         });
         let value = parse(text.as_bytes()).unwrap();
         bench.run(&format!("dumps/events{count}"), || {

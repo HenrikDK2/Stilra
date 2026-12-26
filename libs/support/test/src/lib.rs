@@ -32,5 +32,5 @@ pub use process::KillOnDrop;
 pub use robustness::{AllocationCap, robustness, robustness_capped};
 pub use sandbox::Sandbox;
 pub use stilra_sys_profiling::allocation_probe::AllocationProbe;
-pub use wait::{HANG_TIMEOUT, Ready, wait_readable, wait_ready, wait_until};
+pub use wait::{Deadline, HANG_TIMEOUT, Ready, wait_readable, wait_ready, wait_until};
 pub use watchdog::Watchdog;

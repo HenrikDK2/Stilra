@@ -2,8 +2,8 @@ use std::{fmt::Write as _, fs::File, io};
 
 use super::{LOGGER, directory, rotation};
 
-/// Open the append-only file for combined app output. Files over 2 MiB are trimmed, those of
-/// other running apps included. The file remains writable after the launcher exits.
+/// Open the append-only file for combined app output. Trim this app’s output above 2 MiB.
+/// Idle cleanup handles other apps. The file remains writable after the launcher exits.
 /// Returns `None` if persistent logging is inactive.
 ///
 /// ```no_run
@@ -26,13 +26,11 @@ pub fn capture_app_output(app_id: &str) -> io::Result<Option<File>> {
     let apps = directory()
         .ok_or_else(|| io::Error::other("no state directory"))?
         .join("apps");
-    rotation::create_directory(&apps)?;
-
-    if let Err(error) = rotation::trim_all(&apps) {
-        crate::warn!("log", "trim app output: {error}");
-    }
-
-    rotation::open_at_launch(&apps, &file_name(app_id)).map(Some)
+    open(&apps, app_id).map(Some)
+}
+fn open(apps: &std::path::Path, app_id: &str) -> io::Result<File> {
+    rotation::create_directory(apps)?;
+    rotation::open_at_launch(apps, &file_name(app_id))
 }
 
 /// Trim the output of running apps that outgrew 2 MiB since they were launched. Blocks on the
@@ -74,4 +72,17 @@ fn file_name(app_id: &str) -> String {
     }
 
     name
+}
+
+#[test]
+fn launch_leaves_unrelated_rotation_for_idle() {
+    let root = std::env::temp_dir().join(format!("log-launch-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let large = root.join("other.log");
+    std::fs::write(&large, vec![1; 3 << 20]).unwrap();
+    open(&root, "editor").unwrap();
+    assert_eq!(std::fs::metadata(&large).unwrap().len(), 3 << 20);
+    rotation::trim_all(&root).unwrap();
+    assert_eq!(std::fs::metadata(&large).unwrap().len(), 0);
+    std::fs::remove_dir_all(root).unwrap();
 }

@@ -23,7 +23,21 @@ const CLIENT_MESSAGE: u8 = 33;
 const SOURCE_APPLICATION: u32 = 1;
 
 pub(crate) fn wait_byte(fifo: &Path) -> io::Result<()> {
-    std::fs::File::open(fifo)?.read_exact(&mut [0u8; 1])
+    byte_before(fifo, stilra_test::Deadline::after(crate::bus::TIMEOUT))
+}
+
+fn byte_before(fifo: &Path, end: stilra_test::Deadline) -> io::Result<()> {
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut reader = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(stilra_sys::syscall::O_NONBLOCK)
+        .open(fifo)?;
+    let left = end.remaining();
+    if left.is_zero() || !stilra_sys::event::wait_readable(reader.as_fd(), left)? {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    reader.read_exact(&mut [0])
 }
 
 /// A 300x200 window of `color`, named `label`, not yet mapped.
@@ -216,4 +230,52 @@ pub fn dri3(mut x: X, label: &str, fifo: &Path, result: &Path) -> io::Result<()>
     std::fs::write(result, format!("dri3={}\n", u8::from(present)))?;
 
     wait_byte(fifo)
+}
+
+#[test]
+fn absent_fifo_writer_times_out() {
+    let root = stilra_test::Sandbox::new("x11-fifo");
+    let path = root.join("fifo");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert_eq!(
+        byte_before(
+            &path,
+            stilra_test::Deadline::after(std::time::Duration::ZERO)
+        )
+        .unwrap_err()
+        .kind(),
+        io::ErrorKind::TimedOut
+    );
+}
+
+#[test]
+fn short_input_expires_with_a_writer_still_open() {
+    use std::io::Write;
+    let root = stilra_test::Sandbox::new("short-x11");
+    let path = root.join("fifo");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut held = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .unwrap();
+    held.write_all(b"x").unwrap();
+    wait_byte(&path).unwrap();
+    let end = stilra_test::Deadline::after(std::time::Duration::from_millis(20));
+    assert_eq!(
+        byte_before(&path, end).unwrap_err().kind(),
+        io::ErrorKind::TimedOut
+    );
 }

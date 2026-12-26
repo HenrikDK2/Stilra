@@ -1,6 +1,6 @@
 //! The portal file chooser caller against a scripted portal frontend that checks the call.
 
-use stilra_dbus::testing::TestBus;
+mod bus;
 use stilra_dbus::{Message, Value};
 use stilra_fakes::bus::Peer;
 use stilra_fakes::filechooser::{self, Response};
@@ -30,7 +30,9 @@ fn frontend(address: &str, answer: Vec<Value>) -> std::thread::JoinHandle<Messag
 
 #[test]
 fn open_file_passes_parent_title_and_options_and_returns_the_uris() {
-    let Some(bus) = TestBus::start() else { return };
+    let Some(bus) = bus::start() else {
+        return;
+    };
     let answer = vec![
         Value::U32(0),
         properties([("uris", strings(["file:///home/journey/a.txt"]))]),
@@ -66,7 +68,9 @@ fn open_file_passes_parent_title_and_options_and_returns_the_uris() {
 
 #[test]
 fn a_cancelled_save_has_code_one_and_no_uris() {
-    let Some(bus) = TestBus::start() else { return };
+    let Some(bus) = bus::start() else {
+        return;
+    };
     let portal = frontend(bus.address(), vec![Value::U32(1), properties([])]);
     let mut client = Peer::connect(bus.address()).expect("client");
     let response =

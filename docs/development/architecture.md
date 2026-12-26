@@ -6,16 +6,16 @@ Stilra’s Wayland compositor owns windows, input and rendering.
 
 | Directory | Ownership |
 | --- | --- |
-| `packages/` | Compositor and apps, grouped by component |
+| `packages/` | Compositor and apps by component |
 | `libs/` | Shared platform, protocol, UI, services (`protocols`: XML) |
-| `tools/` | Development commands, benchmarks and launchers |
+| `tools/` | Development commands, benchmarks, launchers |
 | `tools/scripts/`, `nix/` | Thin wrappers over `stilra-dev`, packaging, system integration |
 
 `packages/stilra-wm/main` connects clients, devices, services: `handlers` and `backend` use `commit`, `render` and `capture`; those use `state` (`check-structure`). `wm-*` crates split subsystems, session, flow-client. Rendering uses Vulkan (software: lavapipe). Owners: [source map](../reference/source-map.md).
 
 ## Contracts
 
-Packages use their component and libraries. Libraries depend laterally or downward. Tools depend only on tools. [Tiers and exceptions](../../tools/dev/src/checks/crates.rs).
+Packages use their component and libraries. Library dependencies run laterally or downward. Tools use only tools. [Tiers and exceptions](../../tools/dev/src/checks/crates.rs).
 
 Confine unsafe to `sys*` wrappers. `stilra-dbus` drops forged answers. Use `stilra-log` for operators. Never copy across components. Test switches exclude overrides, virtual clocks and mount fixtures from releases. Fuzz crates stay standalone ([hardening](hardening.md)). Development shares one `dev` profile (opt-level 1 dependencies, macros 0, no ThinLTO), unified workspace features and pinned nightly. Releases/Nix pin stable ([checks](checks.md)).
 
@@ -23,7 +23,7 @@ Harnesses reuse `stilra-test`; journeys drive `journey-wm`. `stilra-trace`/`stil
 
 Synchronize each DMA-BUF backing. `stilra-time` handles year-crossing transitions.
 
-Reuse implementations. Record [dependency verdicts](../../tools/scripts/checks/baselines/dependency-register.toml). `check-deps` verifies lockfile agreement. Third-party crates need proof own code cannot be faster. Profiles name packages.
+Reuse implementations. Compare JSON integers exactly. Record [dependency verdicts](../../tools/scripts/checks/baselines/dependency-register.toml). `check-deps` verifies lockfile agreement. Prove local code cannot outperform third-party crates. Profiles name packages.
 
 Preferences: [configuration](../usage/configuration.md) or Home Manager; credentials, temporary state stay with their service.
 
@@ -41,12 +41,12 @@ Pair `MenuStack::size_in` with `scroll_at`.
 | Settings | `Runtime::watch_config` |
 | Services | [D-Bus helpers](../../libs/facade/app/runtime/src/system_bus.rs) |
 
-[`stilra-ui`](../../libs/toolkit/ui/src) owns widgets, layout, paint, input, focus, selection and transitions. Apps own [state/actions](design.md). [`stilra-ui-core`](../../libs/toolkit/ui-core/src) provides painting, text and input through `stilra-ui` re-exports.
+[`stilra-ui`](../../libs/toolkit/ui/src) owns widgets, layout, paint, input, focus, selection and transitions. Apps own [state/actions](design.md). [`stilra-ui-core`](../../libs/toolkit/ui-core/src) provides painting, text and input via `stilra-ui` re-exports.
 `SectionList::open_amount` synchronizes `TreeRow` disclosures with layout.
 Pair `paint_checked_link` with `checked_link_height` for two-line destinations.
 `ScrollWindow::with_height` handles partial uniform rows. Use `ScrollDriver` for variable layouts. Share `scroll::thumb` for painting and dragging.
 `NotificationCard::reply_with_focus` preserves drafts across focus changes.
-Name key codes from `stilra-input`. Filter untrusted names with `stilra_announce`.
+Use keycodes from `stilra-input`. Filter untrusted names with `stilra_announce`.
 `Icons::preload` and `Hold` cap icon waits at 100 ms. Misses persist once.
 
 Captures spill (`profile-capture-spill`). `PropertyRow` and `SettingsGroup::property` expose values. `CopyStatus` times `CopyFeedback` after `Clipboard::copy`. `Row::leading_insets` and `reserve_right` align columns. `Theme::positive()` and `Theme::error_text()` adapt colors. Panel services share `ServiceCard`.

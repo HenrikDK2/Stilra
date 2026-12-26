@@ -223,6 +223,39 @@ fn trim_ok(trim: &str) -> Option<bool> {
     Some(after.parse::<f64>().ok()? <= before.parse::<f64>().ok()? + 0.5)
 }
 
+fn dispatches(wakeups: &Value) -> io::Result<Vec<&Value>> {
+    let timers = wakeups.path("timers").items();
+    need(
+        !timers.is_empty()
+            && timers
+                .iter()
+                .all(|timer| timer.path("file").truthy() && timer.path("line").truthy()),
+        || "missing timers or call sites".into(),
+    )?;
+    let mut handled = Vec::new();
+    for row in wakeups.path("sources").items() {
+        let field = |key: &str| {
+            row.path(key)
+                .as_i64()
+                .filter(|n| *n >= 0)
+                .ok_or_else(|| fail(format!("invalid {key}: {row:?}")))
+        };
+        let count = field("dispatches")?;
+        if count > 0 {
+            need(
+                field("no_work_dispatches")? <= count
+                    && field("cpu_p50_ns")? <= field("cpu_max_ns")?,
+                || format!("inconsistent source {row:?}"),
+            )?;
+            handled.push(row);
+        }
+    }
+    need(!handled.is_empty(), || {
+        "no source handled a dispatch".into()
+    })?;
+    Ok(handled)
+}
+
 fn idle_checks(directory: &std::path::Path, trim: &str) -> io::Result<()> {
     need(trim_ok(trim) == Some(true), || {
         format!("trim grew the resident set or printed an unknown line: {trim:?}")
@@ -253,33 +286,7 @@ fn idle_checks(directory: &std::path::Path, trim: &str) -> io::Result<()> {
         })?;
     }
 
-    need(wakeups.path("sources").truthy(), || {
-        "no wakeup sources".into()
-    })?;
-    need(
-        wakeups
-            .path("timers")
-            .items()
-            .iter()
-            .all(|timer| timer.path("file").truthy() && timer.path("line").truthy()),
-        || "a timer lacks its call site".into(),
-    )?;
-    let handled: Vec<&Value> = wakeups
-        .path("sources")
-        .items()
-        .iter()
-        .filter(|source| num(source, "dispatches").unwrap_or(0.0) > 0.0)
-        .collect();
-    need(!handled.is_empty(), || {
-        "no source handled a dispatch".into()
-    })?;
-    need(
-        handled.iter().all(|source| {
-            num(source, "no_work_dispatches") <= num(source, "dispatches")
-                && num(source, "cpu_p50_ns") <= num(source, "cpu_max_ns")
-        }),
-        || format!("per-dispatch numbers inconsistent: {handled:?}"),
-    )?;
+    let handled = dispatches(&wakeups)?;
     // An idle wm wakes for the harness (its clock steps and profile requests) and a few
     // follow-up timers: about 10 other dispatches in the window. A periodic idle wakeup of
     // 2 Hz or more breaks the bound; the CPU budget above alone missed a 20 Hz no-op timer.
@@ -313,8 +320,10 @@ fn idle_checks(directory: &std::path::Path, trim: &str) -> io::Result<()> {
     })?;
     // An idle heavy tick comes once per 30 s (`IDLE_HEAVY_EVERY`) and may miss the window:
     // charge its mean cost over that period on top, counting one twice when it did not.
-    let heavy_ticks = num(&wakeups, "profiler.sampler.heavy_ticks").unwrap_or(0.0);
-    let heavy_ns = num(&wakeups, "profiler.sampler.heavy_cpu_ns").unwrap_or(0.0);
+    let heavy_ticks =
+        num(&wakeups, "profiler.sampler.heavy_ticks").ok_or_else(|| fail("missing heavy_ticks"))?;
+    let heavy_ns = num(&wakeups, "profiler.sampler.heavy_cpu_ns")
+        .ok_or_else(|| fail("missing heavy_cpu_ns"))?;
 
     let heavy = if heavy_ticks > 0.0 {
         heavy_ns / heavy_ticks / 30e9
@@ -327,3 +336,6 @@ fn idle_checks(directory: &std::path::Path, trim: &str) -> io::Result<()> {
         format!("resource sampler used {cost:.3}% of a core while idle")
     })
 }
+
+#[cfg(test)]
+mod tests;

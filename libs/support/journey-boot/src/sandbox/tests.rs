@@ -118,3 +118,33 @@ fn failed_preparation_keeps_original_error_and_waits_for_init() {
     );
     assert_eq!(child.try_wait().unwrap().unwrap().signal(), Some(9));
 }
+
+#[test]
+fn unavailable_proc_is_not_an_empty_namespace() {
+    let dir = stilra_test::Sandbox::new("missing-proc");
+    assert!(super::scan(&dir.join("missing"), 42).is_err());
+    assert!(super::scan(dir.path(), 42).unwrap().is_empty());
+    let ns = dir.create_dir("1/ns");
+    std::os::unix::fs::symlink("bad", ns.join("pid")).unwrap();
+    assert!(super::scan(dir.path(), 42).is_err());
+}
+
+#[test]
+fn inaccessible_process_can_exit_before_owner_lookup() {
+    let root = stilra_test::Sandbox::new("vanished-pid");
+    root.create_dir("123");
+    root.create_dir("456");
+    let pids = super::scan_with(root.path(), 42, |path| {
+        if path.ends_with("123") {
+            std::fs::remove_dir(path)?;
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(42)
+    })
+    .unwrap();
+    assert_eq!(pids, [456]);
+    let denied = super::scan_with(root.path(), 42, |_| {
+        Err(io::ErrorKind::PermissionDenied.into())
+    });
+    assert_eq!(denied.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+}

@@ -16,8 +16,10 @@ pub(super) mod capture;
 mod dump;
 mod segment;
 mod status;
+#[cfg(test)]
+mod tests;
 
-pub(super) use dump::append_to;
+pub(super) use dump::{Replay, append_to, replay};
 use dump::{prune, write_atomic};
 pub use status::{link_segments, write_status};
 
@@ -53,6 +55,7 @@ struct State {
     disk_bytes: u64,
     next_seq: u64,
     generation: u64,
+    marker_dirty: bool,
     pruned_segments: u64,
     pruned_bytes: u64,
     pruned_before_ns: u64,
@@ -98,30 +101,39 @@ fn session_dir() -> Option<PathBuf> {
 }
 
 /// Delete leftovers of finished processes after a day; keep recent ones for crash analysis.
-fn remove_stale(root: &Path) {
-    let day = std::time::Duration::from_secs(86_400);
+fn session_pid(name: &str) -> Option<u32> {
+    let (boot, pid) = name.strip_prefix("session-")?.split_once('-')?;
+    if boot.len() != 8
+        || !boot
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        || pid.starts_with('0')
+        || !pid.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    pid.parse().ok()
+}
 
-    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
-        let name = entry.file_name();
-        let Some(pid) = name.to_str().and_then(|name| {
-            name.strip_prefix("session-")?
-                .rsplit('-')
-                .next()?
-                .parse::<u32>()
-                .ok()
-        }) else {
+fn remove_stale(root: &Path) -> std::io::Result<()> {
+    let day = std::time::Duration::from_secs(86_400);
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let Some(pid) = entry.file_name().to_str().and_then(session_pid) else {
             continue;
         };
-        let age = entry
-            .metadata()
-            .and_then(|meta| meta.modified())
-            .ok()
-            .and_then(|time| time.elapsed().ok());
-
-        if age.is_some_and(|age| age > day) && !Path::new(&format!("/proc/{pid}")).exists() {
-            let _ = fs::remove_dir_all(entry.path());
+        if entry.file_type()?.is_dir()
+            && entry
+                .metadata()?
+                .modified()?
+                .elapsed()
+                .is_ok_and(|age| age > day)
+            && !Path::new(&format!("/proc/{pid}")).try_exists()?
+        {
+            fs::remove_dir_all(entry.path())?;
         }
     }
+    Ok(())
 }
 
 /// Switch to disk-backed recording when `STILRA_PROFILE=1` or the settings ask. Call before the
@@ -137,19 +149,23 @@ pub(super) fn prepare(control_thread: bool) -> bool {
     }
 
     let Some(dir) = session_dir() else {
+        eprintln!("profile session unavailable: missing boot ID or state home");
         return false;
     };
 
-    if let Some(root) = dir.parent() {
-        remove_stale(root);
+    if let Some(root) = dir.parent()
+        && let Err(e) = remove_stale(root)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        eprintln!("profile cleanup: {e}");
     }
 
-    if fs::DirBuilder::new()
+    if let Err(error) = fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(&dir)
-        .is_err()
     {
+        eprintln!("profile session {}: {error}", dir.display());
         return false;
     }
 
@@ -174,6 +190,9 @@ pub(super) fn prepare(control_thread: bool) -> bool {
         .name("profile-session".into())
         .spawn(|| writer(SHARED.get().expect("set above")));
     ACTIVE.store(spawned.is_ok(), Relaxed);
+    if let Err(error) = spawned {
+        eprintln!("profile writer: {error}");
+    }
 
     active()
 }
@@ -188,13 +207,15 @@ fn reset() {
     let generation = state.generation.wrapping_add(1);
 
     for segment in state.segments.drain(..) {
-        let _ = fs::remove_file(segment.path);
+        cleanup(&segment.path);
     }
 
-    let _ = fs::remove_file(state.dir.join("pruned.json"));
+    cleanup(&state.dir.join("pruned.json"));
     *state = State {
         dir: std::mem::take(&mut state.dir),
         generation,
+        // Pending dumps may still refer to files from the generation just retired.
+        next_seq: state.next_seq,
         ..State::default()
     };
 }
@@ -208,7 +229,7 @@ pub(super) fn submit(block: Vec<Sample>) {
     let bytes = block.len() * size_of::<Sample>();
     let mut state = shared.state.lock().unwrap();
 
-    if state.queued_bytes > shared.flush_bytes * BACKLOG {
+    if state.queued_bytes.saturating_add(bytes) > shared.flush_bytes * BACKLOG {
         state.dropped_blocks += 1;
         state.dropped_samples += block.len() as u64;
         return;
@@ -219,6 +240,14 @@ pub(super) fn submit(block: Vec<Sample>) {
 
     if state.queued_bytes - state.inflight_bytes >= shared.flush_bytes {
         shared.wake.notify_one();
+    }
+}
+
+fn cleanup(path: &Path) {
+    if let Err(error) = fs::remove_file(path)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        eprintln!("remove {}: {error}", path.display());
     }
 }
 
@@ -251,7 +280,7 @@ fn writer(shared: &'static Shared) {
         let (count, size) = (blocks.len(), state.inflight_bytes);
 
         if state.generation != generation {
-            let _ = fs::remove_file(&path);
+            cleanup(&path);
             continue;
         }
 
@@ -260,7 +289,9 @@ fn writer(shared: &'static Shared) {
         state.inflight = 0;
         state.inflight_bytes = 0;
 
-        if written.is_ok() {
+        if let Err(error) = written {
+            failed(&mut state, count, samples.len(), &error);
+        } else {
             state.disk_bytes += bytes.len() as u64;
             state.segments.push(Segment {
                 path,
@@ -269,7 +300,15 @@ fn writer(shared: &'static Shared) {
                 last_ns: samples.last().map_or(0, |sample| sample.timestamp_ns),
                 samples: samples.len(),
             });
-            prune(&mut state, MAX_BYTES.load(Relaxed).min(shared.cap_bytes));
+            if let Err(error) = prune(&mut state, MAX_BYTES.load(Relaxed).min(shared.cap_bytes)) {
+                eprintln!("prune profile: {error}");
+            }
         }
     }
+}
+
+fn failed(state: &mut State, blocks: usize, samples: usize, error: &std::io::Error) {
+    state.dropped_blocks += blocks as u64;
+    state.dropped_samples += samples as u64;
+    eprintln!("profile segment write: {error}; lost {samples} samples");
 }

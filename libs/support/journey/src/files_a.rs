@@ -70,7 +70,11 @@ fn viewer_path<C: Compositor>(journey: &Journey<C>) -> String {
 /// folder an earlier step of a merged case left there.
 pub fn folder<C: Compositor>(journey: &Journey<C>, name: &str, names: &[String]) -> PathBuf {
     let folder = journey.home().join(name);
-    let _ = std::fs::remove_dir_all(&folder);
+    if let Err(error) = std::fs::remove_dir_all(&folder)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        panic!("replace {}: {error}", folder.display());
+    }
     std::fs::create_dir(&folder).expect("fixture folder");
 
     for file in names {
@@ -111,14 +115,9 @@ fn has(log: &[u8], needle: &[u8]) -> bool {
     !needle.is_empty() && log.windows(needle.len()).any(|window| window == needle)
 }
 
-thread_local! {
-    /// The app whose log [`listed`] last consumed, and the bytes of it consumed; a
-    /// different app (a later step of a merged case) starts from its own beginning.
-    static CONSUMED: std::cell::Cell<(usize, usize)> = const { std::cell::Cell::new((0, 0)) };
-}
+mod listing;
+use listing::consume;
 
-/// Waits until the app listed `path` with `count` items and presented it, in the log
-/// after what an earlier call consumed (per app).
 pub fn listed<C: Compositor>(journey: &mut Journey<C>, app: usize, path: &Path, count: usize) {
     consume(journey, app, path, &format!("files-listed n={count} "));
 }
@@ -128,37 +127,6 @@ pub fn listed_dir<C: Compositor>(journey: &mut Journey<C>, app: usize, path: &Pa
     consume(journey, app, path, "files-listed ");
 }
 
-fn consume<C: Compositor>(journey: &mut Journey<C>, app: usize, path: &Path, entry: &str) {
-    let path = format!("path={:?}", path.to_str().expect("utf-8"));
-    journey.until(&format!("Files to list {path} ({entry})"), |j| {
-        let log = j.app(app).log_bytes();
-        let (last, consumed) = CONSUMED.get();
-        let from = if last == app {
-            consumed.min(log.len())
-        } else {
-            0
-        };
-        let text = String::from_utf8_lossy(&log[from..]).into_owned();
-        let mut offset = 0;
-        let mut found = false;
-
-        for line in text.split_inclusive('\n') {
-            offset += line.len();
-
-            if !found {
-                found = line.starts_with(entry) && line.contains(&path);
-            } else if line.starts_with("files-presented") {
-                CONSUMED.set((app, from + offset));
-
-                return true;
-            }
-        }
-
-        false
-    });
-}
-
-/// The middle of the first run of `run` pixels of `color` in `rect` (top to bottom).
 pub fn first_run(frame: &Frame, rect: Rect, color: [u8; 3], run: usize) -> Option<(i32, i32)> {
     let y = *frame.rows_with_run(rect, color, 0, run).first()?;
     let mut length = 0;
@@ -185,7 +153,11 @@ pub fn logged<C: Compositor>(journey: &mut Journey<C>, app: usize, line: &str) -
 
 /// Waits until the app log holds `line`.
 pub fn until_logged<C: Compositor>(journey: &mut Journey<C>, app: usize, line: &str) {
-    journey.until(&format!("Files to log {line:?}"), |j| logged(j, app, line));
+    let mut log = journey.app(app).log_reader();
+    let mut tail = Vec::new();
+    journey.until(&format!("Files to log {line:?}"), |_| {
+        listing::contains_new(&mut log, &mut tail, line.as_bytes())
+    });
 }
 
 /// Waits until the shown frame stops changing for three consecutive vsyncs (the app
@@ -201,7 +173,7 @@ pub fn settled_frame<C: Compositor>(journey: &mut Journey<C>) -> Frame {
     journey.until("the window to stop changing", |j| {
         let frame = j.frame();
         still = match &last {
-            Some(before) if before.bgra == frame.bgra => still + 1,
+            Some(before) if *before == frame => still + 1,
             _ => 0,
         };
         last = Some(frame);
@@ -271,18 +243,9 @@ pub fn scrolls(log: &str) -> Vec<i64> {
 
 /// Whether `rect` of `before` and `shifted` of `after` hold identical pixels.
 pub fn same(before: &Frame, rect: Rect, after: &Frame, shifted: Rect) -> bool {
-    if rect == shifted && before.width == after.width && before.height == after.height {
-        return !frame::differs(before, after, rect, 0);
-    }
-
-    before
-        .pixels(rect)
-        .map(|(_, _, p)| p)
-        .eq(after.pixels(shifted).map(|(_, _, p)| p))
+    same_within(before, rect, after, shifted, 0)
 }
 
-/// Whether `rect` of `before` and `shifted` of `after` match within `tolerance` per channel:
-/// for rows over the photo wallpaper, whose backdrop differs a little from row to row.
 pub fn same_within(
     before: &Frame,
     rect: Rect,
@@ -290,14 +253,28 @@ pub fn same_within(
     shifted: Rect,
     tolerance: u8,
 ) -> bool {
+    let fits = |frame: &Frame, [x, y, w, h]: Rect| {
+        x >= 0
+            && y >= 0
+            && w > 0
+            && h > 0
+            && x.checked_add(w)
+                .is_some_and(|end| end as usize <= frame.width)
+            && y.checked_add(h)
+                .is_some_and(|end| end as usize <= frame.height)
+    };
+    if rect[2..] != shifted[2..] || !fits(before, rect) || !fits(after, shifted) {
+        return false;
+    }
+    if rect == shifted {
+        return !frame::differs(before, after, rect, tolerance);
+    }
     before
         .pixels(rect)
-        .map(|(_, _, p)| p)
-        .zip(after.pixels(shifted).map(|(_, _, p)| p))
-        .all(|(a, b)| frame::distance(a, b) <= tolerance)
+        .zip(after.pixels(shifted))
+        .all(|((_, _, a), (_, _, b))| frame::distance(a, b) <= tolerance)
 }
 
-/// A 24x24 solid-colour PNG, what the viewer cases open.
 pub fn png([r, g, b]: [u8; 3]) -> Vec<u8> {
     crate::files_b::solid_png(u32::from_be_bytes([0, r, g, b]))
 }
@@ -311,25 +288,25 @@ const IDLE_ROUNDS: u32 = 3;
 const IDLE_TICKS: u32 = 30;
 
 /// One vsync, then serves with the clock frozen until the app acknowledges it (a frame
-/// or idle trace line), or stays quiet without one (nothing to draw). A wait on a
-/// starved app (busy or using CPU) is never cut short. Returns whether it answered.
+/// or idle trace line), or stays quiet without one (nothing to draw). Busy rounds count only
+/// toward the hang watchdog. Returns whether it answered.
 /// Apps read real time plus skips, so real time spent here moves their motion too:
 /// return as soon as the answer is in.
 pub fn tick<C: Compositor>(journey: &mut Journey<C>, app: usize) -> bool {
-    let acks = |j: &mut Journey<C>| {
-        j.app(app)
-            .log()
-            .lines()
-            .filter(|l| l.starts_with("files-frame ") || l.starts_with("files-idle"))
-            .count()
-    };
-
-    let before = acks(journey);
+    let mut log = journey.app(app).log_reader();
+    std::io::Seek::seek(&mut log, std::io::SeekFrom::End(0)).expect("seek app log");
+    let mut log = std::io::BufReader::new(log);
+    let mut partial = Vec::new();
+    let deadline = stilra_test::Deadline::after(3 * crate::limits::wait());
     journey.frames(1);
     let mut cpu = journey.app(app).cpu_ticks();
     let mut quiet = 0;
 
-    while acks(journey) == before {
+    while !listing::acknowledged(&mut log, &mut partial) {
+        assert!(
+            !deadline.remaining().is_zero(),
+            "Files did not acknowledge a frame"
+        );
         if quiet >= IDLE_ROUNDS {
             return false;
         }
@@ -344,7 +321,7 @@ pub fn tick<C: Compositor>(journey: &mut Journey<C>, app: usize) -> bool {
 }
 
 /// Like `until_frame`, one vsync at a time with the app answering each (for motion).
-/// Bounded by vsyncs, never by real time.
+/// Bounded by vsyncs with a hang watchdog on each tick.
 pub fn until_motion<C: Compositor>(
     journey: &mut Journey<C>,
     app: usize,
@@ -405,3 +382,6 @@ pub fn pill_box(frame: &Frame, area: Rect) -> (Vec<i32>, Option<(i32, i32)>) {
 
     (rows, span)
 }
+
+#[cfg(test)]
+mod tests;

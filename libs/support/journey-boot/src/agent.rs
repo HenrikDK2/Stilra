@@ -30,7 +30,12 @@ fn send(out: &Out, fields: &[&str]) {
     let mut line = fields.join("\t");
     line.push('\n');
     let mut stream = out.lock().unwrap_or_else(|poison| poison.into_inner());
-    let _ = stream.write_all(line.as_bytes());
+    if let Err(error) = stream.write_all(line.as_bytes()) {
+        eprintln!("agent reply: {error}");
+        if let Err(error) = stream.shutdown(std::net::Shutdown::Both) {
+            eprintln!("agent shutdown: {error}");
+        }
+    }
 }
 
 /// Serve one harness connection on `socket`, writing logs to `logs`. Prints `ready` on stdout
@@ -71,6 +76,9 @@ fn spawn(out: &Out, logs: &Path, name: &str, rest: &[&str]) -> io::Result<()> {
         .ok_or_else(|| io::Error::other("missing --"))?;
     let (env, argv) = (&rest[..split], &rest[split + 1..]);
     let program = argv.first().ok_or_else(|| io::Error::other("empty argv"))?;
+    if Path::new(name).file_name() != Some(std::ffi::OsStr::new(name)) {
+        return Err(io::Error::other("invalid log name"));
+    }
     let log = log_path(logs, name);
     let file = OpenOptions::new().create(true).append(true).open(&log)?;
     let mut command = Command::new(program);
@@ -103,6 +111,14 @@ fn spawn(out: &Out, logs: &Path, name: &str, rest: &[&str]) -> io::Result<()> {
 /// the exit here: descendants inherit stdout and may hold it open after the child ended, so the
 /// exit waits for end-of-stdout only briefly. Without that wait a short-lived child's last line
 /// could reach the harness after its `exited`.
+fn forward_line(out: &Out, active: &Mutex<bool>, name: &str, line: &str) {
+    // Exit and line publication share this barrier even when a descendant holds stdout.
+    let forwarding = active.lock().expect("forward state");
+    if *forwarding {
+        send(out, &["line", name, &line.replace('\t', " ")]);
+    }
+}
+
 fn forward(
     out: &Out,
     name: &str,
@@ -111,12 +127,25 @@ fn forward(
     mut child: Child,
 ) {
     let (lines_out, lines_name) = (out.clone(), name.to_owned());
+    let active = Arc::new(Mutex::new(true));
+    let forwarding = active.clone();
     let (drained, ended) = mpsc::channel::<()>();
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
-            let Ok(line) = line else { break };
-            let _ = writeln!(log, "{line}");
-            send(&lines_out, &["line", &lines_name, &line.replace('\t', " ")]);
+            match line.and_then(|line| {
+                writeln!(log, "{line}")?;
+                Ok(line)
+            }) {
+                Ok(line) => forward_line(&lines_out, &forwarding, &lines_name, &line),
+                Err(error) => {
+                    if *forwarding.lock().expect("forward state") {
+                        send(&lines_out, &["failed", &lines_name, &error.to_string()]);
+                    } else {
+                        eprintln!("late {lines_name} output: {error}");
+                    }
+                    break;
+                }
+            }
         }
 
         drop(drained);
@@ -125,6 +154,7 @@ fn forward(
     let status = child.wait();
     let _ = ended.recv_timeout(Duration::from_secs(1));
 
+    *active.lock().expect("forward state") = false;
     match status {
         Ok(status) => match (status.code(), status.signal()) {
             (Some(code), _) => send(out, &["exited", name, &code.to_string()]),
@@ -173,4 +203,18 @@ fn kill_comm(signal: &str, comm: &str) -> usize {
     } else {
         0
     }
+}
+
+#[test]
+fn trailing_lines_after_exit_stay_out_of_next_run() {
+    let (a, mut b) = UnixStream::pair().unwrap();
+    let out = Arc::new(Mutex::new(a));
+    let active = Mutex::new(true);
+    forward_line(&out, &active, "same", "first");
+    *active.lock().unwrap() = false;
+    forward_line(&out, &active, "same", "late");
+    drop(out);
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut b, &mut text).unwrap();
+    assert_eq!(text, "line\tsame\tfirst\n");
 }

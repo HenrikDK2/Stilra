@@ -78,7 +78,7 @@ impl Endpoint {
         };
 
         let replier = Replier {
-            socket: self.socket.try_clone().ok().map(std::sync::Arc::new),
+            socket: Some(std::sync::Arc::new(self.socket.try_clone()?)),
             target: sender.as_pathname().map(Path::to_owned),
         };
 
@@ -169,8 +169,10 @@ pub struct Replier {
 impl Replier {
     /// Send the reply text to the requesting peer, if it named one.
     pub fn send(&self, reply: &str) {
-        if let (Some(socket), Some(target)) = (&self.socket, &self.target) {
-            let _ = socket.send_to(reply.as_bytes(), target);
+        if let (Some(socket), Some(target)) = (&self.socket, &self.target)
+            && let Err(error) = socket.send_to(reply.as_bytes(), target)
+        {
+            eprintln!("profile reply to {} failed: {error}", target.display());
         }
     }
 }
@@ -183,7 +185,11 @@ impl AsFd for Endpoint {
 
 impl Drop for Endpoint {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        if let Err(error) = fs::remove_file(&self.path)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            eprintln!("remove {}: {error}", self.path.display());
+        }
     }
 }
 
@@ -199,19 +205,36 @@ pub fn forward_components(server: &Path, command: &str) -> io::Result<()> {
     let socket = UnixDatagram::unbound()?;
     socket.set_nonblocking(true)?;
 
-    for entry in fs::read_dir(parent)?.flatten() {
+    let mut failures = Vec::new();
+    for entry in fs::read_dir(parent)? {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                failures.push(error.to_string());
+                continue;
+            }
+        };
         if entry
             .file_name()
             .to_str()
             .and_then(|file| file.strip_prefix(name)?.strip_prefix('.'))
             .and_then(|suffix| suffix.parse::<u32>().ok())
             .is_some()
+            && let Err(error) = socket.send_to(command.as_bytes(), entry.path())
         {
-            let _ = socket.send_to(command.as_bytes(), entry.path());
+            failures.push(format!("{}: {error}", entry.path().display()));
         }
     }
 
-    Ok(())
+    if failures.is_empty() {
+        return Ok(());
+    }
+    let error = io::Error::other(format!(
+        "profile forwarding failed: {}",
+        failures.join(", ")
+    ));
+    eprintln!("{error}");
+    Err(error)
 }
 
 fn dump_component(directory: &Path, cutoff: Option<u64>) -> io::Result<()> {

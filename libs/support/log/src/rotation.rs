@@ -30,14 +30,15 @@ pub(super) fn open_at_launch(directory: &Path, name: &str) -> io::Result<File> {
 pub(super) fn trim_all(directory: &Path) -> io::Result<()> {
     let mut result = Ok(());
 
-    for entry in fs::read_dir(directory)?.flatten() {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
         let base = entry.path();
         let name = entry.file_name();
         let Some(name) = name.to_str().and_then(|name| name.strip_suffix(".log")) else {
             continue;
         };
 
-        if !entry.metadata().is_ok_and(|metadata| oversized(&metadata)) {
+        if !oversized(&entry.metadata()?) {
             continue;
         }
 
@@ -65,21 +66,45 @@ fn oversized(metadata: &fs::Metadata) -> bool {
 /// Keeps the end of `base` as its older file and empties `base` itself. Running programs hold
 /// it open for appending: renamed away, it would grow without limit and unseen.
 fn trim(base: &Path) -> io::Result<()> {
-    let older = shift(base)?;
-    let mut log = OpenOptions::new().read(true).write(true).open(base)?;
-    let start = log.metadata()?.len().saturating_sub(ROTATE_BYTES);
-    let kept = log
-        .seek(SeekFrom::Start(start))
-        .and_then(|_| io::copy(&mut (&log).take(ROTATE_BYTES), &mut append_file(&older)?));
+    trim_with(base, || Ok(()))
+}
 
-    if kept.is_err() {
-        // A full disk is when emptying matters most.
-        let _ = fs::remove_file(&older);
-    }
-
-    log.set_len(0)?;
-
-    kept.map(drop)
+fn trim_with(base: &Path, after_copy: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+    let mut log = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(0o400000)
+        .open(base)?;
+    let len = log.metadata()?.len();
+    let start = len.saturating_sub(ROTATE_BYTES);
+    log.seek(SeekFrom::Start(start))?;
+    let temp = base.with_extension(format!("log.{}.tmp", std::process::id()));
+    let mut tail = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temp)?;
+    let publish = || {
+        let copied = io::copy(&mut (&log).take(len - start), &mut tail)?;
+        if copied != len - start {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        tail.sync_all()?;
+        after_copy()?;
+        fs::rename(&temp, shift(base)?)?;
+        // App stdout does not take our lock. Defer a growing log to the next idle sweep.
+        if log.metadata()?.len() == len {
+            log.set_len(0)?;
+        }
+        Ok(())
+    };
+    publish().inspect_err(|_| {
+        if let Err(e) = fs::remove_file(&temp)
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            eprintln!("remove {}: {e}", temp.display());
+        }
+    })
 }
 
 pub(super) fn append<'a>(
@@ -131,6 +156,7 @@ fn append_file(path: &Path) -> io::Result<File> {
     OpenOptions::new()
         .create(true)
         .append(true)
+        .custom_flags(0o400000) // Linux O_NOFOLLOW
         .mode(0o600)
         .open(path)
 }
@@ -208,6 +234,17 @@ mod tests {
             b"first\n",
             "the first instance writes to the current file"
         );
+    }
+
+    #[test]
+    fn append_during_copy_survives_and_writer_continues() {
+        let logs = Logs::new("log-race");
+        let mut writer = open_at_launch(&logs.0, "editor").unwrap();
+        write_mib(&mut writer, 3);
+        let path = logs.0.join("editor.log");
+        trim_with(&path, || writer.write_all(b"marker\n")).unwrap();
+        writer.write_all(b"later\n").unwrap();
+        assert!(fs::read(path).unwrap().ends_with(b"marker\nlater\n"));
     }
 
     #[test]

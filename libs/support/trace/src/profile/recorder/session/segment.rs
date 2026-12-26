@@ -53,6 +53,7 @@ pub(super) fn encode(samples: &[&Sample]) -> Vec<u8> {
     out.extend_from_slice(MAGIC);
     out.extend_from_slice(&u32::try_from(names.len()).unwrap_or(0).to_le_bytes());
 
+    known_names().lock().unwrap().extend(names.iter().copied());
     for name in names {
         let bytes = &name.as_bytes()[..name.len().min(usize::from(u16::MAX))];
         out.extend_from_slice(&u16::try_from(bytes.len()).unwrap_or(0).to_le_bytes());
@@ -85,18 +86,10 @@ pub(super) fn encode(samples: &[&Sample]) -> Vec<u8> {
     stilra_sys_net::zstd::compress(&out, LEVEL).unwrap_or(out)
 }
 
-fn intern(name: &str) -> &'static str {
-    static NAMES: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
-    let mut names = NAMES.get_or_init(Mutex::default).lock().unwrap();
-
-    if let Some(&known) = names.get(name) {
-        return known;
-    }
-
-    let leaked: &'static str = Box::leak(name.to_owned().into_boxed_str());
-    names.insert(name.to_owned(), leaked);
-
-    leaked
+// Only this process's writer creates replayable segments. Never leak file-supplied names.
+fn known_names() -> &'static Mutex<std::collections::HashSet<&'static str>> {
+    static NAMES: OnceLock<Mutex<std::collections::HashSet<&'static str>>> = OnceLock::new();
+    NAMES.get_or_init(Mutex::default)
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -142,14 +135,20 @@ pub(super) fn decode(file: &[u8]) -> Option<Vec<Sample>> {
     }
 
     let mut names = Vec::new();
+    let known = known_names().lock().unwrap();
 
     for _ in 0..reader.u32()? {
         let length = reader.u16()?;
-        names.push(intern(std::str::from_utf8(reader.take(length)?).ok()?));
+        names.push(*known.get(std::str::from_utf8(reader.take(length)?).ok()?)?);
     }
 
+    drop(known);
     let count = reader.u32()?;
-    let mut samples = Vec::with_capacity(usize::try_from(count).ok()?.min(1 << 24));
+    let length = usize::try_from(count).ok()?;
+    if length.checked_mul(RECORD_BYTES)? != reader.0.len() {
+        return None;
+    }
+    let mut samples = Vec::with_capacity(length);
 
     for _ in 0..count {
         let name = *names.get(usize::try_from(reader.u32()?).ok()?)?;
@@ -157,7 +156,11 @@ pub(super) fn decode(file: &[u8]) -> Option<Vec<Sample>> {
         let duration = reader.u64()?;
         let args = [reader.u64()?, reader.u64()?, reader.u64()?, reader.u64()?];
         let thread = usize::try_from(reader.u32()?).ok()?;
-        let counter = reader.take(1)?[0] != 0;
+        let counter = match reader.take(1)?[0] {
+            0 => false,
+            1 => true,
+            _ => return None,
+        };
         samples.push(Sample {
             name,
             timestamp_ns,
@@ -243,5 +246,6 @@ mod tests {
             ("b", None, true)
         );
         assert!(decode(b"junk").is_none());
+        assert!(decode(b"SPS1\0\0\0\0\0\0\0\0x").is_none());
     }
 }

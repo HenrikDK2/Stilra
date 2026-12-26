@@ -1,8 +1,7 @@
 //! A recording whose expensive half runs off the control thread.
 use super::lane::Frozen;
 use super::{
-    CONTROL, PRODUCER, Producer, RINGS, Sample, Snapshot, UNREGISTERED_DROPS, enabled, visit_lanes,
-    with_local,
+    CONTROL, PRODUCER, Producer, RINGS, Sample, Snapshot, UNREGISTERED_DROPS, enabled, with_local,
 };
 
 mod merge;
@@ -20,21 +19,24 @@ use stilra_sys::time::monotonic_ns;
 
 /// A recording whose expensive half (copying the shared lanes and sorting) is still to run.
 ///
-/// The calling (control) thread copies only the lanes it owns; [`Pending::finish`] runs on any
+/// The control thread pins frozen lanes and copies remaining tails; [`Pending::finish`] runs on any
 /// thread and yields exactly the [`Snapshot`] the direct calls would have returned.
 pub struct Pending {
     state: PendingState,
     _reader: ReadsRings,
+    replay: super::session::Replay,
     dropped: usize,
     overwritten: usize,
 }
 
 enum PendingState {
-    /// Recording was live: local lanes copied, shared lanes still to read.
+    /// Recording was live: mutable tails copied and immutable chunks retained.
     Live {
         samples: Vec<Sample>,
         /// Private-lane events moved out of the lanes at the dump, filtered on finish.
         frozen: Vec<Arc<Frozen>>,
+        workers: Vec<Arc<Frozen>>,
+        worker_tails: Vec<Sample>,
         // Whole-lane copies are filtered on the dump thread. Intervals
         // backfilled after this prefix belong even outside the window.
         unfiltered: usize,
@@ -94,10 +96,14 @@ impl Pending {
 
     fn finish_with(self, from_disk: bool) -> Snapshot {
         match self.state {
-            PendingState::Stopped { snapshot, cutoff } => stopped(snapshot, cutoff),
+            PendingState::Stopped { snapshot, cutoff } => {
+                replay_stopped(snapshot, cutoff, self.replay)
+            }
             PendingState::Live {
                 mut samples,
                 frozen,
+                workers,
+                worker_tails,
                 unfiltered,
                 started_ns,
                 ended_ns,
@@ -113,37 +119,33 @@ impl Pending {
                         .for_each(drop);
                 }
 
-                let shared = RINGS.get().into_iter().flatten();
-                // Reserve the observed shared tail together. A producer may finish
-                // an older span meanwhile, so each locked append still checks space.
-                let kept = |at: u64| window.contains(&at);
-                let extra: usize = shared
-                    .clone()
-                    .map(|ring| ring.samples.lock().unwrap().samples.count_where(kept))
-                    .chain(frozen.iter().map(|chunk| chunk.count_where(kept)))
-                    .sum();
-                if extra > 0 {
-                    samples.reserve_exact(extra);
-                }
-
-                // Consume and drop frozen chunk handles before disk decoding or sorting
-                // so evicted lane memory can be freed immediately.
+                let live = samples.len();
+                let extra = frozen
+                    .iter()
+                    .chain(&workers)
+                    .map(|chunk| chunk.count_where(|at| window.contains(&at)))
+                    .sum::<usize>()
+                    + worker_tails.len();
+                samples.reserve_exact(extra);
                 for chunk in frozen {
                     chunk.append_window(&mut samples, &window);
                 }
-
-                for ring in shared {
-                    let lane = ring.samples.lock().unwrap();
-                    lane.samples.append_window(&mut samples, &window);
+                // Stable sort preserves capture order only when the older chunks come first.
+                samples.rotate_left(live);
+                for chunk in workers {
+                    chunk.append_window(&mut samples, &window);
                 }
+                samples.extend(worker_tails);
 
-                if from_disk {
-                    super::session::append_to(&mut samples, &window);
-                }
+                let missing = if from_disk {
+                    super::session::append_to(self.replay, &mut samples, &window)
+                } else {
+                    0
+                };
 
                 Snapshot {
                     samples: Arc::new(in_order(samples)),
-                    dropped: self.dropped,
+                    dropped: self.dropped.saturating_add(missing),
                     overwritten: self.overwritten,
                     started_ns,
                     ended_ns,
@@ -176,19 +178,24 @@ fn in_order(mut samples: Vec<Sample>) -> Box<[Sample]> {
 
 /// The events of a stopped recording from `cutoff` on, those in its segments included.
 pub(super) fn stopped(snapshot: Snapshot, cutoff: u64) -> Snapshot {
+    replay_stopped(snapshot, cutoff, super::session::replay().0)
+}
+
+fn replay_stopped(snapshot: Snapshot, cutoff: u64, replay: super::session::Replay) -> Snapshot {
     if !super::session::capture::outlives_stop() {
         return snapshot.since(cutoff);
     }
 
     let begun = monotonic_ns();
-    let window = snapshot.started_ns.max(cutoff)..snapshot.ended_ns;
+    let window = snapshot.started_ns.max(cutoff).min(snapshot.ended_ns)..snapshot.ended_ns;
     let mut samples = Vec::new();
     append_window(&mut samples, &snapshot.samples, &window);
-    super::session::append_to(&mut samples, &window);
+    let missing = super::session::append_to(replay, &mut samples, &window);
 
     Snapshot {
         samples: Arc::new(in_order(samples)),
         started_ns: window.start,
+        dropped: snapshot.dropped.saturating_add(missing),
         copy_ns: snapshot
             .copy_ns
             .saturating_add(monotonic_ns().saturating_sub(begun)),
@@ -237,12 +244,14 @@ pub(super) fn release_rings() {
 
 pub(super) fn collect_local(started_ns: u64, defer_filter: bool) -> Pending {
     let ended_ns = monotonic_ns();
+    let started_ns = started_ns.min(ended_ns);
     let mut samples = Vec::new();
     let mut overwritten = 0usize;
     let mut unfiltered = 0;
     let mut frozen = Vec::new();
 
     with_local(|lanes| {
+        overwritten = lanes.borrow().iter().map(|lane| lane.overwritten).sum();
         if !enabled() {
             samples = merge::take_private(&mut *lanes.borrow_mut(), started_ns..ended_ns);
             return;
@@ -265,29 +274,45 @@ pub(super) fn collect_local(started_ns: u64, defer_filter: bool) -> Pending {
             unfiltered = samples.len();
         }
     });
-    visit_lanes(|lane| overwritten = overwritten.saturating_add(lane.overwritten));
+    // Pin each worker generation while sampling its loss counter. Sealing lanes
+    // and lanes with all frozen slots busy need an owned copy instead.
+    let mut workers = Vec::new();
+    let mut worker_tails = Vec::new();
+    for ring in RINGS.get().into_iter().flatten() {
+        let mut lane = ring.samples.lock().unwrap();
+        overwritten = overwritten.saturating_add(lane.overwritten);
+        if !lane.freeze() {
+            lane.samples
+                .append_window(&mut worker_tails, &(started_ns..ended_ns));
+        }
+        workers.extend(lane.frozen.iter().cloned());
+    }
 
+    let (replay, lost) = super::session::replay();
     Pending {
+        replay,
         _reader: ReadsRings::new(),
         state: PendingState::Live {
             samples,
             frozen,
+            workers,
+            worker_tails,
             unfiltered,
             started_ns,
             ended_ns,
             copy_ns: monotonic_ns().saturating_sub(ended_ns),
         },
-        dropped: UNREGISTERED_DROPS.load(Relaxed),
+        dropped: UNREGISTERED_DROPS.load(Relaxed).saturating_add(lost),
         overwritten,
     }
 }
 
-/// Like [`snapshot`], but only the control thread's own lanes are copied before returning.
+/// Like [`snapshot`], with immutable chunks retained and mutable tails copied before returning.
 pub fn snapshot_deferred() -> Pending {
     deferred(0)
 }
 
-/// Like [`snapshot_since`], but only the control thread's own lanes are copied before returning.
+/// Like [`snapshot_since`], with immutable chunks retained and mutable tails copied before returning.
 pub fn snapshot_since_deferred(cutoff: u64) -> Pending {
     deferred(cutoff)
 }
@@ -300,6 +325,7 @@ fn deferred(cutoff: u64) -> Pending {
     } else {
         Pending {
             _reader: ReadsRings(false),
+            replay: super::session::replay().0,
             dropped: control.snapshot.dropped,
             overwritten: control.snapshot.overwritten,
             state: PendingState::Stopped {

@@ -87,6 +87,10 @@ fn pilot(runs: usize) -> std::io::Result<bool> {
 
 /// `journey-boot case NAME [--runs N]`: a ported case, N fresh sandboxes, wall ms per run.
 fn ported(name: &str, runs: usize) -> std::io::Result<bool> {
+    if !stilra_journey_boot::dmabuf::available(name) {
+        println!("{name} skipped");
+        return Ok(true);
+    }
     let host = Host::from_env(&std::env::current_dir()?)?;
     let mut failures = 0;
 
@@ -201,6 +205,17 @@ fn symbols(binary: &Path) -> std::io::Result<usize> {
         .count())
 }
 
+fn repetitions(text: &str) -> std::io::Result<usize> {
+    text.parse::<std::num::NonZeroUsize>()
+        .map(usize::from)
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "--runs requires a positive integer",
+            )
+        })
+}
+
 fn run(arguments: &[String]) -> std::io::Result<bool> {
     match arguments
         .iter()
@@ -210,17 +225,25 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
     {
         ["agent", socket, logs] => agent::serve(Path::new(socket), Path::new(logs)).map(|()| true),
         ["pilot"] => pilot(1),
-        ["pilot", "--runs", runs] => pilot(runs.parse().map_err(std::io::Error::other)?),
+        ["pilot", "--runs", runs] => pilot(repetitions(runs)?),
         ["case", name] => ported(name, 1),
-        ["case", name, "--runs", runs] => {
-            ported(name, runs.parse().map_err(std::io::Error::other)?)
-        }
+        ["case", name, "--runs", runs] => ported(name, repetitions(runs)?),
         ["gate", rest @ ..] => {
             let full = rest.contains(&"--full");
             let only_full = rest.contains(&"--full-only");
+            if rest.iter().filter(|s| s.starts_with('-')).count() > 1
+                || rest
+                    .iter()
+                    .any(|s| s.starts_with('-') && !matches!(*s, "--full" | "--full-only"))
+            {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "expected --full or --full-only",
+                ));
+            }
             let mut names: Vec<String> = rest
                 .iter()
-                .filter(|arg| !arg.starts_with("--full"))
+                .filter(|arg| !matches!(**arg, "--full" | "--full-only"))
                 .map(|arg| (*arg).to_owned())
                 .collect();
 
@@ -234,11 +257,9 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
             gate::run(&names, full)
         }
         ["lock-idle"] => lock_idle(1),
-        ["lock-idle", "--runs", runs] => lock_idle(runs.parse().map_err(std::io::Error::other)?),
+        ["lock-idle", "--runs", runs] => lock_idle(repetitions(runs)?),
         ["greeter-login"] => greeter_login(1),
-        ["greeter-login", "--runs", runs] => {
-            greeter_login(runs.parse().map_err(std::io::Error::other)?)
-        }
+        ["greeter-login", "--runs", runs] => greeter_login(repetitions(runs)?),
         ["flags"] => {
             let mounts = flags::Mounts {
                 binaries: ".target/debug".into(),
@@ -263,9 +284,7 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
             Ok(true)
         }
         ["appsmisc", name] => appsmisc(name, 1),
-        ["appsmisc", name, "--runs", runs] => {
-            appsmisc(name, runs.parse().map_err(std::io::Error::other)?)
-        }
+        ["appsmisc", name, "--runs", runs] => appsmisc(name, repetitions(runs)?),
         ["symbols", binary] => {
             let count = symbols(Path::new(binary))?;
             println!("{count} control-protocol occurrences in {binary}");
@@ -290,5 +309,22 @@ fn main() -> ExitCode {
             eprintln!("journey-boot: {error}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[test]
+fn rejects_empty_runs_and_unknown_gate_modes() {
+    for line in [
+        "pilot --runs 0",
+        "gate --fuller",
+        "gate --full --full-only",
+        "case logs --runs 0",
+    ] {
+        let error = run(&line
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>())
+        .unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
     }
 }

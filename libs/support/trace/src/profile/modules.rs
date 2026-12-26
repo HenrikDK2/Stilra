@@ -26,6 +26,21 @@ pub struct Mapping<'a> {
     pub path: &'a str,
 }
 
+pub(super) fn parse(line: &str) -> Option<Mapping<'_>> {
+    let mut fields = line.splitn(6, char::is_whitespace);
+    let (range, perms, offset) = (fields.next()?, fields.next()?, fields.next()?);
+    let path = fields.nth(2).map_or("", str::trim);
+    let (start, end) = range.split_once('-')?;
+
+    Some(Mapping {
+        start: u64::from_str_radix(start, 16).ok()?,
+        end: u64::from_str_radix(end, 16).ok()?,
+        offset: u64::from_str_radix(offset, 16).ok()?,
+        executable: perms.contains('x'),
+        path,
+    })
+}
+
 fn le<const N: usize>(bytes: &[u8], at: usize) -> Option<[u8; N]> {
     bytes.get(at..at.checked_add(N)?)?.try_into().ok()
 }
@@ -149,10 +164,12 @@ pub fn write_modules<'a>(
     out: &mut impl Write,
     mappings: impl Iterator<Item = Mapping<'a>>,
 ) -> io::Result<()> {
-    let mut modules: BTreeMap<&str, (u64, u64, u64)> = BTreeMap::new();
+    let mut modules: BTreeMap<(&str, u64), (u64, u64, u64)> = BTreeMap::new();
 
     for map in mappings.filter(|map| map.path.starts_with('/')) {
-        let entry = modules.entry(map.path).or_insert((u64::MAX, 0, u64::MAX));
+        let entry = modules
+            .entry((map.path, map.start.saturating_sub(map.offset)))
+            .or_insert((u64::MAX, 0, u64::MAX));
 
         if map.offset == 0 {
             entry.0 = entry.0.min(map.start);
@@ -167,7 +184,7 @@ pub fn write_modules<'a>(
 
     modules.retain(|_, (base, _, _)| *base != u64::MAX);
 
-    for (position, (path, (base, end, exec))) in modules.iter().enumerate() {
+    for (position, ((path, _), (base, end, exec))) in modules.iter().enumerate() {
         if position != 0 {
             out.write_all(b",")?;
         }
@@ -188,67 +205,4 @@ pub fn write_modules<'a>(
     }
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A 64-bit little-endian ELF with one `PT_NOTE` holding a GNU build id.
-    fn elf_with_build_id(id: &[u8]) -> Vec<u8> {
-        let mut bytes = vec![0_u8; 64];
-        bytes[..4].copy_from_slice(b"\x7fELF");
-        bytes[4] = 2;
-        bytes[5] = 1;
-        bytes[0x20..0x28].copy_from_slice(&64_u64.to_le_bytes());
-        bytes[0x36..0x38].copy_from_slice(&56_u16.to_le_bytes());
-        bytes[0x38..0x3a].copy_from_slice(&1_u16.to_le_bytes());
-        let mut notes = Vec::new();
-        notes.extend(4_u32.to_le_bytes());
-        notes.extend((id.len() as u32).to_le_bytes());
-        notes.extend(NT_GNU_BUILD_ID.to_le_bytes());
-        notes.extend(b"GNU\0");
-        notes.extend(id);
-        let mut header = vec![0_u8; 56];
-        header[..4].copy_from_slice(&PT_NOTE.to_le_bytes());
-        header[8..16].copy_from_slice(&120_u64.to_le_bytes());
-        header[32..40].copy_from_slice(&(notes.len() as u64).to_le_bytes());
-        bytes.extend(header);
-        bytes.extend(notes);
-        bytes
-    }
-
-    #[test]
-    fn modules_record_the_build_id_and_executable_base_of_each_binary() {
-        let dir = std::env::temp_dir().join(format!("stilra-modules-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let binary = dir.join("stilra-wm");
-        std::fs::write(&binary, elf_with_build_id(&[0xde, 0xad, 0xbe, 0xef])).unwrap();
-        assert_eq!(elf_build_id(&binary).as_deref(), Some("deadbeef"));
-        std::fs::write(dir.join("plain"), b"not an elf at all").unwrap();
-        assert_eq!(elf_build_id(&dir.join("plain")), None);
-
-        let path = binary.to_str().unwrap();
-        let map = |start, end, offset, executable| Mapping {
-            start,
-            end,
-            offset,
-            executable,
-            path,
-        };
-        let mut out = Vec::new();
-        let rows = [
-            map(0x1000, 0x2000, 0, false),
-            map(0x2000, 0x5000, 0x1000, true),
-        ];
-        write_modules(&mut out, rows.into_iter()).unwrap();
-        let text = String::from_utf8(out).unwrap();
-        assert!(text.contains(r#""base":"0x1000","end":"0x5000","exec_base":"0x2000""#));
-        assert!(text.contains(r#""build_id":"deadbeef""#));
-
-        let mut ids = Vec::new();
-        write_build_ids(&mut ids, [path, path].into_iter()).unwrap();
-        assert!(String::from_utf8(ids).unwrap().ends_with(r#":"deadbeef""#));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }

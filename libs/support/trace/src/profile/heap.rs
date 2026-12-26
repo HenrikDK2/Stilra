@@ -143,21 +143,8 @@ pub fn write_sites(
 
 /// Load base, executable base, end and build id of every file-backed mapping in this process.
 fn write_modules(out: &mut impl Write) -> io::Result<()> {
-    let maps = std::fs::read_to_string("/proc/self/maps").unwrap_or_default();
-    let mappings = maps.lines().filter_map(|line| {
-        let mut fields = line.splitn(6, char::is_whitespace);
-        let (range, perms, offset) = (fields.next()?, fields.next()?, fields.next()?);
-        let path = fields.nth(2).map_or("", str::trim);
-        let (start, end) = range.split_once('-')?;
-
-        Some(super::Mapping {
-            start: u64::from_str_radix(start, 16).ok()?,
-            end: u64::from_str_radix(end, 16).ok()?,
-            offset: u64::from_str_radix(offset, 16).ok()?,
-            executable: perms.contains('x'),
-            path,
-        })
-    });
+    let maps = std::fs::read_to_string("/proc/self/maps")?;
+    let mappings = maps.lines().filter_map(super::modules::parse);
 
     super::write_modules(out, mappings)
 }

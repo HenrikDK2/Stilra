@@ -1,7 +1,7 @@
 //! Scripted fakes played against a stand-in for the Stilra client that talks to them.
 
 use std::thread::JoinHandle;
-use stilra_dbus::testing::TestBus;
+mod bus;
 use stilra_dbus::{Message, Value};
 use stilra_fakes::bus::Peer;
 use stilra_fakes::netsecrets::{self, Profile, Update};
@@ -35,7 +35,9 @@ fn spawn<R: Send + 'static>(
 
 #[test]
 fn polkit_registers_an_agent_and_collects_its_answer() {
-    let Some(bus) = TestBus::start() else { return };
+    let Some(bus) = bus::start() else {
+        return;
+    };
     let mut authority = Authority::start(bus.address()).unwrap();
     let agent = spawn(bus.address(), |mut peer| {
         let session = ask(
@@ -204,7 +206,9 @@ fn profile_update(peer: &mut Peer) {
 
 #[test]
 fn network_manager_and_keyring_serve_a_stored_vpn_secret_and_a_profile_update() {
-    let Some(bus) = TestBus::start() else { return };
+    let Some(bus) = bus::start() else {
+        return;
+    };
     let mut nm = Peer::connect(bus.address()).unwrap();
     nm.claim(netsecrets::NM).unwrap();
     nm.claim(keyring::NAME).unwrap();
@@ -241,7 +245,9 @@ fn network_manager_and_keyring_serve_a_stored_vpn_secret_and_a_profile_update() 
 
 #[test]
 fn prompter_calls_round_trip_with_the_exchange_text_untouched() {
-    let Some(bus) = TestBus::start() else { return };
+    let Some(bus) = bus::start() else {
+        return;
+    };
     let mut prompter_side = Peer::connect(bus.address()).unwrap();
     prompter_side.claim(prompter::NAME).unwrap();
     let service = std::thread::spawn(move || {

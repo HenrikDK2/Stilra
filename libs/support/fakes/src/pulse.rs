@@ -17,13 +17,45 @@ use std::thread::JoinHandle;
 pub use crate::pulse_answer::Event as PulseEvent;
 pub use crate::pulse_state::Config as PulseConfig;
 
-/// Subscription mask bit of clients.
-const CLIENT_EVENTS: u32 = 1 << 5;
+use std::sync::atomic::AtomicU32;
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+
+struct Subscriber {
+    stream: UnixStream,
+    mask: AtomicU32,
+    send: SyncSender<Vec<u8>>,
+}
+
+impl Subscriber {
+    fn push(&self, kind: u32, packet: &[u8]) -> Result<()> {
+        if self.mask.load(Ordering::Acquire) & (1 << (kind & 15)) != 0 {
+            self.enqueue(packet.to_vec())?;
+        }
+        Ok(())
+    }
+    fn enqueue(&self, packet: Vec<u8>) -> Result<()> {
+        self.send
+            .try_send(packet)
+            .map_err(|_| std::io::Error::other("Pulse reader stalled or disconnected"))
+    }
+}
+fn subscriber(stream: UnixStream) -> Result<(Arc<Subscriber>, Receiver<Vec<u8>>)> {
+    stream.set_write_timeout(Some(crate::bus::TIMEOUT))?;
+    let (send, queue) = sync_channel(64);
+    Ok((
+        Arc::new(Subscriber {
+            stream,
+            mask: AtomicU32::new(0),
+            send,
+        }),
+        queue,
+    ))
+}
 
 struct Shared {
     state: Mutex<State>,
     events: Log<Event>,
-    clients: Mutex<Vec<Arc<Mutex<UnixStream>>>>,
+    clients: Mutex<Vec<Arc<Subscriber>>>,
     stop: AtomicBool,
     bench_watchers: bool,
 }
@@ -68,23 +100,15 @@ impl Pulse {
 
     /// Push a subscription event (`kind` is facility and type flags) to every client.
     pub fn emit(&self, kind: u32, index: u32) {
-        let packet = frame(&event(kind, index));
-
-        for client in self.shared.clients.lock().unwrap().iter() {
-            let _ = client.lock().unwrap().write_all(&packet);
-        }
+        broadcast(&self.shared, kind, &frame(&event(kind, index)));
     }
 
     /// An application connects without playing. Servers tell subscribers only.
     pub fn connect_app(&self, name: &str) {
         let mut state = self.shared.state.lock().unwrap();
         let index = state.apps.connect(name);
-        let subscribed = state.apps.mask & CLIENT_EVENTS != 0;
         drop(state);
-
-        if subscribed {
-            self.emit(5, index);
-        }
+        self.emit(5, index);
     }
 
     /// An application plays. Returns the level its first sample has.
@@ -118,9 +142,14 @@ impl Pulse {
         self.shared.state.lock().unwrap().apps.pipewire = true;
     }
 
-    /// Subscription mask the client asked for last.
+    /// Combined subscriptions of connected clients.
     pub fn subscription(&self) -> u32 {
-        self.shared.state.lock().unwrap().apps.mask
+        self.shared
+            .clients
+            .lock()
+            .unwrap()
+            .iter()
+            .fold(0, |mask, c| mask | c.mask.load(Ordering::Acquire))
     }
 
     pub fn volume(&self) -> u32 {
@@ -132,17 +161,17 @@ impl Drop for Pulse {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::SeqCst);
         // A connection wakes the blocked accept so the thread sees the stop flag.
-        let _ = UnixStream::connect(&self.path);
+        UnixStream::connect(&self.path).expect("wake Pulse listener");
 
         if let Some(acceptor) = self.acceptor.take() {
-            let _ = acceptor.join();
+            acceptor.join().expect("Pulse acceptor");
         }
 
         for client in self.shared.clients.lock().unwrap().drain(..) {
-            let _ = client.lock().unwrap().shutdown(std::net::Shutdown::Both);
+            disconnect(&client);
         }
 
-        let _ = std::fs::remove_file(&self.path);
+        std::fs::remove_file(&self.path).expect("remove Pulse socket");
     }
 }
 
@@ -152,19 +181,49 @@ fn accept(listener: &UnixListener, shared: &Arc<Shared>) {
             return;
         }
 
-        let Ok(stream) = stream else { continue };
-        let Ok(writer) = stream.try_clone() else {
-            continue;
-        };
-
-        let writer = Arc::new(Mutex::new(writer));
+        let stream = stream.expect("Pulse accept");
+        let (writer, queue) =
+            subscriber(stream.try_clone().expect("clone Pulse socket")).expect("Pulse writer");
         shared.clients.lock().unwrap().push(writer.clone());
         let shared = shared.clone();
+        let sending = writer.clone();
+        let socket = writer.stream.try_clone().expect("Pulse output");
         std::thread::spawn(move || {
-            if let Err(reason) = client(stream, &writer, &shared) {
-                shared.events.push(Event::Unexpected(reason));
+            let mut socket = socket;
+            for packet in queue {
+                if let Err(error) = socket.write_all(&packet) {
+                    eprintln!("Pulse output: {error}");
+                    if let Err(e) = socket.shutdown(std::net::Shutdown::Both) {
+                        eprintln!("Pulse shutdown: {e}");
+                    }
+                    break;
+                }
             }
         });
+        std::thread::spawn(move || {
+            if let Err(reason) = client(stream, &sending, &shared) {
+                shared.events.push(Event::Unexpected(reason));
+            }
+            shared
+                .clients
+                .lock()
+                .unwrap()
+                .retain(|c| !Arc::ptr_eq(c, &sending));
+            disconnect(&sending);
+        });
+    }
+}
+fn disconnect(client: &Subscriber) {
+    if let Err(e) = client.stream.shutdown(std::net::Shutdown::Both) {
+        eprintln!("Pulse shutdown: {e}");
+    }
+}
+fn broadcast(shared: &Shared, kind: u32, packet: &[u8]) {
+    for client in shared.clients.lock().unwrap().iter() {
+        if let Err(error) = client.push(kind, packet) {
+            shared.events.push(Event::Unexpected(error.to_string()));
+            disconnect(client);
+        }
     }
 }
 
@@ -177,6 +236,9 @@ fn read_packet(stream: &mut UnixStream) -> Result<Option<Vec<u8>>> {
 
     stream.read_exact(&mut header[1..])?;
     let size = u32::from_be_bytes(header[..4].try_into().expect("four bytes")) as usize;
+    if size > 16 * 1024 * 1024 {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
     let mut body = vec![0; size];
     stream.read_exact(&mut body)?;
 
@@ -185,7 +247,7 @@ fn read_packet(stream: &mut UnixStream) -> Result<Option<Vec<u8>>> {
 
 fn client(
     mut stream: UnixStream,
-    writer: &Mutex<UnixStream>,
+    writer: &Subscriber,
     shared: &Shared,
 ) -> std::result::Result<(), String> {
     while let Some(body) = read_packet(&mut stream).map_err(|error| error.to_string())? {
@@ -202,22 +264,22 @@ fn client(
             answered => (2, answered?),
         };
 
-        let mut packets = frame(&[number(kind), tag.to_vec(), reply].concat());
-
-        for push in pushes {
-            packets.extend(frame(&push));
+        if command == crate::pulse_answer::SUBSCRIBE {
+            writer.mask.store(
+                u32::from_be_bytes(body[11..15].try_into().expect("validated mask")),
+                Ordering::Release,
+            );
         }
-
-        // Recorded before the reply goes out, as the Python fake printed while answering.
+        writer
+            .enqueue(frame(&[number(kind), tag.to_vec(), reply].concat()))
+            .map_err(|e| e.to_string())?;
+        for push in pushes {
+            let kind = u32::from_be_bytes(push[11..15].try_into().expect("subscription event"));
+            broadcast(shared, kind, &frame(&push));
+        }
         if let Some(recorded) = recorded {
             shared.events.push(recorded);
         }
-
-        writer
-            .lock()
-            .unwrap()
-            .write_all(&packets)
-            .map_err(|error| error.to_string())?;
 
         if command == GET_SOURCE_INFO_LIST && shared.bench_watchers {
             shared
@@ -227,4 +289,20 @@ fn client(
     }
 
     Ok(())
+}
+
+#[test]
+fn stalled_peer_does_not_hold_other_writers() {
+    let (a, _blocked) = UnixStream::pair().unwrap();
+    let (b, mut reader) = UnixStream::pair().unwrap();
+    let (first, _queue) = subscriber(a).unwrap();
+    let (second, queue) = subscriber(b).unwrap();
+    first.mask.store(1, Ordering::Relaxed);
+    second.mask.store(1, Ordering::Relaxed);
+    while first.send.try_send(vec![1]).is_ok() {}
+    assert!(first.push(0, &[2]).is_err());
+    second.push(0, &[3]).unwrap();
+    let packet = queue.recv().unwrap();
+    (&second.stream).write_all(&packet).unwrap();
+    reader.read_exact(&mut [0]).unwrap();
 }

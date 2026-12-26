@@ -91,7 +91,7 @@ impl Fake {
             .objects
             .set(BLOCK, FILESYSTEM, "MountPoints", mount_points(&points))
             .expect("filesystem installed");
-        let _ = peer.send(changed);
+        peer.send(changed).expect("UDisks reply or signal");
     }
 
     fn release(&self, peer: &mut Peer, call: &Message) {
@@ -104,11 +104,15 @@ impl Fake {
             Err(error) => call.error("org.freedesktop.UDisks2.Error.Failed", &error.to_string()),
         };
 
-        let _ = peer.send(reply);
+        peer.send(reply).expect("UDisks reply or signal");
     }
 }
 
 impl Service for Fake {
+    fn failed(&self, reason: String) {
+        self.calls.fail(reason);
+    }
+
     fn names(&self) -> Vec<String> {
         vec![NAME.into()]
     }
@@ -120,7 +124,8 @@ impl Service for Fake {
             Some("OpenDevice") if self.hold_open => self.held.push(call.clone()),
             Some("OpenDevice") => self.release(peer, call),
             Some("PowerOff") => {
-                let _ = peer.send(call.reply(vec![]));
+                peer.send(call.reply(vec![]))
+                    .expect("UDisks reply or signal");
             }
             Some("Mount" | "Unmount") => {
                 let mounting = call.member.as_deref() == Some("Mount");
@@ -131,13 +136,13 @@ impl Service for Fake {
                 } else {
                     vec![]
                 };
-                let _ = peer.send(call.reply(body));
+                peer.send(call.reply(body)).expect("UDisks reply or signal");
             }
             _ => {
                 let reply = self.objects.reply(call).unwrap_or_else(|| {
                     call.error("org.freedesktop.DBus.Error.UnknownMethod", "unknown method")
                 });
-                let _ = peer.send(reply);
+                peer.send(reply).expect("UDisks reply or signal");
             }
         }
     }
@@ -185,7 +190,8 @@ impl Udisks {
 
         self.handle.run(move |fake, peer| {
             let signal = fake.objects.set(&object, &interface, &key, value);
-            let _ = peer.send(signal.expect("interface installed"));
+            peer.send(signal.expect("interface installed"))
+                .expect("UDisks reply or signal");
         });
     }
 

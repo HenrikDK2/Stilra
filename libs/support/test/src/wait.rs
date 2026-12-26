@@ -6,6 +6,20 @@ use stilra_sys::event::{Poll, Timer};
 /// How long a wait blocks before the test is declared hung.
 pub const HANG_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// A test watchdog follows wall time even when the session clock is frozen.
+/// Share it across successive wakeups, including nested waits.
+#[derive(Debug, Clone, Copy)]
+pub struct Deadline(std::time::Instant);
+
+impl Deadline {
+    pub fn after(timeout: Duration) -> Self {
+        Self(std::time::Instant::now() + timeout)
+    }
+    pub fn remaining(self) -> Duration {
+        self.0.saturating_duration_since(std::time::Instant::now())
+    }
+}
+
 /// Epoll tokens of one wait.
 const TOKEN_READABLE: u64 = 1;
 const TOKEN_WRITABLE: u64 = 2;
@@ -79,10 +93,24 @@ pub fn wait_ready(fd: BorrowedFd, want_write: bool) -> Ready {
 /// });
 /// assert_eq!(received, b"ping");
 /// ```
-pub fn wait_until(fd: BorrowedFd, mut condition: impl FnMut() -> bool) {
+pub fn wait_until(fd: BorrowedFd, condition: impl FnMut() -> bool) {
+    let start = std::time::Instant::now();
+    until(fd, condition, || start.elapsed()).expect("condition wait failed");
+}
+
+fn until(
+    fd: BorrowedFd,
+    mut condition: impl FnMut() -> bool,
+    mut elapsed: impl FnMut() -> Duration,
+) -> io::Result<()> {
     while !condition() {
-        wait_readable(fd);
+        let left = HANG_TIMEOUT.saturating_sub(elapsed());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        try_wait_ready(fd, false, left)?;
     }
+    Ok(())
 }
 
 fn try_wait_ready(fd: BorrowedFd, want_write: bool, timeout: Duration) -> io::Result<Ready> {
@@ -113,4 +141,21 @@ fn try_wait_ready(fd: BorrowedFd, want_write: bool, timeout: Duration) -> io::Re
             format!("descriptor not ready after {timeout:?}"),
         )),
     }
+}
+
+#[test]
+fn readable_forever_does_not_restart_the_budget() {
+    let (a, b) = std::os::unix::net::UnixStream::pair().unwrap();
+    drop(a);
+    let mut tick = 0;
+    let result = until(
+        b.as_fd(),
+        || false,
+        || {
+            tick += 1;
+            Duration::from_secs(tick)
+        },
+    );
+    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+    assert_eq!(tick, HANG_TIMEOUT.as_secs());
 }

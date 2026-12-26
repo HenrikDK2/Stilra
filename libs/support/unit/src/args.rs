@@ -47,10 +47,23 @@ impl Args {
                 }
                 _ => (arg.clone(), None),
             };
+            if inline.is_some()
+                && !matches!(
+                    flag.as_str(),
+                    "--skip" | "--format" | "--test-threads" | "--color"
+                )
+            {
+                return Err(format!("{flag} takes no value"));
+            }
+            if matches!(flag.as_str(), "--ignored" | "--include-ignored")
+                && args.ignored != Ignored::Skip
+            {
+                return Err("choose one ignored-test mode".into());
+            }
             let mut value = || {
                 inline
                     .clone()
-                    .or_else(|| raw.next())
+                    .or_else(|| raw.next().filter(|v| !v.starts_with("--")))
                     .ok_or(format!("{flag} needs a value"))
             };
             match flag.as_str() {
@@ -64,13 +77,20 @@ impl Args {
                     args.threads = value()?
                         .parse()
                         .map_err(|_| "--test-threads needs a number")?;
+                    if args.threads == 0 {
+                        return Err("--test-threads must be positive".into());
+                    }
                 }
                 // Only panic messages are captured (stable Rust cannot capture prints); one plain
                 // output format; `--format terse` only matters with `--list`.
                 "--nocapture" | "--no-capture" => args.output.nocapture = true,
-                "--show-output" | "--report-time" => {}
-                "--format" | "--color" | "-Z" | "--logfile" => drop(value()?),
-                "--bench" | "--test" | "--force-run-in-process" => {}
+                "--format" => match value()?.as_str() {
+                    "terse" => args.output.quiet = true,
+                    "pretty" => {}
+                    other => return Err(format!("unsupported format {other}")),
+                },
+                "--color" if matches!(value()?.as_str(), "never" | "auto") => {}
+                "--test" | "--force-run-in-process" => {}
                 _ if flag.starts_with('-') => return Err(format!("unsupported option {flag}")),
                 _ => args.filters.push(arg),
             }

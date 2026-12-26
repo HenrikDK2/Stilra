@@ -46,7 +46,7 @@ fn stopping_consumes_only_private_storage_and_keeps_wrapped_lane_order() {
         lanes[id / 3].push(sample([0, 7, 7, 7, 10, 4][id], id as u64));
     }
     let stopped = take_private(&mut lanes, 5..10);
-    assert_eq!(ids(&stopped), [2, 1, 3]);
+    assert_eq!(ids(&stopped), [1, 2, 3]);
     assert_eq!(lanes[0].overwritten, 1);
     assert!(lanes.iter().all(|lane| lane.samples.resident_bytes() == 0));
 }
@@ -55,8 +55,11 @@ fn stopping_consumes_only_private_storage_and_keeps_wrapped_lane_order() {
 fn stopped_cutoffs_keep_ties_in_order_and_share_only_untrimmed_storage() {
     let recording = Pending {
         _reader: ReadsRings(false),
+        replay: Default::default(),
         state: PendingState::Live {
             unfiltered: 0,
+            workers: Vec::new(),
+            worker_tails: Vec::new(),
             frozen: Vec::new(),
             samples: vec![sample(7, 3), sample(2, 1), sample(7, 2), sample(9, 4)],
             started_ns: 1,
@@ -70,6 +73,7 @@ fn stopped_cutoffs_keep_ties_in_order_and_share_only_untrimmed_storage() {
     let cutoff = |cutoff| {
         Pending {
             _reader: ReadsRings(false),
+            replay: Default::default(),
             state: PendingState::Stopped {
                 snapshot: recording.clone(),
                 cutoff,
@@ -87,6 +91,8 @@ fn stopped_cutoffs_keep_ties_in_order_and_share_only_untrimmed_storage() {
     assert_eq!((suffix.dropped(), suffix.overwritten()), (5, 6));
     assert_eq!(recording.samples().len(), 4);
     assert!(cutoff(10).samples().is_empty());
+    assert_eq!(cutoff(11).started_ns, 10);
+    assert!(cutoff(u64::MAX).samples().is_empty());
     assert!(std::ptr::eq(cutoff(2).samples(), recording.samples()));
     assert!(!std::ptr::eq(suffix.samples(), &recording.samples()[1..]));
 }
@@ -159,4 +165,55 @@ fn large_partial_cutoffs_and_worker_tails_have_no_geometric_capacity_slack() {
     append_window(&mut copied, &worker, &window);
     assert_eq!(copied.len(), count - 1 + worker.len());
     assert!(copied.capacity() <= copied.len() + 1);
+}
+
+#[test]
+fn tied_events_remain_chronological_through_wrap_and_freeze() {
+    let mut lane = Lane::new(3);
+    for id in 0..4 {
+        lane.push(sample(7, id));
+    }
+    assert_eq!(
+        ids(&copy_private(std::slice::from_ref(&lane), &(1..9), false)),
+        [1, 2, 3]
+    );
+    lane.freeze();
+    lane.push(sample(7, 4));
+    let pending = Pending {
+        state: PendingState::Live {
+            samples: copy_private(std::slice::from_ref(&lane), &(1..9), false),
+            workers: Vec::new(),
+            worker_tails: Vec::new(),
+            frozen: lane.frozen.clone(),
+            unfiltered: 0,
+            started_ns: 1,
+            ended_ns: 9,
+            copy_ns: 0,
+        },
+        dropped: 0,
+        overwritten: 1,
+        _reader: ReadsRings(false),
+        replay: Default::default(),
+    };
+    assert_eq!(ids(pending.finish_in_memory().samples()), [1, 2, 3, 4]);
+    assert_eq!(ids(&take_private(&mut [lane], 1..9)), [1, 2, 3, 4]);
+}
+#[test]
+fn packed_capacity_survives_freeze_and_new_tail() {
+    use stilra_sys::opt::with_opt;
+    with_opt("profile-lane-mmap", true, || {
+        with_opt("profile-lane-packed", true, || {
+            let mut lane = Lane::new(128);
+            lane.push(sample(1, 1));
+            let slot = lane.samples.slot_bytes();
+            assert!(slot < size_of::<Sample>());
+            let expected = slot * 128;
+            assert!(lane.freeze());
+            assert_eq!(lane.reserved_bytes(), expected);
+            assert_eq!(lane.occupied_bytes(), slot);
+            lane.push(sample(2, 2));
+            assert_eq!(lane.reserved_bytes(), expected);
+            assert_eq!(lane.occupied_bytes(), slot * 2);
+        })
+    });
 }

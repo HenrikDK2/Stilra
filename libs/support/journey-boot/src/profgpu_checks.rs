@@ -61,9 +61,10 @@ pub(crate) fn gpu_checks(directory: &std::path::Path) -> io::Result<()> {
     let records = evidence.path("records").items();
     let pid = data.path("capture.wm_pid").as_f64();
     let ticks = data.path("capture.process_start_ticks").as_f64();
-    need(ticks.unwrap_or(0.0) > 0.0 && !records.is_empty(), || {
-        "no process identity or evidence records".into()
-    })?;
+    need(
+        pid.is_some_and(|p| p > 0.) && ticks.unwrap_or(0.0) > 0.0 && !records.is_empty(),
+        || "no process identity or evidence records".into(),
+    )?;
     need(
         records.iter().all(|row| {
             row.path("pid").as_f64() == pid && row.path("process_start_ticks").as_f64() == ticks
@@ -126,27 +127,33 @@ fn submit_checks(data: &Value, events: &[Value]) -> io::Result<()> {
         || "dependency stage mask is not 1".into(),
     )?;
     need(
-        data.path(&format!("{wait}.signal_lower_bound_ns")).as_f64()
-            <= data.path(&format!("{wait}.signal_upper_bound_ns")).as_f64(),
+        data.path(&format!("{wait}.signal_lower_bound_ns"))
+            .as_i128()
+            .zip(
+                data.path(&format!("{wait}.signal_upper_bound_ns"))
+                    .as_i128(),
+            )
+            .is_some_and(|(lo, hi)| lo >= 0 && lo <= hi),
         || "dependency signal bounds are inverted".into(),
     )?;
     let pressure: Vec<&Value> = named_in(events, "gpu-job-allocation").collect();
     need(pressure.len() == 1, || {
         format!("{} allocation events, expected 1", pressure.len())
     })?;
-    let submit = pressure[0].path("args.arg0").as_f64();
+    let submit = pressure[0].path("args.arg0").as_i128();
+    need(submit.is_some(), || "missing allocation submit".into())?;
     let kind_of_submit = named_in(events, "gpu-job-submit")
-        .find(|event| event.path("args.arg0").as_f64() == submit)
+        .find(|event| event.path("args.arg0").as_i128() == submit)
         .and_then(|event| event.path("args.arg2").as_f64());
     need(
         kind_of_submit == Some(2.0)
             && pressure[0].path("args.arg1").as_f64() >= Some(f64::from(16 << 20)),
         || "allocation pressure is not a 16 MiB event on a kind-2 submit".into(),
     )?;
-    let submits: Vec<f64> = named_in(events, "gpu-job-submit")
-        .filter_map(|event| event.path("args.arg0").as_f64())
+    let submits: std::collections::BTreeSet<i128> = named_in(events, "gpu-job-submit")
+        .filter_map(|event| event.path("args.arg0").as_i128())
         .collect();
-    let mut affected: Vec<f64> = [
+    let affected: std::collections::BTreeSet<i128> = [
         "gpu-job-submit-delay",
         "gpu-job-test-dependency",
         "gpu-test-backdrop",
@@ -155,19 +162,32 @@ fn submit_checks(data: &Value, events: &[Value]) -> io::Result<()> {
     .iter()
     .filter_map(|stage| {
         data.path(&format!("gpu_job_outliers.{stage}.submit_id"))
-            .as_f64()
+            .as_i128()
     })
     .chain(submit)
     .collect();
-    affected.sort_unstable_by(f64::total_cmp);
-    affected.dedup();
     need(
-        // perf-ok: small bounded `affected`; linear scan beats building an index
-        affected.len() == 5 && submits.iter().any(|id| !affected.contains(id)),
+        affected.len() == 5 && affected.is_subset(&submits) && submits.len() > affected.len(),
         || format!("outliers must name 5 distinct submits among {submits:?}: {affected:?}"),
     )?;
 
     Ok(())
+}
+
+fn samples(directory: &std::path::Path) -> io::Result<Vec<Value>> {
+    let mut rows = Vec::new();
+    for name in ["samples.jsonl", "profiler.samples.jsonl"] {
+        match fs::read_to_string(directory.join(name)) {
+            Ok(body) => {
+                for line in body.lines() {
+                    rows.push(stilra_json::parse(line.as_bytes())?);
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(rows)
 }
 
 /// The profiler's own cost and per-surface evidence in a finished capture.
@@ -196,15 +216,7 @@ fn overhead_checks(directory: &std::path::Path, _data: &Value, events: &[Value])
         text.contains("Per process:") && text.contains(&format!("wm ({pid})")),
         || "report.md lacks the per-process section for the wm".into(),
     )?;
-    let rows: Vec<Value> = ["samples.jsonl", "profiler.samples.jsonl"]
-        .iter()
-        .filter_map(|name| fs::read_to_string(directory.join(name)).ok())
-        .flat_map(|body| {
-            body.lines()
-                .filter_map(|line| stilra_json::parse(line.as_bytes()).ok())
-                .collect::<Vec<_>>()
-        })
-        .collect();
+    let rows = samples(directory)?;
     let sources: Vec<&Value> = rows
         .iter()
         .flat_map(|row| row.path("processes").items())
@@ -298,3 +310,6 @@ fn memory_checks(directory: &std::path::Path, data: &Value) -> io::Result<()> {
         "report.md lacks the component heap section".into()
     })
 }
+
+#[cfg(test)]
+mod tests;
