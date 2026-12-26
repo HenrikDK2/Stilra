@@ -15,6 +15,12 @@ fn only_registry_dev_libraries_enter_the_dependency_cache() {
         "#!/bin/sh\necho cache:\"$SCCACHE_BASEDIRS\"\nfor arg; do case $arg in linker=*) echo \"$arg\";; esac; done",
     );
 
+    let bash = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("bash"))
+        .find(|path| path.is_file())
+        .expect("bash on PATH");
+    std::os::unix::fs::symlink(bash, bin.join("bash")).unwrap();
+
     let run = |package: &str, profile: &str, extra: &[&str]| {
         let manifest = bin.join(package);
         let output = Command::new(root().join("tools/scripts/dev/cache-deps"))
@@ -22,7 +28,7 @@ fn only_registry_dev_libraries_enter_the_dependency_cache() {
             .current_dir(bin)
             .env("CARGO_HOME", bin)
             .env("STILRA_CACHE_LINKER", "/stable/mold-linker")
-            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("PATH", bin)
             .env("CARGO_MANIFEST_DIR", &manifest)
             .arg(bin.join("rustc"))
             .args(["--crate-type", "lib", "--out-dir"])
