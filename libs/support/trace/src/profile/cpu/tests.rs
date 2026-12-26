@@ -24,6 +24,7 @@ fn retained_kernel_rows_and_stopped_time() {
 
 #[test]
 fn failed_launch_ends_starting_state() {
+    let _guard = crate::profile::CPU_TEST_LOCK.lock().unwrap();
     start_with(false, |_| panic!("disabled sampler must not launch"));
     assert!(stats().unwrap().status.starts_with("disabled"));
 
@@ -31,6 +32,7 @@ fn failed_launch_ends_starting_state() {
     let status = stats().unwrap();
     assert!(status.status.contains("unavailable: spawn failed"));
     assert_eq!(status.kernel_included, None);
+    assert!(STORE.lock().unwrap().as_ref().unwrap().stopped_ns.is_some());
     assert_eq!(stats().unwrap().running_ns, status.running_ns);
     let mut output = Vec::new();
     export::write_samples(&mut output, "failed-test").unwrap();
@@ -41,6 +43,7 @@ fn failed_launch_ends_starting_state() {
 
 #[test]
 fn release_drops_retained_store() {
+    let _guard = crate::profile::CPU_TEST_LOCK.lock().unwrap();
     let mut store = Store {
         status: "test".into(),
         ..Store::default()

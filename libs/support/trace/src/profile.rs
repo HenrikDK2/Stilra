@@ -14,6 +14,10 @@ mod settings;
 mod startup;
 mod wakeups;
 
+// Recorder begin/stop and direct sampler tests share the process-wide CPU store.
+#[cfg(test)]
+static CPU_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub use cpu::{
     Stats as CpuStats, kernel_samples as cpu_kernel_samples, stats as cpu_stats,
     write_samples as write_cpu_samples,
