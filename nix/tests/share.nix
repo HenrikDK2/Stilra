@@ -109,7 +109,7 @@ in pkgs.testers.runNixOSTest {
             for profile, device in (("lan", "eth1"), ("public", "eth2")):
                 # The profile installer is a oneshot that goes inactive when it finishes.
                 server.wait_until_succeeds(f"nmcli connection show id {profile}")
-                server.succeed(f"nmcli connection up id {profile} ifname {device}")
+                server.wait_until_succeeds(f"nmcli connection up id {profile} ifname {device}")
 
             for peer, device, peer_ip, server_ip in peers:
                 peer.wait_until_succeeds(f"ping -c1 -I eth1 {server_ip}")
@@ -406,6 +406,7 @@ in pkgs.testers.runNixOSTest {
     with subtest("bans survive a reboot"):
         server.shutdown()
         server.start()
+        server.wait_for_unit("multi-user.target")
         wait_for_share_networks()
         server.wait_for_unit("stilra-share-guard.service")
         server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
