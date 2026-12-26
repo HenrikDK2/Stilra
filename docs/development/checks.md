@@ -48,4 +48,4 @@ Wallpaper JPEG fixtures require exact filenames.
 
 ## Build profile
 
-`just build-dev` builds into `.target/`. `just build` builds release programs and developer tools without fixture binaries. Builds, checks and tests use `dev`, benchmarks `bench-fast`, and NixOS `vmtest`. VM tests exclude shipping builds. Match stress-batch with `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`. See [launchers](launchers.md) (`dev_launcher`) and the [Justfile](../../.justfile).
+`just build-dev` builds into `.target/`. `just build` builds release programs and developer tools without fixture binaries. Builds, checks and tests use `dev`, benchmarks `bench-fast`, and NixOS `vmtest`. VM tests exclude shipping builds. Launcher repairs stay within `stilra-host`. Match stress-batch with `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`. See [launchers](launchers.md) (`dev_launcher`) and the [Justfile](../../.justfile).

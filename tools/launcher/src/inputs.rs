@@ -6,7 +6,7 @@ use crate::realpath::Links;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 
-pub const VERSION: i128 = 7;
+pub const VERSION: i128 = 8;
 pub const REGEX: &str = "0.1.9";
 pub const TOOLS: [&str; 3] = ["dev", "bench", "launch"];
 

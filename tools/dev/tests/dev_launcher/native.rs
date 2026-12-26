@@ -45,7 +45,9 @@ pub fn check(fx: &Fixture, compiler: &Env) {
     );
     assert!(fx.call("dev").envs(&settings).run().commands.is_empty());
     assert!(unchanged(&protected));
-    let units = fx.artifacts(root, &env, &build_args("stilra-dev", false));
+    let mut args = build_args("stilra-dev", false);
+    args.extend(["--profile", "stilra-host"]);
+    let units = fx.artifacts(root, &env, &args);
     assert!(
         units
             .iter()

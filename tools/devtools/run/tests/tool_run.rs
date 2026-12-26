@@ -19,10 +19,10 @@ echo "$2 $3" >> "$root/refreshes"
 while [ -e "$root/hold" ]; do sleep 0.01; done
 [ ! -e "$root/broken" ] || exit 101
 if [ -e "$root/rebuilds" ]; then
-  new=$root/.target/debug/stilra-dev.new
+  new=$root/.target/stilra-host/stilra-dev.new
   printf '#!/bin/sh\necho "new build ran $1"\n' > "$new"
   chmod 755 "$new"
-  mv "$new" "$root/.target/debug/stilra-dev"
+  mv "$new" "$root/.target/stilra-host/stilra-dev"
 fi
 echo usage
 exit 2
@@ -46,7 +46,7 @@ impl Checkout {
             "tools/dev/src",
             "tools/common/src",
             "libs/platform/file-uri/src",
-            ".target/debug",
+            ".target/stilra-host",
             ".cargo",
             "nix",
         ] {
@@ -73,7 +73,10 @@ impl Checkout {
         for (path, body) in [
             ("tools/scripts/dev/lib/launcher", LAUNCHER),
             ("tools/scripts/dev/lib/tool-fetch", "#!/bin/sh\nexit 1\n"),
-            (".target/debug/stilra-dev", "#!/bin/sh\necho \"ran $1\"\n"),
+            (
+                ".target/stilra-host/stilra-dev",
+                "#!/bin/sh\necho \"ran $1\"\n",
+            ),
         ] {
             fs::write(root.join(path), body)?;
             fs::set_permissions(root.join(path), fs::Permissions::from_mode(0o755))?;
@@ -112,7 +115,7 @@ impl Checkout {
 
     /// Wait until `count` refreshes started and none still holds the lock.
     fn settled(&self, count: usize) {
-        let lock = self.0.join(".target/debug/stilra-dev.refresh-lock");
+        let lock = self.0.join(".target/stilra-host/stilra-dev.refresh-lock");
         let idle = || fs::File::open(&lock).is_ok_and(|lock| lock.try_lock().is_ok());
         wait("the refreshes ended", || {
             self.refreshes() >= count && idle()
@@ -137,7 +140,7 @@ fn every_edit_refreshes_the_tool() -> Outcome {
     assert!(
         !checkout
             .0
-            .join(".target/debug/stilra-dev.refresh-lock")
+            .join(".target/stilra-host/stilra-dev.refresh-lock")
             .exists()
     );
     for (count, file) in [
@@ -175,7 +178,7 @@ fn callers_never_wait_and_share_one_refresh() -> Outcome {
     checkout.edit("tools/dev/src/main.rs", Duration::ZERO)?;
     fs::write(checkout.0.join("hold"), "")?;
     // The marker an earlier version left behind blocks nothing.
-    fs::create_dir(checkout.0.join(".target/debug/stilra-dev.rebuild"))?;
+    fs::create_dir(checkout.0.join(".target/stilra-host/stilra-dev.rebuild"))?;
     checkout.call()?;
     wait("a refresh started", || checkout.refreshes() == 1);
     checkout.call()?;
@@ -237,7 +240,7 @@ fn deleted_modules_trigger_refresh_and_missing_workspace_inputs_block_verdicts()
     // Cross a filesystem timestamp tick before unlinking the module.
     let binary = checkout
         .0
-        .join(".target/debug/stilra-dev")
+        .join(".target/stilra-host/stilra-dev")
         .metadata()?
         .modified()?;
     let clock = checkout.0.join("clock");
@@ -275,5 +278,31 @@ fn replacement_binary_cannot_hide_a_concurrent_manifest_edit() -> Outcome {
     assert!(retry.status.success(), "{retry:?}");
     assert_eq!(retry.stdout, b"new build ran lint\n");
     assert_eq!(checkout.refreshes(), 2);
+    Ok(())
+}
+
+#[test]
+fn bootstrap_and_verdict_reuse_a_fresh_manual_build_without_fetching() -> Outcome {
+    let checkout = Checkout::new("manual")?;
+    let root = &checkout.0;
+    let scripts = root.join("tools/scripts/dev");
+    fs::copy(Path::new(SCRIPTS).join("dev"), scripts.join("dev"))?;
+    fs::write(
+        scripts.join("lib/tool-fetch"),
+        "#!/bin/sh\ntouch \"$2/fetched\"\nexit 1\n",
+    )?;
+    fs::rename(root.join(".target/stilra-host"), root.join(".target/debug"))?;
+    let dev = Command::new(scripts.join("dev"))
+        .env_remove("STILRA_DEV_BIN")
+        .arg("true")
+        .output()?;
+    assert!(dev.status.success(), "{dev:?}");
+    assert_eq!(dev.stdout, b"ran dev\n");
+
+    let verdict = checkout.start("lint")?.wait_with_output()?;
+    assert!(verdict.status.success(), "{verdict:?}");
+    assert_eq!(verdict.stdout, b"ran lint\n");
+    assert_eq!(checkout.refreshes(), 0);
+    assert!(!root.join("fetched").exists());
     Ok(())
 }

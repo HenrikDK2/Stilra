@@ -7,10 +7,15 @@
 # Builds stilra-dev only when it is missing (STILRA_DEV_BIN selects another binary), then execs it.
 set -euo pipefail
 root=$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
-bin=${STILRA_DEV_BIN:-$root/.target/debug/stilra-dev}
+bin=${STILRA_DEV_BIN:-$root/.target/stilra-host/stilra-dev}
+# Reuse a newer explicit Cargo build, including pre-profile checkouts.
+manual=$root/.target/debug/stilra-dev
+if [[ -z ${STILRA_DEV_BIN:-} && -x $manual && $manual -nt $bin ]]; then
+  bin=$manual
+fi
 mkdir -p "${bin%/*}" 2>/dev/null
 if [[ ! -x $bin ]] && ! "$root/tools/scripts/dev/lib/tool-fetch" dev "$root" "$bin"; then
-  build=(cargo build -q --locked --manifest-path "$root/Cargo.toml" --target-dir "$root/.target" -p stilra-dev)
+  build=(cargo build -q --locked --manifest-path "$root/Cargo.toml" --target-dir "$root/.target" -p stilra-dev --bin stilra-dev --profile stilra-host)
   if command -v cargo >/dev/null; then "${build[@]}" >&2
   elif command -v nix >/dev/null; then nix develop "$root" -c "${build[@]}" >&2
   else (source "$root/tools/scripts/dev/cloud-env" && "${build[@]}" >&2)

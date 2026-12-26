@@ -194,7 +194,7 @@ fn opaque(fx: &Fixture, settings: &Env, proxy: &Path) {
             "--quiet",
             "--locked",
             "--profile",
-            "dev",
+            "stilra-host",
             "-p",
             "regex-lite@0.1.9",
         ],

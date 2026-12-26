@@ -114,10 +114,10 @@ pub fn render(head: &Rows, base: &Rows) -> String {
 }
 
 fn report(args: &[String]) -> Result<String, String> {
-    let tool = args
-        .first()
-        .map_or(".target/debug/stilra-dev", String::as_str);
-    let tool = repo::resolve(&repo::root().join(tool));
+    let tool = match args.first() {
+        Some(path) => repo::resolve(&repo::root().join(path)),
+        None => std::env::current_exe().map_err(|error| error.to_string())?,
+    };
     let base_root = repo::root().join(args.get(1).map_or(".", String::as_str));
 
     Ok(render(

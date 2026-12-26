@@ -1,6 +1,7 @@
 //! Delete exactly the reused regex-lite outputs, under Cargo's own locks, through a directory
 //! descriptor; anything unprovable is `Error::Unsafe` so Cargo cleans the crate instead.
 
+use crate::cargo::HOST_PROFILE;
 use crate::inputs::{identity, stat_identity};
 use crate::json::Json;
 use crate::py::{self, join1};
@@ -46,7 +47,9 @@ fn record(path: &[u8], build: &[u8]) -> Result<Record, Error> {
     let expected_name = |hash: &[u8]| [b"libregex_lite-", hash, py::extension(&resolved)].concat();
     ensure(
         parts.len() == 5
-            && parts[..3] == [b"debug".to_vec(), b"build".to_vec(), b"regex-lite".to_vec()]
+            && parts[0] == HOST_PROFILE.as_bytes()
+            && parts[1] == b"build"
+            && parts[2] == b"regex-lite"
             && parts[4] == b"out"
             && py::basename(&resolved) == expected_name(&parts[3]),
     )?;
@@ -128,9 +131,9 @@ pub fn invalidate(
     ensure(resolved(directories)? == locked)?;
     let (records, parent, parent_identity) = library(state, units, &build)?;
     let paths = [
-        join1(&build, "debug/.cargo-build-lock"),
-        join1(&target, "debug/.cargo-lock"),
-        join1(&target, "debug/.cargo-artifact-lock"),
+        join1(&build, format!("{HOST_PROFILE}/.cargo-build-lock")),
+        join1(&target, format!("{HOST_PROFILE}/.cargo-lock")),
+        join1(&target, format!("{HOST_PROFILE}/.cargo-artifact-lock")),
     ];
     let mut handles: Vec<File> = Vec::new();
     for path in &paths {

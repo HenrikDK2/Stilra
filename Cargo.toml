@@ -205,6 +205,11 @@ undocumented_unsafe_blocks = "deny"
 allow_attributes_without_reason = "deny"
 allow_attributes = "deny"
 
+# The launcher sometimes has to clean unverified units. Keep these out of the
+# development artifacts nextest has already discovered and may still execute.
+[profile.stilra-host]
+inherits = "dev"
+
 # The one development profile: builds, checks, clippy and tests share its artifacts.
 # Workspace crates stay unoptimized with dev assertions and incremental builds; dependencies and
 # the render and pixel crates below are optimized so interaction flows meet their wall-clock

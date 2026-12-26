@@ -6,7 +6,7 @@
 tool_run() {
   local tool=$1; shift
   local root=$_tr_root bin
-  bin=${CARGO_TARGET_DIR:-$root/.target}/debug/stilra-$tool
+  bin=${CARGO_TARGET_DIR:-$root/.target}/stilra-host/stilra-$tool
   if [[ -x $bin ]]; then
     if [[ -n ${1:-} ]] && tool_stale "$root" "$bin"; then
       if tool_judges "$1"; then
@@ -21,6 +21,10 @@ tool_run() {
     fi
     exec "$bin" "$@"
   fi
+  # A manually built development binary can answer without a second download.
+  # Never clean it during a refresh: tests may have already selected it.
+  local manual=${CARGO_TARGET_DIR:-$root/.target}/debug/stilra-$tool
+  if [[ -x $manual ]] && ! tool_stale "$root" "$manual"; then exec "$manual" "$@"; fi
   mkdir -p "${bin%/*}" 2>/dev/null
   if "$root/tools/scripts/dev/lib/tool-fetch" "$tool" "$root" "$bin"; then exec "$bin" "$@"; fi
   # The launcher attests an unredirected compiler: build host tools without sccache.

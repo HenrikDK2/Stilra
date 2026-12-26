@@ -159,7 +159,10 @@ fn external_inputs(env: &Environment<'_>) -> Vec<PathBuf> {
     .map(|input| root.join(input))
     .into();
     paths.push(std::env::var_os("STILRA_LAUNCH_BIN").map_or_else(
-        || root.join(".target/debug/stilra-launch"),
+        || {
+            let target = std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| ".target".into());
+            root.join(target).join("stilra-host/stilra-launch")
+        },
         |path| root.join(path),
     ));
     for name in EXTERNAL_FIXTURES {

@@ -55,10 +55,13 @@ impl Case {
         fs::create_dir_all(&base).unwrap();
         let base = fs::canonicalize(&base).unwrap();
         let (root, target, other) = (base.join("root"), base.join("target"), base.join("A"));
-        fs::create_dir_all(target.join("debug")).unwrap();
+        fs::create_dir_all(target.join("stilra-host")).unwrap();
         fs::create_dir_all(&other).unwrap();
         fs::create_dir_all(&root).unwrap();
-        let (marker, binary) = (root.join("Cargo.toml"), target.join("debug/stilra-dev"));
+        let (marker, binary) = (
+            root.join("Cargo.toml"),
+            target.join("stilra-host/stilra-dev"),
+        );
         fs::write(&marker, "marker").unwrap();
         fs::write(&binary, "binary").unwrap();
         let alias = base.join("alias");

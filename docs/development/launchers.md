@@ -8,6 +8,8 @@ Use [CI’s Just version](README.md).
 
 Plain `rustc` builds the [launcher](../../tools/launcher) under `$XDG_CACHE_HOME/stilra-launcher` (default `~/.cache/stilra-launcher`). Only supported pinned graphs and configurations skip Cargo. Unsupported compilers or dependencies stop validation. Keep releases intact.
 
+Validated tools use `stilra-host`, which inherits `dev` inside the selected Cargo target and build directories. Refreshes can clean unverified tool packages there while nextest continues running previously discovered tests. The launched command keeps its own profile.
+
 Checkouts reuse verified `run` and `kit` binaries keyed by source, configuration and compiler. `STILRA_TOOL_STORE=0` disables sharing.
 
 ## Nix preparation

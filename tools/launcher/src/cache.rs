@@ -4,7 +4,7 @@ mod files;
 #[cfg(test)]
 mod tests;
 
-use crate::cargo::{build, compiler, run as cargo_run, topology};
+use crate::cargo::{build, clean, compiler, topology};
 use crate::inputs::{self, Env, digest, identity};
 use crate::json::Json;
 use crate::py;
@@ -132,9 +132,8 @@ fn validate<H: Hooks>(
                     Err(error) => return Err(error),
                 }
             }
-            let mut arguments = vec!["cargo", "clean", "--quiet", "--locked", "--profile", "dev"];
-            arguments.extend(dirty.iter().flat_map(|name| ["-p", name.as_str()]));
-            cargo_run(root, environment, &arguments, false)?;
+
+            clean(root, environment, &dirty)?;
             before = after;
             continue;
         }

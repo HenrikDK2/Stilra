@@ -40,7 +40,7 @@ fn launches_keep_their_contract() {
             assert_eq!(
                 data.field("exe"),
                 expected
-                    .join("debug")
+                    .join("stilra-host")
                     .join(format!("stilra-{tool}"))
                     .display()
                     .to_string()
@@ -206,7 +206,7 @@ fn cargo_configuration_selects_flags_and_directories() {
     .unwrap();
     assert_eq!(
         fx.dev().field("exe"),
-        root.join("config selected/debug/stilra-dev")
+        root.join("config selected/stilra-host/stilra-dev")
             .display()
             .to_string()
     );
@@ -219,7 +219,7 @@ fn cargo_configuration_selects_flags_and_directories() {
         .run();
     assert!(
         data.field("exe")
-            .contains("/x86_64-unknown-linux-gnu/debug/")
+            .contains("/x86_64-unknown-linux-gnu/stilra-host/")
     );
     assert!(!flag(&fx.stamp(&target), "eligible"));
     let selected = || {
@@ -228,7 +228,7 @@ fn cargo_configuration_selects_flags_and_directories() {
     };
     assert_eq!(
         selected().run().field("exe"),
-        root.join("configured target/debug/stilra-dev")
+        root.join("configured target/stilra-host/stilra-dev")
             .display()
             .to_string()
     );
