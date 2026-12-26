@@ -1,7 +1,7 @@
 use super::{hdr_icc::HdrIcc, output_icc::load_profile};
 
 use crate::{state::State, trace::Event};
-use stilra_color::{ColorDescription, Options, Primaries, SdrPqRows, Transfer, Transform};
+use stilra_color::{ColorDescription, Options, Primaries, SdrPqRows, Transform};
 use stilra_display::WhiteSource;
 use wm_core::config::ColorTuning;
 use wm_core::pixels::Pixels;
@@ -294,18 +294,7 @@ impl OutputColor {
         if copy {
             Transform::new(&self.description, &self.description, Options::default())
         } else {
-            let mut source = *source;
-            // A declared PQ peak below the transfer's 10,000-nit ceiling is
-            // useful even when there is no separate mastering or MaxCLL value.
-            if source.transfer == Transfer::Pq
-                && source.mastering.is_none()
-                && source.luminance.max_cll.is_none()
-                && source.luminance.max > self.description.luminance.max
-                && source.luminance.max < 10_000.
-            {
-                source.luminance.max_cll = Some(source.luminance.max);
-            }
-            Transform::from_surface(&source, &self.description, self.options())
+            Transform::from_surface(source, &self.description, self.options())
         }
     }
 

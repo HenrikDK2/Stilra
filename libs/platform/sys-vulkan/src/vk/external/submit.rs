@@ -190,19 +190,24 @@ impl Work {
     /// `false` while it runs (`VK_TIMEOUT`), `Err` on a lost device or other failure.
     /// The fence wait, unlike a signalled sync_file, makes device writes host-visible.
     pub(super) fn fence_signalled(&self) -> Result<bool> {
-        if !self.pending {
-            return Err(Error::other("copy was never submitted"));
-        }
-
-        // SAFETY: `fence` belongs to `dev` and to this work's queue submission; a zero
-        // timeout only polls.
-        let code = unsafe { (self.functions.wait)(self.dev.device, 1, &self.fence, VK_TRUE, 0) };
-
-        match code {
+        match self.wait_result(0)? {
             VK_SUCCESS => Ok(true),
             super::super::VK_TIMEOUT => Ok(false),
             code => check(code, "vkWaitForFences").map(|()| false),
         }
+    }
+
+    pub(super) fn wait_for_host(&self) -> Result<()> {
+        let code = self.wait_result(self.dev.fence_timeout())?;
+        self.dev.check_fence(code, "vkWaitForFences")
+    }
+
+    fn wait_result(&self, timeout: u64) -> Result<i32> {
+        if !self.pending {
+            return Err(Error::other("copy was never submitted"));
+        }
+        // SAFETY: the live device owns this fence and its submitted work.
+        Ok(unsafe { (self.functions.wait)(self.dev.device, 1, &self.fence, VK_TRUE, timeout) })
     }
 }
 

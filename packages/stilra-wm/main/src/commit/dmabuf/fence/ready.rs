@@ -5,7 +5,10 @@ use super::*;
 
 impl State {
     pub(crate) fn ready_dma(&mut self) {
-        self.sync.release.reap_copies();
+        self.sync.readback.drain();
+        self.sync
+            .release
+            .reap_copies(&self.sync.poll, &mut self.sync.readback);
         self.shm.copies.collect(self.render.canvas());
 
         for surface in &mut self.surfaces {
@@ -189,17 +192,14 @@ impl State {
 
         let mut retry = false;
 
-        if let Some(copy) = &surface.dma.active_copy {
-            match host_copy_ready(copy) {
+        if let Some(copy) = &mut surface.dma.active_copy {
+            match copy.ready(&self.sync.poll, &mut self.sync.readback) {
                 Ok(false) => return false,
                 Ok(true) => {
                     stilra_trace::profile::instant!(
                         "buffer-ready",
                         [u64::from(surface.id), head.profile_received_ns, 0, 0]
                     );
-                    if let Err(error) = self.sync.poll.unwatch(copy.completion()) {
-                        stilra_log::warn!("dmabuf", "remove ready readback from poll: {error}");
-                    }
                 }
                 Err(error) => {
                     stilra_log::warn!("dmabuf", "queued readback failed: {error}");
@@ -264,7 +264,7 @@ impl State {
         let surface = &mut self.surfaces[index];
 
         if surface.dma.active_copy.is_some() {
-            surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
+            surface.dma.spare = surface.dma.active_copy.take().and_then(Readback::recycle);
         }
 
         // State-only commits may still be queued. Keep this single permission

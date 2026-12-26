@@ -4,16 +4,12 @@
 //! When composition needs the surface again, the copier imports the buffer: the device
 //! waits on the client's fence, and its completion fd wakes the event loop
 //! (`State::ready_dma`). The main thread never blocks on either.
-use super::{
-    Image,
-    fence::{gate_passed, host_copy_ready},
-};
+use super::{Image, fence::gate_passed, readback::Readback};
 use crate::{
     state::{PixelStorage, State},
     trace::Event,
 };
 
-use stilra_sys_vulkan::vk::external::Copy;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 mod recovery;
@@ -73,17 +69,17 @@ impl State {
     /// and screenshot paths, never the frame path. Rows are tightly packed.
     pub(crate) fn read_lease(&mut self, buffer: &WlBuffer) -> Option<Vec<u8>> {
         let image = buffer.data::<Image>()?;
-        let poll = stilra_sys::event::Poll::new().ok()?;
-        let copy = self.render.copier.start(
-            image,
-            None,
-            &poll,
-            self.render.gpu.as_ref(),
-            !gate_passed(),
-        )?;
-        poll.wait().ok()?;
-
-        let mut pixels = copy.pixels().ok()??.to_vec();
+        let copy = self
+            .render
+            .copier
+            .copy(image, None, self.render.gpu.as_ref(), !gate_passed())
+            .inspect_err(|error| stilra_log::warn!("dmabuf", "start lease dump: {error}"))
+            .ok()?;
+        let mut pixels = copy
+            .wait_pixels()
+            .inspect_err(|error| stilra_log::warn!("dmabuf", "read lease dump: {error}"))
+            .ok()?
+            .to_vec();
         image.normalize_channels(
             &mut pixels,
             copy.stride(),
@@ -102,17 +98,10 @@ impl State {
             return false;
         }
 
-        if let Some(copy) = &surface.dma.active_copy {
-            match host_copy_ready(copy) {
+        if let Some(copy) = &mut surface.dma.active_copy {
+            match copy.ready(&self.sync.poll, &mut self.sync.readback) {
                 Ok(false) => return true,
-                Ok(true) => {
-                    if let Err(error) = self.sync.poll.unwatch(copy.completion()) {
-                        stilra_log::warn!(
-                            "dmabuf",
-                            "remove completed lease copy from poll: {error}"
-                        );
-                    }
-                }
+                Ok(true) => {}
                 Err(error) => {
                     stilra_log::warn!("dmabuf", "lease readback failed: {error}");
                     if self.render.copier.copy_failed(copy) {
@@ -134,7 +123,7 @@ impl State {
         // The placeholder flag set at start makes this a full-image copy.
         self.apply_restored(index, &buffer, |image, surface, width, height, new| {
             let imported = surface.import(image, width, height, new);
-            surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
+            surface.dma.spare = surface.dma.active_copy.take().and_then(Readback::recycle);
             imported
         })
     }

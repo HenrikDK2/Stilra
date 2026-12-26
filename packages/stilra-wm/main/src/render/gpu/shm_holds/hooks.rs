@@ -1,5 +1,5 @@
 //! Where the renderer and the compositor state reach the holds.
-use super::{Held, Miss, TOKEN};
+use super::{Expired, Held, Miss, TOKEN};
 use crate::render::direct::DirectPresent;
 use crate::render::gpu::{Renderer, shm_import::ShmImport};
 use crate::state::State;
@@ -53,6 +53,7 @@ impl Renderer {
             source,
             offset,
             stride: attachment.shm().stride,
+            cpu_only: false,
         };
 
         self.shm_holds
@@ -142,13 +143,39 @@ impl State {
 
         gpu.shm_holds.sync_timer();
 
-        // The staged rows need a frame.
-        for surface in &self.surfaces {
-            if flushed.contains(&surface.id)
-                && let Some(rect) = surface.rect
-            {
+        self.finish_expired_shm_holds(flushed);
+    }
+
+    fn finish_expired_shm_holds(&mut self, flushed: Vec<Expired>) {
+        let mut lookups = crate::state::IdLookups::default();
+        let mut repaint = false;
+        for hold in flushed {
+            let (id, incompatible) = match hold {
+                Expired::Staged(id) => (id, None),
+                Expired::Incompatible(id, attachment) => (id, Some(attachment)),
+            };
+            let Some(index) = lookups.find(&self.surfaces, id) else {
+                continue;
+            };
+            if let Some(_attachment) = incompatible {
+                if let Some(gpu) = &mut self.render.gpu {
+                    gpu.release_commits(id);
+                    gpu.forget(id);
+                }
+                let part = &mut self.surfaces[index];
+                let pending = std::mem::replace(
+                    &mut part.damage,
+                    crate::render::Damage::new(part.image.w, part.image.h),
+                );
+                repaint |= self.restore_missing_lazy_pixels(index);
+                self.surfaces[index].damage = pending;
+            }
+            if let Some(rect) = self.surfaces[index].rect {
                 self.dirty.add(rect);
             }
+        }
+        if repaint {
+            self.flush_configures();
         }
     }
 }

@@ -168,11 +168,9 @@ mod tests {
         use wm_buffer::shm::Buffer;
 
         let (display, mut state, _client) = crate::backend::kms::cursor_state();
-        let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", (64, 64)) else {
-            return eprintln!("skipped: no Vulkan device");
+        let Some(mut gpu) = crate::gpu::test_vulkan::renderer((64, 64)) else {
+            return;
         };
-
-        let mut gpu = crate::gpu::Renderer::new(renderer);
         let surface = &mut state.surfaces[1];
         surface.mapped = true;
         surface.image.w = 8;

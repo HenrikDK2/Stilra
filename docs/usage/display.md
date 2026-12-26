@@ -6,7 +6,7 @@
 Connectors identify serial-less displays.
 [Greeter handoff](display-handoff.md) keeps the picture through login.
 
-Configure refresh, HDR and VRR per monitor. GPU limits reduce new displays’ refresh, then resolution, before disabling them with an explanatory banner.
+Refresh, HDR and VRR are per-monitor. GPU limits lower refresh, then resolution, before disabling new monitors with an explanatory banner.
 
 Targeted HDR preserves other monitors’ runtime white. `--persist` reports save failures without reverting live changes.
 
@@ -32,17 +32,18 @@ Unsupported displays, GPUs or drivers use SDR.
 [Verify HDR and scanout on hardware](../development/testing.md).
 [Inspect or change HDR](cli.md#desktop-commands).
 Auto HDR ignores covered content and respects switch cooldowns. scRGB preserves highlights.
+Peak clipping requires composition.
 
 ## Color management
 
-Shared `output` sets brightness, night color, HDR white and ICC. White persists per monitor. Untinted night light is free. Stilra caches GPU pipelines in `$XDG_CACHE_HOME/stilra/`.
+Shared `output` sets brightness, night color, HDR white and ICC. White persists per monitor. Untinted night light is free. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
 HDR white adjustments reuse ICC calibration until reload or output change.
 `GAMMA_LUT` handles SDR brightness and night color. ICC profiles use the GPU, preferring relative-intent tables.
 Wayland supports color descriptions.
 
 ## Animations
 
-`animations` controls transitions (`off` disables them). Reduced motion applies. The panel fades during login and lock.
+`animations` controls transitions (`off` disables them). Reduced motion applies. Panels fade during login and lock.
 
 ## Appearance
 

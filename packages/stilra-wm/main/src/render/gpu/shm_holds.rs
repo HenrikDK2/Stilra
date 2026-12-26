@@ -30,6 +30,7 @@ use wm_core::layout::Rect;
 mod failure;
 mod hooks;
 mod imports;
+mod recording;
 use imports::Imports;
 mod miss;
 pub(crate) use miss::Miss;
@@ -50,6 +51,8 @@ struct Held {
     /// Byte offset of the buffer's first pixel in `source`.
     offset: usize,
     stride: usize,
+    /// An incompatible GPU copy goes to the CPU when the deadline fires.
+    cpu_only: bool,
 }
 
 impl PartialEq for Held {
@@ -81,55 +84,40 @@ impl Holds {
     /// Records the GPU copy of texture `id`'s held damage, after its staged commits:
     /// those are older than the hold.
     pub(super) fn record(&mut self, uploads: &mut Uploads<'_>, id: u32) -> Result<()> {
-        let Some((held, damage)) = self.pending.remove(&id).and_then(|mut hold| hold.take()) else {
+        let Some(pending) = self.pending.get_mut(&id) else {
             return Ok(());
         };
-
-        let mut wrote = false;
-        let mut outcome = Ok(true);
-
-        for (index, rect) in damage.iter().enumerate() {
-            if damage[..index]
-                .iter()
-                .any(|earlier| !earlier.clip(*rect).is_empty())
-            {
-                uploads.order_upload_writes();
-            }
-
-            outcome = uploads.write_shm(
-                id,
-                scene::area(*rect),
-                &held.source,
-                held.offset,
-                held.stride,
-            );
-
-            if !matches!(outcome, Ok(true)) {
-                break;
-            }
-
-            wrote = true;
-        }
-
-        if matches!(outcome, Ok(true)) {
-            self.copied.push(held.attachment);
-
+        if pending.held().is_some_and(|held| held.cpu_only) {
             return Ok(());
         }
 
-        // A rect the frame reads keeps the buffer until the frame completes.
-        if wrote {
-            self.copied.push(held.attachment.clone());
+        let result = recording::copy(
+            pending,
+            |held, rect, overlap| {
+                if overlap {
+                    uploads.order_upload_writes();
+                }
+                uploads.write_shm(
+                    id,
+                    scene::area(rect),
+                    &held.source,
+                    held.offset,
+                    held.stride,
+                )
+            },
+            |held| self.copied.push(held.attachment.clone()),
+            |held| held.cpu_only = true,
+        );
+        let cpu_only = pending.held().is_some_and(|held| held.cpu_only);
+        if !pending.is_held() {
+            self.pending.remove(&id);
         }
-
-        // The texture no longer fits the buffer, or the device failed: the hold and
-        // all its damage stay, overdue at once, so the timer copies them on the CPU
-        // after whatever this frame wrote.
-        drop(self.pending.entry(id).or_default().commit(held, damage, 0));
-
-        outcome.and(Err(std::io::Error::other(
-            "held SHM texture no longer fits",
-        )))
+        if cpu_only {
+            // The incompatible hold is already due. Other surfaces finish this frame.
+            self.armed = false;
+            self.sync_timer();
+        }
+        result
     }
 
     /// Bounding box of texture `id`'s held damage.
@@ -162,7 +150,7 @@ impl Holds {
     }
 
     /// Flushes the holds that waited `DEADLINE_NS` for a frame; returns their textures.
-    fn expire(&mut self, canvas: &mut Canvas, now: u64) -> Vec<u32> {
+    fn expire(&mut self, canvas: &mut Canvas, now: u64) -> Vec<Expired> {
         let mut flushed = Vec::new();
 
         self.pending
@@ -171,7 +159,12 @@ impl Holds {
                     match finish_cpu_copy(hold, copy, now, |held, damage| {
                         copy_on_cpu(canvas, *id, held, damage)
                     }) {
-                        Ok(()) => flushed.push(*id),
+                        Ok(()) => flushed.push(Expired::Staged(*id)),
+                        Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => {
+                            if let Some((held, _)) = hold.take() {
+                                flushed.push(Expired::Incompatible(*id, held.attachment));
+                            }
+                        }
                         Err(error) => {
                             stilra_log::warn!("renderer", surface = id, "expire SHM hold: {error}")
                         }
@@ -239,6 +232,11 @@ impl Holds {
             Err(error) => stilra_log::warn!("renderer", "set SHM hold timer: {error}"),
         }
     }
+}
+
+enum Expired {
+    Staged(u32),
+    Incompatible(u32, DirectPresent),
 }
 
 /// Keeps a hold's damage list short: past `DAMAGE_LIMIT` rects it becomes their
@@ -337,7 +335,8 @@ fn copy_on_cpu(canvas: &mut Canvas, id: u32, held: &Held, damage: &[Rect]) -> Re
 
         if let Err(rows) = canvas.commit_attach(id, scene::area(*rect), rows) {
             canvas.commit_return(id, rows);
-            return Err(std::io::Error::other(
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
                 "cannot stage held SHM damage on this texture",
             ));
         }

@@ -254,6 +254,15 @@ impl State {
             .is_some_and(|scanout| scanout.gpu.targets.is_some())
     }
 
+    /// Dumb composition replaces the Vulkan scanout chain with a private target.
+    /// Keep imported framebuffers until the replacement flip and retain any refusal
+    /// for the current renderer.
+    pub(crate) fn retire_gpu_targets_for_dumb(&mut self) {
+        if let Some(scanout) = &mut self.direct.scanout {
+            scanout.gpu.drop_targets();
+        }
+    }
+
     pub(crate) fn cancel_gpu_frame(&mut self) {
         if let Some(scanout) = &mut self.direct.scanout
             && let Some(index) = scanout.gpu.frame.take()

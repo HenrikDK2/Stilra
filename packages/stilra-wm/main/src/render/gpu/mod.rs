@@ -32,6 +32,8 @@ mod retention;
 mod scene;
 pub(crate) mod shm_holds;
 mod sim;
+#[cfg(feature = "unit-tests")]
+pub(crate) mod test_vulkan;
 mod underlay;
 mod view;
 use crate::{state::State, trace::Event};
@@ -201,13 +203,12 @@ impl State {
             return Err(std::io::Error::other("no renderer to compose with"));
         };
 
-        if let Some(mut gpu) = self.render.gpu.take() {
-            let drawn = cursor::frames_cursor()
-                && (self.render.output_color.is_some() || dumb::emulating());
-            gpu.cursor.sync(self, drawn);
-            display::damage(self);
-            self.render.gpu = Some(gpu);
-        }
+        let mut gpu = self.render.gpu.take().unwrap();
+        let drawn =
+            cursor::frames_cursor() && (self.render.output_color.is_some() || dumb::emulating());
+        gpu.cursor.sync(self, drawn);
+        display::damage(self);
+        self.render.gpu = Some(gpu);
 
         let compose_now = !pending && !self.dirty.is_empty();
 
@@ -255,15 +256,18 @@ impl State {
                 client
             };
 
-            if gpu.core.direct != direct {
+            if gpu.core.direct && !direct {
                 self.dirty.add(self.drawn_area());
-                gpu.core.direct = direct;
             }
+            gpu.core.direct = direct;
 
             if direct {
                 gpu.propagation.clear();
                 gpu.caches.clear();
             } else {
+                if !self.has_gpu_target() && self.owns_gpu_chain() {
+                    self.retire_gpu_targets_for_dumb();
+                }
                 crate::render::hdr_surface::plan(self);
                 gpu.propagation.apply(self, &mut gpu.caches);
                 gpu.merge_dirty(self);
