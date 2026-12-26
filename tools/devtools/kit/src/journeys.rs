@@ -55,7 +55,7 @@ pub fn parse(text: &str) -> Result<BTreeMap<String, f64>, String> {
 pub fn format(times: &BTreeMap<String, f64>) -> String {
     let mut text = String::from(
         "# Seconds of each journey, the slower of two runs at once (just slowest).\n\
-         # Written by `just slowest --record NAME|all`; a rise needs a reason in the commit.\n",
+         # Written by `just slowest --record NAME|missing|all`; a rise needs a reason in the commit.\n",
     );
     for (name, seconds) in times {
         crate::sayln!(text, "{seconds:6.3} {name}");
@@ -182,9 +182,8 @@ pub fn show(verdict: &Verdict, count: usize) -> String {
     out
 }
 
-/// The recorded times after a recording run: those whose name contains `which` change, or every
-/// one for `all`, which also drops journeys that no longer exist. A single one is corrected by
-/// the pace of the rest, so a slow machine does not raise it.
+/// Only `all` replaces the baseline. Select unrecorded journeys with `missing`, or a substring
+/// of the full name. Both partial modes correct for the pace of the other journeys.
 pub fn update(
     before: &BTreeMap<String, f64>,
     ran: &BTreeMap<String, f64>,
@@ -193,17 +192,24 @@ pub fn update(
     if which == "all" {
         return Ok(ran.clone());
     }
+
+    let selected = |name: &str| match which {
+        "missing" => !before.contains_key(name),
+        _ => name.contains(which),
+    };
+
     let mut after = before.clone();
-    let chosen: Vec<_> = ran
-        .iter()
-        .filter(|(name, _)| name.contains(which))
-        .collect();
+    let chosen: Vec<_> = ran.iter().filter(|(name, _)| selected(name)).collect();
     if chosen.is_empty() {
-        return Err(format!("no journey's name contains `{which}`"));
+        return Err(match which {
+            "missing" => "every journey already has a recorded time".into(),
+            _ => format!("no journey's name contains `{which}`"),
+        });
     }
+
     let rest: BTreeMap<String, f64> = ran
         .iter()
-        .filter(|(name, _)| !name.contains(which))
+        .filter(|(name, _)| !selected(name))
         .map(|(name, seconds)| (name.clone(), *seconds))
         .collect();
     let pace = compare(&rest, before).pace;

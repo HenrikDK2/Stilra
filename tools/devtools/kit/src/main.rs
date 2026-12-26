@@ -33,7 +33,7 @@ Stilra self-review tools:
   just iteration [--help]                      edit-to-answer timings in a scratch copy
   just load N -- CMD...                        CMD beside N busy loops; slowest tests
   just slowest [--base REF] [--min SECS]       changed crates' tests twice at once; slow ones
-  just slowest --record NAME|all               record the journeys whose name contains NAME
+  just slowest --record NAME|missing|all       record by substring, unrecorded journeys or all
   just profile [--top N] -- CMD...             perf record CMD; hottest symbols";
 
 /// What a tool returns: its exit code, or a message for a usage or setup error.
@@ -139,6 +139,7 @@ mod tests {
         let mut out = String::new();
         assert_eq!(dispatch(&words("--help"), &mut out), 0);
         assert!(out.contains("just mutate"));
+        assert!(out.contains("just slowest --record NAME|missing|all"));
     }
 
     #[test]

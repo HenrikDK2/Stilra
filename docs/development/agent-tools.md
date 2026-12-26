@@ -17,7 +17,8 @@ Use `git diff --stat BASE...HEAD` for the scope, `just run git diff BASE...HEAD 
 ## Contention & slow tests: just load, just slowest
 
 - `just load N -- CMD...` runs `CMD` beside `N` busy loops under the CPU cap and lists the 10 slowest tests.
-- `just slowest [--base REF] [--min SECS]` runs changed crates' tests twice in parallel and fails if any hits `SECS` (default 0.8). A journey is held to its time in `tools/devtools/kit/journeys.times` instead, corrected by the run's median, and fails when slower in two pairs of runs; `--record NAME|all` writes it. Explain a rise in the commit.
+- `just slowest [--base REF] [--min SECS]` runs changed crates' tests twice in parallel and fails if any hits `SECS` (default 0.8). A journey is held to its time in `tools/devtools/kit/journeys.times` instead, corrected by the run's median, and fails when slower in two pairs of runs.
+- `just slowest --record missing` adds only unrecorded journeys. Recording takes the median of three complete pairs, using the slower time in each pair. Both `missing` and a name substring adjust for the pace of other journeys. Only `all` replaces the whole baseline. Explain a rise in the commit.
 
 ## Profiling and pixels
 

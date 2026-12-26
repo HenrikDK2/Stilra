@@ -7,6 +7,13 @@ fn words(line: &str) -> Vec<String> {
 #[test]
 fn defaults_and_flags() {
     assert_eq!(
+        options(&words("--record missing"))
+            .unwrap()
+            .record
+            .as_deref(),
+        Some("missing")
+    );
+    assert_eq!(
         options(&[]),
         Ok(Options {
             base: None,
@@ -141,19 +148,29 @@ esac
 
     let incomplete = dir.join("incomplete");
     fs::write(&incomplete, "").unwrap();
-    let record = || {
+    let record = |which| {
         record::record(
             &dir,
             &log_dir(&dir).unwrap(),
             BTreeSet::from(["pkg::journeys".into()]),
-            "all",
+            which,
             &mut String::new(),
         )
     };
-    assert!(record().unwrap_err().contains("recorded 1 timings"));
+
+    for which in ["all", "missing"] {
+        let error = record(which).unwrap_err();
+        assert!(error.contains("recorded 1 timings"), "{error}");
+    }
+
     assert_eq!(fs::read_to_string(&baseline).unwrap(), prior);
     fs::remove_file(incomplete).unwrap();
-    assert_eq!(record(), Ok(0));
+    fs::write(&baseline, " 0.123 pkg::journeys first\n").unwrap();
+    assert_eq!(record("missing"), Ok(0));
+    let recorded = journeys::read(&dir).unwrap();
+    assert_eq!(recorded["pkg::journeys first"], 0.123);
+    assert_eq!(recorded["pkg::journeys second"], 0.3);
+    assert_eq!(record("all"), Ok(0));
     assert_eq!(
         journeys::read(&dir)
             .unwrap()

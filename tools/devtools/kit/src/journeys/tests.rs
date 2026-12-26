@@ -118,3 +118,20 @@ fn every_test_is_in_exactly_one_of_the_two_pairs() {
     assert_eq!(rest, only.map(|only| format!("not ({only})")));
     assert_eq!(filters(&BTreeSet::new()), (None, None));
 }
+
+#[test]
+fn recording_missing_normalizes_new_cases_and_keeps_every_prior_time() {
+    let (mut ran, mut recorded) = run(2.0);
+    recorded.insert("p::journeys gone".into(), 3.125);
+    recorded.insert("p::journeys missing_file".into(), 0.125);
+    ran.insert("p::journeys missing_file".into(), 4.0);
+    ran.insert("p::journeys search".into(), 2.5);
+    ran.insert("q::journey_x retile".into(), 7.0);
+
+    let after = update(&recorded, &ran, "missing").unwrap();
+    let mut expected = recorded;
+    expected.insert("p::journeys search".into(), 1.25);
+    expected.insert("q::journey_x retile".into(), 3.5);
+    assert_eq!(after, expected);
+    assert!(update(&after, &ran, "missing").is_err());
+}

@@ -43,7 +43,7 @@ fn inventory(
     Ok(names.lines().map(str::to_owned).collect())
 }
 
-/// Times every journey and writes those whose name contains the selector.
+/// Times every journey and publishes only the selected measurements.
 pub(super) fn record(
     root: &Path,
     logs: &Path,
