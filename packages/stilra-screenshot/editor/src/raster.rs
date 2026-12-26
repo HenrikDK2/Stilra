@@ -9,24 +9,24 @@ pub(super) fn blit(
     dest: Rect,
     source: &Still,
     data: &[u32],
-    clip: Rect,
+    source_rect: Rect,
 ) {
-    let area = dest.intersection(clip).intersection(extent(size));
+    let area = dest.intersection(extent(size));
 
-    if area.is_empty() {
+    if area.is_empty() || source_rect.is_empty() {
         return;
     }
 
     let stride = size.width as usize;
     let source_width = source.size.width as usize;
 
-    if dest.width == source.size.width as i32 && dest.height == source.size.height as i32 {
+    if dest.width == source_rect.width && dest.height == source_rect.height {
         let width = area.width as usize;
-        let source_x = (area.x - dest.x) as usize;
+        let source_x = (area.x - dest.x + source_rect.x) as usize;
 
         for y in area.y..area.bottom() {
             let offset = y as usize * stride + area.x as usize;
-            let source_offset = (y - dest.y) as usize * source_width + source_x;
+            let source_offset = (y - dest.y + source_rect.y) as usize * source_width + source_x;
             let row = &mut pixels[offset..offset + width];
             row.copy_from_slice(&data[source_offset..source_offset + width]);
         }
@@ -34,11 +34,16 @@ pub(super) fn blit(
         return;
     }
 
+    // Sample within the same half-open source rectangle sent to the encoder.
+    let sample = |p: i32, width: i32, src: i32| {
+        p as usize * src.saturating_sub(1) as usize / (width - 1).max(1) as usize
+    };
     for y in area.y..area.bottom() {
-        let source_y = (y - dest.y) as usize * source.size.height as usize / dest.height as usize;
+        let source_y = source_rect.y as usize + sample(y - dest.y, dest.height, source_rect.height);
 
         for x in area.x..area.right() {
-            let source_x = (x - dest.x) as usize * source_width / dest.width as usize;
+            let source_x =
+                source_rect.x as usize + sample(x - dest.x, dest.width, source_rect.width);
             pixels[y as usize * stride + x as usize] = data[source_y * source_width + source_x];
         }
     }
@@ -154,4 +159,27 @@ mod tests {
         expected[5..7].copy_from_slice(&source[5..7]);
         assert_eq!(pixels, expected);
     }
+}
+
+#[test]
+fn scaled_preview_samples_the_exported_crop_endpoints() {
+    let source = Still {
+        size: Size::new(2560, 1),
+        pixels: (0..2560).collect(),
+    };
+    let bounds = Rect::new(0, 0, 1706, 1);
+    let crop = Rect::new(1500, 0, 206, 1);
+    let size = Size::new(2559, 1);
+    let mut buffer = vec![0; 2559];
+    let dest = crate::selection::preview_rect(crop, bounds, size);
+    blit(
+        &mut buffer,
+        size,
+        dest,
+        &source,
+        &source.pixels,
+        crate::selection::pixel_rect(crop, bounds, &source),
+    );
+    assert_eq!(&buffer[2249..2251], &[0, 2251]);
+    assert_eq!(buffer[2558], 2559);
 }

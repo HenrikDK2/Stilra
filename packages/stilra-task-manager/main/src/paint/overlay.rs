@@ -10,9 +10,7 @@ use crate::{App, Dialog, Hit, Item, Layout, Menu};
 pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) {
     if let Some(dialog) = &mut app.dialog {
         dialog.layout_details(brush, layout.bounds, app.motion.enabled());
-        if app.hover != Hit::None {
-            app.track_pointer();
-        }
+        app.track_pointer();
     }
     let menu = app.menu.as_ref().or(app.motion.closing_menu.as_ref());
     let dialog = app.dialog.as_ref().or(app.motion.closing_dialog.as_ref());
@@ -223,4 +221,33 @@ fn panel(brush: &mut Brush, app: &App, dialog: &Dialog, opacity: f32) {
             .pointer_tint(super::tint(app, Hit::Confirm))
             .paint(brush, state(app, Hit::Confirm));
     }
+}
+
+#[test]
+fn layout_retargets_a_stationary_pointer_over_a_new_property() {
+    use stilra_ui::{Shapes, Text, Theme, Widgets};
+    let mut app = crate::tests::fixture();
+    app.select(0, stilra_app::wl::KeyMods::NONE);
+    app.popup_action(Hit::Details);
+    let layout = app.layout;
+    let area = layout.bounds;
+    let mut shapes = Shapes::default();
+    let mut text = Text::hermetic();
+    let theme = Theme::default();
+    let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
+    let mut pixels = vec![0; (area.width * area.height) as usize];
+    widgets.draw(&mut pixels, area, stilra_ui::Scale::ONE, |brush| {
+        paint(brush, &mut app, &layout);
+        let dialog = app.dialog.as_ref().unwrap();
+        let (index, target) = dialog
+            .targets
+            .iter()
+            .enumerate()
+            .find(|(i, r)| !r.is_empty() && dialog.property(*i).is_some())
+            .unwrap();
+        app.pointer = Some(target.center());
+        app.hover = Hit::None;
+        paint(brush, &mut app, &layout);
+        assert_eq!(app.hover, Hit::Property(index));
+    });
 }

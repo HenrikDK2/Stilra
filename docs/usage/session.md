@@ -42,7 +42,7 @@ for the next wake. Input-only notifications track input during inhibition.
 
 **Mod+L** locks. Enter or keypad Enter submits your password. The clock refreshes its zone every minute. Content rises over an opaque cover and fades on unlock, matching [login](greeter.md#motion).
 
-The password error shake follows animation speed. Disabling animations keeps the error message and skips the shake. Transparent wallpaper pixels reveal the configured background color.
+The password error shake follows animation speed. Disabling animations keeps the error message and color without shaking. Transparent wallpaper pixels reveal the configured background color.
 
 NixOS configures `stilra-lock` PAM. Standalone and Home Manager users must configure `/etc/pam.d/stilra-lock` and verify with `pamtester` before locking.
 
@@ -50,11 +50,11 @@ Nix supplies lock recovery. Standalone installs need a trusted `/usr/libexec/sti
 
 ## Greeter
 
-The NixOS greetd [login screen](greeter.md) selects the user and session. The [journal](display-handoff.md#read-the-log) tells what a sign-in showed.
+The NixOS greetd [login screen](greeter.md) selects users and sessions. Scroll for more. IDs distinguish duplicate names. The [journal](display-handoff.md#read-the-log) records sign-in appearance.
 
 ## Polkit agent
 
-`stilra-polkit` asks for administrator passwords. **Details** reveals the request.
+`stilra-polkit` asks for administrator passwords. **Details** reveals the request. Use ↑/↓ or **Next page** for longer lists.
 Standalone installs need Polkit, its helper and `pkexec` (Task Manager); NixOS supplies them.
 
 An agent that fails restarts once; after a clean exit it stays stopped. Exported reports keep only timing, level, component, category, reason code, SHM import step and static message.

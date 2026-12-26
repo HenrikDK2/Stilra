@@ -61,6 +61,20 @@ pub(super) struct Topology {
 }
 
 impl Topology {
+    pub fn full_output<'a>(&self, names: &'a [String]) -> Result<&'a str> {
+        match &self.preferred {
+            Some(name) => names
+                .iter()
+                .find(|candidate| *candidate == name)
+                .map(String::as_str)
+                .ok_or_else(|| format!("output {name} is unavailable").into()),
+            None => names
+                .first()
+                .map(String::as_str)
+                .ok_or_else(|| "no output".into()),
+        }
+    }
+
     pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Self> {
         let mut args = args.into_iter();
         let mut topology = Self::default();
@@ -130,4 +144,15 @@ mod tests {
         let out = border.surround(still);
         assert_eq!(out.size, expected);
     }
+}
+
+#[test]
+fn named_output_never_falls_back_to_another_display() {
+    let names = ["DP-1".to_owned(), "DP-2".to_owned()];
+    let mut launch = Topology::default();
+    assert_eq!(launch.full_output(&names).unwrap(), "DP-1");
+    launch.preferred = Some("DP-2".into());
+    assert_eq!(launch.full_output(&names).unwrap(), "DP-2");
+    launch.preferred = Some("DP-3".into());
+    assert!(launch.full_output(&names).is_err());
 }

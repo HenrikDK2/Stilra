@@ -79,7 +79,20 @@ pub struct Sessions {
 
 impl Sessions {
     pub fn installed() -> Self {
-        let (list, labels) = installed().into_iter().unzip();
+        Self::from_entries(installed())
+    }
+    fn from_entries(entries: impl IntoIterator<Item = (Session, String)>) -> Self {
+        let (list, mut labels): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
+        let mut counts = std::collections::HashMap::new();
+        for label in &labels {
+            *counts.entry(label.to_lowercase()).or_insert(0) += 1;
+        }
+        for (label, session) in labels.iter_mut().zip(&list) {
+            if counts[&label.to_lowercase()] > 1 {
+                label.push_str(" · ");
+                label.push_str(&session.id);
+            }
+        }
 
         Self {
             list,

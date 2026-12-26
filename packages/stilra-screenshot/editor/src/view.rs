@@ -89,7 +89,7 @@ impl Editor {
                 .and_then(|name| name.to_str())
                 .unwrap_or("Folder"),
             focus: self.focus,
-            focused_output: self.focused_output(),
+            focused_output: self.focus_owner,
             context: self.context,
             typing: self.typing.as_ref(),
             typing_focused: self.typing_focused,
@@ -181,11 +181,6 @@ impl Editor {
                 .selection
                 .as_ref()
                 .is_none_or(|selection| self.displays.output(selection.output).is_some())
-    }
-    fn focused_output(&self) -> Option<stilra_wlclient::OutputId> {
-        self.pointer
-            .map(|(output, _)| output)
-            .or_else(|| self.seat.keyboard_focus())
     }
 }
 

@@ -262,3 +262,21 @@ fn fading_scrollbar_forces_full_repaint_during_row_hover() {
     assert!(app.motion.row_fades.is_empty());
     assert!(!app.motion.graphs_only);
 }
+
+#[test]
+fn returning_selection_has_tint_on_first_frame() {
+    for delay in [EASE_NS / 2, EASE_NS] {
+        let mut app = fixture();
+        app.motion = Motion::new(EASE_NS);
+        app.select(0, key::NONE);
+        let id = app.row(0).key;
+        app.animate(0);
+        app.scroll.jump_to_row(19);
+        assert!(!app.scroll.visible().any(|i| i == 0));
+        app.animate(EASE_NS);
+        app.animate(EASE_NS + delay);
+        app.scroll.jump_to_row(0);
+        app.animate(EASE_NS + delay + 1);
+        assert_eq!(app.motion.row(id, true), 1.);
+    }
+}

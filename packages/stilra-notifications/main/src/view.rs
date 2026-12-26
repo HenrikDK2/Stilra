@@ -131,7 +131,9 @@ impl State {
     pub fn interacting(&self) -> bool {
         // Pointer over a card, a Tab-focused control, or typing a reply. Keyboard
         // focus alone (left behind by a click) must not pin the popups.
-        self.pointer_inside || self.reply.id().is_some() || self.focus.current().is_some()
+        (self.pointer_inside && self.stack.over_card(self.seat.position()))
+            || self.reply.id().is_some()
+            || self.focus.current().is_some()
     }
 
     pub fn update_cursor(&mut self, hit: PointerHit<usize>) {
@@ -150,6 +152,7 @@ impl State {
     }
 
     fn hide(&mut self) {
+        self.revealed = 0;
         self.view = None;
         self.role = None;
         self.placement = None;

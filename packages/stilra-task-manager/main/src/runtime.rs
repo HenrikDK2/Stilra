@@ -207,6 +207,11 @@ impl Client {
 
     fn handle(&mut self) {
         match self.app.request.take() {
+            Some(Request::Retry) => {
+                if self.next_sample.is_some() {
+                    self.next_sample = Some(0);
+                }
+            }
             Some(Request::Close) => self.closed = true,
             Some(Request::Minimize) => self.window.toplevel().set_minimized(),
             Some(Request::Copy(value)) => self.copy(value, None),
@@ -242,7 +247,8 @@ impl Client {
             self.dirty = true;
         }
         let (caret, damage) =
-            text_field::advance(&mut self.app.query, self.app.focus == Hit::Search, now);
+            self.app
+                .search_caret(self.seat.keyboard_focus(), now, &mut self.dirty);
         self.dirty |= damage.is_some();
         let (moved, moving) = self.app.tick_scroll(now);
         if moved {
@@ -295,4 +301,21 @@ pub(crate) fn hover_damage(bounds: Rect, rows: Rect, old_tip: Rect, new_tip: Rec
         .union(new_tip)
         .inset(-1)
         .intersection(bounds)
+}
+
+impl App {
+    fn search_caret(
+        &mut self,
+        focused: Option<()>,
+        now: u64,
+        dirty: &mut bool,
+    ) -> (Option<u64>, Option<Rect>) {
+        *dirty |= std::mem::replace(&mut self.keyboard_focus, focused) != focused
+            && self.focus == Hit::Search;
+        text_field::advance(
+            &mut self.query,
+            focused.is_some() && self.focus == Hit::Search,
+            now,
+        )
+    }
 }

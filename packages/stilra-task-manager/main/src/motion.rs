@@ -18,6 +18,7 @@ pub(crate) struct Motion {
     pointer: PointerFeedback<Hit>,
     choices: Vec<(Hit, Ease)>,
     rows: Vec<(Key, Ease)>,
+    viewport: std::collections::HashSet<Key>,
     groups: Vec<(Key, Ease)>,
     menu: Ease,
     dialog: Ease,
@@ -38,7 +39,7 @@ fn track<K: Copy + Eq>(
     entries: &mut Vec<(K, Ease)>,
     selected: impl Iterator<Item = K> + Clone,
     now: u64,
-    initial: bool,
+    initial: impl Fn(K) -> bool,
 ) -> bool {
     let mut moving = false;
     entries.retain_mut(|(key, value)| {
@@ -50,7 +51,7 @@ fn track<K: Copy + Eq>(
     for key in selected {
         // perf-ok: small bounded list; a set would cost more
         if !entries.iter().any(|(k, _)| *k == key) {
-            let mut value = Ease::resting(initial);
+            let mut value = Ease::resting(initial(key));
             moving |= ease(&mut value, true, now);
             entries.push((key, value));
         }
@@ -125,7 +126,7 @@ impl Motion {
         self.groups
             .iter()
             .find(|(k, _)| *k == key)
-            .map_or(0., |(_, e)| e.amount(self.now))
+            .map_or(f32::from(expanded), |(_, e)| e.amount(self.now))
     }
 
     pub fn tint(&self, hit: Hit, hover: bool, pressed: bool) -> f32 {
@@ -222,7 +223,7 @@ impl App {
             &mut m.choices,
             selected.into_iter().chain(current),
             now,
-            initial,
+            |_| initial,
         );
         if !view.active {
             let rows = self
@@ -234,22 +235,28 @@ impl App {
                         .map(|p| p.key)
                 })
                 .filter(|key| self.selection.contains(key));
-            moving |= track(&mut m.rows, rows, now, initial);
-            moving |= track(&mut m.groups, self.expanded.iter().copied(), now, initial);
+            moving |= track(&mut m.rows, rows, now, |key| {
+                initial || !m.viewport.contains(&key)
+            });
+            let groups = self.scroll.visible().filter_map(|index| {
+                let row = &self.visible[index];
+                let key = self.snapshot.processes[row.index].key;
+                (row.group() && self.expanded.contains(&key)).then_some(key)
+            });
+            moving |= track(&mut m.groups, groups, now, |key| {
+                initial || !m.viewport.contains(&key)
+            });
+            m.viewport.clear();
+            m.viewport.extend(
+                self.scroll
+                    .visible()
+                    .map(|index| self.snapshot.processes[self.visible[index].index].key),
+            );
+            // Scrolling can reverse before the old tint would have faded out.
+            m.rows.retain(|(key, _)| m.viewport.contains(key));
+            m.groups.retain(|(key, _)| m.viewport.contains(key));
         }
-        let levels = self.menu.as_ref().and_then(|menu| menu.levels);
-        moving |= ease(&mut m.menu, self.menu.is_some(), now);
-        moving |= ease(&mut m.dialog, self.dialog.is_some(), now);
-        moving |= ease(&mut m.levels, levels.is_some(), now);
-        if levels.is_some() || m.levels.amount(now) == 0. {
-            m.closing_levels = levels;
-        }
-        if self.menu.is_some() || m.menu.amount(now) == 0. {
-            m.closing_menu = None;
-        }
-        if self.dialog.is_some() || m.dialog.amount(now) == 0. {
-            m.closing_dialog = None;
-        }
+        moving |= m.animate_popups(self.menu.as_ref(), self.dialog.as_ref(), now);
         // A sample may require a full frame while a row is fading. Resume
         // narrow damage on the following frame if no other transition remains.
         if !moving && m.pointer.moving(now, |hit| matches!(hit, Hit::Row(_))) {
@@ -265,5 +272,38 @@ impl App {
         }
         m.graphs_only = !moving && m.sample.is_some();
         moving || m.sample.is_some()
+    }
+}
+
+#[test]
+fn offscreen_expansions_do_not_start_disclosure_animations() {
+    let mut app = crate::tests::fixture();
+    app.motion = Motion::new(EASE_NS);
+    app.animate(0);
+    app.expanded.extend((1..=1000).map(|pid| Key {
+        pid,
+        start_ticks: 1,
+    }));
+    app.animate(1);
+    assert!(app.motion.groups.is_empty());
+}
+
+impl Motion {
+    fn animate_popups(&mut self, menu: Option<&Menu>, dialog: Option<&Dialog>, now: u64) -> bool {
+        let mut moving = false;
+        let levels = menu.as_ref().and_then(|menu| menu.levels);
+        moving |= ease(&mut self.menu, menu.is_some(), now);
+        moving |= ease(&mut self.dialog, dialog.is_some(), now);
+        moving |= ease(&mut self.levels, levels.is_some(), now);
+        if levels.is_some() || self.levels.amount(now) == 0. {
+            self.closing_levels = levels;
+        }
+        if menu.is_some() || self.menu.amount(now) == 0. {
+            self.closing_menu = None;
+        }
+        if dialog.is_some() || self.dialog.amount(now) == 0. {
+            self.closing_dialog = None;
+        }
+        moving
     }
 }

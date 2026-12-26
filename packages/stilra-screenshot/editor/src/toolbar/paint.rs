@@ -65,12 +65,16 @@ impl Toolbar {
 
             let info = action.info();
             let item = state(index, action);
+            // A labelled button centres its natural width even in a smaller
+            // cell. Keep the full label in the hover and keyboard tooltip.
+            let compact_mode =
+                matches!(action, Action::Mode(_)) && rect.width < self.mode_widths[index];
             let slot = index * 2 + 8;
             let tint = (model.feedback)(action);
 
             if (item.hover || item.focus)
                 && !item.disabled
-                && info.hint
+                && (info.hint || compact_mode)
                 && !(self.context.is_some() && item.selected)
                 && !(action == Action::Options && item.selected)
             {
@@ -94,7 +98,7 @@ impl Toolbar {
                 Action::Mode(_) => {
                     if let Some(icon) = info.icon {
                         Button::toolbar_icon(rect, icon, slot)
-                            .label(info.label)
+                            .label(if compact_mode { "" } else { info.label })
                             .kind(role)
                             .toolbar_feedback(tint, 0.0)
                             .paint(brush, item);
@@ -120,7 +124,7 @@ impl Toolbar {
         self.paint_options(brush, &model, state);
 
         if let Some(context) = self.context {
-            context.paint(brush, &model);
+            context.paint(brush, &model, model.focus.and_then(|index| self.at(index)));
         }
 
         if let Some((rect, label)) = tooltip {
