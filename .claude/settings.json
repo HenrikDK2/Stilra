@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -x .agent-harness/bin/sync-harness ] || GIT_TERMINAL_PROMPT=0 git submodule update --init -- .agent-harness >/dev/null 2>&1; .agent-harness/bin/sync-harness",
+            "command": "[ -x .agent-harness/bin/agent ] || GIT_TERMINAL_PROMPT=0 git submodule update --init -- .agent-harness >/dev/null 2>&1; .agent-harness/bin/agent harness sync",
             "timeout": 60
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.agent-harness/bin/sync-harness --subagent",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.agent-harness/bin/agent harness sync --subagent",
             "timeout": 10
           }
         ]

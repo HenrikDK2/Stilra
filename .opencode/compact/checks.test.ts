@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
+import { execFileSync } from "node:child_process"
 import path from "node:path"
 import test, { after } from "node:test"
 import { planChecks } from "./checks.ts"
@@ -83,4 +84,33 @@ test("bin/agent run around another command goes away, and pipefail covers what s
   refused('cargo test -p sim -- "a b" | grep x', "worker", /without a pipe/)
   assert.equal(plan('cargo test -p sim -- "a b" | tail -3', "worker", "/bin/sh").command, 'cargo test -p sim -- "a b" | tail -3')
   for (const check of ["cargo fmt --check", "git diff --check", "node --test a.test.ts"]) assert.equal(runs(check).text, check)
+})
+
+test("a committed check of any tool runs through bin/agent and keeps its permission", (t) => {
+  const repo = mkdtempSync(path.join(tmpdir(), "checks-bound-"))
+  t.after(() => rmSync(repo, {recursive: true, force: true}))
+  mkdirSync(path.join(repo, "bin"), {recursive: true})
+  writeFileSync(path.join(repo, "bin/agent"), "")
+  execFileSync("git", ["-C", repo, "init", "-q"])
+  writeFileSync(path.join(repo, ".agent-checks.json"), JSON.stringify({checks: [
+    {run: ["go", "test", "./..."]},
+    {run: [123, "bad"]},
+  ]}))
+  execFileSync("git", ["-C", repo, "add", ".agent-checks.json"])
+  execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c"])
+  const planIn = (command: string, role: unknown = "worker") => planChecks(command, {role, root: repo, shell: "/bin/bash"})
+  const worker = planIn("go test ./...")
+  assert.match(worker.command, /^AGENT_ROLE=worker '.*bin\/agent' check -- go test \.\/\.\.\.$/)
+  assert.deepEqual(worker.checks, ["go test ./..."])
+  assert.match(planIn("bin/agent check --force -- go test ./...").command, / check --force -- /)
+  assert.match(planIn("go test ./...", "runner").command, / run --format check -- /)
+  assert.equal(planIn("go vet ./...").command, "go vet ./...")
+  assert.equal(planIn("123 bad").command, "123 bad")
+})
+
+test("forcing and timeouts on a Cargo check survive the rewrite", () => {
+  assert.match(plan("bin/agent check --force -- cargo test -p x").command, /AGENT_FORCE=1 AGENT_ROLE=worker .*check -- cargo test -p x/)
+  assert.match(plan("bin/agent check --timeout 45 -- cargo test -p x").command, /AGENT_ROLE=worker .*check --timeout 45 -- cargo test -p x/)
+  assert.equal(plan("bin/agent run --format cargo-test --force -- cargo test", "runner").command,
+    "bin/agent run --format cargo-test --force -- cargo test")
 })

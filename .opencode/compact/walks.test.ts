@@ -78,6 +78,20 @@ test("refuses what it cannot bound, and everything else the guard refuses", asyn
   // A worktree inside a checkout may not climb out into it.
   execFileSync("git", ["init", "-q", path.join(root, "target/tree")])
   await assert.rejects(bound("grep -rn needle ..", path.join(root, "target/tree")), /Use bin\/agent find/)
+  // Sibling checkout and symlink escape out of the checkout are also refused.
+  const sibling = path.join(outer, "sibling")
+  mkdirSync(sibling)
+  execFileSync("git", ["init", "-q", sibling])
+  writeFileSync(path.join(sibling, "s.rs"), "fn needle() {}\n")
+  await assert.rejects(bound("cd ../sibling && grep -rn needle ."), /Use bin\/agent find/)
+  const linkDir = path.join(root, "escape-link")
+  const { symlinkSync } = await import("node:fs")
+  symlinkSync(sibling, linkDir)
+  try {
+    await assert.rejects(bound("cd escape-link && grep -rn needle ."), /Use bin\/agent find/)
+  } finally {
+    rmSync(linkDir, {force: true})
+  }
   // Without Git nothing says what to leave out.
   await assert.rejects(bound("grep -rn needle .", outer), /Use bin\/agent find/)
 })
@@ -85,9 +99,14 @@ test("refuses what it cannot bound, and everything else the guard refuses", asyn
 test("keeps a folder that shares its name with files of the project", async () => {
   put("out/gen.rs")
   put("crates/net/out/kept.rs")
-  // Not added to Git yet, and not ignored either.
-  await assert.rejects(bound("grep -rn needle ."), /Use bin\/agent find/)
-  const {command, skipped} = await bound("grep -rl needle --include=*.rs .")
-  assert.deepEqual(skipped, ["node_modules", "target"])
-  assert.ok(found(command).includes("./crates/net/out/kept.rs"))
+  try {
+    // Not added to Git yet, and not ignored either.
+    await assert.rejects(bound("grep -rn needle ."), /Use bin\/agent find/)
+    const {command, skipped} = await bound("grep -rl needle --include=*.rs .")
+    assert.deepEqual(skipped, ["node_modules", "target"])
+    assert.ok(found(command).includes("./crates/net/out/kept.rs"))
+  } finally {
+    rmSync(path.join(root, "out"), {recursive: true, force: true})
+    rmSync(path.join(root, "crates/net/out"), {recursive: true, force: true})
+  }
 })

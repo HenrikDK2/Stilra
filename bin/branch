@@ -1,20 +1,5 @@
 #!/bin/sh
-# Worktree-safe shim for .agent-harness/bin/branch
+# Keep existing branch-ledger callers on the worktree-aware agent launcher.
 set -eu
 case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
-repo_root=$(cd "$here/.." && pwd)
-if [ -x "$repo_root/.agent-harness/bin/branch" ]; then
-  exec "$repo_root/.agent-harness/bin/branch" "$@"
-fi
-if cdir=$(git -C "$repo_root" rev-parse --git-common-dir 2>/dev/null) && [ -n "$cdir" ]; then
-  case $cdir in /*) abs=$cdir ;; *) abs=$repo_root/$cdir ;; esac
-  if [ -x "$abs/../.agent-harness/bin/branch" ]; then
-    exec "$abs/../.agent-harness/bin/branch" "$@"
-  fi
-fi
-global_bin="${XDG_CONFIG_HOME:-$HOME/.config}/agent-harness/bin/branch"
-if [ -x "$global_bin" ]; then
-  exec "$global_bin" "$@"
-fi
-echo "branch: could not locate .agent-harness/bin/branch" >&2
-exit 127
+exec "$here/agent" branch "$@"

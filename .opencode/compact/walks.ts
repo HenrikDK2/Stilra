@@ -1,7 +1,7 @@
 // "cd src; grep -rn X ." searches one folder, just as "grep -rn X src" does. From the top of a checkout the
 // same search would also read what Git ignores, such as build output, so those folders are left out.
 import { execFile } from "node:child_process"
-import { existsSync, statSync } from "node:fs"
+import { existsSync, realpathSync, statSync } from "node:fs"
 import path from "node:path"
 import { denyInspection, fillNames, type Walk } from "./shell-guard.ts"
 
@@ -16,8 +16,12 @@ const isFolder = (name: string): boolean => {
   try { return statSync(name).isDirectory() } catch { return false }
 }
 
+const real = (dir: string): string => {
+  try { return realpathSync(dir) } catch { return path.resolve(dir) }
+}
+
 const checkout = (dir: string): string | null => {
-  for (let at = dir; ; at = path.dirname(at)) {
+  for (let at = real(dir); ; at = path.dirname(at)) {
     if (existsSync(path.join(at, ".git"))) return at
     if (at === path.dirname(at)) return null
   }
@@ -40,9 +44,9 @@ export async function boundWalks(command: string, walks: readonly Walk[], {cwd, 
       if (dir === null) return refuse()
       // After a "cd" that fails, the search runs where it started.
       const asked = path.resolve(cwd, dir)
-      const at = isFolder(asked) ? asked : cwd
+      const at = real(isFolder(asked) ? asked : cwd)
       const home = checkout(at)
-      if (!home || at !== top && top?.startsWith(at === "/" ? at : at + path.sep)) return refuse()
+      if (!home || !top || (at !== top && !at.startsWith(top + path.sep))) return refuse()
       whole ||= home === at
       const [skip, keep] = await Promise.all([names(at, ["--others", "--ignored", "--exclude-standard", "--directory"]),
         names(at, ["--cached", "--others", "--exclude-standard"])]).catch(refuse)

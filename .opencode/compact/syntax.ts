@@ -6,7 +6,8 @@ import path from "node:path"
 
 const MAX_BYTES = 512 * 1024
 const MAX_FILES = 8
-const LIMIT_MS = 2000
+const LIMIT_MS = 5000
+const SAFE_ENV_KEYS = ["PATH", "HOME", "LD_LIBRARY_PATH", "TMPDIR", "LANG", "LC_ALL"] as const
 const PYTHON = `import ast,sys,warnings
 warnings.simplefilter("ignore")
 try: ast.parse(sys.stdin.buffer.read())
@@ -14,11 +15,20 @@ except SyntaxError as e: print("SYNTAX",e.lineno or 0,e.msg)
 `
 type Parser = (text: string) => string | null | Promise<string | null>
 
+function safeEnv(): Record<string, string> {
+  const env: Record<string, string> = { PATH: process.env.PATH ?? "" }
+  for (const key of SAFE_ENV_KEYS) {
+    const val = process.env[key]
+    if (val !== undefined) env[key] = val
+  }
+  return env
+}
+
 // Run a parser on standard input. Resolves to its output, or null if it could not finish.
 function pipe(command: string, args: string[], text: string): Promise<string | null> {
   return new Promise(resolve => {
-    // A bare environment: BASH_ENV and similar settings could otherwise run a file.
-    const child = spawn(command, args, { env: { PATH: process.env.PATH ?? "" }, stdio: ["pipe", "pipe", "pipe"], timeout: LIMIT_MS, killSignal: "SIGKILL" })
+    // Strip BASH_ENV/ENV/CDPATH/PYTHON* so shell/python startup files cannot run.
+    const child = spawn(command, args, { env: safeEnv(), stdio: ["pipe", "pipe", "pipe"], timeout: LIMIT_MS, killSignal: "SIGKILL" })
     let output = ""
     const collect = (chunk: Buffer) => { if (output.length < 4096) output += chunk.toString() }
     child.stdout.on("data", collect)
@@ -85,7 +95,7 @@ export function editedFiles(tool: string, input: Record<string, unknown> | undef
 
 /** Source files a shell command names, if it looks as if it changes any. */
 export function shellEdits(command: unknown): string[] {
-  if (typeof command !== "string" || !/(?:^|[^-=<>\d&])>{1,2}(?!\s*(?:&|\/dev\/null))|\bsed\s(?:.*\s)?(?:-[nErsuz]*i|--in-place)|\bwrite|\btee\b|\b(?:perl|ruby)\s+-\w*i/m.test(command)) return []
+  if (typeof command !== "string" || !/(?:^|[^-=<>\d&]|(?:^|[\s;|&(])1)>{1,2}(?!\s*(?:&|\/dev\/null))|\bsed\s(?:.*\s)?(?:-[nErsuz]*i|--in-place)|\bwrite(?:_text|_bytes|File\w*)?\s*\(|\btee\b|\b(?:perl|ruby)\s+-\w*i/m.test(command)) return []
   const names = command.match(/(?:[\w@.-]*\/)*[\w@.-]+\.(?:pyi?|[cm]?[jt]sx?|sh|bash)(?![\w/.-])/g) ?? []
   return Array.from(new Set(names)).slice(0, MAX_FILES)
 }

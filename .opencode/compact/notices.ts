@@ -21,25 +21,34 @@ const parse = (value: unknown): Row | undefined => {
     entry[1].texts.every((text) => typeof text === "string")) ? row : undefined
 }
 
+const RETRY_COOLDOWN_MS = 60_000
+
 // Notices are part of the history a provider has cached. Keep them across
 // restarts and eviction so the next request repeats them at the same position.
 export class NoticeStore {
   private readonly sessions = new Map<string, Notices>()
-  private failed = false
+  private failedAt = 0
   private readonly storage?: Storage
+  private readonly retryCooldownMs: number
+  private readonly now: () => number
 
-  constructor(storage?: Storage) {
+  constructor(storage?: Storage, retryCooldownMs = RETRY_COOLDOWN_MS, now: () => number = Date.now) {
     this.storage = storage
+    this.retryCooldownMs = retryCooldownMs
+    this.now = now
   }
 
   // A broken store costs at most the durability, never the request.
   private async attempt<T>(work: (storage: Storage) => Promise<T>): Promise<T | undefined> {
     if (!this.storage) return
+    if (this.failedAt && this.now() - this.failedAt < this.retryCooldownMs) return
     try {
-      return await work(this.storage)
+      const value = await work(this.storage)
+      this.failedAt = 0
+      return value
     } catch (error) {
-      if (!this.failed) console.error("[agent-compact] notice storage failed; notices will not survive a restart", error)
-      this.failed = true
+      if (!this.failedAt) console.error("[agent-compact] notice storage failed; notices will not survive a restart", error)
+      this.failedAt = this.now()
     }
   }
 
@@ -81,14 +90,17 @@ export class NoticeStore {
   async expire(now = Date.now()): Promise<void> {
     await this.attempt(async (storage) => {
       let after: string | undefined
-      do {
+      const seen = new Set<string>()
+      for (let pages = 0; pages < 1000; pages++) {
         const page = await storage.scan({ prefix: PREFIX, after })
         for (const { key, value } of page.entries) {
           const row = parse(value)
           if (!row || now - row.ts > KEEP) await storage.remove(key)
         }
+        if (page.next === undefined || seen.has(page.next)) break
+        seen.add(page.next)
         after = page.next
-      } while (after !== undefined)
+      }
     })
   }
 }

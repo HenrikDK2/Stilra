@@ -19,15 +19,6 @@ export type ModelSpec = {
 
 export const ROLE_NAMES: readonly RoleName[] = ["lead", "worker", "reviewer", "runner", "scout"]
 
-export const DEFAULT_FALLBACK_ORDER: readonly ProfileName[] = [
-  "claude-agent",
-  "google-ai-plan",
-  "google-hybrid",
-  "google",
-  "anthropic",
-  "openai",
-]
-
 export const DEFAULT_DEGRADED_COOLDOWN_MS = 15 * 60 * 1000
 
 const m = (providerID: string, id: string, variant?: string): ModelSpec =>
@@ -111,11 +102,14 @@ const parseBand = (raw: unknown): RequestedBand | null => {
 export const formatModelSpec = (spec: ModelSpec): string =>
   spec.variant ? `${spec.providerID}/${spec.id}#${spec.variant}` : `${spec.providerID}/${spec.id}`
 
+const TEST_ASSERT_RE =
+  /^\s*(?:AssertionError\b|test:\s|not ok\s+\d+\s+-|FAIL\s+(?:\S+\.(?:test|spec)\.\S+|test_\w+|[^\s:]+:\s*handles?\s+(?:the\s+|a\s+)?(?:429\b|rate[_\s-]*limit|quota[_\s-]*exceeded|too many requests)\b))/i
+
 const QUOTA_ERROR_RE =
-  /(?:(?:http[/\s]*\d(?:\.\d)?\s+|status[\s:=]+|code[\s:=]+|error[\s:=]+)429\b|\b429\s+(?:too many|rate|quota|resource|error)|rate[_\s-]*limit|quota[_\s-]*(?:exceeded|exhausted|limit)|spend[_\s-]*limit|usage[_\s-]*limit|credit[_\s-]*(?:exhausted|limit|balance)|billing[_\s-]*(?:limit|hard)|insufficient[_\s-]*quota|too many requests|resource_exhausted|overloaded_error)/i
+  /(?:(?:http[/\s]*\d(?:\.\d)?\s+|status[\s:=]+|code[\s:=]+|error[\s:=]+)429\b|(?<!\b(?:line|lines|ln|row|col|column|port|pid|offset|byte|bytes)\s+)(?<!:)\b429\s+(?:too many|rate|quota|resource|error\b(?!\s+(?:gracefully|handler|handling|case|test)\b))|(?<![A-Za-z0-9_])(?:rate[_\s-]*limit(?:[_\s-]*(?:error|exceeded|reached|hit))?|quota[_\s-]*(?:exceeded|exhausted|limit)|spend[_\s-]*limit|usage[_\s-]*limit|credit[_\s-]*(?:exhausted|limit|balance)|billing[_\s-]*(?:limit|hard)|insufficient[_\s-]*quota|too many requests|resource_exhausted|overloaded_error)(?![A-Za-z0-9_])(?!\s+(?:flag|field|var|variable|prop|property|boolean|state|check|test|handler|counter)\b))/i
 
 export const isQuotaOrRateLimitError = (message: string): boolean =>
-  typeof message === "string" && QUOTA_ERROR_RE.test(message)
+  typeof message === "string" && !TEST_ASSERT_RE.test(message) && QUOTA_ERROR_RE.test(message)
 
 export type RouterState = {
   configuredProfile: ProfileName | null
@@ -381,7 +375,7 @@ export const routeSubagentInput = (
   if (requestedBand !== null && !requested) {
     return refuse(`BLOCKED: invalid band '${String(requestedBand).slice(0, 40)}' (expected 1 to 6, alone on the first line)`)
   }
-  if (requested?.band === 6 && !/\bfailed-5\b/.test(requested.reason ?? "")) {
+  if (requested?.band === 6 && !(requested.reason ?? "").split(/[,;]/).some(part => /^failed-5(?:[:\s]|$)/.test(part.trim()))) {
     return refuse("BLOCKED: band 6 is only for work that failed at band 5. If it did, begin the brief with: band: 6 (failed-5)")
   }
   const band = requested?.band ?? ROLE_DEFAULT_BAND[validRole]
@@ -444,18 +438,24 @@ export const inferProviderFromError = (
   modelHint?: unknown,
 ): string => {
   if (typeof modelHint === "string" && modelHint.includes("/")) {
-    return modelHint.split("/")[0]
+    const provider = modelHint.split("/")[0]!.trim()
+    if (provider.length > 0) return provider
   }
   if (modelHint && typeof modelHint === "object") {
     const obj = modelHint as Record<string, unknown>
-    if (typeof obj.providerID === "string" && obj.providerID.length > 0) {
-      return obj.providerID
+    if (typeof obj.providerID === "string" && obj.providerID.trim().length > 0) {
+      return obj.providerID.trim()
     }
-    if (typeof obj.provider === "string" && obj.provider.length > 0) {
-      return obj.provider
+    if (typeof obj.provider === "string" && obj.provider.trim().length > 0) {
+      return obj.provider.trim()
+    }
+    if (typeof obj.modelID === "string" && obj.modelID.includes("/")) {
+      const provider = obj.modelID.split("/")[0]!.trim()
+      if (provider.length > 0) return provider
     }
     if (typeof obj.id === "string" && obj.id.includes("/")) {
-      return obj.id.split("/")[0]
+      const provider = obj.id.split("/")[0]!.trim()
+      if (provider.length > 0) return provider
     }
   }
   const lower = message.toLowerCase()

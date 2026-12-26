@@ -62,6 +62,12 @@ test("the lead may start at band 5; band 6 needs a failure at band 5", () => {
     { band: 6, prompt: "hard" },
     { prompt: "band: 6\nhard" },
     { prompt: "band: 6 (failed-4)\nhard" },
+    { prompt: "band: 6 (not failed-5)\nhard" },
+    { prompt: "band: 6 (never failed-5)\nhard" },
+    { prompt: "band: 6 (no failed-5)\nhard" },
+    { prompt: "band: 6 (non-failed-5)\nhard" },
+    { prompt: "band: 6 (untested, not failed-5)\nhard" },
+    { prompt: "band: 6 (failed-50)\nhard" },
   ]) {
     const input: Record<string, unknown> = { agent: "worker", ...brief }
     const routed = routeSubagentInput(state, input)
@@ -245,19 +251,46 @@ test("detects quota, spend-limit, and 429 rate-limit errors", () => {
   assert.equal(isQuotaOrRateLimitError("RESOURCE_EXHAUSTED: quota exceeded"), true)
   assert.equal(isQuotaOrRateLimitError("rate_limit_error: retry after 30s"), true)
   assert.equal(isQuotaOrRateLimitError("error at src/foo.rs:429"), false)
+  assert.equal(isQuotaOrRateLimitError("line 429 error"), false)
+  assert.equal(isQuotaOrRateLimitError("at line 429 error: bad token"), false)
+  assert.equal(isQuotaOrRateLimitError("src/foo.ts:429 error"), false)
+  assert.equal(isQuotaOrRateLimitError("HTTP/1.1 429 Error"), true)
+  assert.equal(isQuotaOrRateLimitError("429 error: too many requests"), true)
   assert.equal(isQuotaOrRateLimitError("429 tests failed"), false)
   assert.equal(isQuotaOrRateLimitError("error[E0308]: mismatched types"), false)
   assert.equal(isQuotaOrRateLimitError("command failed with exit code 1"), false)
+  assert.equal(isQuotaOrRateLimitError("AssertionError: test_rate_limit_backoff failed"), false)
+  assert.equal(isQuotaOrRateLimitError("Error: quota_exceeded flag was false"), false)
+  assert.equal(isQuotaOrRateLimitError("test: handles 429 error gracefully"), false)
+  assert.equal(isQuotaOrRateLimitError("FAIL src/quota.test.ts: handles too many requests"), false)
+  assert.equal(isQuotaOrRateLimitError("HTTP 429 Too Many Requests: upstream failed handling 429 retry"), true)
+  assert.equal(isQuotaOrRateLimitError("Error: rate limit exceeded while handling rate limit"), true)
+  assert.equal(isQuotaOrRateLimitError("API call failed: 429 Too Many Requests while handling too many requests"), true)
+  assert.equal(isQuotaOrRateLimitError("FAIL src/client.ts: HTTP 429 Too Many Requests"), true)
 })
 
 test("infers provider from error or model hint (string, object, or non-string)", () => {
   assert.equal(inferProviderFromError("429", null, "google-ai-plan/gemini-4-neon"), "google-ai-plan")
+  assert.equal(inferProviderFromError("429", null, " google-ai-plan /gemini-4-neon"), "google-ai-plan")
+  assert.equal(inferProviderFromError("429", "openai", " /gemini-4-neon"), "openai")
   assert.equal(
     inferProviderFromError("429", null, { providerID: "google", modelID: "gemini-helium" }),
     "google",
   )
   assert.equal(
+    inferProviderFromError("429", null, { providerID: " google ", modelID: "gemini-helium" }),
+    "google",
+  )
+  assert.equal(
+    inferProviderFromError("429", null, { modelID: "openai/gpt-6.2-sol" }),
+    "openai",
+  )
+  assert.equal(
     inferProviderFromError("429", null, { provider: "openai", id: "gpt-6.2-sol" }),
+    "openai",
+  )
+  assert.equal(
+    inferProviderFromError("429", null, { provider: "   ", id: " openai /gpt-6.2-sol" }),
     "openai",
   )
   assert.equal(inferProviderFromError("429", "anthropic", 12345), "anthropic")

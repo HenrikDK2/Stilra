@@ -1,12 +1,14 @@
 // Cargo checks as agents write them: plain, behind "| tail", after "cd" or "&&". A refusal costs a step
 // and a pipe hides the exit status, so each runs through bin/agent, which reports the status itself.
-import { existsSync, readFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { existsSync, readFileSync, statSync } from "node:fs"
 import path from "node:path"
+import { readGitHeadQuick } from "./harness-head.ts"
 import { checkShellCommand, fillNames, supportedCargo, supportedCheck, type Stage } from "./shell-guard.ts"
 
 const EDITING = new Set(["worker", "runner"])
 const CARGO = /^\s*((?:[A-Za-z_]\w*=[\w./:,@+-]*[ \t]+)*)(?:timeout[ \t]+(\d+(?:\.\d+)?)s?[ \t]+)?(cargo[ \t][^\n]*?)(?:[ \t]+2>&1)?\s*$/
-const WRAPPER = /\bbin\/agent (?:run|check)[ \t]+(?:--(?:raw|(?:format|timeout)(?:=|[ \t]+)\S+)[ \t]+)*(?:--[ \t]+)?(?=[^-\s])/g
+const WRAPPER = /\bbin\/agent (?:run|check)[ \t]+(?:--(?:raw|force|(?:format|timeout)(?:=|[ \t]+)\S+)[ \t]+)*(?:--[ \t]+)?(?=[^-\s])/g
 const CAPTURED = /^(?:bin\/run )?cargo\b|^node --test\b|\bunittest\b|^git diff\b/
 // Filters that only shorten the output. The digest is short already.
 const SHORTENS = /^\s*(?:tail|head)(?:\s+-?[\w=-]+)*\s*$/
@@ -29,12 +31,55 @@ const buildsCode = (check: string): boolean =>
 
 /** The capture form of a check that a runner wrote plainly: the same check, one receipt. */
 export const captureForm = (command: string): string | undefined => {
-  const [, options, written = ""] = /^(?:bin\/agent run((?: --(?:format|timeout) \S+)*) -- )?(.+)$/.exec(plain(command)) ?? []
+  const [, options, written = ""] = /^(?:bin\/agent run((?: --(?:format|timeout) \S+| --force)*) -- )?(.+)$/.exec(plain(command)) ?? []
   const check = written.replace(/(?: 2>&1)?(?: \|&? (?:tail|head)(?: -?[\w=-]+)*)*$/, "")
   if (options === undefined && WANTED.test(check)) return
   const timeout = / --timeout \d+(?:\.\d+)?/.exec(options ?? "")?.[0] ?? ""
   const format = supportedCargo(check) ? "cargo-test" : supportedCheck(check) ? "check" : undefined
-  return format && `bin/agent run --format ${format}${timeout} -- ${check}`
+  const force = / --force\b/.test(options ?? "") ? " --force" : ""
+  return format && `bin/agent run --format ${format}${timeout}${force} -- ${check}`
+}
+
+const boundCache = new Map<string, {head: string | null; mtimeMs: number; checks: string[]}>()
+
+/** Commands the project committed as checks, for tools the forms above do not cover. Literal words only. */
+const boundChecks = (root: string): string[] => {
+  const file = path.join(root, ".agent-checks.json")
+  let mtimeMs: number
+  try { mtimeMs = statSync(file).mtimeMs } catch { boundCache.delete(root); return [] }
+  const head = readGitHeadQuick(root)
+  const hit = boundCache.get(root)
+  if (hit && hit.head === head && hit.mtimeMs === mtimeMs) return hit.checks
+  let checks: string[] = []
+  try {
+    const text = execFileSync("git", ["-C", root, "show", "HEAD:.agent-checks.json"],
+      {encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"]})
+    const parsed = JSON.parse(text)
+    if (Array.isArray(parsed?.checks)) {
+      checks = (parsed.checks as {run?: unknown}[]).flatMap(({run}) =>
+        Array.isArray(run) && run.length > 0 && run.every(word => typeof word === "string" && /^[\w./:,@+=-]+$/.test(word))
+          ? [run.join(" ")] : [])
+    }
+  } catch { /* Missing from HEAD or invalid JSON: no bound checks. */ }
+  if (boundCache.size >= 32) boundCache.clear()
+  boundCache.set(root, {head, mtimeMs, checks})
+  return checks
+}
+const BOUND = /^(AGENT_FORCE=1 )?(?:bin\/agent (?:run --format check|check)( --force)? -- )?(.+)$/
+
+/** A committed check, plain or wrapped, runs through bin/agent so that a pass is stored. */
+const boundPlan = (command: string, role: string, root: string): Plan | undefined => {
+  const [, env = "", flag = "", inner = ""] = BOUND.exec(plain(command)) ?? []
+  if (supportedCargo(inner) || supportedCheck(inner) || !boundChecks(root).includes(inner)) return
+  const agent = path.join(root, "bin/agent")
+  if (!existsSync(agent)) return
+  const quoted = `'${agent.replaceAll("'", `'\\''`)}'`
+  const run = role === "runner"
+    ? `${quoted} run --format check${env || flag ? " --force" : ""} -- ${inner}`
+    : `${env}AGENT_ROLE=${role} ${quoted} check${flag} -- ${inner}`
+  // Permission is asked for the command itself, and for a runner also for its capture.
+  const capture = `bin/agent run --format check${env || flag ? " --force" : ""} -- ${inner}`
+  return {command: run, rest: "true", checks: role === "runner" ? [inner, capture] : [inner]}
 }
 
 /** Whether Cargo would take every crate of a workspace. */
@@ -54,6 +99,8 @@ const wholeWorkspace = (dir: string, check: string): boolean => {
 export function planChecks(command: string, {role, root, cwd = root, shell = process.env.SHELL ?? "bash"}:
   {role: unknown; root: string; cwd?: string; shell?: string}): Plan {
   const editing = EDITING.has(String(role))
+  const own = editing ? boundPlan(command, String(role), root) : undefined
+  if (own) return own
   const capture = role === "runner" ? captureForm(command) : undefined
   if (capture) return {command: capture, rest: capture, checks: []}
   let text = command
@@ -63,8 +110,11 @@ export function planChecks(command: string, {role, root, cwd = root, shell = pro
     const at = text.indexOf(wrapper[0])
     const inner = text.slice(at + wrapper[0].length)
     const verdict = checkShellCommand(text)
-    if (verdict.blocked && verdict.command === "agent run" && (editing || !CAPTURED.test(inner)))
-      text = text.slice(0, at) + inner
+    if (verdict.blocked && verdict.command === "agent run" && (editing || !CAPTURED.test(inner))) {
+      // The wrapper goes, its --force (and --timeout for re-wrapped cargo checks) stays.
+      const timeout = editing && /^cargo\b/.test(inner) ? / --timeout(?:=|\s+)(\d+(?:\.\d+)?)\b/.exec(wrapper[0])?.[1] : undefined
+      text = text.slice(0, at) + (/ --force\b/.test(wrapper[0]) ? "AGENT_FORCE=1 " : "") + (timeout ? `timeout ${timeout} ` : "") + inner
+    }
   }
   if (!editing) return {command: text, rest: text, checks: []}
   if (role !== "runner" && supportedCheck(plain(text)) && !buildsCode(plain(text)))

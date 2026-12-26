@@ -6,7 +6,7 @@ const MAX_FILES = 8
 const MAX_FILE = 2*1024*1024
 const MAX_NOTE = 700
 const CODE = /\.(?:py|pyi|js|jsx|mjs|cjs|ts|tsx|mts|cts|rs|go|java|kt|cs|rb|php|swift|scala|dart)$/
-const SEARCH = /(?:^|[\s;&|(])(?:grep|rg|bin\/agent find)\s/
+const SEARCH = /(?:^|[\s;&|(])(?:grep|rg)\s|bin\/agent'? find\s/
 
 const MODIFIER = String.raw`(?:(?:export|default|declare|abstract|async|public|private|protected|internal|static|final|override|virtual|sealed|partial|open|data|inline|operator|suspend|mutating|fileprivate|readonly|pub(?:\([^)]*\))?|const|unsafe|extern(?: "[^"]*")?)\s+)*`
 const NAMED = new RegExp(`^${MODIFIER}(?:def|class|function\\*?|func|fun|fn|interface|trait|struct|enum|module|mod|namespace|object)\\s+(?:self\\.)?([\\w$]+[?!]?)`)

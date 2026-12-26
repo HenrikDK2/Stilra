@@ -34,7 +34,7 @@
       "description": "Plans, assigns and accepts work. Handles final reporting. Never edits files.",
       "mode": "primary",
       "model": "claude-agent/sonnet#high",
-      "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/rules/shared-shell.md}\n{file:../.agent-harness/docs/agents/rules/planning.md}\n{file:../.agent-harness/docs/agents/roles/lead.md}\n{file:../.agent-harness/docs/agents/providers/opencode.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/lead.md}",
+      "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/rules/planning.md}\n{file:../.agent-harness/docs/agents/roles/lead.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/lead.md}",
       "permissions": [
         { "action": "edit", "resource": "*", "effect": "deny" },
         { "action": "webfetch", "resource": "*", "effect": "deny" },
@@ -51,7 +51,7 @@
       "mode": "subagent",
       "model": "claude-agent/sonnet#medium",
       "steps": 80,
-      "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/rules/shared-shell.md}\n{file:../.agent-harness/docs/agents/roles/worker.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/worker.md}",
+      "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/checklists/code.md}\n{file:../.agent-harness/docs/agents/roles/worker.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/worker.md}",
       "permissions": [
         { "action": "webfetch", "resource": "*", "effect": "deny" },
         { "action": "websearch", "resource": "*", "effect": "deny" },
@@ -70,7 +70,7 @@
       "mode": "subagent",
       "model": "claude-agent/sonnet#medium",
       "steps": 50,
-      "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/rules/shared-shell.md}\n{file:../.agent-harness/docs/agents/roles/reviewer.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/reviewer.md}",
+      "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/checklists/code.md}\n{file:../.agent-harness/docs/agents/roles/reviewer.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/reviewer.md}",
       "permissions": [
         { "action": "edit", "resource": "*", "effect": "deny" },
         { "action": "webfetch", "resource": "*", "effect": "deny" },
@@ -90,7 +90,7 @@
       "mode": "subagent",
       "model": "claude-agent/haiku#medium",
       "steps": 30,
-      "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/rules/shared-shell.md}\n{file:../.agent-harness/docs/agents/roles/runner.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/runner.md}",
+      "system": "{file:../.agent-harness/docs/agents/rules/shared.md}\n{file:../.agent-harness/docs/agents/roles/runner.md}\n{file:../docs/agents/rules/project.md}\n{file:../docs/agents/roles/runner.md}",
       "permissions": [
         { "action": "shell", "resource": "*bin/agent run --format cargo-test *", "effect": "ask" },
         { "action": "shell", "resource": "*bin/agent run --format check *", "effect": "ask" },

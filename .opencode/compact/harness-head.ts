@@ -16,6 +16,10 @@ const readPackedRef = (gitDir: string, refPath: string): string | null => {
   return null
 }
 
+const HEX_SHA = /^[0-9a-f]{7,64}$/i
+const validSha = (value: string | null | undefined): string | null =>
+  value && HEX_SHA.test(value) ? value : null
+
 // Reads a repo, worktree, or submodule HEAD SHA directly from disk (no subprocess per turn).
 // Supports loose refs, packed-refs, commondir (worktrees), and detached HEAD.
 export const readGitHeadQuick = (dir: string): string | null => {
@@ -37,17 +41,17 @@ export const readGitHeadQuick = (dir: string): string | null => {
       const refPath = head.slice("ref:".length).trim()
       const looseInGitDir = path.join(gitDir, refPath)
       if (existsSync(looseInGitDir)) {
-        return readFileSync(looseInGitDir, "utf8").trim() || null
+        return validSha(readFileSync(looseInGitDir, "utf8").trim())
       }
       if (commonDir !== gitDir) {
         const looseInCommon = path.join(commonDir, refPath)
         if (existsSync(looseInCommon)) {
-          return readFileSync(looseInCommon, "utf8").trim() || null
+          return validSha(readFileSync(looseInCommon, "utf8").trim())
         }
       }
-      return readPackedRef(gitDir, refPath) ?? (commonDir !== gitDir ? readPackedRef(commonDir, refPath) : null)
+      return validSha(readPackedRef(gitDir, refPath) ?? (commonDir !== gitDir ? readPackedRef(commonDir, refPath) : null))
     }
-    return head || null
+    return validSha(head)
   } catch {
     return null
   }

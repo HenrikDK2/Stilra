@@ -1,4 +1,4 @@
-"""Round-trip the branch ledger without touching the active worktree."""
+"""Exercise the harness launchers without touching the active worktree."""
 
 import json
 import os
@@ -9,20 +9,24 @@ import unittest
 from pathlib import Path
 
 
-class Ledger(unittest.TestCase):
+SOURCE = Path(__file__).resolve().parents[2]
+
+
+class Launchers(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "repo"
         self.root.mkdir()
         self.env = {"PATH": os.environ["PATH"], "HOME": temp.name}
+        self.env["AGENT_HARNESS_NO_SYNC"] = "1"
+        self.env["GIT_ALLOW_PROTOCOL"] = "file"
         self.command("git", "init", "-q", "-b", "base")
-        source = Path(__file__).resolve().parents[2]
         (self.root / "bin").mkdir()
         for tool in ("agent", "branch"):
-            shutil.copy(source / "bin" / tool, self.root / "bin" / tool)
-        harness = source / ".agent-harness"
-        self.assertTrue((harness / "bin/branch").is_file(),
+            shutil.copy(SOURCE / "bin" / tool, self.root / "bin" / tool)
+        harness = SOURCE / ".agent-harness"
+        self.assertTrue((harness / "bin/agent").is_file(),
                         "run git submodule update --init -- .agent-harness")
         (self.root / ".agent-harness").symlink_to(harness)
 
@@ -52,6 +56,20 @@ class Ledger(unittest.TestCase):
         output = self.command("bin/agent", "read", "two lines", "2-2")
         self.assertIn("keep", output)
         self.assertNotIn("skip", output)
+
+    def test_session_hooks_use_the_pinned_harness(self):
+        agents = json.loads((SOURCE / ".agents/hooks.json").read_text())
+        claude = json.loads((SOURCE / ".claude/settings.json").read_text())["hooks"]
+        self.env["CLAUDE_PROJECT_DIR"] = str(self.root)
+        for event, hook in [
+            ("SessionStart", agents["agent-harness-sync"]["SessionStart"][0]),
+            ("SubagentStart", claude["SubagentStart"][0]["hooks"][0]),
+        ]:
+            with self.subTest(event=event):
+                output = json.loads(self.command("sh", "-c", hook["command"]))
+                self.assertEqual(output["hookSpecificOutput"]["hookEventName"], event)
+        session = claude["SessionStart"][0]["hooks"][0]
+        self.assertTrue(self.command("sh", "-c", session["command"]).strip())
 
     def test_control_characters_and_backslashes(self):
         claim = 'a&b "\\test"\t\r\n\x01\n'

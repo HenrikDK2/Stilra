@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import test from "node:test"
@@ -66,7 +66,7 @@ test("a diff of up to 20,000 bytes comes whole", () => {
     writeFileSync(file,text)
     const result = {output:{exitCode:1,fullOutputPath:file,output:cut(lines)},metadata:{exit:1,truncated:true},
       content:[{type:"text",text:cut(lines)},{type:"text",text:"Exit code: 1"}]}
-    for (const command of ["git show HEAD","cat a; git -C x -c a=b diff --stat; git diff","cd x && git diff HEAD | grep -v '^ '"]) {
+    for (const command of ["git show HEAD","git -C x -c a=b diff --stat","git --no-pager diff HEAD"]) {
       const whole = wholeDiff(command,result)
       assert.equal(whole?.content?.[0]?.text,text,command)
       assert.deepEqual(whole?.content?.[1],{type:"text",text:"Exit code: 1"})
@@ -74,7 +74,17 @@ test("a diff of up to 20,000 bytes comes whole", () => {
       assert.equal(hiddenNote(whole,text),"")
     }
     assert.equal(result.metadata.truncated,true)
-    for (const command of ["cat big.log","echo git show","git log -p","git status; ./git-diff-tool",undefined]) assert.equal(wholeDiff(command,result),undefined)
+    for (const command of [
+      "cat big.log","echo git show","git log -p","git status; ./git-diff-tool",
+      "cat a; git -C x -c a=b diff --stat; git diff",
+      "cd x && git diff HEAD | grep -v '^ '",
+      "git diff --quiet; echo SECRET",
+      "git show --stat HEAD && ls -laR",
+      'echo "ok\ngit diff"',
+      "git diff\necho SECRET",
+      'git diff "$(cat /etc/passwd)"',
+      undefined,
+    ]) assert.equal(wholeDiff(command,result),undefined,String(command))
     assert.equal(wholeDiff("git diff",{...result,metadata:{truncated:false}}),undefined)
     assert.equal(wholeDiff("git diff",{...result,output:{fullOutputPath:path.join(folder,"gone")}}),undefined)
     assert.equal(wholeDiff("git diff",undefined),undefined)
@@ -84,5 +94,82 @@ test("a diff of up to 20,000 bytes comes whole", () => {
     assert.equal(wholeDiff("git diff",result),undefined)
   } finally {
     rmSync(folder,{recursive:true})
+  }
+})
+
+test("excludes git show REV:path from wholeDiff and summarizes diffs larger than 20KB", () => {
+  const folder = mkdtempSync(path.join(tmpdir(), "hidden-diff-"))
+  try {
+    const file = path.join(folder, "out")
+    const small = "export const x = 1\n".repeat(300)
+    writeFileSync(file, small)
+    const smallResult = {
+      output: { fullOutputPath: file },
+      metadata: { exit: 0, truncated: true },
+      content: [{ type: "text", text: small.slice(0, 100) }],
+    }
+    for (const command of [
+      "git show HEAD:src/a.ts",
+      "git show abc1234:file.py",
+      "git show :0:file.txt",
+      "git -C repo show origin/main:README.md",
+    ]) {
+      assert.equal(wholeDiff(command, smallResult), undefined, command)
+    }
+
+    const hugeDiff = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -1,2 +1,4 @@",
+      "-const old = 1",
+      "+const next = 1",
+      "+// " + "a".repeat(12000),
+      "+// " + "b".repeat(12000),
+      "diff --git a/src/b.ts b/src/b.ts",
+      "--- a/src/b.ts",
+      "+++ b/src/b.ts",
+      "@@ -1,2 +1,1 @@",
+      "-removed 1",
+      "-removed 2",
+      "+added 1",
+      "+++ added literal",
+      "--- removed literal",
+    ].join("\n")
+    writeFileSync(file, hugeDiff)
+    const bigResult = {
+      output: { fullOutputPath: file },
+      metadata: { exit: 0, truncated: true },
+      content: [{ type: "text", text: "truncated" }],
+    }
+    assert.equal(wholeDiff("git diff", bigResult), undefined)
+    const note = hiddenNote(bigResult, "truncated", "git diff")
+    assert.match(note, /\[diff summary: 2 files, \+5 -4 \(exceeded 20000B full diff cap\)\]/)
+    assert.match(note, /src\/a\.ts \+3 -1/)
+    assert.match(note, /src\/b\.ts \+2 -3/)
+    assert.equal(hiddenNote(bigResult, "truncated", "git show HEAD:src/a.ts"), "")
+  } finally {
+    rmSync(folder, { recursive: true })
+  }
+})
+
+test("refuses symlinked fullOutputPath in both wholeDiff and hiddenNote", () => {
+  const folder = mkdtempSync(path.join(tmpdir(), "hidden-sym-"))
+  try {
+    const target = path.join(folder, "target")
+    const link = path.join(folder, "link")
+    const lines = rows(1400, { 731: "odd" })
+    writeFileSync(target, lines.join("\n"))
+    symlinkSync(target, link)
+    const result = {
+      output: { fullOutputPath: link },
+      metadata: { exit: 0, truncated: true },
+      content: [{ type: "text", text: cut(lines) }],
+    }
+    assert.equal(wholeDiff("git diff", result), undefined)
+    assert.equal(hiddenNote(result, cut(lines), "git diff"), "")
+    assert.equal(hiddenNote(result, cut(lines)), "")
+  } finally {
+    rmSync(folder, { recursive: true })
   }
 })

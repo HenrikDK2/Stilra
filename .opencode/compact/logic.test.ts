@@ -3,7 +3,9 @@ import { test } from "node:test"
 import {
   FAILURE_STREAK_LIMIT,
   HAIKU_THRESHOLD,
+  applyUnifiedDiffStub,
   firstDelivery,
+  isDiffStub,
   THRESHOLD,
   buildStepMetric,
   contextOf,
@@ -11,12 +13,16 @@ import {
   detectStuck,
   extractReadKey,
   extractToolOutput,
+  groupPaths,
   isExecTool,
   isMutatingTool,
   isToolFailure,
   nativeReadRange,
   setBounded,
   shouldCompact,
+  CLOUD_THRESHOLD,
+  GPT_THRESHOLD,
+  isCloud,
   thresholdForModel,
   trackStorm,
   ttlSeconds,
@@ -165,11 +171,24 @@ test("detects three consecutive identical failing tool calls", () => {
   assert.equal(detectStuck([sig, { ...sig, failed: false }, sig]), null)
 })
 
+test("raises compaction threshold in the cloud, but never past a price limit", () => {
+  for (const cloud of [false, true]) {
+    assert.equal(thresholdForModel("anthropic/claude-haiku-5-5", cloud), HAIKU_THRESHOLD)
+    assert.equal(thresholdForModel("openai/gpt-6.3-astra", cloud), GPT_THRESHOLD)
+    assert.equal(thresholdForModel(null, cloud), GPT_THRESHOLD)
+  }
+  assert.equal(thresholdForModel("anthropic/claude-sonnet-5-6", false), THRESHOLD)
+  assert.equal(thresholdForModel("anthropic/claude-sonnet-5-6", true), CLOUD_THRESHOLD)
+  assert.ok(HAIKU_THRESHOLD < 100_000 && GPT_THRESHOLD < 272_000)
+  assert.equal(isCloud({}), false)
+  assert.equal(isCloud({ CLAUDE_CODE_REMOTE: "true" }), true)
+  assert.equal(isCloud({ CLAUDE_CODE_REMOTE: "true", HARNESS_CLOUD: "0" }), false)
+  assert.equal(isCloud({ HARNESS_CLOUD: "1" }), true)
+})
+
 test("lowers compaction threshold for Haiku pricing cliff", () => {
   assert.equal(thresholdForModel("anthropic/claude-haiku-5-5"), HAIKU_THRESHOLD)
   assert.equal(thresholdForModel("claude-agent/haiku"), HAIKU_THRESHOLD)
-  assert.equal(thresholdForModel("anthropic/claude-sonnet-5-6"), THRESHOLD)
-  assert.equal(thresholdForModel(null), THRESHOLD)
   assert.equal(shouldCompact(t(HAIKU_THRESHOLD - 1), new Set(), "h", HAIKU_THRESHOLD), false)
   assert.equal(shouldCompact(t(HAIKU_THRESHOLD), new Set(), "h", HAIKU_THRESHOLD), true)
 })
@@ -274,4 +293,149 @@ test("the reconstructed trace raises one alert with the tokens it had resent", (
   assert.equal(alerts.length, 1)
   assert.equal(alerts[0].streak, 3)
   assert.equal(alerts[0].tokens, 3 * 138_003)
+})
+
+test("authoritative exit 0 overrides output text failure heuristics, and non-positive cacheTtl falls back to default", () => {
+  assert.equal(isToolFailure({ status: "completed", result: { metadata: { exit: 0 } } }, "FAIL error[E0308]: command failed"), false)
+  assert.equal(isToolFailure({ status: "completed", result: { metadata: { exit: 2 } } }, "ok"), true)
+  const prev: StepRow = { ts: "2026-01-01T00:00:00Z", input: 100, cacheRead: 100, cacheWrite: 0, model: "openai/gpt-6.2-sol" }
+  const next: StepRow = { ts: "2026-01-01T00:01:00Z", input: 100, cacheRead: 100, cacheWrite: 0, model: "openai/gpt-6.2-sol", cacheTtl: -60 }
+  assert.equal(trackStorm({ previous: prev, streak: 0, tokens: 0 }, next).kind, "warm")
+})
+
+test("thresholdForModel defaults unknown strings to GPT_THRESHOLD and recognizes known non-cliff families", () => {
+  for (const model of [
+    "anthropic/claude-sonnet-5-6",
+    "anthropic/claude-opus-5-6",
+    "claude-agent/sonnet#high",
+    "claude-agent/opus",
+    "claude-fable",
+    "google-ai-plan/gemini-4-neon#high",
+    "google/gemini-helium#medium",
+  ]) {
+    assert.equal(thresholdForModel(model, false), THRESHOLD, model)
+    assert.equal(thresholdForModel(model, true), CLOUD_THRESHOLD, model)
+  }
+  for (const unknown of ["mystery/model-x", "google-ai-plan/gemini-3.5-flash-lite", "", "openai/gpt-6.2-sol", undefined, null]) {
+    assert.equal(thresholdForModel(unknown, false), GPT_THRESHOLD, String(unknown))
+    assert.equal(thresholdForModel(unknown, true), GPT_THRESHOLD, String(unknown))
+  }
+})
+
+test("firstDelivery preserves extra text note blocks, widens git commit logs, and raises GROUPED_MAX to 3600", () => {
+  const id = "b".repeat(32)
+  const listing = Array.from({ length: 120 }, (_, i) => `src/components/widget-item-${i}.ts`).join("\n") + "\n"
+  const resultWithNote = {
+    content: [{ type: "text", text: listing }, { type: "text", text: "bin/agent ran: extra note" }],
+    metadata: { exit: 0, truncated: false },
+  }
+  const grouped = firstDelivery("shell", "git ls-files src", resultWithNote, listing, id)
+  assert.ok(grouped && grouped.startsWith("[120 files by folder]") && grouped.length > 2000 && grouped.length <= 3600)
+  // Tool output that itself had two text blocks has extracted text !== content[0].text, so it is untouched.
+  assert.equal(
+    firstDelivery("shell", "git ls-files src", resultWithNote, listing + "\nbin/agent ran: extra note", id),
+    undefined,
+  )
+
+  const commitLog = Array.from(
+    { length: 20 },
+    (_, i) => `${(0x1000000 + i).toString(16)} fix error handling in parser module case ${i}`,
+  ).join("\n") + "\n"
+  for (const cmd of [
+    "git log --oneline -n 20",
+    "git -C sub/dir log --oneline --max-count=20",
+    "git --no-pager rev-list --count=20 HEAD",
+    "git --no-pager shortlog -sn",
+  ]) {
+    const out = firstDelivery("shell", cmd, { content: [{ type: "text", text: commitLog }], metadata: { exit: 0, truncated: false } }, commitLog, id)
+    assert.ok(out && out.includes(`bin/agent log read ${id} --kind record`), cmd)
+  }
+  assert.equal(
+    firstDelivery("shell", "git log --oneline -n 20", { content: [{ type: "text", text: commitLog }], metadata: { exit: 1, truncated: false } }, commitLog, id),
+    undefined,
+  )
+})
+
+test("retainedTail collapses strict interior sub-ranges only when byte-identical", () => {
+  const id = "c".repeat(32)
+  const lines = Array.from({ length: 80 }, (_, i) => `${i + 1}: item ${i} value`)
+  const source = `Read file mod.ts, lines 1-80\n${lines.join("\n")}`
+  const interior = `Read file mod.ts, lines 10-50\n${lines.slice(9, 50).join("\n")}`
+  const res = firstDelivery(
+    "read",
+    null,
+    { content: [{ type: "text", text: interior }], metadata: { truncated: false } },
+    interior,
+    id,
+    false,
+    source,
+  )
+  assert.equal(
+    res,
+    `Read file mod.ts, lines 10-50\n${lines[9]}\n[lines 11-49: see latest retained read 1-80; bin/agent log read ${id} --kind record]\n${lines[49]}`,
+  )
+  const altered = interior.replace("item 25 value", "item 25 edited")
+  assert.equal(
+    firstDelivery("read", null, { content: [{ type: "text", text: altered }], metadata: { truncated: false } }, altered, id, false, source),
+    undefined,
+  )
+})
+
+test("unifiedDiffStub emits compact lossless diff stubs for >=1200 char files and respects streak limit", () => {
+  const id = "d".repeat(32)
+  const rawBase = Array.from({ length: 80 }, (_, i) => {
+    if (i === 5) return "+literal plus error line"
+    if (i === 6) return ""
+    if (i === 7) return "-literal minus line"
+    return `export const row_${i} = "padding-content-${i}-value";`
+  })
+  const make = (rows: string[]) => `Read file big.ts, lines 1-${rows.length}\n${rows.map((r, i) => `${i + 1}: ${r}`).join("\n")}`
+  const base = make(rawBase)
+  assert.ok(base.length >= 1200)
+
+  // Edit + insertion (shifting subsequent line numbers) + deletion far apart.
+  const rawNext = [...rawBase]
+  rawNext[10] = 'export const row_10 = "updated-value";'
+  rawNext.splice(11, 0, 'export const inserted = "new";')
+  rawNext.splice(60, 1)
+  const next = make(rawNext)
+  const result = { content: [{ type: "text", text: next }], metadata: { truncated: false } }
+
+  const stub = firstDelivery("read", null, result, next, id, false, base, base, 0)
+  assert.ok(stub && isDiffStub(stub), "expected diff stub")
+  assert.ok(stub.length < next.length * 0.3, `stub ${stub.length} must be < 30% of ${next.length}`)
+  assert.ok(stub.includes(`bin/agent log read ${id} --kind record`))
+  assert.equal(applyUnifiedDiffStub(base, stub), next, "must reconstruct byte-identically")
+
+  // Streak 3 still emits; streak 4 stops.
+  assert.ok(firstDelivery("read", null, result, next, id, false, base, base, 3))
+  assert.equal(firstDelivery("read", null, result, next, id, false, base, base, 4), undefined)
+
+  // Heavily modified file (>= 30%) falls back to full output.
+  const rawHeavy = rawBase.map((r, i) => (i % 2 === 0 ? `${r} // heavily changed` : r))
+  const heavy = make(rawHeavy)
+  assert.equal(
+    firstDelivery("read", null, { content: [{ type: "text", text: heavy }], metadata: { truncated: false } }, heavy, id, false, base, base, 0),
+    undefined,
+  )
+
+  // Small file (< 1200 chars) does not emit diff stub.
+  const smallBase = make(rawBase.slice(0, 15))
+  const smallNext = make([...rawBase.slice(0, 14), "changed"])
+  assert.ok(smallNext.length < 1200)
+  assert.equal(
+    firstDelivery("read", null, { content: [{ type: "text", text: smallNext }], metadata: { truncated: false } }, smallNext, id, false, smallBase, smallBase, 0),
+    undefined,
+  )
+})
+
+test("groupPaths avoids ./ collisions and git log keeps DIAGNOSTIC on non-log output", () => {
+  assert.equal(groupPaths("./a.ts\na.ts\n"), null)
+
+  const id = "e".repeat(32)
+  const fakeLog = "error: something broke fatally\n" + "more diagnostic details\n".repeat(40)
+  assert.equal(
+    firstDelivery("shell", "git log --oneline -n 20", { content: [{ type: "text", text: fakeLog }], metadata: { exit: 0, truncated: false } }, fakeLog, id),
+    undefined,
+  )
 })
