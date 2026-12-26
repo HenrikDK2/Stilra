@@ -68,7 +68,7 @@ pub(super) fn draw_ghost(frame: &mut Paint<'_>, ghost: &Ghost, damage: Rect) -> 
         return Ok(());
     }
 
-    let opacity = place.opacity * (picture.multiplier as f32 / u32::MAX as f32);
+    let opacity = ghost.opacity(place.opacity);
 
     if let Some(color) = picture.solid {
         solid(frame, &place, clip, color, opacity)

@@ -91,14 +91,15 @@ impl Renderer {
 
     /// Copies texture `id`'s held damage on the CPU: a reader or a newer CPU commit
     /// needs it in staging.
-    pub(crate) fn flush_shm_hold(&mut self, id: u32) {
+    pub(crate) fn flush_shm_hold(&mut self, id: u32) -> std::io::Result<()> {
         // Every CPU commit and reader asks; most surfaces hold nothing.
         if !self.shm_holds.holds(id) {
-            return;
+            return Ok(());
         }
 
-        self.shm_holds.flush(&mut self.core.canvas, id);
+        let result = self.shm_holds.flush(&mut self.core.canvas, id);
         self.shm_holds.sync_timer();
+        result
     }
 
     /// Texture `id` is replaced or gone: its held buffer is released uncopied.

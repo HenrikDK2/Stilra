@@ -60,6 +60,31 @@ impl Surface {
 }
 
 impl State {
+    /// The texture could not provide pixels. Restore the whole attachment or
+    /// mark the placeholder so that the next buffer must be imported in full.
+    pub(super) fn restore_missing_lazy_pixels(&mut self, index: usize) -> bool {
+        let surface = &mut self.surfaces[index];
+        let bytes = surface.image.w.max(0) as usize * surface.image.h.max(0) as usize * 4;
+        surface.image.upload.lazy = false;
+        surface.image.upload.lost = true;
+        surface.forget_native_texture();
+        surface.scaling.downscale.active = false;
+
+        let restored = self.reimport_pixels(index);
+        let surface = &mut self.surfaces[index];
+        surface.image.upload.rows.discard();
+        if restored {
+            return false;
+        }
+
+        surface.image.pixels = PixelStorage::new(bytes);
+        surface.image.solid_rows.fill(None);
+        if let Some(rect) = surface.rect {
+            self.dirty.add(rect);
+        }
+        surface.request_repaint(&mut self.serial)
+    }
+
     /// Memory only the compositor still holds: pools whose client dropped them while their
     /// image is kept here.
     pub(crate) fn kept_shm_bytes(&self) -> usize {

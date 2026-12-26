@@ -26,7 +26,7 @@ impl State {
         clips_damage: &mut Vec<wm_core::layout::Rect>,
     ) -> (bool, bool) {
         let Some(mut gpu) = self.render.gpu.take() else {
-            return (self.scan_out(device, cursor).is_some(), false);
+            return (self.scan_out_with_lease_repair(device, cursor), false);
         };
 
         gpu.imports.begin_compose(&mut self.trace);
@@ -41,7 +41,7 @@ impl State {
         // The monitor may have moved on the desktop, or come back as another one.
         if eligible && let Err(error) = gpu.fit(self) {
             self.gpu_lost(gpu, error, &self.sync.poll.clone());
-            return (self.scan_out(device, cursor).is_some(), false);
+            return (self.scan_out_with_lease_repair(device, cursor), false);
         }
 
         let client = if eligible {
@@ -49,13 +49,21 @@ impl State {
         } else {
             self.scan_out(device, cursor).is_some()
         };
+        self.render.gpu = Some(gpu);
+        self.repair_scanout_leases(client);
+        let mut gpu = self
+            .render
+            .gpu
+            .take()
+            .expect("lease repair keeps the renderer");
 
         if eligible && !client && self.has_gpu_target() {
             if gpu.core.direct {
                 self.dirty.add(self.drawn_area());
             }
 
-            gpu.cursor.sync(self, in_pass);
+            gpu.cursor
+                .sync(self, in_pass || self.scanout_cursor_refused());
             super::display::damage(self);
             crate::render::hdr_surface::plan(self);
             gpu.propagation.apply(self, &mut gpu.caches);
@@ -91,11 +99,17 @@ impl State {
                 }
                 Err(error) => {
                     self.gpu_lost(gpu, error, &self.sync.poll.clone());
-                    return (self.scan_out(device, cursor).is_some(), false);
+                    return (self.scan_out_with_lease_repair(device, cursor), false);
                 }
             }
 
-            self.scan_out(device, cursor);
+            self.render.gpu = Some(gpu);
+            self.scan_out_with_lease_repair(device, cursor);
+            gpu = self
+                .render
+                .gpu
+                .take()
+                .expect("lease repair keeps the renderer");
         }
 
         self.cancel_gpu_frame();
@@ -124,6 +138,16 @@ impl State {
         cursor: Option<CursorImage>,
     ) -> (bool, bool) {
         self.drop_gpu_targets();
-        (self.scan_out(device, cursor).is_some(), false)
+        (self.scan_out_with_lease_repair(device, cursor), false)
+    }
+
+    fn scan_out_with_lease_repair(
+        &mut self,
+        device: &mut dyn Device,
+        cursor: Option<CursorImage>,
+    ) -> bool {
+        let client = self.scan_out(device, cursor).is_some();
+        self.repair_scanout_leases(client);
+        client
     }
 }

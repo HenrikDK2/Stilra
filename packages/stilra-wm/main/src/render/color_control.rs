@@ -83,6 +83,7 @@ impl ColorControl {
     /// A config reload makes the file the source of truth again.
     pub(super) fn clear_white(&mut self) {
         self.monitor.white = None;
+        self.monitor.eased = Default::default();
     }
 
     /// The runtime reference white, if one is in force.
@@ -110,8 +111,7 @@ impl ColorControl {
 
     /// Settings shown in the panel. Zero kelvin means night light is off.
     /// On an HDR output (`hdr`) the brightness is the SDR white as a share of `sdr_max`.
-    pub(crate) fn report(&self, hdr: bool) -> ColorReport {
-        let monitor = &self.monitor;
+    pub(super) fn report_monitor(&self, monitor: &MonitorColor, hdr: bool) -> ColorReport {
         let base = monitor.base.as_ref().map(|settings| &settings.tuning);
         let night = self.night_light(base.and_then(|tuning| tuning.night.as_ref()));
         let shown = monitor.base.as_ref().filter(|_| hdr).map(|settings| {
@@ -129,9 +129,23 @@ impl ColorControl {
             scheduled: night.is_some_and(|night| night.schedule.is_some()),
         }
     }
+
+    #[cfg(feature = "unit-tests")]
+    pub(crate) fn report(&self, hdr: bool) -> ColorReport {
+        self.report_monitor(&self.monitor, hdr)
+    }
 }
 
 impl State {
+    /// Panel color events are global. Use the same primary monitor during every view's turn.
+    pub(crate) fn panel_color_report(&self) -> ColorReport {
+        let index = self.displays.monitors.primary(&self.outputs);
+        let primary = &self.outputs[index];
+        let (monitor, hdr) = self.views.monitor_color(primary.id, &self.render);
+        let hdr = self.hdr.per_output.map_or(hdr, |_| primary.hdr);
+        self.render.color_control.report_monitor(monitor, hdr)
+    }
+
     /// Starts the colours of a display that was away for a while with `start`. Brightness and
     /// night light stay as the panel set them, the HDR white only for the `same` monitor.
     pub(crate) fn keeping_colors(&mut self, same: bool, start: impl FnOnce(&mut Self)) {
@@ -171,7 +185,9 @@ impl State {
             u64::from(nits),
         ));
         self.every_view(|state| {
-            state.render.color_control.monitor.white = Some(nits);
+            let monitor = &mut state.render.color_control.monitor;
+            monitor.white = Some(nits);
+            monitor.eased = Default::default();
             state.retune();
         });
     }

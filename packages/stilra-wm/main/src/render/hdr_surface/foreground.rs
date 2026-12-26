@@ -102,18 +102,23 @@ pub(super) fn stack<'a>(
     let mut filtered = false;
     let mut replay = false;
     for upper in uppers {
-        let Some(tile) = upper.visual.map(|v| v.tile).or(upper.rect) else {
+        let Some(place) = crate::render::animated::Placement::of(upper) else {
             continue;
         };
 
-        let overlap = tile.clip(area);
+        let overlap = place.tile.clip(area);
         if overlap.is_empty() || state.overlay_shows(upper.id) {
             continue;
         }
 
         let backdrop = state.render.effects_enabled
             && (upper.material.effects.blur > 0 || upper.material.effects.frost > 0);
-        if upper.image.solid_pixel == Some([0; 4])
+        let transparent = upper.image.solid_pixel == Some([0; 4])
+            || place.opacity == 0.
+            || (state.render.effects_enabled
+                && (upper.material.effects.opacity == 0
+                    || upper.hints.alpha_modifier.current() == 0));
+        if transparent
             && !upper.decoration.border
             && !backdrop
             && !(state.render.effects_enabled && upper.material.force_opaque)
@@ -121,7 +126,7 @@ pub(super) fn stack<'a>(
             continue;
         }
 
-        if image_rect(upper).clip(overlap) == overlap
+        if place.image.clip(place.content).clip(overlap) == overlap
             && upper
                 .image
                 .hdr

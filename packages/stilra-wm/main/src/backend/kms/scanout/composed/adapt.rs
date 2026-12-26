@@ -1,7 +1,7 @@
 //! Adaptive swapchain depth: a third scanout image grows only when a frame found every
 //! image busy, and is freed after a quiet period.
 use super::Composed;
-use crate::backend::kms::gpu_target::{self, GpuTargets};
+use crate::backend::kms::gpu_target;
 use crate::backend::kms::scanout::Device;
 use stilra_sys_vulkan::vk::{self, Canvas};
 
@@ -50,15 +50,18 @@ impl Composed {
         }
     }
 
-    /// Frees the third image after a quiet period.
-    pub(super) fn settle(&mut self, canvas: &mut Canvas) {
-        if gpu_target::initial() == gpu_target::SWAPCHAIN {
-            return;
-        }
-
-        if let Some(fb) = self.targets.as_mut().and_then(GpuTargets::settle) {
-            canvas.shrink_scanout(gpu_target::STEADY);
+    /// Picks a slot after any idle image has been retired from both chains.
+    pub(super) fn acquire(
+        &mut self,
+        adaptive: bool,
+        shrink: impl FnOnce(usize) -> bool,
+    ) -> Option<usize> {
+        let targets = self.targets.as_mut()?;
+        let candidate = targets.acquire()?;
+        if adaptive && let Some(fb) = targets.settle(shrink) {
             self.retired.push(fb);
+            return targets.acquire();
         }
+        Some(candidate)
     }
 }

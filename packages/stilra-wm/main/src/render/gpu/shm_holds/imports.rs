@@ -51,6 +51,7 @@ enum Slot<S> {
     },
     /// The kernel or the device refused it, for this reason; it copies on the CPU for good.
     Refused(Cause),
+    InvalidLayout,
     /// A transient errno stopped its import (`shm-import-retry`): tried again from
     /// `retry_at`, waiting longer after each failure.
     Backoff {
@@ -122,54 +123,18 @@ impl<S: Clone> Imports<S> {
         now: u64,
         attempt: impl FnOnce(&Layout, u64) -> Result<(S, usize, u64), (bool, Cause)>,
     ) -> Result<(S, usize), Miss> {
-        let (seen, backoff) = match self.slots.get(&key) {
-            Some(Slot::Imported { source, offset, .. }) => return Ok((source.clone(), *offset)),
-            Some(Slot::Refused(cause)) => return Err(self.refused(*cause)),
-            Some(Slot::Backoff {
-                retry_at, cause, ..
-            }) if now < *retry_at => return Err(self.refused(*cause)),
-            Some(Slot::Backoff { backoff, .. }) => (Some(Seen::Committed), Some(*backoff)),
-            Some(Slot::Unwritten { retry_at, .. }) if now < *retry_at => {
-                return Err(Miss::Unwritten);
-            }
-            Some(Slot::Unwritten { backoff, .. }) => (Some(Seen::Committed), Some(*backoff)),
-            Some(Slot::Seen(seen)) => (Some(*seen), None),
-            None => (None, None),
+        use expect::{Admission, Offer};
+        let Offer {
+            layout,
+            client,
+            len,
+            crowding,
+            retry,
+            backoff,
+        } = match self.admit(&key, candidate, now, false)? {
+            Admission::Imported(imported) => return Ok(imported),
+            Admission::Offer(offer) => offer,
         };
-
-        // opt-switch: owner=lead since=2026-12-16
-        let retry = stilra_sys::opt!("shm-import-retry");
-        if retry {
-            stilra_sys::opt_active!("shm-import-retry");
-        }
-
-        if let Some(cause) = self.failures.blocked(retry, now) {
-            return Err(self.refused(cause));
-        }
-
-        let (layout, client) = candidate.ok_or(Miss::Small)?;
-        let (seen, import) = Seen::again(seen, false);
-
-        if backoff.is_none() {
-            self.slots.insert(key.clone(), Slot::Seen(seen));
-        }
-
-        if !import {
-            return Err(Miss::SeenOnce);
-        }
-
-        let Ok((_, len)) = shm_dmabuf::admit(&layout, self.limit) else {
-            self.slots.insert(key, Slot::Refused(Cause::NONE));
-
-            return Err(Miss::Layout);
-        };
-
-        // Limits can free up later: the buffer stays seen, not refused.
-        let crowding = self.budget.crowding(&client, len);
-
-        if !(self.budget.allows(&client, len) || crowding.is_some()) {
-            return Err(Miss::Limits);
-        }
 
         if !self.budget.start(&client, now) {
             return Err(Miss::Rate);

@@ -38,12 +38,37 @@ impl Surface {
     /// Copies the damaged pixels of `image` into the surface's own; `new` replaces them
     /// all. False when client memory is unreadable.
     pub(super) fn import_cpu(&mut self, image: &Image, w: i32, h: i32, new: bool) -> bool {
-        let stride = w as usize * 4;
-        let copied = self
-            .dma
-            .active_copy
+        let copy = self.dma.active_copy.take();
+        let copied = match copy
             .as_ref()
-            .and_then(|copy| Some((copy.pixels().ok()??, copy.stride())));
+            .map(|copy| copy.pixels().map(|pixels| (pixels, copy.stride())))
+        {
+            Some(Ok((Some(pixels), stride))) => Some((pixels, stride)),
+            None => None,
+            Some(Ok((None, _))) => {
+                self.dma.active_copy = copy;
+                warn_copy(image, self.id, "host readback is still pending");
+                return false;
+            }
+            Some(Err(error)) => {
+                self.dma.active_copy = copy;
+                warn_copy(image, self.id, &error.to_string());
+                return false;
+            }
+        };
+        let imported = self.import_cpu_pixels(image, (w, h), new, copied);
+        self.dma.active_copy = copy;
+        imported
+    }
+
+    fn import_cpu_pixels(
+        &mut self,
+        image: &Image,
+        (w, h): (i32, i32),
+        new: bool,
+        copied: Option<(&[u8], usize)>,
+    ) -> bool {
+        let stride = w as usize * 4;
 
         image.resize_pixels(
             &mut self.image.pixels,
@@ -69,12 +94,7 @@ impl Surface {
 
         // Y'CbCr without a mapping or a host copy shows the placeholder below.
         if image.yuv.is_some() && !fallback {
-            let copy = self.dma.active_copy.take();
-            let pixels = copy.as_ref().and_then(|copy| copy.pixels().ok()?);
-            let ok = self.import_yuv(image, (w, h), pixels);
-            self.dma.active_copy = copy;
-
-            return ok;
+            return self.import_yuv(image, (w, h), copied.map(|(pixels, _)| pixels));
         }
 
         if image.map.is_some() && sync_start(image.fd.as_fd(), Access::Read).is_err() {

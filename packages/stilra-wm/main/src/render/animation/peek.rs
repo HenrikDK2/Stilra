@@ -15,9 +15,10 @@
 use super::{Animations, Clock};
 use crate::{
     animation::Visual,
-    state::{State, Surface},
+    state::{State, Surface, SurfaceIndex},
     trace::Event,
 };
+use std::collections::HashMap;
 
 use wm_core::layout::Rect;
 
@@ -28,7 +29,7 @@ const FADED: f32 = 8.0;
 
 struct Owner {
     id: u32,
-    /// Windows above the owner that overlapped it when the peek started.
+    /// Windows currently covering the owner, in real stacking order.
     covers: Vec<u32>,
     from: f32,
     level: f32,
@@ -40,12 +41,10 @@ struct Owner {
 pub(crate) struct Peek {
     /// Lift order, lowest first.
     owners: Vec<Owner>,
-    /// Windows whose `visual` the peek set.
-    applied: Vec<u32>,
-    /// Scratch buffers reused across `apply_peek` passes.
-    ids_scratch: Vec<u32>,
-    applied_scratch: Vec<u32>,
-    lifted_scratch: Vec<u32>,
+    applied: HashMap<u32, (Option<Visual>, Visual)>,
+    applied_scratch: HashMap<u32, (Option<Visual>, Visual)>,
+    lifted: Vec<u32>,
+    index: SurfaceIndex,
 }
 
 impl Peek {
@@ -55,7 +54,7 @@ impl Peek {
 
     /// A peek is held or still fading: shortcuts that present a client image 1:1 stay off.
     pub(crate) fn shown(&self) -> bool {
-        !self.owners.is_empty() || !self.applied.is_empty()
+        !self.owners.is_empty() || !self.applied.is_empty() || !self.lifted.is_empty()
     }
 
     fn level(&self, id: u32) -> f32 {
@@ -151,11 +150,7 @@ impl State {
         for owner in &mut peek.owners {
             let goal = match &wanted {
                 Some((id, _, covers)) if *id == owner.id => {
-                    let old = std::mem::take(&mut owner.covers);
-                    owner.covers = covers.clone();
-                    owner
-                        .covers
-                        .extend(old.into_iter().filter(|id| !covers.contains(id)));
+                    owner.covers.clone_from(covers);
                     1.0
                 }
                 _ => 0.0,
@@ -193,7 +188,7 @@ impl State {
             self.render.anim.peek.owners.remove(0);
         }
 
-        self.apply_peek();
+        self.apply_peek(false);
     }
 
     /// Drops owners whose window can no longer peek (workspace switch, fullscreen, unmap).
@@ -205,9 +200,13 @@ impl State {
         let owners = std::mem::take(&mut self.render.anim.peek.owners);
         self.render.anim.peek.owners = owners
             .into_iter()
-            .filter(|owner| self.peekable(owner.id).is_some())
+            .filter_map(|mut owner| {
+                let area = self.peekable(owner.id)?;
+                owner.covers = self.peek_covers(owner.id, area);
+                (!owner.covers.is_empty()).then_some(owner)
+            })
             .collect();
-        self.apply_peek();
+        self.apply_peek(false);
     }
 
     pub(super) fn advance_peek(&mut self, now: u64) {
@@ -223,16 +222,16 @@ impl State {
             }
         }
 
-        self.apply_peek();
+        self.apply_peek(true);
     }
 
     /// Writes the owners' levels into surface opacity and lift; damages what changed.
-    fn apply_peek(&mut self) {
+    fn apply_peek(&mut self, advanced_tracks: bool) {
         let finished =
             |owner: &Owner| owner.level <= 0.0 && owner.to <= 0.0 && owner.clock.is_none();
         let Animations { peek, tracks, .. } = &mut self.render.anim;
 
-        if peek.owners.is_empty() && peek.applied.is_empty() {
+        if !peek.shown() {
             return;
         }
 
@@ -242,101 +241,72 @@ impl State {
 
         peek.owners.retain(|owner| !finished(owner));
 
-        let mut ids = std::mem::take(&mut peek.ids_scratch);
-        ids.clear();
-        ids.extend(
+        peek.lifted.clear();
+        peek.lifted.extend(
             peek.owners
                 .iter()
-                .flat_map(|owner| owner.covers.iter().copied())
-                .chain(peek.applied.iter().copied()),
+                .filter(|owner| owner.level >= 1.0 && owner.to >= 1.0)
+                .map(|owner| owner.id),
         );
-        ids.sort_unstable();
-        ids.dedup();
-        let mut applied = std::mem::take(&mut peek.applied_scratch);
-        applied.clear();
-        let mut lookups = crate::state::IdLookups::default();
+        peek.index.rebuild(&self.surfaces);
+        let mut next = std::mem::take(&mut peek.applied_scratch);
+        next.clear();
 
-        for &id in &ids {
-            let Some(at) = lookups.find(&self.surfaces, id) else {
-                continue;
-            };
+        for at in 0..self.surfaces.len() {
+            let root = self.surfaces[peek.index.root(&self.surfaces, at)].id;
             let surface = &mut self.surfaces[at];
-
-            let tracked = tracks.iter().any(|track| track.id == id);
+            let id = surface.id;
+            // perf-ok: held lift ranks are bounded by LIFT_MAX.
+            let rank = peek
+                .lifted
+                .iter()
+                .position(|&id| id == root)
+                .map_or(0, |index| index as u8 + 1);
+            let old_rank = std::mem::replace(&mut surface.order.lift, rank);
             let before = drawn(surface);
             let was = surface.visual;
-
-            if let Some(rect) = surface.rect.filter(|_| peek.covered(id)) {
-                let opacity = 100 - ((100.0 - FADED) * peek.fade(id)).round() as u8;
-
-                let visual = match surface.visual.filter(|_| tracked) {
-                    Some(track) => Visual {
-                        opacity: (u16::from(track.opacity) * u16::from(opacity) / 100) as u8,
-                        ..track
-                    },
-                    None => Visual {
-                        tile: rect,
-                        clip: None,
-                        base: rect,
-                        opacity,
-                        stretch: false,
-                    },
-                };
-
-                if surface.visual != Some(visual) {
-                    surface.visual = Some(visual);
+            let previous = peek.applied.remove(&id);
+            let base_visual = match previous {
+                Some((before, after))
+                    if was == Some(after)
+                        && !(advanced_tracks && tracks.iter().any(|track| track.id == id)) =>
+                {
+                    before
                 }
+                _ => was,
+            };
 
-                applied.push(id);
-            // perf-ok: small bounded `applied`; linear scan beats building an index
-            } else if peek.applied.contains(&id) && !tracked {
-                surface.visual = None;
+            if let Some(rect) = surface.rect.filter(|_| peek.covered(root)) {
+                let opacity = 100 - ((100.0 - FADED) * peek.fade(root)).round() as u8;
+                let base = base_visual.unwrap_or(Visual {
+                    tile: rect,
+                    base: rect,
+                    clip: None,
+                    opacity: 100,
+                    stretch: false,
+                });
+                let visual = Visual {
+                    opacity: (u16::from(base.opacity) * u16::from(opacity) / 100) as u8,
+                    ..base
+                };
+                next.insert(id, (base_visual, visual));
+                surface.visual = Some(visual);
+            } else {
+                surface.visual = base_visual;
             }
 
             let after = drawn(surface);
 
-            if before != after || was != surface.visual {
+            if before != after || was != surface.visual || old_rank != rank {
                 for (tile, area) in [before, after].into_iter().flatten() {
                     self.dirty.window(surface, tile, area);
                 }
             }
         }
 
-        peek.ids_scratch = ids;
-        let old_applied = std::mem::replace(&mut peek.applied, applied);
-        peek.applied_scratch = old_applied;
-        let mut lifted = std::mem::take(&mut peek.lifted_scratch);
-        lifted.clear();
-        lifted.extend(
-            peek.owners
-                .iter()
-                .filter(|owner| owner.level >= 1.0 && owner.to >= 1.0)
-                .map(|owner| owner.id),
-        );
-
-        self.assign_lift(&lifted);
-        self.render.anim.peek.lifted_scratch = lifted;
-    }
-
-    /// Ranks every surface of the lifted windows' trees (toplevel, subsurfaces, popups).
-    fn assign_lift(&mut self, lifted: &[u32]) {
-        let index = crate::state::SurfaceIndex::build(&self.surfaces);
-
-        for i in 0..self.surfaces.len() {
-            let s = &self.surfaces[index.root(&self.surfaces, i)];
-            // perf-ok: small bounded `lifted`; linear scan beats building an index
-            let rank = lifted
-                .iter()
-                .position(|id| *id == s.id)
-                .map_or(0, |index| index as u8 + 1);
-
-            if self.surfaces[i].order.lift != rank {
-                self.surfaces[i].order.lift = rank;
-
-                if let Some(rect) = self.surfaces[i].rect {
-                    self.dirty.add(rect);
-                }
-            }
-        }
+        peek.applied_scratch = std::mem::replace(&mut peek.applied, next);
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

@@ -1,5 +1,7 @@
 //! Renderer replacement reopens target negotiation without freeing displayed buffers.
 
+mod fallback;
+
 use super::*;
 use crate::backend::kms::scanout::{FakeDevice, FbSource, device};
 use std::io;
@@ -178,7 +180,7 @@ fn double_buffer_holds_two_images_and_never_renders_into_the_shown_one() {
         targets.committed();
         targets.flipped();
         shown = Some(index);
-        assert_eq!(targets.settle(), None);
+        assert_eq!(targets.settle(|_| panic!("fixed depth")), None);
         assert_eq!(targets.count(), 2);
     }
 }
@@ -207,14 +209,45 @@ fn third_image_grows_when_busy_and_is_freed_after_a_quiet_period() {
     let mut freed = None;
     for _ in 0..2000 {
         targets.flipped();
-        targets.flipped();
+        freed = freed.or(targets.settle(|_| true));
         let index = targets.acquire().unwrap();
         targets.rendered(index);
         targets.committed();
-        freed = freed.or(targets.settle());
     }
     assert!(freed.is_some(), "quiet period frees the third image");
     assert_eq!(targets.count(), 2);
+}
+
+#[stilra_unit::test]
+fn adaptive_selection_reacquires_if_the_next_slot_is_retired() {
+    let mut device = RecordingDevice::new();
+    let mut scanout = with_targets(&mut device);
+    let targets = scanout.gpu.targets.as_mut().unwrap();
+    targets.rendered(1);
+    targets.committed();
+    let third = targets.fb(2);
+    for _ in 0..1200 {
+        assert_eq!(targets.settle(|_| panic!("flip pending")), None);
+    }
+    targets.flipped();
+
+    for _ in 0..1199 {
+        assert_eq!(
+            scanout
+                .gpu
+                .acquire(true, |_| panic!("still in quiet period")),
+            Some(2)
+        );
+    }
+    assert_eq!(
+        scanout.gpu.acquire(false, |_| panic!("fixed depth")),
+        Some(2)
+    );
+    assert_eq!(scanout.gpu.acquire(true, |_| false), Some(2));
+    assert_eq!(scanout.gpu.acquire(true, |index| index == 2), Some(0));
+    assert_eq!(scanout.gpu.targets.as_ref().unwrap().count(), 2);
+    assert_eq!(scanout.gpu.retired, [third]);
+    assert!(device.removed.is_empty());
 }
 
 #[stilra_unit::test]

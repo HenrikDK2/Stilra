@@ -126,10 +126,7 @@ fn paint_preview(
 }
 
 /// Reuses an empty `Vec`'s heap allocation for a different reference lifetime.
-fn reuse_vec<T, U>(mut vec: Vec<T>) -> Vec<U> {
-    vec.clear();
-    vec.into_iter().map(|_| unreachable!()).collect()
-}
+use crate::render::animated::reuse_vec;
 
 type SceneScratch = (super::occlusion::Visible, Vec<(i8, &'static Surface)>);
 

@@ -249,6 +249,13 @@ impl Desktop {
     }
 }
 
+impl wm_core_api::workspace::FloatingStack for Desktop {
+    #[inline]
+    fn stack(&self) -> impl Iterator<Item = u32> + '_ {
+        Desktop::stack(self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::ownership::tests::connect;
@@ -351,12 +358,5 @@ mod tests {
         assert_eq!(App::float_rule(&config.apps, "tiled-tool"), Some(false));
         assert_eq!(App::float_rule(&config.apps, "editor"), Some(false));
         assert_eq!(App::float_rule(&config.apps, "unrelated"), None);
-    }
-}
-
-impl wm_core_api::workspace::FloatingStack for Desktop {
-    #[inline]
-    fn stack(&self) -> impl Iterator<Item = u32> + '_ {
-        Desktop::stack(self)
     }
 }

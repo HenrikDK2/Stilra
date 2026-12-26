@@ -266,7 +266,7 @@ fn record_and_submit(
         let _submit =
             stilra_trace::profile::span!("submit", [state.clock.seq.wrapping_add(1), 0, 0, 0]);
         return uploads.tuned_output(
-            (color::LUT, &hdr::shader(&output.transform, true)),
+            (color::SDR_LUT, &hdr::shader(&output.transform, true)),
             damage,
             |paint| {
                 let _record = stilra_trace::profile::span!("record");

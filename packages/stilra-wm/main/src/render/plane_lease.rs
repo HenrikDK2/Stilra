@@ -5,10 +5,56 @@
 //! overlay hides. Leaving the plane copies the lease back into surface pixels: on the
 //! CPU for readable buffers; a GPU dma-buf the Vulkan renderer samples in place, else
 //! through the asynchronous Vulkan copier.
-use super::direct::DirectPresent;
+use super::direct::{DirectPresent, PresentPath, trace_import};
 use crate::state::State;
+use crate::trace::Event;
 
 impl State {
+    pub(crate) fn restore_refused_scanout_leases(&mut self, client: bool) {
+        let Some(presented) = &self.direct.presented else {
+            self.restore_composing_leases(None);
+            return;
+        };
+        if !client && !presented.is_shm() {
+            self.direct.presented = None;
+            self.direct.path = Some(PresentPath::Compose);
+            self.direct.async_flip = false;
+            self.trace.push(Event::Present(PresentPath::Compose));
+            self.restore_composing_leases(None);
+        } else {
+            let keep = self.surfaces.iter().position(|surface| {
+                surface
+                    .held
+                    .as_ref()
+                    .is_some_and(|held| held.buffer() == presented.buffer())
+            });
+            self.restore_composing_leases(keep);
+        }
+    }
+
+    pub(super) fn restore_composing_leases(&mut self, direct_index: Option<usize>) {
+        for index in 0..self.surfaces.len() {
+            let surface = &self.surfaces[index];
+            let leased = surface.held.is_some()
+                && !self.overlay_shows(surface.id)
+                && surface.output.is_none_or(|output| self.views.draws(output));
+
+            if Some(index) != direct_index && leased {
+                if self.restore_lease(index) {
+                    trace_import(&mut self.trace, self.surfaces[index].id);
+                }
+
+                // Restore the full current image without consuming damage already
+                // received for the next wl_surface.commit.
+                let surface = &mut self.surfaces[index];
+                let full = super::Damage::full(surface.image.w, surface.image.h);
+                let pending = std::mem::replace(&mut surface.damage, full);
+                super::hdr_surface::import(self, index);
+                self.surfaces[index].damage = pending;
+            }
+        }
+    }
+
     /// A KMS overlay plane shows surface `id` this frame, so composition skips it.
     pub(crate) fn overlay_shows(&self, id: u32) -> bool {
         self.plane_overlays()

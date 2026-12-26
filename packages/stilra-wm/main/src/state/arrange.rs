@@ -274,6 +274,7 @@ impl State {
         self.position_popups();
         self.damage_raised_window(raised);
         self.position_input_popups();
+        self.peek_validate();
         self.sync_surface_outputs();
         self.note_hdr_visibility();
         self.resolve_effects();

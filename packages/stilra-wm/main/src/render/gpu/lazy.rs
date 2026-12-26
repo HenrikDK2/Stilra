@@ -100,7 +100,7 @@ impl Renderer {
 
         let pixels = self.read_pixels(id, bytes);
 
-        if pending {
+        if pending && pixels.is_ok() {
             self.release_commits(id);
         }
 
@@ -114,7 +114,7 @@ impl Renderer {
         let span =
             stilra_trace::profile::span!("texture-readback", [id.into(), bytes as u64, 0, 0]);
         // A buffer held for a GPU copy is a pending commit too.
-        self.flush_shm_hold(id);
+        self.flush_shm_hold(id)?;
         let canvas = &mut self.core.canvas;
         let result = if let Some(mut span) = span {
             let (result, timing) = canvas.timed_texture_pixels(id, bytes);
@@ -234,7 +234,13 @@ pub(super) fn shadowless(surface: &Surface) -> bool {
         && surface.image.hdr.as_deref().is_some_and(|image| {
             image.is_gpu()
                 && !image.shadow.get()
-                && matches!(image.path.get(), Some("direct" | "copy"))
+                && matches!(
+                    image.output_path(),
+                    Some(
+                        crate::render::hdr_surface::Path::Direct
+                            | crate::render::hdr_surface::Path::Copy
+                    )
+                )
         })
 }
 

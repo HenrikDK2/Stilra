@@ -4,13 +4,15 @@
 //! When composition needs the surface again, the copier imports the buffer: the device
 //! waits on the client's fence, and its completion fd wakes the event loop
 //! (`State::ready_dma`). The main thread never blocks on either.
-use super::{Image, fence::gate_passed};
+use super::{
+    Image,
+    fence::{gate_passed, host_copy_ready},
+};
 use crate::{
     state::{PixelStorage, State},
     trace::Event,
 };
 
-use stilra_sys_dmabuf::dmabuf::sync_file_ready;
 use stilra_sys_vulkan::vk::external::Copy;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
@@ -101,12 +103,18 @@ impl State {
         }
 
         if let Some(copy) = &surface.dma.active_copy {
-            match sync_file_ready(copy.completion()) {
+            match host_copy_ready(copy) {
                 Ok(false) => return true,
                 Ok(true) => {
-                    let _ = self.sync.poll.unwatch(copy.completion());
+                    if let Err(error) = self.sync.poll.unwatch(copy.completion()) {
+                        stilra_log::warn!(
+                            "dmabuf",
+                            "remove completed lease copy from poll: {error}"
+                        );
+                    }
                 }
-                Err(_) => {
+                Err(error) => {
+                    stilra_log::warn!("dmabuf", "lease readback failed: {error}");
                     if self.render.copier.copy_failed(copy) {
                         surface.dma.request_recovery();
                     }

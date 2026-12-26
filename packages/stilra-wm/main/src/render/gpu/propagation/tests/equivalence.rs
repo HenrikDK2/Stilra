@@ -171,6 +171,7 @@ fn repeated_partial_paths_keep_conservative_halo_and_reference_order() {
         pair.commit(state, 0, Rect::new(128, 128, 1, 1));
         pair.compare(state);
         assert_eq!(pair.reference.entries, 256);
+        assert!(pair.production.changes.capacity() <= 64);
         assert_eq!(
             state.dirty.iter().collect::<Vec<_>>(),
             [Rect::new(96, 96, 65, 65)]

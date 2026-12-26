@@ -58,14 +58,17 @@ impl Head<'_> {
             return Ok(None);
         }
 
-        // The DDC white settled: signalling follows the renderer, once.
+        // The brightness ease settled: signalling follows the renderer once.
         if let Some(white) = state.take_max_fall_signal()
             && let Err(reason) = self.recommit_max_fall(white)
         {
-            stilra_log::warn!("hdr", "MaxFALL for the DDC white deferred ({reason})");
+            stilra_log::warn!(
+                "hdr",
+                "MaxFALL for the brightness change deferred ({reason})"
+            );
         }
 
-        self.sync_crtc_color(state);
+        self.sync_crtc_color(state)?;
 
         let enabled = self.plan.vrr.enabled(pacing::vrr_wants(state));
         let changed = enabled != self.vrr.enabled;
@@ -235,6 +238,7 @@ impl Head<'_> {
         state.direct.cpu_dmabuf = allow && state.direct.planes.is_some();
         state.prepare_present();
         let gpu = self.scan_out(state, software)?;
+        let software = software || self.cursor_in_software(state) || state.scanout_cursor_refused();
         let vulkan = gpu
             || paint_dumb(
                 &mut self.buffers,

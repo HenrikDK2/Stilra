@@ -36,11 +36,49 @@ fn kind(plane: &drm::Plane) -> Option<u64> {
     plane.properties.get("type").map(|property| property.value)
 }
 
-fn zpos(plane: &drm::Plane) -> u64 {
-    plane
-        .properties
-        .get("zpos")
-        .map_or(0, |property| property.value)
+fn zpos(plane: &drm::Plane) -> Option<u64> {
+    plane.properties.get("zpos").map(|property| property.value)
+}
+
+fn neutral(plane: &drm::Plane) -> bool {
+    let unchanged = |key, value| {
+        plane
+            .properties
+            .get(key)
+            .is_none_or(|property| property.value == value)
+    };
+    unchanged("rotation", 1) && unchanged("alpha", u64::from(u16::MAX))
+}
+
+fn overlays_above<'a>(
+    planes: &'a [drm::Plane],
+    primary: &drm::Plane,
+    pipe: u32,
+) -> Vec<(&'a drm::Plane, u64)> {
+    // Modeset programs a mutable primary zpos to its minimum.
+    let primary_zpos = primary.properties.get("zpos").and_then(|property| {
+        if property.flags & 4 != 0 {
+            Some(property.value)
+        } else {
+            property.values.first().copied()
+        }
+    });
+    let mut overlays: Vec<_> = planes
+        .iter()
+        .filter_map(|plane| {
+            let order = zpos(plane)?;
+            (kind(plane) == Some(OVERLAY)
+                && plane.possible_crtcs & pipe != 0
+                && order > primary_zpos?
+                && neutral(plane))
+            .then_some((plane, order))
+        })
+        .collect();
+    overlays.sort_unstable_by_key(|(plane, order)| (std::cmp::Reverse(*order), plane.id));
+    // A single plane per level is enough to avoid relying on a driver's tie order.
+    overlays.dedup_by_key(|(_, order)| *order);
+    overlays.truncate(MAX_OVERLAYS);
+    overlays
 }
 
 /// Use the encoding and range already active on this plane.
@@ -120,7 +158,7 @@ pub struct DevicePlanes {
 /// Builds the model of the CRTC at `pipe` from all device planes.
 ///
 /// `primary` and `cursor` are the planes output discovery chose. Overlays are sorted by
-/// zpos, highest first; those below the primary plane (underlays) are left out.
+/// zpos, highest first. Only neutral planes with a proven position above primary qualify.
 pub fn model(
     planes: &[drm::Plane],
     pipe: u32,
@@ -130,21 +168,11 @@ pub fn model(
     max_size: (i32, i32),
 ) -> Option<DevicePlanes> {
     let bit = 1u32.checked_shl(pipe)?;
-    let usable = |plane: &&drm::Plane| plane.possible_crtcs & bit != 0;
     let fence = |plane: &drm::Plane| plane.properties.contains_key("IN_FENCE_FD");
     let mut refused = Vec::new();
 
     let primary_plane = planes.iter().find(|plane| plane.id == primary)?;
-    let primary_zpos = zpos(primary_plane);
-
-    let mut overlays: Vec<&drm::Plane> = planes
-        .iter()
-        .filter(usable)
-        .filter(|plane| kind(plane) == Some(OVERLAY) && zpos(plane) >= primary_zpos)
-        .collect();
-    // plane ids are unique, so the key is a total order
-    overlays.sort_unstable_by_key(|plane| (std::cmp::Reverse(zpos(plane)), plane.id));
-    overlays.truncate(MAX_OVERLAYS);
+    let overlays = overlays_above(planes, primary_plane, bit);
 
     let mut kms_planes = vec![KmsPlane {
         id: primary,
@@ -163,7 +191,7 @@ pub fn model(
 
     let mut overlay_caps = Vec::new();
 
-    for (index, plane) in overlays.into_iter().enumerate() {
+    for (index, (plane, _)) in overlays.into_iter().enumerate() {
         let slot = Slot::Overlay(index as u8);
 
         kms_planes.push(KmsPlane {
@@ -268,4 +296,54 @@ pub fn describe(device: &DevicePlanes) -> Vec<String> {
     }
 
     lines
+}
+
+#[cfg(test)]
+#[test]
+fn assigns_only_overlays_with_known_order_and_neutral_inherited_controls() {
+    let plane = |id, kind, zpos, controls: &[(&str, u64)]| {
+        let property = |value| drm::Property {
+            id: 1,
+            value,
+            flags: 4,
+            values: vec![],
+            enums: vec![],
+        };
+        let mut properties = drm::Properties::new();
+        properties.insert("type".into(), property(kind));
+        if let Some(value) = zpos {
+            properties.insert("zpos".into(), property(value));
+        }
+        for &(name, value) in controls {
+            properties.insert(name.into(), property(value));
+        }
+        drm::Plane {
+            id,
+            crtc: 7,
+            framebuffer: 0,
+            possible_crtcs: 1,
+            formats: vec![],
+            modifiers: vec![],
+            properties,
+        }
+    };
+    let planes = [
+        plane(20, 1, Some(1), &[]),
+        plane(21, 0, Some(1), &[]),
+        plane(22, 0, Some(4), &[]),
+        plane(23, 0, Some(4), &[]),
+        plane(24, 0, Some(5), &[("alpha", 30000)]),
+        plane(25, 0, Some(6), &[("rotation", 2)]),
+        plane(26, 0, None, &[]),
+        plane(27, 0, Some(3), &[("alpha", 65535), ("rotation", 1)]),
+    ];
+    let planned = model(&planes, 0, 20, None, (64, 64), (1280, 720)).unwrap();
+    assert_eq!(
+        planned
+            .planes
+            .iter()
+            .map(|plane| plane.id)
+            .collect::<Vec<_>>(),
+        [20, 22, 27]
+    );
 }

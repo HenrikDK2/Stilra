@@ -191,23 +191,21 @@ impl CursorPlane {
         target: &Target<'_>,
         cursor: &Cursor,
     ) -> Result<()> {
-        self.visible = !target.hidden;
-
-        if target.hidden {
+        let image = cursor.image();
+        let frame = cursor_only_frame(target, image, || {
+            self.images.update(image, cursor.generation(), target.color)
+        })?;
+        let Some(frame) = frame else {
             self.request.set(self.id, &self.fb, 0)?;
             self.request.set(self.id, &self.crtc, 0)?;
+            self.pending_visible = Some(false);
             return Ok(());
-        }
-
-        let image = cursor.image();
-        let sprite = sprite_rect(target.pointer, image);
-        self.images
-            .update(image, cursor.generation(), target.color)?;
-        self.request
-            .set(self.id, &self.fb, self.images.fb().into())?;
+        };
+        self.request.set(self.id, &self.fb, frame.fb.into())?;
         self.request.set(self.id, &self.crtc, target.crtc.into())?;
-        self.request.set(self.id, &self.x, sprite.x as u64)?;
-        self.request.set(self.id, &self.y, sprite.y as u64)?;
+        self.request.set(self.id, &self.x, frame.rect.x as u64)?;
+        self.request.set(self.id, &self.y, frame.rect.y as u64)?;
+        self.pending_visible = Some(true);
 
         Ok(())
     }
@@ -223,4 +221,59 @@ impl CursorPlane {
             bypassed_flip,
         );
     }
+}
+
+fn cursor_only_frame(
+    target: &Target<'_>,
+    image: &Image,
+    stage: impl FnOnce() -> Result<u32>,
+) -> Result<Option<wm_kms::scanout::request::CursorImage>> {
+    if target.hidden {
+        return Ok(None);
+    }
+
+    Ok(Some(wm_kms::scanout::request::CursorImage {
+        fb: stage()?,
+        rect: sprite_rect(target.pointer, image),
+    }))
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn cursor_only_request_uses_the_staged_image_until_commit_confirms_it() {
+    use super::{color::PROBES, flip::FlipState};
+
+    let (_display, state, _client) = crate::backend::kms::cursor_state();
+    let image = state.pointer.cursor.image();
+    let mut flips = FlipState::default();
+    let mut target = Target {
+        pointer: Rect::new(120, 64, 0, 0),
+        crtc: 7,
+        hidden: false,
+        color: None,
+    };
+    let submit = |flips: &mut FlipState, generation, key| {
+        cursor_only_frame(&target, image, || {
+            let slot = flips.stage(generation, key).unwrap_or(flips.shown);
+            Ok([20, 77][slot])
+        })
+        .unwrap()
+        .unwrap()
+        .fb
+    };
+    assert_eq!(submit(&mut flips, 1, None), 77);
+    flips.committed(false);
+    assert_eq!(flips.shown, 0);
+    assert_eq!(submit(&mut flips, 1, None), 77);
+    flips.committed(true);
+    assert_eq!(submit(&mut flips, 1, Some([17; PROBES.len()])), 20);
+    flips.committed(true);
+    assert_eq!(flips.shown, 0);
+
+    target.hidden = true;
+    assert!(
+        cursor_only_frame(&target, image, || panic!("staged a hidden sprite"))
+            .unwrap()
+            .is_none()
+    );
 }

@@ -108,8 +108,13 @@ impl Copier {
             return None;
         }
 
-        let copy = self.copy(image, previous, gpu, wait_for_writes).ok()?;
-        poll.watch(copy.completion(), super::fence::TOKEN).ok()?;
+        let copy = self
+            .copy(image, previous, gpu, wait_for_writes)
+            .inspect_err(|error| stilra_log::warn!("dmabuf", "start host copy: {error}"))
+            .ok()?;
+        poll.watch(copy.completion(), super::fence::TOKEN)
+            .inspect_err(|error| stilra_log::warn!("dmabuf", "watch host copy: {error}"))
+            .ok()?;
         Some(copy)
     }
 

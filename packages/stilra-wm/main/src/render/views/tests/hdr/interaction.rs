@@ -1,4 +1,6 @@
 //! An ordinary SDR popup must leave unchanged HDR pixels at their original luminance.
+mod peak;
+
 use super::*;
 
 // The central strip of the 5120×1440 reproduction keeps the dither phase
@@ -7,9 +9,21 @@ const SIZE: (i32, i32) = (5120, 96);
 const ORIGINS: [i32; 3] = [384, 2496, 4608];
 
 fn codes(state: &mut State) -> Vec<u8> {
-    state.gpu_compose_dumb(false).unwrap();
-    let gpu = state.render.gpu.as_mut().unwrap();
-    gpu.core.canvas.dump_codes().unwrap().unwrap()
+    render_codes(state, false)
+}
+
+fn render_codes(state: &mut State, partial: bool) -> Vec<u8> {
+    let damage = state.gpu_compose_dumb(false).unwrap();
+    if partial {
+        let canvas = state.bounds();
+        let mirror_pixels = damage.iter().map(|rect| rect.w * rect.h).sum::<i32>();
+        assert!(
+            mirror_pixels > 0 && mirror_pixels < canvas.w * canvas.h,
+            "partial repair mirrored {damage:?} on {canvas:?}",
+        );
+    }
+
+    pq(state)
 }
 
 fn sample(bytes: &[u8], x: i32) -> u32 {
@@ -42,7 +56,8 @@ fn popup_preserves_native_luminance_across_ultrawide_output() {
 
 fn native_scene(alpha: bool) -> Option<Scene> {
     let mut scene = Scene::new(1);
-    let renderer = crate::gpu::Selection::Vulkan.open("headless", SIZE).ok()?;
+    let renderer = test_renderer(crate::gpu::Selection::Vulkan.open("headless", SIZE))
+        .expect("initialize Vulkan for HDR comparison")?;
     scene.state.display_replaced(1, SIZE, 60_000);
     scene.state.render.gpu = Some(crate::gpu::Renderer::new(renderer));
     let mut settings = plain_settings();
@@ -67,6 +82,36 @@ fn native_scene(alpha: bool) -> Option<Scene> {
         hdr_surface::import(&mut scene.state, index);
     }
     Some(scene)
+}
+
+fn test_renderer<T>(opened: std::io::Result<T>) -> std::io::Result<Option<T>> {
+    match opened {
+        Ok(renderer) => Ok(Some(renderer)),
+        Err(error) => {
+            let reason = error.to_string();
+            if reason.contains("no matching Vulkan 1.2 device")
+                || reason.contains("could not load libvulkan.so.1")
+                || reason.contains("vkCreateInstance: VkResult -9")
+            {
+                eprintln!("skipped: {error}");
+                Ok(None)
+            } else {
+                Err(error)
+            }
+        }
+    }
+}
+
+#[stilra_unit::test]
+fn hdr_fixture_surfaces_an_initialization_failure() {
+    let renderer = test_renderer::<()>(Err(std::io::Error::other(
+        "vkCreateComputePipelines: VkResult -3",
+    )));
+    assert_eq!(
+        renderer.unwrap_err().to_string(),
+        "vkCreateComputePipelines: VkResult -3",
+    );
+    assert_eq!(test_renderer(Ok(7)).unwrap(), Some(7));
 }
 
 fn popup(scene: &mut Scene) {
@@ -194,7 +239,7 @@ fn textured_hover_over_translucent_hdr_changes_only_one_pixel() {
         popup.damage.add(texel);
         state.render.gpu.as_mut().unwrap().damage(popup);
         state.dirty.add(Rect::new(rect.x, rect.y, 1, 1));
-        let hover = codes(state);
+        let hover = render_codes(state, true);
         let current = sample(&hover, rect.x);
         assert_ne!(current, previous, "missing hover update at alpha {alpha}");
         previous = current;
@@ -212,4 +257,65 @@ fn textured_hover_over_translucent_hdr_changes_only_one_pixel() {
             "one-pixel hover differed from full redraw at alpha {alpha}"
         );
     }
+}
+
+#[stilra_unit::test]
+fn invisible_textured_popup_keeps_the_native_alpha_path() {
+    let Some(mut scene) = native_scene(true) else {
+        return;
+    };
+    scene.state.render.effects_enabled = true;
+    let before = codes(&mut scene.state);
+    let second = ORIGINS[1];
+    let rect = Rect::new(second + 16, 40, 100, 16);
+    let index = place(&mut scene, rect, 2);
+    let surface = &mut scene.state.surfaces[index];
+    surface.image.alpha = true;
+    paint(surface, 17);
+    surface.material.effects.opacity = 0;
+    scene.state.dirty.add(rect);
+    let hidden = codes(&mut scene.state);
+    assert!(hidden == before, "zero-opacity popup changed HDR below");
+
+    scene.state.surfaces[index].material.effects.opacity = 100;
+    scene.state.dirty.add(rect);
+    let shown = codes(&mut scene.state);
+    assert!(shown != before, "the texture contributes at full opacity");
+}
+
+#[stilra_unit::test]
+fn native_animation_moves_with_the_visual_and_respects_the_swipe_clip() {
+    let Some(mut scene) = native_scene(false) else {
+        return;
+    };
+    let first = ORIGINS[0];
+    let state = &mut scene.state;
+    let before = codes(state);
+    let base = state.surfaces[0].rect.unwrap();
+    let tile = Rect::new(base.x + 200, base.y, base.w, base.h);
+    let clip = Rect::new(0, 0, tile.x + 64, SIZE.1);
+    state.surfaces[0].visual = Some(crate::animation::Visual {
+        base,
+        tile,
+        opacity: 100,
+        stretch: false,
+        clip: Some(clip),
+    });
+    state.dirty.add(base);
+    state.dirty.add(tile.clip(clip));
+    let moved = codes(state);
+    assert!(sample(&moved, first) < sample(&before, first));
+    // The sample moves to a different position in the output dither grid.
+    assert!(sample(&moved, tile.x).abs_diff(sample(&before, first)) <= 1);
+    assert_eq!(sample(&moved, tile.x + 64), sample(&before, tile.x + 64));
+    state.dirty.add(state.bounds());
+    assert!(
+        moved == codes(state),
+        "partial and full swipe frames differ"
+    );
+
+    state.surfaces[0].visual.as_mut().unwrap().opacity = 0;
+    state.dirty.add(tile.clip(clip));
+    let hidden = codes(state);
+    assert_eq!(sample(&hidden, tile.x), sample(&before, tile.x));
 }

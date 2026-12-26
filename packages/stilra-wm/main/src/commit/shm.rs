@@ -26,7 +26,12 @@ impl State {
         true
     }
 
-    fn import_shm_image(&mut self, index: usize, attachment: &DirectPresent, retain: bool) -> bool {
+    pub(super) fn import_shm_image(
+        &mut self,
+        index: usize,
+        attachment: &DirectPresent,
+        retain: bool,
+    ) -> bool {
         let output = self.bounds();
         let buffer = attachment.shm();
 

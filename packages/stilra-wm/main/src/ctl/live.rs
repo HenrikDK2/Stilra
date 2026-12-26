@@ -94,7 +94,15 @@ impl Live<'_, '_> {
         let output = &self.state.outputs[index];
         let hdr = self.runs_hdr(output);
         let (mode, reason) = self.mode_status(&output.name, hdr, incapable.is_some());
-        let mut overrides = self.state.hdr.overrides.iter();
+        let overridden = if self.kms.is_some() {
+            self.options.runtime_hdr.contains_key(&output.name)
+        } else {
+            self.state
+                .hdr
+                .overrides
+                .iter()
+                .any(|(name, _)| *name == output.name)
+        };
 
         OutputStatus {
             name: output.name.clone(),
@@ -105,7 +113,7 @@ impl Live<'_, '_> {
             white: shown.white,
             white_source: shown.white_source,
             peak: shown.peak,
-            overridden: overrides.any(|(name, _)| *name == output.name),
+            overridden,
             gamut: shown.gamut,
             frame_average: shown.frame_average,
         }

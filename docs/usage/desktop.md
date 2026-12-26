@@ -4,7 +4,7 @@ Windows, workspaces and focus. See also [panel](panel.md) and [shortcuts](shortc
 
 ## Workspaces
 
-Windows tile automatically across ten workspaces, which remember their layouts.
+Windows tile automatically across ten workspaces, which remember their layouts. Minimized windows stay with their assigned workspace.
 
 - Hovering a window focuses it after 28 ms. `focus-follows-mouse = no` turns this off, across monitors too.
 - Hold **Mod+W** for previews, select by mouse or Tab, then release. Escape cancels.

@@ -166,20 +166,23 @@ impl GpuTargets {
 
     /// Counts a frame that found a free image; after a quiet period frees the last image
     /// beyond `STEADY` when idle and returns its framebuffer to retire.
-    pub fn settle(&mut self) -> Option<u32> {
-        if self.targets.len() <= STEADY {
+    pub fn settle(&mut self, shrink: impl FnOnce(usize) -> bool) -> Option<u32> {
+        if self.targets.len() <= STEADY || self.flip_pending {
             return None;
         }
 
-        self.quiet += 1;
+        self.quiet = self.quiet.saturating_add(1);
         let last = self.targets.len() - 1;
 
         if self.quiet < QUIET_FRAMES || self.last == last || self.targets[last].usage != Use::Free {
             return None;
         }
 
-        self.quiet = 0;
+        if !shrink(last) {
+            return None;
+        }
 
+        self.quiet = 0;
         self.targets.pop().map(|target| target.fb)
     }
 
