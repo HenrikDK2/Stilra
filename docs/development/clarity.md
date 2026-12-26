@@ -23,6 +23,9 @@ unpromoted changes.
 - Avoid immediately unpacking multiline tuples of three or more values.
   Use named fields for repeated types in triples and longer tuples. A
   destructured parameter still counts toward the six argument limit.
+  Pass the existing [Files view](../../packages/stilra-files/main/src/app/viewport.rs)
+  when painting a grid. For cache keys, name each input as in
+  [GridKernel](../../libs/platform/sys-vulkan/src/vk/blur_kernel.rs).
 - Block on readiness instead of spinning.
 - Share repeated work in product code. Ten matching lines with at least six
   statements or block openings and five newly written lines merit review.
