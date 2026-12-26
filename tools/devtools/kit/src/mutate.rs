@@ -50,7 +50,7 @@ pub fn apply(text: &str, line: usize, old: &str, new: &str) -> Result<String, St
 
 /// Tracked and untracked, not ignored, files of the worktree at `root`. Submodules are listed
 /// as one folder each and stay out: they hold no code of the workspace.
-fn listed(root: &Path) -> Result<BTreeSet<String>, String> {
+pub(crate) fn listed(root: &Path) -> Result<BTreeSet<String>, String> {
     let out = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -147,7 +147,7 @@ pub fn verdict(code: i32) -> (&'static str, u8) {
 
 /// Makes `copy` a repository root of its own. The tools look upwards for `.git`; without one
 /// they would find the worktree around the copy and test that, where the edit is missing.
-fn own_root(copy: &Path) -> Result<(), String> {
+pub(crate) fn own_root(copy: &Path) -> Result<(), String> {
     if copy.join(".git").exists() {
         return Ok(());
     }
@@ -176,7 +176,7 @@ fn test(root: &Path, copy: &Path, test_args: &[String]) -> Result<(i32, String),
 pub fn main(args: &[String], out: &mut String) -> Outcome {
     let (change, test_args) = split_command(args)?;
     let [spec, old, new] = change else {
-        return Err("usage: bin/mutate FILE:LINE OLD NEW -- TEST_ARGS...".to_string());
+        return Err("usage: just mutate FILE:LINE OLD NEW -- TEST_ARGS...".to_string());
     };
     let root = root()?;
     let (file, line) = target(spec)?;

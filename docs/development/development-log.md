@@ -28,7 +28,7 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 [Tool index](tool-index.md), [pinned ABIs](upstream-pins.md), [updated harness](agent-harness.md#updating-the-pin). [Roadmap](../roadmap.md) uncapped.
 
-[Std-only launcher](launchers.md#host-tools). [Nightly pin](checks.md).
+[Launcher](launchers.md#host-tools). [Nightly](checks.md). [Iteration](iteration.md), [APIs](thin-crates.md).
 
 Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`.
 

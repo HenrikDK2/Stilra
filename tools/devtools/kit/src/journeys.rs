@@ -94,8 +94,8 @@ pub fn parse(text: &str) -> Result<BTreeMap<String, f64>, String> {
 
 pub fn format(times: &BTreeMap<String, f64>) -> String {
     let mut text = String::from(
-        "# Seconds of each journey, the slower of two runs at once (bin/slowest).\n\
-         # Written by `bin/slowest --record NAME|all`; a rise needs a reason in the commit.\n",
+        "# Seconds of each journey, the slower of two runs at once (just slowest).\n\
+         # Written by `just slowest --record NAME|all`; a rise needs a reason in the commit.\n",
     );
     for (name, seconds) in times {
         crate::sayln!(text, "{seconds:6.3} {name}");
@@ -216,7 +216,7 @@ pub fn show(verdict: &Verdict, count: usize) -> String {
         let test = first.rsplit(' ').next().unwrap_or(first);
         crate::sayln!(
             out,
-            "  record it with `bin/slowest --record {test}` and commit {FILE}"
+            "  record it with `just slowest --record {test}` and commit {FILE}"
         );
     }
     out

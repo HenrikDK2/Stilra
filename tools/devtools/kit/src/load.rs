@@ -16,7 +16,7 @@ const TAIL: usize = 30;
 fn loops(before: &[String]) -> Result<usize, String> {
     match before {
         [n] => n.parse().map_err(|_| format!("`{n}` is not a loop count")),
-        _ => Err("usage: bin/load N -- CMD...".to_string()),
+        _ => Err("usage: just load N -- CMD...".to_string()),
     }
 }
 

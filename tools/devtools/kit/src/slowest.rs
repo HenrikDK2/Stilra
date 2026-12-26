@@ -46,7 +46,7 @@ fn options(args: &[String]) -> Result<Options, String> {
 }
 
 /// Builds the tests and the `journey-wm` that app journeys drive, as `test-crates` does.
-const BUILD: &str = r#"cargo flow-build --quiet --locked -p wm-journey --bin journey-wm &&
+pub(crate) const BUILD: &str = r#"cargo flow-build --quiet --locked -p wm-journey --bin journey-wm &&
 exec "$@""#;
 /// Runs the command twice at once, each into its log; prints both exit codes. A shell starts
 /// background jobs with interrupts ignored, which the tests would inherit: `env` undoes that.
@@ -56,7 +56,12 @@ env --default-signal=INT,QUIT "$@" >"$one" 2>&1 & first=$!
 wait "$first"; echo "$? $second""#;
 
 /// `sh -c SCRIPT sh LOGS... cargo nextest run ...` in the sandbox of `test-crates`.
-fn sandboxed(workspace: &Path, script: &str, logs: &[&str], nextest: &[String]) -> Command {
+pub(crate) fn sandboxed(
+    workspace: &Path,
+    script: &str,
+    logs: &[&str],
+    nextest: &[String],
+) -> Command {
     let mut command = Command::new(workspace.join("tools/scripts/dev/sandbox"));
     command.current_dir(workspace).arg("env");
     command.args(timing::NEXTEST_ENV.map(|(name, value)| format!("{name}={value}")));

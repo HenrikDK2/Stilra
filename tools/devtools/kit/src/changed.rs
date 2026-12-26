@@ -132,6 +132,6 @@ mod tests {
         );
         assert_eq!(owner("notes/x.md", "", read), None);
         assert_eq!(owner("Cargo.lock", "", read), None);
-        assert_eq!(owner("bin/run", "", read), None);
+        assert_eq!(owner("tools/devtools/execute", "", read), None);
     }
 }

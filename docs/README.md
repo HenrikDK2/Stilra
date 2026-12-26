@@ -22,9 +22,10 @@ Find the guide for a task. See also the [project overview](../README.md), [produ
 - Find source and load scoped context: [context commands](development/context.md)
 - Implement code and interactions: [coding style](development/coding-style.md), [design](development/design.md)
 - Choose and run checks: [checks](development/checks.md), [agent tools](development/agent-tools.md), [branch ledger](development/branch-ledger.md), [quality gates](development/quality-gates.md), [what CI runs](development/ci.md)
-- Test journeys and hardware: [testing](development/testing.md)
+- Test journeys and hardware: [testing](development/testing.md), [quick tests](development/quick-tests.md), [code clarity](development/clarity.md)
 - Check compositor output: [WM pixels](development/wm-pixels.md)
 - Package components: [Nix source and build contracts](development/nix-packaging.md)
+- Measure [edit-to-answer time](development/iteration.md) and [crate boundaries](development/thin-crates.md).
 - Optimize resource use: [methodology](development/performance.md), [measuring](development/measuring.md), [stress loop](development/stress-loop.md), [profiling](development/profiling.md), [CI costs](development/ci-performance.md), [CI cache](development/ci-cache.md)
 - Maintain documentation: [documentation rules](development/documentation.md)
 - Record internal changes: [development log](development/development-log.md)

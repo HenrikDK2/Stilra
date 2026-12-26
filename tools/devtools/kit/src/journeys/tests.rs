@@ -73,7 +73,7 @@ fn a_few_journeys_say_nothing_about_the_machine() {
 fn a_journey_without_a_time_fails_and_says_how_to_record_it() {
     let verdict = compare(&times(&[("p::journeys m::new", 0.1)]), &BTreeMap::new());
     assert!(!verdict.passed());
-    assert!(show(&verdict, 1).contains("bin/slowest --record m::new"));
+    assert!(show(&verdict, 1).contains("just slowest --record m::new"));
 }
 
 #[test]

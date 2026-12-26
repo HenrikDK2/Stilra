@@ -1,5 +1,5 @@
-# Seconds of each journey, the slower of two runs at once (bin/slowest).
-# Written by `bin/slowest --record NAME|all`; a rise needs a reason in the commit.
+# Seconds of each journey, the slower of two runs at once (just slowest).
+# Written by `just slowest --record NAME|all`; a rise needs a reason in the commit.
  3.264 stilra-files::journeys journey_appimage::appimage_icons
  0.005 stilra-files::journeys journey_appimage::journey_catalog
  2.301 stilra-files::journeys journey_archive::archive_extract
