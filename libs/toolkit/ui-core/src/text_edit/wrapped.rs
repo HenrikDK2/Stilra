@@ -127,14 +127,11 @@ impl<B: TextStorage> TextEdit<B> {
     fn wrapped_hit(
         &self,
         text: &mut Text,
-        label: Rect,
+        row: &Row,
         scale: Scale,
-        (x, y): (i32, i32),
+        x: i32,
         word: bool,
     ) -> (usize, bool) {
-        let rows = self.rows(text, label, scale);
-        let index = ((y - label.y).div_euclid(CAPTION_LINE)).clamp(0, rows.len() as i32 - 1);
-        let row = &rows[index as usize];
         let value = self.value();
         let line = value[row.bytes.clone()].trim_end();
         let mut best = (i32::MAX, row.bytes.start);
@@ -172,7 +169,10 @@ impl<B: TextStorage> TextEdit<B> {
             return;
         }
 
-        let (position, upstream) = self.wrapped_hit(text, label, scale, (x, y), clicks == 2);
+        let rows = self.rows(text, label, scale);
+        let index = ((y - label.y).div_euclid(CAPTION_LINE)).clamp(0, rows.len() as i32 - 1);
+        let row = &rows[index as usize];
+        let (position, upstream) = self.wrapped_hit(text, row, scale, x, clicks == 2);
 
         if clicks == 2 {
             self.select_word(position);
@@ -208,8 +208,7 @@ impl<B: TextStorage> TextEdit<B> {
         }
 
         let x = self.column_x(text, &rows, self.cursor, scale);
-        let y = label.y + target as i32 * CAPTION_LINE;
-        let (position, upstream) = self.wrapped_hit(text, label, scale, (x, y), false);
+        let (position, upstream) = self.wrapped_hit(text, &rows[target], scale, x, false);
         self.move_to(position, selection);
         self.upstream = upstream;
 

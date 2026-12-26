@@ -53,17 +53,21 @@ pub fn encode(key: &str, found: Option<(&Path, &Raster, &fs::Metadata)>) -> Opti
     bytes.extend_from_slice(&(key.len() as u16).to_le_bytes());
     bytes.extend_from_slice(&(path.len() as u16).to_le_bytes());
     bytes.extend_from_slice(&side.to_le_bytes());
-    let (mut length, seconds, nanoseconds, inode, device, changed, fraction) = identity(source);
-    if source.is_none() {
-        length = now()?;
-    }
-    bytes.extend_from_slice(&length.to_le_bytes());
-    bytes.extend_from_slice(&seconds.to_le_bytes());
-    bytes.extend_from_slice(&nanoseconds.to_le_bytes());
-    bytes.extend_from_slice(&inode.to_le_bytes());
-    bytes.extend_from_slice(&device.to_le_bytes());
-    bytes.extend_from_slice(&changed.to_le_bytes());
-    bytes.extend_from_slice(&fraction.to_le_bytes());
+    let stamp = match source {
+        Some(info) => SourceStamp::from(info),
+        None => SourceStamp {
+            length: now()?,
+            ..SourceStamp::default()
+        },
+    };
+
+    bytes.extend_from_slice(&stamp.length.to_le_bytes());
+    bytes.extend_from_slice(&stamp.mtime.to_le_bytes());
+    bytes.extend_from_slice(&stamp.mtime_nsec.to_le_bytes());
+    bytes.extend_from_slice(&stamp.inode.to_le_bytes());
+    bytes.extend_from_slice(&stamp.device.to_le_bytes());
+    bytes.extend_from_slice(&stamp.ctime.to_le_bytes());
+    bytes.extend_from_slice(&stamp.ctime_nsec.to_le_bytes());
     bytes.extend_from_slice(key.as_bytes());
     bytes.extend_from_slice(path);
     pixels
@@ -84,13 +88,15 @@ pub fn decode(bytes: &[u8], key: &str) -> Option<Cached> {
     let key_length = usize::from(u16::from_le_bytes(header[4..6].try_into().ok()?));
     let path_length = usize::from(u16::from_le_bytes(header[6..8].try_into().ok()?));
     let side = u32::from_le_bytes(header[8..12].try_into().ok()?);
-    let length = u64::from_le_bytes(header[12..20].try_into().ok()?);
-    let seconds = i64::from_le_bytes(header[20..28].try_into().ok()?);
-    let nanoseconds = u32::from_le_bytes(header[28..32].try_into().ok()?);
-    let inode = u64::from_le_bytes(header[32..40].try_into().ok()?);
-    let device = u64::from_le_bytes(header[40..48].try_into().ok()?);
-    let changed = i64::from_le_bytes(header[48..56].try_into().ok()?);
-    let fraction = u32::from_le_bytes(header[56..60].try_into().ok()?);
+    let stamp = SourceStamp {
+        length: u64::from_le_bytes(header[12..20].try_into().ok()?),
+        mtime: i64::from_le_bytes(header[20..28].try_into().ok()?),
+        mtime_nsec: u32::from_le_bytes(header[28..32].try_into().ok()?),
+        inode: u64::from_le_bytes(header[32..40].try_into().ok()?),
+        device: u64::from_le_bytes(header[40..48].try_into().ok()?),
+        ctime: i64::from_le_bytes(header[48..56].try_into().ok()?),
+        ctime_nsec: u32::from_le_bytes(header[56..60].try_into().ok()?),
+    };
     let pixel_count = (side as usize).checked_mul(side as usize)?;
 
     if side > MAX_SIDE
@@ -101,7 +107,7 @@ pub fn decode(bytes: &[u8], key: &str) -> Option<Cached> {
     }
 
     if side == 0 {
-        let age = now()?.checked_sub(length)?;
+        let age = now()?.checked_sub(stamp.length)?;
         return (path_length == 0 && age < crate::MISS_TTL.as_secs()).then_some(Cached::Missing);
     }
 
@@ -110,17 +116,7 @@ pub fn decode(bytes: &[u8], key: &str) -> Option<Cached> {
     ));
     let current = fs::metadata(source).ok()?;
 
-    if identity(Some(&current))
-        != (
-            length,
-            seconds,
-            nanoseconds,
-            inode,
-            device,
-            changed,
-            fraction,
-        )
-    {
+    if SourceStamp::from(&current) != stamp {
         return None;
     }
 
@@ -143,18 +139,29 @@ fn now() -> Option<u64> {
     )
 }
 
-fn identity(source: Option<&fs::Metadata>) -> (u64, i64, u32, u64, u64, i64, u32) {
-    source.map_or((0, 0, 0, 0, 0, 0, 0), |info| {
-        (
-            info.size(),
-            info.mtime(),
-            info.mtime_nsec() as u32,
-            info.ino(),
-            info.dev(),
-            info.ctime(),
-            info.ctime_nsec() as u32,
-        )
-    })
+#[derive(Default, PartialEq, Eq)]
+struct SourceStamp {
+    length: u64,
+    mtime: i64,
+    mtime_nsec: u32,
+    inode: u64,
+    device: u64,
+    ctime: i64,
+    ctime_nsec: u32,
+}
+
+impl From<&fs::Metadata> for SourceStamp {
+    fn from(info: &fs::Metadata) -> Self {
+        Self {
+            length: info.size(),
+            mtime: info.mtime(),
+            mtime_nsec: info.mtime_nsec() as u32,
+            inode: info.ino(),
+            device: info.dev(),
+            ctime: info.ctime(),
+            ctime_nsec: info.ctime_nsec() as u32,
+        }
+    }
 }
 
 /// Opens a regular file without following a final link, only if this user owns it, no
@@ -207,7 +214,7 @@ fn restored_mtime_does_not_authorize_an_old_raster() {
     // Metadata-only changes can fall in the same filesystem tick. Force a
     // different recorded ctime in that case, without depending on sleep.
     let mut stale = bytes;
-    if identity(Some(&before)) == identity(Some(&file.metadata().unwrap())) {
+    if SourceStamp::from(&before) == SourceStamp::from(&file.metadata().unwrap()) {
         stale[48] ^= 1;
     }
 

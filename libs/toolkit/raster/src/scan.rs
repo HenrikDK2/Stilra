@@ -126,11 +126,11 @@ impl Scan {
         &mut self,
         path: &Path,
         rule: FillRule,
-        (width, height): (usize, usize),
+        area: (usize, usize),
         kept: (usize, usize),
         out: &mut [u8],
     ) -> Range<usize> {
-        self.fill_paths(std::iter::once((path, rule)), (width, height), kept, out)
+        self.fill_paths(std::iter::once((path, rule)), area, kept, out)
     }
 
     pub(crate) fn fill_paths<P: std::borrow::Borrow<Path>>(
