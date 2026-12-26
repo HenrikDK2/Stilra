@@ -156,12 +156,14 @@ impl Screen {
         let content = view.zip(reading.as_ref());
         let content = content.map(|(view, reading)| (view.levels, view.sign_in(reading)));
         let moving = content.as_ref().is_some_and(|(at, _)| !at.settled());
-        self.bands.draw(
-            target,
+        let damage = Damage {
+            rows: target.1,
             changed,
-            memory,
             moving,
-            |pixels, band, first, end| {
+        };
+
+        self.bands
+            .draw(target.0, damage, memory, |pixels, band, first, end| {
                 let offset = first * width;
                 match &self.background {
                     Shaded::Solid(color) => pixels.fill(*color),
@@ -182,8 +184,7 @@ impl Screen {
                         },
                     );
                 }
-            },
-        );
+            });
     }
 }
 
@@ -193,18 +194,24 @@ struct Bands {
     moving: bool,
 }
 
+struct Damage {
+    rows: Option<Range<i32>>,
+    changed: bool,
+    moving: bool,
+}
+
 impl Bands {
     fn draw(
         &mut self,
-        (sign_in::Surface { size, scale }, rows): (sign_in::Surface, Option<Range<i32>>),
-        changed: bool,
+        sign_in::Surface { size, scale }: sign_in::Surface,
+        damage: Damage,
         memory: &mut OutputMemory,
-        moving: bool,
         mut paint: impl FnMut(&mut [u32], Rect, usize, usize),
     ) {
         // The first still frame must also erase the previous moving frame.
-        let rows = repaint_rows(rows, size.height as i32, changed || moving || self.moving);
-        self.moving = moving;
+        let full = damage.changed || damage.moving || self.moving;
+        let rows = repaint_rows(damage.rows, size.height as i32, full);
+        self.moving = damage.moving;
         for top in (rows.start..rows.end).step_by(BAND_ROWS as usize) {
             let band = Rect::new(0, top, size.width as i32, BAND_ROWS.min(rows.end - top));
             let bounds = band.scaled(scale);

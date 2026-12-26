@@ -169,12 +169,14 @@ impl Screen {
 
         let moving = view.is_some() && !self.levels.settled();
 
-        self.bands.draw(
-            target,
-            changed || mix_changed || mix < 1.0 || self.unblur > 0.0,
-            memory,
+        let damage = crate::Damage {
+            rows: target.1,
+            changed: changed || mix_changed || mix < 1.0 || self.unblur > 0.0,
             moving,
-            |pixels, band, first, end| {
+        };
+
+        self.bands
+            .draw(target.0, damage, memory, |pixels, band, first, end| {
                 let offset = first * width;
                 match background {
                     Background::Gradient(rows) => {
@@ -214,8 +216,7 @@ impl Screen {
                         },
                     );
                 }
-            },
-        );
+            });
     }
 }
 

@@ -25,6 +25,7 @@ pub(crate) fn scaled_offset(started: u64, now: u64, duration: u64) -> Option<i32
     if elapsed >= duration {
         return None;
     }
+
     let progress = elapsed as f32 / duration as f32;
     let swing = (progress * SWINGS * std::f32::consts::TAU).sin();
     let decay = (1.0 - progress).powi(2);

@@ -144,6 +144,7 @@ impl Reveal {
         if self.phase == Phase::Leaving {
             return !self.left(now);
         }
+
         self.origin = self.frame(now).levels;
         self.phase = Phase::Leaving;
         self.start = Some(now);

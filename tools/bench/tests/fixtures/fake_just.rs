@@ -48,6 +48,7 @@ fn main() {
     } else {
         &profile
     };
+
     assert!(env("CARGO_TARGET_DIR") == ".target" && env("STILRA_BENCH_PROFILE") == profile);
     assert_eq!(umask(), "0077\n");
     let fixture = PathBuf::from(env("STRESS_REF_FIXTURE"));
@@ -72,51 +73,23 @@ fn main() {
     )
     .unwrap();
     fs::write(call.join("source"), fs::read("source.txt").unwrap()).unwrap();
-    must("git", &["diff", "--exit-code"]);
-    must("git", &["diff", "--cached", "--exit-code"]);
-    if tool("git", &["symbolic-ref", "-q", "HEAD"], Stdio::inherit()).success() {
-        eprintln!("fixture expected a detached worktree");
-        exit(90);
-    }
-    if count == 1 && !env("STRESS_REF_MOVE_ORIGIN").is_empty() {
-        let git_dir = format!("--git-dir={}", env("STRESS_REF_ORIGIN"));
-        must(
-            "git",
-            &[
-                &git_dir,
-                "update-ref",
-                "refs/heads/topic/stress",
-                &env("STRESS_REF_ADVANCE_TO"),
-            ],
-        );
-    }
+    verify_worktree(count);
     println!("run {count} stdout revision={revision}");
     eprintln!("run {count} stderr");
-    if env("STRESS_REF_FAIL_BUILD") == count.to_string() {
-        eprintln!("build failed before producing captures");
-        exit(43);
-    }
-    if let Some(hold) = std::env::var_os("STRESS_REF_HOLD_FILE") {
-        let hold = Path::new(&hold);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
-        while hold.exists() {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "test did not release its run"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-    }
+    wait_for_build(count);
+
     let artifact = Path::new(".target/release/fixture-artifact");
     if let Ok(old) = fs::read(artifact) {
         fs::write(call.join("reused-artifact"), old).unwrap();
     }
+
     fs::create_dir_all(".target/release").unwrap();
     fs::write(artifact, format!("{revision}\n")).unwrap();
     let case = env("STRESS_REF_CARGO_CASE");
     if !case.is_empty() {
         cargo_case(&case, count, &call);
     }
+
     let last = args.last().unwrap();
     assert!(
         args.len() >= 2
@@ -127,10 +100,12 @@ fn main() {
         fs::create_dir_all(last).unwrap();
         return;
     }
+
     write_capture(&fixture, count, &revision, last);
     if env("STRESS_REF_BATCH_METRICS") == "yes" {
         write_batch_metrics(Path::new(last).join("profile").as_path());
     }
+
     if env("STRESS_REF_FAIL_RUN") == count.to_string() {
         fs::write(
             Path::new(last).join("failure.txt"),
@@ -140,6 +115,7 @@ fn main() {
         eprintln!("stress workload failed in run {count}");
         exit(23);
     }
+
     if count == 1 {
         match env("STRESS_REF_MUTATE").as_str() {
             "source" => fs::write("source.txt", "modified source\n").unwrap(),
@@ -259,4 +235,45 @@ fn cargo_case(case: &str, count: u32, call: &Path) {
         .unwrap()
         .write_all(&out.stdout)
         .unwrap();
+}
+
+fn verify_worktree(count: u32) {
+    must("git", &["diff", "--exit-code"]);
+    must("git", &["diff", "--cached", "--exit-code"]);
+    if tool("git", &["symbolic-ref", "-q", "HEAD"], Stdio::inherit()).success() {
+        eprintln!("fixture expected a detached worktree");
+        exit(90);
+    }
+
+    if count == 1 && !env("STRESS_REF_MOVE_ORIGIN").is_empty() {
+        let git_dir = format!("--git-dir={}", env("STRESS_REF_ORIGIN"));
+        must(
+            "git",
+            &[
+                &git_dir,
+                "update-ref",
+                "refs/heads/topic/stress",
+                &env("STRESS_REF_ADVANCE_TO"),
+            ],
+        );
+    }
+}
+
+fn wait_for_build(count: u32) {
+    if env("STRESS_REF_FAIL_BUILD") == count.to_string() {
+        eprintln!("build failed before producing captures");
+        exit(43);
+    }
+
+    if let Some(hold) = std::env::var_os("STRESS_REF_HOLD_FILE") {
+        let hold = Path::new(&hold);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        while hold.exists() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "test did not release its run"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
 }
