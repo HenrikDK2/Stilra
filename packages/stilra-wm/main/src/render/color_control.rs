@@ -179,6 +179,7 @@ impl State {
     }
 
     /// Runtime SDR reference white in nits.
+    #[cfg(feature = "unit-tests")]
     pub(crate) fn set_reference_white(&mut self, nits: u16) {
         self.trace.push(crate::trace::Event::Number(
             "runtime-white",
