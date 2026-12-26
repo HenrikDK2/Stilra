@@ -28,7 +28,7 @@ At `db55da06d` this page tracks **651 entries**. The [historical register](#read
 
 - The earlier 647-entry inventory omitted six IDs. `d280e9cde` added [Vulkan recovery tests](../libs/platform/sys-vulkan/src/vk/output_stage/tests/recovery.rs) for L7-capture (abandoned capture), L8a (cached light), L8b (missing ICC texture) and L8c (scanout format mismatch). Record device and modifier skips separately. `acc840b0e` added [empty rectangle checks](../libs/toolkit/ui-core/paint/src/rect.rs) for L58a and [tall cell reveal checks](../libs/toolkit/ui-core/src/grid.rs) for L58b.
 - `b32246fc1` retired HARNESS-01, H2a, H2b and H28-01 with the integrations removed in `274e3bd74`. Only HARNESS-01 and H28-01 had entries in the 647-entry inventory.
-- [Shared search](#shared-search-criteria) is implemented. Comparative measurements remain open. [P122](#task-manager) remains disproved by the fixture.
+- [Shared search](#shared-search-criteria) has worker and keyboard measurements at `45d283b99`. [P122](#task-manager) remains disproved by the fixture.
 - [VERIFY-01 and VERIFY-02](#verification-issues-after-the-audit) await end-to-end verification. The [screenshot reports](#screenshot-reports) and [physical HDR checks](#hdr-and-verification-limits) require separate evidence.
 
 ## Verification issues after the audit
@@ -84,7 +84,23 @@ On a build from before the HDR corrections, selecting the T3 Code window produce
 
 `de3f84273` added [shared traversal, matching and ranking](../libs/services/desktop/search/src/path_search.rs) for Seek and Files. `069e9addc` corrected Files row actions and warm cache replay. Seek owns launcher applications, recent suggestions, cache writes and result limits. Files searches recursively below the current directory and cancels superseded queries.
 
-The [worker fixture](../packages/stilra-files/ops/src/lanes/search/tests.rs) covers native names, duplicate matches and visibility. The [Files journey](../packages/stilra-files/main/tests/journeys/journey_search.rs) observes key response, first results and completion on a small tree. A comparison of first result, completion, warm queries and interaction latency on the same large tree outside the home directory remains open.
+The [worker fixture](../packages/stilra-files/ops/src/lanes/search/tests.rs) covers native names, duplicate matches and visibility. The original small-tree Files journey left large-tree timings open.
+
+At `45d283b99`, the [worker comparison](../packages/stilra-files/ops/tests/search_consumers.rs) ran both consumers on one private tree with 16,384 distractors and 18 visible matches. Seek indexed this tree as its synthetic home and returned eight results. Files searched it outside its own synthetic home and returned all 18. Times are medians in milliseconds from query submission over five isolated sandbox runs with development builds.
+
+| Worker and query | First observed hit | Completion |
+| --- | ---: | ---: |
+| Seek, fresh | 0.917 | 17.099 |
+| Seek, validated persisted index | 17.368 | 17.717 |
+| Seek, in-memory repeat | 0.033 | 0.364 |
+| Seek, superseding query | 0.027 | 0.367 |
+| Files, fresh | 0.158 | 15.002 |
+| Files, repeat | 0.056 | 13.777 |
+| Files, superseding query | 0.047 | 13.060 |
+
+Fresh workers had no saved index. The kernel cache remained intact. The first hit with Seek’s persisted index arrived later than on a fresh query. Different result limits and cache states preclude a general speed comparison.
+
+Five [Files keyboard journeys](../packages/stilra-files/main/tests/journeys/journey_search.rs) with `JOURNEY_GPU=cpu` used a separate private tree outside home with 16,384 distractors and two duplicate matches. From the final key of the first `duplicate` query, median key dispatch took 0.050 ms (range 0.046–0.050), the first observed hit 2.917 ms (2.869–2.995) and completion 19.826 ms (17.108–19.948). These include test driver dispatch and polling where applicable. Physical input-to-display latency remains unmeasured.
 
 A useful acceptance fixture lives outside the home directory and contains more than eight matches, duplicate basenames, hidden descendants, unreadable directories, a link cycle and filenames that cannot round-trip through Unicode. Exclude unrelated higher-ranked results from a warm launcher. Check cancellation, updates during selection, correct open and rename targets, keyboard access and worker shutdown. Measure first result, completion, warm queries and interaction latency separately.
 
@@ -1010,16 +1026,16 @@ First-commit telemetry misses some solid and overlay paths while continuing atom
 
 ### Shared search
 
-**SEARCH-01** · Implemented · comparative timings pending
+**SEARCH-01** · Implemented · worker timings recorded
 
-Seek and Files share traversal, query handling, matching and ranking. See [shared search criteria](#shared-search-criteria) for the implementation and remaining measurements.
+Seek and Files share traversal, query handling, matching and ranking. See [shared search criteria](#shared-search-criteria) for the implementation, timing results and limitations.
 
 - **Source** · `L104`, `libs/services/desktop/src/search.rs:85–232`, `libs/services/desktop/src/search/rank.rs:25–125`, `libs/services/desktop/src/search/files.rs:102–179`
 - **Verification** · Exercise both real consumers with exact, prefix, unordered tokens, typo and activity ties. Preserve the 17 passing Seek library tests and compare first-hit, completion and warm-query times.
 
 ### Files search
 
-**SEARCH-02** · Implemented · large-tree latency measurements pending
+**SEARCH-02** · Implemented · large-tree keyboard and worker timings recorded
 
 The [Files worker](../packages/stilra-files/ops/src/lanes/search.rs) runs cancellable recursive search from the current folder. Retain every match with its native path and show its parent context. Preserve hidden and accent settings and keep portal filtering and path completion local.
 
@@ -4809,7 +4825,9 @@ Crash handling and explicit flush can wait indefinitely behind a blocked stderr 
 - **Source** · `libs/support/log/src/lib.rs:312`, `libs/support/log/src/sink.rs:121`
 - **Verification** · Run an isolated subprocess with a stalled diagnostic stream and verify bounded teardown and visible loss reporting.
 
-**M50-02** · Investigate
+**M50-02** · Partially mitigated · raw descriptor race remains open
+
+`c9af24c0d` [serializes structured writes and checks for file growth](../libs/support/log/src/rotation.rs) before publication and again before truncation. The marked append test preserves a write during copying, earlier retained evidence and continued use of the inherited descriptor. A raw stdout or stderr write between the final length check and truncation can still be lost.
 
 App writers do not take the rotation lock. Output appended between the tail copy and truncation can disappear from both files.
 
