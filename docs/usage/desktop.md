@@ -2,6 +2,8 @@
 
 Windows, workspaces and focus. See also [panel](panel.md) and [shortcuts](shortcuts.md).
 
+The desktop test client checks independent popup scaling, capture resizing and delayed buffer releases.
+
 ## Workspaces
 
 Windows tile automatically across ten workspaces, which remember their layouts. Minimized windows stay with their assigned workspace.

@@ -193,7 +193,8 @@ pub(super) fn run(
         c.set_primaries_named(manager::Primaries::Bt2020);
         c.create(q, ())
     };
-    queue.roundtrip(&mut probe)?;
+
+    probe.ready(&mut queue, &image)?;
     let colored = manager.get_surface(&surface, q, ());
     colored.set_image_description(&image, manager::RenderIntent::Perceptual);
     surface.commit();
@@ -203,8 +204,9 @@ pub(super) fn run(
     }
 
     let picture = Picture::from_env(mode)?;
+    crate::harness::image_bytes(picture.width, picture.height)?;
+    let size = crate::harness::image_bytes(picture.width, picture.rows().try_into()?)?;
     let (width, height, stride) = (picture.width, picture.height, picture.width * 4);
-    let size = stride as usize * picture.rows();
     let mut file = crate::harness::shm_file(size)?;
     picture.draw(&mut file)?;
     let pool = shm.create_pool(file.as_fd(), size as i32, q, ());

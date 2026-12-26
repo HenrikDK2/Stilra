@@ -19,7 +19,13 @@ use capture_source::ext_image_capture_source_v1 as source;
 /// Listed toplevels with their app ids.
 #[derive(Default)]
 pub(super) struct Toplevels {
-    entries: Vec<(handle::ExtForeignToplevelHandleV1, String)>,
+    entries: Vec<Entry>,
+}
+
+struct Entry {
+    object: Handle,
+    pending: String,
+    published: Option<String>,
 }
 
 /// Client state that keeps the toplevel listing; [`listing!`] adds its dispatch.
@@ -29,16 +35,29 @@ pub(super) trait Listing {
 
 impl Toplevels {
     pub(super) fn add(&mut self, toplevel: handle::ExtForeignToplevelHandleV1) {
-        self.entries.push((toplevel, String::new()));
+        self.entries.push(Entry {
+            object: toplevel,
+            pending: String::new(),
+            published: None,
+        });
     }
 
-    pub(super) fn name(&mut self, toplevel: &handle::ExtForeignToplevelHandleV1, app_id: String) {
-        if let Some(entry) = self
+    pub(super) fn update(&mut self, toplevel: &Handle, event: handle::Event) {
+        let Some(index) = self
             .entries
-            .iter_mut()
-            .find(|(listed, _)| listed == toplevel)
-        {
-            entry.1 = app_id;
+            .iter()
+            .position(|item| &item.object == toplevel)
+        else {
+            return;
+        };
+
+        let entry = &mut self.entries[index];
+
+        match event {
+            handle::Event::AppId { app_id } => entry.pending = app_id,
+            handle::Event::Done => entry.published = Some(entry.pending.clone()),
+            handle::Event::Closed => self.entries.remove(index).object.destroy(),
+            _ => {}
         }
     }
 }
@@ -66,8 +85,8 @@ where
             .toplevels()
             .entries
             .iter()
-            .find(|(_, id)| *id == app_id)
-            .map(|(toplevel, _)| toplevel.clone());
+            .find(|item| item.published.as_deref() == Some(app_id.as_str()))
+            .map(|item| item.object.clone());
 
         if let Some(toplevel) = listed {
             return Ok(sources.create_source(&toplevel, handle, ()));
@@ -108,9 +127,7 @@ macro_rules! listing {
                 _: &Connection,
                 _: &QueueHandle<Self>,
             ) {
-                if let window::handle::Event::AppId { app_id } = event {
-                    window::Listing::toplevels(state).name(toplevel, app_id);
-                }
+                window::Listing::toplevels(state).update(toplevel,event);
             }
         }
 

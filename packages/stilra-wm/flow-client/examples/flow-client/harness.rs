@@ -119,9 +119,24 @@ where
         + Dispatch<wl_buffer::WlBuffer, ()>
         + 'static,
 {
-    let stride = width as i32 * 4;
-    let shm: wl_shm::WlShm = globals.bind(handle, 1..=1, ())?;
-    let pool = stilra_wlclient::ShmPool::from_file(&shm, handle, file, stride * height as i32);
+    let shm = globals.bind(handle, 1..=1, ())?;
+    packed_buffer(&shm, handle, file, width, height, format)
+}
+
+/// Reuse the session's SHM binding across resizes. Version 1 has no release request.
+pub fn packed_buffer<D>(
+    shm: &wl_shm::WlShm,
+    handle: &QueueHandle<D>,
+    file: &File,
+    width: u32,
+    height: u32,
+    format: wl_shm::Format,
+) -> Result<wl_buffer::WlBuffer, Box<dyn std::error::Error>>
+where
+    D: Dispatch<wl_shm_pool::WlShmPool, ()> + Dispatch<wl_buffer::WlBuffer, ()> + 'static,
+{
+    let len = image_bytes(width as i32, height as i32)?;
+    let pool = stilra_wlclient::ShmPool::from_file(shm, handle, file, len as i32);
 
     Ok(pool.packed_buffer((width as i32, height as i32), format, ()))
 }
@@ -146,10 +161,54 @@ where
         + Dispatch<wl_buffer::WlBuffer, ()>
         + 'static,
 {
-    let len = width as usize * height as usize * 4;
+    let len = image_bytes(width as i32, height as i32)?;
     let file = shm_file(len)?;
     file.write_all_at(&pixel.to_le_bytes().repeat(len / 4), 0)?;
     let buffer = file_buffer(globals, handle, &file, width, height, format)?;
 
     Ok((buffer, file))
+}
+
+/// SHM pools and strides must fit Wayland's signed fields.
+pub fn image_bytes(width: i32, height: i32) -> io::Result<usize> {
+    width
+        .checked_mul(4)
+        .and_then(|row| row.checked_mul(height))
+        .filter(|_| width > 0 && height > 0)
+        .map(|len| len as usize)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid image dimensions"))
+}
+
+/// For one-shot buffers only. No callback or sync substitutes for release.
+macro_rules! destroy_released {
+    ($state:ty) => {
+        impl Dispatch<wl_buffer::WlBuffer, ()> for $state {
+            fn event(
+                _: &mut Self,
+                buffer: &wl_buffer::WlBuffer,
+                event: wl_buffer::Event,
+                _: &(),
+                _: &Connection,
+                _: &QueueHandle<Self>,
+            ) {
+                if let wl_buffer::Event::Release = event {
+                    buffer.destroy();
+                }
+            }
+        }
+    };
+}
+
+pub(crate) use destroy_released;
+
+#[cfg(test)]
+pub fn test_shm<D>(conn: &Connection, handle: &QueueHandle<D>) -> wl_shm::WlShm
+where
+    D: Dispatch<wl_shm::WlShm, ()> + 'static,
+{
+    struct Registry;
+    wayland_client::delegate_noop!(Registry: ignore wl_registry::WlRegistry);
+    let queue = conn.new_event_queue::<Registry>();
+    let registry = conn.display().get_registry(&queue.handle(), ());
+    registry.bind(1, 1, handle, ())
 }

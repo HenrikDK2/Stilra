@@ -31,7 +31,6 @@ enum Mode {
 struct Window {
     surface: wl_surface::WlSurface,
     pool: wl_shm_pool::WlShmPool,
-    buffers: Vec<wl_buffer::WlBuffer>,
     mode: Mode,
     mapped: bool,
     deferred: bool,
@@ -46,10 +45,10 @@ impl Window {
         let (width, height) = self.configured;
 
         if self.mode == Mode::Late && self.mapped {
-            return (self.last.0 - 16, self.last.1);
+            return ((self.last.0 - 16).max(1), self.last.1);
         }
 
-        if width == 0 || height == 0 {
+        if width <= 0 || height <= 0 {
             return (80, 64);
         }
 
@@ -74,18 +73,12 @@ impl Window {
         self.surface.damage_buffer(0, 0, width, height);
         self.surface.commit();
 
-        // Released buffers are not reused; the flow client lives briefly.
-        self.buffers.push(buffer);
         self.last = (width, height);
         self.mapped = true;
         self.deferred = false;
 
-        // The flow reads this line as "wm has the commit": send it first.
-        if connection.flush().is_err() {
-            std::process::exit(1);
-        }
-
-        eprintln!("committed {width}x{height}");
+        // A sync reply confirms the compositor consumed this specific commit.
+        connection.display().sync(handle, (width, height));
     }
 }
 
@@ -109,7 +102,7 @@ impl Follow {
         handle: &QueueHandle<Client>,
     ) -> Option<wl_buffer::WlBuffer> {
         // 0x0 asks for the preferred size.
-        let size = if width == 0 || height == 0 {
+        let size = if width <= 0 || height <= 0 {
             (80, 60)
         } else if fullscreen {
             (width.min(320), height.min(240))
@@ -142,6 +135,7 @@ impl Client {
         if let Some(follow) = &mut self.follow
             && let Some(buffer) = follow.configure(size, fullscreen, handle)
         {
+            self.buffer.destroy();
             self.buffer = buffer;
         }
     }
@@ -185,7 +179,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut window = Window {
         surface,
         pool,
-        buffers: Vec::new(),
         mode,
         mapped: false,
         deferred: false,
@@ -269,6 +262,65 @@ xdg_ping!(Window);
 ignore_registry!(Window);
 
 noop_core!(
-    Window: wl_compositor::WlCompositor, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer,
+    Window: wl_compositor::WlCompositor, wl_shm::WlShm, wl_shm_pool::WlShmPool,
     wl_surface::WlSurface, wl_seat::WlSeat
 );
+
+harness::destroy_released!(Window);
+
+impl Dispatch<wl_callback::WlCallback, (i32, i32)> for Window {
+    fn event(
+        _: &mut Self,
+        _: &wl_callback::WlCallback,
+        event: wl_callback::Event,
+        &(width, height): &(i32, i32),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_callback::Event::Done { .. } = event {
+            eprintln!("committed {width}x{height}");
+        }
+    }
+}
+
+#[test]
+fn delayed_release_retires_only_the_corresponding_resize_buffer() {
+    use wayland_client::Proxy;
+    let (client, _server) = std::os::unix::net::UnixStream::pair().unwrap();
+    let conn = Connection::from_socket(client).unwrap();
+    let queue = conn.new_event_queue::<Window>();
+    let handle = &queue.handle();
+    let shm = harness::test_shm(&conn, handle);
+
+    let buffer = |width| {
+        let file = harness::shm_file(16).unwrap();
+        let format = wl_shm::Format::Xrgb8888;
+        harness::packed_buffer(&shm, handle, &file, width, 1, format).unwrap()
+    };
+    let mut window = Window {
+        surface: wl_surface::WlSurface::inert(conn.backend().downgrade()),
+        pool: wl_shm_pool::WlShmPool::inert(conn.backend().downgrade()),
+        mode: Mode::Step,
+        mapped: true,
+        deferred: false,
+        configured: (0, 0),
+        last: (4, 1),
+    };
+
+    let first = buffer(3);
+    let next = buffer(4);
+    let callback = wl_callback::WlCallback::inert(conn.backend().downgrade());
+    let done = wl_callback::Event::Done { callback_data: 1 };
+    Window::event(&mut window, &callback, done, &(3, 1), &conn, handle);
+    assert!(first.is_alive() && next.is_alive());
+    Window::event(
+        &mut window,
+        &first,
+        wl_buffer::Event::Release,
+        &(),
+        &conn,
+        handle,
+    );
+    assert!(!first.is_alive());
+    assert!(next.is_alive());
+}

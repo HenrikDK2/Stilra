@@ -69,11 +69,7 @@ pub(super) fn exercise(
 ) -> Result<()> {
     let handle = &queue.handle();
 
-    let node = if std::env::var_os("WM_COPY_FLOW_NODE").is_some() {
-        0
-    } else {
-        std::fs::metadata("/dev/dri/renderD128")?.rdev()
-    };
+    let node = device_number()?;
     let dev = Rc::new(Device::open(node)?);
 
     if mode.starts_with("dma-gpu-tiled") {
@@ -100,19 +96,19 @@ pub(super) fn exercise(
     };
 
     for (frame, (width, height)) in sizes.into_iter().enumerate() {
-        let color = if frame == 0 {
-            [1., 0., 0., 1.]
-        } else {
-            [0., 1., 0., 1.]
+        let mut pixels;
+        let content = match frame {
+            0 => Content::Solid([1., 0., 0., 1.]),
+            1 => {
+                pixels = [0, 0, 255, 255].repeat(width as usize * height as usize);
+                let offset = (10 * width as usize + 10) * 4;
+                pixels[offset..offset + 4].copy_from_slice(&[0, 255, 0, 255]);
+                Content::Pixels(&pixels)
+            }
+            _ => Content::Solid([0., 1., 0., 1.]),
         };
-        let buffer = buffer(
-            &dev,
-            modifier,
-            manager,
-            handle,
-            (width, height),
-            Content::Solid(color),
-        )?;
+
+        let buffer = buffer(&dev, modifier, manager, handle, (width, height), content)?;
         client.surface.attach(Some(&buffer), 0, 0);
 
         if frame == 1 {
@@ -158,7 +154,16 @@ fn profile(
 ) -> Result<()> {
     let width: u32 = std::env::var("WM_COPY_WIDTH")?.parse()?;
     let height: u32 = std::env::var("WM_COPY_HEIGHT")?.parse()?;
+    let bytes = harness::image_bytes(width as i32, height as i32)?;
+    if width < 4 || height < 4 {
+        return Err("profile requires a non-empty quarter on each axis".into());
+    }
+
     let mut pixels = std::fs::read(std::env::var("WM_COPY_PIXELS")?)?;
+    if pixels.len() != bytes {
+        return Err("unexpected profile payload length".into());
+    }
+
     let handle = &queue.handle();
     let first = buffer(
         device,
@@ -169,15 +174,7 @@ fn profile(
         Content::Pixels(&pixels),
     )?;
 
-    // Toggle a selection over a photo. Everything outside its damage stays identical.
-    for row in pixels
-        .chunks_exact_mut(width as usize * 4)
-        .take(height as usize / 4)
-    {
-        for pixel in row[..width as usize / 4 * 4].as_chunks_mut::<4>().0 {
-            pixel[2] ^= 0x80;
-        }
-    }
+    let selection = toggle_selection(&mut pixels, width, height);
 
     let second = buffer(
         device,
@@ -191,24 +188,56 @@ fn profile(
 
     for frame in 0..101 {
         client.surface.attach(Some(&buffers[frame % 2]), 0, 0);
-        let divisor = if frame == 0 { 1 } else { 4 };
-        client
-            .surface
-            .damage(0, 0, width as i32 / divisor, height as i32 / divisor);
+        let (w, h) = if frame == 0 {
+            (width as i32, height as i32)
+        } else {
+            selection
+        };
+
+        client.surface.damage(0, 0, w, h);
         client.surface.frame(handle, ());
         client.done = false;
+        queue.roundtrip(client)?;
         eprintln!("gpu ready");
         std::io::stdin().read_exact(&mut [0])?;
         let start = std::time::Instant::now();
         client.surface.commit();
+        queue.flush()?;
+        let submitted = start.elapsed();
 
         while !client.done {
             queue.blocking_dispatch(client)?;
         }
 
-        eprintln!("gpu frame {:.3}", start.elapsed().as_secs_f64() * 1000.);
+        eprintln!(
+            "gpu frame {:.3} submit_ms={:.3}",
+            start.elapsed().as_secs_f64() * 1000.,
+            submitted.as_secs_f64() * 1000.
+        );
     }
 
     std::io::stdin().read_exact(&mut [0])?;
     Ok(())
+}
+
+fn toggle_selection(pixels: &mut [u8], width: u32, height: u32) -> (i32, i32) {
+    let (cols, rows) = (width as usize / 4, height as usize / 4);
+    for row in pixels.chunks_exact_mut(width as usize * 4).take(rows) {
+        for pixel in row[..cols * 4].as_chunks_mut::<4>().0 {
+            pixel[2] ^= 0x80;
+        }
+    }
+
+    (cols as i32, rows as i32)
+}
+
+#[test]
+fn profile_changes_only_the_damaged_pixels_on_odd_sized_images() {
+    let mut pixels = [0; 9 * 7 * 4];
+    let damage = toggle_selection(&mut pixels, 9, 7);
+    assert_eq!(damage, (2, 1));
+    let mut expected = [0; 9 * 7 * 4];
+    expected[2] = 128;
+    expected[6] = 128;
+    assert_eq!(pixels, expected);
 }

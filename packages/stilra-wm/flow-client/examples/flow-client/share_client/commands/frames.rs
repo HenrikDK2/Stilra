@@ -6,6 +6,8 @@ use stilra_sys::shared_mapping::SharedMapping;
 use super::super::{Allocation, Delivery, Frame, Outcome, Pool, PoolTag, Rect, Slot};
 use super::Driver;
 
+mod delivery;
+
 const XR24: u32 = u32::from_le_bytes(*b"XR24");
 const XR30: u32 = u32::from_le_bytes(*b"XR30");
 
@@ -64,7 +66,10 @@ impl Driver {
             Vec::new()
         };
 
-        stream.pools_made += 1;
+        stream.pools_made = stream
+            .pools_made
+            .checked_add(1)
+            .ok_or("pool generation exhausted")?;
         let generation = stream.pools_made;
 
         let tag = PoolTag {
@@ -82,26 +87,34 @@ impl Driver {
             slots: BTreeMap::new(),
             dmabufs: BTreeMap::new(),
             allocation: Allocation::Pending,
+            damage: Vec::new(),
         };
 
-        // Only the latest pool is kept. The replaced one is destroyed once the new
-        // pool answered, so its stale capture failures still arrive.
-        let replaced = stream.pool.replace(pool);
-
-        while matches!(self.current_pool(name)?.allocation, Allocation::Pending) {
-            self.queue.blocking_dispatch(&mut self.state)?;
+        stream.pending_pool = Some(pool);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while self
+            .stream(name)?
+            .pending_pool
+            .as_ref()
+            .is_some_and(|p| matches!(p.allocation, Allocation::Pending))
+        {
+            if !self.dispatch_before(deadline)? {
+                return Err(format!("timeout allocating pool for {name}").into());
+            }
         }
 
-        if let Some(replaced) = replaced {
-            replaced.object.destroy();
-        }
-
-        let pool = self.current_pool(name)?;
-
+        let stream = self.state.streams.get_mut(*name).ok_or("missing session")?;
+        let pool = stream.pending_pool.take().ok_or("missing requested pool")?;
         let Allocation::Ready(size, selected) = pool.allocation else {
+            pool.object.destroy();
             return Ok(format!("alloc_failed {name}"));
         };
 
+        if let Some(previous) = stream.pool.replace(pool) {
+            previous.object.destroy();
+        }
+
+        let pool = self.current_pool(name)?;
         assert_eq!(fourcc, selected);
 
         let (stride, bytes) = pool
@@ -133,61 +146,11 @@ impl Driver {
         self.acknowledge()
     }
 
-    /// Take the oldest `ready` or `capture_failed` of this session, blocking until one arrives.
-    pub(super) fn wait(&mut self, name: &str, dump: bool) -> Outcome<String> {
-        let delivery = loop {
-            if let Some(delivery) = self.take_delivery(name) {
-                break delivery;
-            }
-
-            self.queue.blocking_dispatch(&mut self.state)?;
-        };
-
-        let slot = delivery.slot;
-
-        let frame = match delivery.frame {
-            Ok(frame) => frame,
-            Err(reason) => return Ok(format!("failed {name} slot={slot} reason={reason}")),
-        };
-
-        if dump {
-            let rgb = self.read_rgb(name, slot, frame.crop)?;
-            std::fs::write(self.directory.join(format!("{name}.rgb")), rgb)?;
-        }
-
-        Ok(ready_line(name, slot, &frame))
-    }
-
     fn current_pool(&self, name: &str) -> Outcome<&Pool> {
         self.stream(name)?
             .pool
             .as_ref()
             .ok_or_else(|| format!("session {name} has no pool").into())
-    }
-
-    /// Remove the oldest delivery for `name` and its `poll` token.
-    fn take_delivery(&mut self, name: &str) -> Option<Delivery> {
-        let state = &mut self.state;
-
-        let index = state
-            .deliveries
-            .iter()
-            .position(|delivery| delivery.session == name)?;
-
-        let delivery = state.deliveries.remove(index)?;
-
-        let kind = if delivery.frame.is_ok() {
-            "ready"
-        } else {
-            "failed"
-        };
-        let token = format!("{kind}:{name}:{}", delivery.slot);
-
-        if let Some(listed) = state.events.iter().position(|event| *event == token) {
-            state.events.remove(listed);
-        }
-
-        Some(delivery)
     }
 
     /// The crop area of a slot as RGB rows, top to bottom.
@@ -198,7 +161,11 @@ impl Driver {
             .get_mut(name)
             .and_then(|stream| stream.pool.as_mut())
             .ok_or_else(|| format!("session {name} has no pool"))?;
-        let pq = matches!(pool.allocation, Allocation::Ready(_, XR30));
+        let Allocation::Ready(size, format) = pool.allocation else {
+            return Err("pool not allocated".into());
+        };
+
+        let pq = format == XR30;
         let slot = pool
             .slots
             .get_mut(&slot)
@@ -206,6 +173,7 @@ impl Driver {
 
         let offset = slot.offset as usize;
         let stride = slot.stride as usize;
+        validate_crop(crop, size, offset, stride, slot.size as usize)?;
         let mapping = mapping(slot)?;
         let row_bytes = crop.width as usize * PIXEL_BYTES;
         let mut row = vec![0; row_bytes];
@@ -257,4 +225,32 @@ fn ready_line(name: &str, slot: u32, frame: &Frame) -> String {
         frame.seq,
         rects.join(";")
     )
+}
+
+fn validate_crop(
+    crop: Rect,
+    size: super::super::Size,
+    offset: usize,
+    stride: usize,
+    length: usize,
+) -> Outcome<()> {
+    let end_x = crop
+        .x
+        .checked_add(crop.width)
+        .ok_or("crop width overflow")?;
+    let end_y = crop
+        .y
+        .checked_add(crop.height)
+        .ok_or("crop height overflow")?;
+    if crop.width == 0
+        || crop.height == 0
+        || end_x > size.width
+        || end_y > size.height
+        || end_x as usize * PIXEL_BYTES > stride
+        || offset as u64 + u64::from(end_y - 1) * stride as u64 + u64::from(end_x) * 4
+            > length as u64
+    {
+        return Err("crop outside slot".into());
+    }
+    Ok(())
 }

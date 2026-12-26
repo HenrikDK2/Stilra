@@ -25,9 +25,12 @@ pub(super) fn run(
     let mut probe = Probe::default();
     let rgba: Vec<u8> = std::env::args()
         .skip(2)
-        .take(4)
         .map(|word| word.parse())
         .collect::<Result<_, _>>()?;
+    if rgba.len() > 4 {
+        return Err("too many color channels".into());
+    }
+
     let (&[red, green, blue, ..], alpha) = (&rgba[..], rgba.get(3).copied()) else {
         return Err("color-swatch needs R G B [A]".into());
     };
@@ -55,7 +58,7 @@ pub(super) fn run(
         creator.set_tf_named(manager::TransferFunction::Srgb);
         creator.set_primaries_named(manager::Primaries::Srgb);
         let image = creator.create(q, ());
-        queue.roundtrip(&mut probe)?;
+        probe.ready(&mut queue, &image)?;
         manager
             .get_surface(&wl, q, ())
             .set_image_description(&image, manager::RenderIntent::Perceptual);

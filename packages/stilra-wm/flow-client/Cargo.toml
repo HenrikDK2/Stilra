@@ -11,6 +11,7 @@ workspace = true
 [[example]]
 name = "flow-client"
 path = "examples/flow-client/client.rs"
+test = true
 
 [dependencies]
 stilra-keymap = { workspace = true }

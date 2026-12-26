@@ -22,7 +22,7 @@ struct Probe {
     shown: bool,
     representations: Vec<repr_manager::Event>,
     info: Vec<info::Event>,
-    ids: Vec<u32>,
+    descriptions: descriptions::Replies,
     changed: u32,
 }
 noop_core!(
@@ -63,22 +63,7 @@ noop_core!(
 );
 ignore_registry!(Probe);
 
-impl Dispatch<image::WpImageDescriptionV1, ()> for Probe {
-    fn event(
-        state: &mut Self,
-        _: &image::WpImageDescriptionV1,
-        event: image::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let image::Event::Ready { identity } = event {
-            state.ids.push(identity)
-        } else {
-            panic!("unexpected {event:?}")
-        }
-    }
-}
+mod descriptions;
 
 impl Dispatch<info::WpImageDescriptionInfoV1, ()> for Probe {
     fn event(
@@ -149,6 +134,10 @@ fn check_info(events: &[info::Event]) {
 }
 
 pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
+    if !supported(mode) {
+        return Err(format!("unknown color mode {mode}").into());
+    }
+
     if mode.starts_with("color-repr-") {
         return representation::run(mode);
     }
@@ -185,10 +174,9 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let preferred = manager
         .get_surface_feedback(&wl, q, ())
         .get_preferred(q, ());
-    queue.roundtrip(&mut probe)?;
-    assert_eq!(probe.ids.len(), 2);
-    assert_ne!(probe.ids[0], 0);
-    assert_eq!(probe.ids[0], probe.ids[1]);
+    let identity = probe.ready(&mut queue, &output)?;
+    assert_ne!(identity, 0);
+    assert_eq!(identity, probe.ready(&mut queue, &preferred)?);
 
     for image in [preferred, output] {
         image.get_information(q, ());
@@ -238,7 +226,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     creator.set_max_cll(1000);
     creator.set_max_fall(400);
     let image = creator.create(q, ());
-    queue.roundtrip(&mut probe)?;
+    probe.ready(&mut queue, &image)?;
     let surface_color = manager.get_surface(&wl, q, ());
     surface_color.set_image_description(&image, manager::RenderIntent::Perceptual);
     wl.commit();
@@ -280,3 +268,28 @@ mod levels;
 mod patch;
 mod representation;
 mod swatch;
+
+fn supported(mode: &str) -> bool {
+    matches!(
+        mode,
+        "color-valid"
+            | "color-invalid"
+            | "color-hdr-output"
+            | "color-repr-valid"
+            | "color-repr-invalid"
+            | "color-repr-duplicate"
+            | "color-repr-inert"
+            | "color-repr-pixel-format"
+            | "color-levels"
+            | "color-preferred"
+            | "color-swatch-none"
+            | "color-swatch-srgb"
+            | "color-patch-direct"
+            | "color-patch-copy"
+            | "color-patch-dense"
+            | "color-patch-bench"
+            | "color-patch-alpha"
+            | "color-patch-uniform"
+            | "color-patch-uniform-argb"
+    )
+}

@@ -120,12 +120,13 @@ struct Pool {
     /// Plane 0 dma-buf of each slot, for dmabuf memory.
     dmabufs: BTreeMap<u32, OwnedFd>,
     allocation: Allocation,
+    damage: Vec<Rect>,
 }
 
 /// Client-side view of one share session, keyed by its flow name.
 struct Stream {
     session: WmShareSessionV1,
-    /// Sequence being received; moved to `agreed` on the first `done`.
+    /// Sequence being received; published atomically on each `done`.
     offer: Offer,
     agreed: Offer,
     /// Latest `done` serial; the default for `pool`.
@@ -135,12 +136,12 @@ struct Stream {
     stopped: Option<u32>,
     pool: Option<Pool>,
     pools_made: u32,
-    /// Damage events received since the last `ready` or `capture_failed`.
-    damage: Vec<Rect>,
+    pending_pool: Option<Pool>,
 }
 
 /// A filled frame as reported by `ready`.
 struct Frame {
+    generation: u32,
     crop: Rect,
     seq: u32,
     rects: Vec<Rect>,

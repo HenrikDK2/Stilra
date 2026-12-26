@@ -149,12 +149,11 @@ impl Dispatch<WmShareSessionV1, String> for Portal {
             }
             session::Event::Done { serial } => {
                 stream.serial = serial;
-                let offer = mem::take(&mut stream.offer);
+                stream.agreed = mem::take(&mut stream.offer);
 
                 // The first sequence answers `session`; later ones are renegotiations.
                 if stream.negotiating {
                     stream.negotiating = false;
-                    stream.agreed = offer;
                 } else {
                     state.events.push(format!("done:{name}:{serial}"));
                 }
@@ -200,11 +199,12 @@ impl Dispatch<WmSharePoolV1, PoolTag> for Portal {
             return;
         };
 
-        // Slot and allocation events only describe the session's current pool.
+        // While a replacement is pending the previous pool can still deliver frames.
         let current = stream
             .pool
-            .as_mut()
-            .filter(|pool| pool.generation == tag.generation);
+            .iter_mut()
+            .chain(stream.pending_pool.iter_mut())
+            .find(|pool| pool.generation == tag.generation);
 
         match event {
             pool::Event::SlotMemfd {
@@ -254,12 +254,16 @@ impl Dispatch<WmSharePoolV1, PoolTag> for Portal {
                 y,
                 width,
                 height,
-            } => stream.damage.push(Rect {
-                x,
-                y,
-                width,
-                height,
-            }),
+            } => {
+                if let Some(pool) = current {
+                    pool.damage.push(Rect {
+                        x,
+                        y,
+                        width,
+                        height,
+                    });
+                }
+            }
             pool::Event::Ready {
                 slot,
                 crop_x,
@@ -269,7 +273,12 @@ impl Dispatch<WmSharePoolV1, PoolTag> for Portal {
                 seq,
                 ..
             } => {
+                let Some(pool) = current else {
+                    return;
+                };
+
                 let frame = Frame {
+                    generation: tag.generation,
                     crop: Rect {
                         x: crop_x,
                         y: crop_y,
@@ -277,13 +286,16 @@ impl Dispatch<WmSharePoolV1, PoolTag> for Portal {
                         height: crop_height,
                     },
                     seq,
-                    rects: mem::take(&mut stream.damage),
+                    rects: mem::take(&mut pool.damage),
                 };
 
                 state.deliver(name, slot, Ok(frame));
             }
             pool::Event::CaptureFailed { slot, reason } => {
-                stream.damage.clear();
+                if let Some(pool) = current {
+                    pool.damage.clear();
+                }
+
                 state.deliver(name, slot, Err(u32::from(reason)));
             }
             _ => {}

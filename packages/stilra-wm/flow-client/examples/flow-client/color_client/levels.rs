@@ -27,13 +27,13 @@ pub(super) fn levels(
     let mut probe = Probe::default();
     let codes: Vec<u32> = std::env::args()
         .skip(2)
-        .take(2)
         .map(|word| word.parse())
         .collect::<Result<_, _>>()?;
     let [left, right] = codes[..] else {
         return Err("color-levels needs L R".into());
     };
 
+    let (left, right) = (pixel(left)?, pixel(right)?);
     let comp = globals.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=4, ())?;
     let shm = globals.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
     let base = globals.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=1, ())?;
@@ -44,7 +44,7 @@ pub(super) fn levels(
     creator.set_tf_named(manager::TransferFunction::St2084Pq);
     creator.set_primaries_named(manager::Primaries::Bt2020);
     let image = creator.create(q, ());
-    queue.roundtrip(&mut probe)?;
+    probe.ready(&mut queue, &image)?;
     manager
         .get_surface(&wl, q, ())
         .set_image_description(&image, manager::RenderIntent::Perceptual);
@@ -58,7 +58,7 @@ pub(super) fn levels(
     let row: Vec<u8> = (0..WIDTH)
         .flat_map(|x| {
             let c = if x < WIDTH / 2 { left } else { right };
-            (3u32 << 30 | c << 20 | c << 10 | c).to_le_bytes()
+            c.to_le_bytes()
         })
         .collect();
 
@@ -98,7 +98,10 @@ pub(super) fn preferred(
     let mut seen = 0;
 
     loop {
-        color.get_image_description(q, ()).get_information(q, ());
+        let image = color.get_image_description(q, ());
+        probe.ready(&mut queue, &image)?;
+        image.get_information(q, ());
+        image.destroy();
         probe.info.clear();
 
         while !matches!(probe.info.last(), Some(info::Event::Done)) {
@@ -122,4 +125,22 @@ pub(super) fn preferred(
             queue.blocking_dispatch(&mut probe)?;
         }
     }
+}
+
+fn pixel(code: u32) -> Result<u32, &'static str> {
+    if code > 1023 {
+        return Err("PQ code exceeds 10 bits");
+    }
+    Ok(3u32 << 30 | code << 20 | code << 10 | code)
+}
+
+#[test]
+fn xr30_codes_and_color_modes_are_bounded() {
+    assert_eq!(pixel(0), Ok(3 << 30));
+    assert_eq!(pixel(1023), Ok(u32::MAX));
+    assert!(pixel(1024).is_err());
+    assert!(supported("color-patch-alpha"));
+    assert!(!supported("color-swatch-invalid"));
+    assert!(!supported("color-patch-invalid"));
+    assert!(!supported("color-preferred-extra"));
 }
