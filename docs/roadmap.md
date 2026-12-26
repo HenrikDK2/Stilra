@@ -6,6 +6,9 @@ The first snapshot covered 2,620 of 5,153 tracked entries. The second reached 2,
 
 ## Contents
 
+- [Verification issues after the audit](#verification-issues-after-the-audit)
+  - [VERIFY-01 · Bubblewrap UID mapping](#verify-01-bubblewrap-uid-mapping)
+  - [VERIFY-02 · Bash on the Nix PATH](#verify-02-bash-on-the-nix-path)
 - [Screenshot reports](#screenshot-reports)
 - [Findings at the stopping point](#findings-at-the-stopping-point)
 - [Second snapshot](#second-snapshot)
@@ -17,6 +20,28 @@ The first snapshot covered 2,620 of 5,153 tracked entries. The second reached 2,
 - [Applications and compositor](#applications-and-compositor)
 - [Infrastructure and checks](#infrastructure-and-checks)
 - [Measurements and journeys](#measurements-and-journeys)
+
+## Verification issues after the audit
+
+These open issues are separate from the stopped audit and its historical counts. On `654a14f65`, `just pre-review` failed after 354.2 seconds. Lint and shipped builds passed. The full test and session journey stages failed before they could establish coverage. Both errors also appeared on `571ac43d5`. The failed gate stopped this pre-review run before the devtools tests, package-source check and slow-test measurements (`tools/devtools/pre-review:45–55,76–85`).
+
+The local gate summaries were `target/run-logs/1798284533228-259947.log` on `654a14f65` and `target/run-logs/1798276103779-59600.log` on `571ac43d5`. Each checkout recorded the errors in `.target/logs/failed-gate/gate-summary.log`. Save that directory before another failed gate replaces it. Source locations below refer to `654a14f65`.
+
+### VERIFY-01 Bubblewrap UID mapping
+
+The tests stage exited 1. Bubblewrap reported `bwrap: setting up uid map: Read-only file system` when starting the sandbox. The compositor prebuild failed before the workspace nextest run. Doctests also failed at sandbox startup. The logs do not establish which host setting prevented mapping.
+
+- **Evidence** · `.target/logs/failed-gate/gate-tests.log`, `test-crates-journey-wm.log` and `test-crates-doc.log` in the same directory.
+- **Source** · `tools/launch/src/sandbox.rs:182–216,239–241`, `tools/dev/src/ops/test_crates.rs:197–207,307–333`, `tools/dev/src/ops/test_crates/journey.rs:40–45`.
+- **Resolution and verification** · Provide a runner that supports the [isolated test harness](development/testing.md#harness) and user namespace UID mapping. Keep Bubblewrap and its isolation flags enabled. Run `tools/scripts/dev/sandbox true`, then `just test-crates --no-cache --doc`. Confirm that the compositor builds, nextest runs the expected suites and doctests pass.
+
+### VERIFY-02 Bash on the Nix PATH
+
+The session journey stage exited 2 with `journey-boot: bash not on the Nix PATH`. The host setup searches only PATH entries under `/nix/store/`. It found no Bash there, so the real desktop session cases did not start.
+
+- **Evidence** · `.target/logs/failed-gate/gate-journey.log`.
+- **Source** · `.justfile:179–184`, `libs/support/journey-boot/src/host.rs:40–58,73–81`.
+- **Resolution and verification** · Start the [project Nix development shell](development/launchers.md#nix-preparation) on the runner. Verify that Bash and `env` resolve through Nix store PATH entries and that the shell supplies `WM_APPS_MESA`. Keep the session sandbox and Nix path restriction. Run `just journey` and check case results and skips. Once both issues are resolved, rerun `just pre-review` and require all four gate stages and the remaining review steps to pass.
 
 ## Screenshot reports
 
