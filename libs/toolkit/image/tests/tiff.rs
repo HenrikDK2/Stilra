@@ -1,9 +1,7 @@
 //! Baseline TIFF files generated in the test decode to the expected pixels.
 
-mod tiff_fixture;
-
+use crate::tiff_fixture::{Compression, Spec, build, samples};
 use stilra_image::decode;
-use tiff_fixture::{Compression, Spec, build, samples};
 
 fn argb(alpha: u8, red: u8, green: u8, blue: u8) -> u32 {
     u32::from_be_bytes([alpha, red, green, blue])

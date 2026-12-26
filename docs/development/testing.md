@@ -4,15 +4,15 @@
 - `just journey [CASE]`: session tests; `--full`: extended.
 - `just tool journey-skips LOG`: skips.
 - `just vm-test`: session integration.
-- `python3 bin/tests/branch.py`: branch ledger.
+- `python3 tools/devtools/tests/branch.py`: branch ledger.
 
 ## Journeys
 
-Group `tests/journey_*.rs` in `tests/journeys/main.rs` or `tests/<group>/main.rs`. One module/file, one link/group, `file::case`. Use bounded waits for focus, map or reply events.
+Group journeys in `tests/<group>/main.rs`. Bound waits for focus, map and replies. Integration suites in `tests/all.rs` use `module::case`. Keep allocation probes separate.
 
-- Merge matching journeys. Preserve assertions, risks, docs and paths. Separate apps, boots, fixtures or failures.
-- Journeys and `just session` use the default [config](../../tools/fixtures/standard-config) and wallpaper. Only override functional settings.
-- Reuse [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs).
+- Merge matching journeys only. Preserve assertions, risks, docs and paths. Separate apps, boots, fixtures or failures.
+- Journeys and `just session` use default [config](../../tools/fixtures/standard-config) and wallpaper. Only override functional settings.
+- Reuse [helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs).
 - For a child’s virtual clock, call `stilra_journey::clock_page` before spawning.
 - Sandbox only, inside `tools/scripts/dev/dev`: `tools/scripts/dev/sandbox env cargo nextest run --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. [nextest.toml](../../.config/nextest.toml) kills hangs; `cargo test` collides on `XDG_RUNTIME_DIR`.
 - Sandbox clears the environment: pass `env` arguments or read `/etc/stilra/headless-fixtures`.

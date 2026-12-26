@@ -1,8 +1,6 @@
 //! JPEG decoding over a corpus generated here with a minimal baseline encoder.
 
-mod jpeg_encoder;
-
-use jpeg_encoder::{encode, smooth};
+use crate::jpeg_encoder::{encode, smooth};
 use stilra_image::{JpegScale, decode, decode_jpeg, thumbnail::Tile};
 
 /// Rounded mean of the source pixels under reduced pixel `(x, y)`, clipped at the edges.

@@ -1,9 +1,7 @@
 //! Daemon message decoding fails closed: unknown opcodes, truncation,
 //! corrupted bytes, forged counts and fd indices are errors, never panics.
 
-mod protocol_support;
-
-use protocol_support::{NODE, decode_bytes, every_event, int, message};
+use crate::protocol_support::{NODE, decode_bytes, every_event, int, message};
 use stilra_pipewire::Error;
 use stilra_pipewire::frame::{Frame, HEADER_SIZE, MessageHeader};
 use stilra_pipewire::protocol::opcode::{client_node_event, core_event};

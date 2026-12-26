@@ -1,9 +1,7 @@
 //! PNG decoding over a corpus generated here: every colour type and depth, Adam7, tRNS, limits.
 
-mod png_writer;
-
+use crate::png_writer::*;
 use png::ColorType;
-use png_writer::*;
 use stilra_image::decode;
 
 const SIZES: [(usize, usize); 5] = [(1, 1), (7, 5), (16, 16), (33, 17), (100, 3)];

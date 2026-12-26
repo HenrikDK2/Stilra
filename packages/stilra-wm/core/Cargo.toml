@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "wm-core"
 version.workspace = true
 edition.workspace = true
@@ -23,3 +24,10 @@ input-trace = []
 
 [lib]
 doctest = false
+
+# Link integration modules together. Allocation probes require their own process.
+[[test]]
+name = "all"
+
+[[test]]
+name = "robustness"

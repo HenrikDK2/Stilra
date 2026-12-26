@@ -1,9 +1,7 @@
 //! Message footers: the registry generation is exposed, unknown entries
 //! are skipped and a malformed footer is ignored.
 
-mod protocol_support;
-
-use protocol_support::{decode_bytes, message_with_footer};
+use crate::protocol_support::{decode_bytes, message_with_footer};
 use stilra_pipewire::protocol::Interface;
 use stilra_pipewire::protocol::opcode::core_event;
 
