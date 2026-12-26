@@ -2,6 +2,7 @@
 
 use super::{Desktop, Toplevel, Window};
 use crate::status::providers::{AppWindows, Workspace};
+use std::collections::HashSet;
 use stilra_wlclient::OutputId;
 use wayland_client::protocol::wl_seat::WlSeat;
 
@@ -12,6 +13,32 @@ pub struct WindowInfo {
     pub title: String,
     pub active: bool,
     pub minimized: bool,
+}
+
+/// Keep the common one- and two-name tiles allocation-free. Larger alias
+/// groups share one index across window, urgency and focus checks.
+pub(super) enum AppIds<'a> {
+    One(&'a str),
+    Pair(&'a str, &'a str),
+    Group(HashSet<&'a str>),
+}
+
+impl<'a> AppIds<'a> {
+    pub(super) fn new(ids: &'a [String]) -> Self {
+        match ids {
+            [one] => Self::One(one),
+            [one, two] => Self::Pair(one, two),
+            _ => Self::Group(ids.iter().map(String::as_str).collect()),
+        }
+    }
+
+    fn includes(&self, app: &str) -> bool {
+        match self {
+            Self::One(one) => app == *one,
+            Self::Pair(one, two) => app == *one || app == *two,
+            Self::Group(index) => index.contains(app),
+        }
+    }
 }
 
 impl Desktop {
@@ -74,7 +101,7 @@ impl Desktop {
         windows.sort_by_key(|window| window.seq);
 
         let mut ids: Vec<&str> = Vec::new();
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
 
         for window in windows {
             if !window.app.is_empty() && seen.insert(window.app.as_str()) {
@@ -87,15 +114,16 @@ impl Desktop {
 
     /// Windows of an app tile: every window whose app ID is in `ids`.
     pub fn windows_matching(&self, ids: &[String]) -> AppWindows {
+        let ids = AppIds::new(ids);
         let mut result = AppWindows::default();
 
-        for window in self.matching_windows(ids) {
+        for window in self.matching_windows(&ids) {
             result.focused |= window.active;
             result.count += 1;
             result.minimized += usize::from(window.minimized);
         }
 
-        result.urgent = self.urgent.iter().flatten().any(|app| ids.contains(app));
+        result.urgent = self.urgent.iter().flatten().any(|app| ids.includes(app));
 
         result
     }
@@ -126,7 +154,7 @@ impl Desktop {
     pub fn close_focused(&self, ids: &[String]) {
         // First active window in opening order, without sorting every match.
         let focused = self
-            .matching_windows(ids)
+            .matching_windows(&AppIds::new(ids))
             .filter(|window| window.active)
             .min_by_key(|window| window.seq);
 
@@ -178,15 +206,18 @@ impl Desktop {
         true
     }
 
-    pub(super) fn matching_windows(&self, ids: &[String]) -> impl Iterator<Item = &Toplevel> {
+    pub(super) fn matching_windows<'a>(
+        &'a self,
+        ids: &AppIds<'_>,
+    ) -> impl Iterator<Item = &'a Toplevel> {
         self.windows
             .values()
-            .filter(move |window| ids.contains(&window.app))
+            .filter(move |window| ids.includes(&window.app))
     }
 
     /// Keep opening order for menus, previews and window actions.
     fn ordered_matches(&self, ids: &[String]) -> Vec<&Toplevel> {
-        let mut windows: Vec<_> = self.matching_windows(ids).collect();
+        let mut windows: Vec<_> = self.matching_windows(&AppIds::new(ids)).collect();
         windows.sort_by_key(|window| window.seq);
 
         windows
@@ -227,7 +258,17 @@ fn dock_totals_include_aliases_and_previews_keep_opening_order() {
     let single = desktop.windows_matching(&ids[..1]);
     assert_eq!((single.count, single.minimized), (1, 0));
     assert!(single.focused && !single.urgent);
+
+    let expanded = [
+        ids[1].clone(),
+        "unused".into(),
+        ids[0].clone(),
+        ids[1].clone(),
+    ];
+    assert!(desktop.windows_matching(&expanded) == totals);
+    assert!(desktop.windows_matching(&[]) == AppWindows::default());
     let windows = desktop.app_windows(&ids);
+    assert!(desktop.app_windows(&expanded) == windows);
     assert!(windows[0].minimized && windows[1].active);
     assert_eq!(desktop.app_ids(), ["footclient", "foot"]);
 }

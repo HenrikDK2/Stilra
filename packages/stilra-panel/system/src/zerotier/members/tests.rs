@@ -52,6 +52,51 @@ fn empty_requires_verified_local_membership_and_valid_time() {
 }
 
 #[test]
+fn each_connected_directory_uses_its_lowercase_id_without_changing_the_network() {
+    use crate::zerotier::Network;
+
+    struct Directory(Vec<String>);
+    impl Client for Directory {
+        fn status(&mut self) -> Option<Vec<u8>> {
+            unreachable!()
+        }
+
+        fn directory(&mut self, id: &str) -> Option<Vec<u8>> {
+            self.0.push(id.into());
+            Some(snapshot(SELF).replace(NETWORK, id).into_bytes())
+        }
+
+        fn run(&mut self, _: &str, _: &[&str]) -> Option<Vec<u8>> {
+            unreachable!()
+        }
+    }
+
+    let second = "abcdef0123456789";
+    let network = |id: &str, connected| Network {
+        id: id.to_ascii_uppercase(),
+        connected,
+        ..Network::default()
+    };
+    let mut state = Snapshot {
+        device_id: Some(LOCAL.into()),
+        networks: vec![
+            network(NETWORK, true),
+            network("0000000000000001", false),
+            network(second, true),
+        ],
+        ..Snapshot::default()
+    };
+    let mut client = Directory(Vec::new());
+    attach(&mut client, &mut state);
+
+    assert_eq!(client.0, [NETWORK, second]);
+    assert_eq!(state.networks[0].members_updated_at, Some(100));
+    assert_eq!(state.networks[1].members_updated_at, None);
+    assert_eq!(state.networks[2].members_updated_at, Some(100));
+    assert_eq!(state.networks[2].id, second.to_ascii_uppercase());
+}
+
+#[test]
 fn reloads_atomic_replacements_and_rejects_symlinks_and_oversized_files() {
     use std::{fs, os::unix::fs::symlink};
     let root = std::env::temp_dir().join(format!("panel-member-directory-{}", std::process::id()));

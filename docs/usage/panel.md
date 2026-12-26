@@ -15,7 +15,7 @@ Icons bounce once, then every 800 ms until launch or 10 seconds.
 
 ## Window previews
 
-Hover for previews. Select to focus or restore. Scrolling updates hover. Keyboard selections stay visible.
+Previews include app aliases in window opening order. Hover for previews. Select to focus or restore. Scrolling updates hover. Keyboard selections stay visible.
 Indicators show apps starting.
 
 ## System controls
@@ -42,14 +42,14 @@ ZeroTier stays visible when stopped or disabled. Switching preserves boot settin
 **Join network** needs CLI access, 16 hex digits and sometimes approval.
 
 Check authorization and copy **My virtual IP**.
-Expand **Network and device IDs**. **Other members** includes offline [authorized devices](zerotier-directory.md), excluding yours.
+Expand **Network and device IDs**. Directory lookups use lowercase network IDs. **Other members** includes offline [authorized devices](zerotier-directory.md), excluding yours.
 [Rows](zerotier-names.md) show name, presence and address. Select for ID.
 
 **Observed addresses** may be stale. Hover or focus **Virtual IP** for **Copy**. Escape returns.
 
 ## Tray
 
-Scroll or use arrows. Enter/Space activates items. Left-click opens the menu of apps without another action. Bursts share one refresh.
+Scroll or use arrows. Enter/Space activates items. Left-click opens the menu of apps without another action. Bursts share one refresh. The tray requests new items in watcher order.
 
 Drag to reorder. Clock menus manage hidden indicators. Click the crossed microphone to unmute the default input.
 

@@ -43,6 +43,27 @@ fn one_sender_cannot_take_every_slot() {
 }
 
 #[test]
+fn snapshot_keeps_distinct_paths_in_watcher_order_and_limits_before_deduplication() {
+    let (_listener, mut tray) = tray(&format!("stilra-tray-order-{}", std::process::id()));
+    tray.lookup("org.example.App", "/Gone", None).unwrap();
+    let mut items = vec![Value::String("org.example.App/Z".into()); LIMIT];
+    items[1] = Value::String("org.example.App/A".into());
+    items.push(Value::String("org.example.App/Outside".into()));
+    let snapshot = Message::bus("Get", vec![]).reply(vec![Value::Variant(Box::new(Value::Array(
+        stilra_dbus::Type::Basic('s'),
+        items,
+    )))]);
+
+    tray.receive_snapshot(&snapshot).unwrap();
+    let paths: Vec<_> = tray
+        .lookups
+        .iter()
+        .map(|entry| entry.path.as_str())
+        .collect();
+    assert_eq!(paths, ["/Z", "/A"]);
+}
+
+#[test]
 fn dropping_items_in_snapshot_sends_remove_match() {
     use std::io::{Read, Write};
 
