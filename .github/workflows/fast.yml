@@ -80,6 +80,11 @@ jobs:
         run: |
           "$STILRA_DEV_BIN" check-crates
           "$STILRA_DEV_BIN" check-quality
+          push_base=$(git rev-parse --verify "${STILRA_CHECK_BASE}^{commit}")
+          staging_base=$(git merge-base origin/main HEAD)
+          if [[ "$push_base" != "$staging_base" ]]; then
+            STILRA_CHECK_BASE="$staging_base" "$STILRA_DEV_BIN" check-quality
+          fi
       - name: Clippy tools and desktop packages
         run: |
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
