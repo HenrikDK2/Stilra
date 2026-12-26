@@ -312,3 +312,14 @@ pub(super) fn blit(
 
     Ok(())
 }
+
+/// The focus handle overlays the client image without reserving any space.
+fn handle(frame: &mut Paint<'_>, place: &Placement, clip: Rect, surface: &Surface) -> Result<()> {
+    let color = surface.decoration.indicator.handle_color;
+    let bar = place.outline.handle_rect().clip(clip);
+    if color[3] != 0 && visible(bar) {
+        frame.fill(area(bar), premultiplied(color))?;
+    }
+
+    Ok(())
+}

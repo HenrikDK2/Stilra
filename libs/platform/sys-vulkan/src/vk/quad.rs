@@ -26,6 +26,7 @@ struct RoundedDraw {
 
 enum Texture<'a> {
     Surface(u32),
+    Edge(u32, [f32; 4]),
     Layer(&'a LayerImage),
 }
 
@@ -40,6 +41,7 @@ struct ResolvedQuad {
     height: u32,
     signal_gain: f32,
     crop: [i32; 4],
+    edge_image: [f32; 4],
     pipeline: super::ffi::Handle,
     layout: super::ffi::Handle,
 }
@@ -59,6 +61,21 @@ impl Paint<'_> {
     /// Draws texture `id` into `viewport`, clipped to `scissor`, at `opacity`.
     pub fn blit(&mut self, id: u32, viewport: Area, scissor: Area, opacity: f32) -> Result<()> {
         self.textured(Texture::Surface(id), viewport, scissor, None, opacity)
+    }
+
+    /// Repeat the nearest edge texels into a strip outside the placed image.
+    pub fn extend_edge(&mut self, id: u32, image: Area, strip: Area, opacity: f32) -> Result<()> {
+        if image.width == 0 || image.height == 0 {
+            return Err(Error::other("cannot extend an empty image"));
+        }
+
+        let edge_image = [
+            (i64::from(image.x) - i64::from(self.origin.0)) as f32,
+            (i64::from(image.y) - i64::from(self.origin.1)) as f32,
+            image.width as f32,
+            image.height as f32,
+        ];
+        self.textured(Texture::Edge(id, edge_image), strip, strip, None, opacity)
     }
 
     /// Composites a finished frame layer over the current destination at its recorded position.
@@ -93,8 +110,13 @@ impl Paint<'_> {
         let canvas = &mut self.canvas;
         let mut opaque_texels = false;
 
+        let edge_image = match texture {
+            Texture::Edge(_, uv) => uv,
+            _ => [0.; 4],
+        };
+
         let (id, binding) = match texture {
-            Texture::Surface(id) => {
+            Texture::Surface(id) | Texture::Edge(id, _) => {
                 let binding = match canvas.dmabufs.binding(id) {
                     Some(binding) => binding,
                     None => {
@@ -140,7 +162,7 @@ impl Paint<'_> {
         };
         // Opaque texels at full opacity replace the destination; skip blending.
         let opaque = opaque_texels && opacity == 1.0 && !rounded;
-        let simple = opaque && signal_gain == 1.0 && crop[2] == 0;
+        let simple = opaque && signal_gain == 1.0 && crop[2] == 0 && edge_image[2] == 0.;
 
         // Y'CbCr textures sample through their conversion's pipelines.
         let (pipeline, layout) = match ycbcr {
@@ -159,6 +181,7 @@ impl Paint<'_> {
             height,
             signal_gain,
             crop,
+            edge_image,
             pipeline,
             layout,
         })
@@ -183,6 +206,7 @@ impl Paint<'_> {
             crop: quad.crop,
         });
         let blit = shaders::Blit {
+            edge_image: quad.edge_image,
             opacity,
             signal_gain: quad.signal_gain,
             crop: quad.crop,

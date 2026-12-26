@@ -1,6 +1,6 @@
 //! The focus mark of a window that changes tile leaves no stale pixels behind.
 //!
-//! The `handle` focus style draws a bar that grows above the window's top edge, so
+//! The `handle` focus style draws a bar inside the window at its top edge, so
 //! anything that moves a tile (animated float toggle, retile, workspace slide, edge
 //! resize) must damage that strip too. Stale strips persist, so after each change
 //! settles the frame holds exactly the focused window's bands of the focus colour:
@@ -14,7 +14,7 @@ const WINDOW_HANDLE_DAMAGE: Meta = Meta {
     name: "window_handle_damage",
     risk: "a window that changes tile (float toggle, retile, workspace slide, resize, \
            also behind a blurred translucent window) leaves a stale strip of its focus \
-           handle above its old top edge",
+           handle at its old top edge",
     doc: "docs/usage/desktop.md#focus-indicator",
     paths: &[
         "packages/stilra-wm/main/src/render",
@@ -46,7 +46,7 @@ const WINDOW_OUTLINE_DAMAGE: Meta = Meta {
 const MARK: u32 = 0xfd13b7;
 /// A mark stroke is a run of at least this many mark pixels in one row.
 const LONG: usize = 24;
-/// Gaps put every tile's top edge on screen, so a handle strip above it can go stale.
+/// Gaps put every tile's top edge on screen, so stale handle strips remain visible.
 const ANIMATED: &str = "focus-indicator = always\ntheme {\n outline-active = #fd13b7\n}\n\
     gaps {\n inner = 16\n outer = 16\n}\n\
     animations {\n enabled = yes\n open = off\n close = off\n focus = off\n \
@@ -184,7 +184,8 @@ fn window_handle_damage() {
 
     stilra_journey::run(&WINDOW_HANDLE_DAMAGE, options, |journey: &mut Journey| {
         scenarios(journey, 1);
-        // Resize behind a translucent blurred window.
+        toggle(journey, 1, "return to tiled behind glass");
+        // The layout moves behind fixed glass before we resize the glass itself.
         let glass = journey.add_client();
         journey
             .client(glass)
@@ -193,6 +194,24 @@ fn window_handle_damage() {
             journey.window("journey-glass").floating
         });
         settled(journey, 1, "the glass window");
+
+        let fixed = journey.window("journey-glass").rect.unwrap();
+        let [x, y, w, h] = fixed;
+        let before = journey.frame();
+        journey.key("Super+Tab");
+        settled(journey, 1, "changed tiles behind fixed glass");
+        assert_eq!(journey.window("journey-glass").rect, Some(fixed));
+        let after = journey.frame();
+        let changed = (y + 8..y + h - 8).any(|row| {
+            (x + 8..x + w - 8).any(|column| {
+                let (x, y) = (column as usize, row as usize);
+                before.rgb(x, y) != after.rgb(x, y)
+            })
+        });
+        assert!(
+            changed,
+            "changing the background must update the glass interior"
+        );
         resize_corners(journey, 1, "journey-glass");
     });
 }

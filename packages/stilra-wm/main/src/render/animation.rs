@@ -87,6 +87,8 @@ pub struct Animations {
     test_off: bool,
     tracks: Vec<Track>,
     pub(crate) ghosts: Vec<Ghost>,
+    /// Independent of the surface id because a surface can remap during close.
+    next_snapshot: u32,
     fades: Vec<Fade>,
     pub(crate) indicator: indicator::Indicator,
     preview: preview::Preview,
@@ -101,6 +103,18 @@ pub struct Animations {
 }
 
 impl Animations {
+    /// Texture prefix 10 separates snapshots from HDR and UI textures.
+    /// Never reuse a key while a retired texture could await a GPU pass.
+    fn reserve_snapshot(&mut self) -> Option<u32> {
+        let snapshot = self.next_snapshot;
+        if snapshot >= 1 << 30 {
+            return None;
+        }
+
+        self.next_snapshot += 1;
+        Some(snapshot)
+    }
+
     /// Applies settings at startup and on reload; running animations finish.
     pub fn configure(&mut self, settings: Settings) {
         self.settings = settings;

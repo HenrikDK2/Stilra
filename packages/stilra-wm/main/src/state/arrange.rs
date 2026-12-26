@@ -121,7 +121,12 @@ impl State {
                 x_touched = true;
             }
             s.decoration.indicator.handle = marks.1;
-            s.damage_arrangement(&mut self.dirty, s.rect, s.decoration.border, active, false);
+            // The mark also changes on unrelated floating windows. Only the two
+            // tiled focus targets need activation damage and a tiled outline.
+            if active != was_active {
+                s.damage_arrangement(&mut self.dirty, s.rect, s.decoration.border, active, false);
+            }
+
             if self
                 .render
                 .anim

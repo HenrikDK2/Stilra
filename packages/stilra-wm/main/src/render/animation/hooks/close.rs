@@ -68,18 +68,14 @@ impl State {
         if let Some(span) = &mut decision {
             span.set_arg(3, 3);
         }
-        if self
-            .capture
-            .exclude
-            .mode(&self.surfaces[index], &self.surfaces)
-            .is_some()
-        {
-            return;
-        }
 
-        // The renderer keeps the image it already has. Only a small one may be read back:
-        // a multi-megabyte synchronous readback would stall the event loop.
-        let textured = self.keep_closing_texture(index);
+        let Some(snapshot) = self.render.anim.reserve_snapshot() else {
+            return;
+        };
+
+        // Keep the existing texture when possible. A large synchronous
+        // readback would stall the event loop.
+        let textured = self.keep_closing_texture(index, snapshot);
         let surface = &self.surfaces[index];
         if surface.image.upload.lazy && !textured {
             let bytes = (surface.image.w.max(0) as usize)
@@ -115,7 +111,14 @@ impl State {
             stretch: false,
             clip: None,
         });
-        let ghost = Ghost::take(surface, clock, start, textured, self.render.effects_enabled);
+        let ghost = Ghost::take(
+            surface,
+            clock,
+            start,
+            snapshot,
+            textured,
+            self.render.effects_enabled,
+        );
         self.render.anim.ghosts.push(ghost);
         self.dirty.add(start.visible());
         self.trace.push(Event::Animation("close", id, true));
@@ -123,7 +126,7 @@ impl State {
 
     /// Moves the texture of a texture-only window to its closing snapshot. An earlier
     /// snapshot of the same window still animating keeps its own image instead.
-    fn keep_closing_texture(&mut self, index: usize) -> bool {
+    fn keep_closing_texture(&mut self, index: usize, snapshot: u32) -> bool {
         let surface = &self.surfaces[index];
         let id = surface.id;
 
@@ -132,7 +135,6 @@ impl State {
             || surface.image.ten_bit
             || surface.image.w <= 0
             || surface.image.h <= 0
-            || self.render.anim.ghosts.iter().any(|ghost| ghost.id == id)
         {
             return false;
         }
@@ -140,7 +142,7 @@ impl State {
         self.render
             .gpu
             .as_mut()
-            .is_some_and(|gpu| gpu.keep_closing_texture(id))
+            .is_some_and(|gpu| gpu.keep_closing_texture(id, snapshot))
     }
 
     /// The renderer that holds these snapshots goes away.

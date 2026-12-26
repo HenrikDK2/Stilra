@@ -77,6 +77,8 @@ pub struct Blit {
     pub opacity: f32,
     pub signal_gain: f32,
     pub crop: [i32; 4],
+    /// For edge padding, the placed image in attachment pixels. Zero for a regular draw.
+    pub edge_image: [f32; 4],
 }
 
 /// Premultiplied RGBA in attachment space.
@@ -155,7 +157,8 @@ pub struct Color {
 
 const _: () = {
     use std::mem::{offset_of, size_of};
-    assert!(size_of::<Blit>() == 24 && size_of::<Fill>() == 16);
+    assert!(size_of::<Blit>() == 40 && offset_of!(Blit, edge_image) == 24);
+    assert!(size_of::<Fill>() == 16);
     assert!(size_of::<Rounded>() == 36 && offset_of!(Rounded, opacity) == 32);
     assert!(size_of::<Blur>() == 56 && offset_of!(Blur, src_offset) == 48);
     assert!(offset_of!(Blur, norm) == 44);

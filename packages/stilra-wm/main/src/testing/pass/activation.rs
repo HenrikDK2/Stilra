@@ -54,3 +54,71 @@ fn activating_visible_tiles_damages_marks_but_raising_floats_repaints_content() 
     let raised = state.model.rect(first).unwrap();
     assert!(state.dirty.iter().any(|rect| rect.clip(raised) == raised));
 }
+
+#[stilra_unit::test]
+fn tiled_hover_marks_preserve_an_unrelated_floating_outline() {
+    use crate::state::State;
+    let (mut harness, socket) = PassHarness::new(false);
+    let mut client = Client::connect(socket).unwrap();
+    client.dispatch().unwrap();
+    harness.dispatch_and_flush();
+    client.dispatch().unwrap();
+
+    for name in ["left", "right", "float"] {
+        client.create_window(name, 0x123456);
+    }
+
+    client.dispatch().unwrap();
+    harness.dispatch_and_flush();
+    harness.map_toplevels(3);
+    let [a, b, float] = [0, 1, 2].map(|index| harness.surface_id(index));
+    let (_display, mut state) = harness.into_parts();
+    assert!(
+        state
+            .model
+            .set_float(float, true, Rect::new(12, 12, 120, 100))
+    );
+    state.model.focus(a);
+    state.configure_indicator(wm_core::config::FocusIndicator {
+        style: wm_core::config::IndicatorStyle::Outline,
+        ..Default::default()
+    });
+    state.arrange();
+
+    let index = state.surfaces.iter().position(|s| s.id == float).unwrap();
+    let surface = &mut state.surfaces[index];
+    let content = surface.content();
+    surface.content.pixels = None;
+    surface.image.w = content.w;
+    surface.image.h = content.h;
+    surface.image.alpha = true;
+    surface.image.pixels = crate::state::PixelStorage::new((content.w * content.h * 4) as usize);
+    surface.image.pixels.fill(255);
+    surface.image.pixels[..4].fill(0);
+    state.update_outline_corners(index, None);
+
+    let outline = |state: &State| {
+        let surface = state.surfaces.iter().find(|s| s.id == float).unwrap();
+        assert!(surface.decoration.border);
+        let tile = surface.rect.unwrap();
+        assert!(crate::render::outline::Outline::for_surface(surface, tile).rounded());
+        for effects in [false, true] {
+            assert!(crate::render::visibility::occluder(state, surface, tile, effects).is_none());
+        }
+
+        (
+            surface.rect,
+            surface.decoration.tiled_outline,
+            surface.decoration.indicator.marked,
+        )
+    };
+    let (rect, tiled, marked) = outline(&state);
+    assert!(rect.is_some() && !tiled && !marked);
+
+    state.pointer_focus(b);
+    assert!(state.arrange_focus_only(Some(a), b));
+    let fast = outline(&state);
+    assert_eq!(fast, (rect, false, true));
+    state.arrange();
+    assert_eq!(outline(&state), fast);
+}

@@ -1,6 +1,6 @@
 # Desktop basics
 
-Windows, workspaces and focus. See also [panel](panel.md) and [shortcuts](shortcuts.md).
+See also [panel](panel.md) and [shortcuts](shortcuts.md).
 
 Changing [HDR](display.md#hdr) preserves other monitors’ runtime reference white.
 
@@ -8,7 +8,7 @@ Desktop probes check popup scaling, capture resizing, delayed releases, selectio
 
 ## Workspaces
 
-Windows tile automatically across ten workspaces, which remember their layouts. Minimized windows stay with their assigned workspace.
+Windows tile automatically. Ten workspaces retain layouts and minimized windows. Growing tiles repeat edge pixels until clients respond.
 
 - Hovering a window focuses it after 28 ms. `focus-follows-mouse = no` turns this off, across monitors too.
 - Hold **Mod+W** for previews, select by mouse or Tab, then release. Escape cancels.
@@ -29,7 +29,7 @@ A drag keeps its grab outside the window until release; hiding or closing the wi
 
 ## Focus indicator
 
-With several windows, keyboard and pointer changes fade in a handle on the focused one; hold Mod to keep it. Set `focus-indicator = always` or `off`, or `focus-indicator-style = outline`. Background apps can request attention without stealing focus.
+With several windows, keyboard or pointer focus reveals a fading handle inside the top edge. Hold Mod to keep it. Set `focus-indicator = always` or `off`, or `focus-indicator-style = outline`. Background apps can request attention without stealing focus.
 
 ## XWayland
 

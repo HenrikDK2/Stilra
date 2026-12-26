@@ -11,6 +11,7 @@ use wm_core::layout::Rect;
 pub(crate) struct Ghost {
     /// Id of the closed surface, for tracing.
     pub id: u32,
+    pub snapshot: u32,
     pub(super) clock: Clock,
     start: Visual,
     /// The renderer holds the image; `pixels` is empty.
@@ -37,6 +38,7 @@ impl Ghost {
         surface: &mut crate::state::Surface,
         clock: Clock,
         start: Visual,
+        snapshot: u32,
         textured: bool,
         effects: bool,
     ) -> Self {
@@ -54,6 +56,7 @@ impl Ghost {
         } = Picture::of(surface, start.base);
         Self {
             id: surface.id,
+            snapshot,
             clock,
             start,
             textured,

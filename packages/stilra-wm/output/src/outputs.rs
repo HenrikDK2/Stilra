@@ -140,14 +140,66 @@ impl Output {
         (canvas_x, canvas_y)
     }
 
-    /// Global logical point to canvas, clamped into this output.
-    pub fn to_canvas_inside(&self, point: (f64, f64)) -> (f64, f64) {
-        let (x, y) = self.to_canvas(point);
-        let r = self.canvas;
-
+    /// Pointer coordinates keep the last logical unit continuous all the way
+    /// to the physical edge, even if fractional scaling rounded the extent.
+    pub fn pointer_logical(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        let factor = self.scale.factor();
+        let axis = |point: f64, start: i32, pixels: i32, units: i32| {
+            let at = point - f64::from(start);
+            let last = f64::from(units.saturating_sub(1));
+            let edge = last * factor;
+            if at < edge || f64::from(pixels) <= edge {
+                at / factor
+            } else {
+                last + (at - edge) / (f64::from(pixels) - edge)
+            }
+        };
+        let canvas = self.canvas;
+        let (width, height) = self.logical_size();
         (
-            x.clamp(f64::from(r.x), f64::from(r.x + r.w) - 1.),
-            y.clamp(f64::from(r.y), f64::from(r.y + r.h) - 1.),
+            f64::from(self.position.0) + axis(x, canvas.x, canvas.w, width),
+            f64::from(self.position.1) + axis(y, canvas.y, canvas.h, height),
+        )
+    }
+
+    /// Keep subpixels inside a display. Outside it, land on the edge pixel.
+    pub fn to_canvas_inside(&self, point: (f64, f64)) -> (f64, f64) {
+        let factor = self.scale.factor();
+        let axis = |at: f64, start: i32, pixels: i32, units: i32| {
+            let min = f64::from(start);
+            let end = min + f64::from(pixels);
+            if pixels <= 0 || units <= 0 || at.is_nan() || at <= 0. {
+                return min;
+            }
+
+            if at >= f64::from(units) {
+                return end - 1.;
+            }
+
+            let last = f64::from(units - 1);
+            let edge = last * factor;
+            let position = if at <= last {
+                min + at * factor
+            } else {
+                min + edge + (at - last) * (f64::from(pixels) - edge)
+            };
+            position.min(end.next_down())
+        };
+        let canvas = self.canvas;
+        let (width, height) = self.logical_size();
+        (
+            axis(
+                point.0 - f64::from(self.position.0),
+                canvas.x,
+                canvas.w,
+                width,
+            ),
+            axis(
+                point.1 - f64::from(self.position.1),
+                canvas.y,
+                canvas.h,
+                height,
+            ),
         )
     }
 }
@@ -184,20 +236,30 @@ pub fn index_at(outputs: &[Output], point: (f64, f64)) -> usize {
 }
 
 fn nearest(outputs: &[Output], area: impl Fn(&Output) -> Rect, (x, y): (f64, f64)) -> usize {
-    let distance = |output: &Output| {
+    let mut best = f64::INFINITY;
+    let mut nearest = 0;
+    for (index, output) in outputs.iter().enumerate() {
         let r = area(output);
-        let dx = (f64::from(r.x) - x)
-            .max(x - f64::from(r.x + r.w - 1))
-            .max(0.);
-        let dy = (f64::from(r.y) - y)
-            .max(y - f64::from(r.y + r.h - 1))
-            .max(0.);
-        dx * dx + dy * dy
-    };
+        if r.w <= 0 || r.h <= 0 {
+            continue;
+        }
 
-    (0..outputs.len())
-        .min_by(|&a, &b| distance(&outputs[a]).total_cmp(&distance(&outputs[b])))
-        .unwrap_or(0)
+        let dx = x - f64::from(r.x);
+        let dy = y - f64::from(r.y);
+        if (0.0..f64::from(r.w)).contains(&dx) && (0.0..f64::from(r.h)).contains(&dy) {
+            return index;
+        }
+
+        let dx = (-dx).max(dx - f64::from(r.w - 1)).max(0.);
+        let dy = (-dy).max(dy - f64::from(r.h - 1)).max(0.);
+        let distance = dx * dx + dy * dy;
+        if distance < best {
+            best = distance;
+            nearest = index;
+        }
+    }
+
+    nearest
 }
 
 /// Like [`index_at`] for a point in the global logical space.

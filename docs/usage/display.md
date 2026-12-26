@@ -6,7 +6,7 @@
 Connectors identify serial-less displays.
 [Greeter handoff](display-handoff.md) keeps the picture through login.
 
-Monitors independently control refresh rate, HDR, variable refresh and color profile. GPU limits lower added displays’ refresh, then resolution, then disable them with an explanatory banner.
+Each monitor controls refresh, HDR, variable refresh and color profile. GPU limits reduce new displays’ refresh, then resolution, before disabling them with an explanatory banner.
 
 Targeted HDR preserves other monitors’ runtime white. `--persist` reports save failures without reverting live changes.
 
@@ -22,7 +22,7 @@ output {
 }
 ```
 
-`xwayland-scale` selects native or upscaled X11 rendering.
+`xwayland-scale` selects native or upscaled X11 rendering. Rounded outlines follow scale changes.
 
 Bilinear filtering preserves 1/256-pixel crops, rounding once across transforms. Fractional crops use software, sometimes copying GPU buffers.
 

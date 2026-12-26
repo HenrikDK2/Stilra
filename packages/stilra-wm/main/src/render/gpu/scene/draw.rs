@@ -108,7 +108,12 @@ pub(in super::super) fn draw(
         _ => false,
     };
 
-    if let Some(color) = solid_color(state, surface) {
+    let solid_pixel = solid_color(state, surface);
+    if crate::render::pad::active(surface) {
+        draw_padding(frame, surface, &place, content, solid_pixel, opacity)?;
+    }
+
+    if let Some(color) = solid_pixel {
         solid(frame, &place, clip, color, opacity)?;
         if let Some(span) = &mut draw
             && opacity != 0.
@@ -161,16 +166,8 @@ pub(in super::super) fn draw(
         border(frame, place.outline, clip, color)?;
     }
 
-    // Draw the handle over the client image, without reserving any space.
-    if focus && color.is_some() && surface.decoration.indicator.handle_color[3] != 0 {
-        let bar = place.outline.handle_rect().clip(clip);
-
-        if visible(bar) {
-            frame.fill(
-                area(bar),
-                premultiplied(surface.decoration.indicator.handle_color),
-            )?;
-        }
+    if focus && color.is_some() {
+        super::handle(frame, &place, clip, surface)?;
     }
 
     if focus {
@@ -323,4 +320,27 @@ fn record_draw(
     span.set_arg(1, pixels(area));
     span.set_arg(2, flags);
     span.set_arg(3, if solid.is_some() { 3 } else { 2 });
+}
+
+/// Only paint the exposed strips, never blend the client image twice.
+fn draw_padding(
+    frame: &mut Paint<'_>,
+    surface: &Surface,
+    place: &Placement,
+    content: Rect,
+    solid_pixel: Option<[u8; 4]>,
+    opacity: f32,
+) -> Result<()> {
+    if visible(content) && visible(place.image) {
+        for strip in content.subtract(place.image) {
+            if let Some([b, g, r, a]) = solid_pixel {
+                let rgba = [r, g, b, a].map(|value| f32::from(value) * opacity / 255.);
+                frame.fill(area(strip), rgba)?;
+            } else if !lazy::without_texture(surface) && !lazy::shadowless(surface) {
+                frame.extend_edge(surface.id, area(place.image), area(strip), opacity)?;
+            }
+        }
+    }
+
+    Ok(())
 }
