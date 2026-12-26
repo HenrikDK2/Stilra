@@ -2,10 +2,15 @@ use super::*;
 
 #[test]
 fn rounded_crop_matches_blit_and_foreign_devices_are_refused() {
-    let (_producer, mut canvas, texture) = match imported() {
+    let ImportedFrame {
+        producer: _producer,
+        mut canvas,
+        texture,
+    } = match imported() {
         Ok(value) => value,
         Err(error) => return eprintln!("skipped: Vulkan dma-buf unavailable: {error}"),
     };
+
     let area = Area {
         x: 0,
         y: 0,

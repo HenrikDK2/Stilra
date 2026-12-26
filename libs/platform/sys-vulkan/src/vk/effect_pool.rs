@@ -1,6 +1,6 @@
 //! Per-canvas pool of effect images and the blur caches kept across frames.
 use super::QuadPipelines;
-use super::blur_kernel::Kernels;
+use super::blur_kernel::{GridKernel, Kernels};
 use super::layers::{EffectImage, Kind};
 use std::collections::HashMap;
 use std::io::Result;
@@ -30,7 +30,7 @@ pub(super) struct CacheImage {
     pub written: bool,
     /// Allocated only while a new cache is being populated in tiles.
     pub coverage: Vec<bool>,
-    pub kernel: Option<(i32, u32, i32, bool)>,
+    pub kernel: Option<GridKernel>,
     pub pending: bool,
 }
 

@@ -10,7 +10,7 @@
 //! paint.blurred(&blurred, target)?;
 //! ```
 mod frosted;
-use super::blur_kernel::Kernels;
+use super::blur_kernel::{GridKernel, Kernels};
 use super::canvas::{Area, Paint};
 use super::constants::VK_SUBPASS_CONTENTS_INLINE;
 use super::ffi::*;
@@ -52,13 +52,13 @@ impl BlurSpec {
         (first, last)
     }
 
-    pub(super) fn kernel(self) -> (i32, u32, i32, bool) {
-        (
-            self.scale,
-            self.sigma.to_bits(),
-            self.reach,
-            self.scale == 4 && self.smooth,
-        )
+    pub(super) fn kernel(self) -> GridKernel {
+        GridKernel {
+            scale: self.scale,
+            sigma_bits: self.sigma.to_bits(),
+            reach: self.reach,
+            smooth: self.scale == 4 && self.smooth,
+        }
     }
 
     pub(super) fn valid(&self, area: Area) -> bool {
