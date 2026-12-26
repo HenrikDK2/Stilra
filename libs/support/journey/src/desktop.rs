@@ -68,7 +68,7 @@ pub(crate) fn wallpaper_binary() -> PathBuf {
     profile_dir(&std::env::current_exe().expect("test executable path")).join(WALLPAPER)
 }
 
-/// Builds the wallpaper app beside the test executable when it is missing, so no entry point
+/// Builds the wallpaper app beside the test executable through Cargo’s freshness check, so no entry point
 /// (nextest, `cargo test -p X`, CI) needs a build step of its own. Runs before the case
 /// environment is entered, while cargo still has its own HOME and toolchain. Cargo's target
 /// directory lock serialises concurrent cases; the finished binary appears atomically.
@@ -76,17 +76,22 @@ pub(crate) fn ensure_wallpaper() {
     let exe = std::env::current_exe().expect("test executable path");
     let dir = profile_dir(&exe);
 
-    if dir.join(WALLPAPER).is_file() {
+    // Only the re-executed case lacks the caller's Cargo environment.
+    if std::env::var_os(crate::env::ROOT).is_some() {
         return;
     }
 
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    build_wallpaper(&dir, std::process::Command::new(cargo));
+}
+
+fn build_wallpaper(dir: &Path, mut cargo: std::process::Command) {
     let profile = match dir.file_name().and_then(|n| n.to_str()) {
         Some("debug") | None => "dev",
         Some(name) => name,
     };
     let target = dir.parent().expect("target folder");
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let status = std::process::Command::new(cargo)
+    let status = cargo
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."))
         .args(["build", "--locked", "--profile", profile, "-p", WALLPAPER])
         .args(["--features", "stilra-sys/test-switches", "--target-dir"])
@@ -106,4 +111,20 @@ pub(crate) fn wallpaper_config(root: &Path) -> PathBuf {
     std::fs::write(&path, Desktop::Standard.config("")).expect("write the standard config");
 
     path
+}
+
+#[test]
+fn existing_wallpaper_still_runs_cargo() {
+    let root = stilra_test::Sandbox::new("wallpaper-build");
+    let dir = root.create_dir("debug");
+    std::fs::write(dir.join(WALLPAPER), "stale").unwrap();
+    let mut cargo = std::process::Command::new("sh");
+    cargo
+        .args(["-c", r#"test "$0" = build && echo current > "$OUT""#])
+        .env("OUT", dir.join(WALLPAPER));
+    build_wallpaper(&dir, cargo);
+    assert_eq!(
+        std::fs::read_to_string(dir.join(WALLPAPER)).unwrap(),
+        "current\n"
+    );
 }

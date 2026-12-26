@@ -14,11 +14,7 @@ use crate::x11::{
 
 use std::io::{self, Write};
 use std::path::Path;
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
-
+use std::sync::mpsc;
 use std::time::Duration;
 
 const SELECTION_REQUEST: u8 = 30;
@@ -76,17 +72,24 @@ fn holder(x: &mut X, label: &str, color: u32) -> io::Result<u32> {
     Ok(id)
 }
 
-/// Sets `flag` once a byte arrives on `fifo`.
-fn on_byte(fifo: &Path) -> Arc<AtomicBool> {
-    let flag = Arc::new(AtomicBool::new(false));
-    let (set, fifo) = (flag.clone(), fifo.to_path_buf());
+fn on_byte(fifo: &Path) -> mpsc::Receiver<io::Result<()>> {
+    let (sender, receiver) = mpsc::channel();
+    let fifo = fifo.to_path_buf();
     std::thread::spawn(move || {
-        if crate::x11_clients::wait_byte(&fifo).is_ok() {
-            set.store(true, Ordering::SeqCst);
+        if let Err(mpsc::SendError(Err(error))) = sender.send(crate::x11_clients::wait_byte(&fifo))
+        {
+            eprintln!("{}: {error}", fifo.display());
         }
     });
+    receiver
+}
 
-    flag
+fn received(reader: &mpsc::Receiver<io::Result<()>>) -> io::Result<bool> {
+    match reader.try_recv() {
+        Ok(result) => result.map(|()| true),
+        Err(mpsc::TryRecvError::Empty) => Ok(false),
+        Err(mpsc::TryRecvError::Disconnected) => Err(io::ErrorKind::BrokenPipe.into()),
+    }
 }
 
 /// The FIFOs and log of an [`own`] client.
@@ -132,8 +135,8 @@ pub fn own(mut x: X, label: &str, color: u32, owner: &Owner, text: &str) -> io::
     let mut out = log_to(owner.log)?;
     out.write_all(b"ready\n")?;
 
-    while !stop.load(Ordering::SeqCst) {
-        if !taken && copy.load(Ordering::SeqCst) {
+    while !received(&stop)? {
+        if !taken && received(&copy)? {
             let body = [window, clipboard, 0].map(u32::to_le_bytes).concat();
             x.request(OP_SET_SELECTION_OWNER, 0, &body)?;
             out.write_all(b"owned\n")?;
@@ -239,9 +242,13 @@ pub fn paste(mut x: X, label: &str, color: u32, fifo: &Path, log: &Path) -> io::
         .concat();
     x.request(OP_CONVERT_SELECTION, 0, &body)?;
     let start = stilra_sys::time::monotonic_ns();
+    let end = stilra_test::Deadline::after(Duration::from_nanos(PASTE_LIMIT_NS));
+    x.deadline(end);
 
     let property = loop {
-        if stilra_sys::time::monotonic_ns() - start > PASTE_LIMIT_NS {
+        if end.remaining().is_zero()
+            || stilra_sys::time::monotonic_ns().saturating_sub(start) > PASTE_LIMIT_NS
+        {
             return out.write_all(b"timeout\n");
         }
 
@@ -257,8 +264,6 @@ pub fn paste(mut x: X, label: &str, color: u32, fifo: &Path, log: &Path) -> io::
         }
     };
 
-    x.set_read_timeout(None)?;
-
     if property == 0 {
         return out.write_all(b"refused\n");
     }
@@ -268,7 +273,20 @@ pub fn paste(mut x: X, label: &str, color: u32, fifo: &Path, log: &Path) -> io::
     if value.as_ref().is_some_and(|(kind, _)| *kind == incr) {
         let mut text = Vec::new();
         loop {
-            let event = x.read32()?;
+            if end.remaining().is_zero() {
+                return out.write_all(b"timeout\n");
+            }
+            let event = match x.read32() {
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    return out.write_all(b"timeout\n");
+                }
+                result => result?,
+            };
             if property_change(&event, window, property) != Some(false) {
                 continue;
             }

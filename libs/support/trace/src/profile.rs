@@ -166,7 +166,10 @@ pub fn phase_tagged(name: &'static str, tag: u64) {
 #[inline]
 pub fn phase_once(name: &'static str, seen: &std::sync::atomic::AtomicBool) {
     if !seen.swap(true, std::sync::atomic::Ordering::Relaxed) {
-        phase(name);
+        mark(false, || (name, [0; 4]));
+        if !startup::record(name, None) {
+            seen.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 }
 

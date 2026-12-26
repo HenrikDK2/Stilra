@@ -22,7 +22,7 @@ use std::{
 };
 
 /// Set in the re-executed process: the case's private root.
-const ROOT: &str = "STILRA_JOURNEY_ROOT";
+pub(crate) const ROOT: &str = "STILRA_JOURNEY_ROOT";
 /// Read before the re-exec: `1` gives the case a cold (disabled) Mesa shader cache.
 const COLD: &str = "STILRA_JOURNEY_COLD_CACHE";
 /// Lavapipe threads per case when the caller sets none (R0: 1-2 on 4 cores).

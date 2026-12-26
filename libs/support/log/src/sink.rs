@@ -105,7 +105,7 @@ impl Sink {
         if dropped != 0 {
             self.pending.push(format!(
                 "wall={} mono_ns={} pid={} level=Warn component={} \
-                 category=logger dropped={dropped} msg=log queue full\n",
+                 category=logger dropped={dropped} msg=log queue full or flush unconfirmed\n",
                 super::wall().as_secs(),
                 stilra_sys_runtime::time::monotonic_ns(),
                 std::process::id(),

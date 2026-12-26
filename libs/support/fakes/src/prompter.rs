@@ -76,28 +76,44 @@ pub fn wait_owned(peer: &mut Peer, name: &str) -> Result<()> {
     let rule = stilra_dbus::owner_changed_rule(name);
     let serial = peer.bus.add_match(&rule)?;
     peer.reply_to(serial)?;
-    let ask = Message::bus("NameHasOwner", vec![string(name)]);
-    let serial = peer.send(ask)?;
-
-    if peer.reply_to(serial)?.body == [Value::Bool(true)] {
-        return Ok(());
-    }
-
-    peer.receive(|message| {
-        message.member.as_deref() == Some("NameOwnerChanged")
-            && message
-                .body
-                .first()
-                .is_some_and(|first| text(first) == name)
-            && message
-                .body
-                .get(2)
-                .is_some_and(|owner| !text(owner).is_empty())
-    })
-    .map(drop)
+    wait_current(
+        peer,
+        name,
+        stilra_test::Deadline::after(crate::bus::TIMEOUT),
+    )
 }
 
-/// The unique name that owns `name`.
+fn wait_current(peer: &mut Peer, name: &str, end: stilra_test::Deadline) -> Result<()> {
+    loop {
+        if end.remaining().is_zero() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        let serial = peer.send(Message::bus("NameHasOwner", vec![string(name)]))?;
+        let reply = peer.receive_before(end, |m| m.reply_serial == Some(serial))?;
+        match reply.body.as_slice() {
+            [Value::Bool(true)] => return Ok(()),
+            [Value::Bool(false)] => {}
+            _ => {
+                return Err(crate::bus::failed(format!(
+                    "NameHasOwner: {:?}",
+                    reply.body
+                )));
+            }
+        }
+        peer.receive_before(end, |message| {
+            message.member.as_deref() == Some("NameOwnerChanged")
+                && message
+                    .body
+                    .first()
+                    .is_some_and(|first| text(first) == name)
+                && message
+                    .body
+                    .get(2)
+                    .is_some_and(|owner| !text(owner).is_empty())
+        })?;
+    }
+}
+
 pub fn owner_of(peer: &mut Peer, name: &str) -> Result<String> {
     let serial = peer.send(Message::bus("GetNameOwner", vec![string(name)]))?;
     Ok(text(&peer.reply_to(serial)?.body[0]).into())
@@ -116,4 +132,32 @@ pub fn forge_owner_changed(peer: &mut Peer, target: &str) -> Result<()> {
     forged.destination = Some(target.into());
 
     peer.send(forged).map(drop)
+}
+
+#[test]
+fn stale_acquisition_requires_another_query() {
+    let Some(bus) = stilra_dbus::testing::TestBus::start() else {
+        assert!(!stilra_test::needs(
+            "ownership",
+            "dbus-daemon",
+            Err("not installed".into())
+        ));
+        return;
+    };
+    let mut peer = Peer::connect(bus.address()).unwrap();
+    let serial = peer
+        .bus
+        .add_match(&stilra_dbus::owner_changed_rule(NAME))
+        .unwrap();
+    peer.reply_to(serial).unwrap();
+    let mut owner = Peer::connect(bus.address()).unwrap();
+    owner.claim(NAME).unwrap();
+    owner.release(NAME).unwrap();
+    let deadline = stilra_test::Deadline::after(std::time::Duration::from_millis(100));
+    assert_eq!(
+        wait_current(&mut peer, NAME, deadline).unwrap_err().kind(),
+        std::io::ErrorKind::TimedOut
+    );
+    owner.claim(NAME).unwrap();
+    wait_owned(&mut peer, NAME).unwrap();
 }

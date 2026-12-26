@@ -46,12 +46,18 @@ fn threshold_matches_the_full_scan_even_with_different_clipping() {
         after.bgra[12] = 6;
         after.bgra[width * height * 4 - 3] = 17;
         for rect in [[0, 0, 5, 4], [-2, -2, 4, 4], [3, 0, 2, 4], [5, 0, 2, 1]] {
-            let expected = before
-                .pixels(rect)
-                .zip(after.pixels(rect))
-                .map(|((_, _, a), (_, _, b))| distance(a, b))
-                .max()
-                .unwrap_or(0);
+            let a: std::collections::BTreeMap<_, _> =
+                before.pixels(rect).map(|(x, y, p)| ((x, y), p)).collect();
+            let b: std::collections::BTreeMap<_, _> =
+                after.pixels(rect).map(|(x, y, p)| ((x, y), p)).collect();
+            let expected = if a.keys().eq(b.keys()) {
+                a.iter()
+                    .map(|(pos, p)| distance(*p, b[pos]))
+                    .max()
+                    .unwrap_or(0)
+            } else {
+                u8::MAX
+            };
             assert_eq!(max_difference(&before, &after, rect), expected);
             for tolerance in [0, 5, 6, 16, 17, 255] {
                 assert_eq!(
@@ -106,4 +112,18 @@ fn frame_queries_answer_like_the_plain_ones() {
         counts.len() > 5,
         "the frame tells the queries apart: {counts:?}"
     );
+}
+
+#[test]
+fn resize_preserves_coordinates_and_detects_trailing_pixels() {
+    let frame = blank();
+    let mut other = Frame {
+        width: 4,
+        height: 5,
+        bgra: vec![0; 80],
+    };
+    other.bgra[4 * 4] = 23;
+    assert_eq!(max_difference(&frame, &other, [0, 1, 1, 1]), 23);
+    assert_eq!(whole_difference(&frame, &other), 255);
+    assert_eq!(whole_difference(&other, &frame), 255);
 }

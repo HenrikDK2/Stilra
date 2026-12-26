@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::thread::{JoinHandle, spawn};
 use stilra_fakes::x11::X;
@@ -16,21 +16,35 @@ pub const XI: u8 = 131;
 pub type Request = (u8, u8, Vec<u8>);
 
 pub struct Server {
-    path: PathBuf,
+    path: Fixture,
     requests: Receiver<Request>,
     thread: JoinHandle<()>,
 }
 
-pub fn unique(name: &str) -> PathBuf {
-    static COUNT: AtomicU32 = AtomicU32::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "stilra-x11-{}-{}",
-        std::process::id(),
-        COUNT.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).expect("temp dir");
+#[derive(Clone)]
+pub struct Fixture {
+    _root: Arc<stilra_test::Sandbox>,
+    path: PathBuf,
+}
 
-    dir.join(name)
+impl AsRef<Path> for Fixture {
+    fn as_ref(&self) -> &Path {
+        &self.path
+    }
+}
+impl std::ops::Deref for Fixture {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.path
+    }
+}
+
+pub fn unique(name: &str) -> Fixture {
+    let root = Arc::new(stilra_test::Sandbox::new("stilra-x11"));
+    Fixture {
+        path: root.join(name),
+        _root: root,
+    }
 }
 
 pub fn reply(data: u8, fields: &[u8]) -> Vec<u8> {
@@ -136,10 +150,10 @@ impl Server {
     }
 }
 
-pub fn fifo() -> PathBuf {
+pub fn fifo() -> Fixture {
     let path = unique("fifo");
     let status = std::process::Command::new("mkfifo")
-        .arg(&path)
+        .arg(&*path)
         .status()
         .expect("mkfifo");
     assert!(status.success());
@@ -147,16 +161,16 @@ pub fn fifo() -> PathBuf {
     path
 }
 
-/// Queue `count` bytes and keep the pipe open: a reader that opens late still finds them.
+/// Keep only a reader after feeding so a short input cannot leave a writer held by the join.
 pub fn feed(fifo: &Path, count: usize) -> std::fs::File {
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
         .open(fifo)
         .expect("open fifo");
+    let reader = std::fs::File::open(fifo).expect("retain queued bytes");
     file.write_all(&vec![b'x'; count]).expect("write fifo");
-
-    file
+    reader
 }
 
 pub fn word(body: &[u8], at: usize) -> u32 {
@@ -176,7 +190,7 @@ pub fn run(
     thread.join().expect("client");
     drop(held);
 
-    drop(std::fs::remove_file(fifo));
+    std::fs::remove_file(fifo).expect("remove fifo");
     // The client's socket closed with the thread: the server sees EOF and returns.
     server.finish()
 }

@@ -27,9 +27,7 @@ pub const CASE: Case = Case {
 };
 
 fn page_visible(frame: &Frame) -> bool {
-    let at = 405 * frame.stride as usize + 405 * 4;
-
-    frame.pixels.get(at..at + 3) == Some(&PAGE[..])
+    frame.bgr(405, 405) == Some(PAGE)
 }
 
 fn prepare(desktop: &Desktop) -> io::Result<()> {
@@ -66,8 +64,7 @@ fn steps(desktop: &mut Desktop) -> io::Result<()> {
             return Ok(());
         }
 
-        let at = 405 * frame.stride as usize + 405 * 4;
-        let pixel = frame.pixels.get(at..at + 3).map(<[u8]>::to_vec);
+        let pixel = frame.bgr(405, 405);
 
         if seen.last() != Some(&pixel) {
             seen.push(pixel);

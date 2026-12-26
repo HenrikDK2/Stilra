@@ -1,4 +1,4 @@
-use super::{CONSUMED, THEME, viewer_path};
+use super::{THEME, viewer_path};
 use crate::Journey;
 use std::path::{Path, PathBuf};
 use stilra_wm_control::Compositor;
@@ -88,7 +88,6 @@ impl<'a> FilesFixture<'a> {
 
     /// Wait for the Files surface. Directory readiness remains a separate condition.
     pub fn launch<C: Compositor>(self, journey: &mut Journey<C>, folder: &Path) -> RunningFiles {
-        CONSUMED.set((0, 0));
         let config = journey.home().join("files-journey.conf");
         std::fs::write(&config, self.source()).expect("Files config");
         let args = [

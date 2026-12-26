@@ -153,3 +153,45 @@ fn outcome(args: &Args, test: &Test, path: &str) -> Outcome {
         }
     }
 }
+
+#[test]
+fn exact_execution_observes_ignore_panics_and_results() {
+    let execute = |line: &str| {
+        let args = Args::parse(line.split_whitespace().map(str::to_owned)).unwrap();
+        let make = |name, run, ignore, should_panic| Test {
+            module: "pkg::cases",
+            name,
+            run,
+            ignore,
+            should_panic,
+        };
+        run(
+            &args,
+            vec![
+                make("pass", || Ok(()), None, ShouldPanic::No),
+                make("passed", || Err("failure".into()), None, ShouldPanic::No),
+                make(
+                    "ignored",
+                    || Err("ignored".into()),
+                    Some("reason"),
+                    ShouldPanic::No,
+                ),
+                make(
+                    "panic",
+                    || panic!("expected"),
+                    None,
+                    ShouldPanic::With("expected"),
+                ),
+            ],
+        )
+    };
+    for (name, status) in [
+        ("cases::pass", 0),
+        ("cases::passed", 101),
+        ("cases::panic", 0),
+        ("cases::ignored", 0),
+        ("cases::ignored --ignored", 101),
+    ] {
+        assert_eq!(execute(&format!("--exact --nocapture {name}")), status);
+    }
+}

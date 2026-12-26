@@ -125,7 +125,12 @@ fn session_segments_grow_prune_and_merge_into_the_dump() {
         .unwrap();
     let hidden = sandbox.join("hidden.seg");
     std::fs::rename(&oldest, &hidden).unwrap();
-    let tail = events(&profile::snapshot());
+    let incomplete = profile::snapshot();
+    let tail = events(&incomplete);
+    assert_eq!(incomplete.dropped(), full.len() - tail.len());
+    let failed = sandbox.create_dir("failed");
+    assert!(profile::link_session_segments(&failed).is_err());
+    assert!(!failed.join("session-segments/index.json").exists());
     std::fs::rename(hidden, oldest).unwrap();
     assert!(!tail.is_empty() && tail.len() < full.len());
     assert!(full.ends_with(&tail));
@@ -170,4 +175,31 @@ fn session_segments_grow_prune_and_merge_into_the_dump() {
     std::os::unix::fs::symlink(directory, own.join("session-segments")).unwrap();
     assert_whole_dump(&own, &marker);
     assert_whole_dump(&repeated, &marker);
+
+    check_write_failure_and_restart(&sandbox, directory);
+}
+
+fn check_write_failure_and_restart(sandbox: &Sandbox, directory: &str) {
+    let before = number(&status(), "dropped_samples");
+    let saved = sandbox.join("saved");
+    std::fs::rename(directory, &saved).unwrap();
+    std::fs::write(directory, "writer must fail").unwrap();
+    for index in 0..EVENTS {
+        stilra_trace::instant!("write-failure", [index, 0, 0, 0]);
+    }
+    settle();
+    let failed = status();
+    assert!(number(&failed, "dropped_samples") > before, "{failed}");
+    std::fs::remove_file(directory).unwrap();
+    std::fs::rename(saved, directory).unwrap();
+    assert!(profile::snapshot().dropped() >= number(&failed, "dropped_samples") as usize);
+
+    let pending = profile::snapshot_deferred();
+    let retained = profile::snapshot();
+    profile::start();
+    let prior = pending.finish();
+    assert_eq!(
+        prior.samples().len() + prior.dropped(),
+        retained.samples().len() + retained.dropped()
+    );
 }

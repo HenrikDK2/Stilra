@@ -51,7 +51,7 @@ pub fn parse_split(text: &[u8], key: &str) -> Result<Split, ParseError> {
         parser.at += 1;
         parser.space();
 
-        if name == key && ranges.is_some() {
+        if name == key && (ranges.is_some() || dict.contains_key(key)) {
             return Err(parser.error("duplicate split member"));
         }
 
@@ -77,7 +77,11 @@ pub fn parse_split(text: &[u8], key: &str) -> Result<Split, ParseError> {
 
 /// Parse one element located by [`parse_split`].
 pub fn parse_range(text: &[u8], range: Range<usize>) -> Result<Value, ParseError> {
-    parse(&text[range])
+    let offset = range.start;
+    parse(text.get(range).ok_or(ParseError {
+        offset,
+        what: "invalid element range",
+    })?)
 }
 
 fn finish(
@@ -108,6 +112,9 @@ fn elements(parser: &mut Parser<'_>) -> Result<Vec<Range<usize>>, ParseError> {
         parser.space();
         let start = parser.at;
         skip(parser)?;
+        if start == parser.at {
+            return Err(parser.error("expected array element"));
+        }
         ranges.push(start..parser.at);
         parser.space();
 

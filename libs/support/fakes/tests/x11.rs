@@ -88,3 +88,18 @@ fn bare_hook_selects_raw_keys_and_never_maps() {
     assert_eq!(&select.2[12..16], &[0, 0xE0, 1, 0]);
     assert!(!requests.iter().any(|r| r.0 == 8), "a hook has no window");
 }
+
+#[test]
+fn fixture_cleanup_survives_client_failure() {
+    let dir;
+    {
+        let path = fifo();
+        dir = path.parent().unwrap().to_owned();
+        assert!(dir.is_dir());
+        let client = std::panic::catch_unwind(|| {
+            run(serve(&[], vec![]), &path, 0, |_| panic!("client failed"))
+        });
+        assert!(client.is_err());
+    }
+    assert!(!dir.exists());
+}

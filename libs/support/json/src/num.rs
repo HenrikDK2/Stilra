@@ -58,6 +58,19 @@ pub fn sum<'a>(values: impl IntoIterator<Item = &'a Value>) -> Value {
         .fold(Value::Int(0), |total, value| add(&total, value))
 }
 
+// Compare before rounding the integer. Sort every NaN after positive infinity.
+fn float_integer(float: f64, integer: i128) -> Ordering {
+    if float.is_nan() || float >= -(i128::MIN as f64) {
+        return Ordering::Greater;
+    }
+    if float < i128::MIN as f64 {
+        return Ordering::Less;
+    }
+    (float as i128)
+        .cmp(&integer)
+        .then_with(|| float.fract().partial_cmp(&0.0).expect("finite"))
+}
+
 /// Python ordering of two values of compatible types (numbers, strings, lists, None last-resort).
 pub fn cmp(left: &Value, right: &Value) -> Ordering {
     match (left, right) {
@@ -75,7 +88,17 @@ pub fn cmp(left: &Value, right: &Value) -> Ordering {
         }
         _ => match ints(left, right) {
             Some((a, b)) => a.cmp(&b),
-            None => left.f().partial_cmp(&right.f()).unwrap_or(Ordering::Equal),
+            None => match (left, right) {
+                (Value::Float(a), Value::Float(b)) => a
+                    .partial_cmp(b)
+                    .unwrap_or_else(|| a.is_nan().cmp(&b.is_nan())),
+                (Value::Float(a), _) => float_integer(*a, right.as_i128().unwrap_or(0)),
+                (_, Value::Float(b)) => float_integer(*b, left.as_i128().unwrap_or(0)).reverse(),
+                _ => left
+                    .as_i128()
+                    .unwrap_or(0)
+                    .cmp(&right.as_i128().unwrap_or(0)),
+            },
         },
     }
 }

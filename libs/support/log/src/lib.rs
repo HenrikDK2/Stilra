@@ -9,13 +9,17 @@
 //! ```
 
 mod app;
+mod barrier;
+use barrier::crash;
+pub use barrier::{fatal, flush};
 mod rotation;
 mod sink;
+#[cfg(test)]
+mod tests;
 
 pub use app::{capture_app_output, trim_app_output};
 
 use std::{
-    backtrace::Backtrace,
     collections::HashMap,
     fmt::{self, Write},
     io::{self, Write as _},
@@ -207,10 +211,11 @@ fn start_writer(
 
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
-        if std::thread::current().name() != Some("stilra-log") {
-            crash(format_args!("{panic}"), panic.location());
+        if std::thread::current().name() != Some("stilra-log")
+            && !crash(format_args!("{panic}"), panic.location())
+        {
+            return;
         }
-
         previous(panic);
     }));
 
@@ -306,51 +311,12 @@ pub fn record(
                 .dropped
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
-        Err(mpsc::TrySendError::Disconnected(_)) => {}
-    }
-}
-
-fn barrier(message: impl FnOnce(mpsc::Sender<()>) -> sink::Message) {
-    if let Some(sender) = LOGGER.get().and_then(|logger| logger.sender.as_ref()) {
-        let (done, wait) = mpsc::channel();
-
-        if sender.send(message(done)).is_ok() {
-            let _ = wait.recv();
+        Err(mpsc::TrySendError::Disconnected(_)) => {
+            logger
+                .dropped
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
     }
-}
-
-/// Drain queued diagnostics before explicit exit or exec.
-pub fn flush() {
-    barrier(sink::Message::Flush);
-}
-
-/// Save a fatal diagnostic at its call site and flush before returning.
-#[track_caller]
-pub fn fatal(message: impl fmt::Display) {
-    if !initialized() {
-        eprintln!("{message}");
-        return;
-    }
-
-    error!("fatal", "{message}");
-    let at = std::panic::Location::caller();
-    crash(format_args!("{message} at {at}"), Some(at));
-}
-
-/// `at` heads the report as `crash_at=file:line`, the one field reports may export.
-fn crash(message: fmt::Arguments<'_>, at: Option<&std::panic::Location<'_>>) {
-    barrier(|done| {
-        let at = at.map_or_else(String::new, |at| {
-            format!("crash_at={}:{}\n", at.file(), at.line())
-        });
-        let detail = format!(
-            "{at}{message}\nversion={VERSION} commit={}\n{}",
-            commit(),
-            Backtrace::force_capture()
-        );
-        sink::Message::Crash(detail, wall().as_nanos(), done)
-    });
 }
 
 #[doc(hidden)]

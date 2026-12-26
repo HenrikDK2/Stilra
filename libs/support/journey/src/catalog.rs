@@ -159,6 +159,46 @@ pub fn check(root: &str, cases: &[&Meta]) {
 }
 
 /// The directory holding the workspace `Cargo.lock`, from a package directory.
+fn compiled_tests() -> String {
+    let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
+        .args(["--list", "--format", "terse"])
+        .output()
+        .expect("list compiled journeys");
+    assert!(
+        output.status.success(),
+        "list compiled journeys: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).expect("UTF-8 test listing")
+}
+
+fn listed(listing: &str, module: &str, name: &str) -> bool {
+    let path = module.split_once("::").map_or_else(
+        || name.to_owned(),
+        |(_, prefix)| format!("{prefix}::{name}"),
+    );
+    listing
+        .lines()
+        .filter(|line| line.strip_suffix(": test") == Some(&path))
+        .count()
+        == 1
+}
+
+#[doc(hidden)]
+pub fn check_compiled(package: &str, module: &str, cases: &[&Meta]) {
+    static LIST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let listing = LIST.get_or_init(compiled_tests);
+    let missing: Vec<_> = cases
+        .iter()
+        .filter(|case| !listed(listing, module, case.name))
+        .map(|case| case.name)
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "{package} {module}: no unique compiled journey for {missing:?}"
+    );
+}
+
 fn workspace_root(package: &Path) -> std::path::PathBuf {
     package
         .ancestors()
@@ -174,7 +214,9 @@ macro_rules! catalog {
     ($($meta:expr),+ $(,)?) => {
         #[test]
         fn journey_catalog() {
-            $crate::catalog::check(env!("CARGO_MANIFEST_DIR"), &[$(&$meta),+]);
+            let cases=&[$(&$meta),+];
+            $crate::catalog::check_compiled(env!("CARGO_PKG_NAME"), module_path!(), cases);
+            $crate::catalog::check(env!("CARGO_MANIFEST_DIR"), cases);
         }
     };
 }
@@ -198,4 +240,29 @@ mod tests {
     fn json_escapes_quotes_and_controls() {
         assert_eq!(quote("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
     }
+}
+
+#[test]
+fn catalog_matches_only_qualified_compiled_cases() {
+    let listing = compiled_tests();
+    let name = "catalog_matches_only_qualified_compiled_cases";
+    assert!(listed(&listing, "pkg::catalog", name));
+    assert!(!listed(&listing, "pkg", name));
+    for (filter, count) in [(name.to_owned(), 0), (format!("catalog::{name}"), 1)] {
+        let selected = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--list", "--exact", &filter])
+            .output()
+            .unwrap();
+        assert!(selected.status.success());
+        assert_eq!(
+            String::from_utf8(selected.stdout)
+                .unwrap()
+                .lines()
+                .filter(|line| line.ends_with(": test"))
+                .count(),
+            count
+        );
+    }
+    assert!(!listed(&listing, "pkg::other", name));
+    assert!(!listed(&listing, "pkg::catalog", "missing"));
 }

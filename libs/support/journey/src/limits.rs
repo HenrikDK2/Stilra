@@ -17,10 +17,21 @@ pub(crate) fn wait() -> Duration {
 /// What one wait has used of its limits. Only frames in which every program slept count as
 /// quiet, so a program still starting on a loaded machine or a slow disk does not fail a wait;
 /// one that works forever does at three times the limit.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Spent {
+    deadline: stilra_test::Deadline,
     quiet: Duration,
     total: Duration,
+}
+
+impl Default for Spent {
+    fn default() -> Self {
+        Self {
+            deadline: stilra_test::Deadline::after(3 * wait()),
+            quiet: Duration::ZERO,
+            total: Duration::ZERO,
+        }
+    }
 }
 
 impl Spent {
@@ -34,7 +45,7 @@ impl Spent {
     }
 
     pub(crate) fn expired(&self) -> bool {
-        self.quiet > wait() || self.total > 3 * wait()
+        self.quiet > wait() || self.total >= 3 * wait() || self.deadline.remaining().is_zero()
     }
 }
 
@@ -43,7 +54,9 @@ impl std::fmt::Display for Spent {
         write!(
             formatter,
             "timed out after {:?} quiet, {:?} in all",
-            self.quiet, self.total
+            self.quiet,
+            self.total
+                .max((3 * wait()).saturating_sub(self.deadline.remaining()))
         )
     }
 }
@@ -53,7 +66,7 @@ pub(crate) fn case() -> Duration {
     scaled(Duration::from_secs(30))
 }
 
-fn scaled(limit: Duration) -> Duration {
+pub(crate) fn scaled(limit: Duration) -> Duration {
     static FACTOR: OnceLock<f64> = OnceLock::new();
     let factor = *FACTOR.get_or_init(|| {
         let value = std::env::var(SCALE).ok();
@@ -80,6 +93,22 @@ fn parse(value: Option<&str>) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::parse;
+
+    #[test]
+    fn continuous_wakeups_still_expire() {
+        use super::*;
+        for working in [true, false] {
+            let mut spent = Spent::default();
+            if working {
+                spent.working(Duration::ZERO);
+            } else {
+                spent.quiet(Duration::ZERO);
+            }
+            assert!(!spent.expired());
+            spent.deadline = stilra_test::Deadline::after(Duration::ZERO);
+            assert!(spent.expired());
+        }
+    }
 
     #[test]
     fn factor_parses_and_bounds() {

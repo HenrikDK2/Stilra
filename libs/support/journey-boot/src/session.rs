@@ -284,7 +284,8 @@ impl Desktop {
     pub fn processes(&self, comm: &str) -> Vec<u32> {
         self.sandbox
             .as_ref()
-            .map_or_else(Vec::new, |sandbox| sandbox.find(comm))
+            .expect("process observation requires a running sandbox")
+            .find(comm)
     }
 
     /// Kill the compositor with `signal` (a crash) and wait for the session to end.

@@ -118,3 +118,13 @@ fn failed_preparation_keeps_original_error_and_waits_for_init() {
     );
     assert_eq!(child.try_wait().unwrap().unwrap().signal(), Some(9));
 }
+
+#[test]
+fn unavailable_proc_is_not_an_empty_namespace() {
+    let dir = stilra_test::Sandbox::new("missing-proc");
+    assert!(super::scan(&dir.join("missing"), 42).is_err());
+    assert!(super::scan(dir.path(), 42).unwrap().is_empty());
+    let ns = dir.create_dir("1/ns");
+    std::os::unix::fs::symlink("bad", ns.join("pid")).unwrap();
+    assert!(super::scan(dir.path(), 42).is_err());
+}

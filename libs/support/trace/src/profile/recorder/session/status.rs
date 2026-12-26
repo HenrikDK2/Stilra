@@ -57,16 +57,21 @@ fn place(source: &Path, target: &Path) -> io::Result<()> {
     partial.push(".partial");
     let partial = Path::new(&partial);
     // An interrupted dump may have left this name as a link to a recorded file.
-    let _ = fs::remove_file(partial);
-    let placed = fs::hard_link(source, partial)
-        .or_else(|_| fs::copy(source, partial).map(drop))
-        .and_then(|()| fs::rename(partial, target));
-
-    if placed.is_err() {
-        let _ = fs::remove_file(partial);
+    if let Err(error) = fs::remove_file(partial)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        return Err(error);
     }
-
-    placed
+    if fs::hard_link(source, partial).is_ok() {
+        return fs::rename(partial, target).inspect_err(|_| super::cleanup(partial));
+    }
+    let mut file = stilra_sys::fs::open_regular(source)?;
+    stilra_os_api::AtomicWrite::private(target).write_with(|out| {
+        if io::copy(&mut file, out)? != recorded.len() {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        Ok(())
+    })
 }
 
 /// Hard-link (else copy) every segment into `destination/session-segments` with an index, so
@@ -76,9 +81,16 @@ pub fn link_segments(destination: &Path) -> io::Result<usize> {
         return Ok(0);
     };
 
-    let (segments, dir): (Vec<Segment>, _) = {
+    let (segments, dir, pruned): (Vec<Segment>, _, _) = {
         let state = shared.state.lock().unwrap();
-        (state.segments.clone(), state.dir.clone())
+        if state.marker_dirty {
+            return Err(io::Error::other("profile pruning history not published"));
+        }
+        (
+            state.segments.clone(),
+            state.dir.clone(),
+            state.pruned_segments > 0,
+        )
     };
 
     let target = destination.join("session-segments");
@@ -87,13 +99,12 @@ pub fn link_segments(destination: &Path) -> io::Result<usize> {
     let mut linked = 0;
 
     for segment in &segments {
-        let Some(name) = segment.path.file_name() else {
-            continue;
-        };
-
-        if place(&segment.path, &target.join(name)).is_err() {
-            continue;
-        }
+        let name = segment
+            .path
+            .file_name()
+            .ok_or_else(|| io::Error::other("missing segment name"))?;
+        super::dump::read_segment(segment)?;
+        place(&segment.path, &target.join(name))?;
 
         let _ = write!(
             index,
@@ -109,8 +120,10 @@ pub fn link_segments(destination: &Path) -> io::Result<usize> {
     }
 
     index.push_str("]\n");
-    fs::write(target.join("index.json"), index)?;
-    let _ = place(&dir.join("pruned.json"), &target.join("pruned.json"));
+    if pruned {
+        place(&dir.join("pruned.json"), &target.join("pruned.json"))?;
+    }
+    super::write_atomic(&target.join("index.json"), index.as_bytes())?;
 
     Ok(linked)
 }

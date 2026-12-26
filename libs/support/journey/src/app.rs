@@ -23,6 +23,19 @@ pub struct App {
     /// Exited on purpose (`until_exit`, `kill`): later waits no longer treat it as a crash.
     pub(crate) retired: bool,
     log: PathBuf,
+    pub(crate) listed_bytes: u64,
+}
+
+fn create_log(root: &Path, name: &str) -> std::io::Result<(PathBuf, File)> {
+    for index in 0u64.. {
+        let path = root.join(format!("{name}-{index}.log"));
+        match File::create_new(&path) {
+            Ok(file) => return Ok((path, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    unreachable!()
 }
 
 impl App {
@@ -50,8 +63,7 @@ impl App {
             .current_dir(root.join("home"));
         let number = stilra_sys::inherit::descriptor(&mut command, &socket)
             .expect("pass the Wayland socket");
-        let log = root.join(format!("{name}.log"));
-        let output = File::create(&log).expect("create the app log");
+        let (log, output) = create_log(root, &name).expect("create the app log");
         command
             .env("WAYLAND_SOCKET", number.to_string())
             .stdin(if piped { Stdio::piped() } else { Stdio::null() })
@@ -66,6 +78,7 @@ impl App {
             child,
             log,
             retired: false,
+            listed_bytes: 0,
         }
     }
 
@@ -82,12 +95,16 @@ impl App {
 
     /// Everything the app wrote to stdout and stderr so far.
     pub fn log(&self) -> String {
-        std::fs::read_to_string(&self.log).unwrap_or_default()
+        String::from_utf8_lossy(&self.log_bytes()).into_owned()
     }
 
     /// [`log`](Self::log) as raw bytes (output need not be UTF-8).
+    pub(crate) fn log_reader(&self) -> File {
+        File::open(&self.log).expect("open app log")
+    }
+
     pub fn log_bytes(&self) -> Vec<u8> {
-        std::fs::read(&self.log).unwrap_or_default()
+        std::fs::read(&self.log).expect("read app log")
     }
 
     /// Kills the app (SIGKILL, no cleanup) and reaps it; later waits no longer fail on it.
@@ -124,16 +141,21 @@ impl App {
     /// `/proc`); 0 once it is gone. A wait uses it to tell a starved app from an
     /// idle one.
     pub fn cpu_ticks(&self) -> u64 {
-        let stat =
-            std::fs::read_to_string(format!("/proc/{}/stat", self.child.id())).unwrap_or_default();
-        // Fields after the parenthesised command name; utime and stime are 14 and 15.
-        let rest = stat.rsplit_once(')').map_or("", |(_, rest)| rest);
-
-        rest.split_whitespace()
-            .skip(11)
-            .take(2)
-            .filter_map(|field| field.parse::<u64>().ok())
-            .sum()
+        let stat = match std::fs::read_to_string(format!("/proc/{}/stat", self.child.id())) {
+            Ok(stat) => stat,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return 0,
+            Err(error) => panic!("read app CPU ticks: {error}"),
+        };
+        let (_, rest) = stat.rsplit_once(')').expect("app command in stat");
+        let mut ticks = rest.split_whitespace().skip(11);
+        let mut next = || {
+            ticks
+                .next()
+                .expect("app CPU field")
+                .parse::<u64>()
+                .expect("app CPU ticks")
+        };
+        next() + next()
     }
 
     /// Whether the app and the processes it started are still working
@@ -162,4 +184,15 @@ impl Drop for App {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+#[test]
+fn two_instances_keep_independent_logs() {
+    let root = stilra_test::Sandbox::new("app-logs");
+    let (a, mut first) = create_log(root.path(), "app").unwrap();
+    first.write_all(b"first").unwrap();
+    let (b, mut second) = create_log(root.path(), "app").unwrap();
+    second.write_all(b"second").unwrap();
+    assert_eq!(std::fs::read(a).unwrap(), b"first");
+    assert_eq!(std::fs::read(b).unwrap(), b"second");
 }

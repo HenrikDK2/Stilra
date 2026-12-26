@@ -29,7 +29,9 @@ pub(super) fn take_private(lanes: &mut [Lane], window: std::ops::Range<u64>) -> 
 
     for lane in lanes {
         let mut events = lane.samples.take_vec();
+        let tail = events.len();
         lane.drain_frozen(&mut events);
+        events.rotate_left(tail);
         if samples.is_empty() {
             samples = events;
         } else {

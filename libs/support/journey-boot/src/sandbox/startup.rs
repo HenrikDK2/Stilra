@@ -43,15 +43,13 @@ pub(super) fn read_pid(reader: impl Read) -> io::Result<u32> {
 pub(super) fn identity(parent: u32, pid: u32) -> io::Result<(PeerProcess, Poll, u64)> {
     // Acquire before inspecting procfs; subsequent signals cannot follow PID reuse.
     let init = PeerProcess::from_pid(pid)?;
-    let namespace = namespace_of(pid).ok_or_else(|| io::Error::other("no init pid namespace"))?;
-    let harness = namespace_of(std::process::id())
-        .ok_or_else(|| io::Error::other("no harness pid namespace"))?;
-
+    let namespace = namespace_of(pid)?;
+    let harness = namespace_of(std::process::id())?;
     if namespace == harness {
         return Err(io::Error::other("sandbox shares the harness pid namespace"));
     }
 
-    if !children(parent).contains(&pid) {
+    if !children(parent)?.contains(&pid) {
         return Err(io::Error::other("sandbox init is no longer bwrap's child"));
     }
 

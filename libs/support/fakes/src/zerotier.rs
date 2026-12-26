@@ -124,6 +124,9 @@ pub fn serve(
     period: Duration,
     ready: impl FnOnce(),
 ) -> Result<()> {
+    if period.is_zero() {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
     let mut peer = Peer::connect(address)?;
     peer.claim(NAME)?;
     ready();
@@ -223,4 +226,10 @@ mod tests {
         );
         assert!(!directory.join(".active.tmp").exists());
     }
+}
+
+#[test]
+fn disarmed_period_is_rejected_before_connection() {
+    let e = serve("missing", Path::new("/"), Duration::ZERO, || {}).unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput);
 }
