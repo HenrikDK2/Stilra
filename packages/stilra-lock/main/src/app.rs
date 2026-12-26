@@ -1,5 +1,6 @@
 //! The lock client: Wayland state, input handling and the event loop.
 
+mod handoff;
 mod note;
 mod paint;
 use note::Note;
@@ -60,6 +61,7 @@ pub struct App {
     queue: stilra_wlclient::wayland_client::QueueHandle<Self>,
     clipboard: Option<Clipboard>,
     screens: LockViews<Self, Screen>,
+    sign_in: handoff::SignIn,
     compositor: Option<u32>,
     /// Absent in tests that choose the picture.
     late: Option<Late>,
@@ -221,7 +223,7 @@ impl App {
         let painted = self.paint(&time, focused, &motion)?;
 
         // Start the entrance once content is on screen, then draw its first moving frame.
-        let started = painted > 0 && self.screens.content().is_some() && self.feel.begin(now);
+        let started = painted > 0 && self.sign_in.visible() && self.feel.begin(now);
 
         if started {
             self.redraw();
@@ -295,6 +297,7 @@ pub fn run() -> Result<i32> {
         queue,
         clipboard,
         screens,
+        sign_in: handoff::SignIn::default(),
         compositor: globals.compositor_pid(),
         late,
         secret: Credential::field(PASSWORD_CAPACITY),

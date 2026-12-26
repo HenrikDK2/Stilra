@@ -20,3 +20,62 @@ fn a_block_for_one_monitor_overrides_single_settings_of_the_shared_one() {
     assert!(monitor.path == shared.path && monitor.mode == Mode::Center);
     assert_eq!(monitor.color, 0x10_20_30);
 }
+
+#[test]
+fn explicit_defaults_reset_each_layer_but_missing_keys_inherit() {
+    let source = r#"
+wallpaper "ACM Wide 42" {
+    mode = @default
+    color = @default
+    order = @default
+    transition = @default
+    duration = @default
+}
+wallpaper DP-1 {
+    path = @default
+    interval = @default
+    mode = center
+}
+wallpaper {
+    path = /shared
+    mode = fit
+    color = #102030
+    interval = 3s
+    order = sorted
+    transition = slide
+    duration = 1s
+}
+"#;
+    let layered = options(source);
+    let shared = layered.settings("DP-2", "");
+    assert_eq!(shared.path.as_deref(), Some("/shared".as_ref()));
+    assert_eq!(shared.interval, 3_000_000_000);
+    assert!(shared.mode == Mode::Fit);
+    let port = layered.settings("DP-1", "");
+    assert!(port.path.is_none() && port.interval == 0);
+    assert!(port.mode == Mode::Center && port.color == 0x10_20_30);
+    assert!(port.sorted && port.effect == Effect::Slide && port.duration == 1_000_000_000);
+
+    let defaults = Settings::defaults();
+    let reset = layered.settings("DP-1", "ACM Wide 42");
+    assert_eq!(reset.path, defaults.path);
+    assert_eq!(reset.interval, defaults.interval);
+    assert!(reset.mode == defaults.mode && reset.color == defaults.color);
+    assert!(reset.sorted == defaults.sorted && reset.effect == defaults.effect);
+    assert_eq!(reset.duration, defaults.duration);
+}
+
+#[test]
+fn shared_reset_obeys_file_order_and_only_config_reserves_default() {
+    let settings = options(
+        "wallpaper {\npath = /a\npath = @default\ninterval = 3s\ninterval = @default\nmode = @default\nmode = tile\n}\n",
+    ).settings("DP-1", "");
+    assert!(settings.path.is_none() && settings.interval == 0 && settings.mode == Mode::Tile);
+    assert!(config_changes("wallpaper {\nunknown = @default\n}").is_err());
+    let Parsed::Change(image) = parse_option("--image", "@default".into()).unwrap() else {
+        panic!("expected an image path");
+    };
+    let mut cli = Settings::defaults();
+    cli.apply(&image);
+    assert_eq!(cli.path.as_deref(), Some("@default".as_ref()));
+}
