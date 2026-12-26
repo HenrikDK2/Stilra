@@ -6,11 +6,11 @@
 Connectors identify serial-less displays.
 [Greeter handoff](display-handoff.md) keeps the picture through login.
 
-Each monitor controls refresh, HDR, variable refresh and color profile. GPU limits reduce new displays’ refresh, then resolution, before disabling them with an explanatory banner.
+Configure refresh, HDR and VRR per monitor. GPU limits reduce new displays’ refresh, then resolution, before disabling them with an explanatory banner.
 
 Targeted HDR preserves other monitors’ runtime white. `--persist` reports save failures without reverting live changes.
 
-With another monitor connected, lid closure disables the laptop display.
+With external monitors, lid closure disables the laptop screen.
 
 ## Scale
 
@@ -22,22 +22,22 @@ output {
 }
 ```
 
-`xwayland-scale` selects native or upscaled X11 rendering. Rounded outlines follow scale changes.
+`xwayland-scale` selects native or upscaled X11 rendering. Rounded outlines follow scaling.
 
 Bilinear filtering preserves 1/256-pixel crops, rounding once across transforms. Fractional crops use software, sometimes copying GPU buffers.
 
 ## HDR
 
-HDR needs display, GPU and driver support, else SDR.
-Verify HDR and scanout [on hardware](../development/testing.md).
+Unsupported displays, GPUs or drivers use SDR.
+[Verify HDR and scanout on hardware](../development/testing.md).
 [Inspect or change HDR](cli.md#desktop-commands).
 Auto HDR ignores covered content and respects switch cooldowns. scRGB preserves highlights.
 
 ## Color management
 
-Shared `output`: brightness, night color, HDR white and ICC. White persists per monitor. Untinted night light is free. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
+Shared `output` sets brightness, night color, HDR white and ICC. White persists per monitor. Untinted night light costs nothing. Stilra caches GPU pipelines in `$XDG_CACHE_HOME/stilra/`.
 HDR white adjustments reuse ICC calibration until reload or output change.
-Hardware `GAMMA_LUT` handles SDR brightness and night color. ICC profiles use the GPU, preferring relative-intent tables.
+`GAMMA_LUT` handles SDR brightness and night color. ICC profiles use the GPU, preferring relative-intent tables.
 Wayland supports color descriptions.
 
 ## Animations
@@ -58,7 +58,7 @@ Restart GTK after portal updates for grayscale smoothing.
 
 ## Renderer selection and recovery
 
-See [CLI options and recovery](cli.md#renderer-selection-and-recovery).
+[CLI options and recovery](cli.md#renderer-selection-and-recovery).
 
 ## Updates and app buffers
 

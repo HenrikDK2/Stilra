@@ -8,7 +8,7 @@ All [monitors](monitors.md) show panels unless `outputs` in `panel` selects `pri
 
 ## Dock
 
-Click to launch or switch. Drag to pin or reorder. Right-click to pin. Use the right-click menu to unpin. Changes require writable configuration.
+Click to launch or switch. Drag to pin or reorder. Right-click an app and choose **Pin to rail** or **Unpin** from the menu. Changes require writable configuration.
 [Configure](configuration.md) entries, clock and appearance in `panel`.
 
 Icons bounce once, then every 800 ms until launch or 10 seconds.
