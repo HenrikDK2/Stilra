@@ -228,6 +228,7 @@ impl Image {
                 target.sync_all()?;
                 fs::discard_file_cache(&target)?;
             }
+
             self.check_source()?;
         }
 
@@ -282,6 +283,7 @@ fn choose_scratch<T>(
                 continue;
             }
         };
+
         let effective = scratch_limit(limit, available);
         if effective == 0 {
             continue;

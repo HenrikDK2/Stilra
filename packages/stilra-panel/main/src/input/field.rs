@@ -58,6 +58,7 @@ impl State {
                 let Some(paste) = clipboard.receive()? else {
                     break;
                 };
+
                 state.text_paste(paste);
             }
             Ok(true)
@@ -144,6 +145,7 @@ impl crate::State {
         if let Some(drop) = &mut self.dock_drop {
             drop.attach(seat, &self.text_queue);
         }
+
         if let Some(manager) = &self.clipboard_manager {
             let clipboard = stilra_app::text_field::Clipboard::from_manager(
                 manager.clone(),

@@ -225,8 +225,10 @@ fn every_page_keeps_the_fold_and_its_own_mark() {
         for page in &pages {
             assert_ne!(&mask.pixels, page);
         }
+
         pages.push(mask.pixels);
     }
+
     for page in &pages[1..] {
         assert_eq!(page[..4 * 24], pages[0][..4 * 24]);
     }

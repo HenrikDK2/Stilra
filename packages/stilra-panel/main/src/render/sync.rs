@@ -104,6 +104,7 @@ impl State {
                 if let Some(rail) = &mut screen.rail {
                     rail.update_focus(&self.desktop, &mut screen.dirty);
                 }
+
                 screen.refresh_app_menu(&self.desktop);
                 screen.refresh_previews(&self.desktop);
             }

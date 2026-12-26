@@ -78,6 +78,7 @@ impl PickerList {
         if !self.viewport(area).contains(x, y) {
             return None;
         }
+
         let index = self.window.row_at(y - area.y - TOP)?;
 
         self.row(area, index).contains(x, y).then_some(index)

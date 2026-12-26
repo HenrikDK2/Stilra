@@ -25,6 +25,7 @@ impl DmabufFrame {
             }
             WriteFence::Explicit(None) => Ok(()),
         };
+
         if result.is_err() {
             // Previously imported temporary semaphore payloads are replaced
             // on reuse. Do not wait on a rejected attachment.

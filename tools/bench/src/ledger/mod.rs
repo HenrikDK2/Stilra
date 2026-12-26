@@ -87,6 +87,7 @@ fn ledger(args: &[String]) -> Result<()> {
         let rss = wm_rss_mib(&capture.report);
         all.push((collect::rows(&capture, &repo), rss));
     }
+
     let target = std::path::Path::new(out);
     let staging = target.with_extension(format!("ledger.{}.partial", std::process::id()));
     let mut file = OpenOptions::new()

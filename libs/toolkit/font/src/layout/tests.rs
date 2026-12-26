@@ -21,6 +21,7 @@ fn narrow_wrap_shapes_only_visible_prefixes_with_kerning() {
             assert_eq!(line, if i % 2 == 0 { "AV" } else { "To" });
         }
     }
+
     for text in [
         "AVAVAVAVAVAVAVAVAVAVAVAV",
         "A long word then a space",

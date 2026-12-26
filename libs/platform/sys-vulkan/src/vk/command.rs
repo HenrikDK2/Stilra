@@ -61,6 +61,7 @@ impl Device {
             )?;
             check((self.functions.end)(buffer), "vkEndCommandBuffer")?;
         }
+
         self.buffer = buffer;
         Ok(())
     }
@@ -166,6 +167,7 @@ fn empty_submission_is_lazy_and_reuses_the_buffer() {
     let Ok(mut device) = Device::open(0) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     assert!(device.buffer.is_null());
     drop(device.submit().unwrap());
     let first = device.buffer;

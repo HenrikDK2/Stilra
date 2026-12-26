@@ -9,6 +9,7 @@ pub(super) fn windows(phases: &Json, rows: &mut Rows) -> Result<Vec<Window>> {
     if list.is_empty() {
         return Err("capture has no completed stress phases".into());
     }
+
     let raw = phases
         .get("schema_version")
         .as_f64()
@@ -27,12 +28,14 @@ pub(super) fn windows(phases: &Json, rows: &mut Rows) -> Result<Vec<Window>> {
                 index + 1
             ));
         };
+
         let name = visits.name("", name);
         if raw {
             let wall = (end - start) / 1e9;
             if !wall.is_finite() {
                 return Err(format!("invalid wall interval for {name}"));
             }
+
             update(rows, &name, "wm", phase, wall);
             rows.entry(("wm".into(), name.clone()))
                 .or_default()
@@ -46,6 +49,7 @@ pub(super) fn windows(phases: &Json, rows: &mut Rows) -> Result<Vec<Window>> {
                 update(rows, &name, process, peer, wall);
             }
         }
+
         windows.push((name, start, end));
     }
     Ok(windows)

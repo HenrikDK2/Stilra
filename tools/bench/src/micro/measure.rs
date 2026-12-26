@@ -99,6 +99,7 @@ pub fn measure(item: &Listed, exes: [&Path; 2], plan: &Plan, guard: &Guard) -> R
             "{name}: calibration does not match the listed benchmark arms"
         ));
     }
+
     let iters = calibration.0.iters.to_string();
     let (sides, reruns, contended_rounds) = collect(plan, name, |round| {
         one_round(item, exes, name, &iters, round, plan)
@@ -178,6 +179,7 @@ fn one_round(
                     exes[side].display()
                 ));
             }
+
             sides[side] = new;
         }
     }
@@ -250,6 +252,7 @@ fn run(
     if lines.any(|line| !line.trim().is_empty()) {
         return Err(format!("{name}: expected one benchmark result"));
     }
+
     let result = report::parse_line(line).map_err(|error| format!("{name}: {error}"))?;
     if result.0.ns.len() != samples
         || iters.is_some_and(|iters| iters != result.0.iters.to_string())

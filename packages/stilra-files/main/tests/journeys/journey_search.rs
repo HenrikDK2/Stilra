@@ -45,6 +45,7 @@ fn query(journey: &mut Journey, app: usize, query: &str, count: usize) {
         let Some(token) = starts.skip(before).last() else {
             return false;
         };
+
         let finished = log.contains(&format!(
             "files-search-results token={token} n={count} scanning=false"
         ));
@@ -77,6 +78,7 @@ fn files_recursive_search() {
         for folder in [&first, &second, &drop] {
             fs::create_dir_all(folder).unwrap();
         }
+
         let name = OsStr::from_bytes(b"duplicate\xff.txt");
         let first = first.join(name);
         let second = second.join(name);
@@ -90,6 +92,7 @@ fn files_recursive_search() {
                 fs::File::create(folder.join(format!("report-{entry:03}"))).unwrap();
             }
         }
+
         let opened = recording_handler(journey, "search-open", "text/plain");
         let app = launch_with_mount(journey, &root, first.parent().unwrap());
         files_a::until_logged(journey, app, "files-idle");

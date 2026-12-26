@@ -68,6 +68,7 @@ fn expired_index_sees_nested_installs_without_a_rebuild() {
     for (at, value) in [(4, 12u32), (8, 20), (12, 1), (16, u32::MAX)] {
         bytes[at..at + 4].copy_from_slice(&value.to_be_bytes());
     }
+
     let cache = root.join("icon-theme.cache");
     fs::write(&cache, bytes).unwrap();
     for (path, secs) in [(&root, 1), (&apps, 1), (&cache, 2)] {
@@ -76,6 +77,7 @@ fn expired_index_sees_nested_installs_without_a_rebuild() {
             .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs))
             .unwrap();
     }
+
     let mut chain = [Theme::load("theme", &[dir.path().to_owned()]).unwrap()];
     let search = |chain: &mut [Theme]| Search::named("added", 16).step(chain, &[], &mut 100);
     assert!(matches!(search(&mut chain), Step::Missing));

@@ -35,6 +35,7 @@ fn refilter(duplicate: bool) -> impl FnMut() -> usize {
     } else {
         listing()
     };
+
     entries.order(Sort::default());
     let mut queries = QUERIES.into_iter().cycle();
     move || {
@@ -66,15 +67,18 @@ fn main() {
         if !selected {
             continue;
         }
+
         let mut samples = [0u128; 100];
         for elapsed in &mut samples {
             let start = std::time::Instant::now();
             run();
             *elapsed = start.elapsed().as_nanos();
         }
+
         samples.sort_unstable();
         eprintln!("{name}: p99 {} ns, max {} ns", samples[98], samples[99]);
     }
+
     bench.run("listing/remove_2k_of_100k", || {
         let mut entries = listing();
         entries.view(Sort::default(), false, "");

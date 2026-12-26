@@ -93,10 +93,12 @@ impl Parser {
         if self.tests.failed.iter().any(|f| f.name == done.name) {
             return;
         }
+
         if self.tests.failed.len() == MAX_TESTS {
             self.tests.omitted += 1;
             return;
         }
+
         if self.output_cut != 0 {
             done.output
                 .insert(OUTPUT_LINES / 2, format!("cut: {} lines", self.output_cut));
@@ -187,6 +189,7 @@ fn binary(line: &str) -> Option<&str> {
     if let Some(name) = line.strip_prefix("Doc-tests ") {
         return Some(name);
     }
+
     let (_, executable) = line.strip_prefix("Running ")?.rsplit_once(" (")?;
     executable.strip_suffix(')')
 }

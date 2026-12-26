@@ -168,6 +168,7 @@ mod tests {
         ] {
             rows.insert(("wm".into(), name.into()), [("pss_mib", pss)].into());
         }
+
         let json =
             Json::parse(&std::fs::read_to_string(dir.join("stress.phases.json")).unwrap()).unwrap();
         add_steady(&mut rows, &json);

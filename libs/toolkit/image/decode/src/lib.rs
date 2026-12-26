@@ -56,14 +56,17 @@ pub fn decode_within(bytes: &[u8], max_pixels: usize) -> Result<Image, Error> {
         check_limit(frame.display_size(), max_pixels)?;
         return frame.decode();
     }
+
     if bytes.starts_with(ico::SIGNATURE) {
         return ico::decode_within(bytes, max_pixels);
     }
+
     if bytes.starts_with(JPEG_SOI) {
         let jpeg = JpegFrame::parse(bytes)?;
         check_limit(jpeg.size(), max_pixels)?;
         return jpeg.decode(JpegScale::Full, None);
     }
+
     check_limit(source_size(bytes)?, max_pixels)?;
     decode(bytes)
 }

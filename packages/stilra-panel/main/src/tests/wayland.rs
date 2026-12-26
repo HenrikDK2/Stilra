@@ -61,6 +61,7 @@ impl Panel {
         ] {
             global(&mut server, name, interface, version);
         }
+
         // registry_queue_init's get_registry and sync allocate objects 2 and 3.
         event(&mut server, 3, 0, &[1]);
         let (globals, queue) = registry_queue_init::<State>(&connection).unwrap();
@@ -138,6 +139,7 @@ impl Panel {
                         .collect(),
                 ));
             }
+
             data = &data[(header >> 16) as usize..];
         }
         result

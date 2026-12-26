@@ -39,9 +39,11 @@ fn files_search_retains_all_native_rows_and_respects_the_root_and_hidden_policy(
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join("café-report"), index.to_string()).unwrap();
     }
+
     for (name, body) in [(b"report\xff".as_slice(), "one"), (b"report\xfe", "two")] {
         fs::write(deep.join(OsStr::from_bytes(name)), body).unwrap();
     }
+
     fs::create_dir_all(root.join(".hidden")).unwrap();
     fs::write(root.join(".hidden/cafe\u{301}-report"), b"hidden ancestor").unwrap();
     fs::write(root.join(".café-report"), b"hidden entry").unwrap();
@@ -57,6 +59,7 @@ fn files_search_retains_all_native_rows_and_respects_the_root_and_hidden_policy(
     let visible = request(1, &root, "report", false)
         .run(|| false, |update| first = Some(update))
         .unwrap();
+
     fs::set_permissions(&locked, permissions).unwrap();
     assert_eq!(visible.unreadable, unreadable);
     assert_eq!(visible.rows.len(), 15);
@@ -112,6 +115,7 @@ fn files_matching_orders_exact_prefix_and_substring_and_supports_typo_and_parent
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, b"example").unwrap();
     }
+
     let ask = |query| {
         request(1, root, query, false)
             .run(|| false, |_| {})
@@ -158,6 +162,7 @@ fn newest_request_replaces_pending_work_and_cancellation_drops_the_reply() {
             })
             .unwrap();
     }
+
     lane.cancel();
     assert_eq!(lane.pending.token.load(Ordering::Acquire), 0);
     assert!(

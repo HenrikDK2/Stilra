@@ -74,6 +74,7 @@ impl<P: Copy + Eq + Hash, V: CacheBytes> Lru<P, V> {
         if text.len() > super::shaper::MAX_SHAPED_BYTES {
             return self.transient.insert(make());
         }
+
         self.tick += 1;
 
         let tick = self.tick;
@@ -92,6 +93,7 @@ impl<P: Copy + Eq + Hash, V: CacheBytes> Lru<P, V> {
             if entry_bytes > self.max_bytes {
                 return self.transient.insert(value);
             }
+
             while self.len > 0
                 && (self.len >= self.capacity
                     || self.bytes.saturating_add(entry_bytes) > self.max_bytes)
@@ -303,12 +305,15 @@ fn fitted_labels_distinguish_equal_physical_limits() {
             );
             widths.push(expected);
         }
+
         if widths[0] != widths[1] {
             distinct = true;
             break;
         }
+
         text.trim_idle();
     }
+
     assert!(
         distinct,
         "need different ellipsis widths at the same physical limit"

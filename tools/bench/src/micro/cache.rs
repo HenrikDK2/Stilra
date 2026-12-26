@@ -22,6 +22,7 @@ pub fn entry(
     for field in ["bench-cache-v3", commit, package, profile] {
         hash_field(&mut digest, field.as_bytes());
     }
+
     for command in ["cargo", "rustc"] {
         let version = Command::new(command)
             .arg("-vV")
@@ -34,14 +35,17 @@ pub fn entry(
                 String::from_utf8_lossy(&version.stderr)
             ));
         }
+
         hash_field(&mut digest, &version.stdout);
     }
+
     let bindings = std::env::vars_os().collect::<BTreeMap<_, _>>();
     for (name, value) in bindings.iter().filter(|(name, _)| build_variable(name)) {
         digest.update(b"env");
         hash_field(&mut digest, name.as_encoded_bytes());
         hash_field(&mut digest, value.as_encoded_bytes());
     }
+
     digest.update(b"config");
     for ancestor in base_root.ancestors() {
         let config = ancestor.join(".cargo");
@@ -49,6 +53,7 @@ pub fn entry(
             hash_tree(&config.join(name), &mut digest)?;
         }
     }
+
     let cargo_home = bindings
         .get(OsStr::new("CARGO_HOME"))
         .map(PathBuf::from)
@@ -62,6 +67,7 @@ pub fn entry(
             hash_tree(&home.join(name), &mut digest)?;
         }
     }
+
     digest.update(b"overlay");
     for part in [
         PathBuf::from(HARNESS),
@@ -71,6 +77,7 @@ pub fn entry(
     ] {
         hash_tree(&head_root.join(part), &mut digest)?;
     }
+
     Ok(repo::root()
         .join(".target/b/cache")
         .join(format!("{package}-{}", &digest.hex()[..32])))
@@ -139,6 +146,7 @@ fn digest(path: &Path) -> Option<String> {
     if !file.metadata().ok()?.is_file() {
         return None;
     }
+
     let mut hash = Sha256::default();
     let mut buf = [0; 16384];
     loop {
@@ -233,6 +241,7 @@ fn compiler_flags_and_the_optional_host_overlay_participate_in_the_key() {
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     );
     assert_eq!(absent, fingerprint());
+
     fs::create_dir_all(host.parent().unwrap()).unwrap();
     fs::write(&host, "one").unwrap();
     let original = fingerprint();

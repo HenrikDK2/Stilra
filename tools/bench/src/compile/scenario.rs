@@ -26,6 +26,7 @@ pub fn crate_source(
             String::from_utf8_lossy(&output.stderr)
         ));
     }
+
     let json = Json::parse(&String::from_utf8_lossy(&output.stdout))?;
     let packages = cargo::parse_packages(&json)?;
     let package = packages
@@ -52,6 +53,7 @@ pub fn crate_source(
     {
         command.args(pair);
     }
+
     let tree = command
         .output()
         .map_err(|error| format!("cargo tree: {error}"))?;
@@ -61,12 +63,14 @@ pub fn crate_source(
             String::from_utf8_lossy(&tree.stderr)
         ));
     }
+
     let tree = String::from_utf8_lossy(&tree.stdout);
     if !in_build(&tree, &package.name, package.directory()) {
         return Err(format!(
             "--touch {name} is outside the selected build's normal and build dependencies"
         ));
     }
+
     ["lib", "bin"]
         .iter()
         .find_map(|kind| {

@@ -68,6 +68,7 @@ fn warm_vector_cost_enforces_the_same_caller_limit() {
     let path = stage.path().join("icon.svg");
     let bytes = br#"<svg viewBox="0 0 1 1"><rect width="1" height="1"/></svg>"#;
     std::fs::write(&path, bytes).unwrap();
+
     let key = Key::new(&path.metadata().unwrap(), (4, 4));
     let mut cache = DiskCache::open(stage.path().join("cache")).unwrap();
     let tile = Tile::decode(bytes, (4, 4), 16).unwrap();

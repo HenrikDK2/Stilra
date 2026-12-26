@@ -128,6 +128,7 @@ fn invalid_command_word_exits_with_usage() {
         command_words([word], "example", "usage example");
         panic!("invalid word accepted");
     }
+
     let output = Command::new(env::current_exe().unwrap())
         .args([
             "--exact",

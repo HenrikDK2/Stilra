@@ -82,6 +82,7 @@ impl<'a> Samples<'a> {
             .zip(values)
             .map(|(o, value)| Obs { value, ..**o })
             .collect();
+
         let screen = effect(&transformed, switch).map(|estimate| estimate.est());
         let diffs = self.paired.diffs(switch, transform);
         let paired = pair::estimate(&diffs);
@@ -217,6 +218,7 @@ mod tests {
                 paired.add((1, block), on, 40.0);
             }
         }
+
         let other = Obs {
             on: &[false, true],
             center: false,

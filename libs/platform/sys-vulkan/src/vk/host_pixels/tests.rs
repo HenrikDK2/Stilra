@@ -191,6 +191,7 @@ fn failed_host_import_keeps_other_bindings_and_allows_retry() {
     if !device.host_import {
         return eprintln!("skipped: no host import");
     }
+
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
     let mut canvas = Canvas::new(graphics, 32, 32).unwrap();
     let area = Area {
@@ -207,6 +208,7 @@ fn failed_host_import_keeps_other_bindings_and_allows_retry() {
     for id in [1, 2] {
         uploads.texture(id, 32, 32, true).unwrap();
     }
+
     assert!(uploads.write_pinned(1, area, &a, 0, 128).unwrap());
     let original = uploads.canvas.pixels[&1].buffer;
     FAIL_IMPORT.set(true);

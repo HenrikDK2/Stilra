@@ -194,6 +194,7 @@ fn a_ninth_output_replaces_the_oldest_frame() {
         assert_eq!(*name, format!("DP-{i}"));
         assert_eq!(image.pixels, frame.pixels);
     }
+
     age("DP-5", 200);
     exchange(&directory, "DP-0", &frame).unwrap();
     assert!(

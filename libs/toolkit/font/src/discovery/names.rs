@@ -90,6 +90,7 @@ pub(super) fn read_record(path: &Path, stamp: &str, length: u64) -> io::Result<O
     if length < TABLE_RECORDS_START as u64 {
         return Ok(None);
     }
+
     let mut header = [0; TABLE_RECORDS_START];
     file.read_exact(&mut header)?;
     let Some(directory_size) = directory_size(&header).filter(|&size| size as u64 <= length) else {
@@ -113,6 +114,7 @@ pub(super) fn read_record(path: &Path, stamp: &str, length: u64) -> io::Result<O
     if file_stamp(&file.metadata()?) != stamp {
         return Err(changed());
     }
+
     Ok(name(&data, NAME_FAMILY).map(|legacy| Record {
         family: name(&data, NAME_TYPOGRAPHIC_FAMILY).unwrap_or_else(|| legacy.clone()),
         style: name(&data, NAME_TYPOGRAPHIC_SUBFAMILY)

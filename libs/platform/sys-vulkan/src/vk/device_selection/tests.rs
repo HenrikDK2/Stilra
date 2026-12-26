@@ -12,11 +12,13 @@ fn scanout_requires_foreign_and_copy_also_needs_host_and_sync_import() {
                 available.0.push(extension);
             }
         }
+
         let features = if bits & 8 == 0 {
             0
         } else {
             SEMAPHORE_FEATURE_IMPORTABLE
         };
+
         let modifiers = available.supports_all(&SCANOUT_EXTENSIONS);
         assert_eq!(modifiers, bits & 3 == 3);
         assert_eq!(available.copy_supported(features), bits == 15);
@@ -38,6 +40,7 @@ fn scanout_requires_foreign_and_copy_also_needs_host_and_sync_import() {
         for name in SCANOUT_EXTENSIONS {
             assert_eq!(enabled.contains(&name.as_ptr()), modifiers);
         }
+
         assert_eq!(enabled.contains(&HOST_IMPORT.as_ptr()), bits & 4 != 0);
     }
 }

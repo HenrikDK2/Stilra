@@ -56,6 +56,7 @@ impl Spinners {
         for thread in self.threads.drain(..) {
             panicked |= thread.join().is_err();
         }
+
         (!panicked)
             .then_some(())
             .ok_or_else(|| "a busy loop panicked".into())
@@ -141,6 +142,7 @@ mod tests {
             if attempt == 1 {
                 return Err(std::io::Error::other("injected startup failure"));
             }
+
             let stopped = Arc::clone(&stopped);
             std::thread::Builder::new().spawn(move || {
                 busy(&stop);

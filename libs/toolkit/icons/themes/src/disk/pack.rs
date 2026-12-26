@@ -60,6 +60,7 @@ impl Pack {
             {
                 return None;
             }
+
             index.push((hash, offset, size));
         }
 

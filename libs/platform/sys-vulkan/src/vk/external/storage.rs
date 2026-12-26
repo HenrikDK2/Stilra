@@ -57,6 +57,7 @@ fn secondary_producer_and_publication_are_independent() {
     assert_eq!(fences.len(), 2);
     assert!(sync_file_ready(fences[0].as_fd()).unwrap());
     assert!(!sync_file_ready(fences[1].as_fd()).unwrap());
+
     second.signal(1).unwrap();
     assert!(sync_file_ready(fences[1].as_fd()).unwrap());
     let mut seen = Vec::new();

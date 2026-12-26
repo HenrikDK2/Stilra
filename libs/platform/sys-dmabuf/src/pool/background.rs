@@ -137,11 +137,13 @@ impl<T: Send + 'static, J: Send + 'static> Background<T, J> {
             let Err(payload) = done.remove(0) else {
                 unreachable!()
             };
+
             let remaining = !done.is_empty();
             drop(done);
             if remaining {
                 let _ = self.shared.ready.signal(1);
             }
+
             resume_unwind(payload);
         }
     }
@@ -206,6 +208,7 @@ fn caught_panic_preserves_later_results_and_worker() {
         blocked.recv().unwrap();
         4
     });
+
     received.recv().unwrap();
     let mut results = Vec::new();
     assert!(catch_unwind(AssertUnwindSafe(|| worker.finished(&mut results))).is_err());

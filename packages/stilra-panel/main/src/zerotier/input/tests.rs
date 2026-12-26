@@ -67,6 +67,7 @@ fn join_uses_the_entire_row_and_invalid_input_stays_editable() {
     let Some(Effect::Command(command)) = press(&mut view, 28, &data) else {
         panic!("missing join")
     };
+
     let (sender, inbox) = std::sync::mpsc::channel();
     let mut service = crate::zerotier::Service {
         sender: Some(panel_system::zerotier::Handle::detached(sender)),

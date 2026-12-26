@@ -238,6 +238,7 @@ impl Services {
                 }
                 NetworkAlert::InternetFailed => ("Internet connection failed", "network-offline"),
             };
+
             self.notify(summary, icon);
         }
     }
@@ -278,6 +279,7 @@ impl Services {
                     stilra_log::warn!("action", "panel service: {error}");
                     self.notify("System control failed", "dialog-error");
                 }
+
                 if self.system_changes.contains(&panel_system::Change::Network) {
                     self.notify_network(stilra_wlclient::monotonic_ns());
                 }

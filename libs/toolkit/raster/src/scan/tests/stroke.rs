@@ -35,6 +35,7 @@ fn stroke_allowance_survives_scratch_release_and_stops_before_retracing() {
         path.move_to(1., 1.);
         path.line_to(6., 6.);
     }
+
     mask.limit_curve_points(32);
     mask.release_scratch();
     mask.stroke(&path, 1., Cap::Butt);

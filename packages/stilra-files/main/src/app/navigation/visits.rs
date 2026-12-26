@@ -8,6 +8,7 @@ pub(super) fn accept_visit(
     if !queued {
         return Err(format!("Could not queue listing for {}", path.display()));
     }
+
     dismiss();
     Ok(())
 }
@@ -31,6 +32,7 @@ impl Navigation {
         let Some(visit) = self.pending.take() else {
             return Ok(None);
         };
+
         let entries = result.map_err(|error| {
             self.failed(&visit);
             format!("Could not open {}: {error}", visit.path.display())
@@ -38,6 +40,7 @@ impl Navigation {
         if visit.sized {
             self.size_cache.remember(&visit.path, &entries);
         }
+
         // Revisits may carry stale subtree estimates. A reload of the displayed
         // folder retains its established order while background measurements run.
         self.folder_sizes.settling_estimates = visit.sized

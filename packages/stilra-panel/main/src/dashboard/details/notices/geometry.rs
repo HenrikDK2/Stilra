@@ -36,6 +36,7 @@ fn wrapped_actions_fit_inside_their_own_card() {
         call.sender = Some(":1.100".into());
         notifications.handle(&call, &mut vec![]);
     }
+
     let mut options = Options {
         control: Some(Control::Notifications),
         rows: rows(&notifications, &mut Text::hermetic(), |_| true),
@@ -65,14 +66,17 @@ fn wrapped_actions_fit_inside_their_own_card() {
                 if matches!(row.action, Some(Action::Notify(..))) {
                     actions += 1;
                 }
+
                 if matches!(row.action, Some(Action::Reply(_))) {
                     assert_eq!(actions, replies + 1);
                     replies += 1;
                 }
+
                 bottom = rect.bottom();
             }
             _ => {}
         }
     }
+
     assert_eq!((actions, replies), (2, 2));
 }

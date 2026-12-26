@@ -101,6 +101,7 @@ fn collapsed_track_drops_keyboard_focus() {
                     Some(Command::Transport(Transport::SetPosition(track, at)))
                     if track == target && at == 5 * SECOND));
         }
+
         assert!(screen.commands.is_empty());
     }
 }
@@ -117,6 +118,7 @@ fn seekable_track() -> TrackId {
         .request_name("org.mpris.MediaPlayer2.Test", 0)
         .unwrap();
     player.reply(serial);
+
     let mut media = panel_media::Media::connect(Some(bus.address()), None);
     let poll = Poll::new().unwrap();
     let guard = Timer::registered(&poll, 2).unwrap();

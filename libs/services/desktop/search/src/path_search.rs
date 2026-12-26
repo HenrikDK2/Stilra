@@ -123,6 +123,7 @@ pub fn scan(
                 continue;
             }
         };
+
         let included = query.includes_parent(&directory.path);
         let depth = directory.path.components().count();
         loop {
@@ -130,6 +131,7 @@ pub fn scan(
             let Some(entry) = reader.next(policy.hidden) else {
                 break;
             };
+
             let (name, kind) = match entry {
                 Ok(Some(entry)) => entry,
                 Ok(None) => continue,
@@ -138,9 +140,11 @@ pub fn scan(
                     continue;
                 }
             };
+
             if kind == EntryKind::Directory {
                 pending.push(directory.child(&name, &reader.handle));
             }
+
             if included {
                 let folded = policy.normalization.apply(&name.to_string_lossy());
                 if query.could_match(letters(&folded))

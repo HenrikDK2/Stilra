@@ -26,6 +26,7 @@ impl Rail {
         for index in 0..start {
             changed |= self.set_overflow(index, self.widgets[index].rect.bottom() > limit);
         }
+
         if !self.plan.apps.is_empty() {
             let height = i32::from(self.separator.y < limit);
             changed |= self.separator.height != height;

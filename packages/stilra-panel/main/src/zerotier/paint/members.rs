@@ -38,6 +38,7 @@ impl View {
         if !std::mem::take(&mut self.restore) {
             return;
         }
+
         if let Some(Hit::Open(Page::Details(_, Some(id)))) = &self.focus {
             let index = match &network.peers {
                 Some(peers) => peers.list.iter().position(|peer| peer.id == *id),
@@ -46,6 +47,7 @@ impl View {
                     .as_ref()
                     .and_then(|devices| devices.iter().position(|d| d.id == *id)),
             };
+
             if let Some(index) = index {
                 let top = (FIRST + index as i32) * ROW - self.hidden_ids();
                 self.offset = self

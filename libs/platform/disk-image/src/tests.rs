@@ -13,6 +13,7 @@ fn growth_before_or_during_a_pass_rejects_the_image() {
         if before {
             image.write_all_at(b" growth", 8).unwrap();
         }
+
         let error = opened
             .write_and_verify(target.try_clone().unwrap(), &cancel, |progress| {
                 if !before && progress.verifying == verifying && progress.bytes == progress.total {

@@ -152,6 +152,7 @@ fn lut_tag(
         }
         other => other,
     };
+
     match selected {
         Ok(tag) => Lut::parse(tag, lab, reverse).map(Some),
         Err(IccError("missing tag")) => Ok(None),

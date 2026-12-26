@@ -207,6 +207,7 @@ impl Themes {
                     found[index].take()
                 }
             };
+
             results.push(value);
         }
         results

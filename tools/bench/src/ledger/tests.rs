@@ -163,11 +163,13 @@ fn malformed_inputs_leave_the_prior_ledger_intact() {
         } else {
             SCORES
         };
+
         dir.write(format!("broken/{name}"), invalid);
         assert!(super::ledger(&args).unwrap_err().contains(name));
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "previous ledger");
         dir.write(format!("broken/{name}"), original);
     }
+
     super::ledger(&args).unwrap();
     assert!(
         std::fs::read_to_string(out)

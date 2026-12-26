@@ -22,6 +22,7 @@ impl Entries {
         if count > u64::from(u32::MAX) + 1 - self.next_id {
             return Err(io::Error::other("Search entry identities are exhausted"));
         }
+
         debug_assert_eq!(self.live, self.search_paths.len());
         let mut previous: HashMap<_, _> = self
             .search_paths
@@ -50,9 +51,11 @@ impl Entries {
                 });
                 id
             };
+
             if let Some(size) = row.size {
                 self.set_metadata(id, size, row.modified);
             }
+
             self.search_paths.insert(id, row.path);
             self.search_order.push(id);
         }
@@ -75,6 +78,7 @@ impl Entries {
                 a.compare_names(b, left, right, sort)
             });
         }
+
         self.visible = visible;
     }
 
@@ -143,6 +147,7 @@ fn ranked_updates_keep_selection_on_its_native_path() {
         .unwrap();
     let selected = listing.visible()[1];
     assert_eq!(listing.name(selected).unwrap().to_string_lossy(), "report�");
+
     listing.select(selected, false);
     listing
         .replace_search(vec![row(second.clone()), row(first.clone())], None)

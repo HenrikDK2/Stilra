@@ -17,6 +17,7 @@ impl Picker {
             if !hidden && name.as_encoded_bytes().starts_with(b".") || !filter.matches(name) {
                 return false;
             }
+
             if self.mode().directories_only() {
                 matches!(kind, Kind::Directory | Kind::Link)
             } else {
@@ -94,6 +95,7 @@ impl App {
             if let Some(token) = save.cancel_check() {
                 self.lanes.cancel(token);
             }
+
             if let Some(path) = activated {
                 if let Some(name) = path.file_name() {
                     *save = super::save::Save::new(name);

@@ -218,6 +218,7 @@ impl crate::Screen {
         if self.drawer_input.focus.current() != Some(MEDIA) {
             return false;
         }
+
         self.reconcile_media_focus();
         let current = self.playback.focus;
         let area = self.drawer_layout().controls[MEDIA];

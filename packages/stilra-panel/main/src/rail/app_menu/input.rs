@@ -211,6 +211,7 @@ impl Screen {
         let Some(menu) = &mut self.app_menu else {
             return;
         };
+
         let Some(app) = self
             .rail
             .as_ref()
@@ -219,10 +220,12 @@ impl Screen {
         else {
             return;
         };
+
         let windows = desktop.app_windows(&app.ids);
         if windows == menu.windows {
             return;
         }
+
         let mut next = super::AppMenu::new(
             menu.widget,
             app,

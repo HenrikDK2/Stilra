@@ -96,6 +96,7 @@ fn empty_service_error_does_not_erase_a_pending_failure() {
     let mut power = bus.peer();
     let serial = power.bus.request_name("org.freedesktop.UPower", 0).unwrap();
     power.reply(serial);
+
     let mut system =
         System::with_bus(Some(bus.peer().bus), &bus.sandbox().join("no-backlight")).unwrap();
     let poll = Poll::new().unwrap();
@@ -118,10 +119,12 @@ fn empty_service_error_does_not_erase_a_pending_failure() {
                         system.event(msg).unwrap();
                         continue;
                     }
+
                     // The second service error has no further diagnostic to consume.
                     if received == 1 {
                         msg.error_name = None;
                     }
+
                     assert_eq!(system.event(msg).unwrap(), Some(Change::Battery));
                     received += 1;
                     if received == 2 {

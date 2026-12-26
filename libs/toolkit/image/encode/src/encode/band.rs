@@ -70,6 +70,7 @@ fn filter_rows(image: &Raster<'_>, channels: Channels, rows: Range<usize>) -> Ve
     if stride > BLOCK_TOKENS {
         return wide_rows(image, channels, rows);
     }
+
     let mut candidates = Candidates::new(stride);
     let mut filtered = Vec::with_capacity(rows.len() * (stride + 1));
 
@@ -139,6 +140,7 @@ fn wide_rows(image: &Raster<'_>, channels: Channels, rows: Range<usize>) -> Vec<
                 *sum += u64::from((v as i8).unsigned_abs());
             }
         }
+
         let best = (0..5).min_by_key(|&i| scores[i]).unwrap();
         out.push(best as u8);
         out.extend(choices().map(|values| values[best]));

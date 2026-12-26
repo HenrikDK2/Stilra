@@ -51,11 +51,13 @@ fn wait_power(system: &str, deadline: Instant) -> Result<()> {
         if pending.is_empty() {
             return Ok(());
         }
+
         if Instant::now() >= deadline {
             return Err(format!(
                 "panel-fixtures not ready: still waiting for {pending:?}"
             ));
         }
+
         std::thread::sleep(Duration::from_millis(50));
     }
 }
@@ -221,6 +223,7 @@ impl Services {
         for (stop, _) in &self.drivers {
             stop.store(true, Ordering::Relaxed);
         }
+
         let mut errors = Vec::new();
         for (_, thread) in self.drivers.drain(..) {
             if let Err(error) = thread
@@ -230,6 +233,7 @@ impl Services {
                 errors.push(error);
             }
         }
+
         errors
             .is_empty()
             .then_some(())
@@ -321,6 +325,7 @@ mod tests {
             let pending = pending_power(|name| Ok(name != missing)).unwrap();
             assert_eq!(pending, [missing]);
         }
+
         assert!(pending_power(|_| Ok(true)).unwrap().is_empty());
     }
 }

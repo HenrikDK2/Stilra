@@ -71,6 +71,7 @@ fn merge(stamp: &Path, entries: Vec<Record>) -> io::Result<()> {
     if info.uid() != stilra_sys::peercred::effective_uid() || info.mode() & 0o077 != 0 {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
+
     directory.lock()?;
     let pinned = PathBuf::from(format!("/proc/self/fd/{}", directory.as_raw_fd()));
     let mut merged = match Pack::open(&pinned.join(PACK_FILE)) {
@@ -83,6 +84,7 @@ fn merge(stamp: &Path, entries: Vec<Record>) -> io::Result<()> {
         }
         merged.insert(hash, Arc::unwrap_or_clone(bytes));
     }
+
     let bytes = pack::encode(&merged).ok_or(io::ErrorKind::FileTooLarge)?;
     write_private(&pinned, PACK_FILE, &bytes)
 }

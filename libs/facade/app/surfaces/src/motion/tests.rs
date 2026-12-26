@@ -5,6 +5,7 @@ fn session_override_rejects_invalid_speeds_and_preserves_nonzero_duration() {
     for speed in ["NaN", "inf", "0.09", "11", "1e30"] {
         assert!(MotionPreference::override_speed(speed, 1).is_none());
     }
+
     assert!(!MotionPreference::override_speed("0", 1).unwrap().enabled());
     assert_eq!(
         MotionPreference::override_speed("20", 2)

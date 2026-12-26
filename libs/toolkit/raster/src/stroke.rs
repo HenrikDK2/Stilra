@@ -195,6 +195,7 @@ fn trace_side(outline: &mut Path, contour: &Contour<'_>, direction: Direction, s
     } else {
         normal
     };
+
     let (x, y) = offset(first, start, style.radius);
 
     // The backward side of an open contour continues the forward subpath.
@@ -321,15 +322,18 @@ impl Mask {
                         return false;
                     }
                 }
+
                 for point in contour.iter_mut() {
                     *point = to_local(point.0, point.1);
                 }
+
                 let before = outline.commands.len();
                 let command_end = if limited {
                     before.saturating_add(*remaining)
                 } else {
                     usize::MAX
                 };
+
                 let style = StrokeStyle {
                     radius,
                     max_angle: max_join_angle(radius),
@@ -345,6 +349,7 @@ impl Mask {
             if limited {
                 scan.allowance = Some(budget);
             }
+
             if scan.allowance == Some(0) {
                 outline.clear();
             } else {

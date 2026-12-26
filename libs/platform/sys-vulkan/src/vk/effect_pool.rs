@@ -86,6 +86,7 @@ impl EffectImages {
                 *slot = None;
             }
         }
+
         while self.images.last().is_some_and(Option::is_none) {
             self.images.pop();
         }

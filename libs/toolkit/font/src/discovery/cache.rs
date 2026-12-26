@@ -174,6 +174,7 @@ impl Snapshot {
                 }
                 _ => return None,
             }
+
             if field().is_some() {
                 return None;
             }

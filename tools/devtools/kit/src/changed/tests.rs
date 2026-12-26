@@ -20,12 +20,14 @@ fn both_rename_owners_transitive_dependents_and_untracked_journeys_are_selected(
             "journey" => "[dev-dependencies]\nwm-journey = { path = '../wm-journey' }\n",
             _ => "",
         };
+
         std::fs::write(
             root.join(package).join("Cargo.toml"),
             format!("[package]\nname = '{name}'\nversion = '0.1.0'\n{dependencies}"),
         )
         .unwrap();
     }
+
     let workspace = root.join("Cargo.toml");
     std::fs::write(
         &workspace,
@@ -50,6 +52,7 @@ fn both_rename_owners_transitive_dependents_and_untracked_journeys_are_selected(
         ],
     )
     .unwrap();
+
     std::fs::rename(
         root.join("old name/src/renamed.rs"),
         root.join("wm-journey/src/renamed.rs"),
@@ -74,6 +77,7 @@ fn both_rename_owners_transitive_dependents_and_untracked_journeys_are_selected(
         initial.affected(&root.join("caller/.."), "HEAD").unwrap(),
         expected
     );
+
     std::fs::write(root.join(".git/info/exclude"), "Cargo.lock\n").unwrap();
     std::fs::write(
         workspace,

@@ -321,6 +321,7 @@ fn short_rail_separates_workspace_and_status_hits() {
                 .any(|other| !other.invisible() && other.rect.intersects(widget.rect))
         );
     }
+
     assert_eq!(
         rail.widgets
             .iter()

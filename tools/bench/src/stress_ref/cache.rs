@@ -136,6 +136,7 @@ pub(super) fn checkout(
         );
         return Ok(None);
     };
+
     let tree = entry.join("tree");
     let log = paths.directory.join("setup.log");
     if let Ok(entry_meta) = fs::symlink_metadata(&entry) {
@@ -154,6 +155,7 @@ pub(super) fn checkout(
                 eprintln!("stress: lane checkout failed: {moved:?}");
             }
         }
+
         if plain_tree && reusable(&tree, revision, &log) {
             // Evidence of a previous run must not be mistaken for this one's.
             discard(&tree.join(".target/stress"))?;
@@ -242,6 +244,7 @@ fn evict_entries(base: &Path, keep: Option<&Path>, cap: u64) {
         if keep == Some(path.as_path()) {
             continue;
         }
+
         let lease = match entry_lock(&path) {
             Ok(Some(lease)) => lease,
             Ok(None) => continue,
@@ -253,10 +256,12 @@ fn evict_entries(base: &Path, keep: Option<&Path>, cap: u64) {
                 continue;
             }
         };
+
         if let Err(error) = discard(&path) {
             eprintln!("stress: cannot evict {}: {error}", path.display());
             continue;
         }
+
         drop(lease);
         count -= 1;
         total = total.saturating_sub(bytes);
@@ -277,6 +282,7 @@ mod tests {
             fs::create_dir(path).unwrap();
             fs::write(path.join("capture"), "workload evidence").unwrap();
         }
+
         let lease = entry_lock(&active).unwrap().unwrap();
         evict_entries(base.path(), Some(&keep), 0);
         assert_eq!(

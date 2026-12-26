@@ -90,6 +90,7 @@ impl RowsTarget {
             // while this target exists (module comment).
             unsafe { self.address.write_bytes(0, self.capacity) };
         }
+
         self.written.store(true, Ordering::Relaxed);
 
         // SAFETY: as above, and initialized; the borrow of `self` keeps it unique.
@@ -206,6 +207,7 @@ fn detached_short_write_initializes_the_entire_bucket() {
     let Ok(device) = Device::open(0) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let mut canvas =
         Canvas::new(Rc::new(QuadPipelines::new(Rc::new(device)).unwrap()), 8, 8).unwrap();
     let mut short = canvas.commit_detach(1, 4).unwrap();
@@ -216,6 +218,7 @@ fn detached_short_write_initializes_the_entire_bucket() {
     canvas.commit_return(1, short);
     let mut large = canvas.commit_detach(1, 128).unwrap();
     assert!(large.pooled);
+
     let mut uploads = canvas.uploads().unwrap();
     uploads.texture(1, 8, 4, true).unwrap();
     let area = Area {

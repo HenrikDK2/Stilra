@@ -209,6 +209,7 @@ impl State {
         if let Some(drop) = &mut self.dock_drop {
             drop.motion = path.map(|_| content.config.dock_motion);
         }
+
         self.sync_dock_target(monotonic_now_ns);
 
         let monotonic_deadline_ns = self

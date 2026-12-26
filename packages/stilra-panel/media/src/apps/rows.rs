@@ -199,6 +199,7 @@ impl Apps {
             if rows.len() >= MAX_ROWS {
                 return;
             }
+
             // Few clients ever played, so the cheap question comes first.
             let known = self.memory.apps.iter().find(|app| same_app(app, client));
             let Some(known) = known else { continue };

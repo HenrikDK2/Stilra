@@ -52,10 +52,12 @@ fn rounded_crop_matches_blit_and_foreign_devices_are_refused() {
         } else {
             paint.blit(7, area, area, 1.).unwrap();
         }
+
         drop(paint.submit().unwrap());
         canvas.reap_completed().unwrap();
         results.push(canvas.dump().unwrap());
     }
+
     assert_eq!(&results[0][..4], &[0, 0, 255, 255]);
     assert!(
         results[0] == results[1],

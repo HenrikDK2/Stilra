@@ -134,11 +134,13 @@ pub fn capture(dir: &Path) -> Result<Capture> {
             .or_default()
             .insert("compose_p50_ms", summary(&frames.durations_ms).0);
     }
+
     instructions(dir, &mut rows)?;
     let profiler = optional_json(&dir.join("profiler.json"))?;
     if let Some(profiler) = &profiler {
         super::input_trace::add(&mut rows, profiler);
     }
+
     let report = optional_json(&dir.join("report.json"))?.unwrap_or(Json::Null);
     work(&report, &mut rows);
     Ok(Capture {
@@ -223,6 +225,7 @@ fn instructions(dir: &Path, rows: &mut Rows) -> Result<()> {
             let Some(parent) = dir.parent() else {
                 return Ok(());
             };
+
             let legacy = parent.join(name);
             match std::fs::read_to_string(&legacy) {
                 Ok(text) if text.is_empty() => return Ok(()),
@@ -233,6 +236,7 @@ fn instructions(dir: &Path, rows: &mut Rows) -> Result<()> {
         }
         Err(error) => return Err(format!("{}: {error}", path.display())),
     };
+
     for (process, count) in crate::stress::instructions::parse(&text)? {
         rows.entry((process, "all".into()))
             .or_default()
@@ -245,6 +249,7 @@ fn work(costs: &Json, rows: &mut Rows) {
     if *costs == Json::Null {
         return;
     }
+
     let wall: f64 = rows
         .iter()
         .filter(|((process, phase), _)| process == "wm" && phase != "all")

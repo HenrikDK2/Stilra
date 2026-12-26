@@ -124,6 +124,7 @@ impl FileTypes {
             if !self.requested.contains(resolved.key.as_str()) {
                 continue;
             }
+
             let name = resolved.art.as_ref().map(|art| Artwork {
                 name: art.name().as_ref().into(),
                 retained: Arc::downgrade(art.name()),

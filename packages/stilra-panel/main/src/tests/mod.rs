@@ -77,6 +77,7 @@ fn preview_uses_transformed_output() {
         assert_eq!(size, layout.size());
         sizes.push(size);
     }
+
     assert_ne!(sizes[0], sizes[1]);
     assert_eq!(sizes[1], sizes[2]);
 }
@@ -90,6 +91,7 @@ fn rail_reserves_its_layer_width_and_dashboard_starts_after_it() {
     let mut p = Panel::new();
     p.output(0);
     let queue = p.state.text_queue.clone();
+
     let mut content = crate::Content::isolated();
     p.state.sync_screens(&mut content, &queue).unwrap();
     let layer = p
@@ -106,6 +108,7 @@ fn rail_reserves_its_layer_width_and_dashboard_starts_after_it() {
         layer::REQ_SET_EXCLUSIVE_ZONE_OPCODE,
         vec![RAIL_WIDTH as u32]
     )));
+
     let mut screen = crate::input::keyboard::test_screen();
     screen.logical = (crate::dashboard::drawer::DASHBOARD_SURFACE as u32, 800);
     screen.drawer = Some(crate::dashboard::drawer::View::Dashboard);

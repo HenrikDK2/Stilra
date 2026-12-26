@@ -218,6 +218,7 @@ fn only_complete_matching_blur_caches_survive() {
     let Some(mut canvas) = canvas() else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let kernel = spec(4);
     let changed = BlurSpec {
         sigma: kernel.sigma + 1.,
@@ -238,6 +239,7 @@ fn only_complete_matching_blur_caches_survive() {
     let image = layer.finish();
     uploads.blur_into(1, image, left, kernel).unwrap();
     assert!(uploads.cached(1, kernel).is_none());
+
     let mut layer = uploads.layer(FULL).unwrap();
     layer.overwrite(FULL, RED).unwrap();
     let image = layer.finish();
@@ -254,6 +256,7 @@ fn smooth_reconstruction_requires_averaged_cells_at_scale_four() {
     let Some(mut canvas) = canvas() else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let mut uploads = canvas.uploads().unwrap();
     for (id, scale, smooth) in [(1, 4, false), (2, 4, true), (3, 2, false)] {
         let kernel = BlurSpec {

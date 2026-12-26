@@ -217,6 +217,7 @@ fn unrelated_documentation_does_not_cover_multiple_components() {
     ] {
         assert!(missing.stderr.contains(expected), "{}", missing.stderr);
     }
+
     assert!(!missing.stderr.contains(SOURCE));
 
     repo.write("docs/usage/files.md", "File behavior changed.\n");

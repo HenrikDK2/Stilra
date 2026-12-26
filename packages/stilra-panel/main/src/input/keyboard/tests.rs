@@ -127,6 +127,7 @@ fn release_over_rail(tray: bool) {
     } else {
         0
     };
+
     let (x, y) = rail.widgets[index].rect.center();
     screen.hover_rail(Some(index));
     assert_eq!(screen.rail.as_ref().unwrap().pointer.hovered(), Some(index));
@@ -146,6 +147,7 @@ fn release_over_rail(tray: bool) {
             y: y.into(),
         },
     );
+
     let screen = panel.state.screens.get_mut(output).unwrap();
     assert!(screen.rail_actions.is_empty());
     assert!(screen.tray.commands.is_empty());

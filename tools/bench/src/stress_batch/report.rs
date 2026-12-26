@@ -58,6 +58,7 @@ pub fn in_reach(dir: &Path, target_se: f64) -> Result<Vec<(usize, f64)>> {
         if unused(&batch, name) {
             continue;
         }
+
         if let Some(c) = Samples::new(&batch, *metric).cell(s)
             && super::adaptive::in_reach(&c.est, target_se)
         {

@@ -213,6 +213,7 @@ fn persisted_rows_cannot_supply_names_outside_the_selected_roots() {
         let blob = encode(std::slice::from_ref(&root), dirs.into_iter());
         assert!(decode(&blob, &source).is_none());
     }
+
     let dirs = [(
         root.as_path(),
         &state,

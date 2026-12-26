@@ -47,6 +47,7 @@ fn failed_cache_writes_and_trims_report_and_retry() {
         }
         hit
     };
+
     fs::create_dir(&index).unwrap();
     assert!(!lookup(4096, Some("insert")));
     fs::remove_dir(&index).unwrap();

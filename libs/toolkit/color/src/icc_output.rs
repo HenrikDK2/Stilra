@@ -239,10 +239,12 @@ mod tests {
             for _ in 0..3 {
                 lut.extend(0..=255);
             }
+
             lut.extend([*value; 24]);
             for _ in 0..3 {
                 lut.extend(0..=255);
             }
+
             let offset = bytes.len() as u32;
             let at = 132 + 12 * i;
             bytes[at..at + 4].copy_from_slice(name);
@@ -268,12 +270,14 @@ mod tests {
             assert_eq!((texels[0][0] * 255.).round() as u8, expected);
             assert!(correction.matrix.get().is_none());
             assert!(correction.sampler.get().is_none());
+
             let pq = IccPq::new(&profile, 1000.).unwrap();
             assert_eq!(pq.grid().texels().0, side);
             assert!(pq.encode.get().is_none());
             assert!(pq.sampler.get().is_none());
             pq.apply(&mut [0]);
             assert!(pq.encode.get().is_some());
+
             let mut pixel = [0; 4];
             correction.apply(&[10, 20, 30, 255], &mut pixel);
             assert!(correction.matrix.get().is_some());

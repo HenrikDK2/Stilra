@@ -175,6 +175,7 @@ impl FileNames {
                 self.enter(path.clone());
                 return Some((Source::Known(entries, handle), scan));
             }
+
             let reader = walk::Reader::open(handle).ok()?;
             persist.states.push(state);
             self.enter(path.clone());

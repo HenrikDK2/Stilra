@@ -224,6 +224,7 @@ impl Loader {
                         "{previous}. Could not flush index: {error}"
                     )));
                 }
+
                 return Err(error);
             }
         } else {

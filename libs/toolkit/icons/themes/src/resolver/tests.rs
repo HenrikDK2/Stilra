@@ -53,6 +53,7 @@ fn named_icons_try_the_next_format_after_a_decode_failure() {
     );
     let raster = lookup.named("sample", 16, 1).unwrap();
     assert_eq!(tile.pixels, raster.pixels);
+
     let mut paths = Vec::new();
     let other = lookup
         .theme_map("other", 16, |path| {
@@ -233,6 +234,7 @@ fn queue_completion_publishes_the_last_miss_without_an_extra_load() {
     while icons.has_pending() {
         icons.load_next();
     }
+
     drop(icons); // Drain the production background writer on shutdown.
     assert!(matches!(
         open().get(&crate::disk::key("missing", 16, 1, true)),

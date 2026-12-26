@@ -38,6 +38,7 @@ fn unaccepted_join_keeps_field() {
     let Some(Effect::Command(command)) = press(&mut view, 28, &data) else {
         panic!("missing join")
     };
+
     let mut service = crate::zerotier::Service {
         pending: Some(Command::Start),
         ..Default::default()

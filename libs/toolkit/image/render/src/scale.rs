@@ -283,6 +283,7 @@ fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: us
     } else {
         Columns::Blended(Taps::new(TapTable::new(&raster.x_axis, width)))
     };
+
     let workers = worker_count(width * rows, limit);
     let scratch_per_part = match &columns {
         Columns::Exact(_) => 1,
@@ -298,6 +299,7 @@ fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: us
             Columns::Exact(pairs) => raster.rows_exact_pairs(band, 0, pairs),
             Columns::Blended(_) => paint(band, 0, &mut vec![[0.; 4]; scratch_per_part]),
         }
+
         return;
     }
 

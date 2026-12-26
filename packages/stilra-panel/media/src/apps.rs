@@ -178,6 +178,7 @@ impl Apps {
                     if let Some(mute) = fix.mute {
                         row.muted = mute;
                     }
+
                     row.stale = STALE_LISTS;
                 }
             }

@@ -55,6 +55,7 @@ pub(super) fn decode(sha: &str, text: &str) -> Option<Stored> {
     if json.get("schema").as_f64() != Some(SCHEMA) || json.get("revision").as_str() != Some(sha) {
         return None;
     }
+
     let args = json
         .get("args")
         .items()
@@ -72,6 +73,7 @@ pub(super) fn decode(sha: &str, text: &str) -> Option<Stored> {
             let Some(metric) = stress_compare::metric_key(metric.as_str()?) else {
                 continue;
             };
+
             let value = value.as_f64().filter(|value| value.is_finite())?;
             if rows
                 .entry((process.as_str()?.to_owned(), phase.as_str()?.to_owned()))
@@ -82,13 +84,16 @@ pub(super) fn decode(sha: &str, text: &str) -> Option<Stored> {
                 return None;
             }
         }
+
         runs.push(rows);
     }
+
     let host = json.get("host").as_str()?.to_owned();
     let shape = json.get("shape").clone();
     if host.is_empty() || shape.fields().is_empty() || !usable(&runs) {
         return None;
     }
+
     Some(Stored {
         host,
         shape,
@@ -109,6 +114,7 @@ pub(super) fn store(root: &Path, sha: &str, stored: &Stored) -> Result<PathBuf, 
     if !usable(&stored.runs) || stored.host.is_empty() || stored.shape.fields().is_empty() {
         return Err("baseline requires matching workload identity and two nonempty samples".into());
     }
+
     let dir = directory(root, sha).ok_or("baseline needs a full commit ID")?;
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let lock = fs::OpenOptions::new()
@@ -125,6 +131,7 @@ pub(super) fn store(root: &Path, sha: &str, stored: &Stored) -> Result<PathBuf, 
         check_shape(&prior.shape, &stored.shape)?;
         return Ok(target);
     }
+
     fs::write(&staging, encode(sha, stored)).map_err(|e| e.to_string())?;
     fs::rename(staging, &target).map_err(|e| e.to_string())?;
     Ok(target)

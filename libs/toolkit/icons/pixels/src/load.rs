@@ -30,11 +30,13 @@ pub fn load_stamped(path: &Path, side: u32) -> Option<(Raster, std::fs::Metadata
     if !valid_side(side) {
         return None;
     }
+
     let file = stilra_sys::fs::open_regular_follow_links(path).ok()?;
     let meta = file.metadata().ok()?;
     if meta.len() > MAX_FILE {
         return None;
     }
+
     let mut bytes = Vec::new();
     (&file).take(MAX_FILE + 1).read_to_end(&mut bytes).ok()?;
     let after = file.metadata().ok()?;
@@ -172,11 +174,13 @@ fn area_sample(
             }
         }
     }
+
     let count = (image.width * image.height) as u64;
     let [alpha, red, green, blue] = sums;
     if alpha == 0 {
         return 0;
     }
+
     let [red, green, blue] = [red, green, blue].map(|c| ((c + alpha / 2) / alpha) as u8);
     u32::from_be_bytes([((alpha + count / 2) / count) as u8, red, green, blue])
 }

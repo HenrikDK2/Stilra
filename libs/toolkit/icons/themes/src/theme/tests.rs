@@ -76,6 +76,7 @@ fn broken_override_falls_through_but_empty_theme_wins() {
     for base in &roots {
         std::fs::create_dir_all(base.join("theme")).unwrap();
     }
+
     std::fs::write(
         roots[1].join("theme/index.theme"),
         "[Icon Theme]\nDirectories=apps\n[apps]\nSize=32",

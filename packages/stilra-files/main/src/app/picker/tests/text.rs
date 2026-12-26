@@ -179,6 +179,7 @@ fn editing_back_to_original_does_not_revive_a_save_check() {
         assert!(edit.replace(name));
         assert_eq!(picker.text_changed(), (name == "b").then_some(77));
     }
+
     let mut save = picker.save.unwrap();
     assert_eq!(save.filename(), Some(Path::new("a.txt")));
     assert!(!save.accept_check((77, 1, 0), Path::new("/tmp/a.txt")));

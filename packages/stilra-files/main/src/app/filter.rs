@@ -47,6 +47,7 @@ impl Filter {
         if self.applied == text {
             return false;
         }
+
         self.applied.clear();
         self.applied.push_str(text);
         self.matcher = (!text.is_empty()).then(|| stilra_os::filename::Filter::new(text));
@@ -133,6 +134,7 @@ fn closing_or_clearing_releases_applied_query() {
         } else {
             filter.clear();
         }
+
         assert!(filter.applied.is_empty());
     }
 }

@@ -78,6 +78,7 @@ fn a_busy_cache_lane_uses_a_private_checkout_and_keeps_both_captures() {
     while !started.is_file() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(5));
     }
+
     let second = started.is_file().then(|| command().output());
     fs::remove_file(hold).unwrap();
     assert_success(&first.wait_with_output().unwrap());

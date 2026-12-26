@@ -70,6 +70,7 @@ fn isolated_jpeg_cases() {
         assert_eq!(rgb.iter().all(|pixel| *pixel == [128; 3]), name == "smooth");
         assert_eq!(peak_bytes(), (PIXELS * 3) as u64);
     }
+
     count_allocations(false);
 }
 

@@ -73,6 +73,7 @@ fn main() {
         if files.is_empty() {
             continue;
         }
+
         bench.run(&format!("rasterize/{format}-{}", files.len()), || {
             let decoded = files
                 .iter()

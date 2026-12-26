@@ -33,6 +33,7 @@ impl Submission {
             )?;
             (dev.functions.drop_semaphore)(dev.device, self.semaphore, null());
         }
+
         self.semaphore = signal;
         self.replace_signal = false;
         Ok(())

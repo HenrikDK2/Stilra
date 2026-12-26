@@ -141,6 +141,7 @@ impl Icons {
         let Some((stamp, file)) = self.begin_image(path) else {
             return;
         };
+
         worker
             .0
             .submit(Job::AppImage(path.to_owned(), stamp, file, worker.1));
@@ -154,11 +155,13 @@ impl Icons {
             self.app_images.retain(|(key, _)| key != path);
             return None;
         };
+
         if let Some((_, entry)) = self.app_images.iter_mut().find(|(key, _)| key == path) {
             let (AppImageIcon::Pending(previous) | AppImageIcon::Ready(previous, _)) = entry;
             if *previous == stamp {
                 return None;
             }
+
             *entry = AppImageIcon::Pending(stamp);
             return Some((stamp, file));
         }
@@ -184,6 +187,7 @@ impl Icons {
         if !matches!(entry,AppImageIcon::Pending(current) if *current==stamp) {
             return;
         }
+
         if open_regular(path)
             .and_then(|file| FileStamp::of(&file))
             .ok()
@@ -320,11 +324,13 @@ fn app_image_replacement_invalidates_misses_and_late_results() {
     let (miss, _) = icons.begin_image(&path).unwrap();
     icons.finish_image(&path, miss, None);
     assert!(icons.begin_image(&path).is_none());
+
     std::fs::write(&path, "ab").unwrap();
     let (old, _) = icons.begin_image(&path).unwrap();
     let staged = path.with_extension("new");
     std::fs::write(&staged, "cd").unwrap();
     std::fs::rename(staged, &path).unwrap();
+
     let (new, _) = icons.begin_image(&path).unwrap();
     icons.finish_image(&path, old, pixels(0xffff0000));
     assert!(icons.app_image(&path).is_none());

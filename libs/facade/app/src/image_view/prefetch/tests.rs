@@ -184,6 +184,7 @@ fn odd_levels_and_foreground_handoff_respect_budget() {
     let dir = Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
     let path = dir.path().join("a.ppm");
     fs::write(&path, RED).unwrap();
+
     let (prefetch, taker) = Prefetch::new(super::super::picture).unwrap();
     prefetch.want(vec![path.clone()], Vec::new());
     let calls = AtomicUsize::new(0);

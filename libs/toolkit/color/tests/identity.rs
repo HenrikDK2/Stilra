@@ -183,6 +183,7 @@ fn scrgb_preserves_highlights_and_sdr_signals_remain_bounded() {
             assert!((actual - expected).abs() < 0.0001, "{signal} -> {actual}");
         }
     }
+
     let sdr = surface(&ColorDescription::default(), Options::default());
     assert_eq!(sdr.pixel([1.; 3]), sdr.pixel([4.; 3]));
 }
@@ -201,6 +202,7 @@ fn reference_white_knee_and_premultiplied_blend() {
         assert!((pq_encode(nits) - signal).abs() < 0.00001);
         assert!((pq_decode(signal) - nits).abs() < 0.01);
     }
+
     let mut hdr = output();
     hdr.luminance.max_cll = Some(4000.);
     hdr.luminance.min = 0.;
@@ -212,6 +214,7 @@ fn reference_white_knee_and_premultiplied_blend() {
         let slope = (tone.pixel([knee + step; 3])[0] - tone.pixel([knee; 3])[0]) / step;
         assert!((slope - 1.).abs() < 0.02);
     }
+
     assert!((pq_decode(tone.pixel([pq_encode(4000.); 3])[0]) - 1000.).abs() < 0.1);
     let mut out = [[0; 3]; 3];
     Transform::new(&sdr, &sdr, Options::default()).rows().rgb16(

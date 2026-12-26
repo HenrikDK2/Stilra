@@ -43,6 +43,7 @@ impl Screen {
             if old.plan.numbers != plan.numbers {
                 self.scroll_target = None;
             }
+
             old.update_desktop(&plan.numbers, desktop, &mut self.dirty);
             self.rail = Some(old);
             return;
@@ -68,9 +69,11 @@ impl Screen {
                 let tail = old.widgets.len() - index;
                 next.widgets.len().checked_sub(tail)
             };
+
             next.focus
                 .set(target.filter(|&i| !next.widgets[i].invisible()));
         }
+
         self.scroll_target = None;
         self.tip_hovered(None);
         let widgets = next.widgets.len();

@@ -33,6 +33,7 @@ fn split_and_combined_adler_match_bytewise() {
         a = (a + u32::from(byte)) % 65521;
         b = (b + a) % 65521;
     }
+
     for split in [0, 1, 5551, 5552, 5553, 65521, bytes.len()] {
         let (left, right) = bytes.split_at(split);
         let mut sum = Adler32::new();

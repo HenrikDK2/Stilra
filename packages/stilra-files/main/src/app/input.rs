@@ -148,6 +148,7 @@ impl App {
         if self.search.active() {
             self.search.sort = Some(self.settings.sort);
         }
+
         self.apply_filter();
         self.damage.add(self.layout.columns);
         self.list_changed();
@@ -317,9 +318,11 @@ impl App {
                     .entries
                     .hide_search_dot_entries(self.navigation.history.path());
             }
+
             self.start_path_search(true);
             focus.restore(&mut self.list);
         }
+
         self.instance
             .remember("hidden", if hidden { "yes" } else { "no" });
         self.apply_filter();

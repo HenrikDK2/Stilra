@@ -235,6 +235,7 @@ impl Disk {
         if self.pending.is_empty() {
             return;
         }
+
         if self.writer.is_none() {
             match Writer::start(stamp.clone()) {
                 Ok(writer) => self.writer = Some(writer),
@@ -245,6 +246,7 @@ impl Disk {
                 }
             }
         }
+
         let writer = self.writer.as_ref().unwrap();
         if let Err(batch) = writer.submit(std::mem::take(&mut self.pending)) {
             self.pending = batch;

@@ -93,6 +93,7 @@ impl<'a> JpegFrame<'a> {
             if matches!(code, SOS | EOI) {
                 break;
             }
+
             let segment = match word(&mut input).and_then(|len| {
                 take(
                     &mut input,
@@ -103,6 +104,7 @@ impl<'a> JpegFrame<'a> {
                 Err(_) if frame.is_some() => break,
                 Err(err) => return Err(err),
             };
+
             if matches!(code, SOF0 | SOF2) && frame.replace(segment).is_some() {
                 return Err("duplicate JPEG frame");
             }
@@ -113,10 +115,12 @@ impl<'a> JpegFrame<'a> {
                 validate_quantization(segment)?;
             }
         }
+
         let segment = frame.ok_or("missing JPEG frame")?;
         if segment.len() < 5 {
             return Err("truncated JPEG");
         }
+
         Ok(Self {
             source,
             segment,
@@ -140,6 +144,7 @@ impl<'a> JpegFrame<'a> {
         if !matches!(components, 1 | 3) {
             return Err("unsupported JPEG frame");
         }
+
         let mut sampling = [(0, 0); 3];
 
         for sample in &mut sampling[..usize::from(components)] {

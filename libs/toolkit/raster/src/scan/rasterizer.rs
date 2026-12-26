@@ -305,6 +305,7 @@ impl Rasterizer<'_> {
                 self.groups[edge.group as usize].1 = 0;
             }
         }
+
         let mut inside = 0i32;
         let mut span_start = StripEdge {
             top_x: 0.,
@@ -343,6 +344,7 @@ fn unbalanced_strip_does_not_change_the_next_rows_coverage() {
     for edge in &mut edges {
         edge.group = 1;
     }
+
     // Cover both dense and sparse group resets.
     for count in [2, 3] {
         let mut groups = [

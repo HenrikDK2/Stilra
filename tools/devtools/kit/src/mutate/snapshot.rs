@@ -37,6 +37,7 @@ fn parents(root: &Path, path: &Path, create: bool) -> Result<bool, String> {
     if !safe(path) {
         return Err(format!("invalid snapshot path {:?}", path));
     }
+
     let mut parent = root.to_owned();
     for component in path.parent().into_iter().flat_map(Path::components) {
         parent.push(component);
@@ -84,9 +85,11 @@ fn earlier(copy: &Path) -> Result<Files, String> {
             ));
         }
     };
+
     if bytes.is_empty() || bytes.contains(&0) {
         return Ok(changed::paths(&bytes).map(Path::to_owned).collect());
     }
+
     // Older versions wrote one UTF-8 path per line.
     Ok(String::from_utf8(bytes)
         .map_err(|error| error.to_string())?
@@ -101,6 +104,7 @@ fn save(copy: &Path, files: &Files) -> Result<(), String> {
         if !safe(path) {
             return Err(format!("invalid snapshot path {:?}", path));
         }
+
         bytes.extend_from_slice(path.as_os_str().as_encoded_bytes());
         bytes.push(0);
     }
@@ -131,12 +135,14 @@ fn remove(copy: &Path, path: &Path) -> Result<(), String> {
     if !parents(copy, path, false)? {
         return Ok(());
     }
+
     let target = copy.join(path);
     match metadata(&target)? {
         Some(meta) if meta.is_dir() => return Ok(()),
         Some(_) => fs::remove_file(&target).map_err(error(&target))?,
         None => return Ok(()),
     }
+
     // Clean up directories from old tracked leaves only while they are empty.
     for directory in target.ancestors().skip(1).take_while(|dir| *dir != copy) {
         match fs::remove_dir(directory) {
@@ -159,6 +165,7 @@ fn file(
         if dest.is_some_and(Metadata::is_symlink) && fs::read_link(to).map_err(error(to))? == link {
             return Ok(false);
         }
+
         let staging = staging(to);
         symlink(link, &staging).map_err(error(&staging))?;
         if let Err(cause) = fs::rename(&staging, to) {
@@ -173,6 +180,7 @@ fn file(
         {
             return Ok(false);
         }
+
         // Replace the inode also for mode-only changes to leave any old hard link alone.
         write(to, |file| {
             file.write_all(&bytes)?;
@@ -195,6 +203,7 @@ pub(crate) fn sync(from: &Path, copy: &Path, files: &Files) -> Result<usize, Str
             copy.display()
         ));
     }
+
     let old = earlier(copy)?;
     let mut present = Files::new();
     for path in files {
@@ -202,6 +211,7 @@ pub(crate) fn sync(from: &Path, copy: &Path, files: &Files) -> Result<usize, Str
             present.insert(path.to_owned());
         }
     }
+
     // The union is written first so a retry can also remove files copied before a failure.
     save(copy, &old.union(&present).cloned().collect())?;
     for gone in old.difference(&present) {
@@ -215,14 +225,17 @@ pub(crate) fn sync(from: &Path, copy: &Path, files: &Files) -> Result<usize, Str
         if !parents(copy, path, true)? {
             return Err(format!("{} has a non-directory parent", target.display()));
         }
+
         let source_meta = metadata(&source)?
             .ok_or_else(|| format!("{} vanished during sync", source.display()))?;
         let target_meta = metadata(&target)?;
         if target_meta.as_ref().is_some_and(Metadata::is_dir) {
             fs::remove_dir(&target).map_err(error(&target))?;
         }
+
         written += usize::from(file(&source, &target, &source_meta, target_meta.as_ref())?);
     }
+
     save(copy, &present)?;
     Ok(written)
 }
@@ -244,6 +257,7 @@ mod tests {
         fs::create_dir(&external).unwrap();
         fs::write(external.join("keep"), "outside").unwrap();
         symlink(&external, from.join("relative")).unwrap();
+
         let paths = Files::from([odd.into(), "relative".into()]);
         assert_eq!(sync(&from, &copy, &paths).unwrap(), 2);
         assert!(copy.join("relative").is_symlink());
@@ -253,6 +267,7 @@ mod tests {
             fs::metadata(copy.join(odd)).unwrap().permissions().mode() & 0o777,
             0o755
         );
+
         fs::remove_file(from.join(odd)).unwrap();
         fs::remove_dir(from.join("folder")).unwrap();
         symlink(&external, from.join("folder")).unwrap();

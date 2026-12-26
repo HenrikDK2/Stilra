@@ -242,6 +242,7 @@ fn measure_runs(
             [&mut row.base, &mut row.head][side].push(sample);
         }
     }
+
     for (lane, file) in lanes.iter().zip(&mut files) {
         if let Some(file) = file {
             file.restore()?;

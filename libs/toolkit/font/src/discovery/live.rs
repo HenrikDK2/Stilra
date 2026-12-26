@@ -76,6 +76,7 @@ fn mapped_font(path: &Path) -> Option<Option<Font>> {
     if file_stamp(&file.metadata().ok()?) != stamp {
         return Some(None);
     }
+
     LIVE.with_borrow_mut(|faces| remember(faces, path, Some(stamp), &font));
 
     Some(Some(font))

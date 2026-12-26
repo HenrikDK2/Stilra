@@ -128,6 +128,7 @@ impl Previews {
         if self.peek.window.is_some_and(|id| self.window(id).is_none()) {
             self.peek.window = None;
         }
+
         self.retarget(monotonic_ns());
     }
 

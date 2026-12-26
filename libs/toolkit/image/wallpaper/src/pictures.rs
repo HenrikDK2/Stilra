@@ -142,6 +142,7 @@ pub(crate) fn read(path: &Path) -> std::io::Result<(FileStamp, Vec<u8>)> {
     if file.metadata()?.len() > MAX_BYTES {
         return Err(too_large());
     }
+
     let mut bytes = Vec::new();
     (&file).take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_BYTES {

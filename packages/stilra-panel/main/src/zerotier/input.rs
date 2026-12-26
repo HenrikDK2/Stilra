@@ -226,9 +226,11 @@ impl View {
         } else {
             self.ids.settle();
         }
+
         if self.listed_network().is_some() && matches!(page, Page::Details(_, Some(_))) {
             self.member_offset = self.offset;
         }
+
         self.page = page;
         if self.rename.take().is_some() {
             self.field = Field::default();

@@ -23,6 +23,7 @@ fn compress_search() {
             for name in ["report.zip", "alternate.zip", "chosen.tar.gz"] {
                 fs::write(folder.join(name), "existing archive").unwrap();
             }
+
             let archiver = home.join("archiver.sh");
             fs::write(&archiver, ARCHIVER).unwrap();
             fs::set_permissions(&archiver, fs::Permissions::from_mode(0o755)).unwrap();
@@ -35,6 +36,7 @@ fn compress_search() {
                 ),
             )
             .unwrap();
+
             let app = journey.launch_env(
                 env!("CARGO_BIN_EXE_stilra-files"),
                 &[

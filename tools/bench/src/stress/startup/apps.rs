@@ -180,6 +180,7 @@ impl Lane {
             }
             self.client(app)
         };
+
         if measured.is_err() {
             self.session = None;
         }
@@ -247,6 +248,7 @@ impl Lane {
                 let after = wm::read(&session.path.join("wm-marks"), &wm::pid(pid)).unwrap_or(wm);
                 settle = wm::settle(&after, second, seen);
             }
+
             let phases = phase::split(spawned_ns, applied, spent_ns, &phase::marks(&marks));
             Ok(Run {
                 wall_ms,
@@ -289,6 +291,7 @@ fn applied_ms(spawned: u64, applied: u64, observed: u64) -> Result<f64> {
     if applied > observed {
         return Err("applied commit timestamp follows its observation".into());
     }
+
     applied
         .checked_sub(spawned)
         .map(|elapsed| elapsed as f64 / 1e6)

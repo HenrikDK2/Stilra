@@ -138,6 +138,7 @@ esac
     fs::create_dir_all(baseline.parent().unwrap()).unwrap();
     let prior = " 0.123 pkg::journeys first\n 0.234 pkg::journeys second\n";
     fs::write(&baseline, prior).unwrap();
+
     let incomplete = dir.join("incomplete");
     fs::write(&incomplete, "").unwrap();
     let record = || {

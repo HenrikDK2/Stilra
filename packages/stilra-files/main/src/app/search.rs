@@ -47,6 +47,7 @@ impl App {
         if self.filter.query.is_none() {
             return false;
         }
+
         self.restore_folder_view();
         self.filter.close(&mut self.list.entries)
     }
@@ -56,6 +57,7 @@ impl App {
         let Some(local) = self.search.local.take() else {
             return;
         };
+
         self.invalidate_search_gestures();
         self.list.reset(local.entries);
         self.list.scroll = local.scroll;
@@ -86,6 +88,7 @@ impl App {
             self.restore_folder_view();
             return;
         }
+
         if self.navigation.pending.is_some() {
             return;
         }
@@ -116,12 +119,14 @@ impl App {
                 entries: std::mem::take(&mut self.list.entries),
             });
         }
+
         if !keep_results {
             self.dismiss_name();
             self.list.reset(Entries::default());
             self.list.search_root = Some(root);
             self.reset_thumbnails();
         }
+
         self.search.token = Some(token);
         self.search.started_ns = started_ns;
         self.search.status = "Searching".into();
@@ -135,6 +140,7 @@ impl App {
         if self.window.closed || !self.search.accepts(update.token) {
             return;
         }
+
         self.invalidate_search_gestures();
         let focus = Focus::capture(&self.list);
         let layout = self.layout.list;
@@ -153,11 +159,13 @@ impl App {
             self.report(format!("Could not show search results: {error}"));
             return;
         }
+
         focus.restore(&mut self.list);
         let shown = self.list.entries.visible();
         if let Some(new_top) = top.and_then(|id| shown.iter().position(|&entry| entry == id)) {
             self.list.scroll = layout.cell(new_top, 0).y.saturating_sub(top_y);
         }
+
         self.list.scroll = self
             .list
             .scroll
@@ -165,6 +173,7 @@ impl App {
         if self.list.cursor.is_none() && !shown.is_empty() {
             self.list.cursor = Some(0);
         }
+
         if !update.scanning {
             self.search.status = if update.unreadable == 0 {
                 String::new()
@@ -172,6 +181,7 @@ impl App {
                 format!("Search skipped {} unreadable locations", update.unreadable)
             };
         }
+
         self.trace.emit(format_args!(
             "files-search-results token={} n={} scanning={} ns={}",
             update.token,

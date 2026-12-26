@@ -42,6 +42,7 @@ fn verdict(readings: &[Reading]) -> Verdict {
         let Some((area, key)) = classify(&format!("batch:{}", reading.key)) else {
             continue;
         };
+
         let score = scores.entry(area.id).or_default();
         score.regression |= reading.tier == Tier::Regression;
         if let Some(rel) = reading.rel {
@@ -63,6 +64,7 @@ fn verdict(readings: &[Reading]) -> Verdict {
         if score.count == 0 {
             continue;
         }
+
         let mean = score.sum / score.count as f64;
         let w = f64::from(weight(area, None));
         sum += w * mean;

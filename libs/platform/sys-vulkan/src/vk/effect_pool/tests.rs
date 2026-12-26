@@ -189,11 +189,13 @@ fn idle_predecessor_cannot_change_a_live_index() {
     let Ok(device) = crate::vk::Device::open(0) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
     let mut effects = EffectImages::default();
     effects.rewind();
     effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
     effects.rewind();
+
     let live = effects.acquire(&graphics, Kind::Layer, 128, 128).unwrap();
     let handle = effects.get(live).storage.image;
     effects.hold(7, live);

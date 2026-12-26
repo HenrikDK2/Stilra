@@ -127,6 +127,7 @@ impl super::Previews {
         {
             self.selected = None;
         }
+
         let target = self.target();
         self.peek.scrolled(target);
         self.feedback.track(target, now)

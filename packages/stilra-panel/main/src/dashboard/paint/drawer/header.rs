@@ -223,6 +223,7 @@ fn dashboard_uses_the_rail_battery_glyph() {
             &alone[y * 388..y * 388 + 76]
         );
     }
+
     assert!(connected != render(false, false, true));
     let charging = render(true, true, true);
     assert!(connected != charging);

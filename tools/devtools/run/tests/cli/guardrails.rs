@@ -42,8 +42,10 @@ fn a_held_log_survives_pruning_and_preserves_the_exit_code() -> Outcome {
             held.wait()?;
             return Err("held command did not start".into());
         }
+
         std::thread::sleep(Duration::from_millis(5));
     }
+
     let active = dir.logs()?.remove(0);
     // Future ages force the held log below every pruning threshold.
     for index in 0..31 {
@@ -52,6 +54,7 @@ fn a_held_log_survives_pruning_and_preserves_the_exit_code() -> Outcome {
             "old",
         )?;
     }
+
     let other = dir.run(&["true"]);
     drop(held.stdin.take());
     let result = held.wait_with_output()?;

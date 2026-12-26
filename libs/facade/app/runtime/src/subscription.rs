@@ -187,6 +187,7 @@ fn failed_refresh_keeps_unvisited_watches_for_retry() {
             if let Some(bad) = &self.1 {
                 visit(2, bad.as_fd(), Interest::READ);
             }
+
             visit(3, self.2.as_fd(), Interest::READ);
         }
         fn ready(&mut self, _: u32) -> io::Result<Option<()>> {

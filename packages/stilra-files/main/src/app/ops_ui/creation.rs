@@ -19,10 +19,12 @@ impl Operations {
         else {
             return false;
         };
+
         if !success {
             self.created = None;
             return false;
         }
+
         created.completed = true;
         true
     }
@@ -37,9 +39,11 @@ impl Operations {
             self.created = None;
             return None;
         }
+
         if !created.completed {
             return None;
         }
+
         let id = entries.find(created.path.file_name()?)?;
         self.created = None;
         entries.visible().iter().position(|&entry| entry == id)
@@ -61,6 +65,7 @@ fn creation_needs_matching_success_folder_and_visible_name() {
             completed: false,
         })
     };
+
     let mut ops = Operations::default();
     ops.created = create();
     assert!(!ops.finish_creation(&unrelated.progress, true));
@@ -71,6 +76,7 @@ fn creation_needs_matching_success_folder_and_visible_name() {
     );
     assert!(!ops.finish_creation(&job.progress, false));
     assert!(ops.created.is_none());
+
     ops.created = create();
     assert!(ops.finish_creation(&job.progress, true));
     assert_eq!(ops.created_row(folder, &entries), None);

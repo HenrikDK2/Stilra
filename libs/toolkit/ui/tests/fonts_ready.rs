@@ -45,6 +45,7 @@ fn fallback_faces_wake_the_host_without_further_input() {
         assert!(status.success());
         return;
     }
+
     let path = fixtures.join("InterSubset.ttf");
     let path = path.to_str().unwrap();
     let mut text = Text::new(path, path);

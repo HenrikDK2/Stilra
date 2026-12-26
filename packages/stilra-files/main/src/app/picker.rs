@@ -163,6 +163,7 @@ impl Picker {
         if message.is_empty() {
             return;
         }
+
         let right = self.dropdown.map_or(self.buttons[0].x, |(area, _)| area.x);
         let left = footer.x + 12;
         let area = Rect::new(left, footer.bottom() - 40, (right - left - 8).max(0), 32);

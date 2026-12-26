@@ -77,6 +77,7 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         screen.damage_detail();
         return;
     }
+
     if screen.detail.is_some() && !screen.options.rows.is_empty() {
         match key {
             KEY_UP => screen.options.selected = screen.options.step(screen.options.selected, false),
@@ -113,6 +114,7 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
     if super::rail::activate_tray(screen, key, serial) {
         return;
     }
+
     navigate(screen, key, event.mods.shift());
 }
 
@@ -263,6 +265,7 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
         screen.focus_rail(last);
         return;
     }
+
     let pos = rail.focus.current().unwrap_or(0);
 
     let index = match key {

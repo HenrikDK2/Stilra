@@ -6,6 +6,7 @@ fn abandoned_hdr_capture_retries_the_entire_image() {
     let Some(mut canvas) = open_canvas(8, 8) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let area = full(8, 8);
     let params = color();
     for fail in [true, false] {
@@ -60,12 +61,14 @@ fn direct_frames_never_sample_a_cached_light() {
     let Some(mut canvas) = open_canvas(8, 8) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let area = full(8, 8);
     let params = color();
     for warm in [false, true] {
         if warm {
             run_hdr_frame(&mut canvas, false);
         }
+
         let mut uploads = canvas.uploads().unwrap();
         uploads.texture(1, 8, 8, true).unwrap();
         uploads.write(1, area, &[255; 256], &[]).unwrap();
@@ -90,6 +93,7 @@ fn missing_cube_and_aliased_shadow_are_errors() {
     let Some(mut canvas) = open_canvas(8, 8) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let params = color();
     let mut uploads = canvas.uploads().unwrap();
     uploads.shadow_target(1, 8, 8).unwrap();
@@ -100,6 +104,7 @@ fn missing_cube_and_aliased_shadow_are_errors() {
             .color_cube(2, side, &vec![[0.; 4]; side.pow(3) as usize], true)
             .unwrap();
     }
+
     uploads.retain(|_| false);
     let light = uploads.paint().light().unwrap();
     assert!(
@@ -119,6 +124,7 @@ fn move_onto_abandoned_texture_survives_rewind() {
     let Some(mut canvas) = open_canvas(8, 8) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let mut uploads = canvas.uploads().unwrap();
     uploads.texture(1, 8, 8, true).unwrap();
     drop(uploads.paint().submit().unwrap());
@@ -137,6 +143,7 @@ fn export_failure_still_commits_the_queued_frame() {
     let Some(mut canvas) = open_canvas(8, 8) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     canvas.slot.fail_export = true;
     let mut paint = canvas.begin().unwrap();
     paint.overwrite(full(8, 8), [1., 0., 0., 1.]).unwrap();
@@ -161,6 +168,7 @@ fn rejected_scanout_growth_keeps_the_chain_and_mirror_precedes_release() {
     if canvas.device().modifier_fns.is_none() {
         return eprintln!("skipped: no DRM modifiers");
     }
+
     canvas.make_scanout(Format::XR30, Some(&[0]), 1).unwrap();
     assert!(canvas.dump_chain_codes(0).unwrap().is_none());
     assert!(canvas.grow_scanout(Format::AR24, Some(&[0])).is_err());
@@ -173,6 +181,7 @@ fn rejected_scanout_growth_keeps_the_chain_and_mirror_precedes_release() {
     paint.overwrite(area, [1., 0., 0., 1.]).unwrap();
     let mut light = paint.light_encoded().unwrap();
     light.frame(area, &params).unwrap();
+
     sim_counters::image_events();
     drop(
         light
@@ -196,6 +205,7 @@ fn abandoned_pq_read_repeats_the_initial_transition() {
     let Some(mut canvas) = open_canvas(8, 8) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let params = color();
     let area = full(8, 8);
     let mut uploads = canvas.uploads().unwrap();
@@ -217,6 +227,7 @@ fn abandoned_pq_read_repeats_the_initial_transition() {
         if submit {
             drop(uploads.paint().submit().unwrap());
         }
+
         assert_eq!(canvas.take_pq(7).unwrap().is_some(), submit);
     }
 }
@@ -238,11 +249,13 @@ fn abandoned_scene_is_discarded_before_an_ordinary_frame() {
     let Some(mut canvas) = open_canvas(8, 8) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let area = full(8, 8);
     {
         let mut scene = canvas.uploads().unwrap().scene().unwrap();
         scene.overwrite(area, [1., 0., 0., 1.]).unwrap();
     }
+
     assert!(!canvas.sdr.as_ref().unwrap().initialized);
 
     let uploads = canvas.uploads().unwrap();

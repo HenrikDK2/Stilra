@@ -109,6 +109,7 @@ impl Theme {
         if !is_plain_name(name) {
             return None;
         }
+
         let mut seen = HashSet::new();
         let roots: Vec<Root> = icon_dirs
             .iter()
@@ -136,6 +137,7 @@ impl Theme {
                 break index;
             }
         };
+
         let listed = [index.directories, index.scaled_directories]
             .into_iter()
             .flat_map(list)

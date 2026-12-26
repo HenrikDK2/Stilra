@@ -221,6 +221,7 @@ fn an_empty_hardware_run_does_not_pass_for_a_capture() {
     assert_eq!(fixture.call_count(), 1);
     let artifact = fixture.artifact();
     let evidence = manifest(&artifact);
+
     let run = &evidence.get("runs").items()[0];
     assert_eq!(run.get("exit_code").as_f64(), Some(0.0));
     assert_eq!(run.get("success").as_bool(), Some(false));

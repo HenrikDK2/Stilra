@@ -82,6 +82,7 @@ fn desktop_change_is_consumed_before_second_sync() {
     screen.audio_tab(true);
     state.sync_sound_apps(&mut content);
     assert!(content.services.media.apps().open());
+
     let extra = vec![panel_media::Running {
         key: "player".into(),
         label: "Player".into(),

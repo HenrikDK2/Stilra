@@ -127,6 +127,7 @@ fn clip_union_integrates_seams_and_overlaps_once() {
             ))
         );
     }
+
     let half = "<rect width='5.5' height='10'/>";
     assert_eq!(clipped(half), clipped(&half.repeat(2)));
 }
@@ -148,6 +149,7 @@ fn specificity_and_importance_apply_to_shapes_and_stops() {
         assert_pixel(&image, 3, 3, color);
         assert_pixel(&image, 3, 11, color);
     }
+
     let image = draw(
         "<style>.ink{fill:red !important;stop-color:red !important}</style><rect class='ink' width='8' height='8' style='fill:blue'/><linearGradient id='g'><stop class='ink' style='stop-color:blue'/></linearGradient><rect y='8' width='8' height='8' fill='url(#g)'/>",
     );

@@ -272,6 +272,7 @@ impl<'a> Layout<'a> {
             let Some((at, next)) = text_units(text).nth(count) else {
                 return self.line(text);
             };
+
             let prefix = &text[..at + next.len()];
             let line = self.line(prefix);
             if prefix.len() == text.len()
@@ -284,6 +285,7 @@ impl<'a> Layout<'a> {
             {
                 return line;
             }
+
             count = count.saturating_mul(2);
         }
     }

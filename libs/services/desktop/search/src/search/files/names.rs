@@ -48,6 +48,7 @@ impl Name {
             folded.truncate(at);
             folded.push_str(&lowercase);
         }
+
         let letters = letters(&folded[at..]);
         let compact = || {
             Some(Self {
@@ -62,6 +63,7 @@ impl Name {
         if let Some(name) = compact() {
             return (name, None);
         }
+
         let wide = Wide {
             native: text.to_owned(),
             folded: folded.split_off(at),
@@ -121,6 +123,7 @@ impl Names {
             name.folded = (index >> u32::BITS) as u32;
             self.wide.push(wide);
         }
+
         let index = self.names.len();
         self.names.push(name);
         Listed {
@@ -194,6 +197,7 @@ mod tests {
         for name in ["new.txt", "New", "ÉCOLE"] {
             names.push(OsStr::new(name), EntryKind::File);
         }
+
         names.push(invalid, EntryKind::File);
 
         let expected = [

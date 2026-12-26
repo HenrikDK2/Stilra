@@ -67,6 +67,7 @@ impl<'a> Ranked<'a> {
         } else {
             Activity::default()
         };
+
         let rank = Rank::new(quality, activity, kind, parent.depth);
         let directory = kind == EntryKind::Directory;
         // Preserve the best file even when the ordinary top matches are

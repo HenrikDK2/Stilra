@@ -39,6 +39,7 @@ fn failures(diagnostics: Diagnostics, tests: Tests) -> Vec<String> {
         if room < '…'.len_utf8() || (!out.is_empty() && entry.len() > room) {
             break;
         }
+
         let entry = log::clip(&entry, room);
         room = room.saturating_sub(entry.len() + 1);
         out.push(entry);
@@ -68,6 +69,7 @@ impl Excerpt {
         if !failure {
             return;
         }
+
         if self.tail.len() == TAIL {
             let old = self.tail.pop_front().unwrap_or_default();
             if self.problems.len() < TAIL
@@ -78,6 +80,7 @@ impl Excerpt {
                 self.problems.push(format!("{}: {old}", self.total - TAIL));
             }
         }
+
         self.tail.push_back(line.to_owned());
     }
 
@@ -85,6 +88,7 @@ impl Excerpt {
         if self.total <= WHOLE {
             return self.first;
         }
+
         let mut out = self.problems;
         out.push(format!(
             "cut: {} lines; last {TAIL}:",
@@ -120,15 +124,18 @@ impl Run<'_> {
         if result.len() > SUMMARY_BYTES {
             result = log::clip(&result, SUMMARY_BYTES);
         }
+
         if omitted > 0 {
             result.push_str(&format!(
                 "\ncut: {omitted} more lines; full output: {}",
                 self.log_path
             ));
         }
+
         if !result.is_empty() {
             result.push('\n');
         }
+
         result.push_str(&format!(
             "FAILED exit {}: {}{what} {}",
             self.code,
@@ -156,6 +163,7 @@ impl Run<'_> {
         } else {
             0
         };
+
         log::lines(reader, |line| {
             excerpt.line(line, first, failure);
             if cargo {

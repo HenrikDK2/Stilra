@@ -32,6 +32,7 @@ pub(super) fn list_or_chrome_drop_hit<'a>(
                     } else {
                         (current, Some(entries.name(id)?))
                     };
+
                     return Some(Hit {
                         area: cell.intersection(list),
                         parent,

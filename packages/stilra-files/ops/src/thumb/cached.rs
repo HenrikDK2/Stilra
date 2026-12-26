@@ -30,6 +30,7 @@ fn load(
         if request.cancelled() {
             return None;
         }
+
         let disk = loader.trimmed(limits.disk)?;
         disk.plan(key, request.size)
     };
@@ -208,6 +209,7 @@ fn insert_and_index_failures_reach_flush_and_allow_recovery() {
         ..Default::default()
     };
     let index = root.join("index");
+
     std::fs::create_dir(&index).unwrap();
     loader.remember(key, &tile, limits);
     assert!(loader.flush().is_err());
@@ -215,6 +217,7 @@ fn insert_and_index_failures_reach_flush_and_allow_recovery() {
     loader.remember(key, &tile, limits);
     std::fs::create_dir(&index).unwrap();
     assert!(loader.flush().is_err());
+
     std::fs::remove_dir(&index).unwrap();
     loader.flush().unwrap();
     assert!(index.is_file());

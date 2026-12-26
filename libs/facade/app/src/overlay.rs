@@ -244,6 +244,7 @@ impl Overlay {
             for &fd in wake {
                 poll.watch(fd, 0)?;
             }
+
             runtime.on_readable(poll.clone(), |_, _| Ok(true))?;
             Some(poll)
         };

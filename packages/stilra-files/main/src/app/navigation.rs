@@ -246,6 +246,7 @@ impl App {
                 if self.search.active() {
                     self.start_path_search(true);
                 }
+
                 self.report(message);
                 self.pathbar.failed = self.pathbar.edit.is_some();
                 self.started = true;

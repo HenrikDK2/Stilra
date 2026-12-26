@@ -46,6 +46,7 @@ fn shared_visible_instances_do_not_write_a_common_level() {
     let id = list.apps.rows[0].id;
     list.apps.set(id, Some(THIRTY), None);
     assert!(list.apps.unsent().is_empty());
+
     let mut other = stream(9, "Browser", FULL);
     other.app.pid = Some(72);
     assert!(list.play(vec![other]).is_empty());

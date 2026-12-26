@@ -29,6 +29,7 @@ fn advisory_wrapper_keeps_real_freshness_and_propagates_fetch_failure() -> Outco
         ),
     )?;
     fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
+
     let cargo = root.join("cargo");
     let other = cargo.join("advisory-dbs/unrelated/.git");
     fs::create_dir_all(&other)?;
@@ -67,6 +68,7 @@ fn measure_uses_allowed_cpu_ids_and_accepts_an_override() -> Outcome {
     } else {
         format!("{first},{last}")
     };
+
     let measure = Path::new(env!("CARGO_MANIFEST_DIR")).join("../measure");
     let invoke = |override_cores: Option<&str>| {
         let mut command = Command::new("taskset");
@@ -92,6 +94,7 @@ fn measure_uses_allowed_cpu_ids_and_accepts_an_override() -> Outcome {
     } else {
         sparse.clone()
     };
+
     assert_eq!(String::from_utf8_lossy(&default.stdout).trim(), expected);
     let explicit = invoke(Some(&last))?;
     assert!(explicit.status.success(), "{explicit:?}");

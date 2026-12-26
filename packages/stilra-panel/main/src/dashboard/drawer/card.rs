@@ -114,6 +114,7 @@ impl Card {
             } else {
                 ServiceCard(rect).viewport().height
             };
+
             let limit = rows::list_limit(options) + if entry { ENTRY } else { 0 };
             let (first, end) = window(options, limit.min(available));
             (first, end, 0)
@@ -141,12 +142,15 @@ impl Card {
             } else {
                 0
             };
+
             return ServiceCard::height((options.history.total() + footer).min(limit + entry));
         }
+
         if options.control == Some(Control::Volume) {
             // Both tabs share one height; lists scroll inside it.
             return AUDIO_HEADER + limit + entry + ServiceCard::BOTTOM;
         }
+
         let (first, end) = window(options, limit + entry);
         let list = if options.rows.is_empty() {
             EMPTY

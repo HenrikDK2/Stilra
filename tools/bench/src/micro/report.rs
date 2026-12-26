@@ -110,6 +110,7 @@ pub fn parse_line(line: &str) -> Result<(Side, Option<Side>)> {
         if ns.is_empty() {
             return Err(format!("bench output has no {key} samples"));
         }
+
         let (counters, preempted) = parse_extras(&json, prefix);
         Ok(Side {
             iters,
@@ -278,6 +279,7 @@ mod tests {
         ] {
             assert!(parse_line(row).is_err(), "{row}");
         }
+
         let (new, old) = parse_line(r#"{"iters":3,"ns":[1],"old":[2]}"#).unwrap();
         assert_eq!(new.ns, [1.0]);
         assert_eq!(old.unwrap().ns, [2.0]);

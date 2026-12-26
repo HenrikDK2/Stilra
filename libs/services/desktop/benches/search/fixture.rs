@@ -35,6 +35,7 @@ pub fn enter() -> PathBuf {
     if env::var_os("STILRA_BENCH_QUERY").is_none() {
         seed_default(&mut command, &fixture);
     }
+
     let status = command.status().unwrap();
     drop(fixture);
     process::exit(status.code().unwrap_or(1));
@@ -50,9 +51,11 @@ fn seed_default(command: &mut Command, fixture: &Sandbox) {
         for number in 0..128 {
             File::create(depth.join(format!("report-{number:03}.txt"))).unwrap();
         }
+
         if group == 46 {
             File::create(depth.join("needle-target.txt")).unwrap();
         }
+
         for dir in [
             depth,
             fixture.join(format!("{parent}/work")),
@@ -61,6 +64,7 @@ fn seed_default(command: &mut Command, fixture: &Sandbox) {
             File::open(dir).unwrap().set_modified(then).unwrap();
         }
     }
+
     File::open(&home).unwrap().set_modified(then).unwrap();
     for number in 0..256 {
         fs::write(

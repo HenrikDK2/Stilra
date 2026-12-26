@@ -105,6 +105,7 @@ fn history_byte_budget_keeps_whole_utf8_records() {
         };
         memory.learn(&identity);
     }
+
     memory.save();
     let bytes = std::fs::read(&path).unwrap();
     assert!(bytes.len() as u64 <= MAX_BYTES);

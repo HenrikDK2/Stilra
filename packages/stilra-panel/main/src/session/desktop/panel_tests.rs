@@ -41,6 +41,7 @@ fn show_consumes_focused_output() {
     ] {
         <State as Dispatch<WmPanelV1, ()>>::event(state, &panel, event, &(), &p.connection, &queue);
     }
+
     assert!(state.screens.get_mut(OUTPUT).unwrap().drawer.is_some());
     assert!(state.screens.get_mut(1).unwrap().drawer.is_none());
 }
@@ -98,6 +99,7 @@ fn dock_menus_subscribe_to_title_and_focus_updates() {
         },
     );
     event(state, window::Event::Done);
+
     let rail = content.rail(900, &state.desktop, OUTPUT);
     let index = rail.dock_start();
     let screen = state.screens.get_mut(OUTPUT).unwrap();
@@ -105,6 +107,7 @@ fn dock_menus_subscribe_to_title_and_focus_updates() {
     screen.dirty = vec![false; 100];
     screen.rail = Some(rail);
     state.open_app_menu(OUTPUT, index, 1, true);
+
     let worker = stilra_icons::ProcessIcons::new(stilra_desktop::icon_lookup()).unwrap();
     state.desktop.changed = false;
     event(
@@ -125,6 +128,7 @@ fn dock_menus_subscribe_to_title_and_focus_updates() {
         .unwrap();
     assert!(menu.rows.iter().any(|r| r.label == "new"));
     assert!(!menu.rows.iter().any(|r| r.label == "old"));
+
     state.desktop.changed = false;
     event(
         state,

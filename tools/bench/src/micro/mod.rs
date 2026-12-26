@@ -276,6 +276,7 @@ fn base_targets(
             None
         }
     };
+
     if let Some(found) = entry.as_deref().and_then(cache::load) {
         eprintln!("bench: base {} cached", options.base);
         return Ok(found);

@@ -14,6 +14,7 @@ impl super::Operations {
         else {
             return false;
         };
+
         if let Some(job) = job {
             self.waiting[index] = Waiting::Job(job);
         } else {
@@ -122,6 +123,7 @@ impl super::Operations {
             };
             job
         };
+
         let active = Active {
             kind: job.kind,
             progress: job.progress.clone(),
@@ -131,8 +133,10 @@ impl super::Operations {
             if !direct {
                 self.waiting.push_front(Waiting::Job(job));
             }
+
             return false;
         }
+
         self.active = Some(active);
         true
     }
@@ -159,6 +163,7 @@ mod tests {
             ops.waiting
                 .push_back(Waiting::Job(Box::new(Job::new(kind, vec![], None))));
         }
+
         ops.waiting.push_back(Waiting::Paste(42));
         let mut submitted = Vec::new();
         assert!(!ops.start_operation(None, |job| {
@@ -176,6 +181,7 @@ mod tests {
             }));
             ops.active = None;
         }
+
         assert!(ops.start_operation(None, |_| Ok(())));
         assert!(
             ops.active

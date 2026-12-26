@@ -69,6 +69,7 @@ fn block(kind: &str, runs: &[Run]) -> Vec<String> {
         } else {
             0.0
         };
+
         let spent = values(runs, name, cpu);
         let spent = if spent.len() == runs.len() {
             format!("{:.1}", median_noise(&spent).0)

@@ -22,6 +22,7 @@ fn hash_inputs(path: &Path, digest: &mut Sha256) -> std::io::Result<()> {
     } else {
         digest.update(&fs::read(path)?);
     }
+
     digest.update(&[0]);
     Ok(())
 }
@@ -31,6 +32,7 @@ fn key(worktree: &Path) -> Option<String> {
     for name in ["flake.lock", "flake.nix"] {
         hash_inputs(&worktree.join(name), &mut digest).ok()?;
     }
+
     for name in ["nix", "rust-toolchain", "rust-toolchain.toml"] {
         match hash_inputs(&worktree.join(name), &mut digest) {
             Ok(()) => {}
@@ -59,6 +61,7 @@ pub(super) fn script(root: &Path, worktree: &Path) -> Option<PathBuf> {
     if available(&path, &profile) {
         return Some(path);
     }
+
     let _lease = crate::lane::Lease::attempt(&path.with_extension("lock")).ok()??;
     if available(&path, &profile) {
         return Some(path);
@@ -76,6 +79,7 @@ pub(super) fn script(root: &Path, worktree: &Path) -> Option<PathBuf> {
     if !profile.exists() {
         return None;
     }
+
     let written = fs::write(&partial, output.stdout).and_then(|()| fs::rename(&partial, &path));
     if written.is_err() {
         let _ = fs::remove_file(&partial);
@@ -96,6 +100,7 @@ mod tests {
         for path in ["flake.lock", "flake.nix", "nix/rust-toolchain.toml"] {
             fs::write(dir.join(path), "original").unwrap();
         }
+
         let first = key(dir).unwrap();
         fs::write(dir.join("nix/rust-toolchain.toml"), "next compiler").unwrap();
         assert_ne!(key(dir).as_deref(), Some(first.as_str()));

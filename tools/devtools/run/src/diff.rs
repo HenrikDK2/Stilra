@@ -54,6 +54,7 @@ impl File {
             if let Some(context) = self.context.take() {
                 self.show(context);
             }
+
             self.added += usize::from(line.starts_with('+'));
             self.removed += usize::from(line.starts_with('-'));
             self.show(crate::wrap::short(line));
@@ -76,6 +77,7 @@ impl File {
             self.context = None;
             self.show(crate::wrap::short(line));
         }
+
         self.previous_changed = changed;
     }
 }
@@ -111,6 +113,7 @@ impl Patch {
         let Some(mut file) = self.current.take() else {
             return;
         };
+
         self.files += 1;
         self.added += file.added;
         self.removed += file.removed;
@@ -122,12 +125,14 @@ impl Patch {
             self.cut += 1;
             return;
         }
+
         let path = crate::wrap::short(&file.path);
         let mut header = format!("== {path} (+{} -{})", file.added, file.removed);
         if omitted != 0 {
             use std::fmt::Write as _;
             let _ = write!(header, ", {omitted} lines cut");
         }
+
         self.output.push(header);
         file.body.truncate(shown);
         self.output.extend(file.body);
@@ -138,6 +143,7 @@ impl Patch {
         if self.files == 0 {
             return None;
         }
+
         self.output.insert(
             0,
             format!("{} files, +{} -{}", self.files, self.added, self.removed),

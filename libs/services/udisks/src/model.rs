@@ -125,6 +125,7 @@ pub(crate) fn can_power_off(objects: &Objects, path: &str) -> bool {
     let Some(drive) = objects.get(path, DRIVE) else {
         return false;
     };
+
     drive.flag("CanPowerOff") == Some(true)
         && !drive.string("SiblingId").is_some_and(|id| {
             !id.is_empty()
@@ -244,6 +245,7 @@ mod tests {
         let mut objects = encrypted(true);
         add(&mut objects, STICK, DRIVE, caps());
         assert!(disks(&objects)[STICK].can_eject());
+
         add(&mut objects, SIBLING, DRIVE, caps());
         add(
             &mut objects,

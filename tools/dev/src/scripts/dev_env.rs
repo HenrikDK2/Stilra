@@ -150,6 +150,7 @@ fn cloud(bash: &Path, env: Env, root: &Path, command: &[String]) -> u8 {
         );
         return 127;
     }
+
     match shared_cache(&shell, command) {
         Ok(mut shell) => {
             restore_pwd(&mut shell, &env);
@@ -188,6 +189,7 @@ fn shared_cache(env: &Env, command: &[String]) -> Result<Env, u8> {
         {
             continue;
         }
+
         shell.insert(name.into(), value.into());
     }
 

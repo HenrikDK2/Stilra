@@ -67,6 +67,7 @@ impl SearchLane {
             self.pending.token.store(request.token, Ordering::Release);
             *pending = Some(request);
         }
+
         // A queued wake will pick up the replacement. No obsolete requests wait behind it.
         match self.wake.submit(()) {
             Ok(()) | Err(TrySendError::Full(())) => Ok(()),
@@ -119,6 +120,7 @@ impl SearchRequest {
                                 unreadable,
                             });
                         }
+
                         matches.insert(hit, metadata);
                     }
                     Event::Unreadable(_, _) => unreadable += 1,
@@ -127,13 +129,16 @@ impl SearchRequest {
         if result.is_err() || cancelled() {
             return None;
         }
+
         let mut rows = Vec::with_capacity(matches.len());
         for (hit, metadata) in matches {
             if cancelled() {
                 return None;
             }
+
             rows.push(search_row(hit, metadata.as_ref()));
         }
+
         Some(SearchUpdate {
             token: self.token,
             rows,

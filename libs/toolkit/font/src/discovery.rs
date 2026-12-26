@@ -165,9 +165,11 @@ impl FontIndex {
         } else {
             shared_font(path)?
         };
+
         if file_stamp(&fs::metadata(path).ok()?) != stamp {
             return None;
         }
+
         loaded.retain(|_, (_, face)| face.strong_count() > 0);
         loaded.insert(path.to_path_buf(), (stamp, Arc::downgrade(&font.inner)));
 
@@ -250,6 +252,7 @@ fn walk(roots: &[PathBuf], mut previous: Option<BTreeMap<PathBuf, Record>>) -> S
                 if error.kind() != std::io::ErrorKind::NotFound || !roots.contains(&path) {
                     snapshot.incomplete = true;
                 }
+
                 continue;
             }
         };

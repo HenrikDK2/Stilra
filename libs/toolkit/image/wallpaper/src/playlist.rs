@@ -209,6 +209,7 @@ fn last_changes_only_when_placement_succeeds() {
     std::fs::write(&path, b"P3 1 1 255 255 0 0").unwrap();
     let mut list = Playlist::new(Some(&path), Mode::Fill, 0x112233, true);
     let mut pictures = Pictures::default();
+
     let next = |list: &mut Playlist, pictures: &mut Pictures, size| {
         list.next(size, None, pictures, false, |_, _| {})
     };

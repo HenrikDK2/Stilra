@@ -34,6 +34,7 @@ fn inventory(
     if !output.status.success() {
         return Err(format!("nextest list: {}", output.status));
     }
+
     let records = cargo::json_records(&output.stdout, INVENTORY)?;
     let names = String::from_utf8(records).map_err(|error| error.to_string())?;
     if names.is_empty() {
@@ -53,6 +54,7 @@ pub(super) fn record(
     if targets.is_empty() {
         return Err("no journey targets; baseline retained".into());
     }
+
     let packages: BTreeSet<String> = targets
         .iter()
         .filter_map(|t| Some(t.split_once("::")?.0.to_string()))
@@ -76,6 +78,7 @@ pub(super) fn record(
             sayln!(out, "slowest: nothing recorded");
             return Ok(show_failure(failure, out).max(1));
         }
+
         same_cases(expected.iter(), pair.times.keys(), "journey recording")?;
         for (name, seconds) in pair.times {
             samples.entry(name).or_default().push(seconds);

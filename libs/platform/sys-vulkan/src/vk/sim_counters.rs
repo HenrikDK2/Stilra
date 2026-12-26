@@ -240,6 +240,7 @@ unsafe extern "system" fn barrier(
                 fixtures::IMAGE_EVENTS
                     .with_borrow_mut(|events| events.push((barrier.image, "initialize")));
             }
+
             if barrier.dst_queue_family_index == super::constants::VK_QUEUE_FAMILY_FOREIGN_EXT {
                 fixtures::IMAGE_EVENTS
                     .with_borrow_mut(|events| events.push((barrier.image, "release")));

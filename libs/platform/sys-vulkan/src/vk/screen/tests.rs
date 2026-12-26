@@ -261,6 +261,7 @@ fn timed_out_screen_is_retained_until_completion() {
     let Some(mut canvas) = open(8, 8) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let mut screen = canvas.new_screen(RIGHT).unwrap();
     let graphics = canvas.target.graphics.clone();
     drop(canvas.begin().unwrap().submit().unwrap());

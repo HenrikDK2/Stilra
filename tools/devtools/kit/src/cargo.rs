@@ -27,6 +27,7 @@ pub fn json_records(source: &[u8], script: &str) -> Result<Vec<u8>, String> {
             String::from_utf8_lossy(&output.stderr)
         ));
     }
+
     written.map_err(|error| error.to_string())?;
     Ok(output.stdout)
 }

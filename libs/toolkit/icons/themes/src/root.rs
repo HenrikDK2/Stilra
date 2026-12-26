@@ -42,6 +42,7 @@ impl Root {
             self.cache = ThemeCache::open(&self.path);
             self.checked = stilra_sys::time::instant();
         }
+
         // An install inside an existing directory leaves the root mtime unchanged.
         if !self.validated
             && let Some(cache) = &self.cache

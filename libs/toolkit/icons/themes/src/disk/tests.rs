@@ -307,6 +307,7 @@ fn concurrent_background_writers_merge_under_the_same_directory_lock() {
         disk.write_later();
         assert!(disk.writer.is_some());
     }
+
     assert!(!fixture.pack(&a).exists());
     drop(guard);
     drop((a, b));

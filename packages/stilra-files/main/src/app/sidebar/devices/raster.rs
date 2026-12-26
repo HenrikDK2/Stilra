@@ -36,6 +36,7 @@ fn browsing_paints_mount_error_and_terminal_action() {
     theme.danger = Rgba::opaque(0, 255, 0);
     theme.accent = Rgba::opaque(255, 0, 0);
     let changed = render(&theme);
+
     let split = terminal_rect(area).y as usize * 260;
     let start = DRIVE_HEIGHT as usize * 260;
     assert!(

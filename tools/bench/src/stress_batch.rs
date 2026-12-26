@@ -164,6 +164,7 @@ fn run_inner(args: &[String]) -> Result<()> {
     if args.first().is_some_and(|a| a == "--analyze") {
         return cli::analyze(&args[1..]);
     }
+
     let mut o = parse(args)?;
     let _lane = lane::acquire(&o.lane)?;
     let revision = crate::stress_ref::pin_batch(&o.reference)?;

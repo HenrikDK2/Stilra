@@ -120,8 +120,10 @@ mod tests {
             if std::time::Instant::now() >= deadline {
                 break false;
             }
+
             std::thread::sleep(std::time::Duration::from_millis(1));
         };
+
         let found = child(me, "peerprobe");
         let missing = child(me, "no-such-command");
         let _ = sleeper.kill();

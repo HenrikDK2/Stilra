@@ -191,5 +191,6 @@ fn invisible_blits_do_not_build_levels() {
         );
         assert_eq!(p.levels(), levels);
     }
+
     assert_eq!(pixels, [0xff123456; 4]);
 }

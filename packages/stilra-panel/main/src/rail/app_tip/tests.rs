@@ -28,6 +28,7 @@ fn minute_refresh_includes_open_tooltips() {
         screen.tip.shown.as_ref().unwrap().description,
         "December 31"
     );
+
     let queue = &state.text_queue;
     let shell: ZwlrLayerShellV1 = p.globals.bind(queue, 4).unwrap();
     let output = state.screens.outputs().get(OUTPUT).unwrap();
@@ -48,6 +49,7 @@ fn minute_refresh_includes_open_tooltips() {
         (&mut state.live, &mut content.text),
     );
     screen.popup.as_mut().unwrap().dirty = false;
+
     *state.screens.get_mut(OUTPUT).unwrap() = screen;
     content.clock.full_date = "January 1".into();
     state.minute_tick(&mut content);

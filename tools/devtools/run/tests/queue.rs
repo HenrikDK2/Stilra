@@ -18,6 +18,7 @@ fn wait(what: &str, mut ready: impl FnMut() -> io::Result<bool>) -> io::Result<(
         if Instant::now() >= deadline {
             return Err(io::Error::other(format!("timed out waiting for {what}")));
         }
+
         std::thread::sleep(Duration::from_millis(5));
     }
     Ok(())
@@ -43,6 +44,7 @@ impl Gate {
             let Some(status) = self.child.try_wait()? else {
                 return Ok(false);
             };
+
             self.group_live = !status.success();
             assert!(status.success(), "{status}, {}", self.stderr.display());
             Ok(true)
@@ -136,6 +138,7 @@ fn at_most_two_gates_run_at_once() -> Outcome {
         holder.release();
         holder.passed()?;
     }
+
     waiter.release();
     waiter.passed()?;
     let counts = fs::read_to_string(dir.join("gates.max"))?;

@@ -192,6 +192,7 @@ fn directory(bytes: &[u8]) -> Result<Directory<'_>, Error> {
     if bytes.len().saturating_sub(start + 2) / ENTRY_LEN < count {
         return Err("truncated tiff");
     }
+
     let mut entries = Vec::with_capacity(count);
 
     for index in 0..count {

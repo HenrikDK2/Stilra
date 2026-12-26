@@ -42,6 +42,7 @@ pub(super) fn composed_rows<'a>(
         if x >= end_x || y >= end_y {
             continue;
         }
+
         let source = patch.staging.dump_bytes();
         let count = (end_x - x) * BYTES_PER_PIXEL;
         let target = rows.to_mut();

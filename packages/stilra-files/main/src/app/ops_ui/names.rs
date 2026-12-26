@@ -171,6 +171,7 @@ impl App {
             self.apply_filter();
             self.damage.add(self.layout.path);
         }
+
         self.dismiss_name();
         let name = name.to_owned();
         let prefix = name.len();
@@ -283,6 +284,7 @@ impl App {
         } else {
             Some(Job::new(name.create, vec![name.path.join(value)], None))
         };
+
         let created = job
             .as_ref()
             .filter(|_| !renaming)

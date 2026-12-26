@@ -12,6 +12,7 @@ fn live_peer_back_restores_deep_scroll() {
             "10.0.0.1",
         ));
     }
+
     let mut view = shown(&data);
     view.offset = 500;
     render(&mut view, &data);

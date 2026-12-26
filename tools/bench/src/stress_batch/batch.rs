@@ -102,6 +102,7 @@ fn read_dir(dir: &Path, metric: Option<&str>) -> Result<Batch> {
             });
             continue;
         }
+
         let loaded = first_capture_data(&dir.join(&label))
             .and_then(|capture| capture.ok_or_else(|| "no-metrics".into()))
             .and_then(|(path, capture)| batch.add(row, label, &path, capture, &metrics));
@@ -132,6 +133,7 @@ fn run_failure(row: &Json, record: Option<&Json>) -> Option<String> {
             return Some(kind.to_owned());
         }
     }
+
     let failed = row.get("success").as_bool() == Some(false)
         || record.is_some_and(|run| run.get("success").as_bool() != Some(true));
     failed.then(|| "run failed or incomplete".into())
@@ -211,6 +213,7 @@ impl Batch {
         {
             return Err("invalid ABBA switch states for planned run".into());
         }
+
         let mut data = capture.rows;
         super::metrics::add_steady(&mut data, &capture.phases);
         super::gauges::add_gauges(&mut data, &capture.report);
@@ -218,6 +221,7 @@ impl Batch {
         if let Some(profiler) = &capture.profiler {
             super::owner::add(&mut data, profiler);
         }
+
         super::contend::add(&mut data);
         let values = metrics
             .iter()
@@ -228,6 +232,7 @@ impl Batch {
         if values.is_empty() {
             return Err("no-metrics".into());
         }
+
         self.count(capture.profiler.as_ref(), label, &on);
         self.runs.push(Finished {
             phase_lag: phase_lags(&data),

@@ -93,6 +93,7 @@ fn shape(paths: &Paths, indices: impl Iterator<Item = usize>) -> Result<Json, St
         if current.fields().is_empty() {
             return Err(format!("run {index} has no effective workload shape"));
         }
+
         if let Some(previous) = &verified {
             check_shape(previous, &current).map_err(|error| format!("run {index}: {error}"))?;
         } else {
@@ -106,6 +107,7 @@ fn check_shape(expected: &Json, actual: &Json) -> Result<(), String> {
     if expected == actual {
         return Ok(());
     }
+
     Err(format!(
         "effective workload shapes differ: {} and {}",
         expected.write(),
@@ -146,6 +148,7 @@ pub(super) fn prepare(
             let Some(stored) = load(&paths.root, revision) else {
                 return Ok(false);
             };
+
             // One baseline per commit: another workload must not pass for a stored one.
             check_same(
                 &stored,

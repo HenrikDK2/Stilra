@@ -116,6 +116,7 @@ impl<'a> Declaration<'a> {
             } else {
                 rows.overflow.push(row);
             }
+
             rows.count += 1;
         };
 
@@ -252,6 +253,7 @@ impl<'a> Declaration<'a> {
             if matches!(wanted, Choice::Custom(_)) {
                 return Some((wanted, MenuItem::Row("")));
             }
+
             items.iter().copied().find(|(choice, _)| {
                 super::layout::same(*choice, wanted)
                     && (*choice != Choice::Edit || self.editor_count() > 0)

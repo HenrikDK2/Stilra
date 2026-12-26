@@ -16,6 +16,7 @@ fn caps_lock_shortcuts() {
                 assert!(ClipboardCommand::for_key(symbol.into(), mods) == Some(command));
             }
         }
+
         for key in *b"aA" {
             let mut edit = TextEdit::new("all".into(), 0);
             assert!(key_parts(&mut edit, key.into(), None, mods));

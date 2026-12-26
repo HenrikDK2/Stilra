@@ -72,6 +72,7 @@ pub(super) fn collect(paths: &Paths, run: &mut Run) -> io::Result<bool> {
         )?;
         optional(&target.join("logs"), &destination.join("logs"))?;
     }
+
     let captures = destination.join("captures");
     if run.captures && plain_directory(&captures)? {
         return has_report(&captures);

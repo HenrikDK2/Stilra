@@ -190,16 +190,19 @@ impl Peer {
         if self.name_request.is_none() || message.reply_serial != self.name_request {
             return Ok(None);
         }
+
         if message.kind != Kind::Return
             || !matches!(message.body.as_slice(), [stilra_dbus::Value::U32(1 | 4)])
         {
             return Err(format!("could not claim {:?}", self.service.bus_name()));
         }
+
         self.name_request = None;
         self.service.start(&mut self.bus);
         if self.service.label() != "power" {
             return Ok(Some(true));
         }
+
         let name = self
             .service
             .bus_name()
@@ -234,5 +237,6 @@ fn power_requires_each_distinct_name_in_either_order() {
         assert!(pending.claimed(last));
         assert!(!pending.claimed(last));
     }
+
     assert!(PowerReady(["battery"].into()).claimed("battery"));
 }

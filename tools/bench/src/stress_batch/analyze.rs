@@ -87,9 +87,11 @@ pub fn effect(obs: &[Obs<'_>], switch: usize) -> Option<Effect> {
             controls.push(o.value);
         }
     }
+
     if treated.is_empty() || controls.is_empty() || own.len() < 3 {
         return None;
     }
+
     let (s, df) = sigma_df(&own);
     Some(Effect {
         effect: mean(&treated) - mean(&controls),
@@ -129,6 +131,7 @@ mod tests {
                 ));
             }
         }
+
         let e = effect(&all, 0).unwrap();
         assert!((e.effect + 10.0).abs() < 0.5, "{}", e.effect);
         assert_eq!(

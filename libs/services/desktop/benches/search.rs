@@ -121,6 +121,7 @@ fn prepare_warm(query: &str, cache: &Path) {
         );
         watch.drain(|_| {}).unwrap();
     }
+
     assert!(
         file_index_current(),
         "settled directory index was not persisted"

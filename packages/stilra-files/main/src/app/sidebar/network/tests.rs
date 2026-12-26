@@ -42,6 +42,7 @@ fn connected_shares_always_identify_the_host() {
             format!("Connected · {expected}")
         );
     }
+
     bar.drives.pop();
     assert_eq!(super::share(&studio), ("Projects", Some("studio.local")));
 }

@@ -157,6 +157,7 @@ impl Canvas {
         let Some(commits) = self.commits.pending.get(&id) else {
             return;
         };
+
         for (index, pending) in commits.iter().enumerate() {
             let area = pending.area;
             if let Some(buffer) = layout.downscaled {

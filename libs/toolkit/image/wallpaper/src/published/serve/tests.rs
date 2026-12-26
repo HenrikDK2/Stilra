@@ -144,12 +144,14 @@ fn sweep_removes_only_orphaned_temporary_frames() {
     for name in keep {
         fs::write(account.join(name), b"x").unwrap();
     }
+
     let nested = account.join(".DP.tmp-old.tmp-1-2");
     fs::write(&nested, b"x").unwrap();
     sweep(&directory);
     for name in keep {
         assert!(account.join(name).exists(), "{name}");
     }
+
     assert!(!nested.exists());
 
     assert!(account.join("DP-1").exists());

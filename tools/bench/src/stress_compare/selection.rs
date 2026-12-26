@@ -22,6 +22,7 @@ fn below(path: &Path, found: &mut Vec<PathBuf>, depth: usize) -> Result<()> {
         Err(error) if error.kind() == ErrorKind::NotFound => {}
         Err(error) => return Err(format!("{}: {error}", path.display())),
     }
+
     if depth < 4 {
         let listing = fs::read_dir(path).map_err(|error| format!("{}: {error}", path.display()))?;
         for entry in listing {
@@ -45,6 +46,7 @@ pub(super) fn first(dir: &Path) -> Result<Option<(PathBuf, Capture)>> {
     {
         return Ok(None);
     }
+
     let mut found = Vec::new();
     below(dir, &mut found, 0)?;
     match found.as_slice() {
@@ -73,6 +75,7 @@ fn manifest(path: &Path) -> Result<Option<Vec<PathBuf>>> {
     {
         return Err(format!("{}: stress manifest is incomplete", file.display()));
     }
+
     let mut paths = Vec::new();
     let mut indices = BTreeSet::new();
     for run in runs {
@@ -91,6 +94,7 @@ fn manifest(path: &Path) -> Result<Option<Vec<PathBuf>>> {
                 file.display()
             ));
         }
+
         let relative = run
             .get("captures")
             .as_str()
@@ -110,6 +114,7 @@ fn manifest(path: &Path) -> Result<Option<Vec<PathBuf>>> {
                 file.display()
             ));
         }
+
         let mut found = Vec::new();
         below(&source, &mut found, 0)?;
         if let [capture] = found.as_slice() {
@@ -166,12 +171,14 @@ impl Selection {
                 below(&path, &mut found, 0)?;
             }
         }
+
         if found.len() < 2 {
             return Err(format!(
                 "{USAGE}\nfound {} capture(s) in {paths:?}",
                 found.len()
             ));
         }
+
         found.sort_unstable();
         let unique = found
             .into_iter()
@@ -199,6 +206,7 @@ mod tests {
         fs::create_dir_all(&b).unwrap();
         let alias = scratch.path().join("alias");
         std::os::unix::fs::symlink(&a, &alias).unwrap();
+
         let mut selecting = Selection::default();
         selecting.include(a).unwrap();
         assert!(selecting.include(alias).is_err());

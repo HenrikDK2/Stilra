@@ -206,6 +206,7 @@ impl Lanes {
         if self.search.is_none() {
             self.search = Some(search::SearchLane::new(&self.workers)?);
         }
+
         self.search
             .as_ref()
             .expect("started search lane")

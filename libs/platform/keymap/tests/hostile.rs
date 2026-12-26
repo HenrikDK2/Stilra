@@ -58,6 +58,7 @@ fn prefixes_before_the_outer_closer_are_rejected() {
             "prefix ending at {end}"
         );
     }
+
     assert!(Keymap::parse(&whole[..=closer]).is_ok());
     assert!(Keymap::parse(&whole).is_ok());
     assert!(Keymap::parse(&format!("{whole} unexpected")).is_err());

@@ -28,12 +28,14 @@ impl App {
             self.report("Operations queue is full".into());
             return;
         }
+
         let ticket = crate::app::next_token();
         let accepted = if self.wayland_clipboard.is_some() {
             self.receive_clipboard(ticket, folder)
         } else {
             self.submit_clipboard(ticket, Request::Paste(folder))
         };
+
         if accepted {
             self.ops
                 .waiting

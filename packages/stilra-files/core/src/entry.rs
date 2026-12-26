@@ -186,6 +186,7 @@ impl Entries {
         if let Some(path) = self.search_path(id) {
             return path.file_name();
         }
+
         self.get(id)
             .filter(|entry| !entry.from_search)
             .map(|entry| entry.name(&self.names))
@@ -302,6 +303,7 @@ impl Entries {
         } else {
             self.dead_bytes += length as usize;
         }
+
         self.live -= 1;
         self.selected.remove(&id);
         if let Some(slot) = self.ordered.iter().position(|&item| item == record) {
@@ -331,6 +333,7 @@ impl Entries {
             let Some(index) = id.position(&self.entries) else {
                 continue;
             };
+
             let entry = &mut self.entries[index];
             let length = std::mem::take(&mut entry.length);
             if entry.from_search {
@@ -338,6 +341,7 @@ impl Entries {
             } else {
                 self.dead_bytes += length as usize;
             }
+
             self.live -= 1;
             self.selected.remove(&id);
         }

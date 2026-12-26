@@ -127,6 +127,7 @@ fn run_options(options: &Options) -> Result<Duration> {
         desktop::run(&options.bin, &options.out, options.mix.terminals > 0)?;
         return Ok(start.elapsed());
     }
+
     let elapsed = mixed(options)?;
     if options.rounds == 0 {
         println!("Spawn-only run excludes desktop and Firefox focus checks.");

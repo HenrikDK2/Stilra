@@ -13,6 +13,7 @@ fn prune_keeps_linked_targets_and_only_matches_exact_branch_names() -> Outcome {
     for name in ["target", ".target"] {
         std::os::unix::fs::symlink(&external, ahead.join(name))?;
     }
+
     let (code, output) = repo.prune(&["--yes"])?;
     assert_eq!(code, 0, "{output}");
     assert_eq!(
@@ -52,6 +53,7 @@ fn a_partial_git_worktree_list_never_trims() -> Outcome {
         ),
     )?;
     std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755))?;
+
     let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(
         &std::env::var_os("PATH").unwrap_or_default(),
     )))?;

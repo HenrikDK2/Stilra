@@ -71,10 +71,12 @@ pub fn note(dir: &Path, manifest_dir: &Path, offset: usize) -> Result<()> {
                 else {
                     continue;
                 };
+
                 let Some(Json::Obj(row)) = list.get_mut(offset.saturating_add(index as usize - 1))
                 else {
                     continue;
                 };
+
                 row.retain(|(k, _)| !matches!(k.as_str(), "seconds" | "failure_kind" | "success"));
                 row.push(("seconds".into(), record.get("seconds").clone()));
                 row.push(("success".into(), record.get("success").clone()));

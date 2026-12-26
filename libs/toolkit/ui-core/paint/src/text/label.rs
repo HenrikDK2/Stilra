@@ -278,6 +278,7 @@ fn label_accounts_for_color_pixels_after_glyph_release() {
         label.byte_len()
             >= label.mask.pixels.capacity() + label.colors.capacity() * size_of::<ColorRun>() + 4
     );
+
     let mut labels = super::cache::Lru::new(4, 4096);
     let bytes = label.byte_len();
     labels.get_or_insert_with((), "red", || Some(label));

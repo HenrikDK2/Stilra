@@ -217,6 +217,7 @@ impl ImageLoader {
                     if !slot.lock().unwrap().publish((request.0, picture)) {
                         continue;
                     }
+
                     if let Err(error) = signal.signal(1) {
                         crate::log("image decode readiness", error);
                         break;

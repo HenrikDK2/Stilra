@@ -164,6 +164,7 @@ impl Directories {
                 }
             }
         }
+
         self.ancestor_ids = ancestor_ids;
         self.entry_ids = entry_ids;
         self.link_ids = link_ids;

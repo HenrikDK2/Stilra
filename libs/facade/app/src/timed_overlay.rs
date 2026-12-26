@@ -281,6 +281,7 @@ fn fade_opacity(remaining: u64, fade: u64) -> f32 {
     if remaining >= fade {
         return 1.0;
     }
+
     let progress = remaining as f32 / fade as f32;
     progress * progress * (3.0 - 2.0 * progress)
 }

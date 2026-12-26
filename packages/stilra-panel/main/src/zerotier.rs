@@ -59,6 +59,7 @@ impl Service {
             if matches!(command, Command::Nickname(..)) {
                 self.queued.push(command);
             }
+
             return false;
         }
         if self

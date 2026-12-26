@@ -116,6 +116,7 @@ fn read(path: &PathBuf) -> io::Result<Vec<Identity>> {
             .unwrap_or(0);
         bytes.truncate(end);
     }
+
     Ok(bytes
         .split(|b| *b == b'\n')
         .filter_map(|line| parse(std::str::from_utf8(line).ok()?))
@@ -153,6 +154,7 @@ fn write(path: &PathBuf, apps: &[Identity]) -> io::Result<()> {
         if text.len() + record.len() + 1 > MAX_BYTES as usize {
             break;
         }
+
         text.push_str(&record);
         text.push('\n');
     }

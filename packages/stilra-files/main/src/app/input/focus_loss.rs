@@ -74,6 +74,7 @@ fn lost_focus_releases_sidebar_grip_without_button_up() {
         } else {
             input.release_grip();
         }
+
         assert!(input.grip_motion(moved()).is_none());
     }
 }

@@ -169,6 +169,7 @@ fn oversize_mask_is_served_once_without_evicting_hot_entries() {
         .pixels
         .as_ptr();
     let bytes = cache.retained_bytes();
+
     let oversized = cache.get(&large, id, 0, false).unwrap().bytes();
     assert!(oversized > BYTE_BUDGET);
     assert_eq!(cache.bytes, bytes);

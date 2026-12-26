@@ -16,6 +16,7 @@ fn unplug_and_writer_completion_keep_one_terminal_outcome_in_both_dispatch_order
             assert!(!outcome.cancel(&updates, true));
             assert!(events.try_recv().is_err());
         }
+
         outcome.written(&updates, Ok(()), true, &cancel);
         assert!(outcome.cancel(&updates, false));
         assert!(

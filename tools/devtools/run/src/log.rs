@@ -80,6 +80,7 @@ pub fn clip(text: &str, bytes: usize) -> String {
     if text.len() <= bytes {
         return text.to_owned();
     }
+
     let end = text.floor_char_boundary(bytes.saturating_sub('…'.len_utf8()));
     format!("{}…", &text[..end])
 }
@@ -94,8 +95,10 @@ pub fn lines(mut reader: impl BufRead, mut visit: impl FnMut(&str)) -> io::Resul
             if !line.is_empty() {
                 visit_line(&line, clipped, &mut visit);
             }
+
             return Ok(());
         }
+
         let newline = chunk.iter().position(|byte| *byte == b'\n');
         let length = newline.unwrap_or(chunk.len());
         let keep = length.min(SUMMARY_BYTES.saturating_sub(line.len()));

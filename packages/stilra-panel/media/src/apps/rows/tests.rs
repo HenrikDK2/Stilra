@@ -158,6 +158,7 @@ fn silent_rows_never_extend_an_overfull_stream_list() {
     list.apps
         .add_silent(&list.audio, &super::super::owner::Proc, &mut active);
     assert_eq!(active, before);
+
     list.apps.running.clear();
     list.play(vec![stream(77, "Music", FULL)]);
     list.audio.clients = vec![client(7, "Music")];

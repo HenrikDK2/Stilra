@@ -132,6 +132,7 @@ fn sweep_account(directory: &Path, entry: &fs::DirEntry) -> io::Result<()> {
     let Some(uid) = entry.file_name().to_str().and_then(|n| n.parse().ok()) else {
         return Ok(());
     };
+
     let (_handle, account) = account_directory(directory, uid, false)?;
     for item in fs::read_dir(account)? {
         let item = item?;
@@ -149,6 +150,7 @@ fn orphan(name: &str) -> bool {
             let Some((pid, serial)) = suffix.split_once('-') else {
                 return false;
             };
+
             let canonical = |n: &str| {
                 n.as_bytes().iter().all(u8::is_ascii_digit) && (n == "0" || !n.starts_with('0'))
             };

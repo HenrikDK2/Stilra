@@ -114,6 +114,7 @@ fn decoders_survive_damaged_files() {
     for bytes in &samples {
         assert!(decode(bytes).is_ok());
     }
+
     robustness_capped("image", &samples, IMAGE_CAP, |bytes| {
         let _ = decode(bytes);
     });

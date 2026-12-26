@@ -78,6 +78,7 @@ impl View {
                     self.focus = None;
                     self.feedback = Default::default();
                 }
+
                 let animate = self.animate();
                 self.driver
                     .input(&mut self.offset, self.max, animate, event);

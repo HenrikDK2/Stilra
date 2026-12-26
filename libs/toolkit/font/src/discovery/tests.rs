@@ -97,6 +97,7 @@ fn both_readers_reject_a_truncated_last_record_and_retry_partial_fonts() {
             } else {
                 FontIndex::scan(&roots, Some(&cache))
             };
+
             assert_eq!(families(&index), ["Noto Sans"]);
             assert_eq!(fs::read_to_string(&cache).unwrap(), whole);
         }

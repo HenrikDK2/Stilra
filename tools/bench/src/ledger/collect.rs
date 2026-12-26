@@ -136,6 +136,7 @@ fn validate(scores: &Json, report: &Json) -> Result<()> {
     if !matches!(report, Json::Obj(_)) {
         return Err("report.json must contain an object".into());
     }
+
     for (index, row) in rows.iter().enumerate() {
         let valid_series = |key| match row.get(key) {
             Json::Arr(values) if !values.is_empty() => values.iter().all(|value| {
@@ -143,6 +144,7 @@ fn validate(scores: &Json, report: &Json) -> Result<()> {
             }),
             _ => false,
         };
+
         if row.get("area").as_str().is_none()
             || row.get("key").as_str().is_none()
             || !valid_series("values")

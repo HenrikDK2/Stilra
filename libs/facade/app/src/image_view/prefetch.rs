@@ -87,6 +87,7 @@ impl Prefetch {
                     let Some(shared) = worker.upgrade() else {
                         break;
                     };
+
                     run(&shared, wanted, &incoming, CACHE_BYTES, decode);
                 }
             })?;
@@ -105,11 +106,13 @@ impl Prefetch {
             } else {
                 None
             };
+
             let abandoned = if state.selected != selected {
                 state.foreground.take()
             } else {
                 None
             };
+
             state.selected = selected;
             let keep: HashSet<PathBuf> = keep.into_iter().collect();
             let (retained, dropped) = std::mem::take(&mut state.cache)
@@ -221,6 +224,7 @@ impl Taker {
             } else {
                 None
             };
+
             if let Some((stamp, picture)) = foreground.or_else(|| state.cache.remove(path)) {
                 drop(state);
                 return (Stamp::read(path)? == stamp).then_some(picture);

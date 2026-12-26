@@ -109,6 +109,7 @@ impl App {
                 if !self.window.closed {
                     self.write_bookmark();
                 }
+
                 self.services.retry_devices(
                     &mut self.lanes,
                     &self.mounts,

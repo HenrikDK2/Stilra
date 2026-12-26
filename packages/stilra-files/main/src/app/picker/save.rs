@@ -109,6 +109,7 @@ impl Save {
         {
             self.native_name = None;
         }
+
         self.pending
             .take_if(|(_, name)| name != self.name.value())
             .map(|(key, _)| key.0)
@@ -206,6 +207,7 @@ impl super::App {
         {
             return;
         }
+
         let Some(picker) = &mut self.picker else {
             return;
         };
@@ -220,6 +222,7 @@ impl super::App {
             Ok(false) => self.finish_save(path),
             Err(error) => self.report(format!("{error} ({})", path.display())),
         }
+
         self.invalidate();
     }
 }

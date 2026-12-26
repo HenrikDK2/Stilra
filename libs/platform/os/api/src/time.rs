@@ -44,6 +44,7 @@ fn scaled_real_intervals_and_animation_time_agree() {
     for rate in [1, 2, 4, 8] {
         assert_eq!(animation_ns(interval_ns(120, rate), rate), 120);
     }
+
     assert_eq!(interval_ns(1, u32::MAX), 1);
     assert_eq!(interval_ns(0, u32::MAX), 0);
     assert_eq!(animation_ns(u64::MAX, 2), u64::MAX);

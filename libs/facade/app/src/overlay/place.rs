@@ -58,12 +58,14 @@ impl Placed {
         if self.phase != Phase::Measuring {
             return None;
         }
+
         self.phase = Phase::Placed(scale);
         let top = if output.height > 0 {
             top_margin(output.height, self.size.height, self.fraction)
         } else {
             self.fallback
         };
+
         let width = placed_width(self.size.width, output.width);
         Some((Size::new(width, self.size.height), top))
     }
@@ -141,6 +143,7 @@ impl Overlay {
         let (Some(placed), Some(view)) = (&mut self.placed, &self.view) else {
             return;
         };
+
         // An unmapped layer gets no configure. Wait for the first paint.
         if view.pending()
             || view.size().is_empty()
@@ -148,6 +151,7 @@ impl Overlay {
         {
             return;
         }
+
         let Some(layer) = view.layer() else { return };
         let role = layer.role();
         role.set_anchor(Anchor::all());

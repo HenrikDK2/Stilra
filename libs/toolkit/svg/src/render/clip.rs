@@ -74,6 +74,7 @@ impl<'a> Renderer<'a, '_> {
                 if self.exhausted() {
                     return None;
                 }
+
                 self.clip_shape(child, matrix)
                     .map(|(geometry, rule)| (geometry.path, rule))
             });

@@ -193,6 +193,7 @@ impl Settings {
                 let Some(mounts) = command(value) else {
                     return false;
                 };
+
                 self.hidden_mounts = mounts;
                 true
             }

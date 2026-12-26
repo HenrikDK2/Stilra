@@ -276,6 +276,7 @@ fn edge_scroll_and_reversal_touch_only_changed_rows() {
             [99_999]
         );
     }
+
     assert_eq!(
         changed_rows(view, 100_000, short, Rect::new(1, 0, 250, 3_000_000)).count(),
         100_000

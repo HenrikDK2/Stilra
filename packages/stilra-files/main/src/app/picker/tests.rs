@@ -165,6 +165,7 @@ fn picker_empty_and_last_selection_in_large_listing() {
             .push(format!("file{i:05}").as_ref(), files_core::Kind::File)
             .unwrap();
     }
+
     list.entries.view(Default::default(), false, "");
     let picker = Picker::new(PickerRequest::files(".", vec![]));
     let mut filter = Filter::default();

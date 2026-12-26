@@ -39,6 +39,7 @@ impl Bus {
         } else {
             ("--session", "DBUS_SESSION_BUS_ADDRESS")
         };
+
         let output = command
             .env(variable, &self.address)
             .args([

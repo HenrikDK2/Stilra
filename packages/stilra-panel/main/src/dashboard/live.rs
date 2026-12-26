@@ -152,6 +152,7 @@ impl Capture {
                 }
                 Page::Saved => Popover::saved(&self.grants),
             };
+
             self.offset = self.offset.min((page.height - self.viewport).max(0));
             page.shift(-self.offset);
             page
@@ -200,6 +201,7 @@ impl Capture {
             } else {
                 (rect.bottom() + 8 - self.viewport).max(0)
             };
+
             self.move_by(delta);
         }
     }
@@ -308,6 +310,7 @@ impl Capture {
         if matches!(action, Action::OpenSaved | Action::Back) {
             self.offset = 0;
         }
+
         match action {
             Action::OpenSaved => self.page = Page::Saved,
             Action::Back => self.page = Page::Sessions,

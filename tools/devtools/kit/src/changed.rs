@@ -98,6 +98,7 @@ impl Workspace {
                 String::from_utf8_lossy(&output.stderr)
             ));
         }
+
         let raw = crate::cargo::json_records(&output.stdout, CARGO_RECORDS)?;
         let mut workspace = Self {
             packages: BTreeMap::new(),
@@ -111,6 +112,7 @@ impl Workspace {
         if raw.is_empty() {
             return Ok(workspace);
         }
+
         while let Some(kind) = fields.next() {
             let name = fields
                 .next()
@@ -149,6 +151,7 @@ impl Workspace {
             if path.starts_with("tools/devtools") {
                 continue;
             }
+
             if path.starts_with(".cargo")
                 || path.starts_with("nix")
                 || path.starts_with("tools/scripts")
@@ -164,6 +167,7 @@ impl Workspace {
             {
                 return Ok(self.packages.keys().cloned().collect());
             }
+
             let full = root.join(path);
             let owner = self
                 .packages
@@ -179,6 +183,7 @@ impl Workspace {
                 return Ok(self.packages.keys().cloned().collect());
             }
         }
+
         let mut pending = selected.iter().copied().collect::<Vec<_>>();
         while let Some(package) = pending.pop() {
             let callers = self

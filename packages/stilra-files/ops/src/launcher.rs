@@ -82,6 +82,7 @@ pub(crate) fn icon(
     if Path::new(name).is_absolute() && (installed(path) || installed(&path_for_read)) {
         return decode_icon(Path::new(name), size, limits);
     }
+
     let mut resolve = |name: &str| themed_icon(&icons.theme_path(name, icon_size)?, size, limits);
     resolve(name).or_else(|| {
         if name == entry.id {

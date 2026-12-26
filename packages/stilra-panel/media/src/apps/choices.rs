@@ -30,6 +30,7 @@ impl Apps {
                 if self.memory.shared(&stream.app) {
                     return None;
                 }
+
                 self.choices
                     .iter()
                     .position(|choice| same_entry(choice.entry.as_ref(), stream.app.entry.as_ref()))
@@ -83,6 +84,7 @@ impl Apps {
             {
                 choice.kept = Some(Kept::No);
             }
+
             Silent {
                 app: row.app.clone(),
                 volume: row.volume.clone(),
@@ -97,6 +99,7 @@ impl Apps {
         let Some(row) = self.rows.iter().find(|row| row.id == id) else {
             return;
         };
+
         let app = self
             .running
             .iter()

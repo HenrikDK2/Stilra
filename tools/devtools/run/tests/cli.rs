@@ -200,6 +200,7 @@ fn git_status_log_and_show_are_short_unless_flags_are_given() -> Outcome {
         git(&dir, &["add", "a.txt"])?;
         git(&dir, &["commit", "-qm", &format!("c{n}")])?;
     }
+
     std::fs::write(dir.0.path().join("new.txt"), "x")?;
     let (code, out) = dir.run(&["git", "status"])?;
     assert_eq!(code, 0);

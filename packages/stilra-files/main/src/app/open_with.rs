@@ -138,6 +138,7 @@ impl App {
             FileAction::OpenWith => ApplicationIntent::Open,
             FileAction::ArchiveOnly(_) => return,
         };
+
         self.load_choices(self.row_generation(), path, intent);
     }
 

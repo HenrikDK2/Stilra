@@ -237,6 +237,7 @@ fn reserved_unframed_value_keeps_action_pixels_clear() {
         } else {
             field.paint_value(&mut brush, value, true);
         }
+
         assert!(pixels.iter().any(|&pixel| pixel != 0));
         assert!(
             pixels

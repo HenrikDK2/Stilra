@@ -215,6 +215,7 @@ mod tests {
         for dir in ["home/one/two", "home/one", "home"] {
             age(&sandbox.join(dir));
         }
+
         let home = sandbox.join("home");
         let roots = vec![(home.clone(), true)];
         assert!(!FileNames::current(&roots, &[]));
@@ -282,11 +283,13 @@ fn overlapping_steam_library_is_visited_once_cold_and_warm() {
             .set_modified(SystemTime::now() - Duration::from_secs(60))
             .unwrap();
     }
+
     let roots = FileNames::scoped_roots(Some(home), vec![nested.clone(), separate.clone()]);
     let mut cold = FileNames::recording(roots.clone());
     while !cold.complete() {
         cold.advance(8);
     }
+
     let warm = FileNames::load(roots, Arc::new(cold.encoded().unwrap())).unwrap();
     for listing in [&cold, &warm] {
         for path in [&nested, &separate] {
@@ -299,6 +302,7 @@ fn overlapping_steam_library_is_visited_once_cold_and_warm() {
                 1
             );
         }
+
         let scores = crate::search::Scores::default();
         let mut ranked = crate::search::Ranked::new(8, &scores);
         listing.matches(

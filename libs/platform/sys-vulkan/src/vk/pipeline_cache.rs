@@ -44,6 +44,7 @@ fn read_cache(path: PathBuf) -> Option<Vec<u8>> {
     if !metadata.is_file() || !valid_size(size) {
         return None;
     }
+
     let mut data = Vec::with_capacity(size);
     file.take(MAX_BYTES as u64 + 1)
         .read_to_end(&mut data)

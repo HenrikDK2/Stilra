@@ -134,6 +134,7 @@ impl Media {
             {
                 stilra_log::warn!("app", "could not restore stream level: {error}");
             }
+
             if let Some(mute) = fix.mute
                 && let Err(error) = self.audio_command(AudioCommand::StreamMute {
                     index: fix.index,
@@ -232,10 +233,12 @@ impl Media {
         let Some(session) = &mut self.session else {
             return false;
         };
+
         let result = session.dispatch();
         if let Err(error) = &result {
             stilra_log::warn!("app", "sound session dispatch failed: {error}");
         }
+
         let events = session.take_events();
 
         if result.is_err() || session.idle() && !self.apps.open() {

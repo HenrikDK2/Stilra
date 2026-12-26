@@ -192,6 +192,7 @@ impl Scroller {
         if !continued {
             self.streak = 0.0;
         }
+
         let completed = self.streak.floor();
         let boost = |count: f64| (1.0 + tuning.flywheel_gain * count).min(tuning.flywheel_cap);
         let distance = notches.abs();
@@ -201,6 +202,7 @@ impl Scroller {
         } else {
             distance * boost(completed)
         };
+
         self.streak += distance;
         self.last_notch = Some((now, notches.signum()));
 

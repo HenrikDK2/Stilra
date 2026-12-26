@@ -93,9 +93,11 @@ impl Stylesheet {
                 matches.extend(rule.declarations.iter().cloned().map(|d| (rank, d)));
             }
         }
+
         if let Some(inline) = element.attribute("style") {
             matches.extend(declarations(inline).into_iter().map(|d| (4, d)));
         }
+
         matches.sort_by_key(|(rank, d)| (d.important, *rank));
         matches.into_iter().map(|(_, d)| (d.name, d.value))
     }

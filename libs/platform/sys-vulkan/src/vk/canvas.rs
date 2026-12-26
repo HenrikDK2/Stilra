@@ -337,6 +337,7 @@ impl Canvas {
         if self.scene_pass {
             self.sdr.as_mut().expect("recorded scene").initialized = true;
         }
+
         self.effects.submitted();
         self.capture.submitted();
         self.pq_reads.submitted(self.recording);

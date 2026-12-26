@@ -87,6 +87,7 @@ pub(crate) fn own_root(copy: &Path) -> Result<(), String> {
             copy.display()
         ));
     }
+
     let dot_git = copy.join(".git");
     match fs::symlink_metadata(&dot_git) {
         Ok(meta) if meta.is_dir() => return Ok(()),
@@ -150,6 +151,7 @@ pub fn main(args: &[String], out: &mut String) -> Outcome {
         say!(out, "{}", spawn::tail(&output, SHOWN));
         return Ok(3);
     }
+
     fs::write(&dest, mutated).map_err(io(&dest))?;
     let result = test(&root, &copy, test_args, "mutate");
     fs::write(&dest, &original).map_err(io(&dest))?;

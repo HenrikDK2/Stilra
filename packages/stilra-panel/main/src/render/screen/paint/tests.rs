@@ -137,6 +137,7 @@ fn inserting_and_removing_apps_keeps_focus_with_its_owner() {
     let mut plan = rail.plan.clone();
     let mut new = plan.apps[0].clone();
     new.key = "second".into();
+
     plan.apps.insert(0, new);
     let update = |screen: &mut Screen, plan: &crate::rail::widgets::Plan| {
         screen.update_desktop(
@@ -152,6 +153,7 @@ fn inserting_and_removing_apps_keeps_focus_with_its_owner() {
     assert_eq!(update(&mut screen, &plan), Some(0));
     plan.apps.remove(0);
     assert_eq!(update(&mut screen, &plan), None);
+
     let rail = screen.rail.as_mut().unwrap();
     let index = rail.tray_start();
     rail.widgets[index].kind = crate::rail::widgets::Kind::Tray(42);

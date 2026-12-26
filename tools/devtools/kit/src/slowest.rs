@@ -129,6 +129,7 @@ fn build(
     if code == 0 {
         return Ok(None);
     }
+
     say!(
         out,
         "slowest: build failed, log {}\n{}",
@@ -163,6 +164,7 @@ fn pair(root: &Path, log_dir: &Path, label: &str, nextest: &[String]) -> Result<
             ..Pair::default()
         });
     }
+
     let complete =
         |log: &str| timing::completed(&read(log)?).map_err(|error| format!("{log}: {error}"));
     let mut times = complete(&logs[0])?;
@@ -172,6 +174,7 @@ fn pair(root: &Path, log_dir: &Path, label: &str, nextest: &[String]) -> Result<
         let first = times.get_mut(&name).ok_or("timing pair lost a test")?;
         *first = first.max(value);
     }
+
     Ok(Pair {
         times,
         failed: None,
@@ -188,6 +191,7 @@ fn same_cases<'a>(
     if expected == actual {
         return Ok(());
     }
+
     let missing: Vec<_> = expected.difference(&actual).copied().collect();
     let extra: Vec<_> = actual.difference(&expected).copied().collect();
     Err(format!(
@@ -253,6 +257,7 @@ pub fn main(args: &[String], out: &mut String) -> Outcome {
     )? {
         return Ok(code);
     }
+
     // Journeys run in a pair of their own, as they are recorded: beside heavy unit tests single
     // ones take far longer while the rest do not.
     let targets: BTreeSet<String> = workspace

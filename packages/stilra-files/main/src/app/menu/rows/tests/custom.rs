@@ -18,6 +18,7 @@ fn background_custom_uses_displayed_folder() {
     else {
         panic!("missing custom action")
     };
+
     assert_eq!(action.argv(&path, directory).1, path);
 }
 #[test]

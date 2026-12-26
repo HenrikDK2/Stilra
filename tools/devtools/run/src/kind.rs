@@ -48,6 +48,7 @@ pub fn is_gate(args: &[String]) -> bool {
     let Some((at, program)) = executable(args) else {
         return false;
     };
+
     match (program, subcommand(args, at + 1)) {
         ("stilra-dev" | "just", Some((_, "gate"))) => true,
         ("cargo", Some((xtask, "xtask"))) => {
@@ -82,6 +83,7 @@ fn executable(args: &[String]) -> Option<(usize, &str)> {
                 let (sub, "develop" | "shell") = subcommand(args, at + 1)? else {
                     return None;
                 };
+
                 let command = args[sub + 1..]
                     .iter()
                     .position(|arg| matches!(arg.as_str(), "-c" | "--command"))?;
@@ -98,6 +100,7 @@ pub fn detect(args: &[String]) -> Kind {
     let Some((at, program)) = executable(args) else {
         return Kind::Other;
     };
+
     match (program, subcommand(args, at + 1)) {
         ("cargo", Some((_, "check" | "c" | "clippy" | "build" | "b"))) => Kind::Build,
         ("cargo", Some((_, "nextest" | "test" | "t"))) => Kind::Test,

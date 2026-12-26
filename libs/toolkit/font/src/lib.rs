@@ -329,6 +329,7 @@ fn owned_file_storage_and_shared_input_keep_their_allocation_identity() {
         assert!(cache.get(&face, id, 0, false).is_some());
         bytes.push(cache.retained_bytes());
     }
+
     assert!(bytes[0] > 0);
     assert_eq!(bytes[1], bytes[0]);
     assert_eq!(bytes[2], bytes[0] * 2);

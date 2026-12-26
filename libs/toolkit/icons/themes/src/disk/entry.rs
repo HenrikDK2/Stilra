@@ -210,5 +210,6 @@ fn restored_mtime_does_not_authorize_an_old_raster() {
     if identity(Some(&before)) == identity(Some(&file.metadata().unwrap())) {
         stale[48] ^= 1;
     }
+
     assert!(decode(&stale, "key").is_none());
 }

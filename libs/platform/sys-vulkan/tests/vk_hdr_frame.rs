@@ -203,6 +203,7 @@ fn encoded_light_matches_the_light_image() {
         } else {
             paint.light().unwrap()
         };
+
         light.frame(damage, &color(1, OPAQUE)).unwrap();
         light
             .texture(1, full(width, height), half, &color(1, OPAQUE))
@@ -230,6 +231,7 @@ fn encoded_light_matches_the_light_image() {
                 assert_eq!(old, new, "{x},{y}");
             }
         }
+
         codes.push(updated);
     }
 

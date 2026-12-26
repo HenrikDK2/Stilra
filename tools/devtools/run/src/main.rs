@@ -72,6 +72,7 @@ fn run(mut args: Vec<String>) -> io::Result<(String, i32)> {
     } else {
         None
     };
+
     let (mut file, path) = log::create(&std::env::current_dir()?)?;
     let written = file.try_clone()?;
     let started = Instant::now();

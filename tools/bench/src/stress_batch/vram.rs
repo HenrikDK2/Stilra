@@ -54,6 +54,7 @@ pub fn add(rows: &mut Rows, capture: &Path, phases: &Json) {
     let Some(pid) = phases.get("wm_pid").as_f64() else {
         return;
     };
+
     let windows: Vec<(i64, i64)> = phases
         .get("phases")
         .items()

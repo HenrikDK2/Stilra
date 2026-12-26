@@ -14,6 +14,7 @@ impl Lease {
         if let Some(directory) = path.parent() {
             std::fs::create_dir_all(directory)?;
         }
+
         let file = OpenOptions::new()
             .create(true)
             .truncate(false)

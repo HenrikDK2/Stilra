@@ -106,6 +106,7 @@ fn a_stepped_image_takes_the_texels_of_cpu_resampling() {
                 } else {
                     paint.light().unwrap()
                 };
+
                 light.frame(screen, &super::color(1, OPAQUE)).unwrap();
                 light.texture(1, at, screen, &color).unwrap();
                 let end = (&super::color(1, OPAQUE), &[][..]);

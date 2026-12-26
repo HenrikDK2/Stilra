@@ -190,6 +190,7 @@ fn async_service_errors_reach_notification_history_once() {
         let msg = daemon.receive(|_| true);
         server.dispatch(&mut daemon.bus, &msg).unwrap();
     }
+
     let mut services = Services::isolated();
     services.system =
         System::with_bus(Some(bus.peer().bus), &bus.sandbox().join("no-backlight")).unwrap();

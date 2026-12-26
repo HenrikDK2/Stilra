@@ -18,6 +18,7 @@ fn an_already_failing_control_never_kills_a_mutation() {
         .status()
         .unwrap();
     assert!(init.success());
+
     let out = Command::new(env!("CARGO_BIN_EXE_kit"))
         .args(["mutate", "input.rs:1", "5", "6", "--", "-p", "example"])
         .env("KIT_ROOT", &dir)

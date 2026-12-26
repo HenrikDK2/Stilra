@@ -159,6 +159,7 @@ fn missing_copy_source_does_not_change_the_error() {
     let Notice::Error(cause) = notice else {
         panic!("expected missing source error")
     };
+
     assert_eq!(job.failed_source.as_ref(), Some(&source));
     assert!(!cause.contains("No space left"));
     assert_eq!(cause, source.metadata().unwrap_err().to_string());

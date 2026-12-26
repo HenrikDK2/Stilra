@@ -108,6 +108,7 @@ impl Builder {
             } else {
                 (0., start - 2. * p + last, 2. * (p - start))
             };
+
             let mut include = |t: f64| {
                 if t > 0. && t < 1. {
                     let value = (((a * t + b) * t + c) * t + start) as f32;

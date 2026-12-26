@@ -132,6 +132,7 @@ fn dismissed_or_reselected_archive_probe_cannot_reopen_menu() {
             },
         ))
     };
+
     let mut ui = super::ArchiveUi {
         probe: probe(),
         ..Default::default()

@@ -160,6 +160,7 @@ impl Uploads<'_> {
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             )?);
         }
+
         if !canvas.capture.scene_initialized {
             area = canvas.visible();
             canvas.capture.single(area);

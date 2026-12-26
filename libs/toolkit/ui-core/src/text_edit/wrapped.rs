@@ -257,6 +257,7 @@ fn repeated_end_and_vertical_motion_keep_visual_affinity() {
             assert!(edit.move_line_edge(&mut text, true, true));
             assert_eq!(edit.selection(), 0..first);
         }
+
         assert!(edit.move_vertical(&mut text, true, false));
         assert!(edit.move_line_edge(&mut text, false, false));
         assert_eq!(edit.cursor(), rows[1].bytes.start);

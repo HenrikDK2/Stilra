@@ -128,6 +128,7 @@ fn stationary_drag_tracks_reordered_folder() {
     };
     let before = hit(&entries);
     let id = entries.push("alpha".as_ref(), Kind::Directory).unwrap();
+
     entries.view(Sort::default(), false, "");
     let cached = super::Target {
         area: before.0,

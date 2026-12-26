@@ -38,6 +38,7 @@ impl Changes {
         if !allowed(parent, Scope::Local) {
             return;
         }
+
         let id = match self.watch.add(parent) {
             Ok(id) => id,
             Err(error) => {
@@ -45,6 +46,7 @@ impl Changes {
                 return;
             }
         };
+
         let sibling = native_candidate(path)
             .then(|| crate::program_artwork::launcher(path, 64 << 10))
             .flatten()
@@ -157,6 +159,7 @@ fn replacing_named_launcher_icon_invalidates_only_its_program() {
     let path = dir.path().join("example");
     fs::write(&path, "#!/bin/sh\n").unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+
     let icon = dir.path().join("brand.png");
     let set_icon = |color| {
         let bytes = stilra_image_encode::Png::encode(&stilra_image_api::Image {
@@ -179,6 +182,7 @@ fn replacing_named_launcher_icon_invalidates_only_its_program() {
             .unwrap()
             .pixels[0]
     };
+
     fs::write(
         path.with_added_extension("desktop"),
         "[Desktop Entry]\nType=Application\nName=Example\nExec=example\nIcon=brand.png\n",
@@ -188,6 +192,7 @@ fn replacing_named_launcher_icon_invalidates_only_its_program() {
     changes.observe(&path);
     changes.observe(&dir.path().join("another"));
     assert_eq!(pixel(), 0xffff0000);
+
     set_icon(0xff00ff00);
     let mut hits = Vec::new();
     changes.drain(|file| hits.push(file.to_owned()));

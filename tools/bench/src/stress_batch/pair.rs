@@ -36,10 +36,12 @@ impl Blocks {
             if *owner != switch {
                 return None;
             }
+
             let [(false, first), (true, second), (true, third), (false, last)] = runs.as_slice()
             else {
                 return None;
             };
+
             let values = [*first, *second, *third, *last];
             values
                 .iter()
@@ -97,6 +99,7 @@ mod tests {
                 blocks.add((0, index), on, if on { 2.0 } else { 1.0 });
             }
         }
+
         assert_eq!(blocks.diffs(0, f64::ln), [2.0_f64.ln()]);
     }
 
@@ -112,6 +115,7 @@ mod tests {
                 blocks.add((0, b), on, base * drift * if on { 0.96 } else { 1.0 });
             }
         }
+
         let d = blocks.diffs(0, f64::ln);
         assert_eq!(d.len(), 6);
         let est = estimate(&d).unwrap();

@@ -75,6 +75,7 @@ fn the_seek_index_and_recursive_walk_agree_on_matching_and_activity_ties() {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, b"example").unwrap();
     }
+
     let b = root.join("b/report");
     let highest = root.join("a/report-april");
     let usage = [
@@ -100,6 +101,7 @@ fn the_seek_index_and_recursive_walk_agree_on_matching_and_activity_ties() {
     while !seek.complete() {
         seek.advance(5);
     }
+
     for text in ["report", "april report", "reprot", "b/report", "notes"] {
         let mut ranked = Ranked::new(8, &scores);
         seek.matches(0..seek.len(), &Query::new(text), &mut ranked);

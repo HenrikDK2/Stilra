@@ -28,6 +28,7 @@ impl App {
         if self.search.active() {
             self.close_filter();
         }
+
         self.ops.folder = Some(edit);
         self.apply_filter();
         self.relayout();

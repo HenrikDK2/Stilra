@@ -13,6 +13,7 @@ impl Navigation {
         if self.pending.is_some() || places_pending {
             return;
         }
+
         for id in self.retired.drain() {
             if Some(id) != self.watch
                 && !sidebar_uses(id)
@@ -43,6 +44,7 @@ fn shared_watch_survives_either_reader_finishing_first() {
             nav.retired.insert(id);
             nav.release_unused(&watch, false, |_| false);
         }
+
         std::fs::write(stage.path().join(name), b"entry").unwrap();
         let mut received = false;
         watch
@@ -52,6 +54,7 @@ fn shared_watch_survives_either_reader_finishing_first() {
             .unwrap();
         assert!(received);
     }
+
     nav.watch = None;
     nav.retired.insert(id);
     nav.release_unused(&watch, false, |_| false);

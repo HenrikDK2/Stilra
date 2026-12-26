@@ -21,6 +21,7 @@ fn charge_and_brightness_commands_update_reported_state() {
         let serial = peer.bus.request_name(name, 0).unwrap();
         peer.reply(serial);
     }
+
     let mut caller = bus.peer();
     let mut battery = Battery::new(72.);
     for (percent, level) in [(10., 4), (70., 1)] {
@@ -58,6 +59,7 @@ fn charge_and_brightness_commands_update_reported_state() {
         assert!(matches!(dict["WarningLevel"],Value::U32(value) if *value==level));
         assert!(matches!(dict["Percentage"],Value::Double(value) if *value==percent));
     }
+
     let mut login = Login {
         backlight: bus.sandbox().join("brightness"),
         maximum: 7,
@@ -105,6 +107,7 @@ fn aggregate_readiness_waits_for_matching_name_replies() {
             name_request: Some(serial),
         });
     }
+
     let mut ready = PowerReady::new(&peers);
     let unrelated = caller.bus.request_name("org.example.Other", 0).unwrap();
     let mut unrelated = caller.reply(unrelated);

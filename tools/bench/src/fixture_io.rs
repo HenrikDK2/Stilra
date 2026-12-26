@@ -51,6 +51,7 @@ pub fn wait_match(
                 pattern.as_str()
             ));
         }
+
         let mut bytes = Vec::new();
         fs::File::open(path)
             .and_then(|file| file.take(65_537).read_to_end(&mut bytes))
@@ -61,6 +62,7 @@ pub fn wait_match(
                 path.display()
             ));
         }
+
         let text = String::from_utf8_lossy(&bytes);
         if let Some(line) = text
             .split_inclusive('\n')
@@ -69,6 +71,7 @@ pub fn wait_match(
         {
             return Ok(line.to_owned());
         }
+
         if Instant::now() >= deadline {
             return Err(format!(
                 "timed out waiting for {} in {}",
@@ -76,6 +79,7 @@ pub fn wait_match(
                 path.display()
             ));
         }
+
         std::thread::sleep(Duration::from_millis(5));
     }
 }

@@ -27,6 +27,7 @@ pub fn start(out: &Path, wm: u32, peers: &[(&str, u32)]) -> Result<Option<Counte
         println!("instructions: perf unavailable here; run records CPU seconds only");
         return Ok(None);
     }
+
     let watched = std::iter::once(("wm", wm))
         .chain(peers.iter().copied().filter(|(name, _)| *name == "panel"));
     attach(out, watched, spawn).map(Some)
@@ -86,6 +87,7 @@ impl Counter {
                 self.name
             ));
         }
+
         let pid = i32::try_from(self.child.id()).map_err(|error| error.to_string())?;
         crate::signal::send(pid, 2)
             .map_err(|error| format!("interrupt perf for {}: {error}", self.name))
@@ -102,14 +104,17 @@ impl Counter {
                         self.file.display()
                     ));
                 }
+
                 let text = fs::read_to_string(&self.file)
                     .map_err(|error| format!("{}: {error}", self.file.display()))?;
                 return parse_perf(&text)
                     .ok_or_else(|| format!("{} has no instruction count", self.file.display()));
             }
+
             if Instant::now() >= deadline {
                 return Err(format!("perf for {} did not stop", self.name));
             }
+
             std::thread::sleep(Duration::from_millis(5));
         }
     }
@@ -124,6 +129,7 @@ impl Drop for Counter {
                 .kill()
                 .and_then(|()| self.child.wait().map(|_| ())),
         };
+
         if let Err(error) = stopped {
             eprintln!("cleanup perf for {}: {error}", self.name);
         }
@@ -139,6 +145,7 @@ impl Counters {
                 errors.push(error);
             }
         }
+
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut lines = String::new();
         if errors.is_empty() {
@@ -151,9 +158,11 @@ impl Counters {
                 }
             }
         }
+
         if !errors.is_empty() {
             return Err(errors.join("\n"));
         }
+
         let path = capture.join(FILE);
         fs::write(&path, lines).map_err(|error| format!("{}: {error}", path.display()))?;
         for counter in &self.0 {
@@ -178,6 +187,7 @@ pub fn parse(text: &str) -> Result<BTreeMap<String, u64>> {
             return Err(format!("{FILE}: invalid or duplicate process {name:?}"));
         }
     }
+
     if rows.is_empty() {
         return Err(format!("{FILE}: no instruction counts"));
     }
@@ -211,6 +221,7 @@ mod tests {
                 if target == 11 {
                     return Err(std::io::Error::other("injected spawn failure"));
                 }
+
                 let child = Command::new("sleep").arg("30").spawn()?;
                 pid.set(child.id());
                 Ok(child)

@@ -9,6 +9,7 @@ pub(super) fn existing_file(path: &Path) -> io::Result<bool> {
             } else {
                 info
             };
+
             if target.is_file() {
                 Ok(true)
             } else {

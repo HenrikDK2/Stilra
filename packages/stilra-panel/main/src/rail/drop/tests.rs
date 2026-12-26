@@ -38,6 +38,7 @@ fn seat_return_rebinds_data_devices() {
     let first = device(&p).unwrap();
     assert!(p.state.text_clipboard.is_some());
     assert!(p.state.desktop.attached_seat().is_some());
+
     p.remove(9);
     assert!(device(&p).is_none());
     assert!(p.state.text_clipboard.is_none());
@@ -58,6 +59,7 @@ fn drop_after_motion(start: i32, end: i32, writable: bool, expected: Option<usiz
     let surface = state.compositor.create_surface(&state.text_queue, ());
     screen.surface = Some(surface.clone());
     *state.screens.get_mut(OUTPUT).unwrap() = screen;
+
     let drop = state.dock_drop.as_mut().unwrap();
     let device = drop.device.as_ref().unwrap().id().protocol_id();
     drop.source = Some((
@@ -80,6 +82,7 @@ fn drop_after_motion(start: i32, end: i32, writable: bool, expected: Option<usiz
     );
     p.send(OFFER, offer::EVT_OFFER_OPCODE, &offer);
     p.send(OFFER, offer::EVT_ACTION_OPCODE, &[1]);
+
     let y = |offset: i32| ((top + offset) * 256) as u32;
     p.send(
         device,
@@ -94,6 +97,7 @@ fn drop_after_motion(start: i32, end: i32, writable: bool, expected: Option<usiz
     );
     let initial = p.state.dock_drop.as_ref().unwrap().hover.as_ref().unwrap();
     assert_eq!(initial.accepted, writable && start >= 0);
+
     p.requests(OFFER);
     p.send(device, device::EVT_MOTION_OPCODE, &[2, 36 * 256, y(end)]);
     p.send(device, device::EVT_DROP_OPCODE, &[]);
@@ -104,9 +108,11 @@ fn drop_after_motion(start: i32, end: i32, writable: bool, expected: Option<usiz
         expected_requests.push(offer::REQ_ACCEPT_OPCODE);
         assert_eq!(requests[0].1[1] > 0, expected.is_some());
     }
+
     if expected.is_some() {
         expected_requests.push(offer::REQ_FINISH_OPCODE);
     }
+
     expected_requests.push(offer::REQ_DESTROY_OPCODE);
     assert_eq!(
         requests.iter().map(|r| r.0).collect::<Vec<_>>(),

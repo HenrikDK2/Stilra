@@ -174,6 +174,7 @@ fn padded_edge_damage_covers_every_written_pixel() {
         else {
             panic!()
         };
+
         let damage = Rect::new(x, y, width, height);
         for band in cut(edge, logical, physical, scale) {
             assert_eq!(damage.intersection(band.physical), band.physical);

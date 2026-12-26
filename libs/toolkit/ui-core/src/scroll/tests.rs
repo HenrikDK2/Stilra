@@ -277,6 +277,7 @@ fn wheel_acceleration_counts_complete_detents() {
         for part in 0..8 {
             fine.wheel((notch * 16 + part * 2) * MS, 0.125);
         }
+
         assert_eq!(whole.goal(), fine.goal());
     }
 }
@@ -288,8 +289,10 @@ fn fractional_events_crossing_detents_use_both_gains() {
     for step in 0..3 {
         whole.wheel(step * 10 * MS, 1.0);
     }
+
     for step in 0..4 {
         fine.wheel(step * 8 * MS, 0.75);
     }
+
     assert_eq!(whole.goal(), fine.goal());
 }

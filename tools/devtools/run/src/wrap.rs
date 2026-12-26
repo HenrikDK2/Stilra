@@ -54,6 +54,7 @@ impl Files {
         if self.last == path || self.shown.iter().any(|f| f == path) {
             return;
         }
+
         self.last = path.to_owned();
         self.count += 1;
         if self.shown.len() < FMT_FILES {
@@ -92,18 +93,21 @@ pub fn format(args: &[String], cwd: &Path) -> io::Result<(String, i32)> {
     if code == 0 {
         return Ok((format!("fmt: clean log: {}", path.display()), 0));
     }
+
     file.rewind()?;
     let mut files = Files::default();
     log::lines(BufReader::new(&file), |line| files.line(line))?;
     if files.count == 0 {
         return Ok((failed(&mut file, &path, code, started)?, code));
     }
+
     let (mut file, path) = log::create(cwd)?;
     let started = Instant::now();
     let code = execute(args, file.try_clone()?)?;
     if code != 0 {
         return Ok((failed(&mut file, &path, code, started)?, code));
     }
+
     let mut out = vec![format!("fmt: {} files changed", files.count)];
     let cut = files.count - files.shown.len();
     out.extend(files.shown);

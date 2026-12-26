@@ -58,6 +58,7 @@ fn picker_poll_wakes_and_drains_stop_alongside_window_events() {
         if busy {
             sender.write_all(b"w").unwrap();
         }
+
         source.write_all(b"csc").unwrap();
         let mut ready = poll.try_wait().unwrap();
         if ready == Some(FIRST_WINDOW) {
@@ -66,6 +67,7 @@ fn picker_poll_wakes_and_drains_stop_alongside_window_events() {
         } else if busy {
             window.read_exact(&mut [0]).unwrap();
         }
+
         assert_eq!(ready, Some(SIGNAL));
         assert!(
             stop_requested(|| {

@@ -31,6 +31,7 @@ pub fn record(times: &mut BTreeMap<String, f64>, log: &str) {
         if !seconds.is_finite() || seconds < 0.0 {
             continue;
         }
+
         let slot = times.entry(name.to_string()).or_insert(seconds);
         *slot = slot.max(seconds);
     }
@@ -53,6 +54,7 @@ pub fn completed(log: &str) -> Result<BTreeMap<String, f64>, String> {
             return Err(format!("invalid or duplicate timing for {name}: {seconds}"));
         }
     }
+
     let expected = expected.ok_or("nextest timing summary missing or malformed")?;
     if found.len() != expected {
         return Err(format!(

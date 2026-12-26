@@ -66,6 +66,7 @@ impl Reader {
             if !hidden && name.as_encoded_bytes().starts_with(b".") {
                 return Ok(None);
             }
+
             let kind = EntryKind::from(entry.file_type()?);
             Ok(Some((name, kind)))
         }))

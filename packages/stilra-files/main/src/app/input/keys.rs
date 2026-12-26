@@ -263,6 +263,7 @@ impl App {
             if self.filter.query.is_some() {
                 self.clear_sidebar_focus();
             }
+
             self.start_path_search(false);
             if !self.search.active() {
                 self.apply_filter();

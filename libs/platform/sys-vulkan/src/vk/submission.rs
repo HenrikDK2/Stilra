@@ -116,6 +116,7 @@ impl Submission {
                 "vkCreateFence",
             )?;
         }
+
         self.replace_semaphore()?;
         Ok(())
     }
@@ -153,6 +154,7 @@ impl Submission {
             if self.replace_signal {
                 self.replace_semaphore()?;
             }
+
             let dev = &self.graphics.device;
             check(
                 (self.graphics.functions.reset_pool)(dev.device, self.pool, 0),

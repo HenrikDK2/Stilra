@@ -30,6 +30,7 @@ fn links_and_native_names_survive_without_following_a_replaced_child() {
     for path in [invalid(0xfe), invalid(0xff), outside.join("needle-outside")] {
         fs::write(path, b"sample").unwrap();
     }
+
     symlink(&root, root.join("needle-cycle")).unwrap();
     let mut hits = Vec::new();
     let mut unreadable = Vec::new();
@@ -44,6 +45,7 @@ fn links_and_native_names_survive_without_following_a_replaced_child() {
                     fs::rename(&child, sandbox.join("old-child")).unwrap();
                     symlink(&outside, &child).unwrap();
                 }
+
                 hits.push(hit);
             }
             Event::Unreadable(path, error) => unreadable.push((path, error.kind())),
@@ -67,6 +69,7 @@ fn cancellation_stops_before_emitting_another_candidate() {
     for index in 0..64 {
         fs::write(sandbox.join(format!("needle-{index}")), b"").unwrap();
     }
+
     let count = Cell::new(0);
     let result = scan(
         [sandbox.path().to_path_buf()],

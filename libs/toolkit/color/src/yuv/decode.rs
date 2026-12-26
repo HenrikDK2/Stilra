@@ -134,6 +134,7 @@ impl YuvDecoder {
         if image.format != self.format {
             return DecodeStatus::FormatMismatch;
         }
+
         if image.width == 0
             || image.height == 0
             || !image.width.is_multiple_of(2)
@@ -142,6 +143,7 @@ impl YuvDecoder {
         {
             return DecodeStatus::InvalidSize;
         }
+
         if rows.start > rows.end || rows.end > image.height {
             return DecodeStatus::InvalidRows;
         }
@@ -151,6 +153,7 @@ impl YuvDecoder {
         if rows.is_empty() {
             return DecodeStatus::Complete;
         }
+
         for plane in 0..image.format.plane_count() {
             let needed = self.source_rows(image.format, plane, rows.clone(), image.height);
             let stride = image.format.row_bytes(plane, image.width);
@@ -158,6 +161,7 @@ impl YuvDecoder {
                 return DecodeStatus::ShortPlane(plane);
             }
         }
+
         let width = image.width;
         let ten_bit = image.format.bit_depth() == 10;
 
@@ -337,6 +341,7 @@ fn rejects_bad_input_before_writing_any_pixels() {
             DecodeStatus::InvalidSize
         );
     }
+
     let nv12 = YuvImage::new(YuvFormat::Nv12, 2, 2, [&[0; 4], &[0; 2], &[]]);
     assert_eq!(
         decoder.decode(&nv12, 0..1, &mut out),

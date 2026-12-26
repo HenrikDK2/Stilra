@@ -240,6 +240,7 @@ impl State {
         let Some(screen) = self.screens.get_mut(hover.output) else {
             return;
         };
+
         if let (Some(slot), Some(item), Some(rail)) = (hover.slot, hover.item, &screen.rail) {
             let before = rail
                 .plan

@@ -300,6 +300,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
             self.mask.pixels.fill(0);
             return;
         };
+
         let same_scale = (matrix.scale_x == matrix.scale_y && matrix.skew_y == -matrix.skew_x)
             || (matrix.scale_x == -matrix.scale_y && matrix.skew_x == matrix.skew_y);
         if same_scale {

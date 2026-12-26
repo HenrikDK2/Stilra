@@ -27,6 +27,7 @@ impl Slide {
         for (key, top) in old.iter().rev() {
             positions.entry(key).or_insert_with(Vec::new).push(*top);
         }
+
         let from: Vec<i32> = new
             .iter()
             .map(|(key, top)| {
@@ -131,6 +132,7 @@ impl RowKey {
         if let Some((id, start)) = owner {
             return Self::Notice(id, index - start);
         }
+
         match &row.action {
             Some(super::Action::Output(name)) => Self::Output(name.clone()),
             Some(super::Action::Input(name)) => Self::Input(name.clone()),

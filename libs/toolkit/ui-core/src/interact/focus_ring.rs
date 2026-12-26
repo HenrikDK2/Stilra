@@ -99,6 +99,7 @@ fn empty_focus_and_out_of_range_stops() {
     ring.goto(0, 0);
     ring.pointer(Some(42), 1);
     assert_eq!(ring.stop(), 2);
+
     ring.tab(false, |_| false, 2);
     assert!(!ring.keyboard);
     ring.tab(false, |index| index == 1, 3);

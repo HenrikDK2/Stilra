@@ -33,11 +33,13 @@ impl Switches {
             if before != after {
                 return Err(format!("thread {tid} changed while sampling"));
             }
+
             let count = field(&status, "voluntary_ctxt_switches")
                 .filter(|count| *count >= 0)
                 .ok_or_else(|| format!("thread {tid}: voluntary context switches unavailable"))?;
             counters.insert((tid, before), count);
         }
+
         if counters.is_empty() {
             return Err(format!("{}: no threads available", tasks.display()));
         }
@@ -49,6 +51,7 @@ impl Switches {
         if self.0.len() != before.0.len() {
             return None;
         }
+
         self.0.iter().try_fold(0i64, |total, (thread, end)| {
             let delta = end.checked_sub(*before.0.get(thread)?)?;
             (delta >= 0).then(|| total.checked_add(delta)).flatten()
@@ -86,6 +89,7 @@ mod tests {
         write(100, "voluntary_ctxt_switches: 0");
         let before = Switches::at(root.path()).unwrap();
         assert_eq!(before.since(&before), Some(0));
+
         write(100, "voluntary_ctxt_switches: 7");
         let after = Switches::at(root.path()).unwrap();
         assert_eq!(after.since(&before), Some(7));

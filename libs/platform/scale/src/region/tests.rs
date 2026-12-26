@@ -207,5 +207,6 @@ fn full_region_stays_bounded_across_distinct_queries() {
         assert!(region.covers(bounds));
         assert_eq!(region.len(), MAX_RECTS);
     }
+
     assert!(!region.covers(Rect::new(0, 0, 257, 16)));
 }

@@ -95,6 +95,7 @@ impl Edit {
         if !file.starts_with(&base) {
             return Err(format!("{source} resolves outside the scratch checkout"));
         }
+
         let text = fs::read_to_string(&file).map_err(|e| format!("{source}: {e}"))?;
         let offset = function.map(|name| body(&text, name)).transpose()?;
         Ok(Self {

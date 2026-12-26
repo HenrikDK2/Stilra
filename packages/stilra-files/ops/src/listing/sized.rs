@@ -148,6 +148,7 @@ fn descendant_growth_reorders_cached_directory_on_revisit() {
         let data = super::read_metadata(&mut root.path().to_owned(), folder.as_ref()).unwrap();
         cached.known.insert(folder.into(), (size, data.modified));
     }
+
     std::fs::write(&leaf, b"larger").unwrap();
     for fused in [false, true] {
         let mut entries = stilra_sys::opt::with_opt("files-list-fused-stat", fused, || {

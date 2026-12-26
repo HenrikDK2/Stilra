@@ -104,6 +104,7 @@ impl App {
                 self.navigation.size_settled = true;
                 sizes.settling_estimates = false;
             }
+
             return;
         };
 
@@ -226,9 +227,11 @@ fn record_measurement(
     } else {
         entries.set_directory_size(id, bytes)
     };
+
     if blank && bytes.is_none() {
         return None;
     }
+
     invalidate();
     Some((blank, movement))
 }
@@ -243,6 +246,7 @@ fn offscreen_estimate_reorders_and_invalidates_while_settled_scan_stays_put() {
         for (id, bytes) in dirs.into_iter().zip([1, 2, 3]) {
             entries.estimate_directory_size(id, bytes);
         }
+
         entries.view(
             Sort {
                 column: Column::Size,

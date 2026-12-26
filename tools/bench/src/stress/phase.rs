@@ -258,6 +258,7 @@ pub(super) fn report(
         },
         Err(_) => &[],
     };
+
     let (mut rows, complete) = diagnostics(&kept, phases, events);
     rows.extend(super::sim_display::summary(&kept));
     if missing > 0 {
@@ -292,6 +293,7 @@ fn check_evidence(trace_complete: bool, unconfirmed: usize, missing: usize) -> R
     if trace_complete && unconfirmed == 0 && missing == 0 {
         return Ok(());
     }
+
     Err(format!(
         "incomplete stress evidence: trace complete={trace_complete}, {unconfirmed} unconfirmed placements, {missing} missing windows"
     ))

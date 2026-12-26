@@ -256,6 +256,7 @@ impl Scan {
                             right = right.max(x);
                         }
                     }
+
                     if limited {
                         *budget = budget.saturating_sub(self.edges.len() - before);
                     }
@@ -266,6 +267,7 @@ impl Scan {
                 break;
             }
         }
+
         if limited {
             self.allowance = Some(budget);
         }

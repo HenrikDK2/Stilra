@@ -16,15 +16,18 @@ impl CacheImage {
                 if !self.written {
                     self.coverage = vec![false; width * self.size[1] as usize];
                 }
+
                 for row in offset[1]..offset[1] + size[1] {
                     let start = row as usize * width + offset[0] as usize;
                     self.coverage[start..start + size[0] as usize].fill(true);
                 }
+
                 if self.coverage.iter().all(|cell| *cell) {
                     self.coverage = Vec::new();
                 }
             }
         }
+
         self.written = true;
     }
 }

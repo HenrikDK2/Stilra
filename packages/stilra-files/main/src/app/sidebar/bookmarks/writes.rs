@@ -12,11 +12,13 @@ impl Editor {
         let Some((file, edit)) = self.pending.front().cloned() else {
             return true;
         };
+
         let restoring = matches!(edit, Edit::Restore(..));
         let target = file.clone();
         if !enqueue(Task::BookmarkEdit(Box::new(move || edit.write(&target)))) {
             return false;
         }
+
         self.pending.pop_front();
         self.writing = Some((file, restoring));
         self.rejected_until = None;
@@ -27,12 +29,14 @@ impl Editor {
         if self.writing.is_some() || self.pending.is_empty() {
             return Ok(None);
         }
+
         let due = *self
             .rejected_until
             .get_or_insert(now.saturating_add(CLOSE_WAIT_NS));
         if now < due {
             return Ok(Some(due));
         }
+
         let count = self.pending.len();
         self.pending.clear();
         Err(count)

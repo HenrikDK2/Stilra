@@ -41,6 +41,7 @@ fn keep_evidence(paths: &Paths, directory: &Path, run: &mut Run) -> io::Result<(
     if !report && run.error.is_none() && run.status.is_some_and(|status| status.success()) {
         run.error = Some("workload produced no capture report".into());
     }
+
     run.failure_kind = failure::kind(
         run.status,
         run.error.as_deref(),

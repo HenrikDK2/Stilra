@@ -156,6 +156,7 @@ mod tests {
                 keys.push(ch);
             }
         }
+
         assert_eq!(keys, typed(&raw));
         assert_eq!(keys.chars().count(), MAX_CHARS);
     }

@@ -83,6 +83,7 @@ pub(super) fn run(
                 // its acknowledgement before deciding whether cancellation is a duplicate.
                 service.receive_requests(&requests);
             }
+
             if service.outcome.cancel(service.updates, writing) {
                 break;
             }
@@ -268,6 +269,7 @@ impl Worker<'_> {
         } else {
             Update::Failed(error.to_string())
         };
+
         self.outcome.send(self.updates, update);
     }
 }
@@ -294,6 +296,7 @@ impl Completion {
         if writing {
             return false;
         }
+
         self.send(updates, Update::Cancelled);
         true
     }
@@ -315,6 +318,7 @@ impl Completion {
                 Err(error) => Update::Failed(error.to_string()),
             }
         };
+
         self.send(updates, update);
     }
 }

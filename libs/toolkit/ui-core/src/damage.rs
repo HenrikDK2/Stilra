@@ -146,6 +146,7 @@ fn overflow_minimizes_extra_pixels() {
     for y in 1..=6 {
         damage.add(Rect::new(0, y * 50, 1, 1));
     }
+
     damage.add(Rect::new(101, 0, 1, 1));
     assert!(damage.rects().contains(&Rect::new(0, 0, 102, 1)));
 }
