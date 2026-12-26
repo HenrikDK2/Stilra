@@ -10,7 +10,7 @@ Existing callers can keep the public paths on the left. For new callers, select 
 | `wm_session::greeter`, `latency` | `wm_session_api::greeter`, `latency` |
 | `wm_profile_report::private`, `trim` | `wm_profile_report_api::private`, `trim` |
 | `stilra_sys_vulkan::vk::ScanoutImage` | `stilra_sys_vulkan_api::vk::ScanoutImage` |
-| `stilra_samba_admin::client` | `stilra_samba_admin_api::client` |
+| `stilra_samba_admin::client` | `stilra_samba_client::client` |
 
 A buffer can track damage without loading the desktop model.
 
@@ -64,4 +64,14 @@ The scene uses only the model's visible floating stack.
 fn top(model: &impl wm_core_api::workspace::FloatingStack) -> Option<u32> {
     model.stack().last()
 }
+```
+
+## Files sharing
+
+For shared records, use `stilra_samba_admin_api::Export` in place of `stilra_samba_admin::Export`. To inspect the running system, use `stilra_samba_client::enabled`, `stilra_samba_client::records` or `stilra_samba_client::client::view` in place of the corresponding `stilra_samba_admin` paths. The original helper still reexports these functions.
+
+```rust
+let configured = stilra_samba_client::enabled();
+let listed = stilra_samba_client::records();
+let visible_to_caller = stilra_samba_client::client::view();
 ```
