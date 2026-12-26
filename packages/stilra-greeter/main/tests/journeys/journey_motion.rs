@@ -12,7 +12,7 @@ const GREETER_MOTION: Meta = Meta {
     paths: &[
         "packages/stilra-greeter/main/src",
         "libs/facade/lock-screen/src",
-        "libs/toolkit/ui/src/widgets/sign_in",
+        "libs/toolkit/ui/dialogs/src/widgets/sign_in",
     ],
     replaces: "",
     ..Meta::DEFAULT
@@ -26,7 +26,7 @@ const GREETER_BACKDROP: Meta = Meta {
     paths: &[
         "packages/stilra-greeter/main/src",
         "libs/facade/lock-screen/src/wallpaper.rs",
-        "libs/toolkit/image/src/published.rs",
+        "libs/toolkit/image/wallpaper/src/published.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT

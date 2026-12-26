@@ -170,7 +170,7 @@ fn anchored(directory: &File) -> PathBuf {
 fn private_directory(parent: &File, display: &Path) -> io::Result<(File, OsString)> {
     loop {
         // perf-ok: retried only on a name collision; the returned name must be owned.
-        let name = OsString::from(format!(".files-retire-{}", stilra_os::random::hex(12)?));
+        let name = OsString::from(format!(".files-retire-{}", stilra_os_api::random::hex(12)?));
         let path = anchored(parent).join(&name);
 
         match stilra_sys::fs::create_directory_at(parent.as_fd(), Path::new(&name), 0o700) {

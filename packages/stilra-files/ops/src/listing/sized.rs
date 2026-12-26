@@ -99,7 +99,8 @@ fn size_listing_reuses_only_current_folder_sizes_and_preserves_native_names() {
         os::unix::{ffi::OsStringExt, fs::symlink},
     };
 
-    let dir = stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".sized-").unwrap();
+    let dir =
+        stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".sized-").unwrap();
     let root = dir.path();
     let name = OsString::from_vec(vec![b'f', 0xff]);
     fs::write(root.join(&name), b"abc").unwrap();

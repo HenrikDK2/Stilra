@@ -8,7 +8,9 @@ use std::{
     path::{Path, PathBuf},
 };
 use stilra_config::{Alpha, Color};
-use stilra_image::{Mode, decode, decode_within, published::DEFAULT_COLOR};
+use stilra_image_api::Mode;
+use stilra_image_decode::{decode, decode_within};
+use stilra_image_wallpaper::published::DEFAULT_COLOR;
 
 /// Largest source the greeter decodes for an account that has not signed in yet.
 const GREETER_PIXELS: usize = 16 * 1024 * 1024;
@@ -257,7 +259,7 @@ fn verify_opened_fd(file: &File, confined: &Confined) -> bool {
     file.metadata().is_ok_and(|meta| meta.uid() == confined.uid)
 }
 
-fn decoded(path: &Path, confined: Option<&Confined>) -> Option<stilra_image::Image> {
+fn decoded(path: &Path, confined: Option<&Confined>) -> Option<stilra_image_api::Image> {
     match confined {
         None => decode(&super::read(path, 64 * 1024 * 1024)?),
         Some(confined) => decode_within(

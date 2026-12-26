@@ -1,7 +1,9 @@
 //! Who is locked out: display name and avatar picture.
 
 use std::path::Path;
-use stilra_image::{Mode, decode_within, render};
+use stilra_image_api::Mode;
+use stilra_image_decode::decode_within;
+use stilra_image_render::render;
 
 /// Side of the normalized avatar image in pixels.
 pub const AVATAR: usize = stilra_ui::widgets::sign_in::PICTURE_SIDE;
@@ -56,7 +58,7 @@ fn picture(user: &str) -> Option<Vec<u32>> {
         .or_else(|| Identity::account_picture(user))
 }
 
-fn decode_avatar(bytes: &[u8]) -> Result<stilra_image::Image, stilra_image::Error> {
+fn decode_avatar(bytes: &[u8]) -> Result<stilra_image_api::Image, stilra_image_api::Error> {
     decode_within(bytes, AVATAR_MAX_PIXELS)
 }
 

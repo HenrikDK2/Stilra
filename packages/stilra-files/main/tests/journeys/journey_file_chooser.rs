@@ -11,7 +11,7 @@ use stilra_journey::{Journey, Meta, Options};
 use std::path::{Path, PathBuf};
 
 const PATHS: &[&str] = &[
-    "libs/services/desktop/src/file_picker",
+    "libs/services/desktop/picker/src/file_picker",
     "packages/stilra-files/main/src/app",
 ];
 const DOC: &str = "docs/usage/files.md#launch-and-picker";

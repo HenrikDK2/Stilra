@@ -16,14 +16,14 @@ pub(crate) fn roots() -> io::Result<Vec<TrashRoot>> {
     let mounts = fs::read("/proc/self/mountinfo")?;
     let mut candidates = Vec::new();
 
-    if let Some(data) = stilra_os::xdg::data_home() {
+    if let Some(data) = stilra_os_api::xdg::data_home() {
         candidates.push((data.join("Trash"), true));
     }
 
     let private = format!(".Trash-{uid}");
     let user = uid.to_string();
 
-    for mount in stilra_os::mountinfo::parse(&mounts) {
+    for mount in stilra_os_files::mountinfo::parse(&mounts) {
         let shared = mount.point.join(".Trash");
 
         if shared_directory(&shared) {
@@ -60,13 +60,13 @@ pub(crate) struct TrashRoot {
 
 /// Whether `path` is a Trash `files` folder itself: the drop target a Trash entry stands for.
 pub(crate) fn is_root(path: &Path) -> bool {
-    stilra_os::xdg::data_home().is_some_and(|data| path == data.join("Trash/files"))
+    stilra_os_api::xdg::data_home().is_some_and(|data| path == data.join("Trash/files"))
         || volume_files(path)
             && roots().is_ok_and(|roots| roots.iter().any(|root| root.files() == path))
 }
 
 pub(crate) fn contains(path: &Path) -> bool {
-    stilra_os::xdg::data_home().is_some_and(|data| path.starts_with(data.join("Trash/files")))
+    stilra_os_api::xdg::data_home().is_some_and(|data| path.starts_with(data.join("Trash/files")))
         || path.ancestors().any(volume_files)
             && roots().is_ok_and(|roots| roots.iter().any(|root| path.starts_with(root.files())))
 }
@@ -137,7 +137,7 @@ pub(super) fn record_of(path: &Path, strict: bool) -> io::Result<Option<PathBuf>
     };
 
     if !(volume_files(parent)
-        || stilra_os::xdg::data_home().is_some_and(|data| parent == data.join("Trash/files")))
+        || stilra_os_api::xdg::data_home().is_some_and(|data| parent == data.join("Trash/files")))
     {
         return Ok(None);
     }
@@ -299,9 +299,9 @@ pub(in super::super) fn empty_item(item: &Item) -> io::Result<()> {
     // Trash holds only what its owner deleted. Elsewhere a read-only folder still
     // protects its contents.
     if item.destination.is_some() {
-        stilra_os::file_tree::remove_protected(&item.source)?;
+        stilra_os_files::file_tree::remove_protected(&item.source)?;
     } else {
-        stilra_os::file_tree::remove(&item.source)?;
+        stilra_os_files::file_tree::remove(&item.source)?;
     }
 
     item.forget_record()

@@ -13,7 +13,7 @@ const FIRST_ROWS: Meta = Meta {
     doc: "docs/usage/apps.md#task-manager",
     paths: &[
         "packages/stilra-task-manager/main/src/table",
-        "libs/toolkit/icons/src",
+        "libs/toolkit/icons",
     ],
     replaces: "",
     ..Meta::DEFAULT

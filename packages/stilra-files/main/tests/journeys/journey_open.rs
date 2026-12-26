@@ -178,7 +178,7 @@ const OPEN_ASSOCIATED: Meta = Meta {
     paths: &[
         "packages/stilra-files/main/src/app/open_with.rs",
         "packages/stilra-files/ops/src/apps.rs",
-        "libs/services/desktop/src/associations.rs",
+        "libs/services/desktop/entries/src/associations.rs",
     ],
     replaces: "",
     ..OPEN_DEFAULT
@@ -247,7 +247,7 @@ const OPEN_LITERAL: Meta = Meta {
     name: "open_with_literal_percent",
     risk: "An escaped date format hides a document argument or drops an explicit empty option",
     paths: &[
-        "libs/services/desktop/src/exec.rs",
+        "libs/services/desktop/entries/src/exec.rs",
         "packages/stilra-files/main/src/app/open_with.rs",
     ],
     replaces: "",

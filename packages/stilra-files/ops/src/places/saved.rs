@@ -31,7 +31,7 @@ pub(super) fn saved_shares(source: &str) -> Vec<Entry> {
 }
 
 fn destination(uri: &str) -> Option<Location> {
-    if let Some(path) = stilra_os::file_uri::decode(uri) {
+    if let Some(path) = stilra_file_uri::decode(uri) {
         return gvfs::smb_location(&path);
     }
     Location::parse(uri).ok().filter(Location::is_share)
@@ -68,7 +68,8 @@ pub(super) fn bookmark(item: files_core::bookmarks::Bookmark) -> super::Place {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use stilra_os::{file_uri, xdg};
+    use stilra_file_uri as file_uri;
+    use stilra_os_api::xdg;
 
     #[test]
     fn saved_destinations_preserve_labels_and_subfolders_without_accounts() {

@@ -4,8 +4,8 @@
 
 use std::{io::Read, sync::Mutex};
 
-use stilra_app::program_artwork::{is_pe_name, native_candidate};
-use stilra_image::thumbnail::{Key, Tile};
+use stilra_app_artwork::program_artwork::{is_pe_name, native_candidate};
+use stilra_image_thumbnail::thumbnail::{Key, Tile};
 use stilra_sys::{fs::open_regular, time::monotonic_ns};
 
 use super::{Admission, Loader, Ready, Request, Result};
@@ -13,7 +13,7 @@ use super::{Admission, Loader, Ready, Request, Result};
 #[derive(Default)]
 pub(crate) struct Decoder {
     admission: Admission,
-    icons: Option<stilra_icons::IconLookup>,
+    icons: Option<stilra_icons_themes::IconLookup>,
 }
 
 impl Decoder {
@@ -32,7 +32,10 @@ impl Decoder {
         let (size, limits) = (request.size, request.limits);
         let tile = if crate::launcher::is_launcher(path) {
             crate::launcher::icon(&mut self.icons, path, size, limits).map(|tile| (tile, false))
-        } else if native_candidate(path) || is_pe_name(path) || stilra_desktop::is_app_image(path) {
+        } else if native_candidate(path)
+            || is_pe_name(path)
+            || stilra_desktop_entries::is_app_image(path)
+        {
             // Programs share cache keys and extraction state with the serial loader.
             return shared.lock().unwrap().load(request);
         } else {
@@ -177,7 +180,7 @@ mod tests {
     #[test]
     fn obsolete_input_stops_at_the_next_chunk_boundary() {
         let stage =
-            stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".tile-cancel-")
+            stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".tile-cancel-")
                 .unwrap();
         let path = stage.path().join("large");
         fs::write(&path, vec![0; 512 * 1024]).unwrap();
@@ -198,7 +201,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "stilra-thumb-parallel-{}-{}",
             std::process::id(),
-            stilra_os::random::hex(6).unwrap()
+            stilra_os_api::random::hex(6).unwrap()
         ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("sample.ppm");

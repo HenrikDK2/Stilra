@@ -37,7 +37,7 @@
 //! * **Snapping**: [`Scroller::offset`] rounds; the animation settles on an integer.
 
 mod feed;
-pub mod thumb;
+pub use stilra_ui_core_paint::thumb;
 mod tuning;
 pub use feed::{AxisFrame, Feed};
 pub use tuning::Tuning;

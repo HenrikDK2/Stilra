@@ -2,7 +2,7 @@
 1 libs/platform/display/src/identity.rs
 1 libs/platform/keymap/src/lib.rs
 1 libs/platform/sys-vulkan/src/vk/loader.rs
-1 libs/toolkit/image/src/playlist.rs
+1 libs/toolkit/image/wallpaper/src/playlist.rs
 1 packages/stilra-osd/main/src/command.rs
 1 packages/stilra-wm/input/src/layouts.rs
 1 packages/stilra-wm/kms/src/persist.rs

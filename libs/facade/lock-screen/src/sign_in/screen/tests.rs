@@ -1,6 +1,6 @@
 use super::*;
 use crate::sign_in::{Answer, Control};
-use stilra_image::{Image, published};
+use stilra_image_wallpaper::{Image, published};
 
 const SIZE: (usize, usize) = (64, 48);
 

@@ -1,6 +1,6 @@
 use super::*;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use stilra_os::file_tree::{Stage, entry_exists};
+use stilra_os_files::file_tree::{Stage, entry_exists};
 
 fn fixture() -> Stage {
     Stage::with_prefix(&std::env::temp_dir(), ".cleanup-claim-test-").unwrap()

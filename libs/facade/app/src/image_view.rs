@@ -25,7 +25,7 @@ use crate::{
 };
 
 pub use read::neighbors;
-pub use stilra_image::{FORMATS, supported_path};
+pub use stilra_image_decode::{FORMATS, supported_path};
 
 const DURATION_MS: u64 = 220;
 

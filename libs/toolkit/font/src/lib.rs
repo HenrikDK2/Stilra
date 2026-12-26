@@ -18,7 +18,7 @@ pub use emoji::{emoji_candidate, text_units};
 pub use face::Face;
 pub use glyph_cache::GlyphCache;
 pub use layout::{Glyph, Layout, Line};
-pub use stilra_image::thumbnail::Tile as ColorTile;
+pub use stilra_image_thumbnail::thumbnail::Tile as ColorTile;
 
 /// Body font family used when the config names none.
 pub const DEFAULT_FONT: &str = "Inter";

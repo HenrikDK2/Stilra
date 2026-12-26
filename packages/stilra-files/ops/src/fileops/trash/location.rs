@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_os::mountinfo::Mount;
+use stilra_os_files::mountinfo::Mount;
 
 use super::super::batch_cache::BatchCache;
 
@@ -19,7 +19,7 @@ pub(super) fn location_cached(
     uid: u32,
     cache: &mut BatchCache,
 ) -> io::Result<(PathBuf, PathBuf, bool)> {
-    let data = stilra_os::xdg::data_home()
+    let data = stilra_os_api::xdg::data_home()
         .ok_or_else(|| io::Error::other("Trash location unavailable"))?;
     fs::create_dir_all(&data)?;
 

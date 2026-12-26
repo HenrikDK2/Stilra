@@ -208,7 +208,7 @@ mod tests {
         sync::atomic::{AtomicUsize, Ordering::Relaxed},
         time::Duration,
     };
-    use stilra_os::file_tree::Stage;
+    use stilra_os_files::file_tree::Stage;
 
     const RED: &[u8] = b"P3 1 1 255 255 0 0\n";
 

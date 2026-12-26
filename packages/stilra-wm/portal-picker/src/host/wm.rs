@@ -13,7 +13,7 @@ use stilra_wlclient::wayland_client::Connection;
 
 use std::{os::fd::BorrowedFd, time::Duration};
 
-use stilra_image::Image;
+use stilra_image_api::Image;
 
 pub struct Real(pub Host);
 

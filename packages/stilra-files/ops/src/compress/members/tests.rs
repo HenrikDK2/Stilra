@@ -55,7 +55,8 @@ fn cancellation_prevents_list_delivery() {
 #[test]
 fn bsdtar_round_trips_large_selections_including_option_like_names() {
     let scratch =
-        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".member-list-").unwrap();
+        stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".member-list-")
+            .unwrap();
     let root = scratch.path();
     let members = names(300);
     let sources: Vec<_> = members.iter().map(|name| root.join(name)).collect();

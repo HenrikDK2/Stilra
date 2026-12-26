@@ -5,7 +5,7 @@ use super::{
     ui::input::{Key, Pointer},
 };
 
-use stilra_image::Image;
+use stilra_image_api::Image;
 use stilra_keymap::keysyms::ESCAPE;
 use stilra_ui::{
     Brush, Rgba,

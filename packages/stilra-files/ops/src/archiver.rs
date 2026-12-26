@@ -7,8 +7,8 @@ use std::{
     process::Command,
 };
 
-use stilra_desktop::is_executable;
-use stilra_os::archive::Format;
+use stilra_desktop_entries::is_executable;
+use stilra_os_files::archive::Format;
 use stilra_sys::fs::open_regular;
 use stilra_sys_proc::process_output::ProcessOutput;
 

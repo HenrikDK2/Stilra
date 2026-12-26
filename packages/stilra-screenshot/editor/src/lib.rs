@@ -9,7 +9,8 @@ use std::{
 };
 
 use stilra_config::Look;
-use stilra_image::{Image, Level, Png};
+use stilra_image_api::Image;
+use stilra_image_encode::{Level, Png};
 use stilra_ui::{Rect, Rgba, Shapes, Text, TextEdit};
 use stilra_wlclient::{
     OutputId, Seat, Source,
@@ -125,7 +126,7 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
         mode: Mode::Region,
         controls: toolbar::Controls::default(),
         target: None,
-        files: stilra_desktop::executable("files"),
+        files: stilra_desktop_launch::executable("files"),
         destinations: destinations.workers(),
         lifecycle: lifecycle::Lifecycle::default(),
         tool: Tool::Select,

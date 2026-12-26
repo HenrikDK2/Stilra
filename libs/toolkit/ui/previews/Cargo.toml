@@ -1,0 +1,17 @@
+[package]
+name = "stilra-ui-previews"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-ui-core.workspace = true
+stilra-raster.workspace = true
+stilra-scale.workspace = true
+stilra-ui-controls.workspace = true
+stilra-ui-dialogs.workspace = true
+
+[features]
+icons = ["stilra-ui-core/icons", "stilra-ui-controls/icons", "stilra-ui-dialogs/icons"]

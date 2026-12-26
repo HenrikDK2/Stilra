@@ -4,7 +4,7 @@ fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "stilra-undo-{tag}-{}-{}",
         std::process::id(),
-        stilra_os::random::hex(6).unwrap()
+        stilra_os_api::random::hex(6).unwrap()
     ));
     fs::create_dir_all(&dir).unwrap();
     dir

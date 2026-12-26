@@ -4,15 +4,24 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+stilra-samba-client.workspace = true
 stilra-log.workspace = true
 files-core.workspace = true
-stilra-samba-admin.workspace = true
-stilra-app = { workspace = true, features = ["ui", "result-artwork"] }
+stilra-samba-admin-api.workspace = true
+stilra-app-runtime.workspace = true
+stilra-app-artwork.workspace = true
+stilra-ui-core-paint.workspace = true
 stilra-config.workspace = true
-stilra-desktop.workspace = true
-stilra-image = { workspace = true, features = ["thumbnail-cache", "svg"] }
-stilra-icons.workspace = true
-stilra-os.workspace = true
+stilra-desktop-entries.workspace = true
+stilra-desktop-search.workspace = true
+stilra-desktop-picker.workspace = true
+stilra-image-api.workspace = true
+stilra-image-decode.workspace = true
+stilra-image-thumbnail = { workspace = true, features = ["thumbnail-cache", "svg"] }
+stilra-icons-themes.workspace = true
+stilra-file-uri.workspace = true
+stilra-os-api.workspace = true
+stilra-os-files.workspace = true
 stilra-sys.workspace = true
 stilra-sys-proc.workspace = true
 stilra-time.workspace = true
@@ -24,6 +33,7 @@ workspace = true
 doctest = false
 
 [dev-dependencies]
+stilra-image-encode.workspace = true
 stilra-microbench = { workspace = true, features = ["switches"] }
 
 [[bench]]

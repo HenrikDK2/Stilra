@@ -2,7 +2,7 @@
 //! frame, paint the loupe, answer with the clicked pixel.
 use crate::{PickOutcome, color_ui::ColorUi, host::Host, keys::Reply};
 
-use stilra_image::Image;
+use stilra_image_api::Image;
 
 impl Host {
     /// The capture of the output behind color pick `ticket` arrived.

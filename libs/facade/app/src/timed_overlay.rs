@@ -71,7 +71,10 @@ pub struct TimedOverlay<'a> {
 impl<'a> TimedOverlay<'a> {
     /// An indicator with the shell's standard 1.5-second visibility timeout.
     pub fn standard(name: &'a str) -> Self {
-        Self::new(name, Duration::from_millis(1500) / stilra_os::time::scale())
+        Self::new(
+            name,
+            Duration::from_millis(1500) / stilra_os_api::time::scale(),
+        )
     }
 
     pub fn new(name: &'a str, duration: Duration) -> Self {
@@ -162,8 +165,8 @@ struct Popup<R> {
 impl<R: Card> Popup<R> {
     fn new(duration: Duration, centered_glyph: bool) -> Self {
         let look = Look::load();
-        let fade_ns =
-            MotionPreference::session().duration_ns(FADE_MS) / u64::from(stilra_os::time::scale());
+        let fade_ns = MotionPreference::session().duration_ns(FADE_MS)
+            / u64::from(stilra_os_api::time::scale());
 
         Self {
             content: Content::new(duration),

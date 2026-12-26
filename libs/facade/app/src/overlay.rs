@@ -1,6 +1,6 @@
 //! Shared surface, input queue and event loop for menus and dialogs.
 
-use crate::{Frost, FrostRegion, NamedView, PixelCanvas, Runtime, SolidProtocols, named::ViewRole};
+use crate::{Frost, FrostRegion, NamedView, PixelCanvas, Runtime, SolidProtocols, ViewRole};
 use std::{ops::ControlFlow, os::fd::AsFd};
 use stilra_sys::{event::Signals, peercred};
 use stilra_ui::Shapes;
@@ -314,7 +314,7 @@ impl Overlay {
                 dialog,
             } => {
                 let shell: XdgWmBase =
-                    globals.bind_range(&queue, crate::desktop_shell::xdg_wm_base_versions())?;
+                    globals.bind_range(&queue, stilra_app_surfaces::xdg_wm_base_versions())?;
                 app.dialog = Some(dialog);
                 let builder = Window::builder().app_id(name).title(title);
                 let builder = match dialog.min {

@@ -151,7 +151,7 @@ pub fn advance(
     now: u64,
 ) -> (Option<u64>, Option<Rect>) {
     if focused {
-        edit.advance_caret(now, stilra_os::time::scale())
+        edit.advance_caret(now, stilra_os_api::time::scale())
     } else {
         edit.stop_caret();
         (None, None)

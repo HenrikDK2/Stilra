@@ -36,3 +36,21 @@ assert_eq!(Rect::new(3, 5, 8, 6).right(), 11);
 ```
 
 See [crate boundaries](thin-crates.md) for graph checks.
+
+## What to depend on
+
+- **Pixels**. Use `stilra-image-api` for storage and placement, `-encode` for
+  PNG output, `-render` for resampling, `-decode` for readers, `-thumbnail`
+  for tiles and `-wallpaper` for playback or publication. Request
+  `thumbnail-cache`, `svg` and `slideshow` on their respective owners.
+- **Widgets**. Software rendering lives in `stilra-ui-core-paint`. Editing
+  and interaction live in `stilra-ui-core`. The control, dialog, list and
+  preview libraries export their own `widgets` modules. Use `stilra-ui` for
+  menus, grid and list views or a combination of widget families.
+- **Application loops**. Use `stilra-app-runtime` for worker queues,
+  `stilra-app-artwork` for file previews, and `stilra-app-surfaces` for
+  Wayland surface management. `stilra-app` provides overlays and shell clients.
+- **Desktop services**. Use `stilra-desktop-launch` for executable lookup,
+  `-entries` for MIME handlers and launch actions, `-search` for indexes
+  and `-picker` for chooser requests. For icons, `stilra-icons-pixels`
+  handles pixel sources. `stilra-icons-themes` owns the deferred theme cache.

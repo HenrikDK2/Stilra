@@ -1,5 +1,6 @@
 use super::*;
-use stilra_image::{Image, Png};
+use stilra_image_api::Image;
+use stilra_image_encode::Png;
 
 fn row(properties: Value) -> Value {
     Value::Variant(Box::new(Value::Struct(vec![
@@ -123,7 +124,7 @@ fn packed_and_unpacked_icon_data_keep_the_same_pixels_and_budget() {
         let decoded = Row::decode(&value, &mut remaining).unwrap();
         assert_eq!(
             decoded.icon_data,
-            stilra_icons::PixelIcon::argb(1, 1, vec![0xff00ff00])
+            stilra_icons_pixels::PixelIcon::argb(1, 1, vec![0xff00ff00])
         );
         assert_eq!(remaining, PAGE_ART - 4);
         for mut remaining in [0, 3] {

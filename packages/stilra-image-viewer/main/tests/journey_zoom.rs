@@ -9,7 +9,7 @@ const ZOOM: Meta = Meta {
     doc: "docs/usage/apps.md#image-viewer",
     paths: &[
         "packages/stilra-image-viewer/main",
-        "libs/toolkit/ui/src/widgets/image_view",
+        "libs/toolkit/ui/previews/src/widgets/image_view",
         "libs/toolkit/raster",
     ],
     replaces: "",

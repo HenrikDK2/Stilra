@@ -1,7 +1,7 @@
 //! Keep one cache writer but release the loader lock during tile I/O.
 use super::{Key, Loader, Request, Tile};
 use std::sync::Mutex;
-use stilra_image::thumbnail::{ReadTile, TileRead};
+use stilra_image_thumbnail::thumbnail::{ReadTile, TileRead};
 
 pub(super) fn read(shared: &Mutex<Loader>, request: &Request, key: Key) -> Option<Tile> {
     if request.limits.disk == 0 || request.cancelled() {
@@ -55,8 +55,8 @@ mod tests {
         Arc,
         atomic::{AtomicU64, Ordering},
     };
-    use stilra_image::thumbnail::DiskCache;
-    use stilra_os::file_tree::Stage;
+    use stilra_image_thumbnail::thumbnail::DiskCache;
+    use stilra_os_files::file_tree::Stage;
 
     #[test]
     fn cache_hit_releases_loader_and_obsolete_hit_is_discarded() {
@@ -141,7 +141,8 @@ mod tests {
     #[test]
     fn cold_warm_and_half_overlapping_png_windows_preserve_pixels() {
         use super::super::{Limits, Scope};
-        use stilra_image::{Image, Png};
+        use stilra_image_api::Image;
+        use stilra_image_encode::Png;
         let stage = Stage::with_prefix(&std::env::temp_dir(), ".png-windows-").unwrap();
         let disk = DiskCache::open(stage.path().join("cache")).unwrap();
         let loader = Mutex::new(Loader {

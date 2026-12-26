@@ -54,7 +54,7 @@ const LOCK_CURRENT_SLIDE: Meta = Meta {
     paths: &[
         "packages/stilra-lock/main",
         "packages/stilra-wallpaper/main",
-        "libs/toolkit/image/src/wallpaper.rs",
+        "libs/toolkit/image/wallpaper/src/wallpaper.rs",
     ],
     ..LOCK_BACKGROUND
 };
@@ -142,7 +142,7 @@ const LOCK_WALLPAPERS: Meta = Meta {
     paths: &[
         "packages/stilra-lock/main",
         "packages/stilra-wallpaper/main",
-        "libs/toolkit/image/src/wallpaper.rs",
+        "libs/toolkit/image/wallpaper/src/wallpaper.rs",
         "libs/facade/lock-screen/src",
     ],
     ..LOCK_BACKGROUND

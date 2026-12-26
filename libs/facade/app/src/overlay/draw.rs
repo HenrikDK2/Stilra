@@ -1,5 +1,6 @@
 use super::{Overlay, Result, Scale, Size};
-use crate::{RegionBackdrop, named::Band};
+use crate::RegionBackdrop;
+use stilra_app_surfaces::Band;
 use stilra_ui::{Painter, interact::PointerFeedback};
 
 impl Overlay {

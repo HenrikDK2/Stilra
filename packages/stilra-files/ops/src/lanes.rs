@@ -4,13 +4,13 @@ use std::{
     time::Duration,
 };
 
-use stilra_app::{
+use stilra_app_runtime::{
     Completions, Lane, WorkerPool,
     priority_lanes::{Job, PriorityLanes},
     profiling,
 };
 
-use stilra_desktop::Launch;
+use stilra_desktop_entries::Launch;
 use stilra_sys::inotify::DirectoryWatch;
 
 use crate::{
@@ -25,7 +25,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use stilra_os::file_usage::Usage;
+use stilra_os_files::file_usage::Usage;
 
 mod sharing;
 use crate::devices::sharing::{Action, Error, Status};
@@ -93,7 +93,7 @@ impl PropertyTask {
 
 enum Work {
     Launch(Launch),
-    SetDefault(String, Box<stilra_desktop::DesktopEntry>),
+    SetDefault(String, Box<stilra_desktop_entries::DesktopEntry>),
     Operation(Box<Operation>),
 }
 
@@ -127,9 +127,9 @@ impl Lanes {
         let mut engine = Engine::default();
         let operations = workers.lane("files-operations", 8, move |work| match work {
             Work::Launch(launch) => Reply::Started(launch.spawn_independent()),
-            Work::SetDefault(mime, app) => {
-                Reply::DefaultSaved(stilra_desktop::MimeHandlers::set_default(&mime, &app))
-            }
+            Work::SetDefault(mime, app) => Reply::DefaultSaved(
+                stilra_desktop_entries::MimeHandlers::set_default(&mime, &app),
+            ),
             Work::Operation(job) => {
                 let (job, notice) = engine.run(*job);
                 Reply::Operation(Box::new(job), notice)
@@ -268,7 +268,7 @@ impl Lanes {
         self.operations.submit(Work::Launch(command)).is_ok()
     }
 
-    pub fn set_default(&self, mime: String, app: stilra_desktop::DesktopEntry) -> bool {
+    pub fn set_default(&self, mime: String, app: stilra_desktop_entries::DesktopEntry) -> bool {
         self.operations
             .submit(Work::SetDefault(mime, Box::new(app)))
             .is_ok()

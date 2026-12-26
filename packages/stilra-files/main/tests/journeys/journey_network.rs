@@ -175,7 +175,7 @@ const SIDEBAR_NETWORK: Meta = Meta {
            width, or its indented hit area opens a folder instead of network discovery",
     paths: &[
         "packages/stilra-files/main/src/app/sidebar",
-        "libs/toolkit/ui/src/widgets/section_list.rs",
+        "libs/toolkit/ui/lists/src/widgets/section_list.rs",
     ],
     ..NETWORK_DIALOG
 };

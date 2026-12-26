@@ -6,7 +6,7 @@ use super::*;
 fn shared_loader_rejects_fifo_and_oversize_then_opens_a_linked_image() {
     use std::{env, fs, os::unix::fs::symlink, process::Command, time::Duration};
 
-    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
+    let dir = stilra_os_files::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
     let pipe = dir.path().join("pipe.ppm");
     assert!(
         Command::new("mkfifo")
@@ -59,7 +59,7 @@ fn shared_loader_rejects_fifo_and_oversize_then_opens_a_linked_image() {
 fn pending_decode_replies_keep_only_the_latest_generation() {
     use std::{env, time::Duration};
 
-    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
+    let dir = stilra_os_files::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
     let valid = dir.path().join("valid.ppm");
     std::fs::write(&valid, b"P3 1 1 255 255 0 0\n").unwrap();
     let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
@@ -86,7 +86,7 @@ fn pending_decode_replies_keep_only_the_latest_generation() {
 fn decoded_pictures_arrive_with_their_reductions_built() {
     use std::{env, time::Duration};
 
-    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
+    let dir = stilra_os_files::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
     let path = dir.path().join("four.ppm");
     std::fs::write(&path, format!("P3 4 4 255 {}\n", "255 0 0 ".repeat(16))).unwrap();
     let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
@@ -102,7 +102,7 @@ fn decoded_pictures_arrive_with_their_reductions_built() {
 fn a_hidden_view_keeps_its_picture_and_gives_back_the_neighbours() {
     use std::{env, time::Duration};
 
-    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
+    let dir = stilra_os_files::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
     let paths: Vec<_> = ["a.ppm", "b.ppm", "c.ppm"]
         .into_iter()
         .map(|name| {

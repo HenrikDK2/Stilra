@@ -21,7 +21,7 @@ pub(crate) const SUBPIXEL_STEPS: u8 = 4;
 pub struct Bitmap {
     pub mask: Mask,
     /// Premultiplied ARGB for embedded color glyphs, shared with shaped labels.
-    pub color: Option<std::sync::Arc<stilra_image::thumbnail::Tile>>,
+    pub color: Option<std::sync::Arc<stilra_image_thumbnail::thumbnail::Tile>>,
     pub left: i32,
     pub top: i32,
 }

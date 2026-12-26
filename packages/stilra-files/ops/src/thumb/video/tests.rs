@@ -8,7 +8,7 @@ use std::{
 
 use super::*;
 use crate::thumb::{Limits, Scope};
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 const PPM: &str = "P3 2 2 255 255 0 0 0 255 0 0 0 255 255 255 0\n";
 
@@ -263,7 +263,7 @@ fn special_thumbnail_entries_cannot_stall_the_next_video() {
 
 #[test]
 fn replacing_a_video_cannot_publish_or_cache_a_substituted_frame() {
-    use stilra_image::thumbnail::DiskCache;
+    use stilra_image_thumbnail::thumbnail::DiskCache;
     let fixture = Fixture::new("source-swap");
     let path = fixture.video(b"original");
     let probe = fixture.scripts.join("ffprobe");

@@ -6,7 +6,8 @@ use std::{
     path::Path,
 };
 
-use stilra_image::{Image, Mode, published};
+use stilra_image_api::{Image, Mode};
+use stilra_image_wallpaper::published;
 use stilra_lock_screen::wallpaper::{Configured, Wallpaper};
 use stilra_test::Sandbox;
 

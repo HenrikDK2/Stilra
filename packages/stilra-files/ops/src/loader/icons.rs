@@ -2,7 +2,7 @@
 
 use super::Loaded;
 
-pub use stilra_icons::FileArt;
+pub use stilra_icons_themes::FileArt;
 
 /// Sides of theme art loaded per type: list rows, and the 64/74/92 px tiles.
 pub const LIST_SIDES: &[u32] = &[48];
@@ -12,14 +12,15 @@ pub const ALL_SIDES: &[u32] = &[48, 64, 74, 92];
 /// What a type key resolved to; `art` is absent when the theme has none.
 pub struct TypeArt {
     pub key: String,
-    pub category: stilra_desktop::FileCategory,
-    pub art: Option<stilra_icons::FileArt>,
+    pub category: stilra_desktop_entries::FileCategory,
+    pub art: Option<stilra_icons_themes::FileArt>,
 }
 
 /// The shared MIME database, loaded once for this process.
-fn globs() -> &'static stilra_desktop::MimeGlobs {
-    static GLOBS: std::sync::OnceLock<stilra_desktop::MimeGlobs> = std::sync::OnceLock::new();
-    GLOBS.get_or_init(stilra_desktop::MimeGlobs::installed)
+fn globs() -> &'static stilra_desktop_entries::MimeGlobs {
+    static GLOBS: std::sync::OnceLock<stilra_desktop_entries::MimeGlobs> =
+        std::sync::OnceLock::new();
+    GLOBS.get_or_init(stilra_desktop_entries::MimeGlobs::installed)
 }
 
 fn resolve_types(keys: Vec<String>, sides: &[u32]) -> Vec<TypeArt> {
@@ -37,7 +38,7 @@ fn resolve_types(keys: Vec<String>, sides: &[u32]) -> Vec<TypeArt> {
         })
         .collect();
     let chains: Vec<_> = types.iter().map(|kind| kind.icons.clone()).collect();
-    let mut art = stilra_icons::FileArt::load(&chains, sides);
+    let mut art = stilra_icons_themes::FileArt::load(&chains, sides);
 
     keys.into_iter()
         .zip(types)
@@ -77,12 +78,12 @@ impl IconTask {
     pub fn run(self) -> Loaded {
         match self {
             Self::Symbols => {
-                let symbols = stilra_icons::FileSymbols::load();
+                let symbols = stilra_icons_themes::FileSymbols::load();
                 // Ready before the listing asks for its types.
                 globs();
                 Loaded::FileSymbols(symbols)
             }
-            Self::Tiles => Loaded::TileSymbols(stilra_icons::FileSymbols::load_tiles()),
+            Self::Tiles => Loaded::TileSymbols(stilra_icons_themes::FileSymbols::load_tiles()),
             Self::Types(keys, sides, need) => Loaded::FileTypes(resolve_types(keys, sides), need),
         }
     }

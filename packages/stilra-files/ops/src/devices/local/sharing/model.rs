@@ -1,7 +1,7 @@
 use super::{AdminError, Export, edit};
 use crate::network::Location;
 use std::path::PathBuf;
-use stilra_samba_admin::{
+use stilra_samba_admin_api::{
     Network,
     attempt::Attempt,
     devices::{Device, Entry, Pins},
@@ -10,10 +10,10 @@ use stilra_samba_admin::{
     people::Person,
     reach::Reachable,
     runtime::Runtime,
-    safety::Unsafe,
     seen::Seen,
     trust::Trusted,
 };
+use stilra_samba_client::safety::Unsafe;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Action {

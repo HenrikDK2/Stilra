@@ -50,8 +50,8 @@ impl Editor {
 
         self.controls.options = OptionsMenu::Closed;
         self.focus = None;
-        let delay =
-            u64::from(self.controls.delay) * 1_000_000_000 / u64::from(stilra_os::time::scale());
+        let delay = u64::from(self.controls.delay) * 1_000_000_000
+            / u64::from(stilra_os_api::time::scale());
 
         let at = (delay != 0 || self.controls.pointer).then(|| monotonic_ns() + delay);
 

@@ -1,0 +1,16 @@
+[package]
+name = "stilra-desktop-search"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-desktop-entries.workspace = true
+stilra-os-api.workspace = true
+stilra-sys.workspace = true
+stilra-trace.workspace = true
+
+[dev-dependencies]
+stilra-test.workspace = true

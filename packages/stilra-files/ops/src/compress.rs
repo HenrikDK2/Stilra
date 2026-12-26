@@ -9,7 +9,7 @@ use std::{
     process::Command,
 };
 
-use stilra_os::{archive::Format, file_tree::Stage, filename::is_single_component};
+use stilra_os_files::{archive::Format, file_tree::Stage, filename::is_single_component};
 use stilra_sys::rename;
 
 use crate::{

@@ -29,7 +29,7 @@ use extract::Extraction;
 pub(crate) use item::Item;
 use relocate::relocate;
 use sharing::Sharing;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 use transfer::{Conflict, Transfer};
 use undo::{Change, Created, History};
 

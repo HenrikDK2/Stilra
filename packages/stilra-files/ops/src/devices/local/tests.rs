@@ -1,6 +1,6 @@
 use std::os::unix::fs::symlink;
 
-use stilra_os::{file_tree::Stage, mountinfo};
+use stilra_os_files::{file_tree::Stage, mountinfo};
 
 use super::*;
 

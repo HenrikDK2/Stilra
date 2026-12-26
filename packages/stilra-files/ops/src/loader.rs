@@ -7,12 +7,12 @@ use std::{
 
 use files_core::bookmarks::Bookmark;
 use files_core::{Entries, Sort};
-use stilra_app::{
-    profiling::Request as ProfileRequest,
-    ui::{Text, text::Style},
-};
+use stilra_app_runtime::profiling::Request as ProfileRequest;
+use stilra_desktop_search::search::{Usage, remember};
+use stilra_ui_core_paint::{Text, text::Style};
 
-use stilra_os::{mountinfo::Mount, xdg};
+use stilra_os_api::xdg;
+use stilra_os_files::mountinfo::Mount;
 use stilra_sys::{
     fs::Space,
     inotify::{DirectoryEvent, DirectoryWatch, WatchId},
@@ -87,7 +87,7 @@ pub struct PathQuery {
 }
 
 pub enum Task {
-    CheckPicker(stilra_desktop::file_picker::Mode, Vec<PathBuf>),
+    CheckPicker(stilra_desktop_picker::file_picker::Mode, Vec<PathBuf>),
     PrepareDelete(u64, Vec<PathBuf>),
     FileAction {
         path: PathBuf,
@@ -134,8 +134,8 @@ pub enum Loaded {
     Clipboard(io::Result<Updated>),
     TimeZone(Option<TimeZone>),
     PreparedText(String, String, Box<Text>),
-    FileSymbols(stilra_icons::FileSymbols),
-    TileSymbols(stilra_icons::FileSymbols),
+    FileSymbols(stilra_icons_themes::FileSymbols),
+    TileSymbols(stilra_icons_themes::FileSymbols),
     FileTypes(Vec<TypeArt>, Need),
     Listed(io::Result<Entries>, Option<WatchId>),
     FolderRemembered,
@@ -163,7 +163,7 @@ fn resolve_file_action(path: &Path, archive_only: bool) -> FileAction {
         crate::launcher::Launcher::load(path).map_or(FileAction::OpenWith, |entry| {
             FileAction::Launcher(Box::new(entry))
         })
-    } else if stilra_desktop::is_runnable_file(path) {
+    } else if stilra_desktop_entries::is_runnable_file(path) {
         FileAction::Run {
             terminal: crate::fileops::terminal::stamp(path),
         }
@@ -240,7 +240,7 @@ impl Task {
                 })
             }
             Self::RememberFolder(path) => {
-                stilra_desktop::search::remember(stilra_desktop::search::Usage::Path(&path));
+                remember(Usage::Path(&path));
                 Loaded::FolderRemembered
             }
             Self::ExpandPath(current, query) => {

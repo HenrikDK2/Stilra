@@ -17,7 +17,7 @@ use stilra_wlclient::wayland_client::Connection;
 
 use std::os::fd::BorrowedFd;
 use stilra_color::Rgba;
-use stilra_image::Image;
+use stilra_image_api::Image;
 
 mod access;
 mod bind;

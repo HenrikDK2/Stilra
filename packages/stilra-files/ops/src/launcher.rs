@@ -6,8 +6,8 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
 };
-use stilra_desktop::{DesktopEntry, Locale, application_dirs};
-use stilra_icons::{Desktop, IconLookup};
+use stilra_desktop_entries::{DesktopEntry, Locale, application_dirs};
+use stilra_icons_themes::{Desktop, IconLookup};
 
 pub fn is_launcher(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "desktop")

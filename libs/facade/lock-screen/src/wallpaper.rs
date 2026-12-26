@@ -6,7 +6,9 @@ pub use config::Configured;
 
 use std::{borrow::Cow, path::Path};
 
-use stilra_image::{Image, Mode, PackedPixels, published, render};
+use stilra_image_api::{Image, Mode, PackedPixels};
+use stilra_image_render::render;
+use stilra_image_wallpaper::published;
 
 /// A monitor to find a wallpaper for.
 #[derive(Clone, Debug, PartialEq, Eq)]

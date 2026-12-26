@@ -1,0 +1,18 @@
+[package]
+name = "stilra-wlclient-transport"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-scale.workspace = true
+stilra-log.workspace = true
+stilra-sys.workspace = true
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+[dev-dependencies]
+stilra-wlclient.workspace = true

@@ -5,7 +5,8 @@ use crate::wallpaper::Wallpaper;
 use crate::{motion::Levels, stage};
 use std::{ops::Range, rc::Rc};
 use stilra_app::{OutputMemory, Size, wl::Scale};
-use stilra_image::{BackdropBlur, Mode, render};
+use stilra_image_api::Mode;
+use stilra_image_render::{BackdropBlur, render};
 use stilra_ui::{Rect, Rgba};
 
 /// Keep one paint band rather than another full-sized image beside Wayland's buffers.
@@ -230,7 +231,7 @@ impl Screen {
 }
 
 /// `image` as opaque pixels at exactly `size`, as the desktop composes it.
-fn sharp(image: &stilra_image::Image, (width, height): (usize, usize)) -> Option<Vec<u32>> {
+fn sharp(image: &stilra_image_api::Image, (width, height): (usize, usize)) -> Option<Vec<u32>> {
     if (image.width, image.height) == (width, height) {
         return Some(
             image

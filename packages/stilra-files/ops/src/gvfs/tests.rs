@@ -2,12 +2,14 @@ use std::{os::unix::fs::PermissionsExt, path::Path};
 
 use super::*;
 
-struct TempDir(stilra_os::file_tree::Stage);
+struct TempDir(stilra_os_files::file_tree::Stage);
 
 impl TempDir {
     fn new(tag: &str) -> Self {
         let prefix = format!(".stilra-gvfs-{tag}-");
-        Self(stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), &prefix).unwrap())
+        Self(
+            stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), &prefix).unwrap(),
+        )
     }
 
     fn path(&self) -> &Path {

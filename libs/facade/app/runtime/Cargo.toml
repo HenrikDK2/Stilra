@@ -1,0 +1,40 @@
+[package]
+name = "stilra-app-runtime"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-trace.workspace = true
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-wlclient-transport.workspace = true
+stilra-sys.workspace = true
+stilra-sys-profiling.workspace = true
+wayland-client = "0.31"
+stilra-login = { workspace = true, optional = true }
+stilra-time = { workspace = true, optional = true }
+stilra-ui-core-paint = { workspace = true, optional = true }
+stilra-pulse = { workspace = true, optional = true }
+stilra-bluetooth = { workspace = true, optional = true }
+stilra-dbus = { workspace = true, optional = true }
+stilra-network-client = { workspace = true, optional = true }
+stilra-upower = { workspace = true, optional = true }
+stilra-config = { workspace = true, optional = true, features = ["watch"] }
+
+[dev-dependencies]
+stilra-os-files.workspace = true
+stilra-wlclient.workspace = true
+stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-test.workspace = true
+
+[features]
+clock = ["dep:stilra-time"]
+lock-watch = ["dep:stilra-login", "dep:stilra-dbus"]
+ui = ["dep:stilra-ui-core-paint"]
+audio = ["dep:stilra-pulse"]
+config = ["dep:stilra-config"]
+dbus = ["dep:stilra-dbus"]
+system-services = ["dbus", "dep:stilra-bluetooth", "dep:stilra-network-client", "dep:stilra-upower"]

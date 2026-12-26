@@ -7,9 +7,12 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-image-render.workspace = true
 stilra-app = { workspace = true, features = ["ui"] }
 stilra-config.workspace = true
-stilra-image = { workspace = true, features = ["published"] }
+stilra-image-api.workspace = true
+stilra-image-decode.workspace = true
+stilra-image-wallpaper.workspace = true
 stilra-login.workspace = true
 stilra-time.workspace = true
 stilra-log.workspace = true

@@ -18,7 +18,7 @@ const LOCK_PASSWORD: Meta = Meta {
     paths: &[
         "packages/stilra-lock/main",
         "libs/facade/lock-screen/src/lib.rs",
-        "libs/facade/app/src/lock_views.rs",
+        "libs/facade/app/surfaces/src/lock_views.rs",
         "packages/stilra-wm/main/src/handlers/session/session_lock.rs",
     ],
     replaces: "python journey shell_cases.py lock (steps 'show a masked character on the \

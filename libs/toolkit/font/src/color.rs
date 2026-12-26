@@ -6,7 +6,7 @@ use crate::{
     read::{TABLE_RECORDS_START, directory_size, table_range},
 };
 use std::{fs::File, ops::Range, os::unix::fs::FileExt, path::Path, sync::Arc};
-use stilra_image::thumbnail::Tile;
+use stilra_image_thumbnail::thumbnail::Tile;
 
 #[derive(Clone)]
 pub(super) enum Source {

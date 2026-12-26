@@ -1,0 +1,14 @@
+[package]
+name = "stilra-ui-controls"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-ui-core.workspace = true
+stilra-color.workspace = true
+
+[features]
+icons = ["stilra-ui-core/icons"]

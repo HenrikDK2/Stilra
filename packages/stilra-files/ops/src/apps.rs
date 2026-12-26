@@ -1,5 +1,5 @@
 use std::path::Path;
-use stilra_desktop::{Applications, DesktopEntry, MimeGlobs, MimeHandlers};
+use stilra_desktop_entries::{Applications, DesktopEntry, MimeGlobs, MimeHandlers};
 
 pub struct Choices {
     pub mime: String,
@@ -43,7 +43,7 @@ impl Choices {
             default: handlers.default.cloned(),
             fallback: fallback.cloned(),
             handlers: handlers.apps.into_iter().cloned().collect(),
-            editors: stilra_desktop::editors(&applications, editor)
+            editors: stilra_desktop_entries::editors(&applications, editor)
                 .into_iter()
                 .cloned()
                 .collect(),

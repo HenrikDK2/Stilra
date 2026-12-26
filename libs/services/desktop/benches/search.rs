@@ -49,7 +49,7 @@ fn ask(search: &Search, query: &str, until: Until) -> usize {
 }
 
 fn clear_cache() {
-    if let Some(cache) = stilra_os::xdg::cache_home() {
+    if let Some(cache) = stilra_os_api::xdg::cache_home() {
         let _ = std::fs::remove_dir_all(cache.join("stilra-desktop"));
     }
 }
