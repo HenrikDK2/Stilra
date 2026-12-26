@@ -15,15 +15,19 @@ let
 in pkgs.testers.runNixOSTest {
   name = "stilra-share";
   nodes = {
-    server = { lib, ... }: {
+    server = {
       imports = [ module ];
-      virtualisation.vlans = [ 1 2 ];
+      # Named links keep the test driver from assigning IPv4 or IPv6 addresses
+      # ahead of NetworkManager's manual profiles.
+      virtualisation.interfaces = {
+        eth1.vlan = 1;
+        eth2.vlan = 2;
+      };
       virtualisation.memorySize = 2048;
       networking.useDHCP = false;
-      networking.interfaces.eth1.ipv4.addresses = lib.mkForce [ ];
-      networking.interfaces.eth2.ipv4.addresses = lib.mkForce [ ];
       networking.networkmanager = {
         enable = true;
+        settings.main.no-auto-default = "*";
         ensureProfiles.profiles = {
           lan = profile "lan" "192.168.1.2" "192.168.1.1";
           public = profile "public" "192.168.2.2" "192.168.2.1";
@@ -94,10 +98,39 @@ in pkgs.testers.runNixOSTest {
         return server.succeed("systemctl show -p MainPID --value stilra-share-guard").strip()
 
 
+    def wait_for_share_networks():
+        peers = (
+            (lan, "eth1", "192.168.1.1", "192.168.1.2"),
+            (lan2, "eth1", "192.168.1.3", "192.168.1.2"),
+            (public, "eth2", "192.168.2.1", "192.168.2.2"),
+        )
+        try:
+            server.wait_for_unit("NetworkManager.service")
+            for profile, device in (("lan", "eth1"), ("public", "eth2")):
+                # The profile installer is a oneshot that goes inactive when it finishes.
+                server.wait_until_succeeds(f"nmcli connection show id {profile}")
+                server.succeed(f"nmcli connection up id {profile} ifname {device}")
+
+            for peer, device, peer_ip, server_ip in peers:
+                peer.wait_until_succeeds(f"ping -c1 -I eth1 {server_ip}")
+                server.wait_until_succeeds(f"ping -c1 -I {device} {peer_ip}")
+        except Exception:
+            _, status = server.execute(
+                "nmcli device status; nmcli connection show; ip -br address; ip -4 route; "
+                "journalctl -b -n 80 -u NetworkManager -u NetworkManager-ensure-profiles --no-pager"
+            )
+            print(f"Share server networking:\n{status}")
+            for peer, _, peer_ip, _ in peers:
+                _, routes = peer.execute("ip -br address; ip -4 route")
+                print(f"Share peer {peer_ip} networking:\n{routes}")
+            raise
+
+
     start_all()
     server.wait_for_unit("multi-user.target")
-    server.wait_for_unit("NetworkManager.service")
     lan.wait_for_unit("multi-user.target")
+    lan.wait_for_unit("sshd.service")
+    wait_for_share_networks()
 
     with subtest("nothing shared: nothing runs and nothing is allowed"):
         server.fail("systemctl is-active samba-smbd.service")
@@ -108,8 +141,6 @@ in pkgs.testers.runNixOSTest {
     server.succeed(f"install -d -o alice -m 0700 {FOLDER} /home/alice/.ssh")
     server.succeed(f"echo hello > {FOLDER}/hello.txt && chown alice {FOLDER}/hello.txt")
     server.succeed("chmod 0711 /home/alice")
-    lan.wait_until_succeeds("ping -c1 192.168.1.2")
-    server.wait_until_succeeds("ping -c1 192.168.1.1")
 
     with subtest("sharing the home folder or a key folder is refused"):
         helper(
@@ -185,6 +216,7 @@ in pkgs.testers.runNixOSTest {
     with subtest("a router with another key keeps shares closed until trusted again"):
         lan.succeed("rm /etc/ssh/ssh_host_* && ssh-keygen -A && systemctl restart sshd")
         server.succeed("nmcli connection down lan && nmcli connection up lan")
+        lan.wait_until_succeeds("ping -c1 -I eth1 192.168.1.2")
         server.wait_until_succeeds(f"! {ALLOWED}")
         server.wait_until_succeeds(
             "grep -l 'looks different' /run/stilra-share-guard/notify/1000/*.json"
@@ -267,6 +299,7 @@ in pkgs.testers.runNixOSTest {
         lan2.succeed(smb(lan2, anna, anna_password))
 
     with subtest("the public network never reaches a private share"):
+        public.succeed("ping -c1 -I eth1 192.168.2.2")
         public.fail("timeout 5 bash -c '</dev/tcp/192.168.2.2/445'")
 
     with subtest("withdrawing a folder cuts its open session while another share stays up"):
@@ -373,6 +406,7 @@ in pkgs.testers.runNixOSTest {
     with subtest("bans survive a reboot"):
         server.shutdown()
         server.start()
+        wait_for_share_networks()
         server.wait_for_unit("stilra-share-guard.service")
         server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
         lan2.fail(smb(lan2, anna, anna_password) + " --timeout=5")
