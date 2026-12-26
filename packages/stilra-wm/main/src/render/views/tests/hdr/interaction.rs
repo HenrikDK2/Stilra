@@ -170,26 +170,35 @@ fn textured_hover_over_translucent_hdr_changes_only_one_pixel() {
         before == codes(state),
         "clear ARGB texture changed native alpha"
     );
-    state.materialize_pixels(index, crate::profile::storage::Read::Hdr);
-    let popup = &mut state.surfaces[index];
-    popup.image.pixels[..4].fill(128);
-    popup.damage.clear();
-    popup.damage.add(Rect::new(0, 0, 1, 1));
-    state.render.gpu.as_mut().unwrap().damage(popup);
-    state.dirty.add(Rect::new(rect.x, rect.y, 1, 1));
-    let hover = codes(state);
-    assert_ne!(sample(&hover, rect.x), sample(&before, rect.x));
-    let changed = before
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(hover.as_chunks::<4>().0.iter())
-        .filter(|(a, b)| a != b)
-        .count();
-    assert_eq!(changed, 1);
-    state.dirty.add(state.bounds());
-    assert!(
-        hover == codes(state),
-        "one-pixel hover differed from full redraw"
-    );
+    let texel = Rect::new(0, 0, 1, 1);
+    let mut previous = sample(&before, rect.x);
+    for alpha in [128, 255] {
+        state.materialize_pixels(index, crate::profile::storage::Read::Hdr);
+        let popup = &mut state.surfaces[index];
+        popup.image.pixels[..4].fill(alpha);
+        if alpha == 255 {
+            popup.regions.opaque.add(texel);
+        }
+        popup.damage.clear();
+        popup.damage.add(texel);
+        state.render.gpu.as_mut().unwrap().damage(popup);
+        state.dirty.add(Rect::new(rect.x, rect.y, 1, 1));
+        let hover = codes(state);
+        let current = sample(&hover, rect.x);
+        assert_ne!(current, previous, "missing hover update at alpha {alpha}");
+        previous = current;
+        let changed = before
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(hover.as_chunks::<4>().0.iter())
+            .filter(|(a, b)| a != b)
+            .count();
+        assert_eq!(changed, 1);
+        state.dirty.add(state.bounds());
+        assert!(
+            hover == codes(state),
+            "one-pixel hover differed from full redraw at alpha {alpha}"
+        );
+    }
 }

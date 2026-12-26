@@ -9,6 +9,8 @@ use crate::{
 use wm_core::layout::Rect;
 
 /// Only images whose ordinary blit can be reproduced by COLOR.
+/// A declared opaque region only guides occlusion. COLOR still reads the
+/// texture's alpha, including any transparent pixels outside that region.
 pub(super) fn texture(surface: &Surface) -> bool {
     surface.image.alpha
         && surface.image.hdr.is_none()
@@ -21,7 +23,6 @@ pub(super) fn texture(surface: &Surface) -> bool {
         && surface.full_opacity()
         && surface.material.effects.blur == 0
         && surface.material.effects.frost == 0
-        && surface.regions.opaque.is_empty()
         && surface.image.w <= stilra_sys_vulkan::vk::MAX_TEXTURE_EDGE as i32
         && surface.image.h <= stilra_sys_vulkan::vk::MAX_TEXTURE_EDGE as i32
 }
