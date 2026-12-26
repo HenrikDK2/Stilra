@@ -19,6 +19,8 @@ Samba and `stilra-share-guard` run only while something is shared.
 2. Choose **Available on**: private networks (ZeroTier, or local ones [marked private](samba-networks.md)), one network, or all. The firewall admits only their subnets.
 3. **Add person** creates a share-only account (no login, shell or home) and shows its password once. Files are written as you.
 
+The network list shows your reachable shares under their configured names.
+
 ## Devices and bans
 
 - The first sign-in pins that device. Others wait for **Allow** or **Block**.
