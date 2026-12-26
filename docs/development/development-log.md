@@ -26,9 +26,11 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 ## Maintenance
 
-[Tools](tool-index.md), [ABI pins](upstream-pins.md). Retired HARNESS-01, H2a, H2b and H28-01.
+[Tools](tool-index.md), [ABI pins](upstream-pins.md).
 
 Test discovery, staging block gaps, named toolkit arguments.
+
+Profile fixture waits for piped input.
 
 Launchers cache stilra-score. CI shards evals, drops stress. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`.
 
