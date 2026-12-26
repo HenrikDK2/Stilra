@@ -16,7 +16,8 @@
 //! # Time
 //! The fixture freezes the process's virtual clock: real time never moves it, only
 //! [`Control::advance`]. An advance re-arms every timer synchronously, then serves wakeups
-//! until the compositor is idle (no ready descriptor, no due timer) and every client has
+//! until the compositor is idle (no ready descriptors, due timers, SHM copies or GPU
+//! draws pending) and every client has
 //! round-tripped, so the state a case reads after it is final for that virtual time.
 //!
 //! # Example

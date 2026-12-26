@@ -41,9 +41,9 @@ fn a_cropped_image_keeps_its_texels() {
             paint.overwrite(screen, [0.; 4]).unwrap();
             paint.blit(2, screen, screen, 1.).unwrap();
             let mut light = paint.light().unwrap();
-            light.texture(1, area, screen, &color(1, 256)).unwrap();
+            light.texture(1, area, screen, &color(1, OPAQUE)).unwrap();
             let fence = light
-                .submit([screen], None, (&color(1, 256), &[]), std::iter::empty())
+                .submit([screen], None, (&color(1, OPAQUE), &[]), std::iter::empty())
                 .unwrap();
             canvas.completed().unwrap();
             drop(fence);
@@ -91,8 +91,8 @@ fn a_stepped_image_takes_the_texels_of_cpu_resampling() {
             let mut frames = Vec::new();
 
             for (upload, size, color) in [
-                (&resampled, shown, color(1, 256)),
-                (&image, size, color(1, 256).stepped(at)),
+                (&resampled, shown, color(1, OPAQUE)),
+                (&image, size, color(1, OPAQUE).stepped(at)),
             ] {
                 let mut uploads = canvas.uploads().unwrap();
                 uploads
@@ -106,9 +106,10 @@ fn a_stepped_image_takes_the_texels_of_cpu_resampling() {
                 } else {
                     paint.light().unwrap()
                 };
-                light.frame(screen, &super::color(1, 256)).unwrap();
+
+                light.frame(screen, &super::color(1, OPAQUE)).unwrap();
                 light.texture(1, at, screen, &color).unwrap();
-                let end = (&super::color(1, 256), &[][..]);
+                let end = (&super::color(1, OPAQUE), &[][..]);
                 let fence = light
                     .submit([screen], None, end, std::iter::empty())
                     .unwrap();

@@ -113,7 +113,7 @@ impl Programs {
         &mut self,
         terminal: &str,
         launcher: &str,
-        config: &wm_core::config::Config,
+        config: &wm_settings::config::Config,
         search: &mut ExecutableSearch,
     ) {
         self.terminal = self.resolve(terminal, &self.socket, |word| search.find(word));
@@ -162,7 +162,7 @@ impl Programs {
             .collect();
         self.layout_indicators.clear();
 
-        if let Some(Some(osd)) = self.spawns.get_mut(wm_core::keymap::POWER_COMMAND) {
+        if let Some(Some(osd)) = self.spawns.get_mut(wm_core_api::keymap::POWER_COMMAND) {
             let executable = osd.command_mut().get_program().to_owned();
             self.layout_indicators = layouts
                 .iter()
@@ -178,7 +178,7 @@ impl Programs {
         socket: &str,
         executable: impl FnOnce(&str) -> Option<PathBuf>,
     ) -> Option<Launch> {
-        let words = wm_core::config::command_words(spec).ok()?;
+        let words = wm_settings::config::command_words(spec).ok()?;
         let mut args = words.iter();
         let exe = args.next()?;
 

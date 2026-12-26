@@ -60,6 +60,8 @@ pub(crate) struct Scanout {
     traced: Vec<Assignment>,
     fake: Option<FakeDevice>,
     is_fake: bool,
+    cursor_dropped: bool,
+    repair_leases: bool,
     /// GPU scanout targets and this frame's image; see `composed.rs`.
     pub(crate) gpu: composed::Composed,
 }
@@ -85,6 +87,8 @@ impl Scanout {
             traced: Vec::new(),
             fake: None,
             is_fake: false,
+            cursor_dropped: false,
+            repair_leases: false,
             gpu: composed::Composed::new(model),
         })
     }
@@ -114,6 +118,8 @@ impl Scanout {
         self.request.clear();
         self.fences.clear();
         self.tested = None;
+        self.cursor_dropped = false;
+        self.repair_leases = false;
     }
 
     /// The backend committed `request`: its framebuffers are queued for display.
@@ -137,32 +143,6 @@ impl Scanout {
 struct Refused(Slot, Option<u32>, Format);
 
 impl State {
-    /// The cursor sprite of fake-device frames.
-    fn fake_cursor(&self) -> CursorImage {
-        // The plane buffer has the device's cursor size, whatever the image size.
-        let side = self
-            .direct
-            .planes
-            .as_ref()
-            .and_then(|planner| planner.cursor_buffer_size())
-            .unwrap_or((64, 64));
-
-        CursorImage {
-            fb: 1000,
-            rect: self.kms_cursor_rect(side),
-        }
-    }
-
-    pub(super) fn kms_cursor_rect(&self, size: (i32, i32)) -> Rect {
-        let hotspot = self.pointer.cursor.image().hotspot;
-        Rect::new(
-            self.pointer.hover.position.0 as i32 - hotspot.0 as i32,
-            self.pointer.hover.position.1 as i32 - hotspot.1 as i32,
-            size.0,
-            size.1,
-        )
-    }
-
     /// Builds this frame's plane request on `device`.
     ///
     /// Returns the client framebuffer on the primary plane, or `None` when the backend
@@ -179,12 +159,14 @@ impl State {
         }
 
         let mut cursor_allowed = cursor;
+        let mut refused = false;
 
         // Each refusal scopes out one surface, cursor state, or GPU target, ending within MAX_PLANES.
         let settled = retry::tested_within(MAX_PLANES + 1, || {
             match self.build_request(&mut scanout, device, cursor_allowed) {
                 Ok(fb) => Some(fb),
                 Err(Refused(slot, surface, format)) => {
+                    refused = true;
                     let fourcc = String::from_utf8_lossy(&format.fourcc);
                     let name = scanout.plane(slot).map_or_else(String::new, |p| p.name());
                     let text = format!("kms-reject {name} {fourcc}:{:#x}", format.modifier);
@@ -229,6 +211,9 @@ impl State {
             fb
         });
 
+        scanout.repair_leases = refused;
+        scanout.note_cursor_request(cursor);
+
         // A GPU frame traces its request once the render fence is attached.
         if !scanout.gpu.awaits_fence(primary.is_some()) {
             scanout.trace_request(&mut self.trace, primary.is_some());
@@ -251,7 +236,10 @@ impl State {
             return;
         };
 
-        self.scan_out(&mut device, Some(self.fake_cursor()));
+        let client = self
+            .scan_out(&mut device, Some(self.fake_cursor()))
+            .is_some();
+        self.repair_scanout_leases(client);
 
         let scanout = self
             .direct

@@ -6,7 +6,7 @@ use crate::{
     read::{TABLE_RECORDS_START, directory_size, table_range},
 };
 use std::{fs::File, ops::Range, os::unix::fs::FileExt, path::Path, sync::Arc};
-use stilra_image::thumbnail::Tile;
+use stilra_image_thumbnail::thumbnail::Tile;
 
 #[derive(Clone)]
 pub(super) enum Source {
@@ -18,7 +18,7 @@ impl Font {
     /// Keep shaping and strike indices resident, reading individual images only
     /// on a cache miss. The opened file pins the version used by those indices.
     pub(super) fn load_color(path: &Path) -> Option<Self> {
-        let file = File::open(path).ok()?;
+        let file = stilra_sys::fs::open_regular_follow_links(path).ok()?;
         let length = usize::try_from(file.metadata().ok()?.len()).ok()?;
         let mut header = [0; TABLE_RECORDS_START];
         file.read_exact_at(&mut header, 0).ok()?;

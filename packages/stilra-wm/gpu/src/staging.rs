@@ -2,7 +2,7 @@ use crate::COMPLETE;
 use std::io::Result;
 use stilra_sys::event::{Poll, Timer};
 use stilra_sys::time::monotonic_ns;
-use stilra_sys_vulkan::vk::Canvas;
+use stilra_sys_vulkan_api::vk::RenderCanvas;
 
 pub const STAGING_IDLE: u64 = COMPLETE + 3;
 const RETAIN_NS: u64 = 100_000_000;
@@ -67,7 +67,12 @@ impl StagingIdle {
         self.plan.submitted(monotonic_ns());
     }
 
-    pub fn completed(&mut self, poll: &Poll, frame_follows: bool, canvas: &Canvas) -> Result<()> {
+    pub fn completed(
+        &mut self,
+        poll: &Poll,
+        frame_follows: bool,
+        canvas: &impl RenderCanvas,
+    ) -> Result<()> {
         if !frame_follows && self.plan.deadline != 0 {
             self.plan.deadline = canvas
                 .idle_upload_deadline(self.plan.deadline)
@@ -94,7 +99,7 @@ impl StagingIdle {
         timer.set_at(deadline)
     }
 
-    pub fn expire(&mut self, canvas: &mut Canvas) -> Result<()> {
+    pub fn expire(&mut self, canvas: &mut impl RenderCanvas) -> Result<()> {
         let Some(timer) = &mut self.timer else {
             return Ok(());
         };
@@ -201,7 +206,7 @@ mod tests {
     #[test]
     fn staging_idle_arms_and_reclaims_oversized_upload_staging() {
         use std::rc::Rc;
-        use stilra_sys_vulkan::vk::{Area, Device, QuadPipelines};
+        use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
 
         let Ok(device) = Device::open(0) else {
             eprintln!("skipped: no Vulkan device");
@@ -246,7 +251,7 @@ mod tests {
     #[test]
     fn staging_idle_arms_and_reclaims_idle_effect_images() {
         use std::rc::Rc;
-        use stilra_sys_vulkan::vk::{Area, Device, QuadPipelines};
+        use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
 
         let Ok(device) = Device::open(0) else {
             eprintln!("skipped: no Vulkan device");

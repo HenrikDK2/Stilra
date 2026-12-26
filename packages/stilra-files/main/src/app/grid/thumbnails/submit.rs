@@ -41,7 +41,8 @@ impl App {
                 return;
             };
 
-            let Some(name) = self.list.entries.name(id) else {
+            let directory = self.navigation.history.path();
+            let Some(path) = self.list.entries.path(directory, id) else {
                 thumbs.replan();
                 return;
             };
@@ -49,12 +50,12 @@ impl App {
             let slot = (0..limit)
                 .find(|slot| thumbs.pending.iter().all(|job| job.slot != *slot))
                 .unwrap_or(0);
-            let directory = self.navigation.history.path();
+            let device = self.mounts.device(&path);
             let generation = thumbs.generation.load(Ordering::Relaxed);
             let (token, active_generation) = thumbs.slots.issue(slot);
             let request = Request {
                 slot,
-                path: directory.join(name),
+                path,
                 size: thumbs.size,
                 limits,
                 policy_revision: thumbs.revision,
@@ -64,12 +65,8 @@ impl App {
             let queued = if slots > 0 {
                 self.lanes.tile(request)
             } else {
-                self.lanes.load(
-                    TILE_TOKEN,
-                    self.mounts.device(directory),
-                    priority,
-                    Task::Thumbnail(request),
-                )
+                self.lanes
+                    .load(TILE_TOKEN, device, priority, Task::Thumbnail(request))
             };
 
             if !queued {

@@ -108,7 +108,12 @@ pub(in super::super) fn draw(
         _ => false,
     };
 
-    if let Some(color) = solid_color(state, surface) {
+    let solid_pixel = solid_color(state, surface);
+    if crate::render::pad::active(surface) {
+        draw_padding(frame, surface, &place, content, solid_pixel, opacity)?;
+    }
+
+    if let Some(color) = solid_pixel {
         solid(frame, &place, clip, color, opacity)?;
         if let Some(span) = &mut draw
             && opacity != 0.
@@ -118,10 +123,42 @@ pub(in super::super) fn draw(
         }
     } else if !lazy::without_texture(surface) && !lazy::shadowless(surface) {
         if !fused {
-            blit(frame, surface.id, &place, clip, opacity)?;
+            match surface.image.hdr.as_deref() {
+                Some(image)
+                    if focus
+                        && image.output_path() == Some(crate::render::hdr_surface::Path::Over) =>
+                {
+                    // The native translucent image blends over the scene
+                    // except where an SDR foreground also needs this pixel.
+                    for &piece in &image.coverage.borrow().shadow {
+                        blit(frame, surface.id, &place, clip.clip(piece), opacity)?;
+                    }
+                }
+                _ if focus && let Some(parts) = state.hdr.foregrounds.get(surface.id) => {
+                    for &piece in &parts.native {
+                        blit(frame, surface.id, &place, clip.clip(piece), opacity)?;
+                    }
+                }
+                _ => blit(frame, surface.id, &place, clip, opacity)?,
+            }
         }
         if let Some(span) = &mut draw {
             record_draw(span, state, surface, &place, clip, focus);
+        }
+    }
+
+    // On the main target (never a blur input) keep the SDR stack above
+    // opaque HDR separate. The light pass blends it once over native light.
+    if focus
+        && let Some(image) = surface.image.hdr.as_deref()
+        && matches!(
+            image.output_path(),
+            Some(crate::render::hdr_surface::Path::Direct | crate::render::hdr_surface::Path::Copy)
+        )
+    {
+        let overlay = image.above.get().clip(content).clip(place.image);
+        if visible(overlay) {
+            frame.overwrite(area(overlay), [0.; 4])?;
         }
     }
 
@@ -129,16 +166,8 @@ pub(in super::super) fn draw(
         border(frame, place.outline, clip, color)?;
     }
 
-    // Draw the handle over the client image, without reserving any space.
-    if focus && color.is_some() && surface.decoration.indicator.handle_color[3] != 0 {
-        let bar = place.outline.handle_rect().clip(clip);
-
-        if visible(bar) {
-            frame.fill(
-                area(bar),
-                premultiplied(surface.decoration.indicator.handle_color),
-            )?;
-        }
+    if focus && color.is_some() {
+        super::handle(frame, &place, clip, surface)?;
     }
 
     if focus {
@@ -291,4 +320,27 @@ fn record_draw(
     span.set_arg(1, pixels(area));
     span.set_arg(2, flags);
     span.set_arg(3, if solid.is_some() { 3 } else { 2 });
+}
+
+/// Only paint the exposed strips, never blend the client image twice.
+fn draw_padding(
+    frame: &mut Paint<'_>,
+    surface: &Surface,
+    place: &Placement,
+    content: Rect,
+    solid_pixel: Option<[u8; 4]>,
+    opacity: f32,
+) -> Result<()> {
+    if visible(content) && visible(place.image) {
+        for strip in content.subtract(place.image) {
+            if let Some([b, g, r, a]) = solid_pixel {
+                let rgba = [r, g, b, a].map(|value| f32::from(value) * opacity / 255.);
+                frame.fill(area(strip), rgba)?;
+            } else if !lazy::without_texture(surface) && !lazy::shadowless(surface) {
+                frame.extend_edge(surface.id, area(place.image), area(strip), opacity)?;
+            }
+        }
+    }
+
+    Ok(())
 }

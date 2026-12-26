@@ -1,7 +1,5 @@
 # Search and capture
 
-Find things, take screenshots, share screens.
-
 ## Seek
 
 **Mod+Space** searches apps, files and folders. Enter opens a result;
@@ -9,10 +7,11 @@ Ctrl+Enter opens its containing folder. Seek also evaluates simple arithmetic
 and copies the result. Enter and Ctrl+Enter keep their action while waiting
 for results, even after the modifier is released.
 
-If a file disappears before scanning finishes, its pending open is canceled.
+Seek waits for missing selections to return, canceling pending opens only if still missing when scanning ends.
 
-Seek searches visible home files and known Steam folders. For a versioned
-program like `Tool.2.1.exe`, try `tool.exe`. Linux programs, AppImages and
+Seek searches visible home files and known Steam folders. Remembered visible paths can appear outside both roots. Files searches only below the current folder.
+
+For `Tool.2.1.exe`, try `tool.exe`. Linux programs, AppImages and
 Windows programs share Files' icon lookup; search never runs a program for
 artwork.
 
@@ -21,7 +20,8 @@ artwork.
 **Print** opens the editor to select a window, region or display, then
 annotate, blur or crop. **Ctrl+C** copies, **Ctrl+S** saves and **Escape**
 cancels capture and background export before publication. **Shift+Print** saves
-the full output under the pointer.
+the full output under the pointer. An unavailable named output stops capture. Tab reaches colors and widths. Escape cancels a restarted crop before leaving the editor.
+Switching tools mid-crop or canceling a mode change preserves annotations and undo/redo history.
 Delays allow pointer input through. Window crops stay inside the captured window.
 
 ## Screen sharing

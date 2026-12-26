@@ -45,7 +45,8 @@ fn header_edit_and_modal_suspend_footer_focus_without_losing_it() {
     assert_eq!(picker.footer_focus(false), Some(Focus::Name));
     let path = std::env::current_exe().unwrap();
     let mut save = Save::new(path.file_name().unwrap());
-    assert!(save.choose(path.parent().unwrap()).is_none());
+    save.confirm_replacement(path);
+    assert!(save.replacing());
     picker.save = Some(save);
     assert!(picker.modal());
     assert_eq!(picker.footer_focus(false), None);
@@ -153,4 +154,32 @@ fn stale_navigation_or_selection_cannot_publish_an_old_check() {
         .unwrap();
     assert!(closed);
     assert_eq!(picker.result, [std::path::PathBuf::from("b")]);
+}
+
+#[test]
+fn picker_empty_and_last_selection_in_large_listing() {
+    use crate::app::{List, filter::Filter};
+    let mut list = List::default();
+    for i in 0..100_000 {
+        list.entries
+            .push(format!("file{i:05}").as_ref(), files_core::Kind::File)
+            .unwrap();
+    }
+
+    list.entries.view(Default::default(), false, "");
+    let picker = Picker::new(PickerRequest::files(".", vec![]));
+    let mut filter = Filter::default();
+    filter.begin(&list);
+    assert!(!picker.has_selection(&list.entries, &filter, false));
+    let selected = *list.entries.visible().last().unwrap();
+    list.entries.select(selected, false);
+    assert!(picker.has_selection(&list.entries, &filter, false));
+    for (character, expected) in [('9', true), ('x', false)] {
+        filter.query.as_mut().unwrap().insert(character);
+        assert!(filter.text_changed());
+        assert_eq!(
+            picker.has_selection(&list.entries, &filter, false),
+            expected
+        );
+    }
 }

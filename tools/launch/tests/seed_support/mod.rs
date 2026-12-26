@@ -139,6 +139,11 @@ impl Fixture {
         );
     }
 
+    pub fn seed_failure(&self, root: &Path) -> String {
+        let output = checked(command(env!("CARGO_BIN_EXE_stilra-launch"), root).arg("seed-target"));
+        String::from_utf8(output.stderr).unwrap()
+    }
+
     pub fn seed_locked(&self, root: &Path, lock_path: &Path) {
         let lock = File::open(lock_path).unwrap();
         lock.lock().unwrap();

@@ -19,6 +19,8 @@ mod sprites;
 mod stack_paint;
 mod toast;
 mod toast_actions;
+#[cfg(test)]
+mod toast_tests;
 mod view;
 
 use config::Config;

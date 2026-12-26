@@ -1,0 +1,12 @@
+#!/bin/sh
+# Refresh the advisory database over SSH (the gate never fetches).
+# Uses your SSH key and leaves freshness bookkeeping to cargo-deny.
+set -eu
+case $0 in */*) root=${0%/*}/../.. ;; *) root=../.. ;; esac
+export GIT_CONFIG_COUNT=2
+export GIT_CONFIG_KEY_0='url.git@github.com:RustSec/advisory-db.git.insteadOf'
+export GIT_CONFIG_VALUE_0='https://github.com/rustsec/advisory-db'
+export GIT_CONFIG_KEY_1='url.git@github.com:RustSec/advisory-db.git.insteadOf'
+export GIT_CONFIG_VALUE_1='https://github.com/RustSec/advisory-db'
+export GIT_SSH_COMMAND='ssh -o BatchMode=yes'
+exec "$root/tools/devtools/dev-env" cargo deny --config "$root/tools/deny.toml" fetch db

@@ -1,0 +1,20 @@
+[package]
+name = "stilra-app-artwork"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-app-runtime.workspace = true
+stilra-desktop-entries.workspace = true
+stilra-icons-themes.workspace = true
+stilra-os-api.workspace = true
+stilra-os-files.workspace = true
+stilra-image-encode.workspace = true
+stilra-sys.workspace = true
+stilra-image-thumbnail = { workspace = true, features = ["thumbnail-cache", "svg"] }
+
+[dev-dependencies]
+stilra-image-api.workspace = true

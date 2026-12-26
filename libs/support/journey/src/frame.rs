@@ -87,7 +87,10 @@ pub trait Pixels {
 fn rows(frame: &Frame, [x, y, w, h]: Rect) -> impl Iterator<Item = (i32, i32, &[[u8; 4]])> {
     let (width, height) = (frame.width as i32, frame.height as i32);
     let (left, top) = (x.clamp(0, width), y.clamp(0, height));
-    let (right, bottom) = ((x + w).clamp(0, width), (y + h).clamp(0, height));
+    let (right, bottom) = (
+        x.saturating_add(w).clamp(left, width),
+        y.saturating_add(h).clamp(top, height),
+    );
 
     (top..bottom).map(move |row| {
         let start = row as usize * frame.width * 4;
@@ -200,7 +203,7 @@ fn differing_rows<'a>(
 
 /// Whether [`max_difference`] exceeds `tolerance`, stopping at the first such pixel.
 pub fn differs(before: &Frame, after: &Frame, rect: Rect, tolerance: u8) -> bool {
-    if before.width != after.width {
+    if before.width != after.width || before.height != after.height {
         return max_difference(before, after, rect) > tolerance;
     }
 
@@ -213,16 +216,21 @@ pub fn differs(before: &Frame, after: &Frame, rect: Rect, tolerance: u8) -> bool
 
 /// Largest per-channel difference between `before` and `after` inside `rect`.
 pub fn max_difference(before: &Frame, after: &Frame, rect: Rect) -> u8 {
-    // Different widths can clip rows differently. Preserve the flattened pairing.
-    if before.width != after.width {
-        return before
-            .pixels(rect)
-            .zip(after.pixels(rect))
-            .map(|((_, _, first), (_, _, second))| distance(first, second))
-            .max()
-            .unwrap_or(0);
+    // Different widths can clip rows differently. Match pixels by coordinate.
+    if before.width != after.width || before.height != after.height {
+        let mut a = before.pixels(rect);
+        let mut b = after.pixels(rect);
+        let mut largest = 0;
+        loop {
+            match (a.next(), b.next()) {
+                (None, None) => return largest,
+                (Some((x, y, old)), Some((col, row, new))) if (x, y) == (col, row) => {
+                    largest = largest.max(distance(old, new))
+                }
+                _ => return u8::MAX,
+            }
+        }
     }
-
     let mut largest = 0;
     for (_, old, new) in differing_rows(before, after, rect) {
         for (&a, &b) in old.iter().zip(new) {
@@ -237,6 +245,10 @@ pub fn max_difference(before: &Frame, after: &Frame, rect: Rect) -> u8 {
 
 /// Largest per-channel difference between `before` and `after` over the whole frame.
 pub fn whole_difference(before: &Frame, after: &Frame) -> u8 {
+    if before.width != after.width || before.height != after.height {
+        return u8::MAX;
+    }
+
     max_difference(
         before,
         after,

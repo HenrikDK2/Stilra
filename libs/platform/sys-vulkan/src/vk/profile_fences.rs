@@ -108,7 +108,7 @@ impl super::Canvas {
         for dependency in self.dmabufs.profile_dependencies.drain(..) {
             report(
                 dependency.surface,
-                super::dmabuf_frame::FRAGMENT_SHADER,
+                super::external::PRODUCER_FENCE_WAIT_STAGE,
                 dependency.observed_ns,
                 dependency
                     .fence

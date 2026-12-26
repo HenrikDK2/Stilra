@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 use stilra_wm_control::{
-    Compositor, Control,
+    Codes, Compositor, Control, Frame,
     wire::{self, Request, Wire},
 };
 use wm::testing::{ClientId, Fixture};
@@ -57,8 +57,7 @@ fn serve(fixture: &mut Fixture, stream: &UnixStream, frames: &File, request: Req
         Request::Input(input) => out(&fixture.input(input)),
         Request::Frame => {
             let frame = fixture.frame();
-            let written = frames.write_all_at(&frame.bgra, 0);
-            written.expect("journey-wm: write the frame file");
+            write_frame(frames, &frame).expect("journey-wm: write the frame file");
             out(&(frame.width, frame.height));
         }
         Request::Advance(nanos) => out(&fixture.advance(Duration::from_nanos(nanos))),
@@ -74,8 +73,7 @@ fn serve(fixture: &mut Fixture, stream: &UnixStream, frames: &File, request: Req
         Request::SignalsHdr => out(&fixture.signals_hdr()),
         Request::Codes => {
             let codes = fixture.codes();
-            let written = frames.write_all_at(&codes.le_bytes(), 0);
-            written.expect("journey-wm: write the codes");
+            write_codes(frames, &codes).expect("journey-wm: write the codes");
             out(&((codes.width, codes.height), codes.maxval));
         }
         Request::Ctl(line) => out(&fixture.ctl(&line)),
@@ -108,4 +106,129 @@ impl<T: Wire> Erased for T {
     fn reply(&self, stream: &UnixStream) {
         reply(stream, self, &[]);
     }
+}
+
+/// Reuse the descriptor sent at boot. Publish the exact length before the
+/// synchronous reply so switching formats cannot expose stale trailing pixels.
+fn write_frame(file: &File, frame: &Frame) -> io::Result<()> {
+    let length = frame
+        .width
+        .checked_mul(frame.height)
+        .and_then(|n| n.checked_mul(4));
+
+    if length != Some(frame.bgra.len()) {
+        return Err(io::Error::other("invalid BGRA frame length"));
+    }
+
+    file.write_all_at(&frame.bgra, 0)?;
+    file.set_len(frame.bgra.len() as u64)
+}
+
+const SAMPLES: usize = 16 * 1024;
+
+fn write_codes(file: &File, codes: &Codes) -> io::Result<()> {
+    if codes.width.checked_mul(codes.height) != Some(codes.rgb.len())
+        || !matches!(codes.maxval, 255 | 1023)
+    {
+        return Err(io::Error::other("invalid output code dimensions or format"));
+    }
+
+    // Bound conversion storage independently of resolution. Never reinterpret
+    // native-endian pixels as wire bytes.
+    let mut scratch = [[0u8; 2]; SAMPLES];
+    let mut at = 0;
+
+    for chunk in codes.rgb.as_flattened().chunks(SAMPLES) {
+        let pairs = &mut scratch[..chunk.len()];
+
+        for (pair, code) in pairs.iter_mut().zip(chunk) {
+            *pair = code.to_le_bytes();
+        }
+
+        let bytes = pairs.as_flattened();
+        file.write_all_at(bytes, at)?;
+        at += bytes.len() as u64;
+    }
+
+    file.set_len(at)
+}
+
+#[test]
+fn alternating_replies_share_one_descriptor_with_exact_lengths() {
+    let (host, peer) = UnixStream::pair().unwrap();
+    let file = stilra_sys::memory::anonymous_file().unwrap();
+    reply(&host, &(), &[file.as_fd()]);
+    let mut fds = Vec::new();
+    wire::receive(&peer, &mut fds).unwrap().unwrap();
+    let [fd] = fds.try_into().unwrap();
+    let received = File::from(fd);
+
+    let width = SAMPLES + 1;
+    let frame = Frame {
+        width,
+        height: 1,
+        bgra: vec![0xab; width * 4],
+    };
+    let codes = Codes {
+        width,
+        height: 1,
+        maxval: 1023,
+        rgb: vec![[1, 256, 1023]; width],
+    };
+
+    let read = |expected: &[u8]| {
+        assert_eq!(received.metadata().unwrap().len(), expected.len() as u64);
+        let mut bytes = vec![0; expected.len()];
+        received.read_exact_at(&mut bytes, 0).unwrap();
+        assert_eq!(bytes, expected);
+    };
+
+    for _ in 0..2 {
+        write_frame(&file, &frame).unwrap();
+        reply(&host, &(frame.width, frame.height), &[]);
+        let message = wire::receive(&peer, &mut Vec::new()).unwrap().unwrap();
+        assert_eq!(
+            wire::decode::<(usize, usize)>(&message).unwrap(),
+            (width, 1)
+        );
+        read(&frame.bgra);
+
+        write_codes(&file, &codes).unwrap();
+        reply(&host, &((codes.width, codes.height), codes.maxval), &[]);
+        let message = wire::receive(&peer, &mut Vec::new()).unwrap().unwrap();
+        assert_eq!(
+            wire::decode::<((usize, usize), u16)>(&message).unwrap(),
+            ((width, 1), 1023)
+        );
+        read(&codes.le_bytes());
+    }
+}
+
+#[test]
+fn invalid_formats_do_not_replace_the_last_payload() {
+    let file = stilra_sys::memory::anonymous_file().unwrap();
+    file.write_all_at(b"ok", 0).unwrap();
+    let frame = Frame {
+        width: usize::MAX,
+        height: 1,
+        bgra: Vec::new(),
+    };
+    assert!(write_frame(&file, &frame).is_err());
+    let mut codes = Codes {
+        width: 1,
+        height: 1,
+        maxval: 255,
+        rgb: Vec::new(),
+    };
+    assert!(write_codes(&file, &codes).is_err());
+    codes.rgb.push([0; 3]);
+    codes.maxval = 42;
+    assert!(write_codes(&file, &codes).is_err());
+
+    let mut actual = [0; 2];
+    file.read_exact_at(&mut actual, 0).unwrap();
+    assert_eq!(actual, *b"ok");
+    codes.maxval = 255;
+    write_codes(&file, &codes).unwrap();
+    assert_eq!(file.metadata().unwrap().len(), 6);
 }

@@ -27,10 +27,16 @@ pub(super) fn list_or_chrome_drop_hit<'a>(
             if entries.kind(id).is_some_and(files_core::Kind::is_directory) {
                 let cell = layout.list.cell(row, scroll);
                 if grid || layout.fields(cell)[0].contains(at.0, at.1) {
+                    let (parent, child) = if let Some(path) = entries.search_path(id) {
+                        (path, None)
+                    } else {
+                        (current, Some(entries.name(id)?))
+                    };
+
                     return Some(Hit {
                         area: cell.intersection(list),
-                        parent: current,
-                        child: Some(entries.name(id)?),
+                        parent,
+                        child,
                         drive: false,
                         spring: true,
                     });

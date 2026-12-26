@@ -21,8 +21,8 @@ Then run `stilra-session` from a local TTY. [Installation](docs/usage/install.md
 ```sh
 git clone https://github.com/HenrikDK2/Stilra.git
 cd Stilra
-git submodule update --init -- .agent-harness
 nix develop
+just --list
 ```
 
 Set up, check and test as in [development](docs/development/README.md). To record a performance profile on an installed desktop, run `stilra-profile start`, reproduce the problem, then `stilra-profile stop` ([profiling](docs/development/profiling.md), which also covers stress tests).

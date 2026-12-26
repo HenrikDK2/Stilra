@@ -1,6 +1,6 @@
 use super::{virtual_fs::is_virtual_fs_in, *};
 use std::os::unix::fs::symlink;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 #[test]
 fn empty_gvfs_bridge_is_not_a_device() {
@@ -15,7 +15,7 @@ fn empty_gvfs_bridge_is_not_a_device() {
     );
     let scan = |hidden: &[String]| {
         group_in(
-            stilra_os::mountinfo::parse(info.as_bytes()).collect(),
+            stilra_os_files::mountinfo::parse(info.as_bytes()).collect(),
             hidden,
             Some(runtime),
         )
@@ -75,7 +75,7 @@ fn mounted_share_keeps_decoded_labels_separate_from_private_mount_path() {
         bridge.display()
     );
     let drives = group_in(
-        stilra_os::mountinfo::parse(info.as_bytes()).collect(),
+        stilra_os_files::mountinfo::parse(info.as_bytes()).collect(),
         &[],
         Some(runtime),
     );
@@ -116,7 +116,7 @@ fn is_virtual_fs_detects_fuse_and_gvfs_paths() {
 
 #[test]
 fn loop_and_subtree_mounts_are_hidden_under_media() {
-    let mounts = stilra_os::mountinfo::parse(
+    let mounts = stilra_os_files::mountinfo::parse(
         b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
           22 21 7:0 / /media/loop rw - ext4 /dev/loop0 rw\n\
           23 21 8:1 /sub /mnt/bind rw - ext4 /dev/sda1 rw\n\
@@ -184,7 +184,7 @@ fn nested_missing_destination_resolves_symlinked_mount_ancestor() {
 
 #[test]
 fn either_virtual_matches_both_single_checks() {
-    let runtime = stilra_os::xdg::runtime_dir().unwrap_or_else(|| "/run/user/0".into());
+    let runtime = stilra_os_api::xdg::runtime_dir().unwrap_or_else(|| "/run/user/0".into());
     let paths = [
         Path::new("/home/user/notes.txt").to_path_buf(),
         Path::new("/tmp").to_path_buf(),

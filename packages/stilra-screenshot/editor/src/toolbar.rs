@@ -234,86 +234,9 @@ impl Toolbar {
         }
     }
 
-    fn actions(&mut self, controls: Controls, tool: Tool) {
-        let row = Frame::row(self.bar);
-        let mut x = row.x;
-
-        for (mode, width) in MODES.into_iter().zip(self.mode_widths) {
-            self.items
-                .push((Rect::new(x, row.y, width, SIZE), Action::Mode(mode)));
-            x += width + 4;
-        }
-
-        let options = Self::options_button(self.bar);
-        self.items.push((options, Action::Options));
-        self.dividers[0] = Some(Rect::new(options.x - GAP / 2, row.y, 1, SIZE));
-
-        let Some(editor_bar) = self.editor_bar else {
-            return;
-        };
-
-        let row = Frame::row(editor_bar);
-        let compact = editor_bar.height > 48;
-        let center = editor_bar.center().0;
-        let tool_width = TOOL_GROUP.min(row.width) / TOOLS.len() as i32;
-
-        let tool_x = if compact {
-            center - 5 * tool_width
-        } else {
-            row.x
-        };
-
-        for (index, action) in TOOLS.into_iter().enumerate() {
-            let x = tool_x + index as i32 * tool_width;
-            self.items
-                .push((Rect::new(x, row.y, tool_width, SIZE), action));
-        }
-
-        let history_x = if compact {
-            center - (HISTORY_GROUP + GAP + EXPORT_GROUP) / 2
-        } else {
-            tool_x + TOOL_GROUP + GAP
-        };
-        let y = row.y + if compact { 40 } else { 0 };
-        self.items
-            .push((Rect::new(history_x, y, SIZE, SIZE), Action::Undo));
-        self.items
-            .push((Rect::new(history_x + SIZE, y, SIZE, SIZE), Action::Redo));
-
-        let export_x = history_x + HISTORY_GROUP + GAP;
-        self.items
-            .push((Rect::new(export_x, y, 60, SIZE), Action::Copy));
-        self.items
-            .push((Rect::new(export_x + 64, y, 64, SIZE), Action::Save));
-        self.items
-            .push((Rect::new(export_x + 128, y, SIZE, SIZE), Action::SaveAs));
-
-        if !compact {
-            self.dividers[1] = Some(Rect::new(history_x - GAP / 2, y, 1, SIZE));
-        }
-
-        self.dividers[2] = Some(Rect::new(export_x - GAP / 2, y, 1, SIZE));
-
-        if controls.style
-            && controls.options == OptionsMenu::Closed
-            && tool != Tool::Select
-            && let Some((anchor, _)) = self
-                .items
-                .iter()
-                .find(|(_, action)| *action == Action::Tool(tool))
-        {
-            self.context = Some(Context::new(
-                *anchor,
-                self.panel,
-                self.bounds,
-                tool.effect(),
-            ));
-        }
-    }
-
     pub fn hit(&self, point: Point) -> Option<(usize, Action)> {
         if let Some(action) = self.context.and_then(|context| context.hit(point)) {
-            return Some((self.items.len(), action));
+            return Some((self.index(action)?, action));
         }
 
         let in_delay = self
@@ -344,14 +267,24 @@ impl Toolbar {
     }
 
     pub fn at(&self, index: usize) -> Option<Action> {
-        self.items.get(index).map(|(_, action)| *action)
+        self.actions_in_order().nth(index)
     }
 
     pub fn index(&self, action: Action) -> Option<usize> {
-        self.items.iter().position(|(_, item)| *item == action)
+        self.actions_in_order().position(|item| item == action)
     }
 
     pub fn len(&self) -> usize {
-        self.items.len()
+        self.actions_in_order().count()
+    }
+    fn actions_in_order(&self) -> impl Iterator<Item = Action> + '_ {
+        self.items
+            .iter()
+            .map(|(_, action)| *action)
+            .chain(self.context.into_iter().flat_map(Context::actions))
     }
 }
+
+mod layout;
+#[cfg(test)]
+mod tests;

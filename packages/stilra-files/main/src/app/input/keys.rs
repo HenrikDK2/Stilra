@@ -9,6 +9,7 @@ use super::super::{
 
 impl App {
     pub fn key(&mut self, event: KeyEvent) {
+        self.cancel_menu_probe();
         if self.network_key(event) {
             return;
         }
@@ -45,7 +46,7 @@ impl App {
             if self.pathbar.edit.take().is_some() {
                 self.damage.add(self.layout.path);
                 self.list_changed();
-            } else if self.filter.close(&mut self.list.entries) {
+            } else if self.close_filter() {
                 self.query_changed();
             } else if !self.cancel_cut() {
                 self.list.entries.clear_selection();
@@ -77,7 +78,10 @@ impl App {
             }
         }
 
-        if self.filter.query.is_some() && self.filter_key(event) {
+        let deleting_result = self.search.active()
+            && matches!(action, Some(Action::Trash | Action::Delete))
+            && self.list.entries.selection().next().is_some();
+        if self.filter.query.is_some() && !deleting_result && self.filter_key(event) {
             return;
         }
 
@@ -108,7 +112,7 @@ impl App {
         } else if !self.move_cursor(event)
             && let Some(text) = typed(event)
         {
-            self.filter.begin(&self.list);
+            self.begin_filter();
 
             if let Some(query) = self.filter.query.as_mut() {
                 query.insert(text);
@@ -187,11 +191,10 @@ impl App {
                 self.list_changed();
             }
             Action::Filter => {
-                if self.filter.close(&mut self.list.entries) {
+                if self.close_filter() {
                     self.query_changed();
                 } else {
-                    self.clear_sidebar_focus();
-                    self.filter.begin(&self.list);
+                    self.begin_filter();
                     self.damage.add(self.layout.path);
                     self.list_changed();
                 }
@@ -251,8 +254,22 @@ impl App {
     }
 
     fn query_changed(&mut self) {
+        if self.filter.query.is_some() && !self.filter.text_changed() {
+            self.damage.add(self.layout.path);
+            return;
+        }
         let start = stilra_sys::time::monotonic_ns();
-        if self.filter.query.is_some() {
+        if self.picker.is_none() && !self.ops.picking_folder() {
+            if self.filter.query.is_some() {
+                self.clear_sidebar_focus();
+            }
+
+            self.start_path_search(false);
+            if !self.search.active() {
+                self.apply_filter();
+            }
+        } else if self.filter.query.is_some() {
+            self.clear_sidebar_focus();
             self.apply_filter_preserving(Default::default());
             self.list.scroll = 0;
             self.list.cursor = (!self.list.entries.visible().is_empty()).then_some(0);

@@ -13,7 +13,7 @@ pub use wm_effects::{
 };
 
 /// The paint order of `State`'s surfaces.
-pub type Scene<'a> = wm_effects::Scene<'a, Surface>;
+pub type Scene<'a> = wm_effects::Scene<'a, Surface, wm_core::focus::Desktop>;
 
 impl Stacked for Surface {
     #[inline]

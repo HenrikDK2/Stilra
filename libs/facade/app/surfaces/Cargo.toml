@@ -1,0 +1,21 @@
+[package]
+name = "stilra-app-surfaces"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-app-runtime.workspace = true
+stilra-wlclient.workspace = true
+stilra-sys.workspace = true
+stilra-trace = { workspace = true, optional = true }
+stilra-ui = { workspace = true, optional = true }
+stilra-config = { workspace = true, optional = true }
+
+[dev-dependencies]
+stilra-test.workspace = true
+
+[features]
+ui = ["dep:stilra-ui", "dep:stilra-config", "dep:stilra-trace", "stilra-app-runtime/ui"]

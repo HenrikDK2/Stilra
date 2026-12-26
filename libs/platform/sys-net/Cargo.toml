@@ -7,7 +7,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-stilra-sys = { workspace = true }
+stilra-sys-runtime = { workspace = true }
 
 [lib]
 doctest = false

@@ -1,49 +1,43 @@
 # Files
 
-Browse, share and manage files.
-
 ## Launch and picker
 
-Open with **Mod+E**, the dock or `files [path]`. Pickers recheck selections; Save accepts paste.
-
-Stilra opens folders here by default.
+**Mod+E**, Dock or `files [path]`. Pickers recheck selections. Save supports paste and asynchronous checks.
 
 ## Selection and views
 
-**Ctrl+1** Details, **Ctrl+2** Grid. [Selection](../contracts/files.md#existing-behavior) supports Ctrl-click, Shift and dragging; footer totals selected sizes. In Details, drop on non-Name columns, headers or empty pathbar for this folder. Right-click headers/pathbar for actions. **Ctrl+H** toggles hidden files; **Ctrl+scroll** zooms.
+**Ctrl+1** Details, **Ctrl+2** Grid. [Select](../contracts/files.md#existing-behavior) with Ctrl-click, Shift or dragging. Footer totals selection. In Details, dropping outside Name targets this folder. Right-click headers/pathbar for actions. **Ctrl+H** hidden files. **Ctrl+scroll** zoom. Type or press **Ctrl+F** to search the current folder and its subfolders. Results show their parent folders. **Esc** restores the folder view. Pickers filter the current folder. **Tab** completes paths locally.
 
 ## Navigation and devices
 
-Breadcrumbs start at Home or the drive. Use **Ctrl+L** (path), **Alt+Up** (parent), **Ctrl+D** (bookmark).
+Breadcrumbs start at Home or drive. Drives that share power offer unmounting without powering off the other drives. **Ctrl+L** path, **Alt+Up** parent, **Ctrl+D** bookmark.
 
 ## Network shares
 
-Under **Network**, use **Connect to server** (or `\\server\share`, `smb://server/share`, **Ctrl+L**). **F5** refreshes; **Esc** cancels.
+**Network** → **Connect to server**, or enter `\\server\share` or `smb://server/share` with **Ctrl+L**. **F5** refreshes, **Esc** cancels.
 
-**Saved** reconnects bookmarks; **This computer** opens local shares. Right-click a folder for **[Share on network](samba.md)**; the panel lists waiting devices (**Allow**/**Block**) and why sharing is off.
+**Saved** reconnects bookmarks. **This computer** opens local shares. Right-click folders to [share](samba.md), review devices (**Allow**/**Block**) or diagnose disabled sharing.
 
 Requires GVfs SMB support ([troubleshooting](troubleshooting.md#network-folders-and-sign-in)).
 
 ## Moving and deleting
 
-Shared cuts paste once and pastes keep queue order. **Shift** swaps **Move to Trash** with **Delete permanently** and **Extract** with **Extract and Trash Archive**. Permanent deletion (**Shift+Delete**) requires confirmation. Mount-containing folders stay protected. Files checks entries before confirmation, rejecting replacements during deletion and Trash cleanup. **Restore** preserves filename bytes without overwriting. Drop on sidebar **Trash** to trash items or confirm deletion inside Trash. Permission errors may prompt Polkit.
+Shared cuts paste once, in queue order. **Shift** changes **Move to Trash** to **Delete permanently** and **Extract** to **Extract and Trash Archive**. **Shift+Delete** requires confirmation. Mount-containing folders stay protected. Pre-confirmation checks reject replacements during deletion and Trash cleanup. **Restore** preserves filename bytes without overwriting. Dropping onto **Trash** trashes items or confirms deletion inside Trash. Permission errors may prompt Polkit.
 
-A move to another disk verifies the originals before deleting them; if something changed or cleanup is unsafe, they are restored or you are told where to recover them; if claiming a file fails, both copies are kept. Closing Files cancels operations.
+Cross-disk moves verify originals before deletion. Unsafe cleanup restores originals or gives recovery locations. Failed claims keep both copies. Closing cancels operations and waits for disk writers.
 
 ## Opening files
 
-Enter opens selections. Executables, AppImages and copied launchers ask before running. For local executables, **Run in terminal** leaves a prompt open after exit. Custom file menus use `run-in-terminal`. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer). In Properties (**Alt+Enter**), hover or focus read-only values for **Copy**.
+Enter opens selections. Executables, AppImages and copied launchers require confirmation. Local **Run in terminal** keeps a prompt. Menus support `run-in-terminal`. Background commands use this folder. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer). In **Properties** (**Alt+Enter**), hover or focus values to copy.
 
 ## Archives
 
-**Compress** asks for name and **Format**. ZIP passwords encrypt contents (AES-256), leaving names and metadata visible. Free space before retrying failed extractions. Canceled jobs stay canceled.
+**Compress** asks for name and format. Archives from search results go in the current folder and keep relative member paths. Passwords require ZIP (AES-256). Names and metadata remain visible. Free space before retrying extraction. Canceled jobs stay canceled.
 
 ## Previews
 
-Video thumbnails retry after two quiet seconds. Grid, Details and Properties show AppImage, `.exe`, `.dll` and Linux program icons without running programs. Type names **AppImage**, **Desktop app**, **Executable**.
+Videos retry after two quiet seconds. Preview AppImage, `.exe`, `.dll` and Linux icons without execution. Type names **AppImage**, **Desktop app**, **Executable**. Launcher previews retry alternate formats and theme directories within preview limits. Local Linux programs use launcher icons, sibling files (`tool.png` for `tool`), embedded artwork, then generic executable icons.
 
-URI commands accept schemes like `mailto:`; file commands get local paths.
-
-A local Linux program takes its icon from its launcher, a sibling file (`tool.png` for `tool`), its own artwork or the generic executable icon.
+URI commands accept `mailto:`. File commands receive local paths.
 
 See [contracts](../contracts/files.md) and [configuration](configuration.md#defaults).

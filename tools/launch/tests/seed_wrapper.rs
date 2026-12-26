@@ -188,3 +188,30 @@ fn failed_bootstrap_is_fail_soft_and_never_runs_an_older_tool() {
     assert!(!fixture.tool_log().exists());
     assert!(String::from_utf8_lossy(&out.stderr).contains("stilra-launch did not build"));
 }
+
+#[test]
+fn checkout_relative_linkers_skip_bootstrap_without_masking_explicit_tools() {
+    let fixture = Fixture::new();
+    let config = fixture.root.join("worktree/.cargo/config.toml");
+    fs::create_dir(config.parent().unwrap()).unwrap();
+    for linker in [r#""tools/scripts/dev/mold-linker""#, "'other/tool'"] {
+        fs::write(&config, format!("[target.x]\n linker = {linker}\n")).unwrap();
+        let out = fixture.run("worktree", WORKTREE_WRAPPER, &[], &[]);
+        assert!(out.status.success());
+        assert!(!fixture.cargo_log().exists() && !fixture.tool_log().exists());
+    }
+
+    let tool = env!("CARGO_BIN_EXE_launch-fixture-seed-tool");
+    let out = fixture.run(
+        "worktree",
+        WORKTREE_WRAPPER,
+        &[],
+        &[("STILRA_LAUNCH_BIN", tool)],
+    );
+    assert!(out.status.success() && fixture.tool_log().exists());
+    assert!(!fixture.cargo_log().exists());
+
+    fs::write(config, "[target.x]\nlinker = '/usr/bin/cc'\n").unwrap();
+    let out = fixture.run("worktree", WORKTREE_WRAPPER, &[], &[]);
+    assert!(out.status.success() && fixture.cargo_log().exists());
+}

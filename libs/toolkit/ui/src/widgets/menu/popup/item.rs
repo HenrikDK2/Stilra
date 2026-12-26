@@ -12,7 +12,7 @@ pub enum PopupIcon<'a> {
     /// Application artwork, with the file glyph as a fallback.
     Application(&'a str),
     #[cfg(feature = "icons")]
-    Image(&'a stilra_icons::PixelIcon),
+    Image(&'a stilra_icons_pixels::PixelIcon),
 }
 
 /// One action in a context menu. A section boundary precedes the action.

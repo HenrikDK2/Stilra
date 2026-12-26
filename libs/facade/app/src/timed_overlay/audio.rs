@@ -14,7 +14,7 @@ use work::Work;
 const AUDIO_TIMEOUT: Duration = Duration::from_secs(3);
 
 fn audio_deadline() -> u64 {
-    let timeout = AUDIO_TIMEOUT / stilra_os::time::scale();
+    let timeout = AUDIO_TIMEOUT / stilra_os_api::time::scale();
     monotonic_ns().saturating_add(timeout.as_nanos() as u64)
 }
 

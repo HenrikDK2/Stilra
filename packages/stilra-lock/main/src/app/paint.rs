@@ -13,15 +13,15 @@ impl App {
         focused: bool,
         motion: &Sample,
     ) -> Result<usize> {
-        let content = self.screens.content();
+        let content = self.content_to_draw();
         let view = View {
             identity: &self.identity,
             time,
             edit: &self.secret,
             focused,
             caps: self.caps,
-            note: self.note.as_deref(),
-            failed: self.feel.shaking() || self.note.as_deref() == Some("Wrong password"),
+            note: self.note.as_ref().map(super::Note::text),
+            failed: self.feel.shaking() || self.note.as_ref().is_some_and(super::Note::failed),
             shake: motion.shake,
             pop: motion.pop,
             levels: motion.frame.levels,
@@ -42,6 +42,10 @@ impl App {
         let painted =
             self.screens
                 .paint_rows(motion.moving, |id, screen, size, scale, memory, rows| {
+                    if content == Some(id) {
+                        self.sign_in.shown(id);
+                    }
+
                     screen.draw_rows(
                         (sign_in::Surface { size, scale }, rows),
                         memory,

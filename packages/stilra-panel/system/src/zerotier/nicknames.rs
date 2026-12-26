@@ -11,7 +11,7 @@ use std::{
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
 };
-use stilra_os::{AtomicWrite, xdg};
+use stilra_os_api::{AtomicWrite, xdg};
 
 use super::names::clean;
 

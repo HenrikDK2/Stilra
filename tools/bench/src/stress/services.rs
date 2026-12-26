@@ -20,8 +20,9 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// Every fixture labels itself once; the `power` label covers both UPower and logind.
-const READY: [&str; 4] = ["nm", "bluez", "mpris", "power"];
+/// Power fixtures print the same label, so probe their separate bus names.
+const READY: [&str; 3] = ["nm", "bluez", "mpris"];
+const POWER_SERVICES: [&str; 2] = ["org.freedesktop.UPower", "org.freedesktop.login1"];
 const READY_TIMEOUT: Duration = Duration::from_secs(15);
 const PIPED: Pipes = Pipes {
     stdin: false,
@@ -34,6 +35,33 @@ const QUIET: Pipes = Pipes {
     stderr: false,
 };
 
+fn pending_power(mut owns: impl FnMut(&str) -> Result<bool>) -> Result<Vec<&'static str>> {
+    let mut pending = Vec::new();
+    for service in POWER_SERVICES {
+        if !owns(service)? {
+            pending.push(service);
+        }
+    }
+    Ok(pending)
+}
+
+fn wait_power(system: &str, deadline: Instant) -> Result<()> {
+    loop {
+        let pending = pending_power(|name| super::dbus::owns(system, name))?;
+        if pending.is_empty() {
+            return Ok(());
+        }
+
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "panel-fixtures not ready: still waiting for {pending:?}"
+            ));
+        }
+
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 pub(in crate::stress) struct Services {
     _scratch: Scratch,
     buses: [(Bus, String); 2],
@@ -41,7 +69,7 @@ pub(in crate::stress) struct Services {
     zerotier: Option<String>,
     flags: [bool; 3],
     procs: Vec<(&'static str, Proc)>,
-    drivers: Vec<(Arc<AtomicBool>, JoinHandle<()>)>,
+    drivers: Vec<(Arc<AtomicBool>, JoinHandle<Result<()>>)>,
     notifier: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
 }
 
@@ -167,6 +195,7 @@ impl Services {
             }
         }
 
+        wait_power(system, deadline)?;
         let stop = Arc::new(AtomicBool::new(false));
         self.drivers
             .push((stop.clone(), drive::spawn(stop, system, user)));
@@ -189,14 +218,34 @@ impl Services {
     }
 }
 
-impl Drop for Services {
-    fn drop(&mut self) {
-        self.quiet_notifications();
+impl Services {
+    pub(super) fn finish_drivers(&mut self) -> Result<()> {
         for (stop, _) in &self.drivers {
             stop.store(true, Ordering::Relaxed);
         }
+
+        let mut errors = Vec::new();
         for (_, thread) in self.drivers.drain(..) {
-            let _ = thread.join();
+            if let Err(error) = thread
+                .join()
+                .unwrap_or_else(|_| Err("panel update driver panicked".into()))
+            {
+                errors.push(error);
+            }
+        }
+
+        errors
+            .is_empty()
+            .then_some(())
+            .ok_or_else(|| errors.join("\n"))
+    }
+}
+
+impl Drop for Services {
+    fn drop(&mut self) {
+        self.quiet_notifications();
+        if let Err(error) = self.finish_drivers() {
+            eprintln!("panel updates: {error}");
         }
     }
 }
@@ -265,4 +314,18 @@ pub(super) fn peers(
     }
 
     Ok(peers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn each_power_service_must_be_ready_independently() {
+        for missing in POWER_SERVICES {
+            let pending = pending_power(|name| Ok(name != missing)).unwrap();
+            assert_eq!(pending, [missing]);
+        }
+
+        assert!(pending_power(|_| Ok(true)).unwrap().is_empty());
+    }
 }

@@ -128,3 +128,46 @@ fn commit_received_while_listed_keeps_its_latency() {
     assert!(json.contains(r#""hidden_commits":0"#), "{json}");
     assert_eq!(commits.oldest_received, Some(250));
 }
+
+#[test]
+fn delay_follows_selected_device() {
+    let samples = [
+        sample("key-dispatch", 90, [0, 9, 1, 10]),
+        sample("key-delivery-surface", 91, [1, 9, 0, 90]),
+        sample("pointer-button-dispatch", 100, [0, 8, 1, 99]),
+        sample("pointer-delivery-surface", 101, [2, 8, 0, 100]),
+        sample("client-commit", 110, [1, 0, 0, 0]),
+        sample("client-commit", 111, [2, 0, 0, 0]),
+        sample("surface-applied", 120, [1, 1, 110, 0]),
+        sample("surface-applied", 121, [2, 1, 111, 0]),
+        sample("frame-surface", 125, [7, 0, 1, 1]),
+        sample("frame-surface", 125, [7, 0, 2, 1]),
+    ];
+    let ids = BTreeMap::new();
+    let mut surfaces = Surfaces::from_samples(&samples, true, &ids);
+    let commits = surfaces.write(&mut Vec::new(), 7, 0, Some(130)).unwrap();
+    assert_eq!(commits.input_source, Some((Device::Mouse, 100)));
+    assert_eq!(commits.device_delay, Some(1));
+    assert!(crate::retention::priority("frame-surface"));
+}
+
+#[test]
+fn coincident_inputs_do_not_guess_a_device() {
+    let samples = [
+        sample("key-dispatch", 90, [0, 9, 1, 80]),
+        sample("pointer-dispatch", 90, [0, 9, 1, 85]),
+        sample("key-delivery-surface", 91, [1, 9, 0, 90]),
+        sample("client-commit", 100, [1, 0, 0, 0]),
+        sample("surface-applied", 101, [1, 2, 100, 0]),
+        sample("frame-surface", 102, [7, 0, 1, 2]),
+    ];
+    let apps = BTreeMap::new();
+    let mut surfaces = Surfaces::from_samples(&samples, true, &apps);
+    assert!(
+        surfaces
+            .write(&mut Vec::new(), 7, 0, None)
+            .unwrap()
+            .input_source
+            .is_none()
+    );
+}

@@ -39,43 +39,23 @@ pub fn median(values: &mut [f64]) -> f64 {
     }
 }
 
-/// Seconds a command took, or the last stderr lines when it failed. Output is discarded.
-pub fn time_command(command: &mut Command, stdin: Option<&str>) -> Result<f64, String> {
-    command.stdout(Stdio::null()).stderr(Stdio::piped());
-    command.stdin(if stdin.is_some() {
-        Stdio::piped()
-    } else {
-        Stdio::null()
-    });
-    let start = Instant::now();
-    let mut child = command.spawn().map_err(|e| format!("spawn failed: {e}"))?;
-
-    if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
-        let _ = std::io::Write::write_all(&mut pipe, text.as_bytes());
-    }
-
-    let output = child
-        .wait_with_output()
-        .map_err(|e| format!("wait failed: {e}"))?;
-    let seconds = start.elapsed().as_secs_f64();
-
-    // Hooks may exit 2 to deny; only a missing process or signal is a failure here.
-    if output.status.code().is_none() {
-        return Err(tail(&output.stderr));
-    }
-
-    Ok(seconds)
+/// Measure the launcher usage path, which exits with status 2.
+pub fn time_usage(command: &mut Command) -> Result<f64, String> {
+    time_status(command, 2)
 }
 
-/// Like `time_command`, but a non-zero exit is a failure too.
 pub fn time_ok(command: &mut Command) -> Result<f64, String> {
+    time_status(command, 0)
+}
+
+fn time_status(command: &mut Command, expected: i32) -> Result<f64, String> {
     command.stdout(Stdio::null()).stderr(Stdio::piped());
     command.stdin(Stdio::null());
     let start = Instant::now();
     let output = command.output().map_err(|e| format!("spawn failed: {e}"))?;
     let seconds = start.elapsed().as_secs_f64();
 
-    if output.status.success() {
+    if output.status.code() == Some(expected) {
         Ok(seconds)
     } else {
         Err(format!(

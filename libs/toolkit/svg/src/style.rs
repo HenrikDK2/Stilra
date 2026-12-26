@@ -2,7 +2,7 @@
 
 use crate::{
     color::{self, Rgba},
-    css::{self, Stylesheet},
+    css::Stylesheet,
     scanner::length,
     xml::Element,
 };
@@ -89,13 +89,7 @@ pub fn cascade(parent: &Style, element: &Element, sheet: &Stylesheet) -> (Style,
         .iter()
         .filter(|(name, _)| PRESENTATION.contains(&name.as_str()))
         .cloned();
-    let inline = element
-        .attribute("style")
-        .map(css::declarations)
-        .unwrap_or_default();
-
-    // Later sources win: attributes, then rules, then the style attribute.
-    for (name, value) in attributes.chain(sheet.matching(element)).chain(inline) {
+    for (name, value) in attributes.chain(sheet.matching(element)) {
         apply(&mut style, &mut own, &name, &value);
     }
 
@@ -174,7 +168,8 @@ fn fill_rule(value: &str) -> Option<FillRule> {
 fn line_cap(value: &str) -> Option<Cap> {
     match value {
         "round" => Some(Cap::Round),
-        "butt" | "square" => Some(Cap::Butt),
+        "butt" => Some(Cap::Butt),
+        "square" => Some(Cap::Square),
         _ => None,
     }
 }

@@ -169,7 +169,7 @@ impl Settings {
     }
 
     /// SDR white before the brightness percentage: config, remembered state,
-    /// EDID estimate, else 300 nits.
+    /// EDID estimate, then the display library's 200-nit fallback.
     pub(crate) fn resolved_white(&self) -> (u16, WhiteSource) {
         let (nits, source) = stilra_display::resolve_white(&self.white_inputs());
 

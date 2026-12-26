@@ -237,3 +237,37 @@ fn malformed_batches_are_rejected_before_repository_or_build_side_effects() {
     assert!(!fixture.repo.join(".target").exists());
     assert_eq!(fixture.snapshot(), before);
 }
+
+#[test]
+fn preflight_and_screening_keep_the_initial_revision_when_origin_moves() {
+    let fixture = Fixture::new();
+    let output = fixture
+        .bench_command(
+            "stress-batch",
+            &[
+                "topic/stress",
+                "--switches",
+                "demo",
+                "--design",
+                "ofat",
+                "--replicates",
+                "2",
+                "--target-se",
+                "0",
+            ],
+        )
+        .env("STRESS_REF_MOVE_ORIGIN", "yes")
+        .env("STRESS_REF_BATCH_METRICS", "yes")
+        .env("STRESS_REF_EXPECT_PROFILE", "bench-fast")
+        .output()
+        .unwrap();
+    assert_success(&output);
+    let count = fixture.call_count();
+    assert!(count > 1, "the fixture has to exercise both stages");
+    for index in 1..=count {
+        assert_eq!(
+            fixture.call_text(index, "revision").trim(),
+            fixture.remote_revision
+        );
+    }
+}

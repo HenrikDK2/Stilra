@@ -7,9 +7,14 @@ impl Card {
     /// First row after one wheel step down (`down`) or up from the shown window.
     pub fn scrolled(&self, options: &Options, down: bool) -> usize {
         if down {
-            (self.first + 1).min(options.rows.len().saturating_sub(1))
+            (self.first + 1..list_len(options))
+                .find(|&index| !trust(&options.rows[index]))
+                .unwrap_or(self.first)
         } else {
-            self.first.saturating_sub(1)
+            (0..self.first)
+                .rev()
+                .find(|&index| !trust(&options.rows[index]))
+                .unwrap_or(0)
         }
     }
 }
@@ -28,10 +33,11 @@ pub(super) fn window(options: &Options, limit: i32) -> (usize, usize) {
 
     let height = |index| row_height(options, index) + extra(index);
     let last = rows.len().saturating_sub(1);
-    let target = options.scroll.unwrap_or(options.selected).min(last);
+    let scroll = options.scroll.filter(|_| options.reply.is_none());
+    let target = scroll.unwrap_or(options.selected).min(last);
     // Fit backward from the selected row, or clamp the wheel to the last
     // window. Only the rows within a viewport need measuring.
-    let mut first = if options.scroll.is_some() {
+    let mut first = if scroll.is_some() {
         rows.len()
     } else {
         (target + 1).min(rows.len())
@@ -57,5 +63,5 @@ pub(super) fn window(options: &Options, limit: i32) -> (usize, usize) {
         end += 1;
     }
 
-    (first, end.max((first + 1).min(rows.len())))
+    (first, end)
 }

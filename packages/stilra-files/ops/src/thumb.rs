@@ -5,14 +5,12 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
-use stilra_app::program_artwork::{Access, Lookup, allowed};
-pub use stilra_app::program_artwork::{Limits, Scope, is_pe_name, native_candidate};
-use stilra_image::thumbnail::{DiskCache, Key};
-pub use stilra_image::{
-    FORMATS, supported_path,
-    thumbnail::{Tile, TileCache},
-};
-use stilra_os::xdg;
+use stilra_app_artwork::program_artwork::{Access, Lookup, allowed};
+pub use stilra_app_artwork::program_artwork::{Limits, Scope, is_pe_name, native_candidate};
+pub use stilra_image_decode::{FORMATS, supported_path};
+use stilra_image_thumbnail::thumbnail::{DiskCache, Key};
+pub use stilra_image_thumbnail::thumbnail::{Tile, TileCache};
+use stilra_os_api::xdg;
 use stilra_sys::time::monotonic_ns;
 
 mod cached;
@@ -99,9 +97,10 @@ impl Admission {
 #[derive(Default)]
 pub(crate) struct Loader {
     admission: Admission,
-    icons: Option<stilra_icons::IconLookup>,
+    icons: Option<stilra_icons_themes::IconLookup>,
     artwork: Lookup,
     disk: Option<Option<DiskCache>>,
+    failure: Option<std::io::Error>,
 }
 
 impl Loader {
@@ -123,10 +122,10 @@ impl Loader {
             crate::launcher::icon(&mut self.icons, &request.path, request.size, request.limits)
                 .map(|tile| (tile, false))
         } else {
-            let cache = if native_candidate(&request.path) {
+            let cache = if native_candidate(&request.path) || request.limits.disk == 0 {
                 None
             } else {
-                Self::open_cache(&mut self.disk)
+                Self::open_cache(&mut self.disk, &mut self.failure, xdg::cache_home)
             };
             self.artwork
                 .lookup(
@@ -162,12 +161,23 @@ impl Loader {
     }
 
     pub(super) fn disk(&mut self) -> Option<&mut DiskCache> {
-        Self::open_cache(&mut self.disk)
+        Self::open_cache(&mut self.disk, &mut self.failure, xdg::cache_home)
     }
 
-    fn open_cache(disk: &mut Option<Option<DiskCache>>) -> Option<&mut DiskCache> {
+    fn open_cache<'a>(
+        disk: &'a mut Option<Option<DiskCache>>,
+        failure: &mut Option<std::io::Error>,
+        cache_home: impl FnOnce() -> Option<std::path::PathBuf>,
+    ) -> Option<&'a mut DiskCache> {
         disk.get_or_insert_with(|| {
-            xdg::cache_home().and_then(|path| DiskCache::open(path.join("wm/files/thumbs")).ok())
+            let root = cache_home().ok_or_else(|| std::io::Error::other("No cache directory"));
+            match root.and_then(|path| DiskCache::open(path.join("wm/files/thumbs"))) {
+                Ok(cache) => Some(cache),
+                Err(error) => {
+                    *failure = Some(error);
+                    None
+                }
+            }
         })
         .as_mut()
     }
@@ -182,8 +192,7 @@ impl Loader {
             return None;
         }
 
-        let cache = self.disk()?;
-        let _ = cache.trim(limits.disk);
+        let cache = self.trimmed(limits.disk)?;
 
         cache
             .get(key, size)
@@ -193,14 +202,35 @@ impl Loader {
     pub(crate) fn remember(&mut self, key: Key, tile: &Tile, limits: Limits) {
         if limits.disk != 0
             && let Some(cache) = self.disk()
+            && let Err(error) = cache.insert(key, tile, limits.disk)
         {
-            let _ = cache.insert(key, tile, limits.disk);
+            self.failure = Some(error);
         }
     }
 
-    pub fn flush(&mut self) {
-        if let Some(Some(disk)) = &mut self.disk {
-            let _ = disk.flush();
+    fn trimmed(&mut self, limit: u64) -> Option<&mut DiskCache> {
+        if let Err(error) = self.disk()?.trim(limit) {
+            self.failure = Some(error);
+            return None;
         }
+        self.disk()
+    }
+
+    pub fn flush(&mut self) -> std::io::Result<()> {
+        if let Some(Some(disk)) = &mut self.disk {
+            if let Err(error) = disk.flush() {
+                if let Some(previous) = self.failure.take() {
+                    return Err(std::io::Error::other(format!(
+                        "{previous}. Could not flush index: {error}"
+                    )));
+                }
+
+                return Err(error);
+            }
+        } else {
+            // Retry unavailable storage on the next batch.
+            self.disk = None;
+        }
+        self.failure.take().map_or(Ok(()), Err)
     }
 }

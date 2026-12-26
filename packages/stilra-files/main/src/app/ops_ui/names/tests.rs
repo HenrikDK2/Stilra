@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::layout::Layout;
 
 #[test]
 fn new_name_is_real_text_selected_whole_with_the_caret_at_its_end() {
@@ -203,4 +204,36 @@ fn scrolled_offscreen_or_clipped_rename_box_rejects_stale_and_out_of_list_clicks
     assert!(!edit.contains(layout, partial_scroll, &entries, old_x, clipped_y));
     let visible_y = layout.list.area().y + 6;
     assert!(edit.contains(layout, partial_scroll, &entries, old_x, visible_y));
+}
+
+#[test]
+fn removed_rename_never_occupies_first_row_but_create_can() {
+    let layout = Layout::initial(
+        stilra_app::Size::new(900, 600),
+        200,
+        Default::default(),
+        None,
+        None,
+    );
+    let mut entries = files_core::Entries::default();
+    entries
+        .push("first".as_ref(), files_core::Kind::File)
+        .unwrap();
+    let id = entries
+        .push("gone".as_ref(), files_core::Kind::File)
+        .unwrap();
+    entries.view(Default::default(), false, "");
+    let mut edit = NameEdit {
+        path: "/tmp/gone".into(),
+        target: Some(id),
+        placeholder: None,
+        create: Kind::Rename,
+        edit: TextEdit::new("draft".into(), 5),
+    };
+    entries.remove(id);
+    let (x, y) = layout.name_edit(layout.list.cell(0, 0)).center();
+    assert!(!edit.contains(layout, 0, &entries, x, y));
+    edit.create = Kind::File;
+    edit.target = None;
+    assert!(edit.contains(layout, 0, &entries, x, y));
 }

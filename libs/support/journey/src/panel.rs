@@ -58,7 +58,7 @@ pub fn png(path: &Path, width: usize, height: usize, colors: &[[u8; 3]]) {
             0xFF00_0000 | u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)
         })
         .collect();
-    let bytes = stilra_image::Png::encode(&stilra_image::Image {
+    let bytes = stilra_image_encode::Png::encode(&stilra_image_api::Image {
         width,
         height,
         pixels,

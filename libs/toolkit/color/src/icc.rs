@@ -41,7 +41,9 @@ pub struct IccProfile {
 
 impl IccProfile {
     /// Reads an RGB display profile. Rejects other color spaces, other tag
-    /// layouts and profiles without colorants or an `A2B0` table.
+    /// layouts and profiles without colorants or a usable LUT. Relative tables
+    /// take precedence over perceptual fallback tables. Reverse-only profiles
+    /// without colorants use D50-adapted sRGB primaries.
     pub fn parse(data: &[u8]) -> Result<Self, IccError> {
         let bytes = Bytes::new(data);
 
@@ -59,8 +61,8 @@ impl IccProfile {
             _ => return Err(IccError("unknown profile connection space")),
         };
 
-        let forward = lut_tag(&bytes, *b"A2B0", lab, false)?;
-        let reverse = lut_tag(&bytes, *b"B2A0", lab, true)?;
+        let forward = lut_tag(&bytes, *b"A2B1", lab, false)?;
+        let reverse = lut_tag(&bytes, *b"B2A1", lab, true)?;
 
         let colorants = if let Some(colorants) = tag_colorants(&bytes) {
             colorants
@@ -142,7 +144,16 @@ fn lut_tag(
     lab: bool,
     reverse: bool,
 ) -> Result<Option<Lut>, IccError> {
-    match find_tag(bytes, signature) {
+    let selected = match find_tag(bytes, signature) {
+        Err(IccError("missing tag")) => {
+            let mut fallback = signature;
+            fallback[3] = b'0';
+            find_tag(bytes, fallback)
+        }
+        other => other,
+    };
+
+    match selected {
         Ok(tag) => Lut::parse(tag, lab, reverse).map(Some),
         Err(IccError("missing tag")) => Ok(None),
         Err(error) => Err(error),

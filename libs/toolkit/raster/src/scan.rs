@@ -28,6 +28,7 @@ struct Edge {
     slope: f64,
     /// Winding contribution: +1 for edges drawn downward, -1 for edges drawn upward.
     winding: i32,
+    group: u32,
 }
 
 impl Edge {
@@ -50,6 +51,7 @@ impl Edge {
             bottom: lower.1,
             slope: (lower.0 - upper.0) / (lower.1 - upper.1),
             winding,
+            group: 0,
         })
     }
 
@@ -106,6 +108,7 @@ pub(crate) struct Scan {
     edges: Vec<Edge>,
     /// Edges overlapping the current strip.
     active: Vec<Edge>,
+    groups: Vec<(FillRule, i32)>,
     /// Strips of the current row still to rasterize, split at edge crossings.
     strips: Vec<Strip>,
     /// Coverage of the current pixel row, one value per column.
@@ -123,6 +126,16 @@ impl Scan {
         &mut self,
         path: &Path,
         rule: FillRule,
+        area: (usize, usize),
+        kept: (usize, usize),
+        out: &mut [u8],
+    ) -> Range<usize> {
+        self.fill_paths(std::iter::once((path, rule)), area, kept, out)
+    }
+
+    pub(crate) fn fill_paths<P: std::borrow::Borrow<Path>>(
+        &mut self,
+        paths: impl Iterator<Item = (P, FillRule)>,
         (width, height): (usize, usize),
         kept: (usize, usize),
         out: &mut [u8],
@@ -136,7 +149,7 @@ impl Scan {
 
         self.row.resize(width, 0.);
         let columns = Ends::new(width, kept.0);
-        let touched = self.collect_edges(path, width);
+        let touched = self.collect_edges(paths, width);
         // The middle of a shape is only left out where it is covered, up to both sides.
         let inked = if kept == (width, height) {
             touched.clone()
@@ -157,7 +170,7 @@ impl Scan {
             row: &mut self.row,
             inked: inked.clone(),
             written: 0..0,
-            rule,
+            groups: &mut self.groups,
             height,
             allowance: self.allowance.as_mut(),
             local_budget: MAX_CURVE_POINTS,
@@ -208,32 +221,55 @@ impl Scan {
 
     /// Flattens `path` into `edges`, sorted by top. Returns the columns of a mask `width`
     /// wide that it touches.
-    fn collect_edges(&mut self, path: &Path, width: usize) -> Range<usize> {
+    fn collect_edges<P: std::borrow::Borrow<Path>>(
+        &mut self,
+        paths: impl Iterator<Item = (P, FillRule)>,
+        width: usize,
+    ) -> Range<usize> {
         self.edges.clear();
+        self.groups.clear();
         let (mut left, mut right) = (f64::INFINITY, f64::NEG_INFINITY);
         let mut budget = self.allowance.unwrap_or(MAX_CURVE_POINTS);
-        contours(path, &mut self.points, &mut budget, |points, _closed| {
-            let ends = points.iter().cycle().skip(1);
-            let before = self.edges.len();
+        let limited = self.allowance.is_some();
+        for (path, rule) in paths {
+            let group = self.groups.len() as u32;
+            self.groups.push((rule, 0));
+            contours(
+                path.borrow(),
+                &mut self.points,
+                &mut budget,
+                |points, _closed, budget| {
+                    let ends = points.iter().cycle().skip(1);
+                    let before = self.edges.len();
 
-            for (&start, &end) in points.iter().zip(ends) {
-                if let Some(edge) = Edge::between(start, end) {
-                    self.edges.push(edge);
-                }
+                    for (&start, &end) in points.iter().zip(ends) {
+                        if let Some(mut edge) = Edge::between(start, end) {
+                            edge.group = group;
+                            self.edges.push(edge);
+                        }
+                    }
+
+                    // A contour without an edge, such as a lone point, covers nothing.
+                    if self.edges.len() > before {
+                        for &(x, _) in points.iter() {
+                            left = left.min(x);
+                            right = right.max(x);
+                        }
+                    }
+
+                    if limited {
+                        *budget = budget.saturating_sub(self.edges.len() - before);
+                    }
+                    !limited || *budget > 0
+                },
+            );
+            if limited && budget == 0 {
+                break;
             }
+        }
 
-            // A contour without an edge, such as a lone point, covers nothing.
-            if self.edges.len() > before {
-                for &(x, _) in points {
-                    left = if x < left { x } else { left };
-                    right = if x > right { x } else { right };
-                }
-            }
-        });
-
-        if self.allowance.is_some() {
-            // Every emitted edge is charged, line segments included.
-            self.allowance = Some(budget.saturating_sub(self.edges.len()));
+        if limited {
+            self.allowance = Some(budget);
         }
 
         self.edges

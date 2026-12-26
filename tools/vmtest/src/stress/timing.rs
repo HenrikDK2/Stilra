@@ -59,6 +59,7 @@ fn nonnegative(value: &Json) -> Result<()> {
 }
 
 pub fn runner_phases(directory: &Path, runs: u64) -> Result<()> {
+    ensure!(runs > 0, "no stress runs");
     let rows = parse_lines(&directory.with_extension("timings.jsonl"))?;
     let mut expected: Vec<(String, Option<u64>)> = vec![("prepare".into(), None)];
 
@@ -74,7 +75,10 @@ pub fn runner_phases(directory: &Path, runs: u64) -> Result<()> {
         .map(|row| {
             Ok((
                 row.at("phase")?.text()?.to_string(),
-                row.at("run_index")?.as_f64().map(|index| index as u64),
+                match row.at("run_index")? {
+                    Json::Null => None,
+                    index => Some(index.uint()?),
+                },
             ))
         })
         .collect::<Result<_>>()?;
@@ -101,7 +105,10 @@ pub fn runner_phases(directory: &Path, runs: u64) -> Result<()> {
 pub fn command_phases(directory: &Path, required: bool) -> Result<Vec<PathBuf>> {
     let path = directory.join("logs/command-metrics.jsonl");
 
-    if !path.is_file() {
+    if !path
+        .try_exists()
+        .map_err(|error| format!("{}: {error}", path.display()))?
+    {
         ensure!(!required, "missing {}", path.display());
         println!("stress-vm: selected revision has no command phase metrics");
 

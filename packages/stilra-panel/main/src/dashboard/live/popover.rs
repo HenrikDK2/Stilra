@@ -29,6 +29,7 @@ pub enum Action {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
+    Heading,
     Primary,
     Secondary,
 }
@@ -92,7 +93,7 @@ impl Popover {
         let mut y = HEADER_Y;
         let apps = if sessions.len() == 1 { "app" } else { "apps" };
 
-        page.line(Rect::new(60, y, 98, ROW), "Sharing", Tone::Primary);
+        page.line(Rect::new(60, y, 98, ROW), "Sharing", Tone::Heading);
         page.line(
             Rect::new(198, y, 56, ROW),
             format!("{} {apps}", sessions.len()),
@@ -215,6 +216,26 @@ impl Popover {
         page.height = y + PAD;
 
         page
+    }
+
+    pub(crate) fn button_line(&self, index: usize) -> Option<&Line> {
+        let button = self.buttons.get(index)?;
+        self.lines.iter().find(|line| {
+            line.rect.right() <= button.rect.x
+                && line.rect.y < button.rect.bottom()
+                && line.rect.bottom() > button.rect.y
+        })
+    }
+
+    pub(super) fn shift(&mut self, dy: i32) {
+        for rect in self
+            .rules
+            .iter_mut()
+            .chain(self.lines.iter_mut().map(|line| &mut line.rect))
+            .chain(self.buttons.iter_mut().map(|button| &mut button.rect))
+        {
+            rect.y += dy;
+        }
     }
 
     /// The button under body-space `(x, y)`.

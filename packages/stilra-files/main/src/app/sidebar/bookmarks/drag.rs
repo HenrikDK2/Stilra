@@ -118,7 +118,7 @@ impl App {
         }
     }
 
-    pub(super) fn cancel_bookmark_drag(&mut self) -> bool {
+    pub(in crate::app) fn cancel_bookmark_drag(&mut self) -> bool {
         self.close_bookmark_gap();
         self.sidebar.edits.drag.take().is_some()
     }
@@ -163,8 +163,9 @@ impl App {
 
             match drag.source {
                 Source::Folder(..) => {
-                    if let Some(name) = folder.and_then(|(_, id)| self.list.entries.name(id)) {
-                        let path = self.current().join(name);
+                    if let Some(path) =
+                        folder.and_then(|(_, id)| self.list.entries.path(self.current(), id))
+                    {
                         self.land_bookmark_gap();
                         self.queue_bookmark(Edit::Add(path, anchor));
                     }

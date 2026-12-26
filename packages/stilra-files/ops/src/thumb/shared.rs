@@ -5,8 +5,8 @@
 
 use std::{io::Read, path::Path};
 
-use stilra_image::thumbnail::Tile;
-use stilra_os::xdg;
+use stilra_image_thumbnail::thumbnail::Tile;
+use stilra_os_api::xdg;
 use stilra_sys::fs::open_regular;
 
 const MAX_ENTRY: u64 = 8 * 1024 * 1024;
@@ -29,7 +29,8 @@ fn lookup_in(
     if !path.is_absolute() {
         return None;
     }
-    let gio = stilra_os::file_uri::encode_gio(path);
+
+    let gio = stilra_file_uri::encode_gio(path);
     lookup_uri(root, &gio, mtime, size, pixels).or_else(|| {
         // Other thumbnailers may use the strict URI. Avoid duplicate I/O.
         let strict = uri(path)?;
@@ -62,8 +63,7 @@ fn lookup_uri(
 
 /// `file://` URI with RFC 3986 percent-encoding of everything but unreserved bytes and `/`.
 pub(super) fn uri(path: &Path) -> Option<String> {
-    path.is_absolute()
-        .then(|| stilra_os::file_uri::encode(path))
+    path.is_absolute().then(|| stilra_file_uri::encode(path))
 }
 
 fn matches(png: &[u8], uri: &str, mtime: i64) -> bool {
@@ -165,7 +165,7 @@ mod tests {
     fn gio_punctuation_only_changes_the_shared_cache_key() {
         let path = Path::new("/a (b)+c,d;=@!.mkv");
         assert_eq!(
-            stilra_os::file_uri::encode_gio(path),
+            stilra_file_uri::encode_gio(path),
             "file:///a%20(b)+c,d%3B=@!.mkv"
         );
         assert_eq!(

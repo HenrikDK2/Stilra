@@ -32,6 +32,7 @@ pub type Auth = (Vec<u8>, Vec<u8>);
 
 pub struct X {
     stream: UnixStream,
+    deadline: Option<stilra_test::Deadline>,
     /// Events that arrived before a reply.
     events: VecDeque<[u8; 32]>,
     base: u32,
@@ -128,6 +129,7 @@ impl X {
             root: word(&body, screen),
             white: word(&body, screen + 8),
             stream,
+            deadline: None,
             events: VecDeque::new(),
             ids: 0,
         })
@@ -145,6 +147,14 @@ impl X {
         packet.extend((1 + body.len() as u16 / 4).to_le_bytes());
         packet.extend(body);
 
+        if let Some(end) = self.deadline {
+            let left = end.remaining();
+            if left.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+
+            self.stream.set_write_timeout(Some(left))?;
+        }
         self.stream.write_all(&packet)
     }
 
@@ -157,13 +167,49 @@ impl X {
         }
     }
 
+    pub(crate) fn deadline(&mut self, end: stilra_test::Deadline) {
+        self.deadline = Some(end);
+    }
+
+    fn read_exact(&mut self, mut bytes: &mut [u8]) -> io::Result<()> {
+        while !bytes.is_empty() {
+            if let Some(end) = self.deadline {
+                let left = end.remaining();
+                if left.is_zero() {
+                    return Err(io::ErrorKind::TimedOut.into());
+                }
+
+                self.stream.set_read_timeout(Some(left))?;
+            }
+
+            let read = self.stream.read(bytes)?;
+            if read == 0 {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+
+            bytes = &mut bytes[read..];
+        }
+        Ok(())
+    }
+
+    // GetProperty requests at most 0x10_0000 words. Bound replies before allocating.
+    fn payload(&mut self, head: &[u8; 32]) -> io::Result<Vec<u8>> {
+        let words = word(head, 4);
+        if words > 0x10_0000 {
+            return Err(io::Error::other("oversized X11 reply"));
+        }
+
+        let mut data = vec![0; words as usize * 4];
+        self.read_exact(&mut data)?;
+        Ok(data)
+    }
+
     fn read_packet(&mut self) -> io::Result<[u8; 32]> {
         let mut packet = [0u8; 32];
-        self.stream.read_exact(&mut packet)?;
+        self.read_exact(&mut packet)?;
 
         if packet[0] == 1 || packet[0] == 35 {
-            let mut skip = vec![0u8; word(&packet, 4) as usize * 4];
-            self.stream.read_exact(&mut skip)?;
+            self.payload(&packet)?;
         }
 
         Ok(packet)
@@ -297,12 +343,11 @@ impl X {
     pub fn whole_reply(&mut self) -> io::Result<([u8; 32], Vec<u8>)> {
         loop {
             let mut head = [0u8; 32];
-            self.stream.read_exact(&mut head)?;
+            self.read_exact(&mut head)?;
             let mut extra = Vec::new();
 
             if head[0] == 1 || head[0] == 35 {
-                extra.resize(word(&head, 4) as usize * 4, 0);
-                self.stream.read_exact(&mut extra)?;
+                extra = self.payload(&head)?;
             }
 
             match head[0] {
@@ -321,29 +366,4 @@ impl X {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A key can arrive while the client waits for a reply.
-    #[test]
-    fn events_before_a_reply_are_read_after_it() {
-        let (stream, mut server) = UnixStream::pair().unwrap();
-        let mut x = X {
-            stream,
-            events: VecDeque::new(),
-            base: 0,
-            ids: 0,
-            root: 1,
-            white: 0,
-        };
-        for kind in [2, 3, 1, 9] {
-            let mut packet = [0; 32];
-            packet[0] = kind;
-            server.write_all(&packet).unwrap();
-        }
-
-        x.sync().unwrap();
-        let order = [(); 3].map(|()| x.read32().unwrap()[0]);
-        assert_eq!(order, [2, 3, 9]);
-    }
-}
+mod tests;

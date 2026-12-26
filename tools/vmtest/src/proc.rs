@@ -1,10 +1,10 @@
 //! Child processes with a hard time limit and partial output kept on expiry.
 
 use std::io::{self, Read};
-use std::os::unix::process::ExitStatusExt;
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 pub struct Captured {
@@ -15,72 +15,94 @@ pub struct Captured {
 }
 
 /// Run `command` with stdout captured (stderr discarded) and kill it after `limit`.
-pub fn capture(mut command: Command, limit: Duration) -> io::Result<Captured> {
+pub fn capture(command: Command, limit: Duration) -> io::Result<Captured> {
+    capture_with(command, limit, |child| {
+        let group = format!("-{}", child.id());
+        Command::new("kill")
+            .args(["-KILL", "--", &group])
+            .status()
+            .map(|status| status.success())
+    })
+}
+
+fn capture_with(
+    mut command: Command,
+    limit: Duration,
+    signal_group: impl FnOnce(&mut Child) -> io::Result<bool>,
+) -> io::Result<Captured> {
+    let (mut output, writer) = UnixStream::pair()?;
     let mut child = command
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
+        .stdout(OwnedFd::from(writer))
         .stderr(Stdio::null())
+        .process_group(0)
         .spawn()?;
-    let mut stdout = child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?;
-    let bytes = Arc::new(Mutex::new(Vec::new()));
-    let done = Arc::new(AtomicBool::new(false));
-    let (sink, finished) = (Arc::clone(&bytes), Arc::clone(&done));
+    drop(command);
+    let deadline = Instant::now() + limit;
+    let mut bytes = Vec::new();
+    let mut chunk = [0; 8192];
+    let mut eof = false;
 
-    std::thread::spawn(move || {
-        let mut chunk = [0u8; 8192];
-
-        while let Ok(read) = stdout.read(&mut chunk) {
-            if read == 0 {
+    // Keep draining after the excerpt fills. Wait for EOF before reaping
+    // so the process group ID cannot be reused while a descendant writes.
+    let result = (|| -> io::Result<_> {
+        while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+            if left.is_zero() {
                 break;
             }
 
-            sink.lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .extend_from_slice(&chunk[..read]);
-        }
+            if eof {
+                if let Some(status) = child.try_wait()? {
+                    return Ok(Some(status));
+                }
 
-        finished.store(true, Ordering::SeqCst);
-    });
-
-    let deadline = Instant::now() + limit;
-    let mut status = None;
-
-    loop {
-        if status.is_none() {
-            status = child.try_wait()?;
-        }
-
-        if status.is_some() && done.load(Ordering::SeqCst) {
-            break;
-        }
-
-        if Instant::now() >= deadline {
-            let timed_out = status.is_none();
-
-            if timed_out {
-                let _ = child.kill();
-                let _ = child.wait();
+                std::thread::sleep(left.min(Duration::from_millis(5)));
+                continue;
             }
 
-            let bytes = std::mem::take(&mut *bytes.lock().unwrap_or_else(|e| e.into_inner()));
+            output.set_read_timeout(Some(left))?;
+            match output.read(&mut chunk) {
+                Ok(0) => eof = true,
+                Ok(n) => {
+                    let room = crate::diagnostics::COMMAND_BYTES - bytes.len();
+                    bytes.extend_from_slice(&chunk[..n.min(room)]);
+                }
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::Interrupted
+                            | io::ErrorKind::TimedOut
+                            | io::ErrorKind::WouldBlock
+                    ) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(None)
+    })();
 
-            return Ok(Captured {
-                status: None,
-                bytes,
-                timed_out: true,
-            });
+    if !matches!(result, Ok(Some(_))) {
+        let killed = signal_group(&mut child);
+        // The last group member can exit after the deadline and before kill.
+        // Confirm that exit before accepting a nonzero signal status.
+        let exited = child.try_wait()?.is_some();
+        if !exited {
+            if !matches!(killed, Ok(true)) {
+                child.kill()?;
+            }
+
+            child.wait()?;
         }
 
-        std::thread::sleep(Duration::from_millis(5));
+        if !killed? && !exited {
+            return Err(io::Error::other("could not stop collector process group"));
+        }
     }
 
-    let code = status.and_then(|s| s.code().or_else(|| s.signal().map(|signal| -signal)));
-    let bytes = std::mem::take(&mut *bytes.lock().unwrap_or_else(|e| e.into_inner()));
-
+    let status = result?;
     Ok(Captured {
-        status: code,
+        status: status.and_then(|s| s.code().or_else(|| s.signal().map(|signal| -signal))),
         bytes,
-        timed_out: false,
+        timed_out: status.is_none(),
     })
 }
 
@@ -101,5 +123,34 @@ pub fn error_class(error: &io::Error) -> &'static str {
         io::ErrorKind::PermissionDenied => "PermissionError",
         io::ErrorKind::TimedOut => "TimeoutError",
         _ => "OSError",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exited_group_at_deadline_preserves_partial_output() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "printf partial; exec sleep 60"]);
+        let result = capture_with(command, Duration::from_secs(1), |child| {
+            // Complete the exit in the gap before the group signal is issued.
+            child.kill()?;
+            child.wait()?;
+            Ok(false)
+        })
+        .unwrap();
+        assert!(result.timed_out);
+        assert_eq!(result.status, None);
+        assert_eq!(result.bytes, b"partial");
+    }
+
+    #[test]
+    fn failed_signal_for_a_live_group_is_an_error() {
+        let mut command = Command::new("sleep");
+        command.arg("60");
+        let result = capture_with(command, Duration::ZERO, |_| Ok(false));
+        assert!(matches!(result, Err(error) if error.to_string().contains("could not stop")));
     }
 }

@@ -52,8 +52,14 @@ fn apply_metadata_rows_pure_zip_deletion_preserves_order_settled_sizes_and_viewp
     }
     entries.view(sort, false, "");
 
-    // Late folder size updates in place and invalidates `entries.sort` for future explicit sorts.
-    entries.set_directory_size_in_place(dir_b, Some(50_000));
+    // Reset the measured size and verify the new order before removing the archive.
+    assert_eq!(&entries.visible()[..2], &[dir_a, dir_b]);
+    assert_eq!(entries.size(dir_b), Some(500));
+    entries.reset_directory_size(dir_b);
+    entries.set_directory_size(dir_b, Some(50_000));
+    entries.view(sort, false, "");
+    assert_eq!(entries.size(dir_b), Some(50_000));
+    assert_eq!(&entries.visible()[..2], &[dir_b, dir_a]);
 
     let layout = Layout::initial(Size::new(1240, 780), 200, Default::default(), None, None);
     let mut list = List::default();
@@ -245,4 +251,40 @@ fn apply_metadata_rows_create_and_active_key_change_reorder() {
         vec![(OsString::from("b.txt"), Some(meta(1, Some(1), Kind::File)))],
     );
     assert!(created.reorder);
+}
+
+#[test]
+fn settled_watch_refresh_keeps_measured_order() {
+    let mut entries = Entries::default();
+    let dir = entries.push("alpha".as_ref(), Kind::Directory).unwrap();
+    entries.set_directory_size(dir, Some(99));
+    entries.view(
+        Sort {
+            column: Column::Size,
+            ..Default::default()
+        },
+        false,
+        "",
+    );
+    let outcome = apply_metadata_rows(
+        &mut entries,
+        vec![("alpha".into(), Some(meta(0, Some(12), Kind::Directory)))],
+        BatchContext {
+            column: Column::Size,
+            change: true,
+            scanning: false,
+            size_settled: true,
+            visible_rows: &HashMap::new(),
+        },
+        |event| {
+            assert!(!matches!(
+                event,
+                super::super::apply::RowEvent::Invalidate { folder: true, .. }
+            ))
+        },
+        |_, _, _| {},
+    );
+    assert!(!outcome.reorder);
+    assert_eq!(entries.size(dir), Some(99));
+    assert!(!entries.needs_directory_size(dir));
 }

@@ -1,4 +1,6 @@
 use super::*;
+
+mod crop;
 use crate::{
     destination::Intent,
     toolbar::{DELAYS, OptionsMenu, Stage},
@@ -13,7 +15,15 @@ impl Editor {
             return;
         }
 
-        let id = self.pointer.map_or(id, |(output, _)| output);
+        if self
+            .focus_owner
+            .is_some_and(|owner| self.displays.output(owner).is_none())
+        {
+            self.focus = None;
+        }
+
+        let id = key_output(self.focus, self.focus_owner, self.pointer, id);
+        self.focus_owner = Some(id);
         self.change();
 
         if self.typing.is_some() {
@@ -66,7 +76,13 @@ impl Editor {
                     .toolbar(id)
                     .and_then(|toolbar| toolbar.index(Action::Options));
             }
-            KEY_ESC if self.controls.style => self.controls.style = false,
+            KEY_ESC if self.controls.style => {
+                self.controls.style = false;
+                self.focus = None;
+            }
+            KEY_ESC if self.previous_crop.is_some() => {
+                self.cancel_crop();
+            }
             KEY_ESC => self.lifecycle.close(),
             KEY_TAB => self.tab(id, event.mods.shift()),
             KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE if self.focus.is_some() => {
@@ -145,6 +161,14 @@ impl Editor {
             return;
         }
 
+        crop::prepare_switch(
+            action,
+            self.controls.stage,
+            &mut self.selection,
+            &mut self.previous_crop,
+            &mut self.mode,
+        );
+
         let effect = self
             .selection
             .as_ref()
@@ -167,8 +191,8 @@ impl Editor {
 
                 if self.focus.is_some() {
                     self.focus = self
-                        .pointer
-                        .and_then(|(id, _)| self.toolbar(id))
+                        .focus_owner
+                        .and_then(|id| self.toolbar(id))
                         .and_then(|toolbar| toolbar.index(Action::Delay));
                 }
             }
@@ -196,15 +220,16 @@ impl Editor {
             }
             Action::Mode(mode) => {
                 self.mode = mode;
-                self.selection = None;
                 self.tool = Tool::Select;
-                self.focus = None;
+                self.controls.style = false;
                 self.controls.stage = Stage::Selection;
                 self.controls.options = OptionsMenu::Closed;
 
                 if mode == Mode::Output {
                     self.start_capture();
                 }
+
+                self.focus = None;
             }
             Action::Tool(tool) => {
                 if !self.controls.editing() {
@@ -287,4 +312,22 @@ impl Editor {
             }
         }
     }
+}
+
+fn key_output(
+    focus: Option<usize>,
+    owner: Option<u32>,
+    pointer: Option<(u32, Point)>,
+    keyboard: u32,
+) -> u32 {
+    focus
+        .and(owner)
+        .or_else(|| pointer.map(|p| p.0))
+        .unwrap_or(keyboard)
+}
+
+#[test]
+fn tab_focus_stays_with_its_toolbar_across_pointer_crossings() {
+    assert_eq!(key_output(Some(6), Some(1), Some((2, (3, 4))), 3), 1);
+    assert_eq!(key_output(None, Some(1), Some((2, (3, 4))), 3), 2);
 }

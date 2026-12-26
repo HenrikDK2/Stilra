@@ -17,6 +17,8 @@ pub use host::HostBuffer;
 mod memory;
 
 mod planes;
+mod storage;
+use storage::Storage;
 
 #[cfg(any(test, feature = "flow-client"))]
 pub mod producer;
@@ -27,7 +29,7 @@ mod sampled;
 pub(super) use sampled::{FOREIGN_FAMILY, SampledImage};
 
 mod submit;
-pub(super) use submit::import_wait;
+pub(super) use submit::{PRODUCER_FENCE_WAIT_STAGE, import_wait};
 
 /// Dimensions of an image in pixels.
 pub struct ImageSize {
@@ -104,10 +106,16 @@ impl Copy {
     /// Readiness is the submission fence (`VK_SUCCESS`), not the exported sync_file:
     /// only a host fence wait makes the device's writes visible to the CPU.
     pub fn pixels(&self) -> Result<Option<&[u8]>> {
-        if !self.work.fence_signalled()? {
-            return Ok(None);
-        }
+        Ok(self.work.fence_signalled()?.then(|| self.host_pixels()))
+    }
 
+    /// Blocks for the device's bounded fence wait. For synchronous dumps only.
+    pub fn wait_pixels(&self) -> Result<&[u8]> {
+        self.work.wait_for_host()?;
+        Ok(self.host_pixels())
+    }
+
+    fn host_pixels(&self) -> &[u8] {
         let mapping = self
             .work
             .host
@@ -116,9 +124,7 @@ impl Copy {
 
         // SAFETY: the completed copy wrote `len` initialized bytes at `pixels`. The
         // mapping and the imported allocation live in `self.work` and outlive the borrow.
-        Ok(Some(unsafe {
-            std::slice::from_raw_parts(mapping.pixels.cast(), self.len)
-        }))
+        unsafe { std::slice::from_raw_parts(mapping.pixels.cast(), self.len) }
     }
 }
 
@@ -142,8 +148,8 @@ struct Work {
     host: Option<host::Mapping>,
     cmd: Handle,
     fence: Handle,
-    /// Temporary import of the producer's implicit write fence.
-    incoming: Handle,
+    /// One temporary semaphore per producer fence.
+    incoming: Vec<Handle>,
     /// Exported as the completion sync_file.
     outgoing: Handle,
     /// Set once `fence` belongs to a queue submission.
@@ -167,7 +173,7 @@ impl Work {
             host: None,
             cmd: null_mut(),
             fence: null_mut(),
-            incoming: null_mut(),
+            incoming: Vec::new(),
             outgoing: null_mut(),
             pending: false,
         })
@@ -203,9 +209,11 @@ impl HostLayout {
         let mut len: u64 = 0;
 
         // Subsampled planes need whole chroma samples.
-        if shapes.iter().any(|shape| {
-            !size.width.is_multiple_of(shape.x_div) || !size.height.is_multiple_of(shape.y_div)
-        }) {
+        if (format == Format::YUYV && !size.width.is_multiple_of(2))
+            || shapes.iter().any(|shape| {
+                !size.width.is_multiple_of(shape.x_div) || !size.height.is_multiple_of(shape.y_div)
+            })
+        {
             return Err(invalid());
         }
 
@@ -265,18 +273,24 @@ impl Device {
             planes,
         } = source;
         let HostLayout { stride, len } = HostLayout::new(&size, format)?;
-        let ImageSize { width, height } = size;
 
         let mut work = Work::new(self)?;
-        let (source_fd, producer_fence) = work.import(width, height, format, modifier, planes)?;
+        let storage = work.import_image(
+            &size,
+            format,
+            modifier,
+            planes,
+            VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+        )?;
+        let waits = storage.waits(wait_for_writes).collect::<Result<Vec<_>>>()?;
         work.adopt_host_buffer(previous, len)?;
 
         work.begin()?;
         work.record_copy(&planes::copy_regions(format, &size));
-        let completion = work.submit(wait_for_writes.then_some(producer_fence))?;
+        let completion = work.submit(waits)?;
 
         // Readers of the dma-buf now see this copy as an implicit read fence.
-        import_sync_file(source_fd, Access::Read, completion.as_fd())?;
+        storage.publish(completion.as_fd())?;
 
         Ok(Copy {
             work,
@@ -320,7 +334,7 @@ mod tests {
             host: Some(host::Mapping::new(64, 4096, 4096).unwrap()),
             cmd: null_mut(),
             fence: null_mut(),
-            incoming: null_mut(),
+            incoming: Vec::new(),
             outgoing: null_mut(),
             pending: false,
         };
@@ -351,6 +365,10 @@ mod tests {
         // Shrink the fence wait bound so Work::drop inside recycle() times out in 20 ms
         // and leaks rather than blocking for 2 s.
         device.wedged.record(super::super::VK_TIMEOUT);
+        assert!(
+            copy.wait_pixels().is_err(),
+            "a synchronous read must wait on the host fence"
+        );
         assert!(
             copy.recycle().is_none(),
             "recycle() returned host buffer while submission fence is unsignalled"

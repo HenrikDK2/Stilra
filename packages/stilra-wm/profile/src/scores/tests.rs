@@ -108,3 +108,12 @@ fn restarting_processes_preserves_paired_rows_and_display_pids() {
     );
     assert!(found.iter().any(|row| row.values == [Some(3.0), Some(9.0)]));
 }
+
+#[test]
+fn client_and_route_labels_survive_scoring() {
+    let data = crate::obj! {"extras"=>crate::obj!{"memory_snapshot"=>crate::obj!{"client_peaks"=>vec![crate::obj!{"client"=>"editor","peak_bytes"=>2048},crate::obj!{"client"=>"files","peak_bytes"=>1024}]},"profiler"=>crate::obj!{"shm_routes"=>vec![crate::obj!{"step"=>"map","errno"=>5,"count"=>2},crate::obj!{"step"=>"map","errno"=>6,"count"=>3}]}}};
+    let ranked = rows(&[&data]);
+    assert_eq!(ranked.len(), 4);
+    let text = table(&[&data], &["one".into()]);
+    assert!(text.contains("editor") && text.contains("files"));
+}

@@ -1,0 +1,10 @@
+[package]
+name = "stilra-network-api"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-announce.workspace = true

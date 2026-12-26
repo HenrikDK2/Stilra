@@ -75,7 +75,7 @@ fn deadline_findings(data: &Value) -> Vec<Dict> {
 fn process_cpu(context: &Context, begin: i64, end: i64) -> Value {
     let ticks = context.capture["clock_ticks"].f();
     let mut totals: Ordered<String, (Value, f64)> = Ordered::default();
-    let mut names: HashMap<String, Value> = HashMap::new();
+    let mut names: HashMap<String, &Value> = HashMap::new();
     let pair =
         |process: &Value| format!("{}\0{}", repr(&process["pid"]), repr(&process["started"]));
 
@@ -103,11 +103,11 @@ fn process_cpu(context: &Context, begin: i64, end: i64) -> Value {
             let now = num::add(&process["utime"], &process["stime"]);
             let then = num::add(&previous["utime"], &previous["stime"]);
             let used = num::sub(&now, &then).f().max(0.0);
-            let pid = repr(&process["pid"]);
+            let pid = pair(process);
             totals
                 .entry(pid.clone(), || (process["pid"].clone(), 0.0))
                 .1 += used / ticks * weight;
-            names.insert(pid, process["name"].clone());
+            names.insert(pid, process);
         }
     }
 
@@ -118,7 +118,7 @@ fn process_cpu(context: &Context, begin: i64, end: i64) -> Value {
             let percent = round(100.0 * value / seconds, 1);
             (
                 percent,
-                obj! { "pid" => pid, "name" => names[key].clone(), "cpu_percent" => percent },
+                obj! { "pid" => pid, "name"=>&names[key]["name"],"started"=>&names[key]["started"], "cpu_percent" => percent },
             )
         })
         .collect();
@@ -264,4 +264,14 @@ pub fn diagnose(directory: &Path, context: Context<'_>, data: &Value) -> Value {
             "wait" => "asynchronous wait, not CPU (fence, syncobj-wait, repaint-wait)",
         },
     }
+}
+
+#[test]
+fn process_costs_split_reused_pids() {
+    let samples:Vec<_>=(0..4_i64).map(|i|obj!{"mono_ns"=>i*1000000000,"processes"=>vec![obj!{"pid"=>3,"started"=>i/2,"name"=>if i<2{"first"}else{"second"},"utime"=>i,"stime"=>0}]}).collect();
+    let capture = obj! {"clock_ticks"=>100};
+    let context = Context::new(&[], &capture, &Value::Null, &samples, &[]);
+    let cpu = process_cpu(&context, 0, 3000000000);
+    assert_eq!(cpu.items().len(), 2);
+    assert_ne!(cpu[0]["started"], cpu[1]["started"]);
 }

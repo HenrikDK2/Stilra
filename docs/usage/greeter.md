@@ -24,4 +24,8 @@ The login screen shows the last frame each account's desktop showed on that outp
 
 The desktop sends each finished frame to the `stilra-greeter-backdrop` service, which runs as the greeter user. It identifies the account by the connection's peer credentials, limits frames to 8192 pixels per edge and 8 outputs per account, replaces them atomically, and only the greeter can read them.
 
-Before an account has published a frame, the greeter reads its wallpaper settings (`path`, `mode`, `color`; `@default` or `solid` show the color, `wallpaper = off` the default color). It accepts only regular files that the account owns inside its home (links leading out are refused), up to 16 megapixels. The lock screen runs as you and follows links.
+Without a published frame for a monitor, the greeter reads the account's wallpaper settings. The lock uses these settings when the desktop has no current picture. Connector settings override shared values. A matching monitor description takes precedence over both. Omitted settings inherit.
+
+`path = @default` or `mode = solid` shows the color. `mode = @default` restores fill. `color = @default` restores `#1e1e2e`. If no color is set, the lock uses its theme and the greeter uses `#1e1e2e`. The greeter also shows this color for `wallpaper = off`.
+
+The greeter accepts only regular files that the account owns inside its home (links leading out are refused), up to 16 megapixels. The lock screen runs as you and follows links.

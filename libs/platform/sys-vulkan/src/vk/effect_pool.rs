@@ -1,6 +1,6 @@
 //! Per-canvas pool of effect images and the blur caches kept across frames.
 use super::QuadPipelines;
-use super::blur_kernel::Kernels;
+use super::blur_kernel::{GridKernel, Kernels};
 use super::layers::{EffectImage, Kind};
 use std::collections::HashMap;
 use std::io::Result;
@@ -28,6 +28,10 @@ pub(super) struct CacheImage {
     pub size: [i32; 2],
     /// Whether a pass wrote it, so later passes preserve its texels.
     pub written: bool,
+    /// Allocated only while a new cache is being populated in tiles.
+    pub coverage: Vec<bool>,
+    pub kernel: Option<GridKernel>,
+    pub pending: bool,
 }
 
 /// Effect images of one canvas, reused across frames.
@@ -35,7 +39,7 @@ pub(super) struct CacheImage {
 pub(super) struct EffectImages {
     /// Gaussian coefficients shared by this canvas's filter and reconstruction passes.
     pub kernels: Kernels,
-    images: Vec<EffectImage>,
+    images: Vec<Option<EffectImage>>,
     frame: u64,
     /// Blurred grid caches by caller id, kept until the caller drops them.
     caches: HashMap<u32, CacheImage>,
@@ -47,10 +51,24 @@ impl EffectImages {
     /// Starts a frame: every image is free again, and images idle for
     /// `IDLE_FRAMES` frames are freed. The previous frame has completed.
     pub fn rewind(&mut self) {
+        for cache in self.caches.values_mut() {
+            if std::mem::take(&mut cache.pending) {
+                cache.written = false;
+            }
+        }
         self.frame += 1;
         let frame = self.frame;
-        self.images.retain(|image| image.used + IDLE_FRAMES > frame);
+        self.images.retain(|slot| {
+            slot.as_ref()
+                .is_some_and(|image| image.used + IDLE_FRAMES > frame)
+        });
         self.reap_completed();
+    }
+
+    pub fn submitted(&mut self) {
+        for cache in self.caches.values_mut() {
+            cache.pending = false;
+        }
     }
 
     /// Releases retired blur caches after the last submission completes.
@@ -62,7 +80,16 @@ impl EffectImages {
     /// has completed.
     pub fn release_idle(&mut self) {
         let frame = self.frame;
-        self.images.retain(|image| image.used == frame);
+        // Preserve live indices until rewind, even when predecessors go idle.
+        for slot in &mut self.images {
+            if slot.as_ref().is_some_and(|image| image.used != frame) {
+                *slot = None;
+            }
+        }
+
+        while self.images.last().is_some_and(Option::is_none) {
+            self.images.pop();
+        }
     }
 
     /// Whether any pooled scratch effect images are currently retained.
@@ -97,6 +124,7 @@ impl EffectImages {
             .images
             .iter()
             .enumerate()
+            .filter_map(|(i, slot)| Some((i, slot.as_ref()?)))
             .filter(|(_, image)| {
                 (image.used != frame || image.reusable)
                     && image.held.is_none()
@@ -114,13 +142,13 @@ impl EffectImages {
             Some(index) => index,
             None => {
                 let image = EffectImage::new(graphics.clone(), kind, width, height)?;
-                self.images.push(image);
+                self.images.push(Some(image));
                 self.images.len() - 1
             }
         };
 
-        self.images[index].used = frame;
-        self.images[index].reusable = false;
+        self.images[index].as_mut().expect("live image").used = frame;
+        self.images[index].as_mut().expect("live image").reusable = false;
 
         Ok(index)
     }
@@ -129,13 +157,14 @@ impl EffectImages {
     /// before the overwrite. Keep `used` current so idle cleanup cannot destroy
     /// storage referenced by the command buffer.
     pub fn recycle(&mut self, index: usize) {
-        self.images[index].reusable = true;
+        self.images[index].as_mut().expect("live image").reusable = true;
     }
 
     /// Keeps the contents of an image for later frames as `id`. It is still freed with the
     /// other pooled images, when idle or out of use.
     pub fn hold(&mut self, id: u32, index: usize) {
-        self.images[index].held = Some(id);
+        self.release_held(|held| held != id);
+        self.images[index].as_mut().expect("live image").held = Some(id);
     }
 
     /// Whether the next frame can still use the image held as `id`.
@@ -144,6 +173,7 @@ impl EffectImages {
 
         self.images
             .iter()
+            .flatten()
             .any(|image| image.held == Some(id) && kept(image))
     }
 
@@ -152,26 +182,26 @@ impl EffectImages {
         let index = self
             .images
             .iter()
-            .position(|image| image.held == Some(id))?;
-        self.images[index].used = self.frame;
+            .position(|slot| slot.as_ref().is_some_and(|image| image.held == Some(id)))?;
+        self.images[index].as_mut().expect("live image").used = self.frame;
 
         Some(index)
     }
 
     /// Images held under an id `keep` rejects can serve any request again.
     pub fn release_held(&mut self, keep: impl Fn(u32) -> bool) {
-        for image in &mut self.images {
+        for image in self.images.iter_mut().flatten() {
             image.held = image.held.filter(|id| keep(*id));
         }
     }
 
     pub fn get(&self, index: usize) -> &EffectImage {
-        &self.images[index]
+        self.images[index].as_ref().expect("live image")
     }
 
     /// Bytes held by effect images and caches.
     pub fn bytes(&self) -> usize {
-        let pool: usize = self.images.iter().map(EffectImage::bytes).sum();
+        let pool: usize = self.images.iter().flatten().map(EffectImage::bytes).sum();
         let caches: usize = self.caches.values().map(|cache| cache.image.bytes()).sum();
 
         pool + caches
@@ -183,6 +213,7 @@ impl EffectImages {
         [
             self.images
                 .iter()
+                .flatten()
                 .map(|image| image.storage.allocation_bytes)
                 .sum(),
             self.caches
@@ -243,6 +274,9 @@ impl EffectImages {
             cells,
             size,
             written: false,
+            coverage: Vec::new(),
+            kernel: None,
+            pending: false,
         };
 
         self.retired.extend(self.caches.insert(id, cache));

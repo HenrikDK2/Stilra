@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_os::{AtomicWrite, xdg};
+use stilra_os_api::{AtomicWrite, xdg};
 
 const LIMIT: u64 = 256 * 1024;
 

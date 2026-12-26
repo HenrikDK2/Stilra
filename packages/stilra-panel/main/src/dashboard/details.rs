@@ -79,7 +79,7 @@ pub enum Kind {
 }
 
 /// Pulse indices are scoped to their object type.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum LevelTarget {
     /// Row of the application list, playing or silent.
     App(u32),
@@ -194,15 +194,6 @@ impl Options {
         };
 
         found.unwrap_or(from)
-    }
-
-    /// Each row's identity and top within the list, to tell where rows moved.
-    fn keyed_tops(&self) -> Vec<((String, Option<Action>), i32)> {
-        crate::dashboard::drawer::row_tops(self)
-            .into_iter()
-            .zip(&self.rows)
-            .map(|(top, row)| ((row.label.clone(), row.action.clone()), top))
-            .collect()
     }
 
     /// The first selectable row, or 0.
@@ -367,6 +358,7 @@ impl Screen {
                 self.options.index_history();
             }
             Action::Secure(path) => {
+                self.options.scroll = None;
                 self.options.reply = Some((
                     Prompt::Password(path),
                     stilra_app::text_field::Credential::field(4096),

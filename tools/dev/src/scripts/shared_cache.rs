@@ -1,6 +1,7 @@
 //! `shared-cache --exports`: build-cache and parallelism settings for the dev wrapper
 //! (`eval "$(stilra-dev shared-cache --exports)"`).
 //!
+//! `STILRA_SCCACHE=deps` keeps incremental edits local and caches plain registry libraries.
 //! `STILRA_SCCACHE=1` compiles through sccache so worktrees share compiled dependencies (cache in
 //! `$XDG_CACHE_HOME/sccache`, 20G cap); incremental state is off then because sccache cannot cache
 //! it. Build and test parallelism is always every
@@ -9,6 +10,29 @@
 use super::env_util::{export, find_in, var};
 use std::process::ExitCode;
 
+/// Keep compiler overrides intact. Host launchers unset this wrapper before
+/// validating their tools, and packaged releases do not use this environment.
+pub fn dependency_wrapper(get: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    let custom = [
+        "RUSTC",
+        "RUSTC_WRAPPER",
+        "RUSTC_WORKSPACE_WRAPPER",
+        "CARGO_BUILD_RUSTC",
+        "CARGO_BUILD_RUSTC_WRAPPER",
+        "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER",
+    ];
+
+    if get("STILRA_SCCACHE").as_deref() != Some("deps")
+        || custom.iter().any(|key| get(key).is_some())
+        || find_in(&get("PATH")?, "sccache").is_none()
+    {
+        return None;
+    }
+
+    let wrapper = crate::common::repo::root().join("tools/scripts/dev/cache-deps");
+    super::env_util::is_executable(&wrapper).then(|| wrapper.display().to_string())
+}
+
 /// The settings as `(name, value)` pairs, read through `get` (empty counts as unset) so the dev
 /// wrapper can apply them to a child environment without a shell.
 pub fn settings(get: &dyn Fn(&str) -> Option<String>, jobs: usize) -> Vec<(String, String)> {
@@ -16,7 +40,9 @@ pub fn settings(get: &dyn Fn(&str) -> Option<String>, jobs: usize) -> Vec<(Strin
     let mut put = |name: &str, value: String| out.push((name.to_string(), value));
     let path = get("PATH").unwrap_or_default();
 
-    if get("STILRA_SCCACHE").as_deref() == Some("1")
+    if let Some(wrapper) = dependency_wrapper(get) {
+        put("RUSTC_WRAPPER", wrapper);
+    } else if get("STILRA_SCCACHE").as_deref() == Some("1")
         && find_in(&path, "sccache").is_some()
         && get("RUSTC_WRAPPER").is_none()
     {

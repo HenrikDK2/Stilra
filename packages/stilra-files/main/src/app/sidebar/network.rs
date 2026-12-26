@@ -1,6 +1,9 @@
 use std::path::Path;
 
-use files_ops::{devices::Drive, gvfs::GvfsDeviceType};
+use files_ops::{
+    devices::{Drive, LocalShare},
+    gvfs::GvfsDeviceType,
+};
 use stilra_sys::fs::Space;
 
 use super::{Sidebar, devices};
@@ -16,6 +19,15 @@ pub(super) fn share(drive: &Drive) -> (&str, Option<&str>) {
     }
 }
 
+pub(super) fn connection_label(host: Option<&str>, compact: bool) -> std::borrow::Cow<'_, str> {
+    use std::borrow::Cow;
+    match host {
+        None => Cow::Borrowed("Connected"),
+        Some(host) if compact => Cow::Borrowed(host),
+        Some(host) => Cow::Owned(format!("Connected · {host}")),
+    }
+}
+
 pub(super) struct Saved {
     pub entry: files_ops::network::Entry,
     pub detail: String,
@@ -26,13 +38,8 @@ impl Sidebar {
         self.local_shares.iter().any(|share| share.path == path)
     }
 
-    /// Folders directly in `folder` that this computer shares.
-    pub(in crate::app) fn shared_names(&self, folder: &Path) -> Vec<std::ffi::OsString> {
-        self.local_shares
-            .iter()
-            .filter(|share| share.path.parent() == Some(folder))
-            .filter_map(|share| share.path.file_name().map(Into::into))
-            .collect()
+    pub(in crate::app) fn local_shares(&self) -> &[LocalShare] {
+        &self.local_shares
     }
 
     pub(in crate::app) fn mounted_shares(&self) -> Vec<files_ops::network::Location> {

@@ -26,6 +26,7 @@ pub(super) struct Declaration<'a> {
 
 pub(super) struct Rows<'a> {
     commands: [(Choice<'a>, PopupItem<'a>); 17],
+    overflow: Vec<(Choice<'a>, PopupItem<'a>)>,
     count: usize,
     applications: Option<&'a Choices>,
     excluded: Option<usize>,
@@ -49,7 +50,11 @@ impl<'a> Rows<'a> {
 
     pub fn at(&self, index: usize) -> (Choice<'a>, PopupItem<'a>) {
         let Some(choices) = self.applications else {
-            return self.commands[index];
+            return self
+                .commands
+                .get(index)
+                .copied()
+                .unwrap_or_else(|| self.overflow[index - self.commands.len()]);
         };
 
         if self.other && index + 1 == self.count {
@@ -78,6 +83,7 @@ impl<'a> Declaration<'a> {
         let default = self.choices.and_then(|choices| choices.default.as_ref());
         let mut rows = Rows {
             commands: [(Choice::None, PopupItem::new("")); 17],
+            overflow: Vec::new(),
             count: 0,
             applications: None,
             excluded: None,
@@ -105,7 +111,12 @@ impl<'a> Declaration<'a> {
 
         let (items, count) = self.items();
         let mut push = |row| {
-            rows.commands[rows.count] = row;
+            if let Some(slot) = rows.commands.get_mut(rows.count) {
+                *slot = row;
+            } else {
+                rows.overflow.push(row);
+            }
+
             rows.count += 1;
         };
 
@@ -119,7 +130,7 @@ impl<'a> Declaration<'a> {
             && self.kind.shift() == Some(true)
             && matches!(self.removal[0], MenuItem::Row(_));
 
-        for &(choice, item) in &items[..count] {
+        for (choice, item) in self.arranged(&items[..count]) {
             let archive = matches!(self.kind, MenuKind::Archive { .. });
 
             if (archive
@@ -228,53 +239,32 @@ impl<'a> Declaration<'a> {
         };
 
         items[..values.len()].copy_from_slice(values);
-        self.arrange(items, values.len())
+        (items, values.len())
     }
 
     /// Applies the configured order and visibility to the rows a menu offers.
     /// Open in editor shows when an editor is installed: by default everywhere but archives,
     /// and in a configured list wherever it is named.
-    fn arrange(
-        &self,
-        mut items: [(Choice<'static>, MenuItem<'static>); 16],
-        count: usize,
-    ) -> ([(Choice<'static>, MenuItem<'static>); 16], usize) {
-        let Some(layout) = self.layout else {
-            let editor_default =
-                self.editor_count() > 0 && !matches!(self.kind, MenuKind::Archive { .. });
-            let mut kept = 0;
-
-            for index in 0..count {
-                if items[index].0 != Choice::Edit || editor_default {
-                    items[kept] = items[index];
-                    kept += 1;
-                }
-            }
-
-            return (items, kept);
-        };
-
-        let pool = items;
-        let mut shown = 0;
-
-        for &wanted in layout {
-            if shown == items.len() {
-                break;
-            }
-
+    fn arranged<'b>(
+        &'b self,
+        items: &'b [(Choice<'static>, MenuItem<'static>)],
+    ) -> impl Iterator<Item = (Choice<'static>, MenuItem<'static>)> + 'b {
+        let custom = self.layout.into_iter().flatten().filter_map(|&wanted| {
             if matches!(wanted, Choice::Custom(_)) {
-                items[shown] = (wanted, MenuItem::Row(""));
-                shown += 1;
-            } else if let Some(&row) = pool[..count].iter().find(|(choice, _)| {
+                return Some((wanted, MenuItem::Row("")));
+            }
+
+            items.iter().copied().find(|(choice, _)| {
                 super::layout::same(*choice, wanted)
                     && (*choice != Choice::Edit || self.editor_count() > 0)
-            }) {
-                items[shown] = row;
-                shown += 1;
-            }
-        }
-
-        (items, shown)
+            })
+        });
+        let editor_default =
+            self.editor_count() > 0 && !matches!(self.kind, MenuKind::Archive { .. });
+        let defaults = items.iter().copied().filter(move |(choice, _)| {
+            self.layout.is_none() && (*choice != Choice::Edit || editor_default)
+        });
+        custom.chain(defaults)
     }
 }
 

@@ -64,7 +64,7 @@ impl Fixture {
         write(
             &path.join("Cargo.toml"),
             &format!(
-                "[workspace]\nmembers = [{MEMBERS}]\nresolver = \"3\"\n[workspace.package]\nversion = \"0.1.0\"\nedition = \"2024\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n[profile.dev]\ndebug = false\n"
+                "[workspace]\nmembers = [{MEMBERS}]\nresolver = \"3\"\n[workspace.package]\nversion = \"0.1.0\"\nedition = \"2024\"\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n[profile.dev]\ndebug = false\n[profile.stilra-host]\ninherits = \"dev\"\n"
             ),
         );
         write(

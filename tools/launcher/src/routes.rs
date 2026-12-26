@@ -16,9 +16,9 @@ pub fn homes(root: &[u8], environment: &Env) -> io::Result<(Vec<u8>, Vec<u8>)> {
     ))
 }
 
-/// Configuration, toolchain files and the first executable cargo, rustc and rustup on PATH.
+/// Configuration, toolchain files and compiler and linker commands selected via PATH.
 pub fn selectors(root: &[u8], environment: &Env) -> io::Result<Vec<Vec<u8>>> {
-    let mut paths = Vec::new();
+    let mut paths = vec![join1(root, "tools/scripts/dev/mold-linker")];
     let mut parent = root.to_vec();
     loop {
         for name in [
@@ -39,7 +39,7 @@ pub fn selectors(root: &[u8], environment: &Env) -> io::Result<Vec<Vec<u8>>> {
     paths.push(join1(&cargo_home, "config"));
     paths.push(join1(&cargo_home, "config.toml"));
     paths.push(join1(&rustup_home, "settings.toml"));
-    for command in ["cargo", "rustc", "rustup"] {
+    for command in ["cargo", "rustc", "rustup", "cc", "wild", "mold"] {
         for directory in environment.path_entries() {
             let path = py::abspath(&py::join(root, &[&directory, command.as_bytes()]))?;
             let found = py::isfile(&path) && crate::sys::executable(&path);

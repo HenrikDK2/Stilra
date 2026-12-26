@@ -38,6 +38,7 @@ fn record(root: &Path, action: &str, args: &[String]) -> usize {
         .count();
     let entry = Json::Obj(vec![
         ("action".into(), text(action)),
+        ("pid".into(), text(&std::process::id().to_string())),
         (
             "cwd".into(),
             text(&std::env::current_dir().unwrap().display().to_string()),

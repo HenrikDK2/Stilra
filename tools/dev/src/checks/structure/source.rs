@@ -1,6 +1,7 @@
 //! What one Rust source says about module structure, read from its tokens. Items under a test
 //! `cfg` are left out.
 
+use crate::checks::test_cfg::only_for_tests;
 use crate::common::rustlex::{Kind, lex_each};
 use std::collections::BTreeMap;
 
@@ -183,15 +184,6 @@ impl<'a> Reader<'a> {
             }
         }
     }
-}
-
-/// `#[cfg(test)]`, `#[cfg(feature = "unit-tests")]` or an `any` or `all` with one of them.
-fn only_for_tests(attribute: &[&str]) -> bool {
-    attribute.get(2) == Some(&"cfg")
-        && !attribute.contains(&"not")
-        && attribute
-            .iter()
-            .any(|token| matches!(*token, "test" | "\"unit-tests\""))
 }
 
 /// The value of `path` in `#[path = "..."]` or `#[cfg_attr(..., path = "...")]`.

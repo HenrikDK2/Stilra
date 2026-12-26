@@ -1,6 +1,7 @@
 use crate::blur::Grid;
 
-use wm_core::{config::Effects, damage::Damage, layout::Rect};
+use wm_core_api::{damage::Damage, layout::Rect};
+use wm_settings::config::Effects;
 
 /// What a surface contributes to the backdrops above it: its painted
 /// placement and the effect settings of what is drawn there. The root

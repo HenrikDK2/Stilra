@@ -10,6 +10,9 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use stilra_tool_common::json::Json;
 
+#[path = "support/cancellation.rs"]
+mod cancellation;
+
 pub const CWD_COMMAND: [&str; 3] = ["/bin/sh", "-c", "pwd -P"];
 
 /// Options of one wrapper invocation.
@@ -175,8 +178,13 @@ impl EnvironmentCase {
     }
 
     pub fn assert_no_attempt_files(&self) {
-        assert!(names_in(&self.directory, |n| n.starts_with(".new.")).is_empty());
-        assert!(names_in(&self.directory, |n| n.starts_with(".log.")).is_empty());
+        assert!(self.attempt_files().is_empty());
+    }
+
+    fn attempt_files(&self) -> Vec<String> {
+        names_in(&self.directory, |name| {
+            name.starts_with(".new.") || name.starts_with(".log.")
+        })
     }
 }
 
@@ -184,24 +192,74 @@ pub fn host_tool(name: &str) -> PathBuf {
     which(name)
 }
 
-/// The `stilra-dev` binary the wrapper execs (it holds the wrapper's logic), built once per process.
+/// Use one build for the nextest run, including its individually spawned test processes.
 pub fn stilra_dev() -> &'static Path {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     BIN.get_or_init(|| {
         let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let output = Command::new(env!("CARGO"))
-            .args(["build", "--quiet", "--locked", "-p", "stilra-dev"])
-            .arg("--message-format=json")
-            .current_dir(workspace)
-            .stderr(Stdio::inherit())
-            .output()
-            .expect("cargo build -p stilra-dev");
-        assert!(output.status.success(), "cargo build -p stilra-dev failed");
-        String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .filter_map(|line| Json::parse(line).ok())
-            .filter(|message| message.get("target").get("name").as_str() == Some("stilra-dev"))
-            .find_map(|message| message.get("executable").as_str().map(PathBuf::from))
-            .expect("stilra-dev executable")
+        let run = std::env::var("NEXTEST_RUN_ID").ok().filter(|id| {
+            !id.is_empty()
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+        });
+        if let Some(run) = run {
+            let directory = workspace.join(".target/launcher-test-builds").join(run);
+            return build_once(&directory, || build_dev(&workspace));
+        }
+        build_dev(&workspace)
     })
+}
+
+fn build_once(directory: &Path, build: impl FnOnce() -> PathBuf) -> PathBuf {
+    fs::create_dir_all(directory).expect("fixture build directory");
+    let lock = fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(directory.join("lock"))
+        .expect("fixture build lock");
+    lock.lock().expect("lock fixture build");
+    let record = directory.join("binary");
+    if let Ok(path) = fs::read_to_string(&record) {
+        let path = PathBuf::from(path);
+        if path.is_file() {
+            return path;
+        }
+    }
+
+    let executable = build();
+    stilra_tool_common::persist::write(
+        &record,
+        executable.to_str().expect("UTF-8 build output").as_bytes(),
+    )
+    .expect("record fixture build");
+    executable
+}
+
+fn build_dev(workspace: &Path) -> PathBuf {
+    let output = Command::new(env!("CARGO"))
+        .args(["build", "--quiet", "--locked", "-p", "stilra-dev"])
+        .arg("--message-format=json")
+        .current_dir(workspace)
+        .stderr(Stdio::inherit())
+        .output()
+        .expect("cargo build -p stilra-dev");
+    assert!(output.status.success(), "cargo build -p stilra-dev failed");
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| Json::parse(line).ok())
+        .filter(|message| message.get("target").get("name").as_str() == Some("stilra-dev"))
+        .find_map(|message| message.get("executable").as_str().map(PathBuf::from))
+        .expect("stilra-dev executable")
+}
+
+#[test]
+fn separate_fixture_clients_share_one_rust_build() {
+    let temp = stilra_tool_common::testing::TempDir::new("launch-build-once");
+    let exe = temp.write("built", "fixture binary");
+    let record = temp.join("record");
+    assert_eq!(build_once(&record, || exe.clone()), exe);
+    assert_eq!(build_once(&record, || panic!("duplicate build")), exe);
+    fs::remove_file(&exe).unwrap();
+    assert_eq!(build_once(&record, || temp.write("built", "repaired")), exe);
 }

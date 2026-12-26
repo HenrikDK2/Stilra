@@ -128,3 +128,38 @@ fn graph_deadline_stays_armed_while_the_frame_callback_is_outstanding() {
     client.next_graph = Some(due);
     assert_eq!(update(&mut client), Some(due));
 }
+
+#[test]
+fn leaving_search_stops_caret_deadline_and_repaints() {
+    let mut app = crate::tests::fixture();
+    app.open_search();
+    let mut dirty = false;
+    assert!(
+        app.search_caret(None, monotonic_ns(), &mut dirty)
+            .0
+            .is_none()
+    );
+    assert!(dirty && app.keyboard_focus.is_none() && app.focus == Hit::Search);
+}
+
+#[test]
+fn retry_runs_one_sample_even_while_paused() {
+    let mut client = client().unwrap();
+    client.app.paused = true;
+    client.app.loading = true;
+    client.receive(Err(io::Error::other("unavailable")));
+    assert!(!client.can_sample());
+    client.app.focus = Hit::Reset;
+    client.app.key_event(wl::KeyEvent {
+        key: 28,
+        sym: stilra_app::keymap::ENTER,
+        mods: wl::KeyMods::NONE,
+        text: None,
+        repeated: false,
+    });
+    client.handle();
+    assert_eq!(client.next_sample, Some(0));
+    assert!(client.can_sample());
+    client.receive(Err(io::Error::other("still unavailable")));
+    assert!(client.app.paused && !client.can_sample());
+}

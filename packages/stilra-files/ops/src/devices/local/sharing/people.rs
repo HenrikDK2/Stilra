@@ -1,7 +1,8 @@
 //! People, devices and networks around a share. Reads come from the
 //! owner's own view file; every change goes through the helper.
 use std::path::{Path, PathBuf};
-use stilra_samba_admin::{self as bridge, client, pending::Permission, safety, view};
+use stilra_samba_admin_api::pending::Permission;
+use stilra_samba_client::{self as bridge, client, safety, view};
 use stilra_sys::peercred::effective_uid;
 
 use super::{Change, Error, Issued, People};

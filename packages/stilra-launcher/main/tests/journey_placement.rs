@@ -87,11 +87,17 @@ fn seek_placement() {
 
             journey.text("8*8");
             let (x, y) = position(&opened, (CARD.0 - 210, 14));
-            let answer = [x, y, 165, 38];
-            journey.until_frame("Seek to answer 8*8", |frame| {
+            let answer = [x, y, 80, 38];
+            let first = journey.until_frame("Seek to answer 8*8", |frame| {
                 frame::max_difference(frame, &opened, answer) > 48
             });
 
+            journey.key("BackSpace");
+            journey.text("9");
+            journey.until_frame("72 to replace 64 inside the numeral area", |frame| {
+                frame::max_difference(frame, &first, answer) > 48
+                    && frame::max_difference(frame, &opened, answer) > 48
+            });
             journey.key("Escape");
             assert!(journey.until_exit(seek), "Seek exits cleanly on Escape");
             let card = [left - 20, top - 20, CARD.0 + 40, CARD.1 + 40];

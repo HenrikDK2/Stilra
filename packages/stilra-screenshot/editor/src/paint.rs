@@ -67,10 +67,8 @@ impl Model<'_> {
         let candidate = self.candidate(id, name, bounds);
 
         if let Some(frame) = self.frames.get(name) {
-            let visible = candidate
-                .unwrap_or_default()
-                .scaled(scale)
-                .intersection(extent(size));
+            let visible =
+                crate::selection::preview_rect(candidate.unwrap_or_default(), bounds, size);
 
             let direct = selection.filter(|selection| {
                 crop.is_some()
@@ -96,7 +94,7 @@ impl Model<'_> {
                     extent(size),
                     frame,
                     &frame.pixels,
-                    extent(size),
+                    extent(frame.size),
                 );
                 shade(pixels, size, visible);
             }
@@ -107,7 +105,7 @@ impl Model<'_> {
                 let (area, source) = selection.source(bounds, frame);
 
                 let marked = !selection.marks.is_empty();
-                if selection.window.is_some() || marked {
+                if selection.window.is_some() || marked || frame.size != size {
                     let rendered: &[u32] = if marked {
                         scratch.clear();
                         scratch.extend_from_slice(&source.pixels);
@@ -119,10 +117,10 @@ impl Model<'_> {
                     blit(
                         pixels,
                         size,
-                        area.scaled(scale),
+                        crate::selection::preview_rect(crop, bounds, size),
                         source,
                         rendered,
-                        crop.scaled(scale),
+                        pixel_rect(crop, area, source),
                     );
                 }
             }

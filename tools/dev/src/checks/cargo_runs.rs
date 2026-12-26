@@ -75,11 +75,16 @@ fn touched() -> Result<()> {
 }
 
 fn checked(package: &Package) -> bool {
-    package.has_bin()
-        || package
-            .directory()
-            .strip_prefix(crate::common::repo::root())
-            .is_ok_and(|relative| relative.starts_with("libs"))
+    package
+        .targets
+        .iter()
+        .flat_map(|target| &target.kinds)
+        .any(|kind| {
+            matches!(
+                kind.as_str(),
+                "bin" | "lib" | "rlib" | "dylib" | "cdylib" | "staticlib" | "proc-macro"
+            )
+        })
 }
 
 /// `check-packages [--scoped]`: every library and binary crate checked with its own features.
@@ -151,4 +156,26 @@ fn passes_alone(name: &str) -> Result<bool> {
         .map_err(|error| format!("check-packages: cargo: {error}"))?;
 
     Ok(status.success())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn standalone_package_library_is_checked_with_its_own_features() {
+        let package = Package {
+            name: "standalone".into(),
+            edition: "2024".into(),
+            manifest: "packages/library/Cargo.toml".into(),
+            dependencies: Vec::new(),
+            targets: vec![cargo::Target {
+                name: "standalone".into(),
+                kinds: vec!["lib".into()],
+                doctest: true,
+                source: "packages/library/src/lib.rs".into(),
+            }],
+        };
+        assert!(checked(&package));
+    }
 }

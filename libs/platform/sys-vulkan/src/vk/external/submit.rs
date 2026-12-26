@@ -4,7 +4,7 @@ use crate::vk::result::export_sync_file;
 
 /// Wait stage for the producer fence. ALL_COMMANDS includes the queue family
 /// ownership acquire barrier.
-const PRODUCER_FENCE_WAIT_STAGE: u32 = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+pub(in crate::vk) const PRODUCER_FENCE_WAIT_STAGE: u32 = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
 
 impl Work {
     /// Allocate a primary command buffer from the device pool and begin recording.
@@ -30,9 +30,9 @@ impl Work {
         }
     }
 
-    /// Finish recording and submit, optionally waiting on the producer's
-    /// `wait` sync_file. Returns a sync_file that signals on completion.
-    pub(super) fn submit(&mut self, wait: Option<OwnedFd>) -> Result<OwnedFd> {
+    /// Finish recording and submit, waiting on every producer fence.
+    /// Returns a sync_file that signals on completion.
+    pub(super) fn submit(&mut self, wait: impl IntoIterator<Item = OwnedFd>) -> Result<OwnedFd> {
         let dev = &self.dev;
 
         // SAFETY: `begin` started recording on this command buffer.
@@ -40,18 +40,16 @@ impl Work {
             check((dev.functions.end)(self.cmd), "vkEndCommandBuffer")?;
         }
 
-        let waits_for_producer = wait.is_some();
-
-        if let Some(fd) = wait {
+        for fd in wait {
             self.import_wait_semaphore(fd)?;
         }
 
         self.create_completion_objects()?;
 
-        self.submit_recorded(waits_for_producer)
+        self.submit_recorded()
     }
 
-    pub(super) fn submit_recorded(&mut self, waits_for_producer: bool) -> Result<OwnedFd> {
+    pub(super) fn submit_recorded(&mut self) -> Result<OwnedFd> {
         let mut info = SubmitInfo {
             command_buffer_count: 1,
             p_command_buffers: &self.cmd,
@@ -60,16 +58,15 @@ impl Work {
             ..Default::default()
         };
 
-        if waits_for_producer {
-            info.wait_semaphore_count = 1;
-            info.p_wait_semaphores = &self.incoming;
-            info.p_wait_dst_stage_mask = &PRODUCER_FENCE_WAIT_STAGE;
-        }
+        let stages = vec![PRODUCER_FENCE_WAIT_STAGE; self.incoming.len()];
+        info.wait_semaphore_count = self.incoming.len() as u32;
+        info.p_wait_semaphores = self.incoming.as_ptr();
+        info.p_wait_dst_stage_mask = stages.as_ptr();
 
         let dev = &self.dev;
 
-        // SAFETY: recording finished, every pointer in `info` refers to fields of
-        // `self`, and all referenced objects stay alive until `fence` signals.
+        // SAFETY: recording finished. The stage masks and handle arrays live
+        // through submission. Work retains all GPU objects until the fence signals.
         unsafe {
             check(
                 (dev.functions.submit)(dev.queue, 1, &info, self.fence),
@@ -84,6 +81,7 @@ impl Work {
 
     /// Create `incoming` and move the sync_file payload into it as a temporary import.
     fn import_wait_semaphore(&mut self, fd: OwnedFd) -> Result<()> {
+        let mut semaphore = null_mut();
         let dev = &self.dev;
 
         // SAFETY: create info and output handle are live; this work owns the semaphore.
@@ -93,13 +91,14 @@ impl Work {
                     dev.device,
                     &SemaphoreCreateInfo::default(),
                     null(),
-                    &mut self.incoming,
+                    &mut semaphore,
                 ),
                 "vkCreateSemaphore",
             )?;
         }
 
-        import_wait(dev, &self.functions, self.incoming, fd)
+        self.incoming.push(semaphore);
+        import_wait(dev, &self.functions, semaphore, fd)
     }
 
     /// Create the exportable `outgoing` semaphore and the submission `fence`.
@@ -191,19 +190,24 @@ impl Work {
     /// `false` while it runs (`VK_TIMEOUT`), `Err` on a lost device or other failure.
     /// The fence wait, unlike a signalled sync_file, makes device writes host-visible.
     pub(super) fn fence_signalled(&self) -> Result<bool> {
-        if !self.pending {
-            return Err(Error::other("copy was never submitted"));
-        }
-
-        // SAFETY: `fence` belongs to `dev` and to this work's queue submission; a zero
-        // timeout only polls.
-        let code = unsafe { (self.functions.wait)(self.dev.device, 1, &self.fence, VK_TRUE, 0) };
-
-        match code {
+        match self.wait_result(0)? {
             VK_SUCCESS => Ok(true),
             super::super::VK_TIMEOUT => Ok(false),
             code => check(code, "vkWaitForFences").map(|()| false),
         }
+    }
+
+    pub(super) fn wait_for_host(&self) -> Result<()> {
+        let code = self.wait_result(self.dev.fence_timeout())?;
+        self.dev.check_fence(code, "vkWaitForFences")
+    }
+
+    fn wait_result(&self, timeout: u64) -> Result<i32> {
+        if !self.pending {
+            return Err(Error::other("copy was never submitted"));
+        }
+        // SAFETY: the live device owns this fence and its submitted work.
+        Ok(unsafe { (self.functions.wait)(self.dev.device, 1, &self.fence, VK_TRUE, timeout) })
     }
 }
 
@@ -236,7 +240,7 @@ impl Drop for Work {
 
             (dev.functions.drop_fence)(dev.device, self.fence, null());
 
-            for semaphore in [self.incoming, self.outgoing] {
+            for semaphore in self.incoming.drain(..).chain([self.outgoing]) {
                 (dev.functions.drop_semaphore)(dev.device, semaphore, null());
             }
 

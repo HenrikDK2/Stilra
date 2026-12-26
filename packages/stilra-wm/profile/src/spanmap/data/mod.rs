@@ -37,7 +37,7 @@ const fn join<const N: usize>(head: &[Span], tail: &[Span]) -> [Span; N] {
     joined
 }
 
-/// Events a future wm build may emit: used when present, else listed as missing evidence.
+/// Events conditional on workload and capture version: used when present, else listed as missing evidence.
 pub const OPTIONAL: &[(&str, &str)] = &[
     (
         "focus-change",

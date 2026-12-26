@@ -153,7 +153,12 @@ pub(super) fn apply(s: &mut State, settings: Settings, runtime: bool) {
     };
 
     let white = description.luminance.reference_white as u16;
+    let source = settings.resolved_white().1;
     let mut native = settings.native_gamut();
+
+    if let Some(output) = &mut s.render.output_color {
+        output.white_source = source;
+    }
 
     if let Some(output) = &mut s.render.output_color
         && (output.description != description
@@ -165,8 +170,6 @@ pub(super) fn apply(s: &mut State, settings: Settings, runtime: bool) {
                     != profile.as_ref().filter(|p| p.has_lut())))
     {
         let described = output.description != description;
-        let source = settings.resolved_white().1.as_str();
-
         output.rows = kernel(
             white,
             options(&settings.tuning, output.temperature, display, native.ok()),
@@ -181,14 +184,13 @@ pub(super) fn apply(s: &mut State, settings: Settings, runtime: bool) {
         output.description = description;
         output.frame_average = settings.frame_average;
         output.edid_primaries = settings.edid_primaries;
-        output.white_source = settings.resolved_white().1;
         output.tuning = settings.tuning;
         s.refresh_indicator_colors();
         s.dirty.add(s.bounds());
 
         if described {
             s.set_output_color(description);
-            s.trace.push(Event::OutputColor(white, source));
+            s.trace.push(Event::OutputColor(white, source.as_str()));
         }
     }
 
@@ -196,6 +198,37 @@ pub(super) fn apply(s: &mut State, settings: Settings, runtime: bool) {
         super::sdr_output::configure(s, &tuning);
     }
     s.night_configure(night);
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn reload_at_the_same_white_reports_saved_white_without_damage() {
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let state = &mut scene.state;
+    let mut settings = Settings {
+        white: None,
+        frame_average: None,
+        peak: None,
+        min: None,
+        edid_primaries: None,
+        tuning: Default::default(),
+        monitor: Default::default(),
+    };
+    start_with_target(state, settings.clone(), Pixels::Pending);
+    state.set_reference_white(250);
+    state.dirty.clear();
+    assert_eq!(
+        state.render.output_color.as_ref().unwrap().white_source,
+        WhiteSource::Config
+    );
+
+    settings.monitor.state.white = Some(250);
+    reload(state, |_| settings.clone());
+    let color = state.render.output_color.as_ref().unwrap();
+    assert_eq!(color.description.luminance.reference_white, 250.);
+    assert_eq!(color.white_source, WhiteSource::State);
+    assert_eq!(state.render.color_control.white(), None);
+    assert!(state.dirty.is_empty());
 }
 
 /// Applies the night light color temperature and repaints the output.

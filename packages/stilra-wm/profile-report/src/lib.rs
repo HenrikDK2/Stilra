@@ -5,10 +5,10 @@ pub mod frames;
 pub mod gauges;
 pub mod memory;
 pub mod offload;
-pub mod opt;
-pub mod private;
+pub use wm_profile_report_api::opt;
+pub use wm_profile_report_api::private;
 pub mod retention;
-pub mod trim;
+pub use wm_profile_report_api::trim;
 
 #[cfg(test)]
 mod scored;

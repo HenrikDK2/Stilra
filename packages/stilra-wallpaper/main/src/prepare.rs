@@ -1,6 +1,6 @@
 //! The image worker: decodes and scales each picture, then blurs it for the lock screen.
 
-use crate::{options::Settings, screen::publish};
+use crate::options::Settings;
 use std::path::PathBuf;
 use stilra_app::profiling;
 use stilra_image::{Image, Mode, Pictures, Playlist, shown, wallpaper::Preview};
@@ -32,8 +32,6 @@ pub struct Job {
     pub size: (usize, usize),
     pub settings: Settings,
     pub playlist: Option<Playlist>,
-    /// Decode the file on screen again as the transition's old image.
-    pub reload: bool,
     pub resume: Option<PathBuf>,
     /// Login waits for the first picture, so its preview follows once it is shown.
     pub preview_later: bool,
@@ -47,7 +45,6 @@ pub struct Ready {
     pub id: u32,
     pub generation: u64,
     pub playlist: Playlist,
-    pub previous_pixels: Option<Vec<u32>>,
     pub preview: Option<Preview>,
     pub preview_later: bool,
     pub pixels: std::result::Result<Vec<u32>, String>,
@@ -55,17 +52,15 @@ pub struct Ready {
 
 /// A picture that is on screen and that nothing else draws from.
 pub struct Shown {
-    pub path: Option<PathBuf>,
     pub size: (usize, usize),
     pub pixels: Vec<u32>,
 }
 
-/// The first picture is on screen: blur its preview, then remember and publish it.
+/// The first picture is on screen. Prepare its lock-screen preview.
 pub struct Finished {
     pub compositor: Option<u32>,
     pub id: u32,
     pub generation: u64,
-    pub output: String,
     pub shown: Shown,
 }
 
@@ -115,7 +110,6 @@ fn finish(finished: Finished) -> Reply {
         compositor,
         id,
         generation,
-        output,
         shown,
     } = finished;
     let (width, height) = shown.size;
@@ -126,7 +120,6 @@ fn finish(finished: Finished) -> Reply {
     };
     let preview = compositor.and_then(|pid| Preview::prepare(pid, id, &image));
     profiling::phase("wallpaper:preview");
-    publish(&output, shown.path, shown.size, image.pixels);
 
     Reply::Preview {
         id,
@@ -148,17 +141,7 @@ fn prepare_image(pictures: &mut Pictures, job: Job) -> Ready {
         )
     });
     let (width, height) = job.size;
-    // Before `next` moves `last` on to the new file.
-    let previous_pixels = job
-        .reload
-        .then(|| {
-            profiling::stage(
-                "service:wallpaper-reload",
-                [job.generation, u64::from(job.id), 0],
-                || playlist.reload_last(width, height),
-            )
-        })
-        .flatten();
+
     let pixels = profiling::stage(
         "service:wallpaper-prepare",
         [job.generation, u64::from(job.id), 0],
@@ -191,7 +174,6 @@ fn prepare_image(pictures: &mut Pictures, job: Job) -> Ready {
         id: job.id,
         generation: job.generation,
         playlist,
-        previous_pixels,
         pixels,
     }
 }
@@ -207,7 +189,6 @@ fn the_first_picture_is_answered_before_its_preview_is_blurred() {
             size: (64, 32),
             settings: Settings::defaults(),
             playlist: None,
-            reload: false,
             resume: None,
             preview_later,
             shared: false,
@@ -225,9 +206,7 @@ fn the_first_picture_is_answered_before_its_preview_is_blurred() {
             compositor: Some(std::process::id()),
             id: 7,
             generation: 3,
-            output: String::new(),
             shown: Shown {
-                path: None,
                 size: (64, 32),
                 pixels,
             },
@@ -275,3 +254,6 @@ fn only_a_known_first_picture_is_decoded_ahead() {
         Some(slide)
     );
 }
+
+#[cfg(test)]
+mod jpeg;

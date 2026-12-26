@@ -4,6 +4,9 @@ inputs:
   rust:
     description: Install the pinned toolchain with rustup (not needed inside Nix).
     default: 'false'
+  cachix-token:
+    description: Optional publishing token for eligible refs.
+    default: ''
   components:
     description: Rustup components to install with the toolchain.
     default: rustfmt,clippy
@@ -18,6 +21,9 @@ inputs:
     default: ''
   nix:
     description: Install Nix.
+    default: 'false'
+  session-cache:
+    description: Include this runner's session binary cache in the daemon's substituters.
     default: 'false'
   devshell:
     description: Print the .#ci dev shell environment once for tools/scripts/dev/nd (needs nix and a checkout).
@@ -79,18 +85,23 @@ runs:
         mkdir -p "$RUNNER_TEMP/stilra-tools"
         tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C "$RUNNER_TEMP/stilra-tools" cargo-nextest
         printf '%s\n' "$RUNNER_TEMP/stilra-tools" >> "$GITHUB_PATH"
+    - name: Prepare the session cache directory
+      if: inputs.nix == 'true' && inputs.session-cache == 'true'
+      shell: bash
+      run: mkdir -m 700 "$RUNNER_TEMP/session-nars"
     - name: Install Nix
       if: inputs.nix == 'true'
       uses: cachix/install-nix-action@1ca7d21a94afc7c957383a2d217460d980de4934 # v31.10.1
       with:
         extra_nix_config: |
           max-jobs = auto
+          ${{ inputs.session-cache == 'true' && format('extra-substituters = file://{0}/session-nars', runner.temp) || '' }}
     - name: Use the Cachix cache
       if: inputs.nix == 'true'
       uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
       with:
         name: stilra
-        authToken: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && env.CACHIX_AUTH_TOKEN || '' }}
+        authToken: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && inputs.cachix-token || '' }}
     - name: Evaluate the CI dev shell once
       if: inputs.nix == 'true' && inputs.devshell == 'true'
       shell: bash
@@ -123,6 +134,7 @@ runs:
       with:
         path: |
           .target
+          !.target/logs
           ~/.cargo/registry
           ~/.cargo/git
         key: ${{ inputs.cache }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'rust-toolchain.toml', 'nix/rust-toolchain.toml') }}-${{ github.sha }}
@@ -136,6 +148,7 @@ runs:
       with:
         path: |
           .target
+          !.target/logs
           ~/.cargo/registry
           ~/.cargo/git
         key: ${{ inputs.cache }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'rust-toolchain.toml', 'nix/rust-toolchain.toml') }}-${{ github.sha }}
@@ -151,9 +164,17 @@ runs:
       with:
         path: |
           .target
+          !.target/logs
           ~/.cargo/registry
           ~/.cargo/git
         key: ${{ inputs.cache }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'rust-toolchain.toml', 'nix/rust-toolchain.toml') }}-${{ github.sha }}
+    - name: Isolate logs restored from older caches
+      if: inputs.cache != ''
+      shell: bash
+      run: |
+        if [[ -d .target/logs ]]; then
+          mv .target/logs "$RUNNER_TEMP/restored-logs"
+        fi
     - name: Mark unchanged sources as built
       if: inputs.cache != '' && inputs.tools == 'true'
       shell: bash

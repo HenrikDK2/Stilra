@@ -87,3 +87,30 @@ fn a_damaged_or_huge_file_gives_what_is_readable() {
     std::fs::write(&path, [0xff; 64]).unwrap();
     assert!(Memory::at(Some(path)).apps.is_empty());
 }
+
+#[test]
+fn history_byte_budget_keeps_whole_utf8_records() {
+    let dir = Sandbox::new("panel-history-budget");
+    let path = dir.join("panel-sound");
+    let mut memory = Memory::at(Some(path.clone()));
+    let text = "é".repeat(128);
+    for i in 0..MAX_APPS {
+        let identity = Identity {
+            entry: Some(format!("sink-input-by-application-name:{i}")),
+            id: Some(text.clone()),
+            icon: Some(text.clone()),
+            name: Some(text.clone()),
+            binary: Some(text.clone()),
+            ..Default::default()
+        };
+        memory.learn(&identity);
+    }
+
+    memory.save();
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(bytes.len() as u64 <= MAX_BYTES);
+    assert!(bytes.ends_with(b"\n"));
+    let again = read(&path).unwrap();
+    assert!(!again.is_empty());
+    assert_eq!(again, memory.apps[..again.len()]);
+}

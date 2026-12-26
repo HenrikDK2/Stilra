@@ -79,7 +79,11 @@ fn desktop_is(frame: &Frame, color: [u8; 3]) -> bool {
 }
 
 /// A folder of two 1x4 images and a config with the wallpaper block; returns its path.
-fn slideshow(journey: &Journey, duration: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+fn slideshow(
+    journey: &Journey,
+    duration: &str,
+    interval_ms: u64,
+) -> (std::path::PathBuf, std::path::PathBuf) {
     let folder = journey.home().join("slides");
     fs::create_dir_all(&folder).expect("create the folder");
     ppm(&folder.join("01.ppm"), 1, 4, &[BLUE, RED, RED, BLUE]);
@@ -88,7 +92,7 @@ fn slideshow(journey: &Journey, duration: &str) -> (std::path::PathBuf, std::pat
     fs::write(
         &config,
         format!(
-            "wallpaper {{\npath = {}\nmode = fill\ninterval = {INTERVAL_MS}ms\n\
+            "wallpaper {{\npath = {}\nmode = fill\ninterval = {interval_ms}ms\n\
              order = sorted\ntransition = slide\nduration = {duration}\n}}\n",
             folder.display()
         ),
@@ -128,6 +132,16 @@ fn launch(journey: &mut Journey, config: &Path) -> usize {
 
 #[test]
 fn wallpaper_slideshow() {
+    check_slide(INTERVAL_MS);
+}
+
+#[test]
+fn wallpaper_long_interval() {
+    // The previous reload path only ran above the prefetch threshold.
+    check_slide(1700);
+}
+
+fn check_slide(interval_ms: u64) {
     stilra_journey::run(
         &WALLPAPER_SLIDESHOW,
         Options {
@@ -135,7 +149,7 @@ fn wallpaper_slideshow() {
             ..Options::default()
         },
         |journey: &mut Journey| {
-            let (folder, config) = slideshow(journey, "300ms");
+            let (folder, config) = slideshow(journey, "300ms", interval_ms);
             launch(journey, &config);
             journey.until("the wallpaper layer", |j| {
                 j.layer("wallpaper")
@@ -148,7 +162,7 @@ fn wallpaper_slideshow() {
 
             // The slide starts from the image on screen, not from the rewritten file.
             ppm(&folder.join("01.ppm"), 1, 1, &[[0, 255, 0]]);
-            journey.advance(Duration::from_millis(INTERVAL_MS));
+            journey.advance(Duration::from_millis(interval_ms));
             journey.until_frame("the slide to show red beside blue", |frame| {
                 let middle = frame.height / 2;
                 frame.rgb(20, middle) == RED && frame.rgb(frame.width - 20, middle) == BLUE
@@ -167,7 +181,7 @@ fn wallpaper_cut() {
             ..Options::default()
         },
         |journey: &mut Journey| {
-            let (_, config) = slideshow(journey, "0ms");
+            let (_, config) = slideshow(journey, "0ms", INTERVAL_MS);
             launch(journey, &config);
             journey.until("the wallpaper layer", |j| {
                 j.layer("wallpaper")
@@ -305,10 +319,12 @@ fn wallpaper_plain_memory() {
         .expect("write the config");
         let config = config.to_str().expect("utf-8 path").to_owned();
         let plain = [
-            "--config", &config, "-o", "WM-1", "-m", "solid", "-c", "#1e1e2e",
+            "--config", &config, "-o", "WM-1", "-m", "solid", "-c", "#4875ac",
         ];
         journey.launch(env!("CARGO_BIN_EXE_stilra-wallpaper"), &plain);
-        journey.until_frame("the plain colour", |frame| frame.rgb(10, 10) == BLUE);
+        journey.until_frame("the requested solid wallpaper", |frame| {
+            desktop_is(frame, [0x48, 0x75, 0xac])
+        });
         journey.until("the unused picture to be freed", |_| {
             resident(&config).is_some_and(|mib| mib < 40)
         });

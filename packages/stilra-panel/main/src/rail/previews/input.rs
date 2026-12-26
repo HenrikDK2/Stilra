@@ -94,8 +94,8 @@ impl Screen {
         }
 
         let target = previews.target();
-        changed |= previews.feedback.track(target, now);
         previews.peek.pointer(previews.pointer.is_some(), target);
+        changed |= previews.retarget(now);
 
         if changed {
             self.dirty_previews();
@@ -132,6 +132,7 @@ impl Screen {
             KEY_ENTER | KEY_KEYPAD_ENTER => {
                 let index = previews
                     .selected
+                    .filter(|index| previews.layout.visible().contains(index))
                     .unwrap_or_else(|| previews.layout.visible().start);
 
                 if let Some(handle) = previews.window_at(index) {
@@ -143,5 +144,24 @@ impl Screen {
         }
 
         true
+    }
+}
+
+impl super::Previews {
+    pub(super) fn target(&self) -> Option<Target> {
+        let (x, y) = self.pointer?;
+
+        if self.layout.scrollbar_hit(x, y) {
+            return Some(Target::Scrollbar);
+        }
+
+        match self.layout.hit_action(x, y)? {
+            stilra_ui::widgets::PreviewAction::Activate(index) => {
+                Some(Target::Activate(self.window_at(index)?.id().protocol_id()))
+            }
+            stilra_ui::widgets::PreviewAction::Close(index) => {
+                Some(Target::Close(self.window_at(index)?.id().protocol_id()))
+            }
+        }
     }
 }

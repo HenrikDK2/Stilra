@@ -69,7 +69,7 @@ fn arrivals_and_replacements_during_a_long_hover_count_down_after_resume() {
     );
     call.sender = Some(":1.100".into());
     let now = stilra_sys::time::instant();
-    let lifetime = Duration::from_secs(4) / stilra_os::time::scale();
+    let lifetime = Duration::from_secs(4) / stilra_os_api::time::scale();
     let hover = Duration::from_secs(10);
 
     for resume in [now - hover, now] {

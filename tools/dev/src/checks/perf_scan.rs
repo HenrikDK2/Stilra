@@ -2,6 +2,7 @@
 //! (`for`, `while`, `loop` or an iterator closure) that encloses every byte.
 
 use super::perf_names::{assigned, bindings, borrowed, idents, mutated};
+use super::test_cfg::without_test_items;
 use crate::common::rustlex::{Kind, lex_each};
 use std::collections::BTreeSet;
 
@@ -75,8 +76,6 @@ pub struct Scan<'a> {
     /// First line of the statement each line belongs to.
     pub stmt: Vec<usize>,
     pub frames: Vec<Frame>,
-    /// First line of `#[cfg(test)]` code; everything from there is skipped.
-    pub test_from: usize,
 }
 
 /// Source with comments and literals blanked; names inside `{name}` placeholders stay visible.
@@ -297,19 +296,17 @@ impl Scan<'_> {
 }
 
 pub fn scan(source: &str) -> Scan<'_> {
-    let code: Vec<String> = blank(source).lines().map(str::to_string).collect();
+    let code = without_test_items(source, blank(source))
+        .lines()
+        .map(str::to_string)
+        .collect::<Vec<_>>();
     let raw: Vec<&str> = source.lines().collect();
-    let test_from = raw
-        .iter()
-        .position(|l| l.trim() == "#[cfg(test)]")
-        .unwrap_or(raw.len());
     let mut scan = Scan {
         frame: vec![Vec::new(); code.len()],
         stmt: (0..code.len()).collect(),
         frames: Vec::new(),
         raw,
         code,
-        test_from,
     };
     let mut state = State::default();
     for n in 0..scan.code.len() {

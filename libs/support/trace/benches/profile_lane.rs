@@ -18,16 +18,8 @@ fn burst() {
     }
 }
 
-/// Resident set size in KiB, from `/proc/self/statm`.
-fn rss_kib() -> u64 {
-    let statm = std::fs::read_to_string("/proc/self/statm").unwrap_or_default();
-    let pages: u64 = statm
-        .split_whitespace()
-        .nth(1)
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0);
-    pages * 4
-}
+#[path = "profile_lane/rss.rs"]
+mod rss;
 
 fn main() {
     profile::register_control_thread(|name| name == "client-commit");
@@ -59,11 +51,11 @@ fn main() {
         with_opt("profile-lane-mmap", true, || {
             with_opt("profile-lane-packed", on, || {
                 profile::start();
-                let before = rss_kib();
+                let before = rss::read();
                 burst();
                 eprintln!(
-                    "rss/profile-lane-packed={on}: +{} KiB for {EVENTS} events",
-                    rss_kib().saturating_sub(before)
+                    "rss/profile-lane-packed={on}: {} for {EVENTS} events",
+                    rss::delta(before, rss::read())
                 );
                 profile::stop();
             });

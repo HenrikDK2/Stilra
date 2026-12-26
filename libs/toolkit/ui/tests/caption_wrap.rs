@@ -1,26 +1,12 @@
 //! Every wrapped caption line draws whole inside the width it was wrapped for.
 
-use stilra_font::FontIndex;
 use stilra_scale::Scale;
 use stilra_ui::widgets::{CAPTION_LINE, CAPTION_STYLE, wrap_lines};
 use stilra_ui::{Rect, Text};
 
 #[test]
 fn wrapped_lines_draw_without_ellipsis_inside_their_width() {
-    let index = FontIndex::discover();
-    let Some(path) = ["Inter", "Noto Sans", "DejaVu Sans", "FreeSans"]
-        .into_iter()
-        .find_map(|family| {
-            index
-                .resolve(family, "Medium")
-                .or_else(|| index.resolve(family, "Regular"))
-        })
-    else {
-        eprintln!("no system font");
-        return;
-    };
-    let path = path.to_string_lossy().into_owned();
-    let mut text = Text::new(&path, &path);
+    let mut text = Text::hermetic();
     let names = [
         "stilra-profile-20261209T181539-c5gh5y.zip",
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.zip",
@@ -56,4 +42,33 @@ fn wrapped_lines_draw_without_ellipsis_inside_their_width() {
             }
         }
     }
+}
+
+#[test]
+fn punctuation_and_combining_marks_survive_visible_breaks() {
+    let mut text = Text::hermetic();
+    let fixture = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../font/tests/fixtures/NotoSans.ttf"
+    );
+    assert_eq!(
+        text.font_bytes(),
+        std::fs::metadata(fixture).unwrap().len() as usize
+    );
+    let name = "report-a\u{301}bcdefghijklmnop.txt";
+    let width = text
+        .label("report-a", CAPTION_STYLE, CAPTION_LINE, 1)
+        .unwrap()
+        .width();
+    let lines = wrap_lines(&mut text, name, width, Scale::ONE);
+    assert_eq!(&name[lines[0].clone()], "report-");
+    assert!(lines.len() > 1);
+    assert!(
+        !lines
+            .iter()
+            .any(|line| name[line.clone()].starts_with('\u{301}'))
+    );
+    let cut = text.ellipsize(name, CAPTION_STYLE, width);
+    assert!(cut.ends_with('…'));
+    assert!(text.measure(&cut, CAPTION_STYLE) <= width);
 }

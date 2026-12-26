@@ -6,8 +6,8 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
 };
-use stilra_desktop::{DesktopEntry, Locale, application_dirs};
-use stilra_icons::{Desktop, IconLookup};
+use stilra_desktop_entries::{DesktopEntry, Locale, application_dirs};
+use stilra_icons_themes::{Desktop, IconLookup};
 
 pub fn is_launcher(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "desktop")
@@ -79,15 +79,23 @@ pub(crate) fn icon(
     let icon_size = size.0.min(size.1).try_into().ok()?;
     let icons = lookup.get_or_insert_with(|| IconLookup::new(Desktop::NONE));
     let name = entry.icon.as_deref().unwrap_or(&entry.id);
-    let source = if Path::new(name).is_absolute() && (installed(path) || installed(&path_for_read))
-    {
-        PathBuf::from(name)
-    } else {
-        icons
-            .theme_path(name, icon_size)
-            .or_else(|| icons.theme_path(&entry.id, icon_size))?
-    };
-    let bytes = stilra_sys::fs::read_regular_limited(&source, limits.bytes.min(4 << 20)).ok()?;
+    if Path::new(name).is_absolute() && (installed(path) || installed(&path_for_read)) {
+        return decode_icon(Path::new(name), size, limits);
+    }
+
+    let mut resolve =
+        |name: &str| icons.theme_map(name, icon_size, |source| decode_icon(source, size, limits));
+    resolve(name).or_else(|| {
+        if name == entry.id {
+            None
+        } else {
+            resolve(&entry.id)
+        }
+    })
+}
+
+fn decode_icon(source: &Path, size: (usize, usize), limits: Limits) -> Option<Tile> {
+    let bytes = stilra_sys::fs::read_regular_limited(source, limits.bytes.min(4 << 20)).ok()?;
     Tile::decode(&bytes, size, limits.pixels).ok()
 }
 
@@ -134,3 +142,6 @@ mod tests {
         fs::remove_dir(dir).unwrap();
     }
 }
+
+#[cfg(test)]
+mod artwork;

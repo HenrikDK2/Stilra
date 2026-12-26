@@ -24,3 +24,29 @@ fn clock_summary_uses_compose_fallback_and_preserves_zero_samples() {
         .collect();
     assert_eq!(groups, ["other", "slow"]);
 }
+
+#[test]
+fn repeated_frames_do_not_multiply_clock_readings() {
+    let samples = [obj! {"device"=>"card","mono_ns"=>10,"core_mhz"=>1200}];
+    let frames = [
+        obj! {"frame_ns"=>11,"duration_ns"=>2},
+        obj! {"frame_ns"=>12,"duration_ns"=>2},
+        obj! {"frame_ns"=>300000000,"duration_ns"=>2},
+    ];
+    let clocks = clock_summary(&samples, &frames);
+    assert_eq!(clocks["card"]["slow"]["frames"].i(), 2);
+    assert_eq!(clocks["card"]["slow"]["core_mhz"]["samples"].i(), 1);
+}
+
+#[test]
+fn clock_peaks_and_frame_matches_are_device_local() {
+    let rows = [
+        obj! {"device"=>"A","mono_ns"=>0,"core_mhz"=>1200},
+        obj! {"device"=>"B","mono_ns"=>10,"core_mhz"=>150},
+        obj! {"device"=>"A","mono_ns"=>10,"core_mhz"=>150},
+    ];
+    let frames = [obj! {"frame_ns"=>11,"duration_ns"=>10,"device"=>"B"}];
+    let summary = clock_summary(&rows, &frames);
+    assert!(summary["A"]["slow"].is_null());
+    assert!(clock_findings(&summary, &rows).is_empty());
+}

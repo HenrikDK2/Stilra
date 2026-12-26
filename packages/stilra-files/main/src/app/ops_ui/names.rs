@@ -1,23 +1,17 @@
-use std::{ffi::OsString, path::PathBuf};
+use std::path::PathBuf;
 
 use files_core::EntryId;
 use files_ops::fileops::{Job, Kind};
 use stilra_app::{
     keymap,
-    ui::{
-        Brush, Text, TextEdit,
-        text::Style,
-        widgets::{GridView, TextField},
-    },
+    ui::{Text, TextEdit},
     wl::KeyEvent,
 };
 use stilra_os::filename::is_single_component;
 
-use super::{
-    super::{bindings, layout::Layout},
-    App,
-};
+use super::{super::bindings, App};
 
+mod geometry;
 mod place;
 
 use place::place_new;
@@ -31,64 +25,6 @@ pub(super) struct NameEdit {
     /// `Rename` for an existing row, otherwise the item kind to create.
     create: Kind,
     pub(super) edit: TextEdit,
-}
-
-impl NameEdit {
-    pub(super) fn row(&self, entries: &files_core::Entries) -> Option<usize> {
-        let id = self.target?;
-        entries.visible().iter().position(|&entry| entry == id)
-    }
-
-    pub(super) fn contains(
-        &self,
-        layout: Layout,
-        scroll: i32,
-        entries: &files_core::Entries,
-        x: i32,
-        y: i32,
-    ) -> bool {
-        let list = layout.list.area();
-        if !list.contains(x, y) {
-            return false;
-        }
-        let row = self.row(entries);
-        let cell = layout
-            .list
-            .cell(row.unwrap_or(0), if row.is_some() { scroll } else { 0 });
-        if !cell.intersects(list) {
-            return false;
-        }
-        if layout.name_edit(cell).intersection(list).contains(x, y) {
-            return true;
-        }
-        // Wrapped grid caption edits can extend below `name_edit(cell)`.
-        layout.columns.height == 0 && self.edit.pointer_over(x, y)
-    }
-
-    pub fn paint(&self, brush: &mut Brush, layout: Layout, scroll: i32, row: Option<usize>) {
-        let row = layout
-            .list
-            .cell(row.unwrap_or(0), if row.is_some() { scroll } else { 0 });
-
-        if !row.intersects(layout.list.area()) || !row.intersects(brush.painter.clip()) {
-            return;
-        }
-
-        if layout.columns.height == 0 {
-            let clip = brush.painter.clip();
-            brush
-                .painter
-                .set_clip(clip.intersection(layout.list.area()));
-            self.edit
-                .paint_wrapped(brush, GridView::label_area(row), true);
-            brush.painter.set_clip(clip);
-            return;
-        }
-
-        TextField::new(layout.name_edit(row))
-            .style(Style::new(13, 500))
-            .paint(brush, &self.edit, true);
-    }
 }
 
 /// Up, Down, Home and End move between the wrapped lines of a grid caption edit.
@@ -110,6 +46,14 @@ fn wrapped_motion(edit: &mut TextEdit, text: &mut Text, event: KeyEvent) -> bool
 
 impl App {
     /// The row being renamed and its editor, while one is open.
+    pub(in crate::app) fn reconcile_rename(&mut self) {
+        if self.ops.name.as_ref().is_some_and(|name| {
+            name.create == Kind::Rename && name.row(&self.list.entries).is_none()
+        }) {
+            self.dismiss_name();
+        }
+    }
+
     pub(in crate::app) fn renaming(&self) -> Option<(usize, &TextEdit)> {
         let name = self.ops.name.as_ref()?;
 
@@ -173,11 +117,11 @@ impl App {
             .iter()
             .copied()
             .filter(|&id| entries.selected(id))
-            .filter_map(|id| entries.name(id));
+            .filter_map(|id| entries.path(self.current(), id));
         let Some(first) = selected.next() else {
             return false;
         };
-        selected.next().is_none() && self.current().join(first) == expected
+        selected.next().is_none() && first == expected
     }
 
     pub(super) fn begin_rename(&mut self) {
@@ -223,6 +167,11 @@ impl App {
     }
 
     fn begin_create(&mut self, kind: Kind, name: &str) {
+        if self.search.active() && self.close_filter() {
+            self.apply_filter();
+            self.damage.add(self.layout.path);
+        }
+
         self.dismiss_name();
         let name = name.to_owned();
         let prefix = name.len();
@@ -313,6 +262,10 @@ impl App {
 
         let renaming = name.create == Kind::Rename;
         let row = name.row(&self.list.entries).filter(|_| renaming);
+        if renaming && row.is_none() {
+            self.dismiss_name();
+            return;
+        }
 
         let job = if renaming {
             (name
@@ -331,12 +284,20 @@ impl App {
         } else {
             Some(Job::new(name.create, vec![name.path.join(value)], None))
         };
-        let created = (!renaming).then(|| OsString::from(value));
-        self.dismiss_name();
-        self.ops.created = created;
 
-        if let Some(job) = job {
-            self.enqueue(job);
+        let created = job
+            .as_ref()
+            .filter(|_| !renaming)
+            .map(|job| super::Creation {
+                path: name.path.join(value),
+                progress: job.progress.clone(),
+                completed: false,
+            });
+        self.dismiss_name();
+        if let Some(job) = job
+            && self.enqueue(job)
+        {
+            self.ops.created = created;
         }
 
         if step != 0

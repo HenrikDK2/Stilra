@@ -3,7 +3,7 @@
 
 use crate::{copy::Source, damage::FrameDamage, target::Target};
 use std::{io, sync::Arc};
-use wm_core::{
+use wm_core_api::{
     layout::Rect,
     sprite::{Image, SPAN_PIXELS, blend_le_span, blend_row},
 };

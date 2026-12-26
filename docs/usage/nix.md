@@ -12,6 +12,8 @@ inputs.stilra.url = "github:HenrikDK2/Stilra";
 
 ## Packages
 
+Rust components include the license and required notice under `share/licenses/`.
+
 The modules use your package set. Allow Stilra's [noncommercial packages](../../LICENSE.md):
 
 ```nix

@@ -1,3 +1,4 @@
+use super::readback::Readback;
 use super::{FORMATS, Feedback, HALF_FLOAT, Image, Shared, feedback};
 use std::{io, os::fd::AsFd, rc::Rc};
 use stilra_sys_vulkan::vk::{
@@ -51,7 +52,7 @@ impl Copier {
     }
 
     /// True when another selected device can retry a failed old-device copy.
-    pub(crate) fn copy_failed(&mut self, copy: &Copy) -> bool {
+    pub(super) fn copy_failed(&mut self, copy: &Readback) -> bool {
         self.failed_device(copy.device())
     }
 
@@ -102,18 +103,22 @@ impl Copier {
         poll: &stilra_sys::event::Poll,
         gpu: Option<&crate::gpu::Renderer>,
         wait_for_writes: bool,
-    ) -> Option<Copy> {
+    ) -> Option<Readback> {
         // Eight-byte pixels have no host reader; the renderer's ten-bit copy serves.
         if image.half_float() {
             return None;
         }
 
-        let copy = self.copy(image, previous, gpu, wait_for_writes).ok()?;
-        poll.watch(copy.completion(), super::fence::TOKEN).ok()?;
-        Some(copy)
+        let copy = self
+            .copy(image, previous, gpu, wait_for_writes)
+            .inspect_err(|error| stilra_log::warn!("dmabuf", "start host copy: {error}"))
+            .ok()?;
+        Readback::watch(copy, poll)
+            .inspect_err(|error| stilra_log::warn!("dmabuf", "watch host copy: {error}"))
+            .ok()
     }
 
-    fn copy(
+    pub(super) fn copy(
         &mut self,
         image: &Image,
         previous: Option<HostBuffer>,

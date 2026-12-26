@@ -6,7 +6,7 @@
 //! `c` copies the output, `f` copies it with damage, `r X Y W H` copies a region with
 //! damage; each prints `captured <seq> rects=<x,y,w,h;...>` and writes the buffer as raw RGB
 //! to `OUT` (skipped for `-`); `s N` picks buffer number N (default 0) for later copies; `x`
-//! exits. Buffers are reused per size and number, so damage is per buffer. `screencopy-small`
+//! exits. Each number keeps its current size, so damage is per buffer. `screencopy-small`
 //! always attaches a 16x16 buffer. `screencopy-hdr` attaches XRGB2101010 buffers, prints
 //! `hdr offered <true|false>` after `capture ready`, and writes each pixel as three
 //! little-endian 16-bit codes (red, green, blue; 10 bits used).
@@ -25,6 +25,9 @@ use wayland_protocols_wlr::screencopy::v1::client::{
 use stilra_sys::memory::OutputMemory;
 use stilra_sys_dmabuf::dmabuf::Udmabuf;
 
+mod request;
+use request::Request;
+
 const XR24: u32 = u32::from_le_bytes(*b"XR24");
 
 /// What the frame reported before `ready` or `failed`.
@@ -38,19 +41,25 @@ enum Outcome {
 #[derive(Default)]
 struct Screencopy {
     /// Size announced by the `buffer` event: width, height, stride.
-    shm: Option<(u32, u32, u32)>,
+    shm: Option<Layout>,
     dmabuf: Option<(u32, u32, u32)>,
     buffer_done: bool,
     /// The frame announced an XRGB2101010 buffer.
-    hdr: bool,
+    hdr: Option<Layout>,
     damage: Vec<(u32, u32, u32, u32)>,
     outcome: Option<Outcome>,
+}
+
+#[derive(Clone, Copy)]
+struct Layout {
+    width: u32,
+    height: u32,
+    stride: u32,
 }
 
 /// A buffer and the memory behind it.
 struct Held {
     size: (u32, u32),
-    number: usize,
     file: File,
     buffer: wl_buffer::WlBuffer,
 }
@@ -59,6 +68,7 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::args().nth(2).ok_or("missing output path")?;
     let (_, globals, mut queue) = harness::connect::<Screencopy>()?;
     let handle = &queue.handle();
+    let shm = globals.bind(handle, 1..=1, ())?;
     let output = harness::capture_output(&globals, handle)?;
     let manager: manager::ZwlrScreencopyManagerV1 = globals.bind(handle, 3..=3, ())?;
     let mut state = Screencopy::default();
@@ -67,7 +77,7 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     announce(&mut queue, &mut state)?;
     probe.destroy();
 
-    let (width, height, _) = state.shm.ok_or("no buffer event")?;
+    let (width, height) = state.dimensions(mode, true)?;
     assert!(
         mode != "screencopy-dmabuf" || state.dmabuf.is_some(),
         "linux_dmabuf event missing"
@@ -75,29 +85,25 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("capture ready {width} {height}");
 
     if mode == "screencopy-hdr" {
-        eprintln!("hdr offered {}", state.hdr);
+        eprintln!("hdr offered {}", state.hdr.is_some());
     }
 
-    let mut held: Vec<Held> = Vec::new();
+    let mut held = std::collections::BTreeMap::<usize, Held>::new();
     let mut seq = 0;
     let mut number = 0;
 
     for command in std::io::stdin().lock().lines() {
-        let command = command?;
-        let mut words = command.split_whitespace();
-
-        let frame = match words.next() {
-            Some("x") => break,
-            Some("s") => {
-                number = words.next().unwrap_or("0").parse()?;
+        let request = Request::parse(&command?)?;
+        let frame = match request {
+            Request::Exit => break,
+            Request::Select(slot) => {
+                number = slot;
                 continue;
             }
-            Some("c" | "f") => manager.capture_output(0, &output, handle, ()),
-            Some("r") => {
-                let [x, y, w, h] = [(); 4].map(|()| words.next().unwrap_or("0").parse().unwrap());
+            Request::Copy | Request::Damage => manager.capture_output(0, &output, handle, ()),
+            Request::Region(x, y, w, h) => {
                 manager.capture_output_region(0, &output, x, y, w, h, handle, ())
             }
-            other => return Err(format!("unknown command {other:?}").into()),
         };
 
         announce(&mut queue, &mut state)?;
@@ -110,27 +116,12 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
             continue;
         }
 
-        let size = match (mode, state.shm, state.dmabuf) {
-            ("screencopy-small", ..) => (16, 16),
-            ("screencopy-dmabuf", _, Some((_, w, h))) => (w, h),
-            (_, Some((w, h, _)), _) => (w, h),
-            _ => return Err("no buffer event".into()),
-        };
-
-        let index = match held
-            .iter()
-            .position(|buffer| buffer.size == size && buffer.number == number)
-        {
-            Some(index) => index,
-            None => {
-                held.push(allocate(mode, &globals, handle, size, number)?);
-                held.len() - 1
-            }
-        };
-
-        let buffer = &held[index].buffer;
-
-        if command.starts_with('c') {
+        let size = state.dimensions(mode, false)?;
+        let slot = Held::select(&mut held, number, size, || {
+            allocate(mode, &globals, &shm, handle, size)
+        })?;
+        let buffer = &slot.buffer;
+        if request == Request::Copy {
             frame.copy(buffer);
         } else {
             frame.copy_with_damage(buffer);
@@ -163,7 +154,7 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
                 DumpFormat::Rgb8
             };
             let length = CaptureDump::pixel_bytes(size.0, size.1)?;
-            CaptureDump::new(&held[index].file, length).write(&out, encoding)?;
+            CaptureDump::new(&slot.file, length).write(&out, encoding)?;
         }
 
         let rects: Vec<String> = state
@@ -187,7 +178,7 @@ fn announce(
 ) -> Result<(), Box<dyn std::error::Error>> {
     state.shm = None;
     state.dmabuf = None;
-    state.hdr = false;
+    state.hdr = None;
     state.buffer_done = false;
     state.outcome = None;
 
@@ -202,9 +193,9 @@ fn announce(
 fn allocate(
     mode: &str,
     globals: &wayland_client::globals::GlobalList,
+    shm: &wl_shm::WlShm,
     handle: &QueueHandle<Screencopy>,
     size: (u32, u32),
-    number: usize,
 ) -> Result<Held, Box<dyn std::error::Error>> {
     let (width, height) = size;
     let len = CaptureDump::pixel_bytes(width, height)?;
@@ -225,9 +216,10 @@ fn allocate(
             (),
         );
 
+        request.destroy();
+        manager.destroy();
         return Ok(Held {
             size,
-            number,
             file: memory,
             buffer,
         });
@@ -244,14 +236,10 @@ fn allocate(
     } else {
         wl_shm::Format::Xrgb8888
     };
-    let buffer = crate::harness::file_buffer(globals, handle, &file, width, height, format)?;
 
-    Ok(Held {
-        size,
-        number,
-        file,
-        buffer,
-    })
+    let buffer = crate::harness::packed_buffer(shm, handle, &file, width, height, format)?;
+
+    Ok(Held { size, file, buffer })
 }
 
 ignore_registry!(Screencopy);
@@ -278,9 +266,17 @@ impl Dispatch<frame::ZwlrScreencopyFrameV1, ()> for Screencopy {
                 stride,
             } => {
                 if format == wayland_client::WEnum::Value(wl_shm::Format::Xrgb2101010) {
-                    state.hdr = true;
-                } else {
-                    state.shm = Some((width, height, stride));
+                    state.hdr = Some(Layout {
+                        width,
+                        height,
+                        stride,
+                    });
+                } else if format == wayland_client::WEnum::Value(wl_shm::Format::Xrgb8888) {
+                    state.shm = Some(Layout {
+                        width,
+                        height,
+                        stride,
+                    });
                 }
             }
             frame::Event::LinuxDmabuf {
@@ -302,5 +298,11 @@ impl Dispatch<frame::ZwlrScreencopyFrameV1, ()> for Screencopy {
             frame::Event::Failed => state.outcome = Some(Outcome::Failed),
             _ => {}
         }
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.buffer.destroy();
     }
 }

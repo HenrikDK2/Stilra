@@ -1,7 +1,7 @@
 //! Malformed or hostile keymap text: parsing must fail cleanly or stay
 //! bounded, never panic, overflow the stack or allocate without limit.
 
-use stilra_keymap::{Keymap, ModifierState, RepeatInfo};
+use stilra_keymap::{Keymap, Modifier, ModifierState, RepeatInfo};
 
 /// Generous bound on table memory for any keymap with one key.
 const SMALL_TABLES: usize = 64 * 1024;
@@ -49,26 +49,61 @@ fn deep_nesting_fails_cleanly() {
 }
 
 #[test]
-fn truncated_and_garbage_input_fails_cleanly() {
+fn prefixes_before_the_outer_closer_are_rejected() {
     let whole = keymap("10", "[ a, A ]");
-
-    for end in 0..whole.len() {
-        let _ = Keymap::parse(&whole[..end]);
+    let closer = whole.rfind('}').unwrap();
+    for end in 0..=closer {
+        assert!(
+            Keymap::parse(&whole[..end]).is_err(),
+            "prefix ending at {end}"
+        );
     }
 
+    assert!(Keymap::parse(&whole[..=closer]).is_ok());
+    assert!(Keymap::parse(&whole).is_ok());
+    assert!(Keymap::parse(&format!("{whole} unexpected")).is_err());
+    assert!(
+        Keymap::parse("xkb_keycodes { <A> = 10; }; xkb_symbols { key <A> { [ a ] }; };").is_ok()
+    );
+}
+
+#[test]
+fn unknown_interpret_leaves_specific_and_wildcard_rules_intact() {
+    let whole = |rules: &str| {
+        format!(
+            "xkb_keymap {{ xkb_keycodes {{ <A> = 10; <B> = 11; <C> = 12; }}; \
+         xkb_compatibility {{ virtual_modifiers LevelThree; {rules} }}; \
+         xkb_symbols {{ key <A> {{ [ a ] }}; key <B> {{ [ b ] }}; key <C> {{ [ c ] }}; \
+         modifier_map Mod3 {{ <A> }}; modifier_map Mod4 {{ <B> }}; }}; }};"
+        )
+    };
+    let rules = "interpret a { repeat = True; virtualModifier = LevelThree; }; \
+                 interpret Any+Exactly(Mod4) { repeat = False; };";
+    let unknown = "interpret NotALegalKeysym { repeat = False; virtualModifier = LevelThree; };";
+    for text in [whole(rules), whole(&format!("{unknown} {rules}"))] {
+        let parsed = Keymap::parse(&text).unwrap();
+        assert!(parsed.repeats(2));
+        assert!(!parsed.repeats(3));
+        assert!(parsed.repeats(4));
+        assert_eq!(parsed.modifier_mask(Modifier::LevelThree), 1 << 5);
+    }
+}
+
+#[test]
+fn truncated_and_garbage_input_fails_cleanly() {
     for text in [
         "",
         "}",
         "xkb_keymap",
         "xkb_keymap { xkb_symbols { key <A> { [ ] } } }",
     ] {
-        let _ = Keymap::parse(text);
+        assert!(Keymap::parse(text).is_err(), "{text:?}");
     }
 
     assert!(Keymap::from_bytes(&[0xff, 0xfe, 0]).is_err());
     assert!(Keymap::from_bytes(b"\0").is_err());
 
-    let mut terminated = whole.into_bytes();
+    let mut terminated = keymap("10", "[ a, A ]").into_bytes();
     terminated.extend([0, 0xff]);
     let parsed = Keymap::from_bytes(&terminated).unwrap();
     assert_eq!(

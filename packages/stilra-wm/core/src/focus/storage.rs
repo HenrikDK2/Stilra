@@ -43,3 +43,25 @@ fn workspace_storage_follows_placement() {
         }
     }
 }
+
+#[test]
+fn overview_filters_fullscreen_only_while_the_window_has_focus() {
+    let config = Config::parse("", Mods::SUPER).unwrap();
+    let mut model = Desktop::new(config.layouts, 1920, 1080);
+    model.insert_with_geometry(1, None, None);
+    model.insert_with_geometry(2, None, None);
+    model.set_fullscreen(2, true);
+    assert_eq!(
+        model
+            .workspace_scene(0)
+            .map(|(id, ..)| id)
+            .collect::<Vec<_>>(),
+        [2],
+    );
+    model.spaces[0].focus_selection = FocusSelection::Unfocused;
+    assert_eq!(model.current_on(0), None);
+    assert_eq!(model.workspace_scene(0).count(), 2);
+
+    model.switch(1);
+    assert_eq!(model.workspace_scene(0).count(), 2);
+}

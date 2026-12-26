@@ -90,14 +90,25 @@ impl Agent {
         let (sender, events) = mpsc::channel();
         let debug = std::env::var_os("JOURNEY_BOOT_DEBUG").is_some();
         thread::spawn(move || {
-            for line in reader.lines().map_while(Result::ok) {
-                if debug {
-                    eprintln!("agent: {line}");
-                }
+            for line in reader.lines() {
+                let event = match line {
+                    Ok(line) => {
+                        if debug {
+                            eprintln!("agent: {line}");
+                        }
 
-                if let Some(event) = Event::parse(&line)
-                    && sender.send(event).is_err()
-                {
+                        Event::parse(&line).unwrap_or_else(|| Event::Failed {
+                            what: "protocol".into(),
+                            reason: line,
+                        })
+                    }
+                    Err(error) => Event::Failed {
+                        what: "agent read".into(),
+                        reason: error.to_string(),
+                    },
+                };
+
+                if sender.send(event).is_err() {
                     break;
                 }
             }
@@ -138,6 +149,10 @@ impl Agent {
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
 
+            if left.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+
             let event = match self.events.recv_timeout(left) {
                 Ok(event) => event,
                 Err(RecvTimeoutError::Timeout) => {
@@ -151,6 +166,9 @@ impl Agent {
                 }
             };
 
+            if let Event::Failed { what, reason } = &event {
+                return Err(io::Error::other(format!("{what}: {reason}")));
+            }
             if matches(&event) {
                 return Ok(event);
             }
@@ -174,7 +192,10 @@ impl Agent {
         match self.wait(Duration::from_secs(5), |event| {
             event.name() == name && matches!(event, Event::Spawned { .. } | Event::Failed { .. })
         })? {
-            Event::Spawned { pid, .. } => Ok(pid),
+            Event::Spawned { pid, .. } => {
+                self.backlog.retain(|e| e.name() != name);
+                Ok(pid)
+            }
             other => Err(io::Error::other(format!("spawn {name}: {other:?}"))),
         }
     }
@@ -239,4 +260,30 @@ mod tests {
         );
         assert_eq!(Event::parse("spawned\tx\tnot-a-pid"), None);
     }
+}
+
+#[test]
+fn respawn_discards_only_prior_generation_lines() {
+    let (a, _b) = UnixStream::pair().unwrap();
+    let (tx, events) = mpsc::channel();
+    let mut agent = Agent {
+        stream: a,
+        events,
+        backlog: VecDeque::new(),
+    };
+    for line in [
+        "line\tsame\told",
+        "line\tother\tkept",
+        "exited\tsame\t0",
+        "spawned\tsame\t2",
+        "line\tsame\tnew",
+    ] {
+        tx.send(Event::parse(line).unwrap()).unwrap();
+    }
+
+    let limit = Duration::from_secs(2);
+    agent.exit("same", limit).unwrap();
+    agent.spawn("same", &[], &["true"]).unwrap();
+    assert_eq!(agent.first_line("same", limit).unwrap(), "new");
+    assert_eq!(agent.first_line("other", limit).unwrap(), "kept");
 }

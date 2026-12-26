@@ -72,3 +72,29 @@ fn invalid_drm_modes_never_produce_nan_or_inf_and_are_skipped_by_select() {
     assert!(select(&[valid], None, Some("1920x1080@0")).is_err());
     assert!(select(&[valid], None, Some("1920x1080@60")).is_ok());
 }
+
+#[test]
+fn displayid_preference_filters_size_and_uses_the_first_matching_driver_timing() {
+    let wrong_size = mode(74_250, 1280, 1650, 720, 750, true);
+    let wrong_rate = mode(149_000, 1920, 2200, 1080, 1125, true);
+    let first = mode(148_650, 1920, 2200, 1080, 1125, false);
+    let exact = mode(148_500, 1920, 2200, 1080, 1125, false);
+    let preferred = stilra_display::Mode {
+        timing: stilra_display::Timing {
+            width: 1920,
+            height: 1080,
+            hblank: 280,
+            vblank: 45,
+            clock_khz: 148_500,
+            interlaced: false,
+        },
+        sources: vec![stilra_display::Source::DisplayId],
+        preferred_by: vec![stilra_display::Source::DisplayId],
+    };
+    let caps = stilra_display::Capabilities {
+        modes: vec![preferred],
+        ..Default::default()
+    };
+    let selected = select(&[wrong_size, wrong_rate, first, exact], Some(&caps), None).unwrap();
+    assert_eq!(selected.clock, first.clock);
+}

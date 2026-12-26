@@ -13,7 +13,7 @@ use crate::model::{BLOCK, DRIVE, FILESYSTEM};
 
 use super::super::{
     Target,
-    targets::{mounts, targets},
+    targets::{mounts, regular_file_fixture, targets},
 };
 
 pub(super) struct Operation {
@@ -197,7 +197,7 @@ impl Operation {
         let info = file.metadata()?;
 
         let matches = if self.target.number == 0 {
-            info.is_file() && info.len() >= self.image_size
+            regular_file_fixture() && info.is_file() && info.len() >= self.image_size
         } else {
             info.file_type().is_block_device() && info.rdev() == self.target.number
         };

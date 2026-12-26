@@ -24,7 +24,7 @@ pub(crate) fn write(case: &str, name: &str, frame: &Frame) -> PathBuf {
     let dir = target_dir(&exe).join("journey-shots").join(case);
     std::fs::create_dir_all(&dir).expect("create the shot directory");
     let path = dir.join(format!("{name}.png"));
-    let image = stilra_image::Image {
+    let image = stilra_image_api::Image {
         width: frame.width,
         height: frame.height,
         pixels: frame
@@ -37,7 +37,7 @@ pub(crate) fn write(case: &str, name: &str, frame: &Frame) -> PathBuf {
     };
 
     // The case waits for the encoder: the default level takes several times as long.
-    let encoder = stilra_image::Png::with_level(stilra_image::Level::Fast);
+    let encoder = stilra_image_encode::Png::with_level(stilra_image_encode::Level::Fast);
     let png = encoder.write(&image).expect("encode the shot");
     std::fs::write(&path, png).expect("write the shot");
 

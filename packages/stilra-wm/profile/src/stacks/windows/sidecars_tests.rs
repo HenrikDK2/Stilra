@@ -90,3 +90,21 @@ fn sidecars_keep_discovery_errors_lossy_names_and_stack_exclusion() {
         io::ErrorKind::NotFound
     );
 }
+
+#[test]
+fn stale_later_products_are_not_stack_inputs() {
+    let area = directory();
+    for name in ["frames", "services", "collector"] {
+        let mut item = document();
+        item.set("source", name);
+        item.set("records", list![obj! {"kind"=>"stack-input-window"}]);
+        write(&area.path().join(format!("{name}.evidence.json")), &item);
+    }
+
+    assert!(
+        sidecars(area.path(), &"capture".into(), &"boot".into())
+            .unwrap()
+            .0
+            .is_empty()
+    );
+}

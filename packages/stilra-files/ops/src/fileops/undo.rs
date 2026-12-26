@@ -94,7 +94,7 @@ impl Created {
 
 fn stage_detach(path: &Path, parent: &Path) -> io::Result<PathBuf> {
     for _ in 0..4 {
-        let candidate = parent.join(format!(".stilra-undo-{}", stilra_os::random::hex(12)?));
+        let candidate = parent.join(format!(".stilra-undo-{}", stilra_os_api::random::hex(12)?));
         match stilra_sys::rename::exclusive(path, &candidate) {
             Ok(()) => return Ok(candidate),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,

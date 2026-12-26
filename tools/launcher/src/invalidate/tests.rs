@@ -27,10 +27,10 @@ fn layout(name: &str) -> Layout {
     ));
     let _ignored = std::fs::remove_dir_all(&base);
     let (target, build) = (base.join("target"), base.join("build"));
-    write(&target.join("debug/.cargo-lock"), b"");
-    write(&target.join("debug/.cargo-artifact-lock"), b"");
-    write(&build.join("debug/.cargo-build-lock"), b"");
-    let out = build.join("debug/build/regex-lite/0123abcd/out");
+    write(&target.join("stilra-host/.cargo-lock"), b"");
+    write(&target.join("stilra-host/.cargo-artifact-lock"), b"");
+    write(&build.join("stilra-host/.cargo-build-lock"), b"");
+    let out = build.join("stilra-host/build/regex-lite/0123abcd/out");
     let outputs = vec![
         out.join("libregex_lite-0123abcd.rlib"),
         out.join("libregex_lite-0123abcd.rmeta"),
@@ -98,7 +98,12 @@ fn removes_exactly_the_proven_outputs() {
     );
     assert!(result.is_ok(), "{result:?}");
     assert!(layout.outputs.iter().all(|path| !path.exists()));
-    assert!(layout.base.join("build/debug/.cargo-build-lock").exists());
+    assert!(
+        layout
+            .base
+            .join("build/stilra-host/.cargo-build-lock")
+            .exists()
+    );
     let _ignored = std::fs::remove_dir_all(&layout.base);
 }
 
@@ -133,7 +138,7 @@ fn unprovable_invalidation_is_denied() {
     );
     let links = layout
         .base
-        .join("build/debug/build/regex-lite/symlink-unit/out");
+        .join("build/stilra-host/build/regex-lite/symlink-unit/out");
     std::fs::create_dir_all(&links).unwrap_or_else(|error| panic!("{error}"));
     let mut linked = Vec::new();
     for (path, extension) in layout.outputs.iter().zip(["rlib", "rmeta"]) {

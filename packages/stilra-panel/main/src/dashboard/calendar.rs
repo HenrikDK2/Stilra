@@ -104,8 +104,18 @@ impl Calendar {
             Some(Target::Next) => self.month.step(1),
             Some(Target::Today) => self.month.show_today(),
             Some(Target::Day(row, column)) => {
-                self.month
-                    .select(self.month.shown().month_grid()[row][column]);
+                let date = self.month.shown().month_grid()[row][column];
+                self.month.select(date);
+                if matches!(self.focus, Some(Target::Day(..))) {
+                    self.focus = self
+                        .month
+                        .shown()
+                        .month_grid()
+                        .iter()
+                        .flatten()
+                        .position(|day| *day == date)
+                        .map(|index| Target::Day(index / COLUMNS, index % COLUMNS));
+                }
             }
         }
 
@@ -259,5 +269,55 @@ impl crate::Screen {
 
         self.tip_hovered(None);
         self.detail = Some(Detail::Calendar);
+    }
+}
+
+#[test]
+fn adjacent_day_keeps_keyboard_focus_after_selection() {
+    for cell in [Target::Day(0, 0), Target::Day(5, 6)] {
+        let mut calendar = Calendar::new(Date {
+            year: 2026,
+            month: 1,
+            day: 1,
+        });
+        calendar.focus = Some(cell);
+        calendar.click(calendar.focus);
+        let date = calendar.month.selected;
+        assert!(calendar.month.away());
+        calendar.month.set_today(date.unwrap());
+        calendar.keep_focus_visible();
+        assert!(!calendar.month.away());
+        calendar.click(calendar.focus);
+        assert_eq!(calendar.month.selected, date);
+    }
+}
+
+#[test]
+fn minute_ticks_preserve_the_selection_but_navigation_clears_it() {
+    let last = Date {
+        year: 2026,
+        month: 12,
+        day: 31,
+    };
+    let next = Date {
+        year: 2027,
+        month: 1,
+        day: 1,
+    };
+
+    for action in [Target::Previous, Target::Next, Target::Today] {
+        let mut calendar = Calendar::new(last);
+        calendar.month.select(last);
+
+        for today in [last, last, next, next] {
+            calendar.month.set_today(today);
+            assert_eq!(calendar.month.selected, Some(last));
+            assert_eq!(calendar.month.shown().month, 12);
+        }
+
+        assert!(calendar.click(Some(action)));
+        assert_eq!(calendar.month.selected, None);
+        calendar.month.set_today(next);
+        assert_eq!(calendar.month.selected, None);
     }
 }

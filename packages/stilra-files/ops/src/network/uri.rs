@@ -1,5 +1,5 @@
 use std::{io, net::Ipv6Addr};
-use stilra_os::file_uri::{decode_field, encode_field};
+use stilra_file_uri::{decode_field, encode_field};
 
 pub(super) fn invalid() -> io::Error {
     io::Error::new(

@@ -30,6 +30,7 @@ use wm_core::layout::Rect;
 mod failure;
 mod hooks;
 mod imports;
+mod recording;
 use imports::Imports;
 mod miss;
 pub(crate) use miss::Miss;
@@ -50,6 +51,8 @@ struct Held {
     /// Byte offset of the buffer's first pixel in `source`.
     offset: usize,
     stride: usize,
+    /// An incompatible GPU copy goes to the CPU when the deadline fires.
+    cpu_only: bool,
 }
 
 impl PartialEq for Held {
@@ -81,46 +84,42 @@ impl Holds {
     /// Records the GPU copy of texture `id`'s held damage, after its staged commits:
     /// those are older than the hold.
     pub(super) fn record(&mut self, uploads: &mut Uploads<'_>, id: u32) -> Result<()> {
-        let Some((held, damage)) = self.pending.remove(&id).and_then(|mut hold| hold.take()) else {
+        let Some(pending) = self.pending.get_mut(&id) else {
             return Ok(());
         };
-
-        let mut wrote = false;
-        let mut outcome = Ok(true);
-
-        for rect in &damage {
-            outcome = uploads.write_shm(
-                id,
-                scene::area(*rect),
-                &held.source,
-                held.offset,
-                held.stride,
-            );
-
-            if !matches!(outcome, Ok(true)) {
-                break;
-            }
-
-            wrote = true;
-        }
-
-        if matches!(outcome, Ok(true)) {
-            self.copied.push(held.attachment);
-
+        if pending.held().is_some_and(|held| held.cpu_only) {
             return Ok(());
         }
 
-        // A rect the frame reads keeps the buffer until the frame completes.
-        if wrote {
-            self.copied.push(held.attachment.clone());
+        let result = recording::copy(
+            pending,
+            |held, rect, overlap| {
+                if overlap {
+                    uploads.order_upload_writes();
+                }
+
+                uploads.write_shm(
+                    id,
+                    scene::area(rect),
+                    &held.source,
+                    held.offset,
+                    held.stride,
+                )
+            },
+            |held| self.copied.push(held.attachment.clone()),
+            |held| held.cpu_only = true,
+        );
+        let cpu_only = pending.held().is_some_and(|held| held.cpu_only);
+        if !pending.is_held() {
+            self.pending.remove(&id);
         }
 
-        // The texture no longer fits the buffer, or the device failed: the hold and
-        // all its damage stay, overdue at once, so the timer copies them on the CPU
-        // after whatever this frame wrote.
-        drop(self.pending.entry(id).or_default().commit(held, damage, 0));
-
-        outcome.map(drop)
+        if cpu_only {
+            // The incompatible hold is already due. Other surfaces finish this frame.
+            self.armed = false;
+            self.sync_timer();
+        }
+        result
     }
 
     /// Bounding box of texture `id`'s held damage.
@@ -134,23 +133,45 @@ impl Holds {
     }
 
     /// Copies texture `id`'s held damage into staging on the CPU and releases the buffer.
-    fn flush(&mut self, canvas: &mut Canvas, id: u32) {
-        if let Some((held, damage)) = self.pending.remove(&id).and_then(|mut hold| hold.take()) {
-            copy_on_cpu(canvas, id, &held, &damage);
+    fn flush(&mut self, canvas: &mut Canvas, id: u32) -> Result<()> {
+        let Some(pending) = self.pending.get_mut(&id) else {
+            return Ok(());
+        };
+        let Some(copy) = pending.take() else {
+            return Ok(());
+        };
+
+        let now = stilra_sys::time::monotonic_ns();
+        let result = finish_cpu_copy(pending, copy, now, |held, damage| {
+            copy_on_cpu(canvas, id, held, damage)
+        });
+        if !pending.is_held() {
+            self.pending.remove(&id);
         }
+        result
     }
 
     /// Flushes the holds that waited `DEADLINE_NS` for a frame; returns their textures.
-    fn expire(&mut self, canvas: &mut Canvas, now: u64) -> Vec<u32> {
+    fn expire(&mut self, canvas: &mut Canvas, now: u64) -> Vec<Expired> {
         let mut flushed = Vec::new();
 
         self.pending
             .retain(|id, hold| match hold.expired(now, DEADLINE_NS) {
-                Some((held, damage)) => {
-                    copy_on_cpu(canvas, *id, &held, &damage);
-                    flushed.push(*id);
-
-                    false
+                Some(copy) => {
+                    match finish_cpu_copy(hold, copy, now, |held, damage| {
+                        copy_on_cpu(canvas, *id, held, damage)
+                    }) {
+                        Ok(()) => flushed.push(Expired::Staged(*id)),
+                        Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => {
+                            if let Some((held, _)) = hold.take() {
+                                flushed.push(Expired::Incompatible(*id, held.attachment));
+                            }
+                        }
+                        Err(error) => {
+                            stilra_log::warn!("renderer", surface = id, "expire SHM hold: {error}")
+                        }
+                    }
+                    hold.is_held()
                 }
                 None => hold.is_held(),
             });
@@ -173,7 +194,13 @@ impl Holds {
             .collect();
 
         for id in ids {
-            self.flush(canvas, id);
+            if let Err(error) = self.flush(canvas, id) {
+                stilra_log::warn!(
+                    "renderer",
+                    surface = id,
+                    "stage destroyed SHM buffer: {error}"
+                );
+            }
         }
 
         self.imports.forget(buffer);
@@ -202,10 +229,16 @@ impl Holds {
 
         let deadline = oldest.saturating_add(DEADLINE_NS).max(1);
 
-        if timer.set_at(deadline).is_ok() {
-            self.armed = true;
+        match timer.set_at(deadline) {
+            Ok(()) => self.armed = true,
+            Err(error) => stilra_log::warn!("renderer", "set SHM hold timer: {error}"),
         }
     }
+}
+
+enum Expired {
+    Staged(u32),
+    Incompatible(u32, DirectPresent),
 }
 
 /// Keeps a hold's damage list short: past `DAMAGE_LIMIT` rects it becomes their
@@ -218,36 +251,97 @@ fn bound_damage(damage: &mut Vec<Rect>, bounds: Rect) {
     }
 }
 
+fn finish_cpu_copy<B: PartialEq>(
+    pending: &mut Pending<B, Rect>,
+    (buffer, damage): (B, Vec<Rect>),
+    now: u64,
+    stage: impl FnOnce(&B, &[Rect]) -> Result<()>,
+) -> Result<()> {
+    let result = stage(&buffer, &damage);
+    if result
+        .as_ref()
+        .is_err_and(|error| error.kind() != std::io::ErrorKind::InvalidData)
+    {
+        drop(pending.commit(buffer, damage, now));
+    }
+    result
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn failed_expiry_staging_retains_the_damage_until_it_can_be_copied() {
+    let first = Rect::new(0, 0, 3, 5);
+    let second = Rect::new(1, 2, 4, 6);
+    let mut pending = Pending::default();
+    drop(pending.commit(String::from("first"), [first], 0));
+    let copy = pending.expired(DEADLINE_NS, DEADLINE_NS).unwrap();
+    let result = finish_cpu_copy(&mut pending, copy, DEADLINE_NS, |buffer, damage| {
+        assert_eq!(buffer, "first");
+        assert_eq!(damage, [first]);
+        Err(std::io::Error::from(std::io::ErrorKind::OutOfMemory))
+    });
+
+    assert!(result.is_err());
+    assert!(pending.is_held());
+    assert!(pending.expired(DEADLINE_NS + 1, DEADLINE_NS).is_none());
+    assert_eq!(
+        pending
+            .commit("new".into(), [second], DEADLINE_NS + 1)
+            .as_deref(),
+        Some("first"),
+    );
+    let next = pending.expired(2 * DEADLINE_NS, DEADLINE_NS).unwrap();
+    finish_cpu_copy(&mut pending, next, 2 * DEADLINE_NS, |buffer, damage| {
+        assert_eq!(buffer, "new");
+        assert_eq!(damage, [first, second]);
+        Ok(())
+    })
+    .unwrap();
+    assert!(!pending.is_held());
+}
+
 /// Copies `damage` of `held`'s buffer into the staging of texture `id`, as a commit
 /// on the copy path does. An unreadable buffer is a client error.
-fn copy_on_cpu(canvas: &mut Canvas, id: u32, held: &Held, damage: &[Rect]) {
+fn copy_on_cpu(canvas: &mut Canvas, id: u32, held: &Held, damage: &[Rect]) -> Result<()> {
+    let unreadable = || {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "unreadable held SHM buffer",
+        )
+    };
     let buffer = held.attachment.shm();
-    let mapping = std::cell::OnceCell::new();
+    let mapping = buffer.read_mapping().map_err(|error| {
+        held.attachment.fault();
+        std::io::Error::new(std::io::ErrorKind::InvalidData, error)
+    })?;
 
     for rect in damage {
         let row = rect.w as usize * 4;
         let source = buffer.offset + rect.y as usize * buffer.stride + rect.x as usize * 4;
-        // No staging: the texture went with its surface, or the device is failing.
-        let Ok(rows) = canvas.commit_reserve(id, scene::area(*rect)) else {
-            return;
-        };
-
-        let Ok(map) = mapping.get_or_init(|| buffer.read_mapping()) else {
-            held.attachment.fault();
-            return;
-        };
-
-        if !wm_buffer::shm::packed::copy_mapping(
-            map,
+        let mut rows = canvas.commit_detach(id, row * rect.h as usize)?;
+        let mut target = rows.target().expect("new detached staging");
+        let copied = wm_buffer::shm::packed::copy_mapping(
+            &mapping,
             &buffer.file,
             source,
             buffer.stride,
             row,
-            rows,
-        ) {
+            target.bytes(),
+        );
+        drop(target);
+        if !copied {
+            canvas.commit_return(id, rows);
             held.attachment.fault();
+            return Err(unreadable());
+        }
 
-            return;
+        if let Err(rows) = canvas.commit_attach(id, scene::area(*rect), rows) {
+            canvas.commit_return(id, rows);
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "cannot stage held SHM damage on this texture",
+            ));
         }
     }
+    Ok(())
 }

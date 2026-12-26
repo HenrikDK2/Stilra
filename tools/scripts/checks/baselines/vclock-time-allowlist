@@ -2,17 +2,17 @@
 # Journeys on the virtual clock (the Rust journey harness) skip only time read through
 # stilra-sys monotonic_ns/Timer; a new caller must use those or be listed with review.
 # May shrink, never grow without a reason in the commit.
-libs/facade/app/src/lock_watch.rs
-libs/facade/app/src/solid_overlay.rs
+libs/facade/app/runtime/src/lock_watch.rs
+libs/facade/app/surfaces/src/solid_overlay.rs
 libs/platform/disk-image/src/lib.rs
-libs/platform/os/src/file_usage.rs
+libs/platform/os/files/src/file_usage.rs
 libs/platform/sys-profiling/src/perf/timer.rs
-libs/platform/sys/src/event/signal.rs
+libs/platform/sys/mapping/src/event/signal.rs
 libs/platform/sys-proc/src/process_output.rs
 # Watchdog extracted from process_output.rs; deadlines bound real child processes.
 libs/platform/sys-proc/src/process_output/timeout.rs
-libs/platform/sys/src/time.rs
-libs/services/desktop/src/appimage_run.rs
+libs/platform/sys/runtime/src/time.rs
+libs/services/desktop/launch/src/appimage_run.rs
 libs/services/login/src/seat.rs
 libs/services/mpris/src/player.rs
 libs/services/network/src/secret_agent/restart.rs
@@ -47,12 +47,12 @@ packages/stilra-wm/bench/src/pointer.rs
 packages/stilra-wm/main/src/backend/kms/fake_clock/compose.rs
 packages/stilra-wm/main/src/backend/kms/hdr_auto.rs
 packages/stilra-wm/kms/src/plan/hdr/auto.rs
-packages/stilra-wm/core/src/phase.rs
+packages/stilra-wm/core/api/src/phase.rs
 packages/stilra-wm/main/src/handlers/desktop/panel/capture.rs
 packages/stilra-wm/main/src/input/key_delivery.rs
 packages/stilra-wm/main/src/profile.rs
 packages/stilra-wm/profile-report/src/offload.rs
-packages/stilra-wm/core/src/damage.rs
+packages/stilra-wm/core/api/src/damage.rs
 packages/stilra-wm/main/src/session/autostart.rs
 packages/stilra-wm/session/src/spawn.rs
 packages/stilra-wm/main/src/bin/stilra/report.rs

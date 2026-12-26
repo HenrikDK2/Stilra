@@ -129,6 +129,61 @@ fn one_batch_reports_mde_hits_timing_phases_and_failures() {
 }
 
 #[test]
+fn instructions_fallback_keeps_the_cpu_verdict() {
+    let first = batch("fallback", 0.0);
+    let cpu_report = text(&analyze(&[&first]));
+    let fallback = Command::new(env!("CARGO_BIN_EXE_stilra-bench"))
+        .args(["stress-batch", "--analyze"])
+        .arg(&first)
+        .args(["--metric", "instructions"])
+        .output()
+        .unwrap();
+    let fallback = text(&fallback);
+    assert!(fallback.contains("falls back to wm+panel CPU s"));
+    let verdict = |report: &str| {
+        report
+            .lines()
+            .find(|row| row.starts_with("| a | wm"))
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(verdict(&cpu_report), verdict(&fallback));
+    assert!(verdict(&fallback).ends_with("| gain |"));
+    fs::remove_dir_all(&first).unwrap();
+}
+
+#[test]
+fn corrupt_profiler_data_is_reported_as_a_failed_run() {
+    let first = batch("corrupt-profiler", 0.0);
+    let profile = first.join("run-002/captures/stress/profiler.json");
+    fs::write(&profile, "{").unwrap();
+    let report = text(&analyze(&[&first]));
+    assert!(report.contains("11 of 13 runs finished"));
+    assert!(report.contains(&format!("run-002: [{}:", profile.display())));
+    assert!(report.contains("No profiler.json in run-012"));
+    fs::remove_dir_all(&first).unwrap();
+}
+
+#[test]
+fn captures_without_their_manifest_completion_are_excluded() {
+    let first = batch("missing-completion", 0.0);
+    let runs = (2..=12)
+        .map(|index| format!(r#"{{"index":{index},"success":{}}}"#, index != 2))
+        .collect::<Vec<_>>()
+        .join(",");
+    fs::write(
+        first.join("manifest.json"),
+        format!(r#"{{"state":"complete","runs_requested":12,"runs":[{runs}]}}"#),
+    )
+    .unwrap();
+    let report = text(&analyze(&[&first]));
+    assert!(report.contains("10 of 13 runs finished"));
+    assert!(report.contains("run-001: [run completion metadata missing]"));
+    assert!(report.contains("run-002: [run failed or incomplete]"));
+    fs::remove_dir_all(&first).unwrap();
+}
+
+#[test]
 fn several_batches_pool_into_one_report_beside_the_first() {
     let (first, second) = (batch("pool-a", 0.0), batch("pool-b", 0.3));
     let report = text(&analyze(&[&first, &second]));

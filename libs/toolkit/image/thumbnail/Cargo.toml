@@ -1,0 +1,22 @@
+[package]
+name = "stilra-image-thumbnail"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-image-api.workspace = true
+stilra-image-decode.workspace = true
+stilra-sys.workspace = true
+stilra-trace.workspace = true
+stilra-os-api = { workspace = true, optional = true }
+stilra-svg = { workspace = true, optional = true }
+
+[features]
+thumbnail-cache = ["dep:stilra-os-api"]
+svg = ["dep:stilra-svg"]
+
+[dev-dependencies]
+stilra-os.workspace = true

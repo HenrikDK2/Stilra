@@ -6,8 +6,8 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use stilra_image::Preview;
-use stilra_os::file_tree::{self, CopyOptions, Stage};
+use stilra_image_decode::Preview;
+use stilra_os_files::file_tree::{self, CopyOptions, Stage};
 use stilra_sys::rename::exclusive;
 
 use super::{

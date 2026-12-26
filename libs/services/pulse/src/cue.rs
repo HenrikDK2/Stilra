@@ -13,7 +13,7 @@ use std::{
     path::PathBuf,
     process::{Command, Stdio},
 };
-use stilra_os::xdg;
+use stilra_os_api::xdg;
 
 /// Sound themes searched, in order.
 const THEMES: &[&str] = &["freedesktop"];
@@ -112,7 +112,8 @@ pub fn plan(cue: Cue, environment: &Environment) -> Option<Plan> {
             if environment.scratch.as_os_str().is_empty() {
                 return None;
             }
-            let nonce = stilra_os::random::hex(12).ok()?;
+
+            let nonce = stilra_os_api::random::hex(12).ok()?;
             Some(Plan {
                 player,
                 file: environment.scratch.join(format!("stilra-cue-{nonce}.wav")),

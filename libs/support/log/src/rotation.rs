@@ -11,10 +11,17 @@ pub(super) fn create_directory(path: &Path) -> io::Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(path)
 }
 
-pub(super) fn open_at_launch(directory: &Path, name: &str) -> io::Result<File> {
-    let base = directory.join(format!("{name}.log"));
+// All cooperating writers and rotation use the same persistent inode.
+// Never retain this lock on inherited stdout: an app can outlive its launcher.
+fn rotation_lock(directory: &Path, name: &str) -> io::Result<File> {
     let lock = append_file(&directory.join(format!(".{name}.lock")))?;
     lock.lock()?;
+    Ok(lock)
+}
+
+pub(super) fn open_at_launch(directory: &Path, name: &str) -> io::Result<File> {
+    let base = directory.join(format!("{name}.log"));
+    let _lock = rotation_lock(directory, name)?;
 
     match fs::metadata(&base) {
         Ok(metadata) if oversized(&metadata) => trim(&base)?,
@@ -30,20 +37,19 @@ pub(super) fn open_at_launch(directory: &Path, name: &str) -> io::Result<File> {
 pub(super) fn trim_all(directory: &Path) -> io::Result<()> {
     let mut result = Ok(());
 
-    for entry in fs::read_dir(directory)?.flatten() {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
         let base = entry.path();
         let name = entry.file_name();
         let Some(name) = name.to_str().and_then(|name| name.strip_suffix(".log")) else {
             continue;
         };
 
-        if !entry.metadata().is_ok_and(|metadata| oversized(&metadata)) {
+        if !oversized(&entry.metadata()?) {
             continue;
         }
 
-        let trimmed = append_file(&directory.join(format!(".{name}.lock"))).and_then(|lock| {
-            lock.lock()?;
-
+        let trimmed = rotation_lock(directory, name).and_then(|_lock| {
             // Another process may have trimmed it before the lock was free.
             if oversized(&fs::metadata(&base)?) {
                 trim(&base)?;
@@ -65,21 +71,52 @@ fn oversized(metadata: &fs::Metadata) -> bool {
 /// Keeps the end of `base` as its older file and empties `base` itself. Running programs hold
 /// it open for appending: renamed away, it would grow without limit and unseen.
 fn trim(base: &Path) -> io::Result<()> {
-    let older = shift(base)?;
-    let mut log = OpenOptions::new().read(true).write(true).open(base)?;
-    let start = log.metadata()?.len().saturating_sub(ROTATE_BYTES);
-    let kept = log
-        .seek(SeekFrom::Start(start))
-        .and_then(|_| io::copy(&mut (&log).take(ROTATE_BYTES), &mut append_file(&older)?));
+    trim_with(base, || Ok(()))
+}
 
-    if kept.is_err() {
-        // A full disk is when emptying matters most.
-        let _ = fs::remove_file(&older);
-    }
+fn trim_with(base: &Path, after_copy: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+    let mut log = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(0o400000)
+        .open(base)?;
+    let len = log.metadata()?.len();
+    let start = len.saturating_sub(ROTATE_BYTES);
+    log.seek(SeekFrom::Start(start))?;
+    let temp = base.with_extension(format!("log.{}.tmp", std::process::id()));
+    let mut tail = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temp)?;
+    let publish = || {
+        let copied = io::copy(&mut (&log).take(len - start), &mut tail)?;
+        if copied != len - start {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
 
-    log.set_len(0)?;
+        tail.sync_all()?;
+        after_copy()?;
+        // Do not cycle out retained evidence on every retry of a growing file.
+        if log.metadata()?.len() != len {
+            return fs::remove_file(&temp);
+        }
 
-    kept.map(drop)
+        fs::rename(&temp, shift(base)?)?;
+        // Recheck after publication. An inherited raw descriptor can still
+        // append between this final observation and the truncate syscall.
+        if log.metadata()?.len() == len {
+            log.set_len(0)?;
+        }
+        Ok(())
+    };
+    publish().inspect_err(|_| {
+        if let Err(e) = fs::remove_file(&temp)
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            eprintln!("remove {}: {e}", temp.display());
+        }
+    })
 }
 
 pub(super) fn append<'a>(
@@ -89,8 +126,7 @@ pub(super) fn append<'a>(
 ) -> io::Result<()> {
     let base = directory.join(format!("{name}.log"));
     // A separate inode serializes append and rotation across instances.
-    let lock = append_file(&directory.join(format!(".{name}.lock")))?;
-    lock.lock()?;
+    let _lock = rotation_lock(directory, name)?;
     let file = append_file(&base)?;
     let mut size = file.metadata()?.len();
     let mut writer = BufWriter::new(file);
@@ -131,6 +167,7 @@ fn append_file(path: &Path) -> io::Result<File> {
     OpenOptions::new()
         .create(true)
         .append(true)
+        .custom_flags(0o400000) // Linux O_NOFOLLOW
         .mode(0o600)
         .open(path)
 }
@@ -166,6 +203,22 @@ mod tests {
         for _ in 0..mib {
             log.write_all(&block).unwrap();
         }
+    }
+
+    #[test]
+    fn structured_append_holds_the_rotation_lock_until_flushed() {
+        let logs = Logs::new("log-serialize");
+        let competitor = append_file(&logs.0.join(".editor.lock")).unwrap();
+        let chunks = std::iter::once_with(|| {
+            assert!(matches!(
+                competitor.try_lock(),
+                Err(fs::TryLockError::WouldBlock)
+            ));
+            b"written".as_slice()
+        });
+        append(&logs.0, "editor", chunks).unwrap();
+        competitor.try_lock().unwrap();
+        assert_eq!(fs::read(logs.0.join("editor.log")).unwrap(), b"written");
     }
 
     #[test]
@@ -208,6 +261,26 @@ mod tests {
             b"first\n",
             "the first instance writes to the current file"
         );
+    }
+
+    #[test]
+    fn append_during_copy_survives_and_writer_continues() {
+        let logs = Logs::new("log-race");
+        let mut writer = open_at_launch(&logs.0, "editor").unwrap();
+        write_mib(&mut writer, 3);
+        let path = logs.0.join("editor.log");
+        let older = path.with_extension("log.1");
+        fs::write(&older, b"prior evidence").unwrap();
+        let mut inherited = writer.try_clone().unwrap();
+        trim_with(&path, || inherited.write_all(b"marker\n")).unwrap();
+        writer.write_all(b"later\n").unwrap();
+        assert!(fs::read(&path).unwrap().ends_with(b"marker\nlater\n"));
+        assert_eq!(fs::read(&older).unwrap(), b"prior evidence");
+
+        trim_all(&logs.0).unwrap();
+        assert!(fs::read(&older).unwrap().ends_with(b"marker\nlater\n"));
+        inherited.write_all(b"continued\n").unwrap();
+        assert_eq!(fs::read(path).unwrap(), b"continued\n");
     }
 
     #[test]

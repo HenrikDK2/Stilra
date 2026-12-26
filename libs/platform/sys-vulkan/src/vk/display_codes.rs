@@ -51,7 +51,7 @@ impl Canvas {
         self.transition_image(image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
 
         // DISPLAY samples the SDR frame: the target, or the scene image (in GENERAL).
-        let sampled = !shown.is_empty() && !self.scene_light;
+        let sampled = !shown.is_empty() && !self.scene_pass;
 
         if sampled {
             self.transition(
@@ -104,7 +104,12 @@ impl Paint<'_> {
             .as_ref()
             .ok_or_else(|| Error::other("display codes without an output stage"))?;
         // Encoded light has no light image; only CODES sprites read it.
-        let (frame, light) = (stage.frame_set(), stage.light_set());
+        let (frame, light) = (
+            stage.frame_set(),
+            stage
+                .light_set()
+                .filter(|_| self.canvas.direct_codes == Some(false)),
+        );
 
         let pipeline = graphics.output_pipeline(OutputPipeline::Display)?;
 

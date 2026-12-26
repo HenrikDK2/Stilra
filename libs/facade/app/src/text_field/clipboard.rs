@@ -1,4 +1,9 @@
 mod export;
+#[cfg(test)]
+mod tests;
+
+mod paste;
+pub use paste::Paste;
 mod runtime;
 pub use export::{CopyStatus, offer_text};
 
@@ -29,6 +34,22 @@ use crate::{
 };
 
 use super::{ClipboardCommand, TextMime};
+
+fn export_selection(
+    edit: &mut TextEdit<impl TextStorage>,
+    command: ClipboardCommand,
+    export: bool,
+    copy: impl FnOnce(&str) -> bool,
+) {
+    if export
+        && !edit.selection().is_empty()
+        && copy(edit.selected_text())
+        && command == ClipboardCommand::Cut
+    {
+        edit.replace("");
+        edit.restart_caret(stilra_wlclient::monotonic_ns());
+    }
+}
 
 /// Plain-text selection for a client with a Wayland seat.
 ///
@@ -105,10 +126,13 @@ impl Clipboard {
     }
 
     pub fn receive(&mut self) -> io::Result<Option<Paste>> {
-        Ok(self
-            .transfer
-            .ready()?
-            .and_then(|(token, data)| data.ok().map(|bytes| Paste::new(token, bytes))))
+        while let Some((token, data)) = self.transfer.ready()? {
+            match data {
+                Ok(bytes) => return Ok(Some(Paste::new(token, bytes))),
+                Err(error) => stilra_log::warn!("app", "clipboard transfer: {error}"),
+            }
+        }
+        Ok(None)
     }
 
     /// Handle clipboard shortcuts. Masked fields pass `false` for `export`.
@@ -137,79 +161,27 @@ impl Clipboard {
 
         match command {
             ClipboardCommand::Copy | ClipboardCommand::Cut => {
-                let selected = edit.selected_text();
-
-                if export {
-                    self.copy(queue, serial, selected);
-                }
-
-                if command == ClipboardCommand::Cut && !edit.selection().is_empty() {
-                    edit.replace("");
-                    edit.restart_caret(stilra_wlclient::monotonic_ns());
-                }
+                export_selection(edit, command, export, |value| {
+                    self.copy(queue, serial, value)
+                });
             }
             ClipboardCommand::Paste => {
                 if let Some((offer, mime)) = self.selection.as_ref().and_then(|offer| {
-                    let kind = *offer.data::<Mutex<Option<TextMime>>>()?.lock().ok()?;
+                    let kind = *offer
+                        .data::<Mutex<Option<TextMime>>>()?
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
                     Some((offer, kind?.name()))
-                }) && let Ok(fd) = self.transfer.receive(edit.begin_paste())
-                {
-                    offer.receive(mime.into(), fd.as_fd());
+                }) {
+                    match self.transfer.receive(edit.begin_paste()) {
+                        Ok(fd) => offer.receive(mime.into(), fd.as_fd()),
+                        Err(error) => stilra_log::warn!("app", "clipboard receive: {error}"),
+                    }
                 }
             }
         }
 
         true
-    }
-}
-
-/// Completed clipboard receive. Bytes are erased when released.
-///
-/// ```ignore
-/// paste.apply(&mut edit);
-/// ```
-pub struct Paste {
-    token: u64,
-    bytes: Vec<u8>,
-}
-
-impl Paste {
-    /// Wrap bytes read for the token returned by `TextEdit::begin_paste`.
-    pub fn new(token: u64, bytes: Vec<u8>) -> Self {
-        Self { token, bytes }
-    }
-
-    pub fn apply(&self, edit: &mut TextEdit<impl TextStorage>) -> bool {
-        self.apply_if(edit, |_| true, usize::MAX)
-    }
-
-    pub fn apply_if(
-        &self,
-        edit: &mut TextEdit<impl TextStorage>,
-        allows: impl FnOnce(&str) -> bool,
-        capacity: usize,
-    ) -> bool {
-        let Ok(text) = std::str::from_utf8(&self.bytes) else {
-            return false;
-        };
-
-        let retained = edit.value().len() - edit.selection().len();
-
-        if text.len() > capacity.saturating_sub(retained)
-            || !allows(text)
-            || !edit.finish_paste_text(self.token, text)
-        {
-            return false;
-        }
-
-        edit.restart_caret(stilra_wlclient::monotonic_ns());
-        true
-    }
-}
-
-impl Drop for Paste {
-    fn drop(&mut self) {
-        stilra_sys::secret::erase(&mut self.bytes);
     }
 }
 
@@ -278,7 +250,9 @@ impl<D: Dispatch<WlDataOffer, Mutex<Option<TextMime>>> + 'static>
         if let wl_data_offer::Event::Offer { mime_type } = event
             && let Some(offered) = TextMime::parse(&mime_type)
         {
-            let mut mime = mime.lock().unwrap();
+            let mut mime = mime
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             *mime = (*mime).max(Some(offered));
         }
     }
@@ -299,8 +273,10 @@ impl<D: ClipboardClient + Dispatch<WlDataSource, Arc<[u8]>> + 'static>
             wl_data_source::Event::Send { mime_type, fd }
                 if TextMime::parse(&mime_type).is_some() =>
             {
-                if let Some(clipboard) = model.text_clipboard() {
-                    let _ = clipboard.transfer.send(fd, bytes.clone());
+                if let Some(clipboard) = model.text_clipboard()
+                    && let Err(error) = clipboard.transfer.send(fd, bytes.clone())
+                {
+                    stilra_log::warn!("app", "clipboard send: {error}");
                 }
             }
 

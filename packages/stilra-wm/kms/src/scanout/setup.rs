@@ -66,7 +66,13 @@ fn snapshot_plane(fields: &[&str]) -> Result<drm::Plane> {
 
     let mut properties = drm::Properties::new();
     properties.insert("type".into(), property(kind));
-    properties.insert("zpos".into(), property(zpos));
+    properties.insert(
+        "zpos".into(),
+        drm::Property {
+            flags: 4,
+            ..property(zpos)
+        },
+    );
 
     let mut modifiers = Vec::new();
 

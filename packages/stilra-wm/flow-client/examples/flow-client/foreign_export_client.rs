@@ -28,7 +28,6 @@ pub(super) fn run(
     let exporter: exporter::ZxdgExporterV2 = globals.bind(q, 1..=1, ())?;
     let importer: importer::ZxdgImporterV2 = globals.bind(q, 1..=1, ())?;
     let (first, _first_role, _first_file) = map_window(globals, queue, probe)?;
-    probe.configured = false;
     let (second, _second_role, _second_file) = map_window(globals, queue, probe)?;
 
     let handle = Handle::default();

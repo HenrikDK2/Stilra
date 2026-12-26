@@ -151,6 +151,8 @@ fn resolve(name: &str) -> Result<(String, PathBuf)> {
 }
 
 fn compare(options: &Options) -> Result<()> {
+    let _lease =
+        crate::lane::Lease::acquire(&crate::common::repo::root().join(".target/b/owner.lock"))?;
     let started = Instant::now();
     let (package, directory) = resolve(&options.package)?;
     let head = match &options.head {
@@ -260,22 +262,31 @@ fn base_targets(
         &format!("{}^{{commit}}", options.base),
     ])
     .map_err(|_| format!("unknown git ref {}", options.base))?;
-    let entry = cache::entry(&commit, package, &profile, &head.root, directory);
-
-    if let Some(found) = cache::load(&entry) {
-        eprintln!("bench: base {} cached", options.base);
-        return Ok(found);
-    }
-
     let base = Tree::lane(
         ".target/b",
         &tree::checkout_key("base", &options.base),
         &commit,
     )?;
+    let entry = match cache::entry(
+        &commit, package, &profile, &base.root, &head.root, directory,
+    ) {
+        Ok(entry) => Some(entry),
+        Err(error) => {
+            eprintln!("bench: base cache unavailable: {error}");
+            None
+        }
+    };
+
+    if let Some(found) = entry.as_deref().and_then(cache::load) {
+        eprintln!("bench: base {} cached", options.base);
+        return Ok(found);
+    }
     base.overlay(head, directory)?;
     eprintln!("bench: base {} ({})", options.base, base.revision);
     let found = build::targets(&base, package)?;
-    cache::store(&entry, &found);
+    if let Some(entry) = entry {
+        cache::store(&entry, &found);
+    }
 
     Ok(found)
 }

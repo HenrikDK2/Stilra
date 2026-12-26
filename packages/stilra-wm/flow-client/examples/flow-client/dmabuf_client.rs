@@ -28,22 +28,79 @@ const AR24: u32 = u32::from_le_bytes(*b"AR24");
 const STRIDE: u32 = 320 * 4;
 const SIZE: usize = 320 * 240 * 4;
 delegate_noop!(Client: ignore manager::ZwpLinuxDmabufV1);
-impl Dispatch<params::ZwpLinuxBufferParamsV1, ()> for Client {
+type Import = std::sync::OnceLock<std::result::Result<wl_buffer::WlBuffer, &'static str>>;
+delegate_noop!(Client: ignore params::ZwpLinuxBufferParamsV1);
+
+impl Dispatch<params::ZwpLinuxBufferParamsV1, Import> for Client {
     fn event(
-        state: &mut Self,
+        _: &mut Self,
         _: &params::ZwpLinuxBufferParamsV1,
         event: params::Event,
-        _: &(),
+        import: &Import,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        match event {
-            params::Event::Created { buffer } => state.buffer = buffer,
-            params::Event::Failed => eprintln!("import failed"),
-            _ => {}
-        }
+        import_reply(import, event);
     }
+
     wayland_client::event_created_child!(Client,params::ZwpLinuxBufferParamsV1,[0=>(wl_buffer::WlBuffer,())]);
+}
+
+fn import_reply(import: &Import, event: params::Event) {
+    let reply = match event {
+        params::Event::Created { buffer } => Ok(buffer),
+        params::Event::Failed => Err("import failed"),
+        _ => return,
+    };
+    import.set(reply).expect("one reply per dma-buf import");
+}
+
+#[test]
+fn rejected_import_cannot_reuse_another_requests_buffer() {
+    let (client, _server) = std::os::unix::net::UnixStream::pair().unwrap();
+    let conn = Connection::from_socket(client).unwrap();
+    let buffer = wl_buffer::WlBuffer::inert(conn.backend().downgrade());
+    let first = Import::new();
+    let second = Import::new();
+    import_reply(&first, params::Event::Created { buffer });
+    assert!(second.get().is_none());
+    import_reply(&second, params::Event::Failed);
+    assert!(first.get().unwrap().is_ok());
+    assert_eq!(
+        second.get().unwrap().as_ref().unwrap_err(),
+        &"import failed"
+    );
+}
+
+fn device_number() -> std::io::Result<u64> {
+    selected_node(std::env::var_os("WM_COPY_FLOW_NODE").as_deref(), || {
+        std::fs::metadata("/dev/dri/renderD128").map(|m| m.rdev())
+    })
+}
+
+fn selected_node(
+    node: Option<&std::ffi::OsStr>,
+    probe: impl FnOnce() -> std::io::Result<u64>,
+) -> std::io::Result<u64> {
+    if node == Some("0".as_ref()) {
+        return Ok(0);
+    }
+
+    match probe() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
+        result => result,
+    }
+}
+
+#[test]
+fn only_zero_or_a_missing_render_node_selects_software() {
+    assert_eq!(selected_node(Some("0".as_ref()), || panic!()).unwrap(), 0);
+    assert_eq!(selected_node(Some("1".as_ref()), || Ok(123)).unwrap(), 123);
+    assert_eq!(
+        selected_node(None, || Err(std::io::ErrorKind::NotFound.into())).unwrap(),
+        0
+    );
+    assert!(selected_node(None, || Err(std::io::ErrorKind::PermissionDenied.into())).is_err());
 }
 
 pub(super) fn exercise(
@@ -95,7 +152,7 @@ pub(super) fn exercise(
     }
 
     let fd = Udmabuf::open()?.create(mem.as_fd(), 0, SIZE as u64)?;
-    let params = manager.create_params(q, ());
+    let params = manager.create_params(q, Import::new());
 
     if let Some(code) = misuse::provoke(mode, &params, fd.as_fd(), q)? {
         assert!(queue.roundtrip(client).is_err());

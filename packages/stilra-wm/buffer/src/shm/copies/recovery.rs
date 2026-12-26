@@ -1,6 +1,8 @@
 //! A pool that shrinks poisons its mapping for good; the next attempt maps it again.
 
 use super::*;
+use stilra_sys_vulkan::vk::Canvas;
+type Job = super::Job<Canvas>;
 use crate::shm::{
     rows::{PendingRows, RowHistory, Unreadable},
     tests::client,

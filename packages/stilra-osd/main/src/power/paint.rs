@@ -33,8 +33,8 @@ fn rows(brush: &mut Brush, menu: &Menu, layout: &Layout, pointer: PointerPaint<'
     let mut rows = Rows::popup().quiet_focus();
 
     // The pointer takes the highlight; the focus row shows while it rests.
-    if tints.iter().all(|&tint| tint == 0.0) {
-        rows.set_focus(menu.focus);
+    if let Some(index) = menu.visible_focus(tints) {
+        rows.set_focus(index);
     }
 
     rows.popup_tints(tints);

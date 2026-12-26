@@ -59,7 +59,7 @@ impl App {
             return Some((row, self.renaming_lines(label.width)?));
         }
 
-        let name = self.list.entries.name(focus?.1)?.to_string_lossy();
+        let name = self.list.label(focus?.1)?;
 
         Some((row, wrap_lines(&mut self.text, &name, width, scale).len()))
     }

@@ -25,7 +25,7 @@ impl<const N: usize> Default for FocusRing<N> {
 impl<const N: usize> FocusRing<N> {
     pub fn new(stop: usize) -> Self {
         Self {
-            stop,
+            stop: stop.min(N.saturating_sub(1)),
             keyboard: false,
             ease: [Ease::default(); N],
         }
@@ -52,11 +52,12 @@ impl<const N: usize> FocusRing<N> {
 
             if allowed(next) {
                 self.stop = next;
-                break;
+                self.key(now_ns);
+                return;
             }
         }
 
-        self.key(now_ns);
+        self.pointer(None, now_ns);
     }
 
     /// Any key press shows the ring on the current stop.
@@ -67,7 +68,7 @@ impl<const N: usize> FocusRing<N> {
 
     /// Pointer input moves focus to `stop` (if any) and hides the ring.
     pub fn pointer(&mut self, stop: Option<usize>, now_ns: u64) {
-        self.stop = stop.unwrap_or(self.stop);
+        self.stop = stop.unwrap_or(self.stop).min(N.saturating_sub(1));
         self.keyboard = false;
         self.retarget(now_ns);
     }
@@ -80,10 +81,28 @@ impl<const N: usize> FocusRing<N> {
 
     /// Ring visibility 0..=1 of `stop`.
     pub fn amount(&self, stop: usize, now_ns: u64) -> f32 {
-        self.ease[stop].amount(now_ns)
+        self.ease.get(stop).map_or(0.0, |ease| ease.amount(now_ns))
     }
 
     pub fn moving(&self, now_ns: u64) -> bool {
         self.ease.iter().any(|ease| ease.moving(now_ns))
     }
+}
+
+#[test]
+fn empty_focus_and_out_of_range_stops() {
+    let mut focus = super::Focus::default();
+    focus.next(0);
+    assert_eq!(focus.current(), None);
+    let mut ring = FocusRing::<3>::new(usize::MAX);
+    assert_eq!(ring.stop(), 2);
+    ring.goto(0, 0);
+    ring.pointer(Some(42), 1);
+    assert_eq!(ring.stop(), 2);
+
+    ring.tab(false, |_| false, 2);
+    assert!(!ring.keyboard);
+    ring.tab(false, |index| index == 1, 3);
+    assert_eq!(ring.stop(), 1);
+    assert_eq!(FocusRing::<0>::default().amount(0, 0), 0.0);
 }

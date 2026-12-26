@@ -4,9 +4,9 @@ use crate::common::Result;
 use crate::common::rx::re;
 use crate::fixture_io::wait_match;
 use std::fs;
-use std::io::BufReader;
 use std::path::Path;
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, Command};
+use std::time::Duration;
 
 const BUS_POLICY: &str = "<allow send_destination=\"*\" eavesdrop=\"true\"/>\n\
 <allow eavesdrop=\"true\"/><allow own=\"*\"/>";
@@ -14,8 +14,6 @@ const BUS_POLICY: &str = "<allow send_destination=\"*\" eavesdrop=\"true\"/>\n\
 /// A private session bus daemon, killed on drop.
 pub(crate) struct Bus {
     daemon: Child,
-    // Held open for the daemon's life; it prints its address only once.
-    _stdout: BufReader<ChildStdout>,
 }
 
 impl Bus {
@@ -47,24 +45,18 @@ pub(crate) fn private_bus(directory: &Path) -> Result<(Bus, String)> {
         escape(&address)
     );
     fs::write(&config, text).map_err(|e| e.to_string())?;
-    let mut daemon = Command::new("dbus-daemon")
+    let log = directory.join("dbus.stdout");
+    let stdout = fs::File::create(&log).map_err(|error| format!("{}: {error}", log.display()))?;
+    let daemon = Command::new("dbus-daemon")
         .arg(format!("--config-file={}", config.display()))
         .args(["--nofork", "--print-address=1"])
         .arg(format!("--address={address}"))
-        .stdout(Stdio::piped())
+        .stdout(stdout)
         .spawn()
         .map_err(|e| format!("dbus-daemon: {e}"))?;
-    let stdout = daemon.stdout.take().ok_or("dbus-daemon stdout")?;
-    let mut reader = BufReader::new(stdout);
-    let ready = wait_match(&mut reader, re("^unix:"))?;
-
-    Ok((
-        Bus {
-            daemon,
-            _stdout: reader,
-        },
-        ready.trim().to_owned(),
-    ))
+    let mut bus = Bus { daemon };
+    let ready = wait_match(&log, &mut bus.daemon, re("^unix:"), Duration::from_secs(15))?;
+    Ok((bus, ready.trim().to_owned()))
 }
 
 #[cfg(test)]

@@ -14,7 +14,7 @@ const HDR_SDR_MATCH: Meta = Meta {
     doc: "docs/usage/display.md#color-management",
     paths: &[
         "packages/stilra-wm/main/src/render",
-        "packages/stilra-wm/kms/src/report.rs",
+        "packages/stilra-wm/kms/api/src/report.rs",
         "libs/platform/display",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/effects/src",

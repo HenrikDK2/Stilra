@@ -205,3 +205,38 @@ impl Screen {
             .is_some_and(|widget| widget.kind == Kind::Clock)
     }
 }
+
+impl Screen {
+    pub(crate) fn refresh_app_menu(&mut self, desktop: &crate::session::desktop::Desktop) {
+        let Some(menu) = &mut self.app_menu else {
+            return;
+        };
+
+        let Some(app) = self
+            .rail
+            .as_ref()
+            .and_then(|rail| rail.app_at(menu.widget))
+            .filter(|app| menu.key.as_ref() == Some(&app.key))
+        else {
+            return;
+        };
+
+        let windows = desktop.app_windows(&app.ids);
+        if windows == menu.windows {
+            return;
+        }
+
+        let mut next = super::AppMenu::new(
+            menu.widget,
+            app,
+            &windows,
+            desktop.launches.running_image(&app.ids),
+            menu.writable,
+        );
+        next.grab = menu.grab.take();
+        *menu = next;
+        if let Some(popup) = &mut self.popup {
+            popup.dirty = true;
+        }
+    }
+}

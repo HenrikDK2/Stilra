@@ -71,16 +71,9 @@ const SPECS: &[Spec] = &[
 
 /// Capture directory: a directory with `scores.json`, or a ZIP unpacked to a scratch directory.
 pub struct Capture {
-    pub dir: PathBuf,
-    scratch: Option<PathBuf>,
-}
-
-impl Drop for Capture {
-    fn drop(&mut self) {
-        if let Some(scratch) = &self.scratch {
-            let _ = std::fs::remove_dir_all(scratch);
-        }
-    }
+    _scratch: Option<crate::fixture_io::Scratch>,
+    scores: Json,
+    pub report: Json,
 }
 
 fn find(root: &Path, depth: u32) -> Option<PathBuf> {
@@ -101,9 +94,9 @@ pub fn open(path: &str) -> Result<Capture> {
     let (root, scratch) = if path.is_dir() {
         (path.to_owned(), None)
     } else {
-        let tmp = std::env::temp_dir().join(format!("stilra-ledger-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        let target = tmp.to_string_lossy().into_owned();
+        let tmp =
+            crate::fixture_io::Scratch::new("stilra-ledger-").map_err(|error| error.to_string())?;
+        let target = tmp.path().to_string_lossy().into_owned();
         let zip = path.to_string_lossy().into_owned();
         let out = crate::common::process::capture("unzip", &["-q", "-o", &zip, "-d", &target])?;
         if !out.status.success() {
@@ -112,28 +105,56 @@ pub fn open(path: &str) -> Result<Capture> {
                 String::from_utf8_lossy(&out.stderr)
             ));
         }
-        (tmp.clone(), Some(tmp))
-    };
-    let capture = Capture {
-        dir: PathBuf::new(),
-        scratch,
+        (tmp.path().to_owned(), Some(tmp))
     };
     let dir = find(&root, 3).ok_or_else(|| format!("{}: no capture directory", path.display()))?;
-    if !dir.join("scores.json").is_file() {
-        return Err(format!(
-            "{}: no scores.json; run `stilra-profile report {}` first",
-            path.display(),
-            dir.display()
-        ));
-    }
-    let mut capture = capture;
-    capture.dir = dir;
-    Ok(capture)
+    let scores = read(&dir, "scores.json")?;
+    let report = read(&dir, "report.json")?;
+    validate(&scores, &report).map_err(|error| format!("{}: {error}", dir.display()))?;
+    Ok(Capture {
+        scores,
+        report,
+        _scratch: scratch,
+    })
 }
 
-fn read(dir: &Path, name: &str) -> Json {
-    let text = std::fs::read_to_string(dir.join(name)).unwrap_or_default();
-    Json::parse(&text).unwrap_or(Json::Null)
+fn read(dir: &Path, name: &str) -> Result<Json> {
+    let path = dir.join(name);
+    let text = std::fs::read_to_string(&path).map_err(|error| {
+        format!(
+            "{}: {error}; run stilra-profile report first",
+            path.display()
+        )
+    })?;
+    Json::parse(&text).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn validate(scores: &Json, report: &Json) -> Result<()> {
+    let Json::Arr(rows) = scores.get("rows") else {
+        return Err("scores.json has no rows array".into());
+    };
+    if !matches!(report, Json::Obj(_)) {
+        return Err("report.json must contain an object".into());
+    }
+
+    for (index, row) in rows.iter().enumerate() {
+        let valid_series = |key| match row.get(key) {
+            Json::Arr(values) if !values.is_empty() => values.iter().all(|value| {
+                matches!(value, Json::Null) || value.as_f64().is_some_and(f64::is_finite)
+            }),
+            _ => false,
+        };
+
+        if row.get("area").as_str().is_none()
+            || row.get("key").as_str().is_none()
+            || !valid_series("values")
+            || !valid_series("scores")
+            || row.get("values").items().len() != row.get("scores").items().len()
+        {
+            return Err(format!("scores.json row {} is malformed", index + 1));
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn text(item: &Json, keys: &[&str]) -> Option<String> {
@@ -256,13 +277,13 @@ fn derived(spec: &Spec, item: &Json, path: &str, process: &str, ctx: &Ctx, out: 
 /// are views of the same work and become `[agg]`; derived scores are weight × share of the kind.
 pub fn rows(capture: &Capture, repo: &Repo) -> Vec<Row> {
     let mut out = Vec::new();
-    gauge_rows(&read(&capture.dir, "scores.json"), repo, &mut out);
-    let report = read(&capture.dir, "report.json");
+    gauge_rows(&capture.scores, repo, &mut out);
+    let report = &capture.report;
     let ctx = Ctx {
         repo,
-        wm: wm_rss_mib(&report),
+        wm: wm_rss_mib(report),
     };
-    walk(&report, "", "wm", &ctx, &mut out);
+    walk(report, "", "wm", &ctx, &mut out);
     // Repeats of one row are views of the same work: `[agg]`, each still a row of its own.
     let mut seen = std::collections::HashMap::<_, usize>::new();
     for row in &mut out {

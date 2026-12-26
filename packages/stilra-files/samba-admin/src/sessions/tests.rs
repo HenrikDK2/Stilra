@@ -1,5 +1,5 @@
 use super::*;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 use stilra_samba_admin::Availability;
 
 fn share(name: &str, readers: &[&str], writers: &[&str]) -> Export {

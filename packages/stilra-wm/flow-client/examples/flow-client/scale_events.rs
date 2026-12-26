@@ -79,17 +79,17 @@ impl Dispatch<xdg_output::ZxdgOutputV1, ()> for Scaled {
     }
 }
 
-impl Dispatch<fractional::WpFractionalScaleV1, ()> for Scaled {
+impl Dispatch<fractional::WpFractionalScaleV1, Role> for Scaled {
     fn event(
         state: &mut Self,
         _: &fractional::WpFractionalScaleV1,
         event: fractional::Event,
-        _: &(),
+        role: &Role,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
         if let fractional::Event::PreferredScale { scale } = event {
-            state.preferred = scale;
+            state.updates.scale(*role, scale);
         }
     }
 }
@@ -104,12 +104,11 @@ impl Dispatch<xdg_surface::XdgSurface, Role> for Scaled {
         _: &QueueHandle<Self>,
     ) {
         if let xdg_surface::Event::Configure { serial } = event {
-            let (width, height) = match role {
-                Role::Popup => state.popup.map_or((0, 0), |rect| (rect.2, rect.3)),
-                _ => state.size,
+            let rect = match role {
+                Role::Popup => state.popup.expect("popup geometry before configure"),
+                _ => (0, 0, state.size.0, state.size.1),
             };
-
-            state.configure = Some((*role, serial, width, height));
+            state.updates.configure(*role, serial, rect);
         }
     }
 }
@@ -165,7 +164,16 @@ impl Dispatch<layer::ZwlrLayerSurfaceV1, Role> for Scaled {
             height,
         } = event
         {
-            state.configure = Some((*role, serial, width as i32, height as i32));
+            state.updates.configure(
+                *role,
+                serial,
+                (
+                    0,
+                    0,
+                    width.try_into().expect("layer width"),
+                    height.try_into().expect("layer height"),
+                ),
+            );
         }
     }
 }
@@ -213,7 +221,9 @@ impl Dispatch<wl_registry::WlRegistry, wayland_client::globals::GlobalListConten
 
 noop_core!(
     Scaled: wl_compositor::WlCompositor, wl_surface::WlSurface, wl_shm::WlShm,
-    wl_shm_pool::WlShmPool, wl_buffer::WlBuffer, wl_seat::WlSeat, xdg_positioner::XdgPositioner,
+    wl_shm_pool::WlShmPool, wl_seat::WlSeat, xdg_positioner::XdgPositioner,
     shell::ZwlrLayerShellV1, wp_viewporter::WpViewporter, wp_viewport::WpViewport,
     fractional_manager::WpFractionalScaleManagerV1, xdg_output_manager::ZxdgOutputManagerV1
 );
+
+harness::destroy_released!(Scaled);

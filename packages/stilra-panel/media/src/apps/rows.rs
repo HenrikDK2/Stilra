@@ -31,6 +31,13 @@ pub struct AppRow {
 }
 
 impl AppRow {
+    fn follows(&self, old: &Self) -> bool {
+        match (self.stream, old.stream) {
+            (Some(current), Some(previous)) => current == previous && self.slot.0 == old.slot.0,
+            _ => self.slot == old.slot,
+        }
+    }
+
     /// The loudest channel in whole percent, as the sliders show it. `None` while unknown.
     pub fn percent(&self) -> Option<u16> {
         self.volume.iter().copied().max().map(volume_percent)
@@ -80,13 +87,13 @@ impl Apps {
             rows.sort_by_key(order);
         } else {
             // Whoever starts or stops stays in place; new apps follow at the end.
-            let place = |row: &AppRow| known.iter().position(|old| old.slot == row.slot);
+            let place = |row: &AppRow| known.iter().position(|old| row.follows(old));
             rows.sort_by_key(|row| place(row).unwrap_or(usize::MAX));
         }
         rows.truncate(MAX_ROWS);
 
         for row in &mut rows {
-            match known.iter().find(|old| old.slot == row.slot) {
+            match known.iter().find(|old| row.follows(old)) {
                 Some(old) => {
                     row.id = old.id;
                     let same = row.volume == old.volume && row.muted == old.muted;
@@ -114,7 +121,7 @@ impl Apps {
         let mut rows: Vec<AppRow> = vec![];
 
         for stream in &audio.streams {
-            if event_sound(&stream.app) || rows.len() == MAX_ROWS {
+            if event_sound(&stream.app) || rows.len() >= MAX_ROWS {
                 continue;
             }
 
@@ -142,7 +149,7 @@ impl Apps {
 
             // PipeWire lists the stream before its level.
             if stream.unsettled
-                && let Some(shown) = self.rows.iter().find(|old| old.slot == row.slot)
+                && let Some(shown) = self.rows.iter().find(|old| row.follows(old))
             {
                 row.volume.clone_from(&shown.volume);
                 row.muted = shown.muted;
@@ -155,6 +162,9 @@ impl Apps {
 
     fn add_silent(&self, audio: &Audio, processes: &impl Processes, rows: &mut Vec<AppRow>) {
         for (index, app) in self.running.iter().enumerate() {
+            if rows.len() >= MAX_ROWS {
+                return;
+            }
             if rows.iter().any(|row| row.slot.0 == app.key) {
                 continue;
             }
@@ -186,6 +196,10 @@ impl Apps {
 
         // A player without window, tray item or media controls, such as a music server.
         for client in &audio.clients {
+            if rows.len() >= MAX_ROWS {
+                return;
+            }
+
             // Few clients ever played, so the cheap question comes first.
             let known = self.memory.apps.iter().find(|app| same_app(app, client));
             let Some(known) = known else { continue };
@@ -210,7 +224,7 @@ impl Apps {
             .choices
             .iter()
             .find(|choice| choice.app.key == key)
-            .filter(|choice| choice.kept != Kept::Yes)
+            .filter(|choice| choice.kept != Some(Kept::Yes))
             .map(|choice| (choice.volume.clone(), choice.muted));
         let stored = || {
             let entries = audio.entries.as_ref().filter(|_| !audio.session_managed)?;

@@ -25,7 +25,7 @@ mod overlaps;
 mod reply;
 #[path = "../src/slide_fixture.rs"]
 mod slide_fixture;
-#[path = "../src/sprites.rs"]
+#[path = "../src/sprites/mod.rs"]
 mod sprites;
 #[path = "../src/stack_paint.rs"]
 mod stack_paint;

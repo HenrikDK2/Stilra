@@ -132,8 +132,8 @@ fn client_gauges_report_rates_hits_and_copies_or_say_unobserved() {
         frame(1_000_000_000, 3, Some(true), Some(1)),
     ];
     let client = client::summarize(&frames);
-    assert_eq!(client["composed_frames_per_s"].f(), 3.0);
-    assert_eq!(client["clients"][0]["commits_per_s"].f(), 3.0);
+    assert_eq!(client["composed_frames_per_s"].f(), 2.0);
+    assert_eq!(client["clients"][0]["commits_per_s"].f(), 2.0);
     assert_eq!(client["direct_scanout_hit_rate"].f(), 0.6667);
     assert_eq!(client["extra_copies_per_frame"].f(), 1.0);
     let bare = client::summarize(&[frame(0, 1, None, None), frame(1_000_000_000, 2, None, None)]);
@@ -166,4 +166,35 @@ fn cache_growth_uses_two_reads_over_a_minute_of_recording() {
     assert_eq!(report["bytes"].i(), 130);
     assert_eq!(report["growth_bytes"].i(), 30);
     assert_eq!(report["growth_bytes_per_hour"].f(), 1800.);
+}
+
+#[test]
+fn mirrored_frames_and_direct_scanout() {
+    let mut frames = vec![];
+    for at in [0, 500000000, 1000000000] {
+        for output in ["left", "right"] {
+            let mut row = frame(at, at, None, None);
+            row.set("output", output);
+            row.set("direct_scanout", output == "right");
+            frames.push(row);
+        }
+    }
+
+    let gauge = client::summarize(&frames);
+    assert_eq!(gauge["composed_frames_per_s"].f(), 2.);
+    assert_eq!(gauge["direct_scanout_hit_rate"].f(), 0.5);
+}
+#[test]
+fn reused_thread_and_interior_reset_are_unknown() {
+    let rows:Vec<_>=[(1,10),(1,3),(2,30)].into_iter().map(|(started,count)|obj!{"utime"=>count,"stime"=>0,"threads"=>vec![obj!{"tid"=>2,"started"=>started,"voluntary"=>count,"involuntary"=>0}]}).collect();
+    let points: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, row)| series::Point {
+            ns: i as i64 * 1000000000,
+            row,
+        })
+        .collect();
+    let row = process::gauge((7, 1), &points, 100.).unwrap();
+    assert!(row["cpu_percent"].is_null() && row["wakeups_per_s"].is_null());
 }

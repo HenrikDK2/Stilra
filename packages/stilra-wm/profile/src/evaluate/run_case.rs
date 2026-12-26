@@ -1,6 +1,4 @@
-//! Run every corpus case through `report` and check its diagnosis. Cases run on parallel threads; a panicking report counts as
-//! `report failed`.
-
+//! Each scenario is independently scheduled by the test harness.
 use super::case_table::{CASES, Case};
 use super::corpus_rows::Scratch;
 use super::verdict;
@@ -9,7 +7,6 @@ use crate::py::{repr, str_of};
 use crate::report::report;
 use std::fs;
 use std::io;
-use std::thread;
 
 const MAX_REPORT_LINES: usize = 200;
 
@@ -143,29 +140,36 @@ fn run_case(case: &Case) -> io::Result<Vec<String>> {
     Ok(judge(case, &data, lines))
 }
 
-#[test]
-fn corpus_cases() {
-    let outcomes: Vec<Vec<String>> = thread::scope(|scope| {
-        #[expect(
-            clippy::needless_collect,
-            reason = "perf-ok: every thread starts before the first join"
-        )]
-        let workers: Vec<_> = CASES
-            .iter()
-            .map(|case| scope.spawn(move || run_case(case)))
-            .collect();
-
-        workers
-            .into_iter()
-            .zip(CASES)
-            .map(|(worker, case)| match worker.join() {
-                Ok(Ok(errors)) => errors,
-                Ok(Err(error)) => vec![format!("{}: report failed: {error}", case.name)],
-                Err(_) => vec![format!("{}: report failed: panic", case.name)],
-            })
-            .collect()
-    });
-    let errors: Vec<String> = outcomes.into_iter().flatten().collect();
-
-    verdict(&format!("corpus ({} cases)", CASES.len()), &errors);
+macro_rules! corpus {
+ ($($test:ident => $name:literal,)+) => {
+ $(
+ #[test]
+ fn $test() -> io::Result<()> {
+ let case = CASES.iter().find(|case|case.name==$name).unwrap();
+ verdict(case.name, &run_case(case)?);
+ Ok(())
+ }
+ )+
+ #[test]
+ fn corpus_cases(){
+ assert_eq!(CASES.iter().map(|case|case.name).collect::<Vec<_>>(),[$($name,)+]);
+ }
+ };
+}
+corpus! {
+shm_focus_switch => "shm-focus-switch",
+full_upload => "full-upload",
+commit_storm => "commit-storm",
+idle_wakeups => "idle-wakeups",
+frame_callback_rate => "frame-callback-rate",
+duplicate_copy => "duplicate-copy",
+memory_growth => "memory-growth",
+memory_growth_profiler => "memory-growth-profiler",
+process_cpu_split => "process-cpu-split",
+overdraw => "overdraw",
+compose_blur => "compose-blur",
+profiler_overhead => "profiler-overhead",
+no_change_frames => "no-change-frames",
+fence_wait => "fence-wait",
+clean_typing => "clean-typing",
 }

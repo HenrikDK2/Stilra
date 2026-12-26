@@ -56,12 +56,13 @@ fn rows(rows: &[Row]) -> Vec<(u32, &str, &str, bool)> {
 
 #[test]
 fn notifications_delivery() {
-    stilra_journey::run(
+    stilra_journey::run_with_env(
         &NOTIFICATIONS_DELIVERY,
         Options::default(),
+        &[("WAYLAND_DEBUG", "client")],
         |journey: &mut Journey| {
             let mut desk = Desk::start();
-            desk.daemon(journey, DAEMON, "");
+            let daemon = desk.daemon(journey, DAEMON, "");
             let idle = journey.frame();
 
             // An ordinary notification shows, expires and stays in history unread.
@@ -85,6 +86,19 @@ fn notifications_delivery() {
             // Do Not Disturb holds the active toast, then coalesces missed ones.
             let active = desk.notify(journey, Note::new("Active", "Sticky"));
             journey.until_frame("the active toast", |frame| shown(frame, &idle));
+            journey.settle();
+            let commits = |j: &mut Journey| j.app(daemon).log().matches(".commit()").count();
+            let before = commits(journey);
+            assert!(before > 0);
+
+            let (_, snapshot) = desk.snapshot(journey);
+            assert!(snapshot.iter().any(|row| row.id == active && row.open));
+            journey.settle();
+            assert_eq!(
+                commits(journey),
+                before,
+                "a history query leaves the popup untouched"
+            );
             desk.history(journey, "SetDnd", vec![Value::Bool(true)]);
             journey.until_frame("DND to hide the toast", |frame| !shown(frame, &idle));
             desk.history(journey, "Dismiss", vec![Value::U32(active)]);

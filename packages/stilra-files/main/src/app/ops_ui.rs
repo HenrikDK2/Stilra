@@ -1,5 +1,6 @@
 mod clipboard;
 mod compress;
+mod creation;
 mod dialog;
 mod extract;
 mod field;
@@ -30,6 +31,12 @@ const QUEUE_LIMIT: usize = 64;
 const PROGRESS_INTERVAL_NS: u64 = 100_000_000;
 const CLOSE_WAIT_NS: u64 = 300_000_000;
 
+pub(super) struct Creation {
+    pub path: PathBuf,
+    pub progress: Arc<Progress>,
+    pub completed: bool,
+}
+
 struct Active {
     kind: Kind,
     progress: Arc<Progress>,
@@ -41,7 +48,7 @@ struct Active {
 pub(super) struct Operations {
     clipboard_available: bool,
     cut: HashMap<PathBuf, HashSet<OsString>>,
-    waiting: VecDeque<Option<Box<Job>>>,
+    waiting: VecDeque<queue::Waiting>,
     active: Option<Active>,
     paused: Option<Box<Job>>,
     dialog: Option<Dialog>,
@@ -49,7 +56,7 @@ pub(super) struct Operations {
     delete_request: u64,
     name: Option<NameEdit>,
     /// Name just created here; selected and revealed once the watch lists it.
-    pub(super) created: Option<OsString>,
+    pub(super) created: Option<Creation>,
     compress: Option<compress::CompressEdit>,
     archive: extract::ArchiveUi,
     folder: Option<Box<extract::DestinationEdit>>,
@@ -61,33 +68,7 @@ pub(super) struct Operations {
     close_due_ns: Option<u64>,
 }
 
-impl Drop for Operations {
-    fn drop(&mut self) {
-        if let Some(active) = &self.active {
-            active.progress.force_cancel();
-        }
-    }
-}
-
 impl App {
-    /// Cancel active work and return the monotonic nanosecond deadline for closing.
-    pub(super) fn finish_operations_on_close(&mut self, now_ns: u64) -> Option<u64> {
-        self.ops.waiting.clear();
-
-        if self.ops.paused.take().is_some() {
-            self.ops.active = None;
-        }
-
-        let active = self.ops.active.as_ref()?;
-        active.progress.cancel();
-        let due = *self.ops.close_due_ns.get_or_insert(now_ns + CLOSE_WAIT_NS);
-
-        if now_ns >= due {
-            active.progress.force_cancel();
-        }
-        (now_ns < due).then_some(due)
-    }
-
     pub(super) fn operation_action(&mut self, action: Action) {
         match action {
             Action::ExtractTo => {
@@ -117,10 +98,18 @@ impl App {
                 let sources = self.selected_paths();
 
                 if !sources.is_empty() {
-                    if action == Action::Delete || files_ops::places::in_trash(self.current()) {
+                    if action == Action::Delete {
                         self.confirm_delete(sources);
                     } else {
-                        self.enqueue(Job::new(Kind::Trash, sources, None));
+                        let (trashed, ordinary): (Vec<_>, Vec<_>) = sources
+                            .into_iter()
+                            .partition(|path| files_ops::places::in_trash(path));
+                        if !ordinary.is_empty() {
+                            self.enqueue(Job::new(Kind::Trash, ordinary, None));
+                        }
+                        if !trashed.is_empty() {
+                            self.confirm_delete(trashed);
+                        }
                     }
                 }
             }
@@ -149,8 +138,7 @@ impl App {
             .iter()
             .copied()
             .filter(|&id| entries.selected(id))
-            .filter_map(|id| entries.name(id))
-            .map(|name| self.current().join(name))
+            .filter_map(|id| entries.path(self.current(), id))
             .collect()
     }
 
@@ -162,10 +150,13 @@ impl App {
                 self.ops.dialog = Some(Dialog::conflict(details));
             }
             Notice::Error(error) => {
+                self.settle_creation(&job, false);
+                let source = job.failed_source.as_deref();
                 self.trace.emit(format_args!("files-op-error {error}"));
                 self.report(format!("Could not {}: {error}", job.kind.label()));
                 let mut dialog = Dialog::error(
                     job.kind,
+                    source,
                     error,
                     matches!(job.kind, Kind::Undo | Kind::Redo | Kind::Extract),
                     job.can_elevate().then_some(job.kind),
@@ -178,6 +169,7 @@ impl App {
                 self.ops.dialog = Some(dialog);
             }
             Notice::Done(status) => {
+                self.settle_creation(&job, status == "ok" && job.completed == job.total);
                 self.trace.emit(format_args!(
                     "files-op-done kind={} status={status}",
                     job.kind.label()
@@ -185,6 +177,9 @@ impl App {
                 self.ops.active = None;
                 self.ops.dialog = None;
                 self.space_after_change();
+                if self.search.active() {
+                    self.start_path_search(true);
+                }
 
                 if job.affects_trash() {
                     self.queue_places();

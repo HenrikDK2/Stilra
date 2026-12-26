@@ -18,6 +18,7 @@ pub struct Events {
 /// Registered analyzer kinds by event name.
 #[derive(Default, Debug)]
 pub struct Analyzer {
+    pub services: Vec<(String, Value)>,
     buckets: HashMap<String, Vec<Event>>,
 }
 

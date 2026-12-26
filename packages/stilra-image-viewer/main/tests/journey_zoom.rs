@@ -9,7 +9,7 @@ const ZOOM: Meta = Meta {
     doc: "docs/usage/apps.md#image-viewer",
     paths: &[
         "packages/stilra-image-viewer/main",
-        "libs/toolkit/ui/src/widgets/image_view",
+        "libs/toolkit/ui/previews/src/widgets/image_view",
         "libs/toolkit/raster",
     ],
     replaces: "",
@@ -123,6 +123,7 @@ fn image_viewer_zoom() {
         journey.frames(60);
         journey.until_frame("the dusk picture", |frame: &Frame| {
             files_a::span(frame, centre.1, BLUE).is_none()
+                && files_a::pixel(frame, centre.0, centre.1 + stage_height * 2 / 5) == [21, 27, 42]
                 && files_a::pixel(frame, centre.0, y + 56) != files_a::pixel(frame, x + 14, y + 56)
         });
         let stage = (x + 12, y + 52, width - 24);

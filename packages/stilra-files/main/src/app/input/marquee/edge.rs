@@ -35,10 +35,9 @@ impl App {
         if step == 0 || !marquee.active {
             marquee.scroll_due = None;
         } else {
-            let scale = u64::from(stilra_os::time::scale());
             marquee
                 .scroll_due
-                .get_or_insert_with(|| monotonic_ns() + STEP_NS * scale);
+                .get_or_insert_with(|| scroll_due(monotonic_ns(), stilra_os::time::scale()));
         }
     }
 
@@ -55,4 +54,14 @@ impl App {
 
         self.input.marquee.as_ref()?.scroll_due
     }
+}
+
+fn scroll_due(now: u64, rate: u32) -> u64 {
+    now.saturating_add(stilra_os::time::interval_ns(STEP_NS, rate))
+}
+
+#[test]
+fn edge_scroll_steps_sooner_on_the_accelerated_clock() {
+    assert_eq!(scroll_due(10, 1), 16_000_010);
+    assert_eq!(scroll_due(10, 4), 4_000_010);
 }

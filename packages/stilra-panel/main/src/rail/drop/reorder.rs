@@ -13,6 +13,9 @@ impl State {
             return false;
         };
 
+        let Some(device) = drop.device.as_ref() else {
+            return false;
+        };
         let Some(screen) = self.screens.get_mut(output) else {
             return false;
         };
@@ -86,8 +89,7 @@ impl State {
                     .create_data_source(&self.text_queue, protocol::Source);
                 source.offer(DOCK_TILE.into());
                 source.set_actions(DndAction::Copy);
-                drop.device
-                    .start_drag(Some(&source), surface, None, press.serial);
+                device.start_drag(Some(&source), surface, None, press.serial);
                 drop.source = Some((source, press.key));
                 screen.close_tip();
                 screen.hover_rail(None);

@@ -26,6 +26,7 @@ mod journey_picker;
 mod journey_removable;
 mod journey_restart;
 mod journey_scroll;
+mod journey_search;
 mod journey_sharing;
 mod journey_trash;
 mod journey_viewer;

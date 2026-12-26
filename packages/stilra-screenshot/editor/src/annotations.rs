@@ -3,6 +3,8 @@ use stilra_ui::{Painter, Rect, Rgba, Text, text::Style};
 
 mod effect;
 mod history;
+#[cfg(test)]
+mod tests;
 
 use history::History;
 
@@ -119,10 +121,7 @@ impl Annotations {
     }
 
     pub(super) fn select(&mut self, point: Point) -> Option<(Tool, Rgba, i32)> {
-        self.selected = self
-            .marks
-            .iter()
-            .rposition(|mark| mark.outline().contains(point.0, point.1));
+        self.selected = self.marks.iter().rposition(|mark| mark.hit(point));
         let mark = &self.marks[self.selected?];
 
         Some((mark.tool, mark.color, mark.width))
@@ -172,6 +171,18 @@ impl Annotations {
 }
 
 impl Mark {
+    fn hit(&self, (x, y): Point) -> bool {
+        if !self.outline().contains(x, y) {
+            return false;
+        }
+
+        if matches!(self.tool, Tool::Highlighter | Tool::Arrow) {
+            return self
+                .mask(Rect::new(x, y, 1, 1))
+                .is_some_and(|(_, mask, _)| mask.pixels[0] != 0);
+        }
+        true
+    }
     fn outline(&self) -> Rect {
         let (x, y) = self.points[0];
 
@@ -190,17 +201,34 @@ impl Mark {
             .fold(self.area(), |area, &(x, y)| {
                 area.union(Rect::new(x, y, 1, 1))
             })
-            .inset(-self.width.max(4))
+            .inset(-match self.tool {
+                Tool::Arrow => self.width * 5,
+                Tool::Highlighter => self.width * 2,
+                _ => self.width.max(4),
+            })
     }
 
     fn area(&self) -> Rect {
         let (x, y) = self.points[0];
         let (end_x, end_y) = self.points[self.points.len() - 1];
 
-        Rect::from_edges(x.min(end_x), y.min(end_y), x.max(end_x), y.max(end_y))
+        let inclusive = i32::from(self.tool.effect() && self.points.len() > 1);
+        Rect::from_edges(
+            x.min(end_x),
+            y.min(end_y),
+            x.max(end_x) + inclusive,
+            y.max(end_y) + inclusive,
+        )
     }
 
     fn stroke(&self, painter: &mut Painter<'_>, bounds: Rect) {
+        if let Some((area, mask, color)) = self.mask(bounds) {
+            painter
+                .canvas
+                .composite(&mask, area.x, area.y, Color::from(color));
+        }
+    }
+    fn mask(&self, bounds: Rect) -> Option<(Rect, Mask, Rgba)> {
         let (width, color) = if self.tool == Tool::Highlighter {
             (
                 self.width * 4,
@@ -223,7 +251,7 @@ impl Mark {
         let area = area.inset(-width * 5).intersection(bounds);
 
         if area.is_empty() {
-            return;
+            return None;
         }
 
         let local = |(x, y): Point| ((x - area.x) as f32, (y - area.y) as f32);
@@ -253,9 +281,7 @@ impl Mark {
             mask.stroke(&path, width as f32, Cap::Round);
         }
 
-        painter
-            .canvas
-            .composite(&mask, area.x, area.y, Color::from(color));
+        Some((area, mask, color))
     }
 
     fn shape(&self, path: &mut Path, area: Rect) {

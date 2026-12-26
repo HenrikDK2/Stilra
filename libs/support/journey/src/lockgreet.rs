@@ -155,8 +155,30 @@ pub fn record_keys<C: Compositor>(
 /// A helper that holds authentication open until it is killed, and a reader of its FIFO.
 pub struct Pending {
     pub helper: PathBuf,
-    events: Receiver<()>,
+    events: Receiver<std::io::Result<()>>,
     connected: bool,
+}
+
+fn observe(
+    sender: &mpsc::Sender<std::io::Result<()>>,
+    reader: std::io::Result<impl Read>,
+) -> Result<(), mpsc::SendError<std::io::Result<()>>> {
+    let mut reader = match reader {
+        Ok(reader) => reader,
+        Err(error) => return sender.send(Err(error)),
+    };
+    sender.send(Ok(()))?;
+    sender.send(std::io::copy(&mut reader, &mut std::io::sink()).map(drop))
+}
+
+fn pending_event(events: &Receiver<std::io::Result<()>>) -> std::io::Result<bool> {
+    match events.try_recv() {
+        Ok(result) => result.map(|()| true),
+        Err(mpsc::TryRecvError::Empty) => Ok(false),
+        Err(mpsc::TryRecvError::Disconnected) => {
+            Err(std::io::Error::other("pending-auth disconnected"))
+        }
+    }
 }
 
 impl Pending {
@@ -171,11 +193,9 @@ impl Pending {
 
         // Opening blocks until the helper opens its end; reading ends at its last close.
         std::thread::spawn(move || {
-            let mut reader = fs::File::open(&fifo).expect("open pending-auth");
-            let _ = sender.send(());
-            let mut rest = Vec::new();
-            let _ = reader.read_to_end(&mut rest);
-            let _ = sender.send(());
+            if let Err(error) = observe(&sender, fs::File::open(&fifo)) {
+                eprintln!("pending-auth: {error}");
+            }
         });
 
         Self {
@@ -188,7 +208,7 @@ impl Pending {
     /// Whether the helper holds its end (authentication is in progress); never blocks.
     pub fn connected(&mut self) -> bool {
         if !self.connected {
-            self.connected = self.events.try_recv().is_ok();
+            self.connected = pending_event(&self.events).expect("observe pending-auth");
         }
 
         self.connected
@@ -198,7 +218,7 @@ impl Pending {
     pub fn ended(&mut self) -> bool {
         assert!(self.connected, "the helper connected first");
 
-        self.events.try_recv().is_ok()
+        pending_event(&self.events).expect("observe pending-auth")
     }
 }
 
@@ -363,4 +383,17 @@ impl<S: Send + 'static> Worker<S> {
 
         value.expect("answered")
     }
+}
+
+#[test]
+fn failed_read_or_lost_channel_is_not_completion() {
+    let (sender, events) = mpsc::channel();
+    observe(&sender, Ok(fs::File::open("/").unwrap())).unwrap();
+    assert!(pending_event(&events).unwrap());
+    assert!(pending_event(&events).is_err());
+    drop(sender);
+    assert!(pending_event(&events).is_err());
+    let (sender, events) = mpsc::channel();
+    drop(events);
+    assert!(observe(&sender, Ok(std::io::empty())).is_err());
 }

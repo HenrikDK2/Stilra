@@ -10,7 +10,7 @@ mod testlog;
 mod wrap;
 
 use std::fs::File;
-use std::io::{self, Write as _};
+use std::io::{self, BufReader, Seek as _, Write as _};
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Command, ExitCode};
 use std::time::Instant;
@@ -72,22 +72,22 @@ fn run(mut args: Vec<String>) -> io::Result<(String, i32)> {
     } else {
         None
     };
-    let (file, path) = log::create(&std::env::current_dir()?)?;
+
+    let (mut file, path) = log::create(&std::env::current_dir()?)?;
     let written = file.try_clone()?;
     let started = Instant::now();
     let code = execute(&args, written)?;
     let seconds = started.elapsed().as_secs_f64();
     let path = path.display().to_string();
-    let bytes = std::fs::read(&path)?;
+    file.rewind()?;
     let text = report::Run {
         kind,
         command: &command,
         code,
-        log: &String::from_utf8_lossy(&bytes),
         log_path: &path,
         seconds,
     }
-    .report();
+    .report(BufReader::new(&file))?;
     Ok((text, code))
 }
 

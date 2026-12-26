@@ -2,6 +2,8 @@ mod folder_sizes;
 mod metadata;
 mod missed;
 mod size_cache;
+mod visits;
+mod watches;
 
 use std::{
     collections::{BTreeSet, HashSet},
@@ -32,6 +34,7 @@ pub(super) enum Direction {
 
 pub(super) struct Navigation {
     pub history: History,
+    pub installed_generation: Option<u64>,
     pub pending: Option<Visit>,
     pub generation: u64,
     pub watch: Option<WatchId>,
@@ -47,7 +50,7 @@ pub(super) struct Navigation {
     metadata_start: u64,
     /// Dirty names stay owned until their reply, including across an interrupted visit.
     inflight_changes: BTreeSet<OsString>,
-    retired: HashSet<WatchId>,
+    pub(super) retired: HashSet<WatchId>,
     during_listing: missed::Missed,
 }
 
@@ -65,6 +68,7 @@ impl Navigation {
     pub fn new(path: PathBuf) -> Self {
         Self {
             history: History::new(path),
+            installed_generation: None,
             pending: None,
             generation: 1,
             watch: None,
@@ -103,6 +107,7 @@ impl Navigation {
     }
 
     pub fn show(&mut self, pending: Visit) {
+        self.installed_generation = Some(self.generation);
         if pending.path != self.history.path() {
             self.changed.clear();
         }
@@ -151,8 +156,6 @@ impl App {
     }
 
     pub fn navigate(&mut self, path: PathBuf, direction: Direction) {
-        self.cancel_marquee();
-        self.dismiss_name();
         let next = self.navigation.generation.wrapping_add(1).max(2);
         let device = self.mounts.device(&path);
         let sized = self.settings.sort.column == Column::Size;
@@ -169,34 +172,48 @@ impl App {
             Task::List(path.clone(), self.settings.sort)
         };
 
-        if self.lanes.load(next, device, Priority::Listing, task) {
-            self.lanes.cancel(self.navigation.generation);
-            if !matches!(direction, Direction::Reload) {
-                let current = self.navigation.history.path();
-                self.navigation
-                    .size_cache
-                    .remember(current, &self.list.entries);
-            }
+        let queued = self.lanes.load(next, device, Priority::Listing, task);
+        if let Err(message) = visits::accept_visit(queued, &path, || {
+            self.cancel_marquee();
+            self.dismiss_name();
+            self.cancel_save_check();
+            self.ops.created = None;
+        }) {
+            self.started = true;
+            self.report(message);
+            return;
+        }
+        self.lanes.cancel(self.navigation.generation);
+        self.cancel_path_search();
+        if !matches!(direction, Direction::Reload) {
+            let current = self.navigation.history.path();
+            self.navigation
+                .size_cache
+                .remember(current, self.search.folder_entries(&self.list.entries));
+        }
 
-            self.navigation.begin(
-                next,
-                Visit {
-                    path,
-                    direction,
-                    start: monotonic_ns(),
-                    sized,
-                    rescan_before_visit: false,
-                },
-            );
+        self.navigation.begin(
+            next,
+            Visit {
+                path,
+                direction,
+                start: monotonic_ns(),
+                sized,
+                rescan_before_visit: false,
+            },
+        );
 
-            if !self.status.is_empty() {
-                self.status.clear();
-                self.damage.add(self.layout.footer);
-            }
+        if !self.status.is_empty() {
+            self.status.clear();
+            self.damage.add(self.layout.footer);
         }
     }
 
     pub fn relative_navigation(&mut self, direction: Direction) {
+        if matches!(direction, Direction::Reload) && self.search.active() {
+            self.start_path_search(true);
+            return;
+        }
         let path = match direction {
             Direction::Back => self.navigation.history.back(),
             Direction::Forward => self.navigation.history.forward(),
@@ -215,31 +232,22 @@ impl App {
         result: std::io::Result<Entries>,
         watch: Option<WatchId>,
     ) {
-        if generation != self.navigation.generation {
-            self.navigation.retired.extend(watch);
-            self.release_directory_watches();
-            return;
-        }
-
-        let Some(visit) = self.navigation.pending.take() else {
-            return;
-        };
-
-        let sized = visit.sized;
-
-        match result {
-            Ok(entries) => {
-                if sized {
-                    self.navigation.size_cache.remember(&visit.path, &entries);
+        match self.navigation.complete_listing(generation, result) {
+            Ok(Some((visit, entries))) => {
+                self.install_listing(visit, entries, watch);
+            }
+            Ok(None) => {
+                self.navigation.retired.extend(watch);
+                self.release_directory_watches();
+                return;
+            }
+            Err(message) => {
+                self.navigation.retired.extend(watch);
+                if self.search.active() {
+                    self.start_path_search(true);
                 }
 
-                self.install_listing(visit, entries, watch);
-                self.navigation.size_settled = sized;
-            }
-            Err(error) => {
-                self.navigation.failed(&visit);
-                self.navigation.retired.extend(watch);
-                self.report(format!("Could not open {}: {error}", visit.path.display()));
+                self.report(message);
                 self.pathbar.failed = self.pathbar.edit.is_some();
                 self.started = true;
                 self.invalidate();
@@ -250,19 +258,15 @@ impl App {
         self.release_directory_watches();
     }
 
-    fn release_directory_watches(&mut self) {
-        if self.navigation.pending.is_none() {
-            for watch in self.navigation.retired.drain() {
-                if Some(watch) != self.navigation.watch
-                    && !self.sidebar.watched.iter().any(|entry| entry.id == watch)
-                {
-                    let _ = self.watch.remove(watch);
-                }
-            }
-        }
+    pub(super) fn release_directory_watches(&mut self) {
+        self.navigation
+            .release_unused(&self.watch, self.services.places_pending, |id| {
+                self.sidebar.watched.iter().any(|entry| entry.id == id)
+            });
     }
 
     fn install_listing(&mut self, visit: Visit, mut entries: Entries, watch: Option<WatchId>) {
+        self.restore_folder_view();
         let reload = matches!(visit.direction, Direction::Reload) && visit.path == self.current();
         if reload {
             entries.inherit_directory_sizes(&self.list.entries);
@@ -284,7 +288,9 @@ impl App {
 
         self.navigation.show(visit);
         self.navigation.catch_up();
+        self.dismiss_name();
         self.list.reset_for_visit(entries, reload);
+        self.queue_file_types();
         self.reset_thumbnails();
         self.filter.clear();
         self.pathbar.edit = None;

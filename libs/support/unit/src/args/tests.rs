@@ -38,3 +38,24 @@ fn unknown_options_and_missing_values_fail() {
     assert!(Args::parse(["--bogus".to_owned()].into_iter()).is_err());
     assert!(Args::parse(["--skip".to_owned()].into_iter()).is_err());
 }
+
+#[test]
+fn rejects_fake_success_flags() {
+    for line in [
+        "--exact=false",
+        "--list=0",
+        "--format json",
+        "--bench",
+        "--test-threads 0",
+        "--logfile log",
+        "--report-time",
+        "--show-output",
+        "--ignored --include-ignored",
+        "--skip --exact",
+    ] {
+        assert!(
+            Args::parse(line.split_whitespace().map(str::to_owned)).is_err(),
+            "{line}"
+        );
+    }
+}

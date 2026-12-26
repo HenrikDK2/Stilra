@@ -34,10 +34,17 @@ pub(super) struct HostPixels {
     read: Cell<Option<PixelRead>>,
 }
 
+#[cfg(test)]
+thread_local! { static FAIL_IMPORT: Cell<bool> = const { Cell::new(false) }; }
+
 impl HostPixels {
     /// Imports `pin` as one transfer buffer. Fails when the device cannot
     /// import pages aligned at less than its minimum import alignment.
     pub(super) fn import(graphics: &Rc<QuadPipelines>, pin: &PixelPin, usage: u32) -> Result<Self> {
+        #[cfg(test)]
+        if FAIL_IMPORT.replace(false) {
+            return Err(Error::other("injected host import failure"));
+        }
         let device = &graphics.device;
 
         if !device.host_import {
@@ -52,8 +59,7 @@ impl HostPixels {
         }
 
         let alignment = limits.alignment;
-        // SAFETY: Linux getpagesize has no preconditions and returns a positive power of two.
-        let page = unsafe { getpagesize() } as usize;
+        let page = stilra_sys::memory::page_size();
 
         if alignment > page || !pin.address().is_multiple_of(alignment) {
             return Err(Error::other("pixel pages are not importable"));
@@ -171,10 +177,6 @@ impl Drop for HostPixels {
     }
 }
 
-unsafe extern "C" {
-    fn getpagesize() -> i32;
-}
-
 impl Canvas {
     /// Frees orphaned imports, retaining any used by the current recording.
     pub(super) fn retire_orphaned_pixels(&mut self) {
@@ -223,7 +225,7 @@ impl Uploads<'_> {
             .textures
             .get(&id)
             .ok_or_else(|| Error::other("unknown texture"))?;
-        if texture.pixel_bytes != 4 || canvas.host_pixels_failed {
+        if texture.pixel_bytes != 4 {
             return Ok(false);
         }
         let size = texture.logical_size();
@@ -266,7 +268,6 @@ impl Uploads<'_> {
                     );
                 }
                 Err(_) => {
-                    canvas.host_pixels_failed = true;
                     return Ok(false);
                 }
             }

@@ -42,7 +42,7 @@ impl Selector {
 
 struct Rule {
     selectors: Vec<Selector>,
-    declarations: Vec<(String, String)>,
+    declarations: Vec<Declaration>,
 }
 
 #[derive(Default)]
@@ -77,18 +77,37 @@ impl Stylesheet {
         }
     }
 
-    /// Declarations of every matching rule, in source order.
-    pub fn matching(&self, element: &Element) -> Vec<(String, String)> {
-        self.rules
-            .iter()
-            .filter(|rule| {
-                rule.selectors
-                    .iter()
-                    .any(|selector| selector.matches(element))
-            })
-            .flat_map(|rule| rule.declarations.iter().cloned())
-            .collect()
+    /// Matching declarations in cascade order, weakest first. Importance
+    /// precedes specificity, inline styles outrank selectors at equal
+    /// importance, and source order breaks ties.
+    pub fn matching(&self, element: &Element) -> impl Iterator<Item = (String, String)> {
+        let mut matches = Vec::new();
+        for rule in &self.rules {
+            let specificity = rule
+                .selectors
+                .iter()
+                .filter(|s| s.matches(element))
+                .map(|s| 2 * u8::from(s.class.is_some()) + u8::from(s.tag.is_some()))
+                .max();
+            if let Some(rank) = specificity {
+                matches.extend(rule.declarations.iter().cloned().map(|d| (rank, d)));
+            }
+        }
+
+        if let Some(inline) = element.attribute("style") {
+            matches.extend(declarations(inline).into_iter().map(|d| (4, d)));
+        }
+
+        matches.sort_by_key(|(rank, d)| (d.important, *rank));
+        matches.into_iter().map(|(_, d)| (d.name, d.value))
     }
+}
+
+#[derive(Clone)]
+struct Declaration {
+    name: String,
+    value: String,
+    important: bool,
 }
 
 fn strip_comments(text: &str) -> String {
@@ -107,15 +126,20 @@ fn strip_comments(text: &str) -> String {
 }
 
 /// Splits `name: value; name: value` into trimmed pairs.
-pub fn declarations(text: &str) -> Vec<(String, String)> {
+fn declarations(text: &str) -> Vec<Declaration> {
     text.split(';')
         .filter_map(|declaration| declaration.split_once(':'))
         .map(|(name, value)| {
-            let value = value.trim().trim_end_matches("!important").trim();
-
-            (name.trim().to_owned(), value.to_owned())
+            let important = value
+                .rsplit_once('!')
+                .filter(|(_, end)| end.trim().eq_ignore_ascii_case("important"));
+            Declaration {
+                name: name.trim().to_owned(),
+                value: important.map_or(value, |(v, _)| v).trim().to_owned(),
+                important: important.is_some(),
+            }
         })
-        .filter(|(name, _)| !name.is_empty())
+        .filter(|d| !d.name.is_empty())
         .collect()
 }
 

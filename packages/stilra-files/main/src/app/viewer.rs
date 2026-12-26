@@ -71,9 +71,8 @@ impl App {
             .iter()
             .copied()
             .filter(|&id| matches!(entries.kind(id), Some(Kind::File | Kind::Link)))
-            .filter_map(|id| entries.name(id))
-            .filter(|name| supported_path(Path::new(name)))
-            .map(|name| self.current().join(name))
+            .filter_map(|id| entries.path(self.current(), id))
+            .filter(|path| supported_path(path))
             .collect();
         let index = paths
             .iter()

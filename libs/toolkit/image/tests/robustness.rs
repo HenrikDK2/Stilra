@@ -111,6 +111,10 @@ fn decoders_survive_damaged_files() {
     ];
     samples.extend(tiffs.iter().map(Vec::as_slice));
 
+    for bytes in &samples {
+        assert!(decode(bytes).is_ok());
+    }
+
     robustness_capped("image", &samples, IMAGE_CAP, |bytes| {
         let _ = decode(bytes);
     });
@@ -155,4 +159,14 @@ fn webp_survives_damaged_files() {
     robustness_capped("webp", &samples, IMAGE_CAP, |bytes| {
         let _ = decode(bytes);
     });
+}
+
+#[test]
+fn jpeg_fixture_names_describe_sampling() {
+    for bytes in [BASELINE_JPEG, PROGRESSIVE_JPEG] {
+        let full = decode(bytes).unwrap();
+        assert_eq!((full.width, full.height), (33, 17));
+        let reduced = stilra_image::decode_jpeg(bytes, stilra_image::JpegScale::Eighth, 1).unwrap();
+        assert_eq!((reduced.width, reduced.height), (5, 3));
+    }
 }

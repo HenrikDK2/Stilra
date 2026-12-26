@@ -147,6 +147,7 @@ impl Desktop {
         space.index = target.opening_slot.unwrap_or_else(|| space.tiled());
         space.focus_selection = FocusSelection::Remembered;
         space.windows.insert(space.index, window);
+        self.by_window.insert(id, workspace);
         self.focused = target.monitor;
 
         if source != workspace {

@@ -1,6 +1,11 @@
 //! Abandoned tickets must release only jobs still owned by the queue.
 
 use super::*;
+use stilra_sys_vulkan::vk::Canvas;
+type Job = super::Job<Canvas>;
+type ShmCopies = super::ShmCopies<Canvas>;
+type Record = super::Record<Canvas>;
+type Part = super::Part<Canvas>;
 use std::sync::{Mutex, OnceLock};
 
 const PIXEL_BYTES: usize = 8 << 20;

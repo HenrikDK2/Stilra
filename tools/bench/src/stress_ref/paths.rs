@@ -46,7 +46,10 @@ fn directory(path: &Path) -> io::Result<()> {
             "output path is not a plain directory: {}",
             path.display()
         ))),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => fs::create_dir(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => match fs::create_dir(path) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => directory(path),
+            result => result,
+        },
         Err(error) => Err(error),
     }
 }

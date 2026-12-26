@@ -4,7 +4,8 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-stilra-os.workspace = true
+stilra-file-uri.workspace = true
+stilra-os-files.workspace = true
 
 [lints]
 workspace = true

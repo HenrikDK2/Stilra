@@ -29,7 +29,7 @@ use extract::Extraction;
 pub(crate) use item::Item;
 use relocate::relocate;
 use sharing::Sharing;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 use transfer::{Conflict, Transfer};
 use undo::{Change, Created, History};
 
@@ -146,6 +146,7 @@ pub struct Job {
     extract: Option<Extraction>,
     archive_to_trash: Option<Box<(PathBuf, Stamp)>>,
     pub archive_warning: Option<String>,
+    pub failed_source: Option<PathBuf>,
     stage: Option<Stage>,
     pub(crate) compress: Option<Box<Compression>>,
     answers: [Option<Answer>; 2],
@@ -182,6 +183,7 @@ impl Job {
             extract: None,
             archive_to_trash: None,
             archive_warning: None,
+            failed_source: None,
             stage: None,
             compress: None,
             elevation: Default::default(),

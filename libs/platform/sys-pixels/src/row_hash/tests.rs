@@ -226,6 +226,18 @@ fn append_wide_batch_matches_append_on_wide_rows() {
     }
     let mut normal = Vec::new();
     let mut batched = Vec::new();
+    if !is_x86_feature_detected!("aes") {
+        assert!(!append(&storage, stride, width, &mut normal));
+        assert!(!append_wide_batch(
+            &storage,
+            stride,
+            width,
+            &mut batched,
+            true
+        ));
+        assert!(normal.is_empty() && batched.is_empty());
+        return;
+    }
     assert!(append(&storage, stride, width, &mut normal));
     assert!(append_wide_batch(
         &storage,

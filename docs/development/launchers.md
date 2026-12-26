@@ -1,18 +1,24 @@
 # Developer launcher preparation
 
-How scripts build and cache the developer tools. [Setup](README.md) follows CI's Just version.
+Use [CI’s Just version](README.md).
 
 ## Host tools
 
 `stilra-dev`, `stilra-bench` and `stilra-launch` run the artifact Cargo selected, including custom targets. A nonempty `STILRA_*_BIN` override skips preparation, except for `just check-docs`, which always validates.
 
-The validator, the std-only [launcher](../../tools/launcher) crate, is compiled with plain `rustc` (`tools/scripts/dev/lib/launcher`) into `~/.cache/stilra-launcher` or `$XDG_CACHE_HOME`. Only supported pinned graphs and configurations skip Cargo; unsupported compiler or dependency reuse stops validation. Rebuild only untrusted development artifacts, preserving releases.
+Plain `rustc` builds the [launcher](../../tools/launcher) under `$XDG_CACHE_HOME/stilra-launcher` (default `~/.cache/stilra-launcher`). Only supported pinned graphs and configurations skip Cargo. Unsupported compilers or dependencies stop validation. Keep releases intact.
+
+Validated tools use `stilra-host`, which inherits `dev` inside the selected Cargo target and build directories. Refreshes can clean unverified tool packages there while nextest continues running previously discovered tests. The launched command keeps its own profile.
+
+Checkouts reuse verified `run` and `kit` binaries keyed by source, configuration and compiler. `STILRA_TOOL_STORE=0` disables sharing.
 
 ## Nix preparation
 
 `dev` checks the GC-root profile and unlocks before the caller runs. Failed or cancelled preparation leaves no environment. `cloud-nix-prep` keeps existing configuration and aborts on read errors. `dev` runs `shallow-share` for linked worktrees of a shallow clone; without it Nix misses git objects.
 
 ## Native caches and worktrees
+
+Local Nix builds (`just build-dev`, `just run cargo …`, `tools/scripts/dev/dev cargo …`) share eligible debug registry libraries through sccache. Workspace builds stay incremental. Automatic caching skips compiler overrides in Cargo configuration or the environment and commands using `--config`. `STILRA_SCCACHE=0` disables sharing. CI and native cloud opt in with `STILRA_SCCACHE=deps`.
 
 Canonical checkout keys over 230 bytes are hashed. Explicit targets stay private. `seed-target` skips busy caches, primary checkouts, private targets and configs naming a linker path, and builds `stilra-launch` outside the worktree target. Cloud scripts (`cloud-env`, `doctor` and siblings) wrap `stilra-dev` subcommands.
 

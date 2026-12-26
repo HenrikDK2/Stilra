@@ -22,7 +22,7 @@ pub struct Row {
     pub submenu: bool,
     pub toggle: Option<Toggle>,
     pub icon_name: String,
-    pub icon_data: Option<stilra_icons::PixelIcon>,
+    pub icon_data: Option<stilra_icons_pixels::PixelIcon>,
 }
 
 /// The kind and state of a menu toggle.
@@ -63,7 +63,7 @@ impl Row {
         let icon_data = match properties.get("icon-data") {
             _ if *remaining == 0 => None,
             Some(Value::Bytes(bytes)) if bytes.len() <= 256 * 1024 => {
-                stilra_icons::PixelIcon::png_with_raster_limit(bytes, ROW_RASTERS)
+                stilra_icons_pixels::PixelIcon::png_with_raster_limit(bytes, ROW_RASTERS)
             }
             Some(Value::Array(_, bytes)) if bytes.len() <= 256 * 1024 => {
                 let bytes: Vec<_> = bytes
@@ -73,7 +73,7 @@ impl Row {
                         _ => None,
                     })
                     .collect();
-                stilra_icons::PixelIcon::png_with_raster_limit(&bytes, ROW_RASTERS)
+                stilra_icons_pixels::PixelIcon::png_with_raster_limit(&bytes, ROW_RASTERS)
             }
             _ => None,
         }

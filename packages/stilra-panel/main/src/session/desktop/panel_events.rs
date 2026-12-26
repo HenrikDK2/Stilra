@@ -144,12 +144,20 @@ impl State {
     }
 
     fn show_panel(&mut self, origin: panel::Origin) {
-        let output = self
-            .seat
-            .keyboard_focus()
-            .or(self.seat.pointer_focus())
-            .map(|key| key.output)
-            .or_else(|| self.screens.iter().next().map(|(id, _)| id));
+        let focused = self
+            .screens
+            .outputs()
+            .iter()
+            .find(|output| !self.focused_output.is_empty() && output.name() == self.focused_output)
+            .map(|output| output.id());
+        let output = show_output(
+            [
+                focused,
+                self.seat.keyboard_focus().map(|key| key.output),
+                self.seat.pointer_focus().map(|key| key.output),
+            ],
+            || self.screens.iter().map(|(id, _)| id),
+        );
 
         if let Some(screen) = output.and_then(|id| self.screens.get_mut(id)) {
             screen.show(origin);
@@ -189,7 +197,8 @@ impl Dispatch<WmPanelV1, ()> for State {
             panel::Event::LaunchAppImageMapped { id, app_id } => {
                 state.desktop.launches.matched_app_image(id, app_id);
             }
-            panel::Event::NotificationHold { .. } | panel::Event::FocusedOutput { .. } => {}
+            panel::Event::NotificationHold { .. } => {}
+            panel::Event::FocusedOutput { name } => state.focused_output = name,
             panel::Event::PrimaryOutput { name } => state.primary = name,
             panel::Event::SessionActions { lock, power } => {
                 state.session_actions = crate::dashboard::drawer::Header {
@@ -198,6 +207,7 @@ impl Dispatch<WmPanelV1, ()> for State {
                 };
             }
             panel::Event::Brightness { percent } => {
+                state.desktop.updates.brightness = true;
                 state.color.brightness = u8::try_from(percent).ok();
             }
             panel::Event::NightLight { on, .. } => state.color.night_light = Some(on != 0),
@@ -257,4 +267,24 @@ impl Dispatch<WmPanelV1, ()> for State {
             },
         }
     }
+}
+
+fn show_output<I: Iterator<Item = u32>>(
+    candidates: [Option<u32>; 3],
+    available: impl Fn() -> I,
+) -> Option<u32> {
+    candidates
+        .into_iter()
+        .flatten()
+        .find(|id| available().any(|shown| shown == *id))
+        .or_else(|| available().next())
+}
+
+#[test]
+fn show_prefers_compositor_output_and_skips_stale_history() {
+    let shown = || [1, 2, 3].into_iter();
+    assert_eq!(show_output([Some(3), Some(2), Some(1)], shown), Some(3));
+    assert_eq!(show_output([Some(7), Some(8), Some(2)], shown), Some(2));
+    assert_eq!(show_output([None, None, None], shown), Some(1));
+    assert_eq!(show_output([Some(1), None, None], std::iter::empty), None);
 }

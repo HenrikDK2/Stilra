@@ -17,18 +17,34 @@ pub fn crc32(data: &[u8]) -> u32 {
     !crc
 }
 
-/// Decompress a zlib stream (header, deflate blocks, Adler-32 not verified).
-pub fn decompress(data: &[u8]) -> Result<Vec<u8>> {
-    if data.len() < 2
+/// Adler-32 (RFC 1950).
+pub fn adler32(data: &[u8]) -> u32 {
+    const MODULUS: u32 = 65_521;
+    let (a, b) = data.iter().fold((1, 0), |(a, b), &byte| {
+        let a = (a + u32::from(byte)) % MODULUS;
+        (a, (b + a) % MODULUS)
+    });
+    (b << 16) | a
+}
+
+/// Decompress a single zlib stream, enforcing the output limit before writing each block.
+pub fn decompress(data: &[u8], limit: usize) -> Result<Vec<u8>> {
+    if data.len() < 6
         || data[0] & 0x0f != 8
+        || data[0] >> 4 > 7
+        || data[1] & 0x20 != 0
         || (u16::from(data[0]) << 8 | u16::from(data[1])) % 31 != 0
     {
         return Err("zlib: bad header".into());
     }
 
-    inflate(&data[2..], usize::MAX)
-        .map(|(out, _)| out)
-        .map_err(|error| format!("zlib: {error}"))
+    let trailer = data.len() - 4;
+    let (out, used) =
+        inflate(&data[2..trailer], limit).map_err(|error| format!("zlib: {error}"))?;
+    if used != trailer - 2 || data[trailer..] != adler32(&out).to_be_bytes() {
+        return Err("zlib: bad Adler-32 trailer".into());
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -55,6 +71,14 @@ mod tests {
     ];
 
     #[test]
+    fn zlib_rejects_missing_or_incorrect_trailer() {
+        let mut corrupt = DYNAMIC.to_vec();
+        *corrupt.last_mut().unwrap() ^= 1;
+        assert!(decompress(&corrupt, 300).is_err());
+        assert!(decompress(&DYNAMIC[..DYNAMIC.len() - 1], 300).is_err());
+    }
+
+    #[test]
     fn crc_matches_the_standard_check_value() {
         assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
     }
@@ -62,7 +86,13 @@ mod tests {
     #[test]
     fn stored_fixed_and_dynamic_blocks_decode() {
         assert_eq!(
-            decompress(&[0x78, 1, 1, 3, 0, 0xfc, 0xff, b'a', b'b', b'c']).unwrap(),
+            decompress(
+                &[
+                    0x78, 1, 1, 3, 0, 0xfc, 0xff, b'a', b'b', b'c', 2, 0x4d, 1, 0x27
+                ],
+                3
+            )
+            .unwrap(),
             b"abc"
         );
         // zlib.compress(b"hello hello hello hello") at level 9 (fixed Huffman with a match).
@@ -70,12 +100,17 @@ mod tests {
             0x78, 0xda, 0xcb, 0x48, 0xcd, 0xc9, 0xc9, 0x57, 0xc8, 0x40, 0x27, 0x01, 0x68, 0x03,
             0x08, 0xb1,
         ];
-        assert_eq!(decompress(&fixed).unwrap(), b"hello hello hello hello");
+        assert_eq!(decompress(&fixed, 23).unwrap(), b"hello hello hello hello");
         let text: Vec<u8> = (0..300usize)
             .map(|i| ((i * i / 7 + i) % 41 + 48) as u8)
             .collect();
-        assert_eq!(decompress(DYNAMIC).unwrap(), text);
-        assert!(decompress(&[0x78, 1, 1]).is_err());
-        assert!(decompress(&[0, 0, 0]).is_err());
+        assert_eq!(decompress(DYNAMIC, 300).unwrap(), text);
+        assert!(
+            decompress(DYNAMIC, 299)
+                .unwrap_err()
+                .contains("exceeds the limit")
+        );
+        assert!(decompress(&[0x78, 1, 1], 10).is_err());
+        assert!(decompress(&[0, 0, 0], 10).is_err());
     }
 }

@@ -51,10 +51,6 @@ pub fn detail(
 
     match detail {
         Detail::Workspace(number) => {
-            const SHORTCUTS: [&str; 10] = [
-                "Super+1", "Super+2", "Super+3", "Super+4", "Super+5", "Super+6", "Super+7",
-                "Super+8", "Super+9", "Super+0",
-            ];
             label(
                 if desktop.modes[number - 1] {
                     "Floating"
@@ -64,7 +60,7 @@ pub fn detail(
                 6,
                 theme.text1,
             );
-            label(SHORTCUTS[number - 1], rect.height - 30, theme.text2);
+            label(workspace_shortcut(number), rect.height - 30, theme.text2);
             let area = Rect::new(rect.x + 40, 35, rect.width - 80, rect.height - 70);
             WorkspacePreview::new(area).paint(
                 &mut painter.widgets(&mut content.text, theme),
@@ -78,5 +74,19 @@ pub fn detail(
         | Detail::AppMenu(_)
         | Detail::Previews(_)
         | Detail::Status(_) => {}
+    }
+}
+
+fn workspace_shortcut(number: usize) -> &'static str {
+    const SHORTCUTS: [&str; 10] = [
+        "Mod+1", "Mod+2", "Mod+3", "Mod+4", "Mod+5", "Mod+6", "Mod+7", "Mod+8", "Mod+9", "Mod+0",
+    ];
+    SHORTCUTS[number - 1]
+}
+
+#[test]
+fn workspace_hints_use_configurable_modifier() {
+    for number in 1..=10 {
+        assert_eq!(workspace_shortcut(number), format!("Mod+{}", number % 10));
     }
 }

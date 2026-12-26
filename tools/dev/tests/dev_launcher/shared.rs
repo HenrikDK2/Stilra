@@ -144,3 +144,51 @@ fn unrelated_and_release_outputs_are_left_alone() {
         "unrelated workspace output changed"
     );
 }
+
+/// Nextest resolves the executables before it starts running individual test cases.
+/// Force a refresh between discovery and execution, without relying on process timing.
+#[test]
+fn launcher_refresh_preserves_discovered_tests_and_their_helper() {
+    let fx = Fixture::built();
+    let root = &fx.root;
+    fx.cargo(root, &fx.env, &["build", "--locked", "-p", "stilra-dev"]);
+    let helper = root.join(".target/debug/stilra-dev");
+    let original = identity(&helper);
+    let units = fx.artifacts(
+        root,
+        &fx.env,
+        &[
+            "test",
+            "--locked",
+            "--no-run",
+            "--message-format=json",
+            "-p",
+            "stilra-tool-common",
+            "-p",
+            "stilra-dev",
+        ],
+    );
+    let tests: Vec<_> = units
+        .iter()
+        .filter_map(|unit| unit.get("executable").as_str())
+        .map(|path| (path, identity(path)))
+        .collect();
+    assert_eq!(tests.len(), 2);
+
+    rewrite(
+        &root.join("tools/common/src/lib.rs"),
+        "pub const VALUE: &str = \"common-two\";\n",
+    );
+    let refresh = fx.dev();
+    assert!(refresh.clean());
+    assert_eq!(refresh.field("common"), "common-two");
+
+    for (path, original) in tests {
+        assert_eq!(identity(path), original);
+        let run = exec(path, &["--list"], root, &fx.env);
+        assert_eq!(run.code, 0, "{}", run.stderr);
+    }
+
+    assert_eq!(identity(helper), original);
+    assert!(fx.dev().commands.is_empty());
+}

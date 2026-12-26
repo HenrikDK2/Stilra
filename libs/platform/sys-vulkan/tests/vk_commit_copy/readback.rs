@@ -263,12 +263,13 @@ fn downscaled_commits_use_source_bounds_and_upload_through_the_source() {
                 width: 5,
                 height: 5,
             };
-            canvas.commit_reserve(ID, odd).unwrap().fill(value);
+            canvas.commit_reserve(ID, odd).unwrap().fill(86);
         }
         let mut pixels = vec![0; (spec.physical.0 * spec.physical.1 * 4) as usize];
         canvas.read_texture(ID, &mut pixels).unwrap();
         assert_eq!(pixels[0], 42);
-        assert_eq!(pixels.last(), Some(&value));
+        assert_eq!(pixels.last(), Some(&if value == 42 { 86 } else { value }));
+        assert_eq!(pixels[(6 * 16 + 13) * 4], 64);
         let mut uploads = canvas.uploads().unwrap();
         uploads
             .downscale(ID, spec, |u| {

@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use stilra_os::mountinfo::{self, Filesystem, Mount};
+use stilra_os_files::mountinfo::{self, Filesystem, Mount};
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_proc::process_output::run_timeout;
 

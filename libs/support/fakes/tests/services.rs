@@ -4,7 +4,7 @@
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
-use stilra_dbus::testing::TestBus;
+mod bus;
 use stilra_dbus::{Message, Value};
 use stilra_fakes::bus::Peer;
 use stilra_fakes::greetd::{Greetd, Reply};
@@ -49,7 +49,7 @@ fn udisks_serves_the_drive_and_holds_the_device_until_released() {
     let device = device.to_str().unwrap();
     // A bus for each start: the last fake may still own the name on the old one.
     let Some((fake, bus)) = ready_in_time(|| {
-        let Some(bus) = TestBus::start() else {
+        let Some(bus) = bus::start() else {
             return (Duration::ZERO, None);
         };
         let started = Instant::now();
@@ -111,6 +111,7 @@ fn udisks_serves_the_drive_and_holds_the_device_until_released() {
     let mut first = [0; 4];
     disk.read_exact(&mut first).unwrap();
     assert_eq!(first, [7; 4]);
+    drop(fake); // Shut down the service before its private bus.
 }
 
 fn command(stream: &mut UnixStream, code: u32, args: &[u8]) -> Vec<u8> {
@@ -168,6 +169,7 @@ fn pulse_answers_state_and_reports_what_the_client_changes() {
     assert!(sinks.windows(8).any(|window| window == b"Speakers"));
     assert_eq!(fake.volume(), 40000);
 
+    command(&mut client, 35, &number(6));
     let mute = [number(10), b"N1".to_vec()].concat();
     command(&mut client, 40, &mute);
     assert_eq!(fake.expect(|_| true), PulseEvent::SourceMuted(true));
@@ -220,4 +222,44 @@ fn greetd_plays_one_login_conversation() {
     assert_eq!(start.cmd, ["'stilra-session'"]);
     assert_eq!(start.env, ["A=b"]);
     greeter.join().unwrap();
+}
+
+#[test]
+fn pulse_masks_are_per_connection_and_replaceable() {
+    let root = stilra_test::Sandbox::new("subscriptions");
+    let path = root.join("pulse");
+    let fake = Pulse::start(&path, PulseConfig::default(), false).unwrap();
+    let mut a = UnixStream::connect(&path).unwrap();
+    let mut b = UnixStream::connect(&path).unwrap();
+    for stream in [&a, &b] {
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+    }
+
+    command(&mut a, 35, &number(1));
+    command(&mut b, 35, &number(2));
+    fake.emit(0x10, 1);
+    fake.emit(0x11, 2);
+    assert_eq!(packet(&mut a), stilra_fakes::pulse_wire::event(0x10, 1));
+    assert_eq!(packet(&mut b), stilra_fakes::pulse_wire::event(0x11, 2));
+    command(&mut a, 35, &number(0));
+    assert_eq!(fake.subscription(), 2);
+
+    // The server removes the subscriber before closing its socket. The read
+    // timeout bounds the wait for that acknowledgement.
+    b.shutdown(std::net::Shutdown::Write).unwrap();
+    assert_eq!(b.read(&mut [0]).unwrap(), 0);
+    assert_eq!(fake.subscription(), 0);
+}
+
+#[test]
+fn bus_disconnect_reaches_pending_udisks_wait() {
+    let Some(bus) = bus::start() else { return };
+    let fake = Udisks::start(bus.address(), "/missing", "/mnt/journey", true).unwrap();
+    let wait = std::thread::spawn(move || fake.expect_call("OpenDevice"));
+    drop(bus);
+    let error = wait.join().unwrap_err();
+    let message = error.downcast_ref::<String>().unwrap();
+    assert!(message.contains("service failed:"), "{message}");
 }

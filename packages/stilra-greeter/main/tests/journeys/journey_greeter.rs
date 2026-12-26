@@ -28,7 +28,7 @@ const GREETER_CHOICES: Meta = Meta {
     paths: &[
         "packages/stilra-greeter/main/src",
         "libs/services/greetd",
-        "libs/services/desktop/src/sessions.rs",
+        "libs/services/desktop/entries/src/sessions.rs",
     ],
     replaces: "python journey greeter_cases.py greeter_choices (case greeter-choices)",
     ..Meta::DEFAULT

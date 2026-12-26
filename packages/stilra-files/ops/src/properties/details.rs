@@ -7,8 +7,8 @@ use std::{
     time::Duration,
 };
 
-use stilra_image::{Image, ImageMetadata, Preview};
-use stilra_os::mountinfo;
+use stilra_image_decode::{Image, ImageMetadata, Preview};
+use stilra_os_files::mountinfo;
 use stilra_sys::fs::{open_regular, statvfs};
 use stilra_sys_proc::process_output::{run_timeout, run_timeout_stdin};
 

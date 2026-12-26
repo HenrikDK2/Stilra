@@ -116,7 +116,7 @@ pub fn insert_ghost(
     bounds: Rect,
     icons: &mut crate::icon::Icons,
     app_id: &str,
-    pixels: Option<&stilra_icons::PixelIcon>,
+    pixels: Option<&stilra_icons_pixels::PixelIcon>,
     show_add_badge: bool,
 ) {
     let scale = brush.painter.scale();

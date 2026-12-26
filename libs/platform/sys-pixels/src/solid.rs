@@ -2,6 +2,7 @@
 //! `color + round(channel * inverse / 255)`, rounded exactly as
 //! `(t + (t >> 8)) >> 8` with `t = channel * inverse + 128`, eight pixels per AVX2 step.
 
+use crate::coverage::scale;
 use core::arch::x86_64::*;
 
 /// One pixel under `color`, whose alpha is `255 - inverse`.
@@ -52,14 +53,6 @@ unsafe fn over_blocks(blocks: &mut [[u32; 8]], color: u32, inverse: u8) {
             _mm256_storeu_si256(ptr, _mm256_add_epi32(color, under));
         }
     }
-}
-
-/// Sixteen-bit lanes of one channel each, multiplied by `inverse` and rounded.
-#[target_feature(enable = "avx2")]
-#[inline]
-fn scale(lanes: __m256i, inverse: __m256i) -> __m256i {
-    let t = _mm256_add_epi16(_mm256_mullo_epi16(lanes, inverse), _mm256_set1_epi16(128));
-    _mm256_srli_epi16::<8>(_mm256_add_epi16(t, _mm256_srli_epi16::<8>(t)))
 }
 
 #[cfg(test)]

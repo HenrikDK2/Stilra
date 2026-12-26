@@ -81,14 +81,29 @@ impl Greetd {
 fn decode(text: &str) -> Option<Request> {
     let root = parse(text.as_bytes()).ok()?;
     let text_of = |key: &str| root.get(key).as_str().map(str::to_string);
-    let list_of = |key: &str| {
-        root.get(key)
-            .items()
+    let kind = text_of("type")?;
+    let list_of = |key: &str| -> Option<Vec<String>> {
+        if !root.has(key) && kind != "start_session" {
+            return Some(Vec::new());
+        }
+        let Value::List(items) = root.get(key) else {
+            return None;
+        };
+
+        items
             .iter()
-            .filter_map(|item| item.as_str().map(str::to_string))
+            .map(|item| item.as_str().map(str::to_owned))
             .collect()
     };
+    if (kind == "create_session" || root.has("username")) && text_of("username").is_none() {
+        return None;
+    }
 
+    if (kind == "post_auth_message_response" || root.has("response"))
+        && (!root.has("response") || !matches!(root.get("response"), Value::Null | Value::Str(_)))
+    {
+        return None;
+    }
     Some(Request {
         kind: text_of("type")?,
         username: text_of("username"),
@@ -97,8 +112,8 @@ fn decode(text: &str) -> Option<Request> {
             Value::Null if root.has("response") => Some(None),
             _ => None,
         },
-        cmd: list_of("cmd"),
-        env: list_of("env"),
+        cmd: list_of("cmd")?,
+        env: list_of("env")?,
     })
 }
 
@@ -113,12 +128,21 @@ impl Conversation {
     pub fn read(&mut self) -> Result<Request> {
         let mut size = [0; 4];
         self.0.read_exact(&mut size)?;
-        let mut body = vec![0; u32::from_ne_bytes(size) as usize];
+        let length = u32::from_ne_bytes(size) as usize;
+        // Match the greetd transport budget.
+        if !(1..=64 * 1024).contains(&length) {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+
+        let mut body = vec![0; length];
         self.0.read_exact(&mut body)?;
 
-        decode(&String::from_utf8_lossy(&body)).ok_or_else(|| {
-            std::io::Error::new(std::io::ErrorKind::InvalidData, "bad greetd request")
-        })
+        std::str::from_utf8(&body)
+            .ok()
+            .and_then(decode)
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, "bad greetd request")
+            })
     }
 
     pub fn send(&mut self, reply: &Reply) -> Result<()> {
@@ -165,5 +189,31 @@ impl Conversation {
     /// Bound a wait for the next request (default is [`crate::bus::TIMEOUT`]).
     pub fn set_timeout(&self, timeout: Duration) -> Result<()> {
         self.0.set_read_timeout(Some(timeout))
+    }
+}
+
+#[test]
+fn rejects_partial_lists_and_invalid_text() {
+    assert!(decode(r#"{"type":"start_session","cmd":["a"],"env":[]}"#).is_some());
+    for line in [
+        r#"{"type":"start_session","cmd":["a",0],"env":[]}"#,
+        r#"{"type":"start_session","cmd":["a"],"env":[null]}"#,
+        r#"{"type":"start_session","cmd":[]}"#,
+        r#"{"type":"create_session"}"#,
+    ] {
+        assert!(decode(line).is_none());
+    }
+
+    let (a, mut b) = UnixStream::pair().unwrap();
+    let data = b"{\"type\":\"create_session\",\"username\":\"\xff\"}";
+    b.write_all(&(data.len() as u32).to_ne_bytes()).unwrap();
+    b.write_all(data).unwrap();
+    b.write_all(&u32::MAX.to_ne_bytes()).unwrap();
+    let mut peer = Conversation(a);
+    for _ in 0..2 {
+        assert_eq!(
+            peer.read().unwrap_err().kind(),
+            std::io::ErrorKind::InvalidData
+        );
     }
 }

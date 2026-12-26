@@ -2,12 +2,10 @@
 //!
 //! Monitors lock their own brightness in HDR mode, so the panel slider and the brightness
 //! keys drive the SDR white instead: `white = sdr_max x percent / 100` (`sdr_max` is the top
-//! of the monitor's luminance model, so 100 % is the monitor's brightest SDR white and the
-//! DDC-derived first white is the monitor's own setting expressed in percent). A request
-//! eases the white over 300 ms from wherever it is, like the DDC white, and cancels a running
-//! DDC read or ease; the next request restarts the ease, so a drag is one continuous ease.
+//! of the monitor's luminance model, so 100 % is the monitor's brightest SDR white).
+//! Each request restarts the 300 ms ease from the current white, so a drag is continuous.
 //! Once it ends, the value is stored per monitor (white and percentage) and the MaxFALL
-//! signal is raised once. The stored white then wins over DDC.
+//! signal is raised once. The stored white takes precedence over the EDID estimate.
 use super::{
     color_control::MIN_BRIGHTNESS,
     hdr_white::Settings,
@@ -41,7 +39,7 @@ impl State {
         }
 
         let running = self.render.color_control.white();
-        let Some(base) = self.render.color_control.base_mut() else {
+        let Some(base) = self.render.color_control.base() else {
             return false;
         };
 
@@ -51,9 +49,6 @@ impl State {
             .clamp(1., f64::from(u16::MAX));
         let from = running.map_or_else(|| f64::from(base.resolved_white().0), f64::from);
 
-        // The request is the monitor's state from now on: DDC no longer sets the first white.
-        base.monitor.state.white = Some(to as u16);
-        base.monitor.state.brightness = Some(percent);
         self.render.color_control.monitor.eased.ease = Some(Ease {
             from,
             to,
@@ -68,6 +63,10 @@ impl State {
 
     /// The brightness ease ended at `white` nits: keep it, store it, signal MaxFALL once.
     pub(super) fn settle_brightness(&mut self, percent: u8, white: u16) {
+        if let Some(base) = self.render.color_control.base_mut() {
+            base.monitor.state.white = Some(white);
+            base.monitor.state.brightness = Some(percent);
+        }
         self.render.color_control.monitor.white = Some(white);
         self.retune();
         self.render.color_control.monitor.eased.signal = Some(white);

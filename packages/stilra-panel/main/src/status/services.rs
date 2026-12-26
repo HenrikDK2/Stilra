@@ -1,14 +1,8 @@
-use crate::Content;
 use crate::dashboard::drawer::Command;
 use panel_media::Media;
 use panel_system::System;
-use std::{
-    cell::RefCell,
-    io,
-    os::fd::{AsFd, AsRawFd, BorrowedFd},
-};
+use std::{io, os::fd::AsRawFd};
 
-use stilra_app::{EventService, Interest};
 use stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1;
 
 mod actions;
@@ -73,6 +67,7 @@ pub struct Services {
     pub(crate) media: Media,
     pub(crate) tray: Option<stilra_tray::Tray>,
     pub(crate) color: Color,
+    pub(crate) pending_brightness: actions::BrightnessRequests,
     /// Play a cue when the default microphone is toggled from the panel.
     mic_cue: bool,
     system_changes: Vec<panel_system::Change>,
@@ -86,7 +81,13 @@ impl Services {
     pub(crate) fn set_tray(&mut self, enabled: bool) {
         self.tray = enabled
             .then(stilra_tray::Tray::connect)
-            .and_then(Result::ok);
+            .and_then(|result| match result {
+                Ok(tray) => Some(tray),
+                Err(error) => {
+                    stilra_log::warn!("action", "cannot connect tray: {error}");
+                    None
+                }
+            });
     }
 
     pub fn command(
@@ -205,12 +206,14 @@ impl Services {
 
     pub fn new() -> io::Result<Self> {
         Ok(Self {
-            system: System::new().or_else(|_| {
+            system: System::new().or_else(|error| {
+                stilra_log::warn!("action", "system bus unavailable: {error}");
                 System::with_bus(None, std::path::Path::new("/sys/class/backlight"))
             })?,
             media: Media::new(),
             tray: None,
             color: Color::default(),
+            pending_brightness: Default::default(),
             mic_cue: true,
             system_changes: Vec::with_capacity(4),
         })
@@ -218,7 +221,7 @@ impl Services {
 
     /// Through the normal daemon, so Do Not Disturb and history apply.
     pub(crate) fn notify_zerotier(&mut self, summary: &str) {
-        let _ = self.media.notify(summary, "dialog-error");
+        self.notify(summary, "dialog-error");
     }
 
     pub(crate) fn notify_network(&mut self, now: u64) {
@@ -235,7 +238,14 @@ impl Services {
                 }
                 NetworkAlert::InternetFailed => ("Internet connection failed", "network-offline"),
             };
-            let _ = self.media.notify(summary, icon);
+
+            self.notify(summary, icon);
+        }
+    }
+
+    fn notify(&mut self, summary: &str, icon: &str) {
+        if let Err(error) = self.media.notify(summary, icon) {
+            stilra_log::warn!("action", "cannot deliver panel notification: {error}");
         }
     }
 
@@ -247,7 +257,8 @@ impl Services {
 
             return match tray.dispatch() {
                 Ok(changed) => Ok(changed),
-                Err(_) => {
+                Err(error) => {
+                    stilra_log::warn!("action", "tray disconnected: {error}");
                     self.tray = None;
                     Ok(true)
                 }
@@ -264,6 +275,11 @@ impl Services {
             if let Some(fd) = fd {
                 self.system_changes.clear();
                 self.system.dispatch_into(fd, &mut self.system_changes);
+                if let Some(error) = self.system.take_error() {
+                    stilra_log::warn!("action", "panel service: {error}");
+                    self.notify("System control failed", "dialog-error");
+                }
+
                 if self.system_changes.contains(&panel_system::Change::Network) {
                     self.notify_network(stilra_wlclient::monotonic_ns());
                 }
@@ -292,60 +308,7 @@ impl Services {
     }
 }
 
-/// Registers service interests without moving panel snapshots out of frame content.
-pub struct ServiceEvents<'a>(pub &'a RefCell<Content>);
-
-impl EventService for ServiceEvents<'_> {
-    type Event = ();
-
-    fn interests(&self, visit: &mut dyn FnMut(u32, BorrowedFd<'_>, Interest)) {
-        let content = self.0.borrow();
-        let services = &content.services;
-
-        for source in services.system.fds() {
-            visit(
-                source.key << 2,
-                source.fd,
-                Interest {
-                    readable: source.readable,
-                    writable: source.writable,
-                    priority: source.priority,
-                },
-            );
-        }
-
-        for source in services.media.fds() {
-            visit(
-                (source.key << 2) | MEDIA,
-                source.fd,
-                Interest {
-                    writable: source.writable_interest,
-                    ..Interest::READ
-                },
-            );
-        }
-
-        if let Some(tray) = &services.tray {
-            visit(
-                TRAY,
-                tray.as_fd(),
-                Interest {
-                    writable: tray.wants_write(),
-                    ..Interest::READ
-                },
-            );
-        }
-    }
-
-    fn ready(&mut self, key: u32) -> io::Result<Option<()>> {
-        let changed = self
-            .0
-            .borrow_mut()
-            .timed("dispatch", |content| content.services.dispatch(key))?;
-
-        Ok(changed.then_some(()))
-    }
-}
-
+mod events;
+pub use events::ServiceEvents;
 #[cfg(test)]
 mod connection_tests;

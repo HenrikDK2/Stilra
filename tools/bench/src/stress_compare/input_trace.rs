@@ -4,8 +4,6 @@
 
 use super::table::Rows;
 use crate::common::json::Json;
-use std::fs;
-use std::path::Path;
 
 /// Every input-trace metric: key and label, keyboard then mouse, each end to end then by stage.
 pub(crate) const METRICS: &[(&str, &str)] = &[
@@ -124,9 +122,7 @@ fn key(index: usize) -> &'static str {
 
 /// Add the wm input-trace rows of a capture's `profiler.json` to its `all` row; an unobserved
 /// stage adds nothing.
-pub(crate) fn add(rows: &mut Rows, capture: &Path) {
-    let text = fs::read_to_string(capture.join("profiler.json")).unwrap_or_default();
-    let Ok(json) = Json::parse(&text) else { return };
+pub(crate) fn add(rows: &mut Rows, json: &Json) {
     let trace = json.get("gauges").get("input_trace");
     let entry = rows.entry(("wm".into(), "all".into())).or_default();
     let mut index = 0;
@@ -157,10 +153,7 @@ mod tests {
 
     #[test]
     fn capture_trace_becomes_millisecond_rows_and_unobserved_stages_are_left_out() {
-        let dir = std::env::temp_dir().join(format!("input-trace-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(
-            dir.join("profiler.json"),
+        let json = Json::parse(
             r#"{"gauges":{"input_trace":{"simulated":true,"end":"render-submit",
             "keyboard":{"end_to_end":{"n":2,"p50_ns":4000000,"p99_ns":9000000},
             "stages":{"render_to_submit":{"n":2,"p50_ns":1500000,"p99_ns":2500000},
@@ -169,8 +162,7 @@ mod tests {
         )
         .unwrap();
         let mut rows = Rows::new();
-        add(&mut rows, &dir);
-        let _ = fs::remove_dir_all(&dir);
+        add(&mut rows, &json);
         let all = &rows[&("wm".to_owned(), "all".to_owned())];
         assert_eq!(all["kb_e2e_p50_ms"], 4.0);
         assert_eq!(all["kb_e2e_p99_ms"], 9.0);

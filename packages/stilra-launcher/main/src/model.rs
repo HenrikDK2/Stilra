@@ -216,6 +216,7 @@ impl<'a> Seek<'a> {
 
         self.selected = 0;
         self.scroll = 0;
+        self.scrolling = ScrollDriver::default();
         self.intent = Intent::Editing;
         self.selected_by_user = false;
         self.changed_height(height, now);
@@ -247,6 +248,7 @@ impl<'a> Seek<'a> {
                     .max(0);
                 self.selected = selected;
             } else if matches.scanning {
+                self.results.stale = true;
                 return;
             } else {
                 // A pending Enter belonged to the vanished path, never its replacement.

@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_os::mountinfo::Mount;
+use stilra_os_files::mountinfo::Mount;
 
 const MAX_CANONICAL_ENTRIES: usize = 256;
 
@@ -25,7 +25,7 @@ impl BatchCache {
     pub(super) fn with_mounts(mountinfo: &str) -> Self {
         Self {
             mounts: Some(Ok(
-                stilra_os::mountinfo::parse(mountinfo.as_bytes()).collect()
+                stilra_os_files::mountinfo::parse(mountinfo.as_bytes()).collect()
             )),
             ..Self::default()
         }
@@ -43,7 +43,7 @@ impl BatchCache {
     pub(super) fn mounts(&mut self) -> io::Result<&[Mount]> {
         if self.mounts.is_none() {
             let parsed = fs::read("/proc/self/mountinfo")
-                .map(|raw| stilra_os::mountinfo::parse(&raw).collect());
+                .map(|raw| stilra_os_files::mountinfo::parse(&raw).collect());
             self.mounts = Some(parsed);
         }
         match self.mounts.as_ref().expect("populated") {
@@ -54,7 +54,7 @@ impl BatchCache {
 
     fn runtime_dir(&mut self) -> Option<&Path> {
         self.runtime_dir
-            .get_or_insert_with(stilra_os::xdg::runtime_dir)
+            .get_or_insert_with(stilra_os_api::xdg::runtime_dir)
             .as_deref()
     }
 
@@ -130,7 +130,7 @@ impl BatchCache {
             return Ok(());
         }
         let mounts = self.mounts()?;
-        stilra_os::file_tree::refuse_mounts_with(path, mounts)
+        stilra_os_files::file_tree::refuse_mounts_with(path, mounts)
     }
 }
 

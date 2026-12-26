@@ -7,7 +7,7 @@ use std::{
     sync::atomic::Ordering,
 };
 
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 use super::super::{Answer, Engine, Job, Kind, Notice};
 

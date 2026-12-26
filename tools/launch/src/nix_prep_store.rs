@@ -1,14 +1,13 @@
 //! Store queries and git-based filling for cloud Nix preparation.
 
-use crate::common::Result;
 use crate::common::json::Json;
+use crate::common::{Result, persist::Scratch};
 use crate::nix_prep_source::{archive_source, text};
 use crate::nix_prep_state::required_store_path;
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Why a clone could not be added: a content mismatch may be covered by a cache substitute.
 pub enum AddError {
@@ -49,15 +48,6 @@ pub fn store_valid(paths: &[String]) -> Result<bool> {
     Ok(run(&args, false)?.0)
 }
 
-/// Removes the clone directory on drop.
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 fn git(directory: &Path, args: &[&str]) -> Result<()> {
     let status = Command::new("git")
         .args(args)
@@ -80,16 +70,12 @@ pub fn add_from_git(
     name: &str,
     expected: &str,
 ) -> std::result::Result<String, AddError> {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
     let failed = AddError::Failed;
     required_store_path(expected).map_err(AddError::Mismatch)?;
-    let number = NEXT.fetch_add(1, Ordering::Relaxed);
-    let scratch = Scratch(
-        std::env::temp_dir().join(format!("stilra-nix-prep-{}-{number}", std::process::id())),
-    );
-    let source = scratch.0.join(name);
-    fs::create_dir_all(&source)
-        .map_err(|error| failed(format!("{}: {error}", source.display())))?;
+    let scratch = Scratch::new(&std::env::temp_dir(), "stilra-nix-prep")
+        .map_err(|error| failed(format!("Nix clone scratch directory: {error}")))?;
+    let source = scratch.path().join(name);
+    fs::create_dir(&source).map_err(|error| failed(format!("{}: {error}", source.display())))?;
     let url = format!("https://github.com/{owner}/{repo}");
 
     for command in [

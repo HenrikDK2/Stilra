@@ -62,7 +62,7 @@ pub struct System {
     backlight_key: u32,
     /// Sysfs directory scanned for backlight devices.
     backlights: std::path::PathBuf,
-    network: Option<stilra_network::Network>,
+    network: Option<stilra_network_client::Network>,
     vpn: vpn::VpnMemory,
     alerts: alerts::Alerts,
     bluetooth: Option<stilra_bluetooth::Bluetooth>,

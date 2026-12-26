@@ -99,7 +99,7 @@ pub(crate) fn contours(
     path: &Path,
     points: &mut Vec<Point>,
     budget: &mut usize,
-    mut visit: impl FnMut(&[Point], bool),
+    mut visit: impl FnMut(&mut [Point], bool, &mut usize) -> bool,
 ) {
     points.clear();
     let mut pen = (0., 0.);
@@ -112,7 +112,9 @@ pub(crate) fn contours(
         match command {
             Command::Move(x, y) => {
                 points.dedup();
-                visit(points, false);
+                if !visit(points, false, budget) {
+                    return;
+                }
                 points.clear();
                 points.push((x.into(), y.into()));
             }
@@ -156,7 +158,9 @@ pub(crate) fn contours(
                     points.pop();
                 }
 
-                visit(points, true);
+                if !visit(points, true, budget) {
+                    return;
+                }
                 points.clear();
                 continue;
             }
@@ -166,5 +170,5 @@ pub(crate) fn contours(
     }
 
     points.dedup();
-    visit(points, false);
+    visit(points, false, budget);
 }

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use stilra_os::file_uri::{decode, encode};
+use stilra_file_uri::{decode, encode};
 
 /// One local GTK bookmark and its optional custom label.
 ///

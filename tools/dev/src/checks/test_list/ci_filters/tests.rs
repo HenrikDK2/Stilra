@@ -40,7 +40,7 @@ fn filters_whose_terms_all_match_are_fine() {
             cargo nextest run -p files --test journeys -E "test(~journey_viewer::)" --no-capture
           '
           cargo nextest run -p network -p ops -E 'not package(network) & (kind(lib) | binary_id(ops))'
-          cargo nextest run --locked $packages -E 'kind(proc-macro) | binary_id(files::bin/files)'
+          cargo nextest run --locked -p files -E 'kind(proc-macro) | binary_id(files::bin/files)'
           cargo nextest run -p ops --lib
     "#;
     assert_eq!(found(workflow), Vec::<String>::new());
@@ -102,4 +102,26 @@ fn a_filter_that_is_not_understood_fails() {
         let workflow = format!("cargo nextest run -E '{filter}'");
         assert_eq!(found(&workflow).len(), 1, "{filter}");
     }
+}
+
+#[test]
+fn ignored_only_and_interpolated_scope_cannot_widen_selection() {
+    assert_eq!(
+        found("cargo nextest run --run-ignored=only -p ops -E 'test(archiver::)'"),
+        ["ci.yml:1: `test(archiver::)` matches no test"]
+    );
+    assert!(
+        found("cargo nextest run -p ops --features \"$DEV_FEATURES\" -E 'test(archiver::)'")
+            .is_empty()
+    );
+    assert_eq!(
+        found("cargo nextest run -p files --features \"$DEV_FEATURES\" -E 'test(archiver::)'")
+            .len(),
+        1
+    );
+    assert_eq!(
+        found("cargo nextest run -p \"$PACKAGE\" -E 'test(archiver::)'").len(),
+        1
+    );
+    assert_eq!(found("cargo nextest run -p ops -E \"$FILTER\"").len(), 1);
 }

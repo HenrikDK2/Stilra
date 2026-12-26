@@ -55,7 +55,7 @@ pub fn logical(scan: &Scan, n: usize) -> String {
 /// Only matches that start within line `n` belong to it.
 pub fn window(scan: &Scan, n: usize) -> String {
     let mut text = scan.code[n].clone();
-    for next in scan.code[n + 1..scan.test_from.max(n + 1).min(n + 9)].iter() {
+    for next in scan.code[n + 1..scan.code.len().max(n + 1).min(n + 9)].iter() {
         if !next.trim_start().starts_with('.') {
             text.push(' ');
         }
@@ -111,7 +111,6 @@ fn sorts(scan: &Scan, decls: &Decls, out: &mut Vec<Hit>) {
         .code
         .iter()
         .enumerate()
-        .take(scan.test_from)
         .filter(|(_, l)| l.contains(".sort"))
     {
         if let Some(c) = re!(r"([A-Za-z_][\w.]*)\.sort\(\)").captures(line) {
@@ -158,7 +157,7 @@ fn sorts(scan: &Scan, decls: &Decls, out: &mut Vec<Hit>) {
 /// `if !v.contains(..)` then `v.push(` in a loop; returns the lines flagged.
 fn dedupes(scan: &Scan, decls: &Decls, out: &mut Vec<Hit>) -> Vec<usize> {
     let mut lines = Vec::new();
-    for n in (0..scan.test_from).filter(|&n| scan.code[n].contains("if !")) {
+    for n in (0..scan.code.len()).filter(|&n| scan.code[n].contains("if !")) {
         let text = window(scan, n);
         if !text.contains("contains(") && !text.contains("iter()") {
             continue;
@@ -171,7 +170,7 @@ fn dedupes(scan: &Scan, decls: &Decls, out: &mut Vec<Hit>) -> Vec<usize> {
         let (name, col) = (last_ident(&c[1]), c.get(0).map_or(0, |m| m.start()));
         // perf-ok: one short string per statement
         let pushed = format!(r"\b{}\.push\(", regex_lite::escape(name));
-        let window = scan.code[n..scan.test_from.min(n + 5)].join(" ");
+        let window = scan.code[n..scan.code.len().min(n + 5)].join(" ");
         let loops = in_loop(scan, n, col).is_some() && !bound_around(scan, n, col, name);
         if loops
             && decls.maybe_vec(name)
@@ -193,7 +192,7 @@ fn dedupes(scan: &Scan, decls: &Decls, out: &mut Vec<Hit>) -> Vec<usize> {
 }
 
 fn lookups(scan: &Scan, decls: &Decls, skip: &[usize], out: &mut Vec<Hit>) {
-    for n in (0..scan.test_from)
+    for n in (0..scan.code.len())
         // perf-ok: skip list holds a few names
         .filter(|n| !skip.contains(n) && !scan.frame[*n].is_empty())
         .filter(|&n| {
@@ -247,7 +246,7 @@ fn searches_by_key(rest: &str) -> bool {
 /// Findings of one source file, before `perf-ok` filtering.
 pub fn rules(source: &str) -> (Scan<'_>, Vec<Hit>) {
     let scan = scan(source);
-    let decls = Decls::new(&scan.code[..scan.test_from]);
+    let decls = Decls::new(&scan.code);
     let mut hits = Vec::new();
     sorts(&scan, &decls, &mut hits);
     let deduped = dedupes(&scan, &decls, &mut hits);

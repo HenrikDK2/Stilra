@@ -11,7 +11,9 @@ mod color;
 
 use crate::{Frame, Journey};
 use color::{Matrix, apply, invert, matrix};
-use std::path::PathBuf;
+mod fixture;
+pub use fixture::install_edid;
+use fixture::{config_path, flow_client};
 use stilra_wm_control::Compositor;
 
 pub use stilra_wm_control::Codes;
@@ -164,17 +166,26 @@ impl Decoder {
     }
 
     pub fn decode(&self, codes: [u16; 3]) -> [u8; 3] {
+        self.unclipped(codes).map(|v| v as u8)
+    }
+
+    fn unclipped(&self, codes: [u16; 3]) -> [f64; 3] {
         let linear = apply(&self.inverse, codes.map(|c| self.light[usize::from(c)]));
 
-        linear.map(|v| (255.0 * v.max(0.0).powf(1.0 / 2.2)).round().min(255.0) as u8)
+        linear.map(|v| (255.0 * v.max(0.0).powf(1.0 / 2.2)).round())
     }
 
     /// Decoded difference to `want`, `None` when only quantisation explains it: near
     /// black gamma 2.2 is steeper than 10-bit PQ resolves after the inverse matrix, so
     /// a pixel whose codes are within one PQ step of the exact encoding passes.
     fn difference(&self, codes: [u16; 3], want: [u8; 3]) -> Option<u8> {
-        let got = self.decode(codes);
-        let difference = crate::frame::distance(got, want);
+        let difference = self
+            .unclipped(codes)
+            .into_iter()
+            .zip(want)
+            .map(|(a, b)| (a - f64::from(b)).abs() as u8)
+            .max()
+            .expect("RGB");
 
         if difference <= TOLERANCE {
             return Some(difference);
@@ -282,6 +293,13 @@ pub fn brightest(codes: &Codes, grid: usize) -> u16 {
         .unwrap_or(0)
 }
 
+fn sample(codes: &Codes) -> Option<[u16; 3]> {
+    Some(codes.at(
+        120.min(codes.width.checked_sub(1)?),
+        120.min(codes.height.checked_sub(1)?),
+    ))
+}
+
 impl<C: Compositor> Journey<C> {
     /// Installs `edid` as the fixture display; the next reload reads it.
     pub fn fixture_edid(&mut self, edid: &[u8]) {
@@ -313,20 +331,20 @@ impl<C: Compositor> Journey<C> {
     pub fn until_codes(&mut self, what: &str, mut ready: impl FnMut(&Codes) -> bool) -> Codes {
         // Below the `until` limit: its timeout shot cannot read HDR frames, so fail here
         // with the codes last seen instead.
-        const LIMIT: u64 = 3_500_000_000;
+        let limit = crate::limits::scaled(std::time::Duration::from_millis(3500)).as_nanos();
         let start = stilra_sys::time::monotonic_ns();
         let mut found = None;
         let mut last = None;
         self.until(what, |journey| {
             let codes = journey.signals_hdr().then(|| journey.codes());
-            last = codes.as_ref().map(|codes| codes.at(120, 120));
+            last = codes.as_ref().and_then(sample);
             found = codes.filter(|codes| ready(codes));
-            let late = stilra_sys::time::monotonic_ns().saturating_sub(start) > LIMIT;
+            let late = u128::from(stilra_sys::time::monotonic_ns().saturating_sub(start)) > limit;
             found.is_some() || late
         });
 
         found.unwrap_or_else(|| {
-            panic!("waiting for {what}: no such HDR frame; (120, 120) shows {last:?}")
+            panic!("waiting for {what}: no such HDR frame; sample shows {last:?}")
         })
     }
 
@@ -382,37 +400,11 @@ impl<C: Compositor> Journey<C> {
     }
 }
 
-/// The compositor's user config file (`wm::testing::Fixture::config_path`), in the case's
-/// private config home.
-fn config_path() -> std::path::PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .map(std::path::PathBuf::from)
-        .expect("XDG_CONFIG_HOME in the case environment")
-        .join("stilra/config")
-}
-
-/// Writes `edid` as the fixture display the headless backend reads (boot and reload).
-pub fn install_edid(edid: &[u8]) {
-    let path = config_path().with_file_name("fixture.edid");
-    std::fs::create_dir_all(path.parent().expect("config dir")).expect("config dir");
-    std::fs::write(path, edid).expect("write fixture.edid");
-}
-
 /// One presented frame as [`Journey::until_quiet`] compares it.
 #[derive(PartialEq)]
 enum Shown {
     Hdr(Vec<[u16; 3]>),
     Sdr(Vec<u8>),
-}
-
-/// `<target>/<profile>/examples/flow-client`, built with wm's tests.
-fn flow_client() -> PathBuf {
-    let exe = std::env::current_exe().expect("test executable");
-
-    exe.ancestors()
-        .map(|dir| dir.join("examples/flow-client"))
-        .find(|client| client.exists())
-        .unwrap_or_else(|| panic!("no examples/flow-client above {}", exe.display()))
 }
 
 #[cfg(test)]

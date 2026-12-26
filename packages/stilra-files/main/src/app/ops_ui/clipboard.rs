@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     ffi::OsString,
-    path::{Path, PathBuf},
+    path::PathBuf,
 };
 
 use files_ops::{
@@ -15,25 +15,31 @@ use super::{App, Operations, QUEUE_LIMIT};
 pub(in crate::app) mod wayland;
 
 const TOKEN: u64 = u64::MAX - 1;
-const PASTE_TOKEN: u64 = u64::MAX - 2;
 
 impl Operations {
-    pub(in super::super) fn cut_names(&self, path: &Path) -> Option<&HashSet<OsString>> {
-        self.cut.get(path)
+    pub(in super::super) fn cut_paths(&self) -> &HashMap<PathBuf, HashSet<OsString>> {
+        &self.cut
     }
 }
 
 impl App {
     pub(in super::super) fn paste_into(&mut self, folder: PathBuf) {
-        if self.ops.waiting.len() == QUEUE_LIMIT {
+        if self.ops.waiting.len() >= QUEUE_LIMIT {
             self.report("Operations queue is full".into());
-        } else if self.wayland_clipboard.is_some() {
-            if self.receive_clipboard(folder) {
-                self.ops.waiting.push_back(None);
-            }
-        } else if self.clipboard_request(Request::Paste(folder)) {
-            // Reserve the queue position before the loader reads the clipboard.
-            self.ops.waiting.push_back(None);
+            return;
+        }
+
+        let ticket = crate::app::next_token();
+        let accepted = if self.wayland_clipboard.is_some() {
+            self.receive_clipboard(ticket, folder)
+        } else {
+            self.submit_clipboard(ticket, Request::Paste(folder))
+        };
+
+        if accepted {
+            self.ops
+                .waiting
+                .push_back(super::queue::Waiting::Paste(ticket));
         }
     }
 
@@ -57,12 +63,10 @@ impl App {
     }
 
     pub(super) fn clipboard_request(&mut self, request: Request) -> bool {
-        let token = if matches!(request, Request::Paste(_) | Request::PasteExternal(..)) {
-            PASTE_TOKEN
-        } else {
-            TOKEN
-        };
+        self.submit_clipboard(TOKEN, request)
+    }
 
+    fn submit_clipboard(&mut self, token: u64, request: Request) -> bool {
         if !self.lanes.load(
             token,
             None,
@@ -78,25 +82,25 @@ impl App {
 
     fn finish_external_paste(
         &mut self,
+        ticket: u64,
         folder: PathBuf,
         selection: std::io::Result<files_ops::fileops::clipboard::Selection>,
     ) {
         match selection {
             Ok(selection) => {
-                if !self.clipboard_request(Request::PasteExternal(folder, selection)) {
-                    self.discard_external_paste();
+                if !self.submit_clipboard(ticket, Request::PasteExternal(folder, selection)) {
+                    self.discard_external_paste(ticket);
                 }
             }
             Err(error) => {
-                self.discard_external_paste();
+                self.discard_external_paste(ticket);
                 self.report(format!("Clipboard: {error}"));
             }
         }
     }
 
-    fn discard_external_paste(&mut self) {
-        if let Some(index) = self.ops.waiting.iter().position(Option::is_none) {
-            self.ops.waiting.remove(index);
+    fn discard_external_paste(&mut self, ticket: u64) {
+        if self.ops.resolve_paste(ticket, None) {
             self.start_operation();
             self.damage.add(self.layout.footer);
         }
@@ -107,16 +111,11 @@ impl App {
         token: u64,
         mut result: std::io::Result<Updated>,
     ) {
-        if token == PASTE_TOKEN
-            && let Some(index) = self.ops.waiting.iter().position(Option::is_none)
-        {
-            if let Some(job) = result.as_mut().ok().and_then(|update| update.paste.take()) {
-                self.ops.waiting[index] = Some(job);
-                self.status.clear();
-            } else {
-                self.ops.waiting.remove(index);
+        if token != TOKEN {
+            let job = result.as_mut().ok().and_then(|update| update.paste.take());
+            if !self.ops.resolve_paste(token, job) {
+                return;
             }
-
             self.start_operation();
             self.damage.add(self.layout.footer);
         }
@@ -151,4 +150,16 @@ impl App {
             ));
         }
     }
+}
+
+#[test]
+fn independent_loader_tokens_cannot_consume_a_paste() {
+    let mut ops = Operations::default();
+    let paste = crate::app::next_token();
+    let busy_scan = crate::app::next_token();
+    ops.waiting.push_back(super::queue::Waiting::Paste(paste));
+    assert_ne!(busy_scan, TOKEN);
+    assert!(!ops.resolve_paste(busy_scan, None));
+    assert!(!ops.resolve_paste(TOKEN, None));
+    assert!(ops.resolve_paste(paste, None));
 }

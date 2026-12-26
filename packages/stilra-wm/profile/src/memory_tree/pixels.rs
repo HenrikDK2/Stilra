@@ -21,10 +21,13 @@ const GAUGES: [&str; 9] = [
     "memory:Pinned pixels awaiting the GPU",
 ];
 const LIMIT: f64 = 0.05;
-const PAGE: i64 = 4096;
 
 /// Tracked vs kernel bytes for `named:pixels`, or `None` without kernel classes.
 pub fn reconcile(snapshot: &Value) -> Value {
+    let captured = snapshot["page_size"]
+        .as_i64()
+        .filter(|n| *n > 0 && (*n as u64).is_power_of_two());
+    let page = captured.unwrap_or_else(|| stilra_sys::memory::page_size() as i64);
     let kernel = &snapshot["kernel"];
 
     if !kernel["classes"].truthy() {
@@ -50,7 +53,7 @@ pub fn reconcile(snapshot: &Value) -> Value {
                 &Value::Int(0),
                 &num::floordiv(
                     &num::sub(&Value::Int(0), &gauge["bytes"]),
-                    &Value::Int(PAGE),
+                    &Value::Int(page),
                 ),
             );
             let pages = num::add(&entry["pages"], &rounded);
@@ -64,7 +67,7 @@ pub fn reconcile(snapshot: &Value) -> Value {
     let tracked = num::floordiv(
         &num::mul(
             &crate::resources::py_sum(rows.values().map(|entry| &entry["pages"])),
-            &Value::Int(PAGE),
+            &Value::Int(page),
         ),
         &Value::Int(1024),
     );
@@ -89,7 +92,7 @@ pub fn reconcile(snapshot: &Value) -> Value {
         "kernel_pss_kib" => pss,
         "kernel_size_kib" => field("size_kib"),
         "mappings" => field("mappings"),
-        "tracked_kib" => tracked,
+        "tracked_kib" => tracked,"page_size"=>page,"page_size_source"=>if captured.is_some(){"capture"}else{"analysis_host_estimate"},
         "gap_fraction" => gap.clone(),
         "limit" => LIMIT,
         "within_limit" => !gap.is_null() && gap.f().abs() <= LIMIT,
@@ -139,4 +142,13 @@ pub fn markdown(ledger: &Value) -> Vec<String> {
     }
 
     lines
+}
+
+#[test]
+fn page_rounding_uses_capture() {
+    let ledger = reconcile(
+        &obj! {"page_size"=>16384,"kernel"=>obj!{"classes"=>crate::list![obj!{"class"=>"named:pixels","pss_kib"=>8}]},"categories"=>crate::list![obj!{"name"=>GAUGES[0],"bytes"=>4097}]},
+    );
+    assert_eq!(ledger["tracked_kib"].i(), 16);
+    assert_eq!(ledger["kernel_pss_kib"].i(), 8);
 }

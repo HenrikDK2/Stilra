@@ -2,26 +2,60 @@
 //! `spirv-val`. `check-shaders --write` rebuilds the committed binaries.
 
 use crate::common::{Result, finish, repo};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 const DIRECTORY: &str = "libs/platform/sys-vulkan/shaders";
 
 /// Sources in validation order: vertex shaders, then fragment shaders, each sorted.
-fn sources(directory: &Path) -> Result<Vec<String>> {
-    let mut names = Vec::new();
+fn inventory(directory: &Path, write: bool) -> Result<Vec<String>> {
+    let error = |e| format!("{}: {e}", directory.display());
+    let mut sources = BTreeSet::new();
+    let mut binaries = BTreeSet::new();
 
-    for extension in ["vert", "frag"] {
-        let mut group: Vec<String> = std::fs::read_dir(directory)
-            .map_err(|error| format!("{}: {error}", directory.display()))?
-            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-            .filter(|name| Path::new(name).extension().is_some_and(|e| e == extension))
-            .collect();
+    for entry in std::fs::read_dir(directory).map_err(error)? {
+        let entry = entry.map_err(error)?;
+        let name = entry.file_name();
+        let name = name
+            .to_str()
+            .ok_or_else(|| format!("invalid shader filename {name:?}"))?;
+        let source = name.strip_suffix(".spv").unwrap_or(name);
+        if !matches!(
+            Path::new(source).extension().and_then(|v| v.to_str()),
+            Some("vert" | "frag")
+        ) {
+            continue;
+        }
 
-        group.sort_unstable();
-        names.extend(group);
+        if !entry.file_type().map_err(error)?.is_file() {
+            return Err(format!(
+                "{}: expected a regular shader file",
+                entry.path().display()
+            ));
+        }
+
+        if name == source {
+            sources.insert(source.to_owned());
+        } else {
+            binaries.insert(source.to_owned());
+        }
     }
 
+    if sources.is_empty() {
+        return Err(format!("{}: no shader sources", directory.display()));
+    }
+
+    let missing: Vec<_> = sources.difference(&binaries).collect();
+    let orphaned: Vec<_> = binaries.difference(&sources).collect();
+    if (!write && !missing.is_empty()) || !orphaned.is_empty() {
+        return Err(format!(
+            "shader pairs: missing binaries {missing:?}; orphan binaries {orphaned:?}"
+        ));
+    }
+
+    let mut names: Vec<_> = sources.into_iter().collect();
+    names.sort_by_key(|name| !name.ends_with(".vert"));
     Ok(names)
 }
 
@@ -70,7 +104,8 @@ fn compare(directory: &Path, scratch: &Path, source: &str) -> Result<()> {
     build(directory, source, &built)?;
 
     let expected = directory.join(format!("{source}.spv"));
-    let same = std::fs::read(&built).ok() == std::fs::read(&expected).ok();
+    let read = |path: &Path| std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
+    let same = read(&built)? == read(&expected)?;
 
     if same {
         Ok(())
@@ -88,27 +123,32 @@ pub fn check() -> Result<()> {
 
 fn run_mode(write: bool) -> Result<()> {
     let directory: PathBuf = repo::root().join(DIRECTORY);
-    let names = sources(&directory)?;
-    let scratch = std::env::temp_dir().join(format!("stilra-shaders-{}", std::process::id()));
+    let names = inventory(&directory, write)?;
+    let scratch = crate::common::persist::Scratch::new(&std::env::temp_dir(), "stilra-shaders")
+        .map_err(|error| format!("shader scratch directory: {error}"))?;
+    let scratch = scratch.path();
 
-    std::fs::create_dir_all(&scratch).map_err(|error| error.to_string())?;
+    if write {
+        for name in &names {
+            build(&directory, name, &scratch.join(format!("{name}.spv")))?;
+        }
 
-    let result = if write {
-        names.iter().try_for_each(|name| {
-            let built = scratch.join(format!("{name}.spv"));
-
-            build(&directory, name, &built)?;
-            std::fs::copy(&built, directory.join(format!("{name}.spv")))
-                .map(drop)
-                .map_err(|error| format!("{name}.spv: {error}"))
-        })
+        for name in &names {
+            let compiled = scratch.join(format!("{name}.spv"));
+            let destination = directory.join(format!("{name}.spv"));
+            let bytes = std::fs::read(&compiled)
+                .map_err(|error| format!("{}: {error}", compiled.display()))?;
+            crate::common::persist::write(&destination, &bytes)
+                .map_err(|error| format!("{}: {error}", destination.display()))?;
+        }
+        Ok(())
     } else {
         // Two shaders at a time, as the compiler is mostly serial per file.
         names.chunks(2).try_for_each(|pair| {
             let results: Vec<Result<()>> = std::thread::scope(|scope| {
                 let mut handles = Vec::with_capacity(pair.len());
                 for name in pair {
-                    handles.push(scope.spawn(|| compare(&directory, &scratch, name)));
+                    handles.push(scope.spawn(|| compare(&directory, scratch, name)));
                 }
 
                 handles
@@ -119,11 +159,7 @@ fn run_mode(write: bool) -> Result<()> {
 
             results.into_iter().collect::<Result<()>>()
         })
-    };
-
-    drop(std::fs::remove_dir_all(&scratch));
-
-    result
+    }
 }
 
 pub fn run(args: &[String]) -> ExitCode {
@@ -135,5 +171,23 @@ pub fn run(args: &[String]) -> ExitCode {
 
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::common::testing::TempDir;
+
+    #[test]
+    fn shader_inventory_requires_both_directions() {
+        let fixture = TempDir::new("shader-pairs");
+        assert!(inventory(fixture.path(), false).is_err());
+        fixture.write("scene.frag.spv", "binary");
+        assert!(inventory(fixture.path(), false).is_err());
+        fixture.write("scene.frag", "source");
+        assert_eq!(inventory(fixture.path(), false).unwrap(), ["scene.frag"]);
+        fixture.write("other.vert", "source");
+        assert!(inventory(fixture.path(), false).is_err());
     }
 }

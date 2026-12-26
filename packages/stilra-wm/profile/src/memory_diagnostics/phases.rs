@@ -46,12 +46,25 @@ fn phase(directory: &Path, samples: &[Value], raw: &Value, capture: &Value) -> V
         );
         return row;
     }
-    row.set("status", "observed");
+
+    let identity = pair_identity(before, after, capture);
+    if identity.is_some() {
+        row.set("status", "observed");
+    } else {
+        row.set("status", "unavailable");
+        row.set(
+            "reason",
+            "checkpoint process identities missing or inconsistent",
+        );
+    }
     row.set("checkpoints", checkpoint::compare(before, after, capture));
-    row.set(
-        "sampled_pss",
-        samples::peak(samples, interval, pair_identity(before, after, capture)),
-    );
+    let mut observations = samples::peak(samples, interval, identity);
+    if let Some(mut vram) = observations.as_dict_mut().and_then(|d| d.remove("vram")) {
+        vram.set("name", name);
+        row.set("sampled_vram", vram);
+    }
+
+    row.set("sampled_pss", observations);
     row.set("owners", owners::compare(directory, before, after, capture));
     row
 }

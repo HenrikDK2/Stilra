@@ -50,6 +50,7 @@ pub(super) struct PopupMenu {
     shapes: Shapes,
     frost_region: stilra_app::FrostRegion,
     pub configured: bool,
+    pub position: Option<(i32, i32)>,
     pub damage: Damage,
 }
 
@@ -201,6 +202,7 @@ impl PopupMenu {
             shapes: Shapes::default(),
             frost_region: Default::default(),
             configured: false,
+            position: None,
         }
     }
 

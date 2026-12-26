@@ -19,12 +19,8 @@ pub(crate) struct Connected {
 }
 
 impl Connected {
-    /// Whether `output` has to change to show this monitor.
-    fn update(&self, output: &mut Output) -> bool {
-        output.connected = true;
-        output.name.clone_from(&self.name);
-        output.description.clone_from(&self.description);
-
+    /// Applies a mode change after capturing the previous output layout.
+    fn update_mode(&self, output: &mut Output) -> bool {
         if (output.native_size(), output.refresh_mhz) == (self.size, self.refresh_mhz) {
             return false;
         }
@@ -48,19 +44,27 @@ impl State {
                 .chain(&self.displays.unplugged)
                 .any(known)
             {
-                let mut output = Output::new(monitor.id, monitor.size.0, monitor.size.1);
-                monitor.update(&mut output);
+                let output = Output::new(monitor.id, monitor.size.0, monitor.size.1);
                 self.displays.unplugged.push(output);
             }
         }
 
+        let mut identity_changed = false;
         for output in self.outputs.iter_mut().chain(&mut self.displays.unplugged) {
             // perf-ok: small fixed list (the connected monitors).
-            output.connected = monitors.iter().any(|monitor| monitor.id == output.id);
+            let monitor = monitors.iter().find(|monitor| monitor.id == output.id);
+            output.connected = monitor.is_some();
+
+            if let Some(monitor) = monitor {
+                identity_changed |=
+                    output.name != monitor.name || output.description != monitor.description;
+                output.name.clone_from(&monitor.name);
+                output.description.clone_from(&monitor.description);
+            }
         }
 
         let changed = self.follow_monitor_settings(|state| {
-            let mut changed = false;
+            let mut changed = identity_changed;
 
             for monitor in monitors {
                 let outputs = state
@@ -69,7 +73,7 @@ impl State {
                     .chain(&mut state.displays.unplugged);
 
                 for output in outputs.filter(|output| output.id == monitor.id) {
-                    changed |= monitor.update(output);
+                    changed |= monitor.update_mode(output);
                 }
             }
 

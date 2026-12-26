@@ -26,13 +26,13 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 ## Maintenance
 
-[Tool index](tool-index.md), [pinned ABIs](upstream-pins.md), [agent harness](agent-harness.md#updating-the-pin).
+[Tools](tool-index.md), [ABI pins](upstream-pins.md). [Roadmap](../roadmap.md) covers 651 entries. Retired HARNESS-01, H2a, H2b and H28-01.
 
-[Host-tool launcher](launchers.md#host-tools) is std-only Rust. [Nightly pin](checks.md).
+[Launcher](launchers.md#host-tools). [Nightly](checks.md). [Iteration](iteration.md), [APIs](thin-crates.md).
 
-Launchers cache stilra-score; CI drops stress, shards evals. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`.
+Launchers cache stilra-score. CI shards evals, drops stress. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`.
 
-UI core, sys split; `journey-wm` journeys.
+UI core/sys split. `journey-wm` journeys.
 
 [Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs.
 
@@ -42,7 +42,7 @@ Files fixtures configure palette, motion, viewer; resolves shortcuts, splits net
 
 Apps share clipboard readiness, key symbols, menu sizing, configs.
 
-Smoke: compiled catalogs; fakes replace syncobj, flips; Nix checks components, audits unit macro
+Compiled catalogs, simulated syncobj/flips, Nix component/unit-macro checks.
 
 Wayland [reparenting](wm-pixels.md) preserves queued commits. [Downscaled SHM](hidden-workspaces.md) handles overlaps.
 
@@ -52,20 +52,22 @@ WM checks callbacks, retention, frosted bindings. Opaque wallpaper skips blur la
 
 Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events).
 
-Viewport-scaled HDR stays whole; FP16 reads PQ-encode.
+[HDR](testing.md#hdr) tests compare PQ codes. FP16 reads PQ-encode.
 
 Upload profiles keep mixed routes; Settings defer MCP schemas.
 
-Hardening: fuzzing, cargo-deny, sanitizers ([hardening](hardening.md)).
+[Hardening](hardening.md) covers fuzzing, cargo-deny, sanitizers.
 
-Nix inventories `stilra-vmtest`. `stilra-bench` uses workspace `stilra-fixtures`.
+Nix inventories `stilra-vmtest`. `stilra-bench` uses `stilra-fixtures`.
 
 ## CI performance
+
+[362 journeys](../roadmap.md) passed six runs.
 
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
 
 Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simulated-display); `ux` feeds input-to-photon, pacing. Hardware-only: `overlay-translucent-blend`, `vrr-cursor-only`; rest in techniques.toml.
 
-KMS `--dry-run` needs VT. `wm-flow-client` CI, lint.
+KMS `--dry-run` needs VT. CI lints `wm-flow-client`.
 
-WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s. CI checks [harness](agent-harness.md) pin, shims, plugin, overlays.
+WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s.

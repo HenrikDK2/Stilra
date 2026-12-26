@@ -10,7 +10,7 @@ use stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1;
 use wayland_client::Proxy;
 
 /// Level change of one scroll notch, in percent.
-const STEP: i32 = 5;
+const STEP: i32 = crate::dashboard::drawer::STEP_PERCENT as i32;
 
 impl Services {
     pub(super) fn slider_level(&self, control: Control) -> Option<u8> {
@@ -61,7 +61,7 @@ impl Services {
     }
 
     pub(super) fn output_command(
-        &self,
+        &mut self,
         panel: Option<&WmPanelV1>,
         command: &crate::dashboard::drawer::Command,
     ) -> bool {
@@ -78,14 +78,15 @@ impl Services {
                 }
             }
             Command::Level(Control::Brightness, level) if self.output_brightness().is_some() => {
+                self.pending_brightness.request(level.clamp(10, 100));
                 panel.set_brightness(u32::from(level.clamp(10, 100)));
             }
             Command::Step(Control::Brightness, direction) if !self.system.has_backlight() => {
                 if let Some(level) = self.output_brightness() {
-                    let percent = (i32::from(level) + STEP * i32::from(direction)).clamp(10, 100);
-
-                    if percent != i32::from(level) {
-                        panel.set_brightness(percent as u32);
+                    let previous = self.pending_brightness.current(level);
+                    let percent = self.pending_brightness.step(level, direction);
+                    if percent != previous {
+                        panel.set_brightness(u32::from(percent));
                     }
                 }
             }
@@ -190,4 +191,51 @@ impl Services {
             _ => Ok(()),
         }
     }
+}
+
+/// Distinct levels in request order. The compositor may coalesce intermediate values.
+#[derive(Default)]
+pub(crate) struct BrightnessRequests(Vec<u8>);
+
+impl BrightnessRequests {
+    fn current(&self, reported: u8) -> u8 {
+        self.0.last().copied().unwrap_or(reported)
+    }
+
+    fn request(&mut self, level: u8) {
+        self.0.retain(|pending| *pending != level);
+        self.0.push(level);
+    }
+
+    fn step(&mut self, reported: u8, direction: i8) -> u8 {
+        let previous = self.current(reported);
+        let target = (i32::from(previous) + STEP * i32::from(direction)).clamp(10, 100) as u8;
+        if target != previous {
+            self.request(target);
+        }
+        target
+    }
+
+    pub(crate) fn report(&mut self, reported: Option<u8>) {
+        if let Some(at) = self.0.iter().position(|level| Some(*level) == reported) {
+            self.0.drain(..=at);
+        } else {
+            // External change or an output without brightness control.
+            self.0.clear();
+        }
+    }
+}
+
+#[test]
+fn software_steps_accumulate_before_feedback() {
+    let mut pending = BrightnessRequests::default();
+    assert_eq!(pending.step(50, 1), 55);
+    assert_eq!(pending.step(50, 1), 60);
+    pending.report(Some(55));
+    assert_eq!(pending.step(55, 1), 65);
+    pending.report(Some(65));
+    assert!(pending.0.is_empty());
+    assert_eq!(pending.step(65, -1), 60);
+    pending.report(Some(40));
+    assert_eq!(pending.step(40, 1), 45);
 }

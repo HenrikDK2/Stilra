@@ -5,8 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(crate) use stilra_os::mountinfo::removable;
-use stilra_os::mountinfo::{Mount, block_name, disk, disk_removable};
+pub(crate) use stilra_os_files::mountinfo::removable;
+use stilra_os_files::mountinfo::{Mount, block_name, disk, disk_removable};
 
 mod local;
 mod virtual_fs;
@@ -59,7 +59,7 @@ impl Drive {
 }
 
 pub fn group(mounts: Vec<Mount>, hidden: &[String]) -> Vec<Drive> {
-    group_in(mounts, hidden, stilra_os::xdg::runtime_dir().as_deref())
+    group_in(mounts, hidden, stilra_os_api::xdg::runtime_dir().as_deref())
 }
 
 fn group_in(mut mounts: Vec<Mount>, hidden: &[String], runtime_dir: Option<&Path>) -> Vec<Drive> {

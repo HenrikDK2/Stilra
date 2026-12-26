@@ -3,7 +3,7 @@ use std::{
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
-use stilra_samba_admin as bridge;
+use stilra_samba_client as bridge;
 use stilra_sys::peercred::effective_uid;
 
 use super::{Action, Error, Export, Origin, Share, Status, Usershare, output, people, usershare};
@@ -130,7 +130,7 @@ mod tests {
     use super::super::{Access, usershare};
     use super::*;
     use std::os::unix::fs::PermissionsExt;
-    use stilra_os::file_tree::Stage;
+    use stilra_os_files::file_tree::Stage;
 
     #[test]
     fn disabled_usershares_do_not_hide_administrative_shares() {

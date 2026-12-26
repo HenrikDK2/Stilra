@@ -165,3 +165,48 @@ fn quote_escapes_quotes_controls_and_non_ascii() {
     assert_eq!(quote("a\"b\\c\n\u{1}"), r#""a\"b\\c\n\u0001""#);
     assert_eq!(quote("\u{e9}"), r#""\u00e9""#);
 }
+
+#[test]
+fn split_member_is_unique_in_both_orders() {
+    for text in [
+        r#"{"e":1,"e":[]}"#,
+        r#"{"e":[],"e":1}"#,
+        r#"{"e":1,"\u0065":2}"#,
+        r#"{"e":[1,]}"#,
+    ] {
+        assert!(parse_split(text.as_bytes(), "e").is_err(), "{text}");
+    }
+
+    let (meta, ranges) = parse_split(br#"{"e":[1]}"#, "e").unwrap();
+    assert!(!meta.has("e"));
+    assert_eq!(ranges.unwrap().len(), 1);
+    assert!(super::parse_range(b"1", 0..usize::MAX).is_err());
+}
+
+#[test]
+fn mixed_timestamps_have_exact_transitive_order() {
+    use super::num::cmp;
+    let limit = -(i64::MIN as f64);
+    assert_eq!(Value::Float(limit).as_i64(), None);
+    assert_eq!(Value::Float(-limit).as_i64(), Some(i64::MIN));
+    assert_eq!(Value::Float(limit).as_i128(), Some(1_i128 << 63));
+    let series = [
+        Value::Float(f64::NEG_INFINITY),
+        Value::Int(-1),
+        Value::Float(-0.5),
+        Value::Int(0),
+        Value::Float((1_i64 << 53) as f64),
+        Value::Int((1_i64 << 53) + 1),
+        Value::Int(i64::MAX),
+        Value::Float(limit),
+        Value::Big(i128::MAX),
+        Value::Float(-(i128::MIN as f64)),
+        Value::Float(f64::INFINITY),
+        Value::Float(f64::NAN),
+    ];
+    for (i, a) in series.iter().enumerate() {
+        for (j, b) in series.iter().enumerate() {
+            assert_eq!(cmp(a, b), i.cmp(&j), "{a:?} {b:?}");
+        }
+    }
+}

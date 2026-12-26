@@ -113,13 +113,23 @@ impl Desk {
     /// Reads the bus until the reply to `serial` arrives, without serving the
     /// compositor: only for bus-daemon calls, which never wait on a client.
     fn blocking_reply(&mut self, serial: u32) -> Message {
+        let end = stilra_test::Deadline::after(crate::limits::scaled(Duration::from_secs(5)));
+        self.reply_before(serial, end)
+            .unwrap_or_else(|| panic!("timed out waiting for bus reply {serial}"))
+    }
+
+    fn reply_before(&mut self, serial: u32, end: stilra_test::Deadline) -> Option<Message> {
         loop {
             if let Some(reply) = self.take(|m| m.reply_serial == Some(serial)) {
-                return reply;
+                return Some(reply);
             }
 
             self.bus.flush().expect("flush the bus");
-            wait_readable(self.bus.as_fd(), Duration::from_secs(5)).expect("wait for the bus");
+            let left = end.remaining();
+            if left.is_zero() || !wait_readable(self.bus.as_fd(), left).expect("wait for the bus") {
+                return None;
+            }
+
             self.pump();
         }
     }
@@ -290,4 +300,32 @@ pub fn response(message: &Message) -> (u32, std::collections::BTreeMap<String, V
         .unwrap_or_default();
 
     (*code, results)
+}
+
+#[test]
+fn portal_dispatches_pending_replies_with_one_deadline() {
+    let Some(daemon) = TestBus::start() else {
+        assert!(!stilra_test::needs(
+            "portal deadline",
+            "dbus-daemon",
+            Err("not installed".into())
+        ));
+        return;
+    };
+
+    let bus = Connection::connect_with_fds(daemon.address()).unwrap();
+    let mut desk = Desk {
+        backends: Vec::new(),
+        bus,
+        inbox: Vec::new(),
+        root: daemon.sandbox().path().to_owned(),
+        daemon,
+    };
+    desk.blocking_reply(1);
+    let first = desk.send(Message::bus("ListNames", vec![]));
+    let second = desk.send(Message::bus("ListNames", vec![]));
+    assert_eq!(desk.blocking_reply(second).reply_serial, Some(second));
+    let end = stilra_test::Deadline::after(Duration::ZERO);
+    assert!(desk.reply_before(first, end).is_some());
+    assert!(desk.reply_before(u32::MAX, end).is_none());
 }

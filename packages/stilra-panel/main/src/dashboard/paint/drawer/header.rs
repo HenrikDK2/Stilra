@@ -1,15 +1,17 @@
 use super::{Content, Marks, Painter, Rect, State, Style};
 use stilra_raster::IconKind;
 use stilra_ui::text::Style as TextStyle;
-use stilra_ui::widgets::{Badge, IconDisc, LevelRow, Reading, paint_readings};
+use stilra_ui::widgets::{Button, IconDisc, LevelRow, Reading, paint_readings};
 
 /// Battery glyph and percentage in a pill at the left of the header.
 fn battery_pill(
     painter: &mut Painter,
     content: &mut Content,
     header: Rect,
-    (level, charging): (u8, bool),
-) {
+    battery: panel_system::battery::Battery,
+) -> i32 {
+    let level = battery.percent.round().clamp(0., 100.) as u8;
+    let charging = battery.charging;
     let theme = &content.config.theme;
     // Full charge needs room for a third digit and the percent sign.
     let width = if level == 100 { 84 } else { 76 };
@@ -20,11 +22,31 @@ fn battery_pill(
         theme.text1
     };
 
-    Badge::new(pill, &format!("{level} %"))
-        .style(Style::Title)
-        .tint(theme.card, color)
-        .leading_icon(IconKind::Battery { level, charging }, 180)
-        .paint(&mut painter.widgets(&mut content.text, theme));
+    Button::tile(pill, theme.card)
+        .radius(pill.height / 2)
+        .backdrop(
+            &mut painter.widgets(&mut content.text, theme),
+            State::default(),
+        );
+    let glyph = crate::dashboard::popup::battery_glyph(battery);
+    let ink = if charging { theme.accent_text } else { color };
+    Reading::new(glyph, 180, None).paint_icon(
+        painter,
+        Rect::new(pill.x + 6, pill.y, 24, pill.height),
+        if matches!(glyph, IconKind::BatteryExternal { .. }) {
+            21
+        } else {
+            16
+        },
+        [ink, color],
+    );
+    painter.widgets(&mut content.text, theme).label_left(
+        &format!("{level} %"),
+        Style::Title,
+        Rect::new(pill.x + 34, pill.y, pill.width - 40, pill.height),
+        color,
+    );
+    pill.right()
 }
 
 pub(super) fn section_slider(painter: &mut Painter, content: &mut Content, row: super::Row) {
@@ -113,10 +135,27 @@ pub(super) fn section_heading(
 }
 
 pub(super) fn drawer_header(painter: &mut Painter, content: &mut Content, row: Rect, marks: Marks) {
-    if !draw_resources(painter, content, row, marks)
-        && let Some(battery) = marks.battery
-    {
-        battery_pill(painter, content, row, battery);
+    // The compact readings widget paints unadorned glyphs. Paint the battery
+    // separately so its external-power plug is present with or without CPU/RAM.
+    let left = marks.battery.map_or(row.x, |battery| {
+        battery_pill(painter, content, row, battery) + 8
+    });
+    if let Some(usage) = marks.usage {
+        let right = marks
+            .actions
+            .buttons(row)
+            .map(|(_, button)| button.bounds().x - 8)
+            .min()
+            .unwrap_or(row.right());
+        let area = Rect::new(left, row.y + 2, right - left, row.height - 4);
+        paint_readings(
+            &mut painter.widgets(&mut content.text, &content.config.theme),
+            area,
+            [
+                Some(Reading::new(IconKind::Processor, 181, usage.cpu)),
+                Some(Reading::new(IconKind::Memory, 182, usage.ram)),
+            ],
+        );
     }
 
     let theme = &content.config.theme;
@@ -133,35 +172,64 @@ pub(super) fn drawer_header(painter: &mut Painter, content: &mut Content, row: R
     }
 }
 
-fn draw_resources(painter: &mut Painter, content: &mut Content, row: Rect, marks: Marks) -> bool {
-    let Some(usage) = marks.usage else {
-        return false;
-    };
-
-    let theme = &content.config.theme;
-    let right = marks
-        .actions
-        .buttons(row)
-        .last()
-        .map_or(row.right(), |(_, button)| button.bounds().x - 8);
-    let area = Rect::new(row.x, row.y + 2, right - row.x, row.height - 4);
-    let battery = marks.battery.map(|(level, charging)| {
-        Reading::new(IconKind::Battery { level, charging }, 180, Some(level)).tint(
-            if crate::dashboard::popup::battery_low(level, charging) {
-                theme.danger
-            } else {
-                theme.text1
+#[test]
+fn dashboard_uses_the_rail_battery_glyph() {
+    let mut content = Content::isolated();
+    let mut render = |external, charging, resources| {
+        let mut pixels = vec![0; 388 * 36];
+        let mut shapes = stilra_ui::Shapes::default();
+        let mut painter = Painter::new(&mut pixels, (388, 36), 1, &mut shapes);
+        let marks = Marks {
+            actions: crate::dashboard::drawer::Header {
+                lock: true,
+                power: true,
             },
-        )
-    });
+            usage: if resources {
+                Some(stilra_os::usage::Usage {
+                    cpu: Some(100),
+                    ram: Some(100),
+                })
+            } else {
+                None
+            },
+            battery: Some(panel_system::battery::Battery {
+                percent: 75.,
+                charging,
+                external_power: Some(external),
+                full: false,
+                low: false,
+                time_to_full: None,
+                time_to_empty: None,
+            }),
+            pointer: Default::default(),
+            keyboard: Default::default(),
+            track: Default::default(),
+            title: 0.,
+            active: Default::default(),
+            playback: Default::default(),
+            sample: 0,
+            focus: None,
+            open: None,
+        };
+        drawer_header(&mut painter, &mut content, Rect::new(0, 0, 388, 36), marks);
+        pixels
+    };
+    let connected = render(true, false, true);
+    let alone = render(true, false, false);
+    assert!(connected != alone);
+    for y in 0..36 {
+        assert_eq!(
+            &connected[y * 388..y * 388 + 76],
+            &alone[y * 388..y * 388 + 76]
+        );
+    }
 
-    paint_readings(
-        &mut painter.widgets(&mut content.text, theme),
-        area,
-        [
-            battery,
-            Some(Reading::new(IconKind::Processor, 181, usage.cpu)),
-            Some(Reading::new(IconKind::Memory, 182, usage.ram)),
-        ],
-    )
+    assert!(connected != render(false, false, true));
+    let charging = render(true, true, true);
+    assert!(connected != charging);
+    // Charging changes the battery ink. The plug in the central cutout stays visible.
+    assert!((8..28).any(|y| connected[y * 388 + 18] != connected[18]));
+    for y in 8..28 {
+        assert_eq!(connected[y * 388 + 18], charging[y * 388 + 18]);
+    }
 }

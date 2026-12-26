@@ -11,10 +11,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The harness every bench target links.
-const HARNESS: &str = "libs/platform/microbench";
+pub(super) const HARNESS: &str = "libs/platform/microbench";
 const HARNESS_DEPENDENCY: &str = "stilra-microbench";
 /// The sys module the harness needs; trees older than it get it copied in.
-const HOST_MODULE: &str = "libs/platform/sys/src/bench_host.rs";
+pub(super) const HOST_MODULE: &str = "libs/platform/sys/src/bench_host.rs";
 const SYS_LIB: &str = "libs/platform/sys/src/lib.rs";
 
 pub struct Tree {
@@ -72,6 +72,21 @@ impl Tree {
         let base = repo::root().join(base);
         let root = base.join(format!("w-{slug}"));
 
+        let target = base.join(format!("t-{slug}"));
+        for path in [&base, &root, &target] {
+            match fs::symlink_metadata(path) {
+                Ok(meta) if !meta.is_dir() => {
+                    return Err(format!(
+                        "benchmark lane path is not a plain directory: {}",
+                        path.display()
+                    ));
+                }
+                Ok(_) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("{}: {error}", path.display())),
+            }
+        }
+
         if root.join(".git").exists() {
             run(
                 &root,
@@ -89,7 +104,7 @@ impl Tree {
 
         Ok(Tree {
             root,
-            target: Some(base.join(format!("t-{slug}"))),
+            target: Some(target),
             revision: commit.chars().take(10).collect(),
         })
     }

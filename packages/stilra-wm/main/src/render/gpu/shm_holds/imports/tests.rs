@@ -153,6 +153,24 @@ fn each_buffer_has_its_own_state_from_first_sight_to_import() {
 }
 
 #[stilra_unit::test]
+fn applying_the_commit_preserves_the_layout_rejection_seen_in_preparation() {
+    let mut rig = Rig::new(1);
+    let mut buffer = rig.buffer(0);
+    buffer.1.0.stride = 1;
+    for (time, miss) in [(0, Miss::SeenOnce), (1, Miss::Layout), (2, Miss::Layout)] {
+        assert_eq!(
+            rig.imports
+                .expect(buffer.0.clone(), Some(buffer.1.clone()), time),
+            Err(miss),
+        );
+    }
+
+    assert_eq!(rig.source(&buffer, MS), Err(Miss::Layout));
+    assert_eq!(rig.source(&buffer, 2 * MS), Err(Miss::Layout));
+    assert_eq!(rig.fake.attempts.get(), 0);
+}
+
+#[stilra_unit::test]
 fn forget_drops_the_slot_and_the_clients_charge() {
     let mut rig = Rig::new(1);
     let mut kept = Vec::new();
@@ -330,6 +348,7 @@ impl<S> Slot<S> {
             Self::Refused(_) => "refused",
             Self::Backoff { .. } => "backoff",
             Self::Unwritten { .. } => "unwritten",
+            Self::InvalidLayout => "layout",
         }
     }
 }

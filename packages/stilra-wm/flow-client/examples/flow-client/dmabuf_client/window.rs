@@ -46,8 +46,13 @@ impl Window<'_> {
 
         params.add(fd, 0, 0, STRIDE, 0, 0);
         params.create(320, 240, XR24, params::Flags::empty());
-        self.queue.roundtrip(self.client)?;
+        let import = params.data::<Import>().ok_or("missing import request")?;
+        while import.get().is_none() {
+            self.queue.blocking_dispatch(self.client)?;
+        }
+
         params.destroy();
+        self.client.buffer = import.get().ok_or("missing import result")?.clone()?;
         let q = &self.queue.handle();
         let client = &mut *self.client;
         client.surface.attach(Some(&client.buffer), 0, 0);

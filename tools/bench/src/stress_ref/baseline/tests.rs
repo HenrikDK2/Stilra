@@ -15,6 +15,8 @@ fn stored() -> Stored {
         args: vec!["--rounds".into(), "1".into()],
         profile: "release".into(),
         runs: vec![rows(2.0), rows(2.5)],
+        host: "test-machine".into(),
+        shape: Json::parse(r#"{"mix":[16,0,1,2,2,1]}"#).unwrap(),
     }
 }
 
@@ -81,7 +83,7 @@ fn a_baseline_is_reused_only_when_complete_and_for_its_own_commit() {
         runs: vec![rows(1.0)],
         ..stored()
     };
-    store(&root, SHA, &one).unwrap();
+    assert!(store(&root, SHA, &one).is_err());
     assert!(load(&root, SHA).is_none());
     let _ = fs::remove_dir_all(root);
 }
@@ -89,7 +91,21 @@ fn a_baseline_is_reused_only_when_complete_and_for_its_own_commit() {
 #[test]
 fn the_head_must_repeat_the_baseline_workload() {
     let base = stored();
-    assert!(check_same(&base, &base.args, "release").is_ok());
-    assert!(check_same(&base, &[], "release").is_err());
-    assert!(check_same(&base, &base.args, "bench-fast").is_err());
+    assert!(check_same(&base, &base.args, "release", &base.host).is_ok());
+    assert!(check_same(&base, &[], "release", &base.host).is_err());
+    assert!(check_same(&base, &base.args, "bench-fast", &base.host).is_err());
+}
+
+#[test]
+fn empty_samples_foreign_hosts_and_changed_fitted_shapes_are_rejected() {
+    let base = stored();
+    let empty = Stored {
+        runs: vec![Rows::new(), Rows::new()],
+        ..stored()
+    };
+    assert!(decode(SHA, &encode(SHA, &empty)).is_none());
+    assert!(check_same(&base, &base.args, &base.profile, "different-host").is_err());
+    let fitted = Json::parse(r#"{"mix":[40,0,2,3,3,1]}"#).unwrap();
+    assert!(check_shape(&base.shape, &fitted).is_err());
+    assert!(check_shape(&base.shape, &base.shape).is_ok());
 }

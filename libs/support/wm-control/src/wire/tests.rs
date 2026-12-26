@@ -75,3 +75,32 @@ fn codes_round_trip_through_bytes() {
     assert_eq!(bytes.len(), 12);
     assert_eq!(crate::Codes::from_le_bytes(2, 1, 1023, &bytes), codes);
 }
+
+#[test]
+fn inconsistent_frame_lengths_are_rejected() {
+    for width in [1, usize::MAX] {
+        let mut out = Writer::default();
+        Frame {
+            width,
+            height: 2,
+            bgra: vec![0; 4],
+        }
+        .put(&mut out);
+        assert!(decode::<Frame>(&out.into_bytes()).is_err());
+        let mut out = Writer::default();
+        crate::Codes {
+            width,
+            height: 2,
+            maxval: 255,
+            rgb: vec![[1; 3]],
+        }
+        .put(&mut out);
+        assert!(decode::<crate::Codes>(&out.into_bytes()).is_err());
+    }
+}
+
+#[test]
+#[should_panic(expected = "codes for 1x1")]
+fn partial_pixel_is_not_discarded() {
+    crate::Codes::from_le_bytes(1, 1, 255, &[0; 7]);
+}

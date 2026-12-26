@@ -17,7 +17,6 @@ pub(super) struct Lane {
     /// Slots the lane may grow to; storage is acquired as events arrive.
     pub(super) cap: usize,
     pub(super) overwritten: usize,
-    pub(super) next: usize,
     /// Hand a full block to the session writer instead of overwriting the oldest samples.
     pub(super) seal: bool,
     /// Earlier dumps' events, shared with them instead of copied; oldest first.
@@ -32,7 +31,6 @@ impl Lane {
             samples: Store::default(),
             cap: capacity,
             overwritten: 0,
-            next: 0,
             seal: false,
             frozen: Vec::new(),
             held: 0,
@@ -96,8 +94,7 @@ impl Lane {
                 stilra_sys::opt_active!("profile-lane-mmap");
             }
         } else {
-            self.samples.set(self.next, sample);
-            self.next = (self.next + 1) % self.samples.len();
+            self.samples.overwrite(sample);
             self.overwritten = self.overwritten.saturating_add(1);
         }
     }
@@ -107,7 +104,6 @@ impl Lane {
         self.samples = Store::default();
         self.frozen.clear();
         self.held = 0;
-        self.next = 0;
         self.overwritten = 0;
     }
 
@@ -126,7 +122,6 @@ impl Lane {
         let store = std::mem::take(&mut self.samples);
         self.held += store.len();
         self.frozen.push(Arc::new(Frozen::new(store)));
-        self.next = 0;
         true
     }
 
@@ -136,6 +131,11 @@ impl Lane {
             chunk.append_where(out, |_| true);
         }
         self.held = 0;
+    }
+
+    /// Logical event capacity, independent of how many chunks hold the events.
+    pub(super) fn reserved_bytes(&self) -> usize {
+        self.cap * self.samples.slot_bytes()
     }
 
     /// Bytes backing the lane, frozen chunks included.

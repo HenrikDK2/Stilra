@@ -8,6 +8,24 @@ mod support;
 use support::Sandbox;
 
 #[test]
+fn script_shells_are_read_only_and_independent_of_the_login_shell() {
+    let mut user = host::user();
+
+    for login in ["/bin/bash", "/bin/sh", "/nix/store/test/bin/fish"] {
+        user.shell = login.into();
+        let mut args = Args::default();
+        assert_eq!(shell_bind(&mut args, &user).unwrap(), login);
+        let mut expected = Args::default();
+
+        for path in ["/bin/sh", "/bin/bash"] {
+            expected.bind("--ro-bind", nix_binary(path, "bash").unwrap(), path);
+        }
+
+        assert_eq!(args.0, expected.0);
+    }
+}
+
+#[test]
 fn vulkan_tests_find_the_loader_setting_they_need() {
     let user = host::user();
     let clean = environment(

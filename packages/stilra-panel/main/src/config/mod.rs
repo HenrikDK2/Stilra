@@ -233,3 +233,8 @@ fn dock_motion_respects_both_spellings_in_source_order() {
     assert!(parse(source).dock_motion == DockMotion::Animate);
     assert!(parse("animations {\n enabled = no\n}").dock_motion == DockMotion::Immediate);
 }
+
+#[cfg(test)]
+pub(crate) fn test_config() -> Config {
+    parse("")
+}

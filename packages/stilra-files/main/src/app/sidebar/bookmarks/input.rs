@@ -15,9 +15,7 @@ use super::{
 
 impl App {
     pub(in crate::app) fn clear_sidebar_focus(&mut self) {
-        self.input.sidebar_action = false;
-
-        if std::mem::take(&mut self.input.sidebar_focused) {
+        if self.input.leave_sidebar() {
             self.damage.add(self.layout.sidebar);
         }
     }

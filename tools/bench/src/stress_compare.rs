@@ -12,15 +12,16 @@ pub(crate) mod gpu_sim;
 pub(crate) mod input_trace;
 mod judge;
 mod load;
+mod selection;
 mod table;
 
 use crate::common::{Result, finish};
 use accept::{Acceptance, PHASE_P95, phase_lags};
 use judge::{Evidence, judge};
-pub(crate) use load::Rows;
 use load::capture;
+pub(crate) use load::{Capture, Rows};
+use selection::Selection;
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 pub(crate) use table::Visits;
@@ -43,48 +44,12 @@ const METRICS: &[(&str, &str)] = &[
     ("shm_rows", "SHM rows"),
 ];
 
-/// Capture directories below `path`: any directory holding `stress.phases.json`.
-fn captures(path: &Path, found: &mut Vec<PathBuf>, depth: usize) {
-    if path.join("stress.phases.json").is_file() {
-        found.push(path.to_owned());
-    } else if depth < 4
-        && let Ok(listing) = fs::read_dir(path)
-    {
-        let mut children: Vec<_> = listing
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_dir())
-            .collect();
-        children.sort_unstable();
-        for child in children {
-            captures(&child, found, depth + 1);
-        }
-    }
-}
-
-fn side(paths: &[String]) -> Result<Vec<load::Rows>> {
-    let mut found = Vec::new();
-    for path in paths {
-        captures(Path::new(path), &mut found, 0);
-    }
-    if found.len() < 2 {
-        return Err(format!(
-            "{USAGE}\nfound {} capture(s) in {paths:?}",
-            found.len()
-        ));
-    }
-    found.iter().map(|dir| capture(dir)).collect()
-}
-
-/// First capture below `dir` and its metrics; `None` when the run left no capture.
 pub(crate) fn first_capture(dir: &Path) -> Result<Option<(PathBuf, Rows)>> {
-    let mut found = Vec::new();
-    captures(dir, &mut found, 0);
-    found
-        .into_iter()
-        .next()
-        .map(|path| capture(&path).map(|rows| (path, rows)))
-        .transpose()
+    first_capture_data(dir).map(|data| data.map(|(path, capture)| (path, capture.rows)))
+}
+
+pub(crate) fn first_capture_data(dir: &Path) -> Result<Option<(PathBuf, Capture)>> {
+    selection::first(dir)
 }
 
 type Key = (String, String, &'static str);
@@ -244,7 +209,7 @@ pub(crate) fn compare(
 
 /// `--noise RUNDIR...`: mean, standard deviation and CV of whole-run metrics over identical runs.
 fn noise(paths: &[String]) -> Result<String> {
-    let runs = side(paths)?;
+    let runs = Selection::default().side(paths)?;
     let by_key = samples(&runs, has_panel(&runs));
     let mut lines = vec![
         "| process | metric | runs | mean | sigma | CV |".to_owned(),
@@ -284,7 +249,10 @@ fn run_inner(args: &[String]) -> Result<()> {
         .collect();
     let split = args.iter().position(|a| a == "--").ok_or(USAGE)?;
     let (base, head) = (&args[..split], &args[split + 1..]);
-    compare(&side(base)?, &side(head)?, all, confirm).finish()
+    let mut selection = Selection::default();
+    let base = selection.side(base)?;
+    let head = selection.side(head)?;
+    compare(&base, &head, all, confirm).finish()
 }
 
 pub fn run(args: &[String]) -> ExitCode {

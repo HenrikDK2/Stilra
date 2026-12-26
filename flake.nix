@@ -51,9 +51,7 @@
           packages = with pkgs; [
             rust bubblewrap pkg-config mold wild sccache just glslang spirv-tools
             dbus libxkbcommon wayland-utils wlr-randr grim wtype cargo-audit cargo-nextest git ruff
-            # Rust parser of `bin/agent symbol|around|refs`: the versions the harness pins
-            # (.agent-harness/bin/retrieval/requirements.txt); with others it guesses.
-            (python3.withPackages (p: [ p.tree-sitter p.tree-sitter-rust ]))
+            python3
             glibc.getent # Files ownership choices
             zip unzip # stilra-vmtest guest_evidence builds and reads archives in the sandbox
             mesa zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
@@ -68,6 +66,8 @@
           ];
           # The packages' compiler: `stilra-dev check-shipped` checks every program with it.
           STILRA_RELEASE_RUST = "${releaseRust pkgs}";
+          # A checkout-independent linker identity for cached registry rlibs.
+          STILRA_CACHE_LINKER = if interactive then "${./tools/scripts/dev/mold-linker}" else "";
           DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
           STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar";
           STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
@@ -79,7 +79,7 @@
           XCURSOR_PATH = "${packages.sunity-cursors}/share/icons";
           WM_APPS_MESA = "${pkgs.mesa}";
           # `just tables` (stilra-dev tables): sources of the checked-in keysym and filename-fold tables. The UCD
-          # is pinned to the Unicode version of libs/platform/os/src/filename-fold.bin.
+          # is pinned to the Unicode version of libs/platform/os/files/src/filename-fold.bin.
           STILRA_XKBCOMMON_SRC = "${pkgs.libxkbcommon.src}";
           STILRA_UCD = "${pkgs.fetchzip {
             url = "https://www.unicode.org/Public/16.0.0/ucd/UCD.zip";
@@ -119,7 +119,8 @@
               just bench-stress --hidden-workspace
                                     Profile hidden-window retention
               just bench CRATE      Compare a crate's benchmarks with origin/dev
-              just --list           See every command
+              just --list           See everyday commands
+              just commands         See the full catalog
 
             Stress captures, logs and ZIPs: .target/stress/
             Guides: docs/development/README.md and docs/development/profiling.md

@@ -4,7 +4,7 @@ mod files;
 #[cfg(test)]
 mod tests;
 
-use crate::cargo::{build, compiler, run as cargo_run, topology};
+use crate::cargo::{build, clean, compiler, topology};
 use crate::inputs::{self, Env, digest, identity};
 use crate::json::Json;
 use crate::py;
@@ -28,8 +28,8 @@ pub trait Hooks {
         topology(root, environment)
     }
 
-    fn current(&mut self, saved: &Json, root: &[u8], environment: &Env) -> bool {
-        inputs::current(saved, root, environment)
+    fn current(&mut self, saved: &Json, root: &[u8], tool: &str, environment: &Env) -> bool {
+        inputs::current(saved, root, tool, environment)
     }
 
     fn read_json(&mut self, path: &[u8]) -> Json {
@@ -103,7 +103,7 @@ fn validate<H: Hooks>(
     require_selection(root, environment, &selected, &directories, &locked)?;
     let location = stamp_path(&directories[0], root, tool);
     let saved = hooks.read_json(&location);
-    if hooks.current(&saved, root, environment) {
+    if hooks.current(&saved, root, tool, environment) {
         require_selection(root, environment, &selected, &directories, &locked)?;
         return Ok(binary_of(&saved).to_vec());
     }
@@ -132,9 +132,8 @@ fn validate<H: Hooks>(
                     Err(error) => return Err(error),
                 }
             }
-            let mut arguments = vec!["cargo", "clean", "--quiet", "--locked", "--profile", "dev"];
-            arguments.extend(dirty.iter().flat_map(|name| ["-p", name.as_str()]));
-            cargo_run(root, environment, &arguments, false)?;
+
+            clean(root, environment, &dirty)?;
             before = after;
             continue;
         }
@@ -186,7 +185,7 @@ fn launch<H: Hooks>(
 ) -> Result<std::convert::Infallible, Error> {
     let location = stamp_path(&inputs::target_hint(root, environment), root, tool);
     let saved = hooks.read_json(&location);
-    if inputs::valid_header(&saved, root, environment) {
+    if inputs::valid_header(&saved, root, tool, environment) {
         let mut held = Vec::new();
         let directories = ["target", "build_directory"].map(|key| {
             saved
@@ -196,7 +195,7 @@ fn launch<H: Hooks>(
                 .to_vec()
         });
         let locked = hooks.lock(&mut held, &directories)?;
-        if hooks.current(&saved, root, environment) && resolved(&directories)? == locked {
+        if hooks.current(&saved, root, tool, environment) && resolved(&directories)? == locked {
             return Err(hooks.execute(binary_of(&saved), arguments));
         }
     }

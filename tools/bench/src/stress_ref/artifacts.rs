@@ -51,12 +51,13 @@ fn plain_directory(path: &Path) -> io::Result<bool> {
     }
 }
 
-pub(super) fn collect(paths: &Paths, run: &mut Run) -> io::Result<()> {
+/// A kept directory can also contain partial diagnostics from an unsuccessful workload.
+pub(super) fn collect(paths: &Paths, run: &mut Run) -> io::Result<bool> {
     let name = format!("run-{:03}", run.index);
     let destination = paths.directory.join(&name);
     let target = paths.worktree.join(".target");
     if !plain_directory(&target)? {
-        return Ok(());
+        return Ok(false);
     }
     if plain_directory(&target.join("stress"))? {
         run.captures = optional(
@@ -71,7 +72,33 @@ pub(super) fn collect(paths: &Paths, run: &mut Run) -> io::Result<()> {
         )?;
         optional(&target.join("logs"), &destination.join("logs"))?;
     }
-    Ok(())
+
+    let captures = destination.join("captures");
+    if run.captures && plain_directory(&captures)? {
+        return has_report(&captures);
+    }
+    Ok(false)
+}
+
+fn has_report(directory: &Path) -> io::Result<bool> {
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let meta = fs::symlink_metadata(entry.path())?;
+        if meta.is_dir() {
+            if has_report(&entry.path())? {
+                return Ok(true);
+            }
+        } else if meta.is_file()
+            && meta.len() > 0
+            && matches!(
+                entry.file_name().to_str(),
+                Some("stress.phases.json" | "report.json" | "firefox-focus.md" | "desktop.md")
+            )
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Build failures and warm workloads must not inherit another run's logs or timings.

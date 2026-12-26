@@ -32,8 +32,14 @@ fn a_hardware_request_needs_observed_selection_not_a_requested_node() {
 #[test]
 fn initialization_or_later_software_fallback_cannot_pass_as_hardware() {
     let node = Some(Path::new("/dev/dri/renderD128"));
-    for name in ["llvmpipe (LLVM 20)", "lavapipe", "SwiftShader Device"] {
+    for name in [
+        "llvmpipe (LLVM 20)",
+        "Mesa LAVAPIPE",
+        "GPU SwiftShader Device",
+        "Vulkan ﬄ LLVMPipe",
+    ] {
         assert!(inspect(&selected(name), node).error.is_some());
+        assert!(inspect(&selected(name), None).error.is_none());
     }
     let fallback = concat!(
         "wall=1 mono_ns=1 pid=7 level=Warn component=wm category=renderer ",

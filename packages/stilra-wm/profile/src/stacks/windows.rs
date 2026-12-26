@@ -37,9 +37,16 @@ pub fn sidecars(
     boot_id: &Value,
 ) -> io::Result<(Vec<Value>, Dict)> {
     let mut names: Vec<String> = std::fs::read_dir(directory)?
-        .flatten()
+        .collect::<io::Result<Vec<_>>>()?
+        .into_iter()
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(".evidence.json") && name != "stacks.evidence.json")
+        .filter(|name| {
+            name.ends_with(".evidence.json")
+                && !matches!(
+                    name.as_str(),
+                    "frames.evidence.json" | "services.evidence.json" | "stacks.evidence.json"
+                )
+        })
         .collect();
     names.sort_unstable();
     let mut records = Vec::new();
@@ -47,6 +54,8 @@ pub fn sidecars(
 
     for name in names {
         match read_sidecar(&directory.join(&name), capture_id, boot_id) {
+            Ok(document)
+                if name == "collector.evidence.json" && document["source"].s() == "collector" => {}
             Ok(document) => records.extend(document["records"].items().iter().cloned()),
             Err(error) => rejected.insert(name, error),
         }
@@ -135,7 +144,7 @@ pub fn frame_windows(owner: &Dict, frames: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-/// `stack-input-window` records for the last 20 inferred keyboard inputs.
+/// `stack-input-window` records for the last 20 inferred inputs.
 pub fn input_windows(owner: &Dict, events: &Analyzer, frames: &[Value]) -> Vec<Value> {
     let rows = input_links(events, frames);
 
@@ -143,7 +152,13 @@ pub fn input_windows(owner: &Dict, events: &Analyzer, frames: &[Value]) -> Vec<V
         .iter()
         .filter_map(|row| {
             let start = or(&row.input_ns, &row.dispatch_ns);
-            let args = obj! { "output" => &row.output, "basis" => "inferred keyboard candidate" };
+            let basis = if row.keyboard {
+                "inferred keyboard candidate"
+            } else {
+                "inferred pointer candidate"
+            };
+
+            let args = obj! { "output" => &row.output, "basis" => basis };
             window(
                 owner,
                 "stack-input-window",
@@ -159,6 +174,7 @@ pub fn input_windows(owner: &Dict, events: &Analyzer, frames: &[Value]) -> Vec<V
 /// The `attribution.input_links` row members `capture_stacks` reads.
 #[derive(Default)]
 struct Link {
+    keyboard: bool,
     input_ns: Value,
     dispatch_ns: Value,
     delivered: bool,
@@ -167,10 +183,10 @@ struct Link {
     output: Value,
 }
 
-// Preserve integer microseconds exactly; attribution uses trace's float conversion.
+// Preserve integer microseconds exactly.
 fn stamp(event: &Value) -> i64 {
     match &event["ts"] {
-        Value::Int(number) => number * 1000,
+        Value::Int(number) => number.saturating_mul(1000),
         other => round0(other.f() * 1000.0),
     }
 }
@@ -179,6 +195,7 @@ fn stamp(event: &Value) -> i64 {
 fn input_links(events: &Analyzer, frames: &[Value]) -> Vec<Link> {
     const RESPONSE_NS: i64 = 250_000_000;
     let mut rows: BTreeMap<i64, Link> = BTreeMap::new();
+    let mut ambiguous = std::collections::HashSet::new();
 
     for (name, motion, key) in [
         ("key-dispatch", false, true),
@@ -193,8 +210,15 @@ fn input_links(events: &Analyzer, frames: &[Value]) -> Vec<Link> {
             }
 
             let dispatch = stamp(event);
+            if rows.remove(&dispatch).is_some() || ambiguous.contains(&dispatch) {
+                ambiguous.insert(dispatch);
+                continue;
+            }
 
-            let input = if key && args["arg3"].truthy() {
+            let input = if args["arg3"]
+                .as_i64()
+                .is_some_and(|time| time > 0 && time <= dispatch)
+            {
                 args["arg3"].clone()
             } else {
                 Value::Null
@@ -202,6 +226,7 @@ fn input_links(events: &Analyzer, frames: &[Value]) -> Vec<Link> {
             rows.insert(
                 dispatch,
                 Link {
+                    keyboard: key,
                     input_ns: input,
                     dispatch_ns: dispatch.into(),
                     ..Link::default()
@@ -255,7 +280,7 @@ fn input_links(events: &Analyzer, frames: &[Value]) -> Vec<Link> {
             row.delivered = true;
         }
 
-        if index == received.len() || received[index] > delivered + RESPONSE_NS {
+        if index == received.len() || received[index] > delivered.saturating_add(RESPONSE_NS) {
             continue;
         }
 

@@ -7,12 +7,12 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 /// Smallest reusable staging chunk. Round growth up to reuse space across damage sizes.
-const MIN_CHUNK_SIZE: usize = 64 * 1024;
+pub(super) const MIN_CHUNK_SIZE: usize = 64 * 1024;
 /// Above this, chunks grow in multiples of 1 MiB instead of doubling (matches `commit_pool`).
-const LARGE_CHUNK_STEP: usize = 1 << 20;
+pub(super) const LARGE_CHUNK_STEP: usize = 1 << 20;
 const RETAINED_BYTES: usize = 512 * 1024;
 
-fn chunk_capacity(size: usize) -> usize {
+pub(super) fn chunk_capacity(size: usize) -> usize {
     if size > LARGE_CHUNK_STEP {
         size.next_multiple_of(LARGE_CHUNK_STEP)
     } else {
@@ -21,7 +21,7 @@ fn chunk_capacity(size: usize) -> usize {
 }
 
 /// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
-const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
+pub(super) const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
 
 /// One persistent staging buffer and the bytes reserved in it this frame.
 struct Chunk {

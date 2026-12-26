@@ -17,6 +17,10 @@ const BTN_BACK: u32 = 0x116;
 
 impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
+        if matches!(event, PointerEvent::Button { pressed: true, .. }) {
+            self.cancel_menu_probe();
+        }
+
         if let PointerEvent::Scroll {
             vertical,
             notches,
@@ -294,7 +298,7 @@ impl App {
             multiple && mods.shift(),
         );
         let now = self.seat.button_time();
-        let generation = self.navigation.generation;
+        let generation = self.row_generation();
         let double_click_ms = self.settings.double_click_ms;
         let twice = self
             .input

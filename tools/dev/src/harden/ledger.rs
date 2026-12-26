@@ -8,6 +8,7 @@ use super::sources::parse_path;
 use crate::common::{Result, finish};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -38,19 +39,43 @@ fn cell(text: &str) -> String {
 }
 
 /// Rows of a previous ledger, so statuses survive a re-run.
-fn existing(path: &Path) -> BTreeMap<String, Row> {
+fn existing(path: &Path) -> Result<BTreeMap<String, Row>> {
     let mut rows = BTreeMap::new();
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return rows;
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(rows),
+        Err(error) => return Err(format!("{}: {error}", path.display())),
     };
-    for line in text.lines() {
+    let mut lines = text.lines();
+    let header = format!("| {} |", COLUMNS.join(" | "));
+    let separator = format!("|{}", "---|".repeat(COLUMNS.len()));
+    if lines.next() != Some(header.as_str()) || lines.next() != Some(separator.as_str()) {
+        return Err(format!("{}: invalid ledger header", path.display()));
+    }
+
+    for (index, line) in lines
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+    {
         let cells: Vec<&str> = line
             .trim()
             .trim_matches('|')
             .split('|')
             .map(str::trim)
             .collect();
-        if cells.len() == COLUMNS.len() && SEVERITIES.contains(&cells[2]) {
+        if cells.len() != COLUMNS.len()
+            || !SEVERITIES.contains(&cells[2])
+            || !matches!(cells[1], "sec" | "bug")
+            || cells.iter().any(|cell| cell.is_empty())
+            || rows.contains_key(cells[0])
+        {
+            return Err(format!(
+                "{}:{}: invalid ledger row",
+                path.display(),
+                index + 3
+            ));
+        }
+        {
             let finding = Finding {
                 id: cells[0].into(),
                 class: cells[1].into(),
@@ -69,13 +94,15 @@ fn existing(path: &Path) -> BTreeMap<String, Row> {
             );
         }
     }
-    rows
+    Ok(rows)
 }
 
 /// Rows by id from the previous ledger and every input, and the unreadable inputs.
 pub fn merge(out: &Path, inputs: &[String]) -> (BTreeMap<String, Row>, Vec<String>) {
-    let mut rows = existing(out);
-    let mut bad = Vec::new();
+    let (mut rows, mut bad) = match existing(out) {
+        Ok(rows) => (rows, Vec::new()),
+        Err(error) => (BTreeMap::new(), vec![error]),
+    };
     for input in inputs {
         match parse_path(Path::new(input)) {
             Err(error) => bad.push(error),
@@ -132,8 +159,21 @@ fn ledger(args: &[String]) -> Result<u8> {
     let Some(out) = args.first().filter(|a| !a.starts_with('-')) else {
         return Err("usage: just harden-ledger OUT.md [INPUT...]".into());
     };
-    let (rows, bad) = merge(Path::new(out), &args[1..]);
-    std::fs::write(out, render(&rows)).map_err(|error| format!("{out}: {error}"))?;
+
+    let path = Path::new(out);
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path.with_extension("ledger.lock"))
+        .map_err(|error| format!("{out}: {error}"))?;
+    lock.lock().map_err(|error| format!("{out}: {error}"))?;
+    let (rows, bad) = merge(path, &args[1..]);
+    if !bad.is_empty() {
+        return Err(bad.join("\n"));
+    }
+
+    crate::common::persist::write(path, render(&rows).as_bytes())
+        .map_err(|error| format!("{out}: {error}"))?;
     let counts: Vec<String> = SEVERITIES
         .iter()
         .map(|s| {
@@ -149,15 +189,37 @@ fn ledger(args: &[String]) -> Result<u8> {
         rows.len(),
         counts.join(" ")
     );
-    for line in &bad {
-        eprintln!("unreadable input {line}");
-    }
-    Ok(u8::from(!bad.is_empty()))
+    Ok(0)
 }
 
 pub fn run(args: &[String]) -> ExitCode {
     match ledger(args) {
         Ok(code) => ExitCode::from(code),
         Err(error) => finish(Err(error)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::common::testing::TempDir;
+
+    #[test]
+    fn invalid_prior_or_new_rows_leave_the_ledger_as_it_was() {
+        let temp = TempDir::new("ledger-rollback");
+        let out = temp.write("out.md", "previous manual notes");
+        let input = temp.write("findings.md", "X-1 | sec | high | src/lib.rs | event\n");
+        let args = [&out, &input].map(|p| p.display().to_string());
+        assert!(ledger(&args).is_err());
+        assert_eq!(
+            std::fs::read_to_string(&out).unwrap(),
+            "previous manual notes"
+        );
+
+        let previous = render(&BTreeMap::new());
+        std::fs::write(&out, &previous).unwrap();
+        std::fs::write(input, "X-1 | sec | high | src/lib.rs\n").unwrap();
+        assert!(ledger(&args).is_err());
+        assert_eq!(std::fs::read_to_string(out).unwrap(), previous);
     }
 }

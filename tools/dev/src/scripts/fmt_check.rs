@@ -3,60 +3,36 @@
 //! rustfmt. Same verdict as the full check on any tree; the cache only records files that passed.
 
 use crate::common::sha256::Sha256;
-use crate::common::{Result, finish, process};
+use crate::common::{Result, finish, git, process, repo};
 use std::collections::BTreeSet;
-use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
 
 fn tracked_rust_files() -> Result<Vec<String>> {
-    let out = process::stdout(
-        "git",
-        &["ls-files", "-z", "-co", "--exclude-standard", "--", "*.rs"],
-    )?;
-    let mut files: Vec<String> = out
-        .split(|&b| b == 0)
-        .filter(|name| !name.is_empty())
-        .map(|name| String::from_utf8_lossy(name).into_owned())
-        .filter(|name| std::path::Path::new(name).is_file())
-        .collect();
-    files.sort();
+    let mut files = Vec::new();
+    for file in git::working_files(&[])? {
+        if !file.ends_with(".rs") {
+            continue;
+        }
 
-    Ok(files)
-}
-
-fn hash_files(files: &[String]) -> Result<Vec<String>> {
-    let mut child = Command::new("git")
-        .args(["hash-object", "--stdin-paths"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("git: {e}"))?;
-    let mut stdin = child.stdin.take().ok_or("git: no stdin")?;
-    let input = format!("{}\n", files.join("\n"));
-    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
-    let output = child.wait_with_output().map_err(|e| e.to_string())?;
-    let _ = writer.join();
-
-    if !output.status.success() {
-        return Err("git hash-object failed".into());
+        match std::fs::metadata(repo::root().join(&file)) {
+            Ok(info) if info.is_file() => files.push(file),
+            Ok(_) => return Err(format!("{file}: expected a regular Rust source")),
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound
+                    && !repo::root().join(&file).is_symlink() => {}
+            Err(error) => return Err(format!("{file}: {error}")),
+        }
     }
-
-    Ok(String::from_utf8_lossy(&output.stdout)
-        .split_whitespace()
-        .map(str::to_string)
-        .collect())
+    Ok(files)
 }
 
 /// Path and stamp of the first `rustfmt` on PATH.
 fn rustfmt_identity() -> Option<String> {
-    let path = std::env::var_os("PATH")?;
-    let found = std::env::split_paths(&path)
-        .map(|dir| dir.join("rustfmt"))
-        .find(|candidate| candidate.is_file())?;
-    let real = found.canonicalize().unwrap_or(found);
-
-    stamp(&real.display().to_string())
+    let found = crate::common::process::which("rustfmt")?;
+    let real = found.canonicalize().ok()?;
+    let hash = crate::common::sha256::sha256(&std::fs::read(&real).ok()?);
+    Some(format!("{}:{hash}", real.display()))
 }
 
 /// Cache key: the rustfmt identity and config. The rustup shim costs ~50 ms to run, so its stamp,
@@ -84,65 +60,52 @@ fn cache_path() -> Result<PathBuf> {
     Ok(PathBuf::from(target).join(format!("fmt-ok-{}", &hash.hex()[..16])))
 }
 
-/// `path mtime-ns size` of a file: equal stamps mean the file passed before unchanged.
-fn stamp(name: &str) -> Option<String> {
-    use std::os::unix::fs::MetadataExt;
-    let meta = std::fs::metadata(name).ok()?;
-
-    Some(format!(
-        "{name}\t{}.{}\t{}",
-        meta.mtime(),
-        meta.mtime_nsec(),
-        meta.len()
-    ))
-}
-
-fn write_atomic(path: &std::path::Path, body: &str) -> Result<()> {
-    let temporary = path.with_extension(format!("tmp{}", std::process::id()));
-    std::fs::write(&temporary, body).map_err(|e| e.to_string())?;
-    std::fs::rename(&temporary, path).map_err(|e| e.to_string())
-}
-
 pub fn check() -> Result<()> {
+    let root = repo::root();
     let files = tracked_rust_files()?;
-    let cache = cache_path()?;
-    let stamps_path = cache.with_extension("stamps");
-    let known_stamps: BTreeSet<String> = std::fs::read_to_string(&stamps_path)
-        .map(|text| text.lines().map(str::to_string).collect())
-        .unwrap_or_default();
-    let stamps: Vec<Option<String>> = files.iter().map(|name| stamp(name)).collect();
-    // Warm path: every stamp passed before, no hashing and no process.
-    let unknown: Vec<usize> = (0..files.len())
-        .filter(|&i| stamps[i].as_ref().is_none_or(|s| !known_stamps.contains(s)))
-        .collect();
-
-    if unknown.is_empty() {
+    if files.is_empty() {
         return Ok(());
     }
 
+    let cache = cache_path()?;
     let known: BTreeSet<String> = std::fs::read_to_string(&cache)
         .map(|text| text.split_whitespace().map(str::to_string).collect())
         .unwrap_or_default();
-    let names: Vec<String> = unknown.iter().map(|&i| files[i].clone()).collect();
-    let hashes = hash_files(&names)?;
-    let pending: Vec<(&String, &String)> = names
+    let hashes = git::blob_ids(root, &files)?;
+    let pending: Vec<_> = files
         .iter()
         .zip(&hashes)
         .filter(|(_, hash)| !known.contains(*hash))
         .collect();
-
-    if !pending.is_empty() {
-        run_rustfmt(&pending)?;
+    if pending.is_empty() {
+        return Ok(());
     }
 
-    let mut keep: BTreeSet<String> = known;
-    keep.extend(hashes.iter().cloned());
-    let body: Vec<&str> = keep.iter().map(String::as_str).collect();
-    write_atomic(&cache, &format!("{}\n", body.join("\n")))?;
-    let live: BTreeSet<String> = stamps.into_iter().flatten().collect();
-    let body: Vec<&str> = live.iter().map(String::as_str).collect();
+    run_rustfmt(&pending)?;
 
-    write_atomic(&stamps_path, &format!("{}\n", body.join("\n")))
+    let checked: Vec<_> = pending.iter().map(|(name, _)| (*name).clone()).collect();
+    let confirmed = git::blob_ids(root, &checked)?;
+    if pending
+        .iter()
+        .zip(confirmed)
+        .any(|((_, expected), actual)| **expected != actual)
+    {
+        return Err("Rust sources changed during formatting check; retry".into());
+    }
+
+    let keep: BTreeSet<_> = known.into_iter().chain(hashes).collect();
+    let body = keep
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join("\n");
+    if let Some(parent) = cache.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("{}: {error}", parent.display()))?;
+    }
+
+    crate::common::persist::write(&cache, format!("{body}\n").as_bytes())
+        .map_err(|error| format!("{}: {error}", cache.display()))
 }
 
 fn run_rustfmt(pending: &[(&String, &String)]) -> Result<()> {

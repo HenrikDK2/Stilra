@@ -105,8 +105,8 @@ pub(super) fn run() -> io::Result<()> {
             return Err(e);
         }
     }
-    let listener = stilra_os::private_socket::bind_group_stream(SOCKET.as_ref())?;
-    for stream in listener.incoming() {
+
+    for stream in stilra_os_api::private_socket::bind_group_stream(SOCKET.as_ref())?.incoming() {
         let Some(stream) = accept_next(stream)? else {
             continue;
         };

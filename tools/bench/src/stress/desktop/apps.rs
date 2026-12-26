@@ -201,13 +201,16 @@ impl Desktop<'_> {
     }
 
     pub(super) fn share(&mut self) -> Result<()> {
-        let _capture = self.session.bench_tool(
+        let mut capture = self.session.bench_tool(
             &["share-session"],
             Pipes {
+                stdout: true,
                 stdin: true,
                 ..QUIET
             },
         )?;
+        let pipe = capture.stdout.take().ok_or("missing share-session pipe")?;
+        confirmed_copy(pipe, Duration::from_secs(8))?;
         self.wait("direct capture", |s| s.shares == 1 && !s.private)?;
         self.check("Super+Shift+P", "private mode enabled", |s| {
             s.private && s.shares == 1
@@ -232,4 +235,37 @@ impl Desktop<'_> {
         })?;
         Ok(())
     }
+}
+
+/// Match one complete marker. Closing the driver pipe on errors lets the
+/// session supervisor shut down a stalled client, unblocking the reader.
+fn confirmed_copy(mut pipe: impl std::io::Read + Send + 'static, limit: Duration) -> Result<()> {
+    let (tx, rx) = mpsc::channel();
+
+    std::thread::spawn(move || {
+        let mut line = [0; 9];
+        let result = pipe.read_exact(&mut line).map(|()| line);
+        let _ = tx.send(result);
+    });
+
+    match rx.recv_timeout(limit) {
+        Ok(Ok(line)) if &line == b"captured\n" => Ok(()),
+        Ok(Ok(_)) => Err("unexpected share-session reply".into()),
+        Ok(Err(error)) => Err(format!("missing capture confirmation: {error}")),
+        Err(error) => Err(format!("waiting for capture confirmation: {error}")),
+    }
+}
+
+#[test]
+fn direct_capture_needs_a_complete_marker_before_the_deadline() {
+    use std::os::unix::net::UnixStream;
+
+    let limit = Duration::from_secs(2);
+    confirmed_copy(&b"captured\n"[..], limit).unwrap();
+    assert!(confirmed_copy(&b"uncaptured\n"[..], limit).is_err());
+    assert!(confirmed_copy(&b"captured"[..], limit).is_err());
+    assert!(confirmed_copy(std::io::empty(), limit).is_err());
+
+    let (reader, _writer) = UnixStream::pair().unwrap();
+    assert!(confirmed_copy(reader, Duration::ZERO).is_err());
 }

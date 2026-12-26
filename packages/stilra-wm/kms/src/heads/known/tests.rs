@@ -89,3 +89,17 @@ fn numbers_stay_below_the_mask_width_and_present_monitors_keep_theirs() {
         assert!(numbers[1] <= MAX_KNOWN as u32);
     }
 }
+
+#[test]
+fn remembers_a_recently_returned_monitor_over_the_longest_absent_one() {
+    let mut monitors = Monitors::default();
+    let monitor = |serial| seen("DP-1", edid(2, Some(serial)));
+    for serial in 1..=MAX_KNOWN as u32 {
+        assert_eq!(monitors.numbers(&[monitor(serial)]), [serial]);
+    }
+
+    assert_eq!(monitors.numbers(&[monitor(1)]), [1]);
+    assert_eq!(monitors.numbers(&[]), []);
+    assert_eq!(monitors.numbers(&[monitor(33)]), [2]);
+    assert_eq!(monitors.numbers(&[monitor(1), monitor(33)]), [1, 2]);
+}

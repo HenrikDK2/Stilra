@@ -240,7 +240,7 @@ impl Image {
                 return None;
             }
 
-            let preview = stilra_image::Preview::icon(&bytes, 96).ok()?.image;
+            let preview = stilra_image_decode::Preview::icon(&bytes, 96).ok()?.image;
             let pixels = preview
                 .pixels
                 .into_iter()
@@ -270,8 +270,8 @@ impl Image {
         }
 
         thread_local! {
-            static ICONS: std::cell::RefCell<stilra_icons::IconLookup> =
-                std::cell::RefCell::new(stilra_icons::IconLookup::new(stilra_icons::Desktop::NONE));
+            static ICONS: std::cell::RefCell<stilra_icons_themes::IconLookup> =
+                std::cell::RefCell::new(stilra_icons_themes::IconLookup::new(stilra_icons_themes::Desktop::NONE));
         }
         let image = ICONS.with(|icons| icons.borrow_mut().named(value, 96, 1))?;
         let pixels = image

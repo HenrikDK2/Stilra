@@ -93,6 +93,16 @@ fn greeter_monitors() {
         journey.until_frame("it follows the primary", |frame| {
             login_on(frame, 2, 1) && dots(frame, 1) > half
         });
+        // Reverse the commit order without unplugging either monitor.
+        for (primary, column) in [("WM-1", 0), ("WM-2", 1)] {
+            journey
+                .ctl(&format!("output primary {primary}"))
+                .expect("switch primary");
+            journey.until_frame("one sign-in after the switch", |frame| {
+                login_on(frame, 2, column) && dots(frame, column) > half
+            });
+        }
+
         journey.text("t");
         journey.key("Return");
         journey.ctl("output off WM-1").expect("unplugged");

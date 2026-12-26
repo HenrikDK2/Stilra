@@ -81,6 +81,7 @@ fn permission_actions_and_checkbox_fit_the_minimum_window() {
     ops.sheet = true;
     ops.dialog = Some(Dialog::error(
         Kind::Trash,
+        None,
         "permission denied ".repeat(50),
         false,
         Some(Kind::Trash),

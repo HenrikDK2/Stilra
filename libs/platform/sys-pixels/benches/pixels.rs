@@ -32,9 +32,18 @@ fn main() {
     for (width, height) in [(1920 * 4, 64), (5120 * 4, 64)] {
         let image: Vec<u8> = (0..width * height).map(|i| (i * 7 % 251) as u8).collect();
         let mut hashes = Vec::with_capacity(height);
+        if !row_hash::append(&image, width, width, &mut hashes) {
+            eprintln!("row_hash unavailable for {}x{height}", width / 4);
+            continue;
+        }
         bench.run(&format!("row_hash/{}x{height}", width / 4), || {
             hashes.clear();
-            row_hash::append(black_box(&image), width, width, &mut hashes);
+            assert!(row_hash::append(
+                black_box(&image),
+                width,
+                width,
+                &mut hashes
+            ));
         });
     }
 }

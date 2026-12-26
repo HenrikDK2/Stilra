@@ -2,7 +2,7 @@ use super::{Caps, TOLERANCE, Tables, tables};
 use crate::plan::{gamma, matrix};
 use crate::sdr;
 use stilra_color::IccProfile;
-use wm_core::config::{ColorTuning, NightLight};
+use wm_settings::config::{ColorTuning, NightLight};
 
 const FULL: Caps = Caps {
     gamma: 4096,

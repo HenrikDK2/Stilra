@@ -84,12 +84,7 @@ impl Desktop {
     /// Focused window on `monitor`'s workspace.
     pub fn current_on(&self, monitor: usize) -> Option<u32> {
         let space = &self.spaces[self.monitors.get(monitor)?.workspace];
-
-        if space.focus_selection == FocusSelection::Unfocused {
-            return None;
-        }
-
-        Some(space.windows.get(space.index)?.id)
+        space.focused().map(|window| window.id)
     }
 
     /// Moves keyboard focus to another monitor; out-of-range is ignored.
@@ -206,6 +201,7 @@ impl Desktop {
         destination.index = destination.windows.len();
         destination.focus_selection = FocusSelection::Remembered;
         destination.windows.push(window);
+        self.by_window.insert(id, workspace);
         self.focused = monitor;
 
         true
@@ -247,6 +243,7 @@ impl Desktop {
         };
         destination.windows.insert(destination.index, window);
         destination.focus_selection = FocusSelection::Remembered;
+        self.by_window.insert(id, workspace);
 
         self.retile(workspace);
 
@@ -283,6 +280,7 @@ impl Desktop {
         window.reservation = None;
         window.placed_by_drop = false;
         self.spaces[to].windows.push(window);
+        self.by_window.insert(id, to);
         self.retile(from);
         self.focus(id);
     }

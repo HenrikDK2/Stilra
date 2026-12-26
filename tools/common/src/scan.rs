@@ -58,20 +58,22 @@ pub fn any(text: &str, first: &str, pattern: &[Tok]) -> bool {
 }
 
 /// Every file under `dir` (recursive, sorted) with the given extension.
-pub fn files_with_extension(dir: &Path, extension: &str) -> Vec<std::path::PathBuf> {
+pub fn files_with_extension(dir: &Path, extension: &str) -> crate::Result<Vec<std::path::PathBuf>> {
     let mut found = Vec::new();
     let mut pending = vec![dir.to_path_buf()];
 
     while let Some(current) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&current) else {
-            continue;
-        };
+        let error = |e| format!("{}: {e}", current.display());
+        let entries = std::fs::read_dir(&current).map_err(error)?;
 
-        for entry in entries.flatten() {
+        for entry in entries {
+            let entry = entry.map_err(error)?;
             let path = entry.path();
-            let kind = entry.file_type().ok();
+            let kind = entry
+                .file_type()
+                .map_err(|e| format!("{}: {e}", path.display()))?;
 
-            if kind.is_some_and(|k| k.is_dir()) {
+            if kind.is_dir() {
                 pending.push(path);
             } else if path.extension().is_some_and(|e| e == extension) {
                 found.push(path);
@@ -81,5 +83,5 @@ pub fn files_with_extension(dir: &Path, extension: &str) -> Vec<std::path::PathB
 
     found.sort_unstable();
 
-    found
+    Ok(found)
 }

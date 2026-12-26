@@ -15,11 +15,8 @@ pub(super) const REQUIRED: [&CStr; 3] = [
     c"VK_KHR_external_semaphore_fd",
 ];
 
-/// Extra device extensions needed by the external host copier, enabled when all exist.
-pub(super) const COPY_EXTENSIONS: [&CStr; 2] = [
-    c"VK_EXT_queue_family_foreign",
-    c"VK_EXT_external_memory_host",
-];
+/// Scanout and sampled images both transfer ownership to FOREIGN.
+pub(super) const SCANOUT_EXTENSIONS: [&CStr; 2] = [MODIFIERS, c"VK_EXT_queue_family_foreign"];
 
 /// Imports client-independent pixel pages as transfer sources.
 pub(super) const HOST_IMPORT: &CStr = c"VK_EXT_external_memory_host";
@@ -52,7 +49,7 @@ const QUEUE_GRAPHICS_AND_COMPUTE: u32 = 0x1 | 0x2;
 )]
 pub(super) struct SelectedDevice {
     pub modifiers: bool,
-    /// Device semaphores can be imported again and all `COPY_EXTENSIONS` exist.
+    /// Device semaphores can be imported again and host import is available.
     pub copy_supported: bool,
     /// `HOST_IMPORT` exists, so surface pixel pages can back transfer buffers.
     pub host_import: bool,
@@ -87,6 +84,12 @@ impl DeviceExtensions {
         self.0
             .iter()
             .any(|extension| CStr::from_bytes_until_nul(&extension.extension_name) == Ok(name))
+    }
+
+    fn copy_supported(&self, features: u32) -> bool {
+        self.supports_all(&SCANOUT_EXTENSIONS)
+            && features & SEMAPHORE_FEATURE_IMPORTABLE != 0
+            && self.supports(HOST_IMPORT)
     }
 
     fn supports_all(&self, names: &[&CStr]) -> bool {
@@ -132,14 +135,6 @@ fn string(bytes: &[u8]) -> String {
     String::from_utf8_lossy(until_nul).into_owned()
 }
 
-/// Major and minor numbers of a Linux `dev_t`, as in glibc `sysmacros.h`.
-pub(super) fn device_numbers(device: DevT) -> (u64, u64) {
-    let major = ((device >> 8) & 0xfff) | ((device >> 32) & 0xfffff000);
-    let minor = (device & 255) | ((device >> 12) & 0xffffff00);
-
-    (major, minor)
-}
-
 /// Checks the identity requested by `render_node`: lavapipe for zero, else that render node.
 fn matches_render_node(properties: &CandidateProperties, render_node: DevT) -> bool {
     if render_node == 0 {
@@ -147,9 +142,11 @@ fn matches_render_node(properties: &CandidateProperties, render_node: DevT) -> b
     }
 
     let drm = &properties.drm;
-    let (major, minor) = device_numbers(render_node);
+    let [major, minor] = stilra_sys::device_number(render_node);
 
-    drm.has_render != 0 && drm.render_major == major as i64 && drm.render_minor == minor as i64
+    drm.has_render != 0
+        && drm.render_major == i64::from(major)
+        && drm.render_minor == i64::from(minor)
 }
 
 impl Instance {
@@ -169,13 +166,13 @@ impl Instance {
 
         for physical in devices {
             let extensions = self.device_extensions(physical)?;
-            let modifiers = extensions.supports(MODIFIERS);
+            let modifiers = extensions.supports_all(&SCANOUT_EXTENSIONS);
 
             if !extensions.supports_all(&REQUIRED) || (render_node != 0 && !modifiers) {
                 let mut missing = extensions.missing(&REQUIRED);
 
                 if render_node != 0 && !modifiers {
-                    missing.push(MODIFIERS.to_string_lossy().into_owned());
+                    missing.extend(extensions.missing(&SCANOUT_EXTENSIONS));
                 }
 
                 skipped.push(missing.join(", "));
@@ -200,9 +197,7 @@ impl Instance {
             let (family, timestamp_bits) = self.graphics_compute_family(physical)?;
             return Ok(SelectedDevice {
                 modifiers,
-                copy_supported: modifiers
-                    && semaphore_features & SEMAPHORE_FEATURE_IMPORTABLE != 0
-                    && extensions.supports_all(&COPY_EXTENSIONS),
+                copy_supported: extensions.copy_supported(semaphore_features),
                 host_import: extensions.supports(HOST_IMPORT),
                 global_priority: GLOBAL_PRIORITY
                     .into_iter()
@@ -331,3 +326,6 @@ impl Instance {
         Ok((index as u32, families[index].timestamp_valid_bits))
     }
 }
+
+#[cfg(test)]
+mod tests;

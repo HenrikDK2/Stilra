@@ -27,6 +27,6 @@ mod decode;
 mod format;
 mod siting;
 
-pub use decode::{YuvDecoder, YuvImage};
+pub use decode::{DecodeStatus, YuvDecoder, YuvImage};
 pub use format::YuvFormat;
 pub use siting::{ChromaOffset, ChromaSiting};

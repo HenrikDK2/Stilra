@@ -10,6 +10,7 @@ use super::layout::Layout;
 
 mod details;
 mod expand;
+mod marks;
 mod preview;
 mod scroll;
 mod types;
@@ -18,6 +19,7 @@ mod types;
 mod tests;
 
 pub(super) use expand::Expansion;
+pub(super) use marks::RowMarks;
 pub(super) use types::{FileTypes, glyph as category_glyph};
 
 pub(super) use details::{
@@ -38,6 +40,7 @@ pub(super) const COLUMNS: [(Column, &str); 4] = [
 #[derive(Default)]
 pub(super) struct List {
     pub entries: Entries,
+    pub search_root: Option<std::path::PathBuf>,
     /// Painted offset. Writing it outside [`List::tick_scroller`] jumps there.
     pub scroll: i32,
     pub scroller: stilra_app::ui::scroll::Scroller,
@@ -55,20 +58,34 @@ pub(super) struct List {
 }
 
 impl List {
+    pub fn label(&self, id: EntryId) -> Option<std::borrow::Cow<'_, str>> {
+        let name = self.entries.name(id)?.to_string_lossy();
+        if let Some(parent) = self
+            .search_root
+            .as_deref()
+            .and_then(|root| self.entries.search_parent(id, root))
+        {
+            Some(std::borrow::Cow::Owned(format!(
+                "{name} · {}",
+                parent.display()
+            )))
+        } else {
+            Some(name)
+        }
+    }
+
     pub fn paint_cut(
         &self,
         brush: &mut Brush,
         layout: Layout,
-        names: &std::collections::HashSet<std::ffi::OsString>,
+        marks: RowMarks<'_>,
         background: Rgba,
     ) {
         let entries = self.entries.visible();
         ListView::new(layout.list, entries.len())
             .position(self.scroll, None)
             .paint_cut(brush, background, |index| {
-                self.entries
-                    .name(entries[index])
-                    .is_some_and(|name| names.contains(name))
+                marks.dimmed(&self.entries, entries[index])
             });
     }
 
@@ -266,7 +283,7 @@ impl List {
             preview.paint_item(
                 brush,
                 name_area,
-                &name.to_string_lossy(),
+                &self.label(id).expect("named list row"),
                 layout.list_icon_size,
                 selection,
             );

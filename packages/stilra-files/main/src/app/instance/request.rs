@@ -125,7 +125,7 @@ impl App {
                 return;
             }
 
-            if self.pending_list_trace.is_some() && self.current() == request.directory {
+            if self.navigation.installed(&request.directory) {
                 self.reveal_requested(&request.names);
 
                 if request.properties {

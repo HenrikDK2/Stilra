@@ -103,7 +103,7 @@ fn blend(pixels: __m256i, color: __m256i, coverage: __m256i) -> __m256i {
 /// Lane products rounded to a division by 255.
 #[target_feature(enable = "avx2")]
 #[inline]
-fn scale(lanes: __m256i, factor: __m256i) -> __m256i {
+pub(crate) fn scale(lanes: __m256i, factor: __m256i) -> __m256i {
     let t = _mm256_add_epi16(_mm256_mullo_epi16(lanes, factor), _mm256_set1_epi16(127));
     let t = _mm256_add_epi16(
         t,

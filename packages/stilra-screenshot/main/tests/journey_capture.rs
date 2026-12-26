@@ -81,50 +81,11 @@ fn capture_editor() {
         assert!(journey.until_exit(editor), "the editor exits cleanly");
 
         let path = path.expect("the exported PNG");
-        let mode = std::fs::metadata(&path)
-            .expect("stat png")
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600, "the export is private");
-
-        let png =
-            stilra_image::decode(&std::fs::read(&path).expect("read png")).expect("decode png");
-        let (left, top) = (FROM.0 as usize, FROM.1 as usize);
-        let size = ((TO.0 - FROM.0) as usize, (TO.1 - FROM.1) as usize);
-        assert_eq!(
-            (png.width, png.height),
-            size,
-            "the export covers the dragged region"
-        );
-
-        let mut worst = (0, 0, 0);
-
-        for y in 0..png.height {
-            for x in 0..png.width {
-                let pixel = png.pixels[y * png.width + x];
-                let got = [(pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8];
-                let want = before.rgb(left + x, top + y);
-                let off = (0..3).map(|c| got[c].abs_diff(want[c])).max().unwrap_or(0);
-
-                if off > worst.2 {
-                    worst = (x, y, off);
-                }
-
-                assert_eq!(pixel >> 24, 0xff, "opaque at ({x}, {y})");
-            }
-        }
-
-        assert!(
-            worst.2 <= 2,
-            "export pixel ({}, {}) differs from the output by {}",
-            worst.0,
-            worst.1,
-            worst.2
-        );
+        verify_region(&path, &before);
 
         journey.step("undo and redo history");
         journey.pointer_to(FROM.0, FROM.1);
-        journey.launch(env!("CARGO_BIN_EXE_stilra-screenshot"), &[]);
+        let editor = journey.launch(env!("CARGO_BIN_EXE_stilra-screenshot"), &[]);
         journey.until("the screenshot overlay", |j| {
             j.layer("screenshot").is_some()
         });
@@ -157,8 +118,53 @@ fn capture_editor() {
         click(journey, (410, 335), BUTTON_LEFT);
         journey.key("Ctrl+Shift+z");
         journey.until_frame("Redo restores the rectangle", rectangle);
+
+        interrupt_crop(journey, rectangle);
+        journey.key("Tab");
+        journey.key("Return");
+        journey.until_frame("Region starts a fresh crop", |f| !rectangle(f));
         journey.key("Escape");
+        journey.until_frame("cancel restores the marked crop", rectangle);
+        journey.key("Ctrl+z");
+        journey.until_frame("the restored mark still has undo history", |f| {
+            !rectangle(f)
+        });
+        journey.key("Escape");
+        assert!(journey.until_exit(editor));
+
+        std::fs::rename(path, journey.root().join("region.png")).unwrap();
+        window_capture(journey, &folder);
     });
+}
+
+fn interrupt_crop(journey: &mut Journey, rectangle: impl Fn(&stilra_journey::Frame) -> bool) {
+    use stilra_journey::panel::click;
+
+    // Switch to Region, then Select, with the pointer still dragging a new crop.
+    for tabs in [1, 5] {
+        click(journey, (404, 752), BUTTON_LEFT); // Crop
+        journey.pointer_to(850., 300.);
+        journey.button(BUTTON_LEFT, true);
+        journey.pointer_to(980., 420.);
+        for _ in 0..tabs {
+            journey.key("Tab");
+        }
+
+        journey.key("Return");
+        journey.button(BUTTON_LEFT, false);
+        if tabs == 1 {
+            journey.until_frame("Region leaves the old crop", |f| !rectangle(f));
+            journey.key("Escape");
+        }
+
+        journey.until_frame("the interrupted crop keeps the mark", &rectangle);
+        journey.key("Ctrl+z");
+        journey.until_frame("Undo after interrupting Crop", |f| !rectangle(f));
+        journey.key("Ctrl+Shift+z");
+        journey.until_frame("Redo after interrupting Crop", &rectangle);
+    }
+
+    click(journey, (372, 752), BUTTON_LEFT); // Select resets keyboard focus
 }
 
 const CAPTURE_EDITOR_MONITORS: Meta = Meta {
@@ -204,3 +210,48 @@ fn capture_editor_monitors() {
 }
 
 stilra_journey::catalog!(CAPTURE_EDITOR, CAPTURE_EDITOR_MONITORS);
+
+mod window;
+use window::window_capture;
+
+fn verify_region(path: &Path, before: &stilra_journey::Frame) {
+    let mode = std::fs::metadata(path)
+        .expect("stat png")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600, "the export is private");
+
+    let png = stilra_image::decode(&std::fs::read(path).expect("read png")).expect("decode png");
+    let (left, top) = (FROM.0 as usize, FROM.1 as usize);
+    let size = ((TO.0 - FROM.0) as usize, (TO.1 - FROM.1) as usize);
+    assert_eq!(
+        (png.width, png.height),
+        size,
+        "the export covers the dragged region"
+    );
+
+    let mut worst = (0, 0, 0);
+
+    for y in 0..png.height {
+        for x in 0..png.width {
+            let pixel = png.pixels[y * png.width + x];
+            let got = [(pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8];
+            let want = before.rgb(left + x, top + y);
+            let off = (0..3).map(|c| got[c].abs_diff(want[c])).max().unwrap_or(0);
+
+            if off > worst.2 {
+                worst = (x, y, off);
+            }
+
+            assert_eq!(pixel >> 24, 0xff, "opaque at ({x}, {y})");
+        }
+    }
+
+    assert!(
+        worst.2 <= 2,
+        "export pixel ({}, {}) differs from the output by {}",
+        worst.0,
+        worst.1,
+        worst.2
+    );
+}

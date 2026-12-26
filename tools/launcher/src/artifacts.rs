@@ -144,7 +144,7 @@ pub fn ownership(
             if *key_of_compiler == Json::Null {
                 return Err(Error::Fail(format!(
                     "cannot attest reused artifacts for a redirected or unidentified compiler: {unit} ({path}); \
-                     clean development artifacts with Cargo, then rerun the launcher"
+                     clean development artifacts with cargo clean --profile stilra-host -p PACKAGE, then rerun the launcher"
                 )));
             }
             let target = field(field(item, "target")?, "name")?;
@@ -163,7 +163,7 @@ pub fn ownership(
             } else {
                 return Err(Error::Fail(format!(
                     "compiler ownership changed for an unsupported dependency {unit} ({path}); clean that \
-                     dependency's development artifacts with Cargo, then rerun the launcher"
+                     dependency's development artifacts with cargo clean --profile stilra-host -p PACKAGE, then rerun the launcher"
                 )));
             }
             continue;

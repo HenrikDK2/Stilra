@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::fmt::Write as _;
 
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 use super::*;
 

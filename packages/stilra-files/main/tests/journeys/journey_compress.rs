@@ -3,6 +3,8 @@
 //! and Escape creates nothing. The archiver is a stand-in that records its command line
 //! into the archive file, so the case proves what Files asks bsdtar for.
 
+mod search;
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -290,4 +292,4 @@ fn compress_encrypted() {
     });
 }
 
-stilra_journey::catalog!(COMPRESS_MENU, COMPRESS_ENCRYPTED);
+stilra_journey::catalog!(COMPRESS_MENU, COMPRESS_ENCRYPTED, search::COMPRESS_SEARCH);

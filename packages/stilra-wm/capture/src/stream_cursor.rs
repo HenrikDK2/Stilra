@@ -22,8 +22,8 @@ use std::{
     os::fd::AsFd,
 };
 
-use wm_core::layout::Rect;
-use wm_core::sprite::{SPAN_PIXELS, blend_le_span, blend_pixel, blend_row};
+use wm_core_api::layout::Rect;
+use wm_core_api::sprite::{SPAN_PIXELS, blend_le_span, blend_pixel, blend_row};
 
 const BYTES_PER_PIXEL: usize = 4;
 

@@ -7,7 +7,9 @@ use std::os::fd::{AsFd, AsRawFd, FromRawFd};
 use std::os::unix::fs::FileExt;
 use stilra_sys::memory::{Mapping, anonymous_file};
 
-const PAGE: u64 = 4096;
+fn page() -> u64 {
+    super::page_size() as u64
+}
 const F_ADD_SEALS: i32 = 1033;
 const F_GET_SEALS: i32 = 1034;
 const F_SEAL_SEAL: i32 = 1;
@@ -74,67 +76,102 @@ fn read_all(map: &Mapping, len: usize) -> Vec<u8> {
 fn creation_needs_a_shrink_seal_and_whole_pages() {
     let Some(device) = device() else { return };
 
-    let unsealed = pool(4 * PAGE, 0);
+    let unsealed = pool(4 * page(), 0);
     assert_eq!(
-        errno(device.create(unsealed.as_fd(), 0, PAGE)),
+        errno(device.create(unsealed.as_fd(), 0, page())),
         Some(EINVAL)
     );
 
     // A receiver of the fd may add the seal while the creator left sealing open.
     add_seals(&unsealed, F_SEAL_SHRINK).unwrap();
-    device.create(unsealed.as_fd(), 0, PAGE).unwrap();
+    device.create(unsealed.as_fd(), 0, page()).unwrap();
 
-    let sealed = pool(4 * PAGE, F_SEAL_SHRINK);
-    device.create(sealed.as_fd(), PAGE, 2 * PAGE).unwrap();
-    assert_eq!(errno(device.create(sealed.as_fd(), 16, PAGE)), Some(EINVAL));
+    let sealed = pool(4 * page(), F_SEAL_SHRINK);
+    device.create(sealed.as_fd(), page(), 2 * page()).unwrap();
     assert_eq!(
-        errno(device.create(sealed.as_fd(), 0, PAGE + 16)),
+        errno(device.create(sealed.as_fd(), 16, page())),
+        Some(EINVAL)
+    );
+    assert_eq!(
+        errno(device.create(sealed.as_fd(), 0, page() + 16)),
         Some(EINVAL)
     );
     assert!(
-        device.create(sealed.as_fd(), 3 * PAGE, 2 * PAGE).is_err(),
+        device
+            .create(sealed.as_fd(), 3 * page(), 2 * page())
+            .is_err(),
         "range past the end"
     );
 
     // Write-sealed memfds are refused: the dma-buf would allow writes.
-    let frozen = pool(PAGE, F_SEAL_SHRINK | F_SEAL_WRITE);
-    assert_eq!(errno(device.create(frozen.as_fd(), 0, PAGE)), Some(EINVAL));
+    let frozen = pool(page(), F_SEAL_SHRINK | F_SEAL_WRITE);
+    assert_eq!(
+        errno(device.create(frozen.as_fd(), 0, page())),
+        Some(EINVAL)
+    );
 
     // A memfd made without MFD_ALLOW_SEALING carries F_SEAL_SEAL: nobody can qualify it.
     // SAFETY: NUL-terminated name; a successful call returns a fresh descriptor.
     let closed = unsafe { File::from_raw_fd(memfd_create(c"closed".as_ptr(), 1)) };
-    closed.set_len(PAGE).unwrap();
+    closed.set_len(page()).unwrap();
     assert_eq!(seals(&closed), F_SEAL_SEAL);
     assert_eq!(
         add_seals(&closed, F_SEAL_SHRINK).unwrap_err().kind(),
         ErrorKind::PermissionDenied
     );
-    assert!(device.create(closed.as_fd(), 0, PAGE).is_err());
+    assert!(device.create(closed.as_fd(), 0, page()).is_err());
 
     // Files that are not shmem are refused outright.
     let regular = File::open("/proc/self/exe").unwrap();
-    assert!(device.create(regular.as_fd(), 0, PAGE).is_err());
+    assert!(device.create(regular.as_fd(), 0, page()).is_err());
 }
 
 #[test]
 fn size_limit_is_per_dmabuf() {
     let Some(device) = device() else { return };
 
-    let limit_mb: u64 = std::fs::read_to_string("/sys/module/udmabuf/parameters/size_limit_mb")
-        .map_or(64, |text| text.trim().parse().unwrap());
-    let limit = limit_mb << 20;
-    eprintln!("finding: size_limit_mb={limit_mb}");
+    // Sandboxes exposing /dev/udmabuf may hide its module parameters. The
+    // compositor's conservative fallback is not the kernel's configured limit.
+    let admission = super::size_limit();
+    let kernel = match std::fs::read_to_string("/sys/module/udmabuf/parameters/size_limit_mb") {
+        Ok(text) => {
+            let configured = text.trim().parse::<u64>().unwrap() << 20;
+            assert_eq!(admission, configured);
+            configured
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            assert_eq!(admission, 64 << 20);
+            eprintln!("size_limit_mb hidden, testing the signed module parameter's upper bound");
+            (i32::MAX as u64) << 20
+        }
+        Err(error) => panic!("read udmabuf size_limit_mb: {error}"),
+    };
+
+    let layout = super::Layout {
+        offset: 0,
+        stride: admission,
+        width: 1,
+        height: 2,
+    };
+    assert_eq!(
+        super::pages(0, layout.span().unwrap()),
+        Some((0, admission + page()))
+    );
+    assert_eq!(
+        super::admit(&layout, admission).unwrap_err().kind(),
+        ErrorKind::InvalidInput
+    );
 
     // Sparse: nothing is resident until udmabuf pins the range.
-    let file = pool(limit + PAGE, F_SEAL_SHRINK);
+    let file = pool(kernel + page(), F_SEAL_SHRINK);
     assert_eq!(
-        errno(device.create(file.as_fd(), 0, limit + PAGE)),
+        errno(device.create(file.as_fd(), 0, kernel + page())),
         Some(EINVAL)
     );
 
     // 4372x2498 ARGB, the owner's Firefox window: 43.7 MB, under the default limit.
-    let firefox = (4372 * 4 * 2498u64).next_multiple_of(PAGE);
-    assert!(firefox <= limit);
+    let firefox = (4372 * 4 * 2498u64).next_multiple_of(page());
+    assert!(firefox <= admission);
     let started = std::time::Instant::now();
     let dmabuf = device.create(file.as_fd(), 0, firefox).unwrap();
     eprintln!(
@@ -156,7 +193,7 @@ fn size_limit_is_per_dmabuf() {
 fn dmabuf_shares_the_pool_pages_until_a_hole_is_punched() {
     let Some(device) = device() else { return };
 
-    let len = 8 * PAGE;
+    let len = 8 * page();
     let mut file = pool(len, F_SEAL_SHRINK);
     file.write_all(&vec![0x11; len as usize]).unwrap();
 
@@ -169,19 +206,19 @@ fn dmabuf_shares_the_pool_pages_until_a_hole_is_punched() {
     );
 
     // Later client writes show through: the image needs no second import.
-    file.write_all_at(&[0x22; 64], PAGE).unwrap();
+    file.write_all_at(&[0x22; 64], page()).unwrap();
     assert_eq!(
-        read_all(&map, len as usize)[PAGE as usize..][..64],
+        read_all(&map, len as usize)[page() as usize..][..64],
         [0x22; 64]
     );
 
     // Growing the pool (wl_shm_pool.resize) leaves the dma-buf valid and unchanged in size.
     file.set_len(2 * len).unwrap();
-    assert_eq!(read_all(&map, len as usize)[PAGE as usize], 0x22);
+    assert_eq!(read_all(&map, len as usize)[page() as usize], 0x22);
 
     // Shrinking is what the seal forbids.
     assert_eq!(
-        file.set_len(PAGE).unwrap_err().kind(),
+        file.set_len(page()).unwrap_err().kind(),
         ErrorKind::PermissionDenied
     );
 
@@ -223,12 +260,12 @@ fn dmabuf_shares_the_pool_pages_until_a_hole_is_punched() {
 
 #[test]
 fn pages_cover_a_buffer_that_starts_inside_a_page() {
-    assert_eq!(super::pages(0, 1), Some((0, PAGE)));
-    assert_eq!(super::pages(PAGE, PAGE), Some((PAGE, PAGE)));
-    assert_eq!(super::pages(100, PAGE), Some((0, 2 * PAGE)));
+    assert_eq!(super::pages(0, 1), Some((0, page())));
+    assert_eq!(super::pages(page(), page()), Some((page(), page())));
+    assert_eq!(super::pages(100, page()), Some((0, 2 * page())));
     assert_eq!(
-        super::pages(PAGE + 16, 2 * PAGE - 16),
-        Some((PAGE, 2 * PAGE))
+        super::pages(page() + 16, 2 * page() - 16),
+        Some((page(), 2 * page()))
     );
     assert_eq!(super::pages(0, 0), None);
     assert_eq!(super::pages(u64::MAX - 8, 16), None);
@@ -239,17 +276,17 @@ fn wrap_places_an_unaligned_buffer_inside_the_dmabuf() {
     let Some(device) = device() else { return };
 
     // libwayland-cursor and SDL pack buffers at byte offsets.
-    let file = pool(4 * PAGE, F_SEAL_SHRINK);
-    file.write_all_at(&[0x55; 32], PAGE + 100).unwrap();
+    let file = pool(4 * page(), F_SEAL_SHRINK);
+    file.write_all_at(&[0x55; 32], page() + 100).unwrap();
 
-    let range = super::wrap(&device, file.as_fd(), PAGE + 100, PAGE).unwrap();
-    assert_eq!((range.offset, range.len), (100, 2 * PAGE));
+    let range = super::wrap(&device, file.as_fd(), page() + 100, page()).unwrap();
+    assert_eq!((range.offset, range.len), (100, 2 * page()));
 
     let map = crate::dmabuf::map_system_memory(range.dmabuf.as_fd(), range.len as usize).unwrap();
     assert_eq!(read_all(&map, 132)[100..], [0x55; 32]);
 
     // Past the end of the pool the kernel refuses; the caller copies.
-    assert!(super::wrap(&device, file.as_fd(), 3 * PAGE + 100, PAGE).is_err());
+    assert!(super::wrap(&device, file.as_fd(), 3 * page() + 100, page()).is_err());
 }
 
 #[test]
@@ -258,13 +295,25 @@ fn grow_seal_and_closed_pool_fd_do_not_matter() {
 
     // GTK and libwayland-cursor style: SHRINK only. Stilra's own pools: SHRINK|GROW|SEAL.
     for seals in [F_SEAL_SHRINK, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL] {
-        let file = pool(2 * PAGE, seals);
-        let dmabuf = device.create(file.as_fd(), 0, 2 * PAGE).unwrap();
+        let file = pool(2 * page(), seals);
+        let dmabuf = device.create(file.as_fd(), 0, 2 * page()).unwrap();
         file.write_all_at(&[0x44; 8], 0).unwrap();
 
         // The dma-buf holds the pages after every pool fd is gone.
         drop(file);
-        let map = crate::dmabuf::map_system_memory(dmabuf.as_fd(), PAGE as usize).unwrap();
+        let map = crate::dmabuf::map_system_memory(dmabuf.as_fd(), page() as usize).unwrap();
         assert_eq!(read_all(&map, 8), [0x44; 8]);
+    }
+}
+
+#[test]
+fn rounding_follows_the_host_page() {
+    for page in [4096, 16384, 65536] {
+        assert_eq!(
+            super::pages_for(2 * page - 1, 2, page),
+            Some((page, 2 * page))
+        );
+        assert_eq!(super::pages_for(0, page, page), Some((0, page)));
+        assert_eq!(super::pages_for(u64::MAX - 1, 1, page), None);
     }
 }

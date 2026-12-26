@@ -6,10 +6,14 @@ edition.workspace = true
 [lints]
 workspace = true
 
+[dependencies]
+stilra-sys-runtime.workspace = true
+stilra-sys-mapping.workspace = true
+
 [features]
 # Every test-only environment switch (`test_var!`, `fixture_var!`, `test_only!`) and the journey
 # virtual clock. Enabled by `cargo flow-build`/`flow-test`, `just test-crates` and the harness
 # crates; never in a shipped package, whose binaries carry none of the switch names.
-test-switches = []
+test-switches = ["stilra-sys-runtime/test-switches", "stilra-sys-mapping/test-switches"]
 # Control of the virtual clock (freeze, synchronous skips): wm `testing` and the journey harness.
-virtual-time-control = ["test-switches"]
+virtual-time-control = ["test-switches", "stilra-sys-runtime/virtual-time-control"]

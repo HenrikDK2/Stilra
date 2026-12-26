@@ -1,9 +1,7 @@
 //! PNG decoding over a corpus generated here: every colour type and depth, Adam7, tRNS, limits.
 
-mod png_writer;
-
+use crate::png_writer::*;
 use png::ColorType;
-use png_writer::*;
 use stilra_image::decode;
 
 const SIZES: [(usize, usize); 5] = [(1, 1), (7, 5), (16, 16), (33, 17), (100, 3)];
@@ -139,4 +137,16 @@ fn row_reduction_obeys_source_limits_and_cancellation() {
         );
     });
     assert_eq!(calls.get(), 3);
+}
+
+#[test]
+fn indexed_palette_fits_the_sample_depth() {
+    for depth in [1, 2, 4, 8] {
+        for adam in [false, true] {
+            let bytes = Source::new(ColorType::Indexed, depth, (9, 3), true).encode(adam);
+            let pos = bytes.windows(4).position(|w| w == b"PLTE").unwrap();
+            let length = u32::from_be_bytes(bytes[pos - 4..pos].try_into().unwrap());
+            assert_eq!(length, 3 * (1u32 << depth).min(16));
+        }
+    }
 }

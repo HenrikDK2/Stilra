@@ -78,12 +78,17 @@ fn static_pending_tile_expires_with_a_single_wakeup() {
         let result = command
             .args([
                 "--exact",
-                "desktop::launch::tests::static_pending_tile_expires_with_a_single_wakeup",
+                "session::desktop::launch::tests::static_pending_tile_expires_with_a_single_wakeup",
             ])
             .env(CHILD, "1")
-            .status();
+            .output();
         std::fs::remove_dir_all(root).unwrap();
-        assert!(result.unwrap().success());
+        let child = result.unwrap();
+        assert!(child.status.success(), "{child:?}");
+        assert!(
+            String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+            "{child:?}"
+        );
         return;
     }
 

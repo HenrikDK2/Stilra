@@ -81,6 +81,7 @@ mod quad;
 mod result;
 use result::{FENCE_TIMEOUT_NS, VK_SUCCESS, VK_TIMEOUT, check, check_wait};
 mod readback;
+mod renderer;
 pub use readback::CapturePlanes;
 mod downscale;
 mod scanout;

@@ -145,7 +145,7 @@ impl Focus {
 
     /// Next of `count` widgets, wrapping; the first when nothing has focus.
     pub fn next(&mut self, count: usize) -> Option<Change> {
-        self.set(Some(self.current.map_or(0, |at| (at + 1) % count.max(1))))
+        self.set((count != 0).then(|| self.current.map_or(0, |at| at.wrapping_add(1) % count)))
     }
 
     /// Previous widget, stopping at the first; the first when nothing has focus.

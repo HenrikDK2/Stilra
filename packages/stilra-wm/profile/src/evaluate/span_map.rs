@@ -25,7 +25,7 @@ fn walk(directory: &Path, excluded: &Path, found: &mut Vec<PathBuf>) {
             continue;
         };
 
-        if kind.is_dir() && path != excluded {
+        if kind.is_dir() && path != excluded && !path.ends_with("tests") {
             walk(&path, excluded, found);
         } else if kind.is_file() && path.extension().is_some_and(|extension| extension == "rs") {
             found.push(path);
@@ -34,7 +34,7 @@ fn walk(directory: &Path, excluded: &Path, found: &mut Vec<PathBuf>) {
 }
 
 /// Text of the Rust sources under `packages` and `libs`, without this crate.
-fn rust_sources(root: &Path) -> Vec<String> {
+fn rust_sources(root: &Path) -> BTreeSet<String> {
     let mut paths = Vec::new();
     let excluded = root.join(SELF_CRATE);
 
@@ -42,7 +42,18 @@ fn rust_sources(root: &Path) -> Vec<String> {
         walk(&root.join(base), &excluded, &mut paths);
     }
 
-    paths.iter().map(|path| read_lossy(path)).collect()
+    let mut names = BTreeSet::new();
+    for path in paths {
+        if path
+            .file_stem()
+            .is_some_and(|stem| stem.to_string_lossy().ends_with("tests"))
+        {
+            continue;
+        }
+
+        super::emitter::collect(&fs::read_to_string(path).unwrap(), false, &mut names);
+    }
+    names
 }
 
 /// Names of the `| \`name\` |` rows after the contract's `# Span source map` heading.
@@ -60,12 +71,6 @@ fn documented(text: &str) -> BTreeSet<String> {
             (!name.is_empty() && tail.starts_with(" |")).then(|| name.to_owned())
         })
         .collect()
-}
-
-fn emitted(sources: &[String], name: &str) -> bool {
-    let quoted = format!("\"{name}\"");
-
-    sources.iter().any(|body| body.contains(&quoted))
 }
 
 /// The entry `file::function` of `name` exists.
@@ -95,7 +100,7 @@ fn span_map() {
     let mut errors = Vec::new();
 
     for (name, _, _, entries) in SPANS {
-        if !emitted(&sources, name) {
+        if !sources.contains(*name) {
             errors.push(format!(
                 "span map: `{name}` is not emitted by any Rust source"
             ));
@@ -117,10 +122,8 @@ fn span_map() {
     }
 
     for (name, _) in OPTIONAL {
-        if emitted(&sources, name) {
-            println!(
-                "note: `{name}` is now emitted; move it from OPTIONAL to SPANS and document it"
-            );
+        if !mapped.contains(*name) {
+            errors.push(format!("missing optional emitter {name}"));
         }
     }
 

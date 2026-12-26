@@ -7,7 +7,7 @@ mod tests;
 
 use std::{
     ffi::OsStr,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
 
@@ -231,6 +231,22 @@ impl Operations {
 }
 
 impl App {
+    fn archive_source_kind(&self, path: &Path) -> Option<EntryKind> {
+        let entries = &self.list.entries;
+        let id = if self.search.active() {
+            entries
+                .visible()
+                .iter()
+                .copied()
+                .find(|&id| entries.search_path(id) == Some(path))
+        } else if path.parent() == Some(self.current()) {
+            entries.find(path.file_name()?)
+        } else {
+            None
+        }?;
+        entries.kind(id)
+    }
+
     pub(in crate::app) fn begin_compress(&mut self, target: PathBuf) {
         if !self.archiver_available() {
             self.report("Install libarchive (bsdtar)".into());
@@ -246,11 +262,7 @@ impl App {
         let parent = self.current().to_owned();
 
         let (template, is_file) = if sources.len() == 1 {
-            let is_file = sources[0]
-                .file_name()
-                .and_then(|name| self.list.entries.find(name))
-                .and_then(|id| self.list.entries.kind(id))
-                == Some(EntryKind::File);
+            let is_file = self.archive_source_kind(&sources[0]) == Some(EntryKind::File);
             (&sources[0], is_file)
         } else {
             (&parent, false)
@@ -294,7 +306,7 @@ impl App {
             measure_id,
         };
 
-        edit.refresh(&self.list.entries);
+        edit.refresh(self.search.folder_entries(&self.list.entries));
         self.ops.compress = Some(edit);
         self.trace.emit(format_args!("files-compress-dialog"));
         self.damage.add(self.layout.full);
@@ -318,7 +330,7 @@ impl App {
             return;
         }
 
-        if self.ops.waiting.len() == super::QUEUE_LIMIT {
+        if self.ops.waiting.len() >= super::QUEUE_LIMIT {
             self.report("Operations queue is full".into());
             return;
         }

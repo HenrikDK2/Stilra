@@ -1,49 +1,37 @@
 # Developer tools
 
-Find a tool by task in the [tool index](tool-index.md). `bin/agent` and `bin/branch` delegate to the [agent harness](agent-harness.md). Stilra maintains its Rust tools under `tools/devtools/`.
+Find a tool by task in the [tool index](tool-index.md). Stilra maintains its Rust tools under `tools/devtools/`.
 
 ```sh
-bin/agent find damage_decoration packages/stilra-wm
-bin/run cargo clippy --all-targets
-bin/run just check-docs
+git grep -n -w damage_decoration -- packages/stilra-wm
+just run cargo clippy --all-targets
+just run just check-docs
 ```
 
 ## Reading code
 
-| Harness command | Output |
-| --- | --- |
-| `bin/agent read FILE START-END` | Inclusive range, up to 400 lines |
-| `bin/agent find PATTERN [PATH...]` | Matching lines |
-| `bin/agent outline FILE` | Declarations or headings with line numbers |
-| `bin/agent symbol NAME . --source` | Definition source (`name` or `Type.name`) |
-| `bin/agent symbol 'TERMS' . --fuzzy` | Ranked declarations |
-| `bin/agent around NAME --scope .` | Definition and every line that uses it |
-| `bin/agent section 'WORDS' [DIR] --preview` | Markdown sections |
-| `bin/agent data FILE --sql SELECT` | Rows of a CSV, JSONL or SQLite file |
+Use [Git searches](context.md) to find declarations and inspect changes. Use `just tool layout-tests WORD` for a component's test files, journeys and owning guide.
 
-Replace `.` with a folder to search less. See [examples](context.md).
+## Project commands
 
-## run: execute
+`just run CMD` returns the exit code and saves logs in `target/run-logs/`. Pruning keeps active writers. Success normally prints one line. Failures show up to 60 lines, then `cut:` with the log path if abridged. Git queries can skip shell setup. See the [CPU cap](cpu-cap.md).
 
-`bin/run CMD` enters the flake shell, logs to `target/run-logs/`, and returns the exit code. Success prints one line; failure prints <=60 lines then `cut:` with the log path:
+- `cargo check`/`clippy`/`build` show one line per error without source frames.
+- `cargo nextest`/`test` show failures and their output.
+- `git diff`/`status`/`log`/`show` print compact output.
+- `cargo fmt` prints `fmt: clean` or the changed files.
 
-- `cargo check`/`clippy`/`build`: one line per error, no source frames;
-- `cargo nextest`/`test`: failed tests and output;
-- `git diff`/`status`/`log`/`show`: compact stat/short output;
-- `cargo fmt`: `fmt: clean` or changed files.
+## Measurement and review
 
-CPU cap: [CPU cap](cpu-cap.md).
-
-## prune, measure, kit, pre-review & branch
-
-- `bin/prune [--yes] [--hours N]` cleans idle `.worktrees/` entries (default 12 h).
-- `bin/measure CMD...` runs timing commands alone under `flock` on fixed cores ([measuring](measuring.md)).
-- `bin/mutate`, `bin/load`, `bin/slowest`, `bin/profile`, `bin/pre-review`: [agent tools](agent-tools.md). `bin/branch`: [branch ledger](branch-ledger.md).
+- `just prune [--yes] [--hours N]` previews idle `.worktrees/` cleanup (12 h by default). Use `--yes` to apply it. Trimming skips linked build directories.
+- `just measure CMD...` runs timing commands alone under `flock` on fixed cores. See [measuring](measuring.md).
+- `just mutate` checks the unedited control before testing the edit. `just slowest` uses a private log directory per run. Recording replaces timings only after every selected journey completes in every pair.
+- See [agent tools](agent-tools.md) for `just load`, `just profile` and `just pre-review`.
 
 ## The shell
 
-`bin/run` and `bin/kit` cache the flake environment under `target/dev-env/` via `tools/devtools/dev-env` (`GIT_TERMINAL_PROMPT=0`, no `shellHook`), keyed on the flake and `nix/`. Inside `tools/scripts/dev/dev` they keep its shell. A failed evaluation leaves `target/dev-env/failed.log`.
+`just run` and review recipes cache the flake environment under `target/dev-env/` via `tools/devtools/dev-env` (`GIT_TERMINAL_PROMPT=0`, no `shellHook`), keyed on the flake and `nix/`. Inside `tools/scripts/dev/dev` they keep its shell. A failed evaluation leaves `target/dev-env/failed.log`.
 
 ## Advisories
 
-`just advisories` checks `tools/deny.toml` via `cargo-deny` ([hardening](hardening.md#advisories)).
+`just advisories` checks `tools/deny.toml` via `cargo-deny` ([hardening](hardening.md#advisories)). `just refresh-advisories` updates the database over SSH.

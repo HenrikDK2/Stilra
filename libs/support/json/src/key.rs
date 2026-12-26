@@ -19,6 +19,12 @@ impl Key {
 
     /// The shared key for `text` (parser keys; bounded by the distinct names in the input).
     pub fn interned(text: &str) -> Self {
+        // Long, data-like names remain valid but never outlive their documents here.
+        const MAX_CACHED_BYTES: usize = 128;
+        if text.len() > MAX_CACHED_BYTES {
+            return Self::from(text);
+        }
+
         thread_local! {
             static KEYS: RefCell<HashSet<Arc<str>>> = RefCell::new(HashSet::new());
         }
@@ -33,9 +39,10 @@ impl Key {
             let key: Arc<str> = Arc::from(text);
 
             // Keep the table bounded when an input carries data-like keys (ids, paths).
-            if keys.len() < 4096 {
-                keys.insert(Arc::clone(&key));
+            if keys.len() == 4096 {
+                keys.clear();
             }
+            keys.insert(Arc::clone(&key));
 
             Key(key)
         })
@@ -138,4 +145,16 @@ impl From<&Key> for String {
     fn from(key: &Key) -> Self {
         key.0.to_string()
     }
+}
+
+#[test]
+fn paths_cannot_pin_large_buffers_or_starve_event_keys() {
+    let large = Key::interned(&"x".repeat(65536));
+    assert_eq!(Arc::strong_count(&large.0), 1);
+    for i in 0..5000 {
+        drop(Key::interned(&format!("path/{i}")));
+    }
+
+    let event = Key::interned("event_after_paths");
+    assert!(Arc::ptr_eq(&event.0, &Key::interned("event_after_paths").0));
 }

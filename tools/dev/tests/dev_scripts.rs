@@ -1,6 +1,9 @@
 //! Cloud cache boundary, `dev-guard` and `wait-for` regressions (ports of cloud_cache.sh and
 //! dev_guard.sh).
 
+mod cache_integrity;
+mod dependency_cache;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -56,6 +59,7 @@ fn build_dir(dir: &Path, settings: &[(&str, &str)]) -> String {
 fn cloud_cache_tracks_inputs_and_respects_private_builds() {
     let tmp = TempDir::new("cloud-cache");
     let dir = tmp.path();
+    fs::create_dir_all(dir.join(".git")).unwrap();
     fs::create_dir_all(dir.join("tools/scripts/dev")).unwrap();
     fs::create_dir_all(dir.join("nix")).unwrap();
     fs::create_dir_all(dir.join(".cargo")).unwrap();

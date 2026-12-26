@@ -1,122 +1,157 @@
 //! `affected`: the targeted tests and journeys a change calls for, as copy-pasteable commands.
 //!
 //! Changes are the given paths, else the branch against origin/dev plus uncommitted edits.
-//! Crates come from the `gate --changed` selector (owners, include readers, reverse
-//! dependents). A journey (`tests/journey_*.rs`, or such a file inside a grouped test binary
-//! `tests/<group>/`, whose cases are then named `journey_*::case`) of an affected crate is listed when a session
-//! input changed (`journey_needed`) and a changed path lies under one of its `Meta` paths (a
-//! journey declaring none is listed only when its own crate changed).
+//! Crates use the gate selector. Each journey uses its own effective case paths and Cargo test
+//! target, including inherited paths and modules of grouped test binaries.
 
 use super::gate::journey_needed;
 use super::scope::affected_by;
 #[cfg(test)]
 use super::scope::select;
 use super::test_packages::packages;
-use crate::checks::scope::changes;
+use crate::checks::{journey_meta, scope::changes};
 use crate::common::cargo::Package;
-use crate::common::{git, repo};
-#[cfg(test)]
-use std::collections::BTreeMap;
-use std::collections::BTreeSet;
+use crate::common::{Result, git, repo};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::ExitCode;
 
-/// One journey test file: its package, `#[test]` names and the `Meta` paths it declares.
+/// A named journey in its package and integration test binary.
 #[derive(Debug, PartialEq)]
 struct Journey {
     package: String,
-    names: Vec<String>,
-    paths: Vec<String>,
-}
-
-/// Test function names and the strings of `paths: &[..]` in a journey source.
-fn parse(text: &str) -> (Vec<String>, Vec<String>) {
-    let mut names = Vec::new();
-    let mut pending = false;
-    for line in text.lines().map(str::trim) {
-        if line == "#[test]" {
-            pending = true;
-        } else if pending && let Some(rest) = line.strip_prefix("fn ") {
-            names.extend(rest.split('(').next().map(str::to_string));
-            pending = false;
-        }
-    }
-    names.retain(|name| name != "journey_catalog");
-
-    let paths = text
-        .split_once("paths: &[")
-        .and_then(|(_, rest)| rest.split_once(']'))
-        .map(|(list, _)| {
-            list.split('"')
-                .skip(1)
-                .step_by(2)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
-
-    (names, paths)
+    binary: String,
+    name: String,
 }
 
 fn under(change: &str, path: &str) -> bool {
-    change == path
-        || change
-            .strip_prefix(path)
-            .is_some_and(|r| r.starts_with('/'))
+    Path::new(change).starts_with(path)
 }
 
-/// Journey files of `crates` whose `Meta` paths cover a change, or declaring none in a changed crate.
-fn journeys(crates: &[&Package], changes: &BTreeSet<String>, root: &Path) -> Vec<Journey> {
-    let mut found = Vec::new();
-    for package in crates {
-        let own = package
+fn binary_for<'a>(package: &'a Package, file: &Path) -> Option<(&'a str, String)> {
+    let targets = || {
+        package
+            .targets
+            .iter()
+            .filter(|target| target.kinds.iter().any(|kind| kind == "test"))
+    };
+    if let Some(target) = targets().find(|target| target.source == file) {
+        return Some((&target.name, String::new()));
+    }
+
+    let target = targets()
+        .filter(|target| target.source.ends_with("main.rs"))
+        .filter_map(|target| Some((target, target.source.parent()?)))
+        .filter(|(_, dir)| file.starts_with(dir))
+        .max_by_key(|(_, dir)| dir.components().count())?;
+    let relative = file.strip_prefix(target.1).ok()?;
+    let mut module = relative.with_extension("");
+    if module.ends_with("mod") {
+        module.pop();
+    }
+
+    let prefix = module
+        .iter()
+        .map(|name| name.to_str())
+        .collect::<Option<Vec<_>>>()?
+        .join("::");
+    Some((&target.0.name, prefix))
+}
+
+fn definitions(package: &Package) -> Result<Vec<(std::path::PathBuf, journey_meta::Case)>> {
+    let tests = package.directory().join("tests");
+    if !tests
+        .try_exists()
+        .map_err(|error| format!("{}: {error}", tests.display()))?
+    {
+        return Ok(Vec::new());
+    }
+
+    let mut definitions = Vec::new();
+    for file in crate::common::scan::files_with_extension(&tests, "rs")? {
+        let text = std::fs::read_to_string(&file)
+            .map_err(|error| format!("{}: {error}", file.display()))?;
+        definitions.extend(
+            journey_meta::cases(&text)
+                .into_iter()
+                .map(|case| (file.clone(), case)),
+        );
+    }
+    Ok(definitions)
+}
+
+fn journeys(packages: &[Package], changes: &BTreeSet<String>, root: &Path) -> Result<Vec<Journey>> {
+    let mut journeys = Vec::new();
+    for package in packages {
+        let relative = package
             .directory()
             .strip_prefix(root)
             .ok()
-            .and_then(Path::to_str)
-            .unwrap_or("");
-        let owns = changes.iter().any(|c| under(c, own));
-        let tests = package.directory().join("tests");
-        let mut files = crate::common::scan::files_with_extension(&tests, "rs");
-        files.sort_unstable();
-        for file in files.iter().filter(|f| {
-            f.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("journey_"))
-        }) {
-            let (mut names, paths) = parse(&std::fs::read_to_string(file).unwrap_or_default());
-            if file.parent() != Some(tests.as_path()) {
-                let module = file.file_stem().and_then(|n| n.to_str()).unwrap_or("");
-                names = names.iter().map(|n| format!("{module}::{n}")).collect();
+            .and_then(Path::to_str);
+        let owns = relative.is_some_and(|own| changes.iter().any(|change| under(change, own)));
+        let definitions = definitions(package)?;
+        for (file, case) in &definitions {
+            let Some(name) = &case.name else {
+                continue;
+            };
+
+            let lookup = |constant: &str| {
+                definitions
+                    .iter()
+                    .find(|(owner, case)| owner == file && case.constant() == constant)
+                    .or_else(|| {
+                        let mut candidates = definitions
+                            .iter()
+                            .filter(|(_, case)| case.constant() == constant);
+                        let first = candidates.next()?;
+                        candidates.next().is_none().then_some(first)
+                    })
+                    .map(|(_, case)| case)
+            };
+            let hit = case.paths(lookup).is_none_or(|paths| {
+                (owns && paths.is_empty())
+                    || paths
+                        .iter()
+                        .any(|path| changes.iter().any(|change| under(change, path)))
+            });
+            if !hit {
+                continue;
             }
-            let hit = paths.is_empty() && owns
-                || paths.iter().any(|p| changes.iter().any(|c| under(c, p)));
-            if hit && !names.is_empty() {
-                found.push(Journey {
-                    package: package.name.clone(),
-                    names,
-                    paths,
-                });
-            }
+
+            let (binary, module) = binary_for(package, file)
+                .ok_or_else(|| format!("{}: no Cargo test target for {name}", file.display()))?;
+            let name = if module.is_empty() {
+                name.clone()
+            } else {
+                format!("{module}::{name}")
+            };
+
+            journeys.push(Journey {
+                package: package.name.clone(),
+                binary: binary.to_owned(),
+                name,
+            });
         }
     }
-    found
+    Ok(journeys)
 }
 
-/// `just test-crates` lines: all crates once, then one `--exact` line per journey package.
+/// Print crate coverage first and one exact-filter invocation per journey binary.
 fn commands(crates: &[&str], journeys: &[Journey]) -> Vec<String> {
     let flags: Vec<String> = crates.iter().map(|c| format!("-p {c}")).collect();
     let mut lines = vec![format!("just test-crates {}", flags.join(" "))];
-    let owners: BTreeSet<&str> = journeys.iter().map(|j| j.package.as_str()).collect();
-    for package in owners {
-        let names: Vec<&str> = journeys
-            .iter()
-            .filter(|j| j.package == package)
-            .flat_map(|j| j.names.iter().map(String::as_str))
-            .collect();
+    let mut by_binary = BTreeMap::<_, Vec<_>>::new();
+    for journey in journeys {
+        by_binary
+            .entry((&journey.package, &journey.binary))
+            .or_default()
+            .push(journey.name.as_str());
+    }
+
+    for ((package, binary), names) in by_binary {
+        let tests = names.join(" ");
         lines.push(format!(
-            "just test-crates -p {package} -- --exact {}",
-            names.join(" ")
+            "just test-crates -p {package} --test {binary} -- --exact {tests}"
         ));
     }
     lines
@@ -136,15 +171,12 @@ fn changed(explicit: &[String]) -> Option<(BTreeSet<String>, String)> {
         Some(base) => (changes::changed_since(&base).ok()?, "origin/dev"),
         None => (changes::branch_changes()?, "main"),
     };
-    let text: BTreeSet<String> = paths
-        .iter()
-        .filter_map(|p| p.to_str().map(str::to_string))
-        .collect();
+    let text = super::scope::text_paths(&paths)?;
     Some((text, format!("{label} + uncommitted")))
 }
 
 /// The report lines for `changes`.
-fn report(changes: &BTreeSet<String>, packages: &[Package], root: &Path) -> Vec<String> {
+fn report(changes: &BTreeSet<String>, packages: &[Package], root: &Path) -> Result<Vec<String>> {
     render(changes, packages, root, affected_by(changes, packages))
 }
 
@@ -154,18 +186,18 @@ fn render(
     packages: &[Package],
     root: &Path,
     names: Option<BTreeSet<String>>,
-) -> Vec<String> {
+) -> Result<Vec<String>> {
     let Some(names) = names else {
         // The selector is unsure: widen exactly as `test-crates --changed` does.
-        let found = if journey_needed(&Some(changes.clone())) {
-            "session journeys follow in `just journey`"
-        } else {
-            "no session journeys"
-        };
-        return vec![
-            format!("shared build or tooling input: whole workspace ({found})"),
-            "just test-crates".into(),
+        let mut lines = vec![
+            "shared build or tooling input: whole workspace".into(),
+            "just test-crates --no-doc".into(),
         ];
+        if journey_needed(&Some(changes.clone())) {
+            lines.push("just journey".into());
+        }
+
+        return Ok(lines);
     };
     // perf-ok: `names` is a BTreeSet; the lookup is logarithmic
     let crates: Vec<&Package> = packages
@@ -173,19 +205,19 @@ fn render(
         .filter(|p| names.contains(p.name.as_str()))
         .collect();
     if crates.is_empty() {
-        return vec!["no affected crates: nothing to test".into()];
+        return Ok(vec!["no affected crates: nothing to test".into()]);
     }
     let found = if journey_needed(&Some(changes.clone())) {
-        journeys(&crates, changes, root)
+        journeys(packages, changes, root)?
     } else {
         Vec::new()
     };
     let mut notes = Vec::new();
     let listed: Vec<&str> = crates.iter().map(|p| p.name.as_str()).collect();
-    let count: usize = found.iter().map(|j| j.names.len()).sum();
+    let count = found.len();
     notes.push(format!("{} crates, {count} journeys", listed.len()));
     notes.extend(commands(&listed, &found));
-    notes
+    Ok(notes)
 }
 
 pub fn run(arguments: &[String]) -> ExitCode {
@@ -201,8 +233,12 @@ pub fn run(arguments: &[String]) -> ExitCode {
         }
     };
     println!("{} changed files ({label})", paths.len());
-    for line in report(&paths, &list, repo::root()) {
-        println!("{line}");
+    match report(&paths, &list, repo::root()) {
+        Ok(lines) => lines.into_iter().for_each(|line| println!("{line}")),
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
     }
     ExitCode::SUCCESS
 }
@@ -211,39 +247,8 @@ pub fn run(arguments: &[String]) -> ExitCode {
 mod tests {
     use super::*;
 
-    const SOURCE: &str = r#"
-const M: Meta = Meta {
-    paths: &[
-        "packages/stilra-wm/main/src/render",
-        "libs/platform/sys-vulkan",
-    ],
-    clock: Clock::Virtual,
-};
-
-#[test]
-fn wm_render() {}
-
-#[test]
-#[ignore]
-fn journey_catalog() {}
-"#;
-
     fn set(paths: &[&str]) -> BTreeSet<String> {
         paths.iter().map(|p| p.to_string()).collect()
-    }
-
-    #[test]
-    fn journey_source_yields_names_and_meta_paths() {
-        let (names, paths) = parse(SOURCE);
-        assert_eq!(names, ["wm_render"]);
-        assert_eq!(
-            paths,
-            [
-                "packages/stilra-wm/main/src/render",
-                "libs/platform/sys-vulkan"
-            ]
-        );
-        assert_eq!(parse("fn plain() {}"), (vec![], vec![]));
     }
 
     #[test]
@@ -260,24 +265,36 @@ fn journey_catalog() {}
     }
 
     #[test]
-    fn commands_group_journeys_per_package() {
-        let journey = |package: &str, names: &[&str]| Journey {
-            package: package.into(),
-            names: names.iter().map(|n| n.to_string()).collect(),
-            paths: Vec::new(),
+    fn commands_scope_each_journey_to_its_binary() {
+        let journey = |binary: &str, name: &str| Journey {
+            package: "wm".into(),
+            binary: binary.into(),
+            name: name.into(),
         };
         let lines = commands(
             &["json", "wm"],
-            &[journey("wm", &["a", "b"]), journey("wm", &["c"])],
+            &[
+                journey("first", "a"),
+                journey("first", "b"),
+                journey("second", "a"),
+            ],
         );
         assert_eq!(
             lines,
             [
                 "just test-crates -p json -p wm",
-                "just test-crates -p wm -- --exact a b c"
+                "just test-crates -p wm --test first -- --exact a b",
+                "just test-crates -p wm --test second -- --exact a",
             ]
         );
         assert_eq!(commands(&["json"], &[]), ["just test-crates -p json"]);
+    }
+
+    #[test]
+    fn wide_selection_prints_runnable_test_and_session_commands() {
+        let changes = set(&["Cargo.lock"]);
+        let lines = render(&changes, &[], Path::new("/r"), None).unwrap();
+        assert_eq!(lines[1..], ["just test-crates --no-doc", "just journey"]);
     }
 
     #[test]
@@ -285,7 +302,7 @@ fn journey_catalog() {}
         // Hermetic: the selection comes from `select` with no packages, never from cargo metadata.
         let changes = set(&["docs/development/checks.md"]);
         let names = select(&changes, &[], &BTreeMap::new(), Path::new("/r"));
-        let lines = render(&changes, &[], Path::new("/r"), names);
+        let lines = render(&changes, &[], Path::new("/r"), names).unwrap();
         assert_eq!(lines, ["no affected crates: nothing to test"]);
     }
 }

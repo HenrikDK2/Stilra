@@ -12,7 +12,7 @@ fn top(before: &[String]) -> Result<usize, String> {
     match before {
         [] => Ok(25),
         [flag, n] if flag == "--top" => n.parse().map_err(|_| format!("`{n}` is not a count")),
-        _ => Err("usage: bin/profile [--top N] -- CMD...".to_string()),
+        _ => Err("usage: just profile [--top N] -- CMD...".to_string()),
     }
 }
 

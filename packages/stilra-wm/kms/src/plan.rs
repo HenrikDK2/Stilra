@@ -31,17 +31,19 @@ pub struct Options {
     pub mode: Option<String>,
     pub vrr: Option<String>,
     vrr_policy: Option<vrr::Policy>,
-    vrr_default: wm_core::config::Vrr,
+    vrr_default: wm_settings::config::Vrr,
     pub hdr: bool,
     /// `--hdr on|off` as given; `None` leaves KMS to config and the EDID.
     pub hdr_flag: Option<bool>,
     /// `stilra hdr on|auto|off` by connector: wins over config and `--hdr`; never written
     /// to disk.
-    pub runtime_hdr: BTreeMap<String, wm_core::config::HdrMode>,
+    pub runtime_hdr: BTreeMap<String, wm_settings::config::HdrMode>,
     /// `output { hdr }` of the loaded config: the default of outputs without their own.
-    pub hdr_global: Option<wm_core::config::HdrMode>,
+    pub hdr_global: Option<wm_settings::config::HdrMode>,
     /// `hdr = auto`: the connectors that signal HDR because HDR content is visible.
     pub hdr_engaged: BTreeSet<String>,
+    /// EDID descriptions of the connectors that have entered the session.
+    monitor_descriptions: BTreeMap<String, String>,
     /// A plan under test asks for this instead of what the settings resolve to.
     hdr_candidate: Option<hdr::Request>,
     pub dry: bool,
@@ -51,24 +53,24 @@ pub struct Options {
     pub fake: Option<super::scanout::FakeDevice>,
     pub scanout: bool,
     /// Color tuning of the config, for the planned gamma table.
-    pub tuning: wm_core::config::ColorTuning,
-    pub named: Vec<wm_core::config::NamedOutput>,
+    pub tuning: wm_settings::config::ColorTuning,
+    pub named: Vec<wm_settings::config::NamedOutput>,
     scale_120: u32,
     pub overrides: stilra_display::Overrides,
 }
 
 impl Options {
-    fn hdr_overrides(&mut self, config: &wm_core::config::Config) {
+    fn hdr_overrides(&mut self, config: &wm_settings::config::Config) {
         self.overrides.peak_nits = config.peak_nits;
         self.overrides.min_nits = config.min_nits;
         self.overrides.reference_white_nits = config.color.reference_white.map(f64::from);
         self.overrides.unknown_light_levels =
-            config.color.metadata == wm_core::config::HdrMetadata::None;
+            config.color.metadata == wm_settings::config::HdrMetadata::None;
         self.overrides.content_light_levels =
-            config.color.metadata == wm_core::config::HdrMetadata::Content;
+            config.color.metadata == wm_settings::config::HdrMetadata::Content;
     }
 
-    pub fn configure(&mut self, backend: &str, config: &wm_core::config::Config) -> Result<()> {
+    pub fn configure(&mut self, backend: &str, config: &wm_settings::config::Config) -> Result<()> {
         self.named.clone_from(&config.named_outputs);
         self.hdr_global = config.hdr;
         self.backend = backend.to_owned();
@@ -160,23 +162,42 @@ fn select(
             .ok_or_else(|| ModeUnavailable.into());
     }
 
-    let preferred = caps
-        .into_iter()
-        .flat_map(|c| &c.modes)
-        .filter(|m| m.preferred_by.contains(&stilra_display::Source::DisplayId))
-        .find_map(|m| {
-            modes.iter().find(|k| {
-                valid_mode(k)
-                    && u32::from(k.hdisplay) == m.timing.width
-                    && u32::from(k.vdisplay) == m.timing.height
-                    && (hz(k) - m.timing.refresh_hz()).abs() < 0.1
-            })
-        });
-    preferred
+    caps.and_then(|caps| displayid_preferred(modes, caps))
         .or_else(|| modes.iter().find(|m| valid_mode(m) && m.mode_type & 8 != 0))
         .or_else(|| modes.iter().find(|m| valid_mode(m)))
         .copied()
         .ok_or_else(|| "no modes".into())
+}
+
+fn displayid_preferred<'a>(
+    modes: &'a [Mode],
+    caps: &stilra_display::Capabilities,
+) -> Option<&'a Mode> {
+    let mut preferences = caps
+        .modes
+        .iter()
+        .filter(|mode| {
+            mode.preferred_by
+                .contains(&stilra_display::Source::DisplayId)
+        })
+        .map(|mode| mode.timing)
+        .peekable();
+    preferences.peek()?;
+
+    // Keep driver order within each size. The first timing within tolerance wins.
+    let mut by_size = std::collections::HashMap::<_, Vec<_>>::new();
+    for mode in modes.iter().filter(|mode| valid_mode(mode)) {
+        let size = (u32::from(mode.hdisplay), u32::from(mode.vdisplay));
+        by_size.entry(size).or_default().push((hz(mode), mode));
+    }
+
+    preferences.find_map(|timing| {
+        let wanted = timing.refresh_hz();
+        let candidates = by_size.get(&(timing.width, timing.height))?;
+        candidates
+            .iter()
+            .find_map(|&(refresh, mode)| ((refresh - wanted).abs() < 0.1).then_some(mode))
+    })
 }
 
 impl Plan {

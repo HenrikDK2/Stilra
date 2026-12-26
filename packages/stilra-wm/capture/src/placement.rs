@@ -1,6 +1,6 @@
 //! Where the source of a share stream lands in its buffer slots.
 
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Placement of source pixels inside a slot.
 #[derive(Clone, Copy, PartialEq, Eq)]

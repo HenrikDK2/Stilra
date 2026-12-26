@@ -122,6 +122,32 @@ pub fn compiler(root: &[u8], environment: &Env) -> Result<Json, Error> {
     Ok(value)
 }
 
+/// A reused host unit can require a package clean after nextest has released Cargo's lock.
+pub const HOST_PROFILE: &str = "stilra-host";
+
+/// Never let an empty package list turn a targeted repair into a profile-wide clean.
+pub fn clean(root: &[u8], environment: &Env, packages: &[String]) -> Result<(), Error> {
+    if packages.is_empty() {
+        return Ok(());
+    }
+
+    let mut args = vec![
+        "cargo",
+        "clean",
+        "--quiet",
+        "--locked",
+        "--profile",
+        HOST_PROFILE,
+    ];
+    args.extend(packages.iter().flat_map(|name| ["-p", name.as_str()]));
+    run(root, environment, &args, false).map(drop)
+}
+
+#[test]
+fn empty_repair_skips_cargo_even_without_a_workspace() {
+    clean(b"/no-such-workspace", &Env(Vec::new()), &[]).unwrap();
+}
+
 /// Build the tool's own binary, not the fixture binaries its package also declares: those are
 /// units the fast path does not know. Returns the executable and every `compiler-artifact` message.
 pub fn build(root: &[u8], tool: &str, environment: &Env) -> Result<(Vec<u8>, Vec<Json>), Error> {
@@ -133,6 +159,8 @@ pub fn build(root: &[u8], tool: &str, environment: &Env) -> Result<(Vec<u8>, Vec
         "--locked",
         "-p",
         &package,
+        "--profile",
+        HOST_PROFILE,
         "--bin",
         &package,
         "--message-format=json-render-diagnostics",

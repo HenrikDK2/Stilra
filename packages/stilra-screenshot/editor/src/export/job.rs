@@ -139,7 +139,8 @@ impl Job {
 
 #[test]
 fn cancelled_staged_export_leaves_no_file() {
-    let dir = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".export-").unwrap();
+    let dir =
+        stilra_os_files::file_tree::Stage::with_prefix(Path::new("/tmp"), ".export-").unwrap();
     let mut state = crate::lifecycle::Lifecycle::default();
     let gate = state.begin_export().unwrap();
     state.close();

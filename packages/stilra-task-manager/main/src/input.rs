@@ -40,6 +40,11 @@ impl App {
             return;
         }
         match hit {
+            Hit::Reset if self.error.is_some() => {
+                self.error = None;
+                self.loading = true;
+                self.request = Some(Request::Retry);
+            }
             Hit::Clear | Hit::Reset => {
                 self.open_search();
                 self.query.clear();
@@ -279,4 +284,19 @@ impl App {
             _ => self.list_key(sym, mods),
         }
     }
+}
+
+#[test]
+fn retry_preserves_pause_and_filters() {
+    let mut app = crate::tests::fixture();
+    app.filter = 2;
+    app.query.replace("worker");
+    app.paused = true;
+    app.error = Some("failed".into());
+    app.activate(Hit::Reset);
+    assert!(matches!(app.request, Some(Request::Retry)));
+    assert!(app.loading && app.paused);
+    assert_eq!((app.filter, app.query.value()), (2, "worker"));
+    app.activate(Hit::Reset);
+    assert!(app.query.is_empty() && app.filter == 0);
 }

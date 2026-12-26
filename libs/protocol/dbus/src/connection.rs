@@ -16,7 +16,7 @@ use std::{
     },
 };
 
-use crate::sensitive;
+mod sensitive;
 use stilra_sys::{ancillary, secret::erase};
 
 const SESSION_BUS_VARIABLE: &str = "DBUS_SESSION_BUS_ADDRESS";

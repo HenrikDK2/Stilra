@@ -1,11 +1,10 @@
 //! Tiny hostile headers claiming 64 Mpixel (256 MiB) images must fail before allocating.
 
-#[expect(
-    dead_code,
-    reason = "shared TIFF fixture also provides helpers for tiff.rs and robustness.rs"
-)]
 mod tiff_fixture;
 
+#[path = "tiff_fixture/patch.rs"]
+mod patch;
+use patch::patch_tag;
 use stilra_image::{Image, Png, decode};
 use stilra_test::AllocationProbe;
 use tiff_fixture::{Compression, Spec, build};
@@ -24,24 +23,6 @@ fn assert_rejected_cheaply(label: &str, bytes: &[u8]) {
         largest <= MAX_ALLOC,
         "{label}: single allocation {largest} bytes exceeded {MAX_ALLOC} bytes"
     );
-}
-
-/// Overwrites the inline value of little-endian `tag` in the first TIFF directory.
-fn patch_tiff_tag(file: &mut [u8], tag: u16, value: u32) {
-    let ifd = u32::from_le_bytes(file[4..8].try_into().unwrap()) as usize;
-    let count = u16::from_le_bytes(file[ifd..ifd + 2].try_into().unwrap()) as usize;
-
-    for index in 0..count {
-        let entry = ifd + 2 + index * 12;
-        if u16::from_le_bytes(file[entry..entry + 2].try_into().unwrap()) == tag {
-            let long = u16::from_le_bytes(file[entry + 2..entry + 4].try_into().unwrap()) == 4;
-            let bytes = value.to_le_bytes();
-            file[entry + 8..entry + if long { 12 } else { 10 }]
-                .copy_from_slice(&bytes[..if long { 4 } else { 2 }]);
-            return;
-        }
-    }
-    panic!("tag {tag} missing");
 }
 
 fn png_bomb() -> Vec<u8> {
@@ -142,9 +123,9 @@ fn tiny_hostile_image_bombs_are_rejected_without_allocating_pixel_plane() {
             ..Spec::default()
         };
         let mut tiff = build(&spec, &vec![0; 2048 * 3]);
-        patch_tiff_tag(&mut tiff, 256, 8192);
-        patch_tiff_tag(&mut tiff, 257, 8192);
-        patch_tiff_tag(&mut tiff, 278, 8192);
+        patch_tag(&mut tiff, 256, 8192);
+        patch_tag(&mut tiff, 257, 8192);
+        patch_tag(&mut tiff, 278, 8192);
         assert_rejected_cheaply("single-strip TIFF bomb", &tiff);
     }
 
@@ -153,4 +134,48 @@ fn tiny_hostile_image_bombs_are_rejected_without_allocating_pixel_plane() {
     assert_rejected_cheaply("BMP RLE8 bomb", &bmp_rle_bomb(1, 8));
     assert_rejected_cheaply("BMP RLE4 bomb", &bmp_rle_bomb(2, 4));
     assert_rejected_cheaply("WebP bomb", &webp_bomb());
+}
+
+#[test]
+fn large_scalar_and_inconsistent_strip_counts_do_not_allocate_tag_vectors() {
+    for tag in [256u16, 273] {
+        let mut file = build(&Spec::default(), &tiff_fixture::samples(3));
+        let ifd = u32::from_le_bytes(file[4..8].try_into().unwrap()) as usize;
+        let entry = file[ifd + 2..]
+            .as_chunks_mut::<12>()
+            .0
+            .iter_mut()
+            .find(|e| e[..2] == tag.to_le_bytes())
+            .unwrap();
+        entry[2..4].copy_from_slice(&4u16.to_le_bytes());
+        entry[4..8].copy_from_slice(&1_000_000u32.to_le_bytes());
+        entry[8..12].copy_from_slice(&4096u32.to_le_bytes());
+        file.resize(4096 + 4_000_000, 0);
+        file[4096..4100].copy_from_slice(&5u32.to_le_bytes());
+        AllocationProbe::reset();
+        let result = decode(&file);
+        assert!(AllocationProbe::largest().unwrap_or(0) < MAX_ALLOC);
+        if tag == 256 {
+            assert_eq!(result.unwrap().width, 5);
+        } else {
+            assert_eq!(result.err(), Some("inconsistent tiff unit count"));
+        }
+    }
+}
+
+#[test]
+fn thin_reductions_use_bounded_scratch() {
+    use stilra_image::{Mode, render_with_workers};
+    for (width, height) in [(1, 262144), (262144, 1)] {
+        let image = Image {
+            width,
+            height,
+            pixels: vec![0xff123456; width * height],
+        };
+        AllocationProbe::reset();
+        let output = render_with_workers(Some(&image), 1, 1, Mode::Stretch, 0, 1).unwrap();
+        let peak = AllocationProbe::largest().unwrap();
+        assert_eq!(output, [0xff123456]);
+        assert!(peak < 65536, "{peak}");
+    }
 }

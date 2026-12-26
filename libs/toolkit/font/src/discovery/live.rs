@@ -1,14 +1,16 @@
 //! Faces of one thread shared by path while their file stays the same.
 
+use super::file_stamp;
 use crate::{Font, FontInner};
 use std::collections::HashMap;
+#[cfg(test)]
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
-use stilra_sys::file_map::{FileMap, FileStamp};
+use stilra_sys::file_map::FileMap;
 
 /// Faces of one thread by path, with the file version a mapped face was made from.
-type Live = HashMap<PathBuf, (Option<FileStamp>, Weak<FontInner>)>;
+type Live = HashMap<PathBuf, (Option<String>, Weak<FontInner>)>;
 
 thread_local! {
     static LIVE: std::cell::RefCell<Live> = Default::default();
@@ -25,7 +27,17 @@ pub(crate) fn shared_font(path: &Path) -> Option<Font> {
         return font;
     }
 
-    let bytes = fs::read(path).ok()?;
+    let mut file = stilra_sys::fs::open_regular_follow_links(path).ok()?;
+    let before = file.metadata().ok()?;
+    let mut bytes = Vec::new();
+    let size = usize::try_from(before.len()).ok()?;
+    bytes.try_reserve_exact(size).ok()?;
+    bytes.resize(size, 0);
+    std::io::Read::read_exact(&mut file, &mut bytes).ok()?;
+    if file_stamp(&before) != file_stamp(&file.metadata().ok()?) {
+        return None;
+    }
+
     LIVE.with_borrow_mut(|faces| {
         if let Some((_, font)) = faces.get(path)
             && let Some(inner) = font.upgrade()
@@ -43,11 +55,11 @@ pub(crate) fn shared_font(path: &Path) -> Option<Font> {
 /// The face of `path` mapped read-only and shared while its file stamp holds; the outer
 /// `None` when the file cannot be mapped and must be read instead.
 fn mapped_font(path: &Path) -> Option<Option<Font>> {
-    let file = fs::File::open(path).ok()?;
-    let stamp = FileStamp::of(&file).ok()?;
+    let file = stilra_sys::fs::open_regular_follow_links(path).ok()?;
+    let stamp = file_stamp(&file.metadata().ok()?);
     let live = LIVE.with_borrow(|faces| {
         let (known, font) = faces.get(path)?;
-        (*known == Some(stamp))
+        (known.as_ref() == Some(&stamp))
             .then(|| font.upgrade().map(|inner| Font { inner }))
             .flatten()
     });
@@ -62,12 +74,16 @@ fn mapped_font(path: &Path) -> Option<Option<Font>> {
     let Some(font) = Font::parse_mapped(map) else {
         return Some(None);
     };
+    if file_stamp(&file.metadata().ok()?) != stamp {
+        return Some(None);
+    }
+
     LIVE.with_borrow_mut(|faces| remember(faces, path, Some(stamp), &font));
 
     Some(Some(font))
 }
 
-fn remember(faces: &mut Live, path: &Path, stamp: Option<FileStamp>, font: &Font) {
+fn remember(faces: &mut Live, path: &Path, stamp: Option<String>, font: &Font) {
     faces.retain(|_, (_, face)| face.strong_count() > 0);
     faces.insert(path.to_owned(), (stamp, Arc::downgrade(&font.inner)));
 }

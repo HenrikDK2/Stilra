@@ -5,8 +5,6 @@ use stilra_udisks::Outcome;
 use super::{DeviceError, Request, rows};
 use crate::app::{App, navigation::Direction, theme::DeviceRows};
 
-const BUSY_TOKEN: u64 = u64::MAX - 1;
-
 impl App {
     pub(in crate::app) fn register_devices(&mut self, runtime: &Runtime<'static, Self>) {
         self.register_gvfs(runtime);
@@ -168,7 +166,7 @@ impl App {
 
                 if error.busy && !error.mounts.is_empty() {
                     self.sidebar.devices.busy_scan = self.lanes.load(
-                        BUSY_TOKEN,
+                        crate::app::next_token(),
                         None,
                         Priority::Visible,
                         Task::BusyDevice(error.mounts),

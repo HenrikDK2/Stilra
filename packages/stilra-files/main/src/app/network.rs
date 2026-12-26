@@ -46,7 +46,7 @@ use fields::Authentication;
 pub(super) struct Network {
     active: Active,
     service: Option<SystemHandle<'static, App, mount::MountService>>,
-    lan: Option<SystemHandle<'static, App, stilra_network::Network>>,
+    lan: Option<SystemHandle<'static, App, stilra_network_client::Network>>,
     owners: Option<sharing::Owners>,
     token: u64,
     stop: Option<Arc<AtomicBool>>,

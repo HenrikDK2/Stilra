@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use stilra_desktop::file_picker::PickerOutcome;
+use stilra_desktop_picker::file_picker::PickerOutcome;
 
 use super::*;
 

@@ -4,6 +4,7 @@
 
 use super::metrics::Metric;
 use super::tier::Tier;
+use std::collections::HashMap;
 use stilra_score::{AREAS, Area, classify, weight};
 
 /// Effects within this fraction of the off side count as neutral.
@@ -13,7 +14,7 @@ const NEUTRAL: f64 = 0.01;
 #[derive(Clone, Copy)]
 pub struct Reading {
     pub key: &'static str,
-    pub rel: f64,
+    pub rel: Option<f64>,
     pub tier: Tier,
 }
 
@@ -28,30 +29,43 @@ struct Verdict {
     parts: Vec<String>,
 }
 
-/// Relative cost change of a reading: positive costs more, so higher-is-better keys flip.
-fn cost_rel(reading: &Reading) -> Option<(&'static Area, f64)> {
-    let (area, key) = classify(&format!("batch:{}", reading.key))?;
-    let sign = if key.higher_is_better { -1.0 } else { 1.0 };
-    Some((area, sign * reading.rel))
+#[derive(Default)]
+struct AreaReadings {
+    sum: f64,
+    count: usize,
+    regression: bool,
 }
 
 fn verdict(readings: &[Reading]) -> Verdict {
+    let mut scores: HashMap<_, AreaReadings> = HashMap::new();
+    for reading in readings {
+        let Some((area, key)) = classify(&format!("batch:{}", reading.key)) else {
+            continue;
+        };
+
+        let score = scores.entry(area.id).or_default();
+        score.regression |= reading.tier == Tier::Regression;
+        if let Some(rel) = reading.rel {
+            let sign = if key.higher_is_better { -1.0 } else { 1.0 };
+            score.sum += sign * rel;
+            score.count += 1;
+        }
+    }
+
     let (mut sum, mut weights) = (0.0, 0.0);
     let (mut parts, mut vetoed) = (Vec::new(), Vec::new());
     for area in AREAS {
-        let own: Vec<&Reading> = readings
-            .iter()
-            .filter(|r| cost_rel(r).is_some_and(|(a, _)| a.id == area.id))
-            .collect();
-        if own.is_empty() {
+        let Some(score) = scores.get(area.id) else {
+            continue;
+        };
+        if score.regression {
+            vetoed.push(area.label);
+        }
+        if score.count == 0 {
             continue;
         }
-        let mean = own
-            .iter()
-            .filter_map(|r| cost_rel(r))
-            .map(|(_, rel)| rel)
-            .sum::<f64>()
-            / own.len() as f64;
+
+        let mean = score.sum / score.count as f64;
         let w = f64::from(weight(area, None));
         sum += w * mean;
         weights += w;
@@ -59,16 +73,17 @@ fn verdict(readings: &[Reading]) -> Verdict {
             "{} ×{w} {:+.1}% ({})",
             area.label,
             100.0 * mean,
-            own.len()
+            score.count
         ));
-        if own.iter().any(|r| matches!(r.tier, Tier::Regression)) {
-            vetoed.push(area.label);
-        }
     }
     if weights == 0.0 {
         return Verdict {
             net: None,
-            word: "no data".into(),
+            word: if vetoed.is_empty() {
+                "no data".into()
+            } else {
+                format!("metric regression in {}", vetoed.join(", "))
+            },
             parts,
         };
     }
@@ -145,7 +160,11 @@ mod tests {
     use super::*;
 
     fn reading(key: &'static str, rel: f64, tier: Tier) -> Reading {
-        Reading { key, rel, tier }
+        Reading {
+            key,
+            rel: Some(rel),
+            tier,
+        }
     }
 
     #[test]
@@ -200,6 +219,21 @@ mod tests {
             v.word
         );
         assert_eq!(verdict(&[]).word, "no data");
+    }
+
+    #[test]
+    fn an_absolute_regression_vetoes_without_a_relative_score() {
+        let key = "rss_steady_mib";
+        let result = verdict(&[Reading {
+            key,
+            rel: None,
+            tier: Tier::Regression,
+        }]);
+        assert_eq!(result.net, None);
+        assert_eq!(
+            result.word,
+            format!("metric regression in {}", area_of(key).unwrap().label)
+        );
     }
 
     #[test]

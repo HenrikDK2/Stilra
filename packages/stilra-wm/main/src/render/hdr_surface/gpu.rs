@@ -56,7 +56,6 @@ pub(super) fn sampled(state: &mut State, index: usize) {
 
         image.source = src;
         image.fallback = None;
-        *image.output.get_mut() = None;
         w.damage.add(full);
     }
 

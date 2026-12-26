@@ -18,7 +18,6 @@ use crate::common::{Result, repo};
 use crate::micro::tree::Tree;
 use measure::Sample;
 use report::{Row, Step};
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = concat!(
@@ -167,6 +166,7 @@ impl Lane {
 }
 
 fn execute(options: &Options) -> Result<()> {
+    let _lease = crate::lane::Lease::acquire(&repo::root().join(".target/c/owner.lock"))?;
     let perf = measure::perf_available();
     let args = cargo_args(options);
     let base = Lane::new(options, "base", &options.base)?;
@@ -221,11 +221,14 @@ fn measure_runs(
     touch: Option<&String>,
     row: &mut Row,
 ) -> Result<()> {
-    let files: Vec<Option<PathBuf>> = lanes
+    let mut files: Vec<Option<scenario::Original>> = lanes
         .iter()
         .map(|l| {
             touch
-                .map(|name| scenario::crate_source(&l.tree.root, name))
+                .map(|name| {
+                    scenario::crate_source(&l.tree.root, name, args, &l.env)
+                        .and_then(scenario::Original::read)
+                })
                 .transpose()
         })
         .collect::<Result<_>>()?;
@@ -233,15 +236,16 @@ fn measure_runs(
         let order = if round % 2 == 0 { [0, 1] } else { [1, 0] };
         for side in order {
             if let Some(file) = &files[side] {
-                scenario::edit(file, round + 1)?;
+                scenario::edit(&file.file, round + 1)?;
             }
             let sample = lanes[side].build(args, perf)?;
             [&mut row.base, &mut row.head][side].push(sample);
         }
     }
-    for (lane, file) in lanes.iter().zip(&files) {
+
+    for (lane, file) in lanes.iter().zip(&mut files) {
         if let Some(file) = file {
-            scenario::revert(&lane.tree.root, file)?;
+            file.restore()?;
             lane.build(args, false)?;
         }
     }

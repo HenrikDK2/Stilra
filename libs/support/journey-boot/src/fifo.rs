@@ -2,11 +2,11 @@
 
 use std::fs;
 use std::io::{self, Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::mpsc;
-use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use stilra_sys::{event::Timer, syscall::O_NONBLOCK};
 
 const STEP: Duration = Duration::from_secs(10);
 
@@ -24,36 +24,88 @@ impl Fifo {
         Ok(Self(path.to_owned()))
     }
 
-    /// Block until the other side writes; its text. Fails after `STEP`.
     pub fn read(&self) -> io::Result<String> {
-        let path = self.0.clone();
-        let (sender, receiver) = mpsc::channel();
-        thread::spawn(move || {
-            let mut text = String::new();
-            let result = fs::File::open(path).and_then(|mut file| file.read_to_string(&mut text));
-            let _ = sender.send(result.map(|_| text));
-        });
-
-        receiver
-            .recv_timeout(STEP)
-            .map_err(|_| io::Error::other(format!("nothing written to {}", self.0.display())))?
+        self.read_until(stilra_sys::time::instant() + STEP)
     }
 
-    /// Block until the other side reads, then write `text`. Fails after `STEP`.
+    fn read_until(&self, end: Instant) -> io::Result<String> {
+        let mut file = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(O_NONBLOCK)
+            .open(&self.0)?;
+        let mut bytes = Vec::new();
+        let mut chunk = [0; 4096];
+        loop {
+            match file.read(&mut chunk) {
+                Ok(0) if !bytes.is_empty() => {
+                    return String::from_utf8(bytes).map_err(io::Error::other);
+                }
+                Ok(0) => pause(end)?,
+                Ok(n) => {
+                    bytes.extend_from_slice(&chunk[..n]);
+                    remaining(end)?;
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => pause(end)?,
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
     pub fn write(&self, text: &str) -> io::Result<()> {
-        let path = self.0.clone();
-        let text = text.to_owned();
-        let (sender, receiver) = mpsc::channel();
-        thread::spawn(move || {
-            let result = fs::OpenOptions::new()
-                .write(true)
-                .open(path)
-                .and_then(|mut file| file.write_all(text.as_bytes()));
-            let _ = sender.send(result);
-        });
-
-        receiver
-            .recv_timeout(STEP)
-            .map_err(|_| io::Error::other(format!("nobody read {}", self.0.display())))?
+        self.write_until(text, stilra_sys::time::instant() + STEP)
     }
+
+    fn write_until(&self, text: &str, end: Instant) -> io::Result<()> {
+        let mut writer = loop {
+            match fs::OpenOptions::new()
+                .write(true)
+                .custom_flags(O_NONBLOCK)
+                .open(&self.0)
+            {
+                Ok(file) => break file,
+                Err(e) if e.raw_os_error() == Some(6) => pause(end)?, // ENXIO: no reader yet
+                Err(e) => return Err(e),
+            }
+        };
+
+        let mut bytes = text.as_bytes();
+        while !bytes.is_empty() {
+            remaining(end)?;
+            match writer.write(bytes) {
+                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                Ok(n) => bytes = &bytes[n..],
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => pause(end)?,
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+}
+
+fn remaining(end: Instant) -> io::Result<Duration> {
+    end.checked_duration_since(stilra_sys::time::instant())
+        .filter(|d| !d.is_zero())
+        .ok_or_else(|| io::ErrorKind::TimedOut.into())
+}
+
+fn pause(end: Instant) -> io::Result<()> {
+    Timer::sleep(remaining(end)?.min(Duration::from_millis(2)))
+}
+
+#[test]
+fn timeout_leaves_no_reader_or_writer() {
+    let root = stilra_test::Sandbox::new("fifo");
+    let fifo = Fifo::create(&root.join("pipe")).unwrap();
+    assert_eq!(
+        fifo.read_until(stilra_sys::time::instant())
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::TimedOut
+    );
+    assert_eq!(
+        fifo.write_until("late", stilra_sys::time::instant())
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::TimedOut
+    );
 }

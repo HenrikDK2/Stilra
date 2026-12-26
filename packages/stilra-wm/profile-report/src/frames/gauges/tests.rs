@@ -110,7 +110,7 @@ fn time_to_interactive_spans_end_at_the_first_present_of_the_new_surface() {
         sample("ux-request", 10_000, [5, 0, 0, 0]),
         sample("page-flip", 12_000, [3, 11_500, 3, 0]),
     ];
-    let gauges = gauges(&samples, &BTreeMap::new());
+    let gauges = gauges(&samples, &BTreeMap::from([(9, "stilra-seek".into())]));
     assert_eq!(gauges.span("launcher-open"), [2_000]);
     assert_eq!(gauges.span("workspace-switch"), [1_500]);
     assert!(gauges.span("notification").is_empty());
@@ -289,4 +289,25 @@ fn a_frame_is_missed_only_after_its_planned_target() {
         Pacing::pending(Some(5 * period), Some(0)),
     );
     assert_eq!(gauges.missed_vblanks(), 2);
+}
+
+#[test]
+fn launcher_skips_notification_and_consumes_each_surface_once() {
+    let samples = [
+        sample("ux-request", 1, [1, 0, 0, 0]),
+        sample("ux-request", 2, [1, 0, 0, 0]),
+        sample("client-commit", 3, [7, 0, 0, 0]),
+        sample("frame-surface", 4, [1, 0, 7, 1]),
+        sample("page-flip", 5, [1, 5, 0, 0]),
+        sample("client-commit", 6, [8, 0, 0, 0]),
+        sample("frame-surface", 7, [2, 0, 8, 1]),
+        sample("page-flip", 8, [2, 8, 0, 0]),
+    ];
+    let ids = BTreeMap::from([(7, "notifications".into()), (8, "stilra-seek".into())]);
+    assert_eq!(gauges(&samples, &ids).span("launcher-open"), [7]);
+    assert!(
+        gauges(&samples, &BTreeMap::new())
+            .span("launcher-open")
+            .is_empty()
+    );
 }

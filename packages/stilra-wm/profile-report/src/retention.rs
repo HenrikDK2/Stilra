@@ -7,6 +7,8 @@ pub fn priority(name: &str) -> bool {
                 | "commit-schedule"
                 | "prepare-draw"
                 | "output-frame"
+                | "frame-surface"
+                | "surface-owner"
                 | "frame-rejected"
                 | "frame-repaint"
                 | "frame-repaint-armed"
@@ -45,4 +47,18 @@ pub fn priority(name: &str) -> bool {
                 | "client-commit"
                 | "surface-commit"
         )
+}
+
+#[test]
+fn attribution_chain_shares_frame_retention_priority() {
+    for name in [
+        "output-frame",
+        "frame-surface",
+        "surface-owner",
+        "surface-applied",
+        "client-commit",
+        "surface-commit",
+    ] {
+        assert!(priority(name), "{name}");
+    }
 }

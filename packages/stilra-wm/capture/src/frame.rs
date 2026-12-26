@@ -14,7 +14,7 @@ use wayland_server::{
     protocol::{wl_buffer::WlBuffer, wl_output::Transform},
 };
 
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 const NANOS_PER_SECOND: u64 = 1_000_000_000;
 

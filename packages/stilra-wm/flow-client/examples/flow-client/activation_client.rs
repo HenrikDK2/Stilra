@@ -27,7 +27,6 @@ pub(super) fn run(
     seat.get_keyboard(q, ());
     let manager: activation::XdgActivationV1 = globals.bind(q, 1..=1, ())?;
     let (first, _first_role, _first_file) = map_window(globals, queue, probe)?;
-    probe.configured = false;
     let (second, _second_role, _second_file) = map_window(globals, queue, probe)?;
     wait_focus(queue, probe, &second)?;
 
@@ -73,7 +72,6 @@ pub(super) fn deferred(
     seat.get_keyboard(q, ());
     let manager: activation::XdgActivationV1 = globals.bind(q, 1..=1, ())?;
     let (target, _target_role, _target_file) = map_window(globals, queue, probe)?;
-    probe.configured = false;
     let (focused, _focused_role, _focused_file) = map_window(globals, queue, probe)?;
     wait_focus(queue, probe, &focused)?;
     let token = request_token(&manager, queue, probe, Some(&focused))?;
@@ -111,7 +109,6 @@ pub(super) fn expired(
     seat.get_keyboard(q, ());
     let manager: activation::XdgActivationV1 = globals.bind(q, 1..=1, ())?;
     let (target, _target_role, _target_file) = map_window(globals, queue, probe)?;
-    probe.configured = false;
     let (focused, _focused_role, _focused_file) = map_window(globals, queue, probe)?;
     wait_focus(queue, probe, &focused)?;
     let token = request_token(&manager, queue, probe, Some(&focused))?;

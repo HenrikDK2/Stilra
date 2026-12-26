@@ -8,19 +8,20 @@ use std::collections::BTreeSet;
 
 /// One cell: the on-minus-off effect in ms with its SE, starred when the CI excludes zero.
 fn cell(batch: &Batch, phase: &str, switch: usize) -> String {
-    let obs: Vec<Obs> = batch
+    let obs: Vec<Obs<'_>> = batch
         .runs
         .iter()
         .filter(|r| r.pair.is_none())
         .filter_map(|r| {
             r.phase_lag.get(phase).map(|v| Obs {
-                on: r.on.clone(),
+                on: &r.on,
+                one_factor: r.one_factor,
                 center: r.center,
                 value: *v,
             })
         })
         .collect();
-    let Some(e) = effect(&obs, switch, batch.kind == "ofat") else {
+    let Some(e) = effect(&obs, switch) else {
         return "-".into();
     };
     let star = if e.se > 0.0 && e.effect.abs() / e.se > t95(e.df) {

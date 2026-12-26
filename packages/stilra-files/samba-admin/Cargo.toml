@@ -4,11 +4,13 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-stilra-announce.workspace = true
+stilra-samba-client.workspace = true
 stilra-dbus.workspace = true
 stilra-json.workspace = true
-stilra-network.workspace = true
-stilra-os.workspace = true
+stilra-network-client.workspace = true
+stilra-os-api.workspace = true
+stilra-os-files.workspace = true
+stilra-samba-admin-api.workspace = true
 stilra-sys.workspace = true
 stilra-sys-proc.workspace = true
 

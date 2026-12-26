@@ -1,5 +1,6 @@
 use super::*;
 use std::cell::Cell;
+use wm_core::focus::Desktop;
 
 #[derive(Clone, Copy)]
 struct Item(u32, i8, Option<u32>, u8);
@@ -16,7 +17,7 @@ impl Stacked for Item {
     }
 }
 
-fn ref_stage(scene: Scene<'_, Item>, layer: i8, split: bool) -> Vec<u32> {
+fn ref_stage(scene: Scene<'_, Item, Desktop>, layer: i8, split: bool) -> Vec<u32> {
     let take = if split && layer == 1 {
         0
     } else {
@@ -48,7 +49,7 @@ fn ref_stage(scene: Scene<'_, Item>, layer: i8, split: bool) -> Vec<u32> {
 
 #[test]
 fn ordered_and_paint_stage_match_reference_order() {
-    let config = wm_core::config::Config::parse("", wm_core::keymap::Mods::SUPER).unwrap();
+    let config = wm_settings::config::Config::parse("", wm_core_api::keymap::Mods::SUPER).unwrap();
     let mut model = Desktop::new(config.layouts, 1920, 1080);
     for id in [10, 20] {
         model.insert_with_geometry(id, None, None);
@@ -106,7 +107,7 @@ impl Stacked for Counted<'_> {
 
 #[test]
 fn ordered_uses_tight_layer_and_float_bounds() {
-    let config = wm_core::config::Config::parse("", wm_core::keymap::Mods::SUPER).unwrap();
+    let config = wm_settings::config::Config::parse("", wm_core_api::keymap::Mods::SUPER).unwrap();
     let mut model = Desktop::new(config.layouts, 1920, 1080);
     for id in [10, 20, 30] {
         model.insert_with_geometry(id, None, None);

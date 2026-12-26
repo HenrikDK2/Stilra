@@ -348,3 +348,6 @@ fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
 
     Some((name.into(), description.into()))
 }
+
+#[cfg(test)]
+mod tests;

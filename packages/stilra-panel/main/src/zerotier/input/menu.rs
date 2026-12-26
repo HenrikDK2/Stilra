@@ -156,7 +156,19 @@ impl View {
         None
     }
 
+    pub(super) fn check_menu(&mut self, data: &Snapshot) {
+        if let Some(menu) = &self.menu
+            && self.peer(data, &menu.id).is_none_or(|peer| {
+                peer.addresses.first() != menu.address.as_ref()
+                    || menu.reset != (peer.name.source == Source::Nickname)
+            })
+        {
+            self.menu = None;
+        }
+    }
+
     fn activate_menu(&mut self, index: usize, data: &Snapshot) -> Option<Effect> {
+        self.check_menu(data);
         let menu = self.menu.take()?;
         match index {
             0 => {
@@ -166,10 +178,10 @@ impl View {
             1 => Some(Effect::Command(Command::Nickname(menu.id, None))),
             _ => {
                 let address = menu.address?;
-                let (_, hit) = self
-                    .targets
-                    .iter()
-                    .find(|(_, h)| matches!(h, Hit::Copy(_, value) if *value == address))?;
+                let (_, hit) = self.targets.iter().find(|(_, h)| {
+                    matches!(h, Hit::Copy(_, value) if *value == address)
+                        && self.member_of(h).as_ref() == Some(&menu.id)
+                })?;
                 self.focus = Some(hit.clone());
                 Some(Effect::Copy(address))
             }

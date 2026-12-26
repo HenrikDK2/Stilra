@@ -169,6 +169,14 @@ impl Scanout {
     /// the render is submitted), or only a cleared fence over the dumb buffer.
     pub(super) fn push_composed(&mut self, plane: &super::KmsPlane) {
         let Some((targets, index)) = self.gpu.targets.as_ref().zip(self.gpu.frame) else {
+            for prop in [Prop::SrcX, Prop::SrcY] {
+                self.request.push(Assignment {
+                    plane: plane.id,
+                    prop,
+                    value: 0,
+                });
+            }
+
             request::push_fence(&mut self.request, plane, None);
             return;
         };
@@ -239,6 +247,22 @@ impl State {
             .is_some_and(|s| s.gpu.frame.is_some())
     }
 
+    pub(crate) fn owns_gpu_chain(&self) -> bool {
+        self.direct
+            .scanout
+            .as_ref()
+            .is_some_and(|scanout| scanout.gpu.targets.is_some())
+    }
+
+    /// Dumb composition replaces the Vulkan scanout chain with a private target.
+    /// Keep imported framebuffers until the replacement flip and retain any refusal
+    /// for the current renderer.
+    pub(crate) fn retire_gpu_targets_for_dumb(&mut self) {
+        if let Some(scanout) = &mut self.direct.scanout {
+            scanout.gpu.drop_targets();
+        }
+    }
+
     pub(crate) fn cancel_gpu_frame(&mut self) {
         if let Some(scanout) = &mut self.direct.scanout
             && let Some(index) = scanout.gpu.frame.take()
@@ -280,21 +304,22 @@ impl State {
         }
 
         let hdr = self.render.output_color.is_some();
-        let mut acquired = scanout.gpu.targets.as_mut().map(GpuTargets::acquire);
+        let adaptive = gpu_target::initial() == gpu_target::STEADY;
+        let mut acquired = scanout
+            .gpu
+            .acquire(adaptive, |keep| canvas.shrink_scanout(keep));
 
-        if acquired == Some(None) {
+        if acquired.is_none() && scanout.gpu.targets.is_some() {
             scanout::no_free_image();
             scanout.gpu.grow(device, canvas, hdr);
-            acquired = scanout.gpu.targets.as_mut().map(GpuTargets::acquire);
-        } else {
-            scanout.gpu.settle(canvas);
+            acquired = scanout.gpu.targets.as_mut().and_then(GpuTargets::acquire);
         }
 
         if let Some(targets) = &scanout.gpu.targets {
             scanout::images(targets.count());
         }
 
-        if let Some(Some(index)) = acquired {
+        if let Some(index) = acquired {
             canvas.select(index);
 
             scanout.gpu.frame = Some(index);

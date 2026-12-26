@@ -84,7 +84,7 @@ fn local_path(value: &str) -> Option<std::path::PathBuf> {
         return Some(value.into());
     }
 
-    stilra_os::file_uri::decode(value)
+    stilra_file_uri::decode(value)
 }
 
 /// Styling for a safe span of the decoded body text.

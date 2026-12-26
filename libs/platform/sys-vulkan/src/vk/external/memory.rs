@@ -7,9 +7,6 @@ use std::fs::File;
 /// Memory type property flags when any memory type will do.
 const ANY_MEMORY_PROPERTIES: u32 = 0;
 
-/// Imported source image: the dma-buf to fence and the producer's write fence.
-type ImportedSource<'p> = (BorrowedFd<'p>, OwnedFd);
-
 fn modifier_matches(
     properties: &DrmFormatModifierPropertiesEXT,
     modifier: u64,
@@ -67,26 +64,6 @@ impl Work {
         }
     }
 
-    /// Import `planes` of one dma-buf as `image` with bound memory.
-    /// Returns the dma-buf and its current implicit write fence.
-    pub(super) fn import<'p>(
-        &mut self,
-        width: u32,
-        height: u32,
-        format: Format,
-        modifier: u64,
-        planes: &[Plane<'p>],
-    ) -> Result<ImportedSource<'p>> {
-        let size = ImageSize { width, height };
-        let usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-        self.import_image(&size, format, modifier, planes, usage)?;
-
-        let fd = planes[0].fd;
-        let wait = export_sync_file(fd, Access::Read)?;
-
-        Ok((fd, wait))
-    }
-
     /// Create `image` with `usage` over `planes` and bind its memory: one
     /// dma-buf, or one per Y'CbCr plane (a disjoint image). Fails for
     /// combinations the device cannot import.
@@ -97,7 +74,7 @@ impl Work {
         modifier: u64,
         planes: &[Plane<'_>],
         usage: u32,
-    ) -> Result<()> {
+    ) -> Result<Storage> {
         let ImageSize { width, height } = *size;
         let files = PlaneFiles::new(planes)?;
         let flags = files.create_flags();
@@ -119,14 +96,17 @@ impl Work {
         let format = (format.raw(), flags);
         self.create_image(width, height, format, usage, from_ref(&explicit).cast())?;
 
+        let storage = files.storage_fds()?;
         if files.disjoint {
-            return self.bind_disjoint_memory(files);
+            self.bind_disjoint_memory(files)?;
+            return Ok(storage);
         }
 
         let len = files.metas[0].len();
         let file = files.files.into_iter().next().expect("one plane at least");
 
-        self.bind_dmabuf_memory(file, len)
+        self.bind_dmabuf_memory(file, len)?;
+        Ok(storage)
     }
 
     /// Reject sizes, modifiers and plane counts the device cannot import with
@@ -309,6 +289,29 @@ mod tests {
         let planes = [plane(0, 64), plane(1024, 64)];
         let files = PlaneFiles::new(&planes).unwrap();
         let size = |width, height| ImageSize { width, height };
+        assert_eq!(files.storage_fds().unwrap().0.len(), 1);
+        let other = stilra_sys::memory::anonymous_file().unwrap();
+        let split = [
+            plane(0, 64),
+            Plane {
+                fd: other.as_fd(),
+                offset: 0,
+                stride: 64,
+            },
+            plane(1024, 64),
+        ];
+        assert_eq!(
+            PlaneFiles::new(&split)
+                .unwrap()
+                .storage_fds()
+                .unwrap()
+                .0
+                .len(),
+            2
+        );
+        let packed = [plane(0, 128)];
+        assert!(files.layouts(&size(64, 15), Format::YUYV, &packed).is_ok());
+        assert!(files.layouts(&size(63, 16), Format::YUYV, &packed).is_err());
 
         assert!(files.layouts(&size(64, 16), Format::NV12, &planes).is_ok());
         assert!(files.layouts(&size(63, 16), Format::NV12, &planes).is_err());

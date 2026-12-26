@@ -7,7 +7,7 @@ edition.workspace = true
 stilra-announce.workspace = true
 stilra-dbus = { workspace = true, features = ["object-manager"] }
 stilra-disk-image.workspace = true
-stilra-os.workspace = true
+stilra-os-files.workspace = true
 stilra-sys.workspace = true
 
 [lints]

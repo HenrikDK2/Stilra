@@ -1,16 +1,39 @@
 //! How each HDR image reaches the frame: as it is, over the scene, or as its SDR copy.
-use super::{Shadow, hdr_content, mirror};
+use super::{Path, Shadow, foreground, hdr_content, mirror};
 use crate::{
     effects::Scene,
-    render::{image_rect, visibility},
-    state::State,
+    render::{
+        animated::{Placement, reuse_vec},
+        visibility,
+    },
+    state::{State, Surface},
     trace::Event,
 };
 use wm_core::layout::Rect;
 
+thread_local! {
+    static ORDER: std::cell::Cell<Vec<&'static Surface>> = Default::default();
+}
+
+struct Ordered<'a>(Vec<&'a Surface>);
+
+impl Drop for Ordered<'_> {
+    fn drop(&mut self) {
+        ORDER.set(reuse_vec(std::mem::take(&mut self.0)));
+    }
+}
+
 pub(crate) fn plan(state: &mut State) {
+    if !prepare(state, true) {
+        // A popup exceeded the partition limit. The regular scene handles it.
+        prepare(state, false);
+    }
+}
+
+fn prepare(state: &mut State, textures: bool) -> bool {
+    state.hdr.foregrounds.clear();
     if !state.hdr.active || state.dirty.is_empty() {
-        return;
+        return true;
     }
 
     let scene = Scene {
@@ -23,100 +46,98 @@ pub(crate) fn plan(state: &mut State) {
     let mut active = false;
     let drawn = state.drawn_area();
     let several = state.views.several();
+    let mut order = Ordered(reuse_vec(ORDER.take()));
+    order.0.extend(scene.ordered());
 
     // Resolve upper paths first so lower HDR images can feed HDR overlays.
-    for i in (0..scene.ordered().count()).rev() {
-        let surface = scene.ordered().nth(i).unwrap();
+    for (i, &surface) in order.0.iter().enumerate().rev() {
         let Some(h) = &surface.image.hdr else {
             continue;
         };
 
-        if surface.rect.is_none() || !hdr_content(&h.source) {
+        let Some(place) = Placement::of(surface) else {
+            continue;
+        };
+        if !hdr_content(&h.source) {
             continue;
         }
 
         active = true;
-        let area = image_rect(surface).clip(scene.bounds);
+        let area = place.image.clip(place.content).clip(scene.bounds);
 
         // The monitor that shows it decides.
         if several && area.clip(drawn).is_empty() {
             continue;
         }
 
-        let intersects = |r: Rect| {
-            let a = area.clip(r);
-            a.w > 0 && a.h > 0
+        // Keep the native image under SDR popups. The main scene accumulates
+        // their premultiplied pixels over transparent black at this depth.
+        let opaque = if surface.visual.is_some() {
+            !surface.image.alpha
+        } else {
+            visibility::opaque_image(surface, area)
         };
 
-        let covered = scene
-            .ordered()
-            .skip_while(|w| w.id != surface.id)
-            .skip(1)
-            .any(|w| {
-                w.rect.is_some_and(|tile| {
-                    let overlap = tile.clip(area);
-                    intersects(tile)
-                        && !(image_rect(w).clip(overlap) == overlap
-                            && w.image.hdr.as_ref().is_some_and(|h| {
-                                matches!(h.path.get(), Some("over" | "direct" | "copy"))
-                            }))
-                })
-            });
-        let effects_below = state.render.effects_enabled
-            && scene.ordered().take_while(|w| w.id != surface.id).any(|w| {
-                w.rect.is_some_and(intersects)
-                    && (w.material.effects.blur > 0 || w.material.effects.frost > 0)
-            });
-        // One across several monitors takes the path all of them have.
-        let direct = state.render.output_color.is_some()
-            && area.clip(drawn) == area
-            && !state.render.anim.scene_overlay()
-            && (!state.mixed_hdr()
-                || state
-                    .outputs
-                    .iter()
-                    .any(|output| output.hdr && area.clip(output.canvas) == area))
-            && !effects_below
-            && !covered
-            && surface.full_opacity()
-            && surface.material.effects.blur == 0
-            && surface.material.effects.frost == 0
-            && !state
-                .overlays
-                .banner
-                .as_ref()
-                .is_some_and(|b| intersects(b.rect))
-            && !state.veil_active()
-            && !state.capture.covers(area);
-        let over = direct && !visibility::opaque_image(surface, area);
-        let copy = direct
-            && !over
-            && surface.image.ten_bit
-            && state.model.fullscreen(surface.id)
-            && state
-                .render
-                .output_color
-                .as_ref()
-                .is_some_and(|o| o.description == h.source);
-        let path = if copy {
-            "copy"
-        } else if over {
-            "over"
-        } else if direct {
-            "direct"
-        } else {
-            "fallback"
-        };
+        let uppers = &order.0[i + 1..];
+        let mut coverage = h.coverage.borrow_mut();
+        coverage.clear();
+        let foreground::Stack {
+            above,
+            fits,
+            filtered,
+            replay,
+        } = foreground::stack(
+            state,
+            surface,
+            area,
+            uppers.iter().copied(),
+            (!opaque).then_some(&mut coverage),
+            textures,
+        );
+        let direct = fits
+            && place.opacity == 1.
+            && !(h.is_gpu() && surface.visual.is_some() && surface.scaling.placement.is_some())
+            && eligible(state, &order.0[..i], surface, area);
+        let over = direct && !opaque;
+        if over && replay {
+            let native = if above.is_empty() {
+                std::slice::from_ref(&area)
+            } else {
+                coverage.native.as_slice()
+            };
+
+            for upper in uppers.iter().copied().filter(|s| foreground::texture(s)) {
+                if state.overlay_shows(upper.id) {
+                    continue;
+                }
+
+                for &piece in native {
+                    if !state.hdr.foregrounds.add(upper, piece) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        let path = path_for(state, surface, h, direct, over);
+
+        h.above.set(if direct { above } else { Rect::default() });
+        h.shadow
+            .set(!direct || filtered || (over && !above.is_empty()));
 
         if h.path.replace(Some(path)) != Some(path) {
             state.dirty.add(area);
-            state.trace.push(Event::HdrSurface(surface.id, path));
+            state
+                .trace
+                .push(Event::HdrSurface(surface.id, path.as_str()));
         }
     }
 
+    drop(order);
     prepare_shadows(state);
 
     state.hdr.active = active;
+    true
 }
 
 /// Clears the SDR rows under HDR overlays and redraws the SDR copy of HDR images that
@@ -126,7 +147,7 @@ fn prepare_shadows(state: &mut State) {
         if w.image
             .hdr
             .as_ref()
-            .is_some_and(|h| h.path.get() == Some("over"))
+            .is_some_and(|h| h.path.get() == Some(Path::Over) && !h.shadow.get())
         {
             // The SDR pass paints only the backdrop of a linear-light overlay.
             w.image.solid_rows.fill(Some([0; 4]));
@@ -134,9 +155,9 @@ fn prepare_shadows(state: &mut State) {
         }
 
         if let Some(h) = &mut w.image.hdr
-            && w.rect.is_some()
+            && (w.rect.is_some() || w.visual.is_some())
             && h.stale
-            && h.path.get() == Some("fallback")
+            && h.shadow.get()
         {
             let shadow = Shadow {
                 pixels: &mut w.image.pixels,
@@ -150,5 +171,52 @@ fn prepare_shadows(state: &mut State) {
             mirror(h, shadow, full, state.shm.pool.as_ref());
             h.stale = false;
         }
+    }
+}
+
+fn eligible(state: &State, below: &[&Surface], surface: &Surface, area: Rect) -> bool {
+    let effects_below = state.render.effects_enabled
+        && below.iter().any(|w| {
+            w.visual
+                .map(crate::animation::Visual::visible)
+                .or(w.rect)
+                .is_some_and(|r| !r.clip(area).is_empty())
+                && (w.material.effects.blur > 0 || w.material.effects.frost > 0)
+        });
+    // One across several monitors takes the path all of them have.
+    state.render.output_color.is_some()
+        && area.clip(state.drawn_area()) == area
+        && !state.render.anim.scene_overlay()
+        && (!state.mixed_hdr()
+            || state
+                .outputs
+                .iter()
+                .any(|output| output.hdr && area.clip(output.canvas) == area))
+        && !effects_below
+        && surface.full_opacity()
+        && surface.material.effects.blur == 0
+        && surface.material.effects.frost == 0
+        && !state.veil_active()
+        && !state.capture.covers(area)
+}
+
+fn path_for(
+    state: &State,
+    surface: &crate::state::Surface,
+    image: &super::Image,
+    direct: bool,
+    over: bool,
+) -> Path {
+    if !direct {
+        return Path::Fallback;
+    }
+    if over {
+        return Path::Over;
+    }
+
+    if state.hdr_output_copy(surface, &image.source, true) {
+        Path::Copy
+    } else {
+        Path::Direct
     }
 }

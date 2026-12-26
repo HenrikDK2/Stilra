@@ -38,14 +38,21 @@ pub(super) fn table(
             t.word()
         };
         let p = c.paired_p.map_or("-".into(), |p| format!("{p:.2}"));
+        let amount = |value| {
+            c.relative(value)
+                .map_or_else(|| format!("{value:+.3}"), pct)
+        };
+        let relative = c.rel().map_or_else(|| "-".into(), pct);
+        let mde = c.mde().map_or_else(
+            || format!("±{:.3}", c.est.mde()),
+            |mde| format!("±{:.1}%", 100.0 * mde),
+        );
         md.push(format!(
-            "| {name} | {:+.3} | ±{:.3} | {} | {} to {} | ±{:.1}% | {} | {p} | {word} |",
-            c.off_mean * c.rel(),
-            c.off_mean * c.est.se,
-            pct(c.rel()),
-            pct(lo.exp() - 1.0),
-            pct(hi.exp() - 1.0),
-            100.0 * c.mde(),
+            "| {name} | {:+.3} | ±{:.3} | {relative} | {} to {} | {mde} | {} | {p} | {word} |",
+            c.delta(),
+            c.se(),
+            amount(lo),
+            amount(hi),
             c.pairs,
         ));
     }
@@ -98,11 +105,14 @@ pub(super) fn summary(
             (
                 format!(
                     "{} ({} to {})",
-                    pct(c.rel()),
-                    pct(lo.exp() - 1.0),
-                    pct(hi.exp() - 1.0)
+                    c.rel().map_or_else(|| format!("{:+.3}", c.delta()), pct),
+                    c.relative(lo).map_or_else(|| format!("{lo:+.3}"), pct),
+                    c.relative(hi).map_or_else(|| format!("{hi:+.3}"), pct)
                 ),
-                format!("±{:.1}%", 100.0 * c.mde()),
+                c.mde().map_or_else(
+                    || format!("±{:.3}", c.est.mde()),
+                    |mde| format!("±{:.1}%", 100.0 * mde),
+                ),
                 c.pairs,
             )
         });

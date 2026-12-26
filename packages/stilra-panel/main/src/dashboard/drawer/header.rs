@@ -42,7 +42,7 @@ impl Header {
 }
 
 impl crate::Screen {
-    pub fn drawer_battery(&self) -> Option<(u8, bool)> {
+    pub fn drawer_battery(&self) -> Option<panel_system::battery::Battery> {
         match self.drawer {
             Some(
                 super::View::Dashboard
@@ -106,8 +106,9 @@ impl crate::Screen {
             Some(at) => slots()
                 .take_while(|&slot| slot < at)
                 .last()
-                .or_else(|| slots().next()),
-            None => slots().next(),
+                .or_else(|| slots().last()),
+            None if forward => slots().next(),
+            None => slots().last(),
         }
     }
 }

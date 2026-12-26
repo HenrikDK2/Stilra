@@ -166,18 +166,15 @@ fn capability_word(text: &str, index: usize) -> io::Result<u64> {
     u64::from_str_radix(word, 16).map_err(io::Error::other)
 }
 
-/// Major number of a `dev_t`, as glibc `gnu_dev_major` decodes it.
-fn device_major(device: u64) -> u64 {
-    ((device >> 8) & 0xfff) | ((device >> 32) & 0xffff_f000)
-}
-
 /// Fail unless `file` is a character device with major number `major`.
 pub(crate) fn check_node(file: &fs::File, major: u64) -> io::Result<()> {
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
 
     let metadata = file.metadata()?;
 
-    if metadata.file_type().is_char_device() && device_major(metadata.rdev()) == major {
+    if metadata.file_type().is_char_device()
+        && u64::from(stilra_sys::device_number(metadata.rdev())[0]) == major
+    {
         Ok(())
     } else {
         Err(io::Error::other("unexpected device type"))

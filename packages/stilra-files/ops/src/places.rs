@@ -6,7 +6,7 @@ use std::{
 };
 
 use files_core::bookmarks;
-use stilra_os::xdg;
+use stilra_os_api::xdg;
 
 use crate::network::Entry;
 

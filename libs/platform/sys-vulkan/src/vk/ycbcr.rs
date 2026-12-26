@@ -33,44 +33,7 @@ const FEATURE_MIDPOINT_CHROMA: u32 = 0x0002_0000;
 const FEATURE_LINEAR_CHROMA_FILTER: u32 = 0x0004_0000;
 const FEATURE_COSITED_CHROMA: u32 = 0x0080_0000;
 
-/// Y'CbCr to R'G'B' matrix.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum YcbcrModel {
-    Bt601,
-    Bt709,
-    Bt2020,
-}
-
-/// Position of chroma samples along one axis, relative to luma samples.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ChromaSite {
-    /// On the even luma sample.
-    CositedEven,
-    /// Halfway between two luma samples.
-    Midpoint,
-}
-
-/// How the renderer converts a Y'CbCr image to R'G'B' when sampling it.
-///
-/// ```text
-/// use stilra_sys_vulkan::vk::{ChromaSite, Ycbcr, YcbcrModel};
-///
-/// let video = Ycbcr {
-///     model: YcbcrModel::Bt709,
-///     full_range: false,
-///     x_site: ChromaSite::CositedEven,
-///     y_site: ChromaSite::Midpoint,
-/// };
-/// assert_ne!(video, Ycbcr { full_range: true, ..video });
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Ycbcr {
-    pub model: YcbcrModel,
-    /// Full-range samples; otherwise ITU narrow (limited) range.
-    pub full_range: bool,
-    pub x_site: ChromaSite,
-    pub y_site: ChromaSite,
-}
+pub use stilra_sys_vulkan_api::vk::{ChromaSite, Ycbcr, YcbcrModel};
 
 /// Graphics state that samples one Y'CbCr format with one conversion.
 ///

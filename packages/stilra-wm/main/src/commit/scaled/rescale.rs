@@ -67,9 +67,14 @@ impl State {
     fn show_source(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
         let buffer = (surface.image.w, surface.image.h);
-        let bytes = buffer.0 as usize * buffer.1 as usize * 4;
+        if buffer.0 <= 0 || buffer.1 <= 0 {
+            return;
+        }
 
-        if buffer.0 <= 0 || buffer.1 <= 0 || surface.image.pixels.len() < bytes {
+        let bytes = (buffer.0 as usize)
+            .checked_mul(buffer.1 as usize)
+            .and_then(|area| area.checked_mul(4));
+        if bytes.is_none_or(|len| surface.image.pixels.len() < len) {
             return;
         }
 

@@ -6,7 +6,7 @@ use stilra_app::{
 
 use super::{
     layout::Layout,
-    list::{Dates, List},
+    list::{Dates, List, RowMarks},
     window::Window,
 };
 
@@ -19,18 +19,20 @@ pub(super) struct View<'a> {
     pub dates: Dates<'a>,
     pub cursor: Option<usize>,
     pub settled: bool,
-    /// Names in this folder shared on the network.
-    pub shared: &'a [std::ffi::OsString],
+    pub marks: RowMarks<'a>,
+    pub item_animation: Option<u64>,
+    /// Tile whose caption the name editor paints in place of its label.
+    pub renaming: Option<usize>,
+    pub cut: bool,
 }
 
 impl View<'_> {
     pub fn paint_content(
         self,
         brush: &mut stilra_app::ui::Brush,
-        (grid, thumbs): (super::grid::Grid, &super::grid::Thumbnails),
+        grid: super::grid::Grid,
+        thumbs: &super::grid::Thumbnails,
         labels: (&str, Option<&str>),
-        (now, renaming): (Option<u64>, Option<usize>),
-        cut: Option<&std::collections::HashSet<std::ffi::OsString>>,
     ) {
         let Self {
             list,
@@ -40,20 +42,14 @@ impl View<'_> {
         } = self;
 
         if grid.active && !list.entries.visible().is_empty() {
-            grid.paint(
-                brush,
-                layout,
-                list,
-                thumbs,
-                (now, renaming, cursor, self.shared),
-            );
+            grid.paint(brush, &self, thumbs);
         } else {
-            let tiles = (thumbs, now, cursor, renaming);
+            let tiles = (thumbs, self.item_animation, cursor, self.renaming);
             list.paint_rows(brush, layout, labels, self.dates, tiles);
         }
 
-        if let Some(names) = cut {
-            list.paint_cut(brush, layout, names, self.background);
+        if self.cut {
+            list.paint_cut(brush, layout, self.marks, self.background);
         }
     }
 }

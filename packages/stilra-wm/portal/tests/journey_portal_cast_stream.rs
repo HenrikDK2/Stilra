@@ -24,6 +24,7 @@ const STREAM: Meta = Meta {
         "packages/stilra-wm/portal/src/capture",
         "packages/stilra-wm/portal/src/screencast",
         "libs/protocol/pipewire/src",
+        "libs/protocol/pipewire/codec/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: true,

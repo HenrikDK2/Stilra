@@ -25,7 +25,7 @@ const SDR_TO_PQ: Color = Color {
     src: [203., 203., 1., 0.],
     dst: [203., 1000., 1., 0.],
     src_y: [0.21, 0.72, 0.07],
-    src_tf: 256,
+    src_tf: stilra_sys_vulkan::shaders::OPAQUE,
     dst_y: [0.21, 0.72, 0.07],
     dst_tf: 1,
     tone: [0.; 4],

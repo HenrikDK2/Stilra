@@ -46,7 +46,11 @@ impl Visible {
 
             // Animated surfaces can draw outside their layout tile, or
             // without a layout tile when they are leaving the workspace.
-            let Some(tile) = surface.visual.map(|visual| visual.tile).or(surface.rect) else {
+            let Some(tile) = surface
+                .visual
+                .map(crate::animation::Visual::visible)
+                .or(surface.rect)
+            else {
                 continue;
             };
             if tile.clip(damage).is_empty() {

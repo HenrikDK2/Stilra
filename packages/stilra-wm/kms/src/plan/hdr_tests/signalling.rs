@@ -226,17 +226,17 @@ fn max_fall_is_white_times_brightness() {
 #[test]
 fn reload_replans_hdr_peak_min_and_metadata() {
     let mut options = Options::default();
-    let mut config = wm_core::config::Config::default();
+    let mut config = wm_settings::config::Config::default();
     options.configure("kms", &config).unwrap();
     let before = plan_at(Request::Auto, &props());
     assert_eq!(options.hdr_request("DP-1"), Request::Auto);
 
-    config.named_outputs.push(wm_core::config::NamedOutput {
-        hdr: Some(wm_core::config::HdrMode::Off),
-        ..wm_core::config::NamedOutput::new("DP-1")
+    config.named_outputs.push(wm_settings::config::NamedOutput {
+        hdr: Some(wm_settings::config::HdrMode::Off),
+        ..wm_settings::config::NamedOutput::new("DP-1")
     });
     config.peak_nits = Some(600.);
-    config.color.metadata = wm_core::config::HdrMetadata::None;
+    config.color.metadata = wm_settings::config::HdrMetadata::None;
     config.color.brightness = 80;
     options.reload_hdr(&config);
 
@@ -258,4 +258,38 @@ fn reload_replans_hdr_peak_min_and_metadata() {
         "changed peak or metadata re-plans"
     );
     assert!(before.same_signalling(&plan_at(Request::Auto, &props())));
+}
+
+#[test]
+fn monitor_hdr_settings_follow_its_identity_and_reload_clears_only_changes() {
+    use wm_settings::config::{HdrMode, NamedOutput};
+
+    let mut options = Options::default();
+    let mut config = wm_settings::config::Config::default();
+    let display = "ACM HDR 999";
+    let mut connector = NamedOutput::new("DP-1");
+    connector.hdr = Some(HdrMode::Off);
+    let mut monitor = NamedOutput::new(display);
+    monitor.hdr = Some(HdrMode::On);
+    config.named_outputs = vec![connector, monitor];
+
+    options.hdr_flag = Some(false);
+    options.configure("kms", &config).unwrap();
+    assert_eq!(options.hdr_request_for("DP-1", display), Request::On);
+    assert_eq!(options.hdr_request_for("DP-2", display), Request::On);
+    assert_eq!(options.hdr_request_for("DP-1", "other"), Request::Off);
+
+    options.note_monitor("DP-1", display);
+    options.runtime_hdr.insert("DP-1".into(), HdrMode::Off);
+    options.runtime_hdr.insert("DP-2".into(), HdrMode::On);
+    config.named_outputs.push(NamedOutput::new("DP-2"));
+    options.reload_hdr(&config);
+    assert_eq!(options.hdr_mode("DP-1"), Some(HdrMode::Off));
+    assert_eq!(options.hdr_mode("DP-2"), Some(HdrMode::On));
+
+    config.named_outputs[1].hdr = Some(HdrMode::Auto);
+    options.reload_hdr(&config);
+    assert_eq!(options.hdr_mode("DP-1"), Some(HdrMode::Auto));
+    assert_eq!(options.hdr_mode("DP-2"), Some(HdrMode::On));
+    assert!(!options.runtime_hdr.contains_key("DP-1"));
 }

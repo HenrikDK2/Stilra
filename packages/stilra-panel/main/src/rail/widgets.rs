@@ -61,7 +61,7 @@ impl Kind {
 pub struct Widget {
     pub rect: Rect,
     pub kind: Kind,
-    /// An app tile that does not fit above the status group.
+    /// A workspace or app tile that does not fit above the status group.
     pub overflow: bool,
 }
 
@@ -245,6 +245,14 @@ impl Rail {
         dirty: &mut [bool],
     ) {
         let start = self.dock_start();
+        if let Some(index) = self.focus.current().filter(|index| *index < start) {
+            let number = self.plan.numbers[index];
+            let next = numbers
+                .iter()
+                .position(|n| *n == number)
+                .filter(|i| !self.widgets[*i].invisible());
+            self.focus.set(next);
+        }
 
         for (index, widget) in self.widgets.iter_mut().enumerate() {
             let (before, after, next) = match widget.kind {

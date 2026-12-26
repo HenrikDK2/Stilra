@@ -1,6 +1,9 @@
 //! The lock client: Wayland state, input handling and the event loop.
 
+mod handoff;
+mod note;
 mod paint;
+use note::Note;
 mod seat;
 
 use crate::{
@@ -58,6 +61,7 @@ pub struct App {
     queue: stilra_wlclient::wayland_client::QueueHandle<Self>,
     clipboard: Option<Clipboard>,
     screens: LockViews<Self, Screen>,
+    sign_in: sign_in::Handoff,
     compositor: Option<u32>,
     /// Absent in tests that choose the picture.
     late: Option<Late>,
@@ -71,7 +75,7 @@ pub struct App {
     /// Whether the password field showed the keyboard's focus in the last frame.
     field_focused: bool,
     caps: bool,
-    note: Option<String>,
+    note: Option<Note>,
     feel: Feel,
     /// Clock reading of the last motion frame: a wakeup at the same instant (a buffer
     /// release) has nothing new to draw.
@@ -137,7 +141,7 @@ impl App {
 
     fn submit(&mut self) {
         self.stage = Stage::Checking;
-        self.note = Some("Checking…".into());
+        self.note = Some(Note::Info("Checking…".into()));
         let password = std::mem::replace(&mut self.secret, Credential::field(PASSWORD_CAPACITY));
         self.auth.check(password, self.verdicts.clone());
         self.redraw();
@@ -162,10 +166,12 @@ impl App {
             }
             Verdict::Denied => {
                 println!("denied");
-                self.note = Some("Wrong password".into());
+                self.note = Some(Note::Failure("Wrong password".into()));
                 self.feel.start_shake(monotonic_ns());
             }
-            Verdict::Unavailable(why) => self.note = Some(format!("Cannot check password: {why}")),
+            Verdict::Unavailable(why) => {
+                self.note = Some(Note::Failure(format!("Cannot check password: {why}")))
+            }
         }
 
         self.redraw();
@@ -217,7 +223,7 @@ impl App {
         let painted = self.paint(&time, focused, &motion)?;
 
         // Start the entrance once content is on screen, then draw its first moving frame.
-        let started = painted > 0 && self.screens.content().is_some() && self.feel.begin(now);
+        let started = painted > 0 && self.sign_in.visible() && self.feel.begin(now);
 
         if started {
             self.redraw();
@@ -291,6 +297,7 @@ pub fn run() -> Result<i32> {
         queue,
         clipboard,
         screens,
+        sign_in: sign_in::Handoff::default(),
         compositor: globals.compositor_pid(),
         late,
         secret: Credential::field(PASSWORD_CAPACITY),

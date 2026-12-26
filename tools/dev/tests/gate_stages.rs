@@ -1,10 +1,9 @@
 //! Which stages a gate runs, and in which order.
-mod support;
 
+use crate::support::{Repo, Run};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
-use support::{Repo, Run};
 
 /// Writes down each call; the command named in `.target/fails` fails.
 const STAGE: &str = r#"#!/bin/sh
@@ -107,4 +106,18 @@ fn the_logs_of_a_failed_gate_stay_until_the_next_failure() {
     run(&repo, "check-test-list", &[]);
     assert_eq!(kept("test-crates.log").unwrap(), "third");
     assert!(kept("gate-list.log").is_ok());
+}
+
+#[test]
+fn disabling_gate_cache_also_disables_binary_passes() {
+    let repo = checkout();
+    repo.write(
+        "tools/scripts/dev/stilra-dev",
+        &STAGE.replace("echo \"$1\" >>", "echo \"$*\" >>"),
+    );
+    let (_, calls) = run(&repo, "", &[]);
+    assert!(
+        calls.iter().any(|c| c == "test-crates --no-cache"),
+        "{calls:?}"
+    );
 }

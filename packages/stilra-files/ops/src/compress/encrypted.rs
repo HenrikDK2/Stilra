@@ -31,7 +31,7 @@ fn trusted_command(paths: &[&str]) -> io::Result<Command> {
         .iter()
         .map(Path::new)
         .filter(|p| p.is_absolute() && p.file_name() == Some("bsdtar".as_ref()))
-        .find_map(|p| stilra_os::permissions::verified_tool(p).ok())
+        .find_map(|p| stilra_os_files::permissions::verified_tool(p).ok())
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
@@ -136,8 +136,8 @@ pub(super) fn verify(path: &Path, progress: &Progress) -> io::Result<()> {
 
 #[test]
 fn unavailable_or_untrusted_zip_helper_cancels_encryption() {
-    let dir =
-        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".zip-helper-").unwrap();
+    let dir = stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".zip-helper-")
+        .unwrap();
     let path = dir.path().join("bsdtar");
     let candidates = [path.to_str().unwrap(), "bsdtar"];
     assert_eq!(

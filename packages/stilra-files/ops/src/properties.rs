@@ -1,4 +1,4 @@
-use stilra_app::program_artwork::{Access, Lookup};
+use stilra_app_artwork::program_artwork::{Access, Lookup};
 mod details;
 mod watch;
 
@@ -12,7 +12,7 @@ use std::{
     },
 };
 
-use stilra_os::{file_usage::Usage, filename::is_single_component, permissions};
+use stilra_os_files::{file_usage::Usage, filename::is_single_component, permissions};
 use stilra_sys::{fs::Space, rename};
 
 use crate::{apps::Choices, thumb};
@@ -32,13 +32,13 @@ pub struct Properties {
 
 /// General-tab raster with either a fitted photo or the listing's program artwork.
 /// ```text
-/// let preview = files_ops::properties::Artwork::Photo(stilra_image::Image {
+/// let preview = files_ops::properties::Artwork::Photo(stilra_image_api::Image {
 ///     width: 1, height: 1, pixels: vec![0xff000000],
 /// });
 /// assert_eq!(preview.raster().0, (1, 1));
 /// ```
 pub enum Artwork {
-    Photo(stilra_image::Image),
+    Photo(stilra_image_api::Image),
     Program(thumb::Tile),
 }
 
@@ -80,7 +80,7 @@ pub struct Storage {
 
 pub enum Edit {
     Rename(PathBuf, String),
-    Default(String, Box<stilra_desktop::DesktopEntry>),
+    Default(String, Box<stilra_desktop_entries::DesktopEntry>),
     Mode {
         paths: Vec<PathBuf>,
         mask: u32,
@@ -132,7 +132,7 @@ impl Edit {
                 Ok(Edited::Renamed(destination))
             }
             Self::Default(mime, app) => {
-                stilra_desktop::MimeHandlers::set_default(&mime, &app)?;
+                stilra_desktop_entries::MimeHandlers::set_default(&mime, &app)?;
                 Ok(Edited::Default)
             }
             Self::Mode {
@@ -183,7 +183,7 @@ impl Properties {
         let mut program = false;
         let mut mime_description = choices
             .as_ref()
-            .and_then(|choices| stilra_desktop::MimeGlobs::description(&choices.mime));
+            .and_then(|choices| stilra_desktop_entries::MimeGlobs::description(&choices.mime));
         let (details, preview) = regular.zip(choices.as_ref()).map_or_else(
             || (Vec::new(), None),
             |(path, choices)| {

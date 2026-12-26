@@ -25,8 +25,10 @@ fn git_lines(args: &[&str]) -> Result<Vec<String>> {
         return Err(format!("git {} failed", args.join(" ")));
     }
 
-    Ok(String::from_utf8_lossy(&out.stdout)
-        .lines()
+    let paths = std::str::from_utf8(&out.stdout).map_err(|error| error.to_string())?;
+    Ok(paths
+        .split('\0')
+        .filter(|name| !name.is_empty())
         .map(str::to_owned)
         .collect())
 }
@@ -37,9 +39,9 @@ pub fn changed_paths_with(git: &dyn Fn(&[&str]) -> Result<Vec<String>>) -> Resul
     let mut found = BTreeSet::new();
 
     for args in [
-        vec!["diff", "--name-only", base.as_str()],
-        vec!["diff", "--name-only", "HEAD"],
-        vec!["ls-files", "--others", "--exclude-standard"],
+        vec!["diff", "--no-renames", "--name-only", "-z", base.as_str()],
+        vec!["diff", "--no-renames", "--name-only", "-z", "HEAD"],
+        vec!["ls-files", "-z", "--others", "--exclude-standard"],
     ] {
         found.extend(git(&args)?);
     }
@@ -51,16 +53,21 @@ pub fn changed_paths() -> Result<Vec<String>> {
     changed_paths_with(&git_lines)
 }
 
-fn grep_sites(extra: &[&str]) -> String {
-    let mut args = vec!["grep", "-hoE", SITE, "--"];
+fn grep_sites(extra: &[&str]) -> Result<String> {
+    let mut args = vec!["grep", "--untracked", "-hoE", SITE, "--"];
     args.extend_from_slice(extra);
     let out = Command::new("git")
         .args(&args)
         .current_dir(crate::common::repo::root())
-        .output();
-
-    out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default()
+        .output()
+        .map_err(|error| format!("git grep: {error}"))?;
+    if !matches!(out.status.code(), Some(0 | 1)) {
+        return Err(format!(
+            "git grep: {}",
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    String::from_utf8(out.stdout).map_err(|error| error.to_string())
 }
 
 /// Switch names named by `opt!(` / `opt_pick!(` in grep output.
@@ -74,19 +81,21 @@ pub fn names_in(text: &str) -> Vec<String> {
 }
 
 /// Switch names with an opt!/opt_pick! site in the changed `paths` (Rust files that still exist).
-pub fn touched_switches(paths: &[String]) -> Vec<String> {
-    let root = crate::common::repo::root();
-    let files: Vec<&str> = paths
-        .iter()
-        .filter(|p| p.ends_with(".rs") && root.join(p).is_file())
-        .map(String::as_str)
-        .collect();
+pub fn touched_switches(paths: &[String]) -> Result<Vec<String>> {
+    touched_switches_at(crate::common::repo::root(), paths)
+}
 
-    if files.is_empty() {
-        return Vec::new();
+fn touched_switches_at(root: &Path, paths: &[String]) -> Result<Vec<String>> {
+    let mut found = BTreeSet::new();
+    for file in paths.iter().filter(|file| file.ends_with(".rs")) {
+        let path = root.join(file);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => found.extend(names_in(&text)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {}
+            Err(error) => return Err(format!("{file}: {error}")),
+        }
     }
-
-    names_in(&grep_sites(&files))
+    Ok(found.into_iter().collect())
 }
 
 /// Of `names`, those with an opt! gate but no opt_pick! branch in grep output `text`.
@@ -112,11 +121,11 @@ pub fn gate_only_in(text: &str, names: &[String]) -> Vec<String> {
 }
 
 /// Switches with an opt! gate but no opt_pick! branch: side effects, measured not compared.
-pub fn gate_only(names: &[String]) -> Vec<String> {
-    gate_only_in(
-        &grep_sites(&["*.rs", ":!libs/platform/sys/src/opt.rs"]),
+pub fn gate_only(names: &[String]) -> Result<Vec<String>> {
+    Ok(gate_only_in(
+        &grep_sites(&["*.rs", ":!libs/platform/sys/src/opt.rs"])?,
         names,
-    )
+    ))
 }
 
 /// Entries per switch name from a profiler.json `opt_switches` list (sites summed).
@@ -199,4 +208,20 @@ pub fn steps(paths: &[String], pixels: bool) -> Result<Vec<Vec<String>>> {
     }
 
     Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::common::testing::TempDir;
+
+    #[test]
+    fn switch_selection_reads_untracked_and_spaced_sources() {
+        let temp = TempDir::new("opt-paths");
+        temp.write("new file.rs", "let enabled = opt!(\"fresh\");");
+        let paths = ["new file.rs", "deleted.rs"].map(String::from);
+        assert_eq!(touched_switches_at(temp.path(), &paths).unwrap(), ["fresh"]);
+        std::fs::create_dir(temp.join("directory.rs")).unwrap();
+        assert!(touched_switches_at(temp.path(), &["directory.rs".into()]).is_err());
+    }
 }

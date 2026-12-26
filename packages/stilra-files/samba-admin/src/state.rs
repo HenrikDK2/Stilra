@@ -6,7 +6,7 @@ use std::{
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::Path,
 };
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 use stilra_samba_admin::{
     Change, DIRECTORY, Error, Export, FILE, encode,
     folder::{Place, Record, list},

@@ -3,8 +3,6 @@
 
 use crate::common::json::Json;
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
 
 /// One switch over all runs read so far.
 #[derive(Default, Clone)]
@@ -55,12 +53,9 @@ fn active(json: &Json) -> BTreeMap<String, f64> {
     map
 }
 
-/// Read one capture's counters.
-pub fn read(capture: &Path) -> (Source, Tallies) {
-    let Ok(text) = fs::read_to_string(capture.join("profiler.json")) else {
-        return (Source::Missing, Tallies::new());
-    };
-    let Ok(json) = Json::parse(&text) else {
+/// Extract counters from the loaded capture.
+pub fn from_profiler(profiler: Option<&Json>) -> (Source, Tallies) {
+    let Some(json) = profiler else {
         return (Source::Missing, Tallies::new());
     };
     let sites = json.get("opt_switches").items();
@@ -151,11 +146,8 @@ mod tests {
 
     #[test]
     fn counts_split_by_state_and_active_is_read_in_either_shape() {
-        let dir = std::env::temp_dir().join(format!("hits-split-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
         let text = r#"{"opt_switches":[{"name":"a","file":"x.rs","on":true,"hits":4,"startup":1},{"name":"b","file":"y.rs","on":false,"hits":7,"startup":0}],"opt_active":{"a":3}}"#;
-        fs::write(dir.join("profiler.json"), text).unwrap();
-        let (source, map) = read(&dir);
+        let (source, map) = from_profiler(Some(&Json::parse(text).unwrap()));
         assert_eq!(source, Source::Counted);
         assert_eq!(
             (map["a"].on, map["a"].off, map["a"].active),
@@ -166,13 +158,10 @@ mod tests {
             (0.0, 7.0, None)
         );
         let rows = r#"{"opt_switches":[],"opt_active":[{"name":"a","count":2},["b",5]]}"#;
-        fs::write(dir.join("profiler.json"), rows).unwrap();
-        let (source, map) = read(&dir);
+        let (source, map) = from_profiler(Some(&Json::parse(rows).unwrap()));
         assert_eq!(source, Source::NoSwitches);
         assert_eq!((map["a"].active, map["b"].active), (Some(2.0), Some(5.0)));
-        fs::remove_file(dir.join("profiler.json")).unwrap();
-        assert_eq!(read(&dir).0, Source::Missing);
-        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(from_profiler(None).0, Source::Missing);
     }
 
     #[test]

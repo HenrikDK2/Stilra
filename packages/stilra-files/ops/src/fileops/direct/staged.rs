@@ -7,7 +7,7 @@ use std::{
     path::Path,
     sync::atomic::AtomicBool,
 };
-use stilra_os::file_tree::{CopyOptions, Stage};
+use stilra_os_files::file_tree::{CopyOptions, Stage};
 use stilra_sys::{fs::FilesystemFlush, rename::exclusive};
 
 use super::{

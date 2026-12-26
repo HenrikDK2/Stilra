@@ -4,7 +4,7 @@ use super::Screen;
 use crate::{
     rail::widgets::{Kind, Plan, Rail},
     session::desktop::Desktop,
-    status::services::Services,
+    status::providers::Status,
 };
 
 use stilra_ui::{
@@ -32,7 +32,7 @@ impl Screen {
         &mut self,
         plan: &Plan,
         desktop: &Desktop,
-        services: &Services,
+        services: &impl Status,
         measure: bool,
     ) {
         let Some(mut old) = self.rail.take() else {
@@ -40,6 +40,10 @@ impl Screen {
         };
 
         if old.plan.numbers.len() == plan.numbers.len() && old.plan.apps == plan.apps {
+            if old.plan.numbers != plan.numbers {
+                self.scroll_target = None;
+            }
+
             old.update_desktop(&plan.numbers, desktop, &mut self.dirty);
             self.rail = Some(old);
             return;
@@ -47,10 +51,30 @@ impl Screen {
 
         let started = measure.then(std::time::Instant::now);
         let mut next = Rail::new(self.logical.1 as i32, plan.clone(), desktop, services);
+        next.inherit_tray(&old);
         next.set_live(
             self.live_count,
             self.detail == Some(crate::dashboard::popup::Detail::Live),
         );
+        if let Some(index) = old.focus.current() {
+            let target = if let Some(number) = old.workspace_at(index) {
+                next.plan.numbers.iter().position(|n| *n == number)
+            } else if let Some(app) = old.app_at(index) {
+                next.plan
+                    .apps
+                    .iter()
+                    .position(|item| item.key == app.key)
+                    .map(|pos| next.dock_start() + pos)
+            } else {
+                let tail = old.widgets.len() - index;
+                next.widgets.len().checked_sub(tail)
+            };
+
+            next.focus
+                .set(target.filter(|&i| !next.widgets[i].invisible()));
+        }
+
+        self.scroll_target = None;
         self.tip_hovered(None);
         let widgets = next.widgets.len();
         let mut dirty = vec![false; widgets + 1];
@@ -88,7 +112,8 @@ impl Screen {
 }
 
 pub(super) fn repaint(width: i32, height: i32, scale: stilra_ui::Scale) -> Repaint {
-    let mut repaint = Repaint::default().with_copy_strip(Rect::new(0, 0, 72, height));
+    let mut repaint =
+        Repaint::default().with_copy_strip(Rect::new(0, 0, crate::rail::paint::RAIL_WIDTH, height));
     repaint.configure(width, height, scale, 0);
 
     repaint

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 description = "Publishes allowlisted fields from administrator-supplied offline ZeroTier member directories."
 
-# std only: the root-less import unit runs it under a strict systemd sandbox.
+# std only: the system import unit runs it under a strict systemd sandbox.
 [dependencies]
 
 [lints]

@@ -8,7 +8,9 @@ use std::{
     path::{Path, PathBuf},
 };
 use stilra_config::{Alpha, Color};
-use stilra_image::{Mode, decode, decode_within, published::DEFAULT_COLOR};
+use stilra_image_api::Mode;
+use stilra_image_decode::{decode, decode_within};
+use stilra_image_wallpaper::published::DEFAULT_COLOR;
 
 /// Largest source the greeter decodes for an account that has not signed in yet.
 const GREETER_PIXELS: usize = 16 * 1024 * 1024;
@@ -52,7 +54,8 @@ pub struct Configured {
     /// The picture or folder, below the account's home unless absolute. None shows the color.
     pub path: Option<PathBuf>,
     pub mode: Mode,
-    /// 0xRRGGBB, when the block sets one.
+    /// 0xRRGGBB when set, including the desktop color for an explicit reset.
+    /// Without a setting, the lock can use its theme background.
     pub color: Option<u32>,
 }
 
@@ -103,7 +106,9 @@ impl Configured {
             "path" => {
                 self.path = (!value.is_empty() && value != "@default").then(|| below(home, value));
             }
+            "mode" if value == "@default" => self.mode = Mode::Fill,
             "mode" => self.mode = Mode::parse(value).unwrap_or(self.mode),
+            "color" if value == "@default" => self.color = Some(DEFAULT_COLOR),
             "color" => {
                 self.color = Color::parse(value, Alpha::Never)
                     .map(Color::rgb)
@@ -257,7 +262,7 @@ fn verify_opened_fd(file: &File, confined: &Confined) -> bool {
     file.metadata().is_ok_and(|meta| meta.uid() == confined.uid)
 }
 
-fn decoded(path: &Path, confined: Option<&Confined>) -> Option<stilra_image::Image> {
+fn decoded(path: &Path, confined: Option<&Confined>) -> Option<stilra_image_api::Image> {
     match confined {
         None => decode(&super::read(path, 64 * 1024 * 1024)?),
         Some(confined) => decode_within(

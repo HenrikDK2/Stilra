@@ -15,7 +15,8 @@ use crate::{
     target::Target,
 };
 use std::io;
-use wm_core::{config::ExcludeMode, layout::Rect};
+use wm_core_api::layout::Rect;
+use wm_settings::config::ExcludeMode;
 
 /// A covered excluded piece projected into slot pixels, with its clipped source rect.
 #[derive(Clone, Copy, PartialEq, Eq)]

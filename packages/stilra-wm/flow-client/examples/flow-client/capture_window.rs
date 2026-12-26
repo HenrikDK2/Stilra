@@ -19,7 +19,13 @@ use capture_source::ext_image_capture_source_v1 as source;
 /// Listed toplevels with their app ids.
 #[derive(Default)]
 pub(super) struct Toplevels {
-    entries: Vec<(handle::ExtForeignToplevelHandleV1, String)>,
+    entries: Vec<Entry>,
+}
+
+struct Entry {
+    object: Handle,
+    pending: String,
+    published: Option<String>,
 }
 
 /// Client state that keeps the toplevel listing; [`listing!`] adds its dispatch.
@@ -29,16 +35,29 @@ pub(super) trait Listing {
 
 impl Toplevels {
     pub(super) fn add(&mut self, toplevel: handle::ExtForeignToplevelHandleV1) {
-        self.entries.push((toplevel, String::new()));
+        self.entries.push(Entry {
+            object: toplevel,
+            pending: String::new(),
+            published: None,
+        });
     }
 
-    pub(super) fn name(&mut self, toplevel: &handle::ExtForeignToplevelHandleV1, app_id: String) {
-        if let Some(entry) = self
+    pub(super) fn update(&mut self, toplevel: &Handle, event: handle::Event) {
+        let Some(index) = self
             .entries
-            .iter_mut()
-            .find(|(listed, _)| listed == toplevel)
-        {
-            entry.1 = app_id;
+            .iter()
+            .position(|item| &item.object == toplevel)
+        else {
+            return;
+        };
+
+        let entry = &mut self.entries[index];
+
+        match event {
+            handle::Event::AppId { app_id } => entry.pending = app_id,
+            handle::Event::Done => entry.published = Some(entry.pending.clone()),
+            handle::Event::Closed => self.entries.remove(index).object.destroy(),
+            _ => {}
         }
     }
 }
@@ -66,8 +85,8 @@ where
             .toplevels()
             .entries
             .iter()
-            .find(|(_, id)| *id == app_id)
-            .map(|(toplevel, _)| toplevel.clone());
+            .find(|item| item.published.as_deref() == Some(app_id.as_str()))
+            .map(|item| item.object.clone());
 
         if let Some(toplevel) = listed {
             return Ok(sources.create_source(&toplevel, handle, ()));
@@ -108,9 +127,7 @@ macro_rules! listing {
                 _: &Connection,
                 _: &QueueHandle<Self>,
             ) {
-                if let window::handle::Event::AppId { app_id } = event {
-                    window::Listing::toplevels(state).name(toplevel, app_id);
-                }
+                window::Listing::toplevels(state).update(toplevel,event);
             }
         }
 
@@ -119,3 +136,39 @@ macro_rules! listing {
 }
 
 pub(super) use listing;
+
+#[test]
+fn app_ids_publish_on_done_and_closed_handles_retire() {
+    use wayland_client::Proxy;
+    struct Registry;
+    delegate_noop!(Registry: ignore wl_registry::WlRegistry);
+    delegate_noop!(Registry: ignore Handle);
+
+    let (client, _server) = std::os::unix::net::UnixStream::pair().unwrap();
+    let conn = Connection::from_socket(client).unwrap();
+    let queue = conn.new_event_queue::<Registry>();
+    let handle = &queue.handle();
+    let registry = conn.display().get_registry(handle, ());
+    let first: Handle = registry.bind(1, 1, handle, ());
+    let second: Handle = registry.bind(2, 1, handle, ());
+    let mut listing = Toplevels::default();
+    listing.add(first.clone());
+    listing.add(second.clone());
+
+    let app = |id: &str| handle::Event::AppId { app_id: id.into() };
+    listing.update(&first, app("alpha"));
+    listing.update(&second, handle::Event::Done);
+    assert_eq!(listing.entries[0].published, None);
+    assert_eq!(listing.entries[1].published.as_deref(), Some(""));
+    listing.update(&first, handle::Event::Done);
+    listing.update(&first, app("beta"));
+    assert_eq!(listing.entries[0].published.as_deref(), Some("alpha"));
+    listing.update(&first, handle::Event::Done);
+    assert_eq!(listing.entries[0].published.as_deref(), Some("beta"));
+
+    listing.update(&first, handle::Event::Closed);
+    assert!(!first.is_alive());
+    assert_eq!(listing.entries.len(), 1);
+    assert_eq!(listing.entries[0].object, second);
+    assert!(second.is_alive());
+}

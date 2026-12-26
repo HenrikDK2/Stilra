@@ -3,20 +3,14 @@
 use crate::state::State;
 
 impl State {
-    /// A frame whose client buffer presents directly (Vulkan composes nothing): plans the
-    /// presentation and records the frame.
+    /// Presents a frame already selected by `prepare_present`.
     pub(crate) fn present_direct(&mut self) {
-        let changed = if self.outputs.len() > 1
-            && self.dirty.is_empty()
-            && self.direct.scanout.is_none()
-            && self.direct.path == Some(crate::render::direct::PresentPath::Compose)
-        {
-            false
-        } else {
-            self.prepare_present();
-            self.scan_out_fake();
-            self.compose()
-        };
+        self.scan_out_fake();
+        if self.direct.presented.is_none() {
+            return;
+        }
+
+        let changed = self.compose();
 
         if !self.clock.fake_kms {
             self.sync.release.submit();

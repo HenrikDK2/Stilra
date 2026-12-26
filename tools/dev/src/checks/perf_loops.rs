@@ -63,7 +63,7 @@ fn allocations(scan: &Scan, out: &mut Vec<Hit>) {
             .iter()
             .any(|k| line.contains(k))
     };
-    for n in (0..scan.test_from).filter(|&n| {
+    for n in (0..scan.code.len()).filter(|&n| {
         scan.code[n].contains("let ") && !scan.frame[n].is_empty() && allocating(&scan.code[n])
     }) {
         let Some(c) = binding.captures(&scan.code[n]) else {
@@ -161,7 +161,7 @@ fn invariant_io(scan: &Scan, out: &mut Vec<Hit>) {
             .take_while(|(k, l)| *k == 0 || l.trim_start().starts_with('.'))
             .any(|(_, l)| needles.iter().any(|k| l.contains(k)))
     };
-    for n in (0..scan.test_from).filter(|&n| starts(n) && !scan.frame[n].is_empty() && mentions(n))
+    for n in (0..scan.code.len()).filter(|&n| starts(n) && !scan.frame[n].is_empty() && mentions(n))
     {
         let text = logical(scan, n);
         for found in call.find_iter(&text) {
@@ -195,12 +195,12 @@ fn invariant_io(scan: &Scan, out: &mut Vec<Hit>) {
 
 fn clones(scan: &Scan, out: &mut Vec<Hit>) {
     let binding = re!(r"^\s*let\s+(?:mut\s+)?([a-z_]\w*)\s*(?::[^=]+)?=\s*[^;]*\.clone\(\);\s*$");
-    for n in (0..scan.test_from).filter(|&n| scan.code[n].contains(".clone();")) {
+    for n in (0..scan.code.len()).filter(|&n| scan.code[n].contains(".clone();")) {
         let Some(c) = binding.captures(&scan.code[n]) else {
             continue;
         };
         let name = escape(&c[1]);
-        let window = scan.code[n + 1..scan.test_from.min(n + 4)].join(" ");
+        let window = scan.code[n + 1..scan.code.len().min(n + 4)].join(" ");
         let pattern =
             format!(r"\bif\s+(?:&?\*?{name}\s*==|[^{{]*==\s*&?\*?{name}\b)[^{{]*\{{\s*return\b");
         if Regex::new(&pattern).is_ok_and(|r| r.is_match(&window)) {

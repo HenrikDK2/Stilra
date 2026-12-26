@@ -41,7 +41,9 @@ fn replacing_the_portal_frontend_keeps_the_chooser_available_without_running_fil
         .find_map(|line| line.strip_prefix("Exec=@bindir@/"))
         .unwrap()
         .split_whitespace();
-    let mut backend = Command::new(files.with_file_name(command.next().unwrap()))
+    let portal = Path::new(env!("CARGO_BIN_EXE_stilra-files-portal"));
+    assert_eq!(portal.file_name().unwrap(), command.next().unwrap());
+    let mut backend = Command::new(portal)
         .args(command)
         .env_clear()
         .env("DBUS_STARTER_ADDRESS", daemon.address())

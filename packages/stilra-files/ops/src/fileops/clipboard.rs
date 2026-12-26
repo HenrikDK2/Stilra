@@ -78,7 +78,7 @@ impl Clipboard {
     pub fn new_cut(&self) -> io::Result<CutToken> {
         Ok(CutToken {
             scope: self.1,
-            generation: u128::from_ne_bytes(stilra_os::random::bytes()?),
+            generation: u128::from_ne_bytes(stilra_os_api::random::bytes()?),
         })
     }
 

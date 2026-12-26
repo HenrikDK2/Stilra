@@ -2,6 +2,7 @@
 //! tablet event it receives on stderr, one line each.
 use super::*;
 use stilra_wlclient::{ignore_registry, noop_core};
+mod devices;
 mod tablet;
 use wayland_protocols::wp::pointer_gestures::zv1::client::{
     zwp_pointer_gesture_hold_v1 as hold, zwp_pointer_gesture_pinch_v1 as pinch,
@@ -37,7 +38,9 @@ impl Dispatch<relative::ZwpRelativePointerV1, ()> for Logger {
     }
 }
 
+#[derive(Default)]
 struct Logger {
+    capabilities: Option<wl_seat::Capability>,
     configured: bool,
 }
 
@@ -66,7 +69,7 @@ impl Dispatch<wl_touch::WlTouch, ()> for Logger {
 noop_core!(
     Logger: wl_compositor::WlCompositor, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_buffer::WlBuffer,
     wl_surface::WlSurface, wl_region::WlRegion, wl_subcompositor::WlSubcompositor,
-    wl_subsurface::WlSubsurface, shell::ZwlrLayerShellV1, wl_seat::WlSeat
+    wl_subsurface::WlSubsurface, shell::ZwlrLayerShellV1
 );
 
 ignore_registry!(Logger);
@@ -213,16 +216,11 @@ pub fn run(subsurface: bool) -> Result<(), Box<dyn std::error::Error>> {
     let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(handle, 1..=4, ())?;
     let shell = globals.bind::<shell::ZwlrLayerShellV1, _, _>(handle, 1..=4, ())?;
     let seat = globals.bind::<wl_seat::WlSeat, _, _>(handle, 1..=5, ())?;
-    let pointer = seat.get_pointer(handle, ());
-    seat.get_touch(handle, ());
-    let relative =
-        globals.bind::<relative_manager::ZwpRelativePointerManagerV1, _, _>(handle, 1..=1, ())?;
-    relative.get_relative_pointer(&pointer, handle, ());
-    tablet::bind(&globals, handle, &seat)?;
-    let gestures = globals.bind::<gestures::ZwpPointerGesturesV1, _, _>(handle, 1..=3, ())?;
-    gestures.get_swipe_gesture(&pointer, handle, ());
-    gestures.get_pinch_gesture(&pointer, handle, ());
-    gestures.get_hold_gesture(&pointer, handle, ());
+    let mut logger = Logger::default();
+    progress::until(&mut queue, &mut logger, "seat capabilities", |state| {
+        Ok(state.capabilities.is_some())
+    })?;
+    devices::bind(&globals, handle, &seat, logger.capabilities.unwrap());
 
     let surface = compositor.create_surface(handle, ());
     let role = shell.get_layer_surface(
@@ -240,7 +238,6 @@ pub fn run(subsurface: bool) -> Result<(), Box<dyn std::error::Error>> {
     role.set_anchor(
         layer::Anchor::Left | layer::Anchor::Right | layer::Anchor::Top | layer::Anchor::Bottom,
     );
-    let mut logger = Logger { configured: false };
     surface.commit();
 
     while !logger.configured {

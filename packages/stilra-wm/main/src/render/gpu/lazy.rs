@@ -100,7 +100,7 @@ impl Renderer {
 
         let pixels = self.read_pixels(id, bytes);
 
-        if pending {
+        if pending && pixels.is_ok() {
             self.release_commits(id);
         }
 
@@ -114,7 +114,7 @@ impl Renderer {
         let span =
             stilra_trace::profile::span!("texture-readback", [id.into(), bytes as u64, 0, 0]);
         // A buffer held for a GPU copy is a pending commit too.
-        self.flush_shm_hold(id);
+        self.flush_shm_hold(id)?;
         let canvas = &mut self.core.canvas;
         let result = if let Some(mut span) = span {
             let (result, timing) = canvas.timed_texture_pixels(id, bytes);
@@ -135,13 +135,13 @@ impl Renderer {
 
     /// Hands the texture of closing surface `id` to its snapshot, without a readback.
     /// False when the texture does not hold the last committed image.
-    pub(crate) fn keep_closing_texture(&mut self, id: u32) -> bool {
+    pub(crate) fn keep_closing_texture(&mut self, id: u32, snapshot: u32) -> bool {
         !self.shm_holds.holds(id)
             && !self.core.canvas.dmabuf_sampled(id)
             && self
                 .core
                 .canvas
-                .move_texture(id, super::ghost::ghost_texture(id))
+                .move_texture(id, super::ghost::ghost_texture(snapshot))
     }
 
     pub(crate) fn discard_commits(&mut self, id: u32) {
@@ -232,7 +232,15 @@ pub(super) fn shadowless(surface: &Surface) -> bool {
     surface.rect.is_some()
         && surface.visual.is_none()
         && surface.image.hdr.as_deref().is_some_and(|image| {
-            image.is_gpu() && matches!(image.path.get(), Some("direct" | "copy"))
+            image.is_gpu()
+                && !image.shadow.get()
+                && matches!(
+                    image.output_path(),
+                    Some(
+                        crate::render::hdr_surface::Path::Direct
+                            | crate::render::hdr_surface::Path::Copy
+                    )
+                )
         })
 }
 

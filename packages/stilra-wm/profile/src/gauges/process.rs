@@ -18,26 +18,45 @@ fn read(path: &'static str) -> impl Fn(&Value) -> Option<i64> {
 
 /// Context switches of every thread present at both ends, so exited threads do not reset it.
 fn context_switches(points: &[Point]) -> Option<i64> {
-    let (first, last) = (points.first()?.row, points.last()?.row);
-    let total =
-        |thread: &Value| Some(thread["voluntary"].as_i64()? + thread["involuntary"].as_i64()?);
-    let mut sum = None;
+    let mut previous = std::collections::HashMap::new();
+    for (index, point) in points.iter().enumerate() {
+        let mut current = std::collections::HashMap::new();
+        for thread in point.row["threads"].items() {
+            let key = (thread["tid"].as_i64()?, thread["started"].as_i64());
+            let voluntary = thread["voluntary"].as_i64()?;
+            let involuntary = thread["involuntary"].as_i64()?;
+            let delta = if index == 0 {
+                0_i64
+            } else {
+                let Some(&(first, second, total)) = previous.get(&key) else {
+                    continue;
+                };
+                if voluntary < first || involuntary < second {
+                    return None;
+                }
 
-    for thread in last["threads"].items() {
-        let tid = thread["tid"].as_i64()?;
-        let earlier = first["threads"]
-            .items()
-            .iter()
-            .find(|t| t["tid"].as_i64() == Some(tid));
+                i64::checked_add(total, voluntary.checked_sub(first)?)?
+                    .checked_add(involuntary.checked_sub(second)?)?
+            };
 
-        if let (Some(now), Some(before)) = (total(thread), earlier.and_then(total))
-            && now >= before
-        {
-            *sum.get_or_insert(0) += now - before;
+            if current
+                .insert(key, (voluntary, involuntary, delta))
+                .is_some()
+            {
+                return None;
+            }
         }
+
+        previous = current;
     }
 
-    sum
+    if previous.is_empty() {
+        return None;
+    }
+
+    previous
+        .values()
+        .try_fold(0i64, |sum, (_, _, delta)| sum.checked_add(*delta))
 }
 
 fn per(count: Option<i64>, window: f64, scale: f64) -> Value {
@@ -50,9 +69,9 @@ fn per(count: Option<i64>, window: f64, scale: f64) -> Value {
 pub(super) fn gauge(key: Key, points: &[Point], ticks: f64) -> Option<Value> {
     let window = seconds(points)?;
     let last = points.last()?.row;
-    let cpu = delta(points, |row| {
-        Some(row["utime"].as_i64()? + row["stime"].as_i64()?)
-    });
+    let cpu = delta(points, read("utime"))
+        .zip(delta(points, read("stime")))
+        .and_then(|(user, kernel)| user.checked_add(kernel));
     let cpu_percent = cpu
         .filter(|_| ticks > 0.0)
         .map(|ticks_used| round(100.0 * ticks_used as f64 / ticks / window, 3));

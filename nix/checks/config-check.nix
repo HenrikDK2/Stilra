@@ -51,6 +51,9 @@ assert serialize { image-viewer.transition = "fade"; } == "image-viewer {\n    t
 assert lib.all (view: serialize (taskView view) == "task-manager {\n    initial-view = ${view}\n}\n")
   [ "all" "applications" "background" "system" ];
 assert !(builtins.tryEval (serialize (taskView "unknown"))).success;
+assert serialize { menu.actions = [ "a" "b" ]; } == "menu {\n    actions = a b\n}\n";
+assert lib.all (item: !(builtins.tryEval (serialize { menu.actions = [ "a" item ]; })).success)
+  [ "b\nc" "b\rc" ];
 assert serialize {} == "";
 import ../lib/validated-config.nix {
   inherit pkgs wm;

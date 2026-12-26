@@ -16,8 +16,8 @@ const WALLPAPER_HANDOFF: Meta = Meta {
         "packages/stilra-wallpaper/main",
         "packages/stilra-greeter/main/src",
         "libs/facade/lock-screen/src/sign_in/screen.rs",
-        "libs/toolkit/image/src/published.rs",
-        "libs/toolkit/image/src/shown.rs",
+        "libs/toolkit/image/wallpaper/src/published.rs",
+        "libs/toolkit/image/wallpaper/src/shown.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT

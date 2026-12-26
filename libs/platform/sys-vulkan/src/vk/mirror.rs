@@ -7,13 +7,11 @@
 //! The SDR display pass also blits pointer sprites here (`display_sprites`): a cursor
 //! the plane cannot take is drawn by Vulkan after captures copied the frame.
 use super::constants::{
-    VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_QUEUE_FAMILY_IGNORED,
+    VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 };
-use super::ffi::*;
+use super::ffi::BufferImageCopy;
 use super::staging::Staging;
-use super::texture::{color_range, record_image_barrier};
 use super::upload_region::region_copy;
 
 use super::{Area, Canvas, Uploads};
@@ -34,6 +32,13 @@ pub(super) struct Mirror {
     codes: bool,
     /// Pointer sprites the SDR display pass blits: texture, viewport, clip.
     pub(super) sprites: Vec<(u32, Area, Area)>,
+}
+
+impl Mirror {
+    pub(super) fn rewind(&mut self) {
+        self.regions.clear();
+        self.sprites.clear();
+    }
 }
 
 impl Uploads<'_> {
@@ -106,21 +111,27 @@ impl Canvas {
 
     /// Drops the mirror; the next `mirror_output` copies a whole frame again.
     pub fn drop_mirror(&mut self) {
-        self.mirror = Mirror::default();
+        let mirror = std::mem::take(&mut self.mirror);
+        if self.slot.queued() && !self.slot.confirmed() && mirror.ready {
+            self.slot.retired_outputs.get_mut().push(Box::new(mirror));
+        }
     }
 
     /// Records this submission's mirror copies, after every draw. SDR frames are read
     /// from the attachment (left in its color-attachment layout), PQ codes from the
     /// code image (kept in GENERAL). Returns whether any copy was recorded.
-    pub(super) fn record_mirror(&mut self) -> bool {
+    pub(super) fn record_mirror(&mut self) -> Result<bool> {
         let Some(staging) = &self.mirror.staging else {
-            return false;
+            return Ok(false);
         };
 
         if self.mirror.regions.is_empty() {
-            return false;
+            return Ok(false);
         }
 
+        if self.mirror.codes && self.direct_codes.is_none() {
+            return Err(Error::other("PQ mirror requires encoded output"));
+        }
         let width = self.target.extent.width;
         let copies: Vec<BufferImageCopy> = self
             .mirror
@@ -133,62 +144,28 @@ impl Canvas {
             })
             .collect();
 
-        let code_image = self.mirror.codes.then(|| self.code_image()).flatten();
-
-        let (image, layout) = match code_image {
-            Some(image) => {
-                let barrier = ImageMemoryBarrier {
-                    src_access_mask: VK_ACCESS_MEMORY_WRITE_BIT,
-                    dst_access_mask: VK_ACCESS_TRANSFER_READ_BIT,
-                    old_layout: VK_IMAGE_LAYOUT_GENERAL,
-                    new_layout: VK_IMAGE_LAYOUT_GENERAL,
-                    src_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-                    dst_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-                    image,
-                    subresource_range: color_range(),
-                    ..Default::default()
-                };
-
-                // SAFETY: recording outside any pass; the code image stays in GENERAL.
-                unsafe { record_image_barrier(&self.target.graphics, self.slot.command, &barrier) };
-
-                (image, VK_IMAGE_LAYOUT_GENERAL)
-            }
-            None => {
-                self.transition(
-                    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                );
-
-                (self.target.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
-            }
-        };
-
-        // SAFETY: the image is in a transfer-readable layout; every region lies inside
-        // the image (checked by `mirror_output`) and at its own frame offset inside the
-        // frame-sized staging buffer.
-        unsafe {
-            (self.target.graphics.functions.download)(
-                self.slot.command,
-                image,
-                layout,
-                staging.buffer,
-                copies.len() as u32,
-                copies.as_ptr(),
-            )
-        };
-
-        if code_image.is_none() {
+        if self.mirror.codes {
+            self.record_codes(self.code_image().expect("encoded mirror"), staging, &copies);
+        } else {
+            self.transition(
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            );
+            self.record_download(
+                self.target.image,
+                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                staging,
+                &copies,
+            );
             self.transition(
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             );
         }
-
         self.record_host_read_barrier();
         self.slot.gpu_boundary("gpu-mirror-readback");
         self.mirror.regions.clear();
-        true
+        Ok(true)
     }
 }
 

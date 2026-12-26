@@ -113,14 +113,20 @@ impl Placement {
         let opacity = f32::from(visual.opacity) / 100.0;
 
         Self {
-            tile: visual.tile,
-            content,
+            tile: visual.visible(),
+            content: content.clip(visual.visible()),
             image,
             opacity,
             border: picture.border.map(|color| premultiplied(color, opacity)),
             outline: picture.outline.animated(visual),
         }
     }
+}
+
+/// Reuses an empty vector's allocation when only the reference lifetime changes.
+pub(super) fn reuse_vec<T, U>(mut vec: Vec<T>) -> Vec<U> {
+    vec.clear();
+    vec.into_iter().map(|_| unreachable!()).collect()
 }
 
 /// Straight 8-bit RGBA at `opacity` as premultiplied float RGBA.

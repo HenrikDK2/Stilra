@@ -1,3 +1,6 @@
+mod coverage;
+mod foreground;
+pub(crate) use foreground::Foregrounds;
 mod gpu;
 #[cfg(feature = "unit-tests")]
 mod gpu_tests;
@@ -10,7 +13,7 @@ use crate::state::{PixelStorage, State, Surface};
 use mirror::{Shadow, mirror};
 pub(crate) use paths::plan;
 use std::cell::{Cell, RefCell};
-use stilra_color::{ColorDescription, Transfer};
+use stilra_color::{ColorDescription, Rows, Transfer};
 use stilra_sys_dmabuf::pool::Pool;
 use wm_core::layout::Rect;
 
@@ -18,12 +21,36 @@ pub(crate) struct Image {
     raw: PixelStorage,
     raw_rows: Vec<Option<[u8; 4]>>,
     source: ColorDescription,
-    fallback: Option<pixels::Output>,
-    output: RefCell<Option<pixels::Output>>,
+    fallback: Option<(bool, Rows)>,
     stale: bool,
     /// The renderer converts the sampled buffer; `raw` stays empty (`gpu::converted`).
     gpu: bool,
-    pub(super) path: Cell<Option<&'static str>>,
+    pub(super) path: Cell<Option<Path>>,
+    /// Bounds of SDR drawing above this native image, in output coordinates.
+    pub(super) above: Cell<Rect>,
+    pub(super) coverage: RefCell<coverage::Coverage>,
+    /// A filtered backdrop or a mixed alpha stack still needs the SDR shadow.
+    pub(super) shadow: Cell<bool>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Path {
+    Fallback,
+    Direct,
+    Over,
+    Copy,
+}
+
+impl Path {
+    /// Stable names in frame traces.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Fallback => "fallback",
+            Self::Direct => "direct",
+            Self::Over => "over",
+            Self::Copy => "copy",
+        }
+    }
 }
 
 impl Image {
@@ -33,19 +60,19 @@ impl Image {
             raw_rows: Vec::new(),
             source,
             fallback: None,
-            output: Default::default(),
             stale: true,
             gpu: false,
             path: Default::default(),
+            above: Default::default(),
+            coverage: Default::default(),
+            shadow: Default::default(),
         }
     }
 
     /// Path that paints the native image in output space ("direct", "over" or
     /// "copy"); `None` while the SDR shadow shows it.
-    pub(crate) fn output_path(&self) -> Option<&'static str> {
-        self.path
-            .get()
-            .filter(|path| matches!(*path, "direct" | "over" | "copy"))
+    pub(crate) fn output_path(&self) -> Option<Path> {
+        self.path.get().filter(|path| *path != Path::Fallback)
     }
 
     /// Native image words, solid rows and source color description.
@@ -98,7 +125,7 @@ impl State {
     /// Notes whether a shown window has HDR content, once every window has its place.
     pub(crate) fn note_hdr_visibility(&mut self) {
         self.hdr.active = self.surfaces.iter().any(|surface| {
-            surface.rect.is_some()
+            (surface.rect.is_some() || surface.visual.is_some())
                 && surface
                     .image
                     .hdr
@@ -205,7 +232,6 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
 
         image.source = src;
         image.fallback = None;
-        *image.output.get_mut() = None;
         s.damage.add(full);
     }
 
@@ -219,7 +245,7 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
 
     s.image.solid_rows.resize(image.raw_rows.len(), None);
 
-    if !hdr_content(&src) || image.path.get() == Some("fallback") {
+    if !hdr_content(&src) || image.shadow.get() {
         for area in s.damage.iter() {
             let shadow = Shadow {
                 pixels: &mut s.image.pixels,

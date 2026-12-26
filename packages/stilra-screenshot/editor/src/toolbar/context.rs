@@ -55,6 +55,12 @@ impl Context {
         Rect::new(left, row.y, width, row.height)
     }
 
+    pub fn actions(self) -> impl Iterator<Item = Action> {
+        (0..if self.effect { 0 } else { COLORS.len() })
+            .map(Action::Color)
+            .chain((1..=12).map(Action::Width))
+    }
+
     pub fn hit(self, (x, y): Point) -> Option<Action> {
         if !self.effect {
             let row = self.row(8);
@@ -75,7 +81,7 @@ impl Context {
             .then(|| Action::Width(1 + (i32::from(Slider::percent_at(track, x)) * 11 + 50) / 100))
     }
 
-    pub fn paint(self, brush: &mut Brush, model: &Style) {
+    pub fn paint(self, brush: &mut Brush, model: &Style, focus: Option<Action>) {
         SettingsPopover::panel(self.area).paint(brush);
         let style = TextStyle::new(12, 550);
 
@@ -91,6 +97,7 @@ impl Context {
                         brush,
                         State {
                             selected: color == model.color,
+                            focus: focus == Some(Action::Color(index)),
                             ..State::default()
                         },
                     );
@@ -108,6 +115,11 @@ impl Context {
         Slider::new(track, ((model.width - 1) * 100 / 11) as u16)
             .knob(14)
             .paint(brush);
+        if let Some(Action::Width(width)) = focus {
+            let x = track.x + (width - 1) * track.width / 11;
+            brush.focus_ring(Rect::new(x - 7, track.y - 5, 14, 14), 7);
+        }
+
         let label = if self.effect {
             format!("{}", model.width)
         } else {

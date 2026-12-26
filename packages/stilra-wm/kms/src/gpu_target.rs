@@ -9,11 +9,11 @@
 //! render sync_file through `IN_FENCE_FD`; the CPU never waits on the GPU.
 use super::scanout::Device;
 use crate::planes::Format;
-use wm_core::damage::Damage;
+use wm_core_api::damage::Damage;
 
 use std::io;
-use stilra_sys_vulkan::vk::ScanoutImage;
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_api::vk::ScanoutImage;
+use wm_core_api::layout::Rect;
 
 /// Most images per output.
 pub const SWAPCHAIN: usize = 3;
@@ -166,20 +166,23 @@ impl GpuTargets {
 
     /// Counts a frame that found a free image; after a quiet period frees the last image
     /// beyond `STEADY` when idle and returns its framebuffer to retire.
-    pub fn settle(&mut self) -> Option<u32> {
-        if self.targets.len() <= STEADY {
+    pub fn settle(&mut self, shrink: impl FnOnce(usize) -> bool) -> Option<u32> {
+        if self.targets.len() <= STEADY || self.flip_pending {
             return None;
         }
 
-        self.quiet += 1;
+        self.quiet = self.quiet.saturating_add(1);
         let last = self.targets.len() - 1;
 
         if self.quiet < QUIET_FRAMES || self.last == last || self.targets[last].usage != Use::Free {
             return None;
         }
 
-        self.quiet = 0;
+        if !shrink(last) {
+            return None;
+        }
 
+        self.quiet = 0;
         self.targets.pop().map(|target| target.fb)
     }
 

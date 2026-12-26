@@ -44,3 +44,11 @@ fn blocking_work_prefers_specific_work() {
     assert_eq!(frames[0]["cause_span_ns"], Value::Int(800));
     assert_eq!(frames[0]["contributing_causes"], list!["deadline-plan"]);
 }
+
+#[test]
+fn enclosing_dispatch_is_clipped_to_repaint() {
+    let mut frames = [missed(0, 0)];
+    let events = [obj! {"name"=>"event-handler","ph"=>"X","ts"=>0,"dur"=>4,"tid"=>1}.into()];
+    evidence(&events, &mut frames);
+    assert_eq!(frames[0]["cause_span_ns"].i(), 1000);
+}

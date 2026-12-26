@@ -70,3 +70,31 @@ fn an_app_answers_to_every_name_its_streams_may_use() {
     );
     assert!(names(1).contains(&"discord".into()) && names(1).contains(&"Discord".into()));
 }
+
+#[test]
+fn desktop_change_is_consumed_before_second_sync() {
+    use crate::tests::wayland::{OUTPUT, Panel};
+    let mut panel = Panel::new();
+    let mut content = crate::Content::isolated();
+    let state = &mut panel.state;
+    let screen = state.screens.get_mut(OUTPUT).unwrap();
+    screen.options.control = Some(crate::dashboard::popup::Control::Volume);
+    screen.audio_tab(true);
+    state.sync_sound_apps(&mut content);
+    assert!(content.services.media.apps().open());
+
+    let extra = vec![panel_media::Running {
+        key: "player".into(),
+        label: "Player".into(),
+        plays: true,
+        ..Default::default()
+    }];
+    content.services.media.set_running(extra.clone());
+    assert_eq!(content.services.media.apps().rows().len(), 1);
+    state.desktop.changed = true;
+    state.sync_desktop_sound_apps(&mut content);
+    assert!(content.services.media.apps().rows().is_empty());
+    content.services.media.set_running(extra);
+    state.sync_sound_apps(&mut content);
+    assert_eq!(content.services.media.apps().rows().len(), 1);
+}

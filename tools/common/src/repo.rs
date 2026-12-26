@@ -4,6 +4,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 
 const ROOT_FILES: &[&str] = &[
+    "AGENTS.md",
+    "CLAUDE.md",
     ".envrc",
     ".gitignore",
     ".justfile",
@@ -14,32 +16,15 @@ const ROOT_FILES: &[&str] = &[
     "flake.lock",
     "flake.nix",
 ];
-const AGENT_ENTRY_POINTS: &[&str] = &[
-    "AGENTS.md",
-    "CLAUDE.md",
-    ".agents/hooks.json",
-    ".claude/settings.json",
-    ".agent-harness",
-    ".gitmodules",
-];
 /// Configuration that a tool finds only at a fixed path (cargo-nextest).
 const TOOL_ENTRY_POINTS: &[&str] = &[".config/nextest.toml"];
 const ROOT_DIRS: &[&str] = &[
-    ".cargo",
-    ".github",
-    ".opencode",
-    "bin",
-    "docs",
-    "libs",
-    "nix",
-    "packages",
-    "tools",
+    ".cargo", ".github", "docs", "libs", "nix", "packages", "tools",
 ];
 
 /// Keep tracked files under their owning directory, except tool-discovered root entry points.
 pub fn layout_problem(name: &str) -> Option<String> {
-    let allowed = AGENT_ENTRY_POINTS.contains(&name)
-        || TOOL_ENTRY_POINTS.contains(&name)
+    let allowed = TOOL_ENTRY_POINTS.contains(&name)
         || match name.split_once('/') {
             Some((directory, _)) => ROOT_DIRS.contains(&directory),
             None => ROOT_FILES.contains(&name),
@@ -102,13 +87,7 @@ mod tests {
         for name in [
             "README.md",
             "AGENTS.md",
-            ".gitmodules",
-            ".agent-harness",
-            ".agents/hooks.json",
             "CLAUDE.md",
-            ".claude/settings.json",
-            ".opencode/opencode.jsonc",
-            "bin/run",
             "Cargo.toml",
             "flake.nix",
             "docs/README.md",
@@ -126,6 +105,7 @@ mod tests {
     #[test]
     fn loose_files_and_unowned_directories_are_rejected() {
         for name in [
+            "bin/local-tool",
             "notes.md",
             "migration.md",
             "bench/dependency-bench/Cargo.toml",
@@ -136,9 +116,8 @@ mod tests {
             ".codex/notes.md",
             ".claude/history.json",
             ".claude/CLAUDE.md",
+            ".claude/agents/extra.md",
             ".agents/history.json",
-            ".agent-harness/docs/README.md",
-            ".gitmodules/extra",
         ] {
             assert!(layout_problem(name).is_some(), "{name}");
         }

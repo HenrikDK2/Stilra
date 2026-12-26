@@ -1,5 +1,8 @@
 //! Per-output state: layer surface, buffers, playlist and transition progress.
 
+mod publication;
+use publication::publish;
+
 use crate::{Result, State, options::Settings, prepare::Shown};
 use stilra_app::{OutputModel, ViewFrame};
 use stilra_image::{
@@ -13,7 +16,7 @@ use stilra_wlclient::{SurfaceDamage, wayland_client::QueueHandle};
 /// Everything drawn on one output.
 ///
 /// `current` holds the pixels on screen: `None` before the first paint, and
-/// an empty vec between transitions when the raster is packed or no longer needed.
+/// an empty vec between transitions when no animated transition needs it.
 #[derive(Default)]
 pub struct Screen {
     /// Bumped on reset so stale worker results and frame callbacks are ignored.
@@ -22,8 +25,7 @@ pub struct Screen {
     /// Owned by the image worker while `working`.
     pub playlist: Option<Playlist>,
     pub current: Option<Vec<u32>>,
-    /// The next image job decodes `shown` again as the transition's old image.
-    pub reload: bool,
+
     /// Prepared pixels waiting for the next paint.
     pub next: Option<Vec<u32>>,
     pub next_preview: Option<Preview>,
@@ -51,7 +53,7 @@ impl OutputModel for Screen {
         self.settings = None;
         self.playlist = None;
         self.current = None;
-        self.reload = false;
+
         self.next = None;
         self.next_preview = None;
         self.preview_later = false;
@@ -101,7 +103,7 @@ impl Screen {
             && let Some(manager) = solids
             && view.present_solid(manager, settings.color, before_commit)
         {
-            publish(&self.output, None, (1, 1), vec![settings.color]);
+            publish(&self.output, None, (1, 1), || vec![settings.color]);
             self.finish_transition(now, effect, duration, interval);
             return Ok(None);
         }
@@ -138,32 +140,18 @@ impl Screen {
 
         if presented && !self.transition.running() {
             view.free_memory();
-            let shown = self.playlist.as_ref().and_then(|list| list.last.clone());
             let size = (width, size.height as usize);
             let preview_later = std::mem::take(&mut self.preview_later);
-            let mut unused = self.finish_transition(now, effect, duration, interval);
-
-            if preview_later && let Some(pixels) = unused.take() {
-                return Ok(Some(Shown {
-                    path: shown,
-                    size,
-                    pixels,
-                }));
+            let unused = self.finish_transition(now, effect, duration, interval);
+            let pixels =
+                || unused.unwrap_or_else(|| self.current.clone().expect("presented pixels"));
+            if preview_later {
+                let pixels = pixels();
+                publish(&self.output, self.shown.as_deref(), size, || pixels.clone());
+                return Ok(Some(Shown { size, pixels }));
             }
 
-            let socket = stilra_image::published::socket();
-            let should_send = stilra_image::published::valid_name(&self.output) && socket.exists();
-
-            if shown.is_some() || should_send {
-                let pixels = unused.unwrap_or_else(|| {
-                    if should_send {
-                        self.current.clone().unwrap_or_default()
-                    } else {
-                        Vec::new()
-                    }
-                });
-                publish(&self.output, shown, size, pixels);
-            }
+            publish(&self.output, self.shown.as_deref(), size, pixels);
         }
 
         Ok(None)
@@ -189,57 +177,9 @@ impl Screen {
         if effect == Effect::None || duration == 0 || interval == 0 || !rotates {
             self.current = Some(Vec::new());
             Some(next)
-        } else if interval > crate::MIN_PREFETCH_LEAD_NS {
-            // No copy stays: the next job decodes the shown file again.
-            self.reload = true;
-            self.current = Some(Vec::new());
-            Some(next)
         } else {
             self.current = Some(next);
             None
         }
-    }
-}
-
-/// Remember the file on screen and hand the finished frame to the login screen's backdrop
-/// service, off the main thread. Skipped where no service runs.
-pub fn publish(
-    output: &str,
-    shown: Option<std::path::PathBuf>,
-    size: (usize, usize),
-    pixels: Vec<u32>,
-) {
-    let socket = stilra_image::published::socket();
-    let publish = stilra_image::published::valid_name(output) && socket.exists();
-
-    if shown.is_none() && !publish {
-        return;
-    }
-
-    let output = output.to_owned();
-    let work = move || {
-        if let Some(shown) = shown
-            && let Err(error) = stilra_image::shown::remember(&output, &shown)
-        {
-            stilra_log::warn!("app", "wallpaper: remember shown: {error}");
-        }
-
-        let (width, height) = size;
-        let image = stilra_image::Image {
-            width,
-            height,
-            pixels,
-        };
-
-        if publish && let Err(error) = stilra_image::published::publish(&socket, &output, &image) {
-            stilra_log::warn!("app", "wallpaper: publish backdrop: {error}");
-        }
-    };
-
-    if let Err(error) = std::thread::Builder::new()
-        .name("wallpaper-publish".into())
-        .spawn(work)
-    {
-        stilra_log::warn!("app", "wallpaper: publish backdrop: {error}");
     }
 }

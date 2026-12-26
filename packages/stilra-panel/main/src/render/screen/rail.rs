@@ -93,6 +93,7 @@ impl Screen {
     /// Advances the detail card animation; true while it needs another frame. Each
     /// animation frame repaints the whole surface because the rows move.
     pub(super) fn sync_card(&mut self, motion: crate::config::DockMotion) -> bool {
+        self.reconcile_media_focus();
         let wanted = self.wanted_card();
         // A section opens at its full height; later content changes animate.
         if let (Some(crate::dashboard::drawer::View::Section(_)), Some((slot, height))) =
@@ -108,9 +109,9 @@ impl Screen {
         let now = std::time::Instant::now();
         let animate =
             motion == crate::config::DockMotion::Animate && crate::dashboard::drawer::animated();
-        let moving = self.expand.step(wanted, now) | self.options.slide.step(now, animate);
+        let moving = self.expand.step(wanted, now, animate) | self.options.slide.step(now, animate);
 
-        if moving && let Some(first) = self.dirty.first_mut() {
+        if let Some(first) = self.dirty.first_mut() {
             *first = true;
         }
 
@@ -226,6 +227,14 @@ impl Screen {
                 && let Some(dirty) = self.dirty.get_mut(rail.dock_start() + position + 1)
             {
                 *dirty = true;
+                let offset = self.dock_preview.gap.offset(position);
+                if offset != 0 {
+                    self.reflow.expose(
+                        rail.widgets[rail.dock_start() + position]
+                            .paint_bounds()
+                            .offset(0, offset),
+                    );
+                }
             }
         }
 

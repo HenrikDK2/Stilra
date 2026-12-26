@@ -26,7 +26,6 @@ pub(super) struct Marquee {
     before: HashSet<EntryId>,
     mode: Mode,
     active: bool,
-    first: Option<usize>,
 }
 
 impl Marquee {
@@ -79,10 +78,9 @@ impl App {
             start: (x, y + self.list.scroll),
             content: Rect::default(),
             scroll_due: None,
-            before: self.list.entries.selection().collect(),
+            before: HashSet::new(),
             mode,
             active: false,
-            first: None,
         });
         self.input.last_click = None;
         self.input.header_click = None;
@@ -116,7 +114,15 @@ impl App {
                 }
 
                 if marquee.active {
-                    if let Some(first) = marquee.first {
+                    let view = self.layout.list;
+                    let entries = &self.list.entries;
+                    if let Some(first) = view
+                        .visible_in(entries.visible().len(), 0, marquee.content)
+                        .find(|&index| {
+                            marquee.content.intersects(view.cell(index, 0))
+                                && entries.selected(entries.visible()[index])
+                        })
+                    {
                         self.list.anchor = Some(first);
                         self.list.cursor = Some(first);
                     }
@@ -156,10 +162,13 @@ impl App {
             return;
         }
 
-        if !std::mem::replace(&mut marquee.active, true) && matches!(marquee.mode, Mode::Replace) {
-            self.list.entries.clear_selection();
-            self.damage.add(bounds);
-            self.damage.add(self.layout.footer);
+        if !std::mem::replace(&mut marquee.active, true) {
+            marquee.before.extend(self.list.entries.selection());
+            if matches!(marquee.mode, Mode::Replace) {
+                self.list.entries.clear_selection();
+                self.damage.add(bounds);
+                self.damage.add(self.layout.footer);
+            }
         }
 
         let old = marquee.rect().unwrap_or_default();
@@ -187,17 +196,11 @@ impl App {
         }
 
         let marquee = self.input.marquee.as_mut().expect("active marquee");
-        marquee.first = None;
-        let touched = if before.is_empty() {
-            content
-        } else {
-            content.union(before)
-        };
         let area = content.offset(0, -scroll);
         let entries = &mut self.list.entries;
         let count = entries.visible().len();
 
-        for index in view.visible_in(count, scroll, touched.offset(0, -scroll)) {
+        for index in changed_rows(view, count, before, content) {
             let id = entries.visible()[index];
             let cell = view.cell(index, scroll);
             let inside = area.intersects(cell);
@@ -207,10 +210,6 @@ impl App {
                 Mode::Add => inside || marquee.before.contains(&id),
                 Mode::Toggle => inside ^ marquee.before.contains(&id),
             };
-
-            if inside && selected {
-                marquee.first.get_or_insert(index);
-            }
 
             if entries.selected(id) != selected {
                 entries.select(id, true);
@@ -242,4 +241,44 @@ impl App {
 
         true
     }
+}
+
+/// Vertical scrolling changes membership only at the two ends of the range.
+fn changed_rows(
+    view: stilra_app::ui::ViewportGrid,
+    count: usize,
+    old: Rect,
+    new: Rect,
+) -> impl Iterator<Item = usize> {
+    let previous = view.visible_in(count, 0, old);
+    let next = view.visible_in(count, 0, new);
+    let start = previous.start.min(next.start);
+    let end = previous.end.max(next.end);
+    let common = previous.start.max(next.start)..previous.end.min(next.end);
+    if old.is_empty() {
+        return next.chain(0..0);
+    }
+    if old.x != new.x || old.width != new.width || common.is_empty() {
+        return (start..end).chain(0..0);
+    }
+    (start..common.start).chain(common.end..end)
+}
+
+#[test]
+fn edge_scroll_and_reversal_touch_only_changed_rows() {
+    use stilra_app::ui::ViewportGrid;
+    let view = ViewportGrid::in_rect(Rect::new(0, 0, 500, 500)).row_height(30);
+    let long = Rect::new(1, 0, 200, 3_000_000);
+    let short = Rect::new(1, 0, 200, 2_999_970);
+    for (a, b) in [(long, short), (short, long)] {
+        assert_eq!(
+            changed_rows(view, 100_000, a, b).collect::<Vec<_>>(),
+            [99_999]
+        );
+    }
+
+    assert_eq!(
+        changed_rows(view, 100_000, short, Rect::new(1, 0, 250, 3_000_000)).count(),
+        100_000
+    );
 }

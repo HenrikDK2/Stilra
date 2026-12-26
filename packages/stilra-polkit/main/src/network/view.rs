@@ -124,7 +124,18 @@ impl Dialog {
         }
 
         if let Some(error) = self.error {
-            FormNotice::Error(error).paint(brush, row(top, 24));
+            let lines = brush
+                .text
+                .wrap(
+                    error,
+                    Modal::BODY,
+                    row(top, 24).width,
+                    if self.reserve_error { 2 } else { 1 },
+                )
+                .to_vec();
+            for (index, line) in lines.iter().enumerate() {
+                FormNotice::Error(line).paint(brush, row(top + index as i32 * 24, 24));
+            }
         }
 
         let mut actions = DialogActions::new(&self.submit)
@@ -139,9 +150,47 @@ impl Dialog {
             actions = actions.busy("Connecting…");
         }
 
-        let gap = if self.reserve_error { 32 } else { 24 };
-        let [cancel, submit] = actions.paint(brush, row(top + gap, Modal::ACTIONS));
+        let action_top = size.height as i32 - Modal::INSET - Modal::ACTIONS;
+        let [cancel, submit] = actions.paint(brush, row(action_top, Modal::ACTIONS));
         controls[self.cancel_index()] = cancel;
         controls[self.cancel_index() + 1] = submit;
+    }
+}
+
+#[test]
+fn reserved_error_space_keeps_the_same_footer_inset() {
+    use stilra_ui::{Painter, Shapes, Text, Theme, interact::PointerFeedback};
+    for labels in [&["Password"][..], &["Password", "Confirm password"][..]] {
+        let mut dialog = Dialog::plain(
+            "Title",
+            String::new(),
+            Some("A long translated challenge ".repeat(5)),
+            labels,
+            "Continue".into(),
+        );
+        dialog.reject("Les mots de passe ne correspondent pas.");
+        let size = dialog.size();
+        let mut pixels = vec![0; size.area()];
+        let mut shapes = Shapes::default();
+        let mut text = Text::hermetic();
+        let mut painter = Painter::new(
+            &mut pixels,
+            (size.width as i32, size.height as i32),
+            1,
+            &mut shapes,
+        );
+        dialog.paint(
+            &mut painter.widgets(&mut text, &Theme::default()),
+            size,
+            true,
+            PointerPaint::new(&PointerFeedback::default(), 0),
+        );
+        let controls = dialog.controls.borrow();
+        let cancel = controls[dialog.cancel_index()];
+        assert_eq!(size.height as i32 - cancel.bottom(), Modal::INSET);
+        assert!(
+            cancel.y - controls[labels.len() - 1].bottom()
+                >= if labels.len() > 1 { 56 } else { 24 }
+        );
     }
 }

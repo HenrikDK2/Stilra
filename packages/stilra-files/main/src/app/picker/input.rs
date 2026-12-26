@@ -1,8 +1,31 @@
-use super::{App, Focus, Kind, Mode, Path, PathBuf, Picker, PointerTarget, Rect, Target};
+use super::{App, Focus, Kind, Mode, Path, PathBuf, Picker};
 
 mod key;
+mod pointer;
 
 impl Picker {
+    pub(super) fn has_selection(
+        &self,
+        entries: &files_core::Entries,
+        filter: &crate::app::filter::Filter,
+        hidden: bool,
+    ) -> bool {
+        entries.selection().any(|id| {
+            let (Some(name), Some(kind)) = (entries.name(id), entries.kind(id)) else {
+                return false;
+            };
+            if !hidden && name.as_encoded_bytes().starts_with(b".") || !filter.matches(name) {
+                return false;
+            }
+
+            if self.mode().directories_only() {
+                matches!(kind, Kind::Directory | Kind::Link)
+            } else {
+                matches!(kind, Kind::File | Kind::Link) && self.accepts(Path::new(name))
+            }
+        })
+    }
+
     pub(in crate::app) fn page_filter(&mut self, notches: f64, pixels: f64, stop: bool) -> bool {
         let (Some(focus), Some((_, dropdown))) = (self.menu, self.dropdown) else {
             return false;
@@ -40,55 +63,6 @@ impl Picker {
             *closed = true;
         }
     }
-
-    pub(in crate::app) fn pointer_target(
-        &self,
-        footer: Rect,
-        x: i32,
-        y: i32,
-        enabled: impl FnOnce() -> bool,
-    ) -> PointerTarget {
-        if let Some(save) = self.save.as_ref().filter(|save| save.replacing()) {
-            return PointerTarget::Captured(save.replace_button(x, y).map(Target::Replace));
-        }
-
-        if let Some((area, dropdown)) = self.dropdown {
-            if let Some(focus) = self.menu {
-                if let Some((delta, _)) = dropdown
-                    .page_buttons(focus)
-                    .find(|(_, area)| area.contains(x, y))
-                {
-                    return PointerTarget::Captured(Some(Target::Page(delta)));
-                }
-                return PointerTarget::Captured(
-                    dropdown
-                        .options(focus)
-                        .find(|(_, row)| row.contains(x, y))
-                        .map(|(index, _)| Target::Option(index)),
-                );
-            }
-
-            if area.contains(x, y) {
-                return PointerTarget::Captured(Some(Target::Filter));
-            }
-        }
-
-        if !footer.contains(x, y) {
-            return PointerTarget::Outside;
-        }
-
-        if self.save.is_some() && super::save::Save::field(footer).contains(x, y) {
-            return PointerTarget::Text;
-        }
-
-        PointerTarget::Captured(
-            self.buttons
-                .iter()
-                .position(|button| button.contains(x, y))
-                .filter(|&index| index == 0 || enabled())
-                .map(Target::Footer),
-        )
-    }
 }
 
 impl App {
@@ -98,22 +72,10 @@ impl App {
                 return save.filename().is_some();
             }
 
-            matches!(picker.mode(), Mode::Directory(_))
-                || self.list.entries.visible().iter().any(|&id| {
-                    self.list.entries.selected(id)
-                        && self.list.entries.kind(id).is_some_and(|kind| {
-                            if picker.mode().directories_only() {
-                                matches!(kind, Kind::Directory | Kind::Link)
-                            } else {
-                                matches!(kind, Kind::File | Kind::Link)
-                                    && self
-                                        .list
-                                        .entries
-                                        .name(id)
-                                        .is_some_and(|name| picker.accepts(Path::new(name)))
-                            }
-                        })
-                })
+            if matches!(picker.mode(), Mode::Directory(_)) {
+                return true;
+            }
+            picker.has_selection(&self.list.entries, &self.filter, self.settings.hidden)
         })
     }
 
@@ -130,13 +92,29 @@ impl App {
             let folder = self.current().to_owned();
             let picker = self.picker.as_mut().expect("active picker");
             let save = picker.save.as_mut().expect("save mode");
+            if let Some(token) = save.cancel_check() {
+                self.lanes.cancel(token);
+            }
+
             if let Some(path) = activated {
                 if let Some(name) = path.file_name() {
                     *save = super::save::Save::new(name);
                     picker.focus = Focus::Name;
                 }
-            } else if let Some(path) = save.choose(&folder) {
-                self.finish_save(path);
+            } else if let Some(name) = save.filename() {
+                self.status.clear();
+                let path = folder.join(name);
+                let token = crate::app::next_token();
+                if self.lanes.load(
+                    token,
+                    self.mounts.device(&folder),
+                    files_ops::lanes::Priority::Visible,
+                    files_ops::loader::Task::CheckSave(path),
+                ) {
+                    save.checking((token, self.navigation.generation, picker.filter));
+                } else {
+                    self.report("Could not queue save check".into());
+                }
             }
 
             self.invalidate();
@@ -229,7 +207,7 @@ impl App {
         }
     }
 
-    fn finish_save(&mut self, path: PathBuf) {
+    pub(super) fn finish_save(&mut self, path: PathBuf) {
         self.picker
             .as_mut()
             .expect("active picker")
@@ -311,6 +289,7 @@ impl App {
     }
 
     fn reset_picker_filter(&mut self) {
+        self.cancel_save_check();
         self.list.entries.clear_selection();
         self.list.cursor = None;
         self.list.anchor = None;

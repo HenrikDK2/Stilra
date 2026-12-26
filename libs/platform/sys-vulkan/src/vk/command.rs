@@ -16,14 +16,14 @@ pub(super) struct Slot {
 }
 
 impl Device {
-    /// Fetches the queue and records the empty command buffer `submit` reuses.
+    /// Fetches the queue and creates its shared command pool.
     pub(super) fn init_commands(&mut self, family: u32) -> Result<()> {
         let pool = CommandPoolCreateInfo {
             queue_family_index: family,
             ..Default::default()
         };
 
-        // SAFETY: queue zero was requested; record once, allow simultaneous pending submissions.
+        // SAFETY: queue zero was requested in this family, and the device owns the pool.
         unsafe {
             (self.functions.queue)(self.device, family, 0, &mut self.queue);
             let mut handle = null_mut();
@@ -32,6 +32,14 @@ impl Device {
                 "vkCreateCommandPool",
             )?;
             self.pool = handle;
+        }
+        Ok(())
+    }
+
+    fn prepare_empty(&mut self) -> Result<()> {
+        let mut buffer = null_mut();
+        // SAFETY: the pool belongs to this device. Publish only a finished buffer.
+        unsafe {
             let info = CommandBufferAllocateInfo {
                 command_pool: self.pool,
                 command_buffer_count: 1,
@@ -39,7 +47,7 @@ impl Device {
             };
 
             check(
-                (self.functions.allocate)(self.device, &info, &mut self.buffer),
+                (self.functions.allocate)(self.device, &info, &mut buffer),
                 "vkAllocateCommandBuffers",
             )?;
             let begin = CommandBufferBeginInfo {
@@ -48,11 +56,14 @@ impl Device {
             };
 
             check(
-                (self.functions.begin)(self.buffer, &begin),
+                (self.functions.begin)(buffer, &begin),
                 "vkBeginCommandBuffer",
             )?;
-            check((self.functions.end)(self.buffer), "vkEndCommandBuffer")
+            check((self.functions.end)(buffer), "vkEndCommandBuffer")?;
         }
+
+        self.buffer = buffer;
+        Ok(())
     }
 
     /// Index of a slot whose fence signaled, reset for reuse, or of a newly created slot.
@@ -108,6 +119,9 @@ impl Device {
             return Err(Error::other("reopen device after submission failure"));
         }
 
+        if self.buffer.is_null() {
+            self.prepare_empty()?;
+        }
         let index = self.acquire_slot()?;
         self.submission_failed = true;
         let slot = &mut self.slots[index];
@@ -146,4 +160,18 @@ impl Device {
         // SAFETY: successful SYNC_FD export transfers ownership of this new descriptor.
         Ok(unsafe { OwnedFd::from_raw_fd(fd) })
     }
+}
+
+#[test]
+fn empty_submission_is_lazy_and_reuses_the_buffer() {
+    let Ok(mut device) = Device::open(0) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+
+    assert!(device.buffer.is_null());
+    drop(device.submit().unwrap());
+    let first = device.buffer;
+    assert!(!first.is_null());
+    drop(device.submit().unwrap());
+    assert_eq!(device.buffer, first);
 }

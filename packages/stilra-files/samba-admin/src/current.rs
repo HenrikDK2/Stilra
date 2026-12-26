@@ -2,7 +2,7 @@
 //! guard pins whatever it first sees under a new entry.
 use std::{io, time::Duration};
 use stilra_dbus::Connection;
-use stilra_network::{ActiveNetworks, Network as Manager};
+use stilra_network_client::{ActiveNetworks, Network as Manager};
 use stilra_samba_admin::{Error, Network};
 use stilra_sys::{event::wait_readable, time::instant};
 
@@ -54,7 +54,7 @@ pub fn permit(network: &Network, active: &ActiveNetworks) -> Result<String, Erro
 #[cfg(test)]
 mod tests {
     use super::*;
-    use stilra_network::{ActiveConnection, Kind, Ssid, WifiAccess};
+    use stilra_network_client::{ActiveConnection, Kind, Ssid, WifiAccess};
 
     const HOME: &str = "0b8e4a3c-5a4f-4d1e-9a51-6f1e2d3c4b5a";
     const CAFE: &str = "1c8e4a3c-5a4f-4d1e-9a51-6f1e2d3c4b5a";

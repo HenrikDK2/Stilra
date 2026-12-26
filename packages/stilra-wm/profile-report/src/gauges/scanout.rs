@@ -31,6 +31,12 @@ pub fn no_free_image() {
     NO_FREE.fetch_add(1, Relaxed);
 }
 
+/// Start a fresh observation window. Image count is current state.
+pub fn reset() {
+    GROWS.store(0, Relaxed);
+    NO_FREE.store(0, Relaxed);
+}
+
 pub fn read() -> Counts {
     Counts {
         images: IMAGES.load(Relaxed),
@@ -64,6 +70,14 @@ mod tests {
         assert_eq!(counts.images, 2);
         assert!(counts.grow_events >= 1);
         assert!(counts.no_free_frames >= 2);
+        reset();
+        assert_eq!(
+            read(),
+            Counts {
+                images: 2,
+                ..Counts::default()
+            }
+        );
 
         let mut out = Vec::new();
         write(

@@ -15,58 +15,11 @@ mod tests;
 /// Figures come from the software driver of cloud hosts, not GPU hardware.
 pub const SIMULATED: bool = true;
 
-/// Why an allocation exists.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Category {
-    Scanout,
-    ClientImport,
-    ShmUpload,
-    RenderTargets,
-    Staging,
-    Cursor,
-    Other,
-}
+pub use stilra_sys_vulkan_api::vk::Category;
 
-const COUNT: usize = 7;
+const COUNT: usize = Category::ALL.len();
 /// Slot of the all-category total.
 const TOTAL: usize = COUNT;
-
-impl Category {
-    pub const ALL: [Category; COUNT] = [
-        Category::Scanout,
-        Category::ClientImport,
-        Category::ShmUpload,
-        Category::RenderTargets,
-        Category::Staging,
-        Category::Cursor,
-        Category::Other,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Category::Scanout => "scanout",
-            Category::ClientImport => "client import",
-            Category::ShmUpload => "shm upload",
-            Category::RenderTargets => "render targets",
-            Category::Staging => "staging",
-            Category::Cursor => "cursor",
-            Category::Other => "other",
-        }
-    }
-
-    /// Key of the profile gauge (`vram.sim.tags.KEY.*`).
-    pub fn key(self) -> &'static str {
-        match self {
-            Category::Scanout => "scanout",
-            Category::ClientImport => "client_import",
-            Category::ShmUpload => "texture_cache",
-            Category::RenderTargets => "render_targets",
-            Category::Staging => "staging",
-            Category::Cursor => "cursor",
-            Category::Other => "other",
-        }
-    }
-}
 
 /// Counters of one category (or of all).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

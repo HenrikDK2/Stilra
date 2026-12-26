@@ -16,12 +16,18 @@ pub(super) struct Found {
     /// Samples the trace does not hold.
     pub(super) fresh: i64,
     /// When the newest of them began.
-    last_fresh_ns: i64,
+    pub(super) last_fresh_ns: i64,
 }
 
-fn print(name: &str, thread: i64, stamp: i64, duration: Option<i128>) -> u64 {
+fn print(
+    name: &str,
+    thread: i64,
+    stamp: i64,
+    duration: Option<i128>,
+    payload: Option<(bool, [u64; 4])>,
+) -> u64 {
     let mut hasher = DefaultHasher::new();
-    (name, thread, stamp, duration).hash(&mut hasher);
+    (name, thread, stamp, duration, payload).hash(&mut hasher);
 
     hasher.finish()
 }
@@ -30,7 +36,7 @@ fn print(name: &str, thread: i64, stamp: i64, duration: Option<i128>) -> u64 {
 pub(super) fn duration_ns(event: &Value) -> Option<i128> {
     match &event["dur"] {
         Value::Int(number) => Some(i128::from(*number) * 1000),
-        Value::Big(number) => Some(number * 1000),
+        Value::Big(number) => number.checked_mul(1000),
         Value::Null => None,
         other => Some(i128::from(crate::py::round0(other.f() * 1000.0))),
     }
@@ -43,11 +49,24 @@ pub(super) fn of_event(name: &str, event: &Value) -> u64 {
         event["tid"].i(),
         crate::trace::stamp(event),
         duration_ns(event),
+        event["args"].as_dict().map(|_| {
+            let counter = event["ph"].s() == "C";
+            let keys = if counter {
+                ["value", "id", "width", "height"]
+            } else {
+                ["arg0", "arg1", "arg2", "arg3"]
+            };
+
+            (
+                counter,
+                keys.map(|key| event["args"][key].as_i128().unwrap_or(0) as u64),
+            )
+        }),
     )
 }
 
 /// Identity of the same event in a segment.
-fn of_record(name: &str, record: &Record) -> u64 {
+fn of_record(name: &str, record: &Record, legacy: bool) -> u64 {
     let duration = (record.duration != NO_DURATION).then_some(i128::from(record.duration));
 
     print(
@@ -55,6 +74,14 @@ fn of_record(name: &str, record: &Record) -> u64 {
         i64::from(record.thread),
         record.stamp.cast_signed(),
         duration,
+        (!legacy).then_some((
+            record.counter != 0,
+            if record.counter != 0 && !name.starts_with("memory:") {
+                [record.args[0], 0, 0, 0]
+            } else {
+                record.args
+            },
+        )),
     )
 }
 
@@ -73,17 +100,33 @@ impl Row {
 
 impl Recording {
     /// Whether the capture spans this sample but its trace does not hold it.
-    pub(super) fn lacks(&self, name: &str, record: &Record) -> bool {
+    pub(super) fn in_window(&self, record: &Record) -> bool {
         let busy = match record.duration {
             NO_DURATION => 0,
             duration => i128::from(duration),
         };
 
-        let oldest = self.held_from_ns.get(&i64::from(record.thread));
-
         i128::from(record.stamp) + busy <= self.held_until_ns
-            && (oldest.is_none_or(|oldest| record.stamp.cast_signed() < *oldest)
-                || !self.held.contains(&of_record(name, record)))
+    }
+
+    fn duplicate(&mut self, name: &str, record: &Record) -> bool {
+        if self
+            .held_from_ns
+            .get(&i64::from(record.thread))
+            .is_none_or(|&oldest| record.stamp.cast_signed() < oldest)
+        {
+            return false;
+        }
+
+        for legacy in [false, true] {
+            if let Some(count) = self.held.get_mut(&of_record(name, record, legacy))
+                && *count > 0
+            {
+                *count -= 1;
+                return true;
+            }
+        }
+        false
     }
 
     /// Read every segment once: count what the trace does not hold, then choose the segments
@@ -102,9 +145,14 @@ impl Recording {
             // One sum per name of the segment, the last for records without a listed name.
             let mut sums = vec![[0; 2]; names.len() + 1];
 
-            for record in &records {
+            for (i, record) in records.iter().enumerate() {
                 let name = name_of(&names, record);
-                if !self.lacks(name, record) {
+                if !self.in_window(record) {
+                    continue;
+                }
+
+                if self.duplicate(name, record) {
+                    self.rows[position].duplicates.push(i);
                     continue;
                 }
 
@@ -140,7 +188,7 @@ impl Recording {
     /// Index of the oldest segment whose events the analyzers also keep in memory: walks from
     /// the newest segment until these and the trace reach `budget` samples.
     fn kept_from(&self) -> usize {
-        let mut total = self.held.len() as i64;
+        let mut total = self.held_count;
         let mut index = self.rows.len();
 
         for (position, row) in self.rows.iter().enumerate().rev() {

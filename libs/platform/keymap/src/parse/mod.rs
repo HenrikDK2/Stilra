@@ -81,6 +81,14 @@ pub(crate) fn parse(text: &str) -> Result<Source<'_>, Error> {
         parse_section(&mut cursor, &mut source)?;
     }
 
+    if wrapped {
+        cursor.expect(b'}', "unterminated xkb_keymap")?;
+        cursor.eat(b';');
+        if cursor.peek().is_some() {
+            return Err(cursor.error("unexpected input after xkb_keymap"));
+        }
+    }
+
     Ok(source)
 }
 

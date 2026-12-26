@@ -72,12 +72,26 @@ impl Peer {
 
     /// Block until a message accepted by `matches` arrives.
     pub fn receive(&mut self, matches: impl Fn(&Message) -> bool) -> Result<Message> {
+        self.receive_before(stilra_test::Deadline::after(TIMEOUT), matches)
+    }
+
+    pub(crate) fn receive_before(
+        &mut self,
+        end: stilra_test::Deadline,
+        matches: impl Fn(&Message) -> bool,
+    ) -> Result<Message> {
+        let mut scanned = 0;
         loop {
-            if let Some(index) = self.pending.iter().position(&matches) {
-                return Ok(self.pending.remove(index).expect("index found above"));
+            if let Some(index) = self.pending.iter().skip(scanned).position(&matches) {
+                return Ok(self
+                    .pending
+                    .remove(scanned + index)
+                    .expect("index found above"));
             }
 
-            if self.wait(None, Some(TIMEOUT))? == Woke::Timeout {
+            scanned = self.pending.len();
+            let left = end.remaining();
+            if left.is_zero() || self.wait(None, Some(left))? == Woke::Timeout {
                 return Err(Error::new(ErrorKind::TimedOut, "no matching bus message"));
             }
         }
@@ -110,6 +124,9 @@ impl Peer {
     /// Block for bus input (queued into pending), `extra` readability or the timeout.
     pub fn wait(&mut self, extra: Option<BorrowedFd>, timeout: Option<Duration>) -> Result<Woke> {
         self.bus.flush()?;
+        if timeout == Some(Duration::ZERO) {
+            return Ok(Woke::Timeout);
+        }
         let poll = Poll::new()?;
         let timer = Timer::new()?;
         poll.watch(self.bus.as_fd(), BUS)?;
@@ -136,4 +153,58 @@ impl Peer {
 
 pub fn failed(text: impl Into<String>) -> Error {
     Error::other(text.into())
+}
+
+#[test]
+fn expired_wait_preserves_unrelated_messages() {
+    let Some(bus) = stilra_dbus::testing::TestBus::start() else {
+        assert!(!stilra_test::needs(
+            "bus deadline",
+            "dbus-daemon",
+            Err("not installed".into())
+        ));
+        return;
+    };
+
+    let mut peer = Peer::connect(bus.address()).unwrap();
+    for _ in 0..100 {
+        peer.pending.push_back(Message::bus("Unrelated", vec![]));
+    }
+
+    let count = peer.pending.len();
+    let result = peer.receive_before(
+        stilra_test::Deadline::after(std::time::Duration::ZERO),
+        |_| false,
+    );
+    assert_eq!(result.unwrap_err().kind(), ErrorKind::TimedOut);
+    assert_eq!(peer.pending.len(), count);
+    assert_eq!(
+        peer.wait(None, Some(Duration::ZERO)).unwrap(),
+        Woke::Timeout
+    );
+}
+
+#[test]
+fn incoming_traffic_does_not_extend_a_wait() {
+    let Some(bus) = stilra_dbus::testing::TestBus::start() else {
+        assert!(!stilra_test::needs(
+            "bus traffic",
+            "dbus-daemon",
+            Err("not installed".into())
+        ));
+        return;
+    };
+
+    let mut peer = Peer::connect(bus.address()).unwrap();
+    let first = peer.send(Message::bus("ListNames", vec![])).unwrap();
+    for _ in 0..50 {
+        peer.send(Message::bus("ListNames", vec![])).unwrap();
+    }
+
+    let end = stilra_test::Deadline::after(Duration::from_millis(50));
+    assert_eq!(
+        peer.receive_before(end, |_| false).unwrap_err().kind(),
+        ErrorKind::TimedOut
+    );
+    assert_eq!(peer.reply_to(first).unwrap().reply_serial, Some(first));
 }

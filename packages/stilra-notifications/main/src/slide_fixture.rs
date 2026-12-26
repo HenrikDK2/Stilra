@@ -30,6 +30,15 @@ pub struct Slide {
 
 /// Send `Notify` without a bus; the reply and signals are dropped.
 fn notify(history: &mut Notifications, summary: &str, body: &str, timeout: i32) -> u32 {
+    notify_with_hints(history, summary, body, timeout, Value::dict_sv([]))
+}
+fn notify_with_hints(
+    history: &mut Notifications,
+    summary: &str,
+    body: &str,
+    timeout: i32,
+    hints: Value,
+) -> u32 {
     let strings = |values: &[&str]| {
         Value::Array(
             Type::Basic('s'),
@@ -51,7 +60,7 @@ fn notify(history: &mut Notifications, summary: &str, body: &str, timeout: i32) 
             Value::String(summary.into()),
             Value::String(body.into()),
             strings(&["reply", "Reply", "archive", "Archive"]),
-            Value::dict_sv([]),
+            hints,
             Value::I32(timeout),
         ],
     );
@@ -142,4 +151,28 @@ impl Slide {
         let poses = self.motion.poses(START + frame * FRAME_NS);
         self.stack.placed(&poses, self.height, false)
     }
+}
+
+#[cfg(test)]
+pub fn thumbnail() -> Notifications {
+    let mut history = Notifications::default();
+    notify_with_hints(
+        &mut history,
+        "Image",
+        "Preview",
+        0,
+        Value::dict_sv([(
+            "image-data".into(),
+            Value::Struct(vec![
+                Value::I32(1),
+                Value::I32(1),
+                Value::I32(3),
+                Value::Bool(false),
+                Value::I32(8),
+                Value::I32(3),
+                Value::Bytes(vec![12, 34, 56]),
+            ]),
+        )]),
+    );
+    history
 }

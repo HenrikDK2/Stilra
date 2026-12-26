@@ -10,8 +10,9 @@ stilra-json = { workspace = true }
 stilra-log = { workspace = true }
 stilra-login = { workspace = true }
 stilra-announce = { workspace = true }
-stilra-network = { workspace = true }
-stilra-os = { workspace = true }
+stilra-network-api.workspace = true
+stilra-network-client.workspace = true
+stilra-os-api = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-net = { workspace = true }
 stilra-sys-proc = { workspace = true }
@@ -23,6 +24,7 @@ stilra-time = { workspace = true }
 workspace = true
 
 [dev-dependencies]
+stilra-os.workspace = true
 stilra-dbus = { workspace = true, features = ["test-support"] }
 stilra-test = { workspace = true }
 

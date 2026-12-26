@@ -1,0 +1,13 @@
+[package]
+name = "stilra-sys-mapping"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys-runtime.workspace = true
+
+[features]
+test-switches = ["stilra-sys-runtime/test-switches"]

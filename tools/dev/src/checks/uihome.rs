@@ -162,11 +162,33 @@ fn problems(found: &Found, listed: &BTreeMap<(String, String), usize>) -> Vec<St
     issues
 }
 
+/// Follow the facade's widget exports. The family owns each public name and its docs.
+fn widget_source(root: &std::path::Path) -> Result<String> {
+    let read = |dir: &std::path::Path| {
+        let path = dir.join("src/widgets/mod.rs");
+        std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
+    };
+    let facade = read(root)?;
+    let mut source = String::new();
+    for line in facade.lines() {
+        if let Some(family) = line
+            .strip_prefix("pub use stilra_ui_")
+            .and_then(|path| path.strip_suffix("::widgets::*;"))
+        {
+            source.push_str(&read(&root.join(family))?);
+        } else {
+            source.push_str(line);
+        }
+
+        source.push('\n');
+    }
+    Ok(source)
+}
+
 /// Print the exported widgets with their one-line docs from widgets/mod.rs: each run of `///`
 /// lines, optional attributes, then `pub use path::{names};`.
 fn catalog() -> Result<()> {
-    let text = std::fs::read_to_string(repo::root().join(HOME).join("mod.rs"))
-        .map_err(|e| format!("{HOME}/mod.rs: {e}"))?;
+    let text = widget_source(&repo::root().join("libs/toolkit/ui"))?;
     let mut doc: Vec<&str> = Vec::new();
 
     let mut lines = text.lines().peekable();
@@ -253,6 +275,20 @@ mod tests {
         assert_eq!(found.get("primitive"), Some(&1));
         assert_eq!(found.get("component"), Some(&1));
         assert!(inspect("fn thin(brush: &Brush) { brush.label(); }").is_empty());
+    }
+
+    #[test]
+    fn catalog_follows_public_widget_families_and_rejects_missing_sources() {
+        let dir = crate::common::testing::TempDir::new("widgets");
+        dir.write(
+            "src/widgets/mod.rs",
+            "pub use stilra_ui_dialogs::widgets::*;\npub use menu::Menu;\n",
+        );
+        assert!(super::widget_source(dir.path()).is_err());
+        dir.write("dialogs/src/widgets/mod.rs", "pub use modal::Modal;\n");
+        let text = super::widget_source(dir.path()).unwrap();
+        assert!(text.contains("pub use modal::Modal;"));
+        assert!(text.contains("pub use menu::Menu;"));
     }
 
     #[test]

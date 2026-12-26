@@ -25,6 +25,10 @@ impl Operations {
 
 impl App {
     pub(super) fn start_folder_pick(&mut self, edit: Box<DestinationEdit>) {
+        if self.search.active() {
+            self.close_filter();
+        }
+
         self.ops.folder = Some(edit);
         self.apply_filter();
         self.relayout();

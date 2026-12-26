@@ -4,8 +4,8 @@ use crate::{area, coalesce};
 use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
 use stilra_sys::event::Poll;
-use stilra_sys_vulkan::vk::{CapturePlanes, Uploads};
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_api::vk::{CapturePlanes, CaptureUploads};
+use wm_core_api::layout::Rect;
 
 #[derive(Default)]
 pub struct Readback {
@@ -104,7 +104,11 @@ impl Readback {
         self.fence.is_some()
     }
 
-    pub fn prepare(&mut self, uploads: &mut Uploads<'_>, planes: CapturePlanes) -> Result<()> {
+    pub fn prepare(
+        &mut self,
+        uploads: &mut impl CaptureUploads,
+        planes: CapturePlanes,
+    ) -> Result<()> {
         let initialize = stilra_trace::profile::enabled() && !uploads.has_capture_storage();
         self.damage = uploads
             .capture_output(

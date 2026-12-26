@@ -27,8 +27,8 @@ mod power;
 mod prepared;
 mod restore;
 pub(crate) mod resume;
-use wm_kms::phase;
 pub(crate) use wm_kms::plan;
+use wm_kms_api::phase;
 mod routed;
 pub(crate) mod scanout;
 mod seat;
@@ -106,7 +106,7 @@ impl<'a> Session<'a> {
     }
 
     /// Fills the KMS part of an HDR report from the device, read-only.
-    pub(crate) fn report_facts(&self, facts: &mut wm_kms::report::Facts) {
+    pub(crate) fn report_facts(&self, facts: &mut wm_kms_api::report::Facts) {
         self.head.report_facts(facts);
     }
 

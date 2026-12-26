@@ -1,7 +1,8 @@
 //! What the Files journeys of group B share: tiny Windows PE programs, PNG artwork and dialogs.
 
 use crate::{Compositor, Journey};
-use stilra_image::{Image, Png};
+use stilra_image_api::Image;
+use stilra_image_encode::Png;
 
 /// Offset of the `.rsrc` payload in the file and its address when loaded.
 const RSRC_RAW: usize = 0x400;

@@ -1,7 +1,7 @@
 //! Copy the damaged rows of a readable dma-buf into the compositor's own pixels.
 
 use super::Image;
-use wm_core::{layout::Rect, pixels::PixelStorage};
+use wm_core_api::{layout::Rect, pixels::PixelStorage};
 
 /// The retained pixels a copy writes, `stride` bytes per row.
 pub struct Retained<'a> {

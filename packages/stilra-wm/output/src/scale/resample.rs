@@ -1,6 +1,7 @@
 //! Bilinear resampling of a client buffer into the physical size it covers,
 //! applying the viewport crop and the buffer transform on the way.
 
+use super::bilinear::{WEIGHT_BITS as FRACTION_BITS, WEIGHT_ONE, horizontal_sum, vertical_pixel};
 use super::surface::{Placement, Transform};
 
 /// Source pixels: a `width` by `height` buffer with 4 bytes per pixel.
@@ -32,8 +33,7 @@ impl Source<'_> {
 pub type Area = (i32, i32, i32, i32);
 
 /// Fixed-point fraction bits of the sampling position.
-const FRACTION_BITS: u32 = 8;
-const ONE: i64 = 1 << FRACTION_BITS;
+const ONE: i64 = WEIGHT_ONE as i64;
 
 /// Writes `area` of the `placement.physical`-sized image `target` from `source`.
 pub fn resample(source: &Source<'_>, placement: &Placement, target: &mut [u8], area: Area) {
@@ -169,26 +169,52 @@ impl<'a> Oriented<'a> {
     fn bilinear(&self, across: i64, down: i64) -> [u8; 4] {
         let left = across >> FRACTION_BITS;
         let top = down >> FRACTION_BITS;
-        let fx = across & (ONE - 1);
-        let fy = down & (ONE - 1);
+        let fx = (across & (ONE - 1)) as u32;
+        let fy = (down & (ONE - 1)) as u32;
 
         let top_left = self.pixel(left, top);
         let top_right = self.pixel(left + 1, top);
         let bottom_left = self.pixel(left, top + 1);
         let bottom_right = self.pixel(left + 1, top + 1);
 
-        let mut out = [0; 4];
+        vertical_pixel(
+            horizontal_sum(top_left, top_right, fx),
+            horizontal_sum(bottom_left, bottom_right, fx),
+            fy,
+        )
+    }
+}
 
-        for channel in 0..4 {
-            let upper =
-                i64::from(top_left[channel]) * (ONE - fx) + i64::from(top_right[channel]) * fx;
-            let lower = i64::from(bottom_left[channel]) * (ONE - fx)
-                + i64::from(bottom_right[channel]) * fx;
-            let value = upper * (ONE - fy) + lower * fy;
-            let rounded = (value + ONE * ONE / 2) >> (2 * FRACTION_BITS);
-            out[channel] = rounded.clamp(0, 255) as u8;
-        }
-
-        out
+#[cfg(test)]
+#[test]
+fn transformed_and_normal_crops_round_the_same_four_weighted_texels() {
+    let normal = [[14; 4], [27; 4], [14; 4], [19; 4]];
+    let flipped = [[27; 4], [14; 4], [19; 4], [14; 4]];
+    let expected = ((14 * 49 + 27 * 7 + 14 * 7 + 19 + 32) / 64) as u8;
+    let mut floored = [0; 4];
+    stilra_sys_pixels::bilinear::blend_rows(&mut floored, &[15; 4], &[14; 4], 32);
+    assert_eq!(
+        floored, [14; 4],
+        "rounding the horizontal pass loses precision"
+    );
+    for (pixels, transform) in [(normal, Transform(0)), (flipped, Transform(4))] {
+        let source = Source {
+            pixels: pixels.as_flattened(),
+            width: 2,
+            height: 2,
+            ten_bit: false,
+        };
+        let placement = Placement {
+            subpixels: [32, 32, 0, 0],
+            logical: (1, 1),
+            physical: (1, 1),
+            crop: (0, 0, 1, 1),
+            transform,
+        };
+        let mut result = [0; 4];
+        resample(&source, &placement, &mut result, (0, 0, 1, 1));
+        assert_eq!(expected, 16);
+        assert_eq!(result, [expected; 4]);
+        assert_eq!(source.sample(&placement, (0, 0)), result);
     }
 }

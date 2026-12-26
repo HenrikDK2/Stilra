@@ -1,4 +1,6 @@
 //! The monitors of one card: what is connected, and a plan for each one that can light up.
+mod color;
+
 use super::{
     Dark, Found, Wanted, connector_name,
     modeset::{modeset_props, print_dry_run},
@@ -185,7 +187,7 @@ fn route(
             .iter()
             .find(|monitor| monitor.connector.id == connector.id)?;
         let formats = &planes.iter().find(|known| known.id == plane.id)?.formats;
-        let color = color(opts, monitor, formats);
+        let color = color::plan(opts, monitor, formats);
         let rank = if color.hdr.is_some() {
             Some(1)
         } else {
@@ -257,24 +259,6 @@ fn plane(plane: &drm::Plane) -> Option<routes::Plane> {
     })
 }
 
-fn color(opts: &Options, monitor: &Monitor, formats: &[u32]) -> hdr::ConnectorPlan {
-    let mut caps = monitor.caps.clone();
-    let mut color = hdr::ConnectorPlan::new(
-        opts.hdr_request(&monitor.name),
-        caps.as_mut(),
-        &monitor.connector.properties,
-        formats,
-        &opts.overrides,
-        opts.tuning.brightness,
-    );
-
-    if let Some(hdr) = color.hdr.as_mut() {
-        crate::plan::plan_white(hdr, &monitor.name);
-    }
-
-    color
-}
-
 fn plan(
     opts: &Options,
     (card, node): (&Card, &Path),
@@ -304,7 +288,17 @@ fn plan(
     };
     let previous_metadata = card.property_blob(&connector.properties, drm::HDR_OUTPUT_METADATA)?;
     let crtc_properties = card.properties(route.crtc, drm::CRTC)?;
-    let vrr = vrr::Plan::new(opts, name, &connector.properties, &crtc_properties);
+    let description = caps
+        .as_ref()
+        .map(stilra_display::Capabilities::description)
+        .unwrap_or_default();
+    let vrr = vrr::Plan::new(
+        opts,
+        name,
+        &description,
+        &connector.properties,
+        &crtc_properties,
+    );
 
     // Only `--dry-run` reports on stdout; a live re-plan (`stilra hdr`) is silent.
     if opts.dry {

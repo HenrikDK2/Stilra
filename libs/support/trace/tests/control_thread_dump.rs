@@ -88,5 +88,16 @@ fn deferred_dump_renders_off_the_control_thread() {
         ["early-dump", "inside", "worker-inside", "late-dump"]
     );
     assert_eq!(events(&rolling.finish()), ["inside", "worker-inside"]);
+    let pending = profile::snapshot_deferred();
+    let future = profile::snapshot_since_deferred(u64::MAX);
+    assert!(future.finish().samples().is_empty());
     assert_eq!(events(&profile::stop()), ["inside", "worker-inside"]);
+    profile::start();
+    std::thread::spawn(|| stilra_trace::instant!("next-generation"))
+        .join()
+        .unwrap();
+    let prior = pending.finish();
+    assert_eq!(events(&prior), ["inside", "worker-inside"]);
+    assert_eq!(prior.overwritten(), 0);
+    profile::stop();
 }

@@ -155,10 +155,9 @@ impl PopupMenu {
     pub(in crate::app) fn open_submenu(&self) -> Option<OpenSubmenu> {
         let (row, top) = self.open?;
         let child = self.child.as_ref()?;
-
         Some(OpenSubmenu {
             row,
-            area: Rect::new(self.area.width, top, child.area.width, child.area.height),
+            area: child_area(child.position, (self.area.width, top), child.area),
         })
     }
 
@@ -238,4 +237,22 @@ impl App {
 
         self.menu.as_ref()?.stack.submenu_deadline()
     }
+}
+
+fn child_area(position: Option<(i32, i32)>, fallback: (i32, i32), child: Rect) -> Rect {
+    let (x, y) = position.unwrap_or(fallback);
+    Rect::new(x, y, child.width, child.height)
+}
+
+#[test]
+fn flipped_and_shifted_submenu_uses_configured_hit_area() {
+    let child = Rect::new(0, 0, 110, 200);
+    let fallback = (160, 46);
+    assert_eq!(
+        child_area(None, fallback, child),
+        Rect::new(160, 46, 110, 200)
+    );
+    let actual = child_area(Some((-110, -26)), fallback, child);
+    assert!(actual.contains(-5, -10));
+    assert!(!actual.contains(170, 50));
 }

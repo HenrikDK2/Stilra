@@ -277,3 +277,41 @@ fn snapshot_legacy_values_remain_unpaired_until_identity_and_windows_are_known()
         Value::Int(10)
     );
 }
+
+#[test]
+fn mismatch_preserves_observations_without_claiming_coverage() {
+    let dir = Directory::new();
+    let mut doc = phase_document();
+    let mut phase = doc["phases"][0].clone();
+    let mut after = point(220, 80);
+    after.set("process_start_ticks", 8);
+    phase.set("after", after);
+    doc.set("phases", vec![phase]);
+    let result = phases::parse(dir.path(), &[], &doc, &capture());
+    assert_eq!(result["status"].s(), "unavailable");
+    assert!(!result["rows"][0]["checkpoints"].is_null());
+}
+
+#[test]
+fn phase_vram_excludes_stale_wrong_generation_and_crossing_reads() {
+    let directory = Directory::new();
+    let observation = |start: u64, end: u64, gen_id: u64, stamp: u64, bytes: u64| {
+        obj! {
+        "mono_ns"=>start,"sample_end_mono_ns"=>end,
+        "processes"=>vec![obj!{"pid"=>42,"started"=>gen_id,"gpu_fdinfo"=>obj!{"status"=>"complete","observed_ns"=>stamp,"sample_end_ns"=>end},
+        "gpu_memory_bytes"=>obj!{"0/0/drm-resident-vram"=>bytes,"1/0/drm-resident-vram"=>4}}]}
+    };
+    let rows = [
+        observation(150, 160, 7, 152, 1),
+        observation(100, 110, 7, 101, 12),
+        observation(120, 130, 8, 121, 999),
+        observation(190, 201, 7, 191, 999),
+        observation(170, 180, 7, 101, 999),
+    ];
+    let result = phases::parse(directory.path(), &rows, &phase_document(), &capture());
+    let phase = &result["rows"][0]["sampled_vram"];
+    assert_eq!(phase["name"].s(), "idle");
+    assert_eq!(phase["samples"].i(), 2);
+    assert_eq!(phase["peak_bytes"].i(), 16);
+    assert_eq!(phase["end_bytes"].i(), 5);
+}

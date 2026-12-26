@@ -13,10 +13,16 @@ pub(super) struct Retention {
     before: BTreeSet<PathBuf>,
     out: PathBuf,
     timeout: Duration,
+    label: &'static str,
 }
 
 impl Retention {
-    pub(super) fn new(session: &Path, out: &Path, timeout: Duration) -> Result<Self> {
+    pub(super) fn new(
+        session: &Path,
+        out: &Path,
+        timeout: Duration,
+        label: &'static str,
+    ) -> Result<Self> {
         let root = session.join("state/stilra/profiles");
         let before = directories(&root)?;
         let out = out.canonicalize().map_err(|e| e.to_string())?;
@@ -25,11 +31,12 @@ impl Retention {
             before,
             out,
             timeout,
+            label,
         })
     }
 
     pub(super) fn stdout(&self) -> PathBuf {
-        self.out.join("hidden-workspace.collector.stdout")
+        self.out.join(format!("{}.collector.stdout", self.label))
     }
 
     pub(super) fn accepts(&self, path: &Path) -> bool {
@@ -38,13 +45,13 @@ impl Retention {
 
     pub(super) fn failure(&self, error: &str) -> Result<()> {
         let mut lines = vec![error.to_owned()];
-        let kept = self.out.join("hidden-workspace.collector-failure");
+        let kept = self.out.join(format!("{}.collector-failure", self.label));
         let result = self.retain(&kept, &mut lines);
         if let Err(error) = &result {
             lines.push(format!("capture preservation incomplete: {error}"));
         }
         fs::write(
-            self.out.join("hidden-workspace.collector-error.txt"),
+            self.out.join(format!("{}.collector-error.txt", self.label)),
             lines.join("\n") + "\n",
         )
         .map_err(|e| e.to_string())?;

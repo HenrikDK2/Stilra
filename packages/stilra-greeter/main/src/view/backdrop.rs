@@ -97,7 +97,7 @@ impl App {
         let new = |output: &stilra_wlclient::Output| {
             !known
                 .iter()
-                .any(|monitor| monitor.connector == output.name())
+                .any(|monitor| matches_monitor(monitor, output.name(), output.description()))
         };
 
         if !self.background.loading && !known.is_empty() && self.screens.outputs().iter().any(new) {
@@ -113,7 +113,25 @@ impl App {
         self.start_wallpaper();
     }
 
+    pub(crate) fn backdrop_painted(&mut self) {
+        stilra_sys::test_only! {
+            let first = !self.background.shown;
+        }
+        self.background.painted(stilra_wlclient::monotonic_ns());
+        stilra_sys::test_only! {
+            if first && stilra_sys::test_var!("WM_TEST_LATE_WALLPAPER").as_deref() == Some("1".as_ref()) {
+                self.start_wallpaper();
+            }
+        }
+    }
+
     fn start_wallpaper(&mut self) {
+        stilra_sys::test_only! {
+            if !self.background.shown && stilra_sys::test_var!("WM_TEST_LATE_WALLPAPER").as_deref() == Some("1".as_ref()) {
+                return;
+            }
+        }
+
         if self.background.loading {
             return;
         }
@@ -244,4 +262,17 @@ mod tests {
         assert_eq!(background.mix(1_420), 1.0);
         assert_eq!(background.advance(1_430), (false, false));
     }
+}
+
+fn matches_monitor(monitor: &Monitor, name: &str, description: &str) -> bool {
+    monitor.connector == name && monitor.description == description
+}
+#[test]
+fn replacement_on_existing_connector_requires_reload() {
+    let monitor = Monitor {
+        connector: "DP-1".into(),
+        description: "Desk".into(),
+    };
+    assert!(matches_monitor(&monitor, "DP-1", "Desk"));
+    assert!(!matches_monitor(&monitor, "DP-1", "Projector"));
 }

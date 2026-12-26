@@ -1,5 +1,5 @@
 use super::*;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 #[test]
 fn listing_limits_stop_the_child_and_leave_the_runner_reusable() {

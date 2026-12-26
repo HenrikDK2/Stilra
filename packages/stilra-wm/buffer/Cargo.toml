@@ -11,17 +11,20 @@ workspace = true
 testing = []
 
 [dependencies]
+stilra-sys-vulkan-api.workspace = true
 stilra-color = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
 stilra-sys-pixels = { workspace = true }
 stilra-sys-profiling = { workspace = true }
-stilra-sys-vulkan = { workspace = true }
 stilra-trace.workspace = true
-wm-core = { workspace = true }
+wm-core-api.workspace = true
 wayland-server = "0.31"
 # Buffer parameters (linux-dmabuf) and color representation (staging) are protocol enums.
 wayland-protocols = { version = "0.32", features = ["server", "staging"] }
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+stilra-sys-vulkan = { workspace = true }

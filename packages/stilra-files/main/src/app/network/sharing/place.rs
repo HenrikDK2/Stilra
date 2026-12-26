@@ -2,7 +2,7 @@
 use super::paint::choice;
 use super::{Focus, Lan, Line, Sharing};
 use stilra_app::ui::{Rect, Text, widgets::ServiceCard};
-use stilra_network::{ActiveNetworks, Kind};
+use stilra_network_api::{ActiveNetworks, Kind};
 
 pub(super) const WIDTH: i32 = 368;
 const INSET: i32 = 12;

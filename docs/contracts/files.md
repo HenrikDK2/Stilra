@@ -4,49 +4,42 @@
 
 ## Existing behavior
 
-Filter menus consume wheel events. Paging preserves selection.
+Filter menus consume wheel events. Paging and caret moves preserve selection. Typing focuses results. Pickers check destinations asynchronously.
 
-- Ctrl-click toggles selection; Shift extends it. Dragging empty space selects items.
-- Dragging moves within a volume and copies across volumes; Ctrl copies, Shift moves.
-- Cross-disk moves flush the copy before deleting the source.
-- Undo and redo verify moved entries by device, inode and any birth time. Recreating an entry updates later renames. Cross-device moves and Trash replay check both directions. Hard links keep separate histories through parent renames. Undo restores merged directory permissions.
-- [Sharing](../usage/samba.md#when-a-shared-folder-goes) ends before its folder goes. Undo never reshares.
-- Permanent deletion requires confirmation, defaulting to Cancel. Permission errors may offer administrator authentication.
-- Copies, Trash and restore keep folder permissions. Emptying Trash overrides them.
-- Previews never execute programs. Type icons cover missing artwork. Visible theme icons have 100 ms before first paint. Automatic ELF searches require visible local files.
+- Ctrl-click toggles, Shift extends. Drag empty space to select.
+- Drag moves within volumes, copies across volumes. Ctrl copies, Shift moves. Reordering retargets drops. Removal cancels renaming.
+- Cross-disk moves flush before source removal.
+- Undo/redo verify device, inode and available birth time. Recreation updates subsequent renames. Cross-device moves and Trash check both directions. Parent renames preserve separate hard-link histories. Undo restores merged directory permissions.
+- [Sharing](../usage/samba.md#when-a-shared-folder-goes) ends before removal. Undo never reshares.
+- Permanent deletion requires confirmation, default Cancel. Permission failures may offer authentication.
+- Copies, Trash and restore preserve folder permissions. Emptying Trash overrides them.
+- Previews never execute programs. Type icons replace missing artwork. Wait 100 ms for visible theme icons. Auto-search ELF icons only for visible local files.
 
-Center modals. Drag headings inside the dimmed window. Block other input.
+Center modals, confine heading drags and block other input.
 
 [Journeys](../../packages/stilra-files/main/tests/journeys/journey_grid_names.rs), [tests](../development/testing.md).
 
+Search keeps native paths, including duplicate names. It includes symlink rows without descending through them and skips unreadable branches. Hidden settings apply to ancestors. Matching folds accents. Escape restores selection and scroll. Search transitions clear double-click tracking. New queries and navigation invalidate older replies. Gesture delays and bookmark motion use the same test time rate.
+
 ## Sidebar
 
-Fold groups independently. Preserve targets and reveal keyboard focus.
-Local exports open directly. Saved shares use GVfs. Distinguish duplicate
-mounts by host. Deepest mount determines selection and capacity.
+Fold groups independently, preserve targets and reveal focus.
+Local exports open directly. Saved shares use GVfs. Hostnames distinguish mounts. Deepest mount determines selection/capacity.
 
 ## Network browsing
 
-Programmatic changes replace even rejected addresses completely.
-Discovered targets normalize escaped IPv6 hosts. Selected-server shares
-omitting a port inherit its nondefault port; others keep theirs.
+Replace rejected addresses completely. Normalize escaped IPv6 hosts. Only selected-server shares inherit omitted nondefault ports.
 
-Keep the folder until GVfs supplies a usable share path.
-Cancellation or newer requests invalidate listings,
-authentication and replies. Report local D-Bus loss only during mounts or sign-in.
+Keep the folder until GVfs supplies a usable path. Cancellation and newer requests invalidate listings, authentication and replies. Report local D-Bus loss only during mounts/sign-in.
 
-Network actions reject drops. Credentials use
-protected input and D-Bus messages, never addresses, process arguments or logs.
+Reject network-action drops. Credentials use protected input and D-Bus, never addresses, arguments or logs.
 
-Discovery and address entry share one dialog. Refresh preserves drafts. Enter activates the focused destination. Local sharing uses an anchored folder popover.
+Combine discovery and address entry. Refresh preserves drafts. Enter activates focus. Anchor sharing to folders.
 
-Only advertisement roots refresh automatically, one snapshot at a time for a
-bounded window. Updates retain address edits, selected URI, focus and scroll;
-changed rows cancel pending presses. Errors notify once per accepted failure and
-remain inline. Cancelled or stale work cannot notify.
+Auto-refresh only advertisement roots, serially and briefly. Preserve edits, URI, focus and scroll. Changed rows cancel presses. Accepted errors notify once and remain inline. Ignore stale replies.
 
 ## Archive availability
 
-Confirm absence before disabling actions or reporting missing tools. Reloads keep results of unchanged programs; changed ones invalidate results and late replies. Extraction rechecks executables. Lookup ignores relative PATH entries.
+Confirm missing tools before disabling actions. Invalidate results/replies for changed programs. Reloads keep results of unchanged programs. Recheck before extraction. Ignore relative PATH entries.
 
-**Create archive** shows source, size when known and archive icon. **Format** opens upward. Keep errors and collisions inline. Encryption locks ZIP. Preserve grouped masked passwords, submission and cancellation.
+**Create archive** shows source, size when known and icon. **Format** opens upward. Keep errors/collisions inline. Encryption locks ZIP. Preserve grouped masked passwords, submission and cancellation.

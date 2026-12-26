@@ -60,9 +60,8 @@ fn disconnected_commands_fail_but_a_late_pairing_answer_is_harmless() {
 
 #[test]
 fn attached_commands_reach_the_service_until_the_bus_is_removed() {
-    let Some(bus) = stilra_dbus::testing::TestBus::start() else {
-        return;
-    };
+    let bus = stilra_dbus::testing::TestBus::start()
+        .expect("service test requires a private D-Bus daemon");
     let mut system =
         System::with_bus(Some(bus.peer().bus), std::path::Path::new("/nonexistent")).unwrap();
     // Stopping discovery with no session owned by this adapter is a no-op.
@@ -80,9 +79,7 @@ fn attached_commands_reach_the_service_until_the_bus_is_removed() {
 fn a_stop_during_the_start_of_discovery_follows_its_reply() {
     use stilra_dbus::{Kind, Value, testing};
 
-    let Some(bus) = testing::TestBus::start() else {
-        return;
-    };
+    let bus = testing::TestBus::start().expect("service test requires a private D-Bus daemon");
     let mut bluez = bus.peer();
     let serial = bluez.bus.request_name("org.bluez", 0).unwrap();
     bluez.reply(serial);

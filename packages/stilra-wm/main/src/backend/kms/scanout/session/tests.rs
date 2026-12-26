@@ -131,3 +131,71 @@ fn scan_out_fake_preserves_cursor_plane_for_move_fake_cursor_plane() {
         "move_fake_cursor_plane() must update the retained cursor plane assignment"
     );
 }
+
+#[stilra_unit::test]
+fn a_cursor_refused_on_the_second_monitor_uses_local_coordinates_and_detaches() {
+    use crate::backend::kms::scanout::{Device, FbSource};
+    use std::io;
+    use stilra_sys_vulkan::vk::ScanoutImage;
+
+    struct RejectCursor {
+        plane: u32,
+        position: (Option<u64>, Option<u64>),
+    }
+
+    impl Device for RejectCursor {
+        fn add_fb(&mut self, _: &FbSource<'_>) -> io::Result<u32> {
+            unreachable!()
+        }
+        fn add_target(&mut self, _: &ScanoutImage, _: [u8; 4]) -> io::Result<u32> {
+            unreachable!()
+        }
+        fn remove_fb(&mut self, _: u32) {
+            unreachable!()
+        }
+
+        fn test(&mut self, request: &[Assignment]) -> io::Result<()> {
+            let value = |prop| {
+                request
+                    .iter()
+                    .find(|a| a.plane == self.plane && a.prop == prop)
+                    .map(|a| a.value)
+            };
+            if value(Prop::FbId) != Some(0) {
+                self.position = (value(Prop::CrtcX), value(Prop::CrtcY));
+                return Err(io::Error::other("cursor refused"));
+            }
+            Ok(())
+        }
+    }
+
+    let (harness, _client) = crate::testing::PassHarness::new(false);
+    let (_display, mut state) = harness.into_parts();
+    state.add_outputs(1);
+    state.display_replaced(1, (128, 96), 60_000);
+    let ids = [state.outputs[0].id, state.outputs[1].id];
+    let area = state.outputs[1].canvas;
+    state.split_views(&ids);
+    let hotspot = state.pointer.cursor.image().hotspot;
+    state.pointer.hover.position = (
+        f64::from(area.x + 30 + hotspot.0 as i32),
+        f64::from(area.y + 22 + hotspot.1 as i32),
+    );
+    state.in_view(ids[1], |state| {
+        let model: PlaneModel = "default".parse().unwrap();
+        let scanout = Scanout::new(device::fake_planes(&model), 7, &model);
+        let cursor = scanout
+            .plane(crate::render::planes::Slot::Cursor)
+            .unwrap()
+            .id;
+        state.direct.scanout = Some(scanout);
+        let mut rejecting = RejectCursor {
+            plane: cursor,
+            position: (None, None),
+        };
+        state.scan_out(&mut rejecting, Some(state.fake_cursor()));
+        assert_eq!(rejecting.position, (Some(30), Some(22)));
+        assert!(state.scanout_cursor_refused());
+        assert!(!state.fake_cursor_attached());
+    });
+}

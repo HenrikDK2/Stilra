@@ -16,10 +16,16 @@ use super::{App, theme::Animations};
 
 const DEFAULT_STEP: usize = 2;
 const ZOOM_KEYS: [&str; 2] = ["list-size", "grid-size"];
-const ZOOM_VALUES: [[&str; 4]; 2] = [["34", "38", "42", "52"], ["96", "144", "192", "224"]];
-const GRID_SIZES: [i32; 4] = [96, 144, 192, 224];
+macro_rules! zoom_steps {
+    ($($step:literal),+) => { ([$($step),+], [$(stringify!($step)),+]) };
+}
+const LIST: ([i32; 4], [&str; 4]) = zoom_steps!(34, 38, 42, 52);
+const GRID: ([i32; 4], [&str; 4]) = zoom_steps!(96, 144, 192, 224);
+const ZOOM_VALUES: [[&str; 4]; 2] = [LIST.1, GRID.1];
+const GRID_SIZES: [i32; 4] = GRID.0;
+const LIST_ROWS: [i32; 4] = LIST.0;
 const GRID_ICONS: [i32; 4] = [48, 64, 96, 128];
-const LIST_ROWS: [i32; 4] = [34, 38, 42, 52];
+
 const LIST_ICONS: [i32; 4] = [20, 24, 28, 36];
 
 #[derive(Clone, Copy)]
@@ -209,6 +215,20 @@ impl App {
                 .list
                 .reveal(cursor, self.list.scroll)
                 .clamp(0, self.layout.max_scroll(self.list.entries.visible().len()));
+        }
+    }
+}
+
+#[test]
+fn every_zoom_step_round_trips() {
+    for (mode, values) in ZOOM_VALUES.iter().enumerate() {
+        for (step, value) in values.iter().enumerate() {
+            let mut grid = Grid::default();
+            assert!(grid.setting(ZOOM_KEYS[mode], value));
+            assert_eq!(grid.steps[mode], step);
+            let mut saved = Grid::default();
+            saved.apply_zoom(grid.steps.map(Some));
+            assert_eq!(saved.steps, grid.steps);
         }
     }
 }

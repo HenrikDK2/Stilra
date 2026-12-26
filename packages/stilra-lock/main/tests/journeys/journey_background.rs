@@ -7,7 +7,10 @@ const LOCK_BACKGROUND: Meta = Meta {
     name: "lock_background",
     risk: "The lock displays a disabled image in place of the requested solid background",
     doc: "docs/usage/session.md#session-lock",
-    paths: &["packages/stilra-lock/main/src/background.rs"],
+    paths: &[
+        "packages/stilra-lock/main/src/background.rs",
+        "libs/facade/lock-screen/src/wallpaper/config.rs",
+    ],
     replaces: "",
     ..Meta::DEFAULT
 };
@@ -15,18 +18,23 @@ const LOCK_BACKGROUND: Meta = Meta {
 #[test]
 fn lock_background() {
     let options = Options {
+        outputs: 4,
         desktop: Desktop::Own(
             "the lock paints the case's own solid wallpaper config; a running wallpaper app would replace it",
         ),
         ..Options::default()
     };
+    let width = options.size.0 as usize;
     stilra_journey::run(&LOCK_BACKGROUND, options, |journey| {
         let config = journey.root().join("config/stilra");
         fs::create_dir_all(&config).expect("config directory");
         fs::write(journey.home().join("red.ppm"), "P3 1 1 255 220 0 0").expect("red image");
         fs::write(
             config.join("config"),
-            "wallpaper {\n path = ~/red.ppm\n mode = solid\n color = #0000dc\n}\n",
+            "wallpaper {\n path = ~/red.ppm\n mode = solid\n color = #0000dc\n}\n\
+             wallpaper WM-2 {\n mode = @default\n}\n\
+             wallpaper WM-3 {\n color = @default\n}\n\
+             wallpaper WM-4 {\n color = #1e1e2e\n}\n",
         )
         .expect("solid blue wallpaper");
         let helper = lockgreet::lock_helper(&journey.home());
@@ -38,12 +46,22 @@ fn lock_background() {
         journey.until("lock drawn", |j| {
             lockgreet::printed(j.app(lock), "drawn") > 0
         });
-        let frame = journey.until_frame("lock prompt", |frame| frame.rgb(30, 30) != [0; 3]);
+        let frame = journey.until_frame("lock prompt and all backdrops", |frame| {
+            frame.width == 4 * width && (0..4).all(|n| frame.rgb(n * width + 30, 30) != [0; 3])
+        });
         let [red, green, blue] = frame.rgb(30, 30);
         assert!(
             blue > 100 && red < 8 && green < 8,
             "expected shaded blue, got {red},{green},{blue}"
         );
+        assert_eq!(color(&frame, width + 30), 0, "fill reveals the red image");
+        let reset = frame.rgb(2 * width + 30, 30);
+        assert_eq!(
+            reset,
+            frame.rgb(3 * width + 30, 30),
+            "explicit default color"
+        );
+        assert_ne!(reset, [red, green, blue], "the shared blue was reset");
     });
 }
 stilra_journey::catalog!(LOCK_BACKGROUND, LOCK_CURRENT_SLIDE, LOCK_WALLPAPERS);
@@ -54,7 +72,7 @@ const LOCK_CURRENT_SLIDE: Meta = Meta {
     paths: &[
         "packages/stilra-lock/main",
         "packages/stilra-wallpaper/main",
-        "libs/toolkit/image/src/wallpaper.rs",
+        "libs/toolkit/image/wallpaper/src/wallpaper.rs",
     ],
     ..LOCK_BACKGROUND
 };
@@ -142,7 +160,7 @@ const LOCK_WALLPAPERS: Meta = Meta {
     paths: &[
         "packages/stilra-lock/main",
         "packages/stilra-wallpaper/main",
-        "libs/toolkit/image/src/wallpaper.rs",
+        "libs/toolkit/image/wallpaper/src/wallpaper.rs",
         "libs/facade/lock-screen/src",
     ],
     ..LOCK_BACKGROUND

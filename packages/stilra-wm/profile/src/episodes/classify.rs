@@ -31,6 +31,7 @@ pub struct Features<'a> {
 pub struct Previous {
     kb: Option<i128>,
     ptr: Option<i128>,
+    held: bool,
 }
 
 pub fn features<'a>(context: &Context<'a>, begin: i64, end: i64) -> Features<'a> {
@@ -131,6 +132,10 @@ pub fn classify(features: &Features, previous: &mut Previous) -> (String, Value)
     let switches_ptr = switches(previous.ptr, ptr);
     previous.kb = kb.last().copied().or(previous.kb);
     previous.ptr = ptr.last().copied().or(previous.ptr);
+    if features.button {
+        previous.held = features.held;
+    }
+
     let label = |text: &str| (text.to_owned(), Value::Null);
 
     if let Some(grab) = features.grab {
@@ -158,7 +163,7 @@ pub fn classify(features: &Features, previous: &mut Previous) -> (String, Value)
     }
 
     if features.motion >= POINTER_MOTION_PER_S {
-        return label(if features.held {
+        return label(if previous.held {
             "window move/resize (inferred: pointer drag)"
         } else {
             "pointer motion"

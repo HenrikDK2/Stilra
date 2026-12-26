@@ -2,12 +2,13 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 
-struct Fixture(stilra_os::file_tree::Stage);
+struct Fixture(stilra_os_files::file_tree::Stage);
 
 impl Fixture {
     fn new() -> Self {
-        let stage = stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".stilra-smb-")
-            .unwrap();
+        let stage =
+            stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".stilra-smb-")
+                .unwrap();
         std::fs::create_dir_all(stage.path().join("gvfs")).unwrap();
 
         Self(stage)

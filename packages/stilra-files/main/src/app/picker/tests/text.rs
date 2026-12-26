@@ -27,7 +27,8 @@ fn save_name_editor_is_excluded_outside_its_focus_and_under_menus_or_modal() {
 
     let path = std::env::current_exe().unwrap();
     let mut save = Save::new(path.file_name().unwrap());
-    assert!(save.choose(path.parent().unwrap()).is_none());
+    save.confirm_replacement(path);
+    assert!(save.replacing());
     picker.save = Some(save);
     assert!(picker.active_edit().is_none());
 }
@@ -154,4 +155,33 @@ fn save_editor_uses_shared_press_drag_and_release() {
         }
     ));
     assert!(!edit.pointer_dragging());
+}
+
+#[test]
+fn superseding_save_rejects_late_reply_and_keeps_new_check() {
+    let mut save = Save::new(OsStr::new("a.txt"));
+    save.checking((42, 2, 1));
+    assert_eq!(save.cancel_check(), Some(42));
+    save.checking((43, 2, 1));
+    let path = Path::new("/tmp/a.txt");
+    assert!(!save.accept_check((42, 2, 1), path));
+    assert!(save.accept_check((43, 2, 1), path));
+    assert!(!save.accept_check((43, 2, 1), path));
+}
+
+#[test]
+fn editing_back_to_original_does_not_revive_a_save_check() {
+    let mut picker = picker(OsStr::new("a.txt"));
+    picker.save.as_mut().unwrap().checking((77, 1, 0));
+    for name in ["b", "a.txt"] {
+        let edit = picker.active_edit().unwrap();
+        edit.select_all();
+        assert!(edit.replace(name));
+        assert_eq!(picker.text_changed(), (name == "b").then_some(77));
+    }
+
+    let mut save = picker.save.unwrap();
+    assert_eq!(save.filename(), Some(Path::new("a.txt")));
+    assert!(!save.accept_check((77, 1, 0), Path::new("/tmp/a.txt")));
+    assert!(!save.replacing());
 }

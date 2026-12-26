@@ -1,0 +1,20 @@
+name: Prepare the desktop test host
+description: Enable the Bubblewrap policy and DMA-BUF device used by sandboxed workspace tests.
+runs:
+  using: composite
+  steps:
+    - name: Enable the packaged Bubblewrap sandbox
+      shell: bash
+      run: |
+        sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
+          /etc/apparmor.d/bwrap-userns-restrict
+        sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+        mkdir -p "$RUNNER_TEMP/host-tools"
+        ln -s /usr/bin/bwrap "$RUNNER_TEMP/host-tools/bwrap"
+    - name: Give the tests a DMA-BUF device
+      shell: bash
+      run: |
+        # Some runner kernels have the driver built in: the device is there, without a module.
+        [[ -c /dev/udmabuf ]] || sudo modprobe udmabuf
+        sudo chown "$(id -u):$(id -g)" /dev/udmabuf
+        sudo chmod 0600 /dev/udmabuf

@@ -212,3 +212,67 @@ fn a_reused_cache_image_draws_like_a_new_one() {
         assert!(kept == draw(&mut fresh, id, area, GREEN), "differs at {x}");
     }
 }
+
+#[test]
+fn only_complete_matching_blur_caches_survive() {
+    let Some(mut canvas) = canvas() else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+
+    let kernel = spec(4);
+    let changed = BlurSpec {
+        sigma: kernel.sigma + 1.,
+        ..kernel
+    };
+    let mut uploads = canvas.uploads().unwrap();
+    assert!(uploads.blur_cache(1, FULL, kernel).unwrap());
+    let mut layer = uploads.layer(FULL).unwrap();
+    layer.overwrite(FULL, RED).unwrap();
+    let left = Area {
+        width: FULL.width / 2,
+        ..FULL
+    };
+    let right = Area {
+        x: left.width as i32,
+        ..left
+    };
+    let image = layer.finish();
+    uploads.blur_into(1, image, left, kernel).unwrap();
+    assert!(uploads.cached(1, kernel).is_none());
+
+    let mut layer = uploads.layer(FULL).unwrap();
+    layer.overwrite(FULL, RED).unwrap();
+    let image = layer.finish();
+    uploads.blur_into(1, image, right, kernel).unwrap();
+    assert!(uploads.cached(1, kernel).is_some());
+    assert!(uploads.cached(1, changed).is_none());
+    let mut uploads = canvas.uploads().unwrap();
+    assert!(uploads.blur_cache(1, FULL, kernel).unwrap());
+    assert!(uploads.cached(1, kernel).is_none());
+}
+
+#[test]
+fn smooth_reconstruction_requires_averaged_cells_at_scale_four() {
+    let Some(mut canvas) = canvas() else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+
+    let mut uploads = canvas.uploads().unwrap();
+    for (id, scale, smooth) in [(1, 4, false), (2, 4, true), (3, 2, false)] {
+        let kernel = BlurSpec {
+            smooth,
+            ..spec(scale)
+        };
+        uploads.blur_cache(id, FULL, kernel).unwrap();
+        let mut layer = uploads.layer(FULL).unwrap();
+        layer.overwrite(FULL, RED).unwrap();
+        let image = layer.finish();
+        uploads.blur_into(id, image, FULL, kernel).unwrap();
+        assert!(uploads.cached(id, spec(scale)).is_some());
+        let request = BlurSpec {
+            smooth: true,
+            ..kernel
+        };
+        assert_eq!(uploads.cached(id, request).is_some(), scale != 4 || smooth);
+    }
+}

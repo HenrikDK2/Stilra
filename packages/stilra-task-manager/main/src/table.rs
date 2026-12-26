@@ -30,13 +30,13 @@ fn compare(left_row: &Process, right_row: &Process, column: usize, descending: b
     let order = match column {
         0 => left_row
             .display_name()
-            .bytes()
-            .map(|byte| byte.to_ascii_lowercase())
+            .chars()
+            .flat_map(char::to_lowercase)
             .cmp(
                 right_row
                     .display_name()
-                    .bytes()
-                    .map(|byte| byte.to_ascii_lowercase()),
+                    .chars()
+                    .flat_map(char::to_lowercase),
             ),
         1 => left_row.key.pid.cmp(&right_row.key.pid),
         2 => left_row.status.cmp(right_row.status),

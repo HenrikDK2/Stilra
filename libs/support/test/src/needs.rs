@@ -58,19 +58,20 @@ pub fn needs(case: &str, capability: &str, check: Check) -> bool {
     if let Some(path) = std::env::var_os("STILRA_JOURNEY_SKIPS") {
         let json = json(case, capability, &reason);
 
-        if let Ok(mut file) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-        {
-            let _ = writeln!(file, "{json}");
-        }
+        record_skip(Path::new(&path), &json)
+            .unwrap_or_else(|e| panic!("{case}: write skip evidence {path:?}: {e}"));
     }
-
     false
 }
 
-/// Whether an unmet `capability` must fail: under CI, when declared by the image.
+fn record_skip(path: &Path, json: &str) -> std::io::Result<()> {
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    file.write_all(format!("{json}\n").as_bytes())
+}
+
 fn must_hold(ci: bool, declared: Option<&str>, capability: &str) -> bool {
     ci && match declared {
         Some(list) => list.split(',').any(|item| item.trim() == capability),
@@ -201,4 +202,10 @@ mod tests {
         assert!(check::some(&None::<u8>, "why").is_err());
         assert!(check::exists("/").is_ok());
     }
+}
+
+#[test]
+fn skip_write_failure_reaches_caller() {
+    assert!(record_skip(Path::new("/"), "line").is_err());
+    assert!(record_skip(Path::new("/dev/full"), "line").is_err());
 }

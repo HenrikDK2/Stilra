@@ -64,10 +64,10 @@ impl Blend {
     /// Chroma samples sit at luma `2j + offset / 4`; a luma sample at `p` lies at
     /// chroma coordinate `(4p - offset) / 8` eighths of a chroma sample.
     fn at(luma: usize, offset_quarters: i32, count: usize) -> Self {
-        let eighths = 4 * luma as i32 - offset_quarters;
+        let eighths = 4 * luma as i128 - i128::from(offset_quarters);
         let low = eighths.div_euclid(8);
         let high_weight = eighths.rem_euclid(8) as u32;
-        let last = count as i32 - 1;
+        let last = count as i128 - 1;
 
         Self {
             low: low.clamp(0, last) as usize,

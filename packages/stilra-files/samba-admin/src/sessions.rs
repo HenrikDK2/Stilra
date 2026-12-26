@@ -3,7 +3,7 @@
 //! it is told to close it.
 use crate::{policy, units};
 use std::{fs, io, path::Path};
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 use stilra_samba_admin::{Error, Export, valid_name};
 
 /// Shares to close, written before shares.conf changes and removed once they

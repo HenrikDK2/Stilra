@@ -38,13 +38,24 @@ impl View {
         if !std::mem::take(&mut self.restore) {
             return;
         }
-        if let Some(Hit::Open(Page::Details(_, Some(id)))) = &self.focus
-            && let Some(members) = &network.devices
-            && let Some(index) = members.iter().position(|d| d.id == *id)
-        {
-            self.offset =
-                ((FIRST + index as i32 + 1) * ROW - self.hidden_ids() - self.viewport.height)
+
+        if let Some(Hit::Open(Page::Details(_, Some(id)))) = &self.focus {
+            let index = match &network.peers {
+                Some(peers) => peers.list.iter().position(|peer| peer.id == *id),
+                None => network
+                    .devices
+                    .as_ref()
+                    .and_then(|devices| devices.iter().position(|d| d.id == *id)),
+            };
+
+            if let Some(index) = index {
+                let top = (FIRST + index as i32) * ROW - self.hidden_ids();
+                self.offset = self
+                    .offset
+                    .max(top + ROW - self.viewport.height)
+                    .min(top)
                     .max(0);
+            }
         }
     }
 

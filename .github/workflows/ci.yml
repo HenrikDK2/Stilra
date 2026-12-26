@@ -17,7 +17,6 @@ permissions:
   contents: read
 
 env:
-  CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
   CARGO_INCREMENTAL: '0'
   CARGO_TERM_COLOR: never
   # dev-build's test features; dev-cache test steps pass them (adding -p stilra-network where Cargo
@@ -44,8 +43,13 @@ jobs:
             base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=staging&status=success&per_page=1" \
               --jq '.workflow_runs[0].head_sha // empty' || true)
             if [[ -n "$base" ]] && git fetch --no-tags --depth=1 origin "$base" 2>/dev/null; then
-              if ! git diff --name-only "$base" HEAD | grep -Eqv '^(docs/(agents/|contracts/|development/|usage/)?)?[^/]+\.md$'; then
+              git diff --no-renames --name-only "$base" HEAD > "$RUNNER_TEMP/changed"
+              if grep -Eqv '^(docs/(agents/|contracts/|development/|usage/)?)?[^/]+\.md$' "$RUNNER_TEMP/changed"; then
+                code=true
+              elif [[ $? == 1 ]]; then
                 code=false
+              else
+                exit 1
               fi
             fi
           fi
@@ -86,7 +90,7 @@ jobs:
           compression-level: 1
           retention-days: 1
 
-  # Documentation and harness rules; always run, on the prebuilt tools only.
+  # Documentation rules; always run, on the prebuilt tools only.
   docs:
     needs: tools
     runs-on: ubuntu-24.04
@@ -97,17 +101,15 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
-          submodules: true
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Check documentation and agent harness
+      - name: Check documentation
         shell: bash tools/scripts/dev/run --tee ci-docs -- bash --noprofile --norc -euo pipefail {0}
         run: |
           "$STILRA_DEV_BIN" check-audited-hashes
           "$STILRA_DEV_BIN" lint docs
           "$STILRA_DEV_BIN" check-docs
-          "$STILRA_DEV_BIN" check-harness
           "$STILRA_DEV_BIN" check-docs-sync --base "$STILRA_BASE_SHA"
       - uses: ./.github/actions/command-costs
         if: always()
@@ -133,6 +135,8 @@ jobs:
       - name: Check formatting and repository policy
         shell: bash tools/scripts/dev/run --tee ci-policy -- bash --noprofile --norc -euo pipefail {0}
         run: |
+          STILRA_CHECK_BASE=$(git merge-base "$STILRA_BASE_SHA" HEAD)
+          export STILRA_CHECK_BASE
           cargo fmt --all -- --check
           "$STILRA_DEV_BIN" check-lines
           "$STILRA_DEV_BIN" check-guards
@@ -180,11 +184,22 @@ jobs:
           cargo test --locked --no-run --timings \
             -p stilra-dev -p stilra-tool-common -p stilra-login -p stilra-bench -p stilra-profile \
             -p stilra-trace -p stilra-microbench \
+            -p stilra-sys-runtime -p stilra-sys-mapping -p stilra-os-files -p stilra-trace-resources \
+            -p stilra-dbus-wire -p stilra-pipewire-codec -p stilra-wlclient-transport \
+            -p stilra-samba-admin-api -p stilra-samba-client -p stilra-network-api -p stilra-network-client \
+            -p stilra-app-runtime -p stilra-app-surfaces -p stilra-app-artwork \
+            -p stilra-desktop-entries -p stilra-desktop-launch -p stilra-desktop-picker -p stilra-desktop-search \
+            -p stilra-icons-themes -p stilra-icons-pixels -p stilra-ui-core-paint \
+            -p stilra-ui-controls -p stilra-ui-dialogs -p stilra-ui-lists -p stilra-ui-previews \
+            -p stilra-image-api -p stilra-image-decode -p stilra-image-thumbnail -p stilra-image-wallpaper \
+            -p stilra-image-render -p stilra-image-encode \
+            -p stilra-os-api -p stilra-icons-api -p stilra-desktop-api \
             -p stilra-sys -p stilra-sys-proc -p stilra-sys-net -p stilra-os -p stilra-wlclient -p stilra-app \
             -p stilra-icons -p stilra-image -p stilra-network -p stilra-samba-admin -p files-ops -p stilra-files -p stilra-seek \
             -p stilra-screenshot-editor -p stilra-task-manager -p stilra-ui -p stilra-ui-core -p wm-portal-picker \
             -p stilra-lock -p stilra-panel -p stilra-notifications-daemon -p stilra-polkit-agent \
             -p stilra-greeter -p stilra-polkit -p stilra-mpris -p stilra-bluetooth -p panel-system \
+            -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output -p wm-capture -p wm-kms \
             -p wm-xwayland -p wm-effects -p wm-session -p stilra-input -p stilra-scale \
             --features "$DEV_FEATURES"
@@ -232,6 +247,16 @@ jobs:
             -p stilra-screenshot-editor -p stilra-screenshot -p stilra-task-manager
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
             -p stilra-trace -p stilra-microbench \
+            -p stilra-sys-runtime -p stilra-sys-mapping -p stilra-os-files -p stilra-trace-resources \
+            -p stilra-dbus-wire -p stilra-pipewire-codec -p stilra-wlclient-transport \
+            -p stilra-samba-admin-api -p stilra-samba-client -p stilra-network-api -p stilra-network-client \
+            -p stilra-app-runtime -p stilra-app-surfaces -p stilra-app-artwork \
+            -p stilra-desktop-entries -p stilra-desktop-launch -p stilra-desktop-picker -p stilra-desktop-search \
+            -p stilra-icons-themes -p stilra-icons-pixels -p stilra-ui-core-paint \
+            -p stilra-ui-controls -p stilra-ui-dialogs -p stilra-ui-lists -p stilra-ui-previews \
+            -p stilra-image-api -p stilra-image-decode -p stilra-image-thumbnail -p stilra-image-wallpaper \
+            -p stilra-image-render -p stilra-image-encode \
+            -p stilra-os-api -p stilra-icons-api -p stilra-desktop-api \
             -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app \
             -p stilra-icons -p stilra-image -p stilra-network -p stilra-mpris \
             -p stilra-bluetooth -p files-ops -p stilra-samba-admin -p stilra-files -p stilra-seek \
@@ -244,6 +269,7 @@ jobs:
         run: |
           cargo clippy --locked --no-deps \
             -p stilra-wm -p stilra-portal -p wm-buffer -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
+            -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
             --all-targets -- -D warnings
       - uses: ./.github/actions/command-costs
@@ -277,8 +303,8 @@ jobs:
           cargo nextest run --locked -p stilra-bench --bin stilra-bench --test stress_ref -E \
             'binary(stress_ref) | test(stress_ref::) | test(session::) | test(stress::) | test(micro::)'
           cargo nextest run --locked -p stilra-bench --bin stilra-bench -E 'test(collector::)'
-          cargo nextest run --locked -p stilra-profile -p stilra-trace -p stilra-microbench
-          cargo test --locked --doc -p stilra-trace -p stilra-microbench
+          cargo nextest run --locked -p stilra-profile -p stilra-trace -p stilra-trace-resources -p stilra-microbench
+          cargo test --locked --doc -p stilra-trace -p stilra-trace-resources -p stilra-microbench
       - uses: ./.github/actions/command-costs
         if: always()
         with:
@@ -304,23 +330,29 @@ jobs:
       - name: Check the smoke runner and package scope
         shell: bash tools/scripts/dev/run --tee ci-check-desktop-tooling -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo nextest run --locked -p stilra-dev --bin stilra-dev -E 'test(de_smoke::) | test(package_scope)'
+          cargo nextest run --locked -p stilra-dev --bin stilra-dev -E 'test(de_smoke::) | test(package_scope) | test(crates::thin::)'
       - name: Verify process, transfer and asset owners
         shell: bash tools/scripts/dev/run --tee ci-verify-process-transfer-and-asset-owners -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo nextest run --locked --lib \
+            -p stilra-os-api -p stilra-icons-api -p stilra-desktop-api \
             -p stilra-sys -p stilra-sys-proc -p stilra-os -p stilra-wlclient -p stilra-app -p stilra-icons \
-            -p stilra-image --features "$DEV_FEATURES" -E '
+            -p stilra-os-files -p stilra-wlclient-transport -p stilra-icons-themes -p stilra-icons-pixels \
+            -p stilra-image-thumbnail -p stilra-image -p stilra-network --features "$DEV_FEATURES" -E '
               (package(stilra-sys) & test(fs::)) | (package(stilra-sys-proc) & test(process_output::))
-              | (package(stilra-os) & test(file_tree::tests::)) | package(stilra-wlclient)
-              | (package(stilra-app) & test(timed_overlay::)) | package(stilra-icons)
-              | (package(stilra-image) & test(thumbnail::disk::tests))'
+              | (package(stilra-os-files) & test(file_tree::tests::))
+              | package(stilra-wlclient) | package(stilra-wlclient-transport)
+              | package(stilra-os-api) | package(stilra-icons-api) | package(stilra-desktop-api)
+              | (package(stilra-app) & test(timed_overlay::))
+              | package(stilra-icons-themes) | package(stilra-icons-pixels)
+              | (package(stilra-image-thumbnail) & test(thumbnail::disk::tests))'
       - name: Verify desktop workflow recovery
         shell: bash tools/scripts/dev/run --tee ci-verify-desktop-workflow-recovery -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo nextest run --locked -p stilra-samba-admin -p files-ops -p stilra-files -p stilra-seek \
-            -p stilra-screenshot-editor -p stilra-task-manager --features "$DEV_FEATURES" -E '
-              package(stilra-samba-admin)
+          cargo nextest run --locked -p stilra-samba-admin -p stilra-samba-admin-api -p stilra-samba-client \
+            -p files-ops -p stilra-files -p stilra-seek \
+            -p stilra-screenshot-editor -p stilra-task-manager -p stilra-network -p stilra-image --features "$DEV_FEATURES" -E '
+              package(stilra-samba-admin) | package(stilra-samba-admin-api) | package(stilra-samba-client)
               | (binary_id(files-ops) & (test(fileops::) | test(archiver::)))
               | (binary_id(stilra-files::bin/stilra-files) & (test(app::navigation::metadata::tests)
                 | test(app::picker::tests) | test(app::pathbar::tests)))
@@ -332,11 +364,12 @@ jobs:
       - name: Verify scrolling, reply focus and lock clock updates
         shell: bash tools/scripts/dev/run --tee ci-verify-scrolling-and-focus -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo nextest run --locked -p stilra-ui -p stilra-ui-core -p wm-portal-picker -p stilra-lock \
+          cargo nextest run --locked -p stilra-ui -p stilra-ui-lists -p stilra-ui-dialogs -p stilra-ui-core-paint -p wm-portal-picker -p stilra-lock \
             -p stilra-panel -p stilra-task-manager -p stilra-notifications-daemon -p stilra-network \
             --features "$DEV_FEATURES" -E '
-              ((binary_id(stilra-ui) | binary_id(stilra-ui-core))
-                & (test(scroll::thumb) | test(widgets::scroll_window) | test(widgets::notification)))
+              (binary_id(stilra-ui-core-paint) & test(thumb::tests::))
+              | (binary_id(stilra-ui-lists) & test(widgets::scroll_window))
+              | (binary_id(stilra-ui-dialogs) & test(widgets::notification))
               | (binary_id(wm-portal-picker) & test(pointer::tests::))
               | (binary_id(stilra-lock::bin/stilra-lock) & test(clock_damage_tracks_displayed_minutes))
               | (binary_id(stilra-panel::bin/stilra-panel) & (test(history::tests) | test(stationary_pointer)))
@@ -379,6 +412,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
           save: 'true'
@@ -410,6 +444,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - name: Exercise shared memory
@@ -489,6 +524,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - name: Prepare the native DMA-BUF capture device
@@ -541,7 +577,7 @@ jobs:
             test -r "${icds[0]}"
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
-            cargo nextest run --locked -p stilra-sys --lib -E "test(memory::)" --success-output immediate
+            cargo nextest run --locked -p stilra-sys-mapping --lib -E "test(memory::)" --success-output immediate
             cargo nextest run --locked -p stilra-wm --test unit --run-ignored all --no-capture -E \
               "test(commit::shm_copy::recovery_tests)"
             cargo nextest run --locked -p stilra-wm --test unit --no-capture -E "test(render::direct_source::tests)"
@@ -552,13 +588,15 @@ jobs:
               | (binary_id(wm-gpu) & test(capture::tests)) | binary_id(wm-gpu::readback)
               | (binary_id(wm-buffer) & (test(shm::copies::orphans)
                 | test(truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers)))
-              | binary_id(stilra-sys-vulkan::vk_blit) | binary_id(stilra-sys-vulkan::vk_blur)
-              | binary_id(stilra-sys-vulkan::vk_capture) | binary_id(stilra-sys-vulkan::vk_commit_copy)
-              | binary_id(stilra-sys-vulkan::vk_retention)"
+              | (binary_id(stilra-sys-vulkan::all) & (test(vk_blit::) | test(vk_blur::)
+                | test(vk_capture::) | test(vk_commit_copy::) | test(vk_retention::)
+                | test(vk_hdr_frame::) | test(vk_hdr_ultrawide::)))"
             cargo nextest run --locked --features stilra-sys/test-switches -p stilra-wm --test unit --no-capture -E "
               test(render::gpu::retention::tests) | test(handlers::capture::share::session::tests)
-              | test(capture::hdr::tests)"
-            cargo nextest run --locked -p stilra-trace -p stilra-sys-profiling --lib
+              | test(capture::hdr::tests) | test(render::views::tests::hdr::)
+              | test(render::gpu::test_vulkan::) | test(render::direct::tests::pq_scanout::)
+              | test(render::hdr_surface::gpu_tests::)"
+            cargo nextest run --locked -p stilra-trace -p stilra-trace-resources -p stilra-sys-profiling --lib
             cargo nextest run --locked -p stilra-profile -E "test(resources::)"
           ' 2>&1 | tee "$RUNNER_TEMP/wm-resources.log"
           if grep -F 'skipped:' "$RUNNER_TEMP/wm-resources.log"; then exit 1; fi
@@ -605,6 +643,7 @@ jobs:
           rust: 'true'
           nextest: 'true'
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           apt: libvulkan1 mesa-vulkan-drivers vulkan-tools
           cache: dev
@@ -633,6 +672,7 @@ jobs:
         run: |
           # stilra-wm's unit tests are its `unit` binary; `--lib` would build an empty copy of it.
           cargo nextest run --locked --no-fail-fast \
+            -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output \
             -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session -p stilra-network \
             --features "$DEV_FEATURES" \
@@ -658,6 +698,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - name: Compare exact WM frames in two processes
@@ -712,6 +753,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - name: Verify font settings response
@@ -761,6 +803,7 @@ jobs:
         with:
           apt: bubblewrap apparmor apparmor-profiles
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - name: Enable the packaged Bubblewrap sandbox
@@ -784,6 +827,7 @@ jobs:
           # One checkout per job. Keep its launcher outside the sandbox-writable target
           # so subsequent cases can safely reuse it without repeating Cargo validation.
           export STILRA_LAUNCH_BIN="$host_tools/stilra-launch"
+          cargo build --locked --target-dir .target -p stilra-launch --bin stilra-launch
           install -m 0555 .target/debug/stilra-launch "$STILRA_LAUNCH_BIN"
           for tool in bwrap dbus-daemon; do
             command -v "$tool" >/dev/null
@@ -834,6 +878,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
       - name: Verify isolated Nix component sources
@@ -871,28 +916,55 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
-          submodules: true
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           cache: flow
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '22'
       - name: Test the repository tools
         shell: bash tools/scripts/dev/run --tee ci-test-repository-tools -- bash --noprofile --norc -euo pipefail {0}
         run: |
           $ND cargo nextest run --locked -p stilra-dev -p stilra-tool-common -p stilra-login
           $ND cargo test --locked --doc -p stilra-login
           $ND cargo test --locked --manifest-path tools/devtools/Cargo.toml
-          python3 bin/tests/branch.py
-          node --test .opencode/compact/*.test.ts
+          $ND bash tools/scripts/checks/infra-tests
       - uses: ./.github/actions/command-costs
         if: always()
         with:
           artifact: repo-tools
+
+  workspace-tests:
+    needs: flow-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ND: ${{ github.workspace }}/tools/scripts/dev/nd
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+          devshell: 'true'
+          apt: bubblewrap apparmor apparmor-profiles
+          cache: flow
+      - uses: ./.github/actions/test-host
+      - name: Run the workspace test binaries in the sandbox
+        shell: bash tools/scripts/dev/run --tee ci-workspace-tests -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          $ND bash -euo pipefail <<'SH'
+          export PATH="$RUNNER_TEMP/host-tools:$PATH"
+          cargo fetch --locked
+          "$STILRA_DEV_BIN" test-crates --no-cache --no-doc
+          SH
+          grep -E '^ *Summary \[.*\] [1-9][0-9]* tests? run:' .target/logs/test-crates.log
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: workspace-tests
 
   nixchecks:
     needs: [changes, tools]
@@ -906,6 +978,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
       # nix-fast-build evaluates and builds in parallel and skips outputs a substituter already
       # has; the full-flake evaluation overlaps the build instead of running before it.
@@ -944,6 +1017,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
       # Only derivations missing from every substituter are built; the Cachix action pushes them
       # after the job. Fetching cached outputs here would only be downloaded again by `session`.
       - name: Build session components missing from the binary caches
@@ -973,13 +1047,32 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
+          session-cache: 'true'
       - name: Prepare session cache identity
         id: session-cache-key
         shell: bash tools/scripts/dev/run --tee ci-prepare-session-cache -- bash --noprofile --norc -euo pipefail {0}
         run: tools/scripts/dev/stilra-dev session-cache prepare
+      # Restore a file substituter, never a live store or its database.
+      # Only NARs accepted by the normal Nix signature policy are reusable.
+      - name: Restore session binary cache
+        id: session-restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/session-nars
+          key: ${{ steps.session-cache-key.outputs.key }}
+          restore-keys: ${{ steps.session-cache-key.outputs.prefix }}
       - name: Validate session store before building
+        env:
+          RESTORE_HIT: ${{ steps.session-restore.outputs.cache-hit }}
+          RESTORED_KEY: ${{ steps.session-restore.outputs.cache-matched-key }}
         shell: bash tools/scripts/dev/run --tee ci-validate-session-store -- bash --noprofile --norc -euo pipefail {0}
-        run: tools/scripts/dev/stilra-dev session-cache validate
+        run: |
+          if [[ -n "$RESTORED_KEY" ]]; then
+            test -s "$RUNNER_TEMP/session-nars/nix-cache-info"
+            nix config show substituters | tr ' ' '\n' | grep -Fx "file://$RUNNER_TEMP/session-nars"
+          fi
+          tools/scripts/dev/stilra-dev session-cache validate
       # Substitutes the components from Cachix (Nix checks every NAR hash and signature) and builds
       # anything a shard could not push, such as on a run without the push token.
       - name: Build session driver
@@ -1016,6 +1109,20 @@ jobs:
       - name: Explain session runtime references
         shell: bash tools/scripts/dev/run --tee ci-explain-session-references -- bash --noprofile --norc -euo pipefail {0}
         run: tools/scripts/dev/stilra-dev session-cache references
+      - name: Export verified session closure
+        if: steps.session-restore.outputs.cache-hit != 'true'
+        run: |
+          nix copy --to "file://$RUNNER_TEMP/session-export" "$(readlink -f "$RUNNER_TEMP/stilra-session-driver")"
+          if [[ -d "$RUNNER_TEMP/session-nars" ]]; then
+            mv "$RUNNER_TEMP/session-nars" "$RUNNER_TEMP/session-previous"
+          fi
+          mv "$RUNNER_TEMP/session-export" "$RUNNER_TEMP/session-nars"
+      - name: Save session binary cache
+        if: steps.session-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/session-nars
+          key: ${{ steps.session-cache-key.outputs.key }}
       - name: Keep session evidence
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -1031,6 +1138,32 @@ jobs:
         if: always()
         with:
           artifact: session
+
+  share:
+    needs: [changes, tools, components]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          nix: 'true'
+          apt: acl
+      - name: Exercise file sharing across virtual networks
+        shell: bash tools/scripts/dev/run --tee ci-share -- bash --noprofile --norc -euo pipefail {0}
+        run: |
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          driver=$(nix build --no-link --no-write-lock-file --print-out-paths .#checks.x86_64-linux.share.driver)
+          mkdir -m 700 "$RUNNER_TEMP/share-driver"
+          XDG_RUNTIME_DIR="$RUNNER_TEMP/share-driver" "$driver/bin/nixos-test-driver" -o "$RUNNER_TEMP/share-driver"
+      - uses: ./.github/actions/command-costs
+        if: always()
+        with:
+          artifact: share
 
   advisories:
     needs: [changes, tools]
@@ -1124,9 +1257,11 @@ jobs:
       - de-journeys
       - packages
       - repo-tools
+      - workspace-tests
       - nixchecks
       - components
       - session
+      - share
       - advisories
       - fuzz
     runs-on: ubuntu-24.04
@@ -1154,5 +1289,6 @@ jobs:
         with:
           name: command-costs
           pattern: costs-*
+          separate-directories: true
           delete-merged: true
           retention-days: 14

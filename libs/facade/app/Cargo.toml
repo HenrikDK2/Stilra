@@ -7,41 +7,33 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-stilra-trace.workspace = true
-stilra-log.workspace = true
-stilra-desktop = { workspace = true, optional = true }
-stilra-login = { workspace = true, optional = true }
-stilra-image = { workspace = true, optional = true }
-stilra-icons = { workspace = true, optional = true }
-stilra-os.workspace = true
-stilra-time = { workspace = true, optional = true }
+stilra-app-runtime.workspace = true
+stilra-app-surfaces.workspace = true
+stilra-app-artwork = { workspace = true, optional = true }
+stilra-image-decode = { workspace = true, optional = true }
+stilra-os-api.workspace = true
 stilra-ui = { workspace = true, optional = true }
-stilra-pulse = { workspace = true, optional = true }
-stilra-bluetooth = { workspace = true, optional = true }
-stilra-dbus = { workspace = true, optional = true }
-stilra-network = { workspace = true, optional = true }
-stilra-upower = { workspace = true, optional = true }
 stilra-config = { workspace = true, optional = true }
 stilra-wlclient.workspace = true
 stilra-sys.workspace = true
-stilra-sys-profiling.workspace = true
+stilra-log.workspace = true
 wayland-client = "0.31"
 
 [dev-dependencies]
 stilra-app = { workspace = true, features = ["ui"] }
-stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-os-files.workspace = true
 stilra-test.workspace = true
 
 [features]
-clock = ["dep:stilra-time"]
-lock-watch = ["dep:stilra-login", "dep:stilra-dbus"]
-ui = ["dep:stilra-ui", "dep:stilra-config"]
-image-view = ["ui", "dep:stilra-image"]
-result-artwork = ["dep:stilra-desktop", "dep:stilra-icons", "stilra-image/thumbnail-cache", "stilra-image/svg"]
-audio = ["dep:stilra-pulse"]
-config = ["dep:stilra-config", "stilra-config/watch"]
-dbus = ["dep:stilra-dbus"]
-system-services = ["dbus", "dep:stilra-bluetooth", "dep:stilra-network", "dep:stilra-upower"]
+clock = ["stilra-app-runtime/clock"]
+lock-watch = ["stilra-app-runtime/lock-watch"]
+ui = ["dep:stilra-ui", "dep:stilra-config", "stilra-app-surfaces/ui"]
+image-view = ["ui", "dep:stilra-image-decode"]
+result-artwork = ["dep:stilra-app-artwork"]
+audio = ["stilra-app-runtime/audio"]
+config = ["dep:stilra-config", "stilra-app-runtime/config"]
+dbus = ["stilra-app-runtime/dbus"]
+system-services = ["dbus", "stilra-app-runtime/system-services"]
 
 [dev-dependencies.stilra-microbench]
 workspace = true

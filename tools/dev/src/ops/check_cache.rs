@@ -253,13 +253,13 @@ mod tests {
 
     #[test]
     fn gitlinks_contribute_their_pins_instead_of_directories() {
-        let listing = b"100644 abcd 0\tCargo.toml\x00160000 efgh 0\t.agent-harness\0";
+        let listing = b"100644 abcd 0\tCargo.toml\x00160000 efgh 0\tvendor-component\0";
         let inputs = tracked_inputs(listing).unwrap();
         assert_eq!(inputs.paths, [PathBuf::from("Cargo.toml")]);
-        assert_eq!(inputs.links, [b"160000 efgh 0\t.agent-harness".to_vec()]);
+        assert_eq!(inputs.links, [b"160000 efgh 0\tvendor-component".to_vec()]);
         assert_ne!(
             inputs,
-            tracked_inputs(b"100644 abcd 0\tCargo.toml\x00160000 qrst 0\t.agent-harness\0")
+            tracked_inputs(b"100644 abcd 0\tCargo.toml\x00160000 qrst 0\tvendor-component\0")
                 .unwrap()
         );
     }

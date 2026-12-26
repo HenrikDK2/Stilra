@@ -197,3 +197,16 @@ fn coverage_gives_up_when_the_rest_has_too_many_pieces() {
     assert!(!region.covers(bounds));
     assert!(COMPARED.get() <= MAX_RECTS * MAX_RECTS);
 }
+
+#[test]
+fn full_region_stays_bounded_across_distinct_queries() {
+    let mut region = Region((0..256).map(|x| Rect::new(x, 0, 1, 16)).collect());
+    for x in 0..128 {
+        let bounds = Rect::new(x, 0, 256 - x, 16);
+        region.cache_coverage(bounds);
+        assert!(region.covers(bounds));
+        assert_eq!(region.len(), MAX_RECTS);
+    }
+
+    assert!(!region.covers(Rect::new(0, 0, 257, 16)));
+}

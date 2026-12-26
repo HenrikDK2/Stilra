@@ -5,17 +5,23 @@
 
 mod process;
 mod publication;
+mod readiness;
 
-use process::{exited, signal, start_token, wait_exit, which};
+use crate::common::process::which;
+use process::{exited, send_signal, signal, start_token, wait_exit};
 
 use crate::common::{Result, json::Json, shlex};
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader};
+use std::io::ErrorKind;
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt;
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
+
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Session {
     target: PathBuf,
@@ -93,46 +99,54 @@ impl Session {
             })
     }
 
-    /// The recorded wm process; an error when it is gone or the pid was reused.
-    fn process(&self) -> Result<(u32, String)> {
-        let text =
-            fs::read_to_string(&self.state).map_err(|e| format!("session unavailable: {e}"))?;
+    /// The recorded wm process. Invalid state cannot authorize a signal or a fresh start.
+    fn owner(&self) -> Result<Option<(u32, String)>> {
+        let text = match fs::read_to_string(&self.state) {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(format!("session state {}: {error}", self.state.display())),
+        };
         let json = Json::parse(&text)?;
-        let pid = json
-            .items()
-            .first()
-            .and_then(Json::as_f64)
-            .ok_or("bad process.json")? as u32;
-        let token = json
-            .items()
-            .get(1)
-            .and_then(Json::as_str)
-            .ok_or("bad process.json")?;
+        let [pid, token] = json.items() else {
+            return Err("bad process.json".into());
+        };
 
-        if exited(pid, token) {
-            return Err("session unavailable: session process has exited".into());
+        let pid = pid
+            .as_f64()
+            .filter(|n| n.fract() == 0.0 && *n > 0.0 && *n <= f64::from(i32::MAX))
+            .ok_or("bad process.json pid")? as u32;
+        let token = token
+            .as_str()
+            .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+            .ok_or("bad process.json start token")?;
+
+        if exited(pid, token)? {
+            return Ok(None);
         }
+        Ok(Some((pid, token.into())))
+    }
 
-        Ok((pid, token.into()))
+    fn process(&self) -> Result<(u32, String)> {
+        self.owner()?
+            .ok_or_else(|| "session unavailable: no live session process".into())
     }
 
     fn start(&self, rest: &[String]) -> Result<(u32, String)> {
-        if self.state.exists() {
-            if self.process().is_ok() {
-                return Err("session already running".into());
-            }
-
-            fs::remove_file(&self.state).map_err(|error| {
-                format!(
-                    "remove stale session state {}: {error}",
-                    self.state.display()
-                )
-            })?;
+        let owner = self.owner().map_err(|error| {
+            format!(
+                "remove stale session state {}: {error}",
+                self.state.display()
+            )
+        })?;
+        if owner.is_some() {
+            return Err("session already running".into());
         }
 
         crate::session_runtime::write_standard_config(&self.root)?;
         let log = File::create(self.root.join("stderr")).map_err(|e| e.to_string())?;
         let profile = std::env::var("STILRA_BENCH_PROFILE").unwrap_or_else(|_| "bench-fast".into());
+        let (reader, writer) =
+            UnixStream::pair().map_err(|error| format!("wm readiness: {error}"))?;
         let mut child: Child = self
             .command(self.target.join(profile).join("stilra-wm"))
             .args(["--backend", "headless"])
@@ -141,20 +155,19 @@ impl Session {
             .arg(self.root.join("frame.ppm"))
             .arg("--trace")
             .arg(self.root.join("trace"))
-            .stdout(Stdio::piped())
+            .stdout(Stdio::from(OwnedFd::from(writer)))
             .stderr(log)
             .stdin(Stdio::null())
             .process_group(0)
             .spawn()
             .map_err(|e| format!("wm: {e}"))?;
-        let mut line = String::new();
-        let stdout = child.stdout.take().ok_or("no wm stdout")?;
-        let _ = BufReader::new(stdout).read_line(&mut line);
-
-        if line.trim() != "wm-session" {
-            let _ = child.wait();
-
-            return Err(fs::read_to_string(self.root.join("stderr")).unwrap_or_default());
+        if let Err(error) = readiness::ready(reader, Instant::now() + STARTUP_TIMEOUT) {
+            let error = publication::with_cleanup(&mut child, error);
+            return match fs::read_to_string(self.root.join("stderr")) {
+                Ok(log) if !log.trim().is_empty() => Err(format!("{error}\n{log}")),
+                Ok(_) => Err(error),
+                Err(read) => Err(format!("{error}\nread session stderr: {read}")),
+            };
         }
 
         let owner = publication::publish(&mut child, &self.state)?;
@@ -176,17 +189,17 @@ impl Session {
             return Ok(());
         }
         let (pid, token) = current;
-        signal(pid, "TERM");
+        signal(pid, &token, "TERM")?;
 
-        if !wait_exit(pid, &token, Duration::from_secs(5)) {
-            signal(pid, "KILL");
+        if !wait_exit(pid, &token, Duration::from_secs(5))? {
+            signal(pid, &token, "KILL")?;
 
-            if !wait_exit(pid, &token, Duration::from_secs(5)) {
+            if !wait_exit(pid, &token, Duration::from_secs(5))? {
                 return Err("session failed to exit".into());
             }
         }
 
-        let _ = fs::remove_file(&self.state);
+        fs::remove_file(&self.state).map_err(|e| format!("{}: {e}", self.state.display()))?;
         println!("{}", self.root.join("trace").display());
 
         Ok(())
@@ -203,11 +216,13 @@ impl Session {
 
         let before = identity(&ppm);
         let deadline = Instant::now() + Duration::from_secs(10);
-        signal(pid, "USR1");
+        if !signal(pid, &token, "USR1")? {
+            return Err("session process exited before the frame request".into());
+        }
 
         // The compositor renames a finished PPM into place: a new file identity is the frame.
         while identity(&ppm).is_none() || identity(&ppm) == before {
-            if Instant::now() > deadline || exited(pid, &token) {
+            if Instant::now() > deadline || exited(pid, &token)? {
                 return Err("session unavailable: no frame dumped".into());
             }
 
@@ -278,7 +293,10 @@ impl Session {
 
         if let Some(mut sampler) = sampler {
             // `stilra-profile sandbox` writes its capture directory on SIGTERM.
-            signal(sampler.id(), "TERM");
+            if let Err(error) = send_signal(sampler.id(), "TERM") {
+                eprintln!("{error}");
+            }
+
             let deadline = Instant::now() + Duration::from_secs(30);
 
             while sampler.try_wait().ok().flatten().is_none() && Instant::now() < deadline {

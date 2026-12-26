@@ -89,7 +89,7 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Result<(check::Decision, Optio
     }
     if let (CheckKind::NewDevice, Some(device)) = (decision.kind, decision.device) {
         let waiting = read(devices::WAITING).ok_or(Reason::State)?;
-        let mut waiting = devices::decode_pins(&waiting).unwrap_or_default();
+        let mut waiting = waiting_devices(&waiting)?;
         let list = waiting.entry(user.to_owned()).or_default();
         if !list.contains(&device) {
             list.push(device);
@@ -112,6 +112,16 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Result<(check::Decision, Optio
 }
 
 /// Publish until it works: four tries (no sleeping: real time is off limits here).
+fn waiting_devices(bytes: &[u8]) -> Result<devices::Pins, Reason> {
+    devices::decode_pins(bytes).ok_or(Reason::State)
+}
+
+#[test]
+fn waiting_devices_distinguish_absent_and_corrupt_state() {
+    assert!(waiting_devices(b"").unwrap().is_empty());
+    assert!(matches!(waiting_devices(b"damaged"), Err(Reason::State)));
+}
+
 fn publish_with_backoff<E>(mut publish: impl FnMut() -> Result<(), E>) -> bool {
     if (0..4).any(|_| publish().is_ok()) {
         return true;

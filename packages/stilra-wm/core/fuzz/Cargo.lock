@@ -295,34 +295,53 @@ dependencies = [
  "stilra-color",
  "stilra-font",
  "stilra-log",
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
 ]
-
-[[package]]
-name = "stilra-file-uri"
-version = "0.1.0"
 
 [[package]]
 name = "stilra-font"
 version = "0.1.0"
 dependencies = [
  "harfrust",
- "stilra-image",
- "stilra-os",
+ "stilra-image-thumbnail",
+ "stilra-os-api",
  "stilra-raster",
  "stilra-sys",
 ]
 
 [[package]]
-name = "stilra-image"
+name = "stilra-image-api"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-image-decode"
 version = "0.1.0"
 dependencies = [
  "image-webp",
  "png",
+ "stilra-image-api",
+ "stilra-image-render",
  "stilra-sys",
  "stilra-trace",
  "zune-jpeg",
+]
+
+[[package]]
+name = "stilra-image-render"
+version = "0.1.0"
+dependencies = [
+ "stilra-image-api",
+]
+
+[[package]]
+name = "stilra-image-thumbnail"
+version = "0.1.0"
+dependencies = [
+ "stilra-image-api",
+ "stilra-image-decode",
+ "stilra-sys",
+ "stilra-trace",
 ]
 
 [[package]]
@@ -333,16 +352,15 @@ version = "0.1.0"
 name = "stilra-log"
 version = "0.1.0"
 dependencies = [
- "stilra-sys",
+ "stilra-sys-mapping",
+ "stilra-sys-runtime",
 ]
 
 [[package]]
-name = "stilra-os"
+name = "stilra-os-api"
 version = "0.1.0"
 dependencies = [
- "stilra-file-uri",
  "stilra-sys",
- "stilra-sys-net",
 ]
 
 [[package]]
@@ -360,6 +378,10 @@ version = "0.1.0"
 [[package]]
 name = "stilra-sys"
 version = "0.1.0"
+dependencies = [
+ "stilra-sys-mapping",
+ "stilra-sys-runtime",
+]
 
 [[package]]
 name = "stilra-sys-display"
@@ -369,10 +391,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-sys-mapping"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys-runtime",
+]
+
+[[package]]
 name = "stilra-sys-net"
 version = "0.1.0"
 dependencies = [
- "stilra-sys",
+ "stilra-sys-runtime",
 ]
 
 [[package]]
@@ -394,14 +423,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-sys-runtime"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-trace"
 version = "0.1.0"
 dependencies = [
- "stilra-os",
+ "stilra-os-api",
  "stilra-sys",
  "stilra-sys-net",
  "stilra-sys-proc",
  "stilra-sys-profiling",
+ "stilra-trace-resources",
+]
+
+[[package]]
+name = "stilra-trace-resources"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys-runtime",
 ]
 
 [[package]]
@@ -436,7 +477,14 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 name = "wm-core"
 version = "0.1.0"
 dependencies = [
- "stilra-config",
+ "wm-core-api",
+ "wm-settings",
+]
+
+[[package]]
+name = "wm-core-api"
+version = "0.1.0"
+dependencies = [
  "stilra-input",
  "stilra-log",
  "stilra-scale",
@@ -451,6 +499,17 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "wm-core",
+]
+
+[[package]]
+name = "wm-settings"
+version = "0.1.0"
+dependencies = [
+ "stilra-config",
+ "stilra-input",
+ "stilra-log",
+ "stilra-scale",
+ "wm-core-api",
 ]
 
 [[package]]

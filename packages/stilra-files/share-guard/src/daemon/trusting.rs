@@ -3,7 +3,7 @@
 //! key again on each new connection. Router answers arrive through
 //! [`Jobs`]; until a pinned router answered, its network stays closed.
 use std::{collections::BTreeMap, io, net::IpAddr};
-use stilra_network::{ActiveConnection, ActiveNetworks, Kind};
+use stilra_network_api::{ActiveConnection, ActiveNetworks, Kind};
 use stilra_samba_admin::{
     Network,
     devices::now,

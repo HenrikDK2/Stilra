@@ -1,7 +1,7 @@
 //! Per-phase tables: wall and CPU time, share of the total, and base against head per phase.
 
 use super::Samples;
-use super::phase::{GAP, MAPPED, Phase};
+use super::phase::{EXEC, GAP, MAPPED, Phase};
 use super::sample::{Run, median_noise};
 use crate::micro::report::{Side, row};
 
@@ -19,27 +19,33 @@ fn names(runs: &[Run]) -> Vec<String> {
     names
 }
 
-fn values(runs: &[Run], name: &str, pick: fn(&Phase) -> f64) -> Vec<f64> {
+fn values(runs: &[Run], name: &str, pick: fn(&Phase) -> Option<f64>) -> Vec<f64> {
     runs.iter()
         .flat_map(|run| {
             run.phases
                 .iter()
                 .filter(|phase| phase.name == name)
-                .map(pick)
+                .filter_map(pick)
         })
         .collect()
 }
 
-fn wall(phase: &Phase) -> f64 {
-    phase.wall_ms
+fn wall(phase: &Phase) -> Option<f64> {
+    Some(phase.wall_ms)
 }
 
-fn cpu(phase: &Phase) -> f64 {
+fn cpu(phase: &Phase) -> Option<f64> {
     phase.cpu_ms
 }
 
-fn mega(phase: &Phase) -> f64 {
-    phase.mega.unwrap_or(f64::NAN)
+fn mega(phase: &Phase) -> Option<f64> {
+    phase.mega
+}
+
+/// Only a full entry-to-commit interval can be compared across launches.
+pub(super) fn covered(run: &Run) -> bool {
+    run.phases.first().is_some_and(|phase| phase.name == EXEC)
+        && run.phases.last().is_some_and(|phase| phase.name == MAPPED)
 }
 
 /// One block: every phase with median wall ms, noise, CPU ms and share of the median total.
@@ -53,7 +59,7 @@ fn block(kind: &str, runs: &[Run]) -> Vec<String> {
     let total = median_noise(
         &runs
             .iter()
-            .map(|run| run.phases.iter().map(wall).sum())
+            .map(|run| run.phases.iter().filter_map(wall).sum())
             .collect::<Vec<_>>(),
     )
     .0;
@@ -62,26 +68,45 @@ fn block(kind: &str, runs: &[Run]) -> Vec<String> {
         "phase", "wall ms", "noise", "cpu ms", "share", "Minstr"
     )];
 
+    let complete = runs.iter().filter(|run| covered(run)).count();
+    lines.push(format!(
+        "  {kind}  startup mark coverage {complete}/{}",
+        runs.len()
+    ));
+
     for name in &names {
-        let (median, noise) = median_noise(&values(runs, name, wall));
+        let observed = values(runs, name, wall);
+        if observed.len() != runs.len() {
+            lines.push(format!(
+                "        {name} incomplete ({}/{})",
+                observed.len(),
+                runs.len()
+            ));
+            continue;
+        }
+
+        let (median, noise) = median_noise(&observed);
         let share = if total > 0.0 {
             median / total * 100.0
         } else {
             0.0
         };
-        let spent = median_noise(&values(runs, name, cpu)).0;
 
-        let counted: Vec<f64> = values(runs, name, mega)
-            .into_iter()
-            .filter(|value| !value.is_nan())
-            .collect();
-        let instructions = if counted.is_empty() {
+        let spent = values(runs, name, cpu);
+        let spent = if spent.len() == runs.len() {
+            format!("{:.1}", median_noise(&spent).0)
+        } else {
+            "-".into()
+        };
+
+        let counted = values(runs, name, mega);
+        let instructions = if counted.len() != runs.len() {
             "-".to_owned()
         } else {
             format!("{:.1}", median_noise(&counted).0)
         };
 
-        lines.push(format!("  {:<4}  {name:<12} {median:>9.1} {noise:>6.1}% {spent:>9.1} {share:>6.1}% {instructions:>9}", ""));
+        lines.push(format!("  {:<4}  {name:<12} {median:>9.1} {noise:>6.1}% {spent:>9} {share:>6.1}% {instructions:>9}", ""));
     }
 
     lines.push(format!("  {:<4}  {:<12} {total:>9.1}", "", "total"));
@@ -90,6 +115,31 @@ fn block(kind: &str, runs: &[Run]) -> Vec<String> {
 
 /// Per-phase wall ms of head against base, one row per phase seen by both.
 fn compare(head: &[Run], base: &[Run], kind: &str) -> Vec<String> {
+    let Some(first) = head.first() else {
+        return Vec::new();
+    };
+
+    // An omitted intermediate mark changes the starting point of the next phase.
+    let order = |run: &Run| {
+        run.phases
+            .iter()
+            .map(|phase| phase.name.as_str())
+            .eq(first.phases.iter().map(|phase| phase.name.as_str()))
+    };
+    if base.is_empty() || first.phases.is_empty() && base.iter().all(|run| run.phases.is_empty()) {
+        return Vec::new();
+    }
+
+    if !head
+        .iter()
+        .chain(base)
+        .all(|run| covered(run) && order(run))
+    {
+        return vec![format!(
+            "  {kind} phase comparison unavailable (incomplete or different startup marks)"
+        )];
+    }
+
     let side = |runs: &[Run], name: &str| Side {
         iters: 0,
         ns: values(runs, name, wall),

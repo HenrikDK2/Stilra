@@ -198,13 +198,18 @@ impl Editor {
                 .rect()
                 .is_some_and(|crop| !crop.inset(-9).contains(point.0, point.1))
         {
-            if let Some((area, _)) = &selection.window {
+            let bounds = if let Some((area, _)) = &selection.window {
                 if selection.output != id || !area.contains(point.0, point.1) {
                     return;
                 }
-                selection.crop = stilra_ui::RegionSelection::new(*area);
+                *area
             } else {
-                *selection = Selection::new(id, bounds);
+                bounds
+            };
+
+            let previous = crate::selection::restart(selection, id, bounds);
+            if previous.confirmed {
+                self.previous_crop = Some((previous, self.mode));
             }
         }
 
@@ -283,11 +288,34 @@ impl Editor {
             }
         }
 
+        if self.previous_crop.is_some() && self.controls.cropping() {
+            if self.selection.as_ref().is_some_and(|s| s.confirmed) {
+                self.previous_crop = None;
+            } else {
+                self.cancel_crop();
+            }
+        }
+
         if capture {
             self.start_capture();
         }
     }
 
+    fn cancel_crop(&mut self) {
+        if let Some((previous, mode)) = self.previous_crop.take() {
+            if self.controls.cropping()
+                && let Some(current) = &mut self.selection
+            {
+                crate::selection::restore(current, previous);
+            } else {
+                self.selection = Some(previous);
+            }
+
+            self.focus = None;
+            self.mode = mode;
+            self.controls.stage = crate::toolbar::Stage::Annotation;
+        }
+    }
     fn source_point(&mut self, id: u32, point: Point) -> Option<Point> {
         let bounds = self.bounds(id)?;
         let output = self.displays.outputs().get(id)?.name();

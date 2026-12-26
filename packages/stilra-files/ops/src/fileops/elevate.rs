@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use stilra_os::permissions::{Seen, remove_elevated};
+use stilra_os_files::permissions::{Seen, remove_elevated};
 
 use super::{Answer, Item, Job, Kind, Notice, io};
 

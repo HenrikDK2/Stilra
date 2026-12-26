@@ -1,7 +1,5 @@
 # Troubleshooting
 
-Diagnose and report.
-
 ## First checks
 
 | Problem | Check |
@@ -13,24 +11,21 @@ Diagnose and report.
 
 ## Logs
 
-Logs live in `~/.local/state/stilra/logs`, or `$XDG_STATE_HOME/stilra/logs` when set.
-Set `STILRA_LOG=debug` before starting a session for more detail. Old logs rotate
-automatically.
+Logs use `~/.local/state/stilra/logs`, or `$XDG_STATE_HOME/stilra/logs` when set.
+Set `STILRA_LOG=debug` before login. App logs rotate on open and during idle sweeps. Blocked flushes time out. Optimized builds track Git revisions. Development builds report `dev`.
 
 ## Network folders and sign-in
 
 Files logs mount phases, sign-in prompts, listing counts, cancellation and failures
-in `files.log`. For detail, launch
-`env STILRA_LOG=network=debug files` from your desktop session and reproduce once.
-Include that log and the visible error in reports.
+in `files.log`. Run
+`env STILRA_LOG=network=debug files` in-session and reproduce once.
+Report that log and the visible error.
 Network diagnostics omit passwords, usernames, addresses and server response text.
 
-Failures appear in the Network dialog and a desktop notification when
-the session bus is available. The dialog keeps the reason and retry action if
-notifications fail. A quoted or missing session-bus address is
-reported separately; correct the session environment and sign in again.
+Failures appear in the Network dialog and a desktop notification with a session bus. The dialog keeps the reason and retry action if
+notifications fail. Quoted or missing session-bus addresses get separate diagnostics. Correct the session environment and sign in again.
 
-For backend failures, also inspect
+For backend failures, inspect
 `journalctl --user -b -u gvfs-daemon.service`.
 SMB server sign-in uses the Network dialog. Local administrator approval uses
 [Polkit](session.md#polkit-agent); its registration and restart diagnostics are
@@ -58,5 +53,4 @@ for performance issues.
 ## Known limitations
 
 Stilra is early software; for hardware problems check [display limitations](display.md). Headless and software-rendering tests cannot establish physical
-display latency or hardware GPU behavior. Recheck problems on the current revision;
-earlier captures do not establish current behavior.
+display latency or hardware GPU behavior. Recheck the current revision. Earlier captures cannot establish current behavior.

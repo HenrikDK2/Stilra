@@ -3,7 +3,7 @@
 //! must not each produce a separate warning.
 use crate::System;
 use std::collections::BTreeMap;
-use stilra_network::{Connectivity, Link, LinkEvent};
+use stilra_network_api::{Connectivity, Link, LinkEvent};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NetworkAlert {

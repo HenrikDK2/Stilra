@@ -126,10 +126,7 @@ fn paint_preview(
 }
 
 /// Reuses an empty `Vec`'s heap allocation for a different reference lifetime.
-fn reuse_vec<T, U>(mut vec: Vec<T>) -> Vec<U> {
-    vec.clear();
-    vec.into_iter().map(|_| unreachable!()).collect()
-}
+use crate::render::animated::reuse_vec;
 
 type SceneScratch = (super::occlusion::Visible, Vec<(i8, &'static Surface)>);
 
@@ -311,6 +308,17 @@ pub(super) fn blit(
 
     if visible(scissor) {
         frame.blit(texture, area(place.image), area(scissor), opacity)?;
+    }
+
+    Ok(())
+}
+
+/// The focus handle overlays the client image without reserving any space.
+fn handle(frame: &mut Paint<'_>, place: &Placement, clip: Rect, surface: &Surface) -> Result<()> {
+    let color = surface.decoration.indicator.handle_color;
+    let bar = place.outline.handle_rect().clip(clip);
+    if color[3] != 0 && visible(bar) {
+        frame.fill(area(bar), premultiplied(color))?;
     }
 
     Ok(())

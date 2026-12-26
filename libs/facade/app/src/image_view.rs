@@ -25,7 +25,7 @@ use crate::{
 };
 
 pub use read::neighbors;
-pub use stilra_image::{FORMATS, supported_path};
+pub use stilra_image_decode::{FORMATS, supported_path};
 
 const DURATION_MS: u64 = 220;
 
@@ -146,7 +146,20 @@ impl ImageSource for ImageLoader {
             Vec::new()
         };
         self.prefetch.want(keep, Vec::new());
-        let _ = self.commands.send((self.generation, path.to_owned()));
+        if self
+            .commands
+            .send((self.generation, path.to_owned()))
+            .is_err()
+        {
+            crate::log("image decode", "worker disconnected");
+            self.mailbox
+                .lock()
+                .unwrap()
+                .publish((self.generation, None));
+            if let Err(error) = self.ready.signal(1) {
+                crate::log("image decode readiness", error);
+            }
+        }
 
         self.generation
     }
@@ -204,7 +217,9 @@ impl ImageLoader {
                     if !slot.lock().unwrap().publish((request.0, picture)) {
                         continue;
                     }
-                    if signal.signal(1).is_err() {
+
+                    if let Err(error) = signal.signal(1) {
+                        crate::log("image decode readiness", error);
                         break;
                     }
                 }

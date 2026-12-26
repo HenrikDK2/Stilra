@@ -284,7 +284,8 @@ impl Desktop {
     pub fn processes(&self, comm: &str) -> Vec<u32> {
         self.sandbox
             .as_ref()
-            .map_or_else(Vec::new, |sandbox| sandbox.find(comm))
+            .expect("process observation requires a running sandbox")
+            .find(comm)
     }
 
     /// Kill the compositor with `signal` (a crash) and wait for the session to end.
@@ -302,7 +303,7 @@ impl Desktop {
         self.agent().exit(&name, Duration::from_secs(10))
     }
 
-    /// The session's virtual clock page (layout in libs/platform/sys/src/vclock.rs), shared by
+    /// The session's virtual clock page (layout in libs/platform/sys/runtime/src/vclock.rs), shared by
     /// every process of the session and kept across a compositor restart: virtual time only
     /// grows. Its path inside the sandbox.
     fn clock_page(&self) -> io::Result<String> {

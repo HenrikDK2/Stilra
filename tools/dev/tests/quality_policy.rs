@@ -1,24 +1,9 @@
 //! Real CLI regressions for source size, naming and documentation policy.
 
-mod support;
-
+use crate::support::Repo;
 use std::fmt::Write as _;
-use std::process::Command;
-use support::Repo;
 
-fn check(repo: &Repo, args: &[&str]) -> support::Run {
-    let output = Command::new(env!("CARGO_BIN_EXE_stilra-dev"))
-        .args(args)
-        .current_dir(&repo.dir)
-        .output()
-        .unwrap();
-
-    support::Run {
-        code: output.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-    }
-}
+use crate::check;
 
 #[test]
 fn crate_growth_is_advisory_but_file_limit_still_blocks() {
@@ -29,7 +14,13 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
         "tools/scripts/checks/baselines/error-result-baseline",
         "tools/scripts/checks/baselines/line-limit-exempt",
         "libs/toolkit/image/tests/images/fixture.png",
-        "packages/stilra-wallpaper/main/tests/images/fixture.png",
+        "packages/stilra-wallpaper/main/tests/images/1x1-baseline.jpg",
+        "packages/stilra-wallpaper/main/tests/images/1x1-progressive.jpg",
+        "packages/stilra-wallpaper/main/tests/images/2x1-baseline.jpg",
+        "packages/stilra-wallpaper/main/tests/images/2x1-progressive.jpg",
+        "packages/stilra-wallpaper/main/tests/images/2x2-baseline.jpg",
+        "packages/stilra-wallpaper/main/tests/images/2x2-progressive.jpg",
+        "packages/stilra-wallpaper/main/tests/images/gray.jpg",
         "tools/fixtures/wallpaper.png",
     ] {
         repo.write(name, "");
@@ -55,6 +46,25 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
     assert_eq!(run.code, 0, "{}", run.stderr);
     assert!(run.stdout.contains("crate size advice: tools/sample"));
     assert_eq!(check(&repo, &["check-lines"]).code, 0);
+
+    let missing = "packages/stilra-wallpaper/main/tests/images/gray.jpg";
+    std::fs::remove_file(repo.dir.join(missing)).unwrap();
+    repo.write(&format!("{missing}.preview.jpg"), "");
+    repo.commit("substitute a lookalike for a required fixture");
+    let run = check(&repo, &["check-guards"]);
+    assert_ne!(run.code, 0);
+    assert!(
+        run.stderr
+            .contains(&format!("entry {missing} matches no file")),
+        "{}",
+        run.stderr
+    );
+    assert!(
+        run.stderr
+            .contains(&format!("{missing}.preview.jpg: stored image")),
+        "{}",
+        run.stderr
+    );
 
     let oversized: String = (0..301).fold(String::new(), |mut out, index| {
         let _ = writeln!(out, "const ITEM_{index}: usize = {index};");
@@ -98,9 +108,35 @@ fn quality_checks_names_without_rewriting_formatting() {
     );
 }
 
+fn docs_repo(branch: &str, name: &str) -> Repo {
+    let repo = Repo::new(branch, name);
+    repo.write("AGENTS.md", "Project rules.\n");
+    std::os::unix::fs::symlink("AGENTS.md", repo.dir.join("CLAUDE.md")).unwrap();
+    repo
+}
+
+#[test]
+fn docs_require_a_direct_link_to_the_project_rules() {
+    let repo = docs_repo("test/agent-link", "agent-link");
+    let link = repo.dir.join("CLAUDE.md");
+    let reject = || {
+        let run = check(&repo, &["check-docs"]);
+        assert_eq!(run.code, 1, "{}", run.stderr);
+        assert!(run.stderr.contains("CLAUDE.md must link to AGENTS.md"));
+    };
+    assert_eq!(check(&repo, &["check-docs"]).code, 0);
+    std::fs::remove_file(&link).unwrap();
+    reject();
+    repo.write("CLAUDE.md", "AGENTS.md");
+    reject();
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink("README.md", &link).unwrap();
+    reject();
+}
+
 #[test]
 fn docs_check_keeps_plain_path_references_and_rejects_missing_targets() {
-    let repo = Repo::new("test/paths", "paths");
+    let repo = docs_repo("test/paths", "paths");
     let path = ["docs", "asset.txt"].join("/");
     repo.write(&path, "asset");
     repo.write("tools/scripts/tool", &path);
@@ -115,7 +151,7 @@ fn docs_check_keeps_plain_path_references_and_rejects_missing_targets() {
 
 #[test]
 fn docs_are_reachable_from_project_readmes() {
-    let repo = Repo::new("test/docs", "docs");
+    let repo = docs_repo("test/docs", "docs");
     repo.write("README.md", "[Guide](docs/README.md)\n");
     repo.write(
         "docs/README.md",
@@ -135,7 +171,7 @@ fn docs_are_reachable_from_project_readmes() {
 
 #[test]
 fn docs_word_limit_counts_markdown_markup_and_preserves_input() {
-    let repo = Repo::new("test/docs-length", "docs-length");
+    let repo = docs_repo("test/docs-length", "docs-length");
     // Heading, fences and table contribute thirteen words beyond the code text.
     let exact = format!(
         "# Overview\n\n```text\n{}\n```\n\n| Detail |\n| --- |\n| Value |\n",
@@ -163,8 +199,8 @@ fn docs_word_limit_counts_markdown_markup_and_preserves_input() {
 }
 
 #[test]
-fn docs_word_limit_exempts_only_the_named_reference_data_files() {
-    let repo = Repo::new("test/docs-data", "docs-data");
+fn docs_word_limit_keeps_reference_exemptions_specific() {
+    let repo = docs_repo("test/docs-data", "docs-data");
     let reference = ["docs", "reference"].join("/");
     repo.write("README.md", &format!("[Reference]({reference})\n"));
 
@@ -191,8 +227,32 @@ fn docs_word_limit_exempts_only_the_named_reference_data_files() {
 }
 
 #[test]
+fn roadmap_exemption_is_exact_and_still_checks_links() {
+    let repo = docs_repo("test/docs-roadmap", "docs-roadmap");
+    let roadmap = "docs/roadmap.md";
+    repo.write("README.md", &format!("[Roadmap]({roadmap})\n"));
+    let long = "word ".repeat(401);
+    repo.write(roadmap, &long);
+    let run = check(&repo, &["check-docs"]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+
+    repo.write(roadmap, &format!("{long}[Broken](missing.md)\n"));
+    let run = check(&repo, &["check-docs"]);
+    assert_ne!(run.code, 0);
+    assert!(run.stderr.contains("missing.md"), "{}", run.stderr);
+
+    for sibling in ["Roadmap.md", "roadmap-notes.md", "usage/roadmap.md"] {
+        let path = format!("docs/{sibling}");
+        repo.write(&path, &long);
+        let run = check(&repo, &["doc-budget", roadmap, &path]);
+        assert_eq!(run.code, 0, "{}", run.stderr);
+        assert_eq!(run.stdout.trim(), format!("{path} 401/400 (1 OVER)"));
+    }
+}
+
+#[test]
 fn docs_word_limit_is_400_for_agent_pages_too() {
-    let repo = Repo::new("test/docs-agents-cap", "docs-agents-cap");
+    let repo = docs_repo("test/docs-agents-cap", "docs-agents-cap");
     let role = ["docs", "agents", "roles", "worker.md"].join("/");
     let normal = ["docs", "normal.md"].join("/");
     repo.write("README.md", &format!("[Normal]({normal})\n"));
@@ -219,7 +279,7 @@ fn docs_word_limit_is_400_for_agent_pages_too() {
 
 #[test]
 fn docs_word_limit_ignores_other_repository_markdown_and_non_markdown() {
-    let repo = Repo::new("test/docs-scope", "docs-scope");
+    let repo = docs_repo("test/docs-scope", "docs-scope");
     let asset = ["docs", "asset.txt"].join("/");
     repo.write("README.md", &format!("[Asset]({asset})\n"));
 
@@ -234,7 +294,7 @@ fn docs_word_limit_ignores_other_repository_markdown_and_non_markdown() {
 
 #[test]
 fn docs_word_limit_reports_unreadable_markdown() {
-    let repo = Repo::new("test/docs-unreadable", "docs-unreadable");
+    let repo = docs_repo("test/docs-unreadable", "docs-unreadable");
     let readme = repo.dir.join("README.md");
     std::fs::write(&readme, [b'#', b' ', 0xff]).unwrap();
     let run = check(&repo, &["check-docs"]);
@@ -250,7 +310,7 @@ fn docs_word_limit_reports_unreadable_markdown() {
 
 #[test]
 fn docs_word_limit_allows_deleted_documents() {
-    let repo = Repo::new("test/docs-deleted", "docs-deleted");
+    let repo = docs_repo("test/docs-deleted", "docs-deleted");
     let guide = ["docs", "old-guide.md"].join("/");
     repo.write("README.md", &format!("[Guide]({guide})\n"));
     repo.write(&guide, "Old guide\n");
@@ -261,3 +321,5 @@ fn docs_word_limit_allows_deleted_documents() {
     let run = check(&repo, &["check-docs"]);
     assert_eq!(run.code, 0, "{}", run.stderr);
 }
+
+mod readability;

@@ -2,7 +2,7 @@
 
 mod cargo;
 mod changed;
-mod diff;
+mod iteration;
 mod journeys;
 mod load;
 mod mutate;
@@ -28,22 +28,22 @@ macro_rules! sayln {
 pub(crate) use {say, sayln};
 
 const HELP: &str = "\
-kit: self-review tools; run through bin/mutate, bin/load, bin/slowest, bin/profile, bin/diff.
-  bin/diff [BASE] FILE                        one file's changes since BASE (origin/dev), 200 lines
-  bin/mutate FILE:LINE OLD NEW -- TEST_ARGS   do the tests catch this edit? (scratch copy)
-  bin/load N -- CMD...                        CMD beside N busy loops; slowest tests
-  bin/slowest [--base REF] [--min SECS]       changed crates' tests twice at once; slow ones
-  bin/slowest --record NAME|all               record the journeys whose name contains NAME
-  bin/profile [--top N] -- CMD...             perf record CMD; hottest symbols";
+Stilra self-review tools:
+  just mutate FILE:LINE OLD NEW -- TEST_ARGS   do the tests catch this edit? (scratch copy)
+  just iteration [--help]                      edit-to-answer timings in a scratch copy
+  just load N -- CMD...                        CMD beside N busy loops; slowest tests
+  just slowest [--base REF] [--min SECS]       changed crates' tests twice at once; slow ones
+  just slowest --record NAME|missing|all       record by substring, unrecorded journeys or all
+  just profile [--top N] -- CMD...             perf record CMD; hottest symbols";
 
 /// What a tool returns: its exit code, or a message for a usage or setup error.
 pub type Outcome = Result<u8, String>;
 
-/// The repository root, which the `bin/` wrappers pass through `dev-env`.
+/// The repository root, which the Just recipes pass through `dev-env`.
 pub fn root() -> Result<PathBuf, String> {
     std::env::var_os("KIT_ROOT")
         .map(PathBuf::from)
-        .ok_or_else(|| "KIT_ROOT is unset; run kit through bin/".to_string())
+        .ok_or_else(|| "KIT_ROOT is unset; use the corresponding just recipe".to_string())
 }
 
 /// Splits `ARGS... -- CMD...`; the command must not be empty.
@@ -69,10 +69,10 @@ fn dispatch(args: &[String], out: &mut String) -> u8 {
     let outcome = match args.split_first() {
         Some((tool, rest)) => match tool.as_str() {
             "mutate" => mutate::main(rest, out),
+            "iteration" => iteration::main(rest, out),
             "load" => load::main(rest, out),
             "slowest" => slowest::main(rest, out),
             "profile" => profile::main(rest, out),
-            "diff" => diff::main(rest, out),
             "--help" | "-h" => {
                 sayln!(out, "{HELP}");
                 Ok(0)
@@ -87,7 +87,7 @@ fn dispatch(args: &[String], out: &mut String) -> u8 {
     })
 }
 
-/// The report goes to the file `KIT_REPORT` names (bin/kit sets it, as bin/run hides
+/// The report goes to the file `KIT_REPORT` names (tools/devtools/review sets it, as execute hides
 /// output), else to stdout.
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -138,7 +138,8 @@ mod tests {
         assert!(out.contains("not a loop count"), "{out}");
         let mut out = String::new();
         assert_eq!(dispatch(&words("--help"), &mut out), 0);
-        assert!(out.contains("bin/mutate"));
+        assert!(out.contains("just mutate"));
+        assert!(out.contains("just slowest --record NAME|missing|all"));
     }
 
     #[test]

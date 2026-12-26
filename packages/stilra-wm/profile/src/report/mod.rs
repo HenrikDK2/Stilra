@@ -4,6 +4,7 @@
 mod build;
 mod markdown;
 pub(crate) mod progress;
+mod publication;
 
 use crate::events::Analyzer;
 use crate::json::{self, Dict, Style, Value};
@@ -51,9 +52,7 @@ pub fn read_json(path: &Path) -> io::Result<Value> {
 /// (never follows a symlink at the temp path; report reruns can overlap).
 pub fn atomic(directory: &Path, name: &str, contents: &[u8]) -> io::Result<()> {
     crate::host::validate_name(name, "file name")?;
-    stilra_os::AtomicWrite::private(directory.join(name))
-        .without_sync()
-        .write(contents)
+    stilra_os::AtomicWrite::private(directory.join(name)).write(contents)
 }
 
 /// `json.dumps(value, indent=2) + "\n"`.
@@ -123,7 +122,9 @@ pub fn report(directory: &Path, runtime: Option<&Path>) -> io::Result<Value> {
     } else {
         directory.to_path_buf()
     };
-    let directory = directory.as_path();
+    publication::rebuild(&directory, || assemble(&directory, runtime))
+}
+fn assemble(directory: &Path, runtime: Option<&Path>) -> io::Result<Value> {
     let samples = jsonl(&directory.join("samples.jsonl"))?;
     let mut frames = jsonl(&directory.join("frames.jsonl"))?;
     let mut capture = read_json(&directory.join("capture.json"))?;

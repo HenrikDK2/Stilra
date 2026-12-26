@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use stilra_os::private_socket;
+use stilra_os_api::private_socket;
 use stilra_sys::{event::Poll, file_limit};
 
 pub const TOKEN: u64 = (1 << 57) + 17;

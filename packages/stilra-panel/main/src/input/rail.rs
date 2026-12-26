@@ -69,6 +69,9 @@ impl State {
         };
         let kind = rail.widgets[index].kind;
 
+        if screen.scroll_target != Some(index) {
+            screen.scroll_target = None;
+        }
         if let Kind::Tray(id) = kind {
             return screen.tray_pointer(id, index, self.seat.serial(), event);
         }
@@ -185,7 +188,9 @@ fn menu_event(
 
 /// Wheel over a switcher pill or an app tile: next or previous workspace or window.
 fn scroll(screen: &mut crate::Screen, index: usize, vertical: f64) {
-    if screen.scroll_total.signum() != vertical.signum() {
+    if screen.scroll_target.replace(index) != Some(index)
+        || screen.scroll_total.signum() != vertical.signum()
+    {
         screen.scroll_total = 0.;
     }
 
@@ -275,4 +280,52 @@ pub(super) fn activate_rail(screen: &mut crate::Screen, index: Option<usize>, or
     } else {
         screen.set_drawer(Some(view));
     }
+}
+
+#[test]
+fn wheel_steps_belong_to_one_target() {
+    let mut screen = super::keyboard::test_screen();
+    scroll(&mut screen, 0, 6.);
+    scroll(&mut screen, 1, 6.);
+    assert!(screen.rail_actions.is_empty());
+    scroll(&mut screen, 1, 4.);
+    assert_eq!(screen.rail_actions.len(), 1);
+}
+
+/// Middle click on an app tile: another window of the app.
+pub(super) fn middle_click(screen: &mut crate::Screen) {
+    let Some(rail) = &screen.rail else { return };
+    let Some(index) = rail.pointer.hovered() else {
+        return;
+    };
+
+    screen
+        .rail_actions
+        .extend(crate::rail::rail_actions::middle(rail, index));
+}
+
+pub(super) fn activate_tray(screen: &mut crate::Screen, key: u32, serial: u32) -> bool {
+    use stilra_input::keys::{KEY_ENTER, KEY_KEYPAD_ENTER, KEY_SPACE};
+    if screen.drawer.is_none()
+        && matches!(key, KEY_ENTER | KEY_KEYPAD_ENTER | KEY_SPACE)
+        && let Some(rail) = &screen.rail
+        && let Some(index) = rail.focus.current()
+        && let Some(widget) = rail.widgets.get(index).filter(|widget| !widget.invisible())
+        && let crate::rail::widgets::Kind::Tray(id) = widget.kind
+    {
+        let (x, y) = widget.rect.center();
+        screen.tray_pointer(
+            id,
+            index,
+            serial,
+            stilra_wlclient::PointerEvent::Button {
+                button: stilra_wlclient::BUTTON_LEFT,
+                pressed: true,
+                x: x.into(),
+                y: y.into(),
+            },
+        );
+        return true;
+    }
+    false
 }

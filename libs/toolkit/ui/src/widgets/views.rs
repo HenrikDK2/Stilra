@@ -195,14 +195,7 @@ impl ItemPreview<'_> {
                 return;
             }
 
-            let ratio =
-                (f64::from(area.width) / width as f64).min(f64::from(area.height) / height as f64);
-            let fitted = area.place(
-                (width as f64 * ratio) as i32,
-                (height as f64 * ratio) as i32,
-                0.5,
-                0.5,
-            );
+            let fitted = crate::image_bounds(area, (width, height));
             self.paint(brush, fitted, 10, 35);
         } else {
             brush.painter.fill(area, 12, brush.theme.card);
@@ -279,3 +272,20 @@ impl ItemPreview<'_> {
 
 /// Distance from a list item's left edge to its artwork.
 pub const ITEM_ICON_INSET: i32 = 7;
+
+#[test]
+fn thin_thumbnails_paint_a_center_line() {
+    use crate::{Painter, Shapes, Text, Theme};
+    let mut shapes = Shapes::default();
+    let mut text = Text::hermetic();
+    for size in [(1, 1000), (1000, 1)] {
+        let mut pixels = [0; 25];
+        let mut painter = Painter::new(&mut pixels, (5, 5), 1, &mut shapes);
+        ItemPreview::Image(size, &[u32::MAX; 1000]).paint_thumbnail(
+            &mut painter.widgets(&mut text, &Theme::default()),
+            Rect::new(0, 0, 5, 5),
+        );
+        assert_ne!(pixels[12], 0);
+        assert_eq!(pixels[0], 0);
+    }
+}

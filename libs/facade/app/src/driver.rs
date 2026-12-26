@@ -145,23 +145,31 @@ macro_rules! shell_client {
             }
 
             fn configure(&mut self, size: $crate::Size) {
-                let previous = (self.size, self.configured);
-
-                if size.width > 0 {
-                    self.size.width = size.width;
-                }
-
-                if size.height > 0 {
-                    self.size.height = size.height;
-                }
-
+                self.dirty |= Self::configure_size(
+                    &mut self.size,
+                    size,
+                    self.configured,
+                    matches!(self.role, $crate::Role::Layer(_)),
+                );
                 self.configured = true;
+            }
 
-                // A focus change configures only the activated state, which the
-                // driver does not draw: repainting would resend the whole window.
-                if previous != (self.size, self.configured) {
-                    self.dirty = true;
+            fn configure_size(
+                current: &mut $crate::Size,
+                size: $crate::Size,
+                configured: bool,
+                layer: bool,
+            ) -> bool {
+                let previous = *current;
+                if size.width > 0 {
+                    current.width = size.width;
                 }
+                if size.height > 0 {
+                    current.height = size.height;
+                }
+                // A repeated layer configure requests a fresh copy. Windows
+                // also configure on activation alone.
+                layer || !configured || previous != *current
             }
 
             fn apply(&mut self, action: $crate::Action) {

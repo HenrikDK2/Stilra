@@ -17,17 +17,11 @@ fn canvas() -> Option<(Udmabuf, Canvas)> {
         return None;
     };
 
-    let canvas = Device::open(0)
-        .and_then(|device| QuadPipelines::new(Rc::new(device)))
-        .and_then(|graphics| Canvas::new(Rc::new(graphics), 64, 48));
-
-    match canvas {
-        Ok(canvas) => Some((device, canvas)),
-        Err(error) => {
-            eprintln!("skipped: no Vulkan device: {error}");
-            None
-        }
-    }
+    let vk = Device::open(0)
+        .inspect_err(|error| eprintln!("skipped: {error}"))
+        .ok()?;
+    let graphics = QuadPipelines::new(Rc::new(vk)).unwrap();
+    Some((device, Canvas::new(Rc::new(graphics), 64, 48).unwrap()))
 }
 
 /// The wm's startup check passes on a device that copies from udmabuf sources, and
@@ -73,6 +67,11 @@ fn copies_outside_the_wrapped_range_are_refused() {
 
     let mut uploads = canvas.uploads().unwrap();
     uploads.texture(3, 32, 65, true).unwrap();
+    let graphics = QuadPipelines::new(Rc::new(Device::open(0).unwrap())).unwrap();
+    let mut other = Canvas::new(Rc::new(graphics), 32, 64).unwrap();
+    let mut foreign = other.uploads().unwrap();
+    foreign.texture(3, 32, 64, true).unwrap();
+    assert!(foreign.write_shm(3, area(32, 64), &source, 0, 128).is_err());
 
     assert!(uploads.write_shm(3, area(32, 64), &source, 0, 128).unwrap());
     // One row too many, a start past the first byte, a stride wider than declared,
@@ -104,21 +103,8 @@ fn shm_buffers_copy_into_textures_on_the_gpu() {
 
     const ID: u32 = 9;
 
-    let Ok(device) = Udmabuf::open() else {
-        eprintln!("skipped: /dev/udmabuf does not open");
+    let Some((device, mut canvas)) = canvas() else {
         return;
-    };
-
-    let canvas = Device::open(0)
-        .and_then(|device| QuadPipelines::new(Rc::new(device)))
-        .and_then(|graphics| Canvas::new(Rc::new(graphics), 64, 48));
-
-    let mut canvas = match canvas {
-        Ok(canvas) => canvas,
-        Err(error) => {
-            eprintln!("skipped: no Vulkan device: {error}");
-            return;
-        }
     };
 
     // Firefox-shaped (stride = width * 4, not a multiple of 256) and a padded stride
@@ -128,8 +114,10 @@ fn shm_buffers_copy_into_textures_on_the_gpu() {
         let row = width as usize * 4;
         let span = stride * (height as usize - 1) + row;
         let pool = anonymous_file().unwrap();
-        pool.set_len((offset + span as u64).next_multiple_of(4096))
-            .unwrap();
+        pool.set_len(
+            (offset + span as u64).next_multiple_of(stilra_sys::memory::page_size() as u64),
+        )
+        .unwrap();
         stilra_sys::memory::seal_size(&pool).unwrap();
 
         let line = |y: usize, salt: u8| -> Vec<u8> {
@@ -217,21 +205,8 @@ fn shm_buffers_copy_into_textures_on_the_gpu() {
 
 #[test]
 fn shm_buffers_import_as_linear_images() {
-    let Ok(device) = Udmabuf::open() else {
-        eprintln!("skipped: /dev/udmabuf does not open");
+    let Some((device, canvas)) = canvas() else {
         return;
-    };
-
-    let canvas = Device::open(0)
-        .and_then(|device| QuadPipelines::new(Rc::new(device)))
-        .and_then(|graphics| Canvas::new(Rc::new(graphics), 64, 48));
-
-    let canvas = match canvas {
-        Ok(canvas) => canvas,
-        Err(error) => {
-            eprintln!("skipped: no Vulkan device: {error}");
-            return;
-        }
     };
 
     // (width, height, stride, offset): Firefox at scale 2, a 256-padded stride (Qt),
@@ -246,7 +221,7 @@ fn shm_buffers_import_as_linear_images() {
     for (width, height, stride, offset) in cases {
         let span = u64::from(stride) * u64::from(height - 1) + u64::from(width) * 4;
         let pool = anonymous_file().unwrap();
-        pool.set_len((offset + span).next_multiple_of(4096))
+        pool.set_len((offset + span).next_multiple_of(stilra_sys::memory::page_size() as u64))
             .unwrap();
         stilra_sys::memory::seal_size(&pool).unwrap();
 

@@ -303,3 +303,5 @@ fn a_directory_and_a_live_list_together_show_the_live_rows() {
     let view = shown(&data);
     assert!(view.targets.iter().any(|(_, h)| *h == row("2222222222")));
 }
+
+mod refresh;

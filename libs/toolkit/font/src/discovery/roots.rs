@@ -3,7 +3,7 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use stilra_os::xdg;
+use stilra_os_api::xdg;
 
 /// NixOS fontconfig cache listing font store paths.
 const NIXOS_FONT_CONFIG: &str = "/etc/fonts/conf.d/00-nixos-cache.conf";

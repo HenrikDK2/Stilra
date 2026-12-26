@@ -30,7 +30,7 @@ pub struct Marks {
     /// Slot whose detail card shows under it.
     pub open: Option<(usize, f32)>,
     /// Battery level and charging state for the header pill.
-    pub battery: Option<(u8, bool)>,
+    pub battery: Option<panel_system::battery::Battery>,
     pub usage: Option<stilra_os::usage::Usage>,
     pub actions: drawer::Header,
 }
