@@ -59,9 +59,7 @@ fn write_threads(out: &mut impl Write) -> io::Result<()> {
 /// `[start,end,file_offset,path]` for each executable file mapping.
 fn write_maps(out: &mut impl Write, maps: &str) -> io::Result<()> {
     let mut paths = Vec::new();
-    for map in maps
-        .lines()
-        .filter_map(super::super::modules::parse)
+    for map in stilra_trace_resources::modules::mappings(maps)
         .filter(|map| map.executable && map.path.starts_with('/'))
     {
         if !paths.is_empty() {

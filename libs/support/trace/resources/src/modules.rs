@@ -26,7 +26,12 @@ pub struct Mapping<'a> {
     pub path: &'a str,
 }
 
-pub(super) fn parse(line: &str) -> Option<Mapping<'_>> {
+/// Parse the map headers in either `maps` or `smaps`, borrowing paths from the input.
+pub fn mappings(text: &str) -> impl Iterator<Item = Mapping<'_>> {
+    text.lines().filter_map(parse)
+}
+
+fn parse(line: &str) -> Option<Mapping<'_>> {
     let mut fields = line.splitn(6, char::is_whitespace);
     let (range, perms, offset) = (fields.next()?, fields.next()?, fields.next()?);
     let path = fields.nth(2).map_or("", str::trim);

@@ -60,3 +60,26 @@ fn modules_record_the_build_id_and_executable_base_of_each_binary() {
     assert!(String::from_utf8(ids).unwrap().ends_with(r#":"deadbeef""#));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn process_maps_preserve_executable_offsets_paths_and_missing_ids() {
+    let maps = concat!(
+        "1000-2000 r--p 0000 00:01 1 /gone file (deleted)\n",
+        "2000-3000 r-xp 1000 00:01 1 /gone file (deleted)\n",
+        "malformed\n",
+        "4000-5000 r-xp 0000 00:00 0 [vdso]\n",
+    );
+    let mut output = Vec::new();
+    let rows = stilra_trace_resources::modules::mappings(maps);
+    write_modules(&mut output, rows).unwrap();
+    assert_eq!(
+        output,
+        br#"{"path":"/gone file (deleted)","base":"0x1000","end":"0x3000","exec_base":"0x2000"}"#
+    );
+    let mut ids = Vec::new();
+    let executable = stilra_trace_resources::modules::mappings(maps)
+        .filter(|mapping| mapping.executable && mapping.path.starts_with('/'))
+        .map(|mapping| mapping.path);
+    write_build_ids(&mut ids, executable).unwrap();
+    assert!(ids.is_empty());
+}

@@ -144,7 +144,5 @@ pub fn write_sites(
 /// Load base, executable base, end and build id of every file-backed mapping in this process.
 fn write_modules(out: &mut impl Write) -> io::Result<()> {
     let maps = std::fs::read_to_string("/proc/self/maps")?;
-    let mappings = maps.lines().filter_map(super::modules::parse);
-
-    super::write_modules(out, mappings)
+    super::write_modules(out, stilra_trace_resources::modules::mappings(&maps))
 }

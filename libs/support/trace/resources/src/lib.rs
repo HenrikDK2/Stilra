@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 use std::io::{self, Write};
 
+pub mod modules;
 pub mod resources;
 
 /// Write a JSON string without allocating an escaped copy.
