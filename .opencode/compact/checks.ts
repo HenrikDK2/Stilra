@@ -9,7 +9,7 @@ import { checkShellCommand, fillNames, supportedCargo, supportedCheck, type Stag
 const EDITING = new Set(["worker", "runner"])
 const CARGO = /^\s*((?:[A-Za-z_]\w*=[\w./:,@+-]*[ \t]+)*)(?:timeout[ \t]+(\d+(?:\.\d+)?)s?[ \t]+)?(cargo[ \t][^\n]*?)(?:[ \t]+2>&1)?\s*$/
 const WRAPPER = /\bbin\/agent (?:run|check)[ \t]+(?:--(?:raw|force|(?:format|timeout)(?:=|[ \t]+)\S+)[ \t]+)*(?:--[ \t]+)?(?=[^-\s])/g
-const CAPTURED = /^(?:bin\/run )?cargo\b|^node --test\b|\bunittest\b|^git diff\b/
+const CAPTURED = /^(?:bin\/run )?cargo\b|^node --test\b|\bunittest\b|^(?:python3 -m )?pytest\b|^git diff\b/
 // Filters that only shorten the output. The digest is short already.
 const SHORTENS = /^\s*(?:tail|head)(?:\s+-?[\w=-]+)*\s*$/
 // Output the agent asked to see, not only whether the check passed.
@@ -70,6 +70,9 @@ const BOUND = /^(AGENT_FORCE=1 )?(?:bin\/agent (?:run --format check|check)( --f
 /** A committed check, plain or wrapped, runs through bin/agent so that a pass is stored. */
 const boundPlan = (command: string, role: string, root: string): Plan | undefined => {
   const [, env = "", flag = "", inner = ""] = BOUND.exec(plain(command)) ?? []
+  // The worker's built-in capture only accepts Cargo. Keep test runners plain
+  // even if an otherwise unsupported invocation is also a committed check.
+  if (role === "worker" && /^(?:node --test|python3 -m unittest|(?:python3 -m )?pytest)(?: |$)/.test(inner)) return
   if (supportedCargo(inner) || supportedCheck(inner) || !boundChecks(root).includes(inner)) return
   const agent = path.join(root, "bin/agent")
   if (!existsSync(agent)) return

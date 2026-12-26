@@ -1,7 +1,33 @@
 {
+  "skillListingMaxDescChars": 120,
+  "disableClaudeAiConnectors": true,
+  "enableArtifact": false,
+  "enableWorkflows": false,
+  "autoCompactWindow": 400000,
+  "modelSettings": { "claude-haiku-5-5": { "autoCompactWindow": 90000 } },
+  "env": { "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "2" },
+  "permissions": {
+    "deny": ["mcp__claude-artifacts", "mcp__plugin_claude-platform_docs", "mcp__easel", "NotebookEdit", "WrapUp",
+      "mcp__claude-code-remote__create_trigger", "mcp__claude-code-remote__update_trigger", "mcp__claude-code-remote__delete_trigger",
+      "mcp__claude-code-remote__fire_trigger", "mcp__claude-code-remote__get_trigger", "mcp__claude-code-remote__list_triggers",
+      "mcp__claude-code-remote__list_computer_folders", "mcp__claude-code-remote__request_computer_folder"]
+  },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "h=\"$CLAUDE_PROJECT_DIR\"/.agent-harness/lib/claude-lookups.mjs; [ ! -f \"$h\" ] || ! command -v node >/dev/null || node \"$h\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
+        "matcher": "startup|clear|compact",
         "hooks": [
           {
             "type": "command",

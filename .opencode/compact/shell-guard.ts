@@ -398,6 +398,13 @@ const applySetPipefail = (words: string[], current: boolean): boolean => {
   return next
 }
 
+const ASSIGN_Y = /([A-Za-z_]\w*)=([\w./@+-]+)[ \t]*(?=[\n;]|&&)/y
+const SEP_Y = /(?:\|\||&&|\|&|[|;&\n)])?/y
+const REDIRECT_Y = /(?:\d*|&)([<>])([<>&|]*)\s*((?:'[^'\n]*'|"[^"\n]*"|[^\s;|)'"])*)/y
+const REDIR_FD_RE = /^(?:\d*|&)/
+const SAFE_REDIR_Y = />[>|]?\s*(?:\/dev\/null|&\d)/y
+const PASSED_ON_Y = /[ \t]*(?:\|(?!\|)|(?:&|1)?>(?!&\d)(?![ \t]*\/dev\/null))/y
+
 const collectTopLevelAssignments = (command: string): { name: string; value: string }[] => {
   const found: { name: string; value: string }[] = []
   const len = command.length
@@ -434,7 +441,8 @@ const collectTopLevelAssignments = (command: string): { name: string; value: str
     }
 
     if (atStart && parenDepth === 0) {
-      const assign = /^([A-Za-z_]\w*)=([\w./@+-]+)[ \t]*(?=[\n;]|&&)/.exec(command.slice(i))
+      ASSIGN_Y.lastIndex = i
+      const assign = ASSIGN_Y.exec(command)
       if (assign) {
         found.push({ name: assign[1]!, value: assign[2]! })
         i += assign[0].length
@@ -556,6 +564,8 @@ const collectTopLevelAssignments = (command: string): { name: string; value: str
 // Fills in names the command itself sets once to a plain path, as in "F=src/a.py; sed -i s/a/b/ $F".
 // A name mentioned in any other way could hold something else by then, so it stays unknown.
 export const fillNames = (command: string): string => {
+  // PERF: COMP1 — skip assignment lexer pass when command contains no '='.
+  if (!command.includes("=")) return command
   let text = command
   const seen = new Set<string>()
   for (const { name, value } of collectTopLevelAssignments(command)) {
@@ -917,7 +927,8 @@ export const checkShellCommand = (command: string, mayEdit = false, stages?: Sta
     const record = (name: string, program: string, at: number, after: number, globals: string): void => {
       if (nest !== 1) return
       const {spans, redirects, end, fed} = segment()
-      const sep = /^(?:\|\||&&|\|&|[|;&\n)])?/.exec(src.slice(end))![0]
+      SEP_Y.lastIndex = end
+      const sep = SEP_Y.exec(src)![0]
       found!.commands.push({name, program, at, after, globals, stage: start, end, sep, words: spans, redirects, fed,
         xargs: wrappers.has("xargs"), sudo: refused, dir: folder})
     }
@@ -931,20 +942,25 @@ export const checkShellCommand = (command: string, mayEdit = false, stages?: Sta
       const targets: (string | null)[] = []
       const spans: Word[] = []
       const redirects: Redirect[] = []
-      while (i < len && (!/[\n;|&)]/.test(src[i]) || src.startsWith("&>", i))) {
-        if (isWhitespace(src[i])) { i += 1; continue }
-        if (src[i] === "#") break
-        const redirect = /^(?:\d*|&)([<>])([<>&|]*)\s*((?:'[^'\n]*'|"[^"\n]*"|[^\s;|)'"])*)/.exec(src.slice(i))
-        if (redirect) {
-          redirects.push({op: redirect[1] as "<" | ">", fd: /^(?:\d*|&)/.exec(redirect[0])![0],
-            target: redirect[2] === "&" ? `&${redirect[3]}` : redirect[3], from: i, to: i + redirect[0].length})
-          if (redirect[1] === "<") fed = true
-          else if (redirect[3] !== "/dev/null" && !(redirect[2] === "&" && /^\d+$/.test(redirect[3]))) {
-            writes = true
-            targets.push(plainName(redirect[3]))
+      while (i < len) {
+        const sc = src[i]!
+        if ((sc === "\n" || sc === ";" || sc === "|" || sc === "&" || sc === ")") && !(sc === "&" && src[i + 1] === ">")) break
+        if (isWhitespace(sc)) { i += 1; continue }
+        if (sc === "#") break
+        if (sc === "<" || sc === ">" || sc === "&" || isDigit(sc)) {
+          REDIRECT_Y.lastIndex = i
+          const redirect = REDIRECT_Y.exec(src)
+          if (redirect) {
+            redirects.push({op: redirect[1] as "<" | ">", fd: REDIR_FD_RE.exec(redirect[0])![0],
+              target: redirect[2] === "&" ? `&${redirect[3]}` : redirect[3], from: i, to: i + redirect[0].length})
+            if (redirect[1] === "<") fed = true
+            else if (redirect[3] !== "/dev/null" && !(redirect[2] === "&" && /^\d+$/.test(redirect[3]))) {
+              writes = true
+              targets.push(plainName(redirect[3]))
+            }
+            i += redirect[0].length
+            continue
           }
-          i += redirect[0].length
-          continue
         }
         const at = i
         const {token, quoted} = readWord(false)
@@ -1087,7 +1103,10 @@ export const checkShellCommand = (command: string, mayEdit = false, stages?: Sta
           scanNextWord = false
           continue
         }
-        if (found && nest === 1 && PASSED_ON.test(src.slice(i))) found.grouped = true
+        if (found && nest === 1) {
+          PASSED_ON_Y.lastIndex = i
+          if (PASSED_ON_Y.test(src)) found.grouped = true
+        }
         let funcBodyFollows = false
         if (topBlock?.kind === "paren") {
           blockStack.pop()
@@ -1112,7 +1131,10 @@ export const checkShellCommand = (command: string, mayEdit = false, stages?: Sta
         const op = src[redirPos]
         if (op === "<") redirected = true
         // Written before the command name, as in "> file cat x".
-        else if (atCommandPos && !/^>[>|]?\s*(?:\/dev\/null|&\d)/.test(src.slice(redirPos))) refused = true
+        else if (atCommandPos) {
+          SAFE_REDIR_Y.lastIndex = redirPos
+          if (!SAFE_REDIR_Y.test(src)) refused = true
+        }
         if (op === "<" && src[redirPos + 1] === "<" && src[redirPos + 2] !== "<") {
           const delim = readHeredocDelimAt(src, redirPos + 2)
           if (delim.end.length > 0 || delim.quoted) {
@@ -1454,9 +1476,24 @@ export const wrappedCargo = (command: string): string | undefined => {
   return inner && supportedCargo(inner) ? inner : undefined
 }
 
+// Keep runner capture in step with the pytest adapter. A plugin, project
+// override or explicit request for live/verbose output must run as written.
+const supportsPytest = (args: string[]): boolean => {
+  for (const [i,arg] of args.entries()) {
+    if (arg === "--") break
+    if (/^-[qxlfd]*[ocpsv]/.test(arg) ||
+        /^--(?:override-ini|confcutdir|rootdir|pdb|verbose|show-capture|no-header)(?:=|$)/.test(arg)) return false
+    const [option,value = args[i+1]] = arg.split("=")
+    if (option === "--capture" && value === "no" || option === "--tb" && (value === "long" || value === "full")) return false
+  }
+  return true
+}
+
 export const supportedCheck = (command: string): boolean => {
   if (!/^[A-Za-z0-9_:.,=+/-]+(?: [A-Za-z0-9_:.,=+/-]+)*$/.test(command)) return false
   if (/^git diff (?:--cached --check|--check(?: HEAD)?)$/.test(command)) return true
+  if (/^(?:python3 -m )?pytest(?: |$)/.test(command))
+    return supportsPytest(command.split(" ").slice(command.startsWith("python3 ") ? 3 : 1))
   if (/^python3 -m unittest(?: |$)/.test(command)) return true
   if (/^node --test(?: |$)/.test(command)) {
     for (const arg of command.split(" ").slice(2)) {

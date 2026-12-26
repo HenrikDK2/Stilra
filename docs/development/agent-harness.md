@@ -17,8 +17,10 @@ Start at [AGENTS.md](../../AGENTS.md). Read the upstream rules and role, then th
 
 The lead assigns work and review by band. Workers run cheap checks and provide exact commits to independent reviewers and the runner. The runner batches compiled tests and benchmarks in a warm workspace. See [branch tracking](branch-ledger.md), [reading code](context.md) and [quality gates](quality-gates.md).
 
+T3 Code reads `worktreeSubmodules` in `t3.json` to populate the harness in new worktrees and loads `grill-me` from `.agents/skills/grill-me`. Claude Code loads role shims in `.claude/agents/` that point to shared rules and Stilra overlays.
+
 ## Updating the pin
 
 Use `AGENT_HARNESS_NO_SYNC=1` for reproducible sessions. The Claude session-start hook fetches a missing checkout first, as in fresh cloud clones. Session-start sync can advance a clean harness checkout. OpenCode skips automatic pulls for submodules. Use `git submodule status -- .agent-harness` to spot drift. A leading `+` means the checkout differs from the index.
 
-For an intentional update, run `.agent-harness/install.sh --update` from a clean project root. It moves the pin, refreshes `.opencode/compact/` and reports drift. Review the upstream changes. If the harness now covers one of our tools, replace ours. Its Rust parser versions (`lib/requirements.txt`) must match the development shell's. Stage the pin and companion changes together, then run `just tool check-harness`, which also runs the pinned doctor. Upstream workflows follow the harness’s own length policy. Stilra’s agent guides retain the [documentation limit](documentation.md#style-and-size).
+For an intentional update, run the current upstream `install.sh --update` from a clean project root. It moves the pin, refreshes `.opencode/compact/` and reports drift. Review upstream changes and check `lib/requirements.txt` against the development shell's Rust parser versions. Stage the pin and companion files together, then run `just tool check-harness`, which also runs the pinned doctor. Stilra’s agent guides follow the [documentation limit](documentation.md#style-and-size).

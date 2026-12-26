@@ -17,3 +17,31 @@ test("removes the host's own skill list, and only that", () => {
   }
   for (const odd of [undefined, "x", [], [null], [{text: 1}], Object.freeze([{text: HOST}])]) assert.equal(dropHostSkills(odd), false)
 })
+
+const [INTRO, LIST] = [HOST.slice(0, HOST.indexOf("  <skill>")), HOST.slice(HOST.indexOf("  <skill>"), HOST.indexOf("\n</available_skills>"))]
+const [OPENCODE, REPORT] = LIST.split(/\n(?= {2}<skill>)/) as [string, string]
+const GRILL_ME = "  <skill>\n    <id>grill-me</id>\n    <name>grill-me</name>\n    <description>Talk an idea, design or decision through with the user, one sharp question at a time, until both agree on the best solution. Use when the user says \"grill me\", \"poke holes in this\", \"challenge me\", \"talk it through\" or \"let's find the best solution\", or runs /grill-me. It ends in an agreed decision, not in a plan and not in code.</description>\n  </skill>"
+const listing = (...inner: string[]) => `${INTRO}${inner.join("\n")}\n</available_skills>\n\nInstructions`
+
+test("removes any mix of the skills subagents never need", () => {
+  for (const blocks of [[OPENCODE], [REPORT], [GRILL_ME], [OPENCODE, REPORT], [GRILL_ME, OPENCODE, REPORT], [OPENCODE, GRILL_ME, REPORT]]) {
+    const system = [{type: "text", text: listing(...blocks)}]
+    assert.equal(dropHostSkills(system), true, String(blocks.length))
+    assert.deepEqual(system, [{type: "text", text: "Instructions"}])
+  }
+})
+
+test("keeps the whole list next to a project skill or text it does not know", () => {
+  const deploy = "  <skill>\n    <id>deploy</id>\n    <name>Deploy</name>\n    <description>Ship it.</description>\n  </skill>"
+  for (const text of [
+    listing(OPENCODE, REPORT, GRILL_ME, deploy), listing(deploy, OPENCODE), listing(deploy),
+    listing(OPENCODE, "Note: read this first", REPORT), listing(OPENCODE, "", REPORT), listing(OPENCODE, REPORT, "  trailing"),
+    listing(OPENCODE, REPORT, ""), listing("leading", OPENCODE), listing(""), listing(OPENCODE.replace("\n  </skill>", "")),
+    listing(GRILL_ME.replace("one sharp", "one kind")), listing(OPENCODE + " ", REPORT),
+    listing(OPENCODE).replace("specialized", "special"), listing(OPENCODE).replace("<available_skills>\n", "<available_skills>"),
+  ]) {
+    const system = [{type: "text", text}]
+    assert.equal(dropHostSkills(system), false, text.slice(-300))
+    assert.deepEqual(system, [{type: "text", text}])
+  }
+})

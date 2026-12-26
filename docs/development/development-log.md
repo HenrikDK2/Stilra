@@ -26,7 +26,7 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 ## Maintenance
 
-[Tool index](tool-index.md), [pinned ABIs](upstream-pins.md), [updated harness](agent-harness.md#updating-the-pin). [Roadmap](../roadmap.md) uncapped.
+[Tools](tool-index.md), [ABI pins](upstream-pins.md). [Harness gates](agent-harness.md#updating-the-pin) check provider paths, production references and guide coverage. [Roadmap](../roadmap.md) uncapped.
 
 [Launcher](launchers.md#host-tools). [Nightly](checks.md). [Iteration](iteration.md), [APIs](thin-crates.md).
 
@@ -68,4 +68,4 @@ Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simula
 
 KMS `--dry-run` needs VT. `wm-flow-client` CI, lint.
 
-WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s. CI checks pin, shims, plugin, overlays.
+WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s.

@@ -6,7 +6,7 @@ const MAX_CHARS = 160
 const MAX_DIFF = 20_000
 const FAILING = /\b(?:error|fail(?:ed|ure)?|panic(?:ked)?|exception|traceback|fatal)\b|\b[A-Z]\w*Error\b/i
 
-const splitSingleCommand = (command: string): string[] | null => {
+export const splitSingleCommand = (command: string): string[] | null => {
   const tokens: string[] = []
   let i = 0
   const len = command.length
@@ -62,34 +62,128 @@ const splitSingleCommand = (command: string): string[] | null => {
   return tokens
 }
 
-const isDiffCommand = (command: unknown): boolean => {
-  if (typeof command !== "string") return false
-  const tokens = splitSingleCommand(command)
-  if (!tokens || tokens[0] !== "git") return false
+// Only unquoted ; and && separate stages. A redirect in setup is fine,
+// but the final Git command must write its result directly to the host.
+function finalStage(command: string): string | undefined {
+  let start = 0
+  let quote = ""
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i]!
+    if (char === "\n" || char === "\r") return
+    if (char === quote) { quote = ""; continue }
+    if (quote === "'") continue
+    if (char === "\\") { i++; continue }
+    if (char === "`" || char === "$" && command[i+1] === "(") return
+    if (quote) continue
+    if (char === "'" || char === '"') { quote = char; continue }
+    if ("|()#".includes(char)) return
+    if (char !== "&" && char !== ";") continue
+    if (!command.slice(start,i).trim()) return
+    if (char === "&" && command[++i] !== "&") return
+    start = i+1
+  }
+  if (!quote) return command.slice(start)
+}
+
+function diffArgs(command: unknown): string[] | undefined {
+  if (typeof command !== "string") return
+  const stage = finalStage(command)
+  if (!stage || stage.includes("$")) return
+  const tokens = splitSingleCommand(stage)
+  if (!tokens || tokens[0] !== "git") return
   let i = 1
-  while (i < tokens.length) {
-    const token = tokens[i]!
-    if (token === "-C" || token === "-c") {
-      if (i + 1 >= tokens.length) return false
-      i += 2
-      continue
-    }
-    if (token === "--no-pager") {
-      i += 1
-      continue
-    }
-    break
-  }
+  while (tokens[i] === "-C" || tokens[i] === "-c" || tokens[i] === "--no-pager")
+    i += tokens[i] === "--no-pager" ? 1 : 2
   const sub = tokens[i]
-  if (sub === "diff") return true
-  if (sub !== "show") return false
-  for (let j = i + 1; j < tokens.length; j += 1) {
-    const token = tokens[j]!
+  if (sub !== "diff" && sub !== "show") return
+  const args = tokens.slice(i+1)
+  for (const token of args) {
     if (token === "--") break
-    if (token.startsWith("-")) continue
-    if (token.includes(":")) return false
+    if (sub === "show" && !token.startsWith("-") && token.includes(":")) return
+    if (/^--output(?:=|$)/.test(token)) return
   }
-  return true
+  return args
+}
+
+export function canTrimDiff(command: unknown): boolean {
+  const args = diffArgs(command)
+  return !!args && !args.some(arg => /^-(?:[a-zA-Z]*U|-unified|-stat|-name-only|-check)/.test(arg))
+}
+
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/
+const NO_NEWLINE = "\\ No newline at end of file"
+
+// Trust neither the shape nor the advertised lengths. Consume both counts
+// before treating ---/+++ as headers again. One pending context row suffices.
+export function compactUnifiedDiff(text: string, recover: string): string | undefined {
+  const bytes = Buffer.byteLength(text)
+  if (bytes <= 2_000 || bytes > MAX_FILE || !text.includes("@@ -")) return
+  const lines = text.split("\n")
+  const out: string[] = []
+  let index = 0
+  while (index < lines.length) {
+    const line = lines[index++]!
+    if (!line.startsWith("@@")) { out.push(line); continue }
+    const header = HUNK.exec(line)
+    if (!header) return
+    let old = Number(header[1])
+    let next = Number(header[3])
+    const oldLimit = old + Number(header[2] ?? 1)
+    const newLimit = next + Number(header[4] ?? 1)
+    if (!Number.isSafeInteger(oldLimit) || !Number.isSafeInteger(newLimit)) return
+    let oldStart = old
+    let newStart = next
+    let hunk = -1
+    let previousChange = false
+    const bodyStart = index
+    const outputStart = out.length
+    let trailingMarker = false
+    const finish = () => {
+      if (hunk < 0) return
+      out[hunk] = `@@ -${oldStart},${old-oldStart} +${newStart},${next-newStart} @@${header[5]}`
+      hunk = -1
+    }
+    let changes = false
+    while (old < oldLimit || next < newLimit) {
+      const row = lines[index++]
+      if (!row) return
+      const c0 = row.charCodeAt(0)
+      if (c0 !== 32 && c0 !== 43 && c0 !== 45) return
+      const changed = c0 !== 32
+      const marker = lines[index] === NO_NEWLINE
+      if (marker) index++
+      const following = lines[index]?.charCodeAt(0)
+      const beforeChange = (old + 1 < oldLimit || next + 1 < newLimit) && (following === 43 || following === 45)
+      if (marker && !changed && !previousChange) trailingMarker = true
+      if (changed || previousChange || beforeChange) {
+        if (hunk < 0) {
+          oldStart = old
+          newStart = next
+          hunk = out.length
+          out.push("")
+        }
+        out.push(row)
+        if (marker) out.push(NO_NEWLINE)
+      } else finish()
+      if (c0 !== 43) old++
+      if (c0 !== 45) next++
+      if (old > oldLimit || next > newLimit) return
+      previousChange = changed
+      changes ||= changed
+    }
+    if (!changes) return
+    finish()
+    // Never detach a no-newline marker from its row or invent a hunk
+    // containing only context. Keep that uncommon hunk intact.
+    if (trailingMarker) {
+      out.length = outputStart
+      out.push(line)
+      for (let i = bodyStart; i < index; i++) out.push(lines[i]!)
+    }
+  }
+  const compact = out.join("\n") + `\n[diff context trimmed to -U1; full: ${recover}]`
+  const saved = bytes - Buffer.byteLength(compact)
+  if (saved >= 400 && saved * 10 >= bytes) return compact
 }
 
 const MAX_SUMMARY_FILES = 40
@@ -123,8 +217,15 @@ const diffSummary = (full: string): string => {
 }
 
 // Numbers, hashes and spacing vary from line to line. The rest is a line's shape.
-const shape = (line: string): string =>
-  line.replace(/\b[0-9a-f]{7,}\b/gi,"#").replace(/\d+(?:\.\d+)?/g,"#").replace(/\s+/g," ").trim().slice(0,200)
+const HEX = /\b[0-9a-f]{7,}\b/gi
+const NUM = /\d+(?:\.\d+)?/g
+const MULTI_WS = /  |[^\S ]/
+const WS_RUN = /\s+/g
+const shape = (line: string): string => {
+  const masked = line.replace(HEX, "#").replace(NUM, "#")
+  const norm = MULTI_WS.test(masked) ? masked.replace(WS_RUN, " ").trim() : masked.trim()
+  return norm.length > 200 ? norm.slice(0, 200) : norm
+}
 
 /** The few lines the host's cut hides that differ from the many: "line: text", or nothing worth saying. */
 export function hiddenLines(full: string, shown: string, exit?: number): string {
@@ -136,21 +237,51 @@ export function hiddenLines(full: string, shown: string, exit?: number): string 
   let end = lines.length
   for (let i = visible.length-1; end > start && i >= start && lines[end-1] === visible[i]; i--) end--
   if (end-start < 20) return ""
+  // PERF: COMP1 — skip blank-line shaping and avoid per-line object arrays in hiddenLines.
   const counts = new Map<string,number>()
   const shapes = new Array<string>(lines.length)
   for (let i = 0; i < lines.length; i++) {
-    const key = shape(lines[i]!)
+    const text = lines[i]!
+    if (!text.trim()) { shapes[i] = ""; continue }
+    const key = shape(text)
     shapes[i] = key
     counts.set(key,(counts.get(key) ?? 0)+1)
   }
-  const hidden = lines.slice(start,end).map((text,i) => ({text,at:start+i+1,key:shapes[start+i]!})).filter(row => row.text.trim())
-  const rare = hidden.filter(row => counts.get(row.key)! <= 2)
+  let hiddenCount = 0
+  const rare: {text: string; at: number}[] = []
+  let tooManyRare = false
+  for (let i = start; i < end; i++) {
+    const key = shapes[i]!
+    if (!key) continue
+    hiddenCount++
+    if (!tooManyRare && counts.get(key)! <= 2) {
+      if (rare.length < MAX_LINES) rare.push({text: lines[i]!, at: i + 1})
+      else tooManyRare = true
+    }
+  }
   // Prose and code are all rare lines. Only regular output has exceptions.
-  const regular = rare.length <= MAX_LINES && rare.length*20 <= hidden.length
-  const picked = regular ? rare : exit ? hidden.filter(row => FAILING.test(row.text)) : []
-  if (!picked.length) return ""
-  const rows = picked.slice(0,MAX_LINES).map(({text,at}) => `${at}: ${text.trimEnd().slice(0,MAX_CHARS)}`)
-  const more = picked.length > rows.length ? ` (first ${rows.length} of ${picked.length})` : ""
+  const regular = !tooManyRare && rare.length*20 <= hiddenCount
+  let picked: {text: string; at: number}[]
+  let totalPicked = 0
+  if (regular) {
+    picked = rare
+    totalPicked = rare.length
+  } else if (exit) {
+    picked = []
+    for (let i = start; i < end; i++) {
+      if (!shapes[i]) continue
+      const text = lines[i]!
+      if (FAILING.test(text)) {
+        totalPicked++
+        if (picked.length < MAX_LINES) picked.push({text, at: i + 1})
+      }
+    }
+  } else {
+    return ""
+  }
+  if (!totalPicked) return ""
+  const rows = picked.map(({text,at}) => `${at}: ${text.trimEnd().slice(0,MAX_CHARS)}`)
+  const more = totalPicked > rows.length ? ` (first ${rows.length} of ${totalPicked})` : ""
   return `[hidden lines ${start+1}-${end}: ${regular ? "all alike except" : "failures"}${more}]\n${rows.join("\n")}`
 }
 
@@ -175,21 +306,32 @@ const readRegularFile = (file: string, maxBytes: number): { text: string; size: 
   }
 }
 
-/**
- * A cut diff, whole, if it has at most 20,000 bytes: 16,000 and room for the message and the list of files.
- * Undefined: leave the result alone.
- * Reviewers mostly fetched what the cut had hidden one step later, or never saw some changed lines.
- */
-export function wholeDiff(command: unknown, result: unknown): ShellResult | undefined {
+/** Keep the original bytes for the archive even when only -U1 fits the host budget. */
+export function prepareDiff(command: unknown, result: unknown) {
   const {output,metadata,content} = (result ?? {}) as ShellResult
   const file = output?.fullOutputPath
-  if (!isDiffCommand(command) || metadata?.truncated !== true || typeof file !== "string" ||
+  if (metadata?.truncated !== true || typeof file !== "string" || !diffArgs(command) ||
       !Array.isArray(content) || typeof content[0]?.text !== "string") return
-  const loaded = readRegularFile(file, MAX_DIFF)
+  const loaded = readRegularFile(file, MAX_FILE)
   if (!loaded) return
   const {fullOutputPath:_,...rest} = output!
-  return {...(result as ShellResult),output:{...rest,output:loaded.text},metadata:{...metadata,truncated:false},
-    content:[{...content[0],text:loaded.text},...content.slice(1)]}
+  const render = (text: string): ShellResult => ({
+    ...(result as ShellResult), output:{...rest,output:text}, metadata:{...metadata,truncated:false},
+    content:[{...content[0],text},...content.slice(1)],
+  })
+  if (loaded.size <= MAX_DIFF) return {result:render(loaded.text)}
+  if (metadata.exit !== 0 || !canTrimDiff(command)) return
+  const compact = compactUnifiedDiff(loaded.text,file)
+  if (!compact || Buffer.byteLength(compact) > MAX_DIFF) return
+  const body = compact.slice(0,-file.length-1)
+  return {result:render(compact), original:loaded.text, withReceipt:(receipt:string) => {
+    const text = `${body}bin/agent log read ${receipt} --kind record]`
+    return Buffer.byteLength(text) <= MAX_DIFF ? text : compact
+  }}
+}
+
+export function wholeDiff(command: unknown, result: unknown): ShellResult | undefined {
+  return prepareDiff(command,result)?.result
 }
 
 /** For a cut shell result, read the file the host saved. Any doubt means no note. */
@@ -201,7 +343,7 @@ export function hiddenNote(result: unknown, shown: string, command?: unknown): s
   if (metadata?.truncated !== true || typeof file !== "string") return ""
   const loaded = readRegularFile(file, MAX_FILE)
   if (!loaded) return ""
-  if (loaded.size > MAX_DIFF && (command === undefined ? /^diff --git /m.test(loaded.text) : isDiffCommand(command))) {
+  if (loaded.size > MAX_DIFF && (command === undefined ? /^diff --git /m.test(loaded.text) : !!diffArgs(command))) {
     const summary = diffSummary(loaded.text)
     if (summary) return summary
   }

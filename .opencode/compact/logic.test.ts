@@ -5,6 +5,8 @@ import {
   HAIKU_THRESHOLD,
   applyUnifiedDiffStub,
   firstDelivery,
+  trimOverlapRead,
+  isCompleteNumberedRead,
   isDiffStub,
   THRESHOLD,
   buildStepMetric,
@@ -18,6 +20,7 @@ import {
   isMutatingTool,
   isToolFailure,
   nativeReadRange,
+  placeNotices,
   setBounded,
   shouldCompact,
   CLOUD_THRESHOLD,
@@ -115,7 +118,9 @@ test("only complete, byte-identical numbered tails can point into a visible read
   assert.equal(send(tail,source),
     `Read file file.ts, lines 8-80\n${lines[7]}\n[lines 9-79: see latest retained read 1-80; bin/agent log read ${id} --kind record]\n${lines[79]}`)
   assert.equal(send(tail),undefined)
-  assert.equal(send(tail,source,true),undefined)
+  assert.equal(send(tail,source,true),send(tail,source),"a whole page of a longer file")
+  for (const flag of [{partial:true},{complete:false},{outputPath:"x"},{fullOutputPath:"x"}])
+    assert.equal(firstDelivery("read",null,{content:[{type:"text",text:tail}],metadata:{truncated:true,...flag}},tail,id,false,source),undefined)
   assert.equal(send(tail,source,false,""),undefined)
   assert.equal(send(tail,source.replace("2: value","3: value")),undefined)
   for (const change of [tail.replace("file.ts","other.ts"),tail.replace("8-80","8-79"),
@@ -123,7 +128,7 @@ test("only complete, byte-identical numbered tails can point into a visible read
     tail.replace("8-80","9-80"),tail+"\nextra",source])
     assert.equal(send(change,source),undefined)
   for (const warning of ["FAIL","error","log=abc","receipt"])
-    assert.equal(send(tail.replace("value 45",warning),source.replace("value 45",warning)),undefined)
+    assert.equal(send(tail.replace("value 45",warning),source.replace("value 45",warning)), send(tail,source))
 })
 
 test("extracts OpenCode V2 execute.after outputs and detects failures without leading space", () => {
@@ -381,7 +386,7 @@ test("retainedTail collapses strict interior sub-ranges only when byte-identical
   )
 })
 
-test("unifiedDiffStub emits compact lossless diff stubs for >=1200 char files and respects streak limit", () => {
+test("unifiedDiffStub emits compact lossless diff stubs for >=600 char files and respects streak limit", () => {
   const id = "d".repeat(32)
   const rawBase = Array.from({ length: 80 }, (_, i) => {
     if (i === 5) return "+literal plus error line"
@@ -419,10 +424,10 @@ test("unifiedDiffStub emits compact lossless diff stubs for >=1200 char files an
     undefined,
   )
 
-  // Small file (< 1200 chars) does not emit diff stub.
-  const smallBase = make(rawBase.slice(0, 15))
-  const smallNext = make([...rawBase.slice(0, 14), "changed"])
-  assert.ok(smallNext.length < 1200)
+  // Small file (< 600 chars) does not emit diff stub.
+  const smallBase = make(rawBase.slice(0, 10))
+  const smallNext = make([...rawBase.slice(0, 9), "changed"])
+  assert.ok(smallNext.length < 600)
   assert.equal(
     firstDelivery("read", null, { content: [{ type: "text", text: smallNext }], metadata: { truncated: false } }, smallNext, id, false, smallBase, smallBase, 0),
     undefined,
@@ -438,4 +443,180 @@ test("groupPaths avoids ./ collisions and git log keeps DIAGNOSTIC on non-log ou
     firstDelivery("shell", "git log --oneline -n 20", { content: [{ type: "text", text: fakeLog }], metadata: { exit: 0, truncated: false } }, fakeLog, id),
     undefined,
   )
+})
+
+test("a Claude model named without its vendor idles after five minutes", () => {
+  const kind = (model: string, minutes: number) => {
+    const row = (at: number): StepRow => ({ ts: new Date(at * 60_000).toISOString(), input: 100, cacheRead: 100, cacheWrite: 0, model })
+    return trackStorm({ previous: row(0), streak: 0, tokens: 0 }, row(minutes)).kind
+  }
+  for (const model of ["claude-agent/opus", "opus", "sonnet-5-6", "x/haiku#high", "Fable", "anthropic/claude-3"])
+    assert.deepEqual([kind(model, 4), kind(model, 6)], ["warm", "idle"], model)
+  for (const model of ["openai/gpt-6.2-sol", "google/gemini-helium"]) assert.deepEqual([kind(model, 6), kind(model, 31)], ["warm", "idle"], model)
+})
+
+const numbered = (start: number, rows: string[], file = "big.ts") =>
+  `Read file ${file}, lines ${start}-${start + rows.length - 1}\n${rows.map((row, i) => `${start + i}: ${row}`).join("\n")}`
+const more = (next: number) => `\n[Output truncated. Continue reading with offset: ${next}]`
+const rowsOf = (count: number, tag = "row") => Array.from({ length: count }, (_, i) => `export const ${tag}_${i} = "padding-${i}-value"`)
+const deliver = (text: string, covers?: string, truncated = false) =>
+  firstDelivery("read", null, { content: [{ type: "text", text }], metadata: { truncated } }, text, "f".repeat(32), false, covers, covers, 0)
+
+test("a numbered read is complete only with every line, and at most the host's own footer", () => {
+  const page = numbered(10, ["a", "", "[output truncated]", "Read file x, lines 1-2"])
+  assert.equal(isCompleteNumberedRead(page), true)
+  assert.equal(isCompleteNumberedRead(page + more(14)), true)
+  for (const text of [
+    "", "plain", page + more(13), page + more(15), page + "\n", page + more(14) + "\n", page + more(14) + more(14),
+    page + "\n[Output truncated.]", page + "\n... [truncated]", page.replace("11: ", "12: "), page.replace("10-13", "10-14"),
+    page.replace("\n11: ", ""), numbered(10, ["a"]).replace("10-10", "10-9"), page.replace("Read file", "Read files"),
+    page.replace("\n12: ", more(12) + "\n12: "),
+  ]) assert.equal(isCompleteNumberedRead(text), false, JSON.stringify(text.slice(-90)))
+})
+
+test("a page's footer survives a retained tail and a diff stub", () => {
+  const rows = rowsOf(80)
+  const base = numbered(1, rows) + more(81)
+  const tail = numbered(20, rows.slice(19, 60)) + more(61)
+  assert.equal(deliver(tail, base, true),
+    `Read file big.ts, lines 20-60\n20: ${rows[19]}\n[lines 21-59: see latest retained read 1-80; bin/agent log read ${"f".repeat(32)} --kind record]\n60: ${rows[59]}${more(61)}`)
+  const edited = [...rows]
+  edited[40] = "changed"
+  for (const prior of [base, numbered(1, rows)]) for (const text of [numbered(1, edited), numbered(1, edited) + more(81)]) {
+    const stub = deliver(text, prior, true)
+    assert.ok(stub && isDiffStub(stub))
+    assert.equal(applyUnifiedDiffStub(prior, stub), text)
+  }
+  // A footer with another number is not a footer, so the stub is not valid.
+  const stub = deliver(numbered(1, edited) + more(81), base, true)!
+  assert.equal(applyUnifiedDiffStub(base, stub.replace("offset: 81", "offset: 82")), undefined)
+})
+
+test("diff stubs round-trip interior pages, boundary edits and numbered literals", () => {
+  const rows = rowsOf(180)
+  const base = numbered(13, rows) + more(193)
+  for (const offset of [0, 1, 53, 100]) {
+    const start = 13 + offset
+    for (const position of [0, 19, 79]) {
+      for (const change of ["", " \t\r", "😀", "+", "-", "@@ -1 +1 @@", "[Output truncated. Continue reading with offset: 23]"]) {
+        const changed = rows.slice(offset, offset+80)
+        changed[position] = change
+        changed.splice(30, 0, "new")
+        changed.splice(60, 1)
+        const text = numbered(start, changed) + more(start + changed.length)
+        const stub = deliver(text, base, true)
+        assert.ok(stub && isDiffStub(stub))
+        assert.equal(applyUnifiedDiffStub(base, stub), text)
+        assert.equal(applyUnifiedDiffStub(base, stub.replace(/ \+\d+,/, " +999,")), undefined)
+      }
+    }
+  }
+  const short = rows.slice(0, 19)
+  short[10] = "changed"
+  const text = numbered(13, short)
+  const stub = deliver(text, base)
+  assert.ok(text.length >= 600 && text.length < 1200 && stub && stub.length < 0.55 * text.length)
+  assert.equal(applyUnifiedDiffStub(base, stub), text)
+})
+
+test("overlap elides only long matching runs, preserving changes, unread rows and footer", () => {
+  const rows = rowsOf(130)
+  const covers = [numbered(1, rows.slice(0,60)), numbered(75, rows.slice(74,94))]
+  const changed = rows.slice(10)
+  changed[22] += " "
+  const raw = numbered(11, changed) + more(131)
+  const trimmed = trimOverlapRead(raw, covers.reverse(), "recover")!
+  assert.ok(trimmed.endsWith(more(131)))
+  assert.equal(trimmed.match(/see latest/g)?.length, 3)
+  assert.ok(trimmed.includes("33: " + changed[22] + "\n"))
+  const restored = trimmed.replace(/^\[lines (\d+)-(\d+): see latest retained read \d+-\d+; recover\]$/gm,
+    (_, start, end) => rows.slice(+start-1, +end).map((row, i) => `${+start+i}: ${row}`).join("\n"))
+  assert.equal(restored, raw)
+  assert.equal(trimOverlapRead(raw, [numbered(75, rows.slice(74,93))], "recover"), undefined)
+  assert.equal(trimOverlapRead(raw, [numbered(75, rows.slice(74,94),"other")], "recover"), undefined)
+  const tiny = Array(30).fill("a")
+  assert.equal(trimOverlapRead(numbered(1,tiny), [numbered(1,tiny.slice(0,20))], "recover"), undefined)
+})
+
+test("exit 1 only means no matches for a plain bin/agent find with no diagnostic", () => {
+  const failed = (command:string,output="",exit=1) =>
+    isToolFailure({status:"completed",result:{metadata:{exit}}},output,true,command)
+  for (const option of ["","--as=grep ","--as=rg ","--as=fgrep ","--as=egrep ","--as=git grep "]) {
+    const command = "bin/agent find " + option + "abc ."
+    for (const output of ["","(no output)\nExit code: 1","agent: no matches\n"])
+      assert.equal(failed(command,output),false)
+    for (const output of ["usage: bin/agent","agent: path not found","agent: no matches\nerror"])
+      assert.equal(failed(command,output),true)
+    assert.equal(failed(command,"",2),true)
+  }
+  for (const command of ["bin/agent find","bin/agent find --as=find x","rg x","bin/agent find x; exit 1",
+    "bin/agent find x && pwd","bin/agent find x || false","bin/agent find x | false","bin/agent find $(exit 1)"])
+    assert.equal(failed(command),true,command)
+})
+
+test("an insertion still yields a reversible diff, while a pure extension shows numbered new rows", () => {
+  const rows = rowsOf(80)
+  const base = numbered(100,rows)
+  const extension = deliver(numbered(100,[...rows,"new"]),base)
+  assert.ok(extension?.endsWith("\n180: new") && extension.includes("see latest retained"))
+  for (const index of [0,20,45,79]) {
+    const changed = [...rows]
+    changed.splice(index,0,"new")
+    const text = numbered(100,changed)+more(181)
+    const stub = deliver(text,base)
+    assert.ok(stub && isDiffStub(stub))
+    assert.equal(applyUnifiedDiffStub(base,stub),text)
+  }
+})
+
+test("multi-hunk 2000-line diff stub bounds Myers trace copies, trimOverlapRead preserves digit boundaries, and empty-anchor placeNotices skips Map.get", () => {
+  const mk = (n: number, mut: Record<number, string> = {}) =>
+    `Read file src/big.ts, lines 1-${n}\n` +
+    Array.from({ length: n }, (_, i) => `${i + 1}: ${mut[i] ?? `const item_${i} = compute(${i}, "val");`}`).join("\n")
+  const base = mk(2000)
+  const mut: Record<number, string> = {}
+  for (let k = 0; k < 25; k++) mut[50 + k * 75] = `const updated_${k} = ${k};`
+  const next = mk(2000, mut)
+  const id = "c".repeat(32)
+  let int32Elems = 0
+  const origI32Slice = Int32Array.prototype.slice
+  Int32Array.prototype.slice = function (this: Int32Array, ...args: Parameters<Int32Array["slice"]>) {
+    const res = origI32Slice.apply(this, args)
+    int32Elems += res.length
+    return res
+  }
+  let stub: string | undefined
+  try {
+    stub = firstDelivery("read", undefined, { content: [{ type: "text", text: next }], metadata: { truncated: false } }, next, id, false, [base], base, 0)
+  } finally {
+    Int32Array.prototype.slice = origI32Slice
+  }
+  assert.ok(stub && isDiffStub(stub))
+  assert.equal(applyUnifiedDiffStub(base, stub), next)
+  assert.ok(int32Elems <= 4000, `expected <=4000 Int32Array elements copied, got ${int32Elems}`)
+
+  // trimOverlapRead across 1->2->3->4 digit line-number boundaries preserves anchors and exact byte savings.
+  const cover = mk(1100)
+  const overlap = `Read file src/big.ts, lines 80-1150\n` +
+    Array.from({ length: 1071 }, (_, i) => `${80 + i}: const item_${79 + i} = compute(${79 + i}, "val");`).join("\n")
+  const trimmed = trimOverlapRead(overlap, [cover], `bin/agent log read ${id} --kind record`)
+  assert.ok(trimmed && trimmed.includes("80: const item_79") && trimmed.includes("1100: const item_1099") && trimmed.includes("1150: const item_1149"))
+
+  // placeNotices fast path with empty anchors returns a fresh shallow copy without probing anchors.get().
+  const msgs = [{ role: "user", content: "hi" }, { role: "assistant", content: "ok" }]
+  let mapGets = 0
+  const origGet = Map.prototype.get
+  Map.prototype.get = function (this: Map<unknown, unknown>, key: unknown) {
+    mapGets++
+    return origGet.call(this, key)
+  }
+  let placed: typeof msgs
+  try {
+    placed = placeNotices(msgs, new Map())
+  } finally {
+    Map.prototype.get = origGet
+  }
+  assert.equal(mapGets, 0)
+  assert.notEqual(placed, msgs)
+  assert.deepEqual(placed, msgs)
 })

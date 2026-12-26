@@ -59,17 +59,23 @@ const repository = (dir: string): string | null => {
   }
 }
 
-type Context = {text: string; root: string; base: string; home: string | null; vars: Map<string, string>}
+type Context = {text: string; root: string; base: string; home: string | null; vars: Map<string, string>; repoCache: Map<string, string | null>}
 
 const contextOf = (text: string, {root, cwd = root}: Where): Context => {
   const vars = new Map<string, string>([["HOME", homedir()], ["TMPDIR", "/tmp"]])
-  for (const [, name, value] of text.matchAll(/(?<=^|[\n;]|&&)[ \t]*([A-Za-z_]\w*)=([\w./@+~-]+)(?=[ \t]*(?:[\n;]|&&|$))/g)) vars.set(name, value)
-  return {text, root: real(root), base: cwd, home: repository(real(root)), vars}
+  if (text.includes("=")) {
+    for (const [, name, value] of text.matchAll(/(?<=^|[\n;]|&&)[ \t]*([A-Za-z_]\w*)=([\w./@+~-]+)(?=[ \t]*(?:[\n;]|&&|$))/g)) vars.set(name, value)
+  }
+  const realRoot = real(root)
+  const home = repository(realRoot)
+  return {text, root: realRoot, base: cwd, home, vars, repoCache: new Map([[realRoot, home]])}
 }
 
 /** Whether a file operand lies in the checkout or its worktrees. An unknown variable counts as inside. */
 const inside = (context: Context, dir: string, operand: string): boolean => {
-  let name = operand.replace(/^\$\{?([A-Za-z_]\w*)\}?(?=\/|$)/, (all, key: string) => context.vars.get(key) ?? all)
+  let name = operand.includes("$")
+    ? operand.replace(/^\$\{?([A-Za-z_]\w*)\}?(?=\/|$)/, (all, key: string) => context.vars.get(key) ?? all)
+    : operand
   if (name.startsWith("$")) return true
   if (name === "~" || name.startsWith("~/")) name = homedir() + name.slice(1)
   const parts = name.split("/")
@@ -78,7 +84,11 @@ const inside = (context: Context, dir: string, operand: string): boolean => {
   const file = real(path.resolve(context.base, dir, name))
   if (under(file, context.root)) return true
   if (!context.home || /^\/(?:dev|proc|sys|nix)(?:\/|$)/.test(file)) return false
-  return repository(file) === context.home
+  const cached = context.repoCache.get(file)
+  if (cached !== undefined) return cached === context.home
+  const repo = repository(file)
+  context.repoCache.set(file, repo)
+  return repo === context.home
 }
 const anyInside = (context: Context, dir: string, files: readonly string[]): boolean => files.some(file => inside(context, dir, file))
 
@@ -255,11 +265,8 @@ const apply = (text: string, edits: Edit[]): string =>
 const agentFor = (context: Context, {root, cwd = root, agent}: Where, dir: string | null): string =>
   !agent && cwd === root && dir === "" && !/\b(?:cd|pushd|popd)\b/.test(context.text) ? "bin/agent" : quote(agent ?? path.join(root, "bin/agent"))
 
-/** The command with its lookups going through bin/agent. "replaced" holds commands the caller has rewritten. */
-export function rewriteLookups(command: string, where: Where, replaced: Map<number, Edit> = new Map()): Lookups {
+function rewriteWith(command: string, where: Where, replaced: Map<number, Edit>, scan: Scan, context: Context): Lookups {
   const result: Lookups = {command, ran: [], written: [], asked: 0, rewritten: 0, left: 0}
-  const scan = scanOf(command)
-  const context = contextOf(command, where)
   const edits: Edit[] = [...replaced.values()]
   const done = new Set<Command>()
   const add = (target: Command, sub: string, whole: boolean, ran: string, written: string): void => {
@@ -317,6 +324,13 @@ export function rewriteLookups(command: string, where: Where, replaced: Map<numb
   }
   result.command = apply(command, edits)
   return result
+}
+
+/** The command with its lookups going through bin/agent. "replaced" holds commands the caller has rewritten. */
+export function rewriteLookups(command: string, where: Where, replaced: Map<number, Edit> = new Map()): Lookups {
+  const scan = scanOf(command)
+  const context = contextOf(command, where)
+  return rewriteWith(command, where, replaced, scan, context)
 }
 
 /** The note on a result: which commands ran. */
@@ -460,7 +474,7 @@ export function suggestLookups(command: string, where: Where): string | undefine
     replaced.set(lookup.at, {from: lookup.at, to: lastEnd(lookup), text})
   }
   if (!replaced.size) return
-  const {command: whole} = rewriteLookups(command, where, replaced)
+  const {command: whole} = rewriteWith(command, where, replaced, scan, context)
   return checkInspection("shell", {command: whole}, true, []).blocked ? undefined : whole
 }
 

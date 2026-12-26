@@ -16,9 +16,14 @@ import {
   extractToolOutput,
   isDiffStub,
   isExecTool,
+  hasPartialFlags,
   isMutatingTool,
   isToolFailure,
   nativeReadRange,
+  parseNumberedRead,
+  parseAgentRead,
+  numberedCover,
+  readOnlyCommand,
   noticeHash,
   placeNotices,
   setBounded,
@@ -31,9 +36,9 @@ import {
   type ToolSignature,
 } from "./logic.ts"
 import { enclosingNote } from "./enclosing.ts"
-import { hiddenNote, wholeDiff } from "./hidden.ts"
+import { hiddenNote, prepareDiff } from "./hidden.ts"
 import { agentRuns, isLookup, lookupNote, rewriteLookups, suggestLookups } from "./lookups.ts"
-import { NoticeStore } from "./notices.ts"
+import { NoticeStore, SurfaceStore, type Surface } from "./notices.ts"
 import {
   createSessionRouterRegistry,
   inferProviderFromError,
@@ -51,7 +56,8 @@ import { boundWalks } from "./walks.ts"
 
 const execFileAsync = promisify(execFile)
 const MAX_EDIT_SNAPSHOTS = 16
-const MAX_COVER_FILES = 6
+export const MAX_COVER_FILES = 32
+const MAX_COVERS_PER_FILE = 4
 
 const addBounded = <T>(set: Set<T>, key: T, maxSize = MAX_SESSION_ENTRIES): void => {
   if (set.has(key)) set.delete(key)
@@ -63,7 +69,19 @@ const addBounded = <T>(set: Set<T>, key: T, maxSize = MAX_SESSION_ENTRIES): void
 }
 
 const safeId = (id: string): string => id.replace(/[^a-zA-Z0-9._-]/g, "_")
-type ReadEvidence = {id:string; hash:string; visible:boolean; pathHash?:string; cover?:string; diffStreak?:number}
+type ReadEvidence = {
+  id: string
+  hash: string
+  len?: number
+  visible: boolean
+  policy: boolean
+  tool: string
+  command?: string
+  pathHash?: string
+  span?: {start:number; end:number}
+  cover?: string
+  diffStreak?: number
+}
 
 // Older plugin hosts also emit these session events.
 const legacyFailure = (type: string): boolean => type === "session.error" || type === "session.retry"
@@ -318,6 +336,8 @@ export default Plugin.define({
     const modelRefs = new Map<string,unknown>()
     const notices = new NoticeStore((ctx as any).storage)
     void notices.expire()
+    const surfaceStore = new SurfaceStore((ctx as any).storage)
+    void surfaceStore.expire()
     const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex")
     const lastSavedChars = new Map<string, number>()
     const lastStuck = new Map<string, boolean>()
@@ -402,7 +422,6 @@ export default Plugin.define({
       }
     }
 
-    const activeRoles = new Map<string,string>()
     const surfaces = new Map<string,{role:string; provider:string; beforeBytes:number; schemaBytes:number; systemBytes:number}>()
     // Session to the first message its last summary request covered. The history
     // only starts elsewhere once a summary has replaced it, so a failed or
@@ -410,12 +429,24 @@ export default Plugin.define({
     const summarizing = new Map<string,string>()
     // Only offer tools present in this request after role filtering. Never cache a schema.
     const available = new Map<string,string[]>()
-    const selected = new Map<string,Set<string>>()
     // Match reviewed OpenCode 2.5.1 prose exactly. Preserve custom descriptions
     // and future host instructions, even for tools with the same name.
+    const descHashes = new Map<string, string>()
+    const descHash = (text: string): string => {
+      const cached = descHashes.get(text)
+      if (cached !== undefined) return cached
+      const h = createHash("sha256").update(text).digest("hex")
+      if (descHashes.size >= 64) descHashes.clear()
+      descHashes.set(text, h)
+      return h
+    }
     const coreDescriptions = new Map<string, [string,string]>([
       ["read",["f32b56eed9b5c4f22f629e86740773a7fbd634b857631e832661a3d0b63970ad",
         "Read text, images, PDFs or directories (one entry per line). Text prefixes `1: ` etc. are reference only. Prefer one large read; page via offset/limit. Search large files with bin/agent find."]],
+      ["edit",["2d71b0c3a25dacc15b17d53795cc2dec2ef6bd07031a32765ccfe716a08a3ecd",
+        "Replace exact text. Preserve indentation and omit `1: ` prefixes. Use `\\n` to preserve CRLF/LF. To change endings, make oldString and newString differ only in `\\r`. oldString must be unique unless `replaceAll: true`."]],
+      ["write",["95008cb3f8ec278237a45d408fc018cab46cc7280bc4b36f58a1ebab0ca78ba8",
+        "Write or overwrite a local file. Missing parent directories are created automatically. Use edit for partial changes."]],
       ["shell",["b8b2953bfbd97f4ab2a574fdfa2070a2102c16b510b414a924a4e16566dc927e",
         "Linux bash. Quote spaces/special chars. Look up with `bin/agent find` (search), `read` (line ranges), `outline` (a file's definitions), `around` (a name's definition+uses); read tool for full files. Independent reads: one turn; batch only if evidence stays exact. Wait on dependencies. Large output clipped; full file saved. Timeouts move jobs to background. Background returns now, notifies later. $OPENCODE_SESSION_ID."]],
       ["skill",["54cd97d5d5285155f2471c4caf1ec1d67dae0abbeb668a2564b979bc21ccb270",
@@ -433,35 +464,37 @@ export default Plugin.define({
     const OPTIONAL_HINT = "Optional host tools: bin/agent tools search WORD, then bin/agent tools load NAME."
     const isSubagentRole = (role: unknown) => ["worker","runner","reviewer","scout"].includes(String(role))
     const usesMcpCheck = (role: unknown) => role === "lead" || isSubagentRole(role)
-    const offeredOptional = new Set<string>()
-    const pushOptionalHint = (system: unknown, key: string): void => {
-      if (!offeredOptional.has(key) || !Array.isArray(system) || Object.isFrozen(system)) return
+    const pushOptionalHint = (system: unknown, offered: boolean): void => {
+      if (!offered || !Array.isArray(system) || Object.isFrozen(system)) return
       if (!system.some((item: any) => item?.type === "text" && item.text === OPTIONAL_HINT)) {
         system.push({type:"text",text:OPTIONAL_HINT})
       }
     }
     // Sessions that started with no MCP server in the config, not even a disabled one.
-    // Decided once: a changed tool list would re-send the whole cached history.
-    const mcpless = new Map<string,boolean>()
+    // Decided once, also across restarts: a changed tool list would re-send the whole cached history.
     const checkServers = async (event: any): Promise<void> => {
       const id = String(event.sessionID ?? "unknown")
-      const role = event.agent ?? activeRoles.get(id)
-      if (mcpless.has(id) || !usesMcpCheck(role)) return
+      const {mcpless,role} = await surfaceStore.load(id)
+      if (mcpless !== undefined || !usesMcpCheck(event.agent ?? role)) return
       let none = false
       try {
         const servers = await (ctx as any).mcp?.list()
         none = Array.isArray(servers?.data) && servers.data.length === 0
-      } catch { /* Unknown: keep the tools. */ }
-      setBounded(mcpless,id,none)
+      } catch { /* Unknown: keep the tools, for the whole session. */ }
+      // A parallel request may have decided first.
+      await surfaceStore.update(id,surface=>({mcpless:surface.mcpless ?? none}))
     }
     // Tools and system lead the cached prefix. Shape every request the same way,
     // or a summary request re-sends the whole history uncached.
-    const shapeSurface = (event: any): void => {
+    const shapeSurface = async (event: any): Promise<void> => {
       const sessionID = String(event.sessionID ?? "unknown")
-      const role = event.agent ?? activeRoles.get(sessionID)
+      const surface = await surfaceStore.load(sessionID)
+      const role = event.agent ?? surface.role
       const key = `${sessionID}:${role}`
+      const offered = surface.offeredOptional?.includes(String(role)) ?? false
+      const unskilled = isSubagentRole(role) && dropHostSkills(event.system)
       if (!event.tools || typeof event.tools !== "object" || Array.isArray(event.tools) || Object.isFrozen(event.tools)) {
-        pushOptionalHint(event.system, key)
+        pushOptionalHint(event.system, offered)
         return
       }
       for (const name of Object.keys(event.tools)) {
@@ -470,48 +503,45 @@ export default Plugin.define({
             && /^(automation_|generate_|opencode_session_|opencode_worktree_|classify$)/.test(name)))
           Reflect.deleteProperty(event.tools,name)
       }
-      if (isSubagentRole(role) && dropHostSkills(event.system)) Reflect.deleteProperty(event.tools,"skill")
-      if (mcpless.get(sessionID) && usesMcpCheck(role))
+      if (unskilled) Reflect.deleteProperty(event.tools,"skill")
+      if (surface.mcpless && usesMcpCheck(role))
         for (const name of MCP_TOOLS) Reflect.deleteProperty(event.tools,name)
       // Replace OpenCode 2.5.1 prose for all models only when SHA-256 matches exactly.
       for (const [name,[hash,description]] of coreDescriptions) {
         const tool = event.tools[name]
-        if (typeof tool?.description === "string" &&
-            createHash("sha256").update(tool.description).digest("hex") === hash)
+        if (typeof tool?.description === "string" && descHash(tool.description) === hash)
           event.tools[name] = {...tool,description}
       }
-      const terse = /(^|\/)(?:gpt-6\.3-astra(#|$)|(?:claude-)?(?:opus|sonnet|haiku|fable)\b)/.test(extractModelName(event.model) ?? "")
       const choices = Object.keys(event.tools).filter(name=>optional.has(name))
       if (choices.length && event.tools.shell && typeof ctx.permission?.assert==="function" && Array.isArray(event.system) && !Object.isFrozen(event.system)) {
         setBounded(available,key,choices,MAX_SESSION_ENTRIES)
         // Only shorten host-offered descriptions. Keep parameter schemas,
         // permission filtering and order unchanged across selection.
-        if (terse) {
-          for (const name of choices) {
-            const description = optional.get(name)
-            const tool = event.tools[name]
-            if (description && typeof tool?.description === "string" && description.length < tool.description.length)
-              event.tools[name] = {...tool,description}
-          }
+        for (const name of choices) {
+          const description = optional.get(name)
+          const tool = event.tools[name]
+          if (description && typeof tool?.description === "string" && description.length < tool.description.length)
+            event.tools[name] = {...tool,description}
         }
-        addBounded(offeredOptional, key)
-        pushOptionalHint(event.system, key)
+        pushOptionalHint(event.system, true)
+        if (!offered)
+          await surfaceStore.update(sessionID,({offeredOptional = []})=>({offeredOptional:[...new Set([...offeredOptional,String(role)])]}))
       } else {
         available.delete(key)
-        pushOptionalHint(event.system, key)
+        pushOptionalHint(event.system, offered)
       }
     }
     await ctx.session.hook("fork", async event => {
       try {
         const parent = (await ctx.session.get({sessionID:event.sessionID}))?.fork?.sessionID
-        if (parent) await notices.copy(parent,event.sessionID)
+        if (parent) await Promise.all([notices.copy(parent,event.sessionID),surfaceStore.copy(parent,event.sessionID)])
       } catch { /* Fork lookup failure must never block session creation. */ }
     })
     // Keep-warm pings (config "warming", off by default) only help when they repeat the
     // cached prefix. Shape them like a normal turn, without recording anything.
     await ctx.session.hook("generate", async (event: any) => {
       await checkServers(event)
-      shapeSurface(event)
+      await shapeSurface(event)
       if (Array.isArray(event.messages))
         event.messages = placeNotices(event.messages,await notices.load(event.sessionID))
     })
@@ -519,7 +549,7 @@ export default Plugin.define({
       // The host sends this history plus one prompt, and tells the model not to
       // call tools. Keep both in the form the previous turn cached.
       await checkServers(event)
-      shapeSurface(event)
+      await shapeSurface(event)
       if (Array.isArray(event.messages) && event.messages.length) {
         setBounded(summarizing,event.sessionID,noticeHash(event.messages[0]))
         event.messages = placeNotices(event.messages,await notices.load(event.sessionID))
@@ -551,10 +581,11 @@ export default Plugin.define({
       const sessionID = String(event.sessionID ?? "unknown")
       const tool = String(event.tool ?? "")
       const input = (event.input ?? event.args) as Record<string, unknown> | undefined
+      const runWithSurface = (surface: Surface) => {
+      const role = event.agent ?? surface.role
       if (optional.has(tool)) {
-        const key = `${sessionID}:${event.agent ?? activeRoles.get(sessionID)}`
-        const choices = available.get(key)
-        if (choices && (!choices.includes(tool) || !selected.get(key)?.has(tool)))
+        const choices = available.get(`${sessionID}:${role}`)
+        if (choices && (!choices.includes(tool) || !surface.selected?.includes(`${role}:${tool}`)))
           throw new Error("Tool unavailable; load it first")
       }
       if (event.model !== undefined) {
@@ -567,9 +598,7 @@ export default Plugin.define({
       const discovery = typeof input?.command === "string" && tool==="shell"
         ? /^bin\/agent tools (search|load|regex) ([\w.^$-]+)$/.exec(input.command) : null
       if (discovery && input) {
-        const role = event.agent ?? activeRoles.get(sessionID)
-        const key = `${sessionID}:${role}`
-        const names = available.get(key)
+        const names = available.get(`${sessionID}:${role}`)
         if (!names || !role || !ctx.permission?.assert) throw new Error("Tool discovery unsupported")
         const [,action,name] = discovery
         if (action!=="load") {
@@ -580,13 +609,10 @@ export default Plugin.define({
         return (async () => {
           const decision: unknown = await ctx.permission.assert({sessionID,agent:role,action:name,resources:["*"],save:[]})
           if (decision === false || decision === "deny") throw new Error("Tool denied")
-          const loaded = selected.get(key) ?? new Set<string>()
-          loaded.add(name)
-          setBounded(selected,key,loaded,MAX_SESSION_ENTRIES)
+          await surfaceStore.update(sessionID,({selected = []})=>({selected:[...new Set([...selected,`${role}:${name}`])]}))
           input.command = `AGENT_AVAILABLE=${name} bin/agent tools load ${name}`
         })()
       }
-      const role = event.agent ?? activeRoles.get(sessionID)
       const workdir = typeof input?.workdir === "string" ? path.resolve(directory,input.workdir) : directory
       // Not isExecTool: that counts subagents too, which are routed below.
       const shell = tool === "shell" || tool === "bash" || tool === "execute"
@@ -711,6 +737,9 @@ export default Plugin.define({
           )
         }
       }
+      }
+      const cached = surfaceStore.peek(sessionID)
+      return cached !== undefined ? runWithSurface(cached) : surfaceStore.load(sessionID).then(runWithSurface)
     })
 
     // 1. Archive the host-visible text (the host may already have clipped it),
@@ -721,10 +750,10 @@ export default Plugin.define({
       const raw = event.input ?? ("args" in event ? event.args : undefined)
       const input = raw && typeof raw === "object" ? raw as Record<string, unknown> : undefined
       const argsKey = safeArgsKey(input)
-      const whole = isExecTool(tool) && event.status === "completed" ? wholeDiff(input?.command,event.result) : undefined
-      if (whole) event.result = whole as typeof event.result
+      const diff = isExecTool(tool) && event.status === "completed" ? prepareDiff(input?.command,event.result) : undefined
+      if (diff) event.result = diff.result as typeof event.result
       const output = extractToolOutput(event)
-      const failed = isToolFailure(event, output, isExecTool(tool))
+      const failed = isToolFailure(event, output, isExecTool(tool), input?.command)
 
       const isSubagentTool = tool === "subagent" || tool === "task"
       if (isSubagentTool && failed && isQuotaOrRateLimitError(output)) {
@@ -737,19 +766,18 @@ export default Plugin.define({
         )
       }
 
-      // Native reads still run after shell commands. Require byte-identical
-      // returned content; explicit editing tools invalidate only their edited path(s).
+      // Known edits retain the visible base for a diff. Exact duplicates also
+      // require the newly executed output to match the archived bytes.
       if (isMutatingTool(tool) && tool !== "shell" && tool !== "bash") {
         const deletedPatch = (tool === "patch" || tool === "apply_patch") && typeof input?.patchText === "string"
           ? Array.from(input.patchText.matchAll(/^\*\*\* Delete File: (.+)$/gm), m => m[1]!.trim())
           : []
-        const edited = [...editedFiles(tool, input), ...deletedPatch]
         const seen = recentReads.get(sessionID)
-        if (edited.length && seen) {
-          const drop = new Set(edited.map(file => digest(path.resolve(directory, file))))
+        if (deletedPatch.length && seen) {
+          const drop = new Set(deletedPatch.map(file => digest(path.resolve(directory, file))))
           for (const [k, entry] of seen) if (entry.pathHash && drop.has(entry.pathHash)) seen.delete(k)
           if (!seen.size) recentReads.delete(sessionID)
-        } else {
+        } else if (!deletedPatch.length && !editedFiles(tool, input).length) {
           recentReads.delete(sessionID)
         }
       }
@@ -785,19 +813,30 @@ export default Plugin.define({
       try {
         const id = callID(event)
         const capture = captureKind(event,output)
-        // Required policy reads may be requested again verbatim after an update.
-        const key = tool === "read" && typeof input?.path === "string" && id && !failed && capture === "host" &&
-          !/(^|\/)(?:AGENTS\.md|CLAUDE\.md|docs\/agents\/.*)$/.test(input.path)
-          ? digest(nativeReadRange(input)) : undefined
+        const eligible = id && !failed && capture === "host" && event.status === "completed" && !hasPartialFlags(event)
+        const exit = (event.result as {metadata?:{exit?:unknown}})?.metadata?.exit
+        const shell = eligible && tool === "shell" && exit === 0
+        const command = shell && typeof input?.command === "string" ? input.command : undefined
+        const agentRead = command ? parseAgentRead(command, output) : undefined
+        const cwd = typeof input?.workdir === "string" ? path.resolve(directory,input.workdir) : directory
+        const file = agentRead ? path.resolve(cwd,agentRead.path) :
+          eligible && tool === "read" && typeof input?.path === "string" ? path.resolve(directory, input.path) : undefined
+        const policy = !!file && /(^|\/)(?:AGENTS\.md|CLAUDE\.md|docs\/agents\/.*)$/.test(file)
+        const revision = sessionHarnessSha.get(sessionID)
+        const parsed = agentRead ?? (file && input ? parseNumberedRead(output) : undefined)
+        const pathHash = file && digest(file)
+        const exact = eligible && !diff?.original && (tool === "webfetch" && (exit === undefined || exit === 0) || command && readOnlyCommand(command)) && Buffer.byteLength(output) > 200
+        const key = file && input ? digest(parsed ? [file, parsed.start, parsed.end] : nativeReadRange(input)) :
+          exact ? digest([tool, output]) : undefined
+        const span = parsed && input && (agentRead || Object.keys(input).every(k => k === "path" || k === "offset" || k === "limit") &&
+          path.resolve(directory,parsed.path) === file && parsed.start === (input.offset ?? 1))
+          ? {start:parsed.start, end:parsed.end} : undefined
+        // Share one map across parallel appends. A compaction or invalidation
+        // during the write must never put the discarded map back.
         const seen = recentReads.get(sessionID) ?? new Map<string,ReadEvidence>()
-        const prior = key && seen.get(key)
-        const duplicate = prior && prior.visible ? archive.resolve(sessionID,{tool,callID:prior.id},output) : undefined
-        // Complete native reads (with optional offset/limit) whose header matches
-        // and metadata.truncated === false may cover later sub-ranges or diff stubs.
-        const readTruncated = (event.result as {metadata?:{truncated?:unknown}})?.metadata?.truncated
-        const pathHash = key && input && Object.keys(input).every(k => k === "path" || k === "offset" || k === "limit") &&
-          readTruncated === false && output.startsWith(`Read file ${input.path}, lines ${input.offset ?? 1}-`)
-          ? digest(path.resolve(directory, input.path)) : undefined
+        if (key) setBounded(recentReads,sessionID,seen)
+        const prior = key ? seen.get(key) : undefined
+        const duplicate = prior?.visible ? archive.resolve(sessionID,{tool,callID:prior.id},output) : undefined
         const receipt = duplicate ?? await archive.append(path.join(recordsDir, `${safeId(sessionID)}.jsonl`), {
           callID: id,
           capture,
@@ -807,27 +846,37 @@ export default Plugin.define({
           tool,
           args: argsKey,
           failed,
-          chars: output.length,
-          output,
+          chars: (diff?.original ?? output).length,
+          output: diff?.original ?? output,
         })
         if (event.status !== "completed" || failed || !receipt) return
-        const covering = pathHash && !duplicate
-          ? (prior?.cover ? prior : Array.from(seen.values()).find(entry=>entry.pathHash===pathHash && entry.cover))
-          : undefined
-        const text = firstDelivery(
+        if (key && (seen !== recentReads.get(sessionID) || policy && revision !== sessionHarnessSha.get(sessionID))) return
+        const covers = span && !duplicate ? [...seen.values()].filter(entry =>
+          entry.pathHash === pathHash && entry.cover && entry.span &&
+          entry.span.start <= span.end && entry.span.end >= span.start) : []
+        const covering = span && covers.find(entry => entry.tool === "read" && entry.span &&
+          (entry.span.start === span.start || entry.span.start <= span.start && entry.span.end >= span.end))
+        // Match relative spellings only after verifying the resolved path hash.
+        const visible = covers.map(entry => {
+          const cover = entry.cover!
+          if (!parsed || !agentRead && entry.tool === "read") return cover
+          return cover.replace(/^Read file .+, lines /, () => `Read file ${parsed.path}, lines `)
+        })
+        const text = diff?.withReceipt?.(receipt) ?? firstDelivery(
           tool, input?.command, event.result, output, receipt,
-          Boolean(duplicate), covering?.cover, covering?.cover, covering?.diffStreak ?? 0,
+          Boolean(duplicate) || tool === "read" && visible.some((page,i) => covers[i]!.tool === "shell" && page === output),
+          visible, covering?.cover, covering?.diffStreak ?? 0, agentRead,
         )
         if (text) {
           if (covering && isDiffStub(text)) covering.diffStreak = (covering.diffStreak ?? 0) + 1
           const existing = Array.isArray((event.result as {content?: unknown[]})?.content)
             ? (event.result as {content: unknown[]}).content.slice(1)
             : []
-          event.result = {...event.result,content:[{type:"text",text},...existing]}
-          setBounded(lastSavedChars,sessionID,(lastSavedChars.get(sessionID) ?? 0)+output.length-text.length)
+          event.result = {...event.result,content:[{type:"text",text},...existing],
+            ...(diff && {output:{...diff.result.output,output:text}})} as typeof event.result
+          setBounded(lastSavedChars,sessionID,(lastSavedChars.get(sessionID) ?? 0)+(diff?.original ?? output).length-text.length)
         } else if (key && id && !duplicate) {
-          setBounded(seen,key,{id,hash:digest(output),pathHash,visible:false,diffStreak:0},60)
-          setBounded(recentReads,sessionID,seen)
+          setBounded(seen,key,{id,tool,command:agentRead ? command : undefined,hash:digest(output),len:output.length,pathHash,policy,span,visible:false})
         }
       } catch (error) {
         console.error(`[agent-compact] record write failed for ${sessionID}`, error)
@@ -838,23 +887,25 @@ export default Plugin.define({
     // so subsequent turns replay them at the same location.
     await ctx.session.hook("context", async (event: any) => {
       const sessionID = String(event.sessionID ?? "unknown")
-      if (typeof event.agent === "string") setBounded(activeRoles,sessionID,event.agent,MAX_SESSION_ENTRIES)
-      if (event.tools && typeof event.tools === "object" && !Array.isArray(event.tools)) {
-        const measure = process.env.AGENT_MEASURE_SCHEMAS === "1"
-        const bytes = (value:unknown) => Buffer.byteLength(JSON.stringify(value ?? {}))
-        const beforeBytes = measure ? bytes(event.tools) : 0
-        await checkServers(event)
-        shapeSurface(event)
-        if (measure) setBounded(surfaces,sessionID,{
-          role: event.agent ?? activeRoles.get(sessionID), provider: event.model?.providerID, beforeBytes,
-          schemaBytes: bytes(event.tools), systemBytes: bytes(event.system),
-        },MAX_SESSION_ENTRIES)
-      }
+      const surface = typeof event.agent === "string"
+        ? await surfaceStore.update(sessionID,()=>({role:event.agent})) : await surfaceStore.load(sessionID)
+      const measure = process.env.AGENT_MEASURE_SCHEMAS === "1" && event.tools && typeof event.tools === "object"
+      const bytes = (value:unknown) => Buffer.byteLength(JSON.stringify(value ?? {}))
+      const beforeBytes = measure ? bytes(event.tools) : 0
+      await checkServers(event)
+      await shapeSurface(event)
+      if (measure) setBounded(surfaces,sessionID,{
+        role: surface.role ?? "unknown", provider: event.model?.providerID, beforeBytes,
+        schemaBytes: bytes(event.tools), systemBytes: bytes(event.system),
+      },MAX_SESSION_ENTRIES)
       const additions: string[] = []
       const covered = summarizing.get(sessionID)
       const compacted = covered !== undefined && Array.isArray(event.messages) && event.messages.length > 0 &&
         noticeHash(event.messages[0]) !== covered
-      if (compacted) summarizing.delete(sessionID)
+      if (compacted) {
+        summarizing.delete(sessionID)
+        recentReads.delete(sessionID)
+      }
       if (compacted && event.agent !== "scout") {
         let text = "After compaction check bin/agent log resume against HEAD before reusing verification."
         if (resolvedHarnessDir) {
@@ -900,10 +951,12 @@ export default Plugin.define({
               additions.push(`[harness-stale] local=${currentSha.slice(0, 7)} origin=${remoteHarnessSha.slice(0, 7)}: use current installer --update (README)`)
             }
             const prevSha = sessionHarnessSha.get(sessionID)
-            if (!prevSha) {
-              setBounded(sessionHarnessSha, sessionID, currentSha, MAX_SESSION_ENTRIES)
-            } else if (prevSha !== currentSha) {
-              setBounded(sessionHarnessSha, sessionID, currentSha, MAX_SESSION_ENTRIES)
+            if (prevSha !== currentSha) {
+              setBounded(sessionHarnessSha, sessionID, currentSha)
+              const entries = recentReads.get(sessionID)
+              if (entries) for (const [key,entry] of entries) if (entry.policy) entries.delete(key)
+            }
+            if (prevSha && prevSha !== currentSha) {
               const changedRaw = await gitOutputAsync(resolvedHarnessDir, [
                 "diff",
                 "--name-only",
@@ -928,24 +981,27 @@ export default Plugin.define({
           entry.cover = undefined
         }
         // Retain references to up to MAX_COVER_FILES visible complete reads per session.
-        const covers = new Map<string, ReadEvidence>()
+        const covers = new Map<string, ReadEvidence[]>()
         for (const message of event.messages) {
           if (!message || typeof message !== "object" || message.role !== "tool" || !Array.isArray(message.content)) continue
           for (const part of message.content) {
             if (!part || typeof part !== "object") continue
             const entry = byId.get(part.id)
-            if (entry && part.name === "read" && part.result?.type === "text") {
-              entry.visible = entry.hash === digest(part.result.value)
-              if (entry.visible && entry.pathHash) {
-                const prev = covers.get(entry.pathHash)
-                if (prev && prev !== entry) prev.cover = undefined
-                entry.cover = part.result.value
-                setBounded(covers, entry.pathHash, entry, MAX_COVER_FILES)
+            if (entry && part.name === entry.tool && part.result?.type === "text" && typeof part.result.value === "string") {
+              entry.visible = (entry.len === undefined || entry.len === part.result.value.length) && entry.hash === digest(part.result.value)
+              const span = entry.span
+              if (entry.visible && entry.pathHash && span) {
+                const previous = covers.get(entry.pathHash) ?? []
+                const disjoint = previous.filter(old => old.span!.end < span.start || old.span!.start > span.end)
+                const page = entry.command && parseAgentRead(entry.command,part.result.value)
+                entry.cover = page ? numberedCover(page) : part.result.value
+                disjoint.push(entry)
+                setBounded(covers, entry.pathHash, disjoint.slice(-MAX_COVERS_PER_FILE), MAX_COVER_FILES)
               }
             }
           }
         }
-        const keptCovers = new Set(covers.values())
+        const keptCovers = new Set([...covers.values()].flat())
         for (const entry of byId.values()) {
           if (!keptCovers.has(entry)) entry.cover = undefined
         }
@@ -995,7 +1051,7 @@ export default Plugin.define({
           if (Array.isArray(rows)) {
             listedOk = true
             const row = rows.find((m: any)=>m?.id === model.id && m?.providerID === model.providerID)
-            ttl = ttlSeconds(row?.settings?.cache?.ttl)
+            ttl = ttlSeconds(row?.settings?.cache?.ttl ?? row?.settings?.prompt_cache_retention)
           }
         } catch { /* Transient failure: retry on a later step instead of caching undefined. */ }
         if (listedOk) setBounded(lifetimes,key,ttl)

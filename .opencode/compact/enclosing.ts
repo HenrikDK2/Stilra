@@ -16,46 +16,66 @@ const IMPL = /^(?:unsafe\s+)?impl\b(?:<[^{]*?>)?\s+(?:[^{]*\sfor\s+)?&?(?:\w+::)
 const ARROW = /^(?:export\s+)?(?:default\s+)?(?:const|let|var)\s+([\w$]+)[^=]*=\s*(?:async\s*)?(?:function\b|\([^)]*\)[^=]*=>|\($|[\w$]+\s*=>)/
 const METHOD = new RegExp(`^${MODIFIER}(?:(?:get|set|readonly)\\s+)?(?:[\\w$.?]+(?:<[^()]*>)?[\\w$<>\\[\\],.?]*\\s+)?([#\\w$]+)\\s*(?:<[^(]*>)?\\((?!\\s*\\*)[^"'\`]*$`)
 const NOT_METHOD = /^(?:if|for|foreach|while|switch|catch|return|with|using|lock|do|else|try|new|await|yield|throw|match|loop|unless|until)\b/
+const TRAILING_COMMENT = /\{\s*(?:\/\/.*|\/\*.*\*\/)$/
+const END_DEF = /[{(,]$/
+const SKIP_LINE = /^(?:[)\]}#*]|\/[/*])/
+const CLASS_LIKE = /\b(?:class|interface|enum|object|struct|record|trait|extension)\b/
 
 type Owner = { name: string; member: boolean }
+
+const indentOf = (line: string): number => {
+  let n = 0
+  const len = line.length
+  while (n < len) {
+    const c = line.charCodeAt(n)
+    if (c === 32 || c === 9 || c === 13 || c === 12 || c === 11 || c === 160) n++
+    else if (c > 127 && line[n]!.trim() === "") n++
+    else break
+  }
+  return n
+}
 
 function definition(line: string): Owner | undefined {
   // Minified code. No definition worth naming is this long.
   if (line.length > 500) return
-  const text = line.replace(/\{\s*(?:\/\/.*|\/\*.*\*\/)$/,"{")
+  const text = line.includes("{") ? line.replace(TRAILING_COMMENT,"{") : line
   const receiver = RECEIVER.exec(text)
   if (receiver) return {name:`${receiver[1]}.${receiver[2]}`,member:false}
   const found = NAMED.exec(text) ?? GO_TYPE.exec(text) ?? IMPL.exec(text) ?? ARROW.exec(text)
   if (found) return {name:found[1]!,member:false}
-  if (NOT_METHOD.test(text) || !/[{(,]$/.test(text)) return
+  if (NOT_METHOD.test(text) || !END_DEF.test(text)) return
   const method = METHOD.exec(text)
   return method ? {name:method[1]!,member:true} : undefined
 }
 
 /** The names around a line, outermost first, read from indentation alone. Undefined at the top level. */
 export function enclosing(lines: readonly string[], index: number): string | undefined {
-  const indent = (line: string) => line.length-line.trimStart().length
   const line = lines[index]
-  if (!line?.trim()) return
+  if (!line) return
+  const startMargin = indentOf(line)
+  if (startMargin === line.length) return
   const names: string[] = []
-  let margin = indent(line)
+  let margin = startMargin
   let pending: string | undefined
   // A "{" on its own line belongs to the definition above it, at the same margin.
   let below = false
   for (let i = index-1; i >= 0 && (margin > 0 || below); i--) {
-    const text = lines[i]!.trim()
+    const raw = lines[i]!
+    const curIndent = indentOf(raw)
+    if (curIndent === raw.length) continue
+    if (curIndent >= margin && !(below && curIndent === margin)) continue
+    const text = raw.slice(curIndent).trimEnd()
     // Closing brackets belong to a signature or block above. Comments may sit anywhere.
-    if (!text || /^(?:[)\]}#*]|\/[/*])/.test(text)) continue
-    if (indent(lines[i]!) >= margin && !(below && indent(lines[i]!) === margin)) continue
+    if (SKIP_LINE.test(text)) continue
     const owner = definition(below ? text+" {" : text)
-    margin = indent(lines[i]!)
+    margin = curIndent
     if (text === "{") {
       below = true
       continue
     }
     below = false
     // "name(...) {" is a method only directly inside a class; elsewhere it is a call.
-    if (pending && owner && !owner.member && /\b(?:class|interface|enum|object|struct|record|trait|extension)\b/.test(text)) names.unshift(pending)
+    if (pending && owner && !owner.member && CLASS_LIKE.test(text)) names.unshift(pending)
     pending = owner?.member ? owner.name : undefined
     if (owner && !owner.member) names.unshift(owner.name)
   }

@@ -247,12 +247,16 @@ fn target(file: &str, named: &str) -> String {
 /// `file: path` for every named docs/ path that does not exist, and every named tools/scripts/ path
 /// in Markdown. Catches scripts, recipes, comments and docs that still name a doc after a move
 /// or deletion. Wildcards and `<placeholder>` paths are skipped.
-fn dangling_doc_paths(files: &[String]) -> Vec<String> {
+fn dangling_doc_paths(root: &Path, files: &[String]) -> Vec<String> {
     let pattern = re(r"(?:docs|tools/scripts)/(?:[\w.-]+/)*[\w-]+(?:\.[A-Za-z0-9]+)?");
     let mut dangling = BTreeSet::new();
 
     for path in files {
-        let Some(text) = read(path) else {
+        // The verbatim upstream tests name synthetic documentation fixtures.
+        if path.starts_with(HARNESS_COPY) && path.ends_with(".test.ts") {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(root.join(path)) else {
             continue;
         };
         let markdown = path.ends_with(".md");
@@ -272,7 +276,7 @@ fn dangling_doc_paths(files: &[String]) -> Vec<String> {
                 continue;
             }
 
-            if !exists(&target(path, hit.as_str())) {
+            if !root.join(target(path, hit.as_str())).exists() {
                 dangling.insert(format!("{path}: {}", hit.as_str()));
             }
         }
@@ -290,7 +294,7 @@ fn problems_in(files: &[String]) -> Vec<String> {
     let sections = [
         section(
             "paths under docs/ or tools/scripts/ that do not exist (point at the new location):",
-            &dangling_doc_paths(files),
+            &dangling_doc_paths(repo::root(), files),
         ),
         section(
             "just recipes not defined in .justfile (fix the name):",
@@ -338,6 +342,9 @@ pub fn check() -> Result<()> {
 pub fn run(_args: &[String]) -> ExitCode {
     finish(check())
 }
+
+#[cfg(test)]
+mod path_tests;
 
 #[cfg(test)]
 mod tests {

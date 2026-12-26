@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto"
+import { canTrimDiff, compactUnifiedDiff, splitSingleCommand } from "./hidden.ts"
+export { compactUnifiedDiff } from "./hidden.ts"
 
 export const THRESHOLD = 300_000
 export const CLOUD_THRESHOLD = 400_000
@@ -58,6 +60,7 @@ export type StepMetric = {
 }
 
 export type ToolAfterEvent = {
+  tool?: string
   status?: string
   result?: unknown
   error?: unknown
@@ -161,10 +164,17 @@ export const isToolFailure = (
   event: ToolAfterEvent | null | undefined,
   output: string,
   inspectOutput = true,
+  command?: unknown,
 ): boolean => {
   if (event?.status === "error" || Boolean(event?.error)) return true
   if (!inspectOutput) return false
   const exit = (event?.result as {metadata?:{exit?:unknown}})?.metadata?.exit
+  if (exit === 1 && typeof command === "string" &&
+      ["", "(no output)\nExit code: 1", "agent: no matches"].includes(output.trim())) {
+    const words = splitSingleCommand(command)
+    if (words?.[0] === "bin/agent" && words[1] === "find" && words[2] &&
+        (!words[2].startsWith("--as") || /^--as=(?:rg|grep|egrep|fgrep|git)$/.test(words[2]) && words.length > 3)) return false
+  }
   if (typeof exit === "number") return exit !== 0
   return EXEC_FAILURE_RE.test(output) || UPPER_FAIL_RE.test(output)
 }
@@ -195,13 +205,15 @@ export const anchorNotices = (messages: readonly Message[], anchors: Notices, te
   return next
 }
 
-export const placeNotices = <M extends Message>(messages: readonly M[], anchors: Notices): (M | Message)[] =>
-  messages.flatMap((message, index) => {
+export const placeNotices = <M extends Message>(messages: readonly M[], anchors: Notices): (M | Message)[] => {
+  if (!anchors.size) return [...messages]
+  return messages.flatMap((message, index) => {
     const notice = anchors.get(index)
     if (!notice || notice.hash !== noticeHash(message)) return [message]
     return [message, ...notice.texts.map((text) => (
       { role: "user", content: [{ type: "text", text: `[agent-compact notice] ${text}` }] }))]
   })
+}
 
 const DIAGNOSTIC = /\b(?:error|warn(?:ing)?|fail(?:ed|ure)?|panic(?:ked)?|exception|traceback|denied|receipt)\b|log=|exit[=:]/i
 
@@ -236,7 +248,7 @@ const isOnelineLog = (text: string): boolean => {
   const lines = text.trim().split("\n").filter(Boolean)
   return lines.length > 0 && lines.every(line => COMMIT_LINE_RE.test(line))
 }
-const DIFF_STUB_MIN_CHARS = 1200
+const DIFF_STUB_MIN_CHARS = 600
 const MAX_DIFF_STREAK = 4
 const MAX_DIFF_EDIT_DIST = 120
 const DIFF_CTX = 2
@@ -244,6 +256,30 @@ const READ_HEADER_RE = /^Read file (.+), lines ([1-9]\d*)-([1-9]\d*)\n/
 const DIFF_STUB_RE = /^Read file (.+), lines ([1-9]\d*)-([1-9]\d*)\n\[diff vs retained read ([1-9]\d*)-([1-9]\d*); [^\n]+\]\n/
 
 export const isDiffStub = (text: string): boolean => DIFF_STUB_RE.test(text)
+
+export function readOnlyCommand(command: unknown): boolean {
+  if (typeof command !== "string") return false
+  const words = splitSingleCommand(command)
+  if (!words) return false
+  if (words[0] === "bin/agent") return /^(find|outline|symbol|section|crates)$/.test(words[1] ?? "")
+  if (words[0] !== "git" || words.some(word => /^--(?:output(?:=|$)|ext-diff$|exec-path)/.test(word))) return false
+  let i = 1
+  while (words[i] === "--no-pager" || words[i] === "-C") i += words[i] === "-C" ? 2 : 1
+  return /^(status|diff|show)$/.test(words[i] ?? "")
+}
+
+function markdownContents(text: string, receipt: string, recover: string): string | undefined {
+  if (text.length <= 8_000) return
+  const rows: string[] = []
+  let count = 0
+  for (const line of text.replace(/\n$/, "").split("\n")) {
+    count++
+    if (rows.length < 60 && /^#{1,3} /.test(line)) rows.push(`${count}: ${line}`)
+  }
+  if (rows.length < 5) return
+  const toc = `[markdown ${count} lines, ${Buffer.byteLength(text)} bytes; full: ${recover}; search: bin/agent log find QUERY ${receipt} --kind record]\n${rows.join("\n")}`
+  if (toc.length * 4 < text.length) return toc
+}
 
 // Only reduce simple, complete text. Never summarize explicit evidence retrieval,
 // mixed content, diagnostics or calls whose exit status is unknown.
@@ -256,74 +292,206 @@ export function firstDelivery(
   text: string,
   receipt?: string,
   duplicate = false,
-  coveringRead?: string,
+  coveringRead?: string | readonly string[],
   diffBase?: string,
   diffStreak = 0,
+  agentRead?: NumberedRead,
 ): string | undefined {
   if (!receipt || !/^[a-f0-9]{32}$/.test(receipt) || !result || typeof result !== "object") return
   const {content,metadata} = result as {content?: TextBlock[]; metadata?: {exit?: number; truncated?: boolean}}
   if (!Array.isArray(content) || content.length < 1 || content[0]?.type !== "text" ||
-      content[0].text !== text || metadata?.truncated !== false) return
+      content[0].text !== text || hasPartialFlags({result})) return
+  if (tool === "webfetch" && metadata?.exit !== undefined && metadata.exit !== 0) return
+  if (tool === "shell" && !agentRead) agentRead = parseAgentRead(command,text)
+  const lookup = tool === "shell" && metadata?.exit === 0 && (agentRead || readOnlyCommand(command))
+  if (!isWholeResult(tool,{result},text) && !(metadata?.truncated === undefined && (lookup || tool === "webfetch" || tool === "shell" && metadata?.exit === 0 && canTrimDiff(command)))) return
   if (content.some(block => block?.type !== "text" || typeof block.text !== "string")) return
   const recover = `bin/agent log read ${receipt} --kind record`
-  if (tool === "read" && duplicate && text.length > 120) return `[unchanged; ${recover}]`
-  if (tool === "shell" && text.length >= MASK_MIN_CHARS && metadata.exit === 0 && typeof command === "string" &&
+  if (duplicate && ((tool === "read" || agentRead && lookup) && text.length > 120 ||
+      (lookup || tool === "webfetch") && Buffer.byteLength(text) > 200)) return `[unchanged; ${recover}]`
+  if (tool === "webfetch") return markdownContents(text,receipt,recover)
+  if (tool === "shell" && metadata?.exit === 0 && text.includes("@@ -") && canTrimDiff(command))
+    return compactUnifiedDiff(text, recover)
+  if (tool === "shell" && text.length >= MASK_MIN_CHARS && metadata?.exit === 0 && typeof command === "string" &&
       GIT_LIST_RE.test(command)) {
     const grouped = groupPaths(text)
     if (grouped && grouped.length <= GROUPED_MAX) return grouped.length < text.length ? grouped : undefined
   }
-  const commitLog = tool === "shell" && metadata.exit === 0 && typeof command === "string" && GIT_COMMIT_LOG_RE.test(command)
+  const commitLog = tool === "shell" && metadata?.exit === 0 && typeof command === "string" && GIT_COMMIT_LOG_RE.test(command)
   const isLogCmd = commitLog && /\blog --oneline\b/.test(command)
   const skipDiag = commitLog && (!isLogCmd || isOnelineLog(text))
-  if (tool === "read" && coveringRead && text.length >= MASK_MIN_CHARS && !DIAGNOSTIC.test(text)) {
-    const sub = retainedTail(text, coveringRead, recover)
-    if (sub) return sub
+  const covers = typeof coveringRead === "string" ? [coveringRead] : coveringRead
+  if ((tool === "read" || lookup && agentRead) && covers) {
+    for (const cover of covers) {
+      const sub = retainedTail(text, cover, recover, agentRead)
+      if (sub) return sub
+    }
   }
   if (tool === "read" && diffBase && diffStreak < MAX_DIFF_STREAK && text.length >= DIFF_STUB_MIN_CHARS) {
     const stub = unifiedDiffStub(text, diffBase, recover)
     if (stub) return stub
   }
-  if (tool !== "shell" || text.length < MASK_MIN_CHARS || metadata.exit !== 0 || typeof command !== "string") return
+  if (tool === "read" && covers) return trimOverlapRead(text, covers, recover)
+  if (tool !== "shell" || text.length < MASK_MIN_CHARS || metadata?.exit !== 0 || typeof command !== "string") return
   if ((!skipDiag && DIAGNOSTIC.test(text)) || (!commitLog && !GIT_LIST_RE.test(command))) return
   const summary = `${text.slice(0,200)}\n[… ${text.length} chars total; ${recover} …]\n${text.slice(-160)}`
   return summary.length < text.length ? summary : undefined
 }
 
-function parseNumberedRead(text: string): { path: string; header: string; start: number; end: number; raw: string[] } | undefined {
+type NumberedRead = {
+  path: string
+  header: string
+  start: number
+  end: number
+  /** The lines without their numbers. */
+  raw: string[]
+  /** What follows the last line, with its line break: a page that ends early says where to go on. */
+  footer: string
+}
+const READ_FOOTER_RE = /^\[Output truncated\. Continue reading with offset: (\d+)\]$/
+
+export function parseNumberedRead(text: string): NumberedRead | undefined {
   const match = READ_HEADER_RE.exec(text)
   if (!match) return
   const start = Number(match[2])
   const end = Number(match[3])
   if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end < start) return
   const lines = text.slice(match[0].length).split("\n")
-  if (lines.length !== end - start + 1) return
+  const count = end - start + 1
+  let footer = ""
+  if (lines.length === count + 1 && Number(READ_FOOTER_RE.exec(lines[count]!)?.[1]) === end + 1) footer = `\n${lines.pop()!}`
+  if (lines.length !== count) return
   const raw = new Array<string>(lines.length)
   for (let i = 0; i < lines.length; i++) {
     const prefix = `${start + i}: `
     if (!lines[i]!.startsWith(prefix)) return
     raw[i] = lines[i]!.slice(prefix.length)
   }
-  return { path: match[1]!, header: match[0], start, end, raw }
+  return { path: match[1]!, header: match[0], start, end, raw, footer }
 }
+
+/** A single contiguous range. Keep shell notes only when the requested bounds are exact. */
+export function parseAgentRead(command: unknown, text: string): NumberedRead | undefined {
+  if (typeof command !== "string" || /[\r\n`$]/.test(command)) return
+  const words = splitSingleCommand(command)
+  if (words?.[0] !== "bin/agent" || words[1] !== "read" || !words[2] || words[2].startsWith("-")) return
+  const header = /^@ (.+)\n/.exec(text)
+  const spec = header && /^(.+):(\d+-\d+)$/.exec(words[2])
+  const file = spec?.[1] ?? words[2]
+  if (header && header[1] !== file || /[*?[\]{}~]/.test(file)) return
+  const args = spec ? [spec[2]!, ...words.slice(3)] : words.slice(3)
+  const range = args.length ? /^([1-9]\d*)-([1-9]\d*)$/.exec(args.join("-")) : undefined
+  if (args.length && !range) return
+  const prefix = header?.[0] ?? ""
+  const rows = text.slice(prefix.length).split("\n")
+  const start = Number(range?.[1] ?? (header && /^([1-9]\d*): /.exec(rows[0]!)?.[1]) ?? 1)
+  const raw: string[] = []
+  for (const row of rows) {
+    const number = `${start + raw.length}: `
+    if (!row.startsWith(number)) break
+    raw.push(row.slice(number.length))
+  }
+  const end = start + raw.length - 1
+  if (!raw.length || !Number.isSafeInteger(end) || range && end !== Number(range[2])) return
+  const notes = rows.slice(raw.length)
+  if (notes.some(row => /^(?:@ |\d+: )/.test(row) || row && !range)) return
+  return {path:file, header:prefix, start, end, raw, footer: notes.length ? "\n" + notes.join("\n") : ""}
+}
+
+/** Represent verified shell rows in the same format as a native cover. */
+export function numberedCover(page: NumberedRead): string {
+  return `Read file ${page.path}, lines ${page.start}-${page.end}\n` +
+    page.raw.map((line,i) => `${page.start+i}: ${line}`).join("\n")
+}
+
+/** Whether a read shows every line that its header names. The host also calls a page truncated when the file goes on. */
+export const isCompleteNumberedRead = (output: string): boolean => parseNumberedRead(output) !== undefined
+
+/** Whether the host marks any part of a result as cut, unfinished or saved elsewhere. */
+export function hasPartialFlags(event: ToolAfterEvent | null | undefined): boolean {
+  const structured = event?.result as { output?: unknown } | undefined
+  return [event, event?.result, structured?.output, event?.output, event?.error].some((value) => {
+    if (!value || typeof value !== "object") return false
+    return [value, (value as { metadata?: unknown }).metadata].some((flags) => {
+      if (!flags || typeof flags !== "object") return false
+      const { partial, complete, outputPath, fullOutputPath } = flags as Record<string, unknown>
+      return partial === true || complete === false || typeof outputPath === "string" || typeof fullOutputPath === "string"
+    })
+  })
+}
+
+const truncatedFlag = (event: ToolAfterEvent): unknown =>
+  (event.result as { metadata?: { truncated?: unknown } } | undefined)?.metadata?.truncated
+
+/** Whether a result holds everything it claims to: not cut, or one whole page of a longer file. */
+export const isWholeResult = (tool: string, event: ToolAfterEvent, output: string): boolean =>
+  truncatedFlag(event) === false || tool === "read" && isCompleteNumberedRead(output) && !hasPartialFlags(event)
 
 // Strict suffix or interior sub-range of a visible native read. Compare the entire
 // numbered slice, including whitespace, before referring to an earlier span.
-function retainedTail(text: string, prior: string, recover: string): string | undefined {
-  const now = READ_HEADER_RE.exec(text)
-  const old = READ_HEADER_RE.exec(prior)
-  if (!now || !old || now[1] !== old[1]) return
-  const start = Number(now[2])
-  const end = Number(now[3])
-  const first = Number(old[2])
-  const last = Number(old[3])
-  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || !Number.isSafeInteger(first) || !Number.isSafeInteger(last)) return
-  if (start < first || end > last || (start === first && end === last) || end - start < 4) return
-  const lines = prior.slice(old[0].length).split("\n")
-  if (lines.length !== last - first + 1 || !lines.every((line, i) => line.startsWith(`${first + i}: `))) return
-  const slice = lines.slice(start - first, end - first + 1)
-  if (text.slice(now[0].length) !== slice.join("\n")) return
-  const result = `${now[0]}${slice[0]}\n[lines ${start+1}-${end-1}: see latest retained read ${first}-${last}; ${recover}]\n${slice[slice.length-1]}`
+function retainedTail(text: string, prior: string, recover: string, agentRead?: NumberedRead): string | undefined {
+  const now = agentRead ?? parseNumberedRead(text)
+  const old = parseNumberedRead(prior)
+  if (!now || !old || now.path !== old.path) return
+  const {start, end, raw} = now
+  if (start < old.start || end > old.end) return
+  if (raw.some((line, i) => line !== old.raw[start - old.start + i])) return
+  if (start === old.start && end === old.end) {
+    if (agentRead && text.length > 120) return `${now.header}[unchanged; ${recover}]${now.footer}`
+    return
+  }
+  if (end-start < 4 || text.length < MASK_MIN_CHARS) return
+  const result = `${now.header}${start}: ${raw[0]}\n[lines ${start+1}-${end-1}: see latest retained read ${old.start}-${old.end}; ${recover}]\n${end}: ${raw.at(-1)}${now.footer}`
   if (result.length + MASK_MIN_CHARS / 2 < text.length) return result
+}
+
+// Keep both edges of each run as anchors. Only elide rows whose numbers and
+// entire contents match a visible span. Contained reads use retainedTail or diff.
+const digitsOf = (n: number): number => n < 10 ? 1 : n < 100 ? 2 : n < 1000 ? 3 : n < 10000 ? 4 : n < 100000 ? 5 : String(n).length
+
+export function trimOverlapRead(text: string, covers: readonly string[], recover: string): string | undefined {
+  if (text.length < 400 || !covers.length) return
+  const now = parseNumberedRead(text)
+  if (!now) return
+  // PERF: COMP1 — compute elided lengths arithmetically and format only emitted rows in trimOverlapRead.
+  const spans = covers.map(parseNumberedRead).filter((span): span is NumberedRead =>
+    !!span && span.path === now.path).sort((a,b) => a.start - b.start)
+  let cursor = now.start
+  const out: string[] = []
+  const appendRange = (fromLine: number, toLineExcl: number) => {
+    const parts: string[] = []
+    for (let l = fromLine; l < toLineExcl; l++) parts.push(`${l}: ${now.raw[l - now.start]}`)
+    out.push(parts.join("\n"))
+  }
+  for (const span of spans) {
+    if (span.start <= now.start && span.end >= now.end) continue
+    const end = Math.min(now.end, span.end)
+    let line = Math.max(cursor, span.start)
+    while (line <= end) {
+      const start = line
+      while (line <= end && now.raw[line-now.start] === span.raw[line-span.start]) line++
+      if (line - start >= 20) {
+        const note = `[lines ${start+1}-${line-2}: see latest retained read ${span.start}-${span.end}; ${recover}]`
+        const fromIdx = start + 1 - now.start
+        const toIdx = line - 1 - now.start
+        let elidedLen = Math.max(0, toIdx - fromIdx - 1) // newlines between elided rows
+        const threshold = note.length
+        for (let k = fromIdx; k < toIdx && elidedLen <= threshold; k++) {
+          elidedLen += digitsOf(now.start + k) + 2 + now.raw[k]!.length
+        }
+        if (elidedLen > threshold) {
+          appendRange(cursor, start + 1)
+          out.push(note)
+          cursor = line - 1
+        }
+      }
+      line++
+    }
+  }
+  if (!out.length) return
+  appendRange(cursor, now.end + 1)
+  const result = now.header + out.join("\n") + now.footer
+  if (text.length - result.length >= 400) return result
 }
 
 type DiffOp = { kind: "=" | "-" | "+"; text: string }
@@ -336,7 +504,8 @@ function myersDiff(a: readonly string[], b: readonly string[], maxD = MAX_DIFF_E
   const trace: Int32Array[] = []
   let found = -1
   for (let d = 0; d <= limit; d++) {
-    trace.push(v.slice())
+    // PERF: COMP1 — copy only active diagonal window [-d..d] into Myers trace instead of full 2*limit+1 array.
+    trace.push(v.slice(limit - d, limit + d + 1))
     for (let k = -d; k <= d; k += 2) {
       const idx = limit + k
       const xStart = k === -d || (k !== d && v[idx - 1]! < v[idx + 1]!) ? v[idx + 1]! : v[idx - 1]! + 1
@@ -355,8 +524,8 @@ function myersDiff(a: readonly string[], b: readonly string[], maxD = MAX_DIFF_E
   for (let d = found; d > 0; d--) {
     const prev = trace[d]!
     const k = x - y
-    const prevK = k === -d || (k !== d && prev[limit + k - 1]! < prev[limit + k + 1]!) ? k + 1 : k - 1
-    const prevX = prev[limit + prevK]!
+    const prevK = k === -d || (k !== d && prev[d + k - 1]! < prev[d + k + 1]!) ? k + 1 : k - 1
+    const prevX = prev[d + prevK]!
     const prevY = prevX - prevK
     while (x > prevX && y > prevY) {
       x--; y--
@@ -378,26 +547,41 @@ function myersDiff(a: readonly string[], b: readonly string[], maxD = MAX_DIFF_E
   return ops
 }
 
+// Hunk coordinates stay absolute even for an interior page. Use the same
+// window to produce and apply a stub, without treating unread rows as deletions.
+function diffWindow(base: NumberedRead, start: number, end: number) {
+  if (start === base.start && end >= base.end) return base
+  if (start < base.start || end > base.end || end < start) return
+  return { start, raw: base.raw.slice(start - base.start, end - base.start + 1) }
+}
+
 function unifiedDiffStub(text: string, prior: string, recover: string): string | undefined {
   const curr = parseNumberedRead(text)
-  const base = parseNumberedRead(prior)
-  if (!curr || !base || curr.path !== base.path || curr.start !== base.start) return
+  const retained = parseNumberedRead(prior)
+  if (!curr || !retained || curr.path !== retained.path) return
+  const base = diffWindow(retained, curr.start, curr.end)
+  if (!base) return
   let prefix = 0
   const maxPrefix = Math.min(base.raw.length, curr.raw.length)
   while (prefix < maxPrefix && base.raw[prefix] === curr.raw[prefix]) prefix++
   let suffix = 0
   const maxSuffix = Math.min(base.raw.length - prefix, curr.raw.length - prefix)
   while (suffix < maxSuffix && base.raw[base.raw.length - 1 - suffix] === curr.raw[curr.raw.length - 1 - suffix]) suffix++
-  if (prefix === base.raw.length && prefix === curr.raw.length) return
+  // Pure extensions use trimOverlapRead to show new numbered rows verbatim.
+  if (prefix === base.raw.length) return
   const midA = base.raw.slice(prefix, base.raw.length - suffix)
   const midB = curr.raw.slice(prefix, curr.raw.length - suffix)
   const midOps = myersDiff(midA, midB)
   if (!midOps) return
-  const ops: DiffOp[] = [
-    ...base.raw.slice(0, prefix).map(line => ({ kind: "=" as const, text: line })),
-    ...midOps,
-    ...base.raw.slice(base.raw.length - suffix).map(line => ({ kind: "=" as const, text: line })),
-  ]
+  // PERF: COMP1 — trim unchanged prefix/suffix beyond DIFF_CTX and advance hunk positions in one O(N) pass.
+  const keepPrefix = Math.min(prefix, DIFF_CTX)
+  const skipPrefix = prefix - keepPrefix
+  const keepSuffix = Math.min(suffix, DIFF_CTX)
+  const ops: DiffOp[] = []
+  for (let i = skipPrefix; i < prefix; i++) ops.push({ kind: "=", text: base.raw[i]! })
+  for (let i = 0; i < midOps.length; i++) ops.push(midOps[i]!)
+  const suffixStart = base.raw.length - suffix
+  for (let i = suffixStart; i < suffixStart + keepSuffix; i++) ops.push({ kind: "=", text: base.raw[i]! })
   const changed: number[] = []
   for (let i = 0; i < ops.length; i++) if (ops[i]!.kind !== "=") changed.push(i)
   if (!changed.length) return
@@ -410,14 +594,17 @@ function unifiedDiffStub(text: string, prior: string, recover: string): string |
     else groups.push([lo, hi])
   }
   const hunks: string[] = []
+  let scanIdx = 0
+  let curOld = base.start + skipPrefix
+  let curNew = curr.start + skipPrefix
   for (const [lo, hi] of groups) {
-    let oldPos = base.start
-    let newPos = curr.start
-    for (let i = 0; i < lo; i++) {
-      const k = ops[i]!.kind
-      if (k !== "+") oldPos++
-      if (k !== "-") newPos++
+    while (scanIdx < lo) {
+      const k = ops[scanIdx++]!.kind
+      if (k !== "+") curOld++
+      if (k !== "-") curNew++
     }
+    const oldPos = curOld
+    const newPos = curNew
     let oldCount = 0
     let newCount = 0
     const body: string[] = []
@@ -429,18 +616,22 @@ function unifiedDiffStub(text: string, prior: string, recover: string): string |
     }
     hunks.push(`@@ -${oldPos},${oldCount} +${newPos},${newCount} @@\n${body.join("\n")}`)
   }
-  const stub = `${curr.header}[diff vs retained read ${base.start}-${base.end}; ${recover}]\n${hunks.join("\n")}`
-  return stub.length < text.length * 0.3 ? stub : undefined
+  const stub = `${curr.header}[diff vs retained read ${retained.start}-${retained.end}; ${recover}]\n${hunks.join("\n")}${curr.footer}`
+  return stub.length < text.length * 0.55 ? stub : undefined
 }
 
 /** Reconstructs the exact numbered native read from a visible base read and a diff stub. */
 export function applyUnifiedDiffStub(prior: string, stub: string): string | undefined {
-  const base = parseNumberedRead(prior)
+  const retained = parseNumberedRead(prior)
   const header = DIFF_STUB_RE.exec(stub)
-  if (!base || !header || header[1] !== base.path || Number(header[2]) !== base.start) return
-  if (Number(header[4]) !== base.start || Number(header[5]) !== base.end) return
+  if (!retained || !header || header[1] !== retained.path) return
+  if (Number(header[4]) !== retained.start || Number(header[5]) !== retained.end) return
   const newEnd = Number(header[3])
+  const base = diffWindow(retained, Number(header[2]), newEnd)
+  if (!base || !Number.isSafeInteger(newEnd)) return
   const lines = stub.slice(header[0].length).split("\n")
+  // Every line of a hunk starts with a sign, so this can only be the footer.
+  const footer = Number(READ_FOOTER_RE.exec(lines.at(-1)!)?.[1]) === newEnd + 1 ? `\n${lines.pop()!}` : ""
   const out: string[] = []
   let oldIdx = 0
   let i = 0
@@ -452,6 +643,7 @@ export function applyUnifiedDiffStub(prior: string, stub: string): string | unde
     const newCount = Number(hunk[4])
     if (oldStart < oldIdx || oldStart > base.raw.length) return
     while (oldIdx < oldStart) out.push(base.raw[oldIdx++]!)
+    if (Number(hunk[3]) !== base.start + out.length) return
     i++
     let seenOld = 0
     let seenNew = 0
@@ -474,10 +666,11 @@ export function applyUnifiedDiffStub(prior: string, stub: string): string | unde
         return
       }
     }
+    if (seenOld !== oldCount || seenNew !== newCount) return
   }
   while (oldIdx < base.raw.length) out.push(base.raw[oldIdx++]!)
   if (out.length !== newEnd - base.start + 1) return
-  return `Read file ${base.path}, lines ${base.start}-${newEnd}\n${out.map((line, idx) => `${base.start + idx}: ${line}`).join("\n")}`
+  return `Read file ${retained.path}, lines ${base.start}-${newEnd}\n${out.map((line, idx) => `${base.start + idx}: ${line}`).join("\n")}${footer}`
 }
 
 // Deterministic loop guard: flags repeated identical failing tool calls.
@@ -593,7 +786,7 @@ export const classifyStep = (previous: StepRow | undefined, row: StepRow): StepC
   if (!previous) return "cold"
   if (row.afterCompaction === true || previous.compacted === true || (previous.model ?? null) !== (row.model ?? null)) return "reset"
   const ttl = typeof row.cacheTtl === "number" && Number.isFinite(row.cacheTtl) && row.cacheTtl > 0
-    ? row.cacheTtl : (/claude/i.test(row.model ?? "") ? 5 : 30) * 60
+    ? row.cacheTtl : (/(?:claude|opus|sonnet|haiku|fable)/i.test(row.model ?? "") ? 5 : 30) * 60
   const lifetime = 1000 * ttl
   return Date.parse(row.ts ?? "") - Date.parse(previous.ts ?? "") >= lifetime ? "idle" : "warm"
 }

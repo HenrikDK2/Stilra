@@ -1,21 +1,51 @@
 // OpenCode lists its own two skills, about itself and about reporting its bugs, in every
-// request. Subagents never need them.
+// request, and this harness adds one for talking with the user. Subagents never need them.
 import { createHash } from "node:crypto"
 
-const END = "</available_skills>"
-// The whole block as OpenCode 2.5.1 sends it when a project adds no skill of its own.
-const HOST_ONLY = "a6481506de228d29ae0ca7a4b038d6c1e978636bdefe25ad7a30c626ac273508"
+const START = "<available_skills>\n"
+const END = "\n</available_skills>"
+// The text before the first skill, as OpenCode 2.5.1 sends it.
+const INTRO = "267e87bd89b539bd22e8cd1b5fdeb783e9bd683166199a9cb3d8758da519a1c9"
+// Each whole "  <skill>" block, so that a project's own version of one is kept.
+const UNUSED = new Set([
+  "6e7b99da22a8829b8c05485d37d39764085df3a3ee4053087b273a992cc93e94", // opencode
+  "9a7b23a6aa67d251edf776792ea760f89354123332ecee5cc1897269713c3e5d", // report
+  "26eaa31a598b897240ff89a4fcf436c9b4fefbc4b7011a919daf9d50abdceaf6", // grill-me
+])
+const SKILL = /^ {2}<skill>\n[\s\S]*?\n {2}<\/skill>(?:\n|$)/
 
 type Part = {type?: string; text?: unknown}
 
-/** Removes the skill list if it holds only the host's own skills. True if it did. */
+const hashCache = new Map<string, string>()
+const hash = (text: string): string => {
+  const cached = hashCache.get(text)
+  if (cached !== undefined) return cached
+  const digest = createHash("sha256").update(text).digest("hex")
+  if (hashCache.size >= 64) hashCache.clear()
+  hashCache.set(text, digest)
+  return digest
+}
+
+/** Whether the list holds known skills and nothing else, not even text between them. */
+const onlyUnused = (list: string): boolean => {
+  let rest = list
+  while (rest) {
+    const block = SKILL.exec(rest)?.[0]
+    if (!block || !UNUSED.has(hash(block.replace(/\n$/, "")))) return false
+    rest = rest.slice(block.length)
+  }
+  return list.length > 0 && !list.endsWith("\n")
+}
+
+/** Removes the skill list if it holds only skills that subagents never need. True if it did. */
 export function dropHostSkills(system: unknown): boolean {
   if (!Array.isArray(system) || Object.isFrozen(system)) return false
   const at = system.findIndex((part: Part) => typeof part?.text === "string" && part.text.includes(END))
   if (at < 0) return false
   const text = system[at].text as string
-  const cut = text.indexOf(END) + END.length
-  if (createHash("sha256").update(text.slice(0, cut)).digest("hex") !== HOST_ONLY) return false
-  system[at] = {...system[at], text: text.slice(cut).trimStart()}
+  const from = text.indexOf(START) + START.length
+  const to = text.indexOf(END)
+  if (from < START.length || to < from || hash(text.slice(0, from)) !== INTRO || !onlyUnused(text.slice(from, to))) return false
+  system[at] = {...system[at], text: text.slice(to + END.length).trimStart()}
   return true
 }

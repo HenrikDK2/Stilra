@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs"
 import { lstat, mkdir, open, rename, unlink } from "node:fs/promises"
 import path from "node:path"
-import { setBounded, type ToolAfterEvent, type ToolPart } from "./logic.ts"
+import { hasPartialFlags, isCompleteNumberedRead, setBounded, type ToolAfterEvent, type ToolPart } from "./logic.ts"
 
 type Identity = { id?: unknown; callID?: unknown; toolCallId?: unknown; toolCallID?: unknown; tool_use_id?: unknown }
 type RecordRow = {
@@ -147,28 +147,29 @@ export function callID(value: Identity): string | undefined {
   return typeof id === "string" && id.length ? id : undefined
 }
 
-function partial(value: unknown): boolean {
-  if (!value || typeof value !== "object") return false
-  const flags = value as Record<string, unknown>
-  return flags.truncated === true || flags.partial === true || flags.complete === false ||
-    typeof flags.outputPath === "string"
-}
-
 export function captureKind(event: ToolAfterEvent, output: string): RecordRow["capture"] {
+  // A read that pages through a long file is truncated, but its page is whole.
+  const read = event.tool === undefined || event.tool === "read"
+  const wholePage = read && isCompleteNumberedRead(output)
+  if (read && hasPartialFlags(event)) return "partial"
   const structured = event.result as {output?:unknown} | undefined
-  let explicitComplete = false
+  let explicitComplete = wholePage
+  const isPartial = (flags: Record<string, unknown>, page = false): boolean =>
+    flags.truncated === true && !page || flags.partial === true || flags.complete === false || typeof flags.outputPath === "string"
   for (const value of [event,event.result,structured?.output,event.output,event.error]) {
-    if (partial(value)) return "partial"
-    if (value && typeof value === "object") {
-      if ((value as Record<string, unknown>).truncated === false) explicitComplete = true
-      if ("metadata" in value) {
-        if (partial(value.metadata)) return "partial"
-        if (value.metadata && typeof value.metadata === "object" && (value.metadata as Record<string, unknown>).truncated === false)
-          explicitComplete = true
-      }
+    if (!value || typeof value !== "object") continue
+    const flags = value as Record<string, unknown>
+    if (isPartial(flags)) return "partial"
+    if (flags.truncated === false) explicitComplete = true
+    if (flags.metadata && typeof flags.metadata === "object") {
+      const metadata = flags.metadata as Record<string, unknown>
+      if (isPartial(metadata,wholePage)) return "partial"
+      if (metadata.truncated === false) explicitComplete = true
     }
   }
   if (explicitComplete) return "host"
+  // PERF: COMP1 — prefilter before line-anchored truncation regex to avoid per-line backtracking on large outputs.
+  if (!/truncated|output saved to/i.test(output)) return "host"
   return /(?:^|\n)(?:\[[^\n]*truncated\b|[^\n]*output truncated\b|[^\n]*truncated (?:to|at|after) \d+|[^\n]*output saved to\b)/i.test(output) ? "partial" : "host"
 }
 

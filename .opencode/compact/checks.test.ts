@@ -114,3 +114,15 @@ test("forcing and timeouts on a Cargo check survive the rewrite", () => {
   assert.equal(plan("bin/agent run --format cargo-test --force -- cargo test", "runner").command,
     "bin/agent run --format cargo-test --force -- cargo test")
 })
+
+test("the runner captures pytest, unittest and Node while the worker runs them plainly", () => {
+  for (const command of ["pytest -q tests","python3 -m pytest --tb=line -k case","node --test a.test.ts","python3 -m unittest tests"]) {
+    const capture = "bin/agent run --format check -- "+command
+    assert.deepEqual(plan(command,"runner"),{command:capture,rest:capture,checks:[]})
+    assert.deepEqual(runs(command,"worker"),{text:command,checks:[]})
+    assert.deepEqual(runs(capture,"worker"),{text:command,checks:[]})
+    refused(command,"scout",/Runner only/)
+  }
+  for (const command of ["pytest -s","python3 -m pytest -vv","pytest --tb=full"])
+    for (const role of ["worker","runner"]) assert.deepEqual(runs(command,role),{text:command,checks:[]})
+})
