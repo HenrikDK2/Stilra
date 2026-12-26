@@ -14,6 +14,7 @@ fn missing_segment_and_duplicate_payloads() {
         encode(&["memory:x"], &[first, second, first]),
     )
     .unwrap();
+
     let mut recording = Recording::new(root);
     recording.count_trace(&[test_event("memory:x", &first, 1)], Some(6000));
     let rows: Vec<_> = recording.events(1).collect();

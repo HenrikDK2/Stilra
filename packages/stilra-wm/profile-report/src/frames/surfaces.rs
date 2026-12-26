@@ -65,6 +65,7 @@ impl<'a> Surfaces<'a> {
                     .or_insert(Some(found));
             }
         }
+
         let mut ready = HashMap::new();
         let mut previous_receipts = HashMap::new();
         let mut first_receipts = HashMap::new();

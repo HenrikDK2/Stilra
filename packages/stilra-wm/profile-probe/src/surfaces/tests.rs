@@ -25,6 +25,7 @@ fn each_upload_reports_its_staged_and_held_writes_once() {
         let mut span = upload(id, false);
         upload_routes(&mut span, id, writes);
     }
+
     let bounds = wm_core_api::layout::Rect::new(0, 0, 20, 20);
     drop(super::upload_rects(4, &[bounds], bounds));
     let trace = profile::stop();

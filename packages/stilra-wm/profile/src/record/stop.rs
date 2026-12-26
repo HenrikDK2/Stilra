@@ -20,16 +20,19 @@ fn command_line(client: &mut UnixStream) -> io::Result<Vec<u8>> {
                 "collector command timed out",
             ));
         }
+
         client.set_read_timeout(Some(Duration::from_nanos(left)))?;
         let mut byte = [0];
         if client.read(&mut byte)? == 0 {
             break;
         }
+
         line.push(byte[0]);
         if byte[0] == b'\n' {
             return Ok(line);
         }
     }
+
     Err(io::Error::other(
         "missing or oversized collector command line",
     ))
@@ -77,6 +80,7 @@ impl Stop {
             eprintln!("workload read timeout setup failed: {error}");
             return None;
         }
+
         if let Err(error) = (&self.client)
             .take(MAX_WORKLOAD + 1)
             .read_to_end(&mut self.rest)
@@ -84,6 +88,7 @@ impl Stop {
             eprintln!("incomplete workload description: {error}");
             return None;
         }
+
         if self.rest.len() > MAX_WORKLOAD as usize + 1 {
             eprintln!("workload description exceeds {MAX_WORKLOAD} bytes");
             return None;

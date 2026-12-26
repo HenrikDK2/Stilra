@@ -109,6 +109,7 @@ fn clock_summary(samples: &[Value], frames: &[Value]) -> Value {
             if !frame["device"].is_null() && py::str_of(&frame["device"]) != device {
                 continue;
             }
+
             let timestamp = if frame["presented_ns"].truthy() {
                 &frame["presented_ns"]
             } else {

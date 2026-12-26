@@ -252,9 +252,11 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
             .request(&format!("timed-stop {pid} {ownership}"), None)
             .and_then(|actual| same_responder(pid, actual))
     };
+
     if let Err(error) = &stopped {
         eprintln!("failed to stop timed recording: {error}");
     }
+
     let (_, dump_memory) = dump?;
     stopped?;
     let (mut stop_client, mut metadata) = ran?;

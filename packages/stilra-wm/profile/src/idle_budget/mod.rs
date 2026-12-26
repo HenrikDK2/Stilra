@@ -141,6 +141,7 @@ fn self_cost(cpu_rows: &[(Value, Stacks)], wakeup_rows: &[Value], duration_s: f6
                 .or_insert(Some(row));
         }
     }
+
     wakeup_rows
         .iter()
         .map(|wake| {

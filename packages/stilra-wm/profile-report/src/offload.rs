@@ -109,6 +109,7 @@ impl Writer {
         {
             done(Err(io::Error::other("profile dump worker stopped")));
         }
+
         // The worker ends itself after `done`; nothing joins it.
         drop(self.worker);
     }

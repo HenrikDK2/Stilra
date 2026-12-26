@@ -103,6 +103,7 @@ pub fn evidence(events: &[crate::events::Event], frames: &mut [Value]) {
     for i in (1..earliest.len()).rev() {
         earliest[i - 1] = earliest[i - 1].min(earliest[i]);
     }
+
     for frame in frames.iter_mut() {
         let cause = frame["primary_cause"].s().to_owned();
 

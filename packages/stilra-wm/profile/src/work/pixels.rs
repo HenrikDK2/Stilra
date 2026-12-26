@@ -121,6 +121,7 @@ fn packed_hdr_transfer_and_invalid_rows() {
         );
         }
     }
+
     for (stride, encoded) in [(7_i64, 1_i64), (8, 4)] {
         let args = crate::obj! {
             "arg0" => (8_i64 << 32) + stride,
@@ -129,6 +130,7 @@ fn packed_hdr_transfer_and_invalid_rows() {
         };
         costs.observe(true, "shm-rows", &crate::obj! { "args" => args });
     }
+
     let report = costs.summary();
     assert_eq!(report["HDR"].items().len(), 4);
     assert!(

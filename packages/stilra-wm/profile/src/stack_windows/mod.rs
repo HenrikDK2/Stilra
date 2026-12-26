@@ -106,6 +106,7 @@ impl StackIndex {
             for i in (1..earliest_remaining.len()).rev() {
                 earliest_remaining[i - 1] = earliest_remaining[i - 1].min(earliest_remaining[i]);
             }
+
             let cpu = group[1].s() == "stack-cpu";
             let ids_key = key_of(&Value::List(thread[2..].to_vec()));
             threads

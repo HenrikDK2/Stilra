@@ -48,6 +48,7 @@ fn capture(mut pipe: impl Read, limit: usize, deadline: u64) -> std::io::Result<
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(error) => return Err(error),
         }
+
         check_deadline(deadline)?;
     }
 }
@@ -154,6 +155,7 @@ fn command_within<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>, limit: usize
             failures.push(format!("reap failed: {error}"));
         }
     }
+
     let input = diagnostics::during(Stage::StdinJoin, || joined(writer));
     let stdout = diagnostics::during(Stage::StdoutJoin, || joined(stdout));
     let stderr = diagnostics::during(Stage::StderrJoin, || joined(stderr));
@@ -164,9 +166,11 @@ fn command_within<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>, limit: usize
         {
             failures.push(error.to_string());
         }
+
         let program = repr_str(&argv[0].as_ref().to_string_lossy());
         return failed(format!("Command {program} {}", failures.join(", ")));
     };
+
     let (stdout, stderr) = match input
         .and(stdout)
         .and_then(|stdout| stderr.map(|stderr| (stdout, stderr)))
@@ -174,9 +178,11 @@ fn command_within<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>, limit: usize
         Ok(pipes) => pipes,
         Err(error) => return failed(format!("tool pipe failed: {error}")),
     };
+
     if stderr.cut && status.success() {
         return failed(format!("tool stderr truncated: {}", text(&stderr.bytes)));
     }
+
     let mut result = Completed {
         returncode: exit_code(status),
         stdout: text(&stdout.bytes),

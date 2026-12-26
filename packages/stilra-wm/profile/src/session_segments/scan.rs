@@ -56,6 +56,7 @@ pub(super) fn of_event(name: &str, event: &Value) -> u64 {
             } else {
                 ["arg0", "arg1", "arg2", "arg3"]
             };
+
             (
                 counter,
                 keys.map(|key| event["args"][key].as_i128().unwrap_or(0) as u64),
@@ -116,6 +117,7 @@ impl Recording {
         {
             return false;
         }
+
         for legacy in [false, true] {
             if let Some(count) = self.held.get_mut(&of_record(name, record, legacy))
                 && *count > 0
@@ -148,6 +150,7 @@ impl Recording {
                 if !self.in_window(record) {
                     continue;
                 }
+
                 if self.duplicate(name, record) {
                     self.rows[position].duplicates.push(i);
                     continue;

@@ -164,6 +164,7 @@ impl Control {
                 } else {
                     command.to_owned()
                 };
+
                 forward(path, &forwarded);
 
                 return Ok(None);
@@ -180,6 +181,7 @@ impl Control {
             } else {
                 command
             };
+
             let reply = run_command(command, state, *headless, test_stall_ns)?;
             let reply = if timed && command == "start" {
                 format!("ok {}", profile::started_ns())

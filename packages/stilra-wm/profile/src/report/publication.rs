@@ -37,6 +37,7 @@ pub(super) fn rebuild<T>(directory: &Path, run: impl FnOnce() -> io::Result<T>) 
             Err(error) => return Err(error),
         }
     }
+
     let result = run();
     if let Err(error) = &result {
         let mut failures = Vec::new();
@@ -52,10 +53,12 @@ pub(super) fn rebuild<T>(directory: &Path, run: impl FnOnce() -> io::Result<T>) 
                 }
                 other => other,
             };
+
             if let Err(reason) = restore {
                 failures.push(format!("{name}: {reason}"));
             }
         }
+
         if !failures.is_empty() {
             let backup = previous.path().display().to_string();
             std::mem::forget(previous);

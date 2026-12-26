@@ -135,6 +135,7 @@ pub fn classify(features: &Features, previous: &mut Previous) -> (String, Value)
     if features.button {
         previous.held = features.held;
     }
+
     let label = |text: &str| (text.to_owned(), Value::Null);
 
     if let Some(grab) = features.grab {

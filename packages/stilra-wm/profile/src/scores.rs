@@ -19,6 +19,7 @@ fn label_of(dict: &Value, inherited: &str) -> String {
         .map(|field| format!("{field}={}", crate::py::repr(&dict[field])))
         .join(" ");
     }
+
     for field in LABELS {
         match &dict[field] {
             Value::Str(text) => return text.clone(),

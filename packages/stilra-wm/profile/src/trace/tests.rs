@@ -107,6 +107,7 @@ fn coincident_dispatches_are_not_overwritten() {
             obj! {"name"=>name,"ts"=>5,"args"=>obj!{"arg1"=>4,"arg2"=>1}}.into(),
         );
     }
+
     let result = crate::attribution::links::analyze_frames(&events, &[], None);
     assert_eq!(result.inputs.len(), 2);
     assert!(

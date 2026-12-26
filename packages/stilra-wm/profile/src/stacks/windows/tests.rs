@@ -54,6 +54,7 @@ fn mouse_window_is_not_a_keyboard_candidate() {
     ] {
         events.push(name, obj! {"name"=>name,"ts"=>ts,"args"=>args}.into());
     }
+
     let frame = obj! {"frame"=>1,"presented_ns"=>6000,"surfaces"=>crate::list![obj!{"surface_id"=>9,"commit_received_ns"=>4000,"commit_applied_ns"=>5000}]};
     let rows = input_windows(&Dict::new(), &events, std::slice::from_ref(&frame));
     assert_eq!(rows[0]["args"]["basis"].s(), "inferred pointer candidate");

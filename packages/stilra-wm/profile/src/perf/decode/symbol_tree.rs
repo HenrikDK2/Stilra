@@ -57,6 +57,7 @@ pub(super) fn symbol_tree(
         if aliases.contains(filename) {
             continue;
         }
+
         if let Err(error) = mapped
             .parent()
             .ok_or_else(|| std::io::Error::other("missing symbol directory"))

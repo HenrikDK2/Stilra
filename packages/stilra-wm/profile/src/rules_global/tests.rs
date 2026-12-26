@@ -84,6 +84,7 @@ fn drag_survives_bucket_boundary() {
             obj! {"ts"=>510000+i,"ph"=>"i","name"=>"pointer-dispatch"},
         ));
     }
+
     let capture = obj! {"start_mono_ns"=>1,"duration_ns"=>1000000000};
     let context = Context::new(&events, &capture, &Value::Null, &[], &[]);
     assert!(crate::episodes::detect(&context)[1].label.contains("drag"));

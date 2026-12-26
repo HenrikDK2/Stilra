@@ -179,6 +179,7 @@ fn mirrored_frames_and_direct_scanout() {
             frames.push(row);
         }
     }
+
     let gauge = client::summarize(&frames);
     assert_eq!(gauge["composed_frames_per_s"].f(), 2.);
     assert_eq!(gauge["direct_scanout_hit_rate"].f(), 0.5);

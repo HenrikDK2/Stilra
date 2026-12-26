@@ -67,9 +67,11 @@ pub fn merge(
                     "expected regular trace file with UTF-8 name",
                 ));
             }
+
             paths.push(entry.path());
         }
     }
+
     paths.sort_unstable();
     let mut stream = BufWriter::with_capacity(1 << 20, target);
     stream.write_all(br#"{"displayTimeUnit":"ns","traceEvents":["#)?;
@@ -247,6 +249,7 @@ fn export(
                 .services
                 .push((name.to_owned(), record));
         }
+
         if !(compositor && gpu_clients::gpu_pass(&event)) {
             write(&event)?;
             exporter.bucket(merged, event);

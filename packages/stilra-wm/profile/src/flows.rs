@@ -74,9 +74,11 @@ pub fn commit_flows(events: &Events) -> Vec<Value> {
                 .push(frame);
         }
     }
+
     for matches in membership.values_mut() {
         matches.sort_unstable_by_key(|event| stamp(event));
     }
+
     let mut applied: Vec<&Value> = named("surface-applied")
         .into_iter()
         .filter(|event| commits.contains_key(&(arg(event, 0), arg(event, 2))))
@@ -144,5 +146,6 @@ fn flow_requires_matching_surface_generation_and_output() {
     ] {
         events.push("flow",crate::obj!{"name"=>name,"ts"=>ts,"args"=>crate::obj!{"arg0"=>a,"arg1"=>b,"arg2"=>c,"arg3"=>d}}.into());
     }
+
     assert_eq!(commit_flows(&events).last().unwrap()["ts"].i(), 5);
 }

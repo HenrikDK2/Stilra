@@ -63,6 +63,7 @@ fn lookup(
         ).expect("writing to a String");
             original
         };
+
     if let Some(error) = cleanup {
         write!(output.stderr, "\nindex cleanup failed: {error}").expect("writing to a String");
     }

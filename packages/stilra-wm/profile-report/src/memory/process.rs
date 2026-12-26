@@ -101,6 +101,7 @@ impl BeforeCopy {
                 if started {
                     finish(&mut sums, seen);
                 }
+
                 started = true;
                 seen.fill(false);
                 continue;
@@ -111,6 +112,7 @@ impl BeforeCopy {
             let Some(slot) = ROLLUP.iter().position(|(_, name)| *name == key) else {
                 continue;
             };
+
             let mut fields = rest.split_whitespace();
             let value = fields
                 .next()
@@ -119,6 +121,7 @@ impl BeforeCopy {
             sums[slot] = sums[slot].zip(value).and_then(|(a, b)| a.checked_add(b));
             seen[slot] = true;
         }
+
         finish(&mut sums, seen);
         self.rollup = sums;
         self.window = window;

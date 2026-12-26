@@ -54,6 +54,7 @@ pub(super) fn delta(points: &[Point], read: impl Fn(&Value) -> Option<i64>) -> O
         if now < previous {
             return None;
         }
+
         previous = now;
     }
     previous.checked_sub(first)

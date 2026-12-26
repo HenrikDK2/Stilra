@@ -172,11 +172,13 @@ impl State {
         } else if complete {
             self.baseline = Some(observed);
         }
+
         if !complete {
             for row in &mut self.overall.rows {
                 row.set("last", Value::Null);
                 row.set("growth", Value::Null);
             }
+
             return;
         }
         let mut names: Vec<String> = self

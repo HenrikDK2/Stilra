@@ -46,6 +46,7 @@ fn phase(directory: &Path, samples: &[Value], raw: &Value, capture: &Value) -> V
         );
         return row;
     }
+
     let identity = pair_identity(before, after, capture);
     if identity.is_some() {
         row.set("status", "observed");
@@ -62,6 +63,7 @@ fn phase(directory: &Path, samples: &[Value], raw: &Value, capture: &Value) -> V
         vram.set("name", name);
         row.set("sampled_vram", vram);
     }
+
     row.set("sampled_pss", observations);
     row.set("owners", owners::compare(directory, before, after, capture));
     row

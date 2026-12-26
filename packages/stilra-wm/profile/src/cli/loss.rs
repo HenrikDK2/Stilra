@@ -8,6 +8,7 @@ fn counts(text: &str) -> Result<(u64, u64), String> {
     if row.as_dict().is_none() {
         return Err("expected session object".into());
     }
+
     let count = |field: &str| {
         if row.has(field) {
             match row[field] {

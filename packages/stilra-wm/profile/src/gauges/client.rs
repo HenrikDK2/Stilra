@@ -51,9 +51,11 @@ pub(super) fn summarize(frames: &[Value]) -> Value {
             observed_scanout += 1.;
             hits += f64::from(value);
         }
+
         if frame["frame_ns"].as_i64().is_none() || frame["duration_ns"].as_i64().is_none() {
             continue;
         }
+
         let (mut frame_copies, mut copy_seen) = (0.0, false);
 
         for surface in frame["surfaces"].items() {

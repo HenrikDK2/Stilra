@@ -10,11 +10,13 @@ fn resident(process: &Value, read: Window) -> Option<u64> {
         if coverage["status"].s() != "complete" {
             return None;
         }
+
         let observed = window(coverage, "observed_ns", "sample_end_ns")?;
         if observed.start < read.start || observed.end > read.end {
             return None;
         }
     }
+
     let mut values = process["gpu_memory_bytes"]
         .as_dict()?
         .iter()
@@ -61,9 +63,11 @@ pub(super) fn peak(samples: &[Value], phase: Window, expected: Option<Identity>)
             wrong_identity += 1;
             continue;
         }
+
         if let Some(bytes) = resident(process, read) {
             vram.push((read.end, bytes));
         }
+
         if let Some(pss) = uint(&process["pss_kib"]) {
             rows.push((read, pss));
         } else {

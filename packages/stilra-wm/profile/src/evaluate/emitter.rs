@@ -1,65 +1,73 @@
 //! Test-only lexer for direct trace calls. Skip comments, quoted examples and test items.
 use std::collections::BTreeSet;
 
-fn tokens(mut s: &str) -> Vec<&str> {
+fn tokens(mut remaining: &str) -> Vec<&str> {
     let mut result = Vec::new();
-    while !s.is_empty() {
-        s = s.trim_start();
-        if s.is_empty() {
+    while !remaining.is_empty() {
+        remaining = remaining.trim_start();
+        if remaining.is_empty() {
             break;
         }
-        if s.starts_with("//") {
-            s = s.split_once('\n').map_or("", |(_, tail)| tail);
+
+        if remaining.starts_with("//") {
+            remaining = remaining.split_once('\n').map_or("", |(_, tail)| tail);
             continue;
         }
-        if s.starts_with("/*") {
+
+        if remaining.starts_with("/*") {
             let mut depth = 1;
-            s = &s[2..];
-            while depth > 0 && !s.is_empty() {
-                if s.starts_with("/*") {
+            remaining = &remaining[2..];
+            while depth > 0 && !remaining.is_empty() {
+                if remaining.starts_with("/*") {
                     depth += 1;
-                    s = &s[2..]
-                } else if s.starts_with("*/") {
+                    remaining = &remaining[2..]
+                } else if remaining.starts_with("*/") {
                     depth -= 1;
-                    s = &s[2..]
+                    remaining = &remaining[2..]
                 } else {
-                    s = &s[s.chars().next().unwrap().len_utf8()..]
+                    remaining = &remaining[remaining.chars().next().unwrap().len_utf8()..]
                 }
             }
+
             continue;
         }
-        if let Some(raw) = s.strip_prefix('r') {
+
+        if let Some(raw) = remaining.strip_prefix('r') {
             let hashes = raw.len() - raw.trim_start_matches('#').len();
             if let Some(rest) = raw[hashes..].strip_prefix('"') {
-                s = rest
+                remaining = rest
                     .split_once(&format!("\"{}", &raw[..hashes]))
                     .map_or("", |(_, tail)| tail);
                 result.push("raw");
                 continue;
             }
         }
-        let end = if let Some(rest) = s.strip_prefix('"') {
+
+        let end = if let Some(rest) = remaining.strip_prefix('"') {
             let mut escaped = false;
             rest.char_indices()
                 .find_map(|(i, c)| {
                     if !escaped && c == '"' {
                         return Some(i + 2);
                     }
+
                     escaped = !escaped && c == '\\';
                     None
                 })
-                .unwrap_or(s.len())
-        } else if s.starts_with('\'') && s.as_bytes().get(2) == Some(&b'\'') {
+                .unwrap_or(remaining.len())
+        } else if remaining.starts_with('\'') && remaining.as_bytes().get(2) == Some(&b'\'') {
             3
-        } else if s.starts_with("'\\") && s.as_bytes().get(3) == Some(&b'\'') {
+        } else if remaining.starts_with("'\\") && remaining.as_bytes().get(3) == Some(&b'\'') {
             4
         } else {
-            s.find(|c: char| !c.is_alphanumeric() && c != '_')
-                .unwrap_or(s.len())
-                .max(s.chars().next().unwrap().len_utf8())
+            remaining
+                .find(|c: char| !c.is_alphanumeric() && c != '_')
+                .unwrap_or(remaining.len())
+                .max(remaining.chars().next().unwrap().len_utf8())
         };
-        result.push(&s[..end]);
-        s = &s[end..];
+
+        result.push(&remaining[..end]);
+        remaining = &remaining[end..];
     }
     result
 }
@@ -84,8 +92,10 @@ pub(super) fn collect(source: &str, spans_only: bool, out: &mut BTreeSet<String>
                     _ => {}
                 }
             }
+
             continue;
         }
+
         let call = rest[0];
         rest = &rest[1..];
         if !spans_only && call == "observe" && rest.starts_with(&["(", "false", ",", "|", "|", "{"])
@@ -95,12 +105,14 @@ pub(super) fn collect(source: &str, spans_only: bool, out: &mut BTreeSet<String>
                 if window[0] == "{" {
                     depth += 1
                 }
+
                 if window[0] == "}" {
                     depth -= 1;
                     if depth == 0 {
                         break;
                     }
                 }
+
                 if let ["Some", "(", "(", name] = window
                     && let Some(literal) = name.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
                 {
@@ -108,6 +120,7 @@ pub(super) fn collect(source: &str, spans_only: bool, out: &mut BTreeSet<String>
                 }
             }
         }
+
         if call != "span"
             && (spans_only
                 || !matches!(
@@ -117,6 +130,7 @@ pub(super) fn collect(source: &str, spans_only: bool, out: &mut BTreeSet<String>
         {
             continue;
         }
+
         if let ["(", name, ..] = rest.strip_prefix(&["!"]).unwrap_or(rest)
             && let Some(literal) = name.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
         {

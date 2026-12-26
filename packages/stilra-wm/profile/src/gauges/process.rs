@@ -34,9 +34,11 @@ fn context_switches(points: &[Point]) -> Option<i64> {
                 if voluntary < first || involuntary < second {
                     return None;
                 }
+
                 i64::checked_add(total, voluntary.checked_sub(first)?)?
                     .checked_add(involuntary.checked_sub(second)?)?
             };
+
             if current
                 .insert(key, (voluntary, involuntary, delta))
                 .is_some()
@@ -44,11 +46,14 @@ fn context_switches(points: &[Point]) -> Option<i64> {
                 return None;
             }
         }
+
         previous = current;
     }
+
     if previous.is_empty() {
         return None;
     }
+
     previous
         .values()
         .try_fold(0i64, |sum, (_, _, delta)| sum.checked_add(*delta))

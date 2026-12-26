@@ -32,6 +32,7 @@ fn capture_modes_share_host_fields_but_have_unique_ids() {
         assert!(timed.has(field));
         assert_eq!(timed[field], rolling[field]);
     }
+
     assert_ne!(timed["capture_id"], rolling["capture_id"]);
 }
 

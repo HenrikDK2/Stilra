@@ -84,6 +84,7 @@ fn automatic(path: &Path) -> bool {
     else {
         return false;
     };
+
     let bytes = name.as_bytes();
     bytes.len() == 25
         && bytes[8] == b'T'
@@ -198,6 +199,7 @@ fn failed_landing_preserves_previous_and_unrelated_directories() {
         fs::create_dir(&path).unwrap();
         fs::write(path.join("capture.json"), r#"{"mode":"rolling"}"#).unwrap();
     }
+
     let unrelated = root.join("auto-personal");
     fs::create_dir(&unrelated).unwrap();
     let pending = root.join("pending");

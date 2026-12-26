@@ -81,6 +81,7 @@ impl<'a> Sampler<'a> {
         let Ok(environ) = std::fs::read(path.join("environ")) else {
             return false;
         };
+
         let matches = {
             environ
                 .split(|byte| *byte == 0)

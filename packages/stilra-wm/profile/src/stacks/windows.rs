@@ -157,6 +157,7 @@ pub fn input_windows(owner: &Dict, events: &Analyzer, frames: &[Value]) -> Vec<V
             } else {
                 "inferred pointer candidate"
             };
+
             let args = obj! { "output" => &row.output, "basis" => basis };
             window(
                 owner,

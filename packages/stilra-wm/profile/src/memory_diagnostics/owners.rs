@@ -28,7 +28,15 @@ fn changed_generation(key: &Key, first: &Owner, last: &Owner) -> bool {
     }
 }
 
-fn changes(first: &Owner, last: &Owner, valid: bool) -> (Vec<Value>, usize, usize, usize) {
+#[derive(Default)]
+struct Changes {
+    positive: Vec<Value>,
+    compared: usize,
+    unavailable: usize,
+    basis_conflicts: usize,
+}
+
+fn changes(first: &Owner, last: &Owner, valid: bool) -> Changes {
     let keys: BTreeSet<_> = first.gauges.keys().chain(last.gauges.keys()).collect();
     let mut bases = BTreeMap::new();
     for key in &keys {
@@ -37,6 +45,7 @@ fn changes(first: &Owner, last: &Owner, valid: bool) -> (Vec<Value>, usize, usiz
             .or_insert(0usize);
         *count += 1;
     }
+
     let mut positive = Vec::new();
     let (mut unavailable, mut compared) = (0, 0);
     for key in keys {
@@ -71,12 +80,12 @@ fn changes(first: &Owner, last: &Owner, valid: bool) -> (Vec<Value>, usize, usiz
     }
     // perf-ok: stable order matters (ties keep input order)
     positive.sort_by_key(|row| std::cmp::Reverse(uint(&row["delta_bytes"]).unwrap_or(0)));
-    (
+    Changes {
         positive,
         compared,
         unavailable,
-        bases.values().filter(|&&count| count > 1).count(),
-    )
+        basis_conflicts: bases.values().filter(|&&count| count > 1).count(),
+    }
 }
 
 fn scalars(first: Option<&Owner>, last: Option<&Owner>, valid: bool) -> Value {
@@ -139,11 +148,18 @@ pub(super) fn compare(directory: &Path, before: &Value, after: &Value, capture: 
         .is_some_and(|(first, last)| {
             first.identity == last.identity && first.window.end <= last.window.start
         });
-    let (positive, compared, unavailable, basis_conflicts) =
-        first.as_ref().ok().zip(last.as_ref().ok()).map_or_else(
-            || (Vec::new(), 0, 0, 0),
-            |(first, last)| changes(first, last, valid),
-        );
+    let Changes {
+        positive,
+        compared,
+        unavailable,
+        basis_conflicts,
+    } = first
+        .as_ref()
+        .ok()
+        .zip(last.as_ref().ok())
+        .map_or_else(Changes::default, |(first, last)| {
+            changes(first, last, valid)
+        });
     let mut surfaces: Vec<_> = last
         .as_ref()
         .ok()

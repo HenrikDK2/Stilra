@@ -59,6 +59,7 @@ pub(crate) fn component_record(trace: &Value, file: &str, event: &Value) -> Opti
     } else {
         Value::Int(0)
     };
+
     Some(obj! {
                 "kind" => kind,
                 "pid" => pid,

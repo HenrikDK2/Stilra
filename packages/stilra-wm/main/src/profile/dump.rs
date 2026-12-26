@@ -194,6 +194,7 @@ fn queue_recordings(writer: &offload::Writer, directory: &Path, cutoff: Option<u
     } else {
         "samples.jsonl"
     };
+
     let samples = Samples::default();
     let store = Arc::clone(&samples);
     writer.file(directory.join(name), move |out| {

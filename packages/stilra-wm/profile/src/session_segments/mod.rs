@@ -259,6 +259,7 @@ impl Recording {
             self.events_from_ns = self.events_from_ns.max(failed());
             return Vec::new();
         };
+
         let mut duplicates = row.duplicates.iter().copied().peekable();
         let mut records: Vec<_> = records
             .into_iter()
@@ -277,6 +278,7 @@ impl Recording {
             self.events_from_ns = self.events_from_ns.max(failed());
             return Vec::new();
         }
+
         self.analysed += 1;
         // perf-ok: stable order matters (ties keep input order)
         records.sort_by_key(|record| record.stamp);

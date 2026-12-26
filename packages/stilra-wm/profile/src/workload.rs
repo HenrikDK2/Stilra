@@ -50,6 +50,7 @@ pub fn ask(terminal: bool) -> Option<String> {
             eprintln!("workload prompt failed: {error}");
             return None;
         }
+
         return clean(&line);
     }
 

@@ -86,6 +86,7 @@ mod tests {
                 dir_bytes(&root)
             });
         }
+
         assert_eq!(walks, 2);
         assert_eq!(dir_bytes(&root.join("missing")), None);
         std::fs::remove_dir_all(&root).unwrap();

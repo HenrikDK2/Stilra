@@ -100,6 +100,7 @@ fn stale_later_products_are_not_stack_inputs() {
         item.set("records", list![obj! {"kind"=>"stack-input-window"}]);
         write(&area.path().join(format!("{name}.evidence.json")), &item);
     }
+
     assert!(
         sidecars(area.path(), &"capture".into(), &"boot".into())
             .unwrap()

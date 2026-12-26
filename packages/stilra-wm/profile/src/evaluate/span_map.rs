@@ -50,6 +50,7 @@ fn rust_sources(root: &Path) -> BTreeSet<String> {
         {
             continue;
         }
+
         super::emitter::collect(&fs::read_to_string(path).unwrap(), false, &mut names);
     }
     names
