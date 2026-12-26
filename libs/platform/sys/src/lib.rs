@@ -12,6 +12,7 @@
 compile_error!("stilra-sys implements the Linux x86_64 LP64 ABI");
 pub mod ancillary;
 pub mod bench_host;
+mod device;
 pub mod fs;
 pub mod inotify;
 pub mod opt;
@@ -26,6 +27,7 @@ pub mod secret;
 mod socket_message;
 pub mod stat_at;
 
+pub use device::device_number;
 pub use stilra_sys_mapping::{event, file_map, inherit, memory, oom, own_env, shared_mapping};
 #[cfg(feature = "virtual-time-control")]
 pub use stilra_sys_runtime::vclock_control;

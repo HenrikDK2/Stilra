@@ -2,7 +2,6 @@
 
 mod atomic;
 pub mod base64;
-mod device;
 mod hex;
 pub mod private_socket;
 pub mod random;
@@ -11,4 +10,4 @@ pub mod time;
 pub mod xdg;
 
 pub use atomic::{AtomicWrite, PreparedWrite};
-pub use device::device_number;
+pub use stilra_sys::device_number;

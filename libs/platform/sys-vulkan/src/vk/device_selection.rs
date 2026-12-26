@@ -135,14 +135,6 @@ fn string(bytes: &[u8]) -> String {
     String::from_utf8_lossy(until_nul).into_owned()
 }
 
-/// Major and minor numbers of a Linux `dev_t`, as in glibc `sysmacros.h`.
-pub(super) fn device_numbers(device: DevT) -> (u64, u64) {
-    let major = ((device >> 8) & 0xfff) | ((device >> 32) & 0xfffff000);
-    let minor = (device & 255) | ((device >> 12) & 0xffffff00);
-
-    (major, minor)
-}
-
 /// Checks the identity requested by `render_node`: lavapipe for zero, else that render node.
 fn matches_render_node(properties: &CandidateProperties, render_node: DevT) -> bool {
     if render_node == 0 {
@@ -150,9 +142,11 @@ fn matches_render_node(properties: &CandidateProperties, render_node: DevT) -> b
     }
 
     let drm = &properties.drm;
-    let (major, minor) = device_numbers(render_node);
+    let [major, minor] = stilra_sys::device_number(render_node);
 
-    drm.has_render != 0 && drm.render_major == major as i64 && drm.render_minor == minor as i64
+    drm.has_render != 0
+        && drm.render_major == i64::from(major)
+        && drm.render_minor == i64::from(minor)
 }
 
 impl Instance {
