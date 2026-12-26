@@ -185,9 +185,13 @@ fresh_tool() {
         $(<"$binary.inputs") == "$inputs" ]]
 }
 
-# Opt in only at the project command boundary, after preparing the host tool.
+# Enable only at the project command boundary, after preparing the host tool.
 dependency_cache() {
-    [[ ${STILRA_SCCACHE:-} == deps && -x $root/tools/scripts/dev/cache-deps ]] || return 0
+    local mode=${STILRA_SCCACHE-}
+    if [[ ! -v STILRA_SCCACHE && $1 == cargo && -z ${CI:-} && -n ${STILRA_CACHE_LINKER:-} ]]; then
+        mode=deps
+    fi
+    [[ $mode == deps && -x $root/tools/scripts/dev/cache-deps ]] || return 0
     local name
     for name in RUSTC RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC \
         CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER; do
@@ -224,14 +228,14 @@ flags=$custom"
             fresh_tool || build_tool
         fi
         [[ $tool != kit ]] || export KIT_ROOT=$root
-        [[ $tool != run || ${1:-} != cargo ]] || dependency_cache
+        [[ $tool != run || ${1:-} != cargo ]] || dependency_cache "$1"
         exec "$binary" "$@"
         ;;
     *)
         prepare
         # shellcheck source=/dev/null
         [[ -z $saved ]] || source "$saved"
-        dependency_cache
+        dependency_cache "$1"
         exec "$@"
         ;;
 esac

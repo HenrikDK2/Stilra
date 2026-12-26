@@ -221,7 +221,7 @@ fn only_registry_dev_libraries_enter_the_dependency_cache() {
     executable(&bin.join("rustc"), "#!/bin/sh\necho direct");
     executable(
         &bin.join("sccache"),
-        "#!/bin/sh\necho cache:\"$SCCACHE_BASEDIRS\"",
+        "#!/bin/sh\necho cache:\"$SCCACHE_BASEDIRS\"\nfor arg; do case $arg in linker=*) echo \"$arg\";; esac; done",
     );
 
     let run = |package: &str, profile: &str, extra: &[&str]| {
@@ -230,6 +230,7 @@ fn only_registry_dev_libraries_enter_the_dependency_cache() {
             .env_clear()
             .current_dir(bin)
             .env("CARGO_HOME", bin)
+            .env("STILRA_CACHE_LINKER", "/stable/mold-linker")
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .env("CARGO_MANIFEST_DIR", &manifest)
             .arg(bin.join("rustc"))
@@ -250,6 +251,10 @@ fn only_registry_dev_libraries_enter_the_dependency_cache() {
     );
     assert_eq!(run("local", "debug", &[]), "direct\n");
     assert_eq!(run(registry, "release", &[]), "direct\n");
+    let local = format!("linker={}/tools/scripts/dev/mold-linker", root().display());
+    assert!(run(registry, "debug", &["-C", &local]).ends_with("linker=/stable/mold-linker\n"));
+    let custom = ["-C", "linker=/custom/linker"];
+    assert!(run(registry, "debug", &custom).ends_with("linker=/custom/linker\n"));
 
     for args in [
         &["--test"][..],
@@ -262,6 +267,39 @@ fn only_registry_dev_libraries_enter_the_dependency_cache() {
     ] {
         assert_eq!(run(registry, "debug", args), "direct\n", "{args:?}");
     }
+}
+
+#[test]
+fn local_cargo_defaults_to_dependency_cache_only_without_overrides() {
+    let tmp = TempDir::new("local cache");
+    let bin = tmp.path();
+    executable(
+        &bin.join("cargo"),
+        "#!/bin/sh\necho \"${RUSTC_WRAPPER-unset}\"",
+    );
+    executable(&bin.join("sccache"), "#!/bin/sh\nexit 1");
+    let run = |settings: &[(&str, &str)]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_stilra-dev"))
+            .args(["dev", "cargo", "--version"])
+            .current_dir(root())
+            .env_clear()
+            .env("STILRA_DEV_ENV", "1")
+            .env("STILRA_CACHE_LINKER", "/stable/mold-linker")
+            .env(
+                "PATH",
+                format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()),
+            )
+            .envs(settings.iter().copied())
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(run(&[]).ends_with("/tools/scripts/dev/cache-deps\n"));
+    assert_eq!(run(&[("STILRA_SCCACHE", "0")]), "unset\n");
+    assert_eq!(run(&[("CI", "true")]), "unset\n");
+    assert_eq!(run(&[("RUSTC_WRAPPER", "")]), "\n");
+    assert_eq!(run(&[("RUSTC", "custom")]), "unset\n");
 }
 
 #[test]

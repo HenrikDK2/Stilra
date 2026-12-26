@@ -29,6 +29,20 @@ cacheable() {
 }
 
 if cacheable "$@" && command -v sccache >/dev/null; then
+    # Cargo expands the project linker to an absolute path. sccache 0.19
+    # hashes that embedded path verbatim, even for libraries that never link.
+    if [[ -n ${STILRA_CACHE_LINKER:-} ]]; then
+        args=()
+        previous=
+        for arg; do
+            if [[ $arg == "linker=$checkout/tools/scripts/dev/mold-linker" && $previous == -C ]]; then
+                arg=linker=$STILRA_CACHE_LINKER
+            fi
+            args+=("$arg")
+            previous=$arg
+        done
+        set -- "${args[@]}"
+    fi
     # Only the compiler cache key is relative. A crate reading a build path must
     # retain that exact path in its identity, even with SCCACHE_BASEDIRS enabled.
     export SCCACHE_BASEDIRS=${SCCACHE_BASEDIRS-"$checkout"}

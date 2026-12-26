@@ -60,7 +60,7 @@ fn main(root: &Path, command: &[String]) -> u8 {
     };
     // Already in the shell (nix develop, direnv, or this wrapper): just run.
     if set(&env, "STILRA_DEV_ENV") && !command.is_empty() {
-        return match shared_cache(&env) {
+        return match shared_cache(&env, command) {
             Ok(mut shell) => {
                 restore_pwd(&mut shell, &env);
                 run_command(root, &shell, command)
@@ -112,7 +112,7 @@ fn main(root: &Path, command: &[String]) -> u8 {
         }
     };
     drop(prepared);
-    let mut shell = match shared_cache(&shell) {
+    let mut shell = match shared_cache(&shell, command) {
         Ok(shell) => shell,
         Err(code) => return code,
     };
@@ -150,7 +150,7 @@ fn cloud(bash: &Path, env: Env, root: &Path, command: &[String]) -> u8 {
         );
         return 127;
     }
-    match shared_cache(&shell) {
+    match shared_cache(&shell, command) {
         Ok(mut shell) => {
             restore_pwd(&mut shell, &env);
             run_command(root, &shell, command)
@@ -159,13 +159,17 @@ fn cloud(bash: &Path, env: Env, root: &Path, command: &[String]) -> u8 {
     }
 }
 
-/// `shared-cache`'s settings (sccache opt-in, job counts) applied in-process.
-fn shared_cache(env: &Env) -> Result<Env, u8> {
+/// Default to caching registry libraries only for local Nix Cargo commands.
+fn shared_cache(env: &Env, command: &[String]) -> Result<Env, u8> {
+    let cache_deps = command.first().is_some_and(|cmd| cmd == "cargo")
+        && set(env, "STILRA_CACHE_LINKER")
+        && !set(env, "CI");
     let get = |name: &str| {
         env.get(OsStr::new(name))
-            .and_then(|value| value.to_str())
-            .filter(|value| !value.is_empty())
-            .map(str::to_string)
+            // Even an empty compiler wrapper is an explicit Cargo override.
+            .filter(|value| !value.is_empty() || name.contains("RUSTC") || name == "STILRA_SCCACHE")
+            .map(|value| value.to_string_lossy().into_owned())
+            .or_else(|| (cache_deps && name == "STILRA_SCCACHE").then(|| "deps".into()))
     };
     let jobs = std::thread::available_parallelism().map_or(1, usize::from);
     let mut shell = env.clone();
