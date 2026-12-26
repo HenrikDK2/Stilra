@@ -139,3 +139,44 @@ fn the_seek_index_and_recursive_walk_agree_on_matching_and_activity_ties() {
         }
     }
 }
+
+#[test]
+fn recent_visible_paths_can_extend_seek_beyond_its_indexed_roots() {
+    use crate::search::files::FileNames;
+    use std::fs;
+    use stilra_test::Sandbox;
+
+    let fixture = Sandbox::new("seek-recent");
+    let home = fixture.create_dir("home");
+    let steam = fixture.create_dir("library/steamapps/common");
+    let outside = fixture.create_dir("work").join("find-me");
+    let hidden = fixture.create_dir(".private").join("find-me");
+    let missing = fixture.join("removed/find-me");
+    fs::write(&outside, b"visible").unwrap();
+    fs::write(&hidden, b"hidden").unwrap();
+
+    let activity = Activity {
+        count: 1,
+        recency: 1,
+    };
+    let scores = Scores::from_path_activity(&[
+        (&outside, activity),
+        (&hidden, activity),
+        (&missing, activity),
+    ]);
+    let query = Query::new("find-me");
+    let mut ranked = Ranked::new(8, &scores);
+    let mut index = FileNames::recording(vec![(home, true), (steam, false)]);
+
+    while !index.complete() {
+        index.advance(8);
+    }
+
+    index.matches(0..index.len(), &query, &mut ranked);
+    assert_eq!(ranked.paths().count(), 0);
+    ranked.recent(&query);
+    assert_eq!(
+        ranked.paths().map(|hit| &hit.path).collect::<Vec<_>>(),
+        [&outside]
+    );
+}

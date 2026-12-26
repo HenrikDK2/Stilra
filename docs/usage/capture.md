@@ -1,7 +1,5 @@
 # Search and capture
 
-Find things, take screenshots, share screens.
-
 ## Seek
 
 **Mod+Space** searches apps, files and folders. Enter opens a result;
@@ -11,7 +9,9 @@ for results, even after the modifier is released.
 
 If a selected file drops out during scanning, Seek waits for it to return. Its pending open is canceled if it’s still missing when scanning finishes.
 
-Seek searches visible home files and known Steam folders. For a versioned
+Seek searches visible home files and known Steam folders. Remembered visible paths can appear outside both roots. Files searches only below the current folder.
+
+For a versioned
 program like `Tool.2.1.exe`, try `tool.exe`. Linux programs, AppImages and
 Windows programs share Files' icon lookup; search never runs a program for
 artwork.
