@@ -18,8 +18,6 @@ use std::process::ExitCode;
 
 const ROOT_DOCS: &[&str] = &["README.md", "docs/README.md"];
 /// Directories whose files may name docs by path without linking them.
-/// Copied from the harness file by file, so the paths it names are the harness's own.
-const HARNESS_COPY: &str = ".opencode/compact/";
 const CODE_REFERENCE_ROOTS: &[&str] = &["tools/scripts", "packages", "libs", ".justfile"];
 fn read(path: &str) -> Option<String> {
     std::fs::read_to_string(repo::root().join(path)).ok()
@@ -234,16 +232,6 @@ fn unreachable_docs(files: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Where `named` has to exist when `file` names it.
-fn target(file: &str, named: &str) -> String {
-    let home = if file.starts_with(HARNESS_COPY) {
-        ".agent-harness/"
-    } else {
-        ""
-    };
-    format!("{home}{named}")
-}
-
 /// `file: path` for every named docs/ path that does not exist, and every named tools/scripts/ path
 /// in Markdown. Catches scripts, recipes, comments and docs that still name a doc after a move
 /// or deletion. Wildcards and `<placeholder>` paths are skipped.
@@ -252,10 +240,6 @@ fn dangling_doc_paths(root: &Path, files: &[String]) -> Vec<String> {
     let mut dangling = BTreeSet::new();
 
     for path in files {
-        // The verbatim upstream tests name synthetic documentation fixtures.
-        if path.starts_with(HARNESS_COPY) && path.ends_with(".test.ts") {
-            continue;
-        }
         let Ok(text) = std::fs::read_to_string(root.join(path)) else {
             continue;
         };
@@ -276,7 +260,7 @@ fn dangling_doc_paths(root: &Path, files: &[String]) -> Vec<String> {
                 continue;
             }
 
-            if !root.join(target(path, hit.as_str())).exists() {
+            if !root.join(hit.as_str()).exists() {
                 dangling.insert(format!("{path}: {}", hit.as_str()));
             }
         }
@@ -315,13 +299,6 @@ fn problems_in(files: &[String]) -> Vec<String> {
 }
 
 pub fn check() -> Result<()> {
-    if [".agent-harness", ".claude", ".opencode", "docs/agents"]
-        .iter()
-        .any(|path| repo::root().join(path).exists())
-    {
-        super::harness::check()?;
-    }
-
     let files = git::working_files(&[])?;
     let mut problems = super::docs_style::problems(&files);
     let files: Vec<String> = files
@@ -348,17 +325,7 @@ mod path_tests;
 
 #[cfg(test)]
 mod tests {
-    use super::{link_targets, normalized, target, without_fences};
-
-    #[test]
-    fn the_copied_plugin_names_paths_of_the_harness() {
-        let named = "docs/agents/roles";
-        let copy = target(".opencode/compact/x.ts", named);
-        assert_eq!(copy, format!(".agent-harness/{named}"));
-        for ours in [".opencode/opencode.jsonc", "bin/agent", "docs/README.md"] {
-            assert_eq!(target(ours, named), named);
-        }
-    }
+    use super::{link_targets, normalized, without_fences};
 
     #[test]
     fn links_in_code_are_ignored_and_external_targets_skipped() {

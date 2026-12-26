@@ -1,6 +1,6 @@
 //! Warm tool timings: lint, docs check, test selection, launcher overhead and the crate tests.
 
-use super::rows::{Row, median, time_command, time_ok};
+use super::rows::{Row, median, time_ok, time_usage};
 use crate::common::repo;
 use std::process::Command;
 
@@ -47,7 +47,7 @@ pub fn launcher() -> Row {
         let mut command = Command::new(repo::root().join(LAUNCHER));
         command.arg("--help").current_dir(repo::root());
 
-        time_command(&mut command, None)
+        time_usage(&mut command)
     };
     let samples: Result<Vec<f64>, String> = std::iter::once(run())
         .chain((0..LAUNCHER_RUNS).map(|_| run()))

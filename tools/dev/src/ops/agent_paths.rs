@@ -9,7 +9,6 @@ use super::agent_routes::{
 
 /// Observable lock and suspend-readiness guarantees.
 const SESSION_LOCK: &str = "docs/contracts/session-lock.md";
-const HARNESS_GUIDE: &[&str] = &["docs/development/agent-harness.md"];
 
 const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-files", UI_FILES),
@@ -170,16 +169,9 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/support/journey", TESTING),
     ("libs/support/journey-boot", TESTING),
     ("libs/support/wm-control", TESTING),
-    (".agents", HARNESS_GUIDE),
-    (".claude", HARNESS_GUIDE),
-    (".opencode", HARNESS_GUIDE),
-    ("bin/agent", HARNESS_GUIDE),
-    ("t3.json", HARNESS_GUIDE),
     ("tools", TOOLING),
-    ("tools/dev/src/checks/harness.rs", CONTEXT),
     ("tools/dev/src/ops/agent_paths.rs", CONTEXT),
     ("tools/dev/src/ops/agent_routes.rs", CONTEXT),
-    ("tools/dev/tests/harness.rs", CONTEXT),
     ("tools/dev/src/ops/docs.rs", &[SOURCE_MAP]),
     ("tools/bench", PERFORMANCE),
     ("tools/bench/src/stress/hidden", HIDDEN_WORKSPACE),

@@ -24,7 +24,6 @@ mod docs_sync;
 mod docs_unfree;
 mod ellipsis;
 mod guards;
-mod harness;
 mod health;
 mod journey_skips;
 mod lines;
@@ -149,11 +148,6 @@ pub const COMMANDS: &[Command] = &[
         run: docs::run,
     },
     Command {
-        name: "check-harness",
-        help: "verify pinned harness, prompt order, overlays, provider parity, file references and word limits",
-        run: harness::run,
-    },
-    Command {
         name: "doc-budget",
         help: "words left per capped docs page, fewest first [paths]",
         run: docs_style::budget,
@@ -240,7 +234,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "health",
-        help: "fast static tree health in one process: fmt, opt lint, docs, line limit, agent harness, build shape, scoped Clippy",
+        help: "fast static tree health in one process: fmt, opt lint, docs, line limit, build shape, scoped Clippy",
         run: health::run,
     },
     Command {

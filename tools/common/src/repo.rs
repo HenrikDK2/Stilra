@@ -4,6 +4,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 
 const ROOT_FILES: &[&str] = &[
+    "AGENTS.md",
+    "CLAUDE.md",
     ".envrc",
     ".gitignore",
     ".justfile",
@@ -14,37 +16,15 @@ const ROOT_FILES: &[&str] = &[
     "flake.lock",
     "flake.nix",
 ];
-const AGENT_ENTRY_POINTS: &[&str] = &[
-    "AGENTS.md",
-    "CLAUDE.md",
-    ".agents/hooks.json",
-    ".agents/skills/grill-me",
-    ".claude/agents/reviewer.md",
-    ".claude/agents/runner.md",
-    ".claude/agents/scout.md",
-    ".claude/settings.json",
-    ".agent-harness",
-    ".gitmodules",
-    "bin/agent",
-    "t3.json",
-];
 /// Configuration that a tool finds only at a fixed path (cargo-nextest).
 const TOOL_ENTRY_POINTS: &[&str] = &[".config/nextest.toml"];
 const ROOT_DIRS: &[&str] = &[
-    ".cargo",
-    ".github",
-    ".opencode",
-    "docs",
-    "libs",
-    "nix",
-    "packages",
-    "tools",
+    ".cargo", ".github", "docs", "libs", "nix", "packages", "tools",
 ];
 
 /// Keep tracked files under their owning directory, except tool-discovered root entry points.
 pub fn layout_problem(name: &str) -> Option<String> {
-    let allowed = AGENT_ENTRY_POINTS.contains(&name)
-        || TOOL_ENTRY_POINTS.contains(&name)
+    let allowed = TOOL_ENTRY_POINTS.contains(&name)
         || match name.split_once('/') {
             Some((directory, _)) => ROOT_DIRS.contains(&directory),
             None => ROOT_FILES.contains(&name),
@@ -107,20 +87,9 @@ mod tests {
         for name in [
             "README.md",
             "AGENTS.md",
-            ".gitmodules",
-            ".agent-harness",
-            ".agents/hooks.json",
-            ".agents/skills/grill-me",
             "CLAUDE.md",
-            ".claude/agents/reviewer.md",
-            ".claude/agents/runner.md",
-            ".claude/agents/scout.md",
-            ".claude/settings.json",
-            ".opencode/opencode.jsonc",
-            "bin/agent",
             "Cargo.toml",
             "flake.nix",
-            "t3.json",
             "docs/README.md",
             ".cargo/clippy.toml",
             "nix/tests/ruff.toml",
@@ -149,8 +118,6 @@ mod tests {
             ".claude/CLAUDE.md",
             ".claude/agents/extra.md",
             ".agents/history.json",
-            ".agent-harness/docs/README.md",
-            ".gitmodules/extra",
         ] {
             assert!(layout_problem(name).is_some(), "{name}");
         }

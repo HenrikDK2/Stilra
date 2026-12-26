@@ -86,9 +86,8 @@ fn snapshot_repository(root: &Path, destination: &Path) -> Result<()> {
         let source = root.join(relative);
         let link = fs::read_link(&source);
 
-        // An initialized or empty harness checkout is a gitlink, never package source.
-        if link.is_err() && (!source.exists() || (relative == ".agent-harness" && source.is_dir()))
-        {
+        // Git lists gitlinks as directories. Copy symlinks themselves, including dangling ones.
+        if link.is_err() && (!source.exists() || source.is_dir()) {
             continue;
         }
 

@@ -8,7 +8,6 @@ mod dev_scripts;
 mod docs_sync;
 mod gate_cache;
 mod gate_stages;
-mod harness;
 mod quality_policy;
 mod run_metrics;
 mod support;

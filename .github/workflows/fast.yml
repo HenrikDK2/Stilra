@@ -109,7 +109,7 @@ jobs:
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
             --all-targets -- -D warnings
 
-  # Documentation caps and the agent policy check, on the prebuilt tool only.
+  # Documentation caps and links, on the prebuilt tool only.
   docs:
     needs: tools
     runs-on: ubuntu-24.04
@@ -119,15 +119,13 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
-          submodules: true
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Check documentation and agent harness
+      - name: Check documentation
         run: |
           git fetch --no-tags origin main:refs/remotes/origin/main || true
           "$STILRA_DEV_BIN" check-docs
-          "$STILRA_DEV_BIN" check-harness
           "$STILRA_DEV_BIN" check-docs-sync --base "$STILRA_BASE_SHA"
 
   # Hand-written upstream ABIs (nix/upstream-pins.toml) must match the release in flake.lock's

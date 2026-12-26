@@ -1,8 +1,8 @@
 //! `speed`: wall-time harness for the dev loop. Writes `.target/speed/latest.tsv`
 //! (metric, seconds, note) and prints the same table.
 //!
-//! Default items: hook latency, warm lint/docs/affected, launcher overhead, incremental
-//! compiles and the rebuild after a commit. `--quick` keeps only the first three groups,
+//! Default items: warm lint/docs/affected, launcher overhead, incremental
+//! compiles and the rebuild after a commit. `--quick` keeps only the first two groups,
 //! `--tests` adds the crate test run, `--ci` adds the last successful staging run per workflow,
 //! `--session` adds the per-tool session cost (cold compile × P(built) + calls × latency).
 
@@ -10,7 +10,6 @@ mod calls;
 mod ci;
 mod compile;
 mod guard;
-mod hooks;
 mod rows;
 mod session;
 mod tools;
@@ -70,8 +69,6 @@ fn progress(title: &str) {
 fn collect(options: &Options) -> Vec<Row> {
     let mut rows = Vec::new();
 
-    progress("hook latency");
-    rows.extend(hooks::measure());
     progress("warm lint, check-docs, affected");
     rows.extend(tools::warm_checks());
     progress("launcher overhead");

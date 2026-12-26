@@ -24,7 +24,6 @@ const PURE: &[&str] = &[
     "check-structure",
     "check-span-map",
     "check-ui-home",
-    "check-harness",
 ];
 /// Checks that print nothing on success: the dispatcher adds one `<name>: ok` line.
 const SILENT: &[&str] = &[
@@ -38,7 +37,6 @@ const SILENT: &[&str] = &[
     "check-span-map",
     "check-ui-home",
     "check-build-shape",
-    "check-harness",
     "check-test-switches",
     "check-docs",
     "check-quality",
@@ -190,7 +188,7 @@ fn ran(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> ExitCod
 pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> ExitCode {
     // The index records a gitlink even when its working tree is absent or dirty.
     let bypass = std::env::var("STILRA_CHECK_CACHE").is_ok_and(|v| v == "0")
-        || (matches!(name, "check-docs" | "check-harness") && Path::new(".gitmodules").exists());
+        || (name == "check-docs" && Path::new(".gitmodules").exists());
     let (Some(directory), true) = (
         directory(),
         args.is_empty() && !bypass && PURE.contains(&name),

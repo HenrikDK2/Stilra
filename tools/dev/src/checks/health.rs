@@ -12,7 +12,6 @@ const RULES: &[(&str, &[&str])] = &[
     ("check-audited-hashes", &["check-audited-hashes"]),
     ("check-docs", &["lint", "docs"]),
     ("check-lines", &["check-lines"]),
-    ("check-harness", &["check-harness"]),
     ("check-build-shape", &["check-build-shape"]),
 ];
 

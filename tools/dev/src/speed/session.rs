@@ -3,8 +3,8 @@
 //! session cost = cold compile × P(built in a session) + calls per session × call latency.
 
 use super::calls::{self, TOOLS};
-use super::rows::{Row, median, time_command, time_ok};
-use super::{hooks, tools};
+use super::rows::{Row, median, time_ok, time_usage};
+use super::tools;
 use crate::common::repo;
 use std::path::PathBuf;
 use std::process::Command;
@@ -35,30 +35,12 @@ fn script(name: &str, args: &[&str]) -> Command {
 }
 
 /// Per-call latency of each tool, in `TOOLS` order.
-fn latencies() -> [Result<f64, String>; 6] {
-    let hook = std::fs::read_to_string(".claude/settings.json")
-        .ok()
-        .and_then(|s| {
-            hooks::commands(&s)
-                .into_iter()
-                .find(|c| c.contains("hook-pre"))
-        });
-
+fn latencies() -> [Result<f64, String>; 4] {
     [
-        match hook {
-            Some(command) => latency(|| hooks::run_once(&command)),
-            None => Err("no hook-pre command in .claude/settings.json".into()),
-        },
-        latency(|| {
-            time_ok(&mut script(
-                "ctx",
-                &["outline", "tools/dev/src/speed/rows.rs"],
-            ))
-        }),
-        latency(|| time_ok(&mut script("q", &["true"]))),
+        latency(|| time_ok(&mut script("run", &["speed-session", "--", "true"]))),
         latency(|| time_ok(&mut script("dev", &["true"]))),
         latency(|| time_ok(&mut tools::dev(&["just", "lint"]))),
-        latency(|| time_command(&mut script("stilra-dev", &["--help"]), None)),
+        latency(|| time_usage(&mut script("stilra-dev", &["--help"]))),
     ]
 }
 
