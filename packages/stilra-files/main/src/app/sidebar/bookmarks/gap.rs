@@ -41,7 +41,10 @@ impl Gap {
 
     /// Samples the easing; true while a repaint is due.
     pub(in crate::app) fn advance(&mut self, now: u64) -> bool {
-        let moving = self.gap.advance(clock(now)).is_some();
+        let moving = self
+            .gap
+            .advance(clock(now, stilra_os::time::scale()))
+            .is_some();
 
         std::mem::replace(&mut self.moving, moving) || moving
     }
@@ -142,8 +145,13 @@ impl App {
         let count = self.sidebar.bookmarks.len() + 1;
         let gap = &mut self.sidebar.edits.gap;
         gap.slot = open.map(|(slot, _)| slot);
-        gap.gap
-            .target(count, ROW_HEIGHT, open, clock(monotonic_ns()), animate);
+        gap.gap.target(
+            count,
+            ROW_HEIGHT,
+            open,
+            clock(monotonic_ns(), stilra_os::time::scale()),
+            animate,
+        );
         self.damage.add(self.layout.sidebar);
     }
 
@@ -187,9 +195,8 @@ impl App {
     }
 }
 
-/// The easing clock; journeys slow it with the test time scale like the other drag timers.
-fn clock(now: u64) -> u64 {
-    now / u64::from(stilra_os::time::scale())
+fn clock(now: u64, rate: u32) -> u64 {
+    stilra_os::time::animation_ns(now, rate)
 }
 
 #[test]
@@ -202,4 +209,18 @@ fn stationary_gap_schedules_until_final_damage() {
     assert_eq!(gap.shift(1), ROW_HEIGHT);
     assert!(gap.deadline(5_000_000_000).is_none());
     assert!(!gap.advance(5_000_000_001));
+}
+
+#[test]
+fn bookmark_gap_reaches_the_same_position_in_less_real_time() {
+    let at = |now, rate| {
+        let mut gap = InsertGap::default();
+        gap.target(3, ROW_HEIGHT, Some((1, None)), clock(0, rate), true);
+        gap.advance(clock(now, rate));
+        gap.offset(1)
+    };
+    let partway = at(75_000_000, 1);
+    assert!(partway > 0 && partway < ROW_HEIGHT);
+    assert_eq!(at(18_750_000, 4), partway);
+    assert_eq!(at(37_500_000, 4), ROW_HEIGHT);
 }

@@ -117,11 +117,11 @@ impl App {
             .iter()
             .copied()
             .filter(|&id| entries.selected(id))
-            .filter_map(|id| entries.name(id));
+            .filter_map(|id| entries.path(self.current(), id));
         let Some(first) = selected.next() else {
             return false;
         };
-        selected.next().is_none() && self.current().join(first) == expected
+        selected.next().is_none() && first == expected
     }
 
     pub(super) fn begin_rename(&mut self) {
@@ -167,6 +167,10 @@ impl App {
     }
 
     fn begin_create(&mut self, kind: Kind, name: &str) {
+        if self.search.active() && self.close_filter() {
+            self.apply_filter();
+            self.damage.add(self.layout.path);
+        }
         self.dismiss_name();
         let name = name.to_owned();
         let prefix = name.len();

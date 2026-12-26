@@ -1,0 +1,32 @@
+use std::ops::ControlFlow;
+
+use super::{App, Result};
+
+impl App {
+    pub(super) fn close_step(&mut self, now: u64) -> Result<ControlFlow<(), Option<u64>>> {
+        self.cancel_path_search();
+        self.navigation.folder_sizes.cancel();
+        self.close_network();
+
+        let waiting_for_flash = self.finish_flash_on_close();
+        let operations = self.finish_operations_on_close(now);
+        let thumbnails = self.finish_thumbnails_on_close(now);
+        let bookmarks = self.finish_bookmarks_on_close(now);
+        if let Some(due) = operations
+            .into_iter()
+            .chain(thumbnails)
+            .chain(bookmarks)
+            .min()
+        {
+            let loader = self.lanes.advance(now)?;
+            return Ok(ControlFlow::Continue(Some(
+                loader.map_or(due, |loader| due.min(loader)),
+            )));
+        }
+
+        if waiting_for_flash || self.sidebar.edits.writing() {
+            return Ok(ControlFlow::Continue(self.lanes.advance(now)?));
+        }
+        Ok(ControlFlow::Break(()))
+    }
+}

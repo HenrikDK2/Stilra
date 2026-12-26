@@ -9,7 +9,7 @@ impl App {
     }
 
     pub(in crate::app) fn probe_file_action(&mut self, path: PathBuf, intent: ArchiveIntent) {
-        let generation = self.navigation.generation;
+        let generation = self.row_generation();
         let token = crate::app::next_token();
         if self.lanes.load(
             token,
@@ -32,9 +32,10 @@ impl App {
         path: PathBuf,
         action: FileAction,
     ) {
+        let generation = self.row_generation();
         let Some(intent) = self.ops.archive.take_reply(
             token,
-            self.navigation.generation,
+            generation,
             &path,
             matches!(action, FileAction::ArchiveOnly(_)),
             &self.list.entries,
@@ -94,8 +95,15 @@ impl super::ArchiveUi {
                 && matches!(intent, ArchiveIntent::Folder) == archive_only
         })?;
         if matches!(intent, ArchiveIntent::Menu { .. }) {
-            let id = entries.find(path.file_name()?)?;
-            if !entries.selected(id) || !entries.visible().contains(&id) {
+            let name = path.file_name()?;
+            let selected = entries.selection().any(|id| {
+                entries.visible().contains(&id)
+                    && entries.search_path(id).map_or_else(
+                        || entries.find(name) == Some(id),
+                        |candidate| candidate == path,
+                    )
+            });
+            if !selected {
                 return None;
             }
         }

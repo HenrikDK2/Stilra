@@ -1,10 +1,10 @@
 //! Prepare, write and verify disk images using caller-owned descriptors.
 
 use std::{
-    fs::File,
+    fs::{File, Metadata},
     io::{self, Read, Write},
     os::{
-        fd::{AsFd, BorrowedFd},
+        fd::{AsFd, AsRawFd, BorrowedFd},
         unix::fs::{FileExt, MetadataExt},
     },
     path::{Path, PathBuf},
@@ -81,8 +81,25 @@ pub struct Progress {
 /// ```
 pub struct Image {
     file: File,
-    size: u64,
+    stamp: SourceStamp,
     source_device: u64,
+}
+
+#[derive(PartialEq, Eq)]
+struct SourceStamp {
+    size: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl From<Metadata> for SourceStamp {
+    fn from(metadata: Metadata) -> Self {
+        Self {
+            size: metadata.len(),
+            modified: (metadata.mtime(), metadata.mtime_nsec()),
+            changed: (metadata.ctime(), metadata.ctime_nsec()),
+        }
+    }
 }
 
 fn xz() -> Option<PathBuf> {
@@ -120,25 +137,37 @@ impl Image {
         } else {
             source
         };
-        let size = file.metadata()?.len();
+        Self::from_file(file, source_device)
+    }
 
-        if size == 0 {
+    fn from_file(file: File, source_device: u64) -> io::Result<Self> {
+        let stamp = SourceStamp::from(file.metadata()?);
+        if stamp.size == 0 {
             return Err(io::Error::other("The image is empty"));
         }
 
         Ok(Self {
             file,
-            size,
+            stamp,
             source_device,
         })
     }
 
     pub fn size(&self) -> u64 {
-        self.size
+        self.stamp.size
     }
 
     pub fn source_device(&self) -> u64 {
         self.source_device
+    }
+
+    fn check_source(&self) -> io::Result<()> {
+        if SourceStamp::from(self.file.metadata()?) != self.stamp {
+            return Err(io::Error::other(
+                "The source image changed after it was opened",
+            ));
+        }
+        Ok(())
     }
 
     /// Copy and verify exactly the image length using positional I/O.
@@ -149,8 +178,11 @@ impl Image {
         cancel: &Cancel,
         mut report: impl FnMut(Progress),
     ) -> io::Result<()> {
+        cancel.check()?;
+        self.check_source()?;
         let mut source = vec![0; CHUNK];
         let mut readback = vec![0; CHUNK];
+        let total = self.size();
 
         for verifying in [false, true] {
             let start = Instant::now();
@@ -159,13 +191,13 @@ impl Image {
             report(Progress {
                 verifying,
                 bytes,
-                total: self.size,
+                total,
                 elapsed: Duration::ZERO,
             });
 
-            while bytes < self.size {
+            while bytes < total {
                 cancel.check()?;
-                let count = (self.size - bytes).min(CHUNK as u64) as usize;
+                let count = (total - bytes).min(CHUNK as u64) as usize;
                 let chunk = &mut source[..count];
                 self.file.read_exact_at(chunk, bytes)?;
                 cancel.check()?;
@@ -181,12 +213,11 @@ impl Image {
                 bytes += count as u64;
                 let now = Instant::now();
 
-                if bytes == count as u64 || bytes == self.size || now.duration_since(last) >= UPDATE
-                {
+                if bytes == count as u64 || bytes == total || now.duration_since(last) >= UPDATE {
                     report(Progress {
                         verifying,
                         bytes,
-                        total: self.size,
+                        total,
                         elapsed: now.duration_since(start),
                     });
                     last = now;
@@ -197,6 +228,7 @@ impl Image {
                 target.sync_all()?;
                 fs::discard_file_cache(&target)?;
             }
+            self.check_source()?;
         }
 
         cancel.check()
@@ -225,20 +257,44 @@ fn open_scratch(limit: u64) -> io::Result<(File, u64)> {
         candidates.push(temp);
     }
 
-    let mut last_error = None;
-    for dir in candidates {
-        match fs::scratch_file(&dir) {
-            Ok(file) => {
-                let effective = fs::statvfs(&dir)
-                    .map(|space| scratch_limit(limit, space.available))
-                    .unwrap_or(limit);
-                return Ok((file, effective));
+    choose_scratch(
+        limit,
+        candidates.into_iter().map(|directory| {
+            let file = fs::scratch_file(&directory)?;
+            let descriptor = PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
+            let available = fs::statvfs(&descriptor)?.available;
+            Ok((file, available))
+        }),
+    )
+}
+
+fn choose_scratch<T>(
+    limit: u64,
+    candidates: impl IntoIterator<Item = io::Result<(T, u64)>>,
+) -> io::Result<(T, u64)> {
+    let mut best = None;
+    let mut error = io::Error::other("No scratch directory has space for the image");
+    for candidate in candidates {
+        let (file, available) = match candidate {
+            Ok(candidate) => candidate,
+            Err(failure) => {
+                error = failure;
+                continue;
             }
-            Err(error) => last_error = Some(error),
+        };
+        let effective = scratch_limit(limit, available);
+        if effective == 0 {
+            continue;
+        }
+        if effective == limit {
+            return Ok((file, effective));
+        }
+        if best.as_ref().is_none_or(|&(_, space)| effective > space) {
+            best = Some((file, effective));
         }
     }
 
-    Err(last_error.unwrap_or_else(|| io::Error::other("No scratch directory available")))
+    best.ok_or(error)
 }
 
 fn expand(source: File, cancel: &Cancel, limit: u64) -> io::Result<File> {

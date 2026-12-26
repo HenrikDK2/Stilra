@@ -5,7 +5,7 @@ Keys and input devices.
 ## Keybindings
 
 `Mod` is Super by default, usually the Windows key.
-Custom maps can assign Caps to AltGr and Ctrl+Caps to Caps Lock.
+Custom maps can assign Caps to AltGr and Ctrl+Caps to Caps Lock. XKB maps can use extended evdev keycodes. Only an explicit wildcard interpret applies across keysyms.
 
 | Keys | Action |
 | --- | --- |

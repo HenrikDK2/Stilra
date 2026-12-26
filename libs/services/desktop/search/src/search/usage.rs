@@ -9,6 +9,8 @@ use std::{
 use stilra_os_api::{AtomicWrite, xdg};
 use stilra_sys::fs::open_regular;
 
+use crate::path_search::Activity;
+
 const CAPACITY: usize = 256;
 const MAX_KEY: usize = 4096;
 
@@ -134,16 +136,10 @@ fn read(path: &Path) -> Vec<Record> {
 
 #[derive(Default)]
 pub(super) struct Scores {
-    apps: HashMap<Vec<u8>, Score>,
-    paths: HashMap<Vec<u8>, Score>,
+    apps: HashMap<Vec<u8>, Activity>,
+    paths: HashMap<Vec<u8>, Activity>,
     /// The directories of `paths`.
     parents: HashSet<Vec<u8>>,
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Score {
-    count: u16,
-    recency: usize,
 }
 
 impl Scores {
@@ -160,7 +156,7 @@ impl Scores {
 
                 map.insert(
                     record.key,
-                    Score {
+                    Activity {
                         count: record.count,
                         recency,
                     },
@@ -181,7 +177,7 @@ impl Scores {
         self.parents.contains(directory.as_os_str().as_bytes())
     }
 
-    pub fn get(&self, usage: Usage<'_>) -> Score {
+    pub fn get(&self, usage: Usage<'_>) -> Activity {
         let (kind, key) = usage.key();
 
         let map = if kind == b'a' {
@@ -197,5 +193,23 @@ impl Scores {
         self.paths
             .keys()
             .map(|key| Path::new(std::ffi::OsStr::from_bytes(key)))
+    }
+}
+
+#[cfg(test)]
+impl Scores {
+    pub fn from_path_activity(activity: &[(&Path, Activity)]) -> Self {
+        let mut scores = Self::default();
+        for (path, score) in activity {
+            scores
+                .paths
+                .insert(path.as_os_str().as_bytes().to_vec(), *score);
+            if let Some(parent) = path.parent() {
+                scores
+                    .parents
+                    .insert(parent.as_os_str().as_bytes().to_vec());
+            }
+        }
+        scores
     }
 }

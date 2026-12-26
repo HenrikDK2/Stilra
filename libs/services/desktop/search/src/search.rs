@@ -10,7 +10,7 @@ use std::{
 
 use stilra_sys::eventfd::EventFd;
 
-use crate::DesktopEntry;
+use crate::{DesktopEntry, path_search::Query};
 
 mod app_cache;
 mod cache;
@@ -18,11 +18,10 @@ mod file_cache;
 mod files;
 mod rank;
 mod steam;
-mod typo;
 mod usage;
 mod warm;
 
-use rank::{Query, Ranked};
+use rank::Ranked;
 use usage::Scores;
 pub use usage::{Usage, remember};
 
@@ -236,12 +235,11 @@ impl Shared {
     }
 }
 
-/// Compares the persisted file index with the disk, for `benches/search.rs`.
+/// Whether the persisted file index exists, matches these roots and is current on disk.
 #[doc(hidden)]
-pub fn file_index_changed() -> bool {
+pub fn file_index_current() -> bool {
     files::FileNames::stored()
-        .and_then(|stored| files::FileNames::revalidate(files::FileNames::roots(), stored))
-        .is_some()
+        .is_some_and(|stored| files::FileNames::current(&files::FileNames::roots(), &stored))
 }
 
 fn first_file_published(files: &[PathMatch]) {

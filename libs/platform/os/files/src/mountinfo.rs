@@ -1,6 +1,16 @@
 //! Records in Linux /proc/self/mountinfo.
 
-use std::{ffi::OsString, fs, os::unix::ffi::OsStringExt, path::Path, path::PathBuf};
+use std::{ffi::OsString, fs, io, os::unix::ffi::OsStringExt, path::Path, path::PathBuf};
+
+pub use stilra_os_api::device_number;
+
+/// Read the system mount snapshot, or its isolated counterpart in a device journey.
+pub fn read_snapshot(kernel: impl FnOnce() -> io::Result<Vec<u8>>) -> io::Result<Vec<u8>> {
+    match stilra_sys::fixture_var!("STILRA_FILES_MOUNTINFO") {
+        Some(table) => fs::read(table),
+        None => kernel(),
+    }
+}
 
 /// Resolve a partition or mapped device to its underlying drive.
 pub fn disk(part: OsString) -> OsString {
@@ -19,10 +29,7 @@ pub fn disk(part: OsString) -> OsString {
 
 /// Check the backing drive for a file metadata device identifier.
 pub fn removable(device: u64) -> bool {
-    let major = ((device >> 8) & 0xfff) | ((device >> 32) & 0xffff_f000);
-    let minor = (device & 0xff) | ((device >> 12) & 0xffff_ff00);
-
-    block_name([major as u32, minor as u32]).is_some_and(|name| disk_removable(&disk(name)))
+    block_name(device_number(device)).is_some_and(|name| disk_removable(&disk(name)))
 }
 
 /// Look up a kernel device by major and minor number.

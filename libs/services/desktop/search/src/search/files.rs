@@ -1,12 +1,4 @@
-use std::{
-    cell::LazyCell,
-    collections::HashMap,
-    ffi::OsString,
-    fs::{self, ReadDir},
-    ops::Range,
-    os::unix::ffi::OsStrExt,
-    path::PathBuf,
-};
+use std::{cell::LazyCell, collections::HashMap, fs::File, ops::Range, path::PathBuf, sync::Arc};
 
 use stilra_os_api::xdg;
 
@@ -17,17 +9,17 @@ mod unchanged;
 use super::{
     cache::State,
     file_cache::Entries,
-    rank::{Parent, Quality, Query, Ranked},
+    rank::{Parent, Ranked},
     steam,
 };
-use names::{Listed, Names};
+use crate::path_search::{EntryKind, Query, walk};
+use names::Names;
 
-/// Incrementally index basenames under one root. Retain one directory handle
-/// and share each indexed directory path among its entries.
+/// Incrementally index basenames, sharing each indexed directory path among its entries.
 pub(super) struct FileNames {
     directories: Vec<Directory>,
     pending: Vec<Scan>,
-    reading: Option<(Source, Scope)>,
+    reading: Option<(Source, Scan)>,
     names: Names,
     cache: Option<persist::Persist>,
 }
@@ -40,8 +32,8 @@ struct Directory {
 
 /// Where a directory's entries come from: the disk, or a cached listing that still holds.
 enum Source {
-    Disk(ReadDir),
-    Known(Entries),
+    Disk(walk::Reader),
+    Known(Entries, Arc<File>),
 }
 
 #[derive(Clone, Copy)]
@@ -51,7 +43,7 @@ enum Scope {
 }
 
 struct Scan {
-    path: PathBuf,
+    directory: walk::Directory,
     scope: Scope,
 }
 
@@ -65,6 +57,19 @@ impl FileNames {
         let home = xdg::home();
         let steam = steam::common_dirs(home.as_deref(), xdg::data_home().as_deref());
 
+        Self::scoped_roots(home, steam)
+    }
+
+    fn scoped_roots(home: Option<PathBuf>, mut steam: Vec<PathBuf>) -> Vec<(PathBuf, bool)> {
+        if let Some(tree) = home.as_deref().and_then(|path| path.canonicalize().ok()) {
+            steam.retain(|root| {
+                !root.strip_prefix(&tree).is_ok_and(|relative| {
+                    relative
+                        .components()
+                        .all(|part| !part.as_os_str().as_encoded_bytes().starts_with(b"."))
+                })
+            });
+        }
         home.into_iter()
             .map(|path| (path, true))
             .chain(steam.into_iter().rev().map(|path| (path, false)))
@@ -76,7 +81,7 @@ impl FileNames {
         let pending = roots
             .into_iter()
             .map(|(path, visible)| Scan {
-                path,
+                directory: walk::Directory::root(path),
                 scope: if visible {
                     Scope::VisibleTree
                 } else {
@@ -109,75 +114,76 @@ impl FileNames {
 
     pub(super) fn advance(&mut self, budget: usize) {
         for _ in 0..budget {
-            let Some((source, scope)) = &mut self.reading else {
+            let Some((source, scan)) = &mut self.reading else {
                 let Some(directory) = self.pending.pop() else {
                     break;
                 };
-
                 self.reading = self.open(directory);
                 continue;
             };
 
-            let visible_tree = matches!(scope, Scope::VisibleTree);
-            let name = match source {
-                Source::Disk(entries) => match next_entry(entries, visible_tree) {
-                    Next::Done => {
+            let visible_tree = matches!(scan.scope, Scope::VisibleTree);
+            let (name, handle) = match source {
+                Source::Disk(reader) => match reader.next(false) {
+                    None => {
                         self.reading = None;
                         continue;
                     }
-                    Next::Skip => continue,
-                    Next::Entry(name, is_directory) => self.names.push(&name, is_directory),
+                    Some(Ok(Some((name, kind)))) if scan.scope.includes(kind) => {
+                        (self.names.push(&name, kind), &reader.handle)
+                    }
+                    Some(Err(_)) => {
+                        if let Some(state) = self
+                            .cache
+                            .as_mut()
+                            .and_then(|cache| cache.states.last_mut())
+                        {
+                            *state = State::Unsettled;
+                        }
+                        continue;
+                    }
+                    Some(Ok(_)) => continue,
                 },
-                Source::Known(entries) => {
-                    let Some((place, is_directory)) = entries.next(self.names.stored()) else {
+                Source::Known(entries, handle) => {
+                    let Some((place, kind)) = entries.next(self.names.stored()) else {
                         self.reading = None;
                         continue;
                     };
-                    self.names.push_stored(place, is_directory)
+                    (self.names.push_stored(place, kind), &*handle)
                 }
             };
 
-            if visible_tree
-                && let Some(name) = name.filter(|name| name.is_directory())
-                && let Some(directory) = self.directories.last()
-            {
+            if visible_tree && name.is_directory() {
                 self.pending.push(Scan {
-                    path: directory.path.join(name.original()),
+                    directory: scan.directory.child(name.original(), handle),
                     scope: Scope::VisibleTree,
                 });
             }
         }
     }
 
-    /// Start reading `directory`: from its persisted listing while that holds, else the disk.
-    fn open(&mut self, directory: Scan) -> Option<(Source, Scope)> {
-        let state = self
-            .cache
-            .as_ref()
-            .map(|_| State::of(&directory.path, false));
-
-        if let (Some(persist), Some(state)) = (&mut self.cache, &state)
-            && persist
-                .known
-                .get(&directory.path)
-                .is_some_and(|(known, _)| known.holds(state))
-        {
-            let (state, entries) = persist.known.remove(&directory.path)?;
-            persist.states.push(state);
-            self.enter(directory.path);
-
-            return Some((Source::Known(entries), directory.scope));
-        }
-
-        let entries = fs::read_dir(&directory.path).ok()?;
-
+    /// Start reading from a cached listing while its stamp holds, else from the open directory.
+    fn open(&mut self, scan: Scan) -> Option<(Source, Scan)> {
+        let handle = scan.directory.open().ok()?;
+        let path = &scan.directory.path;
         if let Some(persist) = &mut self.cache {
-            persist.states.push(state.unwrap_or(State::Unsettled));
+            let state = State::opened(&handle, false);
+            if let Some((known, entries)) = persist.known.remove(path)
+                && known.holds(&state)
+            {
+                persist.states.push(known);
+                self.enter(path.clone());
+                return Some((Source::Known(entries, handle), scan));
+            }
+            let reader = walk::Reader::open(handle).ok()?;
+            persist.states.push(state);
+            self.enter(path.clone());
+            Some((Source::Disk(reader), scan))
+        } else {
+            let reader = walk::Reader::open(handle).ok()?;
+            self.enter(path.clone());
+            Some((Source::Disk(reader), scan))
         }
-
-        self.enter(directory.path);
-
-        Some((Source::Disk(entries), directory.scope))
     }
 
     /// Names added from here on are in the directory `path`.
@@ -207,24 +213,25 @@ impl FileNames {
                 break;
             }
 
-            let included = LazyCell::new(|| query.includes_parent(&directory.path));
+            if !query.includes_parent(&directory.path) {
+                continue;
+            }
             let parent = LazyCell::new(|| Parent::new(&directory.path, scores));
 
             let names = names.start.max(range.start)..names.end.min(range.end);
 
             for name in self.names.range(names) {
-                let Some(quality) = name.quality(query) else {
+                if !query.could_match(name.letters()) {
+                    continue;
+                }
+                let Some(quality) = query.path_name(name.kind(), name.searched()) else {
                     continue;
                 };
-
-                if !*included {
-                    break;
-                }
 
                 ranked.consider(
                     quality,
                     || *parent,
-                    name.is_directory(),
+                    name.kind(),
                     || directory.path.join(name.original()),
                 );
             }
@@ -232,44 +239,11 @@ impl FileNames {
     }
 }
 
-impl Listed<'_> {
-    /// How well the name matches, whatever directory it is in.
-    fn quality(self, query: &Query<'_>) -> Option<Quality> {
-        if !query.could_match(self.letters()) {
-            None
-        } else if self.is_directory() {
-            query.name(self.searched())
-        } else {
-            query.file(self.searched())
+impl Scope {
+    fn includes(self, kind: EntryKind) -> bool {
+        match self {
+            Self::VisibleTree => kind != EntryKind::Other,
+            Self::GameFolders => kind == EntryKind::Directory,
         }
-    }
-}
-
-enum Next {
-    Done,
-    Skip,
-    Entry(OsString, bool),
-}
-
-/// The next indexable entry: directories everywhere, files only in the visible tree.
-fn next_entry(entries: &mut ReadDir, visible_tree: bool) -> Next {
-    let Some(entry) = entries.next() else {
-        return Next::Done;
-    };
-    let Ok(entry) = entry else { return Next::Skip };
-    let name = entry.file_name();
-
-    if name.as_bytes().starts_with(b".") {
-        return Next::Skip;
-    }
-
-    let Ok(kind) = entry.file_type() else {
-        return Next::Skip;
-    };
-
-    if kind.is_dir() || (visible_tree && kind.is_file()) {
-        Next::Entry(name, kind.is_dir())
-    } else {
-        Next::Skip
     }
 }

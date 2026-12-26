@@ -98,10 +98,18 @@ impl App {
                 let sources = self.selected_paths();
 
                 if !sources.is_empty() {
-                    if action == Action::Delete || files_ops::places::in_trash(self.current()) {
+                    if action == Action::Delete {
                         self.confirm_delete(sources);
                     } else {
-                        self.enqueue(Job::new(Kind::Trash, sources, None));
+                        let (trashed, ordinary): (Vec<_>, Vec<_>) = sources
+                            .into_iter()
+                            .partition(|path| files_ops::places::in_trash(path));
+                        if !ordinary.is_empty() {
+                            self.enqueue(Job::new(Kind::Trash, ordinary, None));
+                        }
+                        if !trashed.is_empty() {
+                            self.confirm_delete(trashed);
+                        }
                     }
                 }
             }
@@ -130,8 +138,7 @@ impl App {
             .iter()
             .copied()
             .filter(|&id| entries.selected(id))
-            .filter_map(|id| entries.name(id))
-            .map(|name| self.current().join(name))
+            .filter_map(|id| entries.path(self.current(), id))
             .collect()
     }
 
@@ -170,6 +177,9 @@ impl App {
                 self.ops.active = None;
                 self.ops.dialog = None;
                 self.space_after_change();
+                if self.search.active() {
+                    self.start_path_search(true);
+                }
 
                 if job.affects_trash() {
                     self.queue_places();

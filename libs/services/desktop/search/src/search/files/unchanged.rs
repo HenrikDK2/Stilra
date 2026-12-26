@@ -6,11 +6,14 @@
 
 use std::{
     ffi::{OsStr, OsString},
-    fs::{self, ReadDir},
     path::Path,
 };
 
-use super::{Next, next_entry};
+use super::Scope;
+use crate::path_search::{
+    EntryKind,
+    walk::{Directory, Reader},
+};
 use crate::search::{
     cache::State,
     file_cache::{self, Header},
@@ -36,12 +39,18 @@ impl Place<'_> {
         }
     }
 
-    fn readable(&self) -> bool {
-        let Some(name) = self.name else {
-            return fs::read_dir(self.parent).is_ok();
+    fn open(&self) -> std::io::Result<Reader> {
+        let parent = Directory::root(self.parent.to_path_buf());
+        let directory = if let Some(name) = self.name {
+            parent.child(name, &parent.open()?)
+        } else {
+            parent
         };
+        Reader::open(directory.open()?)
+    }
 
-        fs::read_dir(self.parent.join(name)).is_ok()
+    fn readable(&self) -> bool {
+        self.open().is_ok()
     }
 }
 
@@ -75,7 +84,7 @@ pub(super) fn unchanged(roots: &[(std::path::PathBuf, bool)], blob: &[u8]) -> Op
 
         if !header.state.holds(&State::of(header.path, false)) {
             reread += 1;
-            let Ok(entries) = fs::read_dir(header.path) else {
+            let Ok(entries) = place.open() else {
                 return Some(false);
             };
 
@@ -86,16 +95,17 @@ pub(super) fn unchanged(roots: &[(std::path::PathBuf, bool)], blob: &[u8]) -> Op
         }
 
         for _ in 0..header.entries {
-            let (name, is_directory) = file_cache::entry(&mut reader)?;
+            let (name, kind) = file_cache::entry(&mut reader)?;
 
             if let Some(disk) = &mut disk
-                && !listed(disk, place.visible_tree)
-                    .is_some_and(|(found, kind)| found == name && kind == is_directory)
+                && !listed(disk, place.visible_tree).is_some_and(|entry| {
+                    entry.is_ok_and(|(found, found_kind)| found == name && found_kind == kind)
+                })
             {
                 return Some(false);
             }
 
-            if is_directory && place.visible_tree {
+            if kind == EntryKind::Directory && place.visible_tree {
                 places.push(Place {
                     parent: header.path,
                     name: Some(name),
@@ -114,12 +124,20 @@ pub(super) fn unchanged(roots: &[(std::path::PathBuf, bool)], blob: &[u8]) -> Op
     Some(next.is_none() && reader.done())
 }
 
-fn listed(entries: &mut ReadDir, visible_tree: bool) -> Option<(OsString, bool)> {
+fn listed(
+    entries: &mut Reader,
+    visible_tree: bool,
+) -> Option<std::io::Result<(OsString, EntryKind)>> {
+    let scope = if visible_tree {
+        Scope::VisibleTree
+    } else {
+        Scope::GameFolders
+    };
     loop {
-        match next_entry(entries, visible_tree) {
-            Next::Done => return None,
-            Next::Skip => {}
-            Next::Entry(name, is_directory) => return Some((name, is_directory)),
+        match entries.next(false)? {
+            Ok(Some((name, kind))) if scope.includes(kind) => return Some(Ok((name, kind))),
+            Ok(_) => {}
+            Err(error) => return Some(Err(error)),
         }
     }
 }

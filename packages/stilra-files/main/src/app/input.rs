@@ -93,7 +93,7 @@ impl App {
         let entries = &self.list.entries;
         let id = *entries.visible().get(index)?;
 
-        Some((self.current().join(entries.name(id)?), entries.kind(id)?))
+        Some((entries.path(self.current(), id)?, entries.kind(id)?))
     }
 
     fn open_row(&mut self, index: usize) {
@@ -102,7 +102,7 @@ impl App {
                 Kind::Directory => self.navigate(path, Direction::Visit),
                 Kind::Link => {
                     self.lanes.load(
-                        self.navigation.generation,
+                        self.row_generation(),
                         self.mounts.device(&path),
                         Priority::Visible,
                         Task::LinkTarget(path),
@@ -145,6 +145,9 @@ impl App {
         };
 
         self.instance.remember("sort", value);
+        if self.search.active() {
+            self.search.sort = Some(self.settings.sort);
+        }
         self.apply_filter();
         self.damage.add(self.layout.columns);
         self.list_changed();
@@ -307,6 +310,16 @@ impl App {
 
     fn show_hidden(&mut self, hidden: bool) {
         self.settings.hidden = hidden;
+        if self.search.active() {
+            let focus = super::filter::Focus::capture(&self.list);
+            if !hidden {
+                self.list
+                    .entries
+                    .hide_search_dot_entries(self.navigation.history.path());
+            }
+            self.start_path_search(true);
+            focus.restore(&mut self.list);
+        }
         self.instance
             .remember("hidden", if hidden { "yes" } else { "no" });
         self.apply_filter();

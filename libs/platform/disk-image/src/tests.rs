@@ -1,6 +1,51 @@
 use super::*;
 
 #[test]
+fn growth_before_or_during_a_pass_rejects_the_image() {
+    let cancel = Cancel::new().unwrap();
+    let image = fs::scratch_file(&std::env::temp_dir()).unwrap();
+    let target = fs::scratch_file(&std::env::temp_dir()).unwrap();
+    image.write_all_at(b"original", 0).unwrap();
+    for (before, verifying) in [(true, false), (false, false), (false, true)] {
+        image.set_len(8).unwrap();
+        target.set_len(0).unwrap();
+        let opened = Image::from_file(image.try_clone().unwrap(), 0).unwrap();
+        if before {
+            image.write_all_at(b" growth", 8).unwrap();
+        }
+        let error = opened
+            .write_and_verify(target.try_clone().unwrap(), &cancel, |progress| {
+                if !before && progress.verifying == verifying && progress.bytes == progress.total {
+                    image.write_all_at(b" growth", 8).unwrap();
+                }
+            })
+            .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "The source image changed after it was opened"
+        );
+        if before {
+            assert_eq!(target.metadata().unwrap().len(), 0);
+        }
+    }
+}
+
+#[test]
+fn scratch_falls_back_when_the_first_directory_is_full_or_unknown() {
+    let available = [Ok(0), Err(io::Error::other("space query failed")), Ok(32)];
+    let candidates = available
+        .into_iter()
+        .map(|space| space.map(|bytes| (bytes, bytes)));
+    assert_eq!(choose_scratch(64, candidates).unwrap(), (32, 24));
+
+    let candidates = [Ok(("small", 8)), Ok(("large", 64)), Ok(("unneeded", 128))];
+    assert_eq!(choose_scratch(32, candidates).unwrap(), ("large", 32));
+    let error =
+        choose_scratch::<()>(64, [Err(io::Error::other("space query failed"))]).unwrap_err();
+    assert_eq!(error.to_string(), "space query failed");
+}
+
+#[test]
 fn expansion_past_the_limit_fails() {
     let Some(program) = XZ.get_or_init(xz).clone() else {
         return;

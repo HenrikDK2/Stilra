@@ -8,7 +8,8 @@ use std::{
 
 use stilra_dbus::{Value, object_manager::Objects};
 
-use crate::model::{BLOCK, DRIVE, FILESYSTEM, byte_path, device_number};
+use crate::model::{BLOCK, DRIVE, FILESYSTEM, byte_path, can_power_off};
+use stilra_os_files::mountinfo::{self, device_number};
 
 const PARTITION: &str = "org.freedesktop.UDisks2.Partition";
 const SWAPSPACE: &str = "org.freedesktop.UDisks2.Swapspace";
@@ -122,6 +123,14 @@ fn collect_protected_devices(
     resolve_swap: impl FnMut(&Path, bool) -> io::Result<[u32; 2]>,
 ) -> io::Result<Option<(BTreeSet<[u32; 2]>, bool)>> {
     let parsed_mounts: Vec<_> = stilra_os_files::mountinfo::parse(mounts_raw).collect();
+    if !parsed_mounts
+        .iter()
+        .any(|mount| mount.point == Path::new("/"))
+    {
+        return Err(io::Error::other(
+            "Mount snapshot is missing the system root",
+        ));
+    }
     let mut system = BTreeSet::new();
     let mut btrfs = false;
 
@@ -150,7 +159,7 @@ fn collect_protected_devices(
 }
 
 pub(super) fn targets(objects: &Objects, generation: u64) -> io::Result<Vec<Target>> {
-    let mounts = fs::read("/proc/self/mountinfo")?;
+    let mounts = mountinfo::read_snapshot(|| fs::read("/proc/self/mountinfo"))?;
     // A journey sees no swap file or device of the machine it runs on.
     let swaps = match stilra_sys::fixture_var!("STILRA_UDISKS_SWAPS") {
         Some(table) => fs::read(table)?,
@@ -255,13 +264,7 @@ fn target(
 
     let vendor = crate::model::sanitize_device_text(drive.string("Vendor").unwrap_or_default());
     let model = crate::model::sanitize_device_text(drive.string("Model").unwrap_or_default());
-    let eject = if drive.flag("CanPowerOff") == Some(true)
-        && !drive.string("SiblingId").is_some_and(|id| {
-            !id.is_empty()
-                && objects
-                    .all(DRIVE)
-                    .any(|(other, drive)| other != path && drive.string("SiblingId") == Some(id))
-        }) {
+    let eject = if can_power_off(objects, path) {
         Some("PowerOff")
     } else if drive.flag("Ejectable") == Some(true) {
         Some("Eject")
@@ -298,13 +301,17 @@ pub(super) fn mounts(objects: &Objects, path: &str) -> Option<Vec<PathBuf>> {
 fn kernel_eligible(number: u64, system: &BTreeSet<[u32; 2]>) -> bool {
     // A regular-file fixture uses 0; a real descriptor must match its dev_t.
     if number == 0 {
-        return true;
+        return regular_file_fixture();
     }
 
     let [major, minor] = device_number(number);
     let path = PathBuf::from(format!("/sys/dev/block/{major}:{minor}"));
 
     check_topology(&path, system).unwrap_or(false)
+}
+
+pub(super) fn regular_file_fixture() -> bool {
+    stilra_sys::fixture_var!("STILRA_FILES_MOUNTINFO").is_some()
 }
 
 fn check_topology(path: &Path, system: &BTreeSet<[u32; 2]>) -> io::Result<bool> {

@@ -78,7 +78,7 @@ impl App {
             return;
         };
 
-        let Some(name) = self.list.entries.name(id) else {
+        let Some(path) = self.list.entries.path(self.navigation.history.path(), id) else {
             thumbs.replan();
             return;
         };
@@ -86,7 +86,7 @@ impl App {
         let generation = thumbs.video.current();
         let request = Request {
             slot: 0,
-            path: self.navigation.history.path().join(name),
+            path,
             size: thumbs.size,
             limits,
             policy_revision: thumbs.revision,

@@ -17,6 +17,7 @@ mod paint;
 mod pathbar;
 mod picker;
 mod properties;
+mod search;
 mod services;
 mod sidebar;
 mod theme;
@@ -71,6 +72,7 @@ struct App {
     pathbar: PathBar,
     input: Input,
     filter: Filter,
+    search: search::Search,
     menu: Option<PopupMenu>,
     pending_menu: Option<menu::PendingMenu>,
     menu_serial: Option<u32>,
@@ -146,12 +148,20 @@ impl App {
         self.sidebar.browsing = self.ops.picking_folder();
         self.sync_sharing_menu();
         self.thumbnails.replan();
-        self.filter.apply(
-            &mut self.list.entries,
-            self.settings.sort,
-            self.settings.hidden,
-            self.sidebar.browsing,
-        );
+        if self.search.active() {
+            self.list.entries.order_search(self.search.sort);
+        } else if self.picker.is_some() || self.sidebar.browsing {
+            self.filter.apply(
+                &mut self.list.entries,
+                self.settings.sort,
+                self.settings.hidden,
+                self.sidebar.browsing,
+            );
+        } else {
+            self.list
+                .entries
+                .view(self.settings.sort, self.settings.hidden, "");
+        }
 
         if let Some(picker) = &self.picker {
             self.list

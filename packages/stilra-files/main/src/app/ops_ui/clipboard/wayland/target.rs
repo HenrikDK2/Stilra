@@ -300,7 +300,7 @@ impl App {
 }
 
 fn scaled(ns: u64) -> u64 {
-    ns * u64::from(stilra_os::time::scale())
+    stilra_os::time::interval_ns(ns, stilra_os::time::scale())
 }
 
 #[cfg(test)]

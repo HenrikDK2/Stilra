@@ -27,8 +27,11 @@ use std::{
 
 use stilra_os_files::file_usage::Usage;
 
+mod search;
 mod sharing;
+
 use crate::devices::sharing::{Action, Error, Status};
+pub use search::{SearchRequest, SearchUpdate};
 
 pub type Device = [u32; 2];
 
@@ -41,6 +44,7 @@ pub enum Priority {
 }
 
 pub enum Reply {
+    Search(Option<SearchUpdate>),
     Sharing(u64, PathBuf, Box<Action>, Box<Result<Status, Error>>),
     Loaded {
         worker: usize,
@@ -103,6 +107,7 @@ type FolderSizeRequest = (PathBuf, Arc<AtomicBool>);
 
 pub struct Lanes {
     sharing: sharing::Sharing,
+    search: Option<search::SearchLane>,
     workers: WorkerPool<Reply>,
     watch: Arc<DirectoryWatch>,
     loaders: PriorityLanes<LoaderTask, Device>,
@@ -185,6 +190,7 @@ impl Lanes {
                 properties,
                 folder_sizes: None,
                 sharing: sharing::Sharing::default(),
+                search: None,
                 loaders,
                 thumbnails,
                 video,
@@ -194,6 +200,22 @@ impl Lanes {
             },
             results,
         ))
+    }
+
+    pub fn search(&mut self, request: SearchRequest) -> io::Result<()> {
+        if self.search.is_none() {
+            self.search = Some(search::SearchLane::new(&self.workers)?);
+        }
+        self.search
+            .as_ref()
+            .expect("started search lane")
+            .start(request)
+    }
+
+    pub fn cancel_search(&self) {
+        if let Some(search) = &self.search {
+            search.cancel();
+        }
     }
 
     pub fn load(

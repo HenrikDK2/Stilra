@@ -46,7 +46,7 @@ impl App {
             if self.pathbar.edit.take().is_some() {
                 self.damage.add(self.layout.path);
                 self.list_changed();
-            } else if self.filter.close(&mut self.list.entries) {
+            } else if self.close_filter() {
                 self.query_changed();
             } else if !self.cancel_cut() {
                 self.list.entries.clear_selection();
@@ -78,7 +78,10 @@ impl App {
             }
         }
 
-        if self.filter.query.is_some() && self.filter_key(event) {
+        let deleting_result = self.search.active()
+            && matches!(action, Some(Action::Trash | Action::Delete))
+            && self.list.entries.selection().next().is_some();
+        if self.filter.query.is_some() && !deleting_result && self.filter_key(event) {
             return;
         }
 
@@ -188,7 +191,7 @@ impl App {
                 self.list_changed();
             }
             Action::Filter => {
-                if self.filter.close(&mut self.list.entries) {
+                if self.close_filter() {
                     self.query_changed();
                 } else {
                     self.begin_filter();
@@ -256,7 +259,15 @@ impl App {
             return;
         }
         let start = stilra_sys::time::monotonic_ns();
-        if self.filter.query.is_some() {
+        if self.picker.is_none() && !self.ops.picking_folder() {
+            if self.filter.query.is_some() {
+                self.clear_sidebar_focus();
+            }
+            self.start_path_search(false);
+            if !self.search.active() {
+                self.apply_filter();
+            }
+        } else if self.filter.query.is_some() {
             self.clear_sidebar_focus();
             self.apply_filter_preserving(Default::default());
             self.list.scroll = 0;

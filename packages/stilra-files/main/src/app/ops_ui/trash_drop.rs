@@ -11,7 +11,7 @@ impl App {
         };
         self.ops.delete_request = self.ops.delete_request.wrapping_add(1);
         if !self.lanes.load(
-            self.navigation.generation,
+            self.row_generation(),
             self.mounts.device(first),
             files_ops::lanes::Priority::Visible,
             files_ops::loader::Task::PrepareDelete(self.ops.delete_request, paths),
@@ -26,7 +26,7 @@ impl App {
         id: u64,
         result: std::io::Result<Box<Job>>,
     ) {
-        if token != self.navigation.generation
+        if token != self.row_generation()
             || id != self.ops.delete_request
             || self.ops.confirmation.is_some()
             || self.ops.sheet

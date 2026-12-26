@@ -47,11 +47,9 @@ impl App {
         let sidebar_tint = self.sidebar_pointer_tint(pointer_sample);
         let (operation_tint, flash_tint) = self.dialog_pointer_tints(start);
         let dates = super::list::Dates::new(self.update_list_date(), &self.zone);
-        let (theme, current, query) = (
-            &self.settings.look.theme,
-            self.navigation.history.path(),
-            self.filter.query.as_ref(),
-        );
+        let theme = &self.settings.look.theme;
+        let current = self.navigation.history.path();
+        let query = self.filter.query.as_ref();
         let (layout, grid) = (self.layout, self.settings.grid);
         let (drop_highlight, marquee) = (self.drop_highlight(), self.marquee_rect());
         let body_drop = drop_highlight.filter(|area| !layout.path.contains(area.x, area.y));
@@ -74,7 +72,8 @@ impl App {
         let (view_toggle, window) = (&mut self.view_toggle, &mut self.window);
         let (list, sidebar, pathbar, text) =
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
-        let row_labels = (self.status.as_str(), query.map(|edit| edit.value()));
+        let status = self.search.status_for(&self.status);
+        let row_labels = (status, query.map(|edit| edit.value()));
         let copying = self.scroll_paint.copying(drop_highlight.or(marquee));
         let viewport = window.prepare_list_paint(view, text, &mut self.damage, copying)?;
         let copy_scroll = copying.then_some((layout.list.area(), list.scroll));
@@ -130,7 +129,8 @@ impl App {
                     picker.paint(brush, layout, picker_enabled, header_edit, &picker_tint);
                     picker.paint_status(brush, layout.footer, row_labels.0);
                 } else if layout.footer.intersects(clip) && !self.sidebar.browsing {
-                    let state = (row_labels.0, query.is_some(), grid.active);
+                    let local_filter = query.is_some() && !self.search.active();
+                    let state = (row_labels.0, local_filter, grid.active);
                     paint_status(brush, layout, &list.entries, sidebar, current, state);
                 }
 

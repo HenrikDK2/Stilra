@@ -101,3 +101,21 @@ fn swapfile_on_non_protected_btrfs_zfs_or_bcachefs_mount_is_protected() {
         );
     }
 }
+
+#[test]
+fn invalid_mount_snapshots_cannot_leave_the_system_unprotected() {
+    let swaps = b"Filename Type Size Used Priority\n";
+    for snapshot in [
+        b"".as_slice(),
+        b"broken\n",
+        b"42 21 8:17 / /mnt/usb rw - ext4 /dev/sdb1 rw\n",
+    ] {
+        assert!(collect_protected_devices(snapshot, swaps, |_, _| unreachable!()).is_err());
+    }
+}
+
+#[test]
+fn a_zero_device_number_requires_the_isolated_regular_file_fixture() {
+    assert!(!regular_file_fixture());
+    assert!(!kernel_eligible(0, &BTreeSet::new()));
+}

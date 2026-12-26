@@ -66,11 +66,21 @@ impl State {
         let Ok(meta) = fs::metadata(path) else {
             return Self::Absent;
         };
+        Self::from_metadata(&meta, with_size)
+    }
+
+    pub(super) fn opened(file: &fs::File, with_size: bool) -> Self {
+        file.metadata().map_or(Self::Unsettled, |meta| {
+            Self::from_metadata(&meta, with_size)
+        })
+    }
+
+    fn from_metadata(meta: &fs::Metadata, with_size: bool) -> Self {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs() as i64);
 
-        if meta.mtime() + SETTLE_SECONDS > now {
+        if meta.mtime().saturating_add(SETTLE_SECONDS) > now {
             return Self::Unsettled;
         }
 

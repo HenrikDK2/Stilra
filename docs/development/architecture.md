@@ -17,7 +17,7 @@ Stilra’s Wayland compositor owns windows, input and rendering.
 
 Packages use their component and libraries. Libraries depend laterally or downward. Tools depend only on tools. [Tiers and exceptions](../../tools/dev/src/checks/crates.rs).
 
-Confine unsafe to `sys*` wrappers. `stilra-dbus` drops forged answers. Use `stilra-log` for operators. Never copy across components. Gate overrides and virtual clocks behind test switches; exclude from releases. Fuzz crates stay standalone ([hardening](hardening.md)). Development shares one `dev` profile (opt-level 1 dependencies, macros 0, no ThinLTO), unified workspace features and pinned nightly. Releases/Nix pin stable ([checks](checks.md)).
+Confine unsafe to `sys*` wrappers. `stilra-dbus` drops forged answers. Use `stilra-log` for operators. Never copy across components. Test switches exclude overrides, virtual clocks and mount fixtures from releases. Fuzz crates stay standalone ([hardening](hardening.md)). Development shares one `dev` profile (opt-level 1 dependencies, macros 0, no ThinLTO), unified workspace features and pinned nightly. Releases/Nix pin stable ([checks](checks.md)).
 
 Harnesses reuse `stilra-test`; journeys drive `journey-wm`. `stilra-trace`/`stilra-microbench`: benches. `stilra-sys`: identities, counters, `user_paths`, lazy SHM (host pages), idle-parked watchdog; `sys-{dmabuf,net,proc}`: rarities (lazy pixel pool).
 

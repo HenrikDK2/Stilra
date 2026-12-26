@@ -28,3 +28,23 @@ pub fn scale() -> u32 {
         })
         .get()
 }
+
+/// Convert a gesture interval into real nanoseconds at the given test clock rate.
+pub fn interval_ns(duration: u64, rate: u32) -> u64 {
+    (duration / u64::from(rate.max(1))).max(u64::from(duration != 0))
+}
+
+/// Sample a monotonic animation clock at the same rate as the scaled gesture intervals.
+pub fn animation_ns(now: u64, rate: u32) -> u64 {
+    now.saturating_mul(u64::from(rate.max(1)))
+}
+
+#[test]
+fn scaled_real_intervals_and_animation_time_agree() {
+    for rate in [1, 2, 4, 8] {
+        assert_eq!(animation_ns(interval_ns(120, rate), rate), 120);
+    }
+    assert_eq!(interval_ns(1, u32::MAX), 1);
+    assert_eq!(interval_ns(0, u32::MAX), 0);
+    assert_eq!(animation_ns(u64::MAX, 2), u64::MAX);
+}

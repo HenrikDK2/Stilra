@@ -1,3 +1,4 @@
+mod closing;
 mod gvfs;
 mod icons;
 mod launch;
@@ -70,7 +71,6 @@ pub(super) fn window(
     let clipboard = shared.clipboard().clone();
     let watch_clipboard = clipboard.watch(&watch).ok();
     let (lanes, completions) = Lanes::new(watch.clone())?;
-    let app_watch = watch.clone();
     let text = Text::new(&settings.look.font, &settings.look.mono);
     let layout = Layout::initial(
         window::DEFAULT_SIZE,
@@ -118,6 +118,7 @@ pub(super) fn window(
         pathbar: Default::default(),
         input: Default::default(),
         filter: Default::default(),
+        search: Default::default(),
         menu: None,
         pending_menu: None,
         menu_serial: None,
@@ -142,7 +143,7 @@ pub(super) fn window(
 
     app.sync_sharing_menu();
     app.start_browser(&mut runtime, path, &mut mounts)?;
-    runtime.on_readable(app_watch, move |app, watch| {
+    runtime.on_readable(app.watch.clone(), move |app, watch| {
         watch::watched(app, watch, watch_clipboard)
     })?;
     runtime.on_completions(completions, App::reply)?;
@@ -165,32 +166,7 @@ impl App {
         let now = monotonic_ns();
 
         if self.window.closed {
-            self.navigation.folder_sizes.cancel();
-            self.close_network();
-        }
-
-        let waiting_for_flash = self.window.closed && self.finish_flash_on_close();
-        if self.window.closed {
-            let operations = self.finish_operations_on_close(now);
-            let thumbnails = self.finish_thumbnails_on_close(now);
-
-            let bookmarks = self.finish_bookmarks_on_close(now);
-            if let Some(due) = operations
-                .into_iter()
-                .chain(thumbnails)
-                .chain(bookmarks)
-                .min()
-            {
-                let loader = self.lanes.advance(now)?;
-                return Ok(ControlFlow::Continue(Some(
-                    loader.map_or(due, |loader| due.min(loader)),
-                )));
-            }
-
-            if waiting_for_flash || self.sidebar.edits.writing() {
-                return Ok(ControlFlow::Continue(self.lanes.advance(now)?));
-            }
-            return Ok(ControlFlow::Break(()));
+            return self.close_step(now);
         }
 
         let network_due = self.network_deadline(now);

@@ -38,12 +38,10 @@ impl Grid {
                 let mut item = GridItem::new(list.preview(id, Some(thumbs)))
                     .emblem(emblem.then_some(IconKind::Ethernet));
 
-                if let Some(name) = name
+                if let Some(label) = list.label(id)
                     && renaming != Some(index)
                 {
-                    item = item
-                        .label(name.to_string_lossy())
-                        .expanded(list.expansion.progress(id, now));
+                    item = item.label(label).expanded(list.expansion.progress(id, now));
                 }
 
                 (list.selection(index, id, entries.selected(id), now), item)

@@ -72,7 +72,7 @@ pub struct Filter(String);
 
 impl Filter {
     pub fn new(query: &str) -> Self {
-        Self(fold(query))
+        Self(fold_for_search(query))
     }
 
     pub fn matches(&self, name: &OsStr) -> bool {
@@ -90,7 +90,7 @@ impl Filter {
             });
         }
 
-        fold(&name.to_string_lossy()).contains(&self.0)
+        fold_for_search(&name.to_string_lossy()).contains(&self.0)
     }
 }
 
@@ -100,7 +100,8 @@ impl Filter {
 const FOLD: &[u8] = include_bytes!("filename-fold.bin");
 const RECORD: usize = 16;
 
-fn fold(text: &str) -> String {
+/// Case and accent folding shared by local filters and recursive search.
+pub fn fold_for_search(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
 
     for ch in text.chars() {
@@ -180,7 +181,7 @@ mod tests {
             ] {
                 assert_eq!(
                     Filter::new(query).matches(OsStr::new(name)),
-                    fold(name).contains(&fold(query)),
+                    fold_for_search(name).contains(&fold_for_search(query)),
                     "{name:?} {query:?}"
                 );
             }

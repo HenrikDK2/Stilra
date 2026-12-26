@@ -82,6 +82,8 @@ impl App {
             self.start_operation();
         }
         match reply {
+            Reply::Search(Some(update)) => self.search_update(update),
+            Reply::Search(None) => {}
             Reply::Sharing(token, path, action, result) => {
                 self.lanes.sharing_finished();
                 self.sharing_reply(token, path, *action, *result);
@@ -159,7 +161,7 @@ impl App {
             Loaded::Completed(result, query) if token == self.navigation.generation => {
                 self.path_completion(result, query)
             }
-            Loaded::LinkTarget(path, directory) if token == self.navigation.generation => {
+            Loaded::LinkTarget(path, directory) if token == self.row_generation() => {
                 if directory {
                     self.navigate(path, Direction::Visit);
                 } else {

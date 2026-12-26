@@ -4,15 +4,18 @@
 //! reading it), so only changed directories are read again.
 
 use std::{
+    collections::HashSet,
     ffi::OsStr,
     ops::Range,
     os::unix::ffi::OsStrExt,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
+
+use crate::path_search::EntryKind;
 
 use super::cache::{Reader, State, cache_file, put_bytes, put_path, put_u32, store};
 
-const MAGIC: &[u8; 4] = b"SFN1";
+const MAGIC: &[u8; 4] = b"SFN2";
 const FILE: &str = "files";
 
 /// One directory of a stored index, in visit order.
@@ -35,13 +38,13 @@ impl Entries {
     }
 
     /// The place of the next name in `blob`, and whether it is a directory itself.
-    pub(super) fn next(&mut self, blob: &[u8]) -> Option<(Range<usize>, bool)> {
+    pub(super) fn next(&mut self, blob: &[u8]) -> Option<(Range<usize>, EntryKind)> {
         self.left = self.left.checked_sub(1)?;
         let mut reader = Reader::new(blob.get(self.at..)?);
-        let (name, is_directory) = entry(&mut reader)?;
+        let (name, kind) = entry(&mut reader)?;
         self.at = blob.len() - reader.left();
 
-        Some((self.at - name.len()..self.at, is_directory))
+        Some((self.at - name.len()..self.at, kind))
     }
 }
 
@@ -71,7 +74,13 @@ impl<'a> Header<'a> {
 
 /// The stored bytes, for [`decode`] and [`directories`].
 pub(super) fn read() -> Option<Vec<u8>> {
-    std::fs::read(cache_file(FILE)?).ok()
+    use std::io::Read;
+    let mut blob = Vec::new();
+    stilra_sys::fs::open_regular(&cache_file(FILE)?)
+        .ok()?
+        .read_to_end(&mut blob)
+        .ok()?;
+    Some(blob)
 }
 
 /// A reader at the first directory, and how many follow. `None` for other roots.
@@ -96,9 +105,18 @@ pub(super) fn directories<'a, 'r>(
 }
 
 /// The next name of a directory and whether it is a directory itself.
-pub(super) fn entry<'a>(reader: &mut Reader<'a>) -> Option<(&'a OsStr, bool)> {
-    let is_directory = reader.u8()? != 0;
-    Some((OsStr::from_bytes(reader.bytes()?), is_directory))
+pub(super) fn entry<'a>(reader: &mut Reader<'a>) -> Option<(&'a OsStr, EntryKind)> {
+    let kind = match reader.u8()? {
+        0 => EntryKind::File,
+        1 => EntryKind::Directory,
+        2 => EntryKind::Link,
+        _ => return None,
+    };
+    let bytes = reader.bytes()?;
+    if matches!(bytes, b"" | b"." | b"..") || bytes.iter().any(|byte| matches!(byte, b'/' | 0)) {
+        return None;
+    }
+    Some((OsStr::from_bytes(bytes), kind))
 }
 
 pub(super) fn save(blob: &[u8]) {
@@ -114,7 +132,7 @@ pub(super) fn encode<'a, N>(
     dirs: impl ExactSizeIterator<Item = (&'a Path, &'a State, N)>,
 ) -> Vec<u8>
 where
-    N: ExactSizeIterator<Item = (&'a OsStr, bool)>,
+    N: ExactSizeIterator<Item = (&'a OsStr, EntryKind)>,
 {
     let mut out = MAGIC.to_vec();
     put_u32(&mut out, roots.len());
@@ -126,8 +144,13 @@ where
         state.put(&mut out);
         put_u32(&mut out, entries.len());
 
-        for (name, is_directory) in entries {
-            out.push(u8::from(is_directory));
+        for (name, kind) in entries {
+            out.push(match kind {
+                EntryKind::File => 0,
+                EntryKind::Directory => 1,
+                EntryKind::Link => 2,
+                EntryKind::Other => unreachable!("Seek stores only files, directories and links"),
+            });
             put_bytes(&mut out, name.as_bytes());
         }
     }
@@ -136,11 +159,20 @@ where
 }
 
 /// Every directory of `blob`. `None` for a damaged cache or one from other roots.
-pub(super) fn decode(blob: &[u8], roots: &[PathBuf]) -> Option<Vec<StoredDir>> {
-    let (mut reader, mut left) = directories(blob, roots.iter().map(PathBuf::as_path))?;
-    let mut dirs = Vec::with_capacity(left);
+pub(super) fn decode(blob: &[u8], roots: &[(PathBuf, bool)]) -> Option<Vec<StoredDir>> {
+    let (mut reader, mut left) = directories(blob, roots.iter().map(|(root, _)| root.as_path()))?;
+    let mut visited = HashSet::new();
+    let mut dirs = Vec::new();
 
     while let Some(header) = Header::take(&mut reader, &mut left)? {
+        if !visited.insert(header.path) || !roots.iter().any(|(root, recursive)| {
+            header.path.strip_prefix(root).is_ok_and(|relative| {
+                (relative.as_os_str().is_empty() || *recursive)
+                    && relative.components().all(|part| matches!(part, Component::Normal(name) if !name.as_bytes().starts_with(b".")))
+            })
+        }) {
+            return None;
+        }
         let entries = Entries {
             at: blob.len() - reader.left(),
             left: header.entries,
@@ -158,4 +190,29 @@ pub(super) fn decode(blob: &[u8], roots: &[PathBuf]) -> Option<Vec<StoredDir>> {
     }
 
     reader.done().then_some(dirs)
+}
+
+#[cfg(test)]
+#[test]
+fn persisted_rows_cannot_supply_names_outside_the_selected_roots() {
+    let root = PathBuf::from("/home/work");
+    let source = [(root.clone(), true)];
+    let state = State::Unsettled;
+    for outside in ["/outside", "/home/work/../outside", "/home/work/.hidden"] {
+        let directory = Path::new(outside);
+        let dirs = [(
+            directory,
+            &state,
+            [(OsStr::new("notes"), EntryKind::File)].into_iter(),
+        )];
+        let blob = encode(std::slice::from_ref(&root), dirs.into_iter());
+        assert!(decode(&blob, &source).is_none());
+    }
+    let dirs = [(
+        root.as_path(),
+        &state,
+        [(OsStr::new("../notes"), EntryKind::File)].into_iter(),
+    )];
+    let blob = encode(std::slice::from_ref(&root), dirs.into_iter());
+    assert!(decode(&blob, &source).is_none());
 }

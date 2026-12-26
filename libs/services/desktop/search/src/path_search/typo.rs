@@ -114,7 +114,7 @@ where
 /// Each missing bit requires at least one deletion or substitution. Hash
 /// collisions only admit extra candidates for the full check. Use one bit
 /// per scalar (not byte), so a multibyte typo costs just one edit.
-pub(super) fn letters(text: &str) -> u32 {
+pub(crate) fn letters(text: &str) -> u32 {
     text.chars().fold(0, |mask, ch| {
         // Keep digits and separators from filling the bits for a..z.
         let bit = match ch {

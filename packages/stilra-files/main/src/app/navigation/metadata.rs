@@ -78,7 +78,7 @@ impl Navigation {
         true
     }
 
-    pub(super) fn interrupt_metadata(&mut self) {
+    pub(in crate::app) fn interrupt_metadata(&mut self) {
         if self.inflight_metadata && self.inflight_changes.is_empty() {
             // The cursor already passed the batch whose reply is now stale.
             self.metadata = Some(0);
@@ -96,7 +96,10 @@ impl Navigation {
 
 impl App {
     pub fn queue_metadata(&mut self) {
-        if self.navigation.pending.is_some() || self.navigation.inflight_metadata {
+        if self.search.active()
+            || self.navigation.pending.is_some()
+            || self.navigation.inflight_metadata
+        {
             return;
         }
 
@@ -239,6 +242,9 @@ impl App {
 
     /// Selects and reveals the item the owner just created once the listing shows it.
     pub(in crate::app) fn select_created(&mut self) {
+        if self.search.active() {
+            return;
+        }
         if let Some(row) = self
             .ops
             .created_row(self.navigation.history.path(), &self.list.entries)

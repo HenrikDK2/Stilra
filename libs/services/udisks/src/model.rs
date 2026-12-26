@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
 
 use stilra_dbus::{Value, object_manager::Objects};
+use stilra_os_files::mountinfo::device_number;
 
 pub(super) const DRIVE: &str = "org.freedesktop.UDisks2.Drive";
 pub(super) const BLOCK: &str = "org.freedesktop.UDisks2.Block";
@@ -38,6 +39,12 @@ pub struct Volume {
     pub mounts: Vec<PathBuf>,
 }
 
+impl Disk {
+    pub fn can_eject(&self) -> bool {
+        self.removable && self.can_power_off
+    }
+}
+
 pub(super) fn disks(objects: &Objects) -> BTreeMap<String, Disk> {
     let mut disks: BTreeMap<_, _> = objects
         .all(DRIVE)
@@ -47,7 +54,7 @@ pub(super) fn disks(objects: &Objects) -> BTreeMap<String, Disk> {
                 model: sanitize_device_text(properties.string("Model").unwrap_or_default()),
                 size: properties.wide_number("Size").unwrap_or_default(),
                 removable: properties.flag("Removable").unwrap_or(false),
-                can_power_off: properties.flag("CanPowerOff").unwrap_or(false),
+                can_power_off: can_power_off(objects, path),
                 volumes: Vec::new(),
                 unlocked: Vec::new(),
             };
@@ -113,11 +120,18 @@ pub(crate) fn sanitize_device_text(raw: &str) -> String {
         .collect()
 }
 
-pub(super) fn device_number(number: u64) -> [u32; 2] {
-    [
-        (((number >> 8) & 0xfff) | ((number >> 32) & 0xffff_f000)) as u32,
-        ((number & 0xff) | ((number >> 12) & 0xffff_ff00)) as u32,
-    ]
+/// UDisks powers off every drive in the same sibling group. Only power off an independent drive.
+pub(crate) fn can_power_off(objects: &Objects, path: &str) -> bool {
+    let Some(drive) = objects.get(path, DRIVE) else {
+        return false;
+    };
+    drive.flag("CanPowerOff") == Some(true)
+        && !drive.string("SiblingId").is_some_and(|id| {
+            !id.is_empty()
+                && objects
+                    .all(DRIVE)
+                    .any(|(other, drive)| other != path && drive.string("SiblingId") == Some(id))
+        })
 }
 
 pub(super) fn byte_path(value: &Value) -> Option<PathBuf> {
@@ -125,13 +139,17 @@ pub(super) fn byte_path(value: &Value) -> Option<PathBuf> {
         return None;
     };
 
+    let (terminator, bytes) = bytes.split_last()?;
+    if *terminator != Value::Byte(0) {
+        return None;
+    }
     let bytes = bytes
         .iter()
-        .map_while(|value| match value {
+        .map(|value| match value {
             Value::Byte(byte) if *byte != 0 => Some(*byte),
             _ => None,
         })
-        .collect();
+        .collect::<Option<Vec<_>>>()?;
     let path = PathBuf::from(OsString::from_vec(bytes));
 
     path.is_absolute().then_some(path)
@@ -214,11 +232,75 @@ mod tests {
     }
 
     #[test]
+    fn a_mounted_sibling_prevents_sidebar_poweroff_without_disabling_unmount() {
+        const SIBLING: &str = "/drives/Sibling";
+        let caps = || {
+            vec![
+                ("Removable", Value::Bool(true)),
+                ("CanPowerOff", Value::Bool(true)),
+                ("SiblingId", Value::String("shared-power".into())),
+            ]
+        };
+        let mut objects = encrypted(true);
+        add(&mut objects, STICK, DRIVE, caps());
+        assert!(disks(&objects)[STICK].can_eject());
+        add(&mut objects, SIBLING, DRIVE, caps());
+        add(
+            &mut objects,
+            "/block_devices/sibling",
+            BLOCK,
+            vec![
+                ("Drive", Value::Path(SIBLING.into())),
+                ("DeviceNumber", Value::U64(3)),
+            ],
+        );
+        add(
+            &mut objects,
+            "/block_devices/sibling",
+            FILESYSTEM,
+            vec![(
+                "MountPoints",
+                Value::Array(
+                    stilra_dbus::Type::parse("ay").unwrap().remove(0),
+                    vec![Value::Array(
+                        stilra_dbus::Type::Basic('y'),
+                        b"/mnt/sibling\0".map(Value::Byte).to_vec(),
+                    )],
+                ),
+            )],
+        );
+        let disks = disks(&objects);
+        assert!(!disks[SIBLING].volumes[0].mounts.is_empty());
+        assert!(!disks[STICK].can_eject());
+        assert!(!disks[SIBLING].can_eject());
+        assert!(steps(&disks[STICK], Action::Eject).is_empty());
+        assert_eq!(steps(&disks[STICK], Action::Unmount)[0].method, "Unmount");
+    }
+
+    #[test]
     fn sanitize_device_text_strips_control_and_bidi_characters() {
         assert_eq!(
             sanitize_device_text("  SanDisk\x1b[31m\u{202E} Ultra\n "),
             "SanDisk[31m Ultra"
         );
         assert_eq!(sanitize_device_text(&"x".repeat(200)).chars().count(), 128);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn malformed_device_paths_are_never_truncated_to_a_valid_prefix() {
+    let path = |bytes: Vec<Value>| Value::Array(stilra_dbus::Type::Basic('y'), bytes);
+    let valid = b"/mnt/device\0".map(Value::Byte).to_vec();
+    assert_eq!(
+        byte_path(&path(valid.clone())),
+        Some(PathBuf::from("/mnt/device"))
+    );
+    let mut trailing = valid.clone();
+    trailing.extend([Value::Byte(b'x'), Value::Byte(0)]);
+    let mut wrong_type = valid.clone();
+    wrong_type[4] = Value::U64(0);
+    for bytes in [trailing, wrong_type, valid[..valid.len() - 1].to_vec()] {
+        assert_eq!(byte_path(&path(bytes)), None);
     }
 }

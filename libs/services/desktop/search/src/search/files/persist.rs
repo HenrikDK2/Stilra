@@ -31,7 +31,7 @@ impl FileNames {
         let dirs = self.directories.iter().zip(&persist.states).enumerate();
         let dirs = dirs.map(|(index, (directory, state))| {
             let names = self.names.range(self.names_in(index));
-            let names = names.map(|name| (name.original(), name.is_directory()));
+            let names = names.map(|name| (name.original(), name.kind()));
 
             (directory.path.as_path(), state, names)
         });
@@ -82,12 +82,16 @@ impl FileNames {
             index.cache.as_mut()?.states.push(state);
             index.enter(path);
 
-            while let Some((place, is_directory)) = entries.next(index.names.stored()) {
-                index.names.push_stored(place, is_directory);
+            while let Some((place, kind)) = entries.next(index.names.stored()) {
+                index.names.push_stored(place, kind);
             }
         }
 
         Some(index)
+    }
+
+    pub(in crate::search) fn current(roots: &[(PathBuf, bool)], stored: &[u8]) -> bool {
+        unchanged(roots, stored) == Some(true)
     }
 
     /// `Some` with a fresh index, already saved, when the disk no longer matches `stored`.
@@ -95,7 +99,7 @@ impl FileNames {
         roots: Vec<(PathBuf, bool)>,
         stored: Arc<Vec<u8>>,
     ) -> Option<Self> {
-        if unchanged(&roots, &stored)? {
+        if Self::current(&roots, &stored) {
             return None;
         }
 
@@ -122,9 +126,9 @@ impl FileNames {
 
     /// An empty index that uses names in `stored`, and the directories listed there.
     fn over(roots: Vec<(PathBuf, bool)>, stored: Arc<Vec<u8>>) -> Option<(Self, Vec<StoredDir>)> {
+        let dirs = file_cache::decode(&stored, &roots)?;
         let mut index = Self::recording(roots);
         let persist = index.cache.as_mut()?;
-        let dirs = file_cache::decode(&stored, &persist.roots)?;
         let count = dirs.iter().map(|dir| dir.entries.len()).sum();
         persist.saved = true;
         index.names = Names::over(stored, count);
@@ -173,6 +177,31 @@ mod tests {
     }
 
     #[test]
+    fn a_ready_cache_contains_the_known_deep_result_and_rejects_missing_data() {
+        let sandbox = Sandbox::new("search-cache-ready");
+        let deep = sandbox.create_dir("home/one/two");
+        let needle = deep.join("needle-target.txt");
+        fs::write(&needle, b"here").unwrap();
+        for dir in ["home/one/two", "home/one", "home"] {
+            age(&sandbox.join(dir));
+        }
+        let home = sandbox.join("home");
+        let roots = vec![(home.clone(), true)];
+        assert!(!FileNames::current(&roots, &[]));
+        let blob = Arc::new(walk(&home).encoded().unwrap());
+        assert!(FileNames::current(&roots, &blob));
+        let loaded = FileNames::load(roots, blob).unwrap();
+        let scores = crate::search::Scores::default();
+        let mut ranked = crate::search::Ranked::new(8, &scores);
+        loaded.matches(
+            0..loaded.len(),
+            &crate::search::Query::new("needle-target"),
+            &mut ranked,
+        );
+        assert!(ranked.paths().any(|row| row.path == needle));
+    }
+
+    #[test]
     fn replayed_walk_equals_a_fresh_scan_after_changes() {
         let sandbox = Sandbox::new("file-index");
         let root = sandbox.create_dir("home");
@@ -200,5 +229,53 @@ mod tests {
         // Roots that differ never serve the cache.
         let elsewhere = vec![(sandbox.join("elsewhere"), true)];
         assert!(FileNames::load(elsewhere, stored).is_none());
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn overlapping_steam_library_is_visited_once_cold_and_warm() {
+    use std::{
+        fs,
+        time::{Duration, SystemTime},
+    };
+    use stilra_test::Sandbox;
+
+    let sandbox = Sandbox::new("search-steam-roots");
+    let home = sandbox.create_dir("home");
+    let nested = sandbox.create_dir("home/games/common");
+    let separate = sandbox.create_dir("elsewhere/common");
+    for root in [&nested, &separate] {
+        fs::create_dir(root.join("game-needle")).unwrap();
+        fs::File::open(root)
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(60))
+            .unwrap();
+    }
+    let roots = FileNames::scoped_roots(Some(home), vec![nested.clone(), separate.clone()]);
+    let mut cold = FileNames::recording(roots.clone());
+    while !cold.complete() {
+        cold.advance(8);
+    }
+    let warm = FileNames::load(roots, Arc::new(cold.encoded().unwrap())).unwrap();
+    for listing in [&cold, &warm] {
+        for path in [&nested, &separate] {
+            assert_eq!(
+                listing
+                    .directories
+                    .iter()
+                    .filter(|dir| &dir.path == path)
+                    .count(),
+                1
+            );
+        }
+        let scores = crate::search::Scores::default();
+        let mut ranked = crate::search::Ranked::new(8, &scores);
+        listing.matches(
+            0..listing.len(),
+            &crate::search::Query::new("game-needle"),
+            &mut ranked,
+        );
+        assert_eq!(ranked.paths().count(), 2);
     }
 }

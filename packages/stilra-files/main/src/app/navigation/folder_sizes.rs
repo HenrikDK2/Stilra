@@ -60,7 +60,8 @@ impl App {
     pub(in crate::app) fn queue_folder_size(&mut self) {
         let sizes = &mut self.navigation.folder_sizes;
 
-        if sizes.unavailable
+        if self.search.active()
+            || sizes.unavailable
             || self.navigation.pending.is_some()
             || self.navigation.rescan
             || self.window.closed

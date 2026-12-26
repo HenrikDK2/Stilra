@@ -29,8 +29,7 @@ impl Choices {
         let globs = MimeGlobs::installed();
         let mime = path
             .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(|name| globs.lookup(name))
+            .and_then(|name| globs.lookup(&name.to_string_lossy()))
             .unwrap_or("application/octet-stream");
         let (handlers, fallback) = if opening {
             MimeHandlers::for_file(&applications, mime)

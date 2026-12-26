@@ -138,7 +138,7 @@ impl App {
             FileAction::OpenWith => ApplicationIntent::Open,
             FileAction::ArchiveOnly(_) => return,
         };
-        self.load_choices(self.navigation.generation, path, intent);
+        self.load_choices(self.row_generation(), path, intent);
     }
 
     pub(super) fn load_choices(
@@ -169,7 +169,7 @@ impl App {
         choices: Choices,
     ) {
         if !matches!(intent, ApplicationIntent::Menu) {
-            if token != self.navigation.generation {
+            if token != self.row_generation() {
                 return;
             }
 

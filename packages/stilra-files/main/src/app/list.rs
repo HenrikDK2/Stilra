@@ -38,6 +38,7 @@ pub(super) const COLUMNS: [(Column, &str); 4] = [
 #[derive(Default)]
 pub(super) struct List {
     pub entries: Entries,
+    pub search_root: Option<std::path::PathBuf>,
     /// Painted offset. Writing it outside [`List::tick_scroller`] jumps there.
     pub scroll: i32,
     pub scroller: stilra_app::ui::scroll::Scroller,
@@ -55,6 +56,22 @@ pub(super) struct List {
 }
 
 impl List {
+    pub fn label(&self, id: EntryId) -> Option<std::borrow::Cow<'_, str>> {
+        let name = self.entries.name(id)?.to_string_lossy();
+        if let Some(parent) = self
+            .search_root
+            .as_deref()
+            .and_then(|root| self.entries.search_parent(id, root))
+        {
+            Some(std::borrow::Cow::Owned(format!(
+                "{name} · {}",
+                parent.display()
+            )))
+        } else {
+            Some(name)
+        }
+    }
+
     pub fn paint_cut(
         &self,
         brush: &mut Brush,
@@ -266,7 +283,7 @@ impl List {
             preview.paint_item(
                 brush,
                 name_area,
-                &name.to_string_lossy(),
+                &self.label(id).expect("named list row"),
                 layout.list_icon_size,
                 selection,
             );

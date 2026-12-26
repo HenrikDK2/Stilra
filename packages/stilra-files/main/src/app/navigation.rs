@@ -184,11 +184,12 @@ impl App {
             return;
         }
         self.lanes.cancel(self.navigation.generation);
+        self.cancel_path_search();
         if !matches!(direction, Direction::Reload) {
             let current = self.navigation.history.path();
             self.navigation
                 .size_cache
-                .remember(current, &self.list.entries);
+                .remember(current, self.search.folder_entries(&self.list.entries));
         }
 
         self.navigation.begin(
@@ -209,6 +210,10 @@ impl App {
     }
 
     pub fn relative_navigation(&mut self, direction: Direction) {
+        if matches!(direction, Direction::Reload) && self.search.active() {
+            self.start_path_search(true);
+            return;
+        }
         let path = match direction {
             Direction::Back => self.navigation.history.back(),
             Direction::Forward => self.navigation.history.forward(),
@@ -238,6 +243,9 @@ impl App {
             }
             Err(message) => {
                 self.navigation.retired.extend(watch);
+                if self.search.active() {
+                    self.start_path_search(true);
+                }
                 self.report(message);
                 self.pathbar.failed = self.pathbar.edit.is_some();
                 self.started = true;
@@ -257,6 +265,7 @@ impl App {
     }
 
     fn install_listing(&mut self, visit: Visit, mut entries: Entries, watch: Option<WatchId>) {
+        self.restore_folder_view();
         let reload = matches!(visit.direction, Direction::Reload) && visit.path == self.current();
         if reload {
             entries.inherit_directory_sizes(&self.list.entries);

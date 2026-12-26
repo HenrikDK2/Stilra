@@ -147,6 +147,12 @@ impl WaylandClipboard {
 }
 
 impl App {
+    pub(in crate::app) fn clear_file_press(&mut self) {
+        if let Some(clipboard) = &mut self.wayland_clipboard {
+            clipboard.press = None;
+        }
+    }
+
     pub(in crate::app) fn watch_transfers(
         &self,
         runtime: &mut Runtime<'_, App>,
