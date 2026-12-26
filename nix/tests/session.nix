@@ -13,18 +13,11 @@ let
       Type=Application
     '';
   };
-  loggedSession = pkgs.writeTextFile {
-    name = "stilra-test-session";
-    destination = "/share/wayland-sessions/stilra.desktop";
-    passthru.providedSessions = [ "stilra" ];
-    text = ''
-      [Desktop Entry]
-      Name=Stilra
-      Exec=${pkgs.systemd}/bin/systemd-cat --identifier=stilra-session ${pkgs.coreutils}/bin/env WAYLAND_DEBUG=server ${packages.compositor}/bin/stilra-session
-      DesktopNames=wm
-      Type=Application
-    '';
-  };
+  # Keep the packaged desktop entry's argv intact for the greeter handoff.
+  sessionLogger = pkgs.writeShellScriptBin "stilra-session" ''
+    export WAYLAND_DEBUG=server
+    exec ${pkgs.systemd}/bin/systemd-cat --identifier=stilra-session ${packages.compositor}/bin/stilra-session "$@"
+  '';
   # A second folder handler, searched before the system's: GIO picks it without a default.
   folderRival = pkgs.symlinkJoin {
     name = "folder-rival";
@@ -67,7 +60,7 @@ in pkgs.testers.nixosTest {
     imports = [ module ];
     nixpkgs.overlays = [ (_: _: { stilraPackages = packages; }) ];
     services.stilra.greeter = { enable = true; users = [ "alice" ]; };
-    services.displayManager.sessionPackages = lib.mkForce [ loggedSession alternate ];
+    services.displayManager.sessionPackages = [ alternate ];
     users.users.alice = {
       isNormalUser = true;
       uid = 1000;
@@ -76,7 +69,7 @@ in pkgs.testers.nixosTest {
       extraGroups = [ "wheel" ];
       shell = pkgs.fish;
     };
-    environment.systemPackages = [ pkgs.foot authorize ];
+    environment.systemPackages = [ pkgs.foot authorize (lib.hiPrio sessionLogger) ];
     fonts.packages = [ pkgs.noto-fonts ];
     programs.stilra.settings.terminal = "foot";
     programs.fish.enable = true;
@@ -317,6 +310,8 @@ in pkgs.testers.nixosTest {
             assert relay.returncode == 0, "log relay missed PAM rejection"
             guard.begin("accept correct password", kms_rules)
             machine.send_chars("test\n")
+            event(r'category=session session="stilra" exec=\["stilra-session"\] msg=session selected$',
+                  "SYSLOG_IDENTIFIER=stilra-greeter")
             event(r"category=session msg=greetd accepted session start", "SYSLOG_IDENTIFIER=stilra-greeter")
         guard.begin("inspect session environment", kms_rules)
         machine.succeed(run + "${pkgs.glib.bin}/bin/gdbus wait --session org.freedesktop.impl.portal.desktop.wm",
