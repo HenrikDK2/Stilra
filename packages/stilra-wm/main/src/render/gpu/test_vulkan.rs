@@ -2,7 +2,7 @@ use super::{Renderer, Selection};
 use std::io;
 
 pub(crate) fn renderer(size: (i32, i32)) -> Option<Renderer> {
-    optional(Selection::Vulkan.open("headless", size))
+    optional(Selection::Software.open("headless", size))
         .expect("initialize Vulkan for pixel test")
         .map(Renderer::new)
 }
