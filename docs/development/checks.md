@@ -17,7 +17,7 @@ Check the [shell](README.md) with `just doctor docs|journey|nix`. [Staging](ci.m
 Docs and policy (unchanged passes are cached):
 
 - `just check-docs`: hashes, docs, 400-word caps, `tools/perf/techniques.toml`
-- `just tool check-docs-sync [--base REF]`: docs coverage, uncommitted work included; `techniques.toml` exempt
+- `just tool check-docs-sync [--base REF]`: all uncovered paths and owning guides, including uncommitted changes (`techniques.toml` exempt)
 - `just tool check-shaders [--write]`: SPIR-V matches GLSL
 - `just tool check-dead-pub`: unused `pub` fn/type
 - `just tool check-structure`: `#[path]`, module layers
@@ -37,7 +37,7 @@ Gates:
 - `just check`: formatting, lints, packages, tests, journeys, release builds (CI)
 - `just full`: uncached gate, extended journeys, NixOS VMs (CI)
 
-Logs go to `.target/logs/`. [Developer tools](devtools.md) covers log retention and timing validation. Harness edges and hosts: `crates_tables.rs`.
+[Log retention and timing validation](devtools.md) for `.target/logs/`. Test dependencies and hosts: `crates_tables.rs`.
 
 ## Build profile
 
