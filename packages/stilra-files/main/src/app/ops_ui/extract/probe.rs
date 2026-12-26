@@ -1,6 +1,14 @@
 use super::{App, ArchiveIntent, ExtractAction, PathBuf, Priority, Task};
 use crate::app::menu::MenuKind;
 use files_ops::loader::FileAction;
+
+pub(super) struct PendingProbe {
+    token: u64,
+    generation: u64,
+    path: PathBuf,
+    intent: ArchiveIntent,
+}
+
 impl App {
     pub(in crate::app) fn cancel_menu_probe(&mut self) {
         if let Some(token) = self.ops.archive.cancel_menu() {
@@ -20,7 +28,12 @@ impl App {
                 archive_only: matches!(intent, ArchiveIntent::Folder),
             },
         ) {
-            self.ops.archive.probe = Some((token, generation, path, intent));
+            self.ops.archive.probe = Some(PendingProbe {
+                token,
+                generation,
+                path,
+                intent,
+            });
         } else {
             self.report("Could not queue file check".into());
         }
@@ -76,8 +89,8 @@ impl App {
 impl super::ArchiveUi {
     fn cancel_menu(&mut self) -> Option<u64> {
         self.probe
-            .take_if(|(_, _, _, intent)| matches!(intent, ArchiveIntent::Menu { .. }))
-            .map(|probe| probe.0)
+            .take_if(|probe| matches!(probe.intent, ArchiveIntent::Menu { .. }))
+            .map(|probe| probe.token)
     }
 
     fn take_reply(
@@ -88,12 +101,15 @@ impl super::ArchiveUi {
         archive_only: bool,
         entries: &files_core::Entries,
     ) -> Option<ArchiveIntent> {
-        let (_, _, _, intent) = self.probe.take_if(|(request, listing, pending, intent)| {
-            *request == token
-                && *listing == generation
-                && pending == path
-                && matches!(intent, ArchiveIntent::Folder) == archive_only
-        })?;
+        let intent = self
+            .probe
+            .take_if(|probe| {
+                probe.token == token
+                    && probe.generation == generation
+                    && probe.path == path
+                    && matches!(probe.intent, ArchiveIntent::Folder) == archive_only
+            })?
+            .intent;
         if matches!(intent, ArchiveIntent::Menu { .. }) {
             let name = path.file_name()?;
             let selected = entries.selection().any(|id| {
@@ -121,16 +137,16 @@ fn dismissed_or_reselected_archive_probe_cannot_reopen_menu() {
     entries.select(id, false);
     let path = std::path::Path::new("/tmp/a.zip");
     let probe = || {
-        Some((
-            7,
-            3,
-            path.to_owned(),
-            ArchiveIntent::Menu {
+        Some(PendingProbe {
+            token: 7,
+            generation: 3,
+            path: path.to_owned(),
+            intent: ArchiveIntent::Menu {
                 at: (0, 0),
                 serial: 2,
                 shift: false,
             },
-        ))
+        })
     };
 
     let mut ui = super::ArchiveUi {

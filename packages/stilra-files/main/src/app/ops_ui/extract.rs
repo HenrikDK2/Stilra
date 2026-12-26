@@ -38,7 +38,7 @@ pub(in crate::app) enum ArchiveIntent {
 #[derive(Default)]
 pub(super) struct ArchiveUi {
     availability: availability::Availability,
-    probe: Option<(u64, u64, PathBuf, ArchiveIntent)>,
+    probe: Option<probe::PendingProbe>,
     edit: Option<DestinationEdit>,
 }
 

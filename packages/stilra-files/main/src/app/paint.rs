@@ -61,11 +61,19 @@ impl App {
             && item_animation.is_none()
             && !cut
             && drop_highlight.or(marquee).is_none();
-        let view = build_view(
-            (&self.list, marks),
-            (layout, theme, self.settings.translucent),
-            (dates, cursor, settled),
-        );
+        let view = super::viewport::View {
+            list: &self.list,
+            marks,
+            layout,
+            theme,
+            background: Brush::solid_window_color(theme, self.settings.translucent),
+            dates,
+            cursor,
+            settled,
+            item_animation,
+            renaming,
+            cut,
+        };
 
         let (view_toggle, window) = (&mut self.view_toggle, &mut self.window);
         let (list, sidebar, pathbar, text) =
@@ -113,13 +121,7 @@ impl App {
                 }
 
                 if !viewport {
-                    view.paint_content(
-                        brush,
-                        (grid, &self.thumbnails),
-                        row_labels,
-                        (item_animation, renaming),
-                        cut,
-                    );
+                    view.paint_content(brush, grid, &self.thumbnails, row_labels);
                 }
 
                 if let Some(picker) = &mut self.picker {
@@ -302,23 +304,6 @@ impl App {
             self.view_size.height,
             now - start
         ));
-    }
-}
-
-fn build_view<'a>(
-    (list, marks): (&'a super::list::List, RowMarks<'a>),
-    (layout, theme, translucent): (super::layout::Layout, &'a stilra_app::ui::Theme, bool),
-    (dates, cursor, settled): (super::list::Dates<'a>, Option<usize>, bool),
-) -> super::viewport::View<'a> {
-    super::viewport::View {
-        marks,
-        layout,
-        list,
-        theme,
-        background: Brush::solid_window_color(theme, translucent),
-        dates,
-        cursor,
-        settled,
     }
 }
 
