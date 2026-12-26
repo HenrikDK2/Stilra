@@ -4497,7 +4497,9 @@ Wrapping shapes the entire remaining paragraph for each line, potentially repeat
 - **Source** · `libs/toolkit/font/src/layout.rs:265–306`, `libs/toolkit/ui-core/src/text/mod.rs:315–325`
 - **Verification** · Measure total shaped characters and allocations for one, three and many lines while checking breaks and kerning.
 
-**L170** · Investigate
+**L170** · Ellipsis fixed · bidirectional layout unsupported
+
+`5e46f7786` [tests mixed filenames](../libs/toolkit/font/tests/shaping.rs) with a pinned subset font. A separate DejaVu Sans probe retained fitting prefixes on 11 labels and selected the expected digits in eight filenames. [Layout](../libs/toolkit/font/src/layout.rs) remains left-to-right. Hebrew stayed in input order, Arabic joining changed prefix widths and combining marks shared caret positions. Visual ordering and selection for right-to-left scripts remain unsupported.
 
 Shaping forces left-to-right direction and can fall back to individual glyphs for complex substitutions. Supported scripts need clarification.
 
