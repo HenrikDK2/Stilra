@@ -10,6 +10,7 @@ use super::layout::Layout;
 
 mod details;
 mod expand;
+mod marks;
 mod preview;
 mod scroll;
 mod types;
@@ -18,6 +19,7 @@ mod types;
 mod tests;
 
 pub(super) use expand::Expansion;
+pub(super) use marks::RowMarks;
 pub(super) use types::{FileTypes, glyph as category_glyph};
 
 pub(super) use details::{
@@ -76,16 +78,14 @@ impl List {
         &self,
         brush: &mut Brush,
         layout: Layout,
-        names: &std::collections::HashSet<std::ffi::OsString>,
+        marks: RowMarks<'_>,
         background: Rgba,
     ) {
         let entries = self.entries.visible();
         ListView::new(layout.list, entries.len())
             .position(self.scroll, None)
             .paint_cut(brush, background, |index| {
-                self.entries
-                    .name(entries[index])
-                    .is_some_and(|name| names.contains(name))
+                marks.dimmed(&self.entries, entries[index])
             });
     }
 

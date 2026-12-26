@@ -101,7 +101,8 @@ impl App {
         let Some(edit) = self.ops.compress.as_mut() else {
             return false;
         };
-        let decision = edit.key(event, &self.list.entries);
+        let entries = self.search.folder_entries(&self.list.entries);
+        let decision = edit.key(event, entries);
         self.compress_update(decision);
         true
     }
@@ -110,7 +111,8 @@ impl App {
         let Some(edit) = self.ops.compress.as_mut() else {
             return false;
         };
-        let decision = edit.click(self.layout, x, y, &self.list.entries);
+        let entries = self.search.folder_entries(&self.list.entries);
+        let decision = edit.click(self.layout, x, y, entries);
         self.compress_update(decision);
         true
     }

@@ -5,7 +5,7 @@ use stilra_app::{
 
 use stilra_sys::time::monotonic_ns;
 
-use super::{App, input::paint_header, ops_ui::Layer};
+use super::{App, input::paint_header, list::RowMarks, ops_ui::Layer};
 
 mod footer;
 mod idle;
@@ -55,16 +55,14 @@ impl App {
         let body_drop = drop_highlight.filter(|area| !layout.path.contains(area.x, area.y));
         let (picker_enabled, cursor) = (self.picker_enabled(), self.list_focus());
         let (item_animation, renaming) = self.list.item_state(start, self.renaming());
-        let (cut, shared) = (
-            self.ops.cut_names(current),
-            self.sidebar.shared_names(current),
-        );
+        let marks = RowMarks::new(current, self.ops.cut_paths(), self.sidebar.local_shares());
+        let cut = marks.has_cut(self.search.active());
         let settled = self.retained_rows_available()
             && item_animation.is_none()
-            && cut.is_none()
+            && !cut
             && drop_highlight.or(marquee).is_none();
         let view = build_view(
-            (&self.list, &shared),
+            (&self.list, marks),
             (layout, theme, self.settings.translucent),
             (dates, cursor, settled),
         );
@@ -308,12 +306,12 @@ impl App {
 }
 
 fn build_view<'a>(
-    (list, shared): (&'a super::list::List, &'a [std::ffi::OsString]),
+    (list, marks): (&'a super::list::List, RowMarks<'a>),
     (layout, theme, translucent): (super::layout::Layout, &'a stilra_app::ui::Theme, bool),
     (dates, cursor, settled): (super::list::Dates<'a>, Option<usize>, bool),
 ) -> super::viewport::View<'a> {
     super::viewport::View {
-        shared,
+        marks,
         layout,
         list,
         theme,

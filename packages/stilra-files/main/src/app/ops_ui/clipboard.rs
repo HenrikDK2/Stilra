@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     ffi::OsString,
-    path::{Path, PathBuf},
+    path::PathBuf,
 };
 
 use files_ops::{
@@ -17,8 +17,8 @@ pub(in crate::app) mod wayland;
 const TOKEN: u64 = u64::MAX - 1;
 
 impl Operations {
-    pub(in super::super) fn cut_names(&self, path: &Path) -> Option<&HashSet<OsString>> {
-        self.cut.get(path)
+    pub(in super::super) fn cut_paths(&self) -> &HashMap<PathBuf, HashSet<OsString>> {
+        &self.cut
     }
 }
 

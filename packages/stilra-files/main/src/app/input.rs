@@ -44,7 +44,7 @@ pub(super) struct Input {
     dialog: dialog_move::Movement,
     pub mods: KeyMods,
     pub(super) at: (i32, i32),
-    last_click: Option<(files_core::EntryId, u64, u32)>,
+    pub(super) last_click: Option<(files_core::EntryId, u64, u32)>,
     header_click: Option<u32>,
     details_gesture: Option<details::Gesture>,
     pub(super) sidebar_drag: Option<f64>,

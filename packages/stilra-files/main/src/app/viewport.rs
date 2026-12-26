@@ -6,7 +6,7 @@ use stilra_app::{
 
 use super::{
     layout::Layout,
-    list::{Dates, List},
+    list::{Dates, List, RowMarks},
     window::Window,
 };
 
@@ -19,8 +19,7 @@ pub(super) struct View<'a> {
     pub dates: Dates<'a>,
     pub cursor: Option<usize>,
     pub settled: bool,
-    /// Names in this folder shared on the network.
-    pub shared: &'a [std::ffi::OsString],
+    pub marks: RowMarks<'a>,
 }
 
 impl View<'_> {
@@ -30,7 +29,7 @@ impl View<'_> {
         (grid, thumbs): (super::grid::Grid, &super::grid::Thumbnails),
         labels: (&str, Option<&str>),
         (now, renaming): (Option<u64>, Option<usize>),
-        cut: Option<&std::collections::HashSet<std::ffi::OsString>>,
+        cut: bool,
     ) {
         let Self {
             list,
@@ -45,15 +44,15 @@ impl View<'_> {
                 layout,
                 list,
                 thumbs,
-                (now, renaming, cursor, self.shared),
+                (now, renaming, cursor, self.marks),
             );
         } else {
             let tiles = (thumbs, now, cursor, renaming);
             list.paint_rows(brush, layout, labels, self.dates, tiles);
         }
 
-        if let Some(names) = cut {
-            list.paint_cut(brush, layout, names, self.background);
+        if cut {
+            list.paint_cut(brush, layout, self.marks, self.background);
         }
     }
 }

@@ -140,7 +140,9 @@ impl FileNames {
 #[cfg(test)]
 mod tests {
     use std::{
+        ffi::OsStr,
         fs,
+        os::unix::ffi::OsStrExt,
         path::Path,
         time::{Duration, SystemTime},
     };
@@ -148,6 +150,34 @@ mod tests {
     use stilra_test::Sandbox;
 
     use super::*;
+    use crate::path_search::EntryKind;
+
+    #[test]
+    fn warm_load_checks_every_native_component() {
+        let root = PathBuf::from("/home/work");
+        let roots = vec![(root.clone(), true)];
+        let state = State::Unsettled;
+        let native = OsStr::from_bytes(b"native\xff");
+        let cache = |names: &[(&OsStr, EntryKind)]| {
+            let directory = (root.as_path(), &state, names.iter().copied());
+            Arc::new(file_cache::encode(
+                std::slice::from_ref(&root),
+                std::iter::once(directory),
+            ))
+        };
+        for invalid in [b"".as_slice(), b".", b"..", b"part/name", b"nul\0name"] {
+            let stored = cache(&[
+                (native, EntryKind::Link),
+                (OsStr::from_bytes(invalid), EntryKind::File),
+            ]);
+            assert!(FileNames::load(roots.clone(), stored).is_none());
+        }
+
+        let loaded = FileNames::load(roots, cache(&[(native, EntryKind::Link)])).unwrap();
+        let row = loaded.names.range(0..loaded.len()).next().unwrap();
+        assert_eq!(row.original(), native);
+        assert_eq!(row.kind(), EntryKind::Link);
+    }
 
     fn listing(names: &FileNames) -> Vec<(PathBuf, String, bool)> {
         let directories = names.directories.iter().enumerate();

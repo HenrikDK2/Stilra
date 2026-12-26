@@ -13,6 +13,17 @@ const SEARCH: Meta = Meta {
     ..Meta::DEFAULT
 };
 
+const SEARCH_CLICKS: Meta = Meta {
+    name: "files_search_clicks",
+    risk: "two clicks on the first row open a different folder across search transitions",
+    doc: "docs/usage/files.md#selection-and-views",
+    paths: &[
+        "packages/stilra-files/main/src/app/input/pointer.rs",
+        "packages/stilra-files/main/src/app/search.rs",
+    ],
+    ..Meta::DEFAULT
+};
+
 fn query(journey: &mut Journey, app: usize, query: &str, count: usize) {
     let before = journey
         .app(app)
@@ -179,4 +190,77 @@ fn listed(log: &str, directory: &Path) -> bool {
         .any(|line| line.starts_with("files-listed ") && line.ends_with(&path))
 }
 
-stilra_journey::catalog!(SEARCH);
+#[test]
+fn files_search_clicks() {
+    stilra_journey::run(
+        &SEARCH_CLICKS,
+        Options::default(),
+        |journey: &mut Journey| {
+            let root = journey.home().join("tree");
+            let local = root.join("local");
+            let alpha = local.join("alpha");
+            let beta = local.join("beta");
+            fs::create_dir_all(&alpha).unwrap();
+            fs::create_dir_all(&beta).unwrap();
+            let app = files_a::launch(journey, env!("CARGO_BIN_EXE_stilra-files"), &root, "");
+            journey.until("local folder to list", |j| listed(&j.app(app).log(), &root));
+            journey.key("Ctrl+1");
+            settled(journey);
+
+            // Each displayed listing starts with EntryId(0).
+            let [x, y, _, _] = journey.content("files");
+            let click_first = |j: &mut Journey| files_a::click(j, x + 320, y + 106);
+            click_first(journey);
+            journey.key("Ctrl+f");
+            single_result(journey, app, "alpha");
+            click_first(journey);
+            settled(journey);
+            assert!(
+                !listed(&journey.app(app).log(), &alpha),
+                "search start opened alpha"
+            );
+
+            journey.key("Ctrl+a");
+            single_result(journey, app, "beta");
+            click_first(journey);
+            settled(journey);
+            assert!(
+                !listed(&journey.app(app).log(), &beta),
+                "refinement opened beta"
+            );
+
+            journey.key("Escape");
+            click_first(journey);
+            settled(journey);
+            assert!(
+                !listed(&journey.app(app).log(), &local),
+                "Escape opened local"
+            );
+
+            click_first(journey);
+            journey.until("a double-click in one listing to open the folder", |j| {
+                listed(&j.app(app).log(), &local)
+            });
+        },
+    );
+}
+
+fn single_result(journey: &mut Journey, app: usize, query: &str) {
+    let start = "files-search-start token=";
+    let last = journey.app(app).log().matches(start).count() + query.len() - 1;
+    journey.text(query);
+    journey.until("one result for the full query", |j| {
+        let log = j.app(app).log();
+        log.lines()
+            .filter_map(|line| line.strip_prefix(start))
+            .nth(last)
+            .is_some_and(|token| {
+                log.contains(&format!(
+                    "files-search-results token={token} n=1 scanning=false"
+                ))
+            })
+    });
+    settled(journey);
+}
+
+stilra_journey::catalog!(SEARCH, SEARCH_CLICKS);

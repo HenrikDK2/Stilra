@@ -32,7 +32,7 @@ Enter opens selections. Executables, AppImages and copied launchers require conf
 
 ## Archives
 
-**Compress** asks for name and format. Passwords require ZIP (AES-256). Names and metadata remain visible. Free space before retrying extraction. Canceled jobs stay canceled.
+**Compress** asks for name and format. Archives from search results go in the current folder and keep relative member paths. Passwords require ZIP (AES-256). Names and metadata remain visible. Free space before retrying extraction. Canceled jobs stay canceled.
 
 ## Previews
 

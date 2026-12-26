@@ -186,6 +186,7 @@ impl App {
     }
 
     fn invalidate_search_gestures(&mut self) {
+        self.input.last_click = None;
         self.cancel_marquee();
         self.cancel_bookmark_drag();
         self.release_item_click();

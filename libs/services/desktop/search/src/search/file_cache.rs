@@ -37,11 +37,11 @@ impl Entries {
         self.left
     }
 
-    /// The place of the next name in `blob`, and whether it is a directory itself.
+    /// The range and kind of the next entry in the same immutable blob passed to `decode`.
     pub(super) fn next(&mut self, blob: &[u8]) -> Option<(Range<usize>, EntryKind)> {
         self.left = self.left.checked_sub(1)?;
         let mut reader = Reader::new(blob.get(self.at..)?);
-        let (name, kind) = entry(&mut reader)?;
+        let (name, kind) = read_entry(&mut reader)?;
         self.at = blob.len() - reader.left();
 
         Some((self.at - name.len()..self.at, kind))
@@ -106,17 +106,22 @@ pub(super) fn directories<'a, 'r>(
 
 /// The next name of a directory and whether it is a directory itself.
 pub(super) fn entry<'a>(reader: &mut Reader<'a>) -> Option<(&'a OsStr, EntryKind)> {
+    let (name, kind) = read_entry(reader)?;
+    let bytes = name.as_bytes();
+    if matches!(bytes, b"" | b"." | b"..") || bytes.iter().any(|byte| matches!(byte, b'/' | 0)) {
+        return None;
+    }
+    Some((name, kind))
+}
+
+fn read_entry<'a>(reader: &mut Reader<'a>) -> Option<(&'a OsStr, EntryKind)> {
     let kind = match reader.u8()? {
         0 => EntryKind::File,
         1 => EntryKind::Directory,
         2 => EntryKind::Link,
         _ => return None,
     };
-    let bytes = reader.bytes()?;
-    if matches!(bytes, b"" | b"." | b"..") || bytes.iter().any(|byte| matches!(byte, b'/' | 0)) {
-        return None;
-    }
-    Some((OsStr::from_bytes(bytes), kind))
+    Some((OsStr::from_bytes(reader.bytes()?), kind))
 }
 
 pub(super) fn save(blob: &[u8]) {

@@ -297,7 +297,7 @@ impl App {
             multiple && mods.shift(),
         );
         let now = self.seat.button_time();
-        let generation = self.navigation.generation;
+        let generation = self.row_generation();
         let double_click_ms = self.settings.double_click_ms;
         let twice = self
             .input

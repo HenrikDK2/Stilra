@@ -138,7 +138,7 @@ pub const PASSWORD_BYTES: usize = 255;
 /// One archive creation request, with settings captured when it is queued.
 pub struct Compression {
     pub sources: Vec<PathBuf>,
-    /// Folder the sources live in; member names are relative to it.
+    /// Source tree root for relative member paths.
     pub parent: PathBuf,
     /// Folder the archive is written to.
     pub destination: PathBuf,
@@ -176,6 +176,7 @@ impl Compression {
                 "Enter an archive name",
             ));
         }
+        let members = self.members()?;
 
         let mut command = if let Some(password) = &self.password {
             if self.format != ArchiveFormat::Zip
@@ -197,7 +198,6 @@ impl Compression {
         let destination = self.destination.join(format!("{}.{format}", self.name));
         let stage = Stage::beside(&destination)?;
         let staged = stage.path().join(format!(".archive.part.{format}"));
-        let members = self.members()?;
         let listing = self.listing(&members, progress)?;
         let mut tally = Tally::new(listing, progress);
         command.args(["-a", "-c", "-v", "-f"]).arg(&staged);
@@ -256,7 +256,13 @@ impl Compression {
                 source
                     .strip_prefix(&self.parent)
                     .ok()
-                    .filter(|name| valid_name(name.as_os_str()))
+                    .filter(|relative| {
+                        relative
+                            .as_os_str()
+                            .as_bytes()
+                            .split(|&byte| byte == b'/')
+                            .all(|part| valid_name(OsStr::from_bytes(part)))
+                    })
                     .map(|name| Path::new(".").join(name))
                     .ok_or_else(|| {
                         io::Error::new(io::ErrorKind::InvalidInput, "Invalid archive input")
