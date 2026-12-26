@@ -235,13 +235,22 @@ impl Lane {
             let instructions = counted
                 .map(crate::stress::instructions::Counter::finish)
                 .transpose()?;
-            let mut settle = Vec::new();
-            if self.settle {
+            let settled = if self.settle {
                 scene::wait_for(session, app.role, Duration::from_secs(20), |s| {
                     s.visible.contains_key(app.role)
                 })?;
-                let seen = now_ns()?;
-                let second = phase::marks(&marks)
+                Some(now_ns()?)
+            } else {
+                None
+            };
+
+            let marks = phase::marks(&marks).unwrap_or_else(|error| {
+                eprintln!("{} startup phases unavailable: {error}", app.name);
+                Vec::new()
+            });
+            let mut settle = Vec::new();
+            if let Some(seen) = settled {
+                let second = marks
                     .iter()
                     .find(|mark| mark.name == "second-commit")
                     .map(|mark| mark.mono_ns);
@@ -249,7 +258,7 @@ impl Lane {
                 settle = wm::settle(&after, second, seen);
             }
 
-            let phases = phase::split(spawned_ns, applied, spent_ns, &phase::marks(&marks));
+            let phases = phase::split(spawned_ns, applied, spent_ns, &marks);
             Ok(Run {
                 wall_ms,
                 cpu_ms: spent_ns.map(|ns| ns as f64 / 1e6),
@@ -304,50 +313,4 @@ fn observation_delay(applied: u64, observed: u64, cpu: Option<u64>) -> Option<f6
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_failed_startup_measurement_reaps_the_client() {
-        let scratch = stilra_tool_common::testing::TempDir::new("bench-failed-launch");
-        let executable = std::env::current_exe().unwrap();
-        let wm = executable
-            .ancestors()
-            .skip(1)
-            .map(|dir| dir.join("bench-fixture-session-wm"))
-            .find(|path| path.is_file())
-            .expect("fixture compositor binary");
-        let mut session = Session::start_with(
-            scratch.path(),
-            &wm,
-            &[],
-            &[("STILRA_BENCH_TEST_WM_MODE", Some("ready"))],
-            None,
-        )
-        .unwrap();
-        let client = session
-            .spawn(Path::new("sh"), &["-c", "exec sleep 30"], &[], QUIET)
-            .unwrap();
-        let pid = client.pid;
-        drop(client);
-
-        let result = finish_client(&mut session, pid, "test", |session| {
-            assert!(session.client_alive(pid).unwrap());
-            Err("injected observation failure".into())
-        });
-        assert_eq!(
-            result.err().as_deref(),
-            Some("injected observation failure")
-        );
-        assert!(session.client_alive(pid).unwrap_err().contains("not owned"));
-    }
-
-    #[test]
-    fn startup_clock_boundaries_are_validated_without_replacing_unknown_cpu() {
-        assert_eq!(applied_ms(1_000_000, 2_000_000, 3_000_000), Ok(1.0));
-        assert!(applied_ms(2, 1, 3).is_err());
-        assert!(applied_ms(1, 3, 2).is_err());
-        assert_eq!(observation_delay(1_000_000, 2_000_000, Some(0)), Some(1.0));
-        assert_eq!(observation_delay(1_000_000, 2_000_000, None), None);
-    }
-}
+mod tests;

@@ -92,9 +92,14 @@ fn configured_hz() -> u64 {
 
 /// Start sampling this process; clears earlier samples. `STILRA_PROFILE_CPU=0` disables it.
 pub fn start() {
+    let enabled = std::env::var("STILRA_PROFILE_CPU").as_deref() != Ok("0");
+    start_with(enabled, spawn);
+}
+
+fn start_with(enabled: bool, launch: impl FnOnce(u64) -> io::Result<Running>) {
     stop();
 
-    if std::env::var("STILRA_PROFILE_CPU").as_deref() == Ok("0") {
+    if !enabled {
         *STORE.lock().unwrap() = Some(Store {
             status: "disabled by STILRA_PROFILE_CPU=0".into(),
             ..Store::default()
@@ -109,7 +114,7 @@ pub fn start() {
         status: "starting".into(),
         ..Store::default()
     });
-    match spawn(hz) {
+    match launch(hz) {
         Ok(running) => *RUNNING.lock().unwrap() = Some(running),
         Err(error) => STORE.lock().unwrap().as_mut().unwrap().failed(error),
     }

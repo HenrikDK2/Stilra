@@ -11,10 +11,17 @@ pub(super) fn create_directory(path: &Path) -> io::Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(path)
 }
 
-pub(super) fn open_at_launch(directory: &Path, name: &str) -> io::Result<File> {
-    let base = directory.join(format!("{name}.log"));
+// All cooperating writers and rotation use the same persistent inode.
+// Never retain this lock on inherited stdout: an app can outlive its launcher.
+fn rotation_lock(directory: &Path, name: &str) -> io::Result<File> {
     let lock = append_file(&directory.join(format!(".{name}.lock")))?;
     lock.lock()?;
+    Ok(lock)
+}
+
+pub(super) fn open_at_launch(directory: &Path, name: &str) -> io::Result<File> {
+    let base = directory.join(format!("{name}.log"));
+    let _lock = rotation_lock(directory, name)?;
 
     match fs::metadata(&base) {
         Ok(metadata) if oversized(&metadata) => trim(&base)?,
@@ -42,9 +49,7 @@ pub(super) fn trim_all(directory: &Path) -> io::Result<()> {
             continue;
         }
 
-        let trimmed = append_file(&directory.join(format!(".{name}.lock"))).and_then(|lock| {
-            lock.lock()?;
-
+        let trimmed = rotation_lock(directory, name).and_then(|_lock| {
             // Another process may have trimmed it before the lock was free.
             if oversized(&fs::metadata(&base)?) {
                 trim(&base)?;
@@ -92,8 +97,14 @@ fn trim_with(base: &Path, after_copy: impl FnOnce() -> io::Result<()>) -> io::Re
 
         tail.sync_all()?;
         after_copy()?;
+        // Do not cycle out retained evidence on every retry of a growing file.
+        if log.metadata()?.len() != len {
+            return fs::remove_file(&temp);
+        }
+
         fs::rename(&temp, shift(base)?)?;
-        // App stdout does not take our lock. Defer a growing log to the next idle sweep.
+        // Recheck after publication. An inherited raw descriptor can still
+        // append between this final observation and the truncate syscall.
         if log.metadata()?.len() == len {
             log.set_len(0)?;
         }
@@ -115,8 +126,7 @@ pub(super) fn append<'a>(
 ) -> io::Result<()> {
     let base = directory.join(format!("{name}.log"));
     // A separate inode serializes append and rotation across instances.
-    let lock = append_file(&directory.join(format!(".{name}.lock")))?;
-    lock.lock()?;
+    let _lock = rotation_lock(directory, name)?;
     let file = append_file(&base)?;
     let mut size = file.metadata()?.len();
     let mut writer = BufWriter::new(file);
@@ -196,6 +206,22 @@ mod tests {
     }
 
     #[test]
+    fn structured_append_holds_the_rotation_lock_until_flushed() {
+        let logs = Logs::new("log-serialize");
+        let competitor = append_file(&logs.0.join(".editor.lock")).unwrap();
+        let chunks = std::iter::once_with(|| {
+            assert!(matches!(
+                competitor.try_lock(),
+                Err(fs::TryLockError::WouldBlock)
+            ));
+            b"written".as_slice()
+        });
+        append(&logs.0, "editor", chunks).unwrap();
+        competitor.try_lock().unwrap();
+        assert_eq!(fs::read(logs.0.join("editor.log")).unwrap(), b"written");
+    }
+
+    #[test]
     fn the_output_of_a_running_app_stays_bounded_and_goes_on() {
         let logs = Logs::new("log-trim");
         let mut log = open_at_launch(&logs.0, "editor").unwrap();
@@ -243,9 +269,18 @@ mod tests {
         let mut writer = open_at_launch(&logs.0, "editor").unwrap();
         write_mib(&mut writer, 3);
         let path = logs.0.join("editor.log");
-        trim_with(&path, || writer.write_all(b"marker\n")).unwrap();
+        let older = path.with_extension("log.1");
+        fs::write(&older, b"prior evidence").unwrap();
+        let mut inherited = writer.try_clone().unwrap();
+        trim_with(&path, || inherited.write_all(b"marker\n")).unwrap();
         writer.write_all(b"later\n").unwrap();
-        assert!(fs::read(path).unwrap().ends_with(b"marker\nlater\n"));
+        assert!(fs::read(&path).unwrap().ends_with(b"marker\nlater\n"));
+        assert_eq!(fs::read(&older).unwrap(), b"prior evidence");
+
+        trim_all(&logs.0).unwrap();
+        assert!(fs::read(&older).unwrap().ends_with(b"marker\nlater\n"));
+        inherited.write_all(b"continued\n").unwrap();
+        assert_eq!(fs::read(path).unwrap(), b"continued\n");
     }
 
     #[test]

@@ -13,6 +13,9 @@ Fields, joins and attribution limits for the [profiler](../development/profiling
 - Diagnostic logs must match the compositor PID and role. Rows before sampled process starts are excluded when boot and wall timestamps are available. A new compositor startup clears earlier renderer and configuration details.
 - [`report::analyzers`](../../packages/stilra-wm/profile/src/report/mod.rs): required kinds, callback `(directory, events, capture, session, coverage, frames)`; sidecars before indexing.
 
+- Timed captures check components seen at start or dump. A successful sync without a nonempty regular trace file still appears in `missing_component_dumps`.
+- Startup reports retain measured launch times when marks fail. Per-run `cold_phase_coverage` and `warm_phase_coverage` record entry and first commit (null for compositor-start runs). Phase comparisons require the same ordered boundaries throughout both lanes. Missing instruction counts break the interval.
+
 # GPU jobs
 
 `State::gpu_profile_submit_id() -> Option<u64>`: successful compose; identity = process generation + `submit_id`. Every recording (CLI, profile key, `STILRA_PROFILE=1`) collects deep GPU evidence; `STILRA_PROFILE_GPU=1` is redundant but accepted.

@@ -33,14 +33,24 @@ pub(super) struct Mark {
 }
 
 /// The marks in `file`, in time order, first occurrence of each name.
-pub(super) fn marks(file: &Path) -> Vec<Mark> {
-    let text = fs::read_to_string(file).unwrap_or_default();
-    let mut found: Vec<Mark> = text.lines().filter_map(parse_mark).collect();
+pub(super) fn marks(file: &Path) -> Result<Vec<Mark>, String> {
+    let text = fs::read_to_string(file).map_err(|error| error.to_string())?;
+    if !text.ends_with('\n') {
+        return Err("empty or incomplete startup marks".into());
+    }
 
+    let mut found = text
+        .lines()
+        .enumerate()
+        .map(|(index, line)| {
+            parse_mark(line).ok_or_else(|| format!("invalid startup mark on line {}", index + 1))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     found.sort_by_key(|mark| mark.mono_ns);
-    found.dedup_by(|later, earlier| later.name == earlier.name);
+    let mut seen = std::collections::HashSet::new();
+    found.retain(|mark| seen.insert(mark.name.clone()));
 
-    found
+    Ok(found)
 }
 
 pub(super) fn parse_mark(line: &str) -> Option<Mark> {
@@ -48,11 +58,15 @@ pub(super) fn parse_mark(line: &str) -> Option<Mark> {
     let name = fields.next()?.trim_start_matches("startup:").to_owned();
     let (mono_ns, cpu_ns) = (fields.next()?.parse().ok()?, fields.next()?.parse().ok()?);
 
-    Some(Mark {
+    let instructions = match fields.next()? {
+        "-" => None,
+        value => Some(value.parse().ok()?),
+    };
+    (fields.next().is_none() && !name.is_empty()).then_some(Mark {
         name,
         cpu_ns,
         mono_ns,
-        instructions: fields.next()?.parse().ok(),
+        instructions,
     })
 }
 
@@ -80,7 +94,12 @@ pub(super) fn split(
         .filter(|mark| (spawned_ns..=until).contains(&mark.mono_ns))
         .enumerate()
     {
-        let name = if index == 0 { EXEC } else { &mark.name };
+        let name = if index == 0 && mark.name == "main" {
+            EXEC
+        } else {
+            &mark.name
+        };
+
         // The entry mark's CPU time already includes exec and dynamic linking.
         let (wall, spent) = (
             mark.mono_ns.saturating_sub(at),
@@ -90,7 +109,8 @@ pub(super) fn split(
         let mega = mark
             .instructions
             .zip(count)
-            .map(|(now, before)| now.saturating_sub(before) as f64 / 1e6);
+            .and_then(|(now, before)| now.checked_sub(before))
+            .map(|delta| delta as f64 / 1e6);
 
         phases.push(Phase {
             name: name.to_owned(),
@@ -99,7 +119,7 @@ pub(super) fn split(
             mega,
         });
         (at, cpu) = (mark.mono_ns.max(at), mark.cpu_ns.max(cpu));
-        count = mark.instructions.or(count);
+        count = mark.instructions;
     }
 
     phases.push(Phase {

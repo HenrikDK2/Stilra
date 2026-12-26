@@ -24,13 +24,19 @@ fn retained_kernel_rows_and_stopped_time() {
 
 #[test]
 fn failed_launch_ends_starting_state() {
-    let mut store = Store {
-        status: "starting".into(),
-        ..Store::default()
-    };
-    store.failed(io::Error::other("spawn failed"));
-    assert!(store.status.contains("unavailable: spawn failed"));
-    assert!(store.stopped_ns.is_some());
+    start_with(false, |_| panic!("disabled sampler must not launch"));
+    assert!(stats().unwrap().status.starts_with("disabled"));
+
+    start_with(true, |_| Err(io::Error::other("spawn failed")));
+    let status = stats().unwrap();
+    assert!(status.status.contains("unavailable: spawn failed"));
+    assert_eq!(status.kernel_included, None);
+    assert_eq!(stats().unwrap().running_ns, status.running_ns);
+    let mut output = Vec::new();
+    export::write_samples(&mut output, "failed-test").unwrap();
+    let json = String::from_utf8(output).unwrap();
+    assert!(json.contains(r#""drain_cpu_ns":null"#));
+    release();
 }
 
 #[test]

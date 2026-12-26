@@ -173,6 +173,20 @@ pub(super) fn json(labels: &[&str], results: &[(&str, Vec<Samples>)]) -> String 
             .collect::<Vec<_>>()
             .join(",")
     };
+    let coverage = |runs: &[Run]| {
+        runs.iter()
+            .map(|run| {
+                if run.phases.is_empty() {
+                    "null"
+                } else if super::breakdown::covered(run) {
+                    "true"
+                } else {
+                    "false"
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    };
     let mut rows = Vec::new();
 
     for (app, lanes) in results {
@@ -180,12 +194,15 @@ pub(super) fn json(labels: &[&str], results: &[(&str, Vec<Samples>)]) -> String 
             rows.push(format!(
                 concat!(
                     "{{\"app\":\"{}\",\"lane\":\"{}\",\"cold_ms\":[{}],\"warm_ms\":[{}],",
+                    "\"cold_phase_coverage\":[{}],\"warm_phase_coverage\":[{}],",
                     "\"warm_cpu_ms\":[{}],\"warm_wm_cpu_ms\":[{}],\"warm_cpu_observation_delay_ms\":[{}],\"warm_minstr\":[{}]}}"
                 ),
                 app,
                 label,
                 list(column(&lane.cold, |run| Some(run.wall_ms))),
                 list(column(&lane.warm, |run| Some(run.wall_ms))),
+                coverage(&lane.cold),
+                coverage(&lane.warm),
                 optional(&lane.warm, |run| run.cpu_ms),
                 optional(&lane.warm, |run| run.wm_cpu_ms),
                 optional(&lane.warm, |run| run.cpu_observation_delay_ms),

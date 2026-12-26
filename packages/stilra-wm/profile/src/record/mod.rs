@@ -212,7 +212,7 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
         }
     };
 
-    let endpoints = session.components();
+    let mut endpoints = session.components();
     let targets: Vec<i64> = std::iter::once(pid)
         .chain(endpoints.keys().copied())
         .collect();
@@ -237,6 +237,8 @@ fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Opt
         });
     let _finalization = diagnostics::stage(Stage::Finalization);
     diagnostics::during(Stage::PerfInterrupt, || stacks.interrupt());
+    // Include late arrivals without forgetting components that exited during recording.
+    endpoints.extend(session.components());
     let dump = diagnostics::during(Stage::CompositorDump, || {
         let command = if ownership == "active" {
             format!("rolling {cutoff}")

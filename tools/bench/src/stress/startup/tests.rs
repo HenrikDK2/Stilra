@@ -142,3 +142,77 @@ fn startup_json_keeps_client_and_compositor_cpu_at_their_sample_indices() {
     assert_eq!(row.get("warm_cpu_ms").items()[1].as_f64(), Some(0.0));
     assert_eq!(row.get("warm_wm_cpu_ms").items()[0].as_f64(), Some(3.0));
 }
+
+#[test]
+fn startup_coverage_distinguishes_partial_marks_from_measured_zero() {
+    let scratch = Scratch::new("bench-startup-coverage").unwrap();
+    let path = scratch.path().join("marks");
+    assert!(phase::marks(&path).is_err());
+    for text in [
+        "",
+        "main 1 0 0",
+        "main 1 0 bogus\n",
+        "main 1 0 - trailing\n",
+    ] {
+        std::fs::write(&path, text).unwrap();
+        assert!(phase::marks(&path).is_err(), "{text:?}");
+    }
+
+    let run = |text| {
+        std::fs::write(&path, text).unwrap();
+        let marks = phase::marks(&path).unwrap();
+        Run {
+            phases: phase::split(0, 5, Some(0), &marks),
+            ..Run::default()
+        }
+    };
+    let complete = run("main 1 0 0\nconfig 2 0 -\nmain 3 0 0\nfirst-commit 4 0 0\n");
+    assert_eq!(complete.phases.len(), 4);
+    assert_eq!(complete.phases[1].cpu_ms, Some(0.0));
+    assert_eq!(complete.phases[2].mega, None);
+    let partial = run("config 2 0 -\nfirst-commit 4 0 0\n");
+    let truncated = run("main 1 0 0\nconfig 2 0 -\n");
+    let omitted = run("main 1 0 0\nfirst-commit 4 0 0\n");
+    assert!(breakdown::covered(&complete));
+    assert!(!breakdown::covered(&partial));
+    assert!(!breakdown::covered(&truncated));
+
+    let samples = |runs| Samples {
+        cold: Vec::new(),
+        warm: runs,
+    };
+    let output = report::json(
+        &["head"],
+        &[(
+            "files",
+            vec![samples(vec![
+                complete.clone(),
+                partial.clone(),
+                Run::default(),
+            ])],
+        )],
+    );
+    assert!(
+        output.contains(r#""warm_phase_coverage":[true,false,null]"#),
+        "{output}"
+    );
+    let comparable = [
+        samples(vec![complete.clone()]),
+        samples(vec![complete.clone()]),
+    ];
+    let compared = breakdown::lines(&["head", "base"], "files", &comparable);
+    assert!(compared.iter().any(|line| line.contains(" -> ")));
+
+    for bad in [partial, truncated, omitted] {
+        let lanes = [
+            samples(vec![complete.clone(), bad]),
+            samples(vec![complete.clone()]),
+        ];
+        let rendered = breakdown::lines(&["head", "base"], "files", &lanes).join("\n");
+        assert!(
+            rendered.contains("phase comparison unavailable"),
+            "{rendered}"
+        );
+        assert!(!rendered.contains(" -> "), "{rendered}");
+    }
+}

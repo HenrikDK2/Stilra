@@ -210,11 +210,10 @@ impl Session {
         let traced: std::collections::HashSet<_> = host::names(directory)
             .into_iter()
             .filter_map(|name| {
-                name.strip_suffix(".trace.json")?
-                    .rsplit_once('-')?
-                    .1
-                    .parse::<i64>()
-                    .ok()
+                let (_, suffix) = name.strip_suffix(".trace.json")?.rsplit_once('-')?;
+                let pid = suffix.parse::<i64>().ok()?;
+                let file = directory.join(name).symlink_metadata().ok()?;
+                (file.is_file() && file.len() != 0).then_some(pid)
             })
             .collect();
         for &pid in endpoints.keys() {
