@@ -12,6 +12,8 @@ just bench stilra-icons                          # icon lookup and decode, secon
 
 Apps: panel, wallpaper, launcher, files, task-manager, image-viewer. Each runs in a private headless compositor with the standard config and wallpaper. Panel (switched on) and wallpaper start with the compositor, so they are timed from compositor start.
 
+KMS answers queued wallpaper output binds after input setup, before the first composition.
+
 ## Cold and warm
 
 Warm launches reuse the session and XDG cache after one unmeasured launch; the median of `--runs N` (default 5) shows. Cold launches (`--cold-runs N`, default 0) use a fresh session and cache and drop the page cache where permitted. Noise is half the interquartile range; a change counts beyond twice the larger noise.
