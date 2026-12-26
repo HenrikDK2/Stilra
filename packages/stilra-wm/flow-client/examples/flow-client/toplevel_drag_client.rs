@@ -137,12 +137,9 @@ pub(super) fn run(
     let xdg = base.get_xdg_surface(&surface, &q, ());
     let top = xdg.get_toplevel(&q, ());
     drag.attach(&top, 8, 8);
-    probe.configured = false;
     surface.commit();
 
-    while !probe.configured {
-        queue.blocking_dispatch(probe)?;
-    }
+    probe.wait_configure(queue, xdg)?;
 
     let (buffer, _file) =
         harness::solid_buffer(globals, &q, 64, 64, wl_shm::Format::Xrgb8888, 0x0090_9090)?;

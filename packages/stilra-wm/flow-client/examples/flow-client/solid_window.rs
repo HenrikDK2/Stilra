@@ -176,6 +176,7 @@ fn open(
         buffer,
         data_device,
         source,
+        transfers: selection::Exchange::new()?,
         offer: None,
         drag_offer: None,
         uri_manager,
@@ -184,7 +185,7 @@ fn open(
         popup: None,
         busy: Vec::new(),
         done: false,
-        presentation_tag: 0,
+        feedback: Default::default(),
         layout_probe: client_events::LayoutProbe::bind(&globals.list, handle)?,
         follow: arguments
             .follows_configure()
@@ -249,8 +250,8 @@ fn exercise(
             dialog_client::map_child(client, handle, &globals.compositor, base, parent, buffer);
             wait_until_shown(queue, client)
         }
-        "paste" => client.paste(connection),
-        "paste-primary" => client.paste_primary(connection),
+        "paste" => client.paste(queue),
+        "paste-primary" => client.paste_primary(queue),
         "popup" | "touch-popup" => {
             let parent = popup_client::Parent {
                 globals: &globals.list,
@@ -321,11 +322,7 @@ fn toplevel(
 fn wait_until_shown(queue: &mut EventQueue<Client>, client: &mut Client) -> Result<()> {
     client.done = false;
 
-    while !client.done {
-        queue.blocking_dispatch(client)?;
-    }
-
-    Ok(())
+    client.drive_selection(queue)
 }
 
 /// Close the window and map its surface again as a new one.

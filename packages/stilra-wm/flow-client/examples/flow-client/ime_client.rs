@@ -61,7 +61,6 @@ pub(super) fn focus_pairs(
     let manager: input_manager::ZwpTextInputManagerV3 = globals.bind(handle, 1..=1, ())?;
     let input = manager.get_text_input(&seat, handle, ());
     let (first, first_role, _first_buffer) = map_window(globals, queue, probe)?;
-    probe.configured = false;
     let (second, second_role, _second_buffer) = map_window(globals, queue, probe)?;
     assert_eq!(
         std::mem::take(&mut probe.ime.focus_events),

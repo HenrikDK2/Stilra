@@ -9,11 +9,10 @@
 //! - `listen` also prints `control primary <mime> <content>` (or `none`) for every primary
 //!   selection; `set-primary <text>` and `clear-primary` are `set` and `clear` for primary
 //!   (`control set-primary`, `control cleared-primary`; the cancel line is the same).
-use std::{
-    io::{Read, Write},
-    os::fd::AsFd,
-};
+use crate::selection::{self, Exchange, Target};
+use std::{os::fd::AsFd, sync::OnceLock};
 use stilra_wlclient::{ignore_registry, noop_core};
+use wayland_client::Proxy;
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle, globals::registry_queue_init, protocol::wl_seat,
@@ -32,15 +31,12 @@ macro_rules! control_client {
             use $Offer as Offer;
             use $Source as Source;
 
-            #[derive(Default)]
             struct Control {
-                /// Mime types of the offer announced last.
-                mimes: Vec<String>,
+                transfers: Exchange,
                 text: String,
                 cancelled: bool,
                 /// `set` mode: the selection is ours.
                 serving: bool,
-                connection: Option<Connection>,
             }
 
             pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
@@ -50,17 +46,23 @@ macro_rules! control_client {
                 let seat: wl_seat::WlSeat = globals.bind(handle, 1..=5, ())?;
                 let manager: Manager = globals.bind(handle, 1..=$version, ())?;
                 let device = manager.get_data_device(&seat, handle, ());
-                let mut state = Control::default();
-                state.connection = Some(connection.clone());
+                let mut state = Control {
+                    transfers: Exchange::new()?,
+                    text: String::new(),
+                    cancelled: false,
+                    serving: false,
+                };
+                if matches!(args.first().map(String::as_str), Some("set-primary" | "clear-primary"))
+                    && device.version() < $version {
+                    return Err("primary selection unavailable".into());
+                }
 
                 match args.first().map(String::as_str) {
                     Some("listen") => {
                         queue.roundtrip(&mut state)?;
                         eprintln!("control ready");
 
-                        loop {
-                            queue.blocking_dispatch(&mut state)?;
-                        }
+                        state.serve(&mut queue)?;
                     }
                     Some("set") => {
                         state.serving = true;
@@ -71,9 +73,7 @@ macro_rules! control_client {
                         queue.roundtrip(&mut state)?;
                         eprintln!("control set");
 
-                        while !state.cancelled {
-                            queue.blocking_dispatch(&mut state)?;
-                        }
+                        state.serve(&mut queue)?;
 
                         eprintln!("control cancelled");
                     }
@@ -86,9 +86,7 @@ macro_rules! control_client {
                         queue.roundtrip(&mut state)?;
                         eprintln!("control set-primary");
 
-                        while !state.cancelled {
-                            queue.blocking_dispatch(&mut state)?;
-                        }
+                        state.serve(&mut queue)?;
 
                         eprintln!("control cancelled");
                     }
@@ -108,32 +106,20 @@ macro_rules! control_client {
                 Ok(())
             }
 
-            /// Reads the first offered mime of `offer` and prints it.
-            fn read(
-                state: &Control,
-                offer: &Offer,
-                kind: &str,
-            ) -> Result<(), Box<dyn std::error::Error>> {
-                let mime = state.mimes.first().ok_or("offer without mime")?;
-                let (mut input, output) = std::os::unix::net::UnixStream::pair()?;
-                offer.receive(mime.clone(), output.as_fd());
-                state.connection.as_ref().ok_or("no connection")?.flush()?;
-                drop(output);
+            impl Control {
+                fn serve(&mut self, queue: &mut wayland_client::EventQueue<Self>) -> Result<(), Box<dyn std::error::Error>> {
+                    selection::drive(queue, self, |state| &mut state.transfers, |state| state.cancelled)
+                }
 
-                let mut bytes = Vec::new();
-                input.read_to_end(&mut bytes)?;
+                fn selected(&mut self, offer: Offer, kind: &'static str) {
+                    if !self.serving {
+                        let mime = offer.data::<OnceLock<String>>().and_then(OnceLock::get).expect("offer without mime");
+                        let writer = self.transfers.receive(Target::Control(kind, mime.clone())).expect("receive selection");
+                        offer.receive(mime.clone(), writer.as_fd());
+                    }
 
-                let content = if mime.starts_with("text/") {
-                    String::from_utf8_lossy(&bytes).into_owned()
-                } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-                    "png".to_owned()
-                } else {
-                    format!("{} bytes", bytes.len())
-                };
-
-                eprintln!("control {kind} {mime} {content}");
-
-                Ok(())
+                    offer.destroy();
+                }
             }
 
             noop_core!(Control: wl_seat::WlSeat, Manager);
@@ -150,19 +136,11 @@ macro_rules! control_client {
                     _: &QueueHandle<Self>,
                 ) {
                     match event {
-                        device::Event::DataOffer { .. } => state.mimes.clear(),
-                        // A setter would read its own source and block its dispatch loop.
-                        device::Event::Selection { id: Some(_) } if state.serving => {}
-                        device::Event::Selection { id: Some(offer) } => {
-                            read(state, &offer, "selection").expect("read selection");
-                        }
+                        device::Event::Selection { id: Some(offer) } => state.selected(offer, "selection"),
                         device::Event::Selection { id: None } => {
                             eprintln!("control selection none");
                         }
-                        device::Event::PrimarySelection { id: Some(_) } if state.serving => {}
-                        device::Event::PrimarySelection { id: Some(offer) } => {
-                            read(state, &offer, "primary").expect("read primary");
-                        }
+                        device::Event::PrimarySelection { id: Some(offer) } => state.selected(offer, "primary"),
                         device::Event::PrimarySelection { id: None } => {
                             eprintln!("control primary none");
                         }
@@ -171,23 +149,54 @@ macro_rules! control_client {
                 }
 
                 wayland_client::event_created_child!(Control, Device, [
-                    device::EVT_DATA_OFFER_OPCODE => (Offer, ()),
+                    device::EVT_DATA_OFFER_OPCODE => (Offer, OnceLock::<String>::new()),
                 ]);
             }
 
-            impl Dispatch<Offer, ()> for Control {
+            impl Dispatch<Offer, OnceLock<String>> for Control {
                 fn event(
-                    state: &mut Self,
+                    _: &mut Self,
                     _: &Offer,
                     event: offer::Event,
-                    _: &(),
+                    first: &OnceLock<String>,
                     _: &Connection,
                     _: &QueueHandle<Self>,
                 ) {
                     if let offer::Event::Offer { mime_type } = event {
-                        state.mimes.push(mime_type);
+                        first.get_or_init(|| mime_type);
                     }
                 }
+            }
+
+            #[test]
+            fn interleaved_offers_keep_their_own_first_mime() {
+                struct Registry;
+                wayland_client::delegate_noop!(Registry: ignore wayland_client::protocol::wl_registry::WlRegistry);
+                let (client, _server) = std::os::unix::net::UnixStream::pair().unwrap();
+                let conn = Connection::from_socket(client).unwrap();
+                let queue = conn.new_event_queue::<Control>();
+                let handle = &queue.handle();
+                let events = conn.new_event_queue::<Registry>();
+                let registry = conn.display().get_registry(&events.handle(), ());
+                let create = |id| registry.bind::<Offer, _, _>(id, 1, handle, OnceLock::<String>::new());
+                let (first, second) = (create(1), create(2));
+                let mut state = Control {
+                    transfers: Exchange::new().unwrap(),
+                    text: String::new(),
+                    cancelled: false,
+                    serving: false,
+                };
+                for (offer, mime) in [(&first, "text/plain"), (&second, "image/png"), (&first, "other")] {
+                    let event = offer::Event::Offer { mime_type: mime.into() };
+                    Control::event(&mut state, offer, event, offer.data().unwrap(), &conn, handle);
+                }
+
+                let mime = |offer: &Offer| offer.data::<OnceLock<String>>().unwrap().get().unwrap().clone();
+                assert_eq!(mime(&first), "text/plain");
+                assert_eq!(mime(&second), "image/png");
+                state.selected(second.clone(), "primary");
+                state.selected(first.clone(), "selection");
+                assert!(!first.is_alive() && !second.is_alive());
             }
 
             impl Dispatch<Source, ()> for Control {
@@ -201,8 +210,7 @@ macro_rules! control_client {
                 ) {
                     match event {
                         source::Event::Send { fd, .. } => {
-                            let mut file = std::fs::File::from(fd);
-                            file.write_all(state.text.as_bytes()).expect("write paste");
+                            state.transfers.send(fd, state.text.as_bytes()).expect("write paste");
                         }
                         source::Event::Cancelled => state.cancelled = true,
                         _ => {}

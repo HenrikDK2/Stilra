@@ -45,9 +45,7 @@ pub(super) fn run(
     toplevel.set_max_size(WINDOW, WINDOW);
     surface.commit();
 
-    while !probe.configured {
-        queue.blocking_dispatch(probe)?;
-    }
+    probe.wait_configure(queue, xdg.clone())?;
 
     let mut pixels = Vec::with_capacity((SIDE * SIDE * 4) as usize);
 

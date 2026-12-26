@@ -1,4 +1,6 @@
 use super::*;
+mod feedback;
+pub(super) use feedback::Feedback;
 use stilra_wlclient::noop_core;
 use wayland_client::{EventQueue, globals::GlobalList};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
@@ -99,13 +101,16 @@ impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, u8> for Client {
                     assert_eq!(flags, wayland_client::WEnum::Value(expected_flags));
                 }
 
-                client.presentation_tag = *tag;
+                client.feedback.complete(*tag, true);
                 eprintln!(
                     "presented {tag} {} {refresh} {seq}",
                     sec * 1_000_000_000 + u64::from(tv_nsec)
                 );
             }
-            Event::Discarded => eprintln!("discarded {tag}"),
+            Event::Discarded => {
+                client.feedback.complete(*tag, false);
+                eprintln!("discarded {tag}");
+            }
             _ => {}
         }
     }
@@ -155,11 +160,7 @@ fn timed(
     client.surface.commit();
     timer.destroy();
 
-    let last = if child.is_some() { 2 } else { 1 };
-
-    while client.presentation_tag != last {
-        queue.blocking_dispatch(client)?;
-    }
+    feedback::wait(queue, client, if child.is_some() { &[1, 2] } else { &[1] })?;
 
     if let Some(child) = child {
         let fifo = globals.bind::<WpFifoManagerV1, _, _>(&q, 1..=1, ())?;
@@ -174,9 +175,7 @@ fn timed(
         child.commit();
         client.surface.commit();
 
-        while client.presentation_tag != 5 {
-            queue.blocking_dispatch(client)?;
-        }
+        feedback::wait(queue, client, &[4, 5])?;
     }
 
     Ok(())
@@ -214,9 +213,7 @@ pub(super) fn run(
         client.surface.commit();
         fifo.destroy();
 
-        while client.presentation_tag != 2 {
-            queue.blocking_dispatch(client)?;
-        }
+        feedback::wait(queue, client, &[1, 2])?;
 
         let replacement = fifo_manager.get_fifo(&client.surface, &q, ());
         queue.roundtrip(client)?;
@@ -256,9 +253,7 @@ pub(super) fn run(
 
         client.surface.commit();
 
-        while client.presentation_tag != *tags.last().unwrap() {
-            queue.blocking_dispatch(client)?;
-        }
+        feedback::wait(queue, client, tags)?;
     }
 
     top.unset_fullscreen();
@@ -269,9 +264,8 @@ pub(super) fn run(
     request(&client.surface, 5);
     client.surface.commit();
 
-    while client.presentation_tag != 5 {
-        queue.blocking_dispatch(client)?;
-    }
+    // Commit 5 may supersede 4 before the compositor presents it.
+    feedback::wait(queue, client, &[5])?;
 
     request(&client.surface, 6);
     client.surface.commit();

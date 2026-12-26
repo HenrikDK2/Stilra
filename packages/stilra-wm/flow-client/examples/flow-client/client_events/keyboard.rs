@@ -151,7 +151,7 @@ events!(wl_keyboard::WlKeyboard, |s, _o, e, connection, queue| {
             }
 
             if key == 47 && s.uri_manager.is_some() {
-                s.uri_paste(connection).unwrap();
+                s.uri_paste().unwrap();
             }
 
             s.serial = serial;

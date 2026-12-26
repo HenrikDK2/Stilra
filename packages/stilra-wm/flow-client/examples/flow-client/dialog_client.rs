@@ -47,7 +47,6 @@ pub(super) fn run(
 
     let manager: manager::XdgWmDialogV1 = globals.bind(q, 1..=1, ())?;
     let (parent, parent_role, _parent_file) = map_window(globals, queue, probe)?;
-    probe.configured = false;
     let (child, child_role, _child_file) = map_window(globals, queue, probe)?;
 
     child_role.set_parent(Some(&parent_role));
