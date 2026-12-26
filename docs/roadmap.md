@@ -24,16 +24,49 @@ The first snapshot covered 2,620 of 5,153 tracked entries. The second reached 2,
 
 ## Current status
 
-At `db55da06d` this page tracks **651 entries**. The [historical register](#reading-the-findings) had 651 review IDs. Counting two additional evidence labels and two verification blockers, then removing four retired entries, gives the same total for a different set of findings. The original observations and proposed checks remain below.
+At `5d3d85dfe` the branch retains all **651 entries** reconciled at `db55da06d`. The [historical register](#reading-the-findings) had 651 review IDs. Counting two additional evidence labels and two verification blockers, then removing four retired entries, gives the same total for a different set of findings. The original observations and proposed checks remain below.
 
 - The earlier 647-entry inventory omitted six IDs. `d280e9cde` added [Vulkan recovery tests](../libs/platform/sys-vulkan/src/vk/output_stage/tests/recovery.rs) for L7-capture (abandoned capture), L8a (cached light), L8b (missing ICC texture) and L8c (scanout format mismatch). Record device and modifier skips separately. `acc840b0e` added [empty rectangle checks](../libs/toolkit/ui-core/paint/src/rect.rs) for L58a and [tall cell reveal checks](../libs/toolkit/ui-core/src/grid.rs) for L58b.
 - `b32246fc1` retired HARNESS-01, H2a, H2b and H28-01 with the integrations removed in `274e3bd74`. Only HARNESS-01 and H28-01 had entries in the 647-entry inventory.
 - [Shared search](#shared-search-criteria) has worker and keyboard measurements at `45d283b99`. [P122](#task-manager) remains disproved by the fixture.
-- [VERIFY-01 and VERIFY-02](#verification-issues-after-the-audit) await end-to-end verification. The [screenshot reports](#screenshot-reports) and [physical HDR checks](#hdr-and-verification-limits) require separate evidence.
+- [Runner checks](#verification-issues-after-the-audit) and [journey timings](#launcher) have local evidence. [Physical HDR checks](#hdr-and-verification-limits) still require measured light and monitor behavior.
+- **Open software work** includes the M50-02 race between the last length check and truncation, L170 bidirectional display and selection, reproduction of the [two screenshot reports](#screenshot-reports) and full gate verification on the integrated revision. The original discovery stopped with 117 partially traced and 2,167 mapped-only entries.
+
+### Integration checkpoints
+
+The 14 work groups assign 649 current IDs exactly once. VERIFY-01 and VERIFY-02 account for the other two. Counts exclude the four retirements above. The commits identify integrated changes. Each finding retains its original observation and verification criteria, including work that still needs a reproducer or hardware.
+
+| Group | IDs | Scope and branch commits |
+| --- | ---: | --- |
+| 1A | 50 | Development checks and launcher `fc595ae17`, `d635cb2b0`, `96ca75032` |
+| 1B | 39 | Devtools and benchmarks `b5803209c`, `68bc0fd57`, `24125fcee`, `2f66f28ca` |
+| 1C | 44 | Files `01cf7a709`, `448ca8a5c`, `ce896c25e`, `395f0ea57` |
+| 1D | 58 | Panel `45ca1430e`, `80653483f`, `005a4b6e0` |
+| 2A | 59 | Rendering and display `01d028daf`, `5b0557a94`, `5d3d85dfe` |
+| 2B | 64 | Profiles, capture and HDR white `575dc8d9b`, `e4d879745` |
+| 2C | 32 | Flow client, input and frame feedback `d1de02abd`, `5c61dccd1`, `47591e992`, `9c87e3757`, `1a94013c8`, `950fc5571` |
+| 2D | 48 | Vulkan, dma-buf and color `d280e9cde`, `811e41ce8`, `cdeb62c64`, `31aa3b8ae` |
+| 3A | 49 | Images, icons and text `d91d65898`, `4f6673607`, `5e46f7786` |
+| 3B | 41 | UI, application surfaces and lock `acc840b0e`, `d5ea2bbe1`, `61a321c99` |
+| 3C | 58 | Support, traces and tests `5bcf457b9`, `a135ad7df`, `c9af24c0d` |
+| 3D | 13 | Search and platform services `de3f84273`, `069e9addc`, `3d2f6beeb`, `45d283b99` |
+| 4A | 50 | Applications, screenshots and wallpaper `76dd71d1f`, `926cfecc9`, `6fa75e8e6` |
+| 4B | 44 | CI, Nix and tooling `8da1ffd43`, `7162a07b6`, `442498983` |
+
+Group 2C also covers production window and pointer behavior. `b97cddcfb` preserves window images on focus, scale and retile changes and carries fractional motion across outputs. `38cb15a61` checks blocked-edge allocations on two and ten outputs. `31aa3b8ae` extends edge repetition to cropped and video samples. M01-04 in `24125fcee` requires confirmed captures and reaps portal consumers on reporting failure.
+
+**Earlier exceptions.** The 647-entry inventory recorded 358 open items, 267 fixes, 14 transfers, three suspected false positives, three prior fixes and two host checks. Those labels predate integration. The transferred work now has these checkpoints.
+
+- COLOR-02, KMS-02 and L76 span plane selection, peak clipping and fence recovery in `5b0557a94`. COLOR-03 shares shader flags and documents stepped samples (`01d028daf`, `cdeb62c64`). L47 propagates YUV decode failure in `01d028daf`. H34-02 separates mapping from presentation feedback in `950fc5571`. Physical output remains unmeasured.
+- FIXTURE-01 exercises all seven wallpaper JPEGs in `4ad3ecd0d`. L179 and L180 share icon sizes and retry theme candidates in `ce896c25e`. H8-02 checks cache profiles in `b6a16b152`. L170 covers ellipsis in `5e46f7786` with the direction limit above.
+- L85 retains the [system services feature](../libs/facade/app/Cargo.toml) and public reexport for downstream callers. L138 shares device decoding in `3d2f6beeb`. P129 distinguishes same-name sessions by ID in `76dd71d1f`.
+- L100 uses a suspend-aware timer and a monotonic profiling timestamp. P70 has separate worker completion and window icon update paths. That alone cannot establish duplicate invalidation. P84 shares invisible-character and length checks across typing and pasting. Final validation also trims whitespace. P62 exercises a minute change during a press, HDR-01 runs in the combined Vulkan test binary, and the third prior fix was retired with HARNESS-01.
 
 ## Verification issues after the audit
 
-These open issues are separate from the stopped audit and its historical counts. On `654a14f65`, `just pre-review` failed after 354.2 seconds. Lint and shipped builds passed. The full test and session journey stages failed before they could establish coverage. Both errors also appeared on `571ac43d5`. The failed gate stopped this pre-review run before the devtools tests, package-source check and slow-test measurements (`tools/devtools/pre-review:45–55,76–85`).
+The original failures below are separate from the historical audit. Local sandboxed tests and session journeys now start successfully. `f58b5c90d` mounts Bash read-only and `442498983` restores the cache test’s private PATH. Six complete journey runs at `6a47d983c` establish that this runner reached the tests. This leaves verification of the full gate on the integrated revision pending.
+
+**Historical failures.** On `654a14f65`, `just pre-review` failed after 354.2 seconds. Lint and shipped builds passed. The full test and session journey stages failed before they could establish coverage. Both errors also appeared on `571ac43d5`. The failed gate stopped this pre-review run before the devtools tests, package-source check and slow-test measurements (`tools/devtools/pre-review:45–55,76–85`).
 
 The local gate summaries were `target/run-logs/1798284533228-259947.log` on `654a14f65` and `target/run-logs/1798276103779-59600.log` on `571ac43d5`. Each checkout recorded the errors in `.target/logs/failed-gate/gate-summary.log`. Save that directory before another failed gate replaces it. Source locations below refer to `654a14f65`.
 
@@ -55,7 +88,7 @@ The session journey stage exited 2 with `journey-boot: bash not on the Nix PATH`
 
 ## Screenshot reports
 
-These two user reports were added in the second snapshot. Both need reproduction. Neither has a confirmed cause or a verified fix.
+The [numbered window fixture](../packages/stilra-screenshot/main/tests/window/mod.rs) from `76dd71d1f` checks Escape delivery across focus restoration, Region export, Window preview samples and every saved Window pixel. Its parent test `capture_editor` passed in all six timed runs at `6a47d983c`. Neither original report has a confirmed cause. Reproduce the affected application, popup state and GPU format separately.
 
 **SCREENSHOT-01** · Escape also affects the underlying application
 
@@ -2876,14 +2909,18 @@ Image and report readers accept unchecked checksums or ambiguous values. Inflati
 - **Source** · `tools/common/src/zlib.rs:20`, `tools/common/src/json.rs:36`
 - **Verification** · Validate PNG checksums, bounded output, unambiguous reported values and distinct JSON consumers.
 
-**H6-05** · Code evidence
+**H6-05** · Verified for the catalog measured at `6a47d983c`
 
-Only 336 of 353 locally listed journey cases have recorded timings, limiting scheduling evidence.
+After `95fe386d0` synchronized Files operation completion and Escape, three paired runs each passed the same 362 cases on both sides, with zero skips. All six result sets match the 362 unique names in [journeys.times](../tools/devtools/kit/journeys.times). `2bdd2b15c` added the nine missing timings and kept existing entries. The original 353-case count belongs to an earlier inventory.
+
+At the original snapshot, only 336 of 353 locally listed journey cases had recorded timings, limiting scheduling evidence.
 
 - **Source** · `tools/devtools/kit/journeys.times`
 - **Verification** · Check the 17 missing names against the pinned runtime and collect only actual completed timings.
 
-**H6-06** · Investigate
+**H6-06** · Targets retained after feature checks
+
+The [nextest inventory](development/checks.md) at `395f0ea57` listed 6,256 tests in 291 suites with `stilra-sys/test-switches`. Seven product binaries and ten libraries stayed empty with all features and without defaults. Keep target discovery and compilation coverage. An empty suite supplies no passing evidence for cache reuse.
 
 Twelve compiled test harnesses listed no tests under the sampled configuration. Check other feature sets before consolidation.
 
