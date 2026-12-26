@@ -170,8 +170,11 @@ impl Run<'_> {
             let _ = std::io::copy(&mut out, &mut std::io::sink());
         });
         if let Some(mut err) = proc.stderr.take() {
+            let hdr = args == ["dmabuf", "hdr"];
             std::thread::spawn(move || {
-                let _ = std::io::copy(&mut err, &mut std::io::sink());
+                if let Err(error) = diagnostics(hdr, &mut err, std::io::stderr()) {
+                    eprintln!("benchmark client diagnostics: {error}");
+                }
             });
         }
         rx.recv_timeout(Duration::from_secs(20))
@@ -267,4 +270,28 @@ pub(super) fn run(options: &Options) -> Result<Duration> {
     stopped?;
     report(&collector.folder, &options.out, &phases, unconfirmed, 0)?;
     Ok(workload)
+}
+
+/// Keep the HDR client's presentation feedback separate from stdout readiness.
+fn diagnostics(
+    hdr: bool,
+    input: &mut impl std::io::Read,
+    mut out: impl std::io::Write,
+) -> std::io::Result<u64> {
+    if hdr {
+        std::io::copy(input, &mut out)
+    } else {
+        std::io::copy(input, &mut std::io::sink())
+    }
+}
+
+#[test]
+fn presentation_diagnostics_preserve_discard_and_unknown_measurement() {
+    for outcome in ["presented", "discarded", "unknown"] {
+        let line = format!("hdr first_commit={outcome} luminance=unmeasured\n");
+        let mut out = Vec::new();
+        diagnostics(true, &mut line.as_bytes(), &mut out).unwrap();
+        assert_eq!(out, line.as_bytes());
+        assert!(crate::client::wait_line(&mut out.as_slice(), "mapped").is_err());
+    }
 }

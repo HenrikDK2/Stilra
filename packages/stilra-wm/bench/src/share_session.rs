@@ -150,12 +150,12 @@ pub(super) fn run() -> Result<()> {
 
     // Keep serving the session until the compositor stops it or the driver
     // closes stdin. The driver owns the timeout for the initial copy.
-    let poll = Poll::new()?;
-    poll.watch(io::stdin().as_fd(), 0)?;
-    poll.watch(conn.as_fd(), 1)?;
+    let events = Poll::new()?;
+    events.watch(io::stdin().as_fd(), 0)?;
+    events.watch(conn.as_fd(), 1)?;
     capture.confirm(io::stdout().lock())?;
 
-    while !capture.stopped && poll.wait()? == 1 {
+    while !capture.stopped && events.wait()? == 1 {
         queue.blocking_dispatch(&mut capture)?;
     }
 

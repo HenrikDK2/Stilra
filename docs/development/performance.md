@@ -6,7 +6,7 @@ Scope includes `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-l
 
 ## Desktop stress
 
-[Branch stress](profiling.md#stress-a-branch) and [startup](startup.md). `--switch A,B` alternates off/on. `vram.sim.*` counts unscored simulated allocations. `input echo` drives `wm-bench surface echo`. `gauges.input_trace` reports keyboard/mouse p50/p99 through the last observed stage. Only simulated traces may end at submission without a flip. Compare distinct GPU clock readings alongside matched frame counts. A slow frame can share a reading with its neighbors. The collector walks the cache at capture boundaries.
+[Branch stress](profiling.md#stress-a-branch) and [startup](startup.md). `--switch A,B` alternates off/on. `vram.sim.*` counts unscored simulated allocations. `input echo` drives `wm-bench surface echo`, which queues one commit per event through backpressure. Scaled damage rounds outwards. Direct sharing requires a confirmed copy. `gauges.input_trace` reports keyboard/mouse p50/p99 through the last observed stage. Only simulated traces may end at submission without a flip. Compare distinct GPU clock readings alongside matched frame counts. A slow frame can share a reading with its neighbors. The collector walks the cache at capture boundaries.
 
 ## Crate benchmarks
 
@@ -35,6 +35,6 @@ Mixed uses private buses for `--panel-services` (`panel-fixtures`), `--zerotier`
 
 ## Hardware checks
 
-HDR journeys require a render node and dma-buf. Mapping, presentation and luminance need separate evidence.
+HDR journeys require a render node and dma-buf. A frame callback marks `mapped`. First-commit feedback reports presentation separately. Physical luminance remains unmeasured. Reuse buffers only on release.
 
 `overlay-translucent-blend` (blending overlay planes) and `vrr-cursor-only` (cursor commits under VRR) stay off unless `STILRA_OPT_HW=1`, pending owner KMS measurements.
