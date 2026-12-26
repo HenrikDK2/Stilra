@@ -131,3 +131,22 @@ fn replacing_a_directory_while_it_is_open_rebinds_before_close() {
     assert!(directories.entries_changed().unwrap());
     drop(held);
 }
+
+#[test]
+fn exchanged_sibling_directories_keep_both_watches() {
+    let sandbox = Sandbox::new("exchanged-directories");
+    let first = sandbox.create_dir("first");
+    let second = sandbox.create_dir("second");
+    let staging = sandbox.path().join("moved");
+    let mut directories = Directories::new(&[first.clone(), second.clone()]).unwrap();
+    fs::rename(&first, &staging).unwrap();
+    fs::rename(&second, &first).unwrap();
+    fs::rename(&staging, &second).unwrap();
+    assert!(directories.links_changed().unwrap());
+    assert!(!directories.links_changed().unwrap());
+    directories.entries_changed().unwrap();
+    for path in [first, second] {
+        fs::write(path.join("new"), "").unwrap();
+        assert!(directories.entries_changed().unwrap());
+    }
+}

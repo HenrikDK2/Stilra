@@ -2,6 +2,7 @@
 //! link in the middle: the old directory never changes, so watching it alone misses the switch.
 
 use std::{
+    collections::{HashMap, HashSet},
     ffi::OsString,
     io,
     path::{Component, Path, PathBuf},
@@ -23,6 +24,9 @@ enum Link {
     Component(PathBuf, OsString),
 }
 
+// One inotify descriptor can serve multiple names under the same parent.
+type Names = HashMap<WatchId, HashSet<OsString>>;
+
 pub(super) struct Directories {
     paths: Vec<PathBuf>,
     /// Changes to the entries of the reached directories.
@@ -30,10 +34,10 @@ pub(super) struct Directories {
     /// Changes to the links themselves, and to names that do not exist yet.
     pub(super) links: Rc<DirectoryWatch>,
     pub(super) ancestors: Rc<DirectoryWatch>,
-    ancestor_ids: Vec<(WatchId, OsString)>,
-    entry_ids: Vec<WatchId>,
-    link_ids: Vec<(WatchId, OsString)>,
-    reached: Vec<PathBuf>,
+    ancestor_ids: Names,
+    entry_ids: HashSet<WatchId>,
+    link_ids: Names,
+    reached: Vec<(PathBuf, Option<WatchId>)>,
 }
 
 impl Directories {
@@ -43,9 +47,9 @@ impl Directories {
             entries: Rc::new(DirectoryWatch::new(&[])?),
             links: Rc::new(DirectoryWatch::nodes(&[])?),
             ancestors: Rc::new(DirectoryWatch::nodes(&[])?),
-            ancestor_ids: Vec::new(),
-            entry_ids: Vec::new(),
-            link_ids: Vec::new(),
+            ancestor_ids: Names::new(),
+            entry_ids: HashSet::new(),
+            link_ids: Names::new(),
             reached: Vec::new(),
         };
         directories.follow();
@@ -78,20 +82,23 @@ impl Directories {
         ] {
             watch.drain(|event| {
                 changed |= event.overflow()
-                    || names.iter().any(|(id, name)| {
-                        event.watch == Some(*id)
-                            && (event.directory_changed() || event.name == Some(name.as_os_str()))
-                    });
+                    || event
+                        .watch
+                        .and_then(|id| names.get(&id))
+                        .is_some_and(|watched| {
+                            event.directory_changed()
+                                || event.name.is_some_and(|name| watched.contains(name))
+                        });
             })?;
         }
         if !changed {
             return Ok(false);
         }
 
-        let before = (self.reached.clone(), self.entry_ids.clone());
+        let before = std::mem::take(&mut self.reached);
         self.follow();
 
-        Ok(self.reached != before.0 || self.entry_ids != before.1)
+        Ok(self.reached != before)
     }
 
     /// Watches the links and directories the paths go through now. Walks again after adding
@@ -124,34 +131,35 @@ impl Directories {
 
     fn watch(&mut self, (links, reached): &(Vec<Link>, Vec<PathBuf>)) {
         // A directory that cannot be watched stays best effort, like a missing one.
-        let entry_ids: Vec<WatchId> = reached
+        // Preserve the path-to-descriptor mapping even when two directories
+        // trade places and the set of live descriptors stays the same.
+        self.reached = reached
             .iter()
-            .filter_map(|directory| watch_directory(&self.entries, directory))
+            .map(|directory| (directory.clone(), watch_directory(&self.entries, directory)))
             .collect();
-        let mut ancestor_ids = Vec::new();
-        let mut link_ids = Vec::new();
+        let entry_ids: HashSet<WatchId> = self.reached.iter().filter_map(|(_, id)| *id).collect();
+        let mut ancestor_ids = Names::new();
+        let mut link_ids = Names::new();
         for link in links {
             let (watch, ids, parent, name) = match link {
                 Link::Component(parent, name) => (&self.ancestors, &mut ancestor_ids, parent, name),
                 Link::Name(parent, name) => (&self.links, &mut link_ids, parent, name),
             };
             if let Some(id) = watch_directory(watch, parent) {
-                ids.push((id, name.clone()));
+                ids.entry(id).or_default().insert(name.clone());
             }
         }
 
-        for old in &self.entry_ids {
-            if !entry_ids.contains(old) {
-                retire(&self.entries, *old);
-            }
+        for old in self.entry_ids.difference(&entry_ids) {
+            retire(&self.entries, *old);
         }
 
         for (watch, previous, current) in [
             (&self.links, &self.link_ids, &link_ids),
             (&self.ancestors, &self.ancestor_ids, &ancestor_ids),
         ] {
-            for (old, _) in previous {
-                if !current.iter().any(|(id, _)| id == old) {
+            for old in previous.keys() {
+                if !current.contains_key(old) {
                     retire(watch, *old);
                 }
             }
@@ -159,7 +167,6 @@ impl Directories {
         self.ancestor_ids = ancestor_ids;
         self.entry_ids = entry_ids;
         self.link_ids = link_ids;
-        self.reached = reached.clone();
     }
 }
 

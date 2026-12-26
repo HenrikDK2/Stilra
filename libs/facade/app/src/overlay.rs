@@ -56,6 +56,7 @@ pub struct Overlay {
     background: u32,
     shm: WlShm,
     queue: QueueHandle<Self>,
+    display: wayland_client::protocol::wl_display::WlDisplay,
     outputs: Outputs,
     seat: Seat<()>,
     cursor_shapes: Option<WpCursorShapeManagerV1>,
@@ -95,7 +96,7 @@ impl OutputHandler for Overlay {
     }
 
     fn output_changed(&mut self, _: OutputId) {
-        self.remeasure();
+        self.remeasure(None);
     }
 
     fn output_removed(&mut self, _: OutputId) {}
@@ -122,8 +123,8 @@ impl LayerHandler for Overlay {
 impl ScaleHandler for Overlay {
     type Key = ();
 
-    fn scale_changed(&mut self, _: (), _: Scale) {
-        self.remeasure_if_scaled();
+    fn scale_changed(&mut self, _: (), scale: Scale) {
+        self.remeasure(Some(scale));
         self.invalidate();
     }
 }
@@ -271,6 +272,7 @@ impl Overlay {
             background: 0,
             shm: globals.bind(&queue, 1)?,
             queue: queue.clone(),
+            display: source.connection().display(),
             outputs: Outputs::new(&globals, &queue),
             seat: Seat::<()>::builder().pointer().keyboard().repeat().build(),
             cursor_shapes: with_seat.then(|| globals.try_bind(&queue, 1)).flatten(),

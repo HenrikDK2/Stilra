@@ -6,19 +6,21 @@ use stilra_app::{
 
 #[test]
 fn caps_lock_shortcuts() {
-    for (key, command) in [
-        (b'C', ClipboardCommand::Copy),
-        (b'X', ClipboardCommand::Cut),
-        (b'V', ClipboardCommand::Paste),
-    ] {
-        for symbol in [key, key.to_ascii_lowercase()] {
-            assert!(ClipboardCommand::for_key(symbol.into(), KeyMods::CTRL) == Some(command));
+    for mods in [KeyMods::CTRL, KeyMods::CTRL.with(KeyMods::CAPS)] {
+        for (key, command) in [
+            (b'C', ClipboardCommand::Copy),
+            (b'X', ClipboardCommand::Cut),
+            (b'V', ClipboardCommand::Paste),
+        ] {
+            for symbol in [key, key.to_ascii_lowercase()] {
+                assert!(ClipboardCommand::for_key(symbol.into(), mods) == Some(command));
+            }
         }
-    }
-    for key in *b"aA" {
-        let mut edit = TextEdit::new("all".into(), 0);
-        assert!(key_parts(&mut edit, key.into(), None, KeyMods::CTRL));
-        assert_eq!(edit.selected_text(), "all");
+        for key in *b"aA" {
+            let mut edit = TextEdit::new("all".into(), 0);
+            assert!(key_parts(&mut edit, key.into(), None, mods));
+            assert_eq!(edit.selected_text(), "all");
+        }
     }
 }
 

@@ -5,6 +5,20 @@ use std::time::Duration;
 use stilra_ui::Text;
 use stilra_ui::text::Style;
 
+struct FontHome(std::path::PathBuf);
+
+impl Drop for FontHome {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_dir_all(&self.0) {
+            if std::thread::panicking() {
+                eprintln!("failed to remove font test directory: {error}");
+            } else {
+                panic!("failed to remove font test directory: {error}");
+            }
+        }
+    }
+}
+
 #[test]
 fn fallback_faces_wake_the_host_without_further_input() {
     use std::{env, fs, process::Command};
@@ -13,20 +27,21 @@ fn fallback_faces_wake_the_host_without_further_input() {
     if env::var_os(CHILD).is_none() {
         let home = env::temp_dir().join(format!("stilra-font-{}", std::process::id()));
         fs::create_dir(&home).unwrap();
+        let guard = FontHome(home);
+        let home = &guard.0;
         let fonts = home.join("fonts");
         fs::create_dir(&fonts).unwrap();
         fs::copy(fixtures.join("NotoSans.ttf"), fonts.join("NotoSans.ttf")).unwrap();
         let status = Command::new(env::current_exe().unwrap())
             .env(CHILD, "1")
-            .env("HOME", &home)
-            .env("XDG_DATA_HOME", &home)
-            .env("XDG_DATA_DIRS", &home)
+            .env("HOME", home)
+            .env("XDG_DATA_HOME", home)
+            .env("XDG_DATA_DIRS", home)
             .env_remove("NIX_PROFILES")
-            .env("XDG_CACHE_HOME", &home)
+            .env("XDG_CACHE_HOME", home)
             .arg("--nocapture")
             .status()
             .unwrap();
-        fs::remove_dir_all(&home).unwrap();
         assert!(status.success());
         return;
     }
