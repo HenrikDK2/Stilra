@@ -112,3 +112,31 @@ fn service_discovery_keeps_numeric_suffix_and_exit_requirements() {
         Value::from("fixture")
     );
 }
+
+#[test]
+fn service_events_survive_removing_trace_after_merge() {
+    let area = directory();
+    let root = area.path();
+    let file = root.join("worker-7.trace.json");
+    fs::write(&file,r#"{"processId":7,"processStartTicks":1,"traceEvents":[{"pid":7,"tid":2,"name":"service:work","ts":1,"args":{}}]}"#).unwrap();
+    let mut target = fs::File::create(root.join("trace.json")).unwrap();
+    let inputs = crate::trace::Inputs {
+        samples: &[],
+        ticks: &Value::Null,
+        capture: &Value::Null,
+        analyzer_kinds: &Default::default(),
+    };
+    let merged = crate::trace::merge(root, &mut target, &inputs, None).unwrap();
+    fs::remove_file(file).unwrap();
+    write_service_evidence(
+        root,
+        &merged.events.analyzer,
+        &document(),
+        &Value::Null,
+        &obj! {},
+        &[],
+    )
+    .unwrap();
+    let output = crate::report::read_json(&root.join("services.evidence.json")).unwrap();
+    assert_eq!(output["records"][0]["args"]["component"].s(), "worker");
+}

@@ -92,3 +92,12 @@ fn intermediate_counter_flags_are_used_only_without_rich_metadata() {
     );
     assert_eq!(gpu_interval(&before, &after), Value::Int(7));
 }
+
+#[test]
+fn one_reset_invalidates_the_engine_sum() {
+    let mut before = process(1, vec![]);
+    let mut after = process(1, vec![]);
+    before.set("gpu_engine_ns", obj! {"a"=>5,"b"=>3});
+    after.set("gpu_engine_ns", obj! {"a"=>4,"b"=>9});
+    assert!(gpu_interval(&before, &after).is_null());
+}

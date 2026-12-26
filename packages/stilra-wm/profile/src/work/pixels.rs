@@ -9,6 +9,9 @@ impl Costs {
         let stride = args["arg0"].i() & LOW;
         let rows = args["arg1"].i() >> 32;
         let changed = args["arg1"].i() & LOW;
+        if width <= 0 || rows <= 0 || stride < width {
+            return;
+        }
         let flags = args["arg2"].i();
         let backend = match flags & 255 {
             1 => "hash",
@@ -30,7 +33,7 @@ impl Costs {
         let path = format!("{backend} {pitch} {width}/{stride} B {recent}");
         self.add(event, "SHM", &path, "rows", rows);
         self.wall(event, "SHM wall", &path);
-        if changed != 0 {
+        if (1..=rows + 1).contains(&changed) {
             self.add(event, "changed", &path, "rows", changed - 1);
             self.add(event, "compared", &path, "rows", rows);
         }
@@ -67,7 +70,7 @@ impl Costs {
     }
 
     pub(super) fn wall(&mut self, event: &Value, group: &'static str, path: &str) {
-        if !event["dur"].is_null() {
+        if event["dur"].is_number() && event["dur"].f() >= 0. {
             self.add(
                 event,
                 group,
@@ -104,4 +107,38 @@ fn guarded_copy_costs_keep_kernel_fallback_and_residency_separate() {
         assert_eq!(row["count"].i(), 1);
         assert_eq!(row["total"].i(), 1000);
     }
+}
+
+#[test]
+fn packed_hdr_transfer_and_invalid_rows() {
+    let mut costs = Costs::default();
+    for pass in 1..=4 {
+        for source in [3, 259] {
+            costs.observe(
+            true,
+            "hdr-pass",
+            &crate::obj! {"args"=>crate::obj!{"arg0"=>pass,"arg1"=>12,"arg2"=>source,"arg3"=>2}},
+        );
+        }
+    }
+    for (stride, encoded) in [(7_i64, 1_i64), (8, 4)] {
+        let args = crate::obj! {
+            "arg0" => (8_i64 << 32) + stride,
+            "arg1" => (2_i64 << 32) + encoded,
+            "arg2" => 6,
+        };
+        costs.observe(true, "shm-rows", &crate::obj! { "args" => args });
+    }
+    let report = costs.summary();
+    assert_eq!(report["HDR"].items().len(), 4);
+    assert!(
+        report["HDR"]
+            .items()
+            .iter()
+            .all(|row| row["total"].i() == 24)
+    );
+    assert_eq!(report["HDR"][0]["total"].i(), 24);
+    assert_eq!(report["SHM"].items().len(), 1);
+    assert!(report["changed"].is_null());
+    assert!(report["shm_requests"][0]["changed_rows"].is_null());
 }

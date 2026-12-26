@@ -24,7 +24,7 @@ fn work_kind(name: &str) -> Option<&'static str> {
 
 /// Start plus rounded duration, in ns.
 pub(crate) fn end(event: &Value) -> i64 {
-    stamp(event) + py::round0(event["dur"].f() * 1000.0)
+    stamp(event).saturating_add(py::round0(event["dur"].f() * 1000.0))
 }
 
 /// `first` unless `second` is greater.
@@ -38,6 +38,7 @@ fn larger(first: Value, second: Value) -> Value {
 
 fn blocking_work(
     work: &[(i64, &Value)],
+    earliest: &[i64],
     start: &Value,
     stop: &Value,
 ) -> Option<(&'static str, Value)> {
@@ -45,15 +46,14 @@ fn blocking_work(
         return None;
     }
 
-    let limit = num::add(stop, &Value::Int(1));
-    let lower = work.partition_point(|(end, _)| cmp(&Value::Int(*end), start) == Ordering::Less);
-    let upper = work.partition_point(|(end, _)| cmp(&Value::Int(*end), &limit) == Ordering::Less);
+    let lower = work.partition_point(|(end, _)| *end <= start.i());
+    let upper = earliest.partition_point(|stamp| *stamp < stop.i());
     let mut by_kind: Vec<(&'static str, Value)> = Vec::new();
 
     for (end, event) in work.get(lower..upper.max(lower)).unwrap_or_default() {
         let kind = work_kind(event["name"].s()).unwrap_or_default();
         let overlap = num::sub(
-            &Value::Int(*end),
+            &Value::Int((*end).min(stop.i())),
             &larger(start.clone(), Value::Int(stamp(event))),
         );
 
@@ -99,6 +99,10 @@ pub fn evidence(events: &[crate::events::Event], frames: &mut [Value]) {
     // perf-ok: stable order matters (ties keep input order)
     work.sort_by_key(|(end, _)| *end);
 
+    let mut earliest: Vec<_> = work.iter().map(|(_, event)| stamp(event)).collect();
+    for i in (1..earliest.len()).rev() {
+        earliest[i - 1] = earliest[i - 1].min(earliest[i]);
+    }
     for frame in frames.iter_mut() {
         let cause = frame["primary_cause"].s().to_owned();
 
@@ -129,7 +133,7 @@ pub fn evidence(events: &[crate::events::Event], frames: &mut [Value]) {
             frame["frame_ns"].clone()
         };
 
-        if let Some((kind, duration)) = blocking_work(&work, &start, &stop) {
+        if let Some((kind, duration)) = blocking_work(&work, &earliest, &start, &stop) {
             if !cause.starts_with("unobserved") {
                 let mut causes = vec![Value::from(cause.as_str())];
 

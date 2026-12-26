@@ -35,6 +35,7 @@ fn key(parts: &[&Value]) -> String {
 #[derive(Default)]
 struct State {
     overall: Series,
+    baseline: Option<HashSet<String>>,
     processes: Vec<(String, Value)>,
     /// `processes` position by identity.
     process_index: HashMap<String, usize>,
@@ -71,6 +72,7 @@ impl State {
 
         for (name, value) in [
             ("pid", &process["pid"]),
+            ("process_start_ticks", &process["started"]),
             ("name", &process["name"]),
             ("rollup", &process["memory_rollup_kib"]),
             ("latest_pss_kib", &process["pss_kib"]),
@@ -138,6 +140,8 @@ impl State {
 
     fn sample(&mut self, sample: &Value, sources: &mut HashMap<String, Series>) {
         let mut totals = Dict::new();
+        let mut observed = HashSet::new();
+        let mut complete = !sample["processes"].items().is_empty();
 
         for process in sample["processes"].items() {
             let pid = part(&process["pid"]);
@@ -154,11 +158,27 @@ impl State {
 
             self.drm.sample(process, &sample["mono_ns"]);
 
-            if !process["memory_mappings"].is_null() {
+            if matches!(&process["memory_mappings"],Value::List(rows) if rows.iter().all(|row| row["pss_kib"].is_number()))
+            {
+                complete &= observed.insert(identity.clone());
                 self.mappings(process, &identity, sources, &mut totals);
+            } else {
+                complete = false;
             }
         }
 
+        if let Some(baseline) = &self.baseline {
+            complete &= baseline.is_subset(&observed);
+        } else if complete {
+            self.baseline = Some(observed);
+        }
+        if !complete {
+            for row in &mut self.overall.rows {
+                row.set("last", Value::Null);
+                row.set("growth", Value::Null);
+            }
+            return;
+        }
         let mut names: Vec<String> = self
             .overall
             .rows
@@ -250,4 +270,22 @@ pub fn summarize(
         memory.set("sampled_pss", endpoints);
     }
     memory
+}
+
+#[test]
+fn missing_mapping_does_not_imply_release() {
+    let process = |started, rows| obj! {"pid"=>2,"started"=>started,"memory_mappings"=>rows};
+    let maps = crate::list![obj! {"source"=>"anon","detail"=>"x","pss_kib"=>10}];
+    let samples = [
+        obj! {"processes"=>vec![process(1,maps.clone())]},
+        obj! {"processes"=>vec![process(1,Value::Null)]},
+        obj! {"processes"=>vec![process(2,maps)]},
+    ];
+    let memory = summarize(&samples, &[], &Value::Null, &Value::Null);
+    assert_eq!(memory["processes"][0]["process_start_ticks"].i(), 1);
+    assert_eq!(memory["processes"][1]["process_start_ticks"].i(), 2);
+    let partial = summarize(&samples[..2], &[], &Value::Null, &Value::Null);
+    assert!(partial["overall"][0]["last"].is_null());
+    assert!(partial["overall"][0]["growth"].is_null());
+    assert!(memory["overall"][0]["last"].is_null());
 }

@@ -66,7 +66,7 @@ impl Costs {
                 self.add(
                     event,
                     "scene",
-                    scene(arg("arg2"), arg("arg3")),
+                    scene(arg("arg2") & 0xff, arg("arg3")),
                     "px",
                     arg("arg1"),
                 );
@@ -94,7 +94,7 @@ impl Costs {
                 self.add(
                     event,
                     "HDR",
-                    format!("{pass} TF {} → {}", arg("arg2"), arg("arg3")),
+                    format!("{pass} TF {} → {}", arg("arg2") & 0xff, arg("arg3")),
                     "px",
                     arg("arg1"),
                 );

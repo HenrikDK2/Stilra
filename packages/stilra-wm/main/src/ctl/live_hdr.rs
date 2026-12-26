@@ -8,11 +8,35 @@ use crate::{
 
 use wm_core::config::HdrMode;
 
+fn switch_preserving_white(
+    state: &mut crate::State,
+    output: u32,
+    switch: impl FnOnce(&mut crate::State) -> Result<(), String>,
+) -> Result<(), String> {
+    if !state.views.several() {
+        let white = state.render.color_control.white();
+        switch(state)?;
+        if let Some(nits) = white
+            && state.render.color_control.white() != white
+        {
+            state.set_reference_white(nits);
+        }
+        return Ok(());
+    }
+    state.in_view(output, |state| {
+        if state.render.color_control.white().is_none() {
+            return switch(state);
+        }
+        let mut result = Ok(());
+        state.keeping_colors(true, |state| result = switch(state));
+        result
+    })
+}
+
 impl Live<'_, '_> {
     /// Sets the runtime HDR mode of the output named `name`.
     pub(super) fn apply_mode(&mut self, name: &str, mode: HdrMode) -> Result<(), String> {
         self.refuse_blind()?;
-        let white = self.state.render.color_control.white();
 
         if let Some(mut parts) = self.kms.take() {
             let output = self.state.outputs.iter().find(|output| output.name == name);
@@ -20,15 +44,18 @@ impl Live<'_, '_> {
             let result = output
                 .ok_or_else(|| "display not active".to_owned())
                 .and_then(|(output, content)| {
-                    let control = (&mut *self.options, &mut *self.state);
-                    hdr_switch::set_mode(&mut parts, output, control, mode, content)
+                    switch_preserving_white(self.state, output, |state| {
+                        hdr_switch::set_mode(
+                            &mut parts,
+                            output,
+                            (self.options, state),
+                            mode,
+                            content,
+                        )
+                    })
                 });
             self.kms = Some(parts);
             result?;
-
-            if let Some(nits) = white {
-                self.state.set_reference_white(nits);
-            }
         } else {
             let settings = self.settings().ok_or("color settings not ready")?;
             self.state.hdr.overrides.retain(|(held, _)| held != name);
@@ -72,5 +99,34 @@ impl Live<'_, '_> {
         });
 
         (mode, reason)
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn targeted_mode_preserves_distinct_whites() {
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let state = &mut scene.state;
+    state.add_outputs(1);
+    let ids = [state.outputs[0].id, state.outputs[1].id];
+    state.set_reference_white(180);
+    state.split_views(&ids);
+    state.in_view(ids[0], |state| {
+        state.keeping_colors(true, |state| state.set_reference_white(240))
+    });
+    assert_eq!(
+        state.in_view(ids[1], |state| state.render.color_control.white()),
+        Some(240)
+    );
+    for id in [ids[1], ids[1], ids[0]] {
+        switch_preserving_white(state, id, |_| Ok(())).unwrap();
+        assert_eq!(
+            state.in_view(ids[0], |state| state.render.color_control.white()),
+            Some(180)
+        );
+        assert_eq!(
+            state.in_view(ids[1], |state| state.render.color_control.white()),
+            Some(240)
+        );
     }
 }

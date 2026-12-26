@@ -20,3 +20,20 @@ fn output_past_the_limit_is_reported_as_a_failure_with_its_start() {
     assert_eq!((failed.returncode, failed.cut), (7, false));
     assert_eq!(failed.stderr, "no");
 }
+
+#[test]
+fn broken_pipe_and_excess_diagnostics_do_not_look_successful() {
+    let result = command_within(&["sh", "-c", "exec 0<&-"], Some(&"x".repeat(1048576)), 32);
+    assert_ne!(result.returncode, 0);
+    let result = command_within(&["sh", "-c", "printf abcde >&2"], None, 4);
+    assert_ne!(result.returncode, 0);
+}
+
+#[test]
+fn inherited_open_pipe_obeys_the_deadline() {
+    let (reader, _held) = std::os::unix::net::UnixStream::pair().unwrap();
+    reader.set_nonblocking(true).unwrap();
+    assert!(
+        matches!(capture(reader,10,0),Err(error) if error.kind()==std::io::ErrorKind::TimedOut)
+    );
+}

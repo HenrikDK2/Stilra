@@ -2,6 +2,8 @@
 
 Windows, workspaces and focus. See also [panel](panel.md) and [shortcuts](shortcuts.md).
 
+Changing [HDR](display.md#hdr) on one monitor preserves the runtime reference white on other monitors.
+
 ## Workspaces
 
 Windows tile automatically across ten workspaces, which remember their layouts.

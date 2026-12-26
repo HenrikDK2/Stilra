@@ -84,15 +84,11 @@ pub fn observed(event: &Value) -> bool {
 }
 
 fn clock_summary(samples: &[Value], frames: &[Value]) -> Value {
-    let mut by_device: Vec<(String, Vec<&Value>)> = Vec::new();
-
+    let mut by_device = crate::diag_stats::Ordered::<String, Vec<&Value>>::default();
     for sample in samples {
-        let device = py::str_of(&sample["device"]);
-
-        match by_device.iter_mut().find(|(name, _)| *name == device) {
-            Some((_, rows)) => rows.push(sample),
-            None => by_device.push((device, vec![sample])),
-        }
+        by_device
+            .entry(py::str_of(&sample["device"]), Vec::new)
+            .push(sample);
     }
 
     let slow_cutoff = distribution(frames.iter().map(frame_time));
@@ -103,12 +99,16 @@ fn clock_summary(samples: &[Value], frames: &[Value]) -> Value {
 
     let mut result = Dict::new();
 
-    for (device, mut rows) in by_device {
+    for (device, mut rows) in by_device.items {
         // perf-ok: stable order matters (ties keep input order)
         rows.sort_by(|a, b| num::cmp(&a["mono_ns"], &b["mono_ns"]));
-        let mut groups: Vec<(&str, Vec<&Value>)> = Vec::new();
+        let mut groups =
+            crate::diag_stats::Ordered::<_, (usize, std::collections::BTreeSet<usize>)>::default();
 
         for frame in frames {
+            if !frame["device"].is_null() && py::str_of(&frame["device"]) != device {
+                continue;
+            }
             let timestamp = if frame["presented_ns"].truthy() {
                 &frame["presented_ns"]
             } else {
@@ -130,23 +130,22 @@ fn clock_summary(samples: &[Value], frames: &[Value]) -> Value {
                     || num::ge(&frame_time(frame), &slow_cutoff["p99"]);
                 let group = if slow { "slow" } else { "other" };
 
-                match groups.iter_mut().find(|(name, _)| *name == group) {
-                    Some((_, matched)) => matched.push(rows[index]),
-                    None => groups.push((group, vec![rows[index]])),
-                }
+                let (count, indices) = groups.entry(group, Default::default);
+                *count += 1;
+                indices.insert(index);
             }
         }
 
         let mut device_groups = Dict::new();
 
-        for (group, matched) in groups {
+        for (group, (count, matched)) in groups.items {
             let mut row = Dict::new();
-            row.insert("frames", matched.len());
+            row.insert("frames", count);
 
             for key in ["core_mhz", "memory_mhz", "busy_percent"] {
                 row.insert(
                     key,
-                    distribution(matched.iter().map(|row| row[key].clone())),
+                    distribution(matched.iter().map(|&index| rows[index][key].clone())),
                 );
             }
 
@@ -160,31 +159,14 @@ fn clock_summary(samples: &[Value], frames: &[Value]) -> Value {
 }
 
 pub fn clock_findings(gpu_clocks: &Value, clocks: &[Value]) -> Vec<Value> {
-    let mut peaks: Vec<(String, Value)> = Vec::new();
-
+    let mut peaks = std::collections::HashMap::new();
     for row in clocks {
-        let device = py::str_of(&row["device"]);
-
-        let core = if row["core_mhz"].truthy() {
-            row["core_mhz"].clone()
-        } else {
-            Value::Int(0)
-        };
-
-        match peaks.iter_mut().find(|(name, _)| *name == device) {
-            Some((_, peak)) => {
-                if num::cmp(&core, peak).is_gt() {
-                    *peak = core;
-                }
-            }
-            None => {
-                let peak = if num::cmp(&core, &Value::Int(0)).is_gt() {
-                    core
-                } else {
-                    Value::Int(0)
-                };
-                peaks.push((device, peak));
-            }
+        let core = &row["core_mhz"];
+        let peak = peaks
+            .entry(py::str_of(&row["device"]))
+            .or_insert(Value::Int(0));
+        if core.is_number() && num::cmp(core, peak).is_gt() {
+            *peak = core.clone();
         }
     }
 
@@ -192,21 +174,18 @@ pub fn clock_findings(gpu_clocks: &Value, clocks: &[Value]) -> Vec<Value> {
 
     for (device, rows) in gpu_clocks.entries() {
         let core = &rows["slow"]["core_mhz"];
-        let peak = peaks
-            .iter()
-            .find(|(name, _)| name == device)
-            .map_or(Value::Int(0), |(_, peak)| peak.clone());
+        let peak = peaks.get(device.as_str()).unwrap_or(&Value::Int(0));
 
         if core.truthy() && core["p50"].f() < peak.f() / 2.0 {
             findings.push(obj! {
                 "kind" => "gpu-clock",
                 "cause" => "low-gpu-clock",
                 "evidence" => format!(
-                    "GPU {device} core median was {} MHz near {} slow frames \
+                    "GPU {device} core median was {} MHz across {} samples near slow frames \
                      (capture peak {} MHz). Clock samples show coincidence.",
                     py::str_of(&core["p50"]),
                     py::str_of(&core["samples"]),
-                    py::str_of(&peak),
+                    py::str_of(peak),
                 ),
             });
         }

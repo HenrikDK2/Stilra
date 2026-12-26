@@ -72,3 +72,47 @@ fn joins_pointer_dispatch_only_to_a_subsequent_same_surface_commit() {
     assert_eq!(gap("commit_ns", "ready_ns"), 1000);
     assert!(row["presented_ns"].is_null());
 }
+
+#[test]
+fn missing_event_array_is_not_empty() {
+    let stage =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".trace-array-").unwrap();
+    let path = stage.path().join("wm.trace.json");
+    let mut target = std::fs::File::create(stage.path().join("target")).unwrap();
+    let inputs = super::Inputs {
+        samples: &[],
+        ticks: &crate::json::Value::Null,
+        capture: &crate::json::Value::Null,
+        analyzer_kinds: &HashSet::new(),
+    };
+    for (body, valid) in [
+        ("{}", false),
+        (r#"{"traceEvents":false}"#, false),
+        (r#"{"traceEvents":[]}"#, true),
+    ] {
+        std::fs::write(&path, body).unwrap();
+        assert_eq!(
+            super::merge(stage.path(), &mut target, &inputs, None).is_ok(),
+            valid
+        );
+    }
+}
+
+#[test]
+fn coincident_dispatches_are_not_overwritten() {
+    let mut events = crate::events::Events::default();
+    for name in ["key-dispatch", "pointer-button-dispatch"] {
+        events.push(
+            name,
+            obj! {"name"=>name,"ts"=>5,"args"=>obj!{"arg1"=>4,"arg2"=>1}}.into(),
+        );
+    }
+    let result = crate::attribution::links::analyze_frames(&events, &[], None);
+    assert_eq!(result.inputs.len(), 2);
+    assert!(
+        result
+            .inputs
+            .iter()
+            .all(|row| row["status"].s() == "unknown")
+    );
+}

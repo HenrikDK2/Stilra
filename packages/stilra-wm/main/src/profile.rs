@@ -10,6 +10,8 @@ pub(crate) mod motion;
 pub(crate) mod pixels;
 pub(crate) use wm_session::report;
 mod session;
+mod timed;
+use timed::timed_command;
 pub(crate) mod storage;
 pub(crate) mod surfaces;
 
@@ -162,15 +164,31 @@ impl Control {
                 } else {
                     command.to_owned()
                 };
-                let _ = profile::forward_components(path, &forwarded);
+                forward(path, &forwarded);
 
                 return Ok(None);
             }
 
+            let timed = command.starts_with("timed-");
+            let command = if timed {
+                let Some(action) =
+                    timed_command(command, profile::enabled(), profile::started_ns())?
+                else {
+                    return Ok(Some("ok active".into()));
+                };
+                action
+            } else {
+                command
+            };
             let reply = run_command(command, state, *headless, test_stall_ns)?;
+            let reply = if timed && command == "start" {
+                format!("ok {}", profile::started_ns())
+            } else {
+                reply
+            };
 
             if matches!(command, "start" | "stop" | "memory") {
-                let _ = profile::forward_components(path, command);
+                forward(path, command);
             }
 
             Ok(Some(reply))
@@ -212,7 +230,7 @@ impl Control {
             wm_profile_probe::app_ids::clear();
             start_recording();
             wm_gpu::profile_jobs::set_runtime(true);
-            let _ = profile::forward_components(&self.path, "start");
+            forward(&self.path, "start");
             // The window starts with the recording, so its dump also carries spilled segments.
             self.window = Some(profile::started_ns());
             let notice = state.seat.keys.profile_notice();
@@ -325,4 +343,10 @@ fn run_command(
     }
 
     Ok(String::from("ok"))
+}
+
+fn forward(path: &Path, command: &str) {
+    if let Err(error) = profile::forward_components(path, command) {
+        stilra_log::warn!("profile", "component forwarding failed: {error}");
+    }
 }

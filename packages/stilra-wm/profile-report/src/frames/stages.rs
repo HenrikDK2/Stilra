@@ -95,6 +95,9 @@ impl Stages {
 }
 
 #[cfg(test)]
+#[path = "../../../profile/src/evaluate/emitter.rs"]
+mod emitter;
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -106,9 +109,9 @@ mod tests {
             .join("..")
             .canonicalize()
             .unwrap();
-        let mut text = String::new();
+        let mut text = std::collections::BTreeSet::new();
         collect(&root, &mut text);
-        text.retain(|c| !c.is_whitespace());
+
         // `timer_late` is stamped from the `kms-repaint-deadline` number event, not a span.
         let derived = ["flip", "flip_event", "gpu", "commit_ready", "timer_late"];
         let missing: Vec<_> = STAGES
@@ -119,28 +122,34 @@ mod tests {
                     .iter()
                     .find(|(s, _)| s == *stage)
                     .map_or(**stage, |(_, source)| *source);
-                !text.contains(&format!("span!(\"{sample}\""))
+                !text.contains(sample)
             })
             .collect();
         assert!(missing.is_empty(), "stages without an emitter: {missing:?}");
     }
 
-    fn collect(dir: &std::path::Path, out: &mut String) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-
-        for entry in entries.flatten() {
+    fn collect(dir: &std::path::Path, out: &mut std::collections::BTreeSet<String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
             let path = entry.path();
-
-            if path.is_dir() {
-                if !path.ends_with("target") && !path.ends_with("tests") {
+            let kind = entry.file_type().unwrap();
+            if kind.is_dir() {
+                if !["target", "tests", "profile-report", "profile"]
+                    .iter()
+                    .any(|d| path.ends_with(d))
+                    || path.ends_with("src/profile")
+                {
                     collect(&path, out);
                 }
-            } else if path.extension().is_some_and(|ext| ext == "rs")
-                && !path.to_string_lossy().contains("profile-report")
+            } else if kind.is_file()
+                && path.extension().is_some_and(|e| e == "rs")
+                && !path
+                    .file_stem()
+                    .unwrap()
+                    .to_string_lossy()
+                    .ends_with("tests")
             {
-                out.push_str(&std::fs::read_to_string(&path).unwrap_or_default());
+                emitter::collect(&std::fs::read_to_string(path).unwrap(), true, out);
             }
         }
     }

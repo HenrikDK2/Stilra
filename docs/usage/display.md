@@ -6,9 +6,11 @@
 Connectors identify serial-less displays.
 [Greeter handoff](display-handoff.md) keeps the picture through login.
 
-Each monitor has its own refresh rate, HDR, variable refresh and color profile. If the graphics card cannot drive one more, that one gets a lower rate, then a smaller size, else stays dark and a banner says why.
+Each monitor controls refresh rate, HDR, variable refresh and color profile. GPU limits reduce the added monitor’s rate, then resolution, else leave it dark with an explanatory banner.
 
-A laptop's screen turns off while its lid is closed and another monitor is connected.
+Targeted HDR preserves other monitors’ runtime white, and `--persist` reports save failures without reverting live changes.
+
+A closed lid disables the laptop screen with another monitor connected.
 
 ## Scale
 

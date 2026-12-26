@@ -4,7 +4,7 @@ Use `stilra-profile` for performance and [`stilra report`](../usage/troubleshoot
 
 ## Record
 
-- `stilra-profile start` and `stop`; `--perf` adds stacks. Recordings time the GPU.
+- `stilra-profile start` and `stop`; `--perf` adds stacks. Recordings time the GPU. Timed captures stop only recordings they started.
 - **Mod+Shift+F12** records until pressed again, then saves.
 - `STILRA_PROFILE=1` saves ongoing ones (the resource sampler parks on idle).
 
@@ -28,7 +28,7 @@ See [crate benchmarks](performance.md#crate-benchmarks) and [hidden window reten
 
 ## Results
 
-Captures are in `${XDG_STATE_HOME:-~/.local/state}/stilra/profiles/`; rebuild with `stilra-profile report DIR_OR_ZIP`. Unfinished `report-stage.json` stages are inconclusive. To read them: [stacks](../reference/profiler-rules.md#reading-incomplete-evidence), [copies](../reference/profiler-rules.md#copy-evidence), [hotspots](../reference/profiler-rules.md#finding-expensive-paths), [wake sources](../reference/profiler-rules.md#wake-source-identity), [gauges](../reference/profiler-rules.md#gauges).
+Captures are in `${XDG_STATE_HOME:-~/.local/state}/stilra/profiles/`; rebuild with `stilra-profile report DIR_OR_ZIP`. Failed rebuilds restore prior products when possible. Unfinished `report-stage.json` stages are inconclusive. To read them: [stacks](../reference/profiler-rules.md#reading-incomplete-evidence), [copies](../reference/profiler-rules.md#copy-evidence), [hotspots](../reference/profiler-rules.md#finding-expensive-paths), [wake sources](../reference/profiler-rules.md#wake-source-identity), [gauges](../reference/profiler-rules.md#gauges).
 
 ## Interpretation
 

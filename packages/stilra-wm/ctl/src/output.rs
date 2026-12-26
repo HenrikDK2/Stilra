@@ -144,7 +144,12 @@ fn set(
     target.change_monitor(monitor.id, change)?;
 
     if persist {
-        save(target, monitor, key, value)?;
+        save(target, monitor, key, value).map_err(|error| {
+            format!(
+                "{} {key} {value} applied live but not saved. Reload may revert it. {error}",
+                monitor.name
+            )
+        })?;
     }
 
     Ok(())

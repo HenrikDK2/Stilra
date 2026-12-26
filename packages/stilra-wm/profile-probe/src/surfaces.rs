@@ -100,23 +100,16 @@ pub fn upload_rects(
     rects: &[Rect],
     bounds: Rect,
 ) -> Option<stilra_trace::profile::Span> {
-    let mut span = upload(surface, rects == [bounds]);
-    let bytes = rects
-        .iter()
-        .map(|rect| u64::from(rect.w.max(0) as u32) * u64::from(rect.h.max(0) as u32) * 4)
-        .sum();
-    upload_stats(span.as_mut(), bytes, rects.len() as u64, 0, 0);
-
-    span
+    // Upload routes supply measured bytes only after a successful write.
+    upload(surface, rects == [bounds])
 }
 
 pub fn upload(surface: u32, full: bool) -> Option<stilra_trace::profile::Span> {
-    let path = if full {
-        "surface-full-upload"
+    if full {
+        stilra_trace::profile::span!("surface-full-upload", [surface.into(), 0, 0, 0])
     } else {
-        "surface-damage-upload"
-    };
-    stilra_trace::profile::span!(path, [surface.into(), 0, 0, 0])
+        stilra_trace::profile::span!("surface-damage-upload", [surface.into(), 0, 0, 0])
+    }
 }
 
 #[cfg(test)]

@@ -90,3 +90,25 @@ fn lock_control_and_components() {
     fs::write(root.join("wl.profile.78"), b"").unwrap();
     assert_eq!(session.components().into_keys().collect::<Vec<_>>(), [77]);
 }
+
+#[test]
+fn component_restart_cannot_claim_old_trace() {
+    let stage = runtime("restart");
+    let root = stage.path();
+    let session = Session::with("wl".into(), root.display().to_string()).unwrap();
+    let path = root.join("wl.profile.77");
+    let server = UnixDatagram::bind(&path).unwrap();
+    let worker = std::thread::spawn(move || {
+        let (_, peer) = server.recv_from(&mut [0; 16]).unwrap();
+        server.send_to(b"ok", peer.as_pathname().unwrap()).unwrap();
+    });
+    let pid = i64::from(std::process::id()) + 1;
+    fs::write(root.join(format!("old-{pid}.trace.json")), "{}").unwrap();
+    assert!(
+        session
+            .finish_component(pid, &path)
+            .unwrap()
+            .contains("changed")
+    );
+    worker.join().unwrap();
+}

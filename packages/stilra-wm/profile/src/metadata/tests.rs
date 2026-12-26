@@ -61,3 +61,23 @@ fn rotated_wm_diagnostics_do_not_leak_into_a_new_instance() {
     assert_eq!(found["renderer"], Value::Null);
     assert_eq!(found["config"], Value::Null);
 }
+
+#[test]
+fn current_hash_has_explicit_origin_and_clears_on_missing_file() {
+    let root =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".metadata-").unwrap();
+    let config = root.path().join("config");
+    std::fs::write(&config, "new").unwrap();
+    let row = |path: &Path| {
+        format!(
+            "2026 x pid=10 info component=wm category=config path=\"{}\" msg=compositor configuration source\n",
+            path.display()
+        )
+    };
+    let log = root.path().join("wm.log");
+    std::fs::write(&log, row(&config)).unwrap();
+    let found = build_metadata_in(root.path(), &Identities::fixture());
+    assert_eq!(found["config_sha256_source"].s(), "file_at_collection");
+    std::fs::write(log, row(&config) + &row(&root.path().join("missing"))).unwrap();
+    assert!(build_metadata_in(root.path(), &Identities::fixture())["config_sha256"].is_null());
+}

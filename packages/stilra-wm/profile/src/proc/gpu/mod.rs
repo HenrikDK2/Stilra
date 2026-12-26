@@ -139,20 +139,24 @@ pub(super) fn observe(process: &Path, paths: &[PathBuf], inventory_complete: boo
     }
 
     let available = rows.iter().any(|row| !row["bytes"].is_null());
-    let status = if !available {
+    let (engines, memory) = maps(&clients);
+    let engine = engines.values().any(Value::is_number);
+    let status = if !available && !engine {
         "unavailable"
-    } else if reasons.is_empty() {
+    } else if reasons.is_empty() && available {
         "complete"
     } else {
         "partial"
     };
-    let (engines, memory) = maps(&clients);
+
     let count = clients.iter().filter(|client| client.identified).count();
     Observation {
         engines,
         memory,
         coverage: obj! {
-            "status" => status,
+        "status"=>status,
+        "memory_status"=>if available{"observed"}else{"unavailable"},
+        "engine_status"=>if engine{"observed"}else{"unavailable"},
             "reasons" => reasons.into_iter().collect::<Vec<_>>(),
             "scope" => "device_client",
             "clients" => clients.iter().map(Client::metadata).collect::<Vec<_>>(),

@@ -312,3 +312,32 @@ pub fn slow_stages(events: &[crate::events::Event]) -> Value {
 
     Value::Dict(rows)
 }
+
+#[test]
+fn packed_pass_ids_keep_the_producers_wire_order() {
+    for (id, name) in [
+        (1_i64, "gpu-upload"),
+        (2_i64, "gpu-upload-surface"),
+        (3_i64, "gpu-effects"),
+        (4_i64, "gpu-backdrop"),
+        (5_i64, "gpu-blur-downsample"),
+        (6_i64, "gpu-blur-horizontal"),
+        (7_i64, "gpu-blur-vertical"),
+        (8_i64, "gpu-scene"),
+        (9_i64, "gpu-scene-surface"),
+        (10_i64, "gpu-sdr-scene"),
+        (11_i64, "gpu-hdr-scene"),
+        (12_i64, "gpu-hdr-light"),
+        (13_i64, "gpu-hdr-code"),
+        (14_i64, "gpu-display-overlay"),
+        (15_i64, "gpu-capture-readback"),
+        (16_i64, "gpu-output"),
+        (17_i64, "gpu-test-backdrop"),
+        (18_i64, "gpu-dmabuf-color"),
+    ] {
+        let row =
+            decode(&crate::obj! {"name"=>"gpu-job-pass","args"=>crate::obj!{"arg1"=>(id<<32)|5}});
+        assert_eq!(row["args"]["pass_name"].s(), name);
+        assert_eq!(row["args"]["surface_id"].i(), 5);
+    }
+}

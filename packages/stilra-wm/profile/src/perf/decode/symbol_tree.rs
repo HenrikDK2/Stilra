@@ -54,14 +54,20 @@ pub(super) fn symbol_tree(
         );
         let mapped = tree.join(original.strip_prefix("/").unwrap_or(original));
 
-        if let Some(parent) = mapped.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        if aliases.contains(filename) {
+            continue;
         }
-
-        if !mapped.is_symlink() {
-            let _ = std::os::unix::fs::symlink(original, &mapped);
+        if let Err(error) = mapped
+            .parent()
+            .ok_or_else(|| std::io::Error::other("missing symbol directory"))
+            .and_then(std::fs::create_dir_all)
+            .and_then(|()| std::os::unix::fs::symlink(original, &mapped))
+        {
+            problems.push(format!(
+                "cannot link verified symbols for {filename}: {error}"
+            ));
+            continue;
         }
-
         aliases.insert(filename.to_owned());
 
         if let Some(debug) = debug {
@@ -70,7 +76,7 @@ pub(super) fn symbol_tree(
     }
 
     drop(validation);
-    if result.returncode != 0 {
+    if result.returncode != 0 || !result.stderr.trim().is_empty() {
         let stderr = result.stderr.trim();
         problems.push(if stderr.is_empty() {
             "perf buildid-list failed".into()

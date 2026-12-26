@@ -4,6 +4,24 @@ use super::Span;
 
 pub(super) const TAIL: &[Span] = &[
     (
+        "focus-change",
+        "marker",
+        "evidence",
+        &[(
+            "packages/stilra-wm/main/src/profile/surfaces.rs",
+            "profile_focus_change",
+        )],
+    ),
+    (
+        "window-grab",
+        "cpu",
+        "evidence",
+        &[(
+            "packages/stilra-wm/main/src/profile/surfaces.rs",
+            "set_drag",
+        )],
+    ),
+    (
         "surface-full-upload",
         "cpu",
         "upload",

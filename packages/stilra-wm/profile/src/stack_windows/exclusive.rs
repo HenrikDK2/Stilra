@@ -6,15 +6,14 @@ use crate::tally::{Ordered, key_of};
 use std::collections::HashMap;
 
 fn zero(value: &Value) -> bool {
-    matches!(value, Value::Int(0) | Value::Big(0) | Value::Bool(false))
-        || matches!(value, Value::Float(number) if *number == 0.0)
+    matches!(value, Value::Int(0) | Value::Big(0))
 }
 
 /// Each CPU sample to one innermost known span, or unattributed.
 pub fn exclusive_spans(records: &[Value], evidence: &[Value]) -> Vec<Value> {
     let mut partitions: HashMap<String, Vec<&Value>> = HashMap::new();
     let mut by_thread: Ordered<Vec<&Value>> = Ordered::new();
-    let mut coverage: Ordered<(i128, i128)> = Ordered::new();
+    let mut coverage: Ordered<(i128, Option<i128>)> = Ordered::new();
 
     for span in evidence {
         let thread = key(span, &THREAD);
@@ -57,9 +56,12 @@ pub fn exclusive_spans(records: &[Value], evidence: &[Value]) -> Vec<Value> {
             cursor = stop;
             active.retain(|span| timestamp < end(span));
             let kind = exclusive_kind(&active);
-            let slot = coverage.entry(crate::list![&thread, kind], || (0, 0));
+            let slot = coverage.entry(crate::list![&thread, kind], || (0, Some(0)));
             slot.0 += 1;
-            slot.1 += sample["args"]["period_ns"].as_i128().unwrap_or(0);
+            slot.1 = slot.1.and_then(|total| {
+                let period = super::int(&sample["args"]["period_ns"]).filter(|n| *n >= 0)?;
+                total.checked_add(period)
+            });
         }
     }
 
@@ -103,4 +105,15 @@ fn exclusive_kind(active: &[&Value]) -> Value {
     } else {
         Value::Null
     }
+}
+
+#[test]
+fn invalid_period_and_boolean_uncertainty_are_unknown() {
+    let span = crate::obj! {"pid"=>1,"process_start_ticks"=>1,"tid"=>1,"thread_start_ticks"=>1,"kind"=>"work","timestamp_ns"=>100,"duration_ns"=>100,"uncertainty_ns"=>false};
+    let mut cpu = span.clone();
+    cpu.set("kind", "stack-cpu");
+    cpu.set("args", crate::obj! {"period_ns"=>false});
+    let rows = exclusive_spans(&[cpu], std::slice::from_ref(&span));
+    assert!(rows[0]["exclusive_span_kind"].is_null());
+    assert!(rows[0]["estimated_cpu_ns"].is_null());
 }
