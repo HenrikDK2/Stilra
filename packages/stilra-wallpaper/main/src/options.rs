@@ -52,7 +52,7 @@ impl Settings {
 
     fn apply(&mut self, change: &Change) {
         match change {
-            Change::Path(path) => self.path = Some(path.clone()),
+            Change::Path(path) => self.path.clone_from(path),
             Change::Mode(mode) => self.mode = *mode,
             Change::Color(color) => self.color = *color,
             Change::Interval(interval) => self.interval = *interval,
@@ -66,7 +66,7 @@ impl Settings {
 /// One setting changed by one option.
 #[derive(Clone)]
 enum Change {
-    Path(PathBuf),
+    Path(Option<PathBuf>),
     Mode(Mode),
     Color(u32),
     Interval(u64),
@@ -131,7 +131,7 @@ fn parse_effect(text: &str) -> Result<Effect, String> {
 /// Parse one option and its value.
 fn parse_option(flag: &str, value: OsString) -> Result<Parsed, String> {
     if matches!(flag, "-i" | "--image") {
-        return Ok(Parsed::Change(Change::Path(value.into())));
+        return Ok(Parsed::Change(Change::Path(Some(value.into()))));
     }
 
     let text = value.to_str().ok_or("invalid option value")?;
@@ -152,12 +152,30 @@ fn parse_option(flag: &str, value: OsString) -> Result<Parsed, String> {
     Ok(Parsed::Change(change))
 }
 
+// An explicit reset must override earlier layers, even for an absent image or
+// a disabled slideshow (neither has a command-line value).
+fn reset(key: &str) -> Result<Change, String> {
+    let defaults = Settings::defaults();
+    Ok(match key {
+        "path" => Change::Path(defaults.path),
+        "mode" => Change::Mode(defaults.mode),
+        "color" => Change::Color(defaults.color),
+        "interval" => Change::Interval(defaults.interval),
+        "order" => Change::Sorted(defaults.sorted),
+        "transition" => Change::Effect(defaults.effect),
+        "duration" => Change::Duration(defaults.duration),
+        _ => return Err(format!("unknown wallpaper setting {key}")),
+    })
+}
+
 fn config_changes(source: &str) -> Result<Vec<(String, Change)>, String> {
     let mut changes = Vec::new();
     let home = std::env::var_os("HOME");
 
     for (monitor, key, value) in monitor_block_settings(source, "wallpaper") {
-        if value == "@default" && matches!(key, "path" | "interval") {
+        let target = monitor.unwrap_or(ALL_OUTPUTS);
+        if value == "@default" {
+            changes.push((target.to_owned(), reset(key)?));
             continue;
         }
 
@@ -181,7 +199,7 @@ fn config_changes(source: &str) -> Result<Vec<(String, Change)>, String> {
         };
 
         if let Parsed::Change(change) = parse_option(&flag, value)? {
-            changes.push((monitor.unwrap_or(ALL_OUTPUTS).to_owned(), change));
+            changes.push((target.to_owned(), change));
         }
     }
 

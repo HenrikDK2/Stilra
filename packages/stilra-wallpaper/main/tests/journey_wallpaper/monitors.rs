@@ -15,7 +15,7 @@ pub(crate) const PER_MONITOR: Meta = Meta {
 fn wallpaper_per_monitor() {
     let options = Options {
         config: GAPS.into(),
-        outputs: 2,
+        outputs: 3,
         ..Options::default()
     };
 
@@ -28,7 +28,7 @@ fn wallpaper_per_monitor() {
             &config,
             format!(
                 "wallpaper WM-2 {{\nmode = center\n}}\nwallpaper {{\npath = {}\nmode = fill\n\
-                 color = #1e1e2e\n}}\n",
+                 color = #1e1e2e\n}}\nwallpaper WM-3 {{\npath = @default\ncolor = #123456\n}}\n",
                 picture.display()
             ),
         )
@@ -41,7 +41,10 @@ fn wallpaper_per_monitor() {
             let dot = (second - 1..=second)
                 .any(|x| (middle - 1..=middle).any(|y| frame.rgb(x, y) == RED));
 
-            frame.rgb(10, 10) == RED && frame.rgb(width + 10, 10) == BLUE && dot
+            frame.rgb(10, 10) == RED
+                && frame.rgb(width + 10, 10) == BLUE
+                && dot
+                && frame.rgb(2 * width + 10, 10) == [0x12, 0x34, 0x56]
         });
     });
 }

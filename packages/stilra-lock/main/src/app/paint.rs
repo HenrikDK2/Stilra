@@ -13,7 +13,7 @@ impl App {
         focused: bool,
         motion: &Sample,
     ) -> Result<usize> {
-        let content = self.screens.content();
+        let content = self.content_to_draw();
         let view = View {
             identity: &self.identity,
             time,
@@ -42,6 +42,9 @@ impl App {
         let painted =
             self.screens
                 .paint_rows(motion.moving, |id, screen, size, scale, memory, rows| {
+                    if content == Some(id) {
+                        self.sign_in.shown(id);
+                    }
                     screen.draw_rows(
                         (sign_in::Surface { size, scale }, rows),
                         memory,

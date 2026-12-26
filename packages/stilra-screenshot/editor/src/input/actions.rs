@@ -1,4 +1,6 @@
 use super::*;
+
+mod crop;
 use crate::{
     destination::Intent,
     toolbar::{DELAYS, OptionsMenu, Stage},
@@ -158,6 +160,14 @@ impl Editor {
             return;
         }
 
+        crop::prepare_switch(
+            action,
+            self.controls.stage,
+            &mut self.selection,
+            &mut self.previous_crop,
+            &mut self.mode,
+        );
+
         let effect = self
             .selection
             .as_ref()
@@ -208,9 +218,6 @@ impl Editor {
                 }
             }
             Action::Mode(mode) => {
-                if let Some(old) = self.selection.take().filter(|s| s.confirmed) {
-                    self.previous_crop = Some((old, self.mode));
-                }
                 self.mode = mode;
                 self.tool = Tool::Select;
                 self.controls.style = false;

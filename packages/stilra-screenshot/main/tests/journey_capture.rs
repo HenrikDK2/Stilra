@@ -118,6 +118,7 @@ fn capture_editor() {
         click(journey, (410, 335), BUTTON_LEFT);
         journey.key("Ctrl+Shift+z");
         journey.until_frame("Redo restores the rectangle", rectangle);
+        interrupt_crop(journey, rectangle);
         journey.key("Tab");
         journey.key("Return");
         journey.until_frame("Region starts a fresh crop", |f| !rectangle(f));
@@ -133,6 +134,33 @@ fn capture_editor() {
         std::fs::rename(path, journey.root().join("region.png")).unwrap();
         window_capture(journey, &folder);
     });
+}
+
+fn interrupt_crop(journey: &mut Journey, rectangle: impl Fn(&stilra_journey::Frame) -> bool) {
+    use stilra_journey::panel::click;
+
+    // Switch to Region, then Select, with the pointer still dragging a new crop.
+    for tabs in [1, 5] {
+        click(journey, (404, 752), BUTTON_LEFT); // Crop
+        journey.pointer_to(850., 300.);
+        journey.button(BUTTON_LEFT, true);
+        journey.pointer_to(980., 420.);
+        for _ in 0..tabs {
+            journey.key("Tab");
+        }
+        journey.key("Return");
+        journey.button(BUTTON_LEFT, false);
+        if tabs == 1 {
+            journey.until_frame("Region leaves the old crop", |f| !rectangle(f));
+            journey.key("Escape");
+        }
+        journey.until_frame("the interrupted crop keeps the mark", &rectangle);
+        journey.key("Ctrl+z");
+        journey.until_frame("Undo after interrupting Crop", |f| !rectangle(f));
+        journey.key("Ctrl+Shift+z");
+        journey.until_frame("Redo after interrupting Crop", &rectangle);
+    }
+    click(journey, (372, 752), BUTTON_LEFT); // Select resets keyboard focus
 }
 
 const CAPTURE_EDITOR_MONITORS: Meta = Meta {

@@ -22,6 +22,7 @@ artwork.
 annotate, blur or crop. **Ctrl+C** copies, **Ctrl+S** saves and **Escape**
 cancels capture and background export before publication. **Shift+Print** saves
 the full output under the pointer. An unavailable named output stops capture. Tab reaches colors and widths. Escape cancels a restarted crop before leaving the editor.
+Switching tools mid-crop or canceling a mode change preserves annotations and undo/redo history.
 Delays allow pointer input through. Window crops stay inside the captured window.
 
 ## Screen sharing

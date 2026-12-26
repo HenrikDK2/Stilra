@@ -33,7 +33,7 @@ An `output` block applies to every display; `output DP-1` targets one. `wallpape
 ## Defaults
 
 Run `stilra config default` or read [default.conf](../../packages/stilra-wm/settings/src/config/default.conf)
-for desktop, input and app settings. `@default` restores a setting's built-in value. For `do-not-disturb`, the last `notifications` value overrides legacy `panel` settings.
+for desktop, input and app settings. `@default` restores a setting's built-in value. In monitor wallpaper blocks, omitted settings inherit shared values. Explicit resets override them. For `do-not-disturb`, the last `notifications` value overrides legacy `panel` settings.
 
 ## Keybinding rules
 
