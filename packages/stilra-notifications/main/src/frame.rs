@@ -33,13 +33,16 @@ pub fn paint(
     inputs: &Inputs<'_>,
 ) -> bool {
     let copied = sprites.is_some_and(|sprites| {
-        sprites.paint(
-            (text, theme, shapes),
-            pixels,
-            (area, scale, stride),
+        let paint = crate::sprites::CardPaint {
+            text,
+            theme,
+            shapes,
             stack,
+            scale,
             inputs,
-        )
+        };
+
+        sprites.paint(paint, pixels, area, stride)
     });
 
     if !copied {

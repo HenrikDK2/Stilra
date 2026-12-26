@@ -33,13 +33,13 @@ struct Action {
 }
 
 /// Shared paint state for the cached and newly rendered cards in one stack.
-struct CardPaint<'a> {
-    text: &'a mut Text,
-    theme: &'a Theme,
-    shapes: &'a mut Shapes,
-    stack: &'a Stack,
-    scale: Scale,
-    inputs: &'a Inputs<'a>,
+pub(crate) struct CardPaint<'a> {
+    pub(crate) text: &'a mut Text,
+    pub(crate) theme: &'a Theme,
+    pub(crate) shapes: &'a mut Shapes,
+    pub(crate) stack: &'a Stack,
+    pub(crate) scale: Scale,
+    pub(crate) inputs: &'a Inputs<'a>,
 }
 
 struct Sprite {
@@ -72,19 +72,26 @@ impl Sprites {
     /// could differ from painting the stack.
     pub fn paint(
         &mut self,
-        (text, theme, shapes): (&mut Text, &Theme, &mut Shapes),
+        mut paint: CardPaint<'_>,
         pixels: &mut [u32],
-        (area, scale, stride): (Rect, Scale, usize),
-        stack: &Stack,
-        inputs: &Inputs<'_>,
+        area: Rect,
+        stride: usize,
     ) -> bool {
+        let CardPaint {
+            theme,
+            stack,
+            scale,
+            inputs,
+            ..
+        } = paint;
+
         let previous = self.drawn.take();
         let previous = previous.filter(|drawn| (drawn.0, drawn.1) == (stride, pixels.len()));
         if !reusable(stack, scale, inputs) {
             return false;
         }
 
-        let setting = (theme.clone(), scale, shapes.frosting());
+        let setting = (theme.clone(), scale, paint.shapes.frosting());
         if self.setting.as_ref() != Some(&setting) {
             self.sprites.clear();
             self.setting = Some(setting);
@@ -96,15 +103,6 @@ impl Sprites {
 
         // A fading card with no bar fill on it is faded as it is copied; the rest are
         // copied, get their bar fills, then fade.
-        let mut paint = CardPaint {
-            text,
-            theme,
-            shapes,
-            stack,
-            scale,
-            inputs,
-        };
-
         let filled = |card: &Card| inputs.fading_fills.iter().any(|f| f.intersects(card.area));
         let fading: Vec<_> = stack
             .cards
