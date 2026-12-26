@@ -1,5 +1,6 @@
 { pkgs, packages, module }:
 let
+  refusedCipher = "AES-256-GCM";
   lan = { address }: { lib, ... }: {
     virtualisation.vlans = [ 1 ];
     networking.interfaces.eth1.ipv4.addresses = lib.mkForce [ { inherit address; prefixLength = 24; } ];
@@ -36,7 +37,13 @@ in pkgs.testers.runNixOSTest {
       networking.nftables.enable = true;
       programs.stilra.enable = true;
       programs.stilra.sambaAdmin.enable = true;
-      services.samba = { enable = true; nmbd.enable = false; winbindd.enable = false; };
+      services.samba = {
+        enable = true;
+        nmbd.enable = false;
+        winbindd.enable = false;
+        # Reserve one valid cipher for the client that must be refused.
+        settings.global."server smb3 encryption algorithms" = "-${refusedCipher}";
+      };
       users.users.alice = { isNormalUser = true; uid = 1000; password = "test"; };
       users.users.bob = { isNormalUser = true; uid = 1001; password = "test"; };
       environment.systemPackages = [ pkgs.samba pkgs.jq ];
@@ -85,10 +92,10 @@ in pkgs.testers.runNixOSTest {
         helper("change", path, device, inode, *(before or empty), *(after or empty))
 
 
-    def smb(node, account, password, command="ls", share="Photos", extra=""):
+    def smb(node, account, password, command="ls", share="Photos", extra="", min_protocol="SMB3"):
         return (
             f"smbclient //192.168.1.2/{share} -U '{account}%{password}' "
-            f"--option='client min protocol=SMB3' {extra} -c '{command}'"
+            f"--option='client min protocol={min_protocol}' {extra} -c '{command}'"
         )
 
 
@@ -311,7 +318,29 @@ in pkgs.testers.runNixOSTest {
                 )
             )
         lan.fail(smb(lan, anna, anna_password, extra="--option='client ntlmv2 auth=no'"))
-        lan.fail(smb(lan, anna, anna_password, extra="--option='client smb encrypt=off'"))
+
+        encryption = server.succeed(
+            "testparm -s --parameter-name='server smb encrypt' /etc/samba/smb.conf 2>/dev/null"
+        )
+        assert encryption.strip() == "required", "Samba must require encryption"
+        status, _ = lan.execute(smb(
+            lan, anna, anna_password, min_protocol="SMB3_11", extra="-m SMB3_11 --client-protection=encrypt",
+        ), timeout=timedelta(seconds=30))
+        assert status == 0, f"Encrypted SMB3.1.1 control failed with status {status}"
+
+        cursor = server.succeed("journalctl -b -n1 --show-cursor -o cat | sed -n 's/^-- cursor: //p'").strip()
+        assert cursor, "Missing journal cursor before encryption refusal"
+        # The client can sign and negotiate SMB3.1.1, but offers no cipher the server accepts.
+        status, _ = lan.execute(smb(
+            lan, anna, anna_password, min_protocol="SMB3_11",
+            extra="-m SMB3_11 --client-protection=sign --option='client smb3 encryption algorithms=${refusedCipher}'",
+        ), timeout=timedelta(seconds=30))
+        assert status != 0, "Samba accepted a client with no shared encryption cipher"
+        server.wait_until_succeeds(
+            f"journalctl -b -u samba-smbd.service --after-cursor={quote(cursor)} -n1 -o cat --no-pager "
+            r"--grep='reject session .*dialect\[0x0311\] as encryption is required' | grep -q 'encryption is required'",
+            timeout=timedelta(seconds=15),
+        )
 
     with subtest("a symlink out of the share is refused"):
         server.succeed(f"ln -s /etc {FOLDER}/escape && chown -h alice {FOLDER}/escape")

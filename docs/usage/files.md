@@ -16,7 +16,7 @@ Breadcrumbs start at Home or drive. Drives that share power offer unmounting wit
 
 **Network** → **Connect to server**, or enter `\\server\share` or `smb://server/share` with **Ctrl+L**. **F5** refreshes, **Esc** cancels.
 
-**Saved** reconnects bookmarks. **This computer** opens local shares. Right-click folders to [share](samba.md), review devices (**Allow**/**Block**) or diagnose disabled sharing.
+**Saved** reconnects bookmarks. **This computer** opens local shares. Folder menus offer [encrypted sharing](samba.md), device controls (**Allow**/**Block**) and diagnostics.
 
 Requires GVfs SMB support ([troubleshooting](troubleshooting.md#network-folders-and-sign-in)).
 
