@@ -87,14 +87,7 @@ let
       time='\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0'
       printf "$time\\1\\0\\$(printf %o $1)\\0\\$2\\0\\0\\0$time\\0\\0\\0\\0\\0\\0\\0\\0" > /dev/input/event0
     }
-    # Checksum of what a monitor shows.
-    picture() {
-      local frame crc rest row
-      row=$(timeout 5 head -n 1 /sys/kernel/debug/dri/0/crtc-$1/crc/data) || return 1
-      read -r frame crc rest <<< "$row"
-      [[ $crc =~ ^[[:xdigit:]]+$ ]] || return 1
-      echo "$crc"
-    }
+    ${builtins.readFile ./monitor-crc.sh}
     exec 3>&1 > /tmp/steps 2>&1
 
     expect "boot with two" "Virtual-1 Virtual-2 2"
@@ -110,11 +103,7 @@ let
     asleep "overview on one of two"
     left=$(picture 0) && right=$(picture 1) || fail "missing overview checksum"
     key 125 0
-    if [ "$first" = "$left" ]; then
-      [ "$second" != "$right" ] || fail "no overview"
-    else
-      [ "$second" = "$right" ] || fail "overview changed both monitors"
-    fi
+    one_monitor_changed "$first" "$second" "$left" "$right" || fail "expected overview on exactly one monitor"
     ! grep "device lost" /tmp/wm.log >&3 || fail "the overview took the renderer"
     kill %%; sleep 2
 

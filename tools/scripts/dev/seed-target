@@ -7,6 +7,12 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 tools=${STILRA_TOOLS_TARGET:-${XDG_CACHE_HOME:-$HOME/.cache}/stilra-tools}
 bin=${STILRA_LAUNCH_BIN:-$tools/debug/stilra-launch}
 if [ -z "${STILRA_LAUNCH_BIN:-}" ]; then
+  # Cargo fingerprints checkout-relative linkers by absolute path. Match
+  # either TOML quote style before building the helper for a futile seed.
+  if [[ -f .cargo/config.toml ]] &&
+     grep -Eq "^[[:space:]]*linker[[:space:]]*=[[:space:]]*[\"'][^/\"']+/" .cargo/config.toml; then
+    exit 0
+  fi
   (cd "$root" && CARGO_TARGET_DIR=$tools cargo build --quiet --locked -p stilra-launch) >&2 || {
     echo "Cargo cache seed skipped: stilra-launch did not build" >&2
     exit 0

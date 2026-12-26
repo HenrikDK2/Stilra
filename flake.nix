@@ -93,10 +93,7 @@
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (libraries ++ [ pkgs.vulkan-loader ]) + ":/run/opengl-driver/lib";
           shellHook = ''
             # A seeded target can have profile directories without a cache tag.
-            # Cargo fingerprints the checkout-relative linker by absolute path.
-            if [ -f .cargo/config.toml ] && grep -Eq '^[[:space:]]*linker[[:space:]]*=[[:space:]]*"tools/scripts/dev/mold-linker"' .cargo/config.toml; then
-              : # seed-target would skip this checkout after building its helper.
-            elif [ -x tools/scripts/dev/seed-target ] && [ ! -e .target/CACHEDIR.TAG ] &&
+            if [ -x tools/scripts/dev/seed-target ] && [ ! -e .target/CACHEDIR.TAG ] &&
                [ ! -e .target/debug ]; then
               tools/scripts/dev/seed-target
             elif [ -f .git ] && [ -d .target/debug/build ]; then

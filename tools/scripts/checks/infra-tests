@@ -12,6 +12,27 @@ fixture() {
   chmod +x "$1"
 }
 
+# VKMS emits prefixed CRCs. A missing read must not count as a change.
+(
+  source nix/tests/monitor-crc.sh
+  timeout() { printf '%s\n' "$row_data"; return "${read_status:-0}"; }
+  row_data='0x000000a1 0x3b12c78f'
+  first=$(picture 0)
+  row_data='0x000000a2 0X0000AABB'
+  second=$(picture 1)
+  [[ $first == 3b12c78f && $second == 0000aabb ]]
+  row_data='100 3B12C78F'
+  [[ $(picture 0) == "$first" ]]
+  one_monitor_changed "$first" "$second" 00 "$second"
+  one_monitor_changed "$first" "$second" "$first" 00
+  if one_monitor_changed "$first" "$second" 00 01; then exit 1; fi
+  if one_monitor_changed "$first" "$second" "$first" "$second"; then exit 1; fi
+  if read_status=124 picture 0; then exit 1; fi
+  for row_data in '' '0x001' '2 0x' '3 0xzz' '4 ?'; do
+    if picture 0; then exit 1; fi
+  done
+)
+
 # A failed generator must never apply partial exports.
 fixture "$tmp/bin/generator" 'echo "export INCOMPLETE=1"; exit 42'
 export STILRA_DEV_BIN=$tmp/bin/generator

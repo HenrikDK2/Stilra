@@ -141,3 +141,47 @@ fn rejected_donor_copy_preserves_existing_cache_and_completion() {
     assert_eq!(marker(&local).0, fixture.head(&local));
     assert!(!local.join(".target/debug/build/local-only").exists());
 }
+
+#[test]
+fn failed_fingerprint_cleanup_cannot_replace_the_local_build() {
+    let fixture = Fixture::new(PLAIN);
+    let (local, donor) = fixture.ready_worktrees();
+    stale_marker(&local, b"previous revision\n");
+    let before = marker(&local);
+    write(&local, ".target/debug/build/local-only", "existing cache");
+    // A directory in place of a stale fingerprint makes unlink fail even for root.
+    let bad = donor.join(".target/debug/build/seed-probe/bad/fingerprint/run-build-script-bad");
+    fs::create_dir_all(&bad).unwrap();
+
+    let error = fixture.seed_failure(&local);
+    assert!(error.contains("Cargo cache seed skipped"), "{error}");
+    assert_eq!(marker(&local), before);
+    assert!(local.join(".target/debug/build/local-only").is_file());
+    assert!(!local.join(".target/debug/build/seed-probe/bad").exists());
+    assert!(bad.is_dir());
+}
+
+#[test]
+fn rejected_sibling_does_not_contribute_files_to_a_primary_seed() {
+    let fixture = Fixture::new(PLAIN);
+    let head = fixture.head(&fixture.primary);
+    fixture.cargo(&fixture.primary, "build", "dev");
+    let local = fixture.worktree("local", &head);
+    let sibling = fixture.worktree("sibling", &head);
+    write(&sibling, ".target/debug/.cargo-build-lock", "");
+    write(&sibling, ".target/debug/build/partial/unit/data", "partial");
+    symlink(
+        "missing",
+        sibling.join(".target/debug/build/partial/unit/link"),
+    )
+    .unwrap();
+
+    fixture.seed(&local);
+    assert_eq!(marker(&local).0, head);
+    assert!(!local.join(".target/debug/build/partial").exists());
+    assert_eq!(
+        seed_support::units(&local),
+        seed_support::units(&fixture.primary)
+    );
+    assert!(fixture.cargo(&local, "build", "dev"));
+}

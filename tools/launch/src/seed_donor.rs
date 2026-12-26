@@ -57,13 +57,13 @@ fn rebase_fingerprints(
     donor: &Packages,
     local: &Packages,
     roots: &[Vec<u8>],
-) {
+) -> Res<()> {
     for package in donor.keys() {
         for unit in subdirs(&build.join(package)) {
             for stale in files_where(&unit.join("fingerprint"), |n| {
                 n.starts_with("run-build-script-")
             }) {
-                let _ = fs::remove_file(stale);
+                fs::remove_file(stale)?;
             }
         }
     }
@@ -90,12 +90,14 @@ fn rebase_fingerprints(
                 })();
 
                 if outcome.is_err() {
-                    let _ = fs::remove_dir_all(&unit);
+                    fs::remove_dir_all(&unit)?;
                     break;
                 }
             }
         }
     }
+
+    Ok(())
 }
 
 /// Cargo drops some compiler-supplied env dependencies from its own dep-info, including paths that
@@ -156,7 +158,7 @@ pub fn copy_donor(
     }
 
     let mut inputs = Inputs::new(primary, worktree);
-    rebase_fingerprints(staged, &mut inputs, donor_packages, local, roots);
+    rebase_fingerprints(staged, &mut inputs, donor_packages, local, roots)?;
 
     if subdirs(staged)
         .iter()

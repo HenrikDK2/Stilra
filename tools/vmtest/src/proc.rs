@@ -4,7 +4,7 @@ use std::io::{self, Read};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 pub struct Captured {
@@ -15,7 +15,21 @@ pub struct Captured {
 }
 
 /// Run `command` with stdout captured (stderr discarded) and kill it after `limit`.
-pub fn capture(mut command: Command, limit: Duration) -> io::Result<Captured> {
+pub fn capture(command: Command, limit: Duration) -> io::Result<Captured> {
+    capture_with(command, limit, |child| {
+        let group = format!("-{}", child.id());
+        Command::new("kill")
+            .args(["-KILL", "--", &group])
+            .status()
+            .map(|status| status.success())
+    })
+}
+
+fn capture_with(
+    mut command: Command,
+    limit: Duration,
+    signal_group: impl FnOnce(&mut Child) -> io::Result<bool>,
+) -> io::Result<Captured> {
     let (mut output, writer) = UnixStream::pair()?;
     let mut child = command
         .stdin(Stdio::null())
@@ -67,13 +81,18 @@ pub fn capture(mut command: Command, limit: Duration) -> io::Result<Captured> {
     })();
 
     if !matches!(result, Ok(Some(_))) {
-        let group = format!("-{}", child.id());
-        let killed = Command::new("kill").args(["-KILL", "--", &group]).status();
-        if !matches!(killed, Ok(status) if status.success()) {
-            child.kill()?;
+        let killed = signal_group(&mut child);
+        // The last group member can exit after the deadline and before kill.
+        // Confirm that exit before accepting a nonzero signal status.
+        let exited = child.try_wait()?.is_some();
+        if !exited {
+            if !matches!(killed, Ok(true)) {
+                child.kill()?;
+            }
+            child.wait()?;
         }
-        child.wait()?;
-        if !killed?.success() {
+
+        if !killed? && !exited {
             return Err(io::Error::other("could not stop collector process group"));
         }
     }
@@ -103,5 +122,34 @@ pub fn error_class(error: &io::Error) -> &'static str {
         io::ErrorKind::PermissionDenied => "PermissionError",
         io::ErrorKind::TimedOut => "TimeoutError",
         _ => "OSError",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exited_group_at_deadline_preserves_partial_output() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "printf partial; exec sleep 60"]);
+        let result = capture_with(command, Duration::from_secs(1), |child| {
+            // Complete the exit in the gap before the group signal is issued.
+            child.kill()?;
+            child.wait()?;
+            Ok(false)
+        })
+        .unwrap();
+        assert!(result.timed_out);
+        assert_eq!(result.status, None);
+        assert_eq!(result.bytes, b"partial");
+    }
+
+    #[test]
+    fn failed_signal_for_a_live_group_is_an_error() {
+        let mut command = Command::new("sleep");
+        command.arg("60");
+        let result = capture_with(command, Duration::ZERO, |_| Ok(false));
+        assert!(matches!(result, Err(error) if error.to_string().contains("could not stop")));
     }
 }

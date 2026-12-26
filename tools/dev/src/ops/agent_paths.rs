@@ -180,7 +180,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("tools/dev/src/ops/agent_paths.rs", CONTEXT),
     ("tools/dev/src/ops/agent_routes.rs", CONTEXT),
     ("tools/dev/tests/harness.rs", CONTEXT),
-    ("tools/dev/src/ops/docs.rs", &[SOURCE_MAP]),
+    ("tools/dev/src/ops/layout_tests.rs", &[SOURCE_MAP]),
     ("tools/bench", PERFORMANCE),
     ("tools/bench/src/stress/hidden", HIDDEN_WORKSPACE),
     ("tools/bench/src/stress/hidden.rs", HIDDEN_WORKSPACE),
@@ -250,4 +250,12 @@ pub fn select(path: &str) -> Vec<&'static str> {
         .filter(|(prefix, _)| path == *prefix || beneath(path, prefix) || beneath(prefix, path))
         .flat_map(|(_, docs)| docs.iter().copied())
         .collect()
+}
+
+#[test]
+fn seek_and_layout_queries_select_their_owning_guides() {
+    assert!(select("packages/stilra-launcher/main/src/main.rs").contains(&CAPTURE));
+    assert!(select("tools/dev/src/ops/layout_tests.rs").contains(&SOURCE_MAP));
+    assert!(select("packages/stilra-wm/journey/src/host.rs").contains(&TESTING[0]));
+    assert!(select("libs/support/fixtures/src/lib.rs").contains(&PERFORMANCE[0]));
 }

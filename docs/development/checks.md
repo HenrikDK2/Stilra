@@ -37,7 +37,7 @@ Gates:
 - `just check`: formatting, lints, packages, tests, journeys, release builds
 - `just full`: uncached gate, extended journeys, NixOS VMs
 
-Verdicts wait for changed host tools. Logs go to `.target/logs/`. [Developer tools](devtools.md) covers log retention and timing validation. Harness edges and hosts: `crates_tables.rs`.
+Verdicts wait for host tool rebuilds. Missing inputs or concurrent source changes invalidate a refresh. Logs go to `.target/logs/`. [Developer tools](devtools.md) covers log retention and timing validation. Harness edges and hosts: `crates_tables.rs`.
 
 ## Build profile
 
