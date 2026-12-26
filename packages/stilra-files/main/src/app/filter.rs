@@ -86,6 +86,7 @@ impl Filter {
             return false;
         }
 
+        self.applied.clear();
         self.matcher = None;
         entries.clear_selection();
 
@@ -98,6 +99,7 @@ impl Filter {
 
     pub fn clear(&mut self) {
         self.query = None;
+        self.applied.clear();
         self.matcher = None;
         self.kept.clear();
         self.original_focus = Focus::default();
@@ -116,4 +118,21 @@ fn caret_selection_and_blur_do_not_refilter() {
     assert!(!filter.text_changed());
     filter.query.as_mut().unwrap().insert('y');
     assert!(filter.text_changed());
+}
+
+#[test]
+fn closing_or_clearing_releases_applied_query() {
+    let mut filter = Filter::default();
+    for close in [true, false] {
+        let mut list = List::default();
+        filter.begin(&list);
+        filter.query.as_mut().unwrap().insert('x');
+        assert!(filter.text_changed());
+        if close {
+            assert!(filter.close(&mut list.entries));
+        } else {
+            filter.clear();
+        }
+        assert!(filter.applied.is_empty());
+    }
 }

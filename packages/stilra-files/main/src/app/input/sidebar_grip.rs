@@ -37,22 +37,10 @@ impl App {
     }
 
     pub(super) fn sidebar_grip_pointer(&mut self, event: PointerEvent) -> bool {
-        if let Some(offset) = self.input.sidebar_drag {
-            match event {
-                PointerEvent::Move { x, .. } => self.resize_sidebar(x + offset),
-                PointerEvent::Leave => self.input.sidebar_drag = None,
-                PointerEvent::Button {
-                    button: BUTTON_LEFT,
-                    pressed: false,
-                    x,
-                    ..
-                } => {
-                    self.resize_sidebar(x + offset);
-                    self.input.sidebar_drag = None;
-                }
-                _ => {}
+        if self.input.sidebar_drag.is_some() {
+            if let Some(edge) = self.input.grip_motion(event) {
+                self.resize_sidebar(edge);
             }
-
             return true;
         }
 

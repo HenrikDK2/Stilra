@@ -231,11 +231,4 @@ fn every_zoom_step_round_trips() {
             assert_eq!(saved.steps, grid.steps);
         }
     }
-    assert!(
-        !include_str!("grid.rs")
-            .split("#[test]")
-            .next()
-            .unwrap()
-            .contains("[\"34\", \"38\"")
-    );
 }

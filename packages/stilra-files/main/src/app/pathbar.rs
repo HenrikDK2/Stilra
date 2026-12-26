@@ -277,8 +277,10 @@ impl super::App {
             EditTarget::Path => self.path_text_changed(true),
             EditTarget::Filter => self.path_text_changed(false),
             EditTarget::Save => {
-                if let Some(picker) = &mut self.picker {
-                    picker.text_changed();
+                if let Some(picker) = &mut self.picker
+                    && let Some(token) = picker.text_changed()
+                {
+                    self.lanes.cancel(token);
                 }
                 self.damage.add(self.layout.footer);
             }

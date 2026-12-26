@@ -19,7 +19,7 @@ impl App {
         }
 
         if role == Role::Main {
-            self.input.sidebar_drag = None;
+            self.input.release_grip();
             self.cancel_menu_probe();
             self.stop_dialog_move();
             self.cancel_marquee();

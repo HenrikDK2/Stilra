@@ -274,8 +274,15 @@ impl Lanes {
             .is_ok()
     }
 
-    pub fn operation(&self, job: Box<Operation>) -> bool {
-        self.operations.submit(Work::Operation(job)).is_ok()
+    /// Return the original job on backpressure so a queued operation keeps its place.
+    pub fn operation(&self, job: Box<Operation>) -> Result<(), Box<Operation>> {
+        use std::sync::mpsc::TrySendError::{Disconnected, Full};
+        self.operations
+            .submit(Work::Operation(job))
+            .map_err(|error| match error {
+                Full(Work::Operation(job)) | Disconnected(Work::Operation(job)) => job,
+                _ => unreachable!("only submitted an operation"),
+            })
     }
 
     pub fn advance(&mut self, now: u64) -> io::Result<Option<u64>> {

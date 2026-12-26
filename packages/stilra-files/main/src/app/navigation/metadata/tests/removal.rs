@@ -84,6 +84,7 @@ fn apply_metadata_rows_pure_zip_deletion_preserves_order_settled_sizes_and_viewp
             column: sort.column,
             change: true,
             scanning: false,
+            size_settled: true,
             visible_rows: &visible_rows,
         },
         |_| {},
@@ -126,6 +127,7 @@ fn apply_metadata_rows_directory_deletion_invalidates_without_spurious_reorder()
             column: sort.column,
             change: true,
             scanning: false,
+            size_settled: false,
             visible_rows: &visible_rows,
         },
         |event| {
@@ -171,6 +173,7 @@ fn apply_metadata_rows_directory_reset_reorders_and_allows_subsequent_resize() {
             column: sort.column,
             change: true,
             scanning: false,
+            size_settled: false,
             visible_rows: &visible_rows,
         },
         |_| {},
@@ -211,6 +214,7 @@ fn apply_metadata_rows_create_and_active_key_change_reorder() {
                 column: col,
                 change: true,
                 scanning: false,
+                size_settled: false,
                 visible_rows: &visible_rows,
             },
             |_| {},
@@ -247,4 +251,40 @@ fn apply_metadata_rows_create_and_active_key_change_reorder() {
         vec![(OsString::from("b.txt"), Some(meta(1, Some(1), Kind::File)))],
     );
     assert!(created.reorder);
+}
+
+#[test]
+fn settled_watch_refresh_keeps_measured_order() {
+    let mut entries = Entries::default();
+    let dir = entries.push("alpha".as_ref(), Kind::Directory).unwrap();
+    entries.set_directory_size(dir, Some(99));
+    entries.view(
+        Sort {
+            column: Column::Size,
+            ..Default::default()
+        },
+        false,
+        "",
+    );
+    let outcome = apply_metadata_rows(
+        &mut entries,
+        vec![("alpha".into(), Some(meta(0, Some(12), Kind::Directory)))],
+        BatchContext {
+            column: Column::Size,
+            change: true,
+            scanning: false,
+            size_settled: true,
+            visible_rows: &HashMap::new(),
+        },
+        |event| {
+            assert!(!matches!(
+                event,
+                super::super::apply::RowEvent::Invalidate { folder: true, .. }
+            ))
+        },
+        |_, _, _| {},
+    );
+    assert!(!outcome.reorder);
+    assert_eq!(entries.size(dir), Some(99));
+    assert!(!entries.needs_directory_size(dir));
 }

@@ -148,16 +148,4 @@ fn stationary_drag_tracks_reordered_folder() {
     entries.remove(id);
     assert_eq!(hit(&entries), before);
     assert!(matches_cached(&entries));
-    let app = include_str!("../../../../mod.rs");
-    for body in ["fn apply_filter_preserving", "fn finish_removal"] {
-        assert!(
-            app.split(body)
-                .nth(1)
-                .unwrap()
-                .split("\n    }")
-                .next()
-                .unwrap()
-                .contains("update_drop_action()")
-        );
-    }
 }

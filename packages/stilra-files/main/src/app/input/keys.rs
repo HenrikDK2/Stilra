@@ -109,8 +109,7 @@ impl App {
         } else if !self.move_cursor(event)
             && let Some(text) = typed(event)
         {
-            self.clear_sidebar_focus();
-            self.filter.begin(&self.list);
+            self.begin_filter();
 
             if let Some(query) = self.filter.query.as_mut() {
                 query.insert(text);
@@ -192,8 +191,7 @@ impl App {
                 if self.filter.close(&mut self.list.entries) {
                     self.query_changed();
                 } else {
-                    self.clear_sidebar_focus();
-                    self.filter.begin(&self.list);
+                    self.begin_filter();
                     self.damage.add(self.layout.path);
                     self.list_changed();
                 }

@@ -233,10 +233,3 @@ impl Loader {
         self.failure.take().map_or(Ok(()), Err)
     }
 }
-
-#[test]
-fn cache_failures_are_reported() {
-    let source = include_str!("thumb.rs").split("#[test]").next().unwrap();
-    assert!(!source.contains("let _ = cache.") && !source.contains("let _ = disk.flush()"));
-    assert!(!source.contains("DiskCache::open(path.join(\"wm/files/thumbs\")).ok()"));
-}

@@ -174,7 +174,13 @@ impl App {
             let operations = self.finish_operations_on_close(now);
             let thumbnails = self.finish_thumbnails_on_close(now);
 
-            if let Some(due) = operations.into_iter().chain(thumbnails).min() {
+            let bookmarks = self.finish_bookmarks_on_close(now);
+            if let Some(due) = operations
+                .into_iter()
+                .chain(thumbnails)
+                .chain(bookmarks)
+                .min()
+            {
                 let loader = self.lanes.advance(now)?;
                 return Ok(ControlFlow::Continue(Some(
                     loader.map_or(due, |loader| due.min(loader)),

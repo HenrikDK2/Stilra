@@ -16,6 +16,7 @@ pub(in crate::app) struct FolderSizes {
     active: Option<Scan>,
     next: Option<usize>,
     unavailable: bool,
+    pub(super) settling_estimates: bool,
 }
 
 impl Default for FolderSizes {
@@ -24,6 +25,7 @@ impl Default for FolderSizes {
             active: None,
             next: Some(0),
             unavailable: false,
+            settling_estimates: false,
         }
     }
 }
@@ -97,6 +99,10 @@ impl App {
         }
 
         let Some(id) = candidate else {
+            if sizes.settling_estimates && self.settings.sort.column == Column::Size {
+                self.navigation.size_settled = true;
+                sizes.settling_estimates = false;
+            }
             return;
         };
 
@@ -144,17 +150,19 @@ impl App {
             return;
         }
 
-        let blank = self.list.entries.size(scan.id).is_none();
-
-        let movement = self.list.entries.set_directory_size(scan.id, bytes);
-
-        if blank && bytes.is_none() {
+        let Some((blank, movement)) = record_measurement(
+            &mut self.list.entries,
+            scan.id,
+            bytes,
+            self.navigation.size_settled,
+            || {
+                if let Some(viewport) = &mut self.window.viewport {
+                    viewport.invalidate();
+                }
+            },
+        ) else {
             return;
-        }
-
-        if let Some(viewport) = &mut self.window.viewport {
-            viewport.invalidate();
-        }
+        };
         let rows = self.list.entries.visible();
         let visible = self.layout.list.visible(rows.len(), self.list.scroll);
 
@@ -198,5 +206,60 @@ fn moved_row(row: usize, from: usize, to: usize) -> usize {
         row + 1
     } else {
         row
+    }
+}
+
+type Movement = Option<(usize, usize)>;
+
+fn record_measurement(
+    entries: &mut files_core::Entries,
+    id: EntryId,
+    bytes: Option<u64>,
+    settled: bool,
+    invalidate: impl FnOnce(),
+) -> Option<(bool, Movement)> {
+    let blank = entries.size(id).is_none();
+    let movement = if settled {
+        entries.set_directory_size_in_place(id, bytes);
+        None
+    } else {
+        entries.set_directory_size(id, bytes)
+    };
+    if blank && bytes.is_none() {
+        return None;
+    }
+    invalidate();
+    Some((blank, movement))
+}
+
+#[test]
+fn offscreen_estimate_reorders_and_invalidates_while_settled_scan_stays_put() {
+    use files_core::{Entries, Kind, Sort};
+    for settled in [false, true] {
+        let mut entries = Entries::default();
+        let dirs =
+            ["a", "b", "c"].map(|name| entries.push(name.as_ref(), Kind::Directory).unwrap());
+        for (id, bytes) in dirs.into_iter().zip([1, 2, 3]) {
+            entries.estimate_directory_size(id, bytes);
+        }
+        entries.view(
+            Sort {
+                column: Column::Size,
+                ..Default::default()
+            },
+            false,
+            "",
+        );
+        let mut invalidated = false;
+        let (_, movement) = record_measurement(&mut entries, dirs[1], Some(4), settled, || {
+            invalidated = true
+        })
+        .unwrap();
+        assert!(invalidated);
+        assert_eq!(entries.visible()[0], dirs[0]);
+        assert_eq!(movement, (!settled).then_some((1, 2)));
+        assert_eq!(entries.visible()[if settled { 1 } else { 2 }], dirs[1]);
+        assert_eq!(entries.size(dirs[1]), Some(4));
+        assert!(!entries.needs_directory_size(dirs[1]));
     }
 }

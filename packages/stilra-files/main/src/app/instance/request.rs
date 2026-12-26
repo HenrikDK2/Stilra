@@ -125,9 +125,7 @@ impl App {
                 return;
             }
 
-            if self.navigation.installed_generation == Some(self.navigation.generation)
-                && self.current() == request.directory
-            {
+            if self.navigation.installed(&request.directory) {
                 self.reveal_requested(&request.names);
 
                 if request.properties {

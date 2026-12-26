@@ -194,7 +194,7 @@ fn uids(directory: &str) -> impl Iterator<Item = u32> {
 pub fn load() -> io::Result<State> {
     let mut trusted = BTreeMap::new();
     for uid in uids(trust::NETWORKS) {
-        let list = trust::decode(&root_read(&trust::path(uid))?).unwrap_or_default();
+        let list = trusted_networks(&root_read(&trust::path(uid))?)?;
         trusted.insert(uid, list);
     }
     let networks = stilra_sys::fs::read_regular_limited(Path::new(reach::REACH), LIMIT)
@@ -208,7 +208,7 @@ pub fn load() -> io::Result<State> {
         waiting: waiting_devices(&root_read(Path::new(devices::WAITING))?)?,
         bans: Bans::decode(&root_read(Path::new(devices::BANS))?).ok_or_else(invalid)?,
         trusted,
-        known: known::decode(&root_read(Path::new(known::KNOWN))?).unwrap_or_default(),
+        known: known_devices(&root_read(Path::new(known::KNOWN))?)?,
         networks,
         shares: super::exports()?
             .iter()
@@ -307,4 +307,20 @@ fn waiting_devices(bytes: &[u8]) -> io::Result<devices::Pins> {
 fn invalid_waiting_devices_cannot_publish_an_empty_view() {
     assert!(waiting_devices(b"").unwrap().is_empty());
     assert!(waiting_devices(b"damaged").is_err());
+}
+
+fn trusted_networks(bytes: &[u8]) -> io::Result<Vec<trust::Trusted>> {
+    trust::decode(bytes).ok_or_else(invalid)
+}
+
+fn known_devices(bytes: &[u8]) -> io::Result<known::KnownDevices> {
+    known::decode(bytes).ok_or_else(invalid)
+}
+
+#[test]
+fn corrupt_network_or_sighting_state_cannot_publish_empty_lists() {
+    assert!(trusted_networks(b"broken").is_err());
+    assert!(known_devices(b"broken").is_err());
+    assert!(known_devices(b"").unwrap().is_empty());
+    assert!(trusted_networks(br#"{"private":[]}"#).unwrap().is_empty());
 }

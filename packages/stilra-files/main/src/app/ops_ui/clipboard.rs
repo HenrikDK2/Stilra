@@ -24,7 +24,7 @@ impl Operations {
 
 impl App {
     pub(in super::super) fn paste_into(&mut self, folder: PathBuf) {
-        if self.ops.waiting.len() == QUEUE_LIMIT {
+        if self.ops.waiting.len() >= QUEUE_LIMIT {
             self.report("Operations queue is full".into());
             return;
         }
@@ -148,4 +148,16 @@ impl App {
             ));
         }
     }
+}
+
+#[test]
+fn independent_loader_tokens_cannot_consume_a_paste() {
+    let mut ops = Operations::default();
+    let paste = crate::app::next_token();
+    let busy_scan = crate::app::next_token();
+    ops.waiting.push_back(super::queue::Waiting::Paste(paste));
+    assert_ne!(busy_scan, TOKEN);
+    assert!(!ops.resolve_paste(busy_scan, None));
+    assert!(!ops.resolve_paste(TOKEN, None));
+    assert!(ops.resolve_paste(paste, None));
 }

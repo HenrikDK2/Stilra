@@ -201,9 +201,7 @@ impl App {
             job.answer(answer, all);
             self.ops.dialog = None;
             self.ops.sheet = false;
-            if !self.submit_operation(job) {
-                self.start_operation();
-            }
+            self.resume_job(job);
             self.operation_damage();
         }
     }

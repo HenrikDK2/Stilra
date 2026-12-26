@@ -2,6 +2,7 @@ mod folder_sizes;
 mod metadata;
 mod missed;
 mod size_cache;
+mod visits;
 mod watches;
 
 use std::{
@@ -106,6 +107,7 @@ impl Navigation {
     }
 
     pub fn show(&mut self, pending: Visit) {
+        self.installed_generation = Some(self.generation);
         if pending.path != self.history.path() {
             self.changed.clear();
         }
@@ -170,14 +172,17 @@ impl App {
             Task::List(path.clone(), self.settings.sort)
         };
 
-        if !self.lanes.load(next, device, Priority::Listing, task) {
+        let queued = self.lanes.load(next, device, Priority::Listing, task);
+        if let Err(message) = visits::accept_visit(queued, &path, || {
+            self.cancel_marquee();
+            self.dismiss_name();
+            self.cancel_save_check();
+            self.ops.created = None;
+        }) {
             self.started = true;
-            self.report(format!("Could not queue listing for {}", path.display()));
+            self.report(message);
             return;
         }
-        self.cancel_marquee();
-        self.dismiss_name();
-        self.ops.created = None;
         self.lanes.cancel(self.navigation.generation);
         if !matches!(direction, Direction::Reload) {
             let current = self.navigation.history.path();
@@ -222,31 +227,18 @@ impl App {
         result: std::io::Result<Entries>,
         watch: Option<WatchId>,
     ) {
-        if generation != self.navigation.generation {
-            self.navigation.retired.extend(watch);
-            self.release_directory_watches();
-            return;
-        }
-
-        let Some(visit) = self.navigation.pending.take() else {
-            return;
-        };
-
-        let sized = visit.sized;
-
-        match result {
-            Ok(entries) => {
-                if sized {
-                    self.navigation.size_cache.remember(&visit.path, &entries);
-                }
-
+        match self.navigation.complete_listing(generation, result) {
+            Ok(Some((visit, entries))) => {
                 self.install_listing(visit, entries, watch);
-                self.navigation.size_settled = sized;
             }
-            Err(error) => {
-                self.navigation.failed(&visit);
+            Ok(None) => {
                 self.navigation.retired.extend(watch);
-                self.report(format!("Could not open {}: {error}", visit.path.display()));
+                self.release_directory_watches();
+                return;
+            }
+            Err(message) => {
+                self.navigation.retired.extend(watch);
+                self.report(message);
                 self.pathbar.failed = self.pathbar.edit.is_some();
                 self.started = true;
                 self.invalidate();
@@ -289,7 +281,6 @@ impl App {
         self.dismiss_name();
         self.list.reset_for_visit(entries, reload);
         self.queue_file_types();
-        self.navigation.installed_generation = Some(self.navigation.generation);
         self.reset_thumbnails();
         self.filter.clear();
         self.pathbar.edit = None;

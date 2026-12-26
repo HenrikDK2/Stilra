@@ -38,6 +38,6 @@ Auto-refresh only advertisement roots, serially and briefly. Preserve edits, URI
 
 ## Archive availability
 
-Confirm missing tools before disabling actions. Invalidate results/replies for changed programs. Recheck before extraction. Ignore relative PATH entries.
+Confirm missing tools before disabling actions. Invalidate results/replies for changed programs. Reloads keep results of unchanged programs. Recheck before extraction. Ignore relative PATH entries.
 
 **Create archive** shows source, size when known and icon. **Format** opens upward. Keep errors/collisions inline. Encryption locks ZIP. Preserve grouped masked passwords, submission and cancellation.

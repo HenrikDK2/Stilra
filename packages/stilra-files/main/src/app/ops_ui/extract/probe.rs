@@ -3,12 +3,7 @@ use crate::app::menu::MenuKind;
 use files_ops::loader::FileAction;
 impl App {
     pub(in crate::app) fn cancel_menu_probe(&mut self) {
-        if let Some((token, ..)) = self
-            .ops
-            .archive
-            .probe
-            .take_if(|(_, _, _, intent)| matches!(intent, ArchiveIntent::Menu { .. }))
-        {
+        if let Some(token) = self.ops.archive.cancel_menu() {
             self.lanes.cancel(token);
         }
     }
@@ -37,38 +32,21 @@ impl App {
         path: PathBuf,
         action: FileAction,
     ) {
-        if !self
-            .ops
-            .archive
-            .probe
-            .as_ref()
-            .is_some_and(|(request, generation, pending, intent)| {
-                *request == token
-                    && *generation == self.navigation.generation
-                    && *pending == path
-                    && matches!(intent, ArchiveIntent::Folder)
-                        == matches!(action, FileAction::ArchiveOnly(_))
-            })
-        {
+        let Some(intent) = self.ops.archive.take_reply(
+            token,
+            self.navigation.generation,
+            &path,
+            matches!(action, FileAction::ArchiveOnly(_)),
+            &self.list.entries,
+        ) else {
             return;
-        }
-
-        let (_, _, _, intent) = self.ops.archive.probe.take().expect("matching probe");
-
+        };
         match (intent, action) {
             (ArchiveIntent::Open, action) => self.open_with_default(path, action),
             (ArchiveIntent::Folder, FileAction::ArchiveOnly(Some(stamp))) => {
                 self.begin_extract(path, ExtractAction::ChooseFolder(stamp));
             }
             (ArchiveIntent::Menu { at, serial, shift }, action) => {
-                let entries = &self.list.entries;
-                if !path
-                    .file_name()
-                    .and_then(|name| entries.find(name))
-                    .is_some_and(|id| entries.selected(id) && entries.visible().contains(&id))
-                {
-                    return;
-                }
                 let enabled = self.archiver_available();
 
                 let kind = if let FileAction::Extract(stamp) = action {
@@ -92,4 +70,71 @@ impl App {
             _ => {}
         }
     }
+}
+
+impl super::ArchiveUi {
+    fn cancel_menu(&mut self) -> Option<u64> {
+        self.probe
+            .take_if(|(_, _, _, intent)| matches!(intent, ArchiveIntent::Menu { .. }))
+            .map(|probe| probe.0)
+    }
+
+    fn take_reply(
+        &mut self,
+        token: u64,
+        generation: u64,
+        path: &std::path::Path,
+        archive_only: bool,
+        entries: &files_core::Entries,
+    ) -> Option<ArchiveIntent> {
+        let (_, _, _, intent) = self.probe.take_if(|(request, listing, pending, intent)| {
+            *request == token
+                && *listing == generation
+                && pending == path
+                && matches!(intent, ArchiveIntent::Folder) == archive_only
+        })?;
+        if matches!(intent, ArchiveIntent::Menu { .. }) {
+            let id = entries.find(path.file_name()?)?;
+            if !entries.selected(id) || !entries.visible().contains(&id) {
+                return None;
+            }
+        }
+        Some(intent)
+    }
+}
+
+#[test]
+fn dismissed_or_reselected_archive_probe_cannot_reopen_menu() {
+    use files_core::{Entries, Kind};
+    let mut entries = Entries::default();
+    let id = entries.push("a.zip".as_ref(), Kind::File).unwrap();
+    let other = entries.push("b.zip".as_ref(), Kind::File).unwrap();
+    entries.view(Default::default(), false, "");
+    entries.select(id, false);
+    let path = std::path::Path::new("/tmp/a.zip");
+    let probe = || {
+        Some((
+            7,
+            3,
+            path.to_owned(),
+            ArchiveIntent::Menu {
+                at: (0, 0),
+                serial: 2,
+                shift: false,
+            },
+        ))
+    };
+    let mut ui = super::ArchiveUi {
+        probe: probe(),
+        ..Default::default()
+    };
+    assert_eq!(ui.cancel_menu(), Some(7));
+    assert!(ui.take_reply(7, 3, path, false, &entries).is_none());
+    ui.probe = probe();
+    assert!(ui.take_reply(7, 4, path, false, &entries).is_none());
+    entries.select(other, false);
+    assert!(ui.take_reply(7, 3, path, false, &entries).is_none());
+    entries.select(id, false);
+    ui.probe = probe();
+    assert!(ui.take_reply(7, 3, path, false, &entries).is_some());
 }

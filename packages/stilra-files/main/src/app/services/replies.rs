@@ -76,6 +76,11 @@ impl App {
     }
 
     pub(super) fn reply(&mut self, reply: Reply) {
+        // Launch and default-app work share the operation lane. Their completion
+        // frees a slot for a previously accepted job that encountered backpressure.
+        if !self.window.closed && matches!(&reply, Reply::Started(_) | Reply::DefaultSaved(_)) {
+            self.start_operation();
+        }
         match reply {
             Reply::Sharing(token, path, action, result) => {
                 self.lanes.sharing_finished();
@@ -99,7 +104,9 @@ impl App {
                 result,
             } => {
                 self.lanes.finished(worker);
-                self.write_bookmark();
+                if !self.window.closed {
+                    self.write_bookmark();
+                }
                 self.services.retry_devices(
                     &mut self.lanes,
                     &self.mounts,

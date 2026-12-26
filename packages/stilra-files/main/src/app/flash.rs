@@ -1,6 +1,8 @@
 mod paint;
 mod pointer;
 mod sheet;
+mod step;
+use step::Step;
 
 pub(super) use pointer::TargetHit;
 use sheet::{card, target_row};
@@ -35,15 +37,6 @@ struct Dialog {
     first: usize,
     step: Step,
     buttons: ConfirmDialog,
-}
-
-enum Step {
-    Pick,
-    Confirm(Target),
-    Active(Target, Option<Progress>),
-    Cancelling,
-    Finished(Option<Target>, String),
-    Ejecting(Target),
 }
 
 impl Flash {
@@ -102,7 +95,7 @@ impl App {
         self.flash
             .dialog
             .as_ref()
-            .is_some_and(|dialog| matches!(dialog.step, Step::Cancelling))
+            .is_some_and(|dialog| dialog.step.waiting_for_ack())
     }
 
     fn flash_update(&mut self) {
@@ -191,19 +184,14 @@ impl App {
         };
 
         if decision == Decision::Cancel {
-            match dialog.step {
-                Step::Active(..) | Step::Ejecting(_) => {
-                    dialog.session.cancel();
-                    dialog.step = Step::Cancelling;
-                }
-                Step::Cancelling => {}
-                Step::Confirm(_) => {
+            if !dialog.step.cancel_writer(|| dialog.session.cancel()) {
+                if matches!(dialog.step, Step::Confirm(_)) {
                     dialog.step = Step::Pick;
                     dialog.buttons = ConfirmDialog::new();
+                } else {
+                    self.flash.dialog = None;
                 }
-                _ => self.flash.dialog = None,
             }
-
             return;
         }
 
@@ -329,13 +317,8 @@ impl Dialog {
     }
 
     fn finish(&mut self, label: String, trace: &super::Trace) {
-        let target = match &self.step {
-            Step::Active(target, _) | Step::Ejecting(target) => Some(target.clone()),
-            _ => None,
-        };
-
         trace.emit(format_args!("files-flash-result {label}"));
-        self.step = Step::Finished(target, label);
+        self.step.finish(label);
         self.buttons = ConfirmDialog::new();
     }
 }

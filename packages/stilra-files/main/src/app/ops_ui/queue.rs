@@ -64,74 +64,77 @@ impl App {
     }
 
     pub(super) fn enqueue(&mut self, job: Job) -> bool {
-        if self.ops.waiting.len() == QUEUE_LIMIT {
+        if self.ops.waiting.len() >= QUEUE_LIMIT {
             self.report("Operations queue is full".into());
             return false;
         }
 
         self.status.clear();
-        self.ops.waiting.push_back(Waiting::Job(Box::new(job)));
-        let accepted = self.start_operation();
+        let accepted = self.dispatch_operation(Some(Box::new(job)));
         self.damage.add(self.layout.footer);
         accepted
     }
 
-    pub(super) fn start_operation(&mut self) -> bool {
-        let mut rejected = false;
-        let accepted = self.ops.start_operation(|job| {
-            self.trace
-                .emit(format_args!("files-op-start kind={}", job.kind.label()));
-            let submitted = self.lanes.operation(job);
-            rejected |= !submitted;
-            submitted
-        });
-        if rejected {
-            self.report("Could not submit file operation".into());
-        }
-        accepted
+    pub(in crate::app) fn start_operation(&mut self) {
+        self.dispatch_operation(None);
     }
 
-    pub(super) fn submit_operation(&mut self, job: Box<Job>) -> bool {
-        let accepted = self
-            .ops
-            .submit_operation(job, |job| self.lanes.operation(job));
+    fn dispatch_operation(&mut self, incoming: Option<Box<Job>>) -> bool {
+        let accepted = self.ops.start_operation(incoming, |job| {
+            let kind = job.kind;
+            self.lanes.operation(job)?;
+            self.trace
+                .emit(format_args!("files-op-start kind={}", kind.label()));
+            Ok(())
+        });
         if !accepted {
             self.report("Could not submit file operation".into());
         }
         accepted
     }
+
+    pub(super) fn resume_job(&mut self, job: Box<Job>) {
+        self.ops.active = None;
+        self.ops.waiting.push_front(Waiting::Job(job));
+        self.start_operation();
+    }
 }
 
 impl super::Operations {
-    fn start_operation(&mut self, mut submit: impl FnMut(Box<Job>) -> bool) -> bool {
-        let mut accepted = true;
-        while self.active.is_none()
-            && let Some(job) = self.next_job()
-        {
-            accepted = self.submit_operation(job, &mut submit);
-        }
-        accepted
-    }
-
-    fn submit_operation(&mut self, job: Box<Job>, submit: impl FnOnce(Box<Job>) -> bool) -> bool {
+    fn start_operation(
+        &mut self,
+        incoming: Option<Box<Job>>,
+        submit: impl FnOnce(Box<Job>) -> Result<(), Box<Job>>,
+    ) -> bool {
+        let direct = incoming.is_some();
+        let job = if let Some(job) = incoming {
+            if self.active.is_some() || !self.waiting.is_empty() {
+                self.waiting.push_back(Waiting::Job(job));
+                return true;
+            }
+            job
+        } else {
+            if self.active.is_some() {
+                return true;
+            }
+            let Some(job) = self.next_job() else {
+                return true;
+            };
+            job
+        };
         let active = Active {
             kind: job.kind,
             progress: job.progress.clone(),
             total: job.total,
         };
-        if submit(job) {
-            self.active = Some(active);
-            return true;
+        if let Err(job) = submit(job) {
+            if !direct {
+                self.waiting.push_front(Waiting::Job(job));
+            }
+            return false;
         }
-        self.active = None;
-        if self
-            .created
-            .as_ref()
-            .is_some_and(|created| std::sync::Arc::ptr_eq(&created.progress, &active.progress))
-        {
-            self.created = None;
-        }
-        false
+        self.active = Some(active);
+        true
     }
 }
 
@@ -141,7 +144,16 @@ mod tests {
     use files_ops::fileops::Kind;
 
     #[test]
-    fn saturated_lane_rejects_drop_and_drains_in_order() {
+    fn rejected_direct_drop_is_never_replayed() {
+        let mut ops = super::super::Operations::default();
+        let job = Box::new(Job::new(Kind::Move, vec![], None));
+        assert!(!ops.start_operation(Some(job), Err));
+        assert!(ops.waiting.is_empty() && ops.active.is_none());
+        assert!(ops.start_operation(None, |_| panic!("replayed rejected drop")));
+    }
+
+    #[test]
+    fn saturated_lane_retains_waiting_jobs_in_order() {
         let mut ops = super::super::Operations::default();
         for kind in [Kind::Move, Kind::Undo, Kind::Redo] {
             ops.waiting
@@ -149,14 +161,22 @@ mod tests {
         }
         ops.waiting.push_back(Waiting::Paste(42));
         let mut submitted = Vec::new();
-        assert!(!ops.start_operation(|job| {
+        assert!(!ops.start_operation(None, |job| {
             submitted.push(job.kind);
-            false
+            Err(job)
         }));
-        assert!(submitted == [Kind::Move, Kind::Undo, Kind::Redo]);
+        assert!(submitted == [Kind::Move]);
+        assert_eq!(ops.waiting.len(), 4);
         assert!(ops.active.is_none());
         assert!(ops.resolve_paste(42, Some(Box::new(Job::new(Kind::Copy, vec![], None)))));
-        assert!(ops.start_operation(|_| true));
+        for expected in [Kind::Move, Kind::Undo, Kind::Redo] {
+            assert!(ops.start_operation(None, |job| {
+                assert!(job.kind == expected);
+                Ok(())
+            }));
+            ops.active = None;
+        }
+        assert!(ops.start_operation(None, |_| Ok(())));
         assert!(
             ops.active
                 .as_ref()

@@ -120,10 +120,12 @@ impl Picker {
         self.save.as_mut().map(save::Save::text_edit)
     }
 
-    pub fn text_changed(&mut self) {
-        if let Some(save) = &mut self.save {
-            save.changed();
-        }
+    pub fn text_changed(&mut self) -> Option<u64> {
+        self.save.as_mut()?.changed()
+    }
+
+    pub fn cancel_save_check(&mut self) -> Option<u64> {
+        self.save.as_mut()?.cancel_check()
     }
 
     fn label(&self, index: usize) -> &str {

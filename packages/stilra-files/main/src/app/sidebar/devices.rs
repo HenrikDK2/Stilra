@@ -1,5 +1,7 @@
 use crate::app::sidebar::Sections;
 mod events;
+#[cfg(test)]
+mod raster;
 mod rows;
 
 use std::{collections::BTreeMap, path::PathBuf};

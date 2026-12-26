@@ -78,38 +78,6 @@ impl App {
         })
     }
 
-    pub(in crate::app) fn save_checked(
-        &mut self,
-        token: u64,
-        path: PathBuf,
-        result: std::io::Result<bool>,
-    ) {
-        if self.window.closed
-            || self.navigation.pending.is_some()
-            || path.parent() != Some(self.current())
-        {
-            return;
-        }
-        let Some(picker) = &mut self.picker else {
-            return;
-        };
-        let Some(save) = &mut picker.save else {
-            return;
-        };
-        if save.pending != Some((token, self.navigation.generation, picker.filter))
-            || save.filename().and_then(Path::file_name) != path.file_name()
-        {
-            return;
-        }
-        save.pending = None;
-        match result {
-            Ok(true) => save.confirm_replacement(path),
-            Ok(false) => self.finish_save(path),
-            Err(error) => self.report(format!("{error} ({})", path.display())),
-        }
-        self.invalidate();
-    }
-
     pub(in crate::app) fn confirm_picker(&mut self, activated: Option<PathBuf>) {
         if self.window.closed || self.navigation.pending.is_some() {
             return;
@@ -123,6 +91,9 @@ impl App {
             let folder = self.current().to_owned();
             let picker = self.picker.as_mut().expect("active picker");
             let save = picker.save.as_mut().expect("save mode");
+            if let Some(token) = save.cancel_check() {
+                self.lanes.cancel(token);
+            }
             if let Some(path) = activated {
                 if let Some(name) = path.file_name() {
                     *save = super::save::Save::new(name);
@@ -131,7 +102,6 @@ impl App {
             } else if let Some(name) = save.filename() {
                 self.status.clear();
                 let path = folder.join(name);
-                save.pending = None;
                 let token = crate::app::next_token();
                 if self.lanes.load(
                     token,
@@ -139,7 +109,7 @@ impl App {
                     files_ops::lanes::Priority::Visible,
                     files_ops::loader::Task::CheckSave(path),
                 ) {
-                    save.pending = Some((token, self.navigation.generation, picker.filter));
+                    save.checking((token, self.navigation.generation, picker.filter));
                 } else {
                     self.report("Could not queue save check".into());
                 }
@@ -235,7 +205,7 @@ impl App {
         }
     }
 
-    fn finish_save(&mut self, path: PathBuf) {
+    pub(super) fn finish_save(&mut self, path: PathBuf) {
         self.picker
             .as_mut()
             .expect("active picker")
@@ -317,6 +287,7 @@ impl App {
     }
 
     fn reset_picker_filter(&mut self) {
+        self.cancel_save_check();
         self.list.entries.clear_selection();
         self.list.cursor = None;
         self.list.anchor = None;

@@ -20,7 +20,14 @@ const BATCH: usize = 32;
 /// What a key resolved to.
 struct Resolved {
     category: FileCategory,
-    art: Option<Arc<str>>,
+    art: Option<Artwork>,
+}
+
+// The painter retains a strong reference for each cached raster. A weak
+// reference detects eviction without adding another owner of those rasters.
+struct Artwork {
+    name: Box<str>,
+    retained: std::sync::Weak<str>,
 }
 
 #[derive(Default)]
@@ -69,7 +76,9 @@ impl FileTypes {
         let resolved = key(name, &mut buffer).and_then(|key| self.known.get(key));
 
         match resolved {
-            Some(Resolved { category, art }) => (art.as_deref(), glyph(*category)),
+            Some(Resolved { category, art }) => {
+                (art.as_ref().map(|art| art.name.as_ref()), glyph(*category))
+            }
             None => (None, glyph(file_category(name))),
         }
     }
@@ -92,7 +101,14 @@ impl FileTypes {
                 && !asked.contains(key)
             {
                 asked.insert(key.into());
-                fresh.push(key.to_owned());
+                if self.known.get(key).is_none_or(|resolved| {
+                    resolved
+                        .art
+                        .as_ref()
+                        .is_some_and(|art| art.retained.strong_count() == 0)
+                }) {
+                    fresh.push(key.to_owned());
+                }
             }
         }
 
@@ -108,7 +124,10 @@ impl FileTypes {
             if !self.requested.contains(resolved.key.as_str()) {
                 continue;
             }
-            let name = resolved.art.as_ref().map(|art| art.name().clone());
+            let name = resolved.art.as_ref().map(|art| Artwork {
+                name: art.name().as_ref().into(),
+                retained: Arc::downgrade(art.name()),
+            });
             self.known.insert(
                 resolved.key.into(),
                 Resolved {
@@ -131,4 +150,38 @@ fn later_and_returning_types_can_request_evicted_art() {
     for key in ["later.pdf", "x.0"] {
         assert_eq!(types.unresolved([key, key].into_iter()).concat().len(), 1);
     }
+}
+
+#[test]
+fn resolved_generic_type_is_not_requeued_on_reload() {
+    let mut types = FileTypes::default();
+    types.known.insert(
+        ".txt".into(),
+        Resolved {
+            category: FileCategory::Text,
+            art: None,
+        },
+    );
+    assert!(types.unresolved(["note.txt"].into_iter()).is_empty());
+}
+#[test]
+fn reload_only_requeues_evicted_artwork() {
+    let mut types = FileTypes::default();
+    let cached: Arc<str> = "text-plain".into();
+    types.known.insert(
+        ".txt".into(),
+        Resolved {
+            category: FileCategory::Text,
+            art: Some(Artwork {
+                name: cached.as_ref().into(),
+                retained: Arc::downgrade(&cached),
+            }),
+        },
+    );
+    assert!(types.unresolved(["a.txt"].into_iter()).is_empty());
+    drop(cached);
+    assert_eq!(
+        types.unresolved(["a.txt", "b.txt"].into_iter()).concat(),
+        [".txt"]
+    );
 }

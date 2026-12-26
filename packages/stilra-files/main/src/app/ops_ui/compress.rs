@@ -318,7 +318,7 @@ impl App {
             return;
         }
 
-        if self.ops.waiting.len() == super::QUEUE_LIMIT {
+        if self.ops.waiting.len() >= super::QUEUE_LIMIT {
             self.report("Operations queue is full".into());
             return;
         }

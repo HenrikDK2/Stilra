@@ -18,13 +18,15 @@ fn listing() -> Entries {
     entries
 }
 
-const QUERIES: [&str; 5] = ["img_2", "2026_0", "2026_00", "2026_003", "2026_00"];
+#[path = "listing/edits.rs"]
+mod edits;
+use edits::QUERIES;
 
 fn refilter(duplicate: bool) -> impl FnMut() -> usize {
     let mut entries = if duplicate {
         let mut entries = Entries::default();
         for index in 0..FILES {
-            let name = format!("IMG_2026_{:07}.jpg", index / 2);
+            let name = edits::duplicate_name(index);
             entries
                 .push(name.as_ref(), Kind::File)
                 .expect("duplicate basename");

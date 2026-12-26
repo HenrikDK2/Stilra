@@ -287,6 +287,3 @@ pub fn run_picker(
 ) -> std::io::Result<()> {
     instance::run_picker(config, request)
 }
-
-#[cfg(test)]
-mod event_order;

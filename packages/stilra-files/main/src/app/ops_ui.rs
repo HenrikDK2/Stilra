@@ -1,5 +1,6 @@
 mod clipboard;
 mod compress;
+mod creation;
 mod dialog;
 mod extract;
 mod field;
@@ -142,14 +143,7 @@ impl App {
                 self.ops.dialog = Some(Dialog::conflict(details));
             }
             Notice::Error(error) => {
-                if self
-                    .ops
-                    .created
-                    .as_ref()
-                    .is_some_and(|created| Arc::ptr_eq(&created.progress, &job.progress))
-                {
-                    self.ops.created = None;
-                }
+                self.settle_creation(&job, false);
                 let source = job.failed_source.as_deref();
                 self.trace.emit(format_args!("files-op-error {error}"));
                 self.report(format!("Could not {}: {error}", job.kind.label()));
@@ -168,19 +162,7 @@ impl App {
                 self.ops.dialog = Some(dialog);
             }
             Notice::Done(status) => {
-                if let Some(created) = self
-                    .ops
-                    .created
-                    .as_mut()
-                    .filter(|created| Arc::ptr_eq(&created.progress, &job.progress))
-                {
-                    if status == "ok" && job.completed == job.total {
-                        created.completed = true;
-                        self.select_created();
-                    } else {
-                        self.ops.created = None;
-                    }
-                }
+                self.settle_creation(&job, status == "ok" && job.completed == job.total);
                 self.trace.emit(format_args!(
                     "files-op-done kind={} status={status}",
                     job.kind.label()

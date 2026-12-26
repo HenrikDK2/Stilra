@@ -4,15 +4,12 @@ mod gap;
 mod input;
 mod pin;
 mod store;
+mod writes;
 
 use std::{collections::VecDeque, path::PathBuf};
 
 use files_core::bookmarks::Bookmark;
-use files_ops::{
-    lanes::Priority,
-    loader::{BookmarkResult, Task},
-    places::Place,
-};
+use files_ops::{loader::BookmarkResult, places::Place};
 
 use stilra_app::ui::{Brush, IconKind, Rect, TextEdit, text::Style, widgets::TextField};
 
@@ -31,6 +28,7 @@ pub(in crate::app) struct Editor {
     undo: Option<(PathBuf, usize, Bookmark)>,
     pending: VecDeque<(PathBuf, Edit)>,
     writing: Option<(PathBuf, bool)>,
+    rejected_until: Option<u64>,
 }
 
 #[derive(Clone, Copy)]
@@ -207,26 +205,6 @@ impl App {
         self.write_bookmark();
     }
 
-    pub(in crate::app) fn write_bookmark(&mut self) {
-        let editor = &mut self.sidebar.edits;
-
-        if editor.writing.is_none()
-            && let Some((file, edit)) = editor.pending.front().cloned()
-        {
-            let restoring = matches!(edit, Edit::Restore(..));
-            let target = file.clone();
-            let task = Task::BookmarkEdit(Box::new(move || edit.write(&target)));
-
-            if self.lanes.load(EDIT_TOKEN, None, Priority::Visible, task) {
-                editor.pending.pop_front();
-                editor.writing = Some((file, restoring));
-            } else {
-                self.report("Bookmark loader is busy".into());
-                self.close_bookmark_gap();
-            }
-        }
-    }
-
     pub(in crate::app) fn bookmark_edited(&mut self, result: BookmarkResult) {
         if let Some((file, restoring)) = self.sidebar.edits.writing.take() {
             match result {
@@ -251,13 +229,4 @@ impl App {
         self.queue_places();
         self.write_bookmark();
     }
-}
-
-#[test]
-fn rejected_bookmark_remains_outstanding_on_close() {
-    let mut editor = Editor::default();
-    editor
-        .pending
-        .push_back(("/tmp/bookmarks".into(), Edit::Remove("/tmp/gone".into())));
-    assert!(editor.writing());
 }
