@@ -1,10 +1,12 @@
-use std::time::{Duration, Instant};
-
 use crate::{Cap, FillRule, Mask, Path};
 
 /// The working buffers of a mask that was drawn into.
 fn scratch(mask: &Mask) -> &crate::path::Scratch {
     mask.scratch.as_ref().expect("the mask was drawn into")
+}
+
+thread_local! {
+    pub(super) static SORT_COST: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Builds a path with `pairs * 2` edges that mutually cross at distinct y values inside
@@ -30,15 +32,14 @@ fn crossing_mesh(pairs: usize, width: f32, height: f32) -> Path {
 }
 
 #[test]
-fn hostile_crossing_segments_exhaust_budget_quickly() {
+fn hostile_crossing_segments_exhaust_budget_with_bounded_sorts() {
     // 4000 mutually crossing edges inside a single pixel row (y = 0..1).
     let path = crossing_mesh(2000, 16.0, 1.0);
     let mut mask = Mask::new(16, 16);
     mask.limit_curve_points(2 << 20);
 
-    let start = Instant::now();
+    SORT_COST.set(0);
     mask.fill(&path, FillRule::NonZero);
-    let elapsed = start.elapsed();
 
     assert!(
         mask.curve_points_exhausted(),
@@ -49,20 +50,20 @@ fn hostile_crossing_segments_exhaust_budget_quickly() {
         "strips stack must be empty after early abort"
     );
     assert!(
-        elapsed < Duration::from_millis(100),
-        "hostile crossing fill took {elapsed:?}, expected <100ms"
+        (1..=2 << 20).contains(&SORT_COST.get()),
+        "{}",
+        SORT_COST.get()
     );
 }
 
 #[test]
-fn unbudgeted_hostile_crossing_segments_degrade_and_complete_fast() {
+fn unbudgeted_hostile_crossing_segments_degrade_with_bounded_sorts() {
     // Same hostile mesh without `limit_curve_points` (e.g. font/UI callers).
     let path = crossing_mesh(2000, 16.0, 1.0);
     let mut mask = Mask::new(16, 16);
 
-    let start = Instant::now();
+    SORT_COST.set(0);
     mask.fill(&path, FillRule::NonZero);
-    let elapsed = start.elapsed();
 
     assert!(scratch(&mask).scan.strips.is_empty());
     assert!(
@@ -75,8 +76,10 @@ fn unbudgeted_hostile_crossing_segments_degrade_and_complete_fast() {
         "midpoint fallback should still produce coverage on row 0"
     );
     assert!(
-        elapsed < Duration::from_millis(100),
-        "unbudgeted hostile crossing fill took {elapsed:?}, expected <100ms"
+        (1..=(2 * super::rasterizer::MAX_ROW_CROSSING_SPLITS + 1) * 4000 * 12)
+            .contains(&SORT_COST.get()),
+        "{}",
+        SORT_COST.get()
     );
 }
 
@@ -236,14 +239,14 @@ fn non_crossing_dense_vertex_row_is_budgeted() {
     let mut mask = Mask::new(16, 16);
     mask.limit_curve_points(2 << 20);
 
-    let start = Instant::now();
+    SORT_COST.set(0);
     mask.fill(&path, FillRule::NonZero);
-    let elapsed = start.elapsed();
 
     assert!(mask.curve_points_exhausted());
     assert!(
-        elapsed < Duration::from_millis(100),
-        "dense vertex row took {elapsed:?}, expected <100ms"
+        (1..=2 << 20).contains(&SORT_COST.get()),
+        "{}",
+        SORT_COST.get()
     );
 }
 
@@ -333,4 +336,23 @@ fn partly_covered_columns_at_both_ends_of_a_span_are_stored() {
         mask.pixels,
         [0, 191, 255, 255, 255, 255, 128, 0, 0].repeat(2)
     );
+}
+
+#[test]
+fn stroke_allowance_survives_scratch_release_and_stops_before_retracing() {
+    let mut mask = Mask::new(8, 8);
+    let mut path = Path::new();
+    for _ in 0..1000 {
+        path.move_to(1., 1.);
+        path.line_to(6., 6.);
+    }
+    mask.limit_curve_points(32);
+    mask.release_scratch();
+    mask.stroke(&path, 1., Cap::Butt);
+    assert!(mask.curve_points_exhausted());
+    assert!(scratch(&mask).stroke.outline.commands.len() <= 32);
+    mask.release_scratch();
+    mask.fill(&path, FillRule::NonZero);
+    assert!(mask.curve_points_exhausted());
+    assert_eq!(mask.pixels, [0; 64]);
 }

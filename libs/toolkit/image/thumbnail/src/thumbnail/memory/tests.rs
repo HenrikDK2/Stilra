@@ -78,3 +78,21 @@ fn trim_after_mark_preserves_miss_recency_and_replacements() {
     check(&mut cache, 32, 8000);
     assert!(cache.touch(30));
 }
+
+#[test]
+fn byte_shrink_inspects_once_and_oversize_keeps_hot_tiles() {
+    let mut cache = populated();
+    check(&mut cache, 512, 256);
+    assert_eq!(cache.inspections, 512);
+    let before = (cache.bytes, cache.recency(), cache.entries.len());
+    cache.insert(
+        999,
+        Some(Tile {
+            pixels: vec![0; 65].into_boxed_slice(),
+            size: (65, 1),
+            source_pixels: 65,
+        }),
+    );
+    assert_eq!(before, (cache.bytes, cache.recency(), cache.entries.len()));
+    assert!(cache.get(511).is_some());
+}

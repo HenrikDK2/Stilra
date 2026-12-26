@@ -78,10 +78,10 @@ fn serve_with(
     for stream in listener.incoming() {
         let admitted = stream.and_then(|stream| {
             let uid = account(&stream)?;
-            let pass = gate.admit(uid).ok_or_else(|| {
-                let _ = (&stream).write_all(b"B");
-                super::invalid("busy")
-            })?;
+            let Some(pass) = gate.admit(uid) else {
+                (&stream).write_all(b"B")?;
+                return Err(super::invalid("busy"));
+            };
 
             Ok((stream, uid, pass))
         });
@@ -112,37 +112,52 @@ fn serve_with(
 
 /// Remove temporary files that an interrupted write left in the accounts' directories.
 pub fn sweep(directory: &Path) {
-    let Ok(accounts) = fs::read_dir(directory) else {
-        return;
+    let accounts = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return,
+        Err(error) => return report_sweep(&error),
     };
-
-    for account in accounts.flatten() {
-        let Some(uid) = account.file_name().to_str().and_then(|n| n.parse().ok()) else {
-            continue;
-        };
-        let Ok(account) = account_directory(directory, uid, false) else {
-            continue;
-        };
-        let Ok(entries) = fs::read_dir(&account) else {
-            continue;
-        };
-
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-
-            if orphan(&name) {
-                let _ = fs::remove_file(entry.path());
-            }
+    for account in accounts {
+        if let Err(error) = account.and_then(|entry| sweep_account(directory, &entry)) {
+            report_sweep(&error);
         }
     }
 }
 
-/// A temporary name from `AtomicWrite`: `.<output>.tmp-<pid>-<serial>`.
+fn report_sweep(error: &io::Error) {
+    eprintln!("Could not clean up wallpaper frames: {error}");
+}
+
+fn sweep_account(directory: &Path, entry: &fs::DirEntry) -> io::Result<()> {
+    let Some(uid) = entry.file_name().to_str().and_then(|n| n.parse().ok()) else {
+        return Ok(());
+    };
+    let (_handle, account) = account_directory(directory, uid, false)?;
+    for item in fs::read_dir(account)? {
+        let item = item?;
+        if item.file_name().to_str().is_some_and(orphan) && item.file_type()?.is_file() {
+            fs::remove_file(item.path())?;
+        }
+    }
+    Ok(())
+}
+
 fn orphan(name: &str) -> bool {
     name.strip_prefix('.')
-        .and_then(|rest| rest.split_once(".tmp-"))
-        .is_some_and(|(output, _)| valid_name(output))
+        .and_then(|rest| rest.rsplit_once(".tmp-"))
+        .is_some_and(|(output, suffix)| {
+            let Some((pid, serial)) = suffix.split_once('-') else {
+                return false;
+            };
+            let canonical = |n: &str| {
+                n.as_bytes().iter().all(u8::is_ascii_digit) && (n == "0" || !n.starts_with('0'))
+            };
+            valid_name(output)
+                && canonical(pid)
+                && pid.parse::<u32>().is_ok_and(|v| v > 0)
+                && canonical(serial)
+                && serial.parse::<u64>().is_ok()
+        })
 }
 
 #[cfg(test)]

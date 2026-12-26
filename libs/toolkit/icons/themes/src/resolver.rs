@@ -34,9 +34,25 @@ impl IconLookup {
         self.finish(load)
     }
 
+    /// Read the theme chain on first use and return the number of loaded themes.
+    pub fn load_themes(&mut self) -> usize {
+        self.0.themes.parts().0.len()
+    }
+
     /// Find a theme file for a caller with its own bounded decoder.
     /// Untrusted names may only identify a single component.
     pub fn theme_path(&mut self, name: &str, side: u32) -> Option<PathBuf> {
+        self.theme_map(name, side, |path| Some(path.to_owned()))
+    }
+
+    /// Try each theme candidate in order, preserving the caller's decoder
+    /// and resource limits. A rejected file advances to the next candidate.
+    pub fn theme_map<T>(
+        &mut self,
+        name: &str,
+        side: u32,
+        mut decode: impl FnMut(&Path) -> Option<T>,
+    ) -> Option<T> {
         if !theme::is_plain_name(name) {
             return None;
         }
@@ -44,7 +60,11 @@ impl IconLookup {
         loop {
             let (chain, pixmaps) = self.0.themes.parts();
             match search.step(chain, pixmaps, &mut 128) {
-                Step::Found(path) => return Some(path),
+                Step::Found(path) => {
+                    if let Some(value) = decode(&path) {
+                        return Some(value);
+                    }
+                }
                 Step::Missing => return None,
                 Step::Pending => (),
             }
@@ -186,10 +206,10 @@ impl Resolver {
             };
 
             if let Some(path) = path {
-                if let Some(raster) = load::load(&path, pixel_size) {
+                if let Some((raster, source)) = load::load_stamped(&path, pixel_size) {
                     if !candidate.is_absolute() {
                         let key = disk::key(strip_extension(name), load.size, load.scale, true);
-                        self.themes.store(&key, Some((&path, &raster)));
+                        self.themes.store(&key, Some((&path, &raster, &source)));
                     }
 
                     return LoadStep::Decoded(raster);

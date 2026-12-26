@@ -80,6 +80,7 @@ fn covers(dirs: &[DirStamp], roots: &[PathBuf]) -> bool {
 #[derive(Default)]
 pub(super) struct Snapshot {
     /// The scanned roots, in search order.
+    pub incomplete: bool,
     pub roots: Vec<PathBuf>,
     /// Every directory stat'd, including roots reached twice.
     pub dirs: Vec<DirStamp>,
@@ -87,40 +88,11 @@ pub(super) struct Snapshot {
 }
 
 impl Snapshot {
-    /// The snapshot at `path`; malformed lines are skipped.
+    /// Read a complete snapshot. A malformed record invalidates the entire file.
     pub fn read(path: &Path) -> Option<Self> {
-        let content = fs::read_to_string(path).ok()?;
-        let mut snapshot = Self::default();
-
-        for line in content.lines() {
-            let fields: Vec<_> = line.split('\t').collect();
-
-            match fields[..] {
-                ["R", root] => snapshot.roots.push(root.into()),
-                ["D", path, device, inode, seconds, nanoseconds] => {
-                    let fields = [path, device, inode, seconds, nanoseconds];
-                    snapshot.dirs.extend(DirStamp::parse(fields));
-                }
-                ["F", path, stamp, family, style, aliases] => {
-                    snapshot.records.insert(
-                        path.into(),
-                        Record {
-                            stamp: stamp.into(),
-                            family: family.into(),
-                            style: style.into(),
-                            aliases: aliases.into(),
-                        },
-                    );
-                }
-                _ => {}
-            }
-        }
-
-        Some(snapshot)
+        Self::parse(path, false, |_, _| true)
     }
 
-    /// Whether the cached records still describe `roots`: same roots, every
-    /// cached directory unchanged, and no missing root has appeared.
     pub fn is_current(&self, roots: &[PathBuf]) -> bool {
         self.roots == roots
             && self.dirs.iter().all(DirStamp::is_current)
@@ -138,7 +110,18 @@ impl Snapshot {
         roots: &[PathBuf],
         wanted: impl Fn(&str, &str) -> bool,
     ) -> Option<Self> {
-        let content = fs::read_to_string(path).ok()?;
+        let snapshot = Self::parse(path, true, wanted)?;
+        let same = snapshot.roots == roots && snapshot.dirs.iter().all(DirStamp::is_current);
+        (same && covers(&snapshot.dirs, roots)).then_some(snapshot)
+    }
+
+    fn parse(path: &Path, current: bool, wanted: impl Fn(&str, &str) -> bool) -> Option<Self> {
+        let mut content = String::new();
+        std::io::Read::read_to_string(&mut stilra_sys::fs::open_regular(path).ok()?, &mut content)
+            .ok()?;
+        if !content.ends_with('\n') {
+            return None;
+        }
         let mut snapshot = Self::default();
 
         for line in content.lines() {
@@ -155,7 +138,7 @@ impl Snapshot {
                     let (path, stamp) = (Path::new(field()?), field()?);
                     let (family, style, aliases) = (field()?, field()?, field()?);
 
-                    if !is_file_current(path, stamp) {
+                    if current && !is_file_current(path, stamp) {
                         return None;
                     }
 
@@ -166,22 +149,22 @@ impl Snapshot {
                             style: style.into(),
                             aliases: aliases.into(),
                         };
-                        snapshot.records.insert(path.into(), record);
+                        if snapshot.records.insert(path.into(), record).is_some() {
+                            return None;
+                        }
                     }
                 }
                 _ => return None,
             }
+            if field().is_some() {
+                return None;
+            }
         }
-
-        let same = snapshot.roots == roots && snapshot.dirs.iter().all(DirStamp::is_current);
-        (same && covers(&snapshot.dirs, roots)).then_some(snapshot)
+        Some(snapshot)
     }
 
-    /// Write atomically through a temporary file. A name that cannot be
-    /// stored without ambiguity would silently drop a font on the next warm
-    /// start, so such a snapshot writes no cache.
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        if !self.is_storable() || self.has_racy_directory() {
+        if self.incomplete || !self.is_storable() || self.has_racy_directory() {
             return Ok(());
         }
 

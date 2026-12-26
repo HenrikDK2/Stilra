@@ -42,6 +42,8 @@ pub struct GlyphCache {
     index: HashMap<CacheKey, u32>,
     bytes: usize,
     clock: u64,
+    // Borrowed result only, never looked up or admitted to the LRU.
+    transient: Option<Bitmap>,
 }
 
 impl Bitmap {
@@ -51,9 +53,9 @@ impl Bitmap {
 }
 
 impl GlyphCache {
-    /// Bytes reserved for cached coverage masks.
+    /// Bytes held by admitted glyphs and any last oversized borrowed result.
     pub fn retained_bytes(&self) -> usize {
-        self.bytes
+        self.bytes + self.transient.as_ref().map_or(0, Bitmap::bytes)
     }
 
     pub fn new(capacity: usize) -> Self {
@@ -63,6 +65,7 @@ impl GlyphCache {
             index: HashMap::new(),
             bytes: 0,
             clock: 0,
+            transient: None,
         }
     }
 
@@ -74,9 +77,11 @@ impl GlyphCache {
         self.index.clear();
         self.index.shrink_to_fit();
         self.bytes = 0;
+        self.transient = None;
     }
 
     pub fn get(&mut self, face: &Face<'_>, id: u16, quarter: u8, darken: bool) -> Option<&Bitmap> {
+        self.transient = None;
         if self.capacity == 0 {
             return None;
         }
@@ -101,6 +106,9 @@ impl GlyphCache {
             None => {
                 let bitmap = face.raster(id, quarter, darken)?;
                 let size = bitmap.bytes();
+                if size > BYTE_BUDGET {
+                    return Some(self.transient.insert(bitmap));
+                }
 
                 while !self.entries.is_empty()
                     && (self.entries.len() >= self.capacity || self.bytes + size > BYTE_BUDGET)
@@ -142,4 +150,38 @@ impl GlyphCache {
             self.index.insert(moved.key, oldest as u32);
         }
     }
+}
+
+#[test]
+fn oversize_mask_is_served_once_without_evicting_hot_entries() {
+    let mut data = include_bytes!("../tests/fixtures/NotoSans.ttf").to_vec();
+    let head = crate::read::table_range(&data, b"head").unwrap().start;
+    data[head + 18..head + 20].copy_from_slice(&640u16.to_be_bytes());
+    let font = crate::Font::parse_owned(data).unwrap();
+    let small = Face::new(&font, 16., 400, false).unwrap();
+    let large = Face::new(&font, 1024., 400, false).unwrap();
+    let id = font.glyph('W').unwrap();
+    let mut cache = GlyphCache::new(1);
+    let first = cache
+        .get(&small, id, 0, false)
+        .unwrap()
+        .mask
+        .pixels
+        .as_ptr();
+    let bytes = cache.retained_bytes();
+    let oversized = cache.get(&large, id, 0, false).unwrap().bytes();
+    assert!(oversized > BYTE_BUDGET);
+    assert_eq!(cache.bytes, bytes);
+    assert_eq!(cache.retained_bytes(), bytes + oversized);
+    assert_eq!(
+        cache
+            .get(&small, id, 0, false)
+            .unwrap()
+            .mask
+            .pixels
+            .as_ptr(),
+        first
+    );
+    assert!(cache.transient.is_none());
+    assert_eq!(cache.retained_bytes(), bytes);
 }

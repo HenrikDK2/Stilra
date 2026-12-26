@@ -50,11 +50,10 @@ impl<K: Copy + Eq + Hash> TileCache<K> {
     pub fn resize(&mut self, max_entries: usize, max_bytes: usize) {
         self.max_entries = max_entries;
         self.max_bytes = max_bytes;
-        // Keep ordinary inserts and small shrinks allocation-free. Sort only
-        // when a resize guarantees at least eight victims.
+        // Sort once for bulk count trims or a byte reduction with unknown victim count.
+        let bulk = self.entries.len().saturating_sub(max_entries) >= 8 || self.bytes > max_bytes;
         // opt-switch: owner=image since=2026-12-20
-        if self.entries.len().saturating_sub(max_entries) >= 8 && stilra_sys::opt!("tile-bulk-trim")
-        {
+        if bulk && stilra_sys::opt!("tile-bulk-trim") {
             stilra_sys::opt_active!("tile-bulk-trim");
             #[cfg(test)]
             {
@@ -113,6 +112,12 @@ impl<K: Copy + Eq + Hash> TileCache<K> {
     }
 
     pub fn insert(&mut self, key: K, tile: Option<Tile>) {
+        if tile
+            .as_ref()
+            .is_some_and(|tile| tile.bytes() > self.max_bytes)
+        {
+            return;
+        }
         self.remove(key);
         self.tick += 1;
         self.bytes += tile.as_ref().map_or(0, Tile::bytes);

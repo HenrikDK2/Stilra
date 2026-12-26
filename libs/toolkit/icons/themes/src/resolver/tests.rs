@@ -12,7 +12,7 @@ fn named_icons_try_the_next_format_after_a_decode_failure() {
     fs::create_dir_all(&apps).unwrap();
     fs::write(
         root.join("index.theme"),
-        "[Icon Theme]\nDirectories=16/apps\n[16/apps]\nSize=16\n",
+        "[Icon Theme]\nDirectories=16/apps,32/apps\n[16/apps]\nSize=16\n[32/apps]\nSize=32\n",
     )
     .unwrap();
     fs::write(apps.join("sample.png"), []).unwrap();
@@ -20,6 +20,10 @@ fn named_icons_try_the_next_format_after_a_decode_failure() {
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"><rect width="1" height="1" fill="#ff0000"/></svg>"##,
     ).unwrap();
     fs::write(apps.join("empty.png"), []).unwrap();
+    let later = root.join("32/apps");
+    fs::create_dir_all(&later).unwrap();
+    fs::write(apps.join("other.png"), b"broken").unwrap();
+    fs::copy(apps.join("sample.svg"), later.join("other.svg")).unwrap();
     let mut lookup = super::IconLookup(Resolver {
         themes: crate::themes::Themes::with_chain(
             crate::theme::chain(&["theme"], &[stage.path().to_path_buf()]),
@@ -28,7 +32,38 @@ fn named_icons_try_the_next_format_after_a_decode_failure() {
         applications: (Desktop::NONE.applications)(),
     });
 
+    let mut attempts = Vec::new();
+    let mut preview = |limit| {
+        lookup.theme_map("sample", 16, |path| {
+            attempts.push(path.to_owned());
+            let bytes = stilra_sys::fs::read_regular_limited(path, limit).ok()?;
+            crate::decode_icon(&bytes, 16)
+        })
+    };
+    assert!(preview(1).is_none());
+    let tile = preview(4096).unwrap();
+    assert_eq!(
+        attempts,
+        [
+            apps.join("sample.png"),
+            apps.join("sample.svg"),
+            apps.join("sample.png"),
+            apps.join("sample.svg")
+        ]
+    );
     let raster = lookup.named("sample", 16, 1).unwrap();
+    assert_eq!(tile.pixels, raster.pixels);
+    let mut paths = Vec::new();
+    let other = lookup
+        .theme_map("other", 16, |path| {
+            paths.push(path.to_owned());
+            let bytes = stilra_sys::fs::read_regular_limited(path, 4096).ok()?;
+            crate::decode_icon(&bytes, 16)
+        })
+        .unwrap();
+    assert_eq!(paths, [apps.join("other.png"), later.join("other.svg")]);
+    assert_eq!(other.pixels, raster.pixels);
+    assert_eq!(other.pixels, lookup.named("other", 16, 1).unwrap().pixels);
     assert_eq!(raster.side, 16);
     assert_eq!(raster.pixels[0], 0xffff0000);
     assert!(lookup.named("empty", 16, 1).is_none());
@@ -198,8 +233,18 @@ fn queue_completion_publishes_the_last_miss_without_an_extra_load() {
     while icons.has_pending() {
         icons.load_next();
     }
+    drop(icons); // Drain the production background writer on shutdown.
     assert!(matches!(
         open().get(&crate::disk::key("missing", 16, 1, true)),
         crate::disk::Cached::Missing
     ));
+}
+
+#[test]
+fn explicit_theme_load_materializes_the_lazy_chain() {
+    let mut lookup = super::IconLookup::new(Desktop::NONE);
+    assert!(!lookup.0.themes.is_read());
+    let count = lookup.load_themes();
+    assert!(lookup.0.themes.is_read());
+    assert_eq!(lookup.0.themes.parts().0.len(), count);
 }

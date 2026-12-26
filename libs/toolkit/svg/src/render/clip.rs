@@ -38,6 +38,7 @@ impl<'a> Renderer<'a, '_> {
         let matrix = matrix.then_after(own.unwrap_or(Matrix::IDENTITY));
         let mut coverage = vec![0; self.width as usize * self.height as usize];
 
+        let mut fractional_overlap = false;
         for child in clip_path.elements() {
             // Each child costs a mask fill and a full-canvas union.
             self.visits = self.visits.saturating_add(1);
@@ -59,10 +60,27 @@ impl<'a> Renderer<'a, '_> {
             }
 
             for (total, &value) in coverage.iter_mut().zip(&self.mask.pixels) {
+                fractional_overlap |= (1..255).contains(total) && (1..255).contains(&value);
                 *total = (*total).max(value);
             }
         }
 
+        if fractional_overlap && !self.exhausted() {
+            // Keep the cheap path for disjoint masks. Replay only when coverage
+            // values cannot distinguish overlap from complementary areas.
+            self.charge(2);
+            let mut mask = std::mem::take(&mut self.mask);
+            let paths = clip_path.elements().filter_map(|child| {
+                if self.exhausted() {
+                    return None;
+                }
+                self.clip_shape(child, matrix)
+                    .map(|(geometry, rule)| (geometry.path, rule))
+            });
+            mask.fill_union(paths);
+            coverage.copy_from_slice(&mask.pixels);
+            self.mask = mask;
+        }
         Some(coverage)
     }
 }

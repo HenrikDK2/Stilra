@@ -21,7 +21,7 @@ use reader::read_tile;
 pub use reader::{ReadTile, TileRead};
 
 /// Identifies the tile format and how its pixels were made; a new value drops every old tile.
-const MAGIC: [u8; 4] = *b"ST02";
+const MAGIC: [u8; 4] = *b"ST03";
 const HEADER_BYTES: u64 = 16;
 /// Enough metadata for hundreds of thousands of tiles; larger indexes are rebuilt.
 const MAX_INDEX_BYTES: u64 = 16 << 20;

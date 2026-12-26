@@ -34,9 +34,9 @@ use std::sync::Arc;
 use stilra_raster::Canvas;
 
 pub use file_art::{FileArt, FileArtCache};
-pub use file_symbols::FileSymbols;
+pub use file_symbols::{ALL_SIDES, FileSymbols, LIST_SIDES, TILE_SIDES};
 pub use hold::{FIRST_FRAME_LIMIT_NS, Hold};
-pub use load::Raster;
+pub use load::{Raster, decode as decode_icon};
 pub use resolver::IconLookup;
 pub use stilra_icons_pixels::PixelIcon;
 pub use window::{ProcessIcons, WindowIcon};
@@ -165,6 +165,7 @@ impl Icons {
         source_side: u32,
         bounds: stilra_raster::Rect,
     ) -> bool {
+        let source_side = source_side.clamp(1, 512);
         let side = source_side as usize;
 
         if let Some(icon) = self
@@ -182,6 +183,7 @@ impl Icons {
             return false;
         };
 
+        let side = raster.side as usize;
         canvas.blit_premultiplied(&raster.pixels, (side, side), bounds);
 
         true

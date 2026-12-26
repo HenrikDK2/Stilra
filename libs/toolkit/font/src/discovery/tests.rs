@@ -68,3 +68,60 @@ fn the_index_of_an_app_knows_its_own_families_only() {
     let index = FontIndex::scan_for(&roots, Some(&cache), &["Mine"]);
     assert!(index.resolve("Inter", "Regular").is_some());
 }
+
+#[test]
+fn both_readers_reject_a_truncated_last_record_and_retry_partial_fonts() {
+    let dir =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".font-copy-").unwrap();
+    let roots = [dir.path().join("fonts")];
+    fs::create_dir(&roots[0]).unwrap();
+    let path = roots[0].join("n.ttf");
+    let cache = dir.path().join("cache");
+    fs::write(&path, &NOTO[..64]).unwrap();
+    fs::File::open(&roots[0])
+        .unwrap()
+        .set_modified(UNIX_EPOCH)
+        .unwrap();
+    assert!(FontIndex::scan(&roots, Some(&cache)).records.is_empty());
+    fs::write(&path, NOTO).unwrap();
+    assert_eq!(
+        families(&FontIndex::scan(&roots, Some(&cache))),
+        ["Noto Sans"]
+    );
+    let whole = fs::read_to_string(&cache).unwrap();
+    for filtered in [false, true] {
+        for cut in [whole.rfind('\t').unwrap(), whole.len() - 2] {
+            fs::write(&cache, &whole[..cut]).unwrap();
+            let index = if filtered {
+                FontIndex::scan_for(&roots, Some(&cache), &[])
+            } else {
+                FontIndex::scan(&roots, Some(&cache))
+            };
+            assert_eq!(families(&index), ["Noto Sans"]);
+            assert_eq!(fs::read_to_string(&cache).unwrap(), whole);
+        }
+    }
+}
+
+#[test]
+fn same_index_revalidates_held_faces() {
+    let dir =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".font-reload-").unwrap();
+    let path = dir.path().join("n.ttf");
+    fs::write(&path, NOTO).unwrap();
+    let index = FontIndex::scan(&[dir.path().to_owned()], None);
+    let load = |i: &FontIndex| i.load(path.to_str().unwrap(), "Regular").unwrap();
+    let old = load(&index);
+    let replacement = dir.path().join("replacement");
+    fs::write(&replacement, INTER).unwrap();
+    fs::rename(replacement, &path).unwrap();
+    let new = load(&index);
+    assert_ne!(old.inner.data.len(), new.inner.data.len());
+    assert_eq!(
+        new.inner.data.len(),
+        load(&FontIndex::scan(&[dir.path().to_owned()], None))
+            .inner
+            .data
+            .len()
+    );
+}

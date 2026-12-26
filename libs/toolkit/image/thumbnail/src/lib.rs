@@ -2,8 +2,6 @@
 #![forbid(unsafe_code)]
 
 use stilra_image_api::{Error, Image, JPEG_SOI, PNG_SIGNATURE, dimensions};
-use stilra_image_decode::{
-    JpegScale, decode, decode_jpeg, ico, jpeg_metadata, png, source_size, webp,
-};
+use stilra_image_decode::{JpegFrame, JpegScale, decode, ico, png, source_size, webp};
 
 pub mod thumbnail;

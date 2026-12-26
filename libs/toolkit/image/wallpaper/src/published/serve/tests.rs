@@ -131,7 +131,26 @@ fn sweep_removes_only_orphaned_temporary_frames() {
     fs::create_dir_all(&foreign).unwrap();
     fs::write(foreign.join(".DP-1.tmp-1-1"), b"x").unwrap();
 
+    let keep = [
+        ".x.tmp-",
+        ".x.tmp-1-a",
+        ".x.tmp-1-2-extra",
+        ".x.tmp-00-2",
+        ".x.tmp-0-0",
+        ".x.tmp-+1-1",
+        ".x.tmp-1-18446744073709551616",
+        "DP.tmp-1-2",
+    ];
+    for name in keep {
+        fs::write(account.join(name), b"x").unwrap();
+    }
+    let nested = account.join(".DP.tmp-old.tmp-1-2");
+    fs::write(&nested, b"x").unwrap();
     sweep(&directory);
+    for name in keep {
+        assert!(account.join(name).exists(), "{name}");
+    }
+    assert!(!nested.exists());
 
     assert!(account.join("DP-1").exists());
     assert!(!account.join(".DP-1.tmp-42-0").exists());

@@ -162,10 +162,7 @@ impl Png {
 /// Compresses the image in bands, one thread per band beyond the first.
 fn encode_bands(image: &Raster<'_>, channels: Channels, effort: Effort) -> Vec<Band> {
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    let count = threads
-        .min(MAX_THREADS)
-        .min(image.height / MIN_BAND_ROWS)
-        .max(1);
+    let count = band_count(image.width, image.height, threads);
 
     let ranges: Vec<_> = (0..count)
         .map(|index| image.height * index / count..image.height * (index + 1) / count)
@@ -254,4 +251,18 @@ fn chunk_start(file: &mut Vec<u8>, kind: &[u8; 4], length: usize) -> usize {
 fn chunk_end(file: &mut Vec<u8>, typed_start: usize) {
     let crc = crc32(&file[typed_start..]);
     file.extend_from_slice(&crc.to_be_bytes());
+}
+
+fn band_count(width: usize, height: usize, threads: usize) -> usize {
+    threads
+        .min(MAX_THREADS)
+        .min(height / MIN_BAND_ROWS)
+        .min(width * height / band::BLOCK_TOKENS)
+        .max(1)
+}
+
+#[test]
+fn thin_bands_need_enough_pixels() {
+    assert_eq!(band_count(1, 4096, 8), 1);
+    assert_eq!(band_count(1024, 512, 8), 8);
 }

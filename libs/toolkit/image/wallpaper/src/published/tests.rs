@@ -186,6 +186,14 @@ fn a_ninth_output_replaces_the_oldest_frame() {
         age(&name, 100);
     }
 
+    let incomplete = header(2, 2);
+    assert!(raw(&directory, message("DP-99", &incomplete)).is_err());
+    let saved = read_account(&directory, me());
+    assert_eq!(saved.len(), MAX_OUTPUTS);
+    for (i, (name, image)) in saved.iter().enumerate() {
+        assert_eq!(*name, format!("DP-{i}"));
+        assert_eq!(image.pixels, frame.pixels);
+    }
     age("DP-5", 200);
     exchange(&directory, "DP-0", &frame).unwrap();
     assert!(

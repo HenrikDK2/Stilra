@@ -2,8 +2,10 @@ use stilra_raster::IconKind;
 
 use super::{DEFAULT_THEME, load::Raster, themes::Themes};
 
-const SMALL: u32 = 48;
-const TILE_SIDES: &[u32] = &[64, 74, 92];
+pub const ALL_SIDES: &[u32] = &[48, 64, 74, 92];
+pub const LIST_SIDES: &[u32] = ALL_SIDES.split_at(1).0;
+pub const TILE_SIDES: &[u32] = ALL_SIDES.split_at(1).1;
+const SMALL: u32 = LIST_SIDES[0];
 pub(crate) const THEMES: &[&str] = &[
     DEFAULT_THEME,
     "Papirus",
@@ -46,7 +48,7 @@ pub struct FileSymbols(Vec<(IconKind, Raster)>);
 
 impl FileSymbols {
     pub fn load() -> Self {
-        Self::load_sizes(|_| &[SMALL])
+        Self::load_sizes(|_| LIST_SIDES)
     }
 
     /// Loads the larger folder artwork needed by a tile view.
@@ -122,5 +124,30 @@ impl FileSymbols {
             .min_by_key(|(_, raster)| (raster.side.abs_diff(side), raster.side < side))?;
 
         Some((raster.side as usize, &raster.pixels))
+    }
+}
+
+#[test]
+fn list_and_zoom_levels_select_the_shared_rasters() {
+    assert_eq!(LIST_SIDES, [48]);
+    assert_eq!(TILE_SIDES, [64, 74, 92]);
+    let symbols = FileSymbols(
+        ALL_SIDES
+            .iter()
+            .map(|&side| {
+                (
+                    IconKind::File,
+                    Raster {
+                        side,
+                        pixels: vec![side; (side * side) as usize],
+                    },
+                )
+            })
+            .collect(),
+    );
+    for (wanted, size) in [(16, 48), (48, 48), (64, 64), (69, 74), (74, 74), (92, 92)] {
+        let (side, pixels) = symbols.image_at(IconKind::File, wanted).unwrap();
+        assert_eq!(side, size);
+        assert_eq!(pixels.len(), size * size);
     }
 }

@@ -15,6 +15,7 @@ pub struct Root {
     /// wasted `stat`.
     present: HashMap<String, bool>,
     checked: std::time::Instant,
+    validated: bool,
 }
 
 impl Root {
@@ -24,6 +25,7 @@ impl Root {
             path,
             present: HashMap::new(),
             checked: stilra_sys::time::instant(),
+            validated: false,
         }
     }
 
@@ -33,11 +35,24 @@ impl Root {
 
     /// Reopen the GTK index before deriving a search order from it. An open
     /// file still refers to the old inode after a theme update.
-    pub fn cache(&mut self) -> Option<&mut ThemeCache> {
+    pub fn cache(&mut self, dirs: &[super::theme::Directory]) -> Option<&mut ThemeCache> {
         if stilra_sys::time::instant().duration_since(self.checked) >= crate::MISS_TTL {
             self.present.clear();
+            self.validated = false;
             self.cache = ThemeCache::open(&self.path);
             self.checked = stilra_sys::time::instant();
+        }
+        // An install inside an existing directory leaves the root mtime unchanged.
+        if !self.validated
+            && let Some(cache) = &self.cache
+        {
+            self.validated = true;
+            if dirs
+                .iter()
+                .any(|dir| cache.stale_for(&self.path.join(&dir.path)))
+            {
+                self.cache = None;
+            }
         }
         self.cache.as_mut()
     }

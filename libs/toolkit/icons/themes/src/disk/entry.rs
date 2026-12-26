@@ -1,7 +1,8 @@
 //! One cached raster or known miss, with the source file it was decoded from.
 //!
 //! Layout, little endian: magic, key length (u16), source path length (u16), side (u32),
-//! source size (u64), mtime seconds (i64), mtime nanoseconds (u32), inode (u64), key,
+//! source size (u64), mtime seconds (i64), mtime nanoseconds (u32), inode and device (u64),
+//! ctime seconds (i64), ctime nanoseconds (u32), key,
 //! source path, then `side * side` premultiplied pixels. Side 0 records a miss with Unix seconds in the size field.
 
 use crate::load::Raster;
@@ -19,8 +20,8 @@ pub(super) const O_NOFOLLOW: i32 = 0o400000;
 const O_NONBLOCK: i32 = 0o4000;
 const O_NOCTTY: i32 = 0o400;
 
-const MAGIC: &[u8; 4] = b"SIC1";
-const HEADER: usize = 40;
+const MAGIC: &[u8; 4] = b"SIC2";
+const HEADER: usize = 60;
 /// Largest cached side; bigger rasters are not cached.
 pub const MAX_SIDE: u32 = 512;
 const MAX_KEY: usize = 1024;
@@ -34,10 +35,9 @@ pub enum Cached {
     Unknown,
 }
 
-pub fn encode(key: &str, found: Option<(&Path, &Raster)>) -> Option<Vec<u8>> {
+pub fn encode(key: &str, found: Option<(&Path, &Raster, &fs::Metadata)>) -> Option<Vec<u8>> {
     let (path, side, pixels, source) = match found {
-        Some((path, raster)) => {
-            let source = fs::metadata(path).ok()?;
+        Some((path, raster, source)) => {
             let path = path.as_os_str().as_bytes();
             (path, raster.side, raster.pixels.as_slice(), Some(source))
         }
@@ -53,7 +53,7 @@ pub fn encode(key: &str, found: Option<(&Path, &Raster)>) -> Option<Vec<u8>> {
     bytes.extend_from_slice(&(key.len() as u16).to_le_bytes());
     bytes.extend_from_slice(&(path.len() as u16).to_le_bytes());
     bytes.extend_from_slice(&side.to_le_bytes());
-    let (mut length, seconds, nanoseconds, inode) = identity(source.as_ref());
+    let (mut length, seconds, nanoseconds, inode, device, changed, fraction) = identity(source);
     if source.is_none() {
         length = now()?;
     }
@@ -61,6 +61,9 @@ pub fn encode(key: &str, found: Option<(&Path, &Raster)>) -> Option<Vec<u8>> {
     bytes.extend_from_slice(&seconds.to_le_bytes());
     bytes.extend_from_slice(&nanoseconds.to_le_bytes());
     bytes.extend_from_slice(&inode.to_le_bytes());
+    bytes.extend_from_slice(&device.to_le_bytes());
+    bytes.extend_from_slice(&changed.to_le_bytes());
+    bytes.extend_from_slice(&fraction.to_le_bytes());
     bytes.extend_from_slice(key.as_bytes());
     bytes.extend_from_slice(path);
     pixels
@@ -85,6 +88,9 @@ pub fn decode(bytes: &[u8], key: &str) -> Option<Cached> {
     let seconds = i64::from_le_bytes(header[20..28].try_into().ok()?);
     let nanoseconds = u32::from_le_bytes(header[28..32].try_into().ok()?);
     let inode = u64::from_le_bytes(header[32..40].try_into().ok()?);
+    let device = u64::from_le_bytes(header[40..48].try_into().ok()?);
+    let changed = i64::from_le_bytes(header[48..56].try_into().ok()?);
+    let fraction = u32::from_le_bytes(header[56..60].try_into().ok()?);
     let pixel_count = (side as usize).checked_mul(side as usize)?;
 
     if side > MAX_SIDE
@@ -104,7 +110,17 @@ pub fn decode(bytes: &[u8], key: &str) -> Option<Cached> {
     ));
     let current = fs::metadata(source).ok()?;
 
-    if identity(Some(&current)) != (length, seconds, nanoseconds, inode) {
+    if identity(Some(&current))
+        != (
+            length,
+            seconds,
+            nanoseconds,
+            inode,
+            device,
+            changed,
+            fraction,
+        )
+    {
         return None;
     }
 
@@ -127,13 +143,16 @@ fn now() -> Option<u64> {
     )
 }
 
-fn identity(source: Option<&fs::Metadata>) -> (u64, i64, u32, u64) {
-    source.map_or((0, 0, 0, 0), |info| {
+fn identity(source: Option<&fs::Metadata>) -> (u64, i64, u32, u64, u64, i64, u32) {
+    source.map_or((0, 0, 0, 0, 0, 0, 0), |info| {
         (
             info.size(),
             info.mtime(),
             info.mtime_nsec() as u32,
             info.ino(),
+            info.dev(),
+            info.ctime(),
+            info.ctime_nsec() as u32,
         )
     })
 }
@@ -167,4 +186,29 @@ pub fn read_all((mut file, length): (File, u64), limit: u64) -> Option<Vec<u8>> 
     file.read_exact(&mut bytes).ok()?;
 
     Some(bytes)
+}
+
+#[test]
+fn restored_mtime_does_not_authorize_an_old_raster() {
+    let dir =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".icon-stamp-").unwrap();
+    let path = dir.path().join("source");
+    fs::write(&path, b"red").unwrap();
+    let before = fs::metadata(&path).unwrap();
+    let raster = Raster {
+        side: 1,
+        pixels: vec![0xffff0000],
+    };
+    let bytes = encode("key", Some((&path, &raster, &before))).unwrap();
+    assert!(matches!(decode(&bytes, "key"), Some(Cached::Hit(_))));
+    fs::write(&path, b"tan").unwrap();
+    let file = File::open(&path).unwrap();
+    file.set_modified(before.modified().unwrap()).unwrap();
+    // Metadata-only changes can fall in the same filesystem tick. Force a
+    // different recorded ctime in that case, without depending on sleep.
+    let mut stale = bytes;
+    if identity(Some(&before)) == identity(Some(&file.metadata().unwrap())) {
+        stale[48] ^= 1;
+    }
+    assert!(decode(&stale, "key").is_none());
 }

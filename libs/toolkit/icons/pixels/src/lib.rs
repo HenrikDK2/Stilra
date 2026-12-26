@@ -3,5 +3,5 @@
 
 mod load;
 mod pixel_icon;
-pub use load::{Raster, decode, load};
+pub use load::{Raster, decode, load, load_stamped};
 pub use pixel_icon::{PixelIcon, straight_argb};

@@ -141,3 +141,18 @@ fn leaves_progressive_and_adobe_files_to_the_full_path() {
     assert!(super::decode(&adobe, JpegScale::Eighth).is_err());
     assert!(crate::jpeg::decode(&adobe).is_ok());
 }
+
+#[test]
+fn scaled_scan_requires_a_complete_nonzero_quantizer() {
+    let rgb = smooth(33, 17);
+    let valid = encode_restart(&rgb, (33, 17), false, (2, 2), None, 0);
+    let table = valid.windows(2).position(|w| w == [255, 219]).unwrap();
+    for offset in [4, 5] {
+        let mut bytes = valid.clone();
+        bytes[table + offset] = if offset == 4 { 3 } else { 0 };
+        assert_eq!(
+            super::decode(&bytes, JpegScale::Eighth).err(),
+            Some("missing or invalid JPEG quantization table")
+        );
+    }
+}

@@ -24,7 +24,12 @@ const COMMON: [(&str, u32); 12] = [
 fn main() {
     let mut bench = Bench::from_args();
 
-    bench.run("build/theme-chain", || IconLookup::new(Desktop::NONE));
+    bench.run("build/resolver", || IconLookup::new(Desktop::NONE));
+    bench.run("build/theme-chain", || {
+        let mut lookup = IconLookup::new(Desktop::NONE);
+        black_box(lookup.load_themes());
+        lookup
+    });
 
     let mut lookup = IconLookup::new(Desktop::NONE);
     let paths: Vec<_> = COMMON
@@ -46,20 +51,39 @@ fn main() {
     bench.run("read/common12", || {
         paths
             .iter()
-            .map(|(path, _)| std::fs::read(path).map_or(0, |bytes| bytes.len()))
+            .map(|(path, _)| std::fs::read(path).expect("installed icon").len())
             .sum::<usize>()
     });
 
-    let files: Vec<_> = paths
-        .iter()
-        .map(|(path, side)| (std::fs::read_to_string(path).unwrap_or_default(), *side))
-        .collect();
-    bench.run("rasterize/common12", || {
-        files
+    for format in ["png", "svg"] {
+        let files: Vec<_> = paths
             .iter()
-            .filter_map(|(text, side)| stilra_svg::render(black_box(text), *side, *side).ok())
-            .count()
-    });
+            .filter(|(path, _)| path.extension().is_some_and(|ext| ext == format))
+            .map(|(path, side)| {
+                let bytes = std::fs::read(path).expect("read installed artwork");
+                assert!(
+                    stilra_icons::decode_icon(&bytes, *side).is_some(),
+                    "cannot decode {}",
+                    path.display()
+                );
+                eprintln!("{format} {side}px {}", path.display());
+                (bytes, *side)
+            })
+            .collect();
+        if files.is_empty() {
+            continue;
+        }
+        bench.run(&format!("rasterize/{format}-{}", files.len()), || {
+            let decoded = files
+                .iter()
+                .filter_map(|(bytes, side)| {
+                    stilra_icons::decode_icon(black_box(bytes), *side).map(black_box)
+                })
+                .count();
+            assert_eq!(decoded, files.len());
+            decoded
+        });
+    }
 
     bench.run("named/common12", || {
         COMMON

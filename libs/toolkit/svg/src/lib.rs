@@ -53,10 +53,9 @@ pub fn render(source: &str, width: u32, height: u32) -> Result<Pixmap, Error> {
     let offset_y = (height as f32 - view[3] * scale) / 2. - view[1] * scale;
     let matrix = transform::Matrix::new(scale, 0., 0., scale, offset_x, offset_y);
 
-    let (style, _) = style::cascade(&style::Style::default(), &root, &document.sheet);
     let mut pixmap = Pixmap::new(width, height);
     let mut renderer = render::Renderer::new(&document, width, height);
-    renderer.children(&root, matrix, &style, &mut pixmap);
+    renderer.element(&root, matrix, &style::Style::default(), &mut pixmap);
 
     if renderer.exhausted() {
         return Err("svg too complex");

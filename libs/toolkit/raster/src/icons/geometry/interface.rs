@@ -91,24 +91,6 @@ pub(super) fn build(kind: IconKind, outline: &mut Path) {
             );
             outline.close();
         }
-        IconKind::ArchiveFile
-        | IconKind::VideoFile
-        | IconKind::AudioFile
-        | IconKind::ImageFile
-        | IconKind::TextFile => file_mark(outline, kind),
-        IconKind::File | IconKind::Executable => {
-            polyline(
-                outline,
-                &[(5., 21.), (5., 3.), (13., 3.), (19., 9.), (19., 21.)],
-            );
-            outline.close();
-            polyline(outline, &[(13., 3.), (13., 9.), (19., 9.)]);
-
-            if kind == IconKind::Executable {
-                polyline(outline, &[(10., 11.), (15., 14.5), (10., 18.)]);
-                outline.close();
-            }
-        }
         IconKind::Download => {
             polyline(outline, &[(12., 3.), (12., 15.)]);
             polyline(outline, &[(7., 10.), (12., 15.), (17., 10.)]);
@@ -175,7 +157,7 @@ pub(super) fn build(kind: IconKind, outline: &mut Path) {
 }
 
 /// Page outline with a mark that tells the file type apart.
-fn file_mark(outline: &mut Path, kind: IconKind) {
+pub(super) fn page(outline: &mut Path, mark: fn(&mut Path)) {
     polyline(
         outline,
         &[(5., 21.), (5., 3.), (13., 3.), (19., 9.), (19., 21.)],
@@ -183,31 +165,69 @@ fn file_mark(outline: &mut Path, kind: IconKind) {
     outline.close();
     polyline(outline, &[(13., 3.), (13., 9.), (19., 9.)]);
 
-    match kind {
-        IconKind::ArchiveFile => {
-            for y in [5., 8.] {
-                polyline(outline, &[(9., y), (11., y)]);
-            }
+    mark(outline);
+}
 
-            polyline(outline, &[(10., 11.), (10., 14.)]);
-            rounded_rect(outline, 8., 14., 4., 5., 1.);
+pub(super) fn executable_mark(outline: &mut Path) {
+    polyline(outline, &[(10., 11.), (15., 14.5), (10., 18.)]);
+    outline.close();
+}
+
+pub(super) fn archive_mark(outline: &mut Path) {
+    for y in [5., 8.] {
+        polyline(outline, &[(9., y), (11., y)]);
+    }
+
+    polyline(outline, &[(10., 11.), (10., 14.)]);
+    rounded_rect(outline, 8., 14., 4., 5., 1.);
+}
+
+pub(super) fn video_mark(outline: &mut Path) {
+    polyline(outline, &[(9.5, 12.), (15., 15.), (9.5, 18.)]);
+    outline.close();
+}
+
+pub(super) fn audio_mark(outline: &mut Path) {
+    outline.circle(10., 17., 1.6);
+    polyline(outline, &[(11.6, 17.), (11.6, 11.), (15., 12.)]);
+}
+
+pub(super) fn image_mark(outline: &mut Path) {
+    outline.circle(9.5, 13., 1.);
+    polyline(outline, &[(7., 19.), (11., 15.), (13., 17.), (16., 14.)]);
+}
+
+pub(super) fn text_mark(outline: &mut Path) {
+    for (y, end) in [(12., 15.), (15., 15.), (18., 12.)] {
+        polyline(outline, &[(9., y), (end, y)]);
+    }
+}
+
+#[test]
+fn every_page_keeps_the_fold_and_its_own_mark() {
+    use super::build;
+    use IconKind::*;
+    let mut pages = Vec::new();
+    for kind in [
+        File,
+        Executable,
+        ArchiveFile,
+        VideoFile,
+        AudioFile,
+        ImageFile,
+        TextFile,
+    ] {
+        let mut outline = Path::new();
+        build(kind, &mut outline, &mut Path::new(), &mut Path::new());
+        let mut mask = crate::Mask::new(24, 24);
+        mask.stroke(&outline, 1.5, crate::Cap::Round);
+        assert!(mask.pixels.iter().any(|&a| a > 0));
+        for page in &pages {
+            assert_ne!(&mask.pixels, page);
         }
-        IconKind::VideoFile => {
-            polyline(outline, &[(9.5, 12.), (15., 15.), (9.5, 18.)]);
-            outline.close();
-        }
-        IconKind::AudioFile => {
-            outline.circle(10., 17., 1.6);
-            polyline(outline, &[(11.6, 17.), (11.6, 11.), (15., 12.)]);
-        }
-        IconKind::ImageFile => {
-            outline.circle(9.5, 13., 1.);
-            polyline(outline, &[(7., 19.), (11., 15.), (13., 17.), (16., 14.)]);
-        }
-        _ => {
-            for (y, end) in [(12., 15.), (15., 15.), (18., 12.)] {
-                polyline(outline, &[(9., y), (end, y)]);
-            }
-        }
+        pages.push(mask.pixels);
+    }
+    for page in &pages[1..] {
+        assert_eq!(page[..4 * 24], pages[0][..4 * 24]);
     }
 }

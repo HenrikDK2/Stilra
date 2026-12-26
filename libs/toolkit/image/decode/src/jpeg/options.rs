@@ -5,7 +5,7 @@ use crate::{Error, Image};
 /// JPEG sample density. Reduced modes produce dimensions rounded up to the
 /// nearest output sample.
 ///
-/// ```text
+/// ```
 /// assert_eq!(stilra_image_decode::JpegScale::default(), stilra_image_decode::JpegScale::Full);
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -42,11 +42,11 @@ impl JpegScale {
 /// Decodes JPEG with the given sample density. `workers` is accepted for
 /// compatibility; decoding runs on the calling thread.
 ///
-/// ```text
+/// ```
 /// use stilra_image_decode::{JpegScale, decode_jpeg};
 /// let bytes = include_bytes!("../../../tests/images/2x2-progressive.jpg");
-/// let preview = decode_jpeg(bytes, JpegScale::Eighth, 1)?;
-/// assert_eq!((preview.width, preview.height), (1, 1));
+/// let preview = decode_jpeg(bytes, JpegScale::Eighth, 1).unwrap();
+/// assert_eq!((preview.width, preview.height), (5, 3));
 /// ```
 pub fn decode_jpeg(source: &[u8], scale: JpegScale, workers: usize) -> Result<Image, Error> {
     super::decode_oriented(source, scale, workers, None)

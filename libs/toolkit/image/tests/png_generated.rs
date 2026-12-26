@@ -138,3 +138,15 @@ fn row_reduction_obeys_source_limits_and_cancellation() {
     });
     assert_eq!(calls.get(), 3);
 }
+
+#[test]
+fn indexed_palette_fits_the_sample_depth() {
+    for depth in [1, 2, 4, 8] {
+        for adam in [false, true] {
+            let bytes = Source::new(ColorType::Indexed, depth, (9, 3), true).encode(adam);
+            let pos = bytes.windows(4).position(|w| w == b"PLTE").unwrap();
+            let length = u32::from_be_bytes(bytes[pos - 4..pos].try_into().unwrap());
+            assert_eq!(length, 3 * (1u32 << depth).min(16));
+        }
+    }
+}

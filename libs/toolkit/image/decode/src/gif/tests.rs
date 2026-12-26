@@ -54,3 +54,29 @@ fn frames_with_the_wrong_number_of_pixels_are_refused() {
     assert_eq!(decode(&row(3, &codes)).err(), Some("long GIF frame"));
     assert!(decode(&row(9, &codes)).is_err());
 }
+
+#[test]
+fn tiny_frame_does_not_authorize_an_unbounded_canvas() {
+    let mut bytes = row(1, &[CLEAR, (1, 3), (5, 3)]);
+    bytes[6..10].copy_from_slice(&[0, 32, 0, 32]);
+    assert_eq!(
+        decode(&bytes).err(),
+        Some("GIF image larger than its data allows")
+    );
+}
+
+#[test]
+fn canvas_expansion_limit_does_not_round_down_partial_bytes() {
+    let mut bytes = row(1, &[CLEAR, (1, 3), (5, 3)]);
+    // The logical canvas extends far beyond the one-pixel image. Exactly
+    // 400 bytes remain after the LZW minimum code size in this fixture.
+    bytes.resize(36 + 400, 0);
+    bytes[6..8].copy_from_slice(&2731u16.to_le_bytes());
+    bytes[8..10].copy_from_slice(&400u16.to_le_bytes());
+    assert_eq!(decode(&bytes).unwrap().pixels.len(), 2731 * 400);
+    bytes[6..8].copy_from_slice(&2732u16.to_le_bytes());
+    assert_eq!(
+        decode(&bytes).err(),
+        Some("GIF image larger than its data allows")
+    );
+}

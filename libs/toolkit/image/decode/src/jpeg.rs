@@ -5,7 +5,7 @@ mod bits;
 mod exif;
 mod options;
 mod scaled;
-pub(crate) use exif::header_dimensions;
+
 pub(crate) use exif::tiff_orientation;
 pub use exif::{Exif, jpeg_metadata};
 pub use options::{JpegScale, decode_jpeg};
@@ -47,7 +47,7 @@ struct Frame {
     precision: u8,
     components: u8,
     /// Horizontal and vertical sampling factor of each component.
-    sampling: Vec<(usize, usize)>,
+    sampling: [(usize, usize); 3],
 }
 
 impl Frame {
@@ -65,58 +65,132 @@ impl Frame {
     }
 }
 
-fn frame(source: &[u8]) -> Result<Frame, Error> {
-    let mut input = source
-        .strip_prefix(crate::JPEG_SOI)
-        .ok_or("missing JPEG signature")?;
+/// Borrowed JPEG header reused across size checks, EXIF preview and full fallback.
+pub struct JpegFrame<'a> {
+    source: &'a [u8],
+    segment: &'a [u8],
+    exif: Option<Exif<'a>>,
+}
 
-    loop {
-        let code = marker(&mut input)?;
+#[cfg(test)]
+thread_local! {static WALKS:std::cell::Cell<usize>=const{std::cell::Cell::new(0)};}
 
-        if matches!(code, SOS | EOI) {
-            return Err("missing JPEG frame");
+impl<'a> JpegFrame<'a> {
+    pub fn parse(source: &'a [u8]) -> Result<Self, Error> {
+        #[cfg(test)]
+        WALKS.set(WALKS.get() + 1);
+        let mut input = source
+            .strip_prefix(crate::JPEG_SOI)
+            .ok_or("missing JPEG signature")?;
+        let mut frame = None;
+        let mut exif = None;
+        loop {
+            let code = match marker(&mut input) {
+                Ok(code) => code,
+                Err(_) if frame.is_some() => break,
+                Err(err) => return Err(err),
+            };
+            if matches!(code, SOS | EOI) {
+                break;
+            }
+            let segment = match word(&mut input).and_then(|len| {
+                take(
+                    &mut input,
+                    len.checked_sub(2).ok_or("invalid JPEG segment")?,
+                )
+            }) {
+                Ok(s) => s,
+                Err(_) if frame.is_some() => break,
+                Err(err) => return Err(err),
+            };
+            if matches!(code, SOF0 | SOF2) && frame.replace(segment).is_some() {
+                return Err("duplicate JPEG frame");
+            }
+            if code == APP1 && exif.is_none() {
+                exif = exif::parse_segment(segment);
+            }
+            if code == 0xdb {
+                validate_quantization(segment)?;
+            }
         }
+        let segment = frame.ok_or("missing JPEG frame")?;
+        if segment.len() < 5 {
+            return Err("truncated JPEG");
+        }
+        Ok(Self {
+            source,
+            segment,
+            exif,
+        })
+    }
+    pub fn size(&self) -> (usize, usize) {
+        let pair = |at| usize::from(u16::from_be_bytes([self.segment[at], self.segment[at + 1]]));
+        (pair(3), pair(1))
+    }
+    pub fn exif(&self) -> Option<Exif<'a>> {
+        self.exif
+    }
 
-        let length = word(&mut input)?
-            .checked_sub(2)
-            .ok_or("invalid JPEG segment")?;
-        let mut segment = take(&mut input, length)?;
+    fn frame(&self) -> Result<Frame, Error> {
+        let mut segment = self.segment;
+        let precision = byte(&mut segment)?;
+        let height = word(&mut segment)?;
+        let width = word(&mut segment)?;
+        let components = byte(&mut segment)?;
+        if !matches!(components, 1 | 3) {
+            return Err("unsupported JPEG frame");
+        }
+        let mut sampling = [(0, 0); 3];
 
-        if matches!(code, SOF0 | SOF2) {
-            let precision = byte(&mut segment)?;
-            let height = word(&mut segment)?;
-            let width = word(&mut segment)?;
-            let components = byte(&mut segment)?;
-            let mut sampling = Vec::new();
+        for sample in &mut sampling[..usize::from(components)] {
+            let component = take(&mut segment, 3)?;
+            let factors = 1..=MAX_SAMPLING_FACTOR;
+            let (h, v) = (
+                usize::from(component[1] >> 4),
+                usize::from(component[1] & 15),
+            );
 
-            for _ in 0..components {
-                let component = take(&mut segment, 3)?;
-                let factors = 1..=MAX_SAMPLING_FACTOR;
-                let (h, v) = (
-                    usize::from(component[1] >> 4),
-                    usize::from(component[1] & 15),
-                );
-
-                if !factors.contains(&h) || !factors.contains(&v) {
-                    return Err("invalid JPEG component");
-                }
-
-                sampling.push((h, v));
+            if !factors.contains(&h) || !factors.contains(&v) {
+                return Err("invalid JPEG component");
             }
 
-            return Ok(Frame {
-                width,
-                height,
-                precision,
-                components,
-                sampling,
-            });
+            *sample = (h, v);
         }
+
+        Ok(Frame {
+            width,
+            height,
+            precision,
+            components,
+            sampling,
+        })
+    }
+    pub fn decode(&self, scale: JpegScale, orientation: Option<u8>) -> Result<Image, Error> {
+        decode_frame(self, scale, orientation)
     }
 }
 
+fn validate_quantization(mut segment: &[u8]) -> Result<(), Error> {
+    while !segment.is_empty() {
+        let width = match byte(&mut segment)? >> 4 {
+            0 => 1,
+            1 => 2,
+            _ => return Err("invalid JPEG table"),
+        };
+        if take(&mut segment, 64 * width)?
+            .chunks_exact(width)
+            .any(|v| v.iter().all(|&b| b == 0))
+        {
+            return Err("zero JPEG quantization step");
+        }
+    }
+    Ok(())
+}
+
 pub fn frame_size(source: &[u8]) -> Result<(usize, usize), Error> {
-    frame(source).map(|frame| (frame.width, frame.height))
+    JpegFrame::parse(source)?
+        .frame()
+        .map(|frame| (frame.width, frame.height))
 }
 
 /// Decodes a complete JPEG file, applying its EXIF orientation.
@@ -130,7 +204,16 @@ pub fn decode_oriented(
     _workers: usize,
     orientation: Option<u8>,
 ) -> Result<Image, Error> {
-    let header = frame(source)?;
+    JpegFrame::parse(source)?.decode(scale, orientation)
+}
+
+fn decode_frame(
+    jpeg: &JpegFrame<'_>,
+    scale: JpegScale,
+    orientation: Option<u8>,
+) -> Result<Image, Error> {
+    let source = jpeg.source;
+    let header = jpeg.frame()?;
 
     if header.precision != SAMPLE_PRECISION || !matches!(header.components, 1 | 3) {
         return Err("unsupported JPEG frame");
@@ -145,7 +228,7 @@ pub fn decode_oriented(
     }
 
     let orientation = orientation
-        .or_else(|| jpeg_metadata(source).and_then(|exif| exif.orientation))
+        .or_else(|| jpeg.exif().and_then(|exif| exif.orientation))
         .unwrap_or(1);
 
     // At half scale the 8x8 chroma transform costs more than full decode plus reduce.
@@ -232,4 +315,19 @@ fn reduce(rgb: &[u8], width: usize, height: usize, divisor: usize) -> (usize, us
     }
 
     (out_width, out_height, out)
+}
+
+#[test]
+fn preview_metadata_and_bounded_decode_walk_header_once_each() {
+    let bytes = include_bytes!("../../tests/images/2x2-progressive.jpg");
+    WALKS.set(0);
+    assert_eq!(crate::ImageMetadata::read(bytes).unwrap().width, 33);
+    assert_eq!(WALKS.get(), 1);
+    assert_eq!(
+        crate::Preview::decode(bytes, 4).unwrap().source_size,
+        (33, 17)
+    );
+    assert_eq!(WALKS.get(), 2);
+    assert_eq!(crate::decode_within(bytes, 561).unwrap().pixels.len(), 561);
+    assert_eq!(WALKS.get(), 3);
 }

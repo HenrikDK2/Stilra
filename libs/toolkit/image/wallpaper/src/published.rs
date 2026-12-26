@@ -16,6 +16,7 @@ use crate::Image;
 use std::{
     fs::{self, DirBuilder},
     io::{self, Read, Write},
+    os::fd::AsRawFd,
     os::unix::{
         fs::{DirBuilderExt, MetadataExt},
         net::UnixStream,
@@ -224,14 +225,11 @@ fn store_as(stream: &UnixStream, directory: &Path, uid: u32) -> io::Result<()> {
     let mut head = [0; HEADER];
     reader.read_exact(&mut head)?;
     let (width, height) = parse_header(&head)?;
-    let account = account_directory(directory, uid, true)?;
+    let (handle, account) = account_directory(directory, uid, true)?;
     let target = account.join(&name);
 
-    room::make(&account, &name, width * height)?;
-
-    AtomicWrite::private(&target)
-        .without_sync()
-        .write_with(|file| {
+    AtomicWrite::private(&target).without_sync().publish(
+        |file| {
             file.write_all(&head)?;
             opaque_chunks(&mut reader, width * height, |chunk| file.write_all(chunk))?;
 
@@ -239,7 +237,13 @@ fn store_as(stream: &UnixStream, directory: &Path, uid: u32) -> io::Result<()> {
                 0 => Ok(()),
                 _ => Err(invalid("trailing data")),
             }
-        })
+        },
+        |temp, target| {
+            handle.lock()?;
+            room::make(&account, &name, width * height)?;
+            fs::rename(temp, target)
+        },
+    )
 }
 
 /// Hand `count` pixels to `use_chunk` in byte chunks, refusing any that are not opaque.
@@ -272,7 +276,7 @@ fn opaque_chunks(
 }
 
 /// The account's own directory: a real, private directory owned by this process's user.
-fn account_directory(directory: &Path, uid: u32, create: bool) -> io::Result<PathBuf> {
+fn account_directory(directory: &Path, uid: u32, create: bool) -> io::Result<(fs::File, PathBuf)> {
     let account = directory.join(uid.to_string());
 
     if create {
@@ -287,19 +291,22 @@ fn account_directory(directory: &Path, uid: u32, create: bool) -> io::Result<Pat
         }
     }
 
-    let meta = fs::symlink_metadata(&account)?;
+    let handle = stilra_sys::fs::open_directory(&account)?;
+    let meta = handle.metadata()?;
 
     if !meta.is_dir() || meta.uid() != peercred::effective_uid() || meta.mode() & 0o077 != 0 {
         return Err(invalid("account directory"));
     }
 
-    Ok(account)
+    let pinned = PathBuf::from(format!("/proc/self/fd/{}", handle.as_raw_fd()));
+    Ok((handle, pinned))
 }
 
 /// Output names stored for an account, sorted.
 fn stored(account: &Path) -> io::Result<Vec<String>> {
     let mut names: Vec<_> = fs::read_dir(account)?
-        .flatten()
+        .collect::<io::Result<Vec<_>>>()?
+        .into_iter()
         .filter_map(|entry| entry.file_name().into_string().ok())
         .filter(|name| valid_name(name))
         .collect();
@@ -310,7 +317,7 @@ fn stored(account: &Path) -> io::Result<Vec<String>> {
 
 /// Every frame published for `uid`, by output name. Unreadable or malformed frames are skipped.
 pub fn read_account(directory: &Path, uid: u32) -> Vec<(String, Image)> {
-    let Ok(account) = account_directory(directory, uid, false) else {
+    let Ok((_handle, account)) = account_directory(directory, uid, false) else {
         return Vec::new();
     };
 

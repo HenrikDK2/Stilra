@@ -55,6 +55,11 @@ impl Pack {
                 return None;
             }
 
+            if let Some(&(_, previous, len)) = index.last()
+                && offset < previous + u64::from(len)
+            {
+                return None;
+            }
             index.push((hash, offset, size));
         }
 
@@ -76,13 +81,13 @@ impl Pack {
     }
 
     /// Every entry, for merging into a new pack.
-    pub fn entries(&self) -> BTreeMap<u64, Vec<u8>> {
+    pub fn entries(&self) -> std::io::Result<BTreeMap<u64, Vec<u8>>> {
         self.index
             .iter()
-            .filter_map(|&(hash, offset, size)| {
+            .map(|&(hash, offset, size)| {
                 let mut bytes = vec![0; size as usize];
-                self.file.read_exact_at(&mut bytes, offset).ok()?;
-                Some((hash, bytes))
+                self.file.read_exact_at(&mut bytes, offset)?;
+                Ok((hash, bytes))
             })
             .collect()
     }
@@ -114,4 +119,18 @@ pub fn encode(entries: &BTreeMap<u64, Vec<u8>>) -> Option<Vec<u8>> {
         .for_each(|entry| bytes.extend_from_slice(entry));
 
     Some(bytes)
+}
+
+#[test]
+fn overlapping_pack_entries_are_rejected() {
+    let dir = stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".pack-").unwrap();
+    let root = dir.path();
+    let mut pack = encode(&[(1, vec![1; 8]), (2, vec![2; 8])].into()).unwrap();
+    let path = root.join(super::PACK_FILE);
+    super::write_private(root, super::PACK_FILE, &pack).unwrap();
+    assert!(Pack::open(&path).is_some());
+    // Header (8) then two 20-byte slots with offsets after their 8-byte hashes.
+    pack.copy_within(16..24, 36);
+    super::write_private(root, super::PACK_FILE, &pack).unwrap();
+    assert!(Pack::open(&path).is_none());
 }

@@ -43,6 +43,8 @@ fn resource(bytes: &[u8]) -> Option<Entry<'_>> {
 }
 
 fn best(bytes: &[u8]) -> Result<Entry<'_>, Error> {
+    #[cfg(test)]
+    PARSES.with(|n| n.set(n.get() + 1));
     let count = usize::from(word(bytes, 4)?);
     let directory_end = 6 + count * 16;
     let directory = bytes
@@ -83,3 +85,12 @@ fn decode_entry(entry: Entry<'_>) -> Result<Image, Error> {
         Dib::parse(entry.bytes, true)?.decode(entry.bytes, None)
     }
 }
+
+pub(super) fn decode_within(bytes: &[u8], limit: usize) -> Result<Image, Error> {
+    let entry = best(bytes)?;
+    crate::check_limit(entry.size, limit)?;
+    decode_entry(entry)
+}
+
+#[cfg(test)]
+thread_local! {pub(super) static PARSES:std::cell::Cell<usize>=const{std::cell::Cell::new(0)};}

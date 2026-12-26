@@ -191,16 +191,28 @@ impl Raster<'_> {
         }
     }
 
+    pub(super) fn pairs(&self) -> Vec<[(usize, u32); 2]> {
+        (0..self.scaled_width)
+            .map(|x| {
+                let mut taps = self.x_axis.taps(x);
+                std::array::from_fn(|_| {
+                    let (i, w) = taps.next().expect("exact pair");
+                    (i, grid(w))
+                })
+            })
+            .collect()
+    }
+
     /// Fuse the two vertical taps with the output store. Every weight is a multiple
     /// of 2^-20, so integer sums equal the exact products the float kernel rounds.
-    pub(super) fn rows_exact_pairs(&self, band: &mut [u32], first_y: usize, taps: &TapTable) {
+    pub(super) fn rows_exact_pairs(
+        &self,
+        band: &mut [u32],
+        first_y: usize,
+        pairs: &[[(usize, u32); 2]],
+    ) {
         const HALF: u64 = 1 << 39;
         let left = (self.stride - self.scaled_width) / 2;
-        let (pairs, _) = taps.taps.as_chunks::<2>();
-        let pairs: Vec<_> = pairs
-            .iter()
-            .map(|pair| pair.map(|(x, weight)| (x, grid(weight))))
-            .collect();
         // Four lanes (the last stays zero) let the channel arithmetic vectorize.
         let mut scratch = vec![[0_u32; 4]; 2 * self.scaled_width];
         let (even, odd) = scratch.split_at_mut(self.scaled_width);
@@ -215,8 +227,8 @@ impl Raster<'_> {
             let (bottom, bottom_weight) = vertical.next().expect("two taps per row");
             let (top_weight, bottom_weight) =
                 (u64::from(grid(top_weight)), u64::from(grid(bottom_weight)));
-            let top = filtered.load(top, |row| self.filter_pairs(top, &pairs, row));
-            let bottom = filtered.load(bottom, |row| self.filter_pairs(bottom, &pairs, row));
+            let top = filtered.load(top, |row| self.filter_pairs(top, pairs, row));
+            let bottom = filtered.load(bottom, |row| self.filter_pairs(bottom, pairs, row));
             let rows = filtered.pixels[top]
                 .iter()
                 .zip(filtered.pixels[bottom].iter());

@@ -67,3 +67,22 @@ fn distance_handles_large_theme_metrics() {
     assert_eq!(directory.distance(u32::MAX, 2), 0);
     assert_eq!(directory.distance(32, 1), u32::MAX);
 }
+
+#[test]
+fn broken_override_falls_through_but_empty_theme_wins() {
+    let dir = stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".theme-fallback-")
+        .unwrap();
+    let roots = ["user", "system"].map(|p| dir.path().join(p));
+    for base in &roots {
+        std::fs::create_dir_all(base.join("theme")).unwrap();
+    }
+    std::fs::write(
+        roots[1].join("theme/index.theme"),
+        "[Icon Theme]\nDirectories=apps\n[apps]\nSize=32",
+    )
+    .unwrap();
+    for (index, n) in [("[Icon Theme", 1), ("[Icon Theme]\n", 0)] {
+        std::fs::write(roots[0].join("theme/index.theme"), index).unwrap();
+        assert_eq!(Theme::load("theme", &roots).unwrap().directories.len(), n);
+    }
+}

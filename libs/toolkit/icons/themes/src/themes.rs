@@ -12,6 +12,8 @@ use super::{
 
 use std::{collections::HashMap, path::PathBuf};
 
+type Decode<'a> = dyn Fn(&std::path::Path, u32) -> Option<(Raster, std::fs::Metadata)> + Sync + 'a;
+
 pub struct Themes {
     requested: Vec<String>,
     icon_dirs: Vec<PathBuf>,
@@ -81,7 +83,11 @@ impl Themes {
         self.disk().map_or(Cached::Unknown, |disk| disk.get(key))
     }
 
-    pub fn store(&mut self, key: &str, found: Option<(&std::path::Path, &Raster)>) {
+    pub fn store(
+        &mut self,
+        key: &str,
+        found: Option<(&std::path::Path, &Raster, &std::fs::Metadata)>,
+    ) {
         if let Some(disk) = self.disk() {
             disk.put(key, found);
         }
@@ -101,6 +107,10 @@ impl Themes {
     /// The first theme file for `name` at a physical `side` that decodes, searching
     /// every context at once (no application preference).
     pub fn named(&mut self, name: &str, side: u32) -> Option<Raster> {
+        self.lookup(name, side, &load::load_stamped)
+    }
+
+    fn lookup(&mut self, name: &str, side: u32, decode: &Decode) -> Option<Raster> {
         if self
             .absent
             .get(name)
@@ -117,9 +127,20 @@ impl Themes {
             Cached::Unknown => {}
         }
 
-        let mut search = Search::named(name, side);
+        self.resume(name, side, None, decode)
+    }
+
+    fn resume(
+        &mut self,
+        name: &str,
+        side: u32,
+        search: Option<Search>,
+        decode: &Decode,
+    ) -> Option<Raster> {
+        let key = disk::key(name, side, 1, false);
+        let mut files = search.is_some();
+        let mut search = search.unwrap_or_else(|| Search::named(name, side));
         let mut budget = u32::MAX;
-        let mut files = false;
 
         loop {
             let (chain, pixmaps) = self.parts();
@@ -128,8 +149,8 @@ impl Themes {
             };
             files = true;
 
-            if let Some(raster) = load::load(&path, side) {
-                self.store(&key, Some((&path, &raster)));
+            if let Some((raster, source)) = decode(&path, side) {
+                self.store(&key, Some((&path, &raster, &source)));
                 return Some(raster);
             }
         }
@@ -160,11 +181,43 @@ impl Themes {
 
     /// [`Self::named`] for many icons, decoding the files the cache lacks on several threads.
     pub fn named_all(&mut self, wanted: &[(&str, u32)]) -> Vec<Option<Raster>> {
+        self.batch(wanted, &load::load_stamped)
+    }
+
+    fn batch(&mut self, wanted: &[(&str, u32)], decode: &Decode) -> Vec<Option<Raster>> {
+        let mut unique = Vec::new();
+        let mut positions = HashMap::new();
+        let indices: Vec<_> = wanted
+            .iter()
+            .map(|&item| {
+                *positions.entry(item).or_insert_with(|| {
+                    unique.push(item);
+                    unique.len() - 1
+                })
+            })
+            .collect();
+        let mut found = self.decode_unique(&unique, decode);
+        let mut results: Vec<Option<Raster>> = Vec::with_capacity(indices.len());
+        let mut first = vec![None; unique.len()];
+        for index in indices {
+            let value = match first[index] {
+                Some(slot) => Option::<Raster>::clone(&results[slot]),
+                None => {
+                    first[index] = Some(results.len());
+                    found[index].take()
+                }
+            };
+            results.push(value);
+        }
+        results
+    }
+
+    fn decode_unique(&mut self, wanted: &[(&str, u32)], decode: &Decode) -> Vec<Option<Raster>> {
         // opt-switch: owner=icons since=2026-12-16
         if !stilra_sys::opt!("icon-parallel-decode") {
             return wanted
                 .iter()
-                .map(|&(name, side)| self.named(name, side))
+                .map(|&(name, side)| self.lookup(name, side, decode))
                 .collect();
         }
         stilra_sys::opt_active!("icon-parallel-decode");
@@ -189,7 +242,7 @@ impl Themes {
                 Cached::Missing => None,
                 Cached::Unknown => {
                     match self.first_file(name, side) {
-                        Some(path) => misses.push((index, path)),
+                        Some((path, search)) => misses.push((index, path, search)),
                         None => {
                             self.note_absent(name);
                             self.store(&keys[index], None);
@@ -201,29 +254,27 @@ impl Themes {
             });
         }
 
-        let decoded = spread::map(&misses, |(index, path)| load::load(path, wanted[*index].1));
+        let decoded = spread::map(&misses, |(index, path, _)| decode(path, wanted[*index].1));
 
-        for ((index, path), raster) in misses.iter().zip(decoded) {
-            let (name, side) = wanted[*index];
-            found[*index] = match raster {
-                Some(raster) => {
-                    self.store(&keys[*index], Some((path, &raster)));
+        for ((index, path, search), decoded) in misses.into_iter().zip(decoded) {
+            let (name, side) = wanted[index];
+            found[index] = match decoded {
+                Some((raster, source)) => {
+                    self.store(&keys[index], Some((&path, &raster, &source)));
                     Some(raster)
                 }
-                // The search continues past a file that fails to decode.
-                None => self.named(name, side),
+                None => self.resume(name, side, Some(search), decode),
             };
         }
-
         found
     }
 
-    fn first_file(&mut self, name: &str, side: u32) -> Option<PathBuf> {
+    fn first_file(&mut self, name: &str, side: u32) -> Option<(PathBuf, Search)> {
         let (chain, pixmaps) = self.parts();
+        let mut search = Search::named(name, side);
         let mut budget = u32::MAX;
-
-        match Search::named(name, side).step(chain, pixmaps, &mut budget) {
-            Step::Found(path) => Some(path),
+        match search.step(chain, pixmaps, &mut budget) {
+            Step::Found(path) => Some((path, search)),
             Step::Missing | Step::Pending => None,
         }
     }
@@ -268,19 +319,4 @@ fn warn_unavailable(requested: &[&str], chain: &[Theme]) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn absent_cache_bounds_entry_count_and_oversized_names() {
-        let mut themes = Themes::with_chain(Vec::new(), Vec::new());
-        let oversized = "x".repeat(300);
-        themes.note_absent(&oversized);
-        assert!(themes.absent.is_empty());
-
-        for i in 0..5000 {
-            themes.note_absent(&format!("missing-icon-{i}"));
-        }
-        assert!(themes.absent.len() <= 4096);
-    }
-}
+mod tests;

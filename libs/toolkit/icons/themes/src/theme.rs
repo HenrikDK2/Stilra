@@ -25,7 +25,7 @@ fn list(value: &str) -> impl Iterator<Item = &str> {
 
 /// Whether `name` is a single path component: no separator, no NUL, not empty.
 pub(super) fn is_plain_name(name: &str) -> bool {
-    !name.is_empty() && !name.contains(['/', '\0'])
+    !name.is_empty() && !matches!(name, "." | "..") && !name.contains(['/', '\0'])
 }
 
 /// Whether `path` stays below its base: relative and without `..` components.
@@ -103,9 +103,12 @@ pub struct Theme {
 }
 
 impl Theme {
-    /// Reads the theme's `index.theme` from the first icon directory that has one.
+    /// Uses the first parseable index, including an intentionally empty theme.
     pub fn load(name: &str, icon_dirs: &[PathBuf]) -> Option<Self> {
         // The same directory often appears under several data dirs (profile symlinks).
+        if !is_plain_name(name) {
+            return None;
+        }
         let mut seen = HashSet::new();
         let roots: Vec<Root> = icon_dirs
             .iter()
@@ -117,7 +120,7 @@ impl Theme {
             .map(Root::open)
             .collect();
 
-        let text = roots.iter().find_map(|root| {
+        let mut texts = roots.iter().filter_map(|root| {
             // perf-ok: path depends on the loop item
             let bytes = stilra_sys::fs::read_regular_limited(
                 &root.path().join("index.theme"),
@@ -125,8 +128,14 @@ impl Theme {
             )
             .ok()?;
             String::from_utf8(bytes).ok()
-        })?;
-        let index = index::parse(&text)?;
+        });
+        let mut text;
+        let index = loop {
+            text = texts.next()?;
+            if let Some(index) = index::parse(&text) {
+                break index;
+            }
+        };
         let listed = [index.directories, index.scaled_directories]
             .into_iter()
             .flat_map(list)

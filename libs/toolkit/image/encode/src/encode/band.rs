@@ -13,7 +13,7 @@ use super::{
 use std::ops::Range;
 
 /// Tokens per deflate block.
-const BLOCK_TOKENS: usize = 1 << 16;
+pub(super) const BLOCK_TOKENS: usize = 1 << 16;
 
 /// Raw channel layout of the encoded rows.
 #[derive(Clone, Copy)]
@@ -67,6 +67,9 @@ pub(super) fn encode_band(
 /// Filtered scanlines (type byte plus row) of `rows`.
 fn filter_rows(image: &Raster<'_>, channels: Channels, rows: Range<usize>) -> Vec<u8> {
     let stride = image.width * channels.count();
+    if stride > BLOCK_TOKENS {
+        return wide_rows(image, channels, rows);
+    }
     let mut candidates = Candidates::new(stride);
     let mut filtered = Vec::with_capacity(rows.len() * (stride + 1));
 
@@ -105,6 +108,59 @@ fn raw_row(image: &Raster<'_>, channels: Channels, row: usize, output: &mut [u8]
                 bytes[2] = *pixel as u8;
                 bytes[3] = (pixel >> 24) as u8;
             }
+        }
+    }
+}
+
+// Above a block, score directly from the packed source then emit the winning
+// filter in a second pass. No candidate, raw or previous row allocations.
+fn wide_rows(image: &Raster<'_>, channels: Channels, rows: Range<usize>) -> Vec<u8> {
+    let mut out = Vec::with_capacity(rows.len() * (1 + image.width * channels.count()));
+    for y in rows {
+        let raw = image.row(y);
+        let above = y.checked_sub(1).map(|i| image.row(i));
+        let choices = || {
+            let mut left = [0; 4];
+            let mut corner = [0; 4];
+            raw.iter().enumerate().flat_map(move |(x, pixel)| {
+                let here = pixel.rotate_left(8).to_be_bytes();
+                let up = above.map_or(0, |r| r[x]).rotate_left(8).to_be_bytes();
+                let values = std::array::from_fn::<_, 4, _>(|i| {
+                    super::filter::residuals(here[i], left[i], up[i], corner[i])
+                });
+                left = here;
+                corner = up;
+                values.into_iter().take(channels.count())
+            })
+        };
+        let mut scores = [0u64; 5];
+        for values in choices() {
+            for (sum, v) in scores.iter_mut().zip(values) {
+                *sum += u64::from((v as i8).unsigned_abs());
+            }
+        }
+        let best = (0..5).min_by_key(|&i| scores[i]).unwrap();
+        out.push(best as u8);
+        out.extend(choices().map(|values| values[best]));
+    }
+    out
+}
+
+#[test]
+fn wide_rows_match_all_adaptive_filters() {
+    let pixels: Vec<_> = (0..390).map(|n: u32| n.wrapping_mul(123456789)).collect();
+    let image = Raster {
+        width: 128,
+        stride: 130,
+        height: 3,
+        pixels: &pixels,
+    };
+    for channels in [Channels::Rgb, Channels::Rgba] {
+        for range in [0..3, 1..3] {
+            assert_eq!(
+                wide_rows(&image, channels, range.clone()),
+                filter_rows(&image, channels, range)
+            );
         }
     }
 }

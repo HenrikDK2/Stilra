@@ -51,6 +51,7 @@ pub struct Holding {
 
 pub struct ThemeCache {
     file: File,
+    modified: std::time::SystemTime,
     hash_offset: u32,
     bucket_count: u32,
     directory_list_offset: u32,
@@ -62,6 +63,13 @@ pub struct ThemeCache {
 impl ThemeCache {
     /// Opens `<root>/icon-theme.cache` unless it is missing, malformed or older than the
     /// theme directory (the cache is stale after a theme update that did not rebuild it).
+    pub fn stale_for(&self, path: &Path) -> bool {
+        match path.metadata().and_then(|m| m.modified()) {
+            Ok(modified) => modified > self.modified,
+            Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+        }
+    }
+
     pub fn open(root: &Path) -> Option<Self> {
         let file = stilra_sys::fs::open_regular_follow_links(&root.join(CACHE_FILE)).ok()?;
         let cache_time = file.metadata().ok()?.modified().ok()?;
@@ -73,6 +81,7 @@ impl ThemeCache {
 
         let mut cache = Self {
             file,
+            modified: cache_time,
             hash_offset: 0,
             bucket_count: 0,
             directory_list_offset: 0,

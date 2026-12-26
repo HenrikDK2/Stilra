@@ -132,6 +132,17 @@ fn paeth(left: u8, up: u8, upper_left: u8) -> u8 {
     }
 }
 
+pub(super) fn residuals(value: u8, left: u8, above: u8, corner: u8) -> [u8; 5] {
+    [
+        0,
+        left,
+        above,
+        ((u16::from(left) + u16::from(above)) / 2) as u8,
+        paeth(left, above, corner),
+    ]
+    .map(|p| value.wrapping_sub(p))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

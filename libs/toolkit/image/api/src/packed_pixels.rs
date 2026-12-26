@@ -2,7 +2,7 @@
 
 /// Opaque ARGB pixels stored at three bytes per pixel in complete groups.
 ///
-/// ```text
+/// ```
 /// use stilra_image_api::PackedPixels;
 /// let pixels = [
 ///     0xff00_0000, 0xffff_ffff, 0xffff_0000, 0xff00_ff00,
@@ -10,6 +10,7 @@
 /// ];
 /// for count in 0..=pixels.len() {
 ///     let packed = PackedPixels::from_opaque(pixels[..count].to_vec());
+///     assert_eq!(packed.retained_bytes(), 4 * (count - count / 4));
 ///     assert_eq!(packed.iter().collect::<Vec<_>>(), pixels[..count]);
 ///     assert_eq!(packed.into_pixels(), pixels[..count]);
 /// }

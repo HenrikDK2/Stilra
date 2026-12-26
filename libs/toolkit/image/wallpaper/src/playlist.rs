@@ -142,7 +142,7 @@ impl Playlist {
     /// Decode and render the file returned by the last `next` again, so a screen can
     /// keep no copy of the image it shows. `None` when nothing was shown or it is unreadable.
     pub fn reload_last(&self, width: usize, height: usize) -> Option<Vec<u32>> {
-        let bytes = std::fs::read(self.last.as_ref()?).ok()?;
+        let (_, bytes) = crate::pictures::read(self.last.as_ref()?).ok()?;
         let image = crate::decode(&bytes).ok()?;
 
         stilra_image_render::render_owned(image, width, height, self.mode, self.color).ok()
@@ -166,11 +166,12 @@ impl Playlist {
 
             match pictures.decode(path) {
                 Ok(picture) => {
+                    let pixels = pictures
+                        .place(picture, keep, size, self.mode, self.color)
+                        .map_err(String::from)?;
                     self.last = Some(path.clone());
                     self.index += 1;
-                    return pictures
-                        .place(picture, keep, size, self.mode, self.color)
-                        .map_err(String::from);
+                    return Ok(pixels);
                 }
                 Err(error) => {
                     skipped(path, &error);
@@ -179,7 +180,10 @@ impl Playlist {
             }
         }
 
-        crate::render(None, size.0, size.1, Mode::Solid, self.color).map_err(String::from)
+        let pixels =
+            crate::render(None, size.0, size.1, Mode::Solid, self.color).map_err(String::from)?;
+        self.last = None;
+        Ok(pixels)
     }
 }
 
@@ -196,4 +200,29 @@ fn random_play_is_balanced_when_skipping_the_last_slide() {
     }
     assert_eq!(counts[1], 0);
     assert!((counts[2] - counts[0]).abs() < 500);
+}
+
+#[test]
+fn last_changes_only_when_placement_succeeds() {
+    let dir = stilra_test::Sandbox::new("playlist-last");
+    let path = dir.join("a.ppm");
+    std::fs::write(&path, b"P3 1 1 255 255 0 0").unwrap();
+    let mut list = Playlist::new(Some(&path), Mode::Fill, 0x112233, true);
+    let mut pictures = Pictures::default();
+    let next = |list: &mut Playlist, pictures: &mut Pictures, size| {
+        list.next(size, None, pictures, false, |_, _| {})
+    };
+    assert!(next(&mut list, &mut pictures, (0, 1)).is_err());
+    assert!(list.last.is_none());
+    assert_eq!(
+        next(&mut list, &mut pictures, (1, 1)).unwrap(),
+        [0xffff0000]
+    );
+    assert_eq!(list.last.as_ref(), Some(&path));
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(
+        next(&mut list, &mut pictures, (1, 1)).unwrap(),
+        [0xff112233]
+    );
+    assert!(list.last.is_none());
 }

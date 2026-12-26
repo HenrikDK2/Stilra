@@ -339,3 +339,6 @@ fn a_preview_of_another_shape_without_bars_is_used_whole() {
     let tile = |bytes: &[u8]| Tile::decode(bytes, (96, 72), 1 << 20).unwrap().pixels;
     assert!(tile(&file) == tile(&preview));
 }
+
+#[path = "jpeg_generated/invalid.rs"]
+mod invalid;

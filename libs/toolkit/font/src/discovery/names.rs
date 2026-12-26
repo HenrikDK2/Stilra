@@ -1,6 +1,11 @@
 //! Decoding of strings from the OpenType `name` table.
 
-use crate::Read;
+use super::{Record, file_stamp};
+use crate::{
+    Read,
+    read::{TABLE_RECORDS_START, directory_size, table_range},
+};
+use std::{io::Read as _, os::unix::fs::FileExt, path::Path};
 
 // `name` table name ids.
 pub(super) const NAME_FAMILY: u16 = 1;
@@ -69,4 +74,48 @@ fn decode_name(platform: u16, bytes: &[u8]) -> Option<String> {
         PLATFORM_MACINTOSH => std::str::from_utf8(bytes).ok().map(str::to_owned),
         _ => None,
     }
+}
+
+/// Names of a TrueType outline or color bitmap font, or `None` for other files.
+pub(super) fn read_record(path: &Path, stamp: String, length: u64) -> Option<Record> {
+    let mut file = stilra_sys::fs::open_regular_follow_links(path).ok()?;
+    if file_stamp(&file.metadata().ok()?) != stamp {
+        return None;
+    }
+    let mut header = [0; TABLE_RECORDS_START];
+    file.read_exact(&mut header).ok()?;
+    let directory_size = directory_size(&header)?;
+
+    if directory_size as u64 > length {
+        return None;
+    }
+
+    let mut directory = Vec::from(header);
+    directory.resize(directory_size, 0);
+    file.read_exact(&mut directory[TABLE_RECORDS_START..])
+        .ok()?;
+
+    let glyphs = table_range(&directory, b"glyf").or_else(|| table_range(&directory, b"CBDT"))?;
+    let names = table_range(&directory, b"name")?;
+
+    if glyphs.end as u64 > length || names.end as u64 > length {
+        return None;
+    }
+
+    // Index only names. The outlines and other tables are loaded if a face is used.
+    let mut data = vec![0; names.len()];
+    file.read_exact_at(&mut data, names.start as u64).ok()?;
+    if file_stamp(&file.metadata().ok()?) != stamp {
+        return None;
+    }
+    let legacy = name(&data, NAME_FAMILY)?;
+
+    Some(Record {
+        family: name(&data, NAME_TYPOGRAPHIC_FAMILY).unwrap_or_else(|| legacy.clone()),
+        style: name(&data, NAME_TYPOGRAPHIC_SUBFAMILY)
+            .or_else(|| name(&data, NAME_SUBFAMILY))
+            .unwrap_or_default(),
+        aliases: legacy,
+        stamp,
+    })
 }

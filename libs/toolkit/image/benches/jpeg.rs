@@ -14,31 +14,14 @@ mod jpeg_encoder;
 /// 3072 x 2048, a camera-like 3:2 frame.
 const SIZE: (usize, usize) = (3072, 2048);
 
-fn noisy(width: usize, height: usize) -> Vec<[u8; 3]> {
-    let mut state = 0x2545_f491_u32;
-    jpeg_encoder::smooth(width, height)
-        .into_iter()
-        .map(|pixel| {
-            pixel.map(|channel| {
-                state ^= state << 13;
-                state ^= state >> 17;
-                state ^= state << 5;
-                channel
-                    .saturating_add((state % 48) as u8)
-                    .saturating_sub(24)
-            })
-        })
-        .collect()
-}
+#[path = "jpeg/cases.rs"]
+mod cases;
 
 fn main() {
     let mut bench = Bench::from_args();
     let (width, height) = SIZE;
 
-    for (name, rgb) in [
-        ("smooth", jpeg_encoder::smooth(width, height)),
-        ("noisy", noisy(width, height)),
-    ] {
+    for (name, rgb) in cases::cases(|| jpeg_encoder::smooth(width, height)) {
         let file = jpeg_encoder::encode(&rgb, SIZE, false, (2, 2), None);
         drop(rgb);
 

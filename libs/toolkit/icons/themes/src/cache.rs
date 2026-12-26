@@ -152,3 +152,41 @@ fn layout_only_reserves_space_for_a_ready_raster() {
     assert!(!icons.paint(&mut canvas, "mail", 24, 1, (0, 0)));
     assert_eq!(icons.requests.len(), 1);
 }
+#[test]
+fn scaled_paint_uses_effective_window_and_theme_dimensions() {
+    use crate::{Icons, PixelIcon, WindowIcon};
+    use stilra_raster::Canvas;
+    let mut icons = Icons::default();
+    let color = 0xff12_3456;
+    icons.windows.insert(
+        "window".into(),
+        WindowIcon {
+            pixels: PixelIcon::argb(1, 1, vec![color]),
+            ..Default::default()
+        },
+    );
+    icons.cache.insert(
+        Key {
+            app_id: "theme".into(),
+            size: 512,
+            scale: 1,
+        },
+        Some(Raster {
+            side: 512,
+            pixels: vec![color; 512 * 512],
+        }),
+    );
+    for name in ["window", "theme"] {
+        for side in [512, 513, u32::MAX] {
+            let mut pixels = [0; 4];
+            let mut canvas = Canvas::new(&mut pixels, 2, 2, 2);
+            assert!(icons.paint_scaled(
+                &mut canvas,
+                name,
+                side,
+                stilra_raster::Rect::new(0, 0, 2, 2)
+            ));
+            assert_eq!(pixels, [color; 4]);
+        }
+    }
+}

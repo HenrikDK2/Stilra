@@ -204,6 +204,9 @@ fn scan(header: &mut Header, segment: &mut &[u8]) -> Result<(), Error> {
         };
         let (dc, ac) = (usize::from(tables >> 4), usize::from(tables & 15));
 
+        if header.quant[component.quant].contains(&0) {
+            return Err("missing or invalid JPEG quantization table");
+        }
         if *id != component.id || dc >= SLOTS || ac >= SLOTS {
             return Err("unsupported JPEG scan");
         }

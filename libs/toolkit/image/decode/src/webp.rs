@@ -23,6 +23,8 @@ pub struct Frame<'a> {
 
 impl<'a> Frame<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, Error> {
+        #[cfg(test)]
+        PARSES.with(|n| n.set(n.get() + 1));
         let mut decoder = WebPDecoder::new(Cursor::new(bytes)).map_err(|_| INVALID)?;
         decoder.set_memory_limit(bytes.len().max(1 << 16));
 
@@ -35,8 +37,7 @@ impl<'a> Frame<'a> {
         dimensions(size.0, size.1)?;
         let orientation = decoder
             .exif_metadata()
-            .ok()
-            .flatten()
+            .map_err(|_| INVALID)?
             .and_then(|exif| crate::jpeg::tiff_orientation(&exif))
             .unwrap_or(1);
 
@@ -59,7 +60,9 @@ impl<'a> Frame<'a> {
     pub fn decode(mut self) -> Result<Image, Error> {
         let alpha = self.decoder.has_alpha();
         let raw_len = self.decoder.output_buffer_size().ok_or(INVALID)?;
-        if raw_len > FREE_DECODED_BYTES && raw_len / MAX_WEBP_EXPANSION > self.bytes_len {
+        if raw_len > FREE_DECODED_BYTES
+            && raw_len > self.bytes_len.saturating_mul(MAX_WEBP_EXPANSION)
+        {
             return Err("WebP image larger than its data allows");
         }
         let mut raw = vec![0; raw_len];
@@ -72,3 +75,6 @@ impl<'a> Frame<'a> {
         })
     }
 }
+
+#[cfg(test)]
+thread_local! {pub(super) static PARSES:std::cell::Cell<usize>=const{std::cell::Cell::new(0)};}

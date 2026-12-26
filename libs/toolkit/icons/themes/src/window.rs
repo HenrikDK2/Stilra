@@ -14,7 +14,7 @@ use std::{
 };
 use stilra_icons_pixels::straight_argb;
 
-use stilra_sys::fs::open_regular;
+use stilra_sys::{file_map::FileStamp, fs::open_regular};
 use stilra_sys_dmabuf::pool::Background;
 
 const APP_IMAGE_CACHE: usize = 32;
@@ -23,12 +23,12 @@ const LIMIT: u64 = 1 << 20;
 
 enum Job {
     Process(u32, Desktop),
-    AppImage(PathBuf, Desktop),
+    AppImage(PathBuf, FileStamp, File, Desktop),
 }
 
 enum Artwork {
     Process(u32, ProcessArtwork),
-    AppImage(PathBuf, Option<Vec<u32>>),
+    AppImage(PathBuf, FileStamp, Option<Vec<u32>>),
 }
 
 #[derive(Default)]
@@ -38,8 +38,8 @@ pub(super) struct ProcessArtwork {
 }
 
 pub(super) enum AppImageIcon {
-    Pending,
-    Ready(Option<PixelIcon>),
+    Pending(FileStamp),
+    Ready(FileStamp, Option<PixelIcon>),
 }
 
 /// Artwork advertised by a running app and its process fallback.
@@ -70,9 +70,9 @@ impl ProcessIcons {
     pub fn new(desktop: Desktop) -> io::Result<Self> {
         Background::with_jobs("appimage-icons", |job| match job {
             Job::Process(pid, desktop) => Artwork::Process(pid, extract(pid, desktop)),
-            Job::AppImage(path, desktop) => {
-                let pixels = app_image_pixels(&path, desktop);
-                Artwork::AppImage(path, pixels)
+            Job::AppImage(path, stamp, file, desktop) => {
+                let pixels = app_image_pixels(&file, desktop);
+                Artwork::AppImage(path, stamp, pixels)
             }
         })
         .map(|worker| Self(worker, desktop))
@@ -85,15 +85,8 @@ impl ProcessIcons {
         for result in results {
             let (pid, artwork) = match result {
                 Artwork::Process(pid, artwork) => (pid, artwork),
-                Artwork::AppImage(path, pixels) => {
-                    if let Some((_, entry)) =
-                        icons.app_images.iter_mut().find(|(key, _)| *key == path)
-                    {
-                        let side = APP_IMAGE_SIDE as usize;
-                        let icon = pixels.and_then(|pixels| PixelIcon::argb(side, side, pixels));
-                        *entry = AppImageIcon::Ready(icon);
-                    }
-
+                Artwork::AppImage(path, stamp, pixels) => {
+                    icons.finish_image(&path, stamp, pixels);
                     continue;
                 }
             };
@@ -145,31 +138,68 @@ impl Icons {
 
     /// Queue artwork for a launch, sharing results and misses by executable path.
     pub fn request_app_image(&mut self, path: &Path, worker: &ProcessIcons) {
-        if self.app_images.iter().any(|(key, _)| key == path) {
+        let Some((stamp, file)) = self.begin_image(path) else {
             return;
+        };
+        worker
+            .0
+            .submit(Job::AppImage(path.to_owned(), stamp, file, worker.1));
+    }
+
+    fn begin_image(&mut self, path: &Path) -> Option<(FileStamp, File)> {
+        let Some((file, stamp)) = open_regular(path).ok().and_then(|f| {
+            let stamp = FileStamp::of(&f).ok()?;
+            Some((f, stamp))
+        }) else {
+            self.app_images.retain(|(key, _)| key != path);
+            return None;
+        };
+        if let Some((_, entry)) = self.app_images.iter_mut().find(|(key, _)| key == path) {
+            let (AppImageIcon::Pending(previous) | AppImageIcon::Ready(previous, _)) = entry;
+            if *previous == stamp {
+                return None;
+            }
+            *entry = AppImageIcon::Pending(stamp);
+            return Some((stamp, file));
         }
 
         if self.app_images.len() == APP_IMAGE_CACHE {
-            let Some(index) = self
+            let index = self
                 .app_images
                 .iter()
-                .position(|(_, icon)| matches!(icon, AppImageIcon::Ready(_)))
-            else {
-                return;
-            };
+                .position(|(_, icon)| matches!(icon, AppImageIcon::Ready(..)))?;
 
             self.app_images.remove(index);
         }
 
         self.app_images
-            .push_back((path.to_owned(), AppImageIcon::Pending));
-        worker.0.submit(Job::AppImage(path.to_owned(), worker.1));
+            .push_back((path.to_owned(), AppImageIcon::Pending(stamp)));
+        Some((stamp, file))
+    }
+
+    fn finish_image(&mut self, path: &Path, stamp: FileStamp, pixels: Option<Vec<u32>>) {
+        let Some((_, entry)) = self.app_images.iter_mut().find(|(key, _)| key == path) else {
+            return;
+        };
+        if !matches!(entry,AppImageIcon::Pending(current) if *current==stamp) {
+            return;
+        }
+        if open_regular(path)
+            .and_then(|file| FileStamp::of(&file))
+            .ok()
+            != Some(stamp)
+        {
+            self.app_images.retain(|(key, _)| key != path);
+            return;
+        }
+        let side = APP_IMAGE_SIDE as usize;
+        *entry = AppImageIcon::Ready(stamp, pixels.and_then(|p| PixelIcon::argb(side, side, p)));
     }
 
     /// Return the embedded artwork once the worker has loaded it.
     pub fn app_image(&self, path: &Path) -> Option<&PixelIcon> {
         self.app_images.iter().find_map(|(key, icon)| match icon {
-            AppImageIcon::Ready(Some(icon)) if key == path => Some(icon),
+            AppImageIcon::Ready(_, Some(icon)) if key == path => Some(icon),
             _ => None,
         })
     }
@@ -219,9 +249,8 @@ impl Icons {
     }
 }
 
-fn app_image_pixels(path: &Path, desktop: Desktop) -> Option<Vec<u32>> {
-    let file = open_regular(path).ok()?;
-    let bytes = (desktop.app_image_icon)(&file, LIMIT)?;
+fn app_image_pixels(file: &File, desktop: Desktop) -> Option<Vec<u32>> {
+    let bytes = (desktop.app_image_icon)(file, LIMIT)?;
     let mut raster = load::decode(&bytes, APP_IMAGE_SIDE)?;
     raster
         .pixels
@@ -278,4 +307,33 @@ fn image_from_env(process: &str, desktop: Desktop) -> Option<ProcessArtwork> {
     let image = (desktop.is_app_image)(path).then(|| path.to_owned());
 
     Some(ProcessArtwork { icon, image })
+}
+
+#[test]
+fn app_image_replacement_invalidates_misses_and_late_results() {
+    let dir =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".app-image-").unwrap();
+    let path = dir.path().join("demo.AppImage");
+    let mut icons = Icons::default();
+    let pixels = |c| Some(vec![c; (APP_IMAGE_SIDE * APP_IMAGE_SIDE) as usize]);
+    std::fs::write(&path, "a").unwrap();
+    let (miss, _) = icons.begin_image(&path).unwrap();
+    icons.finish_image(&path, miss, None);
+    assert!(icons.begin_image(&path).is_none());
+    std::fs::write(&path, "ab").unwrap();
+    let (old, _) = icons.begin_image(&path).unwrap();
+    let staged = path.with_extension("new");
+    std::fs::write(&staged, "cd").unwrap();
+    std::fs::rename(staged, &path).unwrap();
+    let (new, _) = icons.begin_image(&path).unwrap();
+    icons.finish_image(&path, old, pixels(0xffff0000));
+    assert!(icons.app_image(&path).is_none());
+    icons.finish_image(&path, new, pixels(0xff00ff00));
+    icons
+        .app_image(&path)
+        .unwrap()
+        .with_raster(1, |p| assert_eq!(p, [0xff00ff00]));
+    std::fs::write(&path, "third").unwrap();
+    assert!(icons.begin_image(&path).is_some());
+    assert!(icons.app_image(&path).is_none());
 }

@@ -103,7 +103,8 @@ impl Pyramid {
         destination: Rect,
         opacity: u8,
     ) {
-        if destination.width == 0 || destination.height == 0 || size.0 == 0 || size.1 == 0 {
+        let clip = canvas.clip.intersect(destination);
+        if opacity == 0 || clip.width == 0 || clip.height == 0 || size.0 == 0 || size.1 == 0 {
             return;
         }
 
@@ -172,4 +173,23 @@ fn averages_round_every_channel_on_its_own() {
         let expected = [0, 8, 16, 24].map(|shift| channel(pixels, shift));
         assert_eq!(average(pixels), expected.iter().sum::<u32>(), "{pixels:x?}");
     }
+}
+
+#[test]
+fn invisible_blits_do_not_build_levels() {
+    let mut p = Pyramid::default();
+    let mut pixels = [0; 4];
+    let mut canvas = Canvas::new(&mut pixels, 2, 2, 2);
+    let src = [0xff123456; 64];
+    for (x, a, levels) in [(0, 0, 0), (2, 255, 0), (0, 255, 2)] {
+        p.blit(
+            &mut canvas,
+            (&src, (8, 8)),
+            Region::whole((8, 8)),
+            Rect::new(x, 0, 2, 2),
+            a,
+        );
+        assert_eq!(p.levels(), levels);
+    }
+    assert_eq!(pixels, [0xff123456; 4]);
 }

@@ -3,12 +3,11 @@
 
 use crate::{Error, Image, Mode};
 use std::{
-    fs::File,
     io::Read,
     path::{Path, PathBuf},
     thread::JoinHandle,
 };
-use stilra_sys::file_map::FileStamp;
+use stilra_sys::{file_map::FileStamp, fs::open_regular_follow_links};
 
 /// One decoded file.
 pub(crate) struct Decoded {
@@ -107,7 +106,7 @@ impl Pictures {
         }
 
         let kept = self.kept.take()?;
-        let current = File::open(path)
+        let current = open_regular_follow_links(path)
             .and_then(|file| FileStamp::of(&file))
             .ok()?;
 
@@ -132,12 +131,25 @@ fn decode(path: &Path) -> Result<Decoded, String> {
     })
 }
 
-fn read(path: &Path) -> std::io::Result<(FileStamp, Vec<u8>)> {
-    let mut file = File::open(path)?;
-    let stamp = FileStamp::of(&file)?;
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
+const MAX_BYTES: u64 = 64 * 1024 * 1024;
 
+// SEC: configured_files_are_regular_and_bounded covers both decode and reload.
+pub(crate) fn read(path: &Path) -> std::io::Result<(FileStamp, Vec<u8>)> {
+    let file = open_regular_follow_links(path)?;
+    let stamp = FileStamp::of(&file)?;
+    let too_large =
+        || std::io::Error::new(std::io::ErrorKind::InvalidData, "wallpaper exceeds 64 MiB");
+    if file.metadata()?.len() > MAX_BYTES {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    (&file).take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(too_large());
+    }
+    if FileStamp::of(&file)? != stamp {
+        return Err(std::io::Error::other("wallpaper changed while reading"));
+    }
     Ok((stamp, bytes))
 }
 
@@ -207,4 +219,21 @@ mod tests {
         let mut ahead = Pictures::ahead(home.join("missing.ppm"));
         assert!(ahead.decode(&home.join("missing.ppm")).is_err());
     }
+}
+
+#[test]
+fn configured_files_are_regular_and_bounded() {
+    let dir = stilra_test::Sandbox::new("wallpaper-bounds");
+    let path = dir.join("large.ppm");
+    let mut file = std::fs::File::create(&path).unwrap();
+    std::io::Write::write_all(&mut file, b"P6\n1 1\n255\nabc").unwrap();
+    file.set_len(MAX_BYTES + 1).unwrap();
+    assert_eq!(
+        read(&path).unwrap_err().kind(),
+        std::io::ErrorKind::InvalidData
+    );
+    assert!(read(Path::new("/dev/null")).is_err());
+    let mut list = crate::Playlist::new(None, Mode::Fill, 0, true);
+    list.last = Some(path);
+    assert!(list.reload_last(1, 1).is_none());
 }

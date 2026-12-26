@@ -51,10 +51,9 @@ pub(super) fn layout(
     }
 
     let units = offsets
-        .into_iter()
         .zip(counts)
         .map(|(offset, length)| {
-            let (offset, length) = (offset as usize, length as usize);
+            let (offset, length) = (offset? as usize, length? as usize);
             let end = offset.checked_add(length).ok_or("truncated tiff")?;
 
             if end > directory.bytes.len() {

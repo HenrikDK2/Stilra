@@ -1,6 +1,7 @@
 //! Shared image dimensions, packed pixels and placement modes.
 #![forbid(unsafe_code)]
 
+pub mod adler;
 mod packed_pixels;
 pub use packed_pixels::PackedPixels;
 

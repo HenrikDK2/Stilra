@@ -272,24 +272,32 @@ fn worker_count(pixels: usize, limit: usize) -> usize {
 
 /// Paints `rows` scaled rows into `band`, splitting them across worker threads.
 fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: usize) {
+    enum Columns {
+        Exact(Vec<[(usize, u32); 2]>),
+        Blended(Taps),
+    }
     let width = raster.scaled_width;
     let stride = raster.stride;
-    let taps = Taps::new(TapTable::new(&raster.x_axis, width));
-
+    let columns = if raster.exact_pairs() {
+        Columns::Exact(raster.pairs())
+    } else {
+        Columns::Blended(Taps::new(TapTable::new(&raster.x_axis, width)))
+    };
     let workers = worker_count(width * rows, limit);
-    let exact_pairs = raster.exact_pairs();
-    // The exact pair path keeps its own integer rows.
-    let scratch_per_part = if exact_pairs { 1 } else { taps.scratch(width) };
-    let paint = |part: &mut [u32], first_y, scratch: &mut [Sample]| {
-        if exact_pairs {
-            raster.rows_exact_pairs(part, first_y, taps.columns());
-        } else {
-            raster.rows_blended(part, first_y, &taps, scratch);
-        }
+    let scratch_per_part = match &columns {
+        Columns::Exact(_) => 1,
+        Columns::Blended(taps) => taps.scratch(width),
+    };
+    let paint = |part: &mut [u32], first_y, scratch: &mut [Sample]| match &columns {
+        Columns::Exact(pairs) => raster.rows_exact_pairs(part, first_y, pairs),
+        Columns::Blended(taps) => raster.rows_blended(part, first_y, taps, scratch),
     };
 
     if workers == 1 {
-        paint(band, 0, &mut vec![[0.; 4]; scratch_per_part]);
+        match &columns {
+            Columns::Exact(pairs) => raster.rows_exact_pairs(band, 0, pairs),
+            Columns::Blended(_) => paint(band, 0, &mut vec![[0.; 4]; scratch_per_part]),
+        }
         return;
     }
 

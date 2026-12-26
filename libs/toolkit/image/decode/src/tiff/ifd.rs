@@ -125,7 +125,10 @@ impl Directory<'_> {
     }
 
     /// All values of a BYTE, SHORT or LONG entry; the count is bounded by the file size.
-    fn values(&self, tag: u16) -> Result<Option<Vec<u32>>, Error> {
+    fn values(
+        &self,
+        tag: u16,
+    ) -> Result<Option<impl ExactSizeIterator<Item = Result<u32, Error>> + '_>, Error> {
         let Some(entry) = self.entry(tag) else {
             return Ok(None);
         };
@@ -150,20 +153,18 @@ impl Directory<'_> {
             .get(start..start.checked_add(length).ok_or("truncated tiff")?)
             .ok_or("truncated tiff")?;
 
-        (0..entry.count)
-            .map(|index| match width {
-                1 => Ok(u32::from(data[index])),
-                2 => self.order.u16(data, index * 2).map(u32::from),
-                _ => self.order.u32(data, index * 4),
-            })
-            .collect::<Result<Vec<_>, _>>()
-            .map(Some)
+        Ok(Some((0..entry.count).map(move |index| match width {
+            1 => Ok(u32::from(data[index])),
+            2 => self.order.u16(data, index * 2).map(u32::from),
+            _ => self.order.u32(data, index * 4),
+        })))
     }
 
     fn single(&self, tag: u16) -> Result<Option<usize>, Error> {
         Ok(self
             .values(tag)?
-            .and_then(|values| values.first().copied())
+            .and_then(|mut values| values.next())
+            .transpose()?
             .map(|value| value as usize))
     }
 
@@ -188,6 +189,9 @@ fn directory(bytes: &[u8]) -> Result<Directory<'_>, Error> {
 
     let start = order.u32(bytes, 4)? as usize;
     let count = usize::from(order.u16(bytes, start)?);
+    if bytes.len().saturating_sub(start + 2) / ENTRY_LEN < count {
+        return Err("truncated tiff");
+    }
     let mut entries = Vec::with_capacity(count);
 
     for index in 0..count {
@@ -228,19 +232,18 @@ pub fn plan(bytes: &[u8]) -> Result<Plan, Error> {
     dimensions(width, height)?;
 
     let samples = directory.single(TAG_SAMPLES)?.unwrap_or(1);
-    let bits = directory.values(TAG_BITS)?.unwrap_or_else(|| vec![1]);
-
-    if bits.len() != samples && bits.len() != 1 || bits.iter().any(|&depth| depth != 8) {
+    let mut bits = directory
+        .values(TAG_BITS)?
+        .ok_or("unsupported tiff bit depth")?;
+    if bits.len() != samples && bits.len() != 1 || bits.any(|depth| depth != Ok(8)) {
         return Err("unsupported tiff bit depth");
     }
-
     if directory
         .values(TAG_SAMPLE_FORMAT)?
-        .is_some_and(|formats| formats.iter().any(|&kind| kind != 1))
+        .is_some_and(|mut formats| formats.any(|kind| kind != Ok(1)))
     {
         return Err("unsupported tiff sample format");
     }
-
     if directory.single(TAG_PLANAR)?.unwrap_or(1) != 1 {
         return Err("planar tiff is unsupported");
     }
@@ -268,12 +271,12 @@ pub fn plan(bytes: &[u8]) -> Result<Plan, Error> {
 
     let alpha = match (
         samples.checked_sub(base),
-        directory.values(TAG_EXTRA_SAMPLES)?,
+        directory.single(TAG_EXTRA_SAMPLES)?,
     ) {
         (Some(0), _) => Alpha::None,
-        (Some(1), Some(extra)) if color != Color::Palette => match extra.first() {
-            Some(1) => Alpha::Premultiplied,
-            Some(2) => Alpha::Straight,
+        (Some(1), Some(extra)) if color != Color::Palette => match extra {
+            1 => Alpha::Premultiplied,
+            2 => Alpha::Straight,
             _ => Alpha::None,
         },
         (Some(_), _) if color != Color::Palette => Alpha::None,
@@ -285,12 +288,15 @@ pub fn plan(bytes: &[u8]) -> Result<Plan, Error> {
     }
 
     let palette = match (color, directory.values(TAG_PALETTE)?) {
-        (Color::Palette, Some(table)) if table.len() == 3 * 256 => (0..256)
-            .map(|index| {
-                let [red, green, blue] = [0, 256, 512].map(|base| table[base + index] >> 8);
-                0xff00_0000 | red << 16 | green << 8 | blue
-            })
-            .collect(),
+        (Color::Palette, Some(table)) if table.len() == 3 * 256 => {
+            let table = table.collect::<Result<Vec<_>, _>>()?;
+            (0..256)
+                .map(|index| {
+                    let [red, green, blue] = [0, 256, 512].map(|base| table[base + index] >> 8);
+                    0xff00_0000 | red << 16 | green << 8 | blue
+                })
+                .collect()
+        }
         (Color::Palette, _) => return Err("unsupported tiff palette"),
         _ => Vec::new(),
     };

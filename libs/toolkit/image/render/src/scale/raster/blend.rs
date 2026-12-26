@@ -119,10 +119,6 @@ impl Taps {
         }
     }
 
-    pub(in crate::scale) fn columns(&self) -> &TapTable {
-        &self.columns
-    }
-
     /// Samples a part needs: three output rows and one source row.
     pub(in crate::scale) fn scratch(&self, width: usize) -> usize {
         3 * width + self.used.len()
@@ -183,10 +179,10 @@ fn round(sum: Sample, unsure: f32) -> (u32, bool) {
 
 impl Raster<'_> {
     /// `exact` with tables: the same products and sums in the same order.
-    fn direct(&self, columns: &[(usize, f64)], rows: &[(usize, f64)]) -> u32 {
+    fn direct(&self, columns: &[(usize, f64)], rows: impl Iterator<Item = (usize, f64)>) -> u32 {
         let mut rgb = [0.; 3];
 
-        for &(source_y, y_weight) in rows {
+        for (source_y, y_weight) in rows {
             let row = &self.source.pixels[source_y * self.source.width..][..self.source.width];
 
             for &(source_x, x_weight) in columns {
@@ -246,15 +242,14 @@ impl Raster<'_> {
         let (even, rest) = scratch.split_at_mut(self.scaled_width);
         let (odd, rest) = rest.split_at_mut(self.scaled_width);
         let (sums, source) = rest.split_at_mut(self.scaled_width);
-        let mut vertical = Vec::new();
+
         let mut filtered = super::FilteredRows {
             pixels: [even, odd],
             indices: [None; 2],
         };
 
         for (index, destination) in band.chunks_exact_mut(self.stride).enumerate() {
-            vertical.clear();
-            vertical.extend(self.y_axis.taps(first_y + index));
+            let mut vertical = self.y_axis.taps(first_y + index);
 
             let mut load = |filtered: &mut super::FilteredRows<'_, Sample>, source_y| {
                 filtered.load(source_y, |row| {
@@ -264,7 +259,7 @@ impl Raster<'_> {
             let store = |(x, (sum, pixel)): (usize, (Sample, &mut u32))| {
                 let (packed, near) = round(sum, unsure);
                 *pixel = if near {
-                    self.direct(taps.columns.column(x), &vertical)
+                    self.direct(taps.columns.column(x), self.y_axis.taps(first_y + index))
                 } else {
                     packed
                 };
@@ -272,7 +267,9 @@ impl Raster<'_> {
             let destination = &mut destination[left..];
 
             // Two rows, as in every enlargement: blend and store in one pass.
-            if let [(top, top_weight), (bottom, bottom_weight)] = vertical[..] {
+            if vertical.size_hint() == (2, Some(2)) {
+                let (top, top_weight) = vertical.next().unwrap();
+                let (bottom, bottom_weight) = vertical.next().unwrap();
                 let (top, bottom) = (load(&mut filtered, top), load(&mut filtered, bottom));
                 let (top_weight, bottom_weight) = (top_weight as f32, bottom_weight as f32);
                 let rows = filtered.pixels[top]
@@ -291,7 +288,7 @@ impl Raster<'_> {
             }
 
             sums.fill([0.; 4]);
-            for &(source_y, weight) in &vertical {
+            for (source_y, weight) in vertical {
                 let slot = load(&mut filtered, source_y);
                 let weight = weight as f32;
                 let row = filtered.pixels[slot].as_flattened();

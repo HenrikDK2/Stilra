@@ -1,4 +1,4 @@
-use crate::{Error, Image, JPEG_SOI, JpegScale, Mode, PNG_SIGNATURE, decode, decode_jpeg, jpeg};
+use crate::{Error, Image, JPEG_SOI, JpegFrame, JpegScale, Mode, PNG_SIGNATURE, decode};
 
 /// Small fitted raster and the source dimensions of a PNG or JPEG.
 ///
@@ -26,10 +26,13 @@ impl Preview {
     }
 
     fn fit(bytes: &[u8], edge: usize, icon: bool) -> Result<Self, Error> {
-        let jpeg = bytes.starts_with(JPEG_SOI);
+        let jpeg = bytes
+            .starts_with(JPEG_SOI)
+            .then(|| JpegFrame::parse(bytes))
+            .transpose()?;
 
-        let source_size = if jpeg {
-            jpeg::frame_size(bytes)?
+        let source_size = if let Some(frame) = &jpeg {
+            frame.size()
         } else {
             png_size(bytes)?
         };
@@ -39,19 +42,19 @@ impl Preview {
             return Err("unsupported preview dimensions");
         }
 
-        let decoded = if jpeg {
+        let decoded = if let Some(frame) = &jpeg {
             let ratio = width.max(height) / edge;
 
             let scale = JpegScale::for_ratio(ratio);
 
-            decode_jpeg(bytes, scale, 1)?
+            frame.decode(scale, None)?
         } else {
             decode(bytes)?
         };
         let longest = decoded.width.max(decoded.height);
         let width = (edge * decoded.width / longest).max(1);
         let height = (edge * decoded.height / longest).max(1);
-        let pixels = if icon && !jpeg {
+        let pixels = if icon && jpeg.is_none() {
             let mut pixels = Vec::with_capacity(width * height);
             for y in 0..height {
                 let row = y * decoded.height / height * decoded.width;

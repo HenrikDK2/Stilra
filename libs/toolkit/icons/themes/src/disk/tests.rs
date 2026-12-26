@@ -63,9 +63,14 @@ fn hit(cached: Cached) -> Option<Vec<u32>> {
 fn rasters_and_misses_survive_a_new_process_until_the_source_changes() {
     let fixture = Fixture::new();
     let wanted = key("a", 2, 1, true);
-    fixture
-        .open()
-        .put(&wanted, Some((&fixture.source(), &raster())));
+    fixture.open().put(
+        &wanted,
+        Some((
+            &fixture.source(),
+            &raster(),
+            &fs::metadata(fixture.source()).unwrap(),
+        )),
+    );
     fixture.open().put(&key("b", 2, 1, true), None);
 
     let mut disk = fixture.open();
@@ -88,7 +93,14 @@ fn an_icon_that_stays_missing_leaves_room_for_new_ones() {
         disk.put(&key("absent", 2, 1, true), None);
     }
 
-    disk.put(&wanted, Some((&fixture.source(), &raster())));
+    disk.put(
+        &wanted,
+        Some((
+            &fixture.source(),
+            &raster(),
+            &fs::metadata(fixture.source()).unwrap(),
+        )),
+    );
     disk.flush();
     assert_eq!(hit(fixture.open().get(&wanted)), Some(raster().pixels));
 }
@@ -97,9 +109,14 @@ fn an_icon_that_stays_missing_leaves_room_for_new_ones() {
 fn a_newly_installed_theme_starts_a_new_stamp() {
     let fixture = Fixture::new();
     let wanted = key("a", 2, 1, true);
-    fixture
-        .open()
-        .put(&wanted, Some((&fixture.source(), &raster())));
+    fixture.open().put(
+        &wanted,
+        Some((
+            &fixture.source(),
+            &raster(),
+            &fs::metadata(fixture.source()).unwrap(),
+        )),
+    );
 
     fs::create_dir(fixture.icons.join("other")).unwrap();
     let mut disk = fixture.open();
@@ -111,7 +128,14 @@ fn corrupt_shared_or_linked_entries_fall_back() {
     let fixture = Fixture::new();
     let wanted = key("a", 2, 1, true);
     let mut disk = fixture.open();
-    disk.put(&wanted, Some((&fixture.source(), &raster())));
+    disk.put(
+        &wanted,
+        Some((
+            &fixture.source(),
+            &raster(),
+            &fs::metadata(fixture.source()).unwrap(),
+        )),
+    );
     disk.flush();
     let pack = fixture.pack(&disk);
     let good = fs::read(&pack).unwrap();
@@ -169,7 +193,14 @@ fn directories_open_to_others_disable_the_cache() {
 fn entries_are_private() {
     let fixture = Fixture::new();
     let mut disk = fixture.open();
-    disk.put(&key("a", 2, 1, true), Some((&fixture.source(), &raster())));
+    disk.put(
+        &key("a", 2, 1, true),
+        Some((
+            &fixture.source(),
+            &raster(),
+            &fs::metadata(fixture.source()).unwrap(),
+        )),
+    );
     disk.flush();
     assert_eq!(mode(&fixture.pack(&disk)), 0o600);
     assert_eq!(mode(disk.stamp.as_ref().unwrap()), 0o700);
@@ -204,7 +235,14 @@ fn open_resolver_sees_its_own_entries_before_and_after_publication() {
     let fixture = Fixture::new();
     let mut disk = fixture.open();
     assert!(matches!(disk.get("doc"), Cached::Unknown));
-    disk.put("doc", Some((&fixture.source(), &raster())));
+    disk.put(
+        "doc",
+        Some((
+            &fixture.source(),
+            &raster(),
+            &fs::metadata(fixture.source()).unwrap(),
+        )),
+    );
     assert_eq!(hit(disk.get("doc")), Some(raster().pixels));
     disk.write_later();
     assert_eq!(hit(disk.get("doc")), Some(raster().pixels));
@@ -216,8 +254,74 @@ fn open_resolver_sees_its_own_entries_before_and_after_publication() {
 fn replacing_a_source_before_flush_does_not_bless_old_pixels() {
     let fixture = Fixture::new();
     let mut disk = fixture.open();
-    disk.put("doc", Some((&fixture.source(), &raster())));
+    disk.put(
+        "doc",
+        Some((
+            &fixture.source(),
+            &raster(),
+            &fs::metadata(fixture.source()).unwrap(),
+        )),
+    );
     fs::write(fixture.source(), "<svg></svg>").unwrap();
     disk.flush();
     assert!(matches!(fixture.open().get("doc"), Cached::Unknown));
+}
+
+#[test]
+fn replacing_a_source_before_insertion_cannot_stamp_old_pixels() {
+    let fixture = Fixture::new();
+    let path = fixture.source();
+    fs::write(
+        &path,
+        "<svg width='2' height='2'><rect width='2' height='2'/></svg>",
+    )
+    .unwrap();
+    let (pixels, stamp) = crate::load::load_stamped(&path, 2).unwrap();
+    let replacement = path.with_extension("new");
+    fs::write(&replacement, "<svg width='2' height='2'/>").unwrap();
+    fs::rename(replacement, &path).unwrap();
+    let mut disk = fixture.open();
+    disk.put("old", Some((&path, &pixels, &stamp)));
+    disk.flush();
+    assert!(matches!(fixture.open().get("old"), Cached::Unknown));
+}
+
+#[test]
+fn concurrent_background_writers_merge_under_the_same_directory_lock() {
+    let fixture = Fixture::new();
+    let mut a = fixture.open();
+    let mut b = fixture.open();
+    let stamp = a.stamp.clone().unwrap();
+    super::private_dir(&stamp).unwrap();
+    let guard = stilra_sys::fs::open_directory(&stamp).unwrap();
+    guard.lock().unwrap();
+    for (disk, key) in [(&mut a, "a"), (&mut b, "b")] {
+        disk.put(
+            key,
+            Some((
+                &fixture.source(),
+                &raster(),
+                &fs::metadata(fixture.source()).unwrap(),
+            )),
+        );
+        disk.write_later();
+        assert!(disk.writer.is_some());
+    }
+    assert!(!fixture.pack(&a).exists());
+    drop(guard);
+    drop((a, b));
+    let mut reopened = fixture.open();
+    for key in ["a", "b"] {
+        assert_eq!(hit(reopened.get(key)), Some(raster().pixels));
+    }
+}
+
+#[test]
+fn pruning_keeps_unrelated_directories() {
+    let fixture = Fixture::new();
+    let root = fixture.stage.path();
+    fs::create_dir(root.join("000000000000000f")).unwrap();
+    super::prune(root, "000000000000000e");
+    assert!(!root.join("000000000000000f").exists());
+    assert!(fixture.source().exists());
 }

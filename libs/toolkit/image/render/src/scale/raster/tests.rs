@@ -38,7 +38,7 @@ fn exact_pairs_include_aligned_boxes_but_exclude_half_pixel_crops() {
         assert!(raster.exact_pairs());
         let mut reference = [0; 8];
         raster.paint_exact(&mut reference);
-        let taps = TapTable::new(&raster.x_axis, raster.scaled_width);
+        let taps = raster.pairs();
         let mut output = [0; 8];
         raster.rows_exact_pairs(&mut output, 0, &taps);
         assert_eq!(output, reference);
@@ -80,7 +80,7 @@ fn exact_pairs_match_direct_kernel_at_edges_and_rounding_ties() {
 
         let mut reference = [0; 11 * 7];
         raster.paint_exact(&mut reference);
-        let taps = TapTable::new(&raster.x_axis, raster.scaled_width);
+        let taps = raster.pairs();
         let mut output = [0; 11 * 7];
         raster.rows_exact_pairs(&mut output, 0, &taps);
 
@@ -124,7 +124,7 @@ fn integer_pairs_match_direct_kernel_on_a_lock_preview_upscale() {
 
     let mut reference = vec![0; 160 * 96];
     raster.paint_exact(&mut reference);
-    let taps = TapTable::new(&raster.x_axis, raster.scaled_width);
+    let taps = raster.pairs();
     let mut output = vec![0; 160 * 96];
     raster.rows_exact_pairs(&mut output[..160 * 40], 0, &taps);
     raster.rows_exact_pairs(&mut output[160 * 40..], 40, &taps);

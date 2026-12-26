@@ -177,13 +177,7 @@ pub fn still(path: &Path) -> Option<Image> {
 /// [`still`] for an output of `fit` pixels: a JPEG much larger than the output decodes at a
 /// reduced scale that still covers `fit` in either orientation.
 pub fn still_for(path: &Path, fit: Option<(usize, usize)>) -> Option<Image> {
-    const MAX_BYTES: u64 = 64 * 1024 * 1024;
-    let file = open_regular(&path.canonicalize().ok()?).ok()?;
-    if file.metadata().ok()?.len() > MAX_BYTES {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    file.take(MAX_BYTES + 1).read_to_end(&mut bytes).ok()?;
+    let (_, bytes) = crate::pictures::read(path).ok()?;
     let webp = if crate::webp::matches(&bytes) {
         Some(crate::webp::Frame::parse(&bytes).ok()?)
     } else {
@@ -193,10 +187,7 @@ pub fn still_for(path: &Path, fit: Option<(usize, usize)>) -> Option<Image> {
         Some(frame) => frame.size,
         None => crate::source_size(&bytes).ok()?,
     };
-    if bytes.len() as u64 > MAX_BYTES
-        || width.max(height) > 16384
-        || width * height > 32 * 1024 * 1024
-    {
+    if width.max(height) > 16384 || width * height > 32 * 1024 * 1024 {
         return None;
     }
     match webp {

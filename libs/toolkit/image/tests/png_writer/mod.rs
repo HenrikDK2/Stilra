@@ -227,7 +227,11 @@ impl Source {
         chunk(out, b"IHDR", &ihdr);
 
         if self.color == ColorType::Indexed {
-            chunk(out, b"PLTE", PALETTE.as_flattened());
+            chunk(
+                out,
+                b"PLTE",
+                PALETTE[..(1usize << self.depth).min(PALETTE.len())].as_flattened(),
+            );
         }
 
         if !self.trns.is_empty() {
@@ -250,7 +254,11 @@ impl Source {
             encoder.set_depth(depth_of(self.depth));
 
             if self.color == ColorType::Indexed {
-                encoder.set_palette(PALETTE.as_flattened().to_vec());
+                encoder.set_palette(
+                    PALETTE[..(1usize << self.depth).min(PALETTE.len())]
+                        .as_flattened()
+                        .to_vec(),
+                );
             }
 
             if !self.trns.is_empty() {

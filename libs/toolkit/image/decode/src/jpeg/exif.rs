@@ -200,27 +200,6 @@ pub(crate) fn tiff_orientation(bytes: &[u8]) -> Option<u8> {
     tiff.orientation(tiff.offset(4)?)
 }
 
-pub(crate) fn header_dimensions(mut bytes: &[u8]) -> Option<(u32, u32)> {
-    use super::bits::byte;
-    use super::{SOF0, SOF2};
-
-    bytes = bytes.strip_prefix(crate::JPEG_SOI)?;
-
-    loop {
-        let tag = marker(&mut bytes).ok()?;
-
-        if matches!(tag, SOS | EOI) {
-            return None;
-        }
-
-        let size = word(&mut bytes).ok()?.checked_sub(2)?;
-        let mut segment = take(&mut bytes, size).ok()?;
-
-        if matches!(tag, SOF0 | SOF2) {
-            byte(&mut segment).ok()?;
-            let height = word(&mut segment).ok()?;
-            let width = word(&mut segment).ok()?;
-            return Some((width as u32, height as u32));
-        }
-    }
+pub(super) fn parse_segment(segment: &[u8]) -> Option<Exif<'_>> {
+    Some(Tiff::parse(segment)?.metadata())
 }

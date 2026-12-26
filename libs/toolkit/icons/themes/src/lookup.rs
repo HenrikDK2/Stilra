@@ -256,7 +256,7 @@ impl ThemeSearch {
 /// The directories of `theme` that root `root`'s cache lists for `name`; `None` without a
 /// readable cache.
 fn listing(theme: &mut Theme, root: usize, name: &str) -> Option<Listing> {
-    let cache = theme.roots[root].cache()?;
+    let cache = theme.roots[root].cache(&theme.directories)?;
     let holdings = cache.find(name)?;
     let mut listing = Listing::new();
 

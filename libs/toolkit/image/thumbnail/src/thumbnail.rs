@@ -46,7 +46,7 @@ impl Tile {
             return Err("thumbnail cancelled");
         }
         #[cfg(feature = "svg")]
-        if let Some(tile) = svg::decode(bytes, size) {
+        if let Some(tile) = svg::decode(bytes, size, limit) {
             return tile;
         }
 
@@ -74,7 +74,7 @@ impl Tile {
     /// distorting non-square images. Preserve the source size for cache limits.
     pub fn decode_icon(bytes: &[u8], size: (usize, usize), limit: usize) -> Result<Self, Error> {
         #[cfg(feature = "svg")]
-        if let Some(tile) = svg::decode(bytes, size) {
+        if let Some(tile) = svg::decode(bytes, size, limit) {
             return tile;
         }
         let mut tile = Self::decode_fit(bytes, size, limit)?;
@@ -110,13 +110,18 @@ impl Tile {
         fit: bool,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Self, Error> {
-        let is_jpeg = bytes.starts_with(JPEG_SOI);
+        let jpeg = bytes
+            .starts_with(JPEG_SOI)
+            .then(|| crate::JpegFrame::parse(bytes))
+            .transpose()?;
         let webp = webp::matches(bytes)
             .then(|| webp::Frame::parse(bytes))
             .transpose()?;
 
         let (width, height) = if let Some(frame) = &webp {
             frame.display_size()
+        } else if let Some(frame) = &jpeg {
+            frame.size()
         } else {
             crate::source_size(bytes)?
         };
@@ -130,9 +135,10 @@ impl Tile {
         crate::dimensions(size.0, size.1)?;
 
         if fit {
-            let orientation = is_jpeg
-                .then(|| crate::jpeg_metadata(bytes).and_then(|exif| exif.orientation))
-                .flatten();
+            let orientation = jpeg
+                .as_ref()
+                .and_then(crate::JpegFrame::exif)
+                .and_then(|e| e.orientation);
             let (width, height) = oriented((width, height), orientation);
             let scale = (size.0 as f64 / width as f64).min(size.1 as f64 / height as f64);
             size = (
@@ -152,8 +158,8 @@ impl Tile {
             return png::reduce(bytes, (width, height), size, !fit, cancelled);
         }
 
-        let image = if is_jpeg {
-            decode_jpeg(bytes, (width, height), size, limit)?
+        let image = if let Some(frame) = jpeg {
+            decode_jpeg(frame, size, limit)?
         } else if let Some(frame) = webp {
             frame.decode()?
         } else {
@@ -185,12 +191,12 @@ fn oriented((width, height): (usize, usize), orientation: Option<u8>) -> (usize,
 }
 
 fn decode_jpeg(
-    bytes: &[u8],
-    source: (usize, usize),
+    frame: crate::JpegFrame<'_>,
     size: (usize, usize),
     limit: usize,
 ) -> Result<Image, Error> {
-    let metadata = crate::jpeg_metadata(bytes);
+    let metadata = frame.exif();
+    let source = frame.size();
     let orientation = metadata.as_ref().and_then(|exif| exif.orientation);
 
     let (width, height) = oriented(source, orientation);
@@ -209,7 +215,7 @@ fn decode_jpeg(
 
     let scale = JpegScale::for_ratio(ratio);
 
-    crate::decode_jpeg(bytes, scale, 1)
+    frame.decode(scale, orientation)
 }
 
 fn embedded_preview(
@@ -218,8 +224,8 @@ fn embedded_preview(
     (width, height): (usize, usize),
     limit: usize,
 ) -> Option<Image> {
-    let (source_width, source_height) =
-        oriented(stilra_image_decode::frame_size(source).ok()?, orientation);
+    let frame = crate::JpegFrame::parse(source).ok()?;
+    let (source_width, source_height) = oriented(frame.size(), orientation);
 
     if source_width < width
         || source_height < height
@@ -228,7 +234,7 @@ fn embedded_preview(
         return None;
     }
 
-    stilra_image_decode::decode_oriented(source, JpegScale::Full, 1, orientation).ok()
+    frame.decode(JpegScale::Full, orientation).ok()
 }
 
 fn crop_size(

@@ -80,7 +80,8 @@ impl<'a> Matcher<'a> {
     /// Splits the data into tokens, handing them over in groups of `group`.
     pub(super) fn tokenize(&mut self, group: usize, mut sink: impl FnMut(&[Token])) {
         let length = self.data.len();
-        let mut tokens = Vec::with_capacity(group);
+        // Start with a window of tokens per band. Literal-heavy blocks grow once.
+        let mut tokens = Vec::with_capacity(group.min(WINDOW));
         let mut position = 0;
         let mut next_match = None;
 

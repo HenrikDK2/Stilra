@@ -98,13 +98,8 @@ pub(super) fn decode(mut bytes: &[u8]) -> Result<Image, Error> {
     let local = palette(&mut bytes, flags)?;
     let table = if local.is_empty() { global } else { local };
     let min_width = take(&mut bytes, 1)?[0];
-    let frame_pixels = columns
-        .checked_mul(rows)
-        .ok_or("unsupported image dimensions")?;
-
-    if (count > FREE_PIXELS && count / MAX_LZW_EXPANSION > bytes.len())
-        || (frame_pixels > FREE_PIXELS && frame_pixels / MAX_LZW_EXPANSION > bytes.len())
-    {
+    // Frame containment proves its area cannot exceed the canvas.
+    if count > FREE_PIXELS && count > bytes.len().saturating_mul(MAX_LZW_EXPANSION) {
         return Err("GIF image larger than its data allows");
     }
 

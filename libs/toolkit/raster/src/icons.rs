@@ -1,7 +1,4 @@
-use crate::{
-    Canvas, Cap, Color, FillRule, Mask, Path, Rect,
-    path::{Command, Scratch},
-};
+use crate::{Canvas, Cap, Color, FillRule, Mask, Path, Rect, path::Scratch};
 
 mod geometry;
 
@@ -307,26 +304,7 @@ fn muted(color: Color) -> Color {
 
 /// Multiply every coordinate of `path` by `scale`.
 fn scale_path(path: &mut Path, scale: f32) {
-    let scale_point = |x: &mut f32, y: &mut f32| {
-        *x *= scale;
-        *y *= scale;
-    };
-
-    for command in &mut path.commands {
-        match command {
-            Command::Move(x, y) | Command::Line(x, y) => scale_point(x, y),
-            Command::Quad(control_x, control_y, x, y) => {
-                scale_point(control_x, control_y);
-                scale_point(x, y);
-            }
-            Command::Cubic(first_x, first_y, second_x, second_y, x, y) => {
-                scale_point(first_x, first_y);
-                scale_point(second_x, second_y);
-                scale_point(x, y);
-            }
-            Command::Close => {}
-        }
-    }
+    path.map_points(|x, y| (x * scale, y * scale));
 }
 
 #[test]

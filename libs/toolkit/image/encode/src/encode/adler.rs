@@ -1,25 +1,12 @@
 //! Adler-32 over byte runs, combinable so bands can be summed in parallel.
 
-const MODULUS: u32 = 65521;
-/// Largest run whose sums cannot overflow `u32` before reduction.
-const RUN: usize = 5552;
+use stilra_image_api::adler::{ADLER_MODULUS as MODULUS, Adler32};
 
 /// Adler-32 of `bytes`.
 pub(super) fn adler32(bytes: &[u8]) -> u32 {
-    let mut sum = 1u32;
-    let mut sum_of_sums = 0u32;
-
-    for run in bytes.chunks(RUN) {
-        for &byte in run {
-            sum += u32::from(byte);
-            sum_of_sums += sum;
-        }
-
-        sum %= MODULUS;
-        sum_of_sums %= MODULUS;
-    }
-
-    (sum_of_sums << 16) | sum
+    let mut sum = Adler32::new();
+    sum.update(bytes);
+    sum.value()
 }
 
 /// Adler-32 of `first` followed by a run of `second_len` bytes summing to `second`.
@@ -36,4 +23,25 @@ pub(super) fn combine(first: u32, second: u32, second_len: usize) -> u32 {
     let sums = (remainder * first_sum + first_sums + second_sums + modulus - remainder) % modulus;
 
     ((sums << 16) | sum) as u32
+}
+
+#[test]
+fn split_and_combined_adler_match_bytewise() {
+    let bytes: Vec<_> = (0..70001).map(|i| (i * 13) as u8).collect();
+    let (mut a, mut b) = (1u32, 0u32);
+    for &byte in &bytes {
+        a = (a + u32::from(byte)) % 65521;
+        b = (b + a) % 65521;
+    }
+    for split in [0, 1, 5551, 5552, 5553, 65521, bytes.len()] {
+        let (left, right) = bytes.split_at(split);
+        let mut sum = Adler32::new();
+        sum.update(left);
+        sum.update(right);
+        assert_eq!(sum.value(), b << 16 | a);
+        assert_eq!(
+            combine(adler32(left), adler32(right), right.len()),
+            sum.value()
+        );
+    }
 }

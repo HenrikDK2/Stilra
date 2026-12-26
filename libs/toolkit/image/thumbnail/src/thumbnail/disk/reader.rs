@@ -111,7 +111,9 @@ pub(super) fn read_tile(file: &mut File, size: (usize, usize)) -> io::Result<Til
 
     let source_pixels = u32::from_le_bytes(prefix[12..].try_into().expect("four bytes")) as usize;
 
-    if prefix != header(size, source_pixels) || !(1..=stilra_image_api::MAX_PIXELS).contains(&source_pixels) {
+    if prefix != header(size, source_pixels)
+        || !(1..=stilra_image_api::MAX_PIXELS).contains(&source_pixels)
+    {
         return Err(io::Error::other("invalid thumbnail tile"));
     }
 

@@ -322,9 +322,14 @@ fn owned_file_storage_and_shared_input_keep_their_allocation_identity() {
     assert_eq!(Font::retained_bytes([&owned, &first]), 2 * source.len());
     let mut cache = GlyphCache::new(8);
     let id = owned.glyph('A').unwrap();
+    let mut bytes = Vec::new();
     for font in [&first, &second, &owned] {
         assert_eq!(font.glyph('A'), Some(id));
         let face = Face::new(font, 14., 400, false).unwrap();
         assert!(cache.get(&face, id, 0, false).is_some());
+        bytes.push(cache.retained_bytes());
     }
+    assert!(bytes[0] > 0);
+    assert_eq!(bytes[1], bytes[0]);
+    assert_eq!(bytes[2], bytes[0] * 2);
 }
