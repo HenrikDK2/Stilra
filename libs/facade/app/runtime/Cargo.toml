@@ -25,6 +25,7 @@ stilra-upower = { workspace = true, optional = true }
 stilra-config = { workspace = true, optional = true, features = ["watch"] }
 
 [dev-dependencies]
+stilra-app-runtime = { path = ".", features = ["system-services"] }
 stilra-os-files.workspace = true
 stilra-wlclient.workspace = true
 stilra-dbus = { workspace = true, features = ["test-support"] }

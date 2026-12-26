@@ -165,15 +165,16 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          rust: 'true'
-          nextest: 'true'
-          # The encrypted ZIP tests need a trusted /usr/bin/bsdtar (ci.yml gets it from the Nix dev shell).
+          nix: 'true'
+          devshell: 'true'
+          # Some ZIP tests invoke /usr/bin/bsdtar directly.
           apt: libarchive-tools
           # Restore only: its few-crate builds would save a near-empty `dev` cache that dev-build then restores.
           cache: dev
       - name: Test the affected crates
         env:
           BEFORE: ${{ github.event.before }}
+          VK_LOADER_LAYERS_DISABLE: '*'
         run: |
           base=HEAD~1
           if [[ "$BEFORE" =~ [1-9a-f] ]] && git fetch --no-tags --depth=1 origin "$BEFORE" 2>/dev/null; then
@@ -183,19 +184,13 @@ jobs:
           mapfile -d '' -t paths < "$RUNNER_TEMP/changed"
           echo "${#paths[@]} files changed since ${base:0:9}"
           [[ ${#paths[@]} -gt 0 ]] || exit 0
-          plan=$("$STILRA_DEV_BIN" affected "${paths[@]}")
-          echo "$plan"
-          packages=$(grep -m1 '^just test-crates -p ' <<<"$plan" | sed 's/^just test-crates//' || true)
-          if [[ -z "$packages" ]]; then
-            echo "No per-crate selection (whole workspace or nothing affected): staging runs the tests."
-            exit 0
-          fi
-          # Unit tests only: integration binaries (stilra-wm `compositor`) need lavapipe, which this
-          # runner lacks. stilra-wm's unit tests are its `unit` binary. A filter, not `--lib`,
-          # keeps bin-only packages valid.
-          # shellcheck disable=SC2086
-          cargo nextest run --locked $packages --no-tests=pass \
-            -E 'kind(lib) | kind(proc-macro) | kind(bin) | binary_id(stilra-wm::unit)'
+          tools/scripts/dev/nd bash -eu -c '
+            # WM pixel tests need Lavapipe with SYNC_FD semaphore export.
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            exec "$STILRA_DEV_BIN" affected --units "$@"
+          ' bash "${paths[@]}"
 
   # The one verdict the lead reads: green means every fast check passed for this dev sha.
   fast:

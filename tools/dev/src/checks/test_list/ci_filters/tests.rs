@@ -125,3 +125,19 @@ fn ignored_only_and_interpolated_scope_cannot_widen_selection() {
     );
     assert_eq!(found("cargo nextest run -p ops -E \"$FILTER\"").len(), 1);
 }
+
+#[test]
+fn affected_units_requires_the_wm_test_binary_to_have_a_runnable_test() {
+    let mut tests = known();
+    tests.push(test("stilra-wm::compositor", "test", "case"));
+    tests.push(test("stilra-wm::unit", "test", "ignored"));
+    assert_eq!(
+        affected_unit_problems(&tests),
+        [
+            ".github/workflows/fast.yml (affected units): `binary_id(stilra-wm::unit)` matches no test"
+        ]
+    );
+
+    tests.push(test("stilra-wm::unit", "test", "render::tests::paints"));
+    assert!(affected_unit_problems(&tests).is_empty());
+}

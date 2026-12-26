@@ -6,6 +6,8 @@ Which pipelines run when, and what they cover. Costs and job layout: [CI costs](
 
 [Fast](../../.github/workflows/fast.yml) checks fmt, Clippy, policy, affected tests, WM `unit` and the lint cache. Its docs job runs `check-docs` and `check-docs-sync --base origin/main`.
 
+`stilra-dev affected --units` runs the affected packages with a fixed nextest unit filter. `check-test-list` validates the filter against the workspace inventory. Fast CI uses pinned Nix Lavapipe so WM pixel tests can export Vulkan semaphore FDs.
+
 ## On `staging` pushes and manual dispatch
 
 [CI](../../.github/workflows/ci.yml) is one pipeline; PR checks reuse its run on the same commit. It covers docs, policy, lints, tool and desktop tests, packages, portal settings, `just smoke-de` journeys in Bubblewrap, compositor reliability (Vulkan on Nix Mesa; apt's lacks semaphore fds), [WM pixels](wm-pixels.md), NixOS sessions, advisories and fuzzing. Desktop jobs include Files addresses, discovery and mounts, Polkit, panel history and notifications.

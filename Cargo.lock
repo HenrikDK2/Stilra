@@ -642,6 +642,7 @@ dependencies = [
 name = "stilra-app-runtime"
 version = "0.1.0"
 dependencies = [
+ "stilra-app-runtime",
  "stilra-bluetooth",
  "stilra-config",
  "stilra-dbus",
@@ -975,6 +976,7 @@ version = "0.1.0"
 dependencies = [
  "image-webp",
  "png",
+ "stilra-image",
  "stilra-image-api",
  "stilra-image-decode",
  "stilra-image-encode",

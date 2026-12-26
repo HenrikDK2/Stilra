@@ -4,6 +4,10 @@
 //! Crates use the gate selector. Each journey uses its own effective case paths and Cargo test
 //! target, including inherited paths and modules of grouped test binaries.
 
+mod units;
+
+pub(crate) use units::UNIT_FILTER;
+
 use super::gate::journey_needed;
 use super::scope::affected_by;
 #[cfg(test)]
@@ -221,6 +225,10 @@ fn render(
 }
 
 pub fn run(arguments: &[String]) -> ExitCode {
+    if let Some(paths) = arguments.strip_prefix(&["--units".into()]) {
+        return crate::common::finish(units::run(paths));
+    }
+
     let Some((paths, label)) = changed(arguments) else {
         eprintln!("affected: no changes found; pass paths");
         return ExitCode::FAILURE;

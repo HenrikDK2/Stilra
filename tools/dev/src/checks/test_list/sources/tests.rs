@@ -4,6 +4,13 @@ fn owned(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| word.to_string()).collect()
 }
 
+fn function(path: &[&str], registered: bool) -> Function {
+    Function {
+        path: owned(path),
+        registered,
+    }
+}
+
 #[test]
 fn test_functions_are_read_with_their_modules() {
     let source = parse(
@@ -30,9 +37,9 @@ fn test_functions_are_read_with_their_modules() {
         source,
         Source {
             functions: vec![
-                owned(&["tests", "ignored"]),
-                owned(&["tests", "deep", "unit"]),
-                owned(&["root"]),
+                function(&["tests", "ignored"], false),
+                function(&["tests", "deep", "unit"], true),
+                function(&["root"], false),
             ],
             renamed: vec![("elsewhere/mod.rs".into(), "here".into())],
         }
@@ -72,14 +79,14 @@ fn a_test_counts_only_under_its_own_modules() {
         ),
         (("another", "test", "other"), BTreeSet::from(["alone"])),
     ]);
-    let has = |file: &str, function: &[&str]| {
+    let has = |file: &str, path: &[&str]| {
         listed(
             &package,
             Path::new("/r"),
             &names,
             file,
             &[modules(file)],
-            &owned(function),
+            &function(path, false),
         )
     };
     assert!(has("p/src/state.rs", &["tests", "known"]));
@@ -100,7 +107,7 @@ fn a_test_counts_only_under_its_own_modules() {
         &names,
         place,
         &paths,
-        &owned(&["has_test"])
+        &function(&["has_test"], false)
     ));
 
     // A library without tests of its own compiles none of these.
@@ -120,4 +127,37 @@ fn a_module_from_another_place_has_the_name_its_parent_gives_it() {
         owned(&["p", "tests", "outer", "inner", "part"])
     );
     assert!(paths("p/tests/far.rs").contains(&owned(&["p", "tests", "outer", "inner", "near"])));
+}
+
+#[test]
+fn only_registered_wm_library_tests_use_the_unit_executable() {
+    let package = cargo::Package {
+        name: "stilra-wm".into(),
+        edition: "2024".into(),
+        manifest: "/r/p/Cargo.toml".into(),
+        dependencies: Vec::new(),
+        targets: vec![cargo::Target {
+            name: "wm".into(),
+            kinds: owned(&["lib"]),
+            doctest: false,
+            source: "/r/p/src/lib.rs".into(),
+        }],
+    };
+    let names = BTreeMap::from([(
+        ("stilra-wm", "test", "unit"),
+        BTreeSet::from(["state::known"]),
+    )]);
+    let has = |file: &str, registered| {
+        listed(
+            &package,
+            Path::new("/r"),
+            &names,
+            file,
+            &[modules(file)],
+            &function(&["known"], registered),
+        )
+    };
+    assert!(has("p/src/state.rs", true));
+    assert!(!has("p/src/state.rs", false));
+    assert!(!has("p/src/other.rs", true));
 }

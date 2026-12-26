@@ -26,9 +26,9 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 ## Maintenance
 
-[Tools](tool-index.md), [ABI pins](upstream-pins.md). [Roadmap](../roadmap.md) covers 651 entries. Retired HARNESS-01, H2a, H2b and H28-01.
+[Tools](tool-index.md), [ABI pins](upstream-pins.md). Retired HARNESS-01, H2a, H2b and H28-01.
 
-[Launcher](launchers.md#host-tools). [Nightly](checks.md). [Iteration](iteration.md), [APIs](thin-crates.md).
+Test discovery, staging block gaps, named toolkit arguments.
 
 Launchers cache stilra-score. CI shards evals, drops stress. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`.
 
@@ -52,7 +52,7 @@ WM checks callbacks, retention, frosted bindings. Opaque wallpaper skips blur la
 
 Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events).
 
-[HDR](testing.md#hdr) tests compare PQ codes. FP16 reads PQ-encode.
+[HDR](testing.md#hdr) tests compare PQ codes. FP16 reads PQ-encode. [Empty submissions](wm-crates.md#rendering-owners) accept already-signaled exports.
 
 Upload profiles keep mixed routes; Settings defer MCP schemas.
 
@@ -62,7 +62,7 @@ Nix inventories `stilra-vmtest`. `stilra-bench` uses `stilra-fixtures`.
 
 ## CI performance
 
-[362 journeys](../roadmap.md) passed six runs.
+362 journeys passed six runs.
 
 Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
 
