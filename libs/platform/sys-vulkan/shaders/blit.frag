@@ -19,20 +19,12 @@ void main() {
         pixel = texture(source, uv);
         return;
     }
-    vec4 sampleColor;
+    // Repeat the displayed pixel, including the same quantized crop interpolation.
+    vec2 at = uv;
     if (p.edgeSize.x > 0.0) {
-        // The sampler clamps full textures. For a viewport crop, limit sampling
-        // to its own texel centers so adjacent pixels cannot bleed into a strip.
-        vec2 at = clamp(gl_FragCoord.xy - p.edgeOrigin, vec2(0.5), p.edgeSize - 0.5) / p.edgeSize;
-        if (p.cropSize.x > 0) {
-            vec2 size = vec2(p.cropSize);
-            vec2 local = clamp(at * size, vec2(0.5), size - 0.5);
-            at = (vec2(p.cropOrigin) + local) / vec2(textureSize(source, 0));
-        }
-        sampleColor = texture(source, at);
-    } else {
-        sampleColor = p.cropSize.x > 0 ? sampleCropped() : texture(source, uv);
+        at = clamp(gl_FragCoord.xy - p.edgeOrigin, vec2(0.5), p.edgeSize - 0.5) / p.edgeSize;
     }
+    vec4 sampleColor = p.cropSize.x > 0 ? sampleCropped(at) : texture(source, at);
     if (p.signalGain != 1.0) {
         sampleColor.rgb = min(sampleColor.rgb, vec3(sampleColor.a)) * p.signalGain;
     }

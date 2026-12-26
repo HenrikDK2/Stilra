@@ -1,7 +1,7 @@
 // Bilinear sampling shared by BLIT and ROUNDED.
-vec4 sampleCropped() {
+vec4 sampleCropped(vec2 coord) {
     vec2 size = vec2(textureSize(source, 0));
-    vec2 position = vec2(p.cropOrigin) + uv * vec2(p.cropSize) - 0.5;
+    vec2 position = vec2(p.cropOrigin) + coord * vec2(p.cropSize) - 0.5;
     vec2 corner = floor(position);
     vec2 weight = floor(fract(position) * 256.0) / 256.0;
     vec2 first = (corner + 0.5) / size;

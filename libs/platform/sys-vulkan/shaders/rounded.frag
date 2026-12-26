@@ -15,7 +15,7 @@ layout(push_constant) uniform Rounded {
 } p;
 #include "crop.glsl"
 void main() {
-    vec4 sampleColor = p.cropSize.x > 0 ? sampleCropped() : texture(source, uv);
+    vec4 sampleColor = p.cropSize.x > 0 ? sampleCropped(uv) : texture(source, uv);
     if (p.signalGain != 1.0) {
         sampleColor.rgb = min(sampleColor.rgb, vec3(sampleColor.a)) * p.signalGain;
     }

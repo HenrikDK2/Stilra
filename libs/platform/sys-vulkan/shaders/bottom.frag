@@ -11,11 +11,17 @@ layout(push_constant) uniform Draw {
     layout(offset=64) vec4 phase;
     ivec2 cropOrigin;
     ivec2 cropSize;
+    vec2 edgeOrigin;
+    vec2 edgeSize;
 } p;
 void main() {
+    vec2 placed = uv;
+    if (p.edgeSize.x > 0.0) {
+        placed = clamp(gl_FragCoord.xy - p.edgeOrigin, vec2(0.5), p.edgeSize - 0.5) / p.edgeSize;
+    }
     vec2 at = p.cropSize.x > 0
-        ? (vec2(p.cropOrigin) + uv * vec2(p.cropSize)) / vec2(textureSize(source, 0))
-        : uv;
+        ? (vec2(p.cropOrigin) + placed * vec2(p.cropSize)) / vec2(textureSize(source, 0))
+        : placed;
     float y = texture(source, at).g;
     vec2 crcb = texture(source, at - vec2(0, p.phase.z)).rb;
     float r = y + 2.0 * (1.0 - p.phase.x) * crcb.x;

@@ -63,6 +63,6 @@ Restart GTK after portal updates for grayscale smoothing.
 
 ## Updates and app buffers
 
-Hidden windows update only for capture or previews. Uploaded scaled surfaces release CPU pixels.
-KMS sends callbacks after queuing content. Repaint lead starts at 1 ms, grows after compose/GPU overruns, then decays. Shared-memory buffers import where supported, else copy.
+Hidden windows refresh for captures/previews only. Scaled uploads release CPU pixels. Resizing repeats cropped and video edges.
+KMS callbacks follow queuing. Repaint lead starts at 1 ms, grows after compose/GPU overruns, then decays. Shared-memory buffers import if supported, else copy.
 Gauges: [trace format](../reference/trace.md).

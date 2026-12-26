@@ -24,6 +24,20 @@ struct RoundedDraw {
     crop: [i32; 4],
 }
 
+/// Bottom-sited video uses the regular draw constants plus this block at byte 64.
+#[repr(C)]
+struct BottomDraw {
+    phase: [f32; 4],
+    crop: [i32; 4],
+    edge_image: [f32; 4],
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(BottomDraw, crop) == 16);
+    assert!(std::mem::offset_of!(BottomDraw, edge_image) == 32);
+    assert!(64 + size_of::<BottomDraw>() <= size_of::<shaders::Color>());
+};
+
 enum Texture<'a> {
     Surface(u32),
     Edge(u32, [f32; 4]),
@@ -200,6 +214,11 @@ impl Paint<'_> {
         self.set_area(viewport, scissor)?;
         let quad = self.resolve_quad(texture, style.is_some(), opacity)?;
 
+        self.record_quad(&quad, style, opacity);
+        Ok(())
+    }
+
+    fn record_quad(&mut self, quad: &ResolvedQuad, style: Option<shaders::Rounded>, opacity: f32) {
         let rounded = style.map(|style| RoundedDraw {
             style,
             signal_gain: quad.signal_gain,
@@ -226,27 +245,23 @@ impl Paint<'_> {
             (functions.push)(cmd, quad.layout, STAGE_FRAGMENT, 0, len as u32, ptr);
 
             if let Some([kr, kb]) = quad.ycbcr_bottom {
-                let phase = [
-                    kr,
-                    kb,
-                    1.0 / quad.height as f32,
-                    f32::from(rounded.is_some()),
-                ];
+                let video = BottomDraw {
+                    phase: [
+                        kr,
+                        kb,
+                        1.0 / quad.height as f32,
+                        f32::from(rounded.is_some()),
+                    ],
+                    crop: quad.crop,
+                    edge_image: quad.edge_image,
+                };
                 (functions.push)(
                     cmd,
                     quad.layout,
                     STAGE_FRAGMENT,
                     64,
-                    16,
-                    phase.as_ptr().cast(),
-                );
-                (functions.push)(
-                    cmd,
-                    quad.layout,
-                    STAGE_FRAGMENT,
-                    80,
-                    16,
-                    quad.crop.as_ptr().cast(),
+                    size_of_val(&video) as u32,
+                    from_ref(&video).cast(),
                 );
             }
 
@@ -258,7 +273,8 @@ impl Paint<'_> {
                 .slot
                 .gpu_surface_boundary("gpu-dmabuf-color", quad.id);
         }
-
-        Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;
