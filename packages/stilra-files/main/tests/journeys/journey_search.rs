@@ -39,10 +39,10 @@ fn query(journey: &mut Journey, app: usize, query: &str, count: usize) {
     let mut first = None;
     journey.until("current recursive query to finish", |journey| {
         let log = journey.app(app).log();
-        let starts = log
+        let mut starts = log
             .lines()
             .filter_map(|line| line.strip_prefix("files-search-start token="));
-        let Some(token) = starts.skip(before).last() else {
+        let Some(token) = starts.nth(before + query.chars().count() - 1) else {
             return false;
         };
 
@@ -71,7 +71,8 @@ fn query(journey: &mut Journey, app: usize, query: &str, count: usize) {
 #[test]
 fn files_recursive_search() {
     stilra_journey::run(&SEARCH, Options::default(), |journey: &mut Journey| {
-        let root = journey.home().join("tree");
+        let root = journey.root().join("tree");
+        assert!(!root.starts_with(journey.home()));
         let first = root.join("alpha/deep");
         let second = root.join("beta/deep");
         let drop = root.join("destination");
