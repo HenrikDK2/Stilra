@@ -336,7 +336,7 @@ jobs:
             -p stilra-os-api -p stilra-icons-api -p stilra-desktop-api \
             -p stilra-sys -p stilra-sys-proc -p stilra-os -p stilra-wlclient -p stilra-app -p stilra-icons \
             -p stilra-os-files -p stilra-wlclient-transport -p stilra-icons-themes -p stilra-icons-pixels \
-            -p stilra-image-thumbnail -p stilra-image --features "$DEV_FEATURES" -E '
+            -p stilra-image-thumbnail -p stilra-image -p stilra-network --features "$DEV_FEATURES" -E '
               (package(stilra-sys) & test(fs::)) | (package(stilra-sys-proc) & test(process_output::))
               | (package(stilra-os-files) & test(file_tree::tests::))
               | package(stilra-wlclient) | package(stilra-wlclient-transport)
@@ -349,7 +349,7 @@ jobs:
         run: |
           cargo nextest run --locked -p stilra-samba-admin -p stilra-samba-admin-api -p stilra-samba-client \
             -p files-ops -p stilra-files -p stilra-seek \
-            -p stilra-screenshot-editor -p stilra-task-manager --features "$DEV_FEATURES" -E '
+            -p stilra-screenshot-editor -p stilra-task-manager -p stilra-network -p stilra-image --features "$DEV_FEATURES" -E '
               package(stilra-samba-admin) | package(stilra-samba-admin-api) | package(stilra-samba-client)
               | (binary_id(files-ops) & (test(fileops::) | test(archiver::)))
               | (binary_id(stilra-files::bin/stilra-files) & (test(app::navigation::metadata::tests)
@@ -362,11 +362,12 @@ jobs:
       - name: Verify scrolling, reply focus and lock clock updates
         shell: bash tools/scripts/dev/run --tee ci-verify-scrolling-and-focus -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          cargo nextest run --locked -p stilra-ui -p stilra-ui-lists -p stilra-ui-dialogs -p stilra-ui-core -p wm-portal-picker -p stilra-lock \
+          cargo nextest run --locked -p stilra-ui -p stilra-ui-lists -p stilra-ui-dialogs -p stilra-ui-core-paint -p wm-portal-picker -p stilra-lock \
             -p stilra-panel -p stilra-task-manager -p stilra-notifications-daemon -p stilra-network \
             --features "$DEV_FEATURES" -E '
-              ((binary_id(stilra-ui-lists) | binary_id(stilra-ui-dialogs) | binary_id(stilra-ui-core))
-                & (test(scroll::thumb) | test(widgets::scroll_window) | test(widgets::notification)))
+              (binary_id(stilra-ui-core-paint) & test(thumb::tests::))
+              | (binary_id(stilra-ui-lists) & test(widgets::scroll_window))
+              | (binary_id(stilra-ui-dialogs) & test(widgets::notification))
               | (binary_id(wm-portal-picker) & test(pointer::tests::))
               | (binary_id(stilra-lock::bin/stilra-lock) & test(clock_damage_tracks_displayed_minutes))
               | (binary_id(stilra-panel::bin/stilra-panel) & (test(history::tests) | test(stationary_pointer)))

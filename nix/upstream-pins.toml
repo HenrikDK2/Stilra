@@ -15,7 +15,7 @@ pinned = "1.6.11"
 min = "1.6.11"
 verified = "1.6.12"
 match = "patch"
-files = ["libs/protocol/pipewire/src/abi.rs"]
+files = ["libs/protocol/pipewire/codec/src/abi.rs"]
 text = ['PIPEWIRE_VERSION: &str = "{pinned}"', 'MIN_PIPEWIRE_VERSION: &str = "{min}"']
 
 [[pin]]
