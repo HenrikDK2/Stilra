@@ -128,3 +128,35 @@ fn a_monitor_never_shows_the_picture_that_is_for_another_one() {
     assert_eq!(shows("DP-2"), Some(GREEN));
     assert_eq!(shows("DP-1"), None, "the plain gradient");
 }
+
+#[test]
+fn wallpaper_resets_use_the_accounts_own_fallback_for_each_unpublished_monitor() {
+    let sandbox = account("wallpaper-reset");
+    let home = sandbox.path();
+    fs::write(
+        home.join(".config/stilra/config"),
+        r#"wallpaper {
+    path = ~/red
+    mode = solid
+    color = #0000ff
+}
+wallpaper DP-2 {
+    mode = @default
+}
+wallpaper "ACM Wide 42" {
+    path = @default
+    color = @default
+}
+"#,
+    )
+    .unwrap();
+    let monitors = [("DP-1", ""), ("DP-2", ""), ("DP-3", "ACM Wide 42")];
+    let default = 0xff00_0000 | published::DEFAULT_COLOR;
+    assert_eq!(colors(None, home, &monitors), [BLUE, RED, default]);
+    let store = home.join("store");
+    publish(&store, "DP-2");
+    assert_eq!(
+        colors(Some(&store), home, &monitors),
+        [BLUE, WHITE, default]
+    );
+}

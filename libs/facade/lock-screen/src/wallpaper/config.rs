@@ -54,7 +54,8 @@ pub struct Configured {
     /// The picture or folder, below the account's home unless absolute. None shows the color.
     pub path: Option<PathBuf>,
     pub mode: Mode,
-    /// 0xRRGGBB, when the block sets one.
+    /// 0xRRGGBB when set, including the desktop color for an explicit reset.
+    /// Without a setting, the lock can use its theme background.
     pub color: Option<u32>,
 }
 
@@ -105,7 +106,9 @@ impl Configured {
             "path" => {
                 self.path = (!value.is_empty() && value != "@default").then(|| below(home, value));
             }
+            "mode" if value == "@default" => self.mode = Mode::Fill,
             "mode" => self.mode = Mode::parse(value).unwrap_or(self.mode),
+            "color" if value == "@default" => self.color = Some(DEFAULT_COLOR),
             "color" => {
                 self.color = Color::parse(value, Alpha::Never)
                     .map(Color::rgb)

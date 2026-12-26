@@ -62,6 +62,11 @@ fn default_and_solid_settings_show_the_color() {
     for (block, color) in [
         ("", published::DEFAULT_COLOR),
         ("path = @default", published::DEFAULT_COLOR),
+        (
+            "path = ~/missing.png\ncolor = #102030\npath = @default\ncolor = @default",
+            published::DEFAULT_COLOR,
+        ),
+        ("color = @default\ncolor = #405060", 0x40_50_60),
         ("path = @default\ncolor = #102030", 0x10_20_30),
         (
             "path = ~/missing.png\nmode = solid\ncolor = #405060",
@@ -197,5 +202,53 @@ fn a_block_for_one_monitor_overrides_the_shared_wallpaper() {
     assert_eq!(
         settings("DP-1", "ACM Wide 42"),
         (home.join("b.png"), Mode::Tile)
+    );
+}
+
+#[test]
+fn wallpaper_resets_apply_per_setting_in_monitor_order() {
+    let source = r#"
+wallpaper "ACM Wide 42" {
+    mode = @default
+    color = @default
+}
+wallpaper DP-1 {
+    mode = solid
+    color = #102030
+}
+wallpaper DP-2 {
+    path = @default
+    mode = @default
+    mode = tile
+    color = @default
+    color = #405060
+}
+wallpaper {
+    path = ~/a.png
+    mode = fit
+    color = #abcdef
+}
+"#;
+    let home = Path::new("/home/alice");
+    let settings = |port, monitor| Configured::for_monitor(source, Some(home), port, monitor);
+    let shared = Configured::parse(source, Some(home));
+    assert_eq!(settings("DP-3", ""), shared);
+    assert_eq!(shared.mode, Mode::Fit);
+    assert_eq!(shared.color, Some(0xab_cd_ef));
+    assert_eq!(shared.path, Some(home.join("a.png")));
+
+    let port = settings("DP-1", "");
+    assert_eq!(
+        (port.path, port.mode, port.color),
+        (None, Mode::Solid, Some(0x10_20_30))
+    );
+    let reset = settings("DP-1", "ACM Wide 42");
+    assert_eq!(reset.path, shared.path);
+    assert_eq!(reset.mode, Mode::Fill);
+    assert_eq!(reset.color, Some(published::DEFAULT_COLOR));
+    let explicit = settings("DP-2", "");
+    assert_eq!(
+        (explicit.path, explicit.mode, explicit.color),
+        (None, Mode::Tile, Some(0x40_50_60))
     );
 }
