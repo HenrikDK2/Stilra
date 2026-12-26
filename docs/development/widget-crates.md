@@ -48,8 +48,8 @@ See [crate boundaries](thin-crates.md) for graph checks.
   preview libraries export their own `widgets` modules. Use `stilra-ui` for
   menus, grid and list views or a combination of widget families.
   `Brush::paragraph` takes logical bounds and returns logical height.
-  `Text::draw_wrapped` takes `(area, max_lines)` in its existing argument list,
-  with the area and returned height in buffer pixels.
+  `Text::draw_wrapped` takes `(area, max_lines)` and returns the height of the
+  lines painted. Both the area and the returned height are in buffer pixels.
 - **Application loops**. Use `stilra-app-runtime` for worker queues,
   `stilra-app-artwork` for file previews, and `stilra-app-surfaces` for
   Wayland surface management. `stilra-app` provides overlays and shell clients.

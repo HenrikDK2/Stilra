@@ -55,3 +55,6 @@ impl Text {
         lines.len() as i32 * style.line()
     }
 }
+
+#[cfg(test)]
+mod tests;
