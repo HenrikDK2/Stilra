@@ -32,6 +32,16 @@ struct Action {
     tint: u32,
 }
 
+/// Shared paint state for the cached and newly rendered cards in one stack.
+struct CardPaint<'a> {
+    text: &'a mut Text,
+    theme: &'a Theme,
+    shapes: &'a mut Shapes,
+    stack: &'a Stack,
+    scale: Scale,
+    inputs: &'a Inputs<'a>,
+}
+
 struct Sprite {
     key: Key<'static>,
     width: usize,
@@ -83,32 +93,36 @@ impl Sprites {
         let previous = previous.map(|(_, _, areas)| areas);
         let fills = (stack, inputs.fading_fills);
         crate::overlaps::clear(pixels, (stride, scale), fills, previous.as_deref());
-        let rows = pixels.len() / stride.max(1);
 
         // A fading card with no bar fill on it is faded as it is copied; the rest are
         // copied, get their bar fills, then fade.
-        let geometry = (stride, rows, scale);
+        let mut paint = CardPaint {
+            text,
+            theme,
+            shapes,
+            stack,
+            scale,
+            inputs,
+        };
+
         let filled = |card: &Card| inputs.fading_fills.iter().any(|f| f.intersects(card.area));
         let fading: Vec<_> = stack
             .cards
             .iter()
             .filter(|card| card.alpha > 0 && card.alpha < 255)
             .collect();
+
         for card in &fading {
             let alpha = if filled(card) { 255 } else { card.alpha };
-            self.copy(
-                (text, theme, shapes),
-                pixels,
-                geometry,
-                (stack, card, alpha),
-                inputs,
-            );
+            self.copy(&mut paint, pixels, stride, card, alpha);
         }
+
         if !inputs.fading_fills.is_empty() {
-            Widgets::new(text, theme, shapes).draw(pixels, area, scale, |brush| {
+            Widgets::new(paint.text, theme, paint.shapes).draw(pixels, area, scale, |brush| {
                 Stack::paint_timers(brush, inputs.fading_fills);
             });
         }
+
         for card in &fading {
             // Faded out, a card only clears what other fading cards left on it.
             if card.alpha > 0 && filled(card) {
@@ -122,20 +136,16 @@ impl Sprites {
             }
         }
 
-        self.overlaps.begin(shapes.frosting());
+        self.overlaps.begin(paint.shapes.frosting());
         self.overlaps
-            .fading((text, theme, scale, stack, inputs), pixels, stride);
+            .fading((paint.text, theme, scale, stack, inputs), pixels, stride);
         self.overlaps
-            .opaque((text, theme, scale, stack, inputs), pixels, stride);
+            .opaque((paint.text, theme, scale, stack, inputs), pixels, stride);
+
         for card in stack.cards.iter().filter(|card| card.alpha == 255) {
-            self.copy(
-                (text, theme, shapes),
-                pixels,
-                geometry,
-                (stack, card, 255),
-                inputs,
-            );
+            self.copy(&mut paint, pixels, stride, card, 255);
         }
+
         self.overlaps.finish(pixels, stride);
 
         self.sprites
@@ -160,13 +170,13 @@ impl Sprites {
     /// matches. A card faded out only adds its glass, as its fade clears its pixels.
     fn copy(
         &mut self,
-        (text, theme, shapes): (&mut Text, &Theme, &mut Shapes),
+        paint: &mut CardPaint<'_>,
         pixels: &mut [u32],
-        (stride, rows, scale): (usize, usize, Scale),
-        (stack, card, alpha): (&Stack, &Card, u8),
-        inputs: &Inputs<'_>,
+        stride: usize,
+        card: &Card,
+        alpha: u8,
     ) {
-        let key = key(stack, card, inputs);
+        let key = key(paint.stack, card, paint.inputs);
         let index = match self.sprites.iter().position(|sprite| sprite.key == key) {
             Some(index) => {
                 for &(shape, radius) in &self.sprites[index].frost {
@@ -176,7 +186,7 @@ impl Sprites {
                         shape.width,
                         shape.height,
                     );
-                    shapes.frost_shape(at, radius);
+                    paint.shapes.frost_shape(at, radius);
                 }
                 index
             }
@@ -186,7 +196,7 @@ impl Sprites {
                     item: key.item.map(Item::into_owned),
                     actions: key.actions,
                 };
-                let sprite = render((text, theme, shapes), stack, card, key, scale, inputs);
+                let sprite = render(paint, card, key);
                 self.sprites.push(sprite);
                 self.sprites.len() - 1
             }
@@ -194,10 +204,11 @@ impl Sprites {
         let sprite = &mut self.sprites[index];
         sprite.used = true;
         if card.alpha > 0 {
+            let rows = pixels.len() / stride.max(1);
             blit(
                 pixels,
                 (stride, rows),
-                card.area.scaled(scale),
+                card.area.scaled(paint.scale),
                 (sprite, alpha),
             );
         }
@@ -257,14 +268,16 @@ fn key<'a>(stack: &Stack, card: &Card, inputs: &Inputs<'a>) -> Key<'a> {
 }
 
 /// Paint `card` and its actions alone into a buffer the size of the card.
-fn render(
-    (text, theme, shapes): (&mut Text, &Theme, &mut Shapes),
-    stack: &Stack,
-    card: &Card,
-    key: Key<'static>,
-    scale: Scale,
-    inputs: &Inputs<'_>,
-) -> Sprite {
+fn render(paint: &mut CardPaint<'_>, card: &Card, key: Key<'static>) -> Sprite {
+    let CardPaint {
+        text,
+        theme,
+        shapes,
+        stack,
+        scale,
+        inputs,
+    } = paint;
+    let scale = *scale;
     let physical = card.area.scaled(scale);
     let width = physical.width.max(0) as usize;
     let mut pixels = vec![0; width * physical.height.max(0) as usize];
