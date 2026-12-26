@@ -6,12 +6,7 @@ use std::{
 
 use stilra_sys::peercred::effective_uid;
 
-pub(crate) fn login(name: &str) -> bool {
-    let mut bytes = name.bytes();
-    name.len() <= 32
-        && matches!(bytes.next(), Some(b'a'..=b'z' | b'_'))
-        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
-}
+use stilra_samba_admin_api::login;
 
 fn local(text: &str) -> Vec<(u32, String, PathBuf)> {
     text.lines()
@@ -129,7 +124,7 @@ pub fn eligible_path(path: &Path) -> bool {
 }
 
 fn check_path(uid: u32, path: &Path, home: &Path) -> io::Result<fs::Metadata> {
-    if !super::config::safe_path(path)
+    if !stilra_samba_admin_api::safe_path(path)
         || !home.starts_with("/home")
         || home.components().count() != 3
         || !path.starts_with(home)

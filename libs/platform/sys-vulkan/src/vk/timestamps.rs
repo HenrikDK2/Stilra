@@ -86,42 +86,7 @@ impl Instance {
     }
 }
 
-/// GPU interval and its optional calibration to Linux monotonic time.
-///
-/// ```no_run
-/// # fn read(canvas: &mut stilra_sys_vulkan::vk::Canvas) {
-/// canvas.gpu_timings(|timing| println!("{}: {} ns", timing.stage, timing.duration_ns));
-/// # }
-/// ```
-#[derive(Clone, Copy)]
-pub struct GpuTiming {
-    pub stage: &'static str,
-    pub duration_ns: u64,
-    pub start_ns: Option<u64>,
-    pub uncertainty_ns: Option<u64>,
-    pub calibrated: bool,
-    pub surface: u32,
-    pub start_tick: u64,
-    pub end_tick: u64,
-}
-
-/// Host timing of a measured queue submission, in monotonic nanoseconds.
-/// ```
-/// # fn report(canvas: &stilra_sys_vulkan::vk::Canvas) {
-/// if let Some(submit) = canvas.gpu_submit_timing() {
-///     println!("queue call: {} ns", submit.queued_ns - submit.submit_ns);
-/// }
-/// # }
-/// ```
-#[derive(Clone, Copy, Default)]
-pub struct GpuSubmitTiming {
-    pub submit_ns: u64,
-    pub queued_ns: u64,
-    pub exported_ns: u64,
-    pub export_ns: u64,
-    pub dependencies: usize,
-    pub probe_signal_bounds: Option<(u64, u64)>,
-}
+pub use stilra_sys_vulkan_api::vk::{GpuSubmitTiming, GpuTiming};
 
 #[derive(Default)]
 pub(super) struct SubmitDiagnostics {

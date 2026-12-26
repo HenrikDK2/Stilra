@@ -24,7 +24,7 @@ fn take_damage(
     current: &Damage,
     bounds: Rect,
     waiting: usize,
-    prepared: Option<&mut Prepared>,
+    prepared: Option<&mut Prepared<stilra_sys_vulkan::vk::Canvas>>,
 ) -> (Vec<Rect>, bool) {
     let clipped = || clipped_rects(current.iter(), bounds);
     let Some(Prepared::Copied { damage, .. } | Prepared::Hashed { damage, .. }) = prepared else {

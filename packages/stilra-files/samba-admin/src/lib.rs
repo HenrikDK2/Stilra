@@ -4,4 +4,5 @@
 #![forbid(unsafe_code)]
 
 pub mod local_api;
-pub use stilra_samba_admin_api::*;
+pub use stilra_samba_admin_api::{Availability, Error, Export, Network};
+pub use stilra_samba_client::*;

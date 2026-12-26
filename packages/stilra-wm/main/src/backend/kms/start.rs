@@ -199,7 +199,7 @@ pub fn dry_run(opts: &Options, renderer: crate::gpu::Selection) -> Result<()> {
         let plan = Plan::discover(opts, |path| Card::open(path, false))?
             .ok_or("no matching connected output")?;
         let size = (plan.mode.hdisplay.into(), plan.mode.vdisplay.into());
-        let gpu = renderer.open("kms", size)?;
+        let gpu = renderer.open::<stilra_sys_vulkan::vk::Canvas>("kms", size)?;
         println!(
             "renderer={}",
             if gpu.lavapipe() { "lavapipe" } else { "vulkan" }

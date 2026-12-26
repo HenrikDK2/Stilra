@@ -1,4 +1,8 @@
 use super::*;
+use stilra_sys_vulkan::vk::Canvas;
+type Job = super::Job<Canvas>;
+type ShmCopies = super::ShmCopies<Canvas>;
+type Record = super::Record<Canvas>;
 use std::sync::{Mutex, OnceLock};
 
 // The first job holds up the worker until the test has cancelled the next job.

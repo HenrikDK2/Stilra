@@ -44,7 +44,7 @@ pub struct RowCopy<'a> {
     pub rows: &'a RowHistory,
 }
 
-impl ShmCopies {
+impl<C: CopyPool> ShmCopies<C> {
     /// Clears the way for a copy of `surface`. Its queued copy is cancelled when both commits
     /// are plain and it belongs to `tail`, the surface's newest waiting commit: nothing may
     /// wait between the two, or it could hold the newer one back.
@@ -53,7 +53,7 @@ impl ShmCopies {
         surface: u32,
         plain: bool,
         tail: Option<&Ticket>,
-        canvas: Option<&mut Canvas>,
+        canvas: Option<&mut C>,
     ) -> Way {
         let Some(at) = self.queued(surface) else {
             return if self.in_flight(surface) > 1 {
@@ -96,7 +96,7 @@ impl ShmCopies {
         &mut self,
         copy: RowCopy<'_>,
         waiting: &mut Waiting,
-        canvas: Option<&mut Canvas>,
+        canvas: Option<&mut C>,
         wake: &Wake<'_>,
     ) -> Option<Ticket> {
         let RowCopy {
@@ -153,7 +153,7 @@ impl ShmCopies {
                 Some(Part {
                     source: buffer.offset + rect.y as usize * buffer.stride + rect.x as usize * 4,
                     row: rect.w as usize * 4,
-                    target: rows.target()?,
+                    target: C::target(rows)?,
                 })
             })
             .collect::<Option<_>>()?;
@@ -207,7 +207,7 @@ impl ShmCopies {
     }
 
     /// The next job, of `surface`'s pending commit, without anything to do yet.
-    fn job(&mut self, surface: u32, buffer: &Buffer) -> Job {
+    fn job(&mut self, surface: u32, buffer: &Buffer) -> Job<C> {
         self.next += 1;
 
         Job {
@@ -223,7 +223,7 @@ impl ShmCopies {
         }
     }
 
-    pub(super) fn submit(&mut self, job: Job, record: Record) -> Option<Ticket> {
+    pub(super) fn submit(&mut self, job: Job<C>, record: Record<C>) -> Option<Ticket> {
         let ticket = Ticket {
             id: job.id,
             ready: record.ready.clone(),
@@ -235,9 +235,9 @@ impl ShmCopies {
     }
 }
 
-impl Record {
+impl<C: CopyPool> Record<C> {
     /// The record of a queued `job` that copies nothing yet.
-    pub(super) fn of(job: &Job, plain: bool) -> Self {
+    pub(super) fn of(job: &Job<C>, plain: bool) -> Self {
         Self {
             id: job.id,
             surface: job.surface,

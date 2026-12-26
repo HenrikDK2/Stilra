@@ -19,19 +19,7 @@ const STRIDE: usize = 272;
 const OFFSET: u64 = 64;
 const ID: u32 = 1;
 
-/// A failed probe step.
-#[derive(Debug)]
-pub struct ProbeFailure {
-    /// `memfd`, `udmabuf`, `import`, `copy`, `readback` or `compare`.
-    pub step: &'static str,
-    pub error: Error,
-}
-
-impl std::fmt::Display for ProbeFailure {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{}: {}", self.step, self.error)
-    }
-}
+pub use stilra_sys_vulkan_api::vk::ProbeFailure;
 
 fn step<T>(step: &'static str, result: Result<T>) -> std::result::Result<T, ProbeFailure> {
     result.map_err(|error| ProbeFailure { step, error })

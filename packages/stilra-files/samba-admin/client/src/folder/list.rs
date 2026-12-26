@@ -5,7 +5,8 @@
 use std::{io, path::Path};
 
 use super::{Place, Record};
-use crate::{Export, config::LIMIT, root_file};
+use crate::{Export, root_file};
+use stilra_samba_admin_api::MAX_EXPORT_BYTES as LIMIT;
 
 pub const FOLDERS: &str = "/var/lib/stilra-samba/folders";
 

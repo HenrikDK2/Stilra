@@ -55,7 +55,7 @@ pub use wm_gpu::COMPLETE;
 /// what painting `State`'s scene keeps between frames.
 pub struct Renderer {
     /// Boxed: the renderer moves in and out of `State` several times a frame.
-    pub core: Box<wm_gpu::Renderer>,
+    pub core: Box<wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>>,
     propagation: propagation::Propagation,
     retention: retention::Retention,
     caches: effects::BlurCaches,
@@ -70,7 +70,7 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub(crate) fn new(core: wm_gpu::Renderer) -> Self {
+    pub(crate) fn new(core: wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>) -> Self {
         Self {
             core: Box::new(core),
             propagation: propagation::Propagation::default(),

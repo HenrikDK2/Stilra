@@ -5,7 +5,7 @@
 //! into the KMS dumb buffer. Only the copy runs on the CPU; nothing composes there.
 use crate::{Renderer, area, visible};
 use std::io::Result;
-use stilra_sys_vulkan::vk::Uploads;
+use stilra_sys_vulkan_api::vk::CaptureUploads;
 use wm_core_api::layout::Rect;
 
 /// A CPU-mapped scanout buffer: `bytes` rows of `pitch` bytes, XRGB8888 words, or
@@ -34,7 +34,7 @@ pub fn mirror_damage(
     mirror: &mut Mirroring,
     dirty: impl Iterator<Item = Rect>,
     bounds: Rect,
-    uploads: &mut Uploads<'_>,
+    uploads: &mut impl CaptureUploads,
 ) -> Result<()> {
     if !std::mem::take(&mut mirror.requested) {
         return Ok(());
@@ -64,7 +64,7 @@ pub fn mirror_damage(
     Ok(())
 }
 
-impl Renderer {
+impl<C: stilra_sys_vulkan_api::vk::RenderCanvas> Renderer<C> {
     /// The next frame reads its damage back into the mirror: output `codes`
     /// (HDR) or BGRA8, rows of `width` pixels.
     pub fn request_mirror(&mut self, codes: bool, width: usize) {

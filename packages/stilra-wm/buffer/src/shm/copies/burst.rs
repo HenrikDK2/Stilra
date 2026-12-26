@@ -2,6 +2,10 @@
 
 use super::start::should_coalesce_proven;
 use super::*;
+use stilra_sys_vulkan::vk::Canvas;
+type Job = super::Job<Canvas>;
+type ShmCopies = super::ShmCopies<Canvas>;
+type Record = super::Record<Canvas>;
 use std::sync::{Mutex, OnceLock, atomic::AtomicUsize};
 
 static GATE: Mutex<()> = Mutex::new(());

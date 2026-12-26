@@ -6,9 +6,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::{accounts::login, network::Availability, people::generated_account};
+use super::{network::Availability, people::generated_account};
 
-pub(crate) const LIMIT: u64 = 256 * 1024;
+pub fn login(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    name.len() <= 32
+        && matches!(bytes.next(), Some(b'a'..=b'z' | b'_'))
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
+}
+
+pub const LIMIT: u64 = 256 * 1024;
 const PREFIX: &str = "# Stilra owner = ";
 const AVAILABLE: &str = "# Stilra available = ";
 /// Run as root before each share connection. It refuses unpinned devices and
@@ -45,7 +52,7 @@ pub fn valid_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b" ._-()".contains(&b))
 }
 
-pub(crate) fn safe_path(path: &Path) -> bool {
+pub fn safe_path(path: &Path) -> bool {
     let Some(s) = path.to_str() else {
         return false;
     };

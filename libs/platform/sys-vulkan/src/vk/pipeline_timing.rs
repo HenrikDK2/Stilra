@@ -1,18 +1,7 @@
 use std::cell::Cell;
 use stilra_sys::time::monotonic_ns;
 
-/// CPU duration in a Vulkan graphics pipeline build or a renderer cache lookup.
-/// ```
-/// # fn report(timing: stilra_sys_vulkan::vk::PipelineTiming) {
-/// println!("pipeline activity at {} ns", timing.start_ns);
-/// # }
-/// ```
-pub struct PipelineTiming {
-    pub context: u64,
-    pub start_ns: u64,
-    pub duration_ns: u64,
-    pub cache: Option<(bool, u32, u64)>,
-}
+pub use stilra_sys_vulkan_api::vk::PipelineTiming;
 
 #[derive(Clone, Copy)]
 struct Observer {

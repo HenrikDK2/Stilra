@@ -4,7 +4,7 @@ use std::os::unix::{fs::MetadataExt, process::CommandExt};
 use std::process::Command;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU8, Ordering};
-use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
+use stilra_sys_vulkan_api::vk::{RenderCanvas, RenderDevice};
 use wm_core_api::phase::phase;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -118,13 +118,13 @@ impl Selection {
 
     /// Opens the renderer: the GPU, else lavapipe. Fails when lavapipe fails too:
     /// there is no other way to compose.
-    pub fn open(&self, backend: &str, size: (i32, i32)) -> Result<Renderer> {
+    pub fn open<C: RenderCanvas>(&self, backend: &str, size: (i32, i32)) -> Result<Renderer<C>> {
         let renderer = self.open_any(backend, size);
-        crate::early::discard();
+        C::Device::discard();
         renderer
     }
 
-    fn open_any(&self, backend: &str, size: (i32, i32)) -> Result<Renderer> {
+    fn open_any<C: RenderCanvas>(&self, backend: &str, size: (i32, i32)) -> Result<Renderer<C>> {
         if !matches!(backend, "headless" | "kms") {
             return Err(Error::other("unknown Vulkan output backend"));
         }
@@ -162,7 +162,7 @@ impl Selection {
     }
 
     /// Opens lavapipe in place of a lost device.
-    pub fn open_fallback(size: (i32, i32)) -> Result<Renderer> {
+    pub fn open_fallback<C: RenderCanvas>(size: (i32, i32)) -> Result<Renderer<C>> {
         #[cfg(feature = "testing")]
         if LAVAPIPE_ABSENT.load(Ordering::Relaxed) {
             return Err(Error::other("no lavapipe (test)"));
@@ -172,7 +172,7 @@ impl Selection {
     }
 
     /// Opens the GPU: `WM_VK_RENDER_NODE` (`0` is lavapipe), else the render node.
-    pub fn open_vulkan(backend: &str, size: (i32, i32)) -> Result<Renderer> {
+    pub fn open_vulkan<C: RenderCanvas>(backend: &str, size: (i32, i32)) -> Result<Renderer<C>> {
         Self::open_node(Self::gpu_node(backend)?, backend, size)
     }
 
@@ -197,11 +197,15 @@ impl Selection {
             && stilra_sys::test_string!("WM_TEST_GPU_PROFILE").as_deref() == Some("1")
     }
 
-    pub fn open_node(node: u64, backend: &str, size: (i32, i32)) -> Result<Renderer> {
+    pub fn open_node<C: RenderCanvas>(
+        node: u64,
+        backend: &str,
+        size: (i32, i32),
+    ) -> Result<Renderer<C>> {
         let probes = Self::probes(backend);
-        let device = match crate::early::take(node) {
+        let device = match C::Device::take(node) {
             Some(device) => device,
-            None => Device::open_with_profile_wait(node, probes)?,
+            None => C::Device::open_with_profile_wait(node, probes)?,
         };
         let device = Rc::new(device);
         let priority = device.global_priority();
@@ -229,17 +233,13 @@ impl Selection {
         stilra_trace::profile::phase_tagged("vk-global-priority", device.global_priority().tag());
         phase("vk-device");
         stilra_trace::profile::phase("vk-device");
-        let graphics = if stilra_trace::profile::enabled() {
-            stilra_sys_vulkan::vk::profile_pipelines(0, crate::profile_jobs::pipeline, || {
-                QuadPipelines::new(device)
-            })?
-        } else {
-            QuadPipelines::new(device)?
-        };
+        let observer =
+            stilra_trace::profile::enabled().then_some(crate::profile_jobs::pipeline as fn(_));
+        let graphics = C::pipelines(device, observer)?;
         phase("vk-pipelines");
         stilra_trace::profile::phase("vk-pipelines");
         let graphics = Rc::new(graphics);
-        let canvas = Canvas::new(graphics, size.0 as u32, size.1 as u32)?;
+        let canvas = C::new(graphics, size.0 as u32, size.1 as u32)?;
         phase("vk-canvas");
 
         let mut renderer = Renderer::new(canvas);

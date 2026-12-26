@@ -26,7 +26,7 @@ use std::{
 };
 use stilra_sys::memory::Mapping;
 use stilra_sys_dmabuf::pool::Background;
-use stilra_sys_vulkan::vk::{Canvas, DetachedRows, RowsTarget};
+use stilra_sys_vulkan_api::vk::CopyPool;
 use wm_core_api::{layout::Rect, pixels::PixelStorage};
 
 mod damage;
@@ -69,10 +69,10 @@ impl Ticket {
     }
 }
 
-struct Part {
+struct Part<C: CopyPool> {
     source: usize,
     row: usize,
-    target: RowsTarget,
+    target: C::Target,
 }
 
 struct PixelJob {
@@ -82,14 +82,14 @@ struct PixelJob {
 }
 
 /// One copy for the worker.
-pub struct Job {
+pub struct Job<C: CopyPool> {
     id: u64,
     surface: u32,
     state: Arc<AtomicU8>,
     file: Arc<File>,
     map: Arc<Mapping>,
     stride: usize,
-    parts: Vec<Part>,
+    parts: Vec<Part<C>>,
     /// Full-image copy into fresh `PixelStorage` for a resize or initial commit.
     pixel_job: Option<PixelJob>,
     /// Diff the rows before copying; with no parts, instead of copying.
@@ -106,7 +106,7 @@ pub struct Done {
     pixels: Option<PixelStorage>,
 }
 
-struct Record {
+struct Record<C: CopyPool> {
     id: u64,
     surface: u32,
     state: Arc<AtomicU8>,
@@ -115,7 +115,7 @@ struct Record {
     joined: Vec<Rc<Cell<bool>>>,
     /// The commit's damage, clipped to its buffer, as copied.
     damage: Vec<Rect>,
-    regions: Vec<(Rect, DetachedRows)>,
+    regions: Vec<(Rect, C::Rows)>,
     /// Dimensions and filled storage of a full-image `PixelJob`.
     pixel_size: Option<(i32, i32)>,
     pixels: Option<PixelStorage>,
@@ -129,9 +129,13 @@ struct Record {
     diff: Option<RowDiff>,
 }
 
-impl Record {
+impl<C: CopyPool> Record<C> {
     fn bytes(&self) -> usize {
-        let staging: usize = self.regions.iter().map(|(_, rows)| rows.bytes_len()).sum();
+        let staging: usize = self
+            .regions
+            .iter()
+            .map(|(_, rows)| C::reserved_bytes(rows))
+            .sum();
         let pixels = self
             .pixel_size
             .map_or(0, |(w, h)| w.max(0) as usize * h.max(0) as usize * 4);
@@ -146,17 +150,17 @@ impl Record {
 }
 
 /// What a commit finds when it applies.
-pub enum Prepared {
+pub enum Prepared<C: CopyPool> {
     /// Rows of `damage` from the commit's buffer, ready to attach.
     Copied {
         damage: Vec<Rect>,
-        regions: Vec<(Rect, DetachedRows)>,
+        regions: Vec<(Rect, C::Rows)>,
         diff: Option<RowDiff>,
     },
     /// The rows of `damage` were hashed, not copied: `diff.bands` are the changed ones.
     Hashed {
         damage: Vec<Rect>,
-        regions: Vec<(Rect, DetachedRows)>,
+        regions: Vec<(Rect, C::Rows)>,
         diff: RowDiff,
     },
     /// Full image copied into fresh `PixelStorage` off the event loop.
@@ -168,13 +172,12 @@ pub enum Prepared {
     /// A newer commit applying in the same dispatch copies this one's damage.
     Superseded,
     /// The copy failed, never ran or is unknown: copy on the event loop.
-    Inline(Vec<(Rect, DetachedRows)>),
+    Inline(Vec<(Rect, C::Rows)>),
 }
 
-#[derive(Default)]
-pub struct ShmCopies {
-    worker: Option<Background<Done, Job>>,
-    records: Vec<Record>,
+pub struct ShmCopies<C: CopyPool> {
+    worker: Option<Background<Done, Job<C>>>,
+    records: Vec<Record<C>>,
     finished: Vec<Done>,
     next: u64,
     /// Record count last returned by [`ShmCopies::held_changed`].
@@ -182,14 +185,14 @@ pub struct ShmCopies {
 }
 
 #[cfg(any(test, feature = "testing"))]
-impl ShmCopies {
+impl<C: CopyPool> ShmCopies<C> {
     /// A worker whose jobs go through `work`, which holds them up before it calls [`run`].
-    pub fn work_with(&mut self, name: &'static str, work: fn(Job) -> Done) {
+    pub fn work_with(&mut self, name: &'static str, work: fn(Job<C>) -> Done) {
         self.worker = Some(Background::with_jobs(name, work).expect("copy worker"));
     }
 
     /// Waits until the worker reports and collects what it finished.
-    pub fn wait(&mut self, canvas: Option<&mut Canvas>) {
+    pub fn wait(&mut self, canvas: Option<&mut C>) {
         let worker = self.worker.as_ref().expect("a copy started");
         let timeout = std::time::Duration::from_secs(5);
         assert!(stilra_sys::event::wait_readable(worker.as_fd(), timeout).expect("poll"));
@@ -213,7 +216,19 @@ impl ShmCopies {
     }
 }
 
-impl Drop for ShmCopies {
+impl<C: CopyPool> Default for ShmCopies<C> {
+    fn default() -> Self {
+        Self {
+            worker: None,
+            records: Vec::new(),
+            finished: Vec::new(),
+            next: 0,
+            reported: 0,
+        }
+    }
+}
+
+impl<C: CopyPool> Drop for ShmCopies<C> {
     fn drop(&mut self) {
         for record in &self.records {
             let _ = cancel(&record.state);
@@ -224,7 +239,7 @@ impl Drop for ShmCopies {
     }
 }
 
-impl ShmCopies {
+impl<C: CopyPool> ShmCopies<C> {
     /// Copies of surface `id` that are queued or running, for the commit digest.
     pub fn in_flight(&self, id: u32) -> usize {
         let records = self.records.iter();
@@ -249,7 +264,7 @@ impl ShmCopies {
     }
 
     /// Collects finished copies and frees the staging of copies whose commit is gone.
-    pub fn collect(&mut self, canvas: Option<&mut Canvas>) {
+    pub fn collect(&mut self, canvas: Option<&mut C>) {
         if let Some(worker) = &self.worker {
             worker.finished(&mut self.finished);
         }
@@ -273,7 +288,7 @@ impl ShmCopies {
 
     /// Withdraws abandoned queued jobs; a job already taken by the worker keeps
     /// its destinations until completion. Joined commits can still need its result.
-    pub fn sweep(&mut self, mut canvas: Option<&mut Canvas>) {
+    pub fn sweep(&mut self, mut canvas: Option<&mut C>) {
         let worker = self.worker.as_ref();
         let orphans = self
             .records
@@ -293,7 +308,7 @@ impl ShmCopies {
     }
 
     /// Hands the commit holding `ticket` its copy; `Inline` when it has none.
-    pub fn take(&mut self, ticket: &Ticket) -> Prepared {
+    pub fn take(&mut self, ticket: &Ticket) -> Prepared<C> {
         let Some(index) = self.records.iter().position(|r| r.id == ticket.id) else {
             return Prepared::Inline(Vec::new());
         };
@@ -334,7 +349,7 @@ impl ShmCopies {
     }
 
     /// The commit holding `ticket` applied without using its copy.
-    pub fn forget(&mut self, ticket: &Ticket, canvas: Option<&mut Canvas>) {
+    pub fn forget(&mut self, ticket: &Ticket, canvas: Option<&mut C>) {
         let surface = self.records.iter().find(|r| r.id == ticket.id);
         let surface = surface.map_or(0, |r| r.surface);
         let mut canvas = canvas;
@@ -375,7 +390,11 @@ fn cancel(state: &AtomicU8) -> bool {
         .is_ok()
 }
 
-fn give_back(canvas: &mut Option<&mut Canvas>, surface: u32, regions: Vec<(Rect, DetachedRows)>) {
+fn give_back<C: CopyPool>(
+    canvas: &mut Option<&mut C>,
+    surface: u32,
+    regions: Vec<(Rect, C::Rows)>,
+) {
     if let Some(canvas) = canvas {
         for (_, rows) in regions {
             canvas.commit_return(surface, rows);

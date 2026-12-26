@@ -22,14 +22,7 @@ use std::ptr::null;
 /// Bytes per BGRA8 pixel or A2R10G10B10 code word.
 const BYTES_PER_CODE: usize = 4;
 
-/// Images needed by capture clients, independent of the display encoding.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub enum CapturePlanes {
-    #[default]
-    Disabled,
-    Scene,
-    SceneAndPq,
-}
+pub use stilra_sys_vulkan_api::vk::CapturePlanes;
 
 /// The frame's download into host memory, for capture clients and frame dumps.
 #[derive(Default)]

@@ -7,7 +7,7 @@
 //! any failure turns the path off for the session and names the failed step.
 //! `STILRA_SHM_IMPORT=0` turns it off without probing.
 use stilra_sys_dmabuf::dmabuf::Udmabuf;
-use stilra_sys_vulkan::vk::{Canvas, ProbeFailure};
+use stilra_sys_vulkan_api::vk::{ProbeFailure, RenderCanvas};
 
 /// Kill switch: `0` keeps every shm commit on the CPU copy path.
 const SWITCH: &str = "STILRA_SHM_IMPORT";
@@ -21,7 +21,7 @@ pub enum ShmImport {
 
 impl ShmImport {
     /// Probes `canvas`'s device once. Logs the reason when the path stays off.
-    pub fn probe(canvas: &Canvas) -> Self {
+    pub fn probe(canvas: &impl RenderCanvas) -> Self {
         let disabled = std::env::var_os(SWITCH).is_some_and(|value| value == "0");
         let import = Self::decide(disabled, Udmabuf::open(), |device| {
             canvas.probe_shm_source(device)
@@ -67,7 +67,7 @@ impl ShmImport {
 mod tests {
     use super::ShmImport;
     use std::io::{Error, ErrorKind};
-    use stilra_sys_vulkan::vk::ProbeFailure;
+    use stilra_sys_vulkan_api::vk::ProbeFailure;
 
     fn missing() -> std::io::Result<stilra_sys_dmabuf::dmabuf::Udmabuf> {
         Err(Error::new(ErrorKind::NotFound, "absent"))

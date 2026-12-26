@@ -6,7 +6,9 @@ use wm_gpu::{Selection, area, capture::CaptureTargets};
 #[test]
 fn distant_damage_reads_only_changed_pixels_and_preserves_every_gap() {
     let size = (128, 96);
-    let Ok(mut renderer) = Selection::Software.open("headless", size) else {
+    let Ok(mut renderer) =
+        Selection::Software.open::<stilra_sys_vulkan::vk::Canvas>("headless", size)
+    else {
         eprintln!("skipped: no Vulkan device");
         return;
     };

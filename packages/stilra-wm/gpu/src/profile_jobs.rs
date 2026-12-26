@@ -2,7 +2,7 @@ use crate::Renderer;
 use std::os::fd::BorrowedFd;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use stilra_sys::time::monotonic_ns;
-use stilra_sys_vulkan::vk::{GpuTiming, PipelineTiming};
+use stilra_sys_vulkan_api::vk::{GpuTiming, PipelineTiming};
 use stilra_trace::profile;
 
 const HEAP_INTERVAL_NS: u64 = 100_000_000;
@@ -108,7 +108,7 @@ pub fn pipeline(timing: PipelineTiming) {
     profile::interval(name, timing.start_ns, timing.duration_ns, args);
 }
 
-impl Renderer {
+impl<C: stilra_sys_vulkan_api::vk::RenderCanvas> Renderer<C> {
     pub fn profile_allocation(&self, job: Job, bytes: usize) {
         profile::instant!("gpu-job-allocation", [job.id, bytes as u64, 0, 0]);
         self.sample_job_heaps(job);
@@ -159,7 +159,7 @@ impl Renderer {
         };
 
         let wake = monotonic_ns();
-        let signal = stilra_sys_vulkan::vk::fence_signal_ns(fd).filter(|signal| *signal <= wake);
+        let signal = C::fence_signal_ns(fd).filter(|signal| *signal <= wake);
         profile::interval(
             "gpu-job-fence",
             wake,
@@ -193,7 +193,7 @@ impl Renderer {
     }
 }
 
-impl Renderer {
+impl<C: stilra_sys_vulkan_api::vk::RenderCanvas> Renderer<C> {
     /// Composition submit ID for a successful GPU primary present.
     pub fn profile_submit_id(&self) -> Option<u64> {
         self.profile_job.filter(|_| !self.direct).map(|job| job.id)

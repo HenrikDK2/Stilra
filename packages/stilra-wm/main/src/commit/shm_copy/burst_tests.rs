@@ -14,7 +14,7 @@ const BURST_H: i32 = 512;
 static GATE: Mutex<()> = Mutex::new(());
 static POPPED: OnceLock<()> = OnceLock::new();
 
-fn blocked(job: Job) -> Done {
+fn blocked(job: Job<stilra_sys_vulkan::vk::Canvas>) -> Done {
     let _ = POPPED.set(());
     let _guard = GATE.lock().unwrap_or_else(|error| error.into_inner());
     run(job)

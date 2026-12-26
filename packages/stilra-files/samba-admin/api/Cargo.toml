@@ -10,8 +10,6 @@ workspace = true
 stilra-announce.workspace = true
 stilra-json.workspace = true
 stilra-os-api.workspace = true
-stilra-os-files.workspace = true
-stilra-sys.workspace = true
 
 [lib]
 doctest = false

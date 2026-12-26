@@ -29,14 +29,7 @@ mod retention;
 /// Format, modifier and conversion of cached Y'CbCr pipelines.
 type YcbcrKey = (Format, u64, (Ycbcr, bool));
 
-/// Pixel coordinates. Viewports may extend beyond the output; scissors must be inside.
-#[derive(Clone, Copy)]
-pub struct Area {
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-}
+pub use stilra_sys_vulkan_api::vk::Area;
 
 /// One output's attachment, command slot and surface textures.
 ///

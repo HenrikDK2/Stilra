@@ -65,7 +65,7 @@ impl State {
     }
 
     /// Opens the GPU again right after its loss, as often as retries are left.
-    fn gpu_reopen(&mut self) -> Option<wm_gpu::Renderer> {
+    fn gpu_reopen(&mut self) -> Option<wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>> {
         let backend = self.render.gpu_recovery.as_mut()?.now()?;
 
         options::Selection::open_vulkan(backend, (self.w, self.h))

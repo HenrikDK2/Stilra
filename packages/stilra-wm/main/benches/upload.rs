@@ -12,7 +12,9 @@ const H: u32 = 1024;
 
 fn main() {
     let mut bench = Bench::from_args();
-    let mut renderer = match Selection::Software.open("headless", (W as i32, H as i32)) {
+    let mut renderer = match Selection::Software
+        .open::<stilra_sys_vulkan::vk::Canvas>("headless", (W as i32, H as i32))
+    {
         Ok(renderer) => renderer,
         Err(error) => {
             eprintln!("skipped: no Vulkan device ({error})");
