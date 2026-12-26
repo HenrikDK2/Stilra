@@ -83,9 +83,10 @@ impl BoxShadow {
         }
 
         let scale = painter.scale();
+        let body = rect.scaled(scale);
         let geometry = Geometry {
-            width: scale.physical(rect.width),
-            height: scale.physical(rect.height),
+            width: body.width,
+            height: body.height,
             radius: scale.physical(self.radius),
             blur: scale.physical(self.blur),
             margin: scale.physical(self.margin),
@@ -97,7 +98,7 @@ impl BoxShadow {
             self.built = Some(geometry);
         }
 
-        let origin = rect.inset(-self.margin).scaled(scale);
+        let origin = body.inset(-geometry.margin);
 
         painter
             .canvas
@@ -160,6 +161,29 @@ impl BoxShadow {
                 };
 
                 *pixel = ((u16::from(255 - *pixel) * u16::from(shadow) + 127) / 255) as u8;
+            }
+        }
+    }
+}
+
+#[test]
+fn fractional_shadow_never_tints_the_cutout() {
+    let scale = crate::Scale::from_units(150);
+    let mut shadow = BoxShadow::new(0).blur(2).margin(3);
+    let mut shapes = crate::Shapes::default();
+    for phase in 0..4 {
+        let rect = Rect::new(5 + phase, 5 + phase, 13, 13);
+        let mut pixels = [0; 40 * 40];
+        shadow.draw(
+            &mut Painter::new(&mut pixels, (32, 32), scale, &mut shapes),
+            rect,
+            Rgba::opaque(0, 0, 0),
+        );
+        let body = rect.scaled(scale);
+        assert!(pixels.iter().any(|&pixel| pixel != 0));
+        for y in body.y..body.bottom() {
+            for x in body.x..body.right() {
+                assert_eq!(pixels[(y * 40 + x) as usize], 0);
             }
         }
     }

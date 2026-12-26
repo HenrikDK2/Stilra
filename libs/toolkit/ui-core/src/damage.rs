@@ -4,7 +4,7 @@ use crate::Rect;
 use std::ops::Range;
 use stilra_scale::Scale;
 
-/// Rectangles kept apart before the list collapses into its bounding box.
+/// Rectangles kept apart before the least expensive merge.
 const CAPACITY: usize = 8;
 
 /// Changed regions of one surface, in logical pixels. Fixed capacity and no heap:
@@ -60,7 +60,7 @@ impl Damage {
         }
 
         let cheapest = (0..self.len)
-            .min_by_key(|&index| area(self.rects[index].union(merged)))
+            .min_by_key(|&index| area(self.rects[index].union(merged)) - area(self.rects[index]))
             .unwrap_or(0);
         let combined = self.rects[cheapest].union(merged);
 
@@ -136,4 +136,16 @@ pub fn pixel_rows(
 
         start..start + width
     })
+}
+
+#[test]
+fn overflow_minimizes_extra_pixels() {
+    let mut damage = Damage::default();
+    damage.add(Rect::new(0, 0, 100, 1));
+    damage.add(Rect::new(110, 0, 1, 1));
+    for y in 1..=6 {
+        damage.add(Rect::new(0, y * 50, 1, 1));
+    }
+    damage.add(Rect::new(101, 0, 1, 1));
+    assert!(damage.rects().contains(&Rect::new(0, 0, 102, 1)));
 }

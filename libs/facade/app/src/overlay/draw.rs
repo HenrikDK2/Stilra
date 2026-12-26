@@ -45,7 +45,6 @@ impl Overlay {
             if let Some((feedback, now, animating)) = pointer
                 && let Some(motion) = motion
             {
-                crate::profiling::first_commit();
                 motion.present(feedback, now, &root, queue);
                 motion.keep(animating, &root, queue);
             }

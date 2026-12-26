@@ -7,10 +7,7 @@ use std::{ops::Range, rc::Rc};
 use stilra_app::{OutputMemory, Size, wl::Scale};
 use stilra_image_api::Mode;
 use stilra_image_render::{BackdropBlur, render};
-use stilra_ui::{Rect, Rgba};
-
-/// Keep one paint band rather than another full-sized image beside Wayland's buffers.
-const BAND_ROWS: i32 = 64;
+use stilra_ui::Rgba;
 
 /// Logical dimensions and integer buffer scale of a sign-in surface.
 ///
@@ -33,7 +30,7 @@ pub struct Surface {
 pub struct Screen {
     key: (Size, u64),
     background: Option<Background>,
-    pixels: Vec<u32>,
+    bands: crate::Bands,
     account_position: Option<f32>,
     levels: Levels,
     scratch: Vec<u32>,
@@ -69,7 +66,9 @@ impl Screen {
     /// Clear the blur and dim towards the sharp backdrop: 0 blurred (the default), 1 sharp, so
     /// a final frame shows exactly what the desktop starts on.
     pub fn set_unblur(&mut self, amount: f32) {
-        self.unblur = amount.clamp(0.0, 1.0);
+        let next = amount.clamp(0.0, 1.0);
+        self.fade.1 |= next != self.unblur;
+        self.unblur = next;
     }
 
     /// The blur may clear soon: have the sharp backdrop ready, which takes longer than a frame,
@@ -119,7 +118,7 @@ impl Screen {
         self.account_position = view
             .and_then(|view| view.row.as_ref())
             .map(stilra_ui::widgets::sign_in::AccountRow::position);
-        let (Surface { size, scale }, rows) = target;
+        let Surface { size, scale } = target.0;
         let physical = Size::new(
             scale.physical(size.width as i32) as u32,
             scale.physical(size.height as i32) as u32,
@@ -139,6 +138,7 @@ impl Screen {
                 BackdropBlur::default()
                     .background(base.premultiplied_argb())
                     .render(&*wallpaper.backdrop(names, size)?, size)
+                    .inspect_err(|error| stilra_app::log("greeter blur", error))
                     .ok()
             });
             self.gradient = gradient(physical.height as usize, base, theme.text3);
@@ -158,13 +158,10 @@ impl Screen {
         };
 
         let width = physical.width as usize;
-        let height = size.height as i32;
 
         if width == 0 {
             return;
         }
-
-        let mut rows = rows.unwrap_or(0..height);
 
         let (gradient_share, mix_changed) = self.fade;
         let mix = 1.0 - gradient_share;
@@ -172,61 +169,53 @@ impl Screen {
 
         let moving = view.is_some() && !self.levels.settled();
 
-        if changed || mix_changed || mix < 1.0 || self.unblur > 0.0 || moving {
-            rows = 0..height;
-        }
-
-        let bottom = rows.end.min(height);
-
-        for top in (rows.start.max(0)..bottom).step_by(BAND_ROWS as usize) {
-            let band = Rect::new(0, top, size.width as i32, BAND_ROWS.min(bottom - top));
-            let bounds = band.scaled(scale);
-            let first = bounds.y as usize;
-            let end = bounds.bottom() as usize;
-            let offset = first * width;
-            self.pixels.resize((end - first) * width, 0);
-
-            match background {
-                Background::Gradient(rows) => {
-                    for (pixels, color) in self.pixels.chunks_mut(width).zip(&rows[first..end]) {
-                        pixels.fill(*color);
+        self.bands.draw(
+            target,
+            changed || mix_changed || mix < 1.0 || self.unblur > 0.0,
+            memory,
+            moving,
+            |pixels, band, first, end| {
+                let offset = first * width;
+                match background {
+                    Background::Gradient(rows) => {
+                        for (pixels, color) in pixels.chunks_mut(width).zip(&rows[first..end]) {
+                            pixels.fill(*color);
+                        }
                     }
-                }
-                Background::Wallpaper(pixels) => match &self.sharp {
-                    Some(sharp) if self.unblur >= 1.0 => {
-                        self.pixels.copy_from_slice(&sharp[offset..end * width]);
-                    }
-                    sharp => {
-                        let rows = offset..end * width;
-                        let gradient = (&self.gradient[first..end], mix);
-                        let sharp = sharp.as_ref().filter(|_| self.unblur > 0.0);
+                    Background::Wallpaper(source) => match &self.sharp {
+                        Some(sharp) if self.unblur >= 1.0 => {
+                            pixels.copy_from_slice(&sharp[offset..end * width]);
+                        }
+                        sharp => {
+                            let rows = offset..end * width;
+                            let gradient = (&self.gradient[first..end], mix);
+                            let sharp = sharp.as_ref().filter(|_| self.unblur > 0.0);
 
-                        stage::wallpaper(
-                            &mut self.pixels,
-                            (&pixels[rows.clone()], width),
-                            (mix < 1.0).then_some(gradient),
-                            sharp.map(|sharp| (&sharp[rows], self.unblur)),
-                            &mut self.scratch,
-                        );
-                    }
-                },
-            }
-
-            if let Some(view) = view {
-                stage::paint_band(
-                    &mut self.pixels,
-                    (band, scale),
-                    (size, view.sleep),
-                    self.levels,
-                    &mut self.scratch,
-                    |pixels, area, layout| {
-                        painting.sign_in_region(pixels, area, scale, view, layout);
+                            stage::wallpaper(
+                                pixels,
+                                (&source[rows.clone()], width),
+                                (mix < 1.0).then_some(gradient),
+                                sharp.map(|sharp| (&sharp[rows], self.unblur)),
+                                &mut self.scratch,
+                            );
+                        }
                     },
-                );
-            }
+                }
 
-            memory.copy_pixels(offset, &self.pixels);
-        }
+                if let Some(view) = view {
+                    stage::paint_band(
+                        pixels,
+                        (band, scale),
+                        (size, view.sleep),
+                        self.levels,
+                        &mut self.scratch,
+                        |pixels, area, layout| {
+                            painting.sign_in_region(pixels, area, scale, view, layout);
+                        },
+                    );
+                }
+            },
+        );
     }
 }
 
@@ -242,7 +231,9 @@ fn sharp(image: &stilra_image_api::Image, (width, height): (usize, usize)) -> Op
         );
     }
 
-    render(Some(image), width, height, Mode::Fill, 0).ok()
+    render(Some(image), width, height, Mode::Fill, 0)
+        .inspect_err(|error| stilra_app::log("greeter backdrop", error))
+        .ok()
 }
 
 fn gradient(rows: usize, base: Rgba, tint: Rgba) -> Vec<u32> {

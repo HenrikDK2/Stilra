@@ -12,7 +12,7 @@ use std::{
 };
 use stilra_sys::fs::open_regular;
 
-pub(crate) use art::Artwork;
+pub(crate) use art::{Artwork, launcher};
 
 pub fn native_candidate(path: &Path) -> bool {
     if stilra_desktop_entries::is_app_image(path) {

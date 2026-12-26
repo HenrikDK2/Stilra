@@ -174,7 +174,11 @@ impl<R: Card> Popup<R> {
             look,
             dirty: false,
             centered: centered_glyph,
-            fade_ns: if centered_glyph { fade_ns } else { 0 },
+            fade_ns: if centered_glyph {
+                fade_duration(duration, fade_ns)
+            } else {
+                0
+            },
         }
     }
 
@@ -223,12 +227,7 @@ impl<R: Card> Popup<R> {
 
             if self.centered {
                 if let Some(icon) = reading.icon() {
-                    let progress = if remaining >= self.fade_ns {
-                        1.0
-                    } else {
-                        remaining as f32 / self.fade_ns as f32
-                    };
-                    let opacity = progress * progress * (3.0 - 2.0 * progress);
+                    let opacity = fade_opacity(remaining, self.fade_ns);
                     let caption = reading.caption();
                     FeedbackCard::new(&caption, icon)
                         .warning(reading.warning())
@@ -260,4 +259,28 @@ impl<R: Card> Popup<R> {
 
         Ok(ControlFlow::Continue(Some(next)))
     }
+}
+
+#[test]
+fn short_lived_fade_starts_opaque() {
+    for speed in [0, 1, 10] {
+        let fade = fade_duration(Duration::from_millis(50), speed * 150_000_000);
+        assert!(fade <= 50_000_000);
+        assert_eq!(fade_opacity(50_000_000, fade), 1.0);
+        if speed != 0 {
+            assert_eq!(fade_opacity(0, fade), 0.0);
+        }
+    }
+}
+
+fn fade_duration(lifetime: Duration, requested: u64) -> u64 {
+    requested.min(u64::try_from(lifetime.as_nanos()).unwrap_or(u64::MAX))
+}
+
+fn fade_opacity(remaining: u64, fade: u64) -> f32 {
+    if remaining >= fade {
+        return 1.0;
+    }
+    let progress = remaining as f32 / fade as f32;
+    progress * progress * (3.0 - 2.0 * progress)
 }

@@ -1,5 +1,4 @@
 //! Replacing selected text with the pointer, keyboard and clipboard.
-use stilra_font::FontIndex;
 use stilra_ui::{
     FieldPointer, Painter, Rect, Scale, Shapes, Text, TextEdit, Theme,
     widgets::{CAPTION_LINE, CAPTION_STYLE, TextField},
@@ -7,16 +6,7 @@ use stilra_ui::{
 
 #[test]
 fn double_click_on_last_letter_replaces_the_word() {
-    let index = FontIndex::discover();
-    let Some(path) = ["Inter", "Noto Sans", "DejaVu Sans", "FreeSans"]
-        .into_iter()
-        .find_map(|family| index.resolve(family, "Regular"))
-    else {
-        eprintln!("no system font");
-        return;
-    };
-    let path = path.to_string_lossy();
-    let mut text = Text::new(&path, &path);
+    let mut text = Text::hermetic();
     let theme = Theme::default();
     let mut shapes = Shapes::default();
     let mut pixels = vec![0; 320 * 40];

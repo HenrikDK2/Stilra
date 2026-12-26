@@ -1,7 +1,15 @@
-//! Widget building blocks. Each is a small value built from a rectangle and
-//! its data, then painted with a [`Brush`] and the interaction [`State`] it
-//! is in. They hold no state of their own: hover, press and focus live in
-//! [`Interact`](crate::interact::Interact) and [`Focus`](crate::interact::Focus).
+//! Buttons and toggles paint the supplied [`State`]. Keep [`PickerList`] between
+//! frames for its selection and scrolling. Apps feed events and schedule ticks.
+//!
+//! ```
+//! use stilra_ui::{Rect, widgets::PickerList};
+//! let mut list = PickerList::new(40);
+//! let area = Rect::new(0, 0, 300, 450);
+//! list.step(2, 0);
+//! list.window_mut().feed(|scroll| scroll.jump(1.0));
+//! assert_eq!(list.selected(), Some(2));
+//! assert_eq!(list.hit(area, 1, list.viewport(area).bottom()), None);
+//! ```
 //!
 //! ```
 //! use stilra_ui::{Theme, Painter, Rect, Shapes, Text, interact::State};

@@ -19,10 +19,14 @@ impl MotionPreference {
         }
 
         if let Ok(value) = std::env::var("STILRA_MOTION_SPEED")
-            && let Ok(speed) = value.parse::<f32>()
-            && (speed == 0.0 || (speed.is_finite() && speed >= 0.1))
+            && let Some(preference) = Self::override_speed(
+                &value,
+                stilra_sys::test_string!("WM_TEST_TIME_SCALE")
+                    .and_then(|scale| scale.parse().ok())
+                    .unwrap_or(1),
+            )
         {
-            return Self(speed);
+            return preference;
         }
 
         let config = stilra_config::default_source().unwrap_or_default();
@@ -81,6 +85,12 @@ impl MotionPreference {
         Self(if enabled { speed } else { 0.0 })
     }
 
+    fn override_speed(value: &str, time_scale: u32) -> Option<Self> {
+        let speed = value.parse::<f32>().ok()?;
+        (speed == 0.0 || (0.1..=10.0 * time_scale.max(1) as f32).contains(&speed))
+            .then_some(Self(speed))
+    }
+
     fn test_off() -> bool {
         stilra_sys::test_var!("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off")
     }
@@ -99,7 +109,9 @@ impl MotionPreference {
             return 0;
         }
 
-        base.div_f32(self.0).as_nanos() as u64
+        u64::try_from(base.div_f32(self.0).as_nanos())
+            .unwrap_or(u64::MAX)
+            .max(u64::from(!base.is_zero()))
     }
 }
 

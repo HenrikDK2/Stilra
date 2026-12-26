@@ -7,9 +7,9 @@ use super::{Brush, Button, Row, ScrollWindow};
 /// [`PickerList::window_mut`], ticks it per frame and asks for another frame only while it
 /// animates.
 ///
-/// ```text
-/// use stilra_ui_lists::{Rect, widgets::PickerList};
-/// let mut picker = PickerList::new(40).visible_rows(5);
+/// ```
+/// use stilra_ui_lists::widgets::PickerList;
+/// let mut picker = PickerList::new(40);
 /// picker.step(7, 0);
 /// assert_eq!(picker.selected(), Some(7));
 /// ```
@@ -75,6 +75,9 @@ impl PickerList {
     }
 
     pub fn hit(&self, area: Rect, x: i32, y: i32) -> Option<usize> {
+        if !self.viewport(area).contains(x, y) {
+            return None;
+        }
         let index = self.window.row_at(y - area.y - TOP)?;
 
         self.row(area, index).contains(x, y).then_some(index)
@@ -154,5 +157,24 @@ impl PickerList {
             summary_area,
             brush.theme.text2,
         );
+    }
+}
+
+#[test]
+fn hit_stays_inside_painted_picker_at_every_row_phase() {
+    let area = Rect::new(4, 8, 300, 450);
+    let mut picker = PickerList::new(40);
+    let clip = picker.viewport(area);
+    for offset in 0..PITCH {
+        picker
+            .window_mut()
+            .feed(|scroll| scroll.jump(f64::from(offset)));
+        assert_eq!(picker.hit(area, 5, clip.bottom()), None);
+        for y in clip.y..clip.bottom() {
+            assert_eq!(
+                picker.hit(area, 5, y),
+                (0..40).find(|&index| picker.row(area, index).contains(5, y))
+            );
+        }
     }
 }

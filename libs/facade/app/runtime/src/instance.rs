@@ -36,13 +36,19 @@ pub fn command_cli<C, E: std::fmt::Display>(
     parse: impl FnOnce(&[String]) -> Result<C, E>,
     run: impl FnOnce(C) -> Result<(), std::io::Error>,
 ) {
-    let words: Vec<_> = env::args().skip(1).collect();
-    let command = parse(&words).unwrap_or_else(|error| {
-        crate::log(name, format_args!("{error}\n{usage}"));
-        stilra_log::flush();
-        std::process::exit(2)
-    });
+    let words = command_words(env::args_os().skip(1), name, usage);
+    let command = crate::usage_or_exit(name, usage, parse(&words));
     crate::command(name, || run(command));
+}
+
+fn command_words(args: impl IntoIterator<Item = OsString>, name: &str, usage: &str) -> Vec<String> {
+    crate::usage_or_exit(
+        name,
+        usage,
+        args.into_iter()
+            .map(|word| word.into_string().map_err(|_| "expected a UTF-8 argument"))
+            .collect::<Result<_, _>>(),
+    )
 }
 
 impl CommandSocket {
@@ -112,4 +118,25 @@ impl CommandSocket {
 
         Ok(Some(socket))
     }
+}
+
+#[test]
+fn invalid_command_word_exits_with_usage() {
+    use std::{os::unix::ffi::OsStringExt, process::Command};
+    const CHILD: &str = "STILRA_TEST_USAGE_CHILD";
+    if let Some(word) = env::var_os(CHILD) {
+        command_words([word], "example", "usage example");
+        panic!("invalid word accepted");
+    }
+    let output = Command::new(env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "instance::invalid_command_word_exits_with_usage",
+            "--nocapture",
+        ])
+        .env(CHILD, OsString::from_vec(vec![0xff]))
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("usage example"));
 }

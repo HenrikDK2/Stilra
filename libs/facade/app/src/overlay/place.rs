@@ -31,8 +31,6 @@ pub(super) struct Placed {
     fallback: i32,
     /// Waiting for a fullscreen configure to learn the output size.
     measuring: bool,
-    /// Measuring again: a configure still in flight can carry the dialog size.
-    remeasured: bool,
     /// Surface scale when the margin was last computed.
     scale: Option<Scale>,
 }
@@ -43,6 +41,18 @@ fn top_margin(height: u32, dialog: u32, fraction: f64) -> i32 {
     let top = (f64::from(height) * fraction).round() as i64;
 
     top.clamp(0, room.max(0)) as i32
+}
+
+impl Placed {
+    fn finish(&mut self, height: u32, scale: Scale) -> i32 {
+        self.measuring = false;
+        self.scale = Some(scale);
+        if height > 0 {
+            top_margin(height, self.size.height, self.fraction)
+        } else {
+            self.fallback
+        }
+    }
 }
 
 impl Overlay {
@@ -58,7 +68,6 @@ impl Overlay {
             fraction: place.fraction,
             fallback: place.fallback,
             measuring: true,
-            remeasured: false,
             scale: None,
         });
 
@@ -76,10 +85,6 @@ impl Overlay {
             return false;
         };
 
-        if placed.remeasured && output.height == placed.size.height {
-            return true;
-        }
-
         let Some(view) = &mut self.view else {
             return false;
         };
@@ -88,18 +93,12 @@ impl Overlay {
             return false;
         };
 
-        let top = if output.height > 0 {
-            top_margin(output.height, placed.size.height, placed.fraction)
-        } else {
-            placed.fallback
-        };
+        let top = placed.finish(output.height, view.scale());
         let role = layer.role();
         role.set_anchor(Anchor::Top | Anchor::Left | Anchor::Right);
         role.set_size(placed.size.width, placed.size.height);
         role.set_margin(top, CLEARANCE, 0, CLEARANCE);
         layer.surface().commit();
-        placed.measuring = false;
-        placed.scale = Some(view.scale());
         // An unmapped layer gets no second configure, so apply the size the
         // compositor will grant: the dialog, narrowed by the side clearance.
         let width = placed_width(placed.size.width, output.width);
@@ -130,7 +129,6 @@ impl Overlay {
         role.set_margin(0, 0, 0, 0);
         layer.surface().commit();
         placed.measuring = true;
-        placed.remeasured = true;
     }
 
     /// Measure again when the surface scale differs from the one placement used.
@@ -166,4 +164,19 @@ mod tests {
         assert_eq!(placed_width(480, 300), 268);
         assert_eq!(placed_width(480, 10), 1);
     }
+}
+
+#[test]
+fn equal_height_measurement_finishes_after_scale_change() {
+    let mut placed = Placed {
+        size: Size::new(480, 240),
+        fraction: 0.2,
+        fallback: 16,
+        measuring: true,
+        scale: Some(Scale::ONE),
+    };
+    let scale = Scale::from_units(150);
+    assert_eq!(placed.finish(240, scale), 0);
+    assert!(!placed.measuring);
+    assert_eq!(placed.scale, Some(scale));
 }

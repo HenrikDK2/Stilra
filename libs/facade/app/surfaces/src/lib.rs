@@ -33,6 +33,7 @@ pub use drag_icon::DragIcon;
 pub use scroll_viewport::{SCROLL_FRAME_NS, ScrollDriver, ScrollFeed, ScrollView, ScrollViewport};
 #[cfg(feature = "ui")]
 pub use stilra_ui as ui;
+pub mod keymap;
 mod layer_dispatch;
 mod layers;
 mod lock_views;

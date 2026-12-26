@@ -101,3 +101,33 @@ fn looping_links_end() {
     let directories = Directories::new(&[sandbox.path().join("a/applications")]).unwrap();
     assert!(directories.reached.is_empty());
 }
+
+#[test]
+fn replacing_a_regular_ancestor_rebinds_the_same_path() {
+    let sandbox = Sandbox::new("regular-ancestor");
+    let path = sandbox.path().join("share/applications");
+    fs::create_dir_all(&path).unwrap();
+    let mut directories = Directories::new(std::slice::from_ref(&path)).unwrap();
+    let old = sandbox.path().join("old");
+    fs::rename(sandbox.path().join("share"), &old).unwrap();
+    fs::create_dir_all(&path).unwrap();
+    assert!(directories.links_changed().unwrap());
+    fs::write(old.join("applications/stale"), "").unwrap();
+    assert!(!directories.entries_changed().unwrap());
+    fs::write(path.join("new"), "").unwrap();
+    assert!(directories.entries_changed().unwrap());
+}
+
+#[test]
+fn replacing_a_directory_while_it_is_open_rebinds_before_close() {
+    let sandbox = Sandbox::new("held-directory");
+    let path = sandbox.create_dir("applications");
+    let mut directories = Directories::new(std::slice::from_ref(&path)).unwrap();
+    let held = fs::File::open(&path).unwrap();
+    fs::remove_dir(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert!(directories.links_changed().unwrap());
+    fs::write(path.join("new"), "").unwrap();
+    assert!(directories.entries_changed().unwrap());
+    drop(held);
+}

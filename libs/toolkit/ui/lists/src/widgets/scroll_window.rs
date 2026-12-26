@@ -120,7 +120,9 @@ impl ScrollWindow {
         let top = index as i32 * self.pitch;
         let window = self.height;
 
-        let target = if top < goal {
+        let target = if self.pitch > window && (top..=top + self.pitch - window).contains(&goal) {
+            goal
+        } else if top < goal {
             top
         } else if top + self.pitch > goal + window {
             top + self.pitch - window

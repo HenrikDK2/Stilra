@@ -124,7 +124,7 @@ impl<'a> TextField<'a> {
     }
 
     pub fn reserve_right(mut self, width: i32) -> Self {
-        self.reserved = width;
+        self.reserved = width.max(0);
         self
     }
 
@@ -138,24 +138,19 @@ impl<'a> TextField<'a> {
 
     /// Paint an inset field value with no caret or selection.
     pub fn paint_value(self, brush: &mut Brush, value: &str, focused: bool) {
-        let theme = brush.theme;
-        let border = if focused { theme.focus } else { theme.border };
+        self.paint_frame(brush, focused);
+        self.read_only(brush, value, self.bounds.inset(self.padding));
+    }
 
-        let fill = match self.background {
-            Background::Card => theme.card,
-            Background::Popover | Background::Unframed => theme.popover,
-        };
-
-        brush.painter.fill(self.bounds, self.radius, border);
-        brush
-            .painter
-            .fill(self.bounds.inset(1), (self.radius - 1).max(0), fill);
-        brush.label_left(
-            value,
-            self.style,
-            self.bounds.inset(self.padding),
-            theme.text1,
-        );
+    fn read_only(&self, brush: &mut Brush, value: &str, mut area: Rect) {
+        area.width = area.width.saturating_sub(self.reserved);
+        if area.is_empty() {
+            return;
+        }
+        let clip = brush.painter.clip();
+        brush.painter.set_clip(clip.intersection(area));
+        brush.label_left(value, self.style, area, brush.theme.text1);
+        brush.painter.set_clip(clip);
     }
 
     /// Inline value that reveals its background on hover before editing begins.
@@ -172,10 +167,10 @@ impl<'a> TextField<'a> {
             brush.painter.hover(self.bounds, self.radius, theme);
         }
 
-        brush.label_left(value, self.style, label, theme.text1);
+        self.read_only(brush, value, label);
     }
 
-    pub fn paint(self, brush: &mut Brush, edit: &TextEdit<impl TextStorage>, focused: bool) {
+    fn paint_frame(&self, brush: &mut Brush, focused: bool) {
         let theme = brush.theme;
 
         if let Some(icon) = self.magnifier {
@@ -200,7 +195,10 @@ impl<'a> TextField<'a> {
         if !matches!(self.background, Background::Unframed) || self.error {
             brush.frame(self.bounds, self.radius, fill, Some(border));
         }
+    }
 
+    pub fn paint(self, brush: &mut Brush, edit: &TextEdit<impl TextStorage>, focused: bool) {
+        self.paint_frame(brush, focused);
         let area = Rect::new(
             self.bounds.x + self.padding,
             self.bounds.y + 3,
@@ -217,5 +215,33 @@ impl<'a> TextField<'a> {
         } else {
             edit.paint_content(brush, (hit, area), self.style, focused, self.placeholder);
         }
+    }
+}
+
+#[test]
+fn reserved_unframed_value_keeps_action_pixels_clear() {
+    use crate::{Painter, Shapes, Text, Theme};
+    for inactive in [false, true] {
+        let mut pixels = [0; 120 * 30];
+        let mut shapes = Shapes::default();
+        let mut text = Text::hermetic();
+        let theme = Theme::default();
+        let mut painter = Painter::new(&mut pixels, (120, 30), 1, &mut shapes);
+        let mut brush = painter.widgets(&mut text, &theme);
+        let field = TextField::new(Rect::new(0, 0, 120, 30))
+            .unframed()
+            .reserve_right(50);
+        let value = "WWWWWWWWWWWWW";
+        if inactive {
+            field.paint_inactive(&mut brush, value, false);
+        } else {
+            field.paint_value(&mut brush, value, true);
+        }
+        assert!(pixels.iter().any(|&pixel| pixel != 0));
+        assert!(
+            pixels
+                .chunks(120)
+                .all(|row| row[0] == 0 && row[70..].iter().all(|&pixel| pixel == 0))
+        );
     }
 }

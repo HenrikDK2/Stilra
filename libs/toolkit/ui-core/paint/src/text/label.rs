@@ -91,7 +91,15 @@ impl Label {
     }
 
     pub(super) fn byte_len(&self) -> usize {
-        self.mask.pixels.len() + self.colors.len() * std::mem::size_of::<ColorRun>()
+        // Charge each retained reference conservatively: the glyph cache
+        // can release its copy while a shaped label still owns the tile.
+        self.mask.pixels.capacity()
+            + self.colors.capacity() * size_of::<ColorRun>()
+            + self
+                .colors
+                .iter()
+                .map(|run| run.tile.bytes())
+                .sum::<usize>()
     }
 
     pub fn horizontal_ink(&self, minimum: u8) -> Option<std::ops::Range<i32>> {
@@ -251,4 +259,31 @@ fn trimming_keeps_clipped_pixels_and_logical_bounds() {
             14 * (offset + 18).clamp(0, 24) as usize
         );
     }
+}
+
+#[test]
+fn label_accounts_for_color_pixels_after_glyph_release() {
+    use std::sync::Arc;
+    let tile =
+        Arc::new(stilra_font::ColorTile::decode(b"P3 1 1 255 255 0 0\n", (1, 1), 1).unwrap());
+    let live = Arc::downgrade(&tile);
+    let mut label = Label::new(10., 10);
+    label.colors.push(ColorRun {
+        tile,
+        left: 0,
+        top: 0,
+    });
+    assert_eq!(live.strong_count(), 1);
+    assert!(
+        label.byte_len()
+            >= label.mask.pixels.capacity() + label.colors.capacity() * size_of::<ColorRun>() + 4
+    );
+    let mut labels = super::cache::Lru::new(4, 4096);
+    let bytes = label.byte_len();
+    labels.get_or_insert_with((), "red", || Some(label));
+    assert_eq!(labels.bytes(), bytes + 3);
+    assert_eq!(live.strong_count(), 1);
+    labels.clear();
+    assert_eq!(labels.bytes(), 0);
+    assert!(live.upgrade().is_none());
 }

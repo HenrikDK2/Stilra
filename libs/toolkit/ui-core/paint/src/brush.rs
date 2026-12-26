@@ -290,9 +290,10 @@ impl<'a, 'p> Brush<'a, 'p> {
         let strength = self.theme.shadow;
 
         for spread in [margin, margin / 2, margin / 4] {
-            self.painter.fill(
+            self.painter.ring(
                 area.inset(-spread),
                 radius + spread,
+                spread,
                 Rgba {
                     alpha: strength.alpha / divisor,
                     ..strength

@@ -163,6 +163,7 @@ pub(crate) struct OverlaySession<'a> {
     window: Overlay,
     _signals: Option<Signals>,
     compositor: Option<peercred::PeerProcess>,
+    worker_wakes: Option<std::rc::Rc<stilra_sys::event::Poll>>,
 }
 
 impl OverlaySession<'_> {
@@ -218,7 +219,9 @@ impl Overlay {
         let (source, window) = Self::connect(role, with_seat, solid, fractional, clipboard)?;
 
         let compositor = if with_seat {
-            peercred::PeerProcess::from_socket(source.as_fd()).ok()
+            peercred::PeerProcess::from_socket(source.as_fd())
+                .inspect_err(|error| crate::log("overlay compositor tracking", error))
+                .ok()
         } else {
             None
         };
@@ -233,14 +236,22 @@ impl Overlay {
             runtime.on_readable(signals.termination.try_clone()?, |_, _| Ok(false))?;
         }
 
-        for &fd in wake {
-            runtime.on_readable(fd, |_, _| Ok(true))?;
-        }
+        let worker_wakes = if wake.is_empty() {
+            None
+        } else {
+            let poll = std::rc::Rc::new(stilra_sys::event::Poll::new()?);
+            for &fd in wake {
+                poll.watch(fd, 0)?;
+            }
+            runtime.on_readable(poll.clone(), |_, _| Ok(true))?;
+            Some(poll)
+        };
 
         Ok(OverlaySession {
             runtime,
             window,
             _signals: signals,
+            worker_wakes,
             compositor,
         })
     }

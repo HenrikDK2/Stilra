@@ -70,6 +70,7 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             }
 
             let surface = self.role.surface();
+            crate::profiling::first_commit();
             solid.commit(surface, self.logical, backdrop.region, || {
                 if let Some(scale) = self.target.surface_scale_mut() {
                     scale.place(surface, self.logical);

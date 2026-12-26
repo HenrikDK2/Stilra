@@ -17,7 +17,7 @@ pub struct Feel {
     reveal: Reveal,
     pop: Pop,
     shake: Option<u64>,
-    shakes: bool,
+    shake_ns: u64,
 }
 
 /// What one update paints and whether it must come back soon.
@@ -36,13 +36,13 @@ impl Feel {
             reveal: Reveal::new(&scale),
             pop: Pop::new(&scale),
             shake: None,
-            shakes: scale(shake::DURATION_NS / 1_000_000) != 0,
+            shake_ns: scale(shake::DURATION_NS / 1_000_000),
         }
     }
 
     /// Reduced motion keeps the red field and the note, and skips the wobble.
     pub fn start_shake(&mut self, now: u64) {
-        self.shake = self.shakes.then_some(now);
+        self.shake = (self.shake_ns != 0).then_some(now);
     }
 
     pub fn stop_shake(&mut self) {
@@ -70,7 +70,10 @@ impl Feel {
     pub fn sample(&mut self, now: u64, typed: usize) -> Sample {
         self.pop.observe(typed, now);
 
-        let offset = match self.shake.map(|started| shake::offset(started, now)) {
+        let offset = match self
+            .shake
+            .map(|started| shake::scaled_offset(started, now, self.shake_ns))
+        {
             Some(Some(offset)) => offset,
             Some(None) => {
                 self.shake = None;
@@ -115,5 +118,17 @@ mod tests {
         let sample = feel.sample(0, 3);
         assert!(!sample.moving && sample.pop == 1.0 && sample.frame.levels.settled());
         assert!(!feel.leave(0) && feel.left(0));
+    }
+}
+
+#[test]
+fn shake_respects_the_scaled_duration() {
+    for duration in [190, 760] {
+        let mut feel = Feel::new(|ms| ms * duration * 1_000_000 / 380);
+        feel.start_shake(0);
+        feel.sample(duration * 1_000_000 - 1, 0);
+        assert!(feel.shaking());
+        feel.sample(duration * 1_000_000, 0);
+        assert!(!feel.shaking());
     }
 }

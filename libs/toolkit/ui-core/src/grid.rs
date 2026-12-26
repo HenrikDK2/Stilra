@@ -167,16 +167,7 @@ impl ViewportGrid {
 
     /// Scroll that brings a cell into view.
     pub fn reveal(self, index: usize, scroll: i32) -> i32 {
-        let top = (index as i32 / self.columns) * self.pitch();
-        let bottom = top + self.height;
-
-        if top < scroll {
-            top
-        } else if bottom > scroll + self.area.height {
-            bottom - self.area.height
-        } else {
-            scroll
-        }
+        self.reveal_with(index, scroll, 0)
     }
 
     /// Index after an arrow press. Stays put at the edges.
@@ -212,4 +203,12 @@ impl ViewportGrid {
 
         (index < count && self.cell(index, scroll).contains(x, y)).then_some(index)
     }
+}
+
+#[test]
+fn tall_cell_reveal_is_stable() {
+    let grid = ViewportGrid::in_rect(Rect::new(0, 0, 50, 10));
+    let scroll = grid.reveal(1, 0);
+    assert_eq!(scroll, 24);
+    assert_eq!(grid.reveal(1, scroll), scroll);
 }

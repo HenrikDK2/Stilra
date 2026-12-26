@@ -71,6 +71,7 @@ struct Screen<V> {
     model: V,
     size: Size,
     dirty: bool,
+    paced_commit: bool,
     #[cfg(feature = "ui")]
     damage: Option<stilra_ui::Rect>,
 }
@@ -161,6 +162,7 @@ where
                 model: V::default(),
                 size: Size::default(),
                 dirty: true,
+                paced_commit: false,
                 #[cfg(feature = "ui")]
                 damage: None,
             });
@@ -190,15 +192,20 @@ impl<D, V> LockViews<D, V> {
             && screen.size != size
         {
             screen.size = size;
+            screen.paced_commit = false;
             screen.invalidate();
             self.settle_content();
         }
     }
 
-    /// Whether the compositor has shown every output's last commit (its frame callback came
-    /// back).
+    /// Whether every output returned the callback for its latest paced commit.
+    /// This is a scheduling signal. It cannot certify physical presentation.
     pub fn presented(&self) -> bool {
-        self.screens.values().all(|screen| screen.target.ready())
+        callbacks_complete(
+            self.screens
+                .values()
+                .map(|screen| (screen.paced_commit, screen.target.ready())),
+        )
     }
 
     pub fn locked(&mut self) {
@@ -327,7 +334,9 @@ where
                 };
 
                 draw(id, &mut screen.model, screen.size, scale, memory, rows);
+                crate::profiling::first_commit();
                 slot.present_with(damage, paced, |_| {});
+                screen.paced_commit = paced;
                 screen.dirty = false;
                 count += 1;
             }
@@ -335,4 +344,17 @@ where
 
         Ok(count)
     }
+}
+
+#[test]
+fn callback_requires_a_paced_commit_on_every_output() {
+    assert!(!callbacks_complete([]));
+    assert!(!callbacks_complete([(false, true)]));
+    assert!(!callbacks_complete([(true, true), (true, false)]));
+    assert!(callbacks_complete([(true, true)]));
+}
+
+fn callbacks_complete(outputs: impl IntoIterator<Item = (bool, bool)>) -> bool {
+    let mut outputs = outputs.into_iter().peekable();
+    outputs.peek().is_some() && outputs.all(|(paced, ready)| paced && ready)
 }

@@ -97,6 +97,7 @@ where
         surface.attach(Some(&buffer), 0, 0);
         surface.damage(0, 0, i32::MAX, i32::MAX);
         before_commit(surface);
+        crate::profiling::first_commit();
         surface.commit();
         buffer.destroy();
         true

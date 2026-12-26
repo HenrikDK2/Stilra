@@ -88,10 +88,8 @@ impl Rect {
     }
 
     pub fn intersects(self, other: Self) -> bool {
-        self.x < other.right()
-            && other.x < self.right()
-            && self.y < other.bottom()
-            && other.y < self.bottom()
+        self.x.max(other.x) < self.right().min(other.right())
+            && self.y.max(other.y) < self.bottom().min(other.bottom())
     }
 
     /// Overlap of both rectangles; empty (zero width or height) when they miss.
@@ -166,5 +164,17 @@ impl From<RasterRect> for Rect {
             rect.width.min(i32::MAX as u32) as i32,
             rect.height.min(i32::MAX as u32) as i32,
         )
+    }
+}
+
+#[test]
+fn intersection_agrees_for_empty_extents() {
+    let outer = Rect::new(0, 0, 10, 10);
+    for extent in [-1, 0, 1] {
+        for inner in [Rect::new(5, 5, extent, 1), Rect::new(5, 5, 1, extent)] {
+            let hit = !inner.intersection(outer).is_empty();
+            assert_eq!(inner.intersects(outer), hit);
+            assert_eq!(outer.intersects(inner), hit);
+        }
     }
 }

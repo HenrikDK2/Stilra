@@ -115,7 +115,7 @@ pub struct Text {
     shaper: Shaper,
     labels: Lru<Style, Option<Label>>,
     /// Ellipsized labels by style and width limit in buffer pixels.
-    fitted: Lru<(Style, i32, bool), Option<Label>>,
+    fitted: Lru<(Style, i32, bool, Scale), Option<Label>>,
     /// Byte length of the longest prefix within a width limit in buffer pixels.
     ends: Lru<(Style, i32), usize>,
     /// Advance widths of text that is only measured.
@@ -141,7 +141,7 @@ impl Text {
     pub fn hermetic() -> Self {
         let font = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../font/tests/fixtures/NotoSans.ttf"
+            "/../../font/tests/fixtures/NotoSans.ttf"
         );
 
         Self::new(font, font).without_fallback_discovery()
@@ -301,7 +301,7 @@ impl Text {
         } = self;
 
         fitted
-            .get_or_insert_with((style, limit, middle), text, || {
+            .get_or_insert_with((style, limit, middle, scale), text, || {
                 if middle {
                     fit_middle(shaper, text, style, limit)
                 } else {
@@ -309,31 +309,6 @@ impl Text {
                 }
             })
             .as_ref()
-    }
-
-    /// At most `max_lines` lines of `width` buffer pixels; the last is ellipsized.
-    pub fn wrap(&mut self, text: &str, style: Style, width: i32, max_lines: usize) -> &[String] {
-        self.sync_fonts();
-
-        let shaper = &mut self.shaper;
-
-        self.wraps
-            .get_or_insert_with((style, width, max_lines), text, || {
-                shaper
-                    .with_layout(text, style, |layout| {
-                        layout.wrap(text, width as f32, max_lines)
-                    })
-                    .unwrap_or_default()
-            })
-    }
-
-    /// One line cut to `width` buffer pixels with an ellipsis. Copies the
-    /// result; paint code should prefer [`Text::draw_ellipsized`].
-    pub fn ellipsize(&mut self, text: &str, style: Style, width: i32) -> String {
-        self.wrap(text, style, width, 1)
-            .first()
-            .cloned()
-            .unwrap_or_default()
     }
 
     /// Draws one line with its line box's top-left corner at buffer pixel `(x, y)`.
@@ -374,15 +349,14 @@ impl Text {
         (area, max_lines): (Rect, usize),
         rgba: Rgba,
     ) -> i32 {
-        self.wrap(text, style, area.width, max_lines);
-
+        self.sync_fonts();
         let Self {
             shaper,
             labels,
             wraps,
             ..
         } = self;
-        let lines = wraps.get_or_insert_with((style, area.width, max_lines), text, Vec::new);
+        let lines = Self::wrapped(shaper, wraps, text, style, area.width, max_lines);
 
         for (row, line) in lines.iter().enumerate() {
             let line = shaper::visible_window(line);

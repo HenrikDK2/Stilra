@@ -34,10 +34,11 @@ mod deadline;
 mod driver;
 #[cfg(feature = "image-view")]
 pub mod image_view;
-pub mod keymap;
+pub use stilra_app_surfaces::keymap;
 #[cfg(feature = "ui")]
 pub mod overlay;
 mod services;
+mod shortcuts;
 #[cfg(feature = "ui")]
 pub mod text_field;
 #[cfg(feature = "ui")]

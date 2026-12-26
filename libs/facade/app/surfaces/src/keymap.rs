@@ -145,7 +145,7 @@ impl Binding {
         if let Some((name, _)) = NAMED.iter().find(|(_, key)| *key == self.sym) {
             label.push_str(name);
         } else if (0xffbe..=0xffe0).contains(&self.sym) {
-            let _ = write!(label, "F{}", self.sym - 0xffbd);
+            write!(label, "F{}", self.sym - 0xffbd).expect("writing to a String cannot fail");
         } else if (0x21..=0x7e).contains(&self.sym) {
             label.push((self.sym as u8 as char).to_ascii_uppercase());
         } else {
@@ -172,80 +172,4 @@ fn symbol(name: &str) -> Option<u32> {
         single if single.len() == 1 => u32::from(single.as_bytes()[0].to_ascii_lowercase()),
         _ => return None,
     })
-}
-
-/// Declare action names and default chords in one table. Defaults compile to a match.
-/// Prefix a Copy + Eq action enum with `shortcuts` to also derive menu hints from
-/// literal chords, including alternatives such as `(NONE, F6 | TAB)`.
-///
-/// ```text
-/// #[derive(PartialEq)]
-/// enum Action { Copy, Retry }
-/// stilra_app::app_keymap! {
-///     Action {
-///         Copy: "copy", [(CTRL, 99)],
-///         Retry: "retry", [],
-///     }
-/// }
-/// assert!(Action::default_binding(Binding::parse("Ctrl+C").unwrap()) == Some(Action::Copy));
-/// assert!(Action::from_name("retry") == Some(Action::Retry));
-/// ```
-#[macro_export]
-macro_rules! app_keymap {
-    (shortcuts $action:ident { $($variant:ident: $name:literal, [$(($mods:ident, $($sym:tt)|+)),*]),* $(,)? }) => {
-        $crate::app_keymap! { $action { $($variant: $name, [$(($mods, $($sym)|+)),*]),* } }
-        impl $action {
-            /// Shortcut to show in a menu using the current keymap.
-            pub fn shortcut(self, overrides: &[($crate::keymap::Binding, Option<Self>)]) -> Option<String> {
-                let defaults: &[($crate::wl::KeyMods, &[u32])] = match self {
-                    $(Self::$variant => &[$(($mods, &[$($sym),+])),*],)*
-                };
-                $crate::keymap::Binding::preferred(self, overrides, defaults, Self::default_binding)
-                    .and_then($crate::keymap::Binding::label)
-            }
-        }
-    };
-    ($action:ident { $($variant:ident: $name:literal, [$($chord:pat),*]),* $(,)? }) => {
-        impl $action {
-            pub fn from_name(name: &str) -> Option<Self> {
-                match name {
-                    $($name => Some(Self::$variant),)*
-                    _ => None,
-                }
-            }
-
-            pub fn default_binding(binding: $crate::keymap::Binding) -> Option<Self> {
-                match binding.parts() {
-                    $($($chord => Some(Self::$variant),)*)*
-                    _ => None,
-                }
-            }
-        }
-    };
-}
-
-#[test]
-fn reverse_tab_resolves_the_shift_binding_even_without_a_separate_shift_event() {
-    let shortcuts = [
-        (Binding::parse("Tab").unwrap(), Some(1)),
-        (Binding::parse("Shift+Tab").unwrap(), Some(2)),
-        (Binding::parse("Ctrl+Shift+Tab").unwrap(), None),
-    ];
-
-    for (sym, mods, expected) in [
-        (TAB, NONE, Some(1)),
-        (TAB, SHIFT, Some(2)),
-        (ISO_LEFT_TAB, NONE, Some(2)),
-        (ISO_LEFT_TAB, SHIFT, Some(2)),
-        (ISO_LEFT_TAB, CTRL, None),
-    ] {
-        let binding = Binding::event(KeyEvent {
-            key: 15,
-            sym,
-            text: None,
-            mods,
-            repeated: false,
-        });
-        assert_eq!(binding.resolve(&shortcuts, |_| Some(3)), expected);
-    }
 }

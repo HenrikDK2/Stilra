@@ -48,3 +48,15 @@ fn clear_masks_reclaims_retained_coverage_and_rerenders_cleanly() {
     assert_eq!(shapes.mask_bytes(), 0);
     assert_eq!(shapes.rounded(128, 64, 12, 0).pixels, expected);
 }
+
+#[test]
+fn stacked_coverage_matches_fresh_bounds() {
+    let rows = [Rect::new(0, 0, 6, 6); 3];
+    let mut shapes = Shapes::default();
+    shapes.stacked(rows, rows[0], 2, 0);
+    let bounds = Rect::new(0, 0, 10, 9);
+    assert_eq!(
+        shapes.stacked(rows, bounds, 2, 0).pixels,
+        Shapes::default().stacked(rows, bounds, 2, 0).pixels
+    );
+}

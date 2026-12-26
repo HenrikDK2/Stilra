@@ -267,3 +267,29 @@ fn identical_timestamp_samples_produce_finite_release_velocity() {
     assert!(s.velocity.is_finite());
     assert!(s.velocity.abs() < s.tuning.fling_max);
 }
+
+#[test]
+fn wheel_acceleration_counts_complete_detents() {
+    let mut whole = scroller(5000.0);
+    let mut fine = scroller(5000.0);
+    for notch in 0..4 {
+        whole.wheel(notch * 16 * MS, 1.0);
+        for part in 0..8 {
+            fine.wheel((notch * 16 + part * 2) * MS, 0.125);
+        }
+        assert_eq!(whole.goal(), fine.goal());
+    }
+}
+
+#[test]
+fn fractional_events_crossing_detents_use_both_gains() {
+    let mut whole = scroller(5000.0);
+    let mut fine = scroller(5000.0);
+    for step in 0..3 {
+        whole.wheel(step * 10 * MS, 1.0);
+    }
+    for step in 0..4 {
+        fine.wheel(step * 8 * MS, 0.75);
+    }
+    assert_eq!(whole.goal(), fine.goal());
+}

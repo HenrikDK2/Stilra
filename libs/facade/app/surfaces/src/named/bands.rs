@@ -27,6 +27,7 @@ fn cut(
     physical: Size,
     scale: Scale,
 ) -> impl Iterator<Item = Band> + use<> {
+    let extent = logical;
     let (right, bottom) = (logical.width as i32, logical.height as i32);
     let area = area.intersection(Rect::new(0, 0, right, bottom));
     let width = scale.physical(area.width).max(1);
@@ -36,16 +37,7 @@ fn cut(
         .step_by(rows as usize)
         .map(move |top| {
             let logical = Rect::new(area.x, top, area.width, rows.min(area.bottom() - top));
-            let mut band = logical.scaled(scale);
-
-            if logical.right() == right {
-                band.width = physical.width as i32 - band.x;
-            }
-
-            if logical.bottom() == bottom {
-                band.height = physical.height as i32 - band.y;
-            }
-
+            let band = super::damage::physical_rect(logical, extent, physical, scale);
             Band {
                 logical,
                 physical: band,

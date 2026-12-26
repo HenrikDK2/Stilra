@@ -168,3 +168,22 @@ fn pending_start_waits_for_a_connection_without_duplicating_attachment() {
     assert_eq!(handle.state(|probe| probe.0), Some(1));
     assert_eq!(ATTEMPTS.get(), 1);
 }
+
+#[cfg(feature = "system-services")]
+#[test]
+fn optional_services_register_without_opening_a_connection() {
+    fn check<S: Service + 'static>(shared: &mut SystemBus<'static, Events>) {
+        assert!(matches!(S::BUS, ServiceBus::System));
+        let handle = shared.subscribe::<S>();
+        assert!(handle.state(|_| ()).is_none());
+        assert_eq!(
+            handle.command(|_, _| Ok(())).unwrap_err().kind(),
+            ErrorKind::NotConnected
+        );
+    }
+    let daemon = TestBus::start().expect("private session bus");
+    let mut shared = prepare(&daemon, &[]);
+    check::<Bluetooth>(&mut shared);
+    check::<Network>(&mut shared);
+    check::<BatteryMonitor>(&mut shared);
+}

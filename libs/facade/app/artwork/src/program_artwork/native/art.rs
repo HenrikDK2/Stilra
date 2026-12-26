@@ -29,13 +29,7 @@ impl Artwork {
             }
         }
         let name = path.file_name()?.to_str()?;
-        if let Some(bytes) = local_bytes(&path.with_added_extension("desktop"), limit.min(64 << 10))
-            && let Ok(text) = std::str::from_utf8(&bytes)
-            && let Some((entry, _)) = DesktopEntry::parse_launcher(
-                &path.with_added_extension("desktop"),
-                text,
-                &Locale::from_env(),
-            )
+        if let Some(entry) = launcher(path, limit)
             && let Some(tile) = self.entry_icon(&entry, path, false, size, limits)
         {
             return Some(tile);
@@ -98,6 +92,17 @@ impl Artwork {
         let bytes = read_regular_limited(&source, limit).ok()?;
         decode(&bytes, size, limits)
     }
+}
+
+pub(crate) fn launcher(path: &Path, limit: u64) -> Option<DesktopEntry> {
+    let launcher = path.with_added_extension("desktop");
+    let bytes = local_bytes(&launcher, limit.min(64 << 10))?;
+    DesktopEntry::parse_launcher(
+        &launcher,
+        std::str::from_utf8(&bytes).ok()?,
+        &Locale::from_env(),
+    )
+    .map(|(entry, _)| entry)
 }
 
 fn local_bytes(path: &Path, limit: u64) -> Option<Vec<u8>> {

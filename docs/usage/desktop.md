@@ -12,6 +12,8 @@ Windows tile automatically across ten workspaces, which remember their layouts.
 
 ## Input safety
 
+Text fields recognize Ctrl+C, Ctrl+X and Ctrl+V with Caps Lock on. Cut keeps the selection if the clipboard request fails. In wrapped filenames, End stops on the current line and Shift+End selects to that edge.
+
 A drag keeps its grab outside the window until release; hiding or closing the window cancels it. Pointer locks stop on lost focus or unusable content, and persistent ones can resume. Keys and buttons release when the last device lets go or disconnects. Locking and session handoff cancel grabs and reset input.
 
 ## Floating

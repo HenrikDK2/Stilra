@@ -55,7 +55,10 @@ pub fn start_heap_sampler() {
 
 pub(crate) fn endpoint() -> Option<stilra_trace::profile::Endpoint> {
     start_heap_sampler();
-    stilra_trace::profile::Endpoint::component().ok().flatten()
+    stilra_trace::profile::Endpoint::component()
+        .inspect_err(|error| crate::log("profile endpoint", error))
+        .ok()
+        .flatten()
 }
 
 pub(crate) fn attach<'a, M: 'static>(
@@ -193,9 +196,29 @@ pub fn text(text: &stilra_ui_core_paint::Text) {
 pub fn first_commit() {
     static SEEN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
-    match SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
-        0 => phase("startup:first-commit"),
-        1 => phase("startup:second-commit"),
-        _ => SEEN.store(2, std::sync::atomic::Ordering::Relaxed),
+    if let Some(name) = commit_phase(&SEEN) {
+        phase(name);
+    }
+}
+
+#[test]
+fn startup_counter_stops_after_second_commit() {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    let count = AtomicU8::new(0);
+    assert_eq!(commit_phase(&count), Some("startup:first-commit"));
+    assert_eq!(commit_phase(&count), Some("startup:second-commit"));
+    assert_eq!(commit_phase(&count), None);
+    assert_eq!(count.load(Ordering::Relaxed), 2);
+    count.store(u8::MAX, Ordering::Relaxed);
+    assert_eq!(commit_phase(&count), None);
+    assert_eq!(count.load(Ordering::Relaxed), u8::MAX);
+}
+
+fn commit_phase(count: &std::sync::atomic::AtomicU8) -> Option<&'static str> {
+    use std::sync::atomic::Ordering::Relaxed;
+    match count.try_update(Relaxed, Relaxed, |seen| (seen < 2).then(|| seen + 1)) {
+        Ok(0) => Some("startup:first-commit"),
+        Ok(1) => Some("startup:second-commit"),
+        _ => None,
     }
 }

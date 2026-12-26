@@ -27,7 +27,7 @@ impl CacheBytes for i32 {
 
 impl CacheBytes for Vec<String> {
     fn cache_bytes(&self) -> usize {
-        self.iter().map(String::len).sum()
+        self.iter().map(String::capacity).sum()
     }
 }
 
@@ -48,6 +48,9 @@ pub(crate) struct Lru<P, V> {
     bytes: usize,
     max_bytes: usize,
     tick: u64,
+    // A borrowed result still needs storage until the next call. Never
+    // retain the oversized key or evict useful entries for it.
+    transient: Option<V>,
 }
 
 impl<P: Copy + Eq + Hash, V: CacheBytes> Lru<P, V> {
@@ -59,11 +62,18 @@ impl<P: Copy + Eq + Hash, V: CacheBytes> Lru<P, V> {
             bytes: 0,
             max_bytes: max_bytes.max(1),
             tick: 0,
+            transient: None,
         }
     }
 
     /// The cached value, building it with `make` on a miss.
     pub fn get_or_insert_with(&mut self, params: P, text: &str, make: impl FnOnce() -> V) -> &V {
+        self.transient = None;
+        // Longer input can affect breaks and ellipses beyond the first shaped
+        // run. Compute it intact, without retaining a full-size lookup key.
+        if text.len() > super::shaper::MAX_SHAPED_BYTES {
+            return self.transient.insert(make());
+        }
         self.tick += 1;
 
         let tick = self.tick;
@@ -79,6 +89,9 @@ impl<P: Copy + Eq + Hash, V: CacheBytes> Lru<P, V> {
             let value = make();
             let entry_bytes = text.len().saturating_add(value.cache_bytes());
 
+            if entry_bytes > self.max_bytes {
+                return self.transient.insert(value);
+            }
             while self.len > 0
                 && (self.len >= self.capacity
                     || self.bytes.saturating_add(entry_bytes) > self.max_bytes)
@@ -108,9 +121,11 @@ impl<P: Copy + Eq + Hash, V: CacheBytes> Lru<P, V> {
 
     pub fn bytes(&self) -> usize {
         self.bytes
+            .saturating_add(self.transient.as_ref().map_or(0, CacheBytes::cache_bytes))
     }
 
     pub fn clear(&mut self) {
+        self.transient = None;
         self.buckets.clear();
         self.len = 0;
         self.bytes = 0;
@@ -246,5 +261,80 @@ fn a_measured_width_is_the_advance_of_the_drawn_label() {
             // The label answers when it is there already.
             assert_eq!(drawn.measure(value, style), advance, "{value:.20}");
         }
+    }
+}
+
+#[test]
+fn over_budget_keys_never_displace_or_outlive_cached_entries() {
+    let mut cache: Lru<u32, usize> = Lru::new(4, 16);
+    cache.get_or_insert_with(1, "fits", || 4);
+    for _ in 0..2 {
+        assert_eq!(
+            *cache.get_or_insert_with(2, "this key is much too long", || 42),
+            42
+        );
+        assert!(cache.get(2, "this key is much too long").is_none());
+        assert_eq!(cache.get(1, "fits"), Some(&4));
+        assert_eq!(cache.bytes(), 4);
+    }
+}
+
+#[test]
+fn fitted_labels_distinguish_equal_physical_limits() {
+    use super::{Style, Text};
+    use crate::{Rect, Scale};
+    let mut text = Text::hermetic();
+    let mut fresh = Text::hermetic();
+    let scale = Scale::from_units(124);
+    let value = "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii";
+    let mut distinct = false;
+    for width in 40..150 {
+        let limit = scale.physical(width);
+        let mut widths = Vec::new();
+        for (scale, width, px) in [(Scale::ONE, limit, 30), (scale, width, 29)] {
+            let style = Style::new(px, 400);
+            let area = Rect::new(0, 0, width, 40);
+            assert_eq!(style.scaled(scale).px, 30);
+            fresh.trim_idle();
+            let expected = fresh.ellipsized(value, style, area, scale).unwrap().width();
+            assert_eq!(
+                text.ellipsized(value, style, area, scale).unwrap().width(),
+                expected
+            );
+            widths.push(expected);
+        }
+        if widths[0] != widths[1] {
+            distinct = true;
+            break;
+        }
+        text.trim_idle();
+    }
+    assert!(
+        distinct,
+        "need different ellipsis widths at the same physical limit"
+    );
+    assert_eq!(text.fitted.len, 2);
+}
+
+#[test]
+fn long_layout_inputs_never_become_cache_keys() {
+    use super::{Style, Text};
+    let mut text = Text::hermetic();
+    let value = "word ".repeat(1700);
+    let area = crate::Rect::new(0, 0, 80, 20);
+    let style = Style::new(14, 400);
+    for _ in 0..2 {
+        assert!(text.ellipsized(&value, style, area, 1).is_some());
+        assert!(text.line_end(&value, style, area, 1) > 0);
+        assert!(!text.wrap(&value, style, 80, 2).is_empty());
+        assert_eq!(text.fitted.len, 0);
+        assert_eq!(text.wraps.len, 0);
+        assert!(
+            !text
+                .ends
+                .buckets
+                .values()
+                .any(|bucket| bucket.contains_key(&value))
+        );
     }
 }

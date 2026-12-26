@@ -9,8 +9,8 @@ pub fn image_bounds(frame: Rect, size: (usize, usize)) -> Rect {
     }
 
     let scale = (frame.width as f64 / size.0 as f64).min(frame.height as f64 / size.1 as f64);
-    let width = (size.0 as f64 * scale).round() as i32;
-    let height = (size.1 as f64 * scale).round() as i32;
+    let width = (size.0 as f64 * scale).round().max(1.0) as i32;
+    let height = (size.1 as f64 * scale).round().max(1.0) as i32;
 
     frame.place(width, height, 0.5, 0.5)
 }

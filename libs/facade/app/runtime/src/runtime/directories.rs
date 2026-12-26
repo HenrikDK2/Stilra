@@ -16,8 +16,12 @@ mod tests;
 /// As many links as the kernel follows in one path.
 const MAX_LINKS: usize = 40;
 
-/// Where a name decides which directory a path reaches.
-type Link = (PathBuf, OsString);
+/// A symlink or missing name, or an existing component on the way to a watched directory.
+#[derive(PartialEq)]
+enum Link {
+    Name(PathBuf, OsString),
+    Component(PathBuf, OsString),
+}
 
 pub(super) struct Directories {
     paths: Vec<PathBuf>,
@@ -25,6 +29,8 @@ pub(super) struct Directories {
     pub(super) entries: Rc<DirectoryWatch>,
     /// Changes to the links themselves, and to names that do not exist yet.
     pub(super) links: Rc<DirectoryWatch>,
+    pub(super) ancestors: Rc<DirectoryWatch>,
+    ancestor_ids: Vec<(WatchId, OsString)>,
     entry_ids: Vec<WatchId>,
     link_ids: Vec<(WatchId, OsString)>,
     reached: Vec<PathBuf>,
@@ -36,6 +42,8 @@ impl Directories {
             paths: paths.to_vec(),
             entries: Rc::new(DirectoryWatch::new(&[])?),
             links: Rc::new(DirectoryWatch::nodes(&[])?),
+            ancestors: Rc::new(DirectoryWatch::nodes(&[])?),
+            ancestor_ids: Vec::new(),
             entry_ids: Vec::new(),
             link_ids: Vec::new(),
             reached: Vec::new(),
@@ -50,7 +58,7 @@ impl Directories {
         let (mut changed, mut moved) = (false, false);
         self.entries.drain(|event| {
             let own = event.watch.is_some_and(|id| self.entry_ids.contains(&id));
-            moved |= own && event.directory_changed();
+            moved |= event.overflow() || own && event.directory_changed();
             changed |= event.overflow() || own && !event.attributes();
         })?;
 
@@ -61,25 +69,29 @@ impl Directories {
         Ok(changed)
     }
 
-    /// Drains `links`; true when a path now reaches another directory.
+    /// Drain both sets of names. True when a path reaches another directory.
     pub(super) fn links_changed(&mut self) -> io::Result<bool> {
         let mut changed = false;
-        self.links.drain(|event| {
-            changed |= event.overflow()
-                || self.link_ids.iter().any(|(id, name)| {
-                    event.watch == Some(*id)
-                        && (event.directory_changed() || event.name == Some(name.as_os_str()))
-                });
-        })?;
-
+        for (watch, names) in [
+            (&self.links, &self.link_ids),
+            (&self.ancestors, &self.ancestor_ids),
+        ] {
+            watch.drain(|event| {
+                changed |= event.overflow()
+                    || names.iter().any(|(id, name)| {
+                        event.watch == Some(*id)
+                            && (event.directory_changed() || event.name == Some(name.as_os_str()))
+                    });
+            })?;
+        }
         if !changed {
             return Ok(false);
         }
 
-        let before = self.reached.clone();
+        let before = (self.reached.clone(), self.entry_ids.clone());
         self.follow();
 
-        Ok(self.reached != before)
+        Ok(self.reached != before.0 || self.entry_ids != before.1)
     }
 
     /// Watches the links and directories the paths go through now. Walks again after adding
@@ -114,32 +126,44 @@ impl Directories {
         // A directory that cannot be watched stays best effort, like a missing one.
         let entry_ids: Vec<WatchId> = reached
             .iter()
-            .filter_map(|directory| self.entries.add(directory).ok())
+            .filter_map(|directory| watch_directory(&self.entries, directory))
             .collect();
-        let link_ids: Vec<(WatchId, OsString)> = links
-            .iter()
-            .filter_map(|(parent, name)| Some((self.links.add(parent).ok()?, name.clone())))
-            .collect();
+        let mut ancestor_ids = Vec::new();
+        let mut link_ids = Vec::new();
+        for link in links {
+            let (watch, ids, parent, name) = match link {
+                Link::Component(parent, name) => (&self.ancestors, &mut ancestor_ids, parent, name),
+                Link::Name(parent, name) => (&self.links, &mut link_ids, parent, name),
+            };
+            if let Some(id) = watch_directory(watch, parent) {
+                ids.push((id, name.clone()));
+            }
+        }
 
         for old in &self.entry_ids {
             if !entry_ids.contains(old) {
-                let _ = self.entries.remove(*old);
+                retire(&self.entries, *old);
             }
         }
 
-        for (old, _) in &self.link_ids {
-            if !link_ids.iter().any(|(id, _)| id == old) {
-                let _ = self.links.remove(*old);
+        for (watch, previous, current) in [
+            (&self.links, &self.link_ids, &link_ids),
+            (&self.ancestors, &self.ancestor_ids, &ancestor_ids),
+        ] {
+            for (old, _) in previous {
+                if !current.iter().any(|(id, _)| id == old) {
+                    retire(watch, *old);
+                }
             }
         }
-
+        self.ancestor_ids = ancestor_ids;
         self.entry_ids = entry_ids;
         self.link_ids = link_ids;
         self.reached = reached.clone();
     }
 }
 
-/// The directory `path` reaches. Records every link on the way, or the first missing name.
+/// The directory `path` reaches. Records every component on the way, or the first missing name.
 fn resolve(path: &Path, links: &mut Vec<Link>) -> Option<PathBuf> {
     let path = std::path::absolute(path).ok()?;
     let mut at = PathBuf::from("/");
@@ -158,7 +182,7 @@ fn resolve(path: &Path, links: &mut Vec<Link>) -> Option<PathBuf> {
         match next.symlink_metadata() {
             Ok(metadata) if metadata.is_symlink() => {
                 let target = next.read_link().ok()?;
-                links.push((at.clone(), name));
+                links.push(Link::Name(at.clone(), name));
                 followed += 1;
 
                 if followed > MAX_LINKS {
@@ -171,10 +195,15 @@ fn resolve(path: &Path, links: &mut Vec<Link>) -> Option<PathBuf> {
 
                 push(&mut rest, &target);
             }
-            Ok(_) => at = next,
+            Ok(_) => {
+                // Watch the name even for the final directory. An open
+                // handle can delay its self-deletion event past recreation.
+                links.push(Link::Component(at, name));
+                at = next;
+            }
             Err(error) => {
                 if error.kind() == io::ErrorKind::NotFound {
-                    links.push((at, name));
+                    links.push(Link::Name(at, name));
                 }
 
                 return None;
@@ -194,4 +223,25 @@ fn push(rest: &mut Vec<OsString>, path: &Path) {
         _ => None,
     }));
     rest[start..].reverse();
+}
+
+fn watch_directory(watch: &DirectoryWatch, path: &Path) -> Option<WatchId> {
+    match watch.add(path) {
+        Ok(id) => Some(id),
+        Err(error) => {
+            if error.kind() != io::ErrorKind::NotFound {
+                crate::log("directory watch", error);
+            }
+            None
+        }
+    }
+}
+
+fn retire(watch: &DirectoryWatch, id: WatchId) {
+    // Deletion also retires the descriptor in the kernel.
+    if let Err(error) = watch.remove(id)
+        && error.kind() != io::ErrorKind::InvalidInput
+    {
+        crate::log("directory unwatch", error);
+    }
 }

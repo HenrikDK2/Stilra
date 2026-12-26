@@ -45,6 +45,7 @@ fn stacked_limit_does_not_evict_unrelated_recent_masks() {
     cache.get_or_insert_with(rounded(1), || Mask::new(1024, 3072));
     for radius in 0..30 {
         let key = MaskKey::Stacked {
+            size: (32, 32),
             rows: [Rect::new(0, 0, 32, 32); 3],
             radius,
             ring: 0,

@@ -14,6 +14,7 @@ use stilra_sys::fs::open_regular;
 
 mod native;
 mod pe_icon;
+pub(crate) use native::launcher;
 pub use native::native_candidate;
 pub use pe_icon::is_pe_name;
 
@@ -157,6 +158,19 @@ fn read(
     disk: Option<&mut DiskCache>,
     cancelled: impl Fn() -> bool,
 ) -> Option<(Tile, bool)> {
+    read_reporting(path, size, limits, disk, cancelled, |operation, error| {
+        stilra_app_runtime::log("artwork", format_args!("cache {operation} failed: {error}"));
+    })
+}
+
+fn read_reporting(
+    path: &Path,
+    size: (usize, usize),
+    limits: Limits,
+    disk: Option<&mut DiskCache>,
+    cancelled: impl Fn() -> bool,
+    mut report: impl FnMut(&'static str, std::io::Error),
+) -> Option<(Tile, bool)> {
     if cancelled() {
         return None;
     }
@@ -188,9 +202,10 @@ fn read(
     let mut disk = disk;
 
     if let Some(cache) = disk.as_mut() {
-        let _ = cache.trim(limits.disk);
-
-        if limits.disk != 0
+        if let Err(error) = cache.trim(limits.disk) {
+            report("trim", error);
+            disk = None;
+        } else if limits.disk != 0
             && let Some(tile) = cache.get(key, size)
         {
             return (tile.source_pixels() <= limits.pixels).then_some((tile, true));
@@ -221,8 +236,10 @@ fn read(
     };
 
     if !cancelled() && Key::new(&file.metadata().ok()?, size) == source_key {
-        if let Some(cache) = disk {
-            let _ = cache.insert(key, &tile, limits.disk);
+        if let Some(cache) = disk
+            && let Err(error) = cache.insert(key, &tile, limits.disk)
+        {
+            report("insert", error);
         }
 
         Some((tile, false))
@@ -290,3 +307,6 @@ fn excluded(directories: &[&Path]) -> bool {
         })
     })
 }
+
+#[cfg(test)]
+mod tests;

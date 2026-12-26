@@ -360,7 +360,7 @@ impl Shaper {
 }
 
 /// Longest text one label shapes; the rest lies far beyond the widest mask.
-const MAX_SHAPED_BYTES: usize = 4096;
+pub(super) const MAX_SHAPED_BYTES: usize = 4096;
 
 /// The head of `text` that can show in a label.
 pub(super) fn visible_window(text: &str) -> &str {

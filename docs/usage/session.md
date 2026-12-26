@@ -42,6 +42,8 @@ for the next wake. Input-only notifications track input during inhibition.
 
 **Mod+L** locks. Enter or keypad Enter submits your password. The clock refreshes its zone every minute. Content rises over an opaque cover and fades on unlock, matching [login](greeter.md#motion).
 
+The password error shake follows animation speed. Disabling animations keeps the error message and skips the shake. Transparent wallpaper pixels reveal the configured background color.
+
 NixOS configures `stilra-lock` PAM. Standalone and Home Manager users must configure `/etc/pam.d/stilra-lock` and verify with `pamtester` before locking.
 
 Nix supplies lock recovery. Standalone installs need a trusted `/usr/libexec/stilra/lock` or absolute build-time `STILRA_LOCK_RECOVERY` binary. Lock failures keep the desktop hidden.

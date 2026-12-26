@@ -228,7 +228,7 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
     }
 
     pub fn configure(&mut self, size: Size) {
-        if self.logical != size {
+        if self.logical != size || matches!(self.role, ViewRole::Layer(_)) {
             self.logical = size;
             self.invalidate();
         }
@@ -320,9 +320,14 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
 
         let damage = SurfaceDamage::Full;
         #[cfg(feature = "ui")]
-        let damage = self
-            .damage
-            .map_or(damage, |rect| buffer_damage(rect, self.scale()));
+        let damage = self.damage.map_or(damage, |rect| {
+            damage::surface_damage(
+                rect,
+                self.logical,
+                self.target.physical(self.logical),
+                self.scale(),
+            )
+        });
 
         let Some(mut slot) = self
             .target
@@ -341,6 +346,7 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             solid.detach();
         }
 
+        crate::profiling::first_commit();
         slot.present(damage);
         self.dirty = false;
         #[cfg(feature = "ui")]

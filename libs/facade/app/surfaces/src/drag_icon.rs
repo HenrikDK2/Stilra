@@ -35,6 +35,7 @@ pub struct DragIcon {
 
 enum Artwork {
     Image((usize, usize), Box<[u32]>),
+    Film((usize, usize), Box<[u32]>),
     Glyph(Box<str>, bool),
     Icon(IconKind, bool),
     FileIcon(Box<str>, IconKind),
@@ -43,6 +44,7 @@ enum Artwork {
 impl Artwork {
     fn preview(&self) -> ItemPreview<'_> {
         match self {
+            Self::Film(size, pixels) => ItemPreview::Film(*size, pixels),
             Self::Image(size, pixels) => ItemPreview::Image(*size, pixels),
             Self::Glyph(glyph, accent) => ItemPreview::Glyph(glyph, *accent),
             Self::Icon(kind, accent) => ItemPreview::Icon(*kind, *accent),
@@ -66,15 +68,7 @@ impl DragIcon {
         preview: ItemPreview<'_>,
         count: usize,
     ) -> Self {
-        let artwork = match preview {
-            ItemPreview::Image(size, pixels) | ItemPreview::Film(size, pixels) => {
-                Artwork::Image(size, pixels.into())
-            }
-            ItemPreview::Glyph(glyph, accent) => Artwork::Glyph(glyph.into(), accent),
-            ItemPreview::Icon(kind, accent) => Artwork::Icon(kind, accent),
-            ItemPreview::FileIcon(name, fallback) => Artwork::FileIcon(name.into(), fallback),
-        };
-
+        let artwork = Artwork::from(preview);
         Self {
             surface: shell.compositor.create_surface(&shell.queue, ()),
             target: DamageSurface::new(None),
@@ -129,5 +123,32 @@ impl DragIcon {
 impl Drop for DragIcon {
     fn drop(&mut self) {
         self.surface.destroy();
+    }
+}
+
+#[test]
+fn owned_drag_snapshot_preserves_film() {
+    let pixel = [0xff112233];
+    let film = Artwork::from(ItemPreview::Film((1, 1), &pixel));
+    let image = Artwork::from(ItemPreview::Image((1, 1), &pixel));
+    assert!(matches!(
+        film.preview(),
+        ItemPreview::Film((1, 1), &[0xff112233])
+    ));
+    assert!(matches!(
+        image.preview(),
+        ItemPreview::Image((1, 1), &[0xff112233])
+    ));
+}
+
+impl From<ItemPreview<'_>> for Artwork {
+    fn from(preview: ItemPreview<'_>) -> Self {
+        match preview {
+            ItemPreview::Film(size, pixels) => Artwork::Film(size, pixels.into()),
+            ItemPreview::Image(size, pixels) => Artwork::Image(size, pixels.into()),
+            ItemPreview::Glyph(glyph, accent) => Artwork::Glyph(glyph.into(), accent),
+            ItemPreview::Icon(kind, accent) => Artwork::Icon(kind, accent),
+            ItemPreview::FileIcon(name, fallback) => Artwork::FileIcon(name.into(), fallback),
+        }
     }
 }

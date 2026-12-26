@@ -136,3 +136,16 @@ fn a_hidden_view_keeps_its_picture_and_gives_back_the_neighbours() {
     assert!(reply.0 == generation && reply.1.is_some());
     assert!(loader.prefetch.settles_at(0));
 }
+
+#[test]
+fn disconnected_decoder_wakes_the_waiting_view() {
+    let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
+    loader.commands = mpsc::channel().0;
+    let expected = loader.load(Path::new("missing"));
+    assert!(
+        stilra_sys::event::wait_readable(loader.ready.as_fd(), std::time::Duration::ZERO).unwrap()
+    );
+    let (generation, picture) = loader.mailbox.lock().unwrap().reply.take().unwrap();
+    assert_eq!(generation, expected);
+    assert!(picture.is_none());
+}

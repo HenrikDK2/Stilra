@@ -17,12 +17,15 @@ const AMPLITUDE: f32 = 12.0;
 /// assert!(shake::offset(0, shake::DURATION_NS).is_none());
 /// ```
 pub fn offset(started: u64, now: u64) -> Option<i32> {
-    let progress = now.saturating_sub(started) as f32 / DURATION_NS as f32;
+    scaled_offset(started, now, DURATION_NS)
+}
 
-    if progress >= 1.0 {
+pub(crate) fn scaled_offset(started: u64, now: u64, duration: u64) -> Option<i32> {
+    let elapsed = now.saturating_sub(started);
+    if elapsed >= duration {
         return None;
     }
-
+    let progress = elapsed as f32 / duration as f32;
     let swing = (progress * SWINGS * std::f32::consts::TAU).sin();
     let decay = (1.0 - progress).powi(2);
 

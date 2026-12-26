@@ -351,25 +351,29 @@ impl<'a, M: 'static> Runtime<'a, M> {
     ) -> Result<()> {
         let directories = Directories::new(paths)?;
         let (entries, links) = (directories.entries.clone(), directories.links.clone());
+        let ancestors = directories.ancestors.clone();
         let shared = Rc::new(RefCell::new((directories, changed)));
-        let linked = shared.clone();
+        let entries_state = shared.clone();
 
         self.on_readable(entries, move |model, _| {
-            let (directories, changed) = &mut *shared.borrow_mut();
+            let (directories, changed) = &mut *entries_state.borrow_mut();
             if directories.entries_changed()? {
                 changed(model)?;
             }
 
             Ok(true)
         })?;
-        self.on_readable(links, move |model, _| {
-            let (directories, changed) = &mut *linked.borrow_mut();
-            if directories.links_changed()? {
-                changed(model)?;
-            }
-
-            Ok(true)
-        })
+        for watch in [links, ancestors] {
+            let linked = shared.clone();
+            self.on_readable(watch, move |model, _| {
+                let (directories, changed) = &mut *linked.borrow_mut();
+                if directories.links_changed()? {
+                    changed(model)?;
+                }
+                Ok(true)
+            })?;
+        }
+        Ok(())
     }
 
     /// Schedule a one-shot callback and return its reset handle.

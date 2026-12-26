@@ -106,3 +106,65 @@ fn the_sharp_backdrop_is_ready_before_the_exit_and_not_kept_without_one() {
     assert!(draw(&mut screen) == blurred);
     assert!(screen.sharp.is_none());
 }
+
+#[test]
+fn partial_reset_restores_blur_across_fractional_bands() {
+    use std::io::{Read, Seek};
+    let sandbox = stilra_test::Sandbox::new("sign-in-reset");
+    let mut wallpaper = wallpaper(sandbox.path());
+    let mut painting = Painting::for_greeter();
+    for units in [120, 150, 180, 240] {
+        let scale = Scale::from_units(units);
+        let size = Size::new(83, 131);
+        let count = (scale.physical(83) * scale.physical(131)) as usize;
+        let (mut memory, mut file) = OutputMemory::new(count * 4).unwrap();
+        let mut screen = Screen::default();
+        let mut draw = |unblur, rows| {
+            screen.set_unblur(unblur);
+            screen.draw_rows(
+                (Surface { size, scale }, rows),
+                &mut memory,
+                &mut painting,
+                None,
+                (1, Some(&mut wallpaper), &["DP-1".into()]),
+            );
+            file.rewind().unwrap();
+            let mut shown = Vec::new();
+            file.read_to_end(&mut shown).unwrap();
+            shown
+        };
+        let blurred = draw(0.0, None);
+        assert!(draw(1.0, None) != blurred);
+        assert!(draw(0.0, Some(63..65)) == blurred);
+        assert!(draw(0.0, Some(64..131)) == blurred);
+    }
+}
+
+#[test]
+fn first_still_frame_replaces_moving_pixels_outside_partial_rows() {
+    use std::io::{Read, Seek};
+    let size = Size::new(480, 675);
+    let scale = Scale::from_units(150);
+    let count = (scale.physical(480) * scale.physical(675)) as usize;
+    let (mut memory, mut file) = OutputMemory::new(count * 4).unwrap();
+    let mut painting = Painting::for_greeter();
+    painting.text = stilra_ui::Text::hermetic();
+    let mut screen = Screen::default();
+    let mut draw = |levels, rows| {
+        screen.set_levels(levels);
+        screen.draw_rows(
+            (Surface { size, scale }, rows),
+            &mut memory,
+            &mut painting,
+            Some(&view()),
+            (1, None, &[]),
+        );
+        file.rewind().unwrap();
+        let mut shown = Vec::new();
+        file.read_to_end(&mut shown).unwrap();
+        shown
+    };
+    let steady = draw(Levels::SETTLED, None);
+    assert!(draw(Levels::HIDDEN, None) != steady);
+    assert!(draw(Levels::SETTLED, Some(63..65)) == steady);
+}

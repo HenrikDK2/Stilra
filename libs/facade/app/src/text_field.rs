@@ -65,9 +65,9 @@ impl ClipboardCommand {
         }
 
         match sym {
-            0x63 => Some(Self::Copy),
-            0x78 => Some(Self::Cut),
-            0x76 => Some(Self::Paste),
+            0x43 | 0x63 => Some(Self::Copy),
+            0x58 | 0x78 => Some(Self::Cut),
+            0x56 | 0x76 => Some(Self::Paste),
             _ => None,
         }
     }

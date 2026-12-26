@@ -23,6 +23,7 @@ pub(super) enum MaskKey {
         ring: i32,
     },
     Stacked {
+        size: (usize, usize),
         rows: [Rect; 3],
         radius: i32,
         ring: i32,

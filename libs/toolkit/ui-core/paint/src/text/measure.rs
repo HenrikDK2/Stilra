@@ -1,6 +1,6 @@
 //! Sizes of text, found without drawing it.
 
-use super::{Label, Style, Text, fit::line_end, label, shaper};
+use super::{Label, Style, Text, cache::Lru, fit::line_end, label, shaper, shaper::Shaper};
 use crate::Rect;
 use stilra_scale::Scale;
 
@@ -47,5 +47,47 @@ impl Text {
                 .with_layout(text, style, |layout| label::advance(layout.measure(text)))
                 .unwrap_or(0),
         })
+    }
+}
+
+impl Text {
+    /// At most `max_lines` lines of `width` buffer pixels; the last is ellipsized.
+    pub fn wrap(&mut self, text: &str, style: Style, width: i32, max_lines: usize) -> &[String] {
+        self.sync_fonts();
+
+        Self::wrapped(
+            &mut self.shaper,
+            &mut self.wraps,
+            text,
+            style,
+            width,
+            max_lines,
+        )
+    }
+
+    pub(super) fn wrapped<'a>(
+        shaper: &mut Shaper,
+        wraps: &'a mut Lru<(Style, i32, usize), Vec<String>>,
+        text: &str,
+        style: Style,
+        width: i32,
+        max_lines: usize,
+    ) -> &'a [String] {
+        wraps.get_or_insert_with((style, width, max_lines), text, || {
+            shaper
+                .with_layout(text, style, |layout| {
+                    layout.wrap(text, width as f32, max_lines)
+                })
+                .unwrap_or_default()
+        })
+    }
+
+    /// One line cut to `width` buffer pixels with an ellipsis. Copies the
+    /// result; paint code should prefer [`Text::draw_ellipsized`].
+    pub fn ellipsize(&mut self, text: &str, style: Style, width: i32) -> String {
+        self.wrap(text, style, width, 1)
+            .first()
+            .cloned()
+            .unwrap_or_default()
     }
 }

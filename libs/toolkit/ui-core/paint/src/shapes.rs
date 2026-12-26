@@ -175,10 +175,15 @@ impl Shapes {
         radius: i32,
         ring: i32,
     ) -> Coverage<'_> {
-        let key = MaskKey::Stacked { rows, radius, ring };
+        let size = (bounds.width.max(0) as usize, bounds.height.max(0) as usize);
+        let key = MaskKey::Stacked {
+            size,
+            rows,
+            radius,
+            ring,
+        };
 
         self.masks.get_or_insert_with(key, || {
-            let size = (bounds.width as usize, bounds.height as usize);
             let mut mask = Mask::new(size.0, size.1);
             Self::stacked_fill(&mut mask, rows, radius, 0);
 

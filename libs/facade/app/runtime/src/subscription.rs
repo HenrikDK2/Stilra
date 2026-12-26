@@ -96,6 +96,8 @@ impl<S: EventService> Attached<S> {
                 });
             }
         });
+        // A partial visit says nothing about which remaining watches are stale.
+        result?;
         let mut index = 0;
 
         while index < self.watches.len() {
@@ -107,7 +109,7 @@ impl<S: EventService> Attached<S> {
             }
         }
 
-        result
+        Ok(())
     }
 }
 
@@ -115,7 +117,9 @@ impl<S> Drop for Attached<S> {
     fn drop(&mut self) {
         if let Some(poll) = self.poll.upgrade() {
             for watch in &self.watches {
-                let _ = poll.unwatch(watch.descriptor.as_fd());
+                if let Err(error) = poll.unwatch(watch.descriptor.as_fd()) {
+                    crate::log("service", format_args!("unwatch failed: {error}"));
+                }
             }
         }
     }
@@ -170,4 +174,38 @@ impl<'a, M: 'static> Runtime<'a, M> {
         }));
         Ok(handle)
     }
+}
+
+#[test]
+fn failed_refresh_keeps_unvisited_watches_for_retry() {
+    use std::{fs::File, os::unix::net::UnixStream};
+    struct Sources(UnixStream, Option<File>, UnixStream);
+    impl EventService for Sources {
+        type Event = ();
+        fn interests(&self, visit: &mut dyn FnMut(u32, BorrowedFd<'_>, Interest)) {
+            visit(1, self.0.as_fd(), Interest::READ);
+            if let Some(bad) = &self.1 {
+                visit(2, bad.as_fd(), Interest::READ);
+            }
+            visit(3, self.2.as_fd(), Interest::READ);
+        }
+        fn ready(&mut self, _: u32) -> io::Result<Option<()>> {
+            Ok(None)
+        }
+    }
+    let poll = Arc::new(Poll::new().unwrap());
+    let (a, b) = UnixStream::pair().unwrap();
+    let mut attached = Attached {
+        service: Sources(a, None, b),
+        poll: Arc::downgrade(&poll),
+        base: 1 << 32,
+        watches: Vec::new(),
+    };
+    attached.refresh().unwrap();
+    attached.service.1 = Some(File::open("/dev/null").unwrap());
+    assert!(attached.refresh().is_err());
+    assert_eq!(attached.watches.len(), 2);
+    attached.service.1 = None;
+    attached.refresh().unwrap();
+    assert_eq!(attached.watches[1].key, 3);
 }

@@ -83,3 +83,32 @@ impl Brush<'_, '_> {
         }
     }
 }
+
+#[test]
+fn panel_shadow_changes_only_the_margin() {
+    use crate::{Painter, Shapes, Text, Theme};
+    let draw = |shadow| {
+        let mut pixels = [0; 64 * 64];
+        let mut shapes = Shapes::default();
+        shapes.begin_frost(true);
+        let mut text = Text::hermetic();
+        let theme = Theme {
+            frost: true,
+            ..Theme::default()
+        };
+        let tint = crate::Rgba::new(90, 110, 130, 128);
+        let mut painter = Painter::new(&mut pixels, (64, 64), 1, &mut shapes);
+        let mut brush = painter.widgets(&mut text, &theme);
+        let area = Rect::new(10, 10, 44, 44);
+        if shadow {
+            brush.shadowed_panel_glass(area, 6, 8, tint);
+        } else {
+            brush.glass_surface(area, 6, tint, true, false);
+        }
+        pixels
+    };
+    let plain = draw(false);
+    let shadowed = draw(true);
+    assert_eq!(plain[32 * 64 + 32], shadowed[32 * 64 + 32]);
+    assert_ne!(plain[32 * 64 + 8], shadowed[32 * 64 + 8]);
+}

@@ -84,3 +84,13 @@ fn pixel_viewports_match_hit_rows_at_every_offset_and_reveal_the_last_row() {
         assert_eq!(window.offset(), 0);
     }
 }
+
+#[test]
+fn revealing_oversized_row_stays_at_nearest_edge() {
+    let mut window = ScrollWindow::with_height(24, 10, 4);
+    window.set_animate(false);
+    for _ in 0..2 {
+        window.reveal(1, 0);
+        assert_eq!(window.offset(), 38);
+    }
+}

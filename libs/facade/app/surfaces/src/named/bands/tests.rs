@@ -158,3 +158,29 @@ fn bands_show_what_one_paint_shows() {
         }
     }
 }
+
+#[test]
+fn padded_edge_damage_covers_every_written_pixel() {
+    let logical = Size::new(921, 689);
+    for scale in SCALES {
+        let physical = padded(logical, scale);
+        let edge = Rect::new(812, 608, 109, 81);
+        let crate::wl::SurfaceDamage::Buffer {
+            x,
+            y,
+            width,
+            height,
+        } = super::super::damage::surface_damage(edge, logical, physical, scale)
+        else {
+            panic!()
+        };
+        let damage = Rect::new(x, y, width, height);
+        for band in cut(edge, logical, physical, scale) {
+            assert_eq!(damage.intersection(band.physical), band.physical);
+        }
+        assert_eq!(
+            (damage.right(), damage.bottom()),
+            (physical.width as i32, physical.height as i32)
+        );
+    }
+}

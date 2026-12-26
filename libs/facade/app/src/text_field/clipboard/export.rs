@@ -107,23 +107,3 @@ impl<K: Copy + Eq> CopyStatus<K> {
             .is_some()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn feedback_follows_latest_copy_and_expires_once() {
-        let mut status = CopyStatus::default();
-        assert_eq!(status.deadline(), None);
-        status.set(4, true, 10);
-        assert_eq!(status.for_row(4), CopyFeedback::Copied);
-        status.set(1, false, 20);
-        assert_eq!(status.for_row(4), CopyFeedback::Idle);
-        assert_eq!(status.feedback(), CopyFeedback::Failed);
-        assert!(!status.expire(1_500_000_010));
-        assert!(status.expire(1_500_000_020));
-        assert!(!status.expire(1_500_000_021));
-        assert_eq!(status.feedback(), CopyFeedback::Idle);
-    }
-}
