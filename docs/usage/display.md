@@ -35,7 +35,7 @@ Auto HDR ignores covered content and respects switch cooldowns. scRGB preserves 
 
 ## Color management
 
-Shared `output` sets brightness, night color, HDR white and ICC. White persists per monitor. Untinted night light costs nothing. Stilra caches GPU pipelines in `$XDG_CACHE_HOME/stilra/`.
+Shared `output` sets brightness, night color, HDR white and ICC. White persists per monitor. Untinted night light is free. Stilra caches GPU pipelines in `$XDG_CACHE_HOME/stilra/`.
 HDR white adjustments reuse ICC calibration until reload or output change.
 `GAMMA_LUT` handles SDR brightness and night color. ICC profiles use the GPU, preferring relative-intent tables.
 Wayland supports color descriptions.
@@ -50,7 +50,7 @@ Files, Properties and Task Manager blur visible content (28 px, 7% visibility). 
 
 `theme` sets positive and error colors and `glass` (default `#14161ced`). Opaque tints, unsupported blur or `frost = off` give solid backgrounds. Apps can override opacity, blur and frost. Files supports `translucent = no`.
 
-`wallpaper` supports fill, fit, center and tile. Per-monitor [resets](configuration.md#defaults) override inheritance. Random slideshows sample alternatives uniformly. Transitions start from displayed pixels. Unreadable images use placeholders or solid colors. Without viewports, solids use shared memory. Panel [settings](configuration.md#defaults) control fonts. [Layout](../../libs/toolkit/font/src/layout.rs) is left-to-right only.
+`wallpaper` supports fill, fit, center and tile. [Per-monitor resets](configuration.md#defaults) override shared settings. Random slideshows sample alternatives uniformly. Transitions start from displayed pixels. Unreadable images use placeholders or solid colors. Without viewports, solids use shared memory. Panel [settings](configuration.md#defaults) control fonts. [Layout](../../libs/toolkit/font/src/layout.rs) is left-to-right only.
 
 Image Viewer honors TIFF orientation and both PBM encodings.
 

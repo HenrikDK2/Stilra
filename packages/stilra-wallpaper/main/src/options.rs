@@ -7,7 +7,8 @@ use stilra_image::Mode;
 /// Usage line printed for `--help` and after a parse error.
 pub const USAGE: &str = "stilra-wallpaper [-o NAME|*] [-i FILE|DIR] \
     [-m fill|fit|stretch|center|tile|solid] [-c #rrggbb] [--interval 30s|10m|1h] \
-    [--order random|sorted] [--transition none|fade|slide|wipe] [--duration 600ms]";
+    [--order random|sorted] [--transition none|fade|slide|wipe] [--duration 600ms] \
+    [--reset path|mode|color|interval|order|transition|duration]";
 
 /// Output name that matches every output.
 const ALL_OUTPUTS: &str = "*";
@@ -211,8 +212,9 @@ fn config_changes(source: &str) -> Result<Vec<(String, Change)>, String> {
 }
 
 impl Options {
-    pub fn parse() -> Result<Self, String> {
-        let mut args = std::env::args_os().skip(1);
+    fn command_line(
+        mut args: impl Iterator<Item = OsString>,
+    ) -> Result<(Option<PathBuf>, Self), String> {
         let mut output = ALL_OUTPUTS.to_string();
         let mut changes = Vec::new();
         let mut path = None;
@@ -235,12 +237,24 @@ impl Options {
                 continue;
             }
 
+            // Keep --image literal, including files named "@default".
+            if flag == "--reset" {
+                let key = value.to_str().ok_or("invalid wallpaper setting")?;
+                changes.push((output.clone(), reset(key)?));
+                continue;
+            }
+
             match parse_option(flag, value)? {
                 Parsed::Output(name) => output = name,
                 Parsed::Change(change) => changes.push((output.clone(), change)),
             }
         }
 
+        Ok((path, Self(changes)))
+    }
+
+    pub fn parse() -> Result<Self, String> {
+        let (path, Self(changes)) = Self::command_line(std::env::args_os().skip(1))?;
         let defaults = config_changes(DEFAULT).expect("embedded wallpaper configuration");
         stilra_log::info!("config", path = path, "wallpaper configuration");
         let source = stilra_config::load_block(path.as_deref(), "wallpaper", DEFAULT);
