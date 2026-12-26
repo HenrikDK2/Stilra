@@ -21,7 +21,7 @@ Group in `tests/<group>/main.rs`. Set absolute focus, mapping and reply deadline
 
 Use user namespaces and Bubblewrap (isolated homes, sockets, services, networks). Leases prevent reuse. Tier-2 concurrency (`JOURNEY_BOOT_JOBS`) defaults to CPU/cgroup memory limits. [Lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify teardown.
 
-App journeys rebuild wallpaper and [`journey-wm`](../../packages/stilra-wm/journey/src/host.rs) per run. In-process WM fixtures drain expired fence timers. Skips include first timers. `frame()` awaits idle trees and fences. `frame_unsettled(reason)` needs a `check-unsettled` entry. Disconnect fixtures assert EOF and protocol invalidation.
+App journeys rebuild wallpaper and [`journey-wm`](../../packages/stilra-wm/journey/src/host.rs) per run. One shared descriptor carries successive exact-length BGRA frames and little-endian RGB codes. In-process WM fixtures drain expired fence timers. Skips include first timers. `frame()` awaits idle trees and fences. `frame_unsettled(reason)` needs a `check-unsettled` entry. Disconnect fixtures assert EOF and protocol invalidation.
 
 Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`. `stilra-fakes` gates gcr and keyring fakes behind `polkit` (default on).
 
