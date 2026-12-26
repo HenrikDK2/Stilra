@@ -171,6 +171,20 @@ fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
         Ok(dirs) => command.env("XDG_DATA_DIRS", dirs),
         Err(error) => return error,
     };
+
+    // The sandbox has the Nix store, but no host /run/opengl-driver.
+    // Let Xwayland find the dev shell's EGL vendor and GBM backend.
+    if let Some(mesa) = std::env::var_os("WM_APPS_MESA").map(PathBuf::from)
+        && mesa.starts_with("/nix/store")
+    {
+        command
+            .env(
+                "__EGL_VENDOR_LIBRARY_FILENAMES",
+                mesa.join("share/glvnd/egl_vendor.d/50_mesa.json"),
+            )
+            .env("GBM_BACKENDS_PATH", mesa.join("lib/gbm"));
+    }
+
     command.envs(environment.iter().copied());
 
     let at = |dir: &str| root.join(dir);
