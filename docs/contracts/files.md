@@ -34,7 +34,7 @@ Keep the folder until GVfs supplies a usable path. Cancellation and newer reques
 
 Reject network-action drops. Credentials use protected input and D-Bus, never addresses, arguments or logs.
 
-Combine discovery and address entry. Refresh preserves drafts. Enter activates focus. Anchor sharing to folders.
+Combine discovery and address entry. Refresh preserves drafts. Enter activates focus. Anchor sharing to folders. Show reachable shares with their configured names.
 
 Auto-refresh only advertisement roots, serially and briefly. Preserve edits, URI, focus and scroll. Changed rows cancel presses. Accepted errors notify once and remain inline. Ignore stale replies.
 
