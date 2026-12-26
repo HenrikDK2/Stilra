@@ -336,8 +336,9 @@ in pkgs.testers.runNixOSTest {
             extra="-m SMB3_11 --client-protection=sign --option='client smb3 encryption algorithms=${refusedCipher}'",
         ), timeout=timedelta(seconds=30))
         assert status != 0, "Samba accepted a client with no shared encryption cipher"
+        # With --grep, -n1 searches backward from the cursor.
         server.wait_until_succeeds(
-            f"journalctl -b -u samba-smbd.service --after-cursor={quote(cursor)} -n1 -o cat --no-pager "
+            f"journalctl -b -u samba-smbd.service --after-cursor={quote(cursor)} -o cat --no-pager "
             r"--grep='reject session .*dialect\[0x0311\] as encryption is required' | grep -q 'encryption is required'",
             timeout=timedelta(seconds=15),
         )
