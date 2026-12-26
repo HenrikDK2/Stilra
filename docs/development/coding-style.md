@@ -4,6 +4,8 @@ Use existing component patterns and the pinned [development environment](README.
 
 ## Code and ownership
 
+[Readability checks](clarity.md)
+
 - Rustfmt owns formatting. Keep files ≤300 code lines (`just tool check-lines`), functions ≤100, complexity ≤25, nesting ≤6 and arguments ≤6. Split by concern; never compress code to pass limits. Recorded exceptions cannot grow.
 - Unit tests use one layout: `#[cfg(test)] mod tests;` in `foo.rs` with code in `foo/tests.rs`. `just tool check-structure` keeps `#[path]` out of product modules. `stilra-wm` gates them `#[cfg(feature = "unit-tests")]` and marks them [`#[stilra_unit::test]`](../../libs/support/unit/src/lib.rs); they run from `--test unit`, so an edit compiles the crate once.
 - Follow [component contracts](architecture.md#contracts), including dependency registration.

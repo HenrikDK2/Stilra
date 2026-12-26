@@ -1,24 +1,13 @@
 //! Integration tests for `stilra-dev check-harness`.
 
-mod support;
-
+use crate::support::Repo;
 use std::fmt::Write as _;
 use std::process::Command;
-use support::Repo;
 
-fn run_harness(repo: &Repo) -> support::Run {
-    let output = Command::new(env!("CARGO_BIN_EXE_stilra-dev"))
-        .arg("check-harness")
-        .env("STILRA_CHECK_CACHE", "0")
-        .current_dir(&repo.dir)
-        .output()
-        .unwrap();
-
-    support::Run {
-        code: output.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-    }
+fn run_harness(repo: &Repo) -> crate::support::Run {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_stilra-dev"));
+    command.arg("check-harness").env("STILRA_CHECK_CACHE", "0");
+    crate::run(repo, &mut command)
 }
 
 const ROLES: [&str; 5] = ["lead", "worker", "reviewer", "runner", "scout"];

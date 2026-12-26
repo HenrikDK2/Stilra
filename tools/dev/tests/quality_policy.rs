@@ -1,24 +1,9 @@
 //! Real CLI regressions for source size, naming and documentation policy.
 
-mod support;
-
+use crate::support::Repo;
 use std::fmt::Write as _;
-use std::process::Command;
-use support::Repo;
 
-fn check(repo: &Repo, args: &[&str]) -> support::Run {
-    let output = Command::new(env!("CARGO_BIN_EXE_stilra-dev"))
-        .args(args)
-        .current_dir(&repo.dir)
-        .output()
-        .unwrap();
-
-    support::Run {
-        code: output.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-    }
-}
+use crate::check;
 
 #[test]
 fn crate_growth_is_advisory_but_file_limit_still_blocks() {
@@ -285,3 +270,5 @@ fn docs_word_limit_allows_deleted_documents() {
     let run = check(&repo, &["check-docs"]);
     assert_eq!(run.code, 0, "{}", run.stderr);
 }
+
+mod readability;

@@ -1,5 +1,6 @@
 [package]
 name = "stilra-dev"
+autotests = false
 default-run = "stilra-dev"
 version.workspace = true
 edition.workspace = true
@@ -36,3 +37,10 @@ test = false
 name = "dev-fixture-run"
 path = "tests/fixtures/run_command.rs"
 test = false
+
+# Link the CLI fixtures once. Launcher tests have a separate nextest timeout.
+[[test]]
+name = "all"
+
+[[test]]
+name = "dev_launcher"

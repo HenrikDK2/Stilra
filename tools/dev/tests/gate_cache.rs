@@ -1,10 +1,9 @@
 //! Gate passes belong to the resolved branch scope, environment and current runtime inputs.
-mod support;
 
+use crate::support::Repo;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
-use support::Repo;
 
 const JOURNEY: &str = r#"#!/bin/sh
 set -eu

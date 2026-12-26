@@ -1,30 +1,12 @@
 //! Exercise documentation companions and source lookups in isolated repositories.
 
-mod support;
-
-use std::process::Command;
-use support::Repo;
+use crate::support::Repo;
 
 const SOURCE: &str = "tools/sample/src/lib.rs";
 const DOC: &str = "docs/development/checks.md";
 
-fn tool(repo: &Repo, command: &str, args: &[&str]) -> support::Run {
-    let output = Command::new(env!("CARGO_BIN_EXE_stilra-dev"))
-        .arg(command)
-        .args(args)
-        .current_dir(&repo.dir)
-        .output()
-        .unwrap();
-
-    support::Run {
-        code: output.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-    }
-}
-
-fn check(repo: &Repo, args: &[&str]) -> support::Run {
-    tool(repo, "check-docs-sync", args)
+fn check(repo: &Repo, args: &[&str]) -> crate::support::Run {
+    crate::check(repo, &[&["check-docs-sync"][..], args].concat())
 }
 
 #[test]

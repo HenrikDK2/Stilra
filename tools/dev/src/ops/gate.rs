@@ -88,13 +88,17 @@ fn work(name: &str, command: &[String], cache: &GateCache, cpus: &Cpus) -> Stage
     }
 }
 
-fn build_plan(narrow: bool, skip: &[&str]) -> Result<Plan> {
+fn build_plan(narrow: bool, no_cache: bool, skip: &[&str]) -> Result<Plan> {
     let changes = if narrow { branch_changes() } else { None };
     // Through the wrapper: a refresh or the test build may replace this executable meanwhile.
     let mut tests = vec![LINT_COMMAND[0].to_string(), "test-crates".to_string()];
 
     if narrow {
         tests.push("--changed".into());
+    }
+
+    if no_cache {
+        tests.push("--no-cache".into());
     }
 
     let lint = LINT_COMMAND.iter().map(|s| s.to_string()).collect();
@@ -230,7 +234,7 @@ fn gate(args: &[String]) -> Result<i32> {
     let (start, began) = (Instant::now(), SystemTime::now());
     // A ref movement while planning must invalidate cache use and publication.
     let cache = GateCache::new(target_dir().join("gate-cache"), !parsed.flag("--no-cache"));
-    let plan = build_plan(narrow, &skip)?;
+    let plan = build_plan(narrow, parsed.flag("--no-cache"), &skip)?;
     let mut ordered = run_plan(&plan, &cache);
 
     let tested = |(name, stage): &(String, Stage)| name == "tests" && stage.code == 0;
@@ -294,77 +298,4 @@ pub fn run(args: &[String]) -> ExitCode {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// This executable's own path ends in ` (deleted)` once a refresh or build replaced it.
-    #[test]
-    fn the_tests_stage_starts_through_the_wrapper() {
-        let plan = build_plan(false, &["lint", "shipped", "journey"]).unwrap();
-        assert_eq!(
-            plan,
-            [("tests", vec![LINT_COMMAND[0].into(), "test-crates".into()])]
-        );
-    }
-
-    #[test]
-    fn shipped_builds_are_checked_whatever_changed() {
-        for narrow in [false, true] {
-            let plan = build_plan(narrow, &[]).unwrap();
-            assert!(
-                plan.contains(&(
-                    "shipped",
-                    vec![LINT_COMMAND[0].into(), "check-shipped".into()]
-                )),
-                "{plan:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn journey_selection() {
-        assert!(journey_needed(&None));
-        for path in [
-            "docs/development/testing.md",
-            "README.md",
-            "libs/support/json/src/lib.rs",
-        ] {
-            assert!(!journey_needed(&Some([path.to_owned()].into())), "{path}");
-        }
-        for path in [
-            "libs/support/journey-boot/src/main.rs",
-            "libs/platform/sys/src/lib.rs",
-            "packages/stilra-wm/main/src/lib.rs",
-            "packages/stilra-greeter/src/main.rs",
-            "packages/stilra-lock/src/main.rs",
-            "packages/stilra-notifications/src/main.rs",
-            "packages/stilra-panel/src/main.rs",
-            "packages/stilra-files/src/main.rs",
-            "examples/panel-fixtures.rs",
-            "Cargo.lock",
-            "rust-toolchain.toml",
-        ] {
-            assert!(journey_needed(&Some([path.to_owned()].into())), "{path}");
-        }
-    }
-
-    #[test]
-    fn shared_build_inputs_cannot_skip_session_journeys() {
-        for path in [
-            ".justfile",
-            "Cargo.toml",
-            "flake.nix",
-            "flake.lock",
-            "rust-toolchain",
-            ".cargo/config.toml",
-            "nix/devshell.nix",
-            "tools/scripts/dev/sandbox",
-            "tools/dev/src/main.rs",
-            ".github/workflows/ci.yml",
-            "libs/support/json/Cargo.toml",
-            "libs/support/json/build.rs",
-        ] {
-            assert!(journey_needed(&Some([path.to_owned()].into())), "{path}");
-        }
-    }
-}
+mod tests;

@@ -1,8 +1,7 @@
 //! Exercise the real audit CLI with a private database and no network.
-mod support;
 
+use crate::support::Repo;
 use std::process::Command;
-use support::Repo;
 
 #[test]
 fn locked_vulnerability_blocks_until_patched() {

@@ -1,6 +1,6 @@
 # Testing
 
-- `just test-crates -p PACKAGE -- TEST_NAME`: tests/journeys.
+- `just test-crates -p PACKAGE -- TEST_NAME`: [quick tests](quick-tests.md).
 - `just journey [CASE]`: session tests; `--full`: extended.
 - `just tool journey-skips LOG`: skips.
 - `just vm-test`: session integration.

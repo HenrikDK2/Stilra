@@ -23,6 +23,12 @@ fn parse(arguments: &[String]) -> (Vec<String>, bool, Vec<String>) {
     let mut iterator = arguments.iter();
 
     while let Some(argument) = iterator.next() {
+        if argument == "--" {
+            rest.push(argument.clone());
+            rest.extend(iterator.cloned());
+            break;
+        }
+
         if argument == "--since-green" || argument == "--changed" {
             changed = true;
         } else if argument == "-p" || argument == "--package" {
@@ -102,7 +108,7 @@ pub(super) fn list_command(
     filters: &[String],
     positional: &[String],
 ) -> Vec<String> {
-    let (scope, terms) = scope_and_terms(selected);
+    let (scope, mut terms) = scope_and_terms(selected);
     let mut command = strings(&[
         "cargo",
         "nextest",
@@ -117,11 +123,7 @@ pub(super) fn list_command(
     ]);
     command.extend(scope);
 
-    if !terms.is_empty() {
-        command.extend(["-E".to_string(), terms.join(" & ")]);
-    }
-
-    command.extend(filters.iter().cloned());
+    filters::append_filters(&mut command, &mut terms, filters);
     command.extend(positional.iter().cloned());
 
     command
@@ -137,7 +139,6 @@ fn nextest_command(
     selected: &[String],
     filters: &[String],
     positional: &[String],
-    flags: &[String],
     threads: &str,
     skipped: &[&str],
 ) -> Vec<String> {
@@ -146,12 +147,6 @@ fn nextest_command(
     if !skipped.is_empty() {
         terms.push(test_cache::exclusion(skipped));
     }
-
-    let extra: Vec<String> = if terms.is_empty() {
-        terms
-    } else {
-        vec!["-E".to_string(), terms.join(" & ")]
-    };
 
     let mut command = strings(&[
         "cargo",
@@ -171,7 +166,11 @@ fn nextest_command(
             "--retries",
             "0",
             "--no-tests",
-            "pass",
+            if positional.is_empty() && !filters::selects_tests(filters) {
+                "pass"
+            } else {
+                "fail"
+            },
             "--test-threads",
             threads,
             "--status-level",
@@ -182,14 +181,8 @@ fn nextest_command(
     }
 
     command.extend(scope);
-    command.extend(extra);
-    command.extend(filters.iter().cloned());
+    filters::append_filters(&mut command, &mut terms, filters);
     command.extend(positional.iter().cloned());
-
-    if !flags.is_empty() {
-        command.push("--".to_string());
-        command.extend(flags.iter().cloned());
-    }
 
     command
 }
@@ -215,31 +208,26 @@ fn sandboxed(name: &str, command: &[String], timeout: &str) -> i32 {
         .map_or(127, |s| s.code().unwrap_or(-1))
 }
 
-/// nextest passes with `--no-tests pass`, so a filter that matches nothing is silent: say why.
-fn zero_test_hint() {
-    let log = std::env::var("CARGO_TARGET_DIR").unwrap_or_else(|_| ".target".into());
-    let text = std::fs::read_to_string(repo::root().join(log).join("logs/test-crates.log"))
-        .unwrap_or_default();
-
-    if ["Starting 0 tests", "no tests to run", " 0 tests run:"]
+pub fn run(arguments: &[String]) -> ExitCode {
+    let split = arguments
         .iter()
-        .any(|marker| text.contains(marker))
-    {
-        eprintln!(
-            "hint: no tests matched. Filters match the full test path, which uses `::` \
-             (for example `composed::tests`), not `.` or `/`; list candidates with \
-             `cargo nextest list -p PACKAGE`."
-        );
+        .position(|a| a == "--")
+        .unwrap_or(arguments.len());
+    let (options, tail) = arguments.split_at(split);
+    if options.iter().any(|a| a == "--quick") {
+        return quick::run(arguments);
     }
+
+    regular(options, tail)
 }
 
-pub fn run(arguments: &[String]) -> ExitCode {
-    let run_docs = arguments
+fn regular(options: &[String], tail: &[String]) -> ExitCode {
+    let run_docs = options
         .iter()
         .rev()
         .find(|a| *a == "--doc" || *a == "--no-doc")
         .is_none_or(|a| a == "--doc");
-    let rest_args: Vec<String> = arguments
+    let rest_args: Vec<String> = options
         .iter()
         .filter(|a| !matches!(a.as_str(), "--doc" | "--no-doc" | "--no-cache"))
         .cloned()
@@ -266,7 +254,7 @@ pub fn run(arguments: &[String]) -> ExitCode {
 
     if changed && names.is_empty() {
         // `--since-green` (the verdict loop): only what changed since the last green verdict.
-        let since = arguments.iter().any(|a| a == "--since-green");
+        let since = options.iter().any(|a| a == "--since-green");
 
         let known = if since {
             changes_since_green().map(|(_, changes)| changes)
@@ -289,17 +277,13 @@ pub fn run(arguments: &[String]) -> ExitCode {
         }
     }
 
-    let split = rest.iter().position(|a| a == "--").unwrap_or(rest.len());
-    let (filters, tail) = rest.split_at(split);
-    let after: &[String] = tail.get(1..).unwrap_or(&[]);
-    let (flags, positional): (Vec<String>, Vec<String>) =
-        after.iter().cloned().partition(|a| a.starts_with('-'));
+    let filters = rest.as_slice();
     let timeout = std::env::var("FLOW_TEST_TIMEOUT").unwrap_or_else(|_| "1800".into());
     let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| all_threads());
-    let cached = (!arguments.iter().any(|a| a == "--no-cache"))
+    let cached = (!options.iter().any(|a| a == "--no-cache" || a == "--no-run"))
         .then(|| {
             let key_arguments = [filters, tail].concat();
-            let list = list_command(&selected, filters, &positional);
+            let list = list_command(&selected, filters, tail);
 
             test_cache_run::plan(&list, &key_arguments, &packages)
         })
@@ -313,11 +297,14 @@ pub fn run(arguments: &[String]) -> ExitCode {
     }
 
     let started = std::time::Instant::now();
-    let mut code = if cached.as_ref().is_some_and(|plan| plan.remaining == 0) {
+    let mut code = if cached
+        .as_ref()
+        .is_some_and(|plan| plan.hit_any() && plan.remaining == 0)
+    {
         0
     } else {
-        let nextest = nextest_command(&selected, filters, &positional, &flags, &threads, &skipped);
-        let host = journey::prebuild(&packages, &selected, arguments, &timeout);
+        let nextest = nextest_command(&selected, filters, tail, &threads, &skipped);
+        let host = journey::prebuild(&packages, &selected, options, &timeout);
 
         if host == 0 {
             sandboxed("test-crates", &nextest, &timeout)
@@ -330,14 +317,13 @@ pub fn run(arguments: &[String]) -> ExitCode {
         plan.record(code, started.elapsed());
     }
 
-    zero_test_hint();
     let docs: Vec<&String> = packages
         .iter()
         .filter(|p| (selected.is_empty() || selected.contains(&p.name)) && has_doctests(p))
         .map(|p| &p.name)
         .collect();
 
-    if run_docs && !docs.is_empty() && positional.is_empty() {
+    if run_docs && !docs.is_empty() && !tail.iter().any(|a| !a.starts_with('-')) {
         let mut doc = strings(&["cargo", "flow-test", "--quiet", "--locked", "--doc"]);
         doc.extend(
             docs.iter()
@@ -354,7 +340,9 @@ pub fn run(arguments: &[String]) -> ExitCode {
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 
+mod filters;
 mod journey;
+mod quick;
 
 #[cfg(test)]
 mod tests;
