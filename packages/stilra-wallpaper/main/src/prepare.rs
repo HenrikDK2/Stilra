@@ -254,3 +254,6 @@ fn only_a_known_first_picture_is_decoded_ahead() {
         Some(slide)
     );
 }
+
+#[cfg(test)]
+mod jpeg;

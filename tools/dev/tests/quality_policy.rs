@@ -14,7 +14,13 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
         "tools/scripts/checks/baselines/error-result-baseline",
         "tools/scripts/checks/baselines/line-limit-exempt",
         "libs/toolkit/image/tests/images/fixture.png",
-        "packages/stilra-wallpaper/main/tests/images/fixture.png",
+        "packages/stilra-wallpaper/main/tests/images/1x1-baseline.jpg",
+        "packages/stilra-wallpaper/main/tests/images/1x1-progressive.jpg",
+        "packages/stilra-wallpaper/main/tests/images/2x1-baseline.jpg",
+        "packages/stilra-wallpaper/main/tests/images/2x1-progressive.jpg",
+        "packages/stilra-wallpaper/main/tests/images/2x2-baseline.jpg",
+        "packages/stilra-wallpaper/main/tests/images/2x2-progressive.jpg",
+        "packages/stilra-wallpaper/main/tests/images/gray.jpg",
         "tools/fixtures/wallpaper.png",
     ] {
         repo.write(name, "");
@@ -40,6 +46,25 @@ fn crate_growth_is_advisory_but_file_limit_still_blocks() {
     assert_eq!(run.code, 0, "{}", run.stderr);
     assert!(run.stdout.contains("crate size advice: tools/sample"));
     assert_eq!(check(&repo, &["check-lines"]).code, 0);
+
+    let missing = "packages/stilra-wallpaper/main/tests/images/gray.jpg";
+    std::fs::remove_file(repo.dir.join(missing)).unwrap();
+    repo.write(&format!("{missing}.preview.jpg"), "");
+    repo.commit("substitute a lookalike for a required fixture");
+    let run = check(&repo, &["check-guards"]);
+    assert_ne!(run.code, 0);
+    assert!(
+        run.stderr
+            .contains(&format!("entry {missing} matches no file")),
+        "{}",
+        run.stderr
+    );
+    assert!(
+        run.stderr
+            .contains(&format!("{missing}.preview.jpg: stored image")),
+        "{}",
+        run.stderr
+    );
 
     let oversized: String = (0..301).fold(String::new(), |mut out, index| {
         let _ = writeln!(out, "const ITEM_{index}: usize = {index};");

@@ -11,6 +11,8 @@ const EXTENSIONS: &[&str] = &[
     "raw", "rgba", "bgra", "yuv", "dump", "dmp", "zip", "trace", "mp4", "webm", "mkv", "mov",
 ];
 
+const JPEG: &str = "wallpaper worker: shared-output scaling and reload across JPEG sampling modes";
+
 /// Tracked files or directories (prefix) that may match: path, reason.
 const ALLOWED: &[(&str, &str)] = &[
     (
@@ -18,9 +20,30 @@ const ALLOWED: &[(&str, &str)] = &[
         "decoder inputs: the test needs the encoded bytes",
     ),
     (
-        "packages/stilra-wallpaper/main/tests/images/",
-        "wallpaper decoder inputs: the test needs the encoded bytes",
+        "packages/stilra-wallpaper/main/tests/images/1x1-baseline.jpg",
+        JPEG,
     ),
+    (
+        "packages/stilra-wallpaper/main/tests/images/1x1-progressive.jpg",
+        JPEG,
+    ),
+    (
+        "packages/stilra-wallpaper/main/tests/images/2x1-baseline.jpg",
+        JPEG,
+    ),
+    (
+        "packages/stilra-wallpaper/main/tests/images/2x1-progressive.jpg",
+        JPEG,
+    ),
+    (
+        "packages/stilra-wallpaper/main/tests/images/2x2-baseline.jpg",
+        JPEG,
+    ),
+    (
+        "packages/stilra-wallpaper/main/tests/images/2x2-progressive.jpg",
+        JPEG,
+    ),
+    ("packages/stilra-wallpaper/main/tests/images/gray.jpg", JPEG),
     (
         "tools/fixtures/wallpaper.png",
         "standard wallpaper of journeys and agent screenshots (the owner's own)",
@@ -78,6 +101,12 @@ mod tests {
         let permitted = |name| ALLOWED.iter().any(|(path, _)| allowed(name, path));
         assert!(permitted("tools/fixtures/wallpaper.png"));
         assert!(!permitted("tools/fixtures/wallpaper.png.preview.png"));
+        assert!(permitted(
+            "packages/stilra-wallpaper/main/tests/images/gray.jpg"
+        ));
+        assert!(!permitted(
+            "packages/stilra-wallpaper/main/tests/images/gray.jpg.preview.jpg"
+        ));
         assert!(permitted("libs/toolkit/image/tests/images/decodes.png"));
         assert!(!permitted(
             "libs/toolkit/image/tests/images-other/decodes.png"

@@ -43,6 +43,8 @@ Gates:
 
 At `395f0ea57`, workspace nextest listed 6,256 tests across 291 suites with `stilra-sys/test-switches`. Seven product binaries and ten libraries still listed zero tests with all features and without defaults. Keep discovery for future cases. Empty suites never earn cached passes. Files journeys run uncached. Cacheable products must match the requested profile.
 
+Wallpaper JPEG fixtures require exact filenames.
+
 ## Build profile
 
 `just build-dev` builds into `.target/`. `just build` makes a release. Builds, checks and tests use `dev`, benchmarks `bench-fast`, and NixOS `vmtest`. VM tests exclude shipping builds. Match stress-batch with `STILRA_TEST_PROFILE=bench-fast just test-crates -p CRATE`. See [launchers](launchers.md) (`dev_launcher`) and the [Justfile](../../.justfile).
