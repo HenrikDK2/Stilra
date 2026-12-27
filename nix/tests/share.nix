@@ -293,6 +293,83 @@ in pkgs.testers.runNixOSTest {
             raise
 
 
+    def source_ban_summary(command: str) -> dict[str, int | None] | None:
+        try:
+            status, summary = server.execute(command, timeout=timedelta(seconds=5))
+            if status == 0:
+                observed = json.loads(summary)
+                if isinstance(observed, dict) and all(
+                    count is None or type(count) is int for count in observed.values()
+                ):
+                    return observed
+        except Exception:
+            pass
+        return None
+
+
+    def source_ban_state(peer: str) -> dict[str, int | None] | None:
+        count_state = r"""
+            ($neighbours | map(.lladdr | strings | ascii_downcase)) as $macs
+            | def matches:
+                .key as $key | $key == ("ip:" + $peer) or any($macs[]; ("mac:" + .) == $key);
+            [.strikes[] | select(.reason == "source")] as $strikes
+            | [$strikes[] | select(matches)] as $matching_strikes
+            | [.banned[] | select(.reason == "source")] as $bans
+            | {
+                source_strikes: ($strikes | length),
+                peer_ip_strikes: ([$matching_strikes[] | select(.key | startswith("ip:"))] | length),
+                peer_mac_strikes: ([$matching_strikes[] | select(.key | startswith("mac:"))] | length),
+                oldest_peer_strike_age_seconds: ([$matching_strikes[] | $now - .at] | max),
+                source_bans: ($bans | length),
+                peer_bans: ([$bans[] | select(matches)] | length),
+                neighbour_mac_count: ($macs | length)
+              }
+        """
+        return source_ban_summary(
+            f'neighbours=$(ip -j neighbour show to {quote(peer)} 2>/dev/null) && now=$(date +%s) && '
+            f'jq -ec --arg peer {quote(peer)} --argjson neighbours "$neighbours" --argjson now "$now" '
+            f'{quote(count_state)} /var/lib/stilra-samba/bans.json 2>/dev/null'
+        )
+
+
+    def source_ban_events(
+        peer: str, since: str | None, until: str | None
+    ) -> dict[str, int | None] | None:
+        if since is None or until is None:
+            return None
+
+        count_events = SAMBA_AUTH_BODY + r"""
+            def peer_auth:
+                samba_auth_body | select(.remoteAddress | startswith("ipv4:" + $peer + ":")
+                    or startswith("ipv6:::ffff:" + $peer + ":"));
+            reduce inputs as $event (
+                {peer_auth_records: 0, peer_trusted_failures: 0, peer_audits_outside_unit: 0,
+                 guard_records: 0, guard_persistence_errors: 0, peer_firewall_refusals: 0};
+                if $event._SYSTEMD_UNIT == "stilra-share-guard.service" then
+                    .guard_records += 1
+                    | if $event.MESSAGE == "could not persist ban state"
+                      then .guard_persistence_errors += 1 else . end
+                elif $event._TRANSPORT == "kernel" then
+                    if ($event.MESSAGE | strings | startswith("stilra-share refused: ")
+                        and contains(" SRC=" + $peer + " ")) // false
+                    then .peer_firewall_refusals += 1 else . end
+                else
+                    (($event.MESSAGE | peer_auth) // null) as $auth
+                    | if $auth == null then . else
+                        .peer_auth_records += 1
+                        | if $event._SYSTEMD_UNIT != "samba-smbd.service" then .peer_audits_outside_unit += 1
+                          elif $auth.status != "NT_STATUS_OK" then .peer_trusted_failures += 1
+                          else . end
+                      end
+                end)
+        """
+        return source_ban_summary(
+            f"set -o pipefail; journalctl -b --since=@{quote(since)} --until=@{quote(until)} "
+            "--no-pager -o json --output-fields=MESSAGE,_SYSTEMD_UNIT,_TRANSPORT 2>/dev/null | "
+            f"jq -cn --arg peer {quote(peer)} {quote(count_events)} 2>/dev/null"
+        )
+
+
     def wait_for_held_smb(name, phase):
         path = f"/tmp/{name}"
         try:
@@ -857,18 +934,34 @@ in pkgs.testers.runNixOSTest {
         server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.1")
 
     with subtest("brute force with random names blocks, then bans, the source"):
+        _, _, source_peer, _ = SHARE_PEERS[1]
+        block_since = lockout_observation_time()
         for index in range(10):
             lan2.fail(smb(lan2, f"user{index}", "wrong"))
         server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
+        block_until = lockout_observation_time()
+        state_after_block = source_ban_state(source_peer)
         server.succeed(
             "nft flush set inet nixos-fw stilra-ban4 && nft flush set inet nixos-fw stilra-banmac"
         )
         server.succeed("date -s '+2 hours'")
+        repeat_since = lockout_observation_time()
         for index in range(10):
             lan2.fail(smb(lan2, f"user{index}", "wrong"))
-        server.wait_until_succeeds(
-            "jq -e '.banned[] | select(.reason == \"source\")' /var/lib/stilra-samba/bans.json"
-        )
+        try:
+            server.wait_until_succeeds(
+                "jq -e '.banned[] | select(.reason == \"source\")' /var/lib/stilra-samba/bans.json"
+            )
+        except Exception:
+            repeat_until = lockout_observation_time()
+            state_after_repeat = source_ban_state(source_peer)
+            print(f"Share source state after block {json.dumps(state_after_block)}")
+            print(f"Share source state after repeat {json.dumps(state_after_repeat)}")
+            windows = (("initial", block_since, block_until), ("repeat", repeat_since, repeat_until))
+            for phase, since, until in windows:
+                events = source_ban_events(source_peer, since, until)
+                print(f"Share source {phase} events {json.dumps(events)}")
+            raise
 
     with subtest("bans survive a reboot"):
         server.shutdown()

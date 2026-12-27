@@ -330,7 +330,7 @@ pub(super) fn merge_reload_bans(
     blocks: &mut Vec<(Device, u64, Device)>,
     bans: stilra_samba_admin::devices::Bans,
 ) {
-    defense.merge(bans);
+    defense.reload(bans);
     blocks.retain(|(device, _, _)| !defense.bans.is_banned(device));
 }
 
