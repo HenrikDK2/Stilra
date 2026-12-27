@@ -41,4 +41,4 @@ HDR journeys need render node and dma-buf. Frame callbacks mark `mapped`; first-
 
 `overlay-translucent-blend` and `vrr-cursor-only` stay off unless `STILRA_OPT_HW=1`.
 
-- Wakeups: `STAGING_IDLE` backoff (1 s cap, 100 ms idle), 250 ms `SHM_HOLD`, 10 Hz notification bar, quiet wakes skip `before_draw`/`flush_clients`.
+- Wakeups: `STAGING_IDLE` backoff (1 s cap, 100 ms idle), 250 ms `SHM_HOLD`, 20 Hz notification bar, quiet wakes skip `before_draw`/`flush_clients`.

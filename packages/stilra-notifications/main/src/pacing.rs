@@ -11,9 +11,9 @@ use wayland_client::protocol::wl_surface::WlSurface;
 /// Retry cadence while a paced frame waits on a buffer release, and the lost-callback
 /// timeout of the remaining-time bar (hidden or occluded toasts get no callbacks).
 const TICK_NS: u64 = 250_000_000;
-/// The remaining-time bar steps at most this often (10 per second). Each step commit
+/// The remaining-time bar steps at most this often (20 per second). Each step commit
 /// costs the daemon two wakes: its timer and the compositor's buffer release.
-const STEP_NS: u64 = 100_000_000;
+const STEP_NS: u64 = 50_000_000;
 /// A frame callback for a card transition that has not fired by now is presumed lost.
 const FRAME_TIMEOUT_NS: u64 = 120_000_000;
 

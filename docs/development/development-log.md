@@ -48,4 +48,4 @@ Gauges: VRAM, scanout, input-trace, GPU-sim, [sim display](performance.md#simula
 
 KMS `--dry-run` needs VT. CI lints `wm-flow-client`. WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s.
 
-Wakeups: `STAGING_IDLE` backoff (1 s), 250 ms `SHM_HOLD`, 10 Hz notification bar, quiet maintenance skips `before_draw`/`flush_clients`.
+Wakeups: `STAGING_IDLE` backoff (1 s), 250 ms `SHM_HOLD`, 20 Hz notification bar, quiet maintenance skips `before_draw`/`flush_clients`.
