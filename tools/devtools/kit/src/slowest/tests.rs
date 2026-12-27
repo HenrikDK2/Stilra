@@ -1,5 +1,15 @@
 use super::*;
 
+fn link_sandbox_fixture(root: &Path, fixture: &str) {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src/slowest/fixtures")
+        .join(fixture);
+    let sandbox = root.join("tools/scripts/dev/sandbox");
+    fs::create_dir_all(sandbox.parent().unwrap()).unwrap();
+    // Using a checked-in executable gives parallel forks a script with no open writer.
+    std::os::unix::fs::symlink(source, sandbox).unwrap();
+}
+
 fn words(line: &str) -> Vec<String> {
     line.split_whitespace().map(str::to_string).collect()
 }
@@ -109,38 +119,8 @@ fn separate_invocations_get_private_logs_and_missing_cases_fail_validation() {
 
 #[test]
 fn recording_retains_the_existing_baseline_if_a_timing_is_missing() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = std::env::temp_dir().join(format!("kit-record-{}", std::process::id()));
-    let sandbox = dir.join("tools/scripts/dev/sandbox");
-    fs::create_dir_all(sandbox.parent().unwrap()).unwrap();
-    fs::write(
-        &sandbox,
-        r#"#!/bin/sh
-set -eu
-case "$*" in
-    *" nextest list "*)
-        printf '%s\n' '{"rust-suites":{"pkg::journeys":{"status":"listed","testcases":{"first":{"ignored":false,"filter-match":{"status":"matches"}},"second":{"ignored":false,"filter-match":{"status":"matches"}}}}}}'
-        ;;
-    *" --no-run "*) ;;
-    *)
-        one=$8 two=$9
-        printf 'PASS [0.200s] pkg::journeys first\n' >"$one"
-        cp "$one" "$two"
-        printf 'PASS [0.300s] pkg::journeys second\n' >>"$one"
-        if [ ! -e incomplete ]; then
-            printf 'PASS [0.300s] pkg::journeys second\n' >>"$two"
-        fi
-        for log in "$one" "$two"; do
-            printf 'Summary [0.300s] 2 tests run: 2 passed\n' >>"$log"
-        done
-        printf '0 0\n'
-        ;;
-esac
-"#,
-    )
-    .unwrap();
-    fs::set_permissions(&sandbox, fs::Permissions::from_mode(0o700)).unwrap();
+    link_sandbox_fixture(&dir, "record-sandbox.sh");
     let baseline = dir.join(journeys::FILE);
     fs::create_dir_all(baseline.parent().unwrap()).unwrap();
     let prior = " 0.123 pkg::journeys first\n 0.234 pkg::journeys second\n";
