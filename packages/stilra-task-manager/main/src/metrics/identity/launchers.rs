@@ -1,0 +1,262 @@
+//! Interpreter and dispatcher target extraction for `flatpak`, Python, shells,
+//! Node/Electron, Ruby/Perl, `appimage-run`, and Wine.
+
+use super::{
+    appimage,
+    command::{Extracted, is_python, is_wine, push_path_aliases, specific},
+};
+
+const FLATPAK_VALUE_FLAGS: &[&str] = &[
+    "--arch",
+    "--branch",
+    "--commit",
+    "--runtime",
+    "--runtime-version",
+    "--runtime-commit",
+    "--command",
+    "--cwd",
+    "--env",
+    "--filesystem",
+    "--nofilesystem",
+    "--socket",
+    "--nosocket",
+    "--device",
+    "--nodevice",
+    "--share",
+    "--unshare",
+    "--allow",
+    "--disallow",
+    "--own-name",
+    "--talk-name",
+    "--no-talk-name",
+    "--system-own-name",
+    "--system-talk-name",
+    "--system-no-talk-name",
+    "--persist",
+    "--add-policy",
+    "--remove-policy",
+    "--unset-env",
+    "--env-fd",
+    "--parent-pid",
+    "--parent-expose-pids",
+    "--parent-share-pids",
+    "--instance-id-fd",
+    "--sandbox-expose",
+    "--sandbox-expose-ro",
+    "--sandbox-expose-path",
+    "--sandbox-expose-path-ro",
+];
+
+const NODE_VALUE_FLAGS: &[&str] = &[
+    "-r",
+    "--require",
+    "--import",
+    "--loader",
+    "--experimental-loader",
+    "--conditions",
+    "-C",
+    "--env-file",
+    "--user-data-dir",
+];
+
+pub(super) fn extract_flatpak(args: &[&str], out: &mut Vec<String>) {
+    let Some(app_id) = flatpak_app_id(args) else {
+        return;
+    };
+
+    let lower = app_id.to_ascii_lowercase();
+
+    if specific(&lower) {
+        out.push(lower.clone());
+    }
+
+    if let Some((_, suffix)) = lower.rsplit_once('.')
+        && specific(suffix)
+    {
+        out.push(suffix.to_owned());
+    }
+}
+
+fn flatpak_app_id<'a>(args: &'a [&'a str]) -> Option<&'a str> {
+    let mut i = 0;
+
+    while i < args.len() {
+        let arg = args[i];
+
+        if arg == "run" {
+            let raw = first_non_flag(&args[i + 1..], FLATPAK_VALUE_FLAGS)?;
+            let app_id = raw.split('/').next()?;
+            return (!app_id.is_empty()).then_some(app_id);
+        }
+
+        if arg.starts_with('-') {
+            i += 1;
+        } else {
+            return None;
+        }
+    }
+
+    None
+}
+
+pub(super) fn extract_interpreter(prog: &str, args: &[&str], out: &mut Extracted) {
+    if is_python(prog) {
+        extract_python(args, &mut out.aliases);
+    } else if matches!(prog, "sh" | "bash" | "dash" | "zsh" | "fish") {
+        if let Some(script) = shell_target(args) {
+            push_path_aliases(script, false, &mut out.aliases);
+        }
+    } else if matches!(prog, "node" | "electron") {
+        if let Some(script) =
+            script_target(args, &["-e", "--eval", "-p", "--print"], NODE_VALUE_FLAGS)
+        {
+            push_path_aliases(script, false, &mut out.aliases);
+        }
+    } else if matches!(prog, "ruby" | "perl") {
+        if let Some(script) = script_target(args, &["-e", "-E"], &["-I", "-r", "-C", "-M"]) {
+            push_path_aliases(script, false, &mut out.aliases);
+        }
+    } else if prog == "appimage-run" {
+        if let Some(target) = first_non_flag(args, &[]) {
+            if appimage::is_appimage_path(target) {
+                out.appimage_path = Some(target.to_owned());
+            }
+
+            if target.starts_with('/') {
+                out.exec_path = Some(target.to_owned());
+            }
+
+            push_path_aliases(target, false, &mut out.aliases);
+        }
+    } else if is_wine(prog)
+        && let Some(target) = first_non_flag(args, &[])
+    {
+        push_path_aliases(target, true, &mut out.aliases);
+    }
+}
+
+fn extract_python(args: &[&str], out: &mut Vec<String>) {
+    let mut i = 0;
+
+    while i < args.len() {
+        let arg = args[i];
+
+        if arg == "-" || arg == "-c" || arg.starts_with("-c") {
+            return;
+        }
+
+        if arg == "-m" {
+            if let Some(module) = args.get(i + 1) {
+                push_python_module(module, out);
+            }
+
+            return;
+        }
+
+        if let Some(module) = arg.strip_prefix("-m") {
+            push_python_module(module, out);
+            return;
+        }
+
+        if arg == "--" {
+            if let Some(script) = args.get(i + 1) {
+                push_path_aliases(script, false, out);
+            }
+
+            return;
+        }
+
+        if matches!(arg, "-W" | "-X" | "--check-hash-based-pycs") {
+            i += 2;
+        } else if arg.starts_with('-') {
+            i += 1;
+        } else {
+            push_path_aliases(arg, false, out);
+            return;
+        }
+    }
+}
+
+fn push_python_module(module: &str, out: &mut Vec<String>) {
+    let lower = module.to_ascii_lowercase();
+
+    if specific(&lower) {
+        out.push(lower.clone());
+    }
+
+    if let Some((head, tail)) = lower.split_once('.') {
+        let candidate = if matches!(tail, "main" | "__main__") {
+            head
+        } else {
+            lower.rsplit('.').next().unwrap_or(head)
+        };
+
+        if specific(candidate) {
+            out.push(candidate.to_owned());
+        }
+    }
+}
+
+fn shell_target<'a>(args: &'a [&'a str]) -> Option<&'a str> {
+    let mut i = 0;
+
+    while i < args.len() {
+        let arg = args[i];
+
+        if arg == "-" || arg == "-c" {
+            return None;
+        }
+
+        if arg == "--" {
+            return args.get(i + 1).copied();
+        }
+
+        if matches!(arg, "-o" | "+o") {
+            i += 2;
+        } else if arg.starts_with('-') || arg.starts_with('+') {
+            if arg.starts_with('-') && !arg.starts_with("--") && arg.contains('c') {
+                return None;
+            }
+
+            i += 1;
+        } else {
+            return Some(arg);
+        }
+    }
+
+    None
+}
+
+fn script_target<'a>(
+    args: &'a [&'a str],
+    inline_flags: &[&str],
+    value_flags: &[&str],
+) -> Option<&'a str> {
+    let mut i = 0;
+
+    while i < args.len() {
+        let arg = args[i];
+
+        if arg == "-" || inline_flags.contains(&arg) {
+            return None;
+        }
+
+        if arg == "--" {
+            return args.get(i + 1).copied();
+        }
+
+        if value_flags.contains(&arg) {
+            i += 2;
+        } else if arg.starts_with('-') {
+            i += 1;
+        } else {
+            return Some(arg);
+        }
+    }
+
+    None
+}
+
+pub(super) fn first_non_flag<'a>(args: &'a [&'a str], value_flags: &[&str]) -> Option<&'a str> {
+    script_target(args, &[], value_flags)
+}

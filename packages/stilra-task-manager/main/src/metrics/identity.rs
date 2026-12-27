@@ -1,6 +1,15 @@
 //! Display metadata only. Controls and process protections keep using the kernel identity.
+mod appimage;
+mod catalog;
+mod command;
+mod launchers;
+mod probe;
+mod scope;
+
 use super::Process;
-use std::{borrow::Cow, collections::HashMap, fs, io::Read, path::Path, sync::Arc};
+pub(super) use catalog::Catalog;
+use std::{borrow::Cow, fs, io::Read, path::Path, sync::Arc};
+#[cfg(test)]
 use stilra_desktop::Applications;
 
 const COMM_BYTES: usize = 15;
@@ -9,11 +18,28 @@ const COMM_BYTES: usize = 15;
 pub(crate) struct Identity {
     name: String,
     desktop_id: Option<String>,
+    group_key: Option<String>,
 }
 
 impl Identity {
-    pub(super) fn is_launcher(&self) -> bool {
-        self.desktop_id.is_some()
+    pub(super) fn desktop(name: String, desktop_id: String) -> Self {
+        Self {
+            name,
+            desktop_id: Some(desktop_id),
+            group_key: None,
+        }
+    }
+
+    pub(super) fn appimage(name: String, group_key: String) -> Self {
+        Self {
+            name,
+            desktop_id: None,
+            group_key: Some(group_key),
+        }
+    }
+
+    pub(super) fn is_application(&self) -> bool {
+        self.desktop_id.is_some() || self.group_key.is_some()
     }
 }
 
@@ -36,112 +62,65 @@ impl Process {
     pub fn desktop_id(&self) -> Option<&str> {
         self.identity.as_ref()?.desktop_id.as_deref()
     }
-}
 
-// Match Applications::find precedence. A shortcut may invoke the same
-// executable as the client without owning the client's process name.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Source {
-    Executable,
-    WindowClass,
-    Suffix,
-    DesktopId,
-}
-
-#[derive(Default)]
-pub(super) struct Catalog {
-    // None marks collisions, including aliases sharing a Linux comm prefix.
-    names: HashMap<String, (Source, Option<Arc<Identity>>)>,
-    pub icons: Arc<HashMap<String, String>>,
+    pub fn group_key(&self) -> Option<&str> {
+        let identity = self.identity.as_ref()?;
+        identity
+            .desktop_id
+            .as_deref()
+            .or(identity.group_key.as_deref())
+    }
 }
 
 impl Catalog {
-    pub fn installed() -> Self {
-        Self::scan(&Applications::installed())
-    }
-
-    fn scan(apps: &Applications) -> Self {
-        let mut catalog = Self::default();
-        for entry in apps.visible() {
-            if let Some(icon) = &entry.icon {
-                Arc::make_mut(&mut catalog.icons).insert(entry.id.clone(), icon.clone());
-            }
-            let identity = Arc::new(Identity {
-                name: single_line(&entry.name),
-                desktop_id: Some(entry.id.clone()),
-            });
-            let executable = entry.command_basename();
-            for (alias, source) in [
-                (executable.as_deref(), Source::Executable),
-                (entry.startup_wm_class.as_deref(), Source::WindowClass),
-                (entry.id.rsplit('.').next(), Source::Suffix),
-                (Some(entry.id.as_str()), Source::DesktopId),
-            ] {
-                let Some(alias) = alias else { continue };
-                let name = alias.to_ascii_lowercase();
-                if !specific(&name) {
-                    continue;
-                }
-                catalog.insert(&name, source, &identity);
-                catalog.insert(&format!(".{name}-wrapped"), source, &identity);
-            }
-        }
-        catalog
-    }
-
-    fn insert(&mut self, alias: &str, source: Source, identity: &Arc<Identity>) {
-        for name in [
-            Some(alias),
-            alias.get(..COMM_BYTES).filter(|_| alias.len() > COMM_BYTES),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            // A 15-byte comm may be a prefix of a different executable.
-            // Keep those collisions unresolved until exe confirms the name.
-            let rank = if name.len() == COMM_BYTES {
-                Source::Executable
-            } else {
-                source
-            };
-            let (best, current) = self
-                .names
-                .entry(name.to_owned())
-                .or_insert_with(|| (rank, Some(Arc::clone(identity))));
-            if rank > *best {
-                *best = rank;
-                *current = Some(Arc::clone(identity));
-            } else if rank == *best
-                && current
-                    .as_ref()
-                    .is_some_and(|app| !Arc::ptr_eq(app, identity))
-            {
-                *current = None;
-            }
-        }
-    }
-
     pub fn resolve(&self, path: &Path, comm: &str) -> Option<Arc<Identity>> {
         if comm == "stilra-polkit" {
             return role(path).map(background);
         }
+
         // Only consult the pinned exe link for a potentially truncated wrapper
-        // or launcher. Never infer a name from a disagreeing executable path.
+        // or launcher on the fast path.
         let mut buffer = [0; COMM_BYTES];
         let short = lowercase(comm, &mut buffer);
-        let executable = (comm.len() == COMM_BYTES
+        let fast_exe = (comm.len() == COMM_BYTES
             && (comm.starts_with('.') || self.names.contains_key(&*short)))
-        .then(|| fs::read_link(path.join("exe")).ok())
-        .flatten();
-        let full = executable
-            .as_deref()
+        .then(|| fs::read_link(path.join("exe")).ok());
+        let exe_path = fast_exe.as_ref().and_then(Option::as_deref);
+        let full = exe_path
             .and_then(Path::file_name)
             .and_then(|name| name.to_str())
             .filter(|name| name.starts_with(comm));
         let key = full.map_or(short, |name| Cow::Owned(name.to_ascii_lowercase()));
-        if let Some((_, identity)) = self.names.get(&*key) {
-            return identity.clone();
+
+        if let Some((_, Some(identity))) = self.names.get(&*key) {
+            return Some(Arc::clone(identity));
         }
+
+        let slow_exe = fast_exe
+            .is_none()
+            .then(|| fs::read_link(path.join("exe")).ok());
+        let exe = exe_path.or_else(|| slow_exe.as_ref().and_then(Option::as_deref));
+        let cmdline = probe::Cmdline::read(path);
+        let words = cmdline.as_ref().map(probe::Cmdline::words);
+        let args = words.as_deref().unwrap_or(&[]);
+
+        if let Some(identity) = probe::match_exe_or_cmdline(self, comm, exe, args) {
+            return Some(identity);
+        }
+
+        if let Some(app_path) = appimage::detect_path(path, exe, args)
+            && let Some(identity) = appimage::resolve(self, &app_path)
+        {
+            return Some(identity);
+        }
+
+        if let Some(id) = scope::read_scope_id(path)
+            && let Some((identity, terminal)) = self.desktop_ids.get(&id)
+            && !terminal
+        {
+            return Some(Arc::clone(identity));
+        }
+
         let name = full.unwrap_or(comm);
         let unwrapped = name.strip_prefix('.')?.strip_suffix("-wrapped")?;
         (!unwrapped.is_empty()).then(|| background(unwrapped))
@@ -153,6 +132,7 @@ fn lowercase<'a>(name: &'a str, buffer: &'a mut [u8; COMM_BYTES]) -> Cow<'a, str
     let Some(bytes) = buffer.get_mut(..name.len()) else {
         return Cow::Owned(name.to_ascii_lowercase());
     };
+
     bytes.copy_from_slice(name.as_bytes());
     bytes.make_ascii_lowercase();
     // ASCII lowercasing keeps UTF-8 valid.
@@ -166,9 +146,11 @@ pub(super) fn packaged_component(path: &Path, comm: &str) -> bool {
     if !comm.starts_with("stilra-") && !comm.starts_with(".stilra-") {
         return false;
     }
+
     let Ok(exe) = fs::read_link(path.join("exe")) else {
         return false;
     };
+
     // comm is cut to 15 bytes, so take the full binary name from exe.
     let Some(binary) = exe
         .file_name()
@@ -177,10 +159,8 @@ pub(super) fn packaged_component(path: &Path, comm: &str) -> bool {
     else {
         return false;
     };
-    let name = binary
-        .strip_prefix('.')
-        .and_then(|s| s.strip_suffix("-wrapped"))
-        .unwrap_or(binary);
+
+    let name = command::unwrap_nix_wrapper(binary);
     if !matches!(
         name,
         "stilra-wm"
@@ -213,30 +193,8 @@ fn background(name: &str) -> Arc<Identity> {
     Arc::new(Identity {
         name: single_line(name),
         desktop_id: None,
+        group_key: None,
     })
-}
-
-// A launcher using a common interpreter or dispatcher does not own it.
-fn specific(name: &str) -> bool {
-    !name.is_empty()
-        && !name.starts_with("python")
-        && !matches!(
-            name,
-            "env"
-                | "sh"
-                | "bash"
-                | "dash"
-                | "zsh"
-                | "fish"
-                | "java"
-                | "node"
-                | "electron"
-                | "flatpak"
-                | "snap"
-                | "wine"
-                | "gio"
-                | "xdg-open"
-        )
 }
 
 // Only known standalone role tokens are safe to show. Discard incomplete
@@ -275,5 +233,9 @@ pub(super) fn single_line(name: &str) -> String {
         .collect()
 }
 
+#[cfg(test)]
+mod appimage_tests;
+#[cfg(test)]
+mod probe_tests;
 #[cfg(test)]
 mod tests;

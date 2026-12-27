@@ -43,7 +43,8 @@ fn read_directory(
     };
     let scope = if system {
         Scope::System
-    } else if pid == std::process::id() || identity.as_ref().is_some_and(|app| app.is_launcher()) {
+    } else if pid == std::process::id() || identity.as_ref().is_some_and(|app| app.is_application())
+    {
         Scope::Application
     } else {
         Scope::Background

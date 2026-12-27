@@ -24,6 +24,7 @@ Browse PNG, JPEG and WebP images with the arrow keys. [Files](files.md#opening-f
 
 Open with **Ctrl+Alt+Delete**, Seek or `stilra-task-manager`. Browse groups or processes, search with **Ctrl+F**, and select a resource card for graphs. [Window tint](display.md#appearance) is on by default.
 
+- **Applications** groups desktop launchers, AppImages and wrapped or systemd-scoped apps without exposing command lines.
 - In **Details**, hover or focus a property to reveal **Copy**; **Enter** copies it. Command lines are excluded as possible secrets.
 - Right-click an application group to expand it and select all its processes. After clearing the selection, **Main process** targets only the parent.
 - Suspending, resuming, ending or reprioritizing another user's process needs [administrator authentication](session.md#polkit-agent); restricted priority changes can also prompt. Kernel threads and essential session processes stay locked.

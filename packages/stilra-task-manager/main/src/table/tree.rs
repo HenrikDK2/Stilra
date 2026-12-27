@@ -190,8 +190,8 @@ fn families(tasks: &[Process]) -> Vec<Family> {
         for &child in children[i].iter().rev() {
             let child_task = &tasks[child];
             let separate = child_task.scope == Scope::Application
-                && (child_task.desktop_id().is_none()
-                    || child_task.desktop_id() != tasks[group.root].desktop_id());
+                && (child_task.group_key().is_none()
+                    || child_task.group_key() != tasks[group.root].group_key());
             let next = Branch {
                 depth: branch.depth + 1,
                 continuing,
