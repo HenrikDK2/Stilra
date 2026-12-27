@@ -166,6 +166,12 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
         Some("TOKEN"),
     ),
     (
+        144115188075855895,
+        "overdue frames",
+        "packages/stilra-wm/main/src/render/frame_callbacks/overdue.rs",
+        Some("TOKEN"),
+    ),
+    (
         288230376151711744,
         "screensaver bus",
         "packages/stilra-wm/session/src/idle/screensaver.rs",

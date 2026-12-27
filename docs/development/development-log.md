@@ -48,28 +48,30 @@ Compiled catalogs, simulated syncobj/flips, Nix component/unit-macro checks.
 
 Wayland [reparenting](wm-pixels.md) preserves queued commits. [Downscaled SHM](hidden-workspaces.md) handles overlaps.
 
-WM tracks row generations/retries. Delayed comparisons need full copies.
+WM tracks row generations/retries; delayed comparisons use full copies.
 
-WM checks callbacks, retention, frosted bindings. Opaque wallpaper skips blur layers/fills.
+WM checks callbacks/retention/frosted bindings; opaque wallpaper skips blur.
 
 Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events).
 
-[HDR](testing.md#hdr) tests compare PQ codes. FP16 reads PQ-encode. [Empty submissions](wm-crates.md#rendering-owners) accept already-signaled exports.
+[HDR](testing.md#hdr) compares PQ; FP16 PQ-encodes; [empty submissions](wm-crates.md#rendering-owners) accept signaled exports.
 
 Upload profiles keep mixed routes; Settings defer MCP schemas.
 
-[Hardening](hardening.md) covers fuzzing, cargo-deny, sanitizers.
+[Hardening](hardening.md): fuzzing, cargo-deny, sanitizers.
 
 Nix inventories `stilra-vmtest`. `stilra-bench` uses `stilra-fixtures`.
 
 ## CI performance
 
-362 journeys passed six runs.
+362 journeys: 6× green.
 
-Nix 2.31.2 ABBA: CPU 17.0→6.4 s, peak RSS 159→250 MiB, 87 scans guarded. Batching 5,938 entries: commands 6,822→15, time 60.05→0.55 s.
+Nix 2.31.2 ABBA: 17.0→6.4 s CPU, 159→250 MiB RSS, 87 guarded; 5,938 batched: 6,822→15 cmds, 60.05→0.55 s.
 
-Gauges: VRAM, scanout, input trace, GPU sim, [sim display](performance.md#simulated-display); `ux` feeds input-to-photon, pacing. Hardware-only: `overlay-translucent-blend`, `vrr-cursor-only`; rest in techniques.toml.
+Gauges: VRAM, scanout, input-trace, GPU-sim, [sim display](performance.md#simulated-display); `ux` feeds latency/pacing; HW-only: `overlay-translucent-blend`, `vrr-cursor-only`.
 
 KMS `--dry-run` needs VT. CI lints `wm-flow-client`.
 
 WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s.
+
+Wakeups: `STAGING_IDLE` backoff (1 s cap), 250 ms `SHM_HOLD`, 10 Hz notification bar, quiet maintenance skips `before_draw`/`flush_clients`.

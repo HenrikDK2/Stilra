@@ -30,24 +30,37 @@ pub(crate) fn owned(token: u64) -> bool {
     )
 }
 
-/// Serves a wakeup for which [`owned`] holds.
+/// Serves a wakeup for which [`owned`] holds. Returns `true` when the wakeup
+/// was pure internal maintenance that emitted no Wayland client events.
 pub(crate) fn serve(
     state: &mut State,
     token: u64,
     poll: &Poll,
     refresh: u32,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let mut maintenance_quiet = false;
+
     match token {
         commit::dmabuf::fence::TOKEN => state.ready_dma(),
         commit::timing::TOKEN => state.timing_wake()?,
         diagnostics::MAP_TIMEOUT => state.map_timeout()?,
         capture::TOKEN => state.capture_fence_ready(),
-        token @ capture::IDLE_PAGES..=commit::shm_warm::TOKEN => state.idle_pages(token)?,
-        token @ gpu::COMPLETE..=gpu::STAGING_IDLE => state.gpu_wake(token, poll, refresh)?,
+        token @ capture::IDLE_PAGES..=commit::shm_warm::TOKEN => {
+            state.idle_pages(token)?;
+            maintenance_quiet = token == commit::shm_warm::TOKEN;
+        }
+        gpu::STAGING_IDLE => {
+            maintenance_quiet = !state.gpu_staging_idle(poll);
+        }
+        token @ gpu::COMPLETE..=gpu::CAPTURE => state.gpu_wake(token, poll, refresh)?,
         render::animation::indicator::TOKEN => state.expire_indicator(),
-        gpu::SHM_HOLD => state.expire_shm_holds(),
+        gpu::SHM_HOLD => {
+            maintenance_quiet = !state.expire_shm_holds();
+        }
         gpu::HIDDEN_SNAPSHOT => state.collect_hidden_snapshot(),
-        overdue::TOKEN => state.overdue_timer_fired()?,
+        overdue::TOKEN => {
+            maintenance_quiet = !state.overdue_timer_fired()?;
+        }
         token @ (10 | handlers::system_bell::TOKEN) => state.expire_overlay(token)?,
         render::night_light::TOKEN => state.night_fired()?,
         session::idle::SUPPLY_TOKEN => state.idle_supply_changed(),
@@ -58,7 +71,7 @@ pub(crate) fn serve(
         token => unreachable!("token {token} is not a State wakeup"),
     }
 
-    Ok(())
+    Ok(maintenance_quiet)
 }
 
 #[cfg(feature = "unit-tests")]

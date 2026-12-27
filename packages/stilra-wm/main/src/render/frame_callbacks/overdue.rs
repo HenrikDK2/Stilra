@@ -82,18 +82,19 @@ impl State {
         Ok(())
     }
 
-    pub(crate) fn overdue_timer_fired(&mut self) -> std::io::Result<()> {
+    pub(crate) fn overdue_timer_fired(&mut self) -> std::io::Result<bool> {
         if let Some(timer) = &self.callbacks.overdue.timer
             && timer.expired()?
         {
-            self.answer_overdue();
+            return Ok(self.answer_overdue());
         }
 
-        Ok(())
+        Ok(false)
     }
 
-    fn answer_overdue(&mut self) {
+    fn answer_overdue(&mut self) -> bool {
         self.callbacks.overdue.armed = false;
+        let mut answered = false;
         let now = (monotonic_ns() / 1_000_000) as u32;
 
         for (id, callback) in self.callbacks.overdue.waiting.drain(..) {
@@ -101,6 +102,7 @@ impl State {
                 && surface.oldest_callback() == Some(callback)
             {
                 surface.answer_callbacks(now);
+                answered = true;
             }
         }
 
@@ -113,8 +115,11 @@ impl State {
                     surface.id,
                     &mut self.trace,
                 );
+                answered = true;
             }
         }
+
+        answered
     }
 
     /// Another session takes the display. What was submitted is never shown.

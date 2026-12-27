@@ -6,6 +6,7 @@ use stilra_sys_vulkan_api::vk::RenderCanvas;
 
 pub const STAGING_IDLE: u64 = COMPLETE + 3;
 const RETAIN_NS: u64 = 100_000_000;
+const MAX_BACKOFF_NS: u64 = 1_000_000_000;
 
 /// When to arm the trim timer. Pure bookkeeping so the wake count is testable.
 #[derive(Default)]
@@ -14,6 +15,8 @@ struct Plan {
     deadline: u64,
     /// Actual timer deadline. A spare can wait longer than a fresh upload.
     armed_at: u64,
+    /// Consecutive timer wakes deferred while frames were still flowing.
+    deferrals: u8,
 }
 
 impl Plan {
@@ -28,8 +31,15 @@ impl Plan {
             return None;
         }
 
-        // Let an earlier wake check a moved deadline instead of setting the timer per frame.
-        if self.armed_at != 0 && self.armed_at < self.deadline {
+        if self.deadline == 0 {
+            self.armed_at = 0;
+            self.deferrals = 0;
+            return Some(0);
+        }
+
+        // Let an earlier wake check a moved deadline, and keep active-stream backoff armed,
+        // instead of setting the timer per frame.
+        if self.armed_at != 0 && (self.armed_at < self.deadline || self.deferrals > 0) {
             return None;
         }
 
@@ -38,20 +48,32 @@ impl Plan {
         Some(self.deadline)
     }
 
-    /// The timer fired: re-arm for a moved deadline, else trim.
+    /// The timer fired: back off for a moved deadline during active streams, else trim.
     fn fired(&mut self, now: u64) -> Option<u64> {
         if now < self.deadline {
-            self.armed_at = self.deadline;
-            return Some(self.deadline);
+            let next_deferrals = self.deferrals.saturating_add(1);
+            let backoff = (RETAIN_NS << next_deferrals.min(4)).min(MAX_BACKOFF_NS);
+            let backed_off = now.saturating_add(backoff);
+            let next = if self.deadline > backed_off {
+                self.deferrals = 0;
+                self.deadline
+            } else {
+                self.deferrals = next_deferrals;
+                backed_off
+            };
+            self.armed_at = next;
+            return Some(next);
         }
 
         self.armed_at = 0;
+        self.deferrals = 0;
 
         None
     }
 
     fn trimmed(&mut self) {
         self.deadline = 0;
+        self.deferrals = 0;
     }
 }
 
@@ -191,16 +213,79 @@ mod tests {
     }
 
     #[test]
+    fn short_lived_upload_preempts_spare_timer_after_backed_off_wake() {
+        let mut plan = Plan::default();
+        plan.submitted(0);
+        assert_eq!(plan.completed(false), Some(RETAIN_NS));
+
+        // Spare extends deadline to 3 s while the 100 ms timer is still armed.
+        let spare = 30 * RETAIN_NS;
+        plan.deadline = spare;
+        assert_eq!(plan.fired(RETAIN_NS), Some(spare));
+        assert_eq!(plan.deferrals, 0, "spare wake resets stream deferrals");
+
+        // A later short-lived upload must still preempt the 3 s spare timer.
+        plan.submitted(2 * RETAIN_NS);
+        assert_eq!(plan.completed(false), Some(3 * RETAIN_NS));
+    }
+
+    #[test]
     fn a_frame_after_arming_moves_the_deadline_with_one_wake() {
         let mut plan = Plan::default();
         plan.submitted(0);
         plan.completed(false);
         plan.submitted(RETAIN_NS / 2);
 
-        assert_eq!(plan.fired(RETAIN_NS), Some(RETAIN_NS / 2 + RETAIN_NS));
-        assert_eq!(plan.fired(RETAIN_NS * 2), None, "due: trim");
+        assert_eq!(plan.fired(RETAIN_NS), Some(RETAIN_NS + 2 * RETAIN_NS));
+        assert_eq!(plan.fired(RETAIN_NS * 3), None, "due: trim");
         plan.trimmed();
         assert_eq!(plan.completed(false), None, "nothing left to trim");
+    }
+
+    #[test]
+    fn active_stream_backs_off_wakes_and_true_idle_still_fires_at_retain_ns() {
+        const FRAME_NS: u64 = 16_666_667;
+        const FRAMES: u64 = 300; // 5 s at 60 fps
+
+        let mut plan = Plan::default();
+        let mut armed_deadline = 0u64;
+        let mut wakes = 0u64;
+        let mut arms = 0u64;
+
+        for frame in 0..FRAMES {
+            let now = frame * FRAME_NS;
+            while armed_deadline != 0 && armed_deadline <= now {
+                wakes += 1;
+                armed_deadline = plan.fired(armed_deadline).unwrap_or(0);
+            }
+
+            plan.submitted(now);
+
+            if let Some(deadline) = plan.completed(false) {
+                armed_deadline = deadline;
+                arms += 1;
+            }
+        }
+
+        assert_eq!(arms, 1, "active stream should not re-arm per frame");
+        assert!(
+            wakes <= 8,
+            "expected <= 8 backed-off wakes in 5s, got {wakes}"
+        );
+        assert!(
+            armed_deadline > 0,
+            "timer stays armed for eventual idle trim"
+        );
+
+        // Once frames stop, the armed timer trims and resets deferrals.
+        assert_eq!(plan.fired(armed_deadline), None, "idle stream trims");
+        plan.trimmed();
+
+        // Next isolated frame arms at true-idle RETAIN_NS (100 ms) and trims on its first wake.
+        let idle_frame = 6_000_000_000;
+        plan.submitted(idle_frame);
+        assert_eq!(plan.completed(false), Some(idle_frame + RETAIN_NS));
+        assert_eq!(plan.fired(idle_frame + RETAIN_NS), None);
     }
 
     #[test]

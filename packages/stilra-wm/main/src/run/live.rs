@@ -46,6 +46,8 @@ pub(super) struct Live<'r, 'k> {
 struct Pass {
     /// Only input devices woke the loop.
     evdev_only: bool,
+    /// Only pure internal maintenance timers fired with no client-facing work.
+    maintenance_only: bool,
     last_token: u64,
     /// Xwayland still has to see this pass.
     x_sync: bool,
@@ -104,6 +106,7 @@ impl Live<'_, '_> {
         self.state.pointer.motion.clear_coalesced_in_place();
         let mut pass = Pass {
             evdev_only: !tokens.is_empty(),
+            maintenance_only: !tokens.is_empty(),
             last_token: 0,
             x_sync: false,
         };
@@ -126,6 +129,10 @@ impl Live<'_, '_> {
             }
         }
 
+        if self.state.sync.scheduler.queued {
+            pass.maintenance_only = false;
+        }
+
         self.settle(&pass)?;
         self.draw(&pass, serial, seq)?;
 
@@ -135,6 +142,7 @@ impl Live<'_, '_> {
     /// Serves one wakeup. Session services come first, then clients and devices.
     fn dispatch(&mut self, token: u64, pass: &mut Pass) -> Result<Next> {
         let evdev_only = std::mem::replace(&mut pass.evdev_only, false);
+        let maintenance_only = std::mem::replace(&mut pass.maintenance_only, false);
 
         match token {
             profile::TOKEN => self
@@ -146,7 +154,9 @@ impl Live<'_, '_> {
             backend::kms::hdr_auto::TOKEN => self.hdr.fired()?,
             profile::BISECT_TIMER => self.profile.as_mut().unwrap().expire_bisect(self.state)?,
             token if wake::owned(token) => {
-                wake::serve(self.state, token, self.poll, self.refresh)?;
+                if wake::serve(self.state, token, self.poll, self.refresh)? {
+                    pass.maintenance_only = maintenance_only;
+                }
             }
             autostart::TOKEN => self.starts.fired(self.state, self.name)?,
             session::idle::screensaver::TOKEN => {
@@ -276,6 +286,7 @@ impl Live<'_, '_> {
     fn settle(&mut self, pass: &Pass) -> Result {
         profile::Control::apply_toggle(self.profile.as_mut(), self.state);
         if pass.x_sync
+            && !pass.maintenance_only
             && let Some(x) = self.xserver
         {
             x.update(self.state, self.poll, 0)?;
@@ -296,7 +307,12 @@ impl Live<'_, '_> {
     }
 
     fn draw(&mut self, pass: &Pass, serial: u32, seq: u64) -> Result {
-        self.state.before_draw(self.handle);
+        // PERF: skip `before_draw` and `flush_clients` on maintenance-only wakes
+        // with no client events, damage, animations, releases or active capture.
+        let maintenance_quiet = pass.maintenance_only && self.state.maintenance_quiet(serial, seq);
+        if !maintenance_quiet {
+            self.state.before_draw(self.handle);
+        }
         profile::Control::stall_next_frame(self.profile.as_mut(), self.state);
         session::latency::phase(session::latency::DRAW, pass.last_token);
         let input = self.state.pending_input(serial, self.display);
@@ -312,7 +328,10 @@ impl Live<'_, '_> {
             .take_if(|_| self.kms.as_ref().is_some_and(|active| active.presented()));
         self.state.flush_capture();
         self.headless.finish_dump(self.state)?;
-        if self.state.needs_client_flush(serial, seq, pass.evdev_only) {
+        if self
+            .state
+            .needs_client_flush(serial, seq, pass.evdev_only, maintenance_quiet)
+        {
             self.state.flush_client_events(self.display)?;
         }
         self.state.settle_shm();

@@ -40,7 +40,7 @@ mod tests;
 /// Poll token of the timer that hands overdue holds to the CPU copy.
 pub(crate) const TOKEN: u64 = (1 << 57) + 19;
 /// How long a held buffer waits for the frame that copies it.
-const DEADLINE_NS: u64 = 100_000_000;
+const DEADLINE_NS: u64 = 250_000_000;
 /// Damage rects of one hold before they merge into their bounding rect.
 const DAMAGE_LIMIT: usize = 32;
 
@@ -151,13 +151,16 @@ impl Holds {
         result
     }
 
-    /// Flushes the holds that waited `DEADLINE_NS` for a frame; returns their textures.
-    fn expire(&mut self, canvas: &mut Canvas, now: u64) -> Vec<Expired> {
+    /// Flushes the holds that waited `DEADLINE_NS` for a frame; returns their textures
+    /// and whether any hold was due (including failed holds that may have faulted a client).
+    fn expire(&mut self, canvas: &mut Canvas, now: u64) -> (Vec<Expired>, bool) {
         let mut flushed = Vec::new();
+        let mut any_expired = false;
 
         self.pending
             .retain(|id, hold| match hold.expired(now, DEADLINE_NS) {
                 Some(copy) => {
+                    any_expired = true;
                     match finish_cpu_copy(hold, copy, now, |held, damage| {
                         copy_on_cpu(canvas, *id, held, damage)
                     }) {
@@ -176,7 +179,7 @@ impl Holds {
                 None => hold.is_held(),
             });
 
-        flushed
+        (flushed, any_expired)
     }
 
     /// `buffer` was destroyed: its held damage is copied, its import and pin dropped.

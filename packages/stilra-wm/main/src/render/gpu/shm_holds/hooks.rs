@@ -128,9 +128,10 @@ impl State {
     }
 
     /// The deadline timer fired: holds no frame copied go to the CPU copy.
-    pub(crate) fn expire_shm_holds(&mut self) {
+    /// Returns whether any hold expired.
+    pub(crate) fn expire_shm_holds(&mut self) -> bool {
         let Some(gpu) = &mut self.render.gpu else {
-            return;
+            return false;
         };
 
         if let Some(timer) = &mut gpu.shm_holds.timer {
@@ -139,11 +140,12 @@ impl State {
 
         gpu.shm_holds.armed = false;
 
-        let flushed = gpu.shm_holds.expire(&mut gpu.core.canvas, monotonic_ns());
+        let (flushed, any_expired) = gpu.shm_holds.expire(&mut gpu.core.canvas, monotonic_ns());
 
         gpu.shm_holds.sync_timer();
 
         self.finish_expired_shm_holds(flushed);
+        any_expired
     }
 
     fn finish_expired_shm_holds(&mut self, flushed: Vec<Expired>) {

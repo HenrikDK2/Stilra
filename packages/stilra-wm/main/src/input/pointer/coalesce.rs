@@ -51,6 +51,12 @@ impl Coalesce {
         self.client_events_queued = false;
     }
 
+    /// Whether a coalesced pointer motion is currently held waiting for delivery.
+    #[inline]
+    pub(crate) fn has_held(&self) -> bool {
+        self.held.is_some()
+    }
+
     /// The surface a motion is held for, and when the motion before it went out.
     pub(super) fn held_since(&self) -> Option<(WlSurface, u64)> {
         let held = self.held.as_ref()?;

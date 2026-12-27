@@ -95,29 +95,52 @@ impl State {
         Ok(())
     }
 
+    /// Whether a pass that dispatched only no-work maintenance timers can skip
+    /// `before_draw` and `display.flush_clients()`: no client events, damage,
+    /// pending releases, scheduled commits, animations, capture or held motion.
+    pub(crate) fn maintenance_quiet(&self, previous_serial: u32, previous_seq: u64) -> bool {
+        self.serial == previous_serial
+            && self.clock.seq == previous_seq
+            && !self.pointer.frame_queued.get()
+            && !self.pointer.motion.has_held()
+            && self.dirty.is_empty()
+            && !self.panel.dirty
+            && !self.any_animation_active()
+            && !self.sync.release.pending()
+            && !self.sync.scheduler.queued
+            && !self.capture.active()
+    }
+
     /// Whether the end-of-turn `display.flush_clients()` can be skipped because
-    /// the turn only updated coalesced pointer motion in place and queued no
-    /// Wayland client events.
+    /// the turn only updated coalesced pointer motion in place or ran pure
+    /// no-work maintenance timers, queuing no Wayland client events.
     pub(crate) fn needs_client_flush(
         &mut self,
         previous_serial: u32,
         previous_seq: u64,
         evdev_only: bool,
+        maintenance_only: bool,
     ) -> bool {
         let coalesced = self.pointer.motion.take_coalesced_in_place();
         let other_client_events = self.pointer.motion.take_client_events_queued();
-        // PERF: skip `display.flush_clients()` on pure coalesced-in-place evdev
-        // turns where no other client events (touch, tablet, scroll, key, button,
-        // idle resume) were queued.
-        !(evdev_only
-            && coalesced
-            && !other_client_events
+        let quiet = !other_client_events
             && self.serial == previous_serial
             && self.clock.seq == previous_seq
             && !self.pointer.frame_queued.get()
             && self.dirty.is_empty()
             && !self.panel.dirty
-            && !self.any_animation_active())
+            && !self.any_animation_active();
+        // PERF: skip `display.flush_clients()` on pure coalesced-in-place evdev
+        // turns or quiet maintenance-only timer wakes where no client events
+        // (touch, tablet, scroll, key, button, idle resume, buffer release) were queued.
+        let skip_evdev = evdev_only && coalesced && quiet;
+        let skip_maintenance = maintenance_only
+            && quiet
+            && !self.pointer.motion.has_held()
+            && !self.sync.release.pending()
+            && !self.sync.scheduler.queued
+            && !self.capture.active();
+        !(skip_evdev || skip_maintenance)
     }
 
     pub(crate) fn flush_client_events(
@@ -139,6 +162,8 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
+    use wm_core::layout::Rect;
+
     #[stilra_unit::test]
     fn needs_client_flush_skips_only_pure_coalesced_evdev_turns() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
@@ -148,21 +173,61 @@ mod tests {
         let seq = state.clock.seq;
 
         // Non-coalesced turn always flushes.
-        assert!(state.needs_client_flush(serial, seq, true));
+        assert!(state.needs_client_flush(serial, seq, true, false));
 
         // Pure coalesced-in-place evdev turn skips flush.
         state.pointer.motion.set_coalesced_in_place_for_test();
-        assert!(!state.needs_client_flush(serial, seq, true));
+        assert!(!state.needs_client_flush(serial, seq, true, false));
 
         // Coalesced motion batched with touch/tablet/idle-resume MUST flush.
         state.pointer.motion.set_coalesced_in_place_for_test();
         state.pointer.motion.note_client_event();
-        assert!(state.needs_client_flush(serial, seq, true));
+        assert!(state.needs_client_flush(serial, seq, true, false));
 
         // If serial advanced (click/key/focus) or non-evdev token ran, must flush.
         state.pointer.motion.set_coalesced_in_place_for_test();
-        assert!(state.needs_client_flush(serial.wrapping_sub(1), seq, true));
+        assert!(state.needs_client_flush(serial.wrapping_sub(1), seq, true, false));
         state.pointer.motion.set_coalesced_in_place_for_test();
-        assert!(state.needs_client_flush(serial, seq, false));
+        assert!(state.needs_client_flush(serial, seq, false, false));
+    }
+
+    #[stilra_unit::test]
+    fn needs_client_flush_skips_quiet_maintenance_turns_only() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        state.dirty.clear();
+        state.panel.dirty = false;
+        let serial = state.serial;
+        let seq = state.clock.seq;
+
+        // Pure quiet maintenance-only wake skips both before_draw and flush.
+        assert!(state.maintenance_quiet(serial, seq));
+        assert!(!state.needs_client_flush(serial, seq, false, true));
+
+        // Non-maintenance wake always flushes.
+        assert!(state.needs_client_flush(serial, seq, false, false));
+
+        // Queued client event, damage, panel update, serial/seq advance, or scheduled commit MUST flush.
+        state.pointer.motion.note_client_event();
+        assert!(state.needs_client_flush(serial, seq, false, true));
+
+        state.dirty.add(Rect::new(0, 0, 8, 8));
+        assert!(!state.maintenance_quiet(serial, seq));
+        assert!(state.needs_client_flush(serial, seq, false, true));
+        state.dirty.clear();
+
+        state.panel.dirty = true;
+        assert!(!state.maintenance_quiet(serial, seq));
+        assert!(state.needs_client_flush(serial, seq, false, true));
+        state.panel.dirty = false;
+
+        state.sync.scheduler.queued = true;
+        assert!(!state.maintenance_quiet(serial, seq));
+        assert!(state.needs_client_flush(serial, seq, false, true));
+        state.sync.scheduler.queued = false;
+
+        assert!(!state.maintenance_quiet(serial.wrapping_sub(1), seq));
+        assert!(state.needs_client_flush(serial.wrapping_sub(1), seq, false, true));
+        assert!(!state.maintenance_quiet(serial, seq.wrapping_sub(1)));
+        assert!(state.needs_client_flush(serial, seq.wrapping_sub(1), false, true));
     }
 }

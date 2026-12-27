@@ -76,6 +76,10 @@ pub(super) fn name_wakeups() {
         (crate::render::gpu::STAGING_IDLE, "gpu staging idle"),
         (crate::render::gpu::SHM_HOLD, "shm hold deadline"),
         (crate::render::gpu::HIDDEN_SNAPSHOT, "hidden snapshot"),
+        (
+            crate::render::frame_callbacks::overdue::TOKEN,
+            "overdue frames",
+        ),
         (crate::xwayland::WIRE, "xwayland wire"),
         (8, "config saved"),
         (10, "overlay timer"),

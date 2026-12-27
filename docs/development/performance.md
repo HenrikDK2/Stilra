@@ -6,7 +6,7 @@ Scope includes `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-l
 
 ## Desktop stress
 
-[Branch stress](profiling.md#stress-a-branch) and [startup](startup.md). `--switch A,B` alternates off/on. `vram.sim.*` counts unscored simulated allocations. `input echo` drives `wm-bench surface echo`, which queues one commit per event through backpressure. Scaled damage rounds outwards. Direct sharing requires a confirmed copy. `gauges.input_trace` reports keyboard/mouse p50/p99 through the last observed stage. Only simulated traces may end at submission without a flip. Compare distinct GPU clock readings alongside matched frame counts. A slow frame can share a reading with its neighbors. The collector scans the cache at capture boundaries.
+[Branch stress](profiling.md#stress-a-branch) and [startup](startup.md). `--switch A,B` alternates off/on. `vram.sim.*` counts unscored simulated allocations. `input echo` drives `wm-bench surface echo`, queuing one commit per event via backpressure. Scaled damage rounds outwards. Direct sharing requires a confirmed copy. `gauges.input_trace` reports keyboard/mouse p50/p99 through the last observed stage. Only simulated traces may end at submit without flip. Compare distinct GPU clock readings with matched frame counts; slow frames can share neighbor readings. Collector scans cache at capture boundaries.
 
 `just build` excludes tool fixtures.
 
@@ -23,9 +23,9 @@ Rejected techniques live in `tools/perf/techniques.toml`.
 
 ## Panel stress
 
-`just bench-stress` reports panel CPU/wakeups per phase. `--quick` shrinks it. `--smoke` takes ~10 s. `--only NAME` selects `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify`, journeys, `contend-cpu|io|mem` or `scale-windows|outputs|hidpi|hdr` (60 windows, 3 outputs, 1.5 scale, HDR). `stress-batch` uses contention vetoes, scaling lag, frame pacing and input-to-photon. Single-factor controls are all-off. ABBA requires all four runs. Nonpositive gauges use absolute differences.
+`just bench-stress` reports panel CPU/wakeups per phase. `--quick` shrinks; `--smoke` runs ~10 s. `--only NAME` selects `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify`, journeys, `contend-cpu|io|mem` or `scale-windows|outputs|hidpi|hdr` (60 windows, 3 outputs, 1.5 scale, HDR). `stress-batch` uses contention vetoes, scaling lag, frame pacing and input-to-photon. Single-factor controls run all-off; ABBA requires four runs; nonpositive gauges use absolute diffs.
 
-Mixed uses private buses for `--panel-services` (`panel-fixtures`), `--zerotier` (`stilra-fakes zerotier`) and `--notify-burst` (`stilra-notify` toasts). Omit with `--no-services`.
+Mixed uses private buses for `--panel-services`, `--zerotier` and `--notify-burst` (`--no-services` omits).
 
 ## Simulated display
 
@@ -40,3 +40,5 @@ Mixed uses private buses for `--panel-services` (`panel-fixtures`), `--zerotier`
 HDR journeys need a render node and dma-buf. Frame callbacks mark `mapped`; first-commit feedback reports presentation separately. Physical luminance is unmeasured. Reuse buffers only on release. WM leaves `layer:wallpaper` SHM pools unpinned and drops idle row-diff scratch when quiet.
 
 `overlay-translucent-blend` and `vrr-cursor-only` stay off unless `STILRA_OPT_HW=1`.
+
+- Wakeups: `STAGING_IDLE` active-stream backoff (1 s cap, 100 ms idle), 250 ms `SHM_HOLD`, 10 Hz notification bar, quiet maintenance wakes skip `before_draw`/`flush_clients`.

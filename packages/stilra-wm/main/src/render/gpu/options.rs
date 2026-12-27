@@ -12,13 +12,16 @@ impl State {
         }
     }
 
-    pub(super) fn gpu_staging_idle(&mut self, poll: &Poll) {
+    /// Returns `true` if staging expiry triggered device-loss recovery.
+    pub(crate) fn gpu_staging_idle(&mut self, poll: &Poll) -> bool {
         if let Some(gpu) = &mut self.render.gpu
             && let Err(error) = gpu.core.staging.expire(&mut gpu.core.canvas)
             && let Some(gpu) = self.render.gpu.take()
         {
             self.gpu_lost(gpu, error, poll);
+            return true;
         }
+        false
     }
 
     /// Composition submit ID for a successful GPU primary present.
