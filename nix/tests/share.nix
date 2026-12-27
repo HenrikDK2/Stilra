@@ -107,7 +107,7 @@ in pkgs.testers.runNixOSTest {
         )
 
 
-    def samba_account_state(account: str) -> dict[str, bool | None]:
+    def samba_account_state(account: str) -> dict[str, bool | int | None]:
         flags = r"""
             /^Account Flags:/ {
                 rows++
@@ -118,9 +118,16 @@ in pkgs.testers.runNixOSTest {
                     locked = index($0, "L") > 0
                 }
             }
+            /^Bad password count[[:blank:]]*:/ {
+                count_rows++
+                sub(/^Bad password count[[:blank:]]*:[[:blank:]]*/, "")
+                sub(/[[:blank:]]*$/, "")
+                if ($0 ~ /^[0-9]+$/ && length($0) <= 5 && $0 + 0 <= 65535) bad_count = $0
+            }
             END {
-                if (rows == 1 && valid) printf "present %d %d\n", disabled, locked
-                else print "flags-unreadable"
+                if (rows == 1 && valid) printf "present %d %d", disabled, locked
+                else printf "present - -"
+                printf " %s\n", count_rows == 1 && length(bad_count) ? bad_count : "-"
             }
         """
         query = f"{PDBEDIT} -L -v -u {quote(account)}"
@@ -129,17 +136,22 @@ in pkgs.testers.runNixOSTest {
             'elif printf "%s\\n" "$record" | grep -Fx "Username not found!" >/dev/null; '
             'then echo not-found; else echo query-failed; fi',
         )
-        state: dict[str, bool | None] = {"exists": None, "disabled": None, "locked": None}
+        state: dict[str, bool | int | None] = {
+            "exists": None, "disabled": None, "locked": None, "bad_password_count": None,
+        }
         if status != 0:
             return state
 
         summary = result.strip()
         if summary == "not-found":
             state["exists"] = False
-        elif summary == "flags-unreadable":
-            state["exists"] = True
-        elif match := re.fullmatch(r"present ([01]) ([01])", summary):
-            state = {"exists": True, "disabled": match[1] == "1", "locked": match[2] == "1"}
+        elif match := re.fullmatch(r"present ([01-]) ([01-]) (-|[0-9]{1,5})", summary):
+            state = {
+                "exists": True,
+                "disabled": None if match[1] == "-" else match[1] == "1",
+                "locked": None if match[2] == "-" else match[2] == "1",
+                "bad_password_count": None if match[3] == "-" else int(match[3]),
+            }
         return state
 
 
@@ -157,12 +169,89 @@ in pkgs.testers.runNixOSTest {
         return int(value) if status == 0 and re.fullmatch(r"[0-9]{1,10}", value) else None
 
 
-    def wait_for_samba_lockout(account: str) -> None:
-        last: dict[str, bool | None] = {"exists": None, "disabled": None, "locked": None}
+    def lockout_observation_time() -> str | None:
+        try:
+            status, value = server.execute("date +%s.%N", timeout=timedelta(seconds=5))
+        except Exception:
+            return None
+        value = value.strip()
+        return value if status == 0 and re.fullmatch(r"[0-9]{1,12}\.[0-9]{9}", value) else None
+
+
+    def samba_lockout_events(
+        account: str, since: str | None, until: str | None
+    ) -> dict[str, int] | None:
+        if since is None or until is None:
+            return None
+
+        counters = {
+            "samba_auth_messages": 0,
+            "account_audits_outside_unit": 0,
+            "account_wrong_password": 0,
+            "account_locked_out": 0,
+            "account_success": 0,
+            "account_other_status": 0,
+            "guard_events": 0,
+            "account_guard_lockouts": 0,
+            "firewall_refusals": 0,
+        }
+        count_events = r"""
+            reduce inputs as $event ($counters;
+                (($event.MESSAGE | strings) // "") as $message
+                | if $event._SYSTEMD_UNIT == "stilra-share-guard.service" then
+                    .guard_events += 1
+                    | if $event.SYSLOG_IDENTIFIER == "stilra-share-guard"
+                         and $message == ($account + " locked out")
+                      then .account_guard_lockouts += 1 else . end
+                  elif $event._TRANSPORT == "kernel" then
+                    if $message | startswith("stilra-share refused: ")
+                    then .firewall_refusals += 1 else . end
+                  elif $event._SYSTEMD_UNIT == "samba-smbd.service" or $event._COMM == "smbd" then
+                    ($message | sub("^\\s*JSON Authentication: "; "")) as $payload
+                    | if $message == $payload then . else
+                        .samba_auth_messages += 1
+                        | (($payload | fromjson? | objects | select(.type == "Authentication")
+                            | .Authentication | objects) // {}) as $auth
+                        | if (($auth.clientAccount | strings | ascii_downcase) // "") != $account then .
+                          elif $event._SYSTEMD_UNIT != "samba-smbd.service" then .account_audits_outside_unit += 1
+                          elif $auth.status == "NT_STATUS_WRONG_PASSWORD" then .account_wrong_password += 1
+                          elif $auth.status == "NT_STATUS_ACCOUNT_LOCKED_OUT" then .account_locked_out += 1
+                          elif $auth.status == "NT_STATUS_OK" then .account_success += 1
+                          else .account_other_status += 1 end
+                      end
+                  else . end)
+        """
+        status, result = server.execute(
+            f"journalctl -b --since=@{quote(since)} --until=@{quote(until)} --no-pager -o json "
+            "--output-fields=MESSAGE,_SYSTEMD_UNIT,_COMM,SYSLOG_IDENTIFIER,_TRANSPORT "
+            "_SYSTEMD_UNIT=samba-smbd.service + _COMM=smbd + "
+            "_SYSTEMD_UNIT=stilra-share-guard.service + _TRANSPORT=kernel 2>/dev/null | "
+            f"jq -cn --arg account {quote(account.lower())} --argjson counters {quote(json.dumps(counters))} "
+            f"{quote(count_events)} 2>/dev/null",
+            timeout=timedelta(seconds=5),
+        )
+        if status != 0:
+            return None
+
+        observed = json.loads(result)
+        if (isinstance(observed, dict) and observed.keys() == counters.keys()
+            and all(type(count) is int and count >= 0 for count in observed.values())):
+            return observed
+        return None
+
+
+    def wait_for_samba_lockout(account: str, observed_since: str | None) -> None:
+        last: dict[str, bool | int | None] = {
+            "exists": None, "disabled": None, "locked": None, "bad_password_count": None,
+        }
+        peak_bad_count: int | None = None
 
         def locked(_last_try: bool) -> bool:
-            nonlocal last
+            nonlocal last, peak_bad_count
             last = samba_account_state(account)
+            count = last["bad_password_count"]
+            if type(count) is int:
+                peak_bad_count = count if peak_bad_count is None else max(peak_bad_count, count)
             return last["locked"] is True
 
         # Use the driver's existing observation window with an unlogged query.
@@ -170,7 +259,14 @@ in pkgs.testers.runNixOSTest {
             with server.nested("waiting for Samba account lockout"):
                 retry(locked)
         except Exception:
-            print(f"Samba lockout account state {json.dumps(last)}")
+            observed_until = lockout_observation_time()
+            state = last | {"peak_bad_password_count": peak_bad_count}
+            print(f"Samba lockout account state {json.dumps(state)}")
+            try:
+                events = samba_lockout_events(account, observed_since, observed_until)
+                print(f"Share lockout event counts {json.dumps(events)}")
+            except Exception as error:
+                print(f"Could not count lockout events ({type(error).__name__})")
             try:
                 health = {}
                 for unit in ("samba-smbd.service", "stilra-share-guard.service"):
@@ -691,9 +787,10 @@ in pkgs.testers.runNixOSTest {
                 server.succeed(cmd, timeout=timedelta(seconds=5))
 
     with subtest("two lockouts within a day disable the person and ban the sources"):
+        observed_since = lockout_observation_time()
         for _ in range(5):
             lan.fail(smb(lan, anna, "wrong"))
-        wait_for_samba_lockout(anna)
+        wait_for_samba_lockout(anna, observed_since)
         server.wait_until_succeeds(
             "grep -l 'Sign-in paused' /run/stilra-share-guard/notify/1000/*.json"
         )
