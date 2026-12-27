@@ -8,6 +8,10 @@ use super::{Visible, cover, pixels};
 use crate::{animation::Visual, render::animated::Placement};
 use wm_core::layout::Rect;
 
+fn placed(surface: &crate::state::Surface) -> (i8, &crate::state::Surface, Placement) {
+    (0, surface, Placement::of(surface).unwrap())
+}
+
 #[stilra_unit::test]
 fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
@@ -31,9 +35,6 @@ fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
     });
     let mut visibility = Visible::default();
     let backdrops = Backdrops::new();
-    fn placed(surface: &crate::state::Surface) -> (i8, &crate::state::Surface, Placement) {
-        (0, surface, Placement::of(surface).unwrap())
-    }
     visibility.compute(&state, &[placed(&state.surfaces[0])], damage, &backdrops);
     assert_eq!(
         visibility.open.iter().copied().map(pixels).sum::<u64>(),

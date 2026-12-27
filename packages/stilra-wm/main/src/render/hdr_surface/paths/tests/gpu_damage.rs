@@ -69,7 +69,7 @@ fn plan_marks_gpu_upload_damage_when_renderer_is_taken_from_state() {
     state.set_reference_white(604);
     let mut gpu = state.render.gpu.take().unwrap();
     assert!(state.render.gpu.is_none());
-    assert!(gpu.core.damage.get(&id).is_none());
+    assert!(!gpu.core.damage.contains_key(&id));
 
     plan(&mut state, Some(&mut gpu));
     let uploaded = gpu.core.damage.get(&id);
