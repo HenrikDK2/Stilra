@@ -6,16 +6,16 @@ use std::{
     fs, io,
     os::unix::{ffi::OsStrExt, fs::MetadataExt},
     path::Path,
-    time::{Duration, Instant},
 };
 
 use stilra_desktop_search::path_search::{
     Activity, EntryKind, Match, Metadata, Quality, Query, fold_text,
 };
+use stilra_sys::time::monotonic_ns;
 
 use super::{SearchUpdate, desktop::DesktopMeta, search_row};
 
-const STREAM_INTERVAL: Duration = Duration::from_millis(40);
+const STREAM_INTERVAL_NS: u64 = 40_000_000;
 const STREAM_VISITED: usize = 2048;
 const STREAM_SNAPSHOT_CAP: usize = 512;
 
@@ -75,7 +75,7 @@ pub(super) struct Collector<'a> {
     published_any: bool,
     dirty: bool,
     visited: usize,
-    last_publish: Instant,
+    last_publish_ns: u64,
 }
 
 impl<'a> Collector<'a> {
@@ -87,7 +87,7 @@ impl<'a> Collector<'a> {
             published_any: false,
             dirty: false,
             visited: 0,
-            last_publish: Instant::now(),
+            last_publish_ns: monotonic_ns(),
         }
     }
 
@@ -109,7 +109,7 @@ impl<'a> Collector<'a> {
             self.published_any = true;
             self.dirty = false;
             self.visited = 0;
-            self.last_publish = Instant::now();
+            self.last_publish_ns = monotonic_ns();
         }
 
         self.matches.insert(hit, metadata);
@@ -124,7 +124,8 @@ impl<'a> Collector<'a> {
         self.visited += 1;
         if self.params.publish_first
             && self.dirty
-            && (self.visited >= STREAM_VISITED || self.last_publish.elapsed() >= STREAM_INTERVAL)
+            && (self.visited >= STREAM_VISITED
+                || monotonic_ns().saturating_sub(self.last_publish_ns) >= STREAM_INTERVAL_NS)
         {
             self.publish_snapshot(base_unreadable, report);
         }
@@ -156,7 +157,7 @@ impl<'a> Collector<'a> {
         self.published_any = true;
         self.dirty = false;
         self.visited = 0;
-        self.last_publish = Instant::now();
+        self.last_publish_ns = monotonic_ns();
     }
 
     pub(super) fn finish(
