@@ -18,11 +18,21 @@ use wm_core::layout::Rect;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
+/// Per-frame parameters for binding an imported dma-buf.
+#[derive(Clone, Copy)]
+pub(crate) struct Bind {
+    pub(crate) alpha: bool,
+    pub(crate) refresh: bool,
+    pub(crate) white: f32,
+}
+
 /// What a shadow texture holds, besides the buffer contents.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Drawn {
     /// The source description it was converted from.
     source: ColorDescription,
+    /// Destination SDR reference white in cd/m², encoded as `f32::to_bits`.
+    white_bits: u32,
     /// Transparent: a linear-light overlay paints over its SDR backdrop.
     clear: bool,
     alpha: bool,
@@ -64,8 +74,13 @@ pub(super) fn source(surface: &Surface) -> ColorDescription {
 }
 
 /// Push constants converting `source` to the SDR shadow, as `hdr_mirror` does.
-pub(super) fn transform(source: &ColorDescription, alpha: bool, clear: bool) -> shaders::Color {
-    let dst = ColorDescription::default();
+pub(super) fn transform(
+    source: &ColorDescription,
+    alpha: bool,
+    clear: bool,
+    white: f32,
+) -> shaders::Color {
+    let dst = crate::render::hdr_surface::sdr_description(white);
     let transform = Transform::from_surface(source, &dst, Options::default());
     let mut color = super::super::hdr::shader(&transform, !alpha);
 
@@ -77,11 +92,11 @@ pub(super) fn transform(source: &ColorDescription, alpha: bool, clear: bool) -> 
 }
 
 /// Redraws the shadow of `surface`, whose buffer this frame samples as its
-/// native texture, when `refresh`, a new target or a changed source asks for it.
+/// native texture, when `bind.refresh`, a new target or a changed source asks for it.
 pub(super) fn draw(
     uploads: &mut Uploads<'_>,
     surface: &Surface,
-    refresh: bool,
+    bind: Bind,
     shadows: &mut HashMap<u32, Drawn>,
 ) -> Result<()> {
     let (width, height) = (surface.image.w as u32, surface.image.h as u32);
@@ -101,8 +116,12 @@ pub(super) fn draw(
     let _shadow = stilra_trace::profile::span!("shadow");
     let fresh = uploads.shadow_target(surface.id, width, height)?;
 
+    let white = crate::render::hdr_surface::sdr_description(bind.white)
+        .luminance
+        .reference_white;
     let drawn = Drawn {
         source: source(surface),
+        white_bits: white.to_bits(),
         clear,
         alpha: surface.image.alpha,
     };
@@ -110,11 +129,11 @@ pub(super) fn draw(
     // A cleared shadow holds no pixels of the buffer, so new commits keep it.
     let unchanged = shadows.get(&surface.id) == Some(&drawn);
 
-    if !fresh && unchanged && (clear || !refresh) {
+    if !fresh && unchanged && (clear || !bind.refresh) {
         return Ok(());
     }
 
-    let mut color = transform(&drawn.source, drawn.alpha, drawn.clear);
+    let mut color = transform(&drawn.source, drawn.alpha, drawn.clear, white);
     let target = converted_area(surface, (0, 0), &mut color).map(area);
     let native = super::super::hdr::native_texture(surface.id);
     uploads.convert_in(native, surface.id, target, &color)?;

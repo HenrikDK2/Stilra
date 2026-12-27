@@ -52,14 +52,14 @@ fn scrgb_buffers_read_back_as_pq_light() {
         return eprintln!("skipped: no FP16 texture");
     }
     uploads.write(1, area, &bars(), &[]).unwrap();
-    let color = read_color(&ColorDescription::scrgb(), false);
+    let white = pq_copy().luminance.reference_white;
+    let color = read_color(&ColorDescription::scrgb(), false, white);
     uploads.read_pq((1, 2), (WIDTH, HEIGHT), &color).unwrap();
     let mut paint = uploads.paint();
     paint.overwrite(area, [0.; 4]).unwrap();
     drop(paint.submit().unwrap());
     canvas.completed().unwrap();
     let bytes = canvas.take_pq(2).unwrap().expect("ten-bit copy").to_vec();
-    let white = pq_copy().luminance.reference_white;
 
     for (bar, value) in VALUES.iter().enumerate() {
         let x = bar * WIDTH as usize / VALUES.len() + 1;
@@ -75,4 +75,13 @@ fn scrgb_buffers_read_back_as_pq_light() {
             );
         }
     }
+}
+
+#[stilra_unit::test]
+fn scrgb_read_color_anchors_to_output_reference_white() {
+    let scrgb = ColorDescription::scrgb();
+    let at_203 = read_color(&scrgb, false, 203.);
+    let at_604 = read_color(&scrgb, false, 604.);
+    assert_eq!(at_203.src[0], 203.);
+    assert_eq!(at_604.src[0], 604.);
 }

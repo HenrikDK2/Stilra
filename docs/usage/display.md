@@ -30,7 +30,7 @@ Bilinear filtering preserves 1/256-pixel crops, rounding once across transforms.
 
 Unsupported displays/GPUs/drivers use SDR. [Verify HDR](../development/testing.md); [HDR CLI](cli.md#desktop-commands).
 Auto HDR ignores covered content, respects cooldowns. scRGB keeps highlights.
-Previews/captures keep native HDR; peak clipping needs composition. Vulkan provides a 10-bpc Gamma 2.2 `hdr_scene` (`A2B10G10R10`) pass with PQ scanout and on-demand SDR capture.
+Previews/captures keep native HDR; SDR shadows/screenshots follow output white; peak clipping needs composition. Vulkan provides a 10-bpc Gamma 2.2 `hdr_scene` (`A2B10G10R10`) pass with PQ scanout and on-demand SDR capture.
 
 ## Color management
 

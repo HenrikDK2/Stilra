@@ -57,10 +57,12 @@ impl Parts<'_> {
 
         // Client dma-bufs are sampled in place; nothing to upload.
         let damaged = damage.is_some_and(|damage| !damage.is_empty());
-        if self
-            .imports
-            .bind(uploads, surf, (alpha, damaged || repaint))?
-        {
+        let bind = dmabuf::Bind {
+            alpha,
+            refresh: damaged || repaint,
+            white: crate::render::hdr_surface::shadow_white(state, surf),
+        };
+        if self.imports.bind(uploads, surf, bind)? {
             self.damage.remove(&surf.id);
             return Ok(());
         }

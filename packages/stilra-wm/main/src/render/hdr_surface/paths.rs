@@ -154,6 +154,14 @@ fn has_captured_hdr(state: &State) -> bool {
 /// Ensures a captured HDR surface keeps its SDR shadow marked active and
 /// mirrored synchronously, even before the next display compose runs.
 pub(crate) fn ensure_shadow(state: &mut State, index: usize) {
+    let Some(white) = state
+        .surfaces
+        .get(index)
+        .map(|w| super::shadow_white(state, w))
+    else {
+        return;
+    };
+
     let pool = state.shm.pool.as_ref();
     let Some(w) = state.surfaces.get_mut(index) else {
         return;
@@ -170,8 +178,11 @@ pub(crate) fn ensure_shadow(state: &mut State, index: usize) {
     h.shadow.set(true);
     state.hdr.active = true;
 
-    if h.stale && !h.is_gpu() {
-        mirror_full(w, pool);
+    if (h.stale || h.shadow_mismatch(w.image.ten_bit, white)) && !h.is_gpu() {
+        mirror_full(w, white, pool);
+        if let Some(gpu) = &mut state.render.gpu {
+            gpu.damage_full(w);
+        }
     }
 }
 
@@ -191,7 +202,7 @@ pub(crate) fn release_shadow(state: &mut State, index: usize) {
     }
 }
 
-fn mirror_full(w: &mut Surface, pool: Option<&stilra_sys_dmabuf::pool::Pool>) {
+fn mirror_full(w: &mut Surface, white: f32, pool: Option<&stilra_sys_dmabuf::pool::Pool>) {
     let Some(h) = &mut w.image.hdr else {
         return;
     };
@@ -202,6 +213,7 @@ fn mirror_full(w: &mut Surface, pool: Option<&stilra_sys_dmabuf::pool::Pool>) {
         stride: w.image.w as usize,
         ten_bit: w.image.ten_bit,
         alpha: w.image.alpha,
+        white,
     };
 
     let full = Rect::new(0, 0, w.image.w, w.image.h);
@@ -213,9 +225,12 @@ fn mirror_full(w: &mut Surface, pool: Option<&stilra_sys_dmabuf::pool::Pool>) {
 /// fall back to it or feed a window capture.
 fn prepare_shadows(state: &mut State) -> bool {
     let mut captured_hdr = false;
-    let pool = state.shm.pool.as_ref();
 
-    for w in &mut state.surfaces {
+    for index in 0..state.surfaces.len() {
+        let white = super::shadow_white(state, &state.surfaces[index]);
+        let pool = state.shm.pool.as_ref();
+        let w = &mut state.surfaces[index];
+
         if let Some(h) = &w.image.hdr
             && hdr_content(&h.source)
         {
@@ -239,11 +254,14 @@ fn prepare_shadows(state: &mut State) -> bool {
 
         if let Some(h) = &w.image.hdr
             && (w.rect.is_some() || w.visual.is_some() || w.captured)
-            && h.stale
+            && (h.stale || h.shadow_mismatch(w.image.ten_bit, white))
             && h.shadow.get()
             && !h.is_gpu()
         {
-            mirror_full(w, pool);
+            mirror_full(w, white, pool);
+            if let Some(gpu) = &mut state.render.gpu {
+                gpu.damage_full(w);
+            }
         }
     }
 

@@ -329,7 +329,7 @@ fn swap(
             state.in_view(output, |state| {
                 head.install(prepared, state);
                 planes.install(state);
-                if state.render.output_color.take().is_some() {
+                if crate::render::output_color::stop(state).is_some() {
                     state.set_output_color(Default::default());
                 }
                 options.start_color(state, Some(&head.plan), "kms");

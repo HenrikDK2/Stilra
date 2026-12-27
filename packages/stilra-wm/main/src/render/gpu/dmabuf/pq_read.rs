@@ -30,6 +30,15 @@ pub(super) fn pq_copy() -> &'static ColorDescription {
     &PQ_COPY
 }
 
+/// BT.2020 PQ copy description anchoring relative sources (scRGB) to `white` cd/m².
+pub(super) fn pq_copy_at(white: f32) -> ColorDescription {
+    let mut pq = *pq_copy();
+    pq.luminance.reference_white = crate::render::hdr_surface::sdr_description(white)
+        .luminance
+        .reference_white;
+    pq
+}
+
 /// What `surface.pixels` hold: the PQ copy of a half-float buffer
 /// (`State::land_half_float`), otherwise the current description.
 pub(crate) fn pixels_color(surface: &Surface) -> &ColorDescription {
@@ -67,6 +76,7 @@ impl Imports {
         &mut self,
         uploads: &mut Uploads<'_>,
         surface: &Surface,
+        white: f32,
     ) -> Result<()> {
         if self.stale.get(&surface.id) != Some(&Sampling::Convert)
             || !self.reads.wanted.remove(&surface.id)
@@ -78,7 +88,7 @@ impl Imports {
             return Ok(());
         };
 
-        let color = read_color(&shadow::source(surface), surface.image.alpha);
+        let color = read_color(&shadow::source(surface), surface.image.alpha, white);
         let native = super::super::hdr::native_texture(surface.id);
         // Readers resample the copy as they would the buffer, which may be shown scaled.
         let Some(size) = buffer
@@ -95,8 +105,9 @@ impl Imports {
 }
 
 /// Push constants rendering a buffer of description `source` into its PQ copy.
-fn read_color(source: &ColorDescription, alpha: bool) -> shaders::Color {
-    let transform = Transform::from_surface(source, pq_copy(), Options::default());
+fn read_color(source: &ColorDescription, alpha: bool, white: f32) -> shaders::Color {
+    let dst = pq_copy_at(white);
+    let transform = Transform::from_surface(source, &dst, Options::default());
     super::super::hdr::shader(&transform, !alpha)
 }
 

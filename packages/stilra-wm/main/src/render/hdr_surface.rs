@@ -12,6 +12,7 @@ use crate::state::{PixelStorage, State, Surface};
 
 use mirror::{Shadow, mirror};
 pub(crate) use paths::{ensure_shadow, plan, release_shadow};
+pub(crate) use pixels::{sdr_description, shadow_white};
 use std::cell::{Cell, RefCell};
 use stilra_color::{ColorDescription, Rows, Transfer};
 use stilra_sys_dmabuf::pool::Pool;
@@ -21,7 +22,7 @@ pub(crate) struct Image {
     raw: PixelStorage,
     raw_rows: Vec<Option<[u8; 4]>>,
     source: ColorDescription,
-    fallback: Option<(bool, Rows)>,
+    fallback: Option<(bool, u32, Rows)>,
     stale: bool,
     /// The renderer converts the sampled buffer; `raw` stays empty (`gpu::converted`).
     gpu: bool,
@@ -88,6 +89,25 @@ impl Image {
     fn swap(&mut self, pixels: &mut PixelStorage, rows: &mut Vec<Option<[u8; 4]>>) {
         std::mem::swap(&mut self.raw, pixels);
         std::mem::swap(&mut self.raw_rows, rows);
+    }
+
+    pub(super) fn shadow_mismatch(&self, ten_bit: bool, white: f32) -> bool {
+        let bits = sdr_description(white).luminance.reference_white.to_bits();
+        self.fallback
+            .as_ref()
+            .is_none_or(|(ten, cached, _)| *ten != ten_bit || *cached != bits)
+    }
+}
+
+/// Marks cached CPU HDR shadows stale after an output reference-white or HDR mode change.
+pub(crate) fn invalidate_shadows(state: &mut State) {
+    for surface in &mut state.surfaces {
+        let Some(image) = surface.image.hdr.as_deref_mut() else {
+            continue;
+        };
+        if hdr_content(&image.source) {
+            image.stale = true;
+        }
     }
 }
 
@@ -163,11 +183,13 @@ pub(crate) fn import(s: &mut State, index: usize) {
         // A half-float buffer's pixels are its PQ copy (`gpu::dmabuf::pq_read`).
         *crate::gpu::dmabuf::pixels_color(w)
     };
+
+    let white = shadow_white(s, w);
     let pool = s.shm.pool.as_ref();
     let surface = &mut s.surfaces[index];
     surface.materialize_scaled_pixels();
     surface.scaling.gpu_pixels = None;
-    finish(surface, src, &mut s.hdr.active, pool);
+    finish(surface, src, white, &mut s.hdr.active, pool);
 }
 
 // Restore the native image before shm applies possibly partial damage.
@@ -202,7 +224,13 @@ pub(crate) fn park(surface: &mut Surface) {
     std::mem::swap(&mut h.raw_rows, &mut surface.image.solid_rows);
 }
 
-fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Option<&Pool>) {
+fn finish(
+    s: &mut Surface,
+    src: ColorDescription,
+    white: f32,
+    active: &mut bool,
+    pool: Option<&Pool>,
+) {
     if !s.mapped {
         s.image.hdr = None;
         return;
@@ -246,17 +274,19 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
     s.image.solid_rows.resize(image.raw_rows.len(), None);
 
     if !hdr_content(&src) || image.shadow.get() || s.captured {
-        if image.stale {
+        if image.stale || image.shadow_mismatch(s.image.ten_bit, white) {
             let shadow = Shadow {
                 pixels: &mut s.image.pixels,
                 solid_rows: &mut s.image.solid_rows,
                 stride,
                 ten_bit: s.image.ten_bit,
                 alpha: s.image.alpha,
+                white,
             };
 
             mirror(image, shadow, full, pool);
             image.stale = false;
+            s.damage.add(full);
         } else {
             for area in s.damage.iter() {
                 let shadow = Shadow {
@@ -265,6 +295,7 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
                     stride,
                     ten_bit: s.image.ten_bit,
                     alpha: s.image.alpha,
+                    white,
                 };
 
                 mirror(image, shadow, area.clip(full), pool);

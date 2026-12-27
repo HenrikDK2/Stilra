@@ -17,7 +17,7 @@ use color::sampling;
 pub(crate) use color::{Sampling, refresh_color, restore_color_pixels};
 pub(crate) use placement::keeps_sampling;
 pub(crate) use pq_read::{land_reads, pixels_color, read_half_float};
-pub(crate) use shadow::converted_area;
+pub(crate) use shadow::{Bind, converted_area};
 use std::collections::HashMap;
 use stilra_sys_vulkan::vk::{
     Canvas, DmabufDraw, DmabufTexture, Uploads, WriteFence,
@@ -119,7 +119,7 @@ impl Imports {
         &mut self,
         uploads: &mut Uploads<'_>,
         surface: &Surface,
-        (alpha, refresh): (bool, bool),
+        bind: Bind,
     ) -> std::io::Result<bool> {
         let Some(&mode) = self.stale.get(&surface.id) else {
             return Ok(false);
@@ -166,7 +166,7 @@ impl Imports {
             id,
             texture,
             DmabufDraw {
-                alpha,
+                alpha: bind.alpha,
                 signal_gain,
                 writes,
                 crop,
@@ -175,8 +175,8 @@ impl Imports {
         )?;
 
         if mode == Sampling::Convert {
-            shadow::draw(uploads, surface, refresh, &mut self.shadows)?;
-            self.record_read(uploads, surface)?;
+            shadow::draw(uploads, surface, bind, &mut self.shadows)?;
+            self.record_read(uploads, surface, bind.white)?;
         }
 
         stilra_trace::profile::instant!("surface-zero-copy", [surface.id.into(), 0, 0, 0]);

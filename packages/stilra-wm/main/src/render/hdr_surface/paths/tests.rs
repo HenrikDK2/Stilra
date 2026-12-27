@@ -268,3 +268,35 @@ fn off_workspace_captured_hdr_surface_populates_shadow_after_hdr_inactive() {
     state.note_hdr_visibility();
     assert!(state.hdr.active);
 }
+
+#[stilra_unit::test]
+fn reference_white_change_and_hdr_stop_remirror_cpu_shadow() {
+    let (display, mut state, _client) = hdr_state();
+    let rect = Rect::new(0, 0, 8, 8);
+    setup_hdr_surface(&mut state, 1, rect, false);
+    attach_output_stream(&display, &mut state, XRGB8888);
+    state.dirty.add(rect);
+    plan(&mut state);
+
+    let at_203 = state.surfaces[1].image.pixels[0..4].to_vec();
+    assert!(!state.surfaces[1].image.hdr.as_ref().unwrap().stale);
+
+    // Raising output reference white to 604 nits invalidates the cached shadow and remirrors darker.
+    state.set_reference_white(604);
+    assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
+    plan(&mut state);
+    let at_604 = state.surfaces[1].image.pixels[0..4].to_vec();
+    assert!(!state.surfaces[1].image.hdr.as_ref().unwrap().stale);
+    assert!(
+        at_604[0] < at_203[0],
+        "expected darker shadow at 604 nits: {at_604:?} vs {at_203:?}"
+    );
+
+    // Stopping HDR invalidates again and restores the 203-nit SDR shadow.
+    assert!(crate::render::output_color::stop(&mut state).is_some());
+    assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
+    state.dirty.add(rect);
+    plan(&mut state);
+    assert!(!state.surfaces[1].image.hdr.as_ref().unwrap().stale);
+    assert_eq!(&state.surfaces[1].image.pixels[0..4], at_203.as_slice());
+}

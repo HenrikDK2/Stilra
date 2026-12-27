@@ -164,7 +164,7 @@ fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes:
     planes.install(state);
     state.display_replaced(session.head.output, size, plan.refresh_mhz());
 
-    if plan.color.hdr.is_none() && state.render.output_color.take().is_some() {
+    if plan.color.hdr.is_none() && crate::render::output_color::stop(state).is_some() {
         state.set_output_color(Default::default());
     }
 

@@ -1,9 +1,55 @@
 //! Row conversion from native HDR pixels to the SDR shadow.
+use crate::render::animated::Placement;
+use crate::state::{State, Surface};
 use stilra_color::{ColorDescription, Options, Rows, Transform};
 
-pub(super) fn sdr_rows(source: &ColorDescription, ten_bit: bool) -> Rows {
-    let transfer =
-        Transform::from_surface(source, &ColorDescription::default(), Options::default());
+/// Default SDR description anchored to `white` cd/m², clamped defensively.
+pub(crate) fn sdr_description(white: f32) -> ColorDescription {
+    let default = ColorDescription::default();
+    let white = if white.is_finite() {
+        white.clamp(1., 10_000.)
+    } else {
+        default.luminance.reference_white
+    };
+
+    default.with_reference_white(white)
+}
+
+/// Destination SDR reference white in cd/m² for `surface`'s SDR shadow.
+pub(crate) fn shadow_white(state: &State, surface: &Surface) -> f32 {
+    let default = ColorDescription::default().luminance.reference_white;
+    let Some(output) = &state.render.output_color else {
+        return default;
+    };
+
+    let white = if !state.mixed_hdr() {
+        output.description.luminance.reference_white
+    } else {
+        let on_hdr = if let Some(place) = Placement::of(surface) {
+            let rect = place.image.clip(place.content);
+            state
+                .outputs
+                .iter()
+                .any(|o| o.hdr && !rect.clip(o.canvas).is_empty())
+        } else {
+            surface
+                .output
+                .is_some_and(|id| state.outputs.iter().any(|o| o.id == id && o.hdr))
+        };
+
+        if on_hdr {
+            output.description.luminance.reference_white
+        } else {
+            default
+        }
+    };
+
+    sdr_description(white).luminance.reference_white
+}
+
+pub(super) fn sdr_rows(source: &ColorDescription, ten_bit: bool, white: f32) -> Rows {
+    let dst = sdr_description(white);
+    let transfer = Transform::from_surface(source, &dst, Options::default());
     if ten_bit {
         transfer.rows10()
     } else {
@@ -12,48 +58,4 @@ pub(super) fn sdr_rows(source: &ColorDescription, ten_bit: bool) -> Rows {
 }
 
 #[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
-fn sdr_mirror_matches_the_conversion_with_pq_kernels_attached() {
-    use crate::{
-        render::hdr_surface::{
-            Image,
-            mirror::{Shadow, mirror},
-        },
-        state::PixelStorage,
-    };
-    use stilra_color::Transfer;
-    use wm_core::layout::Rect;
-
-    let source = ColorDescription {
-        transfer: Transfer::Pq,
-        ..ColorDescription::scrgb()
-    };
-    let mut image = Image::new(source);
-    let raw = [0x8005_0d20u32, 0xffc0_a080, 0xff84_4640, 0xff19_3f40];
-    let bytes = raw.map(u32::to_le_bytes);
-    image.raw = PixelStorage::new(16);
-    image.raw.copy_from_slice(bytes.as_flattened());
-    let mut output = PixelStorage::new(16);
-    mirror(
-        &mut image,
-        Shadow {
-            pixels: &mut output,
-            solid_rows: &mut [],
-            stride: 4,
-            ten_bit: false,
-            alpha: true,
-        },
-        Rect::new(0, 0, 4, 1),
-        None,
-    );
-
-    let convert =
-        Transform::from_surface(&source, &ColorDescription::default(), Options::default());
-    let legacy = convert.rows().with_kernels(
-        stilra_sys_pixels::color_hdr::hdr,
-        stilra_sys_pixels::color_hdr::hdr_over,
-    );
-    let mut expected = [0; 4];
-    legacy.argb8888(&raw, &mut expected, true);
-    assert_eq!(&output[..], expected.map(u32::to_le_bytes).as_flattened());
-}
+mod tests;

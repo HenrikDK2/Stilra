@@ -86,9 +86,17 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
         gamut_text(&native)
     );
     s.trace.push(Event::OutputColor(white, source.as_str()));
+    super::hdr_surface::invalidate_shadows(s);
     s.refresh_indicator_colors();
     s.dirty.add(s.bounds());
     s.night_configure(night);
+}
+
+/// Ends the HDR output stage and invalidates cached HDR shadows.
+pub(crate) fn stop(state: &mut State) -> Option<Box<OutputColor>> {
+    let previous = state.render.output_color.take()?;
+    super::hdr_surface::invalidate_shadows(state);
+    Some(previous)
 }
 
 /// Config reload: the config becomes the base again and drops panel overrides. `settings`
@@ -170,6 +178,8 @@ pub(super) fn apply(s: &mut State, settings: Settings, runtime: bool) {
                     != profile.as_ref().filter(|p| p.has_lut())))
     {
         let described = output.description != description;
+        let white_changed = output.description.luminance.reference_white.to_bits()
+            != description.luminance.reference_white.to_bits();
         output.rows = kernel(
             white,
             options(&settings.tuning, output.temperature, display, native.ok()),
@@ -187,6 +197,10 @@ pub(super) fn apply(s: &mut State, settings: Settings, runtime: bool) {
         output.tuning = settings.tuning;
         s.refresh_indicator_colors();
         s.dirty.add(s.bounds());
+
+        if white_changed {
+            super::hdr_surface::invalidate_shadows(s);
+        }
 
         if described {
             s.set_output_color(description);

@@ -203,7 +203,7 @@ impl State {
                     crate::backend::kms::Pixels::Memory(vec![0; self.frame_bytes() / 4].into());
                 start_with_target(self, settings.clone(), pixels);
             }
-        } else if self.render.output_color.take().is_some() {
+        } else if output_color::stop(self).is_some() {
             self.set_output_color(Default::default());
             output_color::start_sdr(self, settings.clone());
             self.dirty.add(self.bounds());

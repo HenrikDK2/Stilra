@@ -33,7 +33,7 @@ impl Head<'_> {
     /// The driver refused the HDR modeset: the connector and the plan become SDR
     /// with `reason`, and the frame is drawn again. Only for an HDR output.
     fn fall_back_to_sdr(&mut self, state: &mut State, reason: &str) -> Result<Drawn> {
-        let tuning = state.render.output_color.take().map(|color| color.tuning);
+        let tuning = crate::render::output_color::stop(state).map(|color| color.tuning);
         stilra_log::event!(
             self.warn_level,
             "kms",

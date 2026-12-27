@@ -5,7 +5,7 @@ mod scaled;
 
 use super::super::Sampling;
 use super::super::color::decide;
-use super::{places, transform};
+use super::{Drawn, places, transform};
 use crate::scale::surface::{Placement, Transform as Orientation};
 use std::rc::Rc;
 use stilra_color::{ColorDescription, Luminance, Options, Primaries, Transfer, Transform};
@@ -57,8 +57,8 @@ fn words(alpha: bool) -> Vec<u32> {
 }
 
 /// The shadow `hdr_mirror` writes for `words`.
-fn cpu(source: &ColorDescription, words: &[u32], alpha: bool) -> Vec<u32> {
-    let dst = ColorDescription::default();
+fn cpu(source: &ColorDescription, words: &[u32], alpha: bool, white: f32) -> Vec<u32> {
+    let dst = ColorDescription::default().with_reference_white(white);
     let rows = Transform::from_surface(source, &dst, Options::default()).rows10();
     let mut out = vec![0; words.len()];
     rows.argb8888(words, &mut out, alpha);
@@ -117,6 +117,7 @@ fn gpu_shadow_matches_the_cpu_conversion() {
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
     let mut canvas = Canvas::new(graphics, WIDTH, HEIGHT).unwrap();
 
+    let default_white = ColorDescription::default().luminance.reference_white;
     for (name, source) in [
         ("pq", pq()),
         ("hlg", hlg()),
@@ -124,8 +125,8 @@ fn gpu_shadow_matches_the_cpu_conversion() {
     ] {
         for alpha in [false, true] {
             let words = words(alpha);
-            let expected = cpu(&source, &words, alpha);
-            let color = transform(&source, alpha, false);
+            let expected = cpu(&source, &words, alpha, default_white);
+            let color = transform(&source, alpha, false, default_white);
             let drawn = gpu(&mut canvas, &words, alpha, &color);
             let (difference, index) = worst(&drawn, &expected);
             let distinct = expected
@@ -159,10 +160,66 @@ fn linear_light_overlays_leave_a_transparent_shadow() {
         &mut canvas,
         &words(true),
         true,
-        &transform(&pq(), true, true),
+        &transform(
+            &pq(),
+            true,
+            true,
+            ColorDescription::default().luminance.reference_white,
+        ),
     );
 
     assert!(drawn.iter().all(|word| *word == 0));
+}
+
+#[stilra_unit::test]
+fn gpu_shadow_transform_matches_604_nit_output_white_and_invalidates_drawn_key() {
+    let source = pq();
+    let dst_604 = ColorDescription::default().with_reference_white(604.);
+    let expected = crate::render::gpu::hdr::shader(
+        &Transform::from_surface(&source, &dst_604, Options::default()),
+        true,
+    );
+    let actual_604 = transform(&source, false, false, 604.);
+    let actual_203 = transform(&source, false, false, 203.);
+    assert_eq!(actual_604.dst, expected.dst);
+    assert_eq!(actual_604.tone, expected.tone);
+    assert_eq!(actual_604.rows, expected.rows);
+    assert_ne!(actual_604.dst, actual_203.dst);
+
+    let at_203 = Drawn {
+        source,
+        white_bits: 203f32.to_bits(),
+        clear: false,
+        alpha: false,
+    };
+    let at_604 = Drawn {
+        white_bits: 604f32.to_bits(),
+        ..at_203
+    };
+    assert_ne!(at_203, at_604);
+    assert_eq!(
+        Drawn {
+            white_bits: 203f32.to_bits(),
+            ..at_604
+        },
+        at_203
+    );
+
+    if let Ok(device) = Device::open(0) {
+        let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+        let mut canvas = Canvas::new(graphics, WIDTH, HEIGHT).unwrap();
+        let words = words(false);
+        let expected_cpu = cpu(&source, &words, false, 604.);
+        let drawn = gpu(&mut canvas, &words, false, &actual_604);
+        let (difference, index) = worst(&drawn, &expected_cpu);
+        assert!(
+            difference <= 1,
+            "pq at 604 nits: code difference {difference} at pixel {index}: \
+             GPU {:#010x}, CPU {:#010x}",
+            drawn[index],
+            expected_cpu[index],
+        );
+    }
 }
 
 #[stilra_unit::test]

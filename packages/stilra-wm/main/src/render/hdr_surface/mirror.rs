@@ -13,6 +13,8 @@ pub(super) struct Shadow<'a> {
     pub(super) stride: usize,
     pub(super) ten_bit: bool,
     pub(super) alpha: bool,
+    /// Destination SDR reference white in cd/m².
+    pub(super) white: f32,
 }
 
 /// Convert the native image inside `area` to SDR pixels, splitting rows across
@@ -29,16 +31,25 @@ pub(super) fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Op
         stride,
         ten_bit,
         alpha,
+        white,
     } = shadow;
+    let white = super::pixels::sdr_description(white)
+        .luminance
+        .reference_white;
+    let bits = white.to_bits();
     if image
         .fallback
         .as_ref()
-        .is_none_or(|(ten, _)| *ten != ten_bit)
+        .is_none_or(|(ten, cached, _)| *ten != ten_bit || *cached != bits)
     {
-        image.fallback = Some((ten_bit, super::pixels::sdr_rows(&image.source, ten_bit)));
+        image.fallback = Some((
+            ten_bit,
+            bits,
+            super::pixels::sdr_rows(&image.source, ten_bit, white),
+        ));
     }
 
-    let (_, rows) = image.fallback.as_ref().unwrap();
+    let (_, _, rows) = image.fallback.as_ref().unwrap();
     let first_row = area.y as usize;
     let end_row = (area.y + area.h) as usize;
 

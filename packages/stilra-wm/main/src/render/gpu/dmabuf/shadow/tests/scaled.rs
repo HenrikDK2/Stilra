@@ -61,11 +61,12 @@ fn a_scaled_gpu_shadow_matches_the_cpu_path() {
         })
         .collect();
 
+    let default_white = ColorDescription::default().luminance.reference_white;
     for source in [pq(), hlg()] {
         let rows =
             Transform::from_surface(&source, &ColorDescription::default(), Options::default())
                 .rows();
-        let color = transform(&source, true, false);
+        let color = transform(&source, true, false, default_white);
 
         // One pixel narrower, then the output scales 1.0, 1.15, 1.25, 1.5 and 2.0.
         for physical in [
@@ -206,7 +207,8 @@ fn a_scaled_ten_bit_shadow_picks_the_texels_of_the_cpu_path() {
             &mut scaled,
             (0, 0, physical.0, physical.1),
         );
-        let expected = cpu(&pq(), &to_words(&scaled), false);
+        let default_white = ColorDescription::default().luminance.reference_white;
+        let expected = cpu(&pq(), &to_words(&scaled), false, default_white);
 
         let target = area(physical.0 as u32, physical.1 as u32);
         let mut canvas = Canvas::new(graphics.clone(), target.width, target.height).unwrap();
@@ -218,7 +220,7 @@ fn a_scaled_ten_bit_shadow_picks_the_texels_of_the_cpu_path() {
         uploads
             .shadow_target(2, target.width, target.height)
             .unwrap();
-        let color = transform(&pq(), false, false).stepped(target);
+        let color = transform(&pq(), false, false, default_white).stepped(target);
         uploads.convert(1, 2, &color).unwrap();
         let mut paint = uploads.paint();
         paint.overwrite(target, [0.; 4]).unwrap();
