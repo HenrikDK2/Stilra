@@ -482,6 +482,7 @@ in pkgs.testers.runNixOSTest {
         server.succeed(f"grep -q {anna} /var/lib/stilra-samba/pins/pins.json")
 
     NETWORKS = "/var/lib/stilra-samba/networks/1000.json"
+    ALLOWED_STATE = "/run/stilra-share-guard/allowed.json"
     ALLOWED = "nft list set inet nixos-fw stilra-allow4 | grep -q 192.168.1.0/24"
 
     with subtest("trusting records the fingerprint and pins the router's key"):
@@ -690,7 +691,7 @@ in pkgs.testers.runNixOSTest {
         since = server.succeed("date +%s").strip()
         sessions = "smbstatus --processes --json 2>/dev/null"
         neighbours = "ip -j neighbour show"
-        photos = "jq -e '.shares.photos | length > 0' /run/stilra-share-guard/allowed.json >/dev/null"
+        photos = f"jq -e '.shares.photos | length > 0' {ALLOWED_STATE} >/dev/null"
         pinned = []
         sample_window = f"--since=@{quote(since)}"
         wake_sources = (
@@ -763,6 +764,9 @@ in pkgs.testers.runNixOSTest {
             voluntary, involuntary = (end - start for start, end in zip(before, after, strict=True))
             print(f"guard idle context switches in 30 s: {voluntary} voluntary, {involuntary} involuntary; {rss}")
             assert voluntary == 0 and involuntary == 0, "the idle guard woke up"
+            publication_before_restore = server.succeed(
+                f"stat -c '%i:%y' {ALLOWED_STATE}", timeout=timedelta(seconds=5)
+            ).strip()
         except Exception:
             if sources_before:
                 print(f"Guard timers and eventfds before sample:\n{sources_before}")
@@ -797,6 +801,41 @@ in pkgs.testers.runNixOSTest {
                     # Resume ordinary neighbour discovery without certifying reachability.
                     cmd = f"ip neighbour replace {address} dev {device} lladdr {old_mac} nud stale"
                 server.succeed(cmd, timeout=timedelta(seconds=5))
+
+    with subtest("the trusted LAN is ready after restoring dynamic neighbours"):
+        _, interface, gateway, _ = SHARE_PEERS[0]
+        # A STALE gateway cannot identify a private Ethernet network. Let the
+        # server resolve it normally, then observe the guard's published policy.
+        gateway_ready = (
+            f"ip -j neighbour show to {gateway} dev {interface} | "
+            "jq -e 'any(.[]; any(.state[]?; IN(\"REACHABLE\", \"PERMANENT\")))' >/dev/null"
+        )
+        checks = {
+            "LAN probe": f"ping -n -c1 -W1 -I {interface} {gateway} >/dev/null 2>&1",
+            "LAN gateway": gateway_ready,
+        }
+        if any((device, address) == (interface, gateway) for device, address, _ in pinned):
+            checks["Share guard publication"] = (
+                f"current=$(stat -c '%i:%y' {ALLOWED_STATE}) && "
+                f'test "$current" != {quote(publication_before_restore)}'
+            )
+        photos_on_lan = 'any(.shares.photos[]?; . == ["eth1", "192.168.1.0", 24])'
+        checks.update({
+            "Share LAN policy": f"jq -e {quote(photos_on_lan)} {ALLOWED_STATE} >/dev/null",
+            "Share firewall": ALLOWED,
+            "Samba service": "systemctl is-active --quiet samba-smbd.service",
+            "Share guard service": "systemctl is-active --quiet stilra-share-guard.service",
+        })
+        try:
+            server.wait_until_succeeds(" && ".join(checks.values()), timeout=timedelta(seconds=30))
+        except Exception:
+            for label, command in checks.items():
+                try:
+                    status, _ = server.execute(command, timeout=timedelta(seconds=5))
+                    print(f"{label} ready={status == 0}")
+                except Exception as error:
+                    print(f"Could not check {label} ({type(error).__name__})")
+            raise
 
     with subtest("two lockouts within a day disable the person and ban the sources"):
         observed_since = lockout_observation_time()
