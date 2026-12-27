@@ -1,8 +1,8 @@
 //! The root service. It sleeps in epoll on the system bus (NetworkManager),
 //! `ip monitor` (links, addresses, neighbours), the journal (Samba's sign-in
 //! audit), connection-check notices, ZeroTier's saved network configurations,
-//! signals and the answers of name lookups and router proofs. No timers:
-//! idle means no wakeups.
+//! signals and the answers of name lookups and router proofs. Timers retry
+//! failed updates and refresh router proofs when needed.
 mod aging;
 mod disk;
 mod jobs;
@@ -24,7 +24,11 @@ use std::{
     os::fd::AsFd,
     process::{Child, Stdio},
 };
-use stilra_share_guard::firewall::{self, Backend};
+use stilra_share_guard::{
+    audit,
+    firewall::{self, Backend},
+    refusal,
+};
 use stilra_sys::event::{Poll, Signals};
 
 use super::{check_notice, tools};
@@ -155,6 +159,9 @@ pub fn run(backend: Backend) -> io::Result<()> {
         &["-o", "monitor", "link", "address", "neigh"],
         &signals,
     )?;
+    // Let journalctl keep unrelated Samba and kernel records off the guard's
+    // pipe. The parsers still authenticate and validate the matching records.
+    let messages = format!("{}|^{}", audit::AUTHENTICATION_PREFIX, refusal::PREFIX);
     let mut journal = Lines::spawn(
         option_env!("STILRA_JOURNALCTL"),
         &[
@@ -162,6 +169,9 @@ pub fn run(backend: Backend) -> io::Result<()> {
             "--output=json",
             "--lines=0",
             "--no-pager",
+            "--case-sensitive=yes",
+            "--grep",
+            &messages,
             "_SYSTEMD_UNIT=samba-smbd.service",
             // The firewall's refusals (stilra_share_guard::refusal).
             "+",
@@ -193,7 +203,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
             }
             JOURNAL => {
                 for line in journal.read()? {
-                    match stilra_share_guard::refusal::record(&line) {
+                    match refusal::record(&line) {
                         Some(refusal) => guard.refused(&refusal)?,
                         None => guard.journal(&line),
                     }
