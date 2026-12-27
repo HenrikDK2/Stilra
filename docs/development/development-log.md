@@ -30,7 +30,7 @@ Default [greeter handoff](../usage/display-handoff.md) excludes passphrase boots
 
 Test discovery, staging block gaps, named toolkit arguments.
 
-Profile awaits stdin. Share filters journals.
+Profile awaits stdin. Decode Samba JSON.
 
 Launchers cache stilra-score. CI shards evals, drops stress. Stress records fixtures, caches baselines, `--switch` confirms in-build; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`.
 
