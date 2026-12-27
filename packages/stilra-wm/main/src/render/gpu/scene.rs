@@ -1,15 +1,42 @@
 mod backdrop;
 pub(super) use backdrop::{opaque_wallpaper, paint_below};
 mod draw;
+mod primitives;
 use super::effects::{self, Backdrops};
 use super::ghost;
 use crate::render::animated::Placement;
 use crate::render::tile_preview::paint_zone;
 use crate::state::{State, Surface};
-pub(super) use draw::draw;
+pub(super) use primitives::{blit, border, solid};
+use primitives::{handle, premultiplied};
 use std::io::Result;
 use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;
+
+pub(super) fn draw(
+    state: &State,
+    frame: &mut Paint<'_>,
+    surface: &Surface,
+    damage: Rect,
+    backdrops: Option<&Backdrops>,
+    focus: bool,
+) -> Result<()> {
+    let Some(place) = Placement::of(surface) else {
+        return Ok(());
+    };
+
+    draw::draw(
+        state,
+        frame,
+        draw::Placed {
+            surface,
+            place: &place,
+        },
+        damage,
+        backdrops,
+        focus,
+    )
+}
 
 /// The share indicator on the monitor this frame is for.
 pub(super) fn indicator(
@@ -128,14 +155,17 @@ fn paint_preview(
 /// Reuses an empty `Vec`'s heap allocation for a different reference lifetime.
 use crate::render::animated::reuse_vec;
 
-type SceneScratch = (super::occlusion::Visible, Vec<(i8, &'static Surface)>);
+type SceneScratch = (
+    super::occlusion::Visible,
+    Vec<(i8, &'static Surface, Placement)>,
+);
 
 thread_local! {
     static SCENE_SCRATCH: std::cell::Cell<SceneScratch> =
         std::cell::Cell::new(Default::default());
 }
 
-struct ScratchGuard<'s>(super::occlusion::Visible, Vec<(i8, &'s Surface)>);
+struct ScratchGuard<'s>(super::occlusion::Visible, Vec<(i8, &'s Surface, Placement)>);
 
 impl Drop for ScratchGuard<'_> {
     fn drop(&mut self) {
@@ -168,9 +198,8 @@ fn paint_rects(
         stack.extend(
             scene
                 .paint_stage(layer, split)
-                .filter(|s| s.rect.is_some() || s.visual.is_some())
                 .filter(|s| exclude.is_none_or(|ex| ex.mode(s, &state.surfaces).is_none()))
-                .map(|s| (layer, s)),
+                .filter_map(|s| Some((layer, s, Placement::of(s)?))),
         );
     }
 
@@ -182,6 +211,7 @@ fn paint_rects(
     };
     let draw_backdrops = exclude.is_none().then_some(backdrops);
     let (mut painted, mut dirty_px) = (0u64, 0u64);
+    let mut scene_non_surface_work = false;
 
     for damage in damages {
         if !visible(damage) {
@@ -202,6 +232,7 @@ fn paint_rects(
         for &piece in &visibility.open {
             painted += pixels(piece);
             frame.overwrite(area(piece), background)?;
+            scene_non_surface_work = true;
         }
 
         for layer in layers.clone() {
@@ -210,9 +241,10 @@ fn paint_rects(
                 && let Some(rect) = preview
             {
                 paint_preview(frame, rect, colors, damage)?;
+                scene_non_surface_work = true;
             }
 
-            while let Some(&(at, surface)) = stack.get(next)
+            while let Some(&(at, surface, place)) = stack.get(next)
                 && at == layer
             {
                 let index = next;
@@ -220,15 +252,28 @@ fn paint_rects(
 
                 covered = false;
                 let pieces = visibility.of(index);
-                if pieces.is_empty() {
+                if pieces.is_empty() || state.overlay_shows(surface.id) {
                     continue;
                 }
 
                 let _paint_time = state.diagnostics.frames.time_surface(surface.id);
 
+                if report && scene_non_surface_work {
+                    frame.gpu_boundary("gpu-scene", 0);
+                    scene_non_surface_work = false;
+                }
+
                 for &piece in pieces {
                     painted += surface.rect.map_or(0, |tile| pixels(tile.clip(piece)));
-                    draw(state, frame, surface, piece, draw_backdrops, true)?;
+                    let target = draw::Placed {
+                        surface,
+                        place: &place,
+                    };
+                    draw::draw(state, frame, target, piece, draw_backdrops, true)?;
+                }
+
+                if report {
+                    frame.gpu_boundary("gpu-scene-surface", surface.id);
                 }
             }
 
@@ -236,89 +281,18 @@ fn paint_rects(
             if layer == i8::from(split) && !covered && exclude.is_none() {
                 for ghost in &state.render.anim.ghosts {
                     ghost::draw_ghost(frame, ghost, damage)?;
+                    scene_non_surface_work = true;
                 }
             }
         }
 
-        draw::paint_overlays(state, frame, damage, exclude.is_none())?;
+        if draw::paint_overlays(state, frame, damage, exclude.is_none())? {
+            scene_non_surface_work = true;
+        }
     }
 
     if report {
         paint_area(state, painted, dirty_px);
-    }
-
-    Ok(())
-}
-
-#[inline(never)]
-pub(super) fn solid(
-    frame: &mut Paint<'_>,
-    place: &Placement,
-    clip: Rect,
-    [blue, green, red, alpha]: [u8; 4],
-    opacity: f32,
-) -> Result<()> {
-    let scissor = place.image.clip(place.content).clip(clip);
-    let color = [red, green, blue, alpha].map(|channel| f32::from(channel) * opacity / 255.0);
-
-    if visible(scissor) && color != [0.0; 4] {
-        frame.fill(area(scissor), color)?;
-    }
-
-    Ok(())
-}
-
-fn premultiplied([red, green, blue, alpha]: [u8; 4]) -> [f32; 4] {
-    let alpha = f32::from(alpha) / 255.0;
-    let [red, green, blue] = [red, green, blue].map(|channel| f32::from(channel) / 255.0 * alpha);
-
-    [red, green, blue, alpha]
-}
-
-/// Fills the border strips of `tile` inside `clip` with `color`, if any.
-pub(super) fn border(
-    frame: &mut Paint<'_>,
-    outline: crate::render::outline::Outline,
-    clip: Rect,
-    color: Option<[f32; 4]>,
-) -> Result<()> {
-    let Some(color) = color else {
-        return Ok(());
-    };
-
-    outline.visit(clip, |rect| {
-        if visible(rect) {
-            frame.fill(area(rect), color)?;
-        }
-
-        Ok(())
-    })
-}
-
-/// Draws texture `texture` stretched over the placed image, clipped to its
-/// content inside `clip`.
-pub(super) fn blit(
-    frame: &mut Paint<'_>,
-    texture: u32,
-    place: &Placement,
-    clip: Rect,
-    opacity: f32,
-) -> Result<()> {
-    let scissor = place.image.clip(place.content).clip(clip);
-
-    if visible(scissor) {
-        frame.blit(texture, area(place.image), area(scissor), opacity)?;
-    }
-
-    Ok(())
-}
-
-/// The focus handle overlays the client image without reserving any space.
-fn handle(frame: &mut Paint<'_>, place: &Placement, clip: Rect, surface: &Surface) -> Result<()> {
-    let color = surface.decoration.indicator.handle_color;
-    let bar = place.outline.handle_rect().clip(clip);
-    if color[3] != 0 && visible(bar) {
-        frame.fill(area(bar), premultiplied(color))?;
     }
 
     Ok(())

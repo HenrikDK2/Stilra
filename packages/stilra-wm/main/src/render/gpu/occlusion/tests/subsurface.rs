@@ -1,4 +1,4 @@
-use super::{Backdrops, Rect, Visible, Visual, cover, scene};
+use super::{Backdrops, Placement, Rect, Visible, Visual, cover, scene};
 use crate::{scale::Scale, state::State, testing::pass::subsurface::pair};
 
 const DAMAGE: Rect = Rect {
@@ -22,7 +22,14 @@ fn setup(state: &mut State) {
 }
 
 fn covered(state: &State) -> Option<Rect> {
-    cover(state, &state.surfaces[1], DAMAGE, &Backdrops::new())
+    let surface = &state.surfaces[1];
+    cover(
+        state,
+        surface,
+        &Placement::of(surface)?,
+        DAMAGE,
+        &Backdrops::new(),
+    )
 }
 
 #[stilra_unit::test]
@@ -92,12 +99,31 @@ fn fractional_coverage_requires_the_entire_logical_viewport() {
 
     // The logical viewport rounds one pixel wider than the parent's tile.
     let edge = Rect::new(3859, 0, 3, 1440);
-    let visible =
-        |state: &State, damage| cover(state, &state.surfaces[1], damage, &Backdrops::new());
+    let visible = |state: &State, damage| {
+        let surface = &state.surfaces[1];
+        cover(
+            state,
+            surface,
+            &Placement::of(surface)?,
+            damage,
+            &Backdrops::new(),
+        )
+    };
     assert_eq!(visible(&state, tile), Some(tile));
     assert_eq!(visible(&state, edge), Some(Rect::new(3859, 0, 2, 1440)));
     let mut visibility = Visible::default();
-    let stack = [(0, &state.surfaces[0]), (0, &state.surfaces[1])];
+    let stack = [
+        (
+            0,
+            &state.surfaces[0],
+            Placement::of(&state.surfaces[0]).unwrap(),
+        ),
+        (
+            0,
+            &state.surfaces[1],
+            Placement::of(&state.surfaces[1]).unwrap(),
+        ),
+    ];
     visibility.compute(&state, &stack, edge, &Backdrops::new());
     assert_eq!(visibility.open, [Rect::new(3861, 0, 1, 1440)]);
     assert!(visibility.of(0).is_empty());
@@ -134,7 +160,11 @@ fn detaching_a_child_reveals_its_parent_across_both_damage_clips() {
     let clips = [Rect::new(0, 0, 40, 48), Rect::new(40, 0, 55, 48)];
     let mut visibility = Visible::default();
     let mut parent_visible = |state: &State, shown: bool| {
-        let stack = [(0, &state.surfaces[0]), (0, &state.surfaces[1])];
+        let stack: Vec<_> = state
+            .surfaces
+            .iter()
+            .filter_map(|s| Some((0, s, Placement::of(s)?)))
+            .collect();
         for clip in clips {
             visibility.compute(state, &stack, clip, &Backdrops::new());
             if shown {
@@ -214,7 +244,18 @@ fn clipping_the_parent_preserves_vulkan_pixels() {
         state.surfaces[1].regions.opaque.add(logical);
         state.surfaces[1].rect = Some(tile);
         let mut visibility = Visible::default();
-        let stack = [(0, &state.surfaces[0]), (0, &state.surfaces[1])];
+        let stack = [
+            (
+                0,
+                &state.surfaces[0],
+                Placement::of(&state.surfaces[0]).unwrap(),
+            ),
+            (
+                0,
+                &state.surfaces[1],
+                Placement::of(&state.surfaces[1]).unwrap(),
+            ),
+        ];
         visibility.compute(&state, &stack, DAMAGE, &Backdrops::new());
         assert_eq!(visibility.of(1), [tile.clip(DAMAGE)]);
         assert!(

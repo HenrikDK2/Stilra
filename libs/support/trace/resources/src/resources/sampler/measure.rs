@@ -33,12 +33,15 @@ pub(super) fn measure(track: &mut Track, now: u64, heavy_n: u64, heavy: bool) ->
     row.source = track.source;
     if matches!(row.source, Source::Client) {
         row.pss_mono_ns = 0;
+        row.voluntary = 0;
+        row.involuntary = 0;
     }
     row.stat = track.stat;
     row.heavy = heavy;
 
-    // Per-thread status reads dominate a tick's cost: 1 Hz only; light ticks reuse the last row.
-    if heavy {
+    // Per-thread status reads dominate a tick's cost: 1 Hz only for our own processes.
+    // Multi-threaded clients (e.g. browsers) can hold 100+ threads and skip status walks.
+    if heavy && !matches!(track.source, Source::Client) {
         let (mut voluntary, mut involuntary) = (0, 0);
         let mut buffer = [0; 2048];
         let mut storage = [0; 96];

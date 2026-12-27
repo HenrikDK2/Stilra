@@ -27,7 +27,7 @@ impl Visible {
     pub fn compute(
         &mut self,
         state: &State,
-        stack: &[(i8, &Surface)],
+        stack: &[(i8, &Surface, Placement)],
         damage: Rect,
         backdrops: &effects::Backdrops,
     ) {
@@ -38,21 +38,13 @@ impl Visible {
         self.first = None;
         self.open.push(damage);
 
-        for (index, (_, surface)) in stack.iter().enumerate().rev() {
+        for (index, &(_, surface, place)) in stack.iter().enumerate().rev() {
             // Lower surfaces already have empty spans.
             if self.open.is_empty() {
                 break;
             }
 
-            // Animated surfaces can draw outside their layout tile, or
-            // without a layout tile when they are leaving the workspace.
-            let Some(tile) = surface
-                .visual
-                .map(crate::animation::Visual::visible)
-                .or(surface.rect)
-            else {
-                continue;
-            };
+            let tile = place.tile;
             if tile.clip(damage).is_empty() {
                 continue;
             }
@@ -69,7 +61,7 @@ impl Visible {
             }
             self.spans[index] = start..self.pieces.len();
 
-            let Some(cover) = cover(state, surface, damage, backdrops) else {
+            let Some(cover) = cover(state, surface, &place, damage, backdrops) else {
                 continue;
             };
 
@@ -105,6 +97,7 @@ impl Visible {
 fn cover(
     state: &State,
     surface: &Surface,
+    place: &Placement,
     damage: Rect,
     backdrops: &effects::Backdrops,
 ) -> Option<Rect> {
@@ -115,7 +108,6 @@ fn cover(
     }
 
     let enabled = state.render.effects_enabled;
-    let place = Placement::of(surface)?;
     let clip = place.tile.clip(damage);
     if clip.is_empty() {
         return None;
@@ -124,11 +116,11 @@ fn cover(
     // The matte and the prepared blur draw replace their destination, even
     // when the surface image blends. Use the same clips as scene::draw.
     if enabled && surface.material.force_opaque {
-        return opaque_content(&place, place.content, clip);
+        return opaque_content(place, place.content, clip);
     }
     let opaque = surface.image.solid_pixel.map_or_else(
         || {
-            (!surface.image.alpha || declared_opaque_child(surface, &place))
+            (!surface.image.alpha || declared_opaque_child(surface, place))
                 && !lazy::without_texture(surface)
         },
         |pixel| pixel[3] == 255,
@@ -138,7 +130,7 @@ fn cover(
     if opaque
         && place.opacity == 1.0
         && (!enabled || surface.full_opacity())
-        && let Some(cover) = opaque_content(&place, image, clip)
+        && let Some(cover) = opaque_content(place, image, clip)
     {
         return Some(cover);
     }

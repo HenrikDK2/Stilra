@@ -7,6 +7,8 @@ use std::{
     rc::Rc,
 };
 
+mod calibration;
+
 pub(super) const CALIBRATED: &CStr = c"VK_EXT_calibrated_timestamps";
 const QUERIES: usize = 512;
 const DEVICE: u32 = 0;
@@ -101,6 +103,10 @@ pub(super) struct Queries {
     stages: [(&'static str, u32); QUERIES],
     pub submitted_ns: u64,
     count: usize,
+    /// Query slots needing `vkCmdResetQueryPool` before next use (all slots on first use).
+    reset_count: u32,
+    /// Cached `([device_tick, cpu_ns], deviation)` from `vkGetCalibratedTimestampsEXT`.
+    last_calibration: Option<([u64; 2], u64)>,
 }
 
 impl Queries {
@@ -124,6 +130,8 @@ impl Queries {
             stages: [("", 0); QUERIES],
             submitted_ns: 0,
             count: 0,
+            reset_count: QUERIES as u32,
+            last_calibration: None,
         })
     }
 
@@ -133,10 +141,11 @@ impl Queries {
             .timestamps
             .as_ref()
             .expect("queries exist only with support");
+        let to_reset = next_reset_count(&mut self.reset_count, self.count);
 
         // SAFETY: previous submission completed. Command records outside a render pass.
         unsafe {
-            (support.functions.reset)(command, self.pool, 0, QUERIES as u32);
+            (support.functions.reset)(command, self.pool, 0, to_reset);
             (support.functions.stamp)(command, TOP_OF_PIPE, self.pool, 0);
         }
 
@@ -201,20 +210,13 @@ impl Queries {
         let slack = observed_ns
             .saturating_sub(self.submitted_ns)
             .saturating_sub(duration);
-        let calibration =
-            support
-                .calibrate(self.device.device)
-                .and_then(|([device, cpu], deviation)| {
-                    let half = support.wrap / 2;
-                    let delta = (i128::from(ticks[0]) - i128::from(device) + half)
-                        .rem_euclid(support.wrap)
-                        - half;
-                    let start = i128::from(cpu) + (delta as f64 * support.period).round() as i128;
-                    Some((
-                        u64::try_from(start).ok()?,
-                        deviation.saturating_add(support.period.ceil() as u64),
-                    ))
-                });
+        let calibration = calibration::resolve(
+            &mut self.last_calibration,
+            ticks[0],
+            (support.period, support.wrap),
+            (self.submitted_ns, observed_ns),
+            || support.calibrate(self.device.device),
+        );
         let (start, uncertainty) =
             calibration.unwrap_or((self.submitted_ns + slack / 2, slack.div_ceil(2)));
 
@@ -235,12 +237,20 @@ impl Queries {
             });
         }
 
+        self.reset_count = (self.count as u32).max(1);
         self.count = 0;
     }
 
     pub fn discard(&mut self) {
+        self.reset_count = self.reset_count.max(self.count as u32);
         self.count = 0;
     }
+}
+
+fn next_reset_count(reset_count: &mut u32, written: usize) -> u32 {
+    let to_reset = (*reset_count).max(written as u32).max(1);
+    *reset_count = to_reset;
+    to_reset
 }
 
 impl Drop for Queries {
@@ -316,3 +326,6 @@ impl Paint<'_> {
         self.canvas.slot.gpu_surface_boundary(stage, surface);
     }
 }
+
+#[cfg(test)]
+mod tests;

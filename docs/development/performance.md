@@ -6,18 +6,18 @@ Scope includes `stilra-wm`, `-panel`, `-launcher`, `-notifications`, `-osd`, `-l
 
 ## Desktop stress
 
-[Branch stress](profiling.md#stress-a-branch) and [startup](startup.md). `--switch A,B` alternates off/on. `vram.sim.*` counts unscored simulated allocations. `input echo` drives `wm-bench surface echo`, queuing one commit per event via backpressure. Scaled damage rounds outwards. Direct sharing requires a confirmed copy. `gauges.input_trace` reports keyboard/mouse p50/p99 through the last observed stage. Only simulated traces may end at submit without flip. Compare distinct GPU clock readings with matched frame counts; slow frames can share neighbor readings. Collector scans cache at capture boundaries.
+[Branch stress](profiling.md#stress-a-branch) and [startup](startup.md). `--switch A,B` alternates off/on. `vram.sim.*` counts unscored simulated allocations. `input echo` drives `wm-bench surface echo` (one commit per event via backpressure). Scaled damage rounds outward; direct sharing requires confirmed copy. `gauges.input_trace` reports keyboard/mouse p50/p99 through last stage; only simulated traces may end at submission. Compare distinct GPU clocks with matched frame counts; slow frames may share readings. Collector scans cache at capture boundaries.
 
 `just build` excludes tool fixtures.
 
 ## Crate benchmarks
 
-`just bench CRATE [FILTER]` compares `origin/dev` against your tree. Effects need twice the larger spread (min 1%). Use `benches/NAME.rs` (`harness = false`).
+`just bench CRATE [FILTER]` compares `origin/dev` to HEAD. Effects need 2× larger spread (min 1%). Use `benches/NAME.rs` (`harness = false`).
 
-- `run_pair(name, old, new)` and `run_switch(name, "opt-switch", routine)` (feature `switches`) interleave arms. `--head-only` runs head.
-- `--counters` scores allocations, bytes, peaks (`CountingAlloc`), context switches and syscalls.
+- `run_pair` and `run_switch` (feature `switches`) interleave arms; `--head-only` runs head.
+- `--counters` scores allocations, bytes, peaks (`CountingAlloc`), context switches, syscalls.
 - `vram_sim` needs `stilra_sys_vulkan::vk::register_bench_probe()`; `gpu.sim.*` ([gauges](../reference/trace.md#gpu-sim)) needs `vk::sim_counters::register_bench()`.
-- `--pin auto|off|CPUS` sets affinity. Contended rounds rerun.
+- `--pin auto|off|CPUS` sets affinity; contended rounds rerun.
 
 Rejected techniques live in `tools/perf/techniques.toml`.
 
@@ -37,8 +37,8 @@ Mixed uses private buses for `--panel-services`, `--zerotier` and `--notify-burs
 
 ## Hardware checks
 
-HDR journeys need a render node and dma-buf. Frame callbacks mark `mapped`; first-commit feedback reports presentation separately. Physical luminance is unmeasured. Reuse buffers only on release. WM leaves `layer:wallpaper` SHM pools unpinned and drops idle row-diff scratch when quiet.
+HDR journeys need render node and dma-buf. Frame callbacks mark `mapped`; first-commit feedback reports presentation separately. Luminance is unmeasured; reuse buffers only on release. WM unpins `layer:wallpaper` SHM, drops idle `row_scratch`, bounds unheld DMA-BUF imports (LRU/idle), caches scene `Placement`, amortizes GPU timestamps, skips client `/proc/PID/task` walks.
 
 `overlay-translucent-blend` and `vrr-cursor-only` stay off unless `STILRA_OPT_HW=1`.
 
-- Wakeups: `STAGING_IDLE` active-stream backoff (1 s cap, 100 ms idle), 250 ms `SHM_HOLD`, 10 Hz notification bar, quiet maintenance wakes skip `before_draw`/`flush_clients`.
+- Wakeups: `STAGING_IDLE` backoff (1 s cap, 100 ms idle), 250 ms `SHM_HOLD`, 10 Hz notification bar, quiet wakes skip `before_draw`/`flush_clients`.

@@ -21,5 +21,5 @@ fn destroyed_subsurface_cached_attachment_survives_until_superseded() {
     state.commit(&object);
     imports.reap_destroyed(&state.surfaces);
     assert!(imports.buffers.is_empty());
-    assert!(imports.destroyed.is_empty());
+    assert!(imports.retention.destroyed.is_empty());
 }

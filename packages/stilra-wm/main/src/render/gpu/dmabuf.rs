@@ -34,8 +34,8 @@ pub(super) struct Imports {
     /// `None` remembers a failed import; that buffer keeps the copier path.
     /// The conversion key of a Y'CbCr import rides along; a new key imports again.
     buffers: HashMap<WlBuffer, (Option<DmabufTexture>, Option<Key>)>,
-    /// Destroyed protocol buffers still used by a current or deferred attachment.
-    destroyed: Vec<WlBuffer>,
+    /// Retention state: destroyed attachments and LRU/idle usage timestamps.
+    retention: retention::State,
     /// Import outcome and surface id per first use, until the next compose
     /// moves them to the trace.
     events: Vec<(&'static str, u32)>,
@@ -64,11 +64,13 @@ impl Imports {
         if let Some((texture, held)) = self.buffers.get(buffer)
             && *held == key
         {
-            if texture.is_some() {
+            let sampled = texture.is_some();
+            if sampled {
                 stilra_trace::profile::instant!("surface-cached-import", [surface.into(), 0, 0, 0]);
             }
 
-            return texture.is_some();
+            self.touch(buffer);
+            return sampled;
         }
 
         if stilra_trace::profile::enabled() && self.buffers.contains_key(buffer) {
@@ -95,10 +97,7 @@ impl Imports {
 
         let sampled = texture.is_some();
         self.buffers.insert(buffer.clone(), (texture, key));
-
-        if !buffer.is_alive() {
-            self.destroyed(buffer);
-        }
+        self.note_import(buffer);
 
         sampled
     }

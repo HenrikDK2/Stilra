@@ -1,7 +1,11 @@
 //! Shared byte budget for retained rounded, stacked and arc coverage.
 
 use super::{Mask, Rect};
-use std::{collections::HashMap, ops::Deref};
+use std::{
+    collections::HashMap,
+    hash::{BuildHasherDefault, Hasher},
+    ops::Deref,
+};
 
 /// A surface can keep its usual panel masks, but not every animation geometry.
 /// This bounds retained coverage, not the current raster's working memory.
@@ -63,9 +67,83 @@ impl Deref for Coverage<'_> {
     }
 }
 
+/// Fast non-cryptographic hasher for internal bounded geometry keys (`MAX_ENTRIES = 512`).
+#[derive(Default)]
+struct MaskHasher(u64);
+
+impl MaskHasher {
+    const SEED: u64 = 0x517c_c1b7_2722_0a95;
+
+    #[inline]
+    fn mix(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(Self::SEED);
+    }
+}
+
+impl Hasher for MaskHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    #[inline]
+    fn write(&mut self, mut bytes: &[u8]) {
+        while bytes.len() >= 8 {
+            let (head, tail) = bytes.split_at(8);
+            self.mix(u64::from_ne_bytes(head.try_into().expect("8 bytes")));
+            bytes = tail;
+        }
+
+        if bytes.len() >= 4 {
+            let (head, tail) = bytes.split_at(4);
+            self.mix(u64::from(u32::from_ne_bytes(
+                head.try_into().expect("4 bytes"),
+            )));
+            bytes = tail;
+        }
+
+        if bytes.len() >= 2 {
+            let (head, tail) = bytes.split_at(2);
+            self.mix(u64::from(u16::from_ne_bytes(
+                head.try_into().expect("2 bytes"),
+            )));
+            bytes = tail;
+        }
+
+        if let Some(&byte) = bytes.first() {
+            self.mix(u64::from(byte));
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, value: u8) {
+        self.mix(u64::from(value));
+    }
+
+    #[inline]
+    fn write_u16(&mut self, value: u16) {
+        self.mix(u64::from(value));
+    }
+
+    #[inline]
+    fn write_i32(&mut self, value: i32) {
+        self.mix(u64::from(value as u32));
+    }
+
+    #[inline]
+    fn write_u64(&mut self, value: u64) {
+        self.mix(value);
+    }
+
+    #[inline]
+    fn write_usize(&mut self, value: usize) {
+        self.mix(value as u64);
+    }
+}
+
 #[derive(Default)]
 pub(super) struct MaskCache {
-    entries: HashMap<MaskKey, Entry>,
+    entries: HashMap<MaskKey, Entry, BuildHasherDefault<MaskHasher>>,
     bytes: usize,
     stacked: usize,
     clock: u64,
@@ -113,7 +191,11 @@ impl MaskCache {
 
             self.bytes += bytes;
             self.stacked += usize::from(key.stacked());
-            self.entries.insert(key, Entry { mask, used: 0 });
+            let entry = self.entries.entry(key).or_insert(Entry {
+                mask,
+                used: self.clock,
+            });
+            return Coverage::Cached(&entry.mask);
         }
 
         let entry = self.entries.get_mut(&key).expect("mask inserted");

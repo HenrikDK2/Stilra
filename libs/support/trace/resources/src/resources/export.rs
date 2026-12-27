@@ -38,6 +38,7 @@ fn process(out: &mut impl Write, row: &Row) -> io::Result<()> {
         ),
         row.pid, stat.started, stat.utime, stat.stime, stat.minor_faults, stat.major_faults
     )?;
+    let switches = !matches!(row.source, Source::Client);
     write!(out, r#""threads":[{{"tid":{},"name":"#, row.pid)?;
     json_string(out, &String::from_utf8_lossy(stat.name.as_bytes()))?;
     write!(
@@ -46,7 +47,10 @@ fn process(out: &mut impl Write, row: &Row) -> io::Result<()> {
             r#","started":{},"voluntary":{},"involuntary":{},"runqueue_ns":null,"#,
             r#""scheduled":null}}],"thread_count":{},"#,
         ),
-        stat.started, row.voluntary, row.involuntary, stat.threads
+        stat.started,
+        Nullable(switches, row.voluntary),
+        Nullable(switches, row.involuntary),
+        stat.threads
     )?;
     write!(
         out,
@@ -147,5 +151,47 @@ mod tests {
         assert!(json(&row).contains(r#""pss_kib":null,"#));
         assert!(json(&row).contains(r#""pss_mono_ns":null}"#));
         assert!(json(&row).contains(r#""Pss_Anon":null"#));
+    }
+
+    #[test]
+    fn exports_null_switches_for_clients_and_numeric_for_stilra_and_components() {
+        let mut row = Row {
+            mono_ns: 150,
+            pid: 7,
+            source: Source::Client,
+            heavy: true,
+            tick_cpu_ns: 0,
+            stat: Stat::default(),
+            voluntary: 12,
+            involuntary: 3,
+            rss: 1,
+            pss: 0,
+            pss_mono_ns: 0,
+            split_valid: false,
+            pss_anon: 0,
+            pss_file: 0,
+            pss_shmem: 0,
+            drm: drm::Sample::default(),
+        };
+        let json = |row: &Row| {
+            let mut out = Vec::new();
+            process(&mut out, row).unwrap();
+            String::from_utf8(out).unwrap()
+        };
+
+        let client = json(&row);
+        assert!(
+            client.contains(r#""voluntary":null,"involuntary":null,"#),
+            "{client}"
+        );
+
+        for source in [Source::Stilra, Source::Component] {
+            row.source = source;
+            let text = json(&row);
+            assert!(
+                text.contains(r#""voluntary":12,"involuntary":3,"#),
+                "{text}"
+            );
+        }
     }
 }

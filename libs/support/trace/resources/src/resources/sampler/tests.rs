@@ -131,3 +131,28 @@ fn cached_zero_survives_heavy_tick_but_failed_refresh_clears_observation() {
     assert_eq!(measure(track, 600, 6, true).pss_mono_ns, 0);
     assert_eq!(measure(track, 650, 6, false).pss_mono_ns, 0);
 }
+
+#[test]
+fn client_skips_task_status_walk_while_stilra_reads_switches() {
+    let pid = std::process::id();
+    let mut tracks = Vec::new();
+
+    let (_, client) = track_for(&mut tracks, pid, Source::Client);
+    client.stat.threads = 4;
+    let client_row = measure(client, 100, 1, true);
+    assert!(
+        client.tids.is_empty(),
+        "client must not walk /proc/pid/task"
+    );
+    assert_eq!((client_row.voluntary, client_row.involuntary), (0, 0));
+
+    let mut own_tracks = Vec::new();
+    let (_, stilra) = track_for(&mut own_tracks, pid, Source::Stilra);
+    stilra.stat.threads = 4;
+    let stilra_row = measure(stilra, 100, 1, true);
+    assert!(!stilra.tids.is_empty(), "stilra must walk /proc/pid/task");
+    assert!(
+        stilra_row.voluntary > 0 || stilra_row.involuntary > 0,
+        "own process should report non-zero context switches"
+    );
+}

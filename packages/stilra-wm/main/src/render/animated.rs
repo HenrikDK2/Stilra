@@ -66,6 +66,7 @@ impl<'a> Picture<'a> {
 }
 
 /// Where a GPU scene draws a window this frame, animated or not.
+#[derive(Clone, Copy)]
 pub(crate) struct Placement {
     pub tile: Rect,
     /// Content clip on screen.

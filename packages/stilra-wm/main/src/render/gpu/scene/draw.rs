@@ -15,15 +15,19 @@ pub(super) fn paint_overlays(
     frame: &mut Paint<'_>,
     damage: Rect,
     show_banner: bool,
-) -> Result<()> {
+) -> Result<bool> {
+    let mut drew = false;
+
     for (rect, color) in state.render.anim.session_shades(damage) {
         if visible(rect) {
             frame.fill(area(rect), premultiplied(color.to_u32().to_be_bytes()))?;
+            drew = true;
         }
     }
 
-    if show_banner {
+    if show_banner && super::super::banner::Texture::shown(state).is_some() {
         super::super::banner::draw(state, frame, damage)?;
+        drew = true;
     }
 
     if let Some(flash) = state
@@ -35,33 +39,38 @@ pub(super) fn paint_overlays(
             area(flash),
             premultiplied(state.style.theme.bell_flash.to_u32().to_be_bytes()),
         )?;
+        drew = true;
     }
 
     if state.veil_active() && !super::super::display::veil_after_capture(state) {
         for (shade, alpha) in state.veil_areas(damage) {
             frame.fill(area(shade), [0., 0., 0., f32::from(alpha) / 255.])?;
+            drew = true;
         }
     }
 
-    Ok(())
+    Ok(drew)
 }
 
-pub(in super::super) fn draw(
+pub(super) struct Placed<'a> {
+    pub surface: &'a Surface,
+    pub place: &'a Placement,
+}
+
+pub(super) fn draw(
     state: &State,
     frame: &mut Paint<'_>,
-    surface: &Surface,
+    target: Placed<'_>,
     damage: Rect,
     backdrops: Option<&Backdrops>,
     focus: bool,
 ) -> Result<()> {
+    let Placed { surface, place } = target;
+
     // Animated windows draw at their animated rectangle and opacity.
     if state.overlay_shows(surface.id) {
         return Ok(());
     }
-
-    let Some(place) = Placement::of(surface) else {
-        return Ok(());
-    };
 
     let clip = place.tile.clip(damage);
 
@@ -70,10 +79,6 @@ pub(in super::super) fn draw(
     }
 
     let mut draw = stilra_trace::profile::span!("surface-scene", [surface.id.into(), 0, 0, 1]);
-
-    if focus {
-        frame.gpu_boundary("gpu-scene", 0);
-    }
 
     // Backdrops show every border in the inactive color.
     let color = place.border.map(|color| {
@@ -103,23 +108,23 @@ pub(in super::super) fn draw(
 
     let fused = match backdrops {
         Some(backdrops) if effects::filtered(state.render.effects_enabled, surface) => {
-            backdrop(frame, surface, &place, clip, backdrops, opacity)?
+            backdrop(frame, surface, place, clip, backdrops, opacity)?
         }
         _ => false,
     };
 
     let solid_pixel = solid_color(state, surface);
     if crate::render::pad::active(surface) {
-        draw_padding(frame, surface, &place, content, solid_pixel, opacity)?;
+        draw_padding(frame, surface, place, content, solid_pixel, opacity)?;
     }
 
     if let Some(color) = solid_pixel {
-        solid(frame, &place, clip, color, opacity)?;
+        solid(frame, place, clip, color, opacity)?;
         if let Some(span) = &mut draw
             && opacity != 0.
             && color != [0; 4]
         {
-            record_draw(span, state, surface, &place, clip, focus);
+            record_draw(span, state, surface, place, clip, focus);
         }
     } else if !lazy::without_texture(surface) && !lazy::shadowless(surface) {
         if !fused {
@@ -131,19 +136,19 @@ pub(in super::super) fn draw(
                     // The native translucent image blends over the scene
                     // except where an SDR foreground also needs this pixel.
                     for &piece in &image.coverage.borrow().shadow {
-                        blit(frame, surface.id, &place, clip.clip(piece), opacity)?;
+                        blit(frame, surface.id, place, clip.clip(piece), opacity)?;
                     }
                 }
                 _ if focus && let Some(parts) = state.hdr.foregrounds.get(surface.id) => {
                     for &piece in &parts.native {
-                        blit(frame, surface.id, &place, clip.clip(piece), opacity)?;
+                        blit(frame, surface.id, place, clip.clip(piece), opacity)?;
                     }
                 }
-                _ => blit(frame, surface.id, &place, clip, opacity)?,
+                _ => blit(frame, surface.id, place, clip, opacity)?,
             }
         }
         if let Some(span) = &mut draw {
-            record_draw(span, state, surface, &place, clip, focus);
+            record_draw(span, state, surface, place, clip, focus);
         }
     }
 
@@ -167,11 +172,7 @@ pub(in super::super) fn draw(
     }
 
     if focus && color.is_some() {
-        super::handle(frame, &place, clip, surface)?;
-    }
-
-    if focus {
-        frame.gpu_boundary("gpu-scene-surface", surface.id);
+        super::handle(frame, place, clip, surface)?;
     }
 
     Ok(())

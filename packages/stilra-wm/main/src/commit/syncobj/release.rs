@@ -8,7 +8,7 @@ use std::os::fd::AsFd;
 use std::sync::Arc;
 
 use stilra_sys_display::drm::syncobj::Timeline;
-use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
+use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready, writable};
 use wayland_server::{Resource, backend::ClientId, protocol::wl_buffer::WlBuffer};
 
 /// Most pending explicit-sync release points one client may hold at once.
@@ -146,6 +146,7 @@ impl crate::commit::dmabuf::Release {
 fn signal(buffer: Option<&WlBuffer>, point: &Point) {
     let fence = buffer
         .and_then(|buffer| buffer.data::<Image>())
+        .filter(|image| !writable(image.fd.as_fd()).unwrap_or(false))
         .and_then(|image| export_sync_file(image.fd.as_fd(), Access::Write).ok())
         .filter(|fence| !sync_file_ready(fence.as_fd()).unwrap_or(true));
 

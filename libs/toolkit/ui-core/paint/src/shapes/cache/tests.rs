@@ -56,3 +56,71 @@ fn stacked_limit_does_not_evict_unrelated_recent_masks() {
     assert!(cache.entries.contains_key(&rounded(1)));
     assert_eq!(cache.bytes(), (3 << 20) + MAX_STACKED * 32 * 32);
 }
+
+#[test]
+fn mask_hasher_distinguishes_geometry_keys() {
+    use std::collections::HashSet;
+    use std::hash::BuildHasher;
+
+    let builder = BuildHasherDefault::<MaskHasher>::default();
+    let hash_of = |key: MaskKey| builder.hash_one(key);
+
+    let keys = [
+        MaskKey::Corners {
+            width: 100,
+            height: 40,
+            radius: 8,
+        },
+        MaskKey::Corners {
+            width: 101,
+            height: 40,
+            radius: 8,
+        },
+        MaskKey::Corners {
+            width: 40,
+            height: 100,
+            radius: 8,
+        },
+        MaskKey::Corners {
+            width: 100,
+            height: 40,
+            radius: 9,
+        },
+        MaskKey::Rounded {
+            width: 100,
+            height: 40,
+            radius: 8,
+            ring: 0,
+        },
+        MaskKey::Rounded {
+            width: 100,
+            height: 40,
+            radius: 8,
+            ring: 1,
+        },
+        MaskKey::Stacked {
+            size: (64, 96),
+            rows: [Rect::new(0, 0, 64, 32); 3],
+            radius: 8,
+            ring: 0,
+        },
+        MaskKey::Stacked {
+            size: (96, 64),
+            rows: [Rect::new(0, 0, 64, 32); 3],
+            radius: 8,
+            ring: 0,
+        },
+        MaskKey::Arc {
+            size: 24,
+            width: 3,
+            percent: 50,
+        },
+        MaskKey::Arc {
+            size: 24,
+            width: 3,
+            percent: 51,
+        },
+    ];
+    let hashes: HashSet<u64> = keys.into_iter().map(hash_of).collect();
+    assert_eq!(hashes.len(), keys.len());
+}

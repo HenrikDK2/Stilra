@@ -5,7 +5,7 @@ use super::super::{
     scene,
 };
 use super::{Visible, cover, pixels};
-use crate::animation::Visual;
+use crate::{animation::Visual, render::animated::Placement};
 use wm_core::layout::Rect;
 
 #[stilra_unit::test]
@@ -31,7 +31,10 @@ fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
     });
     let mut visibility = Visible::default();
     let backdrops = Backdrops::new();
-    visibility.compute(&state, &[(0, &state.surfaces[0])], damage, &backdrops);
+    fn placed(surface: &crate::state::Surface) -> (i8, &crate::state::Surface, Placement) {
+        (0, surface, Placement::of(surface).unwrap())
+    }
+    visibility.compute(&state, &[placed(&state.surfaces[0])], damage, &backdrops);
     assert_eq!(
         visibility.open.iter().copied().map(pixels).sum::<u64>(),
         1_218_200
@@ -44,12 +47,12 @@ fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
     );
 
     state.surfaces[0].visual.as_mut().unwrap().opacity = 99;
-    visibility.compute(&state, &[(0, &state.surfaces[0])], damage, &backdrops);
+    visibility.compute(&state, &[placed(&state.surfaces[0])], damage, &backdrops);
     assert_eq!(visibility.open, [damage]);
 
     state.surfaces[0].visual.as_mut().unwrap().opacity = 100;
     state.surfaces[0].image.alpha = true;
-    visibility.compute(&state, &[(0, &state.surfaces[0])], damage, &backdrops);
+    visibility.compute(&state, &[placed(&state.surfaces[0])], damage, &backdrops);
     assert_eq!(visibility.open, [damage]);
 }
 
@@ -65,7 +68,18 @@ fn adjacent_opaque_surfaces_cover_damage_as_a_union() {
         surface.image.h = tile.h;
     }
 
-    let stack = [(0, &state.surfaces[0]), (0, &state.surfaces[1])];
+    let stack = [
+        (
+            0,
+            &state.surfaces[0],
+            Placement::of(&state.surfaces[0]).unwrap(),
+        ),
+        (
+            0,
+            &state.surfaces[1],
+            Placement::of(&state.surfaces[1]).unwrap(),
+        ),
+    ];
     let mut visibility = Visible::default();
     visibility.compute(&state, &stack, damage, &Backdrops::new());
     assert!(visibility.open.is_empty());
@@ -148,8 +162,9 @@ fn occlusion_preserves_vulkan_pixels_during_fractional_resize_and_effects() {
                 effects::prepare(&state, &mut uploads, &mut Default::default()).unwrap();
             if blur != 0 {
                 let top = &state.surfaces[1];
-                assert_eq!(cover(&state, top, damage, &Backdrops::new()), None);
-                assert!(cover(&state, top, damage, &backdrops).is_some());
+                let place = Placement::of(top).unwrap();
+                assert_eq!(cover(&state, top, &place, damage, &Backdrops::new()), None);
+                assert!(cover(&state, top, &place, damage, &backdrops).is_some());
             }
             let mut frame = uploads.paint();
             if culled {
