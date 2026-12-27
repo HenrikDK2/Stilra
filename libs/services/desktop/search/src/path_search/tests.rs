@@ -173,142 +173,112 @@ fn virtual_fs_guard_blocks_kernel_roots_but_allows_nested_names() {
 
 #[test]
 fn quality_ordering_covers_exact_stem_word_prefix_camelcase_substring_acronym_and_typo() {
-    let query = Query::new("report");
-    assert_eq!(
-        query.file_with_original("report", Some("report")),
-        Some(Quality::Exact)
-    );
-    assert_eq!(
-        query.file_with_original("report.pdf", Some("report.pdf")),
-        Some(Quality::ExactStem)
-    );
-    assert_eq!(
-        query.file_with_original("report-2024-backup.zip", Some("report-2024-backup.zip")),
-        Some(Quality::Prefix)
-    );
-    assert_eq!(
-        query.file_with_original("my-report.pdf", Some("my-report.pdf")),
-        Some(Quality::WordPrefix)
-    );
-    assert_eq!(
-        query.file_with_original("myreport.pdf", Some("MyReport.pdf")),
-        Some(Quality::WordPrefix)
-    );
-    assert_eq!(
-        query.file_with_original("preportable.txt", Some("preportable.txt")),
-        Some(Quality::Substring)
-    );
-
-    let bar = Query::new("bar");
-    assert_eq!(
-        bar.name_with_original("foobar", Some("FooBar")),
-        Some(Quality::WordPrefix)
-    );
-    assert_eq!(
-        bar.name_with_original("foobar", Some("foobar")),
-        Some(Quality::Substring)
-    );
-
-    let fb = Query::new("fb");
-    assert_eq!(
-        fb.file_with_original("foo_bar.txt", Some("foo_bar.txt")),
-        Some(Quality::Acronym)
-    );
-    assert_eq!(
-        fb.file_with_original("foobar.txt", Some("FooBar.txt")),
-        Some(Quality::Acronym)
-    );
-    assert_eq!(
-        fb.file_with_original("foobar.txt", Some("foobar.txt")),
-        None
-    );
-    // Extension initial alone does not form a spurious acronym.
-    assert_eq!(
-        Query::new("ft").file_with_original("foo.txt", Some("foo.txt")),
-        None
-    );
-
-    let vsc = Query::new("vsc");
-    assert_eq!(
-        vsc.name_with_original("visual-studio-code", Some("visual-studio-code")),
-        Some(Quality::Acronym)
-    );
-    // Huge scattered string is rejected by acronym bounds.
-    let huge = format!("f{}_b", "_x".repeat(80));
-    assert_eq!(fb.name_with_original(&huge, Some(&huge)), None);
-
-    // Typo still matches and ranks behind Acronym and Identifier.
-    let typo = Query::new("reprot");
-    assert_eq!(
-        typo.file_with_original("report.pdf", Some("report.pdf")),
-        Some(Quality::Typo {
-            edits: 1,
-            identifier: false,
-        })
-    );
-    assert!(Quality::Exact < Quality::ExactStem);
-    assert!(Quality::ExactStem < Quality::Prefix);
-    assert!(Quality::Prefix < Quality::WordPrefix);
-    assert!(Quality::WordPrefix < Quality::Substring);
-    assert!(Quality::Substring < Quality::Acronym);
-    assert!(Quality::Acronym < Quality::Identifier);
-    assert!(
-        Quality::Identifier
-            < Quality::Typo {
+    for (query, orig, expected) in [
+        ("report", "report", Some(Quality::Exact)),
+        ("report", "report.pdf", Some(Quality::ExactStem)),
+        ("report", "report-2024-backup.zip", Some(Quality::Prefix)),
+        ("report", "my-report.pdf", Some(Quality::WordPrefix)),
+        ("report", "MyReport.pdf", Some(Quality::WordPrefix)),
+        ("report", "preportable.txt", Some(Quality::Substring)),
+        ("fb", "foo_bar.txt", Some(Quality::Acronym)),
+        ("fb", "FooBar.txt", Some(Quality::Acronym)),
+        ("fb", "foobar.txt", None),
+        ("ft", "foo.txt", None),
+        (
+            "reprot",
+            "report.pdf",
+            Some(Quality::Typo {
                 edits: 1,
                 identifier: false,
-            }
+            }),
+        ),
+    ] {
+        let folded = fold::fold(orig);
+        assert_eq!(
+            Query::new(query).file_with_original(&folded, Some(orig)),
+            expected,
+            "{query} -> {orig}"
+        );
+    }
+
+    for (query, orig, expected) in [
+        ("bar", "FooBar", Some(Quality::WordPrefix)),
+        ("bar", "foobar", Some(Quality::Substring)),
+        ("vsc", "visual-studio-code", Some(Quality::Acronym)),
+    ] {
+        let folded = fold::fold(orig);
+        assert_eq!(
+            Query::new(query).name_with_original(&folded, Some(orig)),
+            expected
+        );
+    }
+
+    let huge = format!("f{}_b", "_x".repeat(80));
+    assert_eq!(
+        Query::new("fb").name_with_original(&huge, Some(&huge)),
+        None
     );
+
+    let tiers = [
+        Quality::Exact,
+        Quality::ExactStem,
+        Quality::Prefix,
+        Quality::WordPrefix,
+        Quality::Substring,
+        Quality::Acronym,
+        Quality::Identifier,
+        Quality::Typo {
+            edits: 1,
+            identifier: false,
+        },
+    ];
+    assert!(tiers.windows(2).all(|pair| pair[0] < pair[1]));
 }
 
 #[test]
-fn segment_aware_parent_queries_accents_and_concise_tie_breaker() {
-    let sandbox = Sandbox::new("path-search-segments");
-    let root = sandbox.create_dir("workspace");
-    let doc = sandbox.create_dir("workspace/documents/2026");
-    let app = sandbox.create_dir("workspace/src/main/app");
-    fs::write(doc.join("report.pdf"), b"").unwrap();
-    fs::write(doc.join("report-2026-final-backup.pdf"), b"").unwrap();
-    fs::write(doc.join("report-short.pdf"), b"").unwrap();
-    fs::write(doc.join("Café.txt"), b"").unwrap();
-    fs::write(doc.join("résumé.pdf"), b"").unwrap();
-    fs::write(app.join("search.rs"), b"").unwrap();
+fn unified_folding_and_root_anchored_slash_query() {
+    for (orig, expected) in [
+        ("Æble", "aeble"),
+        ("Øl", "ol"),
+        ("Cœur", "coeur"),
+        ("Łódź", "lodz"),
+        ("Việt", "viet"),
+        ("CaféBar", "cafebar"),
+    ] {
+        assert_eq!(fold::fold(orig), expected, "{orig}");
+        for query in [orig, expected] {
+            assert_eq!(
+                Query::new(query).name_with_original(expected, Some(orig)),
+                Some(Quality::Exact)
+            );
+        }
+    }
 
-    let run = |text: &str| {
-        let mut hits = Vec::new();
-        scan(
-            [root.clone()],
-            text,
-            visible(),
-            || false,
-            |event| {
-                if let Event::Match(hit, _) = event {
-                    hits.push(hit);
-                }
-            },
-        )
-        .unwrap();
-        hits.sort_unstable();
-        hits.into_iter()
-            .map(|hit| hit.path.strip_prefix(&root).unwrap().to_owned())
-            .collect::<Vec<_>>()
-    };
+    for (orig, token) in [
+        ("ÆbleKage", "kage"),
+        ("CœurDore", "dore"),
+        ("ViệtNam", "nam"),
+        ("CaféBar", "bar"),
+    ] {
+        assert_eq!(
+            Query::new(token).name_with_original(&fold::fold(orig), Some(orig)),
+            Some(Quality::WordPrefix)
+        );
+    }
 
+    let root_query = Query::new("/etc");
+    assert!(root_query.has_parent());
+    assert!(root_query.includes_parent(Path::new("/")));
+    assert!(!root_query.includes_parent(Path::new("/home")));
     assert_eq!(
-        run("doc/rep"),
-        [
-            "documents/2026/report.pdf",
-            "documents/2026/report-short.pdf",
-            "documents/2026/report-2026-final-backup.pdf",
-        ]
-        .map(PathBuf::from)
+        root_query.app(&DesktopFields {
+            name_folded: "etc",
+            name_original: "Etc",
+            id_folded: "etc",
+            generic_folded: None,
+            generic_original: None,
+            keywords_folded: &[],
+        }),
+        None
     );
-    assert_eq!(
-        run("src/app/sea"),
-        [PathBuf::from("src/main/app/search.rs")]
-    );
-    assert_eq!(run("cafe"), [PathBuf::from("documents/2026/Café.txt")]);
-    assert_eq!(run("resume"), [PathBuf::from("documents/2026/résumé.pdf")]);
-    // Trailing slash matches the directory itself.
-    assert_eq!(run("documents/"), [PathBuf::from("documents")]);
 }

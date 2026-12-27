@@ -50,8 +50,12 @@ impl Query {
         let (parent, name) = trimmed
             .rsplit_once('/')
             .map_or((None, trimmed), |(parent, name)| {
-                if parent.is_empty() && !trimmed.starts_with('/') {
-                    (None, name)
+                if parent.is_empty() {
+                    if trimmed.starts_with('/') {
+                        (Some("/"), name)
+                    } else {
+                        (None, name)
+                    }
                 } else {
                     (Some(parent), name)
                 }
@@ -149,28 +153,7 @@ impl Query {
             return Some(Quality::Exact);
         }
 
-        if folded.starts_with(&self.text) {
-            return Some(Quality::Prefix);
-        }
-
-        if self.all_substring(folded) {
-            return if self.all_word_prefix(folded, original) {
-                Some(Quality::WordPrefix)
-            } else {
-                Some(Quality::Substring)
-            };
-        }
-
-        if self.tokens.len() == 1
-            && words::matches_acronym(&self.text, folded, original, self.normalization)
-        {
-            return Some(Quality::Acronym);
-        }
-
-        self.edits(folded, original).map(|edits| Quality::Typo {
-            edits,
-            identifier: false,
-        })
+        self.match_tail(folded, original, folded, original)
     }
 
     // A vendor may insert a dotted version between a program name and
@@ -201,7 +184,22 @@ impl Query {
             return Some(Quality::ExactStem);
         }
 
-        if self.matches_versioned(folded) || folded.starts_with(&self.text) {
+        if self.matches_versioned(folded) {
+            return Some(Quality::Prefix);
+        }
+
+        let (stem_folded, stem_orig) = strip_extension(folded, original);
+        self.match_tail(folded, original, stem_folded, stem_orig)
+    }
+
+    fn match_tail(
+        &self,
+        folded: &str,
+        original: Option<&str>,
+        acronym_folded: &str,
+        acronym_original: Option<&str>,
+    ) -> Option<Quality> {
+        if folded.starts_with(&self.text) {
             return Some(Quality::Prefix);
         }
 
@@ -213,9 +211,13 @@ impl Query {
             };
         }
 
-        let (stem_folded, stem_orig) = strip_extension(folded, original);
         if self.tokens.len() == 1
-            && words::matches_acronym(&self.text, stem_folded, stem_orig, self.normalization)
+            && words::matches_acronym(
+                &self.text,
+                acronym_folded,
+                acronym_original,
+                self.normalization,
+            )
         {
             return Some(Quality::Acronym);
         }

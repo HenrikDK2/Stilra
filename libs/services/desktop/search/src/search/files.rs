@@ -169,7 +169,7 @@ impl FileNames {
 
             if visible_tree && name.is_directory() {
                 let child_path = scan.directory.path.join(name.original());
-                if !walk::is_virtual_fs(&child_path) {
+                if !root.is_virtual_child(&child_path) {
                     let parent =
                         (self.pending.len() < walk::MAX_BUFFERED_PARENTS).then_some(handle);
                     self.pending.push_back(Scan {

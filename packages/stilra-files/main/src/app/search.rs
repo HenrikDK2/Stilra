@@ -167,6 +167,8 @@ impl App {
         let shown = self.list.entries.visible();
         if let Some(new_top) = top.and_then(|id| shown.iter().position(|&entry| entry == id)) {
             self.list.scroll = layout.cell(new_top, 0).y.saturating_sub(top_y);
+        } else if self.list.cursor.is_none() {
+            self.list.scroll = 0;
         }
 
         self.list.scroll = self

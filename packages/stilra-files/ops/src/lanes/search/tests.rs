@@ -18,6 +18,7 @@ use stilra_sys::event::wait_readable;
 
 use super::*;
 
+mod hardening;
 mod session;
 
 pub(super) fn request(token: u64, root: &Path, query: &str, hidden: bool) -> SearchRequest {

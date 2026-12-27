@@ -32,7 +32,16 @@ pub(crate) fn for_each_word_start(
         return;
     }
 
-    visit_folded_starts(folded, &mut visit);
+    let mut prev: Option<char> = None;
+    for (index, ch) in folded.char_indices() {
+        let is_start = ch.is_alphanumeric()
+            && prev.is_none_or(|p| !p.is_alphanumeric() || (p.is_numeric() && ch.is_alphabetic()));
+        if is_start && visit(index).is_break() {
+            return;
+        }
+
+        prev = Some(ch);
+    }
 }
 
 fn visit_ascii_starts(bytes: &[u8], visit: &mut impl FnMut(usize) -> ControlFlow<()>) {
@@ -41,9 +50,7 @@ fn visit_ascii_starts(bytes: &[u8], visit: &mut impl FnMut(usize) -> ControlFlow
             continue;
         }
 
-        let is_start = if index == 0 {
-            true
-        } else {
+        let is_start = index == 0 || {
             let prev = bytes[index - 1];
             !prev.is_ascii_alphanumeric()
                 || (prev.is_ascii_lowercase() && byte.is_ascii_uppercase())
@@ -52,7 +59,6 @@ fn visit_ascii_starts(bytes: &[u8], visit: &mut impl FnMut(usize) -> ControlFlow
                     && bytes.get(index + 1).is_some_and(u8::is_ascii_lowercase))
                 || (prev.is_ascii_digit() && byte.is_ascii_alphabetic())
         };
-
         if is_start && visit(index).is_break() {
             return;
         }
@@ -68,22 +74,24 @@ fn visit_unicode_starts(
     let mut chars = orig.chars().peekable();
     let mut prev: Option<char> = None;
     let mut folded_pos = 0_usize;
-    let mut buf = [0_u8; 4];
 
     while let Some(ch) = chars.next() {
-        let folded_len = if ch.is_ascii() {
-            1
-        } else {
-            normalization.apply(ch.encode_utf8(&mut buf)).len()
-        };
-
+        let folded_len = normalization.char_len(ch);
         if folded_len == 0 {
             continue;
         }
 
         let next = chars.peek().copied();
-        if ch.is_alphanumeric()
-            && is_unicode_start(prev, ch, next)
+        let is_start = ch.is_alphanumeric()
+            && prev.is_none_or(|p| {
+                !p.is_alphanumeric()
+                    || (p.is_lowercase() && ch.is_uppercase())
+                    || (p.is_uppercase()
+                        && ch.is_uppercase()
+                        && next.is_some_and(char::is_lowercase))
+                    || (p.is_numeric() && ch.is_alphabetic())
+            });
+        if is_start
             && folded_pos < folded.len()
             && folded.is_char_boundary(folded_pos)
             && visit(folded_pos).is_break()
@@ -93,31 +101,6 @@ fn visit_unicode_starts(
 
         prev = Some(ch);
         folded_pos += folded_len;
-    }
-}
-
-fn is_unicode_start(prev: Option<char>, ch: char, next: Option<char>) -> bool {
-    let Some(prev) = prev else {
-        return true;
-    };
-
-    !prev.is_alphanumeric()
-        || (prev.is_lowercase() && ch.is_uppercase())
-        || (prev.is_uppercase() && ch.is_uppercase() && next.is_some_and(char::is_lowercase))
-        || (prev.is_numeric() && ch.is_alphabetic())
-}
-
-fn visit_folded_starts(folded: &str, visit: &mut impl FnMut(usize) -> ControlFlow<()>) {
-    let mut prev: Option<char> = None;
-    for (index, ch) in folded.char_indices() {
-        let is_start = ch.is_alphanumeric()
-            && prev.is_none_or(|p| !p.is_alphanumeric() || (p.is_numeric() && ch.is_alphabetic()));
-
-        if is_start && visit(index).is_break() {
-            return;
-        }
-
-        prev = Some(ch);
     }
 }
 

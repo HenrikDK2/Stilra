@@ -29,7 +29,20 @@ pub(crate) fn is_virtual_fs(path: &Path) -> bool {
 
 pub(crate) struct Root {
     pub path: PathBuf,
+    canonical: PathBuf,
     handle: Arc<File>,
+}
+
+impl Root {
+    pub(crate) fn is_virtual_child(&self, child_path: &Path) -> bool {
+        if is_virtual_fs(child_path) {
+            return true;
+        }
+
+        child_path
+            .strip_prefix(&self.path)
+            .is_ok_and(|relative| is_virtual_fs(&self.canonical.join(relative)))
+    }
 }
 
 pub(crate) struct Directory {
@@ -61,6 +74,10 @@ impl Directory {
 
     pub fn open(&self) -> io::Result<Option<(Arc<File>, Arc<Root>)>> {
         if let Some(root) = &self.root {
+            if root.is_virtual_child(&self.path) {
+                return Ok(None);
+            }
+
             let handle = if let Some(parent) = &self.parent {
                 let name = self
                     .path
@@ -83,6 +100,7 @@ impl Directory {
         let handle = Arc::new(open_directory(&canonical)?);
         let root = Arc::new(Root {
             path: self.path.clone(),
+            canonical,
             handle: handle.clone(),
         });
         Ok(Some((handle, root)))
@@ -204,7 +222,7 @@ impl TreeWalker {
     /// and capping live parent descriptors.
     pub fn push_child(&mut self, dir: &DirReader, name: &OsStr) {
         let child_path = dir.directory.path.join(name);
-        if is_virtual_fs(&child_path) {
+        if dir.root.is_virtual_child(&child_path) {
             return;
         }
 

@@ -1,5 +1,17 @@
 use super::*;
 
+fn app(id: &str, name: &str, generic: Option<&str>, keywords: &[&str]) -> DesktopEntry {
+    DesktopEntry {
+        id: id.into(),
+        name: name.into(),
+        ..DesktopEntry::default()
+    }
+    .with_search_terms(
+        generic.map(str::to_owned),
+        keywords.iter().map(|s| (*s).to_owned()).collect(),
+    )
+}
+
 #[test]
 fn app_cutoff_keeps_the_full_sort_order_including_folded_ties() {
     for count in [0, 1, 8, 9, 17, 400, 4000] {
@@ -39,35 +51,25 @@ fn app_cutoff_keeps_the_full_sort_order_including_folded_ties() {
 #[test]
 fn shared_app_matcher_ranks_name_acronyms_accents_generic_name_and_keywords() {
     let apps = vec![
-        DesktopEntry {
-            id: "org.mozilla.firefox".into(),
-            name: "Firefox".into(),
-            ..DesktopEntry::default()
-        }
-        .with_search_terms(
-            Some("Web Browser".into()),
-            vec!["Internet".into(), "WWW".into()],
+        app(
+            "org.mozilla.firefox",
+            "Firefox",
+            Some("Web Browser"),
+            &["Internet", "WWW"],
         ),
-        DesktopEntry {
-            id: "com.visualstudio.code".into(),
-            name: "Visual Studio Code".into(),
-            ..DesktopEntry::default()
-        }
-        .with_search_terms(
-            Some("Text Editor".into()),
-            vec!["IDE".into(), "Programming".into()],
+        app(
+            "com.visualstudio.code",
+            "Visual Studio Code",
+            Some("Text Editor"),
+            &["IDE", "Programming"],
         ),
-        DesktopEntry {
-            id: "org.example.cafe".into(),
-            name: "Café Reader".into(),
-            ..DesktopEntry::default()
-        }
-        .with_search_terms(Some("Document Viewer".into()), vec!["Résumé".into()]),
-        DesktopEntry {
-            id: "org.example.precode".into(),
-            name: "Precode Tool".into(),
-            ..DesktopEntry::default()
-        },
+        app(
+            "org.example.cafe",
+            "Café Reader",
+            Some("Document Viewer"),
+            &["Résumé"],
+        ),
+        app("org.example.precode", "Precode Tool", None, &[]),
     ];
 
     assert_eq!(rank_apps(&apps, ""), vec![0, 1, 2, 3]);

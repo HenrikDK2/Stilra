@@ -9,8 +9,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use stilra_desktop_search::path_search::{Activity, EntryKind, Match, Metadata, Quality, Query};
-use stilra_os_files::filename::fold_for_search;
+use stilra_desktop_search::path_search::{
+    Activity, EntryKind, Match, Metadata, Quality, Query, fold_text,
+};
 
 use super::{SearchUpdate, desktop::DesktopMeta, search_row};
 
@@ -55,7 +56,7 @@ pub(super) fn fold_os_str(name: &OsStr) -> String {
         text.make_ascii_lowercase();
         text
     } else {
-        fold_for_search(&name.to_string_lossy())
+        fold_text(&name.to_string_lossy())
     }
 }
 

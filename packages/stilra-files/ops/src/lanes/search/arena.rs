@@ -8,7 +8,7 @@ use std::{
 
 use stilra_desktop_search::path_search::EntryKind;
 
-use super::desktop::{DesktopMeta, MAX_DESKTOP_FILES};
+use super::desktop::DesktopMeta;
 
 const NO_DESKTOP: u32 = u32::MAX;
 
@@ -39,10 +39,6 @@ pub(super) struct EntryArena {
 impl EntryArena {
     pub(super) fn len(&self) -> usize {
         self.entries.len()
-    }
-
-    pub(super) fn can_accept_desktop(&self) -> bool {
-        self.desktop_apps.len() < MAX_DESKTOP_FILES
     }
 
     pub(super) fn slice(&self, range: Range<usize>) -> &[CachedEntry] {

@@ -3,8 +3,7 @@
 use std::{ffi::OsStr, io::Read, os::unix::ffi::OsStrExt};
 
 use stilra_desktop_entries::{DesktopEntry, Locale};
-use stilra_desktop_search::path_search::{DesktopFields, DirReader, letters};
-use stilra_os_files::filename::fold_for_search;
+use stilra_desktop_search::path_search::{DesktopFields, DirReader, fold_text, letters};
 
 /// Maximum bytes read from a single `.desktop` file during search indexing.
 pub(super) const MAX_DESKTOP_BYTES: u64 = 128 * 1024;
@@ -70,15 +69,11 @@ pub(super) fn read_metadata(dir: &DirReader, name: &OsStr, locale: &Locale) -> O
 }
 
 fn from_entry(entry: DesktopEntry) -> DesktopMeta {
-    let name_folded = fold_for_search(&entry.name);
-    let id_folded = fold_for_search(&entry.id);
+    let name_folded = fold_text(&entry.name);
+    let id_folded = fold_text(&entry.id);
     let generic_original = entry.generic_name().map(str::to_owned);
-    let generic_folded = generic_original.as_deref().map(fold_for_search);
-    let keywords_folded: Vec<String> = entry
-        .keywords()
-        .iter()
-        .map(|kw| fold_for_search(kw))
-        .collect();
+    let generic_folded = generic_original.as_deref().map(fold_text);
+    let keywords_folded: Vec<String> = entry.keywords().iter().map(|kw| fold_text(kw)).collect();
     let mut mask = letters(&name_folded) | letters(&id_folded);
     if let Some(generic) = &generic_folded {
         mask |= letters(generic);

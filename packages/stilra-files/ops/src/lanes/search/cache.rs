@@ -48,6 +48,8 @@ pub(super) struct TreeCache {
     arena: EntryArena,
     walker: Option<TreeWalker>,
     current: Option<DirReader>,
+    desktop_reads: usize,
+    max_desktop_reads: usize,
     pub(super) unreadable: usize,
     pub(super) capped: bool,
 }
@@ -63,9 +65,22 @@ impl TreeCache {
             arena: EntryArena::default(),
             walker: Some(walker),
             current: None,
+            desktop_reads: 0,
+            max_desktop_reads: desktop::MAX_DESKTOP_FILES,
             unreadable: 0,
             capped: false,
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_desktop_limit(mut self, limit: usize) -> Self {
+        self.max_desktop_reads = limit;
+        self
+    }
+
+    #[cfg(test)]
+    pub(super) fn desktop_reads(&self) -> usize {
+        self.desktop_reads
     }
 
     pub(super) fn matches_session(&self, root: &Path, hidden: bool) -> bool {
@@ -250,11 +265,15 @@ impl TreeCache {
 
         let folded = fold_os_str(step.name);
         let name_letters = letters(&folded);
-        let desktop_meta = (step.kind == EntryKind::File
+        let desktop_meta = if step.kind == EntryKind::File
             && desktop::is_desktop_file(step.name)
-            && self.arena.can_accept_desktop())
-        .then(|| desktop::read_metadata(step.dir, step.name, &self.locale))
-        .flatten();
+            && self.desktop_reads < self.max_desktop_reads
+        {
+            self.desktop_reads += 1;
+            desktop::read_metadata(step.dir, step.name, &self.locale)
+        } else {
+            None
+        };
 
         let matched = step
             .flags

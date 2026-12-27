@@ -61,12 +61,60 @@ fn crowded_prefix_keeps_a_file_without_displacing_the_leading_folder() {
     }
 }
 
-#[test]
-fn the_seek_index_and_recursive_walk_agree_on_matching_and_activity_ties() {
+fn assert_seek_matches_walk(
+    root: &Path,
+    scores: &Scores,
+    normalization: crate::path_search::Normalization,
+    queries: &[&str],
+) -> Vec<std::path::PathBuf> {
     use crate::{
-        path_search::{self, Event, Normalization, Policy},
+        path_search::{self, Event, Policy},
         search::files::FileNames,
     };
+
+    let lookup = |path: &Path| scores.get(Usage::Path(path));
+    let mut seek = FileNames::recording(vec![(root.to_owned(), true)]);
+    while !seek.complete() {
+        seek.advance(16);
+    }
+
+    let mut first_hits = Vec::new();
+    for (idx, &text) in queries.iter().enumerate() {
+        let mut ranked = Ranked::new(16, scores);
+        seek.matches(0..seek.len(), &Query::new(text), &mut ranked);
+        let mut recursive = Vec::new();
+        let policy = Policy {
+            hidden: false,
+            normalization,
+            activity: Some(&lookup),
+        };
+        path_search::scan(
+            [root.to_owned()],
+            text,
+            policy,
+            || false,
+            |event| {
+                if let Event::Match(hit, _) = event {
+                    recursive.push(hit);
+                }
+            },
+        )
+        .unwrap();
+        recursive.sort_unstable();
+        let seek_paths: Vec<_> = ranked.paths().map(|hit| hit.path.as_path()).collect();
+        let walk_paths: Vec<_> = recursive.iter().map(|hit| hit.path.as_path()).collect();
+        assert_eq!(seek_paths, walk_paths, "{text}");
+        if idx == 0 {
+            first_hits = seek_paths.into_iter().map(Path::to_owned).collect();
+        }
+    }
+
+    first_hits
+}
+
+#[test]
+fn the_seek_index_and_recursive_walk_agree_on_matching_and_activity_ties() {
+    use crate::path_search::Normalization;
     use std::fs;
     use stilra_test::Sandbox;
 
@@ -87,7 +135,7 @@ fn the_seek_index_and_recursive_walk_agree_on_matching_and_activity_ties() {
 
     let b = root.join("b/report");
     let highest = root.join("a/report-april");
-    let usage = [
+    let scores = Scores::from_path_activity(&[
         (
             b.as_path(),
             Activity {
@@ -102,51 +150,17 @@ fn the_seek_index_and_recursive_walk_agree_on_matching_and_activity_ties() {
                 recency: 2,
             },
         ),
-    ];
-    let scores = Scores::from_path_activity(&usage);
-    let lookup = |path: &Path| scores.get(Usage::Path(path));
-
-    let mut seek = FileNames::recording(vec![(root.to_owned(), true)]);
-    while !seek.complete() {
-        seek.advance(5);
-    }
-
-    for text in ["report", "april report", "reprot", "b/report", "notes"] {
-        let mut ranked = Ranked::new(8, &scores);
-        seek.matches(0..seek.len(), &Query::new(text), &mut ranked);
-        let mut recursive = Vec::new();
-        let policy = Policy {
-            hidden: false,
-            normalization: Normalization::Lowercase,
-            activity: Some(&lookup),
-        };
-        path_search::scan(
-            [root.to_owned()],
-            text,
-            policy,
-            || false,
-            |event| {
-                if let Event::Match(hit, _) = event {
-                    recursive.push(hit);
-                }
-            },
-        )
-        .unwrap();
-        recursive.sort_unstable();
-        let seek: Vec<_> = ranked.paths().map(|hit| hit.path.as_path()).collect();
-        let recursive: Vec<_> = recursive.iter().map(|hit| hit.path.as_path()).collect();
-        assert_eq!(seek, recursive, "{text}");
-        if text == "report" {
-            assert_eq!(
-                seek[..3],
-                [
-                    b.as_path(),
-                    root.join("a/report").as_path(),
-                    root.join("c/report").as_path()
-                ]
-            );
-        }
-    }
+    ]);
+    let first = assert_seek_matches_walk(
+        root,
+        &scores,
+        Normalization::Lowercase,
+        &["report", "april report", "reprot", "b/report", "notes"],
+    );
+    assert_eq!(
+        first[..3],
+        [b, root.join("a/report"), root.join("c/report")]
+    );
 }
 
 #[test]
@@ -192,10 +206,7 @@ fn recent_visible_paths_can_extend_seek_beyond_its_indexed_roots() {
 
 #[test]
 fn seek_and_recursive_walk_agree_on_accents_stem_word_prefix_acronym_and_segments() {
-    use crate::{
-        path_search::{self, Event, Normalization, Policy},
-        search::files::FileNames,
-    };
+    use crate::path_search::{self, Normalization};
     use std::fs;
     use stilra_test::Sandbox;
 
@@ -216,36 +227,10 @@ fn seek_and_recursive_walk_agree_on_accents_stem_word_prefix_acronym_and_segment
         fs::write(file, b"sample").unwrap();
     }
 
-    let scores = Scores::default();
-    let mut seek = FileNames::recording(vec![(root.to_owned(), true)]);
-    while !seek.complete() {
-        seek.advance(16);
-    }
-
-    for text in ["report", "doc/rep", "fb", "cafe", "resume"] {
-        let mut ranked = Ranked::new(16, &scores);
-        seek.matches(0..seek.len(), &Query::new(text), &mut ranked);
-        let mut recursive = Vec::new();
-        let policy = Policy {
-            hidden: false,
-            normalization: Normalization::Fold(path_search::fold::fold),
-            activity: None,
-        };
-        path_search::scan(
-            [root.to_owned()],
-            text,
-            policy,
-            || false,
-            |event| {
-                if let Event::Match(hit, _) = event {
-                    recursive.push(hit);
-                }
-            },
-        )
-        .unwrap();
-        recursive.sort_unstable();
-        let seek_paths: Vec<_> = ranked.paths().map(|hit| hit.path.as_path()).collect();
-        let walk_paths: Vec<_> = recursive.iter().map(|hit| hit.path.as_path()).collect();
-        assert_eq!(seek_paths, walk_paths, "{text}");
-    }
+    assert_seek_matches_walk(
+        root,
+        &Scores::default(),
+        Normalization::Fold(path_search::fold::fold),
+        &["report", "doc/rep", "fb", "cafe", "resume"],
+    );
 }

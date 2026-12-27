@@ -13,6 +13,7 @@ mod typo;
 pub(crate) mod walk;
 mod words;
 
+pub use fold::fold as fold_text;
 pub use query::{DesktopFields, Quality, Query, Rank};
 pub use typo::letters;
 pub use walk::{DirReader, TreeWalker};
@@ -52,6 +53,23 @@ impl Normalization {
         match self {
             Self::Lowercase => text.to_lowercase(),
             Self::Fold(fold) => fold(text),
+        }
+    }
+
+    pub(crate) fn char_len(self, ch: char) -> usize {
+        if ch.is_ascii() {
+            return 1;
+        }
+
+        match self {
+            Self::Lowercase => ch.to_lowercase().map(char::len_utf8).sum(),
+            Self::Fold(func) if std::ptr::fn_addr_eq(func, fold::fold as fn(&str) -> String) => {
+                fold::folded_char_len(ch)
+            }
+            Self::Fold(func) => {
+                let mut buf = [0_u8; 4];
+                func(ch.encode_utf8(&mut buf)).len()
+            }
         }
     }
 }

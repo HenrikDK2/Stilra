@@ -107,25 +107,9 @@ pub fn rank_apps(apps: &[DesktopEntry], query: &str) -> Vec<usize> {
         .iter()
         .enumerate()
         .filter_map(|(index, entry)| {
-            let folded_name = fold_for_search(&entry.name);
-            let folded_id = fold_for_search(&entry.id);
-            let folded_generic = entry.generic_name().map(fold_for_search);
-            let folded_keywords: Vec<String> = entry
-                .keywords()
-                .iter()
-                .map(|kw| fold_for_search(kw))
-                .collect();
-            let fields = DesktopFields {
-                name_folded: &folded_name,
-                name_original: &entry.name,
-                id_folded: &folded_id,
-                generic_folded: folded_generic.as_deref(),
-                generic_original: entry.generic_name(),
-                keywords_folded: &folded_keywords,
-            };
-            let quality = compiled.app(&fields)?;
-            let name_len = folded_name.len();
-            Some((quality, name_len, folded_name, folded_id, index))
+            let item = SearchableApp::from_entry(entry.clone());
+            let quality = compiled.app(&item.fields())?;
+            Some((quality, item.name.len(), item.name, item.id, index))
         })
         .collect();
     ranked.sort_unstable();
