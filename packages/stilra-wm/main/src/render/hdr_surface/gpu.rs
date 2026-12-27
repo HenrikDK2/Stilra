@@ -44,6 +44,7 @@ pub(super) fn sampled(state: &mut State, index: usize) {
 
     if !image.gpu {
         image.gpu = true;
+        image.read_white = None;
         image.raw = Default::default();
         image.raw_rows = Vec::new();
         w.damage.add(full);

@@ -55,6 +55,18 @@ impl Propagation {
         });
     }
 
+    /// Records a full-surface pixel change without reading pending commit damage.
+    pub fn commit_full(&mut self, surface: &Surface) {
+        if let Some(place) = crate::render::animated::Placement::of(surface) {
+            let area = place.image.clip(place.content.clip(place.tile));
+            if visible(area) {
+                self.changes.push((surface.id, area));
+            }
+        } else if let Err(index) = self.unplaced.binary_search(&surface.id) {
+            self.unplaced.insert(index, surface.id);
+        }
+    }
+
     /// Frames Vulkan does not compose (direct scanout, resized target) drop pending changes.
     pub fn clear(&mut self) {
         self.changes.clear();

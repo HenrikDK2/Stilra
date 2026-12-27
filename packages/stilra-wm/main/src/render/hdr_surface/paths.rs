@@ -23,14 +23,14 @@ impl Drop for Ordered<'_> {
     }
 }
 
-pub(crate) fn plan(state: &mut State) {
-    if !prepare(state, true) {
+pub(crate) fn plan(state: &mut State, mut gpu: Option<&mut crate::gpu::Renderer>) {
+    if !prepare(state, gpu.as_deref_mut(), true) {
         // A popup exceeded the partition limit. The regular scene handles it.
-        prepare(state, false);
+        prepare(state, gpu, false);
     }
 }
 
-fn prepare(state: &mut State, textures: bool) -> bool {
+fn prepare(state: &mut State, gpu: Option<&mut crate::gpu::Renderer>, textures: bool) -> bool {
     state.hdr.foregrounds.clear();
     if (!state.hdr.active && !has_captured_hdr(state)) || state.dirty.is_empty() {
         return true;
@@ -134,7 +134,7 @@ fn prepare(state: &mut State, textures: bool) -> bool {
     }
 
     drop(order);
-    let captured = prepare_shadows(state);
+    let captured = prepare_shadows(state, gpu);
 
     state.hdr.active = active || captured;
     true
@@ -177,6 +177,7 @@ pub(crate) fn ensure_shadow(state: &mut State, index: usize) {
 
     h.shadow.set(true);
     state.hdr.active = true;
+    let white = h.shadow_white_for(white);
 
     if (h.stale || h.shadow_mismatch(w.image.ten_bit, white)) && !h.is_gpu() {
         mirror_full(w, white, pool);
@@ -223,7 +224,18 @@ fn mirror_full(w: &mut Surface, white: f32, pool: Option<&stilra_sys_dmabuf::poo
 
 /// Clears the SDR rows under HDR overlays and redraws the SDR copy of HDR images that
 /// fall back to it or feed a window capture.
-fn prepare_shadows(state: &mut State) -> bool {
+fn prepare_shadows(state: &mut State, mut gpu: Option<&mut crate::gpu::Renderer>) -> bool {
+    prepare_shadows_with(state, |state_gpu, w| {
+        if let Some(gpu) = gpu.as_deref_mut().or(state_gpu.as_mut()) {
+            gpu.damage_full(w);
+        }
+    })
+}
+
+fn prepare_shadows_with(
+    state: &mut State,
+    mut on_mirror: impl FnMut(&mut Option<crate::gpu::Renderer>, &Surface),
+) -> bool {
     let mut captured_hdr = false;
 
     for index in 0..state.surfaces.len() {
@@ -254,13 +266,13 @@ fn prepare_shadows(state: &mut State) -> bool {
 
         if let Some(h) = &w.image.hdr
             && (w.rect.is_some() || w.visual.is_some() || w.captured)
-            && (h.stale || h.shadow_mismatch(w.image.ten_bit, white))
             && h.shadow.get()
             && !h.is_gpu()
         {
-            mirror_full(w, white, pool);
-            if let Some(gpu) = &mut state.render.gpu {
-                gpu.damage_full(w);
+            let white = h.shadow_white_for(white);
+            if h.stale || h.shadow_mismatch(w.image.ten_bit, white) {
+                mirror_full(w, white, pool);
+                on_mirror(&mut state.render.gpu, w);
             }
         }
     }

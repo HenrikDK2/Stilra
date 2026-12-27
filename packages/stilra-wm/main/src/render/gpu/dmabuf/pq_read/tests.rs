@@ -85,3 +85,30 @@ fn scrgb_read_color_anchors_to_output_reference_white() {
     assert_eq!(at_203.src[0], 203.);
     assert_eq!(at_604.src[0], 604.);
 }
+
+#[stilra_unit::test]
+fn pq_and_hlg_read_color_are_invariant_to_reference_white() {
+    use stilra_color::{Primaries, Transfer};
+
+    for transfer in [Transfer::Pq, Transfer::Hlg] {
+        let mut source = ColorDescription {
+            primaries: Primaries::Bt2020,
+            transfer,
+            ..ColorDescription::default()
+        };
+        source.luminance.max = 1000.;
+
+        for alpha in [false, true] {
+            let at_203 = read_color(&source, alpha, 203.);
+            let at_604 = read_color(&source, alpha, 604.);
+            assert_eq!(at_203.rows, at_604.rows);
+            assert_eq!(at_203.src, at_604.src);
+            assert_eq!(at_203.dst, at_604.dst);
+            assert_eq!(at_203.src_y, at_604.src_y);
+            assert_eq!(at_203.src_tf, at_604.src_tf);
+            assert_eq!(at_203.dst_y, at_604.dst_y);
+            assert_eq!(at_203.dst_tf, at_604.dst_tf);
+            assert_eq!(at_203.tone, at_604.tone);
+        }
+    }
+}

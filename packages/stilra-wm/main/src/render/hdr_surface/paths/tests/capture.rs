@@ -38,7 +38,7 @@ fn mark_captured_populates_visible_and_off_workspace_hdr_shadows_without_plan() 
     let (display, mut state, _client) = hdr_state();
     let rect = Rect::new(0, 0, 8, 8);
     setup_hdr_surface(&mut state, 1, rect, false);
-    plan(&mut state);
+    plan(&mut state, None);
     {
         let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
         assert_eq!(hdr.output_path(), Some(Path::Direct));
@@ -169,7 +169,7 @@ fn stopping_capture_on_off_workspace_hdr_surface_clears_shadow() {
         .set(true);
     state.hdr.active = true;
     state.dirty.add(rect);
-    plan(&mut state);
+    plan(&mut state, None);
     assert!(!state.surfaces[1].image.hdr.as_ref().unwrap().shadow.get());
 }
 

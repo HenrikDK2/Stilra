@@ -2,7 +2,7 @@
 
 See [panel](panel.md) and [shortcuts](shortcuts.md).
 
-Changing [HDR](display.md#hdr) preserves other monitors’ white; window previews and captures keep HDR windows off SDR fallback.
+Changing [HDR](display.md#hdr) preserves other monitors’ white and refreshes shadows and readbacks; previews and captures keep HDR off fallback.
 
 Desktop probes check popup scaling, capture resizing, delayed releases, selection transfers and per-window feedback.
 

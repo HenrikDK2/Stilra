@@ -34,7 +34,7 @@ fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {
         ));
     }
     crate::render::hdr_surface::import(&mut state, 1);
-    crate::render::hdr_surface::plan(&mut state);
+    crate::render::hdr_surface::plan(&mut state, None);
 
     let native = super::super::hdr::native_texture(id);
     assert!(super::super::hdr::native_shown(&state, native));

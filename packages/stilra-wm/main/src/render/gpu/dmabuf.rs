@@ -3,7 +3,7 @@
 //! on the GPU (`Uploads::dmabuf`).
 mod color;
 mod placement;
-mod pq_read;
+pub(crate) mod pq_read;
 mod retention;
 mod shadow;
 mod stale;

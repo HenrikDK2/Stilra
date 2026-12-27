@@ -75,3 +75,19 @@ fn repeated_full_tile_invalidations_do_not_grow_transitively() {
         );
     });
 }
+
+#[stilra_unit::test]
+fn commit_full_invalidates_filtered_backdrop_without_surface_damage() {
+    with_scene(1, |state| {
+        let (mut propagation, mut caches) = warm(state);
+        let bounds = state.bounds();
+        assert!(state.surfaces[0].damage.is_empty());
+        propagation.commit_full(&state.surfaces[0]);
+        propagation.apply(state, &mut caches);
+        assert_eq!(state.dirty.iter().collect::<Vec<_>>(), [bounds]);
+        assert_eq!(
+            cache::snapshot(&caches),
+            [(state.surfaces[1].id, vec![bounds])]
+        );
+    });
+}

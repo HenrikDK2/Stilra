@@ -32,7 +32,13 @@ impl crate::state::State {
     /// Shows `pixels`, the renderer's ten-bit PQ copy (`gpu::dmabuf::pq_read`) of
     /// `buffer`, the half-float attachment surface `index` still shows, through the
     /// CPU path as a landed lease import does. A newer attachment drops them.
-    pub(crate) fn land_half_float(&mut self, index: usize, buffer: &WlBuffer, pixels: &[u8]) {
+    pub(crate) fn land_half_float(
+        &mut self,
+        index: usize,
+        buffer: &WlBuffer,
+        pixels: &[u8],
+        white: f32,
+    ) {
         let surface = &mut self.surfaces[index];
 
         if surface.dma.current.as_ref() != Some(buffer) {
@@ -51,5 +57,13 @@ impl crate::state::State {
             surface.damage.add(Rect::new(0, 0, w, h));
             true
         });
+
+        let surface = &mut self.surfaces[index];
+        if surface.dma.current.as_ref() == Some(buffer)
+            && crate::gpu::dmabuf::pq_read::relative_half_float(surface)
+            && let Some(hdr) = surface.image.hdr.as_deref_mut()
+        {
+            hdr.note_read_white(white);
+        }
     }
 }

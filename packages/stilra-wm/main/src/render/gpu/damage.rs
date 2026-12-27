@@ -25,7 +25,14 @@ impl Renderer {
 
     /// Marks `surface`'s full image for GPU upload without altering pending commit damage.
     pub fn damage_full(&mut self, surface: &Surface) {
-        if surface.image.w <= 0 || surface.image.h <= 0 || surface.image.solid_pixel.is_some() {
+        if surface.image.w <= 0 || surface.image.h <= 0 {
+            return;
+        }
+
+        self.propagation.commit_full(surface);
+
+        if surface.image.solid_pixel.is_some() {
+            self.core.damage.remove(&surface.id);
             return;
         }
 
@@ -40,5 +47,10 @@ impl Renderer {
             self.core
                 .upload_damage(surface.id, (surface.image.w, surface.image.h), &damage);
         }
+    }
+
+    /// Drops cached filtered backdrops so the next frame refilters against updated shadows.
+    pub fn clear_blur_caches(&mut self) {
+        self.caches.clear();
     }
 }

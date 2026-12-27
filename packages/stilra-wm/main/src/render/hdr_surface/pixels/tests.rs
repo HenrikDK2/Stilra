@@ -1,3 +1,5 @@
+mod outputs;
+
 use super::*;
 use crate::{
     render::{
@@ -221,61 +223,4 @@ fn shadow_white_changes_invalidate_cached_fallback_rows() {
     );
     assert!(!image.shadow_mismatch(false, 203.));
     assert_eq!(&back_203[..], &at_203[..]);
-}
-
-#[stilra_unit::test]
-fn mixed_hdr_shadow_white_follows_surface_output() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    let default_white = ColorDescription::default().luminance.reference_white;
-    assert_eq!(shadow_white(&state, &state.surfaces[1]), default_white);
-
-    state.add_outputs(1);
-    state.hdr.per_output = Some(true);
-    state.outputs[0].hdr = true;
-    state.outputs[0].canvas = Rect::new(0, 0, 1920, 1080);
-    state.outputs[1].hdr = false;
-    state.outputs[1].canvas = Rect::new(1920, 0, 1920, 1080);
-    let hdr_id = state.outputs[0].id;
-    let sdr_id = state.outputs[1].id;
-
-    let settings = Settings {
-        white: Some(604),
-        frame_average: None,
-        peak: Some(1000.),
-        min: None,
-        edid_primaries: None,
-        tuning: Default::default(),
-        monitor: Default::default(),
-    };
-    start_with_target(&mut state, settings, Pixels::Pending);
-    assert!(state.mixed_hdr());
-
-    let surface = &mut state.surfaces[1];
-    surface.image.w = 100;
-    surface.image.h = 100;
-    surface.decoration.border = false;
-
-    // On HDR output -> 604 nits.
-    surface.rect = Some(Rect::new(10, 10, 100, 100));
-    surface.visual = None;
-    assert_eq!(shadow_white(&state, &state.surfaces[1]), 604.);
-
-    // On SDR output -> 203 nits.
-    state.surfaces[1].rect = Some(Rect::new(2000, 10, 100, 100));
-    assert_eq!(shadow_white(&state, &state.surfaces[1]), default_white);
-
-    // Off-workspace capture falls back to `surface.output`.
-    state.surfaces[1].rect = None;
-    state.surfaces[1].output = Some(hdr_id);
-    assert_eq!(shadow_white(&state, &state.surfaces[1]), 604.);
-    state.surfaces[1].output = Some(sdr_id);
-    assert_eq!(shadow_white(&state, &state.surfaces[1]), default_white);
-
-    // Hostile non-positive / NaN white values clamp cleanly.
-    assert_eq!(sdr_description(0.).luminance.reference_white, 1.);
-    assert_eq!(sdr_description(-10.).luminance.reference_white, 1.);
-    assert_eq!(
-        sdr_description(f32::NAN).luminance.reference_white,
-        default_white
-    );
 }

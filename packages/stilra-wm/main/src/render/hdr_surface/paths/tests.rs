@@ -1,4 +1,5 @@
 mod capture;
+mod gpu_damage;
 
 use super::*;
 use crate::capture::{
@@ -145,7 +146,7 @@ fn preview_window_stream_keeps_unrelated_hdr_surface_direct() {
     assert!(state.surfaces[0].captured);
     assert!(!state.surfaces[1].captured);
 
-    plan(&mut state);
+    plan(&mut state, None);
     let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
     assert_eq!(hdr.output_path(), Some(Path::Direct));
     assert!(!hdr.shadow.get());
@@ -153,7 +154,7 @@ fn preview_window_stream_keeps_unrelated_hdr_surface_direct() {
     attach_output_stream(&display, &mut state, XRGB8888);
     assert!(state.capture.covers(rect));
     state.dirty.add(rect);
-    plan(&mut state);
+    plan(&mut state, None);
     let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
     assert_eq!(hdr.path.get(), Some(Path::Fallback));
     assert!(hdr.shadow.get());
@@ -163,7 +164,7 @@ fn preview_window_stream_keeps_unrelated_hdr_surface_direct() {
     attach_output_stream(&display, &mut state, XR30);
     assert!(!state.capture.covers(rect));
     state.dirty.add(rect);
-    plan(&mut state);
+    plan(&mut state, None);
     let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
     assert_eq!(hdr.output_path(), Some(Path::Direct));
     assert!(!hdr.shadow.get());
@@ -175,7 +176,7 @@ fn captured_visible_hdr_surface_keeps_direct_path_and_populates_shadow() {
     let rect = Rect::new(0, 0, 8, 8);
     setup_hdr_surface(&mut state, 1, rect, false);
 
-    plan(&mut state);
+    plan(&mut state, None);
     {
         let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
         assert_eq!(hdr.output_path(), Some(Path::Direct));
@@ -188,7 +189,7 @@ fn captured_visible_hdr_surface_keeps_direct_path_and_populates_shadow() {
     assert!(state.surfaces[1].captured);
     assert!(!state.capture.covers(rect));
     state.dirty.add(rect);
-    plan(&mut state);
+    plan(&mut state, None);
     {
         let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
         assert_eq!(hdr.output_path(), Some(Path::Direct));
@@ -212,7 +213,7 @@ fn captured_visible_hdr_surface_keeps_direct_path_and_populates_shadow() {
     state.mark_captured();
     assert!(!state.surfaces[1].captured);
     state.dirty.add(rect);
-    plan(&mut state);
+    plan(&mut state, None);
     assert!(!state.surfaces[1].image.hdr.as_ref().unwrap().shadow.get());
 }
 
@@ -224,7 +225,7 @@ fn captured_translucent_hdr_surface_keeps_over_path_and_shadow() {
     attach_preview_stream(&display, &mut state, 1, XRGB8888);
     state.dirty.add(rect);
 
-    plan(&mut state);
+    plan(&mut state, None);
     let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
     assert_eq!(hdr.output_path(), Some(Path::Over));
     assert!(hdr.shadow.get());
@@ -244,7 +245,7 @@ fn off_workspace_captured_hdr_surface_populates_shadow_after_hdr_inactive() {
     let (_display, mut state, _client) = hdr_state();
     let rect = Rect::new(0, 0, 8, 8);
     setup_hdr_surface(&mut state, 1, rect, false);
-    plan(&mut state);
+    plan(&mut state, None);
 
     // Leave workspace: HDR becomes inactive while shadow is still stale and blank.
     state.surfaces[1].rect = None;
@@ -257,7 +258,7 @@ fn off_workspace_captured_hdr_surface_populates_shadow_after_hdr_inactive() {
     // A window capture opens on the off-workspace HDR window; panel redraws a rect.
     state.surfaces[1].captured = true;
     state.dirty.add(Rect::new(0, 0, 4, 4));
-    plan(&mut state);
+    plan(&mut state, None);
 
     let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
     assert!(hdr.shadow.get());
@@ -276,7 +277,7 @@ fn reference_white_change_and_hdr_stop_remirror_cpu_shadow() {
     setup_hdr_surface(&mut state, 1, rect, false);
     attach_output_stream(&display, &mut state, XRGB8888);
     state.dirty.add(rect);
-    plan(&mut state);
+    plan(&mut state, None);
 
     let at_203 = state.surfaces[1].image.pixels[0..4].to_vec();
     assert!(!state.surfaces[1].image.hdr.as_ref().unwrap().stale);
@@ -284,7 +285,7 @@ fn reference_white_change_and_hdr_stop_remirror_cpu_shadow() {
     // Raising output reference white to 604 nits invalidates the cached shadow and remirrors darker.
     state.set_reference_white(604);
     assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
-    plan(&mut state);
+    plan(&mut state, None);
     let at_604 = state.surfaces[1].image.pixels[0..4].to_vec();
     assert!(!state.surfaces[1].image.hdr.as_ref().unwrap().stale);
     assert!(
@@ -296,7 +297,7 @@ fn reference_white_change_and_hdr_stop_remirror_cpu_shadow() {
     assert!(crate::render::output_color::stop(&mut state).is_some());
     assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
     state.dirty.add(rect);
-    plan(&mut state);
+    plan(&mut state, None);
     assert!(!state.surfaces[1].image.hdr.as_ref().unwrap().stale);
     assert_eq!(&state.surfaces[1].image.pixels[0..4], at_203.as_slice());
 }

@@ -269,7 +269,7 @@ impl State {
                     self.retire_gpu_targets_for_dumb();
                 }
 
-                crate::render::hdr_surface::plan(self);
+                crate::render::hdr_surface::plan(self, Some(&mut gpu));
                 gpu.propagation.apply(self, &mut gpu.caches);
                 gpu.merge_dirty(self);
 

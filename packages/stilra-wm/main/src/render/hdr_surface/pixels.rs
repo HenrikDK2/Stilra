@@ -15,8 +15,45 @@ pub(crate) fn sdr_description(white: f32) -> ColorDescription {
     default.with_reference_white(white)
 }
 
+/// Owning output id for `surface`: largest canvas overlap while placed, else last known output.
+fn primary_output(state: &State, surface: &Surface) -> Option<u32> {
+    if let Some(place) = Placement::of(surface) {
+        let rect = place.image.clip(place.content);
+        let mut primary = None;
+        let mut largest = 0;
+
+        for output in &state.outputs {
+            let overlap = rect.clip(output.canvas);
+            if overlap.is_empty() {
+                continue;
+            }
+
+            let area = i64::from(overlap.w) * i64::from(overlap.h);
+            if area > largest {
+                largest = area;
+                primary = Some(output.id);
+            }
+        }
+
+        if primary.is_some() {
+            return primary;
+        }
+    }
+
+    surface.output.or(surface.last_output)
+}
+
 /// Destination SDR reference white in cd/m² for `surface`'s SDR shadow.
 pub(crate) fn shadow_white(state: &State, surface: &Surface) -> f32 {
+    if let Some(color) = state
+        .views
+        .color_of(primary_output(state, surface), &state.render)
+    {
+        return sdr_description(color.luminance.reference_white)
+            .luminance
+            .reference_white;
+    }
+
     let default = ColorDescription::default().luminance.reference_white;
     let Some(output) = &state.render.output_color else {
         return default;
@@ -34,6 +71,7 @@ pub(crate) fn shadow_white(state: &State, surface: &Surface) -> f32 {
         } else {
             surface
                 .output
+                .or(surface.last_output)
                 .is_some_and(|id| state.outputs.iter().any(|o| o.id == id && o.hdr))
         };
 

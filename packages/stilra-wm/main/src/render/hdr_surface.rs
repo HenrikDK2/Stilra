@@ -23,6 +23,8 @@ pub(crate) struct Image {
     raw_rows: Vec<Option<[u8; 4]>>,
     source: ColorDescription,
     fallback: Option<(bool, u32, Rows)>,
+    /// Reference white baked into a relative half-float PQ readback (`f32::to_bits`).
+    read_white: Option<u32>,
     stale: bool,
     /// The renderer converts the sampled buffer; `raw` stays empty (`gpu::converted`).
     gpu: bool,
@@ -61,6 +63,7 @@ impl Image {
             raw_rows: Vec::new(),
             source,
             fallback: None,
+            read_white: None,
             stale: true,
             gpu: false,
             path: Default::default(),
@@ -97,17 +100,50 @@ impl Image {
             .as_ref()
             .is_none_or(|(ten, cached, _)| *ten != ten_bit || *cached != bits)
     }
+
+    pub(crate) fn note_read_white(&mut self, white: f32) {
+        let white = sdr_description(white).luminance.reference_white;
+        self.read_white = Some(white.to_bits());
+    }
+
+    pub(super) fn read_white_mismatch(&self, white: f32) -> bool {
+        let bits = sdr_description(white).luminance.reference_white.to_bits();
+        self.read_white.is_some_and(|baked| baked != bits)
+    }
+
+    pub(super) fn shadow_white_for(&self, white: f32) -> f32 {
+        self.read_white.map_or(white, f32::from_bits)
+    }
 }
 
-/// Marks cached CPU HDR shadows stale after an output reference-white or HDR mode change.
+/// Marks cached CPU HDR shadows stale after an output reference-white or HDR mode change,
+/// drops cached filtered backdrops, and re-schedules stale relative half-float PQ readbacks.
 pub(crate) fn invalidate_shadows(state: &mut State) {
-    for surface in &mut state.surfaces {
+    if let Some(gpu) = &mut state.render.gpu {
+        gpu.clear_blur_caches();
+    }
+
+    let mut reread = Vec::new();
+    for index in 0..state.surfaces.len() {
+        let white = shadow_white(state, &state.surfaces[index]);
+        let surface = &mut state.surfaces[index];
         let Some(image) = surface.image.hdr.as_deref_mut() else {
             continue;
         };
         if hdr_content(&image.source) {
             image.stale = true;
         }
+
+        if !image.is_gpu()
+            && image.read_white_mismatch(white)
+            && (surface.rect.is_some() || surface.visual.is_some())
+        {
+            reread.push(index);
+        }
+    }
+
+    for index in reread {
+        crate::gpu::dmabuf::pq_read::reread_half_float(state, index);
     }
 }
 
@@ -252,6 +288,7 @@ fn finish(
     });
     // Pixels read back from a buffer the renderer converted until now.
     image.gpu = false;
+    image.read_white = None;
 
     if image.source != src {
         if !hdr_content(&src) {

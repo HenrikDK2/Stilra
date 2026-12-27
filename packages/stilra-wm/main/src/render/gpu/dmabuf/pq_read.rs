@@ -59,7 +59,7 @@ pub(crate) fn pixels_color(surface: &Surface) -> &ColorDescription {
 #[derive(Default)]
 pub(super) struct Reads {
     wanted: HashSet<u32>,
-    recorded: HashMap<u32, WlBuffer>,
+    recorded: HashMap<u32, (WlBuffer, f32)>,
 }
 
 impl Reads {
@@ -67,6 +67,21 @@ impl Reads {
         self.wanted.remove(&id);
         self.recorded.remove(&id);
     }
+}
+
+/// Whether `surface` shows a half-float buffer whose PQ readback anchors relative white.
+pub(crate) fn relative_half_float(surface: &Surface) -> bool {
+    surface.x.client.is_none()
+        && surface
+            .dma
+            .current
+            .as_ref()
+            .and_then(|buffer| buffer.data::<Image>())
+            .is_some_and(Image::half_float)
+        && matches!(
+            surface.current_color().transfer,
+            Transfer::Linear | Transfer::Gamma22 | Transfer::Srgb
+        )
 }
 
 impl Imports {
@@ -88,6 +103,9 @@ impl Imports {
             return Ok(());
         };
 
+        let white = crate::render::hdr_surface::sdr_description(white)
+            .luminance
+            .reference_white;
         let color = read_color(&shadow::source(surface), surface.image.alpha, white);
         let native = super::super::hdr::native_texture(surface.id);
         // Readers resample the copy as they would the buffer, which may be shown scaled.
@@ -98,7 +116,7 @@ impl Imports {
             return Ok(());
         };
         uploads.read_pq((native, surface.id), size, &color)?;
-        self.reads.recorded.insert(surface.id, buffer);
+        self.reads.recorded.insert(surface.id, (buffer, white));
 
         Ok(())
     }
@@ -106,7 +124,15 @@ impl Imports {
 
 /// Push constants rendering a buffer of description `source` into its PQ copy.
 fn read_color(source: &ColorDescription, alpha: bool, white: f32) -> shaders::Color {
-    let dst = pq_copy_at(white);
+    let dst = if matches!(
+        source.transfer,
+        Transfer::Linear | Transfer::Gamma22 | Transfer::Srgb
+    ) {
+        pq_copy_at(white)
+    } else {
+        *pq_copy()
+    };
+
     let transform = Transform::from_surface(source, &dst, Options::default());
     super::super::hdr::shader(&transform, !alpha)
 }
@@ -126,16 +152,40 @@ pub(crate) fn read_half_float(state: &mut State, index: usize) {
     }
 
     let surface = &state.surfaces[index];
-    let (id, rect) = (surface.id, surface.rect);
+    let id = surface.id;
+    let area = surface
+        .visual
+        .map(crate::animation::Visual::visible)
+        .or(surface.rect);
 
     if let Some(gpu) = state.render.gpu.as_mut() {
         gpu.imports.reads.wanted.insert(id);
     }
 
     // The read rides on a frame that binds the buffer.
-    if let Some(rect) = rect {
-        state.dirty.add(rect);
+    if let Some(area) = area {
+        state.dirty.add(area);
     }
+}
+
+/// Schedules a fresh PQ readback for a landed relative half-float surface after output white changed.
+pub(crate) fn reread_half_float(state: &mut State, index: usize) -> bool {
+    let Some(buffer) = state.surfaces[index].dma.current.as_ref() else {
+        return false;
+    };
+
+    if !buffer.data::<Image>().is_some_and(Image::half_float) {
+        return false;
+    }
+
+    read_half_float(state, index);
+
+    if samples_current(&state.render.gpu, &state.surfaces[index]) {
+        crate::render::hdr_surface::import(state, index);
+        return true;
+    }
+
+    false
 }
 
 /// Lands the reads of the frame that just completed; one not yet readable
@@ -151,7 +201,7 @@ pub(crate) fn land_reads(state: &mut State) {
 
     let recorded: Vec<_> = gpu.imports.reads.recorded.drain().collect();
 
-    for (id, buffer) in recorded {
+    for (id, (buffer, white)) in recorded {
         let gpu = state.render.gpu.as_mut().expect("renderer landing reads");
 
         let pixels = match gpu.core.canvas.take_pq(id) {
@@ -167,7 +217,7 @@ pub(crate) fn land_reads(state: &mut State) {
         let half_float = buffer.data::<Image>().is_some_and(Image::half_float);
 
         if let Some(index) = index.filter(|_| half_float) {
-            state.land_half_float(index, &buffer, &pixels);
+            state.land_half_float(index, &buffer, &pixels, white);
         }
     }
 }
