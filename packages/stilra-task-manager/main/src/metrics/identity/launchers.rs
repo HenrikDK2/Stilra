@@ -6,58 +6,63 @@ use super::{
     command::{Extracted, is_python, is_shell, is_wine, push_path_aliases, specific},
 };
 
-const FLATPAK_VALUE_FLAGS: &[&str] = &[
-    "--arch",
-    "--branch",
-    "--commit",
-    "--runtime",
-    "--runtime-version",
-    "--runtime-commit",
-    "--command",
-    "--cwd",
-    "--env",
-    "--filesystem",
-    "--nofilesystem",
-    "--socket",
-    "--nosocket",
-    "--device",
-    "--nodevice",
-    "--share",
-    "--unshare",
-    "--allow",
-    "--disallow",
-    "--own-name",
-    "--talk-name",
-    "--no-talk-name",
-    "--system-own-name",
-    "--system-talk-name",
-    "--system-no-talk-name",
-    "--persist",
-    "--add-policy",
-    "--remove-policy",
-    "--unset-env",
-    "--env-fd",
-    "--parent-pid",
-    "--parent-expose-pids",
-    "--parent-share-pids",
-    "--instance-id-fd",
-    "--sandbox-expose",
-    "--sandbox-expose-ro",
-    "--sandbox-expose-path",
-    "--sandbox-expose-path-ro",
-];
+fn is_flatpak_value_flag(arg: &str) -> bool {
+    matches!(
+        arg,
+        "--arch"
+            | "--branch"
+            | "--commit"
+            | "--runtime"
+            | "--runtime-version"
+            | "--runtime-commit"
+            | "--command"
+            | "--cwd"
+            | "--env"
+            | "--filesystem"
+            | "--nofilesystem"
+            | "--socket"
+            | "--nosocket"
+            | "--device"
+            | "--nodevice"
+            | "--share"
+            | "--unshare"
+            | "--allow"
+            | "--disallow"
+            | "--own-name"
+            | "--talk-name"
+            | "--no-talk-name"
+            | "--system-own-name"
+            | "--system-talk-name"
+            | "--system-no-talk-name"
+            | "--persist"
+            | "--add-policy"
+            | "--remove-policy"
+            | "--unset-env"
+            | "--env-fd"
+            | "--parent-pid"
+            | "--parent-expose-pids"
+            | "--parent-share-pids"
+            | "--instance-id-fd"
+            | "--sandbox-expose"
+            | "--sandbox-expose-ro"
+            | "--sandbox-expose-path"
+            | "--sandbox-expose-path-ro"
+    )
+}
 
-const NODE_VALUE_FLAGS: &[&str] = &[
-    "-r",
-    "--require",
-    "--import",
-    "--loader",
-    "--experimental-loader",
-    "--conditions",
-    "-C",
-    "--env-file",
-    "--user-data-dir",
-];
+fn is_node_value_flag(arg: &str) -> bool {
+    matches!(
+        arg,
+        "-r" | "--require"
+            | "--import"
+            | "--loader"
+            | "--experimental-loader"
+            | "--conditions"
+            | "-C"
+            | "--env-file"
+            | "--user-data-dir"
+    )
+}
 
 pub(super) fn extract_flatpak(args: &[&str], out: &mut Vec<String>) {
     let Some(app_id) = flatpak_app_id(args) else {
@@ -84,7 +89,7 @@ fn flatpak_app_id<'a>(args: &'a [&'a str]) -> Option<&'a str> {
         let arg = args[i];
 
         if arg == "run" {
-            let raw = first_non_flag(&args[i + 1..], FLATPAK_VALUE_FLAGS)?;
+            let raw = first_non_flag(&args[i + 1..], is_flatpak_value_flag)?;
             let app_id = raw.split('/').next()?;
             return (!app_id.is_empty()).then_some(app_id);
         }
@@ -107,17 +112,23 @@ pub(super) fn extract_interpreter(prog: &str, args: &[&str], out: &mut Extracted
             push_path_aliases(script, false, &mut out.aliases);
         }
     } else if matches!(prog, "node" | "electron") {
-        if let Some(script) =
-            script_target(args, &["-e", "--eval", "-p", "--print"], NODE_VALUE_FLAGS)
-        {
+        if let Some(script) = script_target(
+            args,
+            |arg| matches!(arg, "-e" | "--eval" | "-p" | "--print"),
+            is_node_value_flag,
+        ) {
             push_path_aliases(script, false, &mut out.aliases);
         }
     } else if matches!(prog, "ruby" | "perl") {
-        if let Some(script) = script_target(args, &["-e", "-E"], &["-I", "-r", "-C", "-M"]) {
+        if let Some(script) = script_target(
+            args,
+            |arg| matches!(arg, "-e" | "-E"),
+            |arg| matches!(arg, "-I" | "-r" | "-C" | "-M"),
+        ) {
             push_path_aliases(script, false, &mut out.aliases);
         }
     } else if prog == "appimage-run" {
-        if let Some(target) = first_non_flag(args, &[]) {
+        if let Some(target) = first_non_flag(args, |_| false) {
             if target.starts_with('/') {
                 if appimage::is_appimage_path(target) {
                     out.appimage_path = Some(target.to_owned());
@@ -129,7 +140,7 @@ pub(super) fn extract_interpreter(prog: &str, args: &[&str], out: &mut Extracted
             push_path_aliases(target, false, &mut out.aliases);
         }
     } else if is_wine(prog)
-        && let Some(target) = first_non_flag(args, &[])
+        && let Some(target) = first_non_flag(args, |_| false)
     {
         push_path_aliases(target, true, &mut out.aliases);
     }
@@ -258,15 +269,15 @@ fn shell_target<'a>(args: &'a [&'a str]) -> Option<&'a str> {
 
 fn script_target<'a>(
     args: &'a [&'a str],
-    inline_flags: &[&str],
-    value_flags: &[&str],
+    is_inline_flag: fn(&str) -> bool,
+    is_value_flag: fn(&str) -> bool,
 ) -> Option<&'a str> {
     let mut i = 0;
 
     while i < args.len() {
         let arg = args[i];
 
-        if arg == "-" || inline_flags.contains(&arg) {
+        if arg == "-" || is_inline_flag(arg) {
             return None;
         }
 
@@ -274,7 +285,7 @@ fn script_target<'a>(
             return args.get(i + 1).copied();
         }
 
-        if value_flags.contains(&arg) {
+        if is_value_flag(arg) {
             i += 2;
         } else if arg.starts_with('-') {
             i += 1;
@@ -286,6 +297,9 @@ fn script_target<'a>(
     None
 }
 
-pub(super) fn first_non_flag<'a>(args: &'a [&'a str], value_flags: &[&str]) -> Option<&'a str> {
-    script_target(args, &[], value_flags)
+pub(super) fn first_non_flag<'a>(
+    args: &'a [&'a str],
+    is_value_flag: fn(&str) -> bool,
+) -> Option<&'a str> {
+    script_target(args, |_| false, is_value_flag)
 }

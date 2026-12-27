@@ -52,6 +52,7 @@ pub(in super::super) fn damage_region(
     clips: &mut [Area; 64],
 ) -> (Option<Rect2D>, usize) {
     let mut count = 0;
+    // opt-switch: owner=gpu since=2026-12-20
     let region = if preserved && stilra_sys::opt!("hdr-damage-area") {
         for clip in damage.by_ref().take(clips.len()) {
             clips[count] = clip;

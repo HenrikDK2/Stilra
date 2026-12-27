@@ -6,7 +6,7 @@
 
 WM compacts hidden scaled images off-loop; occlusion culling; KMS flip recovery (3 modesets), descriptor-shortage retries, DPMS `link-status`, 250 ms outputless rescans. Hermetic fonts; relative crash `file:line`.
 
-[Switch registry](../../libs/platform/sys/src/opt/registry.rs): SDR night-tint, Vulkan pipeline cache/release, effect/PQ prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, pinned-DSO trim.
+[Switch registry](../../libs/platform/sys/src/opt/registry.rs): SDR night-tint, Vulkan pipeline cache/release, effect/PQ prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, HDR opt-switch tags, pinned-DSO trim.
 
 [ZeroTier](../usage/panel.md#zerotier) collapses IDs; [Frost](../usage/display.md#appearance) keeps 7% background and panel/dock blur.
 
@@ -18,7 +18,7 @@ Files R4 [sharing](../usage/samba.md) pins devices; admin approval for shares, s
 
 Login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](../usage/desktop.md#focus-indicator) tracks per-window dwell. Default [greeter handoff](../usage/display-handoff.md) skips passphrase boots. [Startup](startup.md).
 
-[Rendering, graphs, thumbnails](render-measurements.md). [Test cache](testing.md#result-cache). CPU/VRAM trims: surfaces, caches, `shm_copy`, `tune_heap`, scroll/reclaim, wallpaper SHM, `row_scratch`, `sim_counters`, scene `Placement`, GPU timestamps, `MaskKey` FxHash, client switch-walk skip, DMA-BUF LRU/idle eviction, `writable()` syncobj release.
+[Rendering, graphs, thumbnails](render-measurements.md). [Test cache](testing.md#result-cache). CPU/VRAM trims: surfaces, caches, `shm_copy`, `tune_heap`, scroll/reclaim, wallpaper SHM, `row_scratch`, `sim_counters`, scene `Placement`, GPU timestamps, `MaskKey` FxHash, switch-walk skip, DMA-BUF eviction, `writable()` syncobj, identity catalog/launchers.
 
 ## Maintenance
 

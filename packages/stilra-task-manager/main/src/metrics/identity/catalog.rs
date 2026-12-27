@@ -33,6 +33,7 @@ impl Catalog {
 
     pub(super) fn scan(apps: &Applications) -> Self {
         let mut catalog = Self::default();
+        let mut name = String::new();
 
         for entry in apps.visible() {
             if let Some(icon) = &entry.icon {
@@ -68,7 +69,9 @@ impl Catalog {
                 (Some(entry.id.as_str()), Source::DesktopId),
             ] {
                 let Some(alias) = alias else { continue };
-                let name = alias.to_ascii_lowercase();
+                name.clear();
+                name.push_str(alias);
+                name.make_ascii_lowercase();
 
                 if !command::specific(&name) {
                     continue;
