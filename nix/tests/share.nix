@@ -915,6 +915,8 @@ in pkgs.testers.runNixOSTest {
             raise
 
     with subtest("two lockouts within a day disable the person and ban the sources"):
+        _, _, lan_peer, _ = SHARE_PEERS[0]
+        server.succeed("date -s '+61 minutes'")
         observed_since = lockout_observation_time()
         for _ in range(5):
             lan.fail(smb(lan, anna, "wrong"))
@@ -923,10 +925,30 @@ in pkgs.testers.runNixOSTest {
             "grep -l 'Sign-in paused' /run/stilra-share-guard/notify/1000/*.json"
         )
         server.succeed(f"pdbedit -z -c '[]' -u {anna}")
-        server.succeed("date -s '+31 minutes'")
+        server.succeed("date -s '+61 minutes'")
+        repeat_since = lockout_observation_time()
         for _ in range(5):
             lan.fail(smb(lan, anna, "wrong"))
-        server.wait_until_succeeds("grep -l 'is blocked' /run/stilra-share-guard/notify/1000/*.json")
+        try:
+            server.wait_until_succeeds(
+                "grep -l 'is blocked' /run/stilra-share-guard/notify/1000/*.json"
+            )
+        except Exception:
+            repeat_until = lockout_observation_time()
+            try:
+                print(
+                    f"Samba repeat lockout account state {json.dumps(samba_account_state(anna))}"
+                )
+                events = samba_lockout_events(anna, repeat_since, repeat_until)
+                print(f"Share repeat lockout event counts {json.dumps(events)}")
+            except Exception as error:
+                print(f"Could not collect repeat lockout diagnostics ({type(error).__name__})")
+            print(
+                f"Share source state after repeat lockout {json.dumps(source_ban_state(lan_peer))}"
+            )
+            source_events = source_ban_events(lan_peer, repeat_since, repeat_until)
+            print(f"Share source events during repeat lockout {json.dumps(source_events)}")
+            raise
         server.succeed(
             f"jq -e '.[] | select(.account == \"{anna}\") | .disabled' "
             "/var/lib/stilra-samba/people.json"
@@ -973,12 +995,18 @@ in pkgs.testers.runNixOSTest {
             raise
 
     with subtest("bans survive a reboot"):
+        lan2_mac = lan2.succeed("cat /sys/class/net/eth1/address").strip()
+        assert re.fullmatch(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", lan2_mac), "Invalid lan2 MAC address"
         server.shutdown()
         server.start()
         server.wait_for_unit("multi-user.target")
         wait_for_share_networks()
         server.wait_for_unit("stilra-share-guard.service")
-        server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
+        server.wait_until_succeeds(
+            f"nft list set inet nixos-fw stilra-banmac | grep -Fqi {quote(lan2_mac)}"
+        )
+        ban4 = server.succeed("nft list set inet nixos-fw stilra-ban4")
+        assert "192.168.1.3" not in ban4, ban4
         lan2.fail(smb(lan2, anna, anna_password) + " --timeout=5")
 
     with subtest("a user's listener on ZeroTier's port never gets the token"):
