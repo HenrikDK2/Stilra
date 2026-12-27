@@ -1015,16 +1015,43 @@ in pkgs.testers.runNixOSTest {
             "echo secrettoken > /var/lib/zerotier-one/authtoken.secret"
         )
         server.succeed(
-            "systemd-run --uid=alice --unit=fake-zt -p StandardOutput=file:/tmp/zt-seen "
-            "perl -MIO::Socket::INET -e '$s=IO::Socket::INET->new(LocalAddr=>q(127.0.0.1:9993),"
-            "Listen=>1,ReuseAddr=>1); "
-            "$c=$s->accept; $|=1; print scalar <$c>'"
+            "cat <<'EOF' > /tmp/fake-zt.pl\n"
+            "use strict;\n"
+            "use warnings;\n"
+            "use IO::Socket::INET;\n"
+            "my $s = IO::Socket::INET->new(\n"
+            "    LocalAddr => '127.0.0.1:9993',\n"
+            "    Listen => 1,\n"
+            "    ReuseAddr => 1,\n"
+            ") or die $!;\n"
+            "my $c = $s->accept or die $!;\n"
+            "$| = 1;\n"
+            "while (my $line = <$c>) { print $line; last if $line !~ /\\S/; }\n"
+            "EOF\n"
+            "chmod 0644 /tmp/fake-zt.pl"
         )
-        server.wait_until_succeeds("ss -ltn | grep -q 127.0.0.1:9993")
+        server.succeed(
+            "systemd-run --uid=alice --unit=fake-zt -p StandardOutput=file:/tmp/zt-seen "
+            "perl /tmp/fake-zt.pl"
+        )
+        try:
+            server.wait_until_succeeds("ss -ltn | grep -q 127.0.0.1:9993")
+        except Exception:
+            try:
+                _, status = server.execute(
+                    "systemctl is-active fake-zt.service || true; "
+                    "systemctl show -p Result,ExecMainStatus fake-zt.service",
+                    timeout=timedelta(seconds=5),
+                )
+                print(f"fake-zt listener state:\n{status.strip()}")
+            except Exception as error:
+                print(f"Could not collect fake-zt diagnostics ({type(error).__name__})")
+            raise
         server.succeed("systemctl restart stilra-share-guard.service")
         server.wait_for_unit("stilra-share-guard.service")
         server.succeed("sleep 5; ! grep -q secrettoken /tmp/zt-seen 2>/dev/null")
         server.succeed("systemctl stop fake-zt.service || true")
+        server.succeed("rm -f /tmp/fake-zt.pl")
 
     with subtest("stopping the firewall stops smbd with the guard instead of exposing it"):
         server.succeed("systemctl stop nftables.service")
