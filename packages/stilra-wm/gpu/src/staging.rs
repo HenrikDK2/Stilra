@@ -54,6 +54,7 @@ impl Plan {
             let next_deferrals = self.deferrals.saturating_add(1);
             let backoff = (RETAIN_NS << next_deferrals.min(4)).min(MAX_BACKOFF_NS);
             let backed_off = now.saturating_add(backoff);
+
             let next = if self.deadline > backed_off {
                 self.deferrals = 0;
                 self.deadline
@@ -61,6 +62,7 @@ impl Plan {
                 self.deferrals = next_deferrals;
                 backed_off
             };
+
             self.armed_at = next;
             return Some(next);
         }

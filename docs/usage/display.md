@@ -30,12 +30,12 @@ Bilinear filtering preserves 1/256-pixel crops, rounding once across transforms.
 
 Unsupported displays/GPUs/drivers use SDR. [Verify HDR](../development/testing.md); [HDR CLI](cli.md#desktop-commands).
 Auto HDR ignores covered content, respects cooldowns. scRGB keeps highlights.
-Previews/captures keep native HDR; SDR shadows/screenshots follow output white; peak clipping needs composition. Vulkan provides a 10-bpc Gamma 2.2 `hdr_scene` (`A2B10G10R10`) pass with PQ scanout and on-demand SDR capture.
+Previews/captures keep native HDR; SDR shadows/screenshots follow output white; peak clipping needs composition. Vulkan composites 10-bpc Gamma 2.2 `hdr_scene` (`A2B10G10R10`) with PQ scanout and on-demand SDR capture.
 
 ## Color management
 
-Shared `output` sets brightness, night color, HDR white and ICC. White persists per monitor. Untinted night light is free. Pipelines cache in `$XDG_CACHE_HOME/stilra/`.
-HDR white reuses ICC calibration until reload/output change.
+Shared `output` sets brightness, night color, per-monitor HDR white and ICC. Untinted night light is free. Pipelines cache in `$XDG_CACHE_HOME/stilra/`.
+HDR white reuses ICC until reload/output change.
 `GAMMA_LUT` handles SDR brightness/night color. ICC uses the GPU (relative intent).
 Wayland supports color descriptions.
 
