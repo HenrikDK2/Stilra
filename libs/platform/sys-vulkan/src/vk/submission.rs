@@ -311,11 +311,16 @@ impl Submission {
                 timing.dependencies = info.wait_semaphore_count as usize;
             }
 
-            let started = stilra_sys::time::monotonic_ns();
-            let code = (dev.functions.submit)(dev.queue, 1, &info, self.fence);
-            super::sim_counters::render_cpu(
-                stilra_sys::time::monotonic_ns().saturating_sub(started),
-            );
+            let code = if super::sim_counters::should_instrument(dev.is_lavapipe()) {
+                let started = stilra_sys::time::monotonic_ns();
+                let code = (dev.functions.submit)(dev.queue, 1, &info, self.fence);
+                super::sim_counters::render_cpu(
+                    stilra_sys::time::monotonic_ns().saturating_sub(started),
+                );
+                code
+            } else {
+                (dev.functions.submit)(dev.queue, 1, &info, self.fence)
+            };
             check(code, "vkQueueSubmit")?;
 
             if let Some(timing) = &mut self.job_timing {

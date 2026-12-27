@@ -112,6 +112,8 @@ impl State {
             if self.shm.row_scratch.len() < scratch_bytes {
                 self.shm.row_scratch = PixelStorage::new(scratch_bytes);
             }
+
+            self.shm.row_scratch_used = true;
         }
 
         surface.set_shm_image(bounds, buffer);

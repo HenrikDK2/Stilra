@@ -32,8 +32,10 @@ enum Attachment {
 
 impl Surface {
     pub(super) fn note_shm_source(&mut self, buffer: &WlBuffer) {
-        // A solid image is no texture and a ten-bit one is not restored from here.
-        let keep = self.image.solid_pixel.is_none()
+        // A solid image is no texture, a ten-bit one is not restored from here,
+        // and wallpaper layers free their pool after drawing and repaint on configure.
+        let keep = !self.is_wallpaper()
+            && self.image.solid_pixel.is_none()
             && buffer.is_alive()
             && buffer
                 .data::<Buffer>()

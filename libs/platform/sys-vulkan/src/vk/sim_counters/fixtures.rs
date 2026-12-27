@@ -1,7 +1,9 @@
 //! Unit tests can load independent Vulkan drivers concurrently. A test owns
 //! its Rc-backed graphics tables and measures only commands on its thread.
-use super::{AtomicUsize, COUNTERS, Cell, Counter, Handle};
-use std::cell::RefCell;
+use super::{COUNTERS, Counter};
+use crate::vk::Handle;
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::AtomicUsize;
 
 thread_local! {
     pub(super) static REAL: [AtomicUsize; 9] = const { [const { AtomicUsize::new(0) }; 9] };

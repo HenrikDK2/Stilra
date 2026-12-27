@@ -205,3 +205,82 @@ fn a_shrunk_window_keeps_its_copy_when_the_client_reused_the_buffer() {
     assert!(surface.physical_pixels().iter().all(|&byte| byte == 0x55));
     assert_eq!(surface.scaling.downscale.snapshot_buffer, Some(size));
 }
+
+#[stilra_unit::test]
+fn wallpaper_layer_drops_pool_instead_of_pinning_and_requests_repaint_on_loss() {
+    use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
+
+    let (mut display, mut state, _client) = crate::backend::kms::cursor_state();
+    let handle = display.handle();
+    let (w, h) = (64, 64);
+    let image = vec![0x42; (w * h * 4) as usize];
+
+    let surface = &mut state.surfaces[1];
+    let client = surface.obj.client().unwrap();
+    let layer = client
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, surface.obj.clone())
+        .unwrap();
+    surface.layer_shell.role = Some(layer);
+    surface.layer_shell.namespace = "wallpaper".into();
+    surface.configures.sent = Some((w, h, false, false));
+
+    let buffer = Buffer::test_shm(&client, w, h);
+    let file = buffer.file.clone();
+    let mapping = Arc::downgrade(&buffer.map);
+    file.write_all_at(&image, 0).unwrap();
+    let bounds = Rect::new(0, 0, w, h);
+    surface.set_shm_image(bounds, &buffer);
+    surface.image.upload.lazy = true;
+
+    let resource = client
+        .create_resource::<WlBuffer, _, State>(&handle, 1, buffer)
+        .unwrap();
+    surface.note_shm_source(&resource);
+    assert!(matches!(
+        surface.image.upload.source.as_ref().unwrap().buffer,
+        Attachment::Live(_)
+    ));
+
+    // Non-wallpaper layer surfaces still keep their last attachment for GPU recovery.
+    let panel_buffer = client
+        .create_resource::<WlBuffer, _, State>(&handle, 1, Buffer::test_shm(&client, 8, 8))
+        .unwrap();
+    surface.layer_shell.namespace = "panel".into();
+    surface.note_shm_source(&panel_buffer);
+    assert!(matches!(
+        surface.image.upload.source.as_ref().unwrap().buffer,
+        Attachment::Kept(_)
+    ));
+    surface.layer_shell.namespace = "wallpaper".into();
+    surface.note_shm_source(&resource);
+    drop(panel_buffer);
+
+    handle
+        .backend_handle()
+        .destroy_object::<State>(&resource.id())
+        .unwrap();
+    drop(resource);
+    if let Err(error) = display
+        .backend()
+        .dispatch_single_client(&mut state, client.id())
+    {
+        assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
+    }
+
+    drop(file);
+    assert_eq!(state.kept_shm_bytes(), 0);
+    assert!(
+        mapping.upgrade().is_none(),
+        "wallpaper pool mapping must be released once the client drops its buffer"
+    );
+
+    let serial_before = state.serial;
+    state.forget_lazy_pixels();
+    let surface = &state.surfaces[1];
+    assert!(surface.image.upload.lost);
+    assert_eq!(
+        state.serial,
+        serial_before.wrapping_add(1),
+        "GPU loss must send a layer configure so stilra-wallpaper repaints"
+    );
+}

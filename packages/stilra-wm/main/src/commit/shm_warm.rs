@@ -1,4 +1,5 @@
-//! Releases the wm's page-table entries for client SHM pools that went quiet.
+//! Releases the wm's page-table entries for client SHM pools that went quiet,
+//! and drops the CPU row-diff scratch buffer once CPU row-diffing goes idle.
 //!
 //! Reading a commit through the pool mapping leaves the client's pages in the wm's RSS
 //! and PSS. While a client keeps committing they stay mapped, so no commit pays a
@@ -9,6 +10,7 @@ use std::sync::{Arc, Weak};
 
 use stilra_sys::{event::Timer, memory::Mapping};
 
+use crate::commit::PixelStorage;
 use crate::state::State;
 
 pub(crate) const TOKEN: u64 = 20;
@@ -97,7 +99,9 @@ impl State {
     pub(crate) fn settle_shm(&mut self) {
         self.shm.retirement.submit();
 
-        if !self.shm.warm.armed && stilra_sys::memory::take_pool_read() {
+        if !self.shm.warm.armed
+            && (stilra_sys::memory::take_pool_read() || self.shm.row_scratch_used)
+        {
             self.arm_pool_release();
         }
     }
@@ -113,6 +117,22 @@ impl State {
         self.capture_idle_pages_ready()
     }
 
+    /// Sweeps quiet pools and drops `row_scratch` after one idle period without CPU row-diffing.
+    /// Returns whether another sweep is needed.
+    fn sweep_quiet_shm(&mut self) -> bool {
+        let warm_pools = self.shm.warm.sweep();
+        let scratch_active = if std::mem::take(&mut self.shm.row_scratch_used) {
+            !self.shm.row_scratch.is_empty()
+        } else {
+            if !self.shm.row_scratch.is_empty() {
+                self.shm.row_scratch = PixelStorage::default();
+            }
+            false
+        };
+
+        warm_pools || scratch_active
+    }
+
     fn release_quiet_pools(&mut self) {
         let warm = &mut self.shm.warm;
         warm.armed = false;
@@ -126,7 +146,7 @@ impl State {
         // Reads during the period are counted by the sweep, not by the next turn.
         stilra_sys::memory::take_pool_read();
 
-        if warm.sweep() {
+        if self.sweep_quiet_shm() {
             self.arm_pool_release();
         }
     }
@@ -152,175 +172,4 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-mod tests {
-    use super::*;
-    use stilra_sys::memory::anonymous_file;
-
-    fn resident_kib(map_len: usize) -> usize {
-        let smaps = std::fs::read_to_string("/proc/self/smaps").unwrap();
-        let mut lines = smaps.lines();
-        let wanted = format!("{} kB", map_len / 1024);
-
-        while let Some(line) = lines.next() {
-            if line.contains("r--s") && lines.next().is_some_and(|size| size.ends_with(&wanted)) {
-                let rss = lines.find(|line| line.starts_with("Rss:")).unwrap();
-                return rss.split_whitespace().nth(1).unwrap().parse().unwrap();
-            }
-        }
-
-        panic!("mapping of {map_len} bytes not found");
-    }
-
-    #[stilra_unit::test]
-    fn quiet_pools_are_unmapped_one_sweep_after_their_last_read() {
-        // An unusual size identifies this mapping in smaps.
-        const LEN: usize = 773 * 4096;
-        let file = anonymous_file().unwrap();
-        file.set_len(LEN as u64).unwrap();
-        std::fs::write(
-            format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&file)),
-            vec![7; LEN],
-        )
-        .unwrap();
-        let map = Arc::new(Mapping::new(&file, LEN).unwrap());
-        let mut warm = WarmPools::default();
-        warm.track(&map);
-        let mut copy = vec![0; LEN];
-        let read = |copy: &mut [u8]| assert!(map.copy_rows(0, LEN, copy, LEN, LEN, 1));
-
-        assert!(!warm.sweep(), "an unread pool needs no sweep");
-        read(&mut copy);
-        assert_eq!(resident_kib(LEN), LEN / 1024);
-        assert!(warm.sweep(), "read in this period: warm, kept");
-        assert_eq!(resident_kib(LEN), LEN / 1024);
-        read(&mut copy);
-        assert!(warm.sweep(), "read again: still kept");
-        assert_eq!(resident_kib(LEN), LEN / 1024);
-        assert!(
-            !warm.sweep(),
-            "a full quiet period: released, nothing left to sweep"
-        );
-        assert_eq!(resident_kib(LEN), 0);
-        read(&mut copy);
-        assert_eq!(
-            copy[LEN - 1],
-            7,
-            "the pool stays readable after the release"
-        );
-        drop(map);
-        warm.sweep();
-        assert!(warm.pools.is_empty(), "dead pools leave the list");
-    }
-
-    #[stilra_unit::test]
-    fn unread_pool_churn_reuses_tracking_space_without_a_timer() {
-        let file = anonymous_file().unwrap();
-        file.set_len(4096).unwrap();
-        let mut warm = WarmPools::default();
-        let survivor = Arc::new(Mapping::new(&file, 4096).unwrap());
-        warm.track(&survivor);
-
-        for _ in 0..1024 {
-            let map = Arc::new(Mapping::new(&file, 4096).unwrap());
-            warm.track(&map);
-        }
-
-        assert_eq!(Arc::weak_count(&survivor), 1);
-        assert!(warm.pools.len() <= TRACKED_RESERVE);
-    }
-
-    #[stilra_unit::test]
-    fn memory_observation_keeps_read_flags_and_pool_owners() {
-        let file = anonymous_file().unwrap();
-        file.set_len(4096).unwrap();
-        stilra_sys::memory::seal_size(&file).unwrap();
-        let map = Arc::new(Mapping::new(&file, 4096).unwrap());
-        let mut warm = WarmPools::default();
-        warm.track(&map);
-        assert_eq!(warm.memory_spans(), (4096, 0));
-        assert_eq!(map.image(0, 4, 4, 1).unwrap(), &[0; 4]);
-        assert_eq!(warm.memory_spans(), (4096, 4096));
-        assert_eq!(warm.memory_spans(), (4096, 4096));
-        assert!(map.recently_read());
-        assert_eq!(Arc::strong_count(&map), 1);
-        assert_eq!(warm.pools.len(), 1);
-        assert!(!warm.armed);
-    }
-
-    #[stilra_unit::test]
-    fn sweep_releases_tracking_capacity_after_a_burst() {
-        let file = anonymous_file().unwrap();
-        file.set_len(4096).unwrap();
-        let mut warm = WarmPools::default();
-        let pools: Vec<_> = (0..256)
-            .map(|_| Arc::new(Mapping::new(&file, 4096).unwrap()))
-            .collect();
-        for pool in &pools {
-            warm.track(pool);
-        }
-        assert_eq!(warm.pools.len(), pools.len());
-        drop(pools);
-
-        assert!(!warm.sweep());
-        assert!(warm.pools.is_empty());
-        assert!(warm.pools.capacity() <= TRACKED_RESERVE);
-    }
-
-    #[stilra_unit::test]
-    fn small_pools_stay_resident_without_rearming_the_timer() {
-        const LEN: usize = 127 * 4096;
-        const {
-            assert!(LEN < MIN_DISCARD_BYTES);
-        }
-        let file = anonymous_file().unwrap();
-        file.set_len(LEN as u64).unwrap();
-        std::fs::write(
-            format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&file)),
-            vec![3; LEN],
-        )
-        .unwrap();
-        let map = Arc::new(Mapping::new(&file, LEN).unwrap());
-        let mut warm = WarmPools::default();
-        warm.track(&map);
-        let mut copy = vec![0; LEN];
-        assert!(map.copy_rows(0, LEN, &mut copy, LEN, LEN, 1));
-        assert_eq!(resident_kib(LEN), LEN / 1024);
-        assert!(
-            !warm.sweep(),
-            "small pool must not keep the sweep timer armed"
-        );
-        assert_eq!(resident_kib(LEN), LEN / 1024, "small pool stays resident");
-    }
-
-    #[stilra_unit::test]
-    fn lazy_udmabuf_pool_stays_unmapped_in_warm_pools_until_cpu_read() {
-        const LEN: usize = 769 * 4096;
-        let file = Arc::new(anonymous_file().unwrap());
-        file.set_len(LEN as u64).unwrap();
-        std::fs::write(
-            format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&*file)),
-            vec![9; LEN],
-        )
-        .unwrap();
-
-        let map = Arc::new(Mapping::lazy(file, LEN).unwrap());
-        let mut warm = WarmPools::default();
-        warm.track(&map);
-
-        // Zero-copy udmabuf path never touches CPU mapping: 0 mapped bytes, no sweep.
-        assert!(!map.is_mapped());
-        assert_eq!(warm.memory_spans(), (0, 0));
-        assert!(!warm.sweep());
-        assert!(!map.is_mapped());
-
-        // First CPU read maps lazily, becomes tracked by WarmPools, and evicts on quiet sweep.
-        let mut copy = vec![0; LEN];
-        assert!(map.copy_rows(0, LEN, &mut copy, LEN, LEN, 1));
-        assert!(map.is_mapped());
-        assert_eq!(warm.memory_spans(), (LEN, LEN));
-        assert_eq!(resident_kib(LEN), LEN / 1024);
-        assert!(warm.sweep(), "read in this period stays warm");
-        assert!(!warm.sweep(), "quiet period evicts resident pages");
-        assert_eq!(resident_kib(LEN), 0);
-    }
-}
+mod tests;

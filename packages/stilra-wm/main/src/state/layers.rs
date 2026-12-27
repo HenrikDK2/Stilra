@@ -25,6 +25,10 @@ impl Surface {
         self.layer_shell.role.is_some() && self.layer_shell.namespace == "panel"
     }
 
+    pub(crate) fn is_wallpaper(&self) -> bool {
+        self.layer_shell.role.is_some() && self.layer_shell.namespace == "wallpaper"
+    }
+
     pub(super) fn arranged_layer_rect(&self) -> Rect {
         let layout = self.layer_shell.layout.to_physical(self.scale);
         let mut rect = layout.rect(self.layer_shell.bounds);

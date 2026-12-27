@@ -95,6 +95,7 @@ impl State {
 
         if !has_alpha && !self.shm.row_scratch.is_empty() {
             self.shm.row_scratch = PixelStorage::default();
+            self.shm.row_scratch_used = false;
         }
 
         self.cancel_unmapped_window_drag();

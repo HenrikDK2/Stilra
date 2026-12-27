@@ -10,5 +10,6 @@ pub(crate) struct ShmState {
     /// The deferred commit being applied and its copy: surface id and ticket.
     pub(crate) applying: Option<(u32, wm_buffer::shm::copies::Ticket)>,
     pub(crate) row_scratch: PixelStorage,
+    pub(crate) row_scratch_used: bool,
     pub(crate) pool: Option<stilra_sys_dmabuf::pool::Pool>,
 }

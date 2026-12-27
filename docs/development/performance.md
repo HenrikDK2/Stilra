@@ -23,13 +23,13 @@ Rejected techniques live in `tools/perf/techniques.toml`.
 
 ## Panel stress
 
-`just bench-stress` reports panel CPU/wakeups per phase. `--quick` shrinks it. `--smoke` takes about 10 s. `--only NAME` selects `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify`, journeys, `contend-cpu|io|mem` or `scale-windows|outputs|hidpi|hdr` (60 windows, 3 outputs, 1.5 scale, HDR). `stress-batch` uses contention vetoes, scaling lag, frame pacing and input-to-photon. Single-factor controls are all-off. ABBA requires all four runs. Nonpositive gauges use absolute differences.
+`just bench-stress` reports panel CPU/wakeups per phase. `--quick` shrinks it. `--smoke` takes ~10 s. `--only NAME` selects `mixed`, `desktop`, `focus`, `panel`, `zerotier`, `notify`, journeys, `contend-cpu|io|mem` or `scale-windows|outputs|hidpi|hdr` (60 windows, 3 outputs, 1.5 scale, HDR). `stress-batch` uses contention vetoes, scaling lag, frame pacing and input-to-photon. Single-factor controls are all-off. ABBA requires all four runs. Nonpositive gauges use absolute differences.
 
 Mixed uses private buses for `--panel-services` (`panel-fixtures`), `--zerotier` (`stilra-fakes zerotier`) and `--notify-burst` (`stilra-notify` toasts). Omit with `--no-services`.
 
 ## Simulated display
 
-`--display sim` (also `just stress REF -- --display sim`) runs real scheduling, deadlines and commits on headless 120 Hz vblank. Seeded GPU time uses `--gpu-model under|near|bursty|fixed:MS|counters[:SCALE]|FILE` (`pNN MS` or per-frame `MS`) and `--gpu-seed N`. `stress.md` and `stress-batch` (`sim_*`) report missed vblanks, judder, p50/p99/p99.9 frame times and render-start slack.
+`--display sim` (`just stress REF -- --display sim`) runs real scheduling, deadlines and commits on headless 120 Hz vblank. Seeded GPU time uses `--gpu-model under|near|bursty|fixed:MS|counters[:SCALE]|FILE` (`pNN MS` or per-frame `MS`) and `--gpu-seed N`. `stress.md` and `stress-batch` (`sim_*`) report missed vblanks, judder, p50/p99/p99.9 frame times and render-start slack.
 
 ## Bench fixtures
 
@@ -37,6 +37,6 @@ Mixed uses private buses for `--panel-services` (`panel-fixtures`), `--zerotier`
 
 ## Hardware checks
 
-HDR journeys require a render node and dma-buf. A frame callback marks `mapped`. First-commit feedback reports presentation separately. Physical luminance remains unmeasured. Reuse buffers only on release.
+HDR journeys need a render node and dma-buf. Frame callbacks mark `mapped`; first-commit feedback reports presentation separately. Physical luminance is unmeasured. Reuse buffers only on release. WM leaves `layer:wallpaper` SHM pools unpinned and drops idle row-diff scratch when quiet.
 
-`overlay-translucent-blend` (blending overlay planes) and `vrr-cursor-only` (cursor commits under VRR) stay off unless `STILRA_OPT_HW=1`, pending owner KMS measurements.
+`overlay-translucent-blend` and `vrr-cursor-only` stay off unless `STILRA_OPT_HW=1`.

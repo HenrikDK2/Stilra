@@ -22,7 +22,7 @@ Presented login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](.
 
 Default [greeter handoff](../usage/display-handoff.md) excludes passphrase boots. [Startup](startup.md).
 
-[Rendering, graphs, thumbnails](render-measurements.md). [Test cache](testing.md#result-cache). Memory trim (Task Manager scratch, `CroppedSurface::free_memory`, `LayerViews::trim_released`, `Text::trim_idle`, `Shapes::clear_masks`, `EffectImages`, `shm_copy`, `tune_heap`, scroll/reclaim).
+[Rendering, graphs, thumbnails](render-measurements.md). [Test cache](testing.md#result-cache). Memory/CPU trim (surfaces, caches, `shm_copy`, `tune_heap`, scroll/reclaim, wallpaper SHM, idle `row_scratch`, gated `sim_counters`).
 
 ## Maintenance
 

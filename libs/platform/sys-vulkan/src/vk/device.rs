@@ -239,10 +239,19 @@ impl Device {
         &self.driver
     }
 
+    /// Whether this device runs on lavapipe (CPU Vulkan).
+    pub(super) fn is_lavapipe(&self) -> bool {
+        driver_is_lavapipe(&self.driver)
+    }
+
     /// Whether the queue was created with a HIGH global priority.
     pub fn global_priority(&self) -> GlobalPriority {
         self.global_priority
     }
+}
+
+pub(super) fn driver_is_lavapipe(driver: &str) -> bool {
+    driver.contains("llvmpipe")
 }
 
 impl Device {
