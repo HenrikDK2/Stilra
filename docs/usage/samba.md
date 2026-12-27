@@ -27,7 +27,7 @@ Samba and `stilra-share-guard` run only while something is shared.
 - **Block** bans on every share here. Menus allow or unblock.
 
 Sign-ins: `journalctl -t stilra-share-check`. Only you can read these lists.
-The check sends new-device notices through a root-only socket (mode `0600`) and records audits in the journal.
+The check sends new-device notices through a root-only socket (mode `0600`). The guard reads raw and prefixed authentication audits.
 
 ## When a shared folder goes
 

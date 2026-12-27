@@ -70,6 +70,16 @@ in pkgs.testers.runNixOSTest {
     HELPER = "PKEXEC_UID=1000 /etc/stilra/samba-admin"
     FOLDER = "/home/alice/Photos"
     PDBEDIT = "LC_ALL=C pdbedit -s /etc/samba/smb.conf"
+    SAMBA_AUTH_BODY = r"""
+        def samba_auth_body:
+            strings | sub("^\\s*"; "")
+            | startswith("JSON Authentication: ") as $legacy
+            | ltrimstr("JSON Authentication: ") | fromjson? | objects
+            | select(.type == "Authentication" and ($legacy or (.timestamp | type == "string")))
+            | .Authentication | objects
+            | select((.clientAccount | type == "string") and (.status | type == "string")
+                     and (.remoteAddress | type == "string"));
+    """
     SHARE_PEERS = (
         (lan, "eth1", "192.168.1.1", "192.168.1.2"),
         (lan2, "eth1", "192.168.1.3", "192.168.1.2"),
@@ -195,7 +205,7 @@ in pkgs.testers.runNixOSTest {
             "account_guard_lockouts": 0,
             "firewall_refusals": 0,
         }
-        count_events = r"""
+        count_events = SAMBA_AUTH_BODY + r"""
             reduce inputs as $event ($counters;
                 (($event.MESSAGE | strings) // "") as $message
                 | if $event._SYSTEMD_UNIT == "stilra-share-guard.service" then
@@ -207,11 +217,9 @@ in pkgs.testers.runNixOSTest {
                     if $message | startswith("stilra-share refused: ")
                     then .firewall_refusals += 1 else . end
                   elif $event._SYSTEMD_UNIT == "samba-smbd.service" or $event._COMM == "smbd" then
-                    ($message | sub("^\\s*JSON Authentication: "; "")) as $payload
-                    | if $message == $payload then . else
+                    (($message | samba_auth_body) // null) as $auth
+                    | if $auth == null then . else
                         .samba_auth_messages += 1
-                        | (($payload | fromjson? | objects | select(.type == "Authentication")
-                            | .Authentication | objects) // {}) as $auth
                         | if (($auth.clientAccount | strings | ascii_downcase) // "") != $account then .
                           elif $event._SYSTEMD_UNIT != "samba-smbd.service" then .account_audits_outside_unit += 1
                           elif $auth.status == "NT_STATUS_WRONG_PASSWORD" then .account_wrong_password += 1
@@ -762,12 +770,16 @@ in pkgs.testers.runNixOSTest {
             count_records = quote(
                 '{records: length, relevant: (map(select(.MESSAGE | strings | contains($marker))) | length)}'
             )
+            count_audits = quote(
+                SAMBA_AUTH_BODY
+                + '{records: length, relevant: (map(select(.MESSAGE | samba_auth_body)) | length)}'
+            )
             evidence = (
                 ("SMB sessions", f"{sessions} | jq '.sessions | length'"),
                 ("Neighbour states by device", f"{neighbours} | jq -c '[.[] | {{dev, state}}] | group_by(.) | map(.[0] + {{count: length}})'"),
                 ("Guard wait and counters", f"cat /proc/{pid}/wchan; grep -E '^(State|Threads|.*ctxt_switches):' /proc/{pid}/status"),
                 ("Guard timers and eventfds after sample", wake_sources),
-                ("Samba journal records", f"{journal} _SYSTEMD_UNIT=samba-smbd.service | jq -sc --arg marker 'JSON Authentication: ' {count_records}"),
+                ("Samba journal records", f"{journal} _SYSTEMD_UNIT=samba-smbd.service | jq -sc {count_audits}"),
                 ("Kernel journal records", f"{journal} _TRANSPORT=kernel | jq -sc --arg marker 'stilra-share refused: ' {count_records}"),
             )
             for label, command in evidence:

@@ -8,7 +8,23 @@ use stilra_json::{Value, parse};
 use stilra_samba_admin::{attempt::Reason, devices::Device};
 
 pub const CHECK_IDENTIFIER: &str = "stilra-share-check";
-pub const AUTHENTICATION_PREFIX: &str = "JSON Authentication: ";
+const AUTHENTICATION_PREFIX: &str = "JSON Authentication: ";
+
+/// The journal's coarse filter. The raw branch skips complete top-level members
+/// before the type field, so nested or quoted authentication records cannot match.
+/// The event parser still checks the entire message and the journal's trusted unit.
+pub const AUTHENTICATION_FILTER: &str = r#"\A\s*(?:JSON Authentication: \s*\{|(?x:
+    (?(DEFINE)
+        (?<string> " (?: [^"\\]++ | \\ [\s\S] )*+ " )
+        (?<member> (?&string) \s* : \s* (?&value) )
+        (?<object> \{ \s* (?: (?&member) (?: \s* , \s* (?&member) )* )? \s* \} )
+        (?<array> \[ \s* (?: (?&value) (?: \s* , \s* (?&value) )* )? \s* \] )
+        (?<value> (?&string) | (?&object) | (?&array) | [^\s,{}\[\]"]++ )
+    )
+    \{ \s*
+    (?= (?: (?&member) \s* , \s* )*? "Authentication" \s* : \s* \{ )
+    (?: (?&member) \s* , \s* )*? "type" \s* : \s* "Authentication" \s* (?= [,}] )
+))"#;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
@@ -101,11 +117,16 @@ pub fn remote(text: &str) -> Option<IpAddr> {
     }
 }
 
-/// Samba's audit text is `JSON Authentication: {…}` (audit_logging.c). Other
-/// smbd messages may quote what a client sent, so a record must start there.
+/// Samba can log a raw JSON envelope or prefix it with `JSON Authentication: `.
+/// Parse the full payload so embedded or quoted audit examples are ignored.
 fn samba(message: &str) -> Option<Event> {
-    let json = message.trim_start().strip_prefix(AUTHENTICATION_PREFIX)?;
-    let record = parse(json.as_bytes()).ok()?;
+    let message = message.trim_start();
+    let legacy = message.strip_prefix(AUTHENTICATION_PREFIX);
+    let record = parse(legacy.unwrap_or(message).as_bytes()).ok()?;
+    if legacy.is_none() {
+        record.get("timestamp").as_str()?;
+    }
+
     if record.get("type").as_str()? != "Authentication" {
         return None;
     }
@@ -183,6 +204,54 @@ mod tests {
         );
         assert_eq!(remote("ipv4:fd00::1:445"), None);
         assert_eq!(remote("ipv4:192.0.2.1"), None);
+    }
+
+    const RAW_AUTH: &str = r#"{"timestamp":"2000-01-01T00:00:00Z","type":"Authentication","Authentication":{"clientAccount":"Fixture","status":"NT_STATUS_WRONG_PASSWORD","remoteAddress":"ipv4:192.0.2.9:445"}}"#;
+
+    fn journal_message(unit: &str, message: &str) -> Vec<u8> {
+        let entry = stilra_json::obj! { "_SYSTEMD_UNIT" => unit, "MESSAGE" => message };
+        stilra_json::dumps(&entry, stilra_json::Style::Compact).into_bytes()
+    }
+
+    #[test]
+    fn raw_and_prefixed_authentication_envelopes_use_the_same_event() {
+        let expected = Event::SignIn {
+            account: "fixture".into(),
+            ip: "192.0.2.9".parse().unwrap(),
+            status: "NT_STATUS_WRONG_PASSWORD".into(),
+        };
+        let legacy = format!("  {AUTHENTICATION_PREFIX}{RAW_AUTH}");
+        let reordered = RAW_AUTH.replace(r#""type":"Authentication","#, "");
+        let reordered = format!(
+            r#"{}, "type": "Authentication"}}"#,
+            &reordered[..reordered.len() - 1]
+        );
+
+        for message in [RAW_AUTH, &legacy, &reordered] {
+            let line = journal_message("samba-smbd.service", message);
+            assert_eq!(event(&line), Some(expected.clone()));
+            let line = journal_message("other.service", message);
+            assert_eq!(event(&line), None);
+        }
+    }
+
+    #[test]
+    fn raw_audit_requires_a_complete_authentication_object() {
+        let quoted = stilra_json::dumps(&Value::from(RAW_AUTH), stilra_json::Style::Compact);
+        for message in [
+            quoted,
+            format!("displayed an example: {RAW_AUTH}"),
+            format!(r#"{{"example":{RAW_AUTH}}}"#),
+            format!("{RAW_AUTH} {{}}"),
+            RAW_AUTH[..RAW_AUTH.len() - 1].to_owned(),
+            RAW_AUTH.replace("Authentication", "Authorization"),
+            RAW_AUTH.replace(r#""2000-01-01T00:00:00Z""#, "0"),
+            RAW_AUTH.replace(r#""NT_STATUS_WRONG_PASSWORD""#, "null"),
+            RAW_AUTH.replace("ipv4:192.0.2.9:445", "invalid"),
+        ] {
+            let line = journal_message("samba-smbd.service", &message);
+            assert_eq!(event(&line), None, "{message}");
+        }
     }
 
     #[test]

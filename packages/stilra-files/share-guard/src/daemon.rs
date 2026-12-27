@@ -161,7 +161,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
     )?;
     // Let journalctl keep unrelated Samba and kernel records off the guard's
     // pipe. The parsers still authenticate and validate the matching records.
-    let messages = format!("{}|^{}", audit::AUTHENTICATION_PREFIX, refusal::PREFIX);
+    let messages = format!("{}|^{}", audit::AUTHENTICATION_FILTER, refusal::PREFIX);
     let mut journal = Lines::spawn(
         option_env!("STILRA_JOURNALCTL"),
         &[
