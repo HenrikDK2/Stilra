@@ -10,6 +10,9 @@ use stilra_sys_vulkan::vk::{
     HdrSceneParams, HdrSceneSubmit, QuadPipelines,
 };
 
+#[path = "vk_hdr_scene/capture_and_guards.rs"]
+mod capture_and_guards;
+
 fn full(width: u32, height: u32) -> Area {
     Area {
         x: 0,
@@ -141,6 +144,7 @@ fn paint_unified_frame(canvas: &mut Canvas, width: u32, height: u32, w_out: f32,
         height: 32,
     };
     let mut layer = uploads.layer(area).unwrap();
+    assert_eq!(layer.hdr_scene_params(), Some(params));
     layer.fill_sdr(area, [0.2, 0.4, 0.6, 1.0]).unwrap();
     let layer_img = layer.finish();
     let spec = BlurSpec {
@@ -153,6 +157,7 @@ fn paint_unified_frame(canvas: &mut Canvas, width: u32, height: u32, w_out: f32,
     let blurred = uploads.blur(&layer_img, blur_rect, spec).unwrap();
 
     let mut paint = uploads.hdr_scene(params).unwrap();
+    assert_eq!(paint.hdr_scene_params(), Some(params));
     paint.fill_sdr(area, [0.1, 0.1, 0.1, 1.0]).unwrap();
     let pq_rect = Area {
         x: 0,
@@ -284,6 +289,7 @@ fn hdr_scene_rejects_invalid_params_and_mismatched_passes() {
 
     // color_quad and submit_hdr_scene rejected on an SDR BGRA8 pass.
     let mut paint = uploads.paint();
+    assert!(paint.hdr_scene_params().is_none());
     let pq_color = pq_to_hdr_color(203.0, 1000.0);
     assert!(
         paint

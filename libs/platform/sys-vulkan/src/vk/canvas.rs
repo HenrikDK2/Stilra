@@ -314,6 +314,8 @@ pub struct Paint<'a> {
 
 impl Paint<'_> {
     pub fn submit(self) -> Result<OwnedFd> {
+        self.canvas.ensure_sdr_pass("submit")?;
+
         let canvas = self.canvas;
 
         // SAFETY: begin entered exactly one inline subpass.

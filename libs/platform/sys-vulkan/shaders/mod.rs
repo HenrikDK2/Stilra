@@ -7,6 +7,9 @@
 //! an RGBA16F target; ENCODE reads that target texel for texel and writes
 //! rounded PQ codes into A2R10G10B10_UNORM_PACK32 (XR30).
 //! SHADOW overwrites a BGRA8 surface texture with premultiplied SDR codes.
+//! The unified 10-bpc Gamma 2.2 HDR scene shaders (`BLIT_HDR`, `ROUNDED_HDR`,
+//! `COLOR_HDR`, `BLUR_HDR`, `FROSTED_HDR`) composite in `A2B10G10R10_UNORM_PACK32`,
+//! `ENCODE_HDR`/`ICC_HDR` encode PQ scanout codes, and `HDR_TO_SDR` converts captures.
 
 /// First word of every SPIR-V module (SPIR-V specification, section 2.3).
 const SPIRV_MAGIC: u32 = 0x0723_0203;

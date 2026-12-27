@@ -363,8 +363,8 @@ impl Drop for QuadPipelines {
             }
 
             (self.functions.destroy_pipeline)(device, self.float_blur, null());
-            self.hdr.destroy(device, &self.functions);
             self.hdr_scene.destroy(device, &self.functions);
+            self.hdr.destroy(device, &self.functions);
             (self.functions.destroy_layout)(device, self.layout, null());
             (self.functions.destroy_set_layout)(device, self.set_layout, null());
 

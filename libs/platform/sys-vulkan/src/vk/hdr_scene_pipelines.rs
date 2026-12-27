@@ -41,7 +41,6 @@ pub(super) enum YcbcrHdrKind {
 /// Lazy handles owned by `QuadPipelines` for the unified 10-bpc Gamma 2.2 HDR scene.
 pub(super) struct HdrScenePipelines {
     pass: Cell<Handle>,
-    granularity: Cell<Extent2D>,
     pipelines: [Cell<Handle>; 12],
 }
 
@@ -49,7 +48,6 @@ impl Default for HdrScenePipelines {
     fn default() -> Self {
         Self {
             pass: Cell::new(null_mut()),
-            granularity: Cell::new(Extent2D::default()),
             pipelines: [const { Cell::new(null_mut()) }; 12],
         }
     }
@@ -81,13 +79,6 @@ impl QuadPipelines {
         }
 
         let pass = self.render_pass(VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_IMAGE_LAYOUT_GENERAL)?;
-        let mut granularity = Extent2D::default();
-        // SAFETY: this device owns `pass` just created above and `granularity` is writable.
-        unsafe {
-            (self.functions.area_granularity)(self.device.device, pass, &mut granularity);
-        }
-
-        self.hdr_scene.granularity.set(granularity);
         self.hdr_scene.pass.set(pass);
         Ok(pass)
     }

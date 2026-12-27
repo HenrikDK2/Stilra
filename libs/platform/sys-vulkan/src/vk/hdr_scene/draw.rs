@@ -7,7 +7,7 @@ use super::super::hdr_scene_pipelines::{HdrScenePipeline, YcbcrHdrKind};
 use super::super::layers::Kind;
 use super::super::pipelines::{QUAD_VERTEX_COUNT, VK_SHADER_STAGE_FRAGMENT_BIT};
 use super::super::quad::Texture;
-use super::HdrSceneParams;
+use super::{HdrSceneParams, color_quad_opacity, hdr_blit_flags};
 use crate::shaders;
 use std::io::{Error, Result};
 use std::ptr::from_ref;
@@ -99,14 +99,14 @@ impl Paint<'_> {
         // Use PQ transfer code so color.glsl gamut-clips against peak_comp (p.dst.y)
         // rather than min(p.dst.x, p.dst.y).
         push.dst[1] = params.peak_comp;
-        push.dst[2] = quad.opacity.clamp(0.0, 1.0);
+        push.dst[2] = color_quad_opacity(quad.opacity)?;
         push.dst_tf = 1;
         if quad.opaque {
             push.src_tf |= shaders::OPAQUE;
         }
 
         let is_opaque = (push.src_tf & shaders::OPAQUE) != 0 && push.dst[2] >= 1.0;
-        if is_opaque {
+        if push.dst[2] >= 1.0 {
             push.src_tf |= shaders::HDR_COLOR_DITHER;
         }
 
@@ -242,15 +242,7 @@ impl Paint<'_> {
             }
         };
 
-        let mut flags = if opaque || rounded {
-            shaders::HDR_FLAG_DITHER
-        } else {
-            0
-        };
-
-        if passthrough {
-            flags |= shaders::HDR_FLAG_PASSTHROUGH;
-        }
+        let flags = hdr_blit_flags(passthrough, opacity);
 
         Ok(ResolvedHdrQuad {
             id,

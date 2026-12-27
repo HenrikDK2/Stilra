@@ -4,6 +4,7 @@
 use super::blur::LayerImage;
 use super::constants::{VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
 use super::ffi::*;
+use super::layers::Kind;
 use super::staging::Staging;
 use super::upload_region::region_copy;
 
@@ -38,9 +39,25 @@ impl Uploads<'_> {
 }
 
 impl Canvas {
-    /// Copies each patch layer into `staging`, packed like `area`, after the frame copy.
+    /// Whether any queued capture patch is a 10-bit `Kind::HdrLayer` that requires
+    /// `HDR_TO_SDR` conversion rather than a raw BGRA8 transfer copy.
+    pub(super) fn has_hdr_capture_patches(&self) -> bool {
+        self.capture
+            .patches
+            .iter()
+            .any(|patch| self.effects.get(patch.image).kind == Kind::HdrLayer)
+    }
+
+    /// Copies each BGRA8 patch layer into `staging`, packed like `area`, after the frame copy.
+    /// `Kind::HdrLayer` patches are converted through `HDR_TO_SDR` in `record_hdr_sdr_capture`.
     pub(super) fn record_capture_patches(&self, staging: &Staging, area: Area) {
-        if self.capture.patches.is_empty() {
+        let mut patches = self
+            .capture
+            .patches
+            .iter()
+            .filter(|patch| self.effects.get(patch.image).kind == Kind::Layer)
+            .peekable();
+        if patches.peek().is_none() {
             return;
         }
 
@@ -69,7 +86,7 @@ impl Canvas {
             );
         }
 
-        for patch in &self.capture.patches {
+        for patch in patches {
             let image = self.effects.get(patch.image).storage.image;
             let (x, y) = (
                 u64::from((patch.area.x - area.x) as u32),

@@ -288,6 +288,7 @@ impl Canvas {
                 self.capture.codes.as_ref().expect("created above"),
                 &[region_copy(0, 0, self.local(area))],
             );
+            self.record_host_read_barrier();
             self.slot.gpu_boundary("gpu-capture-readback");
             self.capture.codes_area = Some(area);
         }

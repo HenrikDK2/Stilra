@@ -21,7 +21,7 @@ float encodeSdr(float light, float white) {
 }
 
 void main() {
-    ivec2 at = ivec2(gl_FragCoord.xy);
+    ivec2 at = ivec2(gl_FragCoord.xy) - ivec2(p.rows[2].w, p.dst.w);
     vec3 signal = clamp(texelFetch(source, at, 0).rgb, 0.0, 1.0);
     vec3 light = toLight(signal);
     float white = max(min(p.dst.x, p.dst.y), 1e-6);

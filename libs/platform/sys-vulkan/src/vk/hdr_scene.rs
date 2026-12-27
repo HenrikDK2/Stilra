@@ -12,7 +12,7 @@ use super::layers::{EffectImage, Kind};
 use super::output_stage::{OutputStage, before};
 use super::upload::Uploads;
 use crate::shaders;
-use std::io::{Error, Result};
+use std::io::{Error, ErrorKind, Result};
 use std::ptr::null_mut;
 
 pub use draw::ColorQuad;
@@ -107,14 +107,39 @@ impl Default for HdrSceneSubmit<'_> {
 }
 
 fn validate_params(params: HdrSceneParams) -> Result<()> {
+    let matrix_finite = params.sdr_to_hdr.iter().flatten().all(|v| v.is_finite());
     if !params.peak_comp.is_finite()
         || params.peak_comp <= 0.0
         || !params.sdr_white_g22.is_finite()
         || params.sdr_white_g22 < 0.0
+        || !matrix_finite
     {
         return Err(Error::other("invalid HDR scene parameters"));
     }
     Ok(())
+}
+
+pub(super) fn color_quad_opacity(opacity: f32) -> Result<f32> {
+    if !opacity.is_finite() {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            "non-finite color_quad opacity",
+        ));
+    }
+    Ok(opacity.clamp(0.0, 1.0))
+}
+
+pub(super) fn hdr_blit_flags(passthrough: bool, opacity: f32) -> u32 {
+    let mut flags = if !passthrough && opacity >= 1.0 {
+        shaders::HDR_FLAG_DITHER
+    } else {
+        0
+    };
+
+    if passthrough {
+        flags |= shaders::HDR_FLAG_PASSTHROUGH;
+    }
+    flags
 }
 
 impl<'a> Uploads<'a> {
@@ -186,6 +211,19 @@ impl Canvas {
         Ok(Paint::new_hdr(self, origin, extent, params))
     }
 
+    pub(super) fn ensure_sdr_pass(&self, op: &str) -> Result<()> {
+        if self.hdr_scene_pass {
+            return Err(Error::other(format!("{op} cannot use an HDR scene pass")));
+        }
+
+        if self.has_hdr_capture_patches() {
+            return Err(Error::other(
+                "HDR layer capture patch requires submit_hdr_scene",
+            ));
+        }
+        Ok(())
+    }
+
     pub(super) fn commit_hdr_scene(&mut self) {
         if let Some(stage) = &mut self.hdr {
             stage.scene.hdr_scene_written = true;
@@ -193,3 +231,6 @@ impl Canvas {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -98,6 +98,7 @@ impl Paint<'_> {
     }
 
     /// Draws texture `id` with the rounded corners and border described by `style`.
+    /// In unified HDR scene mode, `style.border` must be premultiplied Gamma 2.2 `H`.
     pub fn rounded(
         &mut self,
         id: u32,

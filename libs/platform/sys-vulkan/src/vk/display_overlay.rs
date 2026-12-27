@@ -89,6 +89,8 @@ impl Paint<'_> {
         shade: &[(Area, [f32; 4])],
         overlay: impl Iterator<Item = (Area, [f32; 4])>,
     ) -> Result<std::os::fd::OwnedFd> {
+        self.canvas.ensure_sdr_pass("submit_with_overlay")?;
+
         let mut overlay = overlay.peekable();
 
         let sprites = std::mem::take(&mut self.canvas.mirror.sprites);

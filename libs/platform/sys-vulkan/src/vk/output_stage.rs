@@ -248,6 +248,8 @@ impl<'a> Paint<'a> {
     }
 
     fn begin_light(self, direct: bool) -> Result<Light<'a>> {
+        self.canvas.ensure_sdr_pass("light")?;
+
         let canvas = self.canvas;
         let command = canvas.slot.command;
 
