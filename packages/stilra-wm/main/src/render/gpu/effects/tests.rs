@@ -10,6 +10,7 @@ fn empty_cache(area: Rect) -> BlurCaches {
         backdrop: Backdrop::Scene,
         background: [0; 4],
         inactive_outline: stilra_color::Rgba::BLACK,
+        hdr_params: None,
     };
     BlurCaches {
         entries: [(1, Entry { key, stale: vec![] })].into(),

@@ -68,7 +68,7 @@ pub(in super::super) fn paint_below(
     if covered {
         stilra_sys::opt_active!("vk-backdrop-fill");
     } else {
-        frame.fill(area(source), background(scene.background))?;
+        frame.fill_sdr(area(source), background(scene.background))?;
     }
 
     for surface in lower {

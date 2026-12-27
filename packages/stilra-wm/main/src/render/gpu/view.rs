@@ -11,6 +11,7 @@ mod tests;
 pub(crate) struct View {
     screen: vk::Screen,
     direct: bool,
+    hdr_scene: bool,
     capture: wm_gpu::capture::Readback,
     mirror: wm_gpu::dumb::Mirroring,
     cursor: cursor::Sprite,
@@ -29,6 +30,7 @@ impl Renderer {
         Ok(View {
             screen: self.core.canvas.new_screen(super::scene::area(area))?,
             direct: true,
+            hdr_scene: false,
             capture: Default::default(),
             mirror: Default::default(),
             cursor: Default::default(),
@@ -41,6 +43,7 @@ impl Renderer {
 
         self.core.canvas.swap_screen(&mut view.screen);
         swap(&mut self.core.direct, &mut view.direct);
+        swap(&mut self.hdr_scene, &mut view.hdr_scene);
         swap(&mut self.core.capture, &mut view.capture);
         swap(&mut self.core.mirror, &mut view.mirror);
         swap(&mut self.cursor, &mut view.cursor);

@@ -66,9 +66,7 @@ impl State {
             gpu.cursor
                 .sync(self, in_pass || self.scanout_cursor_refused());
             super::display::damage(self);
-            crate::render::hdr_surface::plan(self, Some(&mut gpu));
-            gpu.propagation.apply(self, &mut gpu.caches);
-            gpu.merge_dirty(self);
+            gpu.prepare_frame(self);
 
             match gpu.draw(self) {
                 Ok((fence, _)) => {

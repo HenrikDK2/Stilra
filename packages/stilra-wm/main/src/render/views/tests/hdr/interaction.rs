@@ -120,10 +120,17 @@ fn popup(scene: &mut Scene) {
 
     let hover = render_codes(state, true);
     eprintln!("hover {:?}", samples(&hover));
+    // Half coverage of 400-nit white over a ~12-nit patch in unified Gamma 2.2 H (1.0 = 1000 nits).
+    let expected_hover = {
+        let bg = (stilra_color::pq_decode(80. / 255.) / 1000.).powf(1. / 2.2);
+        let fg = (400.0_f32 / 1000.).powf(1. / 2.2);
+        let alpha = 128.0_f32 / 255.0;
+        let blended = fg * alpha + bg * (1.0 - alpha);
+        (stilra_color::pq_encode(1000.0 * blended.powf(2.2)) * 1023.0).round() as u32
+    };
     for x in ORIGINS {
         assert_eq!(sample(&hover, x), sample(&before, x));
-        // Half coverage of 400-nit white over a ~12-nit patch, in light.
-        assert!(sample(&hover, x + 32).abs_diff(595) <= 1);
+        assert!(sample(&hover, x + 32).abs_diff(expected_hover) <= 1);
     }
 
     state.dirty.add(state.bounds());

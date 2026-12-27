@@ -3,13 +3,13 @@ mod surface;
 
 use super::profile_jobs::{self, Job};
 use super::profile_probe::Probe;
-use super::{Renderer, color, cursor, effects, ghost, hdr, lost, overview, scene};
+use super::{Renderer, color, cursor, effects, ghost, hdr, hdr_scene, lost, overview, scene};
 
 use crate::diagnostics::{Frames, VulkanStages};
 use crate::state::{State, Surface};
 use std::{io::Result, os::fd::OwnedFd};
 use stilra_sys::time::monotonic_ns;
-use stilra_sys_vulkan::vk::Uploads;
+use stilra_sys_vulkan::vk::{HdrSceneParams, Uploads};
 
 impl Renderer {
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
@@ -141,6 +141,8 @@ impl Renderer {
 
         let upload = stilra_trace::profile::span!("upload");
         let mut uploads = self.core.canvas.uploads()?;
+        let hdr_params = hdr_scene::params_if_active(state);
+        uploads.set_hdr_scene(hdr_params)?;
 
         if probe == Probe::Dependency {
             uploads.probe_dependency_wait()?;
@@ -217,8 +219,28 @@ impl Renderer {
             readback,
             &mut self.overview,
         )?;
-        let fence = record_and_submit(state, uploads, &backdrops, &overview, probe, job)?;
+        let fence = record_and_submit(
+            state,
+            uploads,
+            SubmitFrame {
+                hdr_params,
+                backdrops: &backdrops,
+                overview: &overview,
+                probe,
+                job,
+            },
+        )?;
         self.caches.recycle(backdrops);
+        self.finish_snapshots(state, seeded, park);
+        Ok((fence, refiltered))
+    }
+
+    fn finish_snapshots(
+        &mut self,
+        state: &mut State,
+        seeded: Option<(usize, crate::scale::surface::Placement)>,
+        park: Option<usize>,
+    ) {
         if let Some((index, place)) = seeded {
             let surface = &mut state.surfaces[index];
             let size = (place.physical.0 as u32, place.physical.1 as u32);
@@ -226,12 +248,12 @@ impl Renderer {
                 surface.adopt_snapshot_target(place);
             }
         }
+
         if let Some(index) = park
             && let Err(error) = self.retention.start_snapshot(state, index)
         {
             stilra_log::warn!("renderer", "cannot schedule hidden snapshot: {error}");
         }
-        Ok((fence, refiltered))
     }
 }
 
@@ -243,14 +265,40 @@ fn texture_alpha(surface: &Surface, effects: bool) -> bool {
     surface.image.alpha && (surface.image.upload.lazy || !matte)
 }
 
+struct SubmitFrame<'a> {
+    hdr_params: Option<HdrSceneParams>,
+    backdrops: &'a effects::Backdrops,
+    overview: &'a overview::Frame,
+    probe: Probe,
+    job: u64,
+}
+
 fn record_and_submit(
     state: &State,
     uploads: Uploads<'_>,
-    backdrops: &effects::Backdrops,
-    overview: &overview::Frame,
-    probe: Probe,
-    job: u64,
+    frame: SubmitFrame<'_>,
 ) -> Result<OwnedFd> {
+    let SubmitFrame {
+        hdr_params,
+        backdrops,
+        overview,
+        probe,
+        job,
+    } = frame;
+    if let Some(params) = hdr_params {
+        let mut paint = uploads.hdr_scene(params)?;
+        let record = stilra_trace::profile::span!("record");
+        overview.paint(state, &mut paint, backdrops)?;
+        probe.backdrop(&mut paint, scene::area(state.drawn_area()))?;
+        drop(record);
+        lost::check(lost::Point::Submit)?;
+        probe.before_submit(job);
+
+        let _submit =
+            stilra_trace::profile::span!("submit", [state.clock.seq.wrapping_add(1), 0, 0, 0]);
+        return hdr_scene::submit(state, paint);
+    }
+
     if let Some(output) = state
         .render
         .sdr_output

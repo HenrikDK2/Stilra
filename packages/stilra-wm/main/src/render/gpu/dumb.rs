@@ -34,9 +34,7 @@ impl State {
         self.retire_gpu_targets_for_dumb();
         gpu.cursor.sync(self, cursor);
         super::display::damage(self);
-        crate::render::hdr_surface::plan(self, Some(&mut gpu));
-        gpu.propagation.apply(self, &mut gpu.caches);
-        gpu.merge_dirty(self);
+        gpu.prepare_frame(self);
         let frame = gpu
             .fit(self)
             .and_then(|()| {

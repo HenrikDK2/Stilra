@@ -42,6 +42,7 @@ struct Kept {
     bounds: Rect,
     /// How far open the blur was made for.
     amount: f32,
+    hdr_params: Option<[u32; 14]>,
 }
 
 impl Overview {
@@ -57,9 +58,10 @@ impl Overview {
 
         let area = state.overview_area();
         let here = area.clip(state.drawn_area()) == area;
+        let hdr_params = super::hdr_scene::params_key(state);
         self.kept = self
             .kept
-            .filter(|kept| usable && here && kept.bounds == area);
+            .filter(|kept| usable && here && kept.bounds == area && kept.hdr_params == hdr_params);
         if self.kept.is_none() {
             self.previews = None;
         }
@@ -217,7 +219,11 @@ impl Overview {
         if desktop.outgoing().is_none() && !state.capture.reads_frame() {
             uploads.keep_layer(DESKTOP, &image);
             uploads.keep_blur(FROST, &frost);
-            self.kept = Some(Kept { bounds, amount });
+            self.kept = Some(Kept {
+                bounds,
+                amount,
+                hdr_params: super::hdr_scene::params_key(state),
+            });
         }
 
         Ok(DesktopLayers {
@@ -250,7 +256,7 @@ fn paint_desktop(
 ) -> Result<LayerImage> {
     let outgoing = if let Some((workspace, weight)) = desktop.outgoing() {
         let mut layer = uploads.layer(area(bounds))?;
-        paint_workspace(desktop, &mut layer, workspace, bounds)?;
+        paint_workspace(state, desktop, &mut layer, workspace, bounds)?;
         Some((layer.finish(), weight))
     } else {
         None
@@ -313,7 +319,10 @@ fn build(
     }
 
     if let Some((rect, _, _)) = state.render.anim.overview.pixels() {
-        result.cards = Some((rect, cards::draw(desktop, uploads, rect, preview_cache)?));
+        result.cards = Some((
+            rect,
+            cards::draw(state, desktop, uploads, rect, preview_cache)?,
+        ));
     }
 
     Ok(result)

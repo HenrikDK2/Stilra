@@ -1,4 +1,5 @@
 //! Draw an individual placed image and record its actual scissor and pass.
+mod overlays;
 mod panel;
 
 use super::super::lazy;
@@ -6,51 +7,11 @@ use super::effects::Backdrops;
 use super::{area, blit, border, effects, pixels, premultiplied, solid, visible};
 use crate::render::{animated::Placement, visibility};
 use crate::state::{State, Surface};
+use overlays::draw_padding;
+pub(super) use overlays::paint_overlays;
 use std::io::{Error, Result};
 use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;
-
-pub(super) fn paint_overlays(
-    state: &State,
-    frame: &mut Paint<'_>,
-    damage: Rect,
-    show_banner: bool,
-) -> Result<bool> {
-    let mut drew = false;
-
-    for (rect, color) in state.render.anim.session_shades(damage) {
-        if visible(rect) {
-            frame.fill(area(rect), premultiplied(color.to_u32().to_be_bytes()))?;
-            drew = true;
-        }
-    }
-
-    if show_banner && super::super::banner::Texture::shown(state).is_some() {
-        super::super::banner::draw(state, frame, damage)?;
-        drew = true;
-    }
-
-    if let Some(flash) = state
-        .bell_flash_rect()
-        .map(|rect| rect.clip(damage))
-        .filter(|rect| visible(*rect))
-    {
-        frame.fill(
-            area(flash),
-            premultiplied(state.style.theme.bell_flash.to_u32().to_be_bytes()),
-        )?;
-        drew = true;
-    }
-
-    if state.veil_active() && !super::super::display::veil_after_capture(state) {
-        for (shade, alpha) in state.veil_areas(damage) {
-            frame.fill(area(shade), [0., 0., 0., f32::from(alpha) / 255.])?;
-            drew = true;
-        }
-    }
-
-    Ok(drew)
-}
 
 pub(super) struct Placed<'a> {
     pub surface: &'a Surface,
@@ -126,35 +87,27 @@ pub(super) fn draw(
         {
             record_draw(span, state, surface, place, clip, focus);
         }
-    } else if !lazy::without_texture(surface) && !lazy::shadowless(surface) {
-        if !fused {
-            match surface.image.hdr.as_deref() {
-                Some(image)
-                    if focus
-                        && image.output_path() == Some(crate::render::hdr_surface::Path::Over) =>
-                {
-                    // The native translucent image blends over the scene
-                    // except where an SDR foreground also needs this pixel.
-                    for &piece in &image.coverage.borrow().shadow {
-                        blit(frame, surface.id, place, clip.clip(piece), opacity)?;
-                    }
-                }
-                _ if focus && let Some(parts) = state.hdr.foregrounds.get(surface.id) => {
-                    for &piece in &parts.native {
-                        blit(frame, surface.id, place, clip.clip(piece), opacity)?;
-                    }
-                }
-                _ => blit(frame, surface.id, place, clip, opacity)?,
-            }
-        }
-        if let Some(span) = &mut draw {
-            record_draw(span, state, surface, place, clip, focus);
-        }
+    } else if !lazy::without_texture(surface)
+        && draw_textured_surface(
+            state,
+            frame,
+            target,
+            clip,
+            DrawStyle {
+                fused,
+                focus,
+                opacity,
+            },
+        )?
+        && let Some(span) = &mut draw
+    {
+        record_draw(span, state, surface, place, clip, focus);
     }
 
-    // On the main target (never a blur input) keep the SDR stack above
-    // opaque HDR separate. The light pass blends it once over native light.
+    // On the main target (never a blur input or unified HDR scene) keep the SDR stack
+    // above opaque HDR separate. The legacy light pass blends it once over native light.
     if focus
+        && frame.hdr_scene_params().is_none()
         && let Some(image) = surface.image.hdr.as_deref()
         && matches!(
             image.output_path(),
@@ -178,6 +131,61 @@ pub(super) fn draw(
     Ok(())
 }
 
+struct DrawStyle {
+    fused: bool,
+    focus: bool,
+    opacity: f32,
+}
+
+/// Paints a textured surface (native HDR quad in unified HDR mode, else SDR blit).
+/// Returns whether a draw occurred that should be recorded in the profiler span.
+fn draw_textured_surface(
+    state: &State,
+    frame: &mut Paint<'_>,
+    Placed { surface, place }: Placed<'_>,
+    clip: Rect,
+    DrawStyle {
+        fused,
+        focus,
+        opacity,
+    }: DrawStyle,
+) -> Result<bool> {
+    if !fused
+        && frame.hdr_scene_params().is_some()
+        && super::super::hdr_scene::draw_native_surface(
+            state, frame, surface, place, clip, opacity,
+        )?
+    {
+        return Ok(true);
+    }
+
+    if lazy::shadowless(surface) {
+        return Ok(false);
+    }
+
+    if !fused {
+        match surface.image.hdr.as_deref() {
+            Some(image)
+                if focus && image.output_path() == Some(crate::render::hdr_surface::Path::Over) =>
+            {
+                // The native translucent image blends over the scene
+                // except where an SDR foreground also needs this pixel.
+                for &piece in &image.coverage.borrow().shadow {
+                    blit(frame, surface.id, place, clip.clip(piece), opacity)?;
+                }
+            }
+            _ if focus && let Some(parts) = state.hdr.foregrounds.get(surface.id) => {
+                for &piece in &parts.native {
+                    blit(frame, surface.id, place, clip.clip(piece), opacity)?;
+                }
+            }
+            _ => blit(frame, surface.id, place, clip, opacity)?,
+        }
+    }
+
+    Ok(true)
+}
+
 /// Returns whether the backdrop pass also painted the client.
 fn backdrop(
     frame: &mut Paint<'_>,
@@ -187,9 +195,11 @@ fn backdrop(
     backdrops: &Backdrops,
     opacity: f32,
 ) -> Result<bool> {
+    let hdr_client =
+        frame.hdr_scene_params().is_some() && super::super::hdr_scene::is_hdr_surface(surface);
     // A smooth or full-window live backdrop is part of the fading surface.
     // A separate opaque reconstruction would erase the scene below it.
-    if surface.material.backdrop.smooth() && place.opacity < 1.0 {
+    if !hdr_client && surface.material.backdrop.smooth() && place.opacity < 1.0 {
         // Run the panel's blend pipeline on the transparent first frame,
         // before the presentation starts its clock. A cold pipeline can
         // otherwise stall for most of the fade on the first visible frame.
@@ -249,7 +259,8 @@ fn backdrop(
     let blurred = backdrops
         .get(&surface.id)
         .ok_or_else(|| Error::other("backdrop not prepared"))?;
-    if opacity == 1.0
+    if !hdr_client
+        && opacity == 1.0
         && surface.visual.is_none()
         && surface.image.solid_pixel.is_none()
         && !lazy::without_texture(surface)
@@ -321,27 +332,4 @@ fn record_draw(
     span.set_arg(1, pixels(area));
     span.set_arg(2, flags);
     span.set_arg(3, if solid.is_some() { 3 } else { 2 });
-}
-
-/// Only paint the exposed strips, never blend the client image twice.
-fn draw_padding(
-    frame: &mut Paint<'_>,
-    surface: &Surface,
-    place: &Placement,
-    content: Rect,
-    solid_pixel: Option<[u8; 4]>,
-    opacity: f32,
-) -> Result<()> {
-    if visible(content) && visible(place.image) {
-        for strip in content.subtract(place.image) {
-            if let Some([b, g, r, a]) = solid_pixel {
-                let rgba = [r, g, b, a].map(|value| f32::from(value) * opacity / 255.);
-                frame.fill(area(strip), rgba)?;
-            } else if !lazy::without_texture(surface) && !lazy::shadowless(surface) {
-                frame.extend_edge(surface.id, area(place.image), area(strip), opacity)?;
-            }
-        }
-    }
-
-    Ok(())
 }

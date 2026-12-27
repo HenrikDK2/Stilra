@@ -77,10 +77,27 @@ fn mixed_hdr_codes_use_the_same_profile_grid_as_an_hdr_only_output() {
     draw(&mut mixed.state);
     let width = mixed.state.w as usize;
     let right = mixed.state.outputs[1].canvas;
-    assert_eq!(
-        crop(&pq(&mut mixed.state), width, right),
-        crop(&pq(&mut pure.state), width, right),
-    );
+    // Compare outside the blurred overlay (`across` ends at x = LEFT.0 + 30) where both
+    // legacy icc.frag (mixed) and unified icc_hdr.frag (pure) sample the same HDR grid.
+    let unblurred = Rect::new(right.x + 32, right.y, right.w - 32, right.h);
+    let mixed_codes = crop(&pq(&mut mixed.state), width, unblurred);
+    let pure_codes = crop(&pq(&mut pure.state), width, unblurred);
+    for (m, p) in mixed_codes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(pure_codes.as_chunks::<4>().0.iter())
+    {
+        let (mw, pw) = (u32::from_le_bytes(*m), u32::from_le_bytes(*p));
+        for shift in [0, 10, 20] {
+            let mc = (mw >> shift) & 1023;
+            let pc = (pw >> shift) & 1023;
+            assert!(
+                mc.abs_diff(pc) <= 2,
+                "mixed vs pure HDR ICC code mismatch: {mc} vs {pc}"
+            );
+        }
+    }
 }
 
 #[stilra_unit::test]

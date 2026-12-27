@@ -1,0 +1,73 @@
+//! Session overlays (shades, notice banner, bell flash, veil) and resize padding strips.
+use super::super::super::lazy;
+use super::super::{area, premultiplied, visible};
+use crate::render::animated::Placement;
+use crate::state::{State, Surface};
+use std::io::Result;
+use stilra_sys_vulkan::vk::Paint;
+use wm_core::layout::Rect;
+
+pub(in super::super) fn paint_overlays(
+    state: &State,
+    frame: &mut Paint<'_>,
+    damage: Rect,
+    show_banner: bool,
+) -> Result<bool> {
+    let mut drew = false;
+
+    for (rect, color) in state.render.anim.session_shades(damage) {
+        if visible(rect) {
+            frame.fill_sdr(area(rect), premultiplied(color.to_u32().to_be_bytes()))?;
+            drew = true;
+        }
+    }
+
+    if show_banner && super::super::super::banner::Texture::shown(state).is_some() {
+        super::super::super::banner::draw(state, frame, damage)?;
+        drew = true;
+    }
+
+    if let Some(flash) = state
+        .bell_flash_rect()
+        .map(|rect| rect.clip(damage))
+        .filter(|rect| visible(*rect))
+    {
+        frame.fill_sdr(
+            area(flash),
+            premultiplied(state.style.theme.bell_flash.to_u32().to_be_bytes()),
+        )?;
+        drew = true;
+    }
+
+    if state.veil_active() && !super::super::super::display::veil_after_capture(state) {
+        for (shade, alpha) in state.veil_areas(damage) {
+            frame.fill_sdr(area(shade), [0., 0., 0., f32::from(alpha) / 255.])?;
+            drew = true;
+        }
+    }
+
+    Ok(drew)
+}
+
+/// Only paint the exposed strips, never blend the client image twice.
+pub(super) fn draw_padding(
+    frame: &mut Paint<'_>,
+    surface: &Surface,
+    place: &Placement,
+    content: Rect,
+    solid_pixel: Option<[u8; 4]>,
+    opacity: f32,
+) -> Result<()> {
+    if visible(content) && visible(place.image) {
+        for strip in content.subtract(place.image) {
+            if let Some([b, g, r, a]) = solid_pixel {
+                let rgba = [r, g, b, a].map(|value| f32::from(value) * opacity / 255.);
+                frame.fill_sdr(area(strip), rgba)?;
+            } else if !lazy::without_texture(surface) && !lazy::shadowless(surface) {
+                frame.extend_edge(surface.id, area(place.image), area(strip), opacity)?;
+            }
+        }
+    }
+
+    Ok(())
+}

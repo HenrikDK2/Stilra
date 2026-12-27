@@ -122,8 +122,13 @@ fn waiting(state: &mut State) -> Vec<u32> {
 }
 
 fn dump(state: &mut State) -> Vec<u8> {
+    let pure_hdr = state.render.output_color.is_some() && !state.mixed_hdr();
     let gpu = state.render.gpu.as_mut().unwrap();
-    gpu.core.canvas.dump().unwrap()
+    if pure_hdr {
+        gpu.core.canvas.dump_codes().unwrap().expect("HDR codes")
+    } else {
+        gpu.core.canvas.dump().unwrap()
+    }
 }
 
 fn crop(desktop: &[u8], width: usize, area: Rect) -> Vec<u8> {

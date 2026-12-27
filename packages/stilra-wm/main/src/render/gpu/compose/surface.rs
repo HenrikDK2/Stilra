@@ -53,7 +53,9 @@ impl Parts<'_> {
 
         let alpha = texture_alpha(surf, state.render.effects_enabled);
         let damage = self.damage.get(&surf.id).map(|(_, damage)| damage);
-        let repaint = self.native.upload(uploads, surf, damage, self.merged)?;
+        let repaint = self
+            .native
+            .upload_for(state, uploads, surf, damage, self.merged)?;
 
         // Client dma-bufs are sampled in place; nothing to upload.
         let damaged = damage.is_some_and(|damage| !damage.is_empty());

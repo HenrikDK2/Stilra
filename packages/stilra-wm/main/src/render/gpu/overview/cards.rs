@@ -2,9 +2,13 @@
 use super::{CHROME_TEXTURE, PreviewLayout};
 use crate::render::{
     animated::Placement,
-    gpu::scene::{self, area, visible},
+    gpu::{
+        hdr_scene, lazy,
+        scene::{self, area, visible},
+    },
     overview::Scene,
 };
+use crate::state::State;
 use std::io::Result;
 use stilra_sys_vulkan::vk::{LayerImage, Paint, Uploads};
 use wm_core::layout::Rect;
@@ -12,6 +16,7 @@ use wm_core::layout::Rect;
 const PREVIEWS: u32 = 2;
 
 pub(super) fn draw(
+    state: &State,
     desktop: &Scene<'_>,
     uploads: &mut Uploads<'_>,
     rect: Rect,
@@ -30,13 +35,13 @@ pub(super) fn draw(
             if let Some(kept) = kept {
                 kept
             } else {
-                let fresh = paint_previews(desktop, uploads, rect, &layout)?;
+                let fresh = paint_previews(state, desktop, uploads, rect, &layout)?;
                 uploads.keep_layer(PREVIEWS, &fresh);
                 *cache = Some(layout);
                 fresh
             }
         }
-        None => paint_previews(desktop, uploads, rect, &layout)?,
+        None => paint_previews(state, desktop, uploads, rect, &layout)?,
     };
 
     let mut layer = uploads.layer(area(rect))?;
@@ -50,6 +55,7 @@ pub(super) fn draw(
 }
 
 fn paint_previews(
+    state: &State,
     desktop: &Scene<'_>,
     uploads: &mut Uploads<'_>,
     rect: Rect,
@@ -58,18 +64,24 @@ fn paint_previews(
     let mut layer = uploads.layer(area(rect))?;
     layer.overwrite(area(rect), [0.; 4])?;
     for &(workspace, clip) in layout.iter().flatten() {
-        paint_workspace(desktop, &mut layer, workspace, clip)?;
+        paint_workspace(state, desktop, &mut layer, workspace, clip)?;
     }
     Ok(layer.finish())
 }
 
 pub(super) fn paint_workspace(
+    state: &State,
     desktop: &Scene<'_>,
     frame: &mut Paint<'_>,
     workspace: usize,
     bounds: Rect,
 ) -> Result<()> {
-    frame.overwrite(area(bounds), scene::background(desktop.desktop.background))?;
+    let bg = scene::background(desktop.desktop.background);
+    let bg = match frame.hdr_scene_params() {
+        Some(params) => params.sdr_rgba_to_hdr(bg),
+        None => bg,
+    };
+    frame.overwrite(area(bounds), bg)?;
     desktop.draw(workspace, bounds, |surface, picture, visual| {
         let place = Placement::animated(&picture, visual);
         let clip = visual.visible();
@@ -87,7 +99,17 @@ pub(super) fn paint_workspace(
         if let Some(color) = picture.solid {
             scene::solid(frame, &place, clip, color, opacity)
         } else if surface.image.w > 0 && surface.image.h > 0 {
-            scene::blit(frame, surface.id, &place, clip, opacity)
+            if frame.hdr_scene_params().is_some()
+                && hdr_scene::draw_native_surface(state, frame, surface, &place, clip, opacity)?
+            {
+                return Ok(());
+            }
+
+            if !lazy::shadowless(surface) {
+                scene::blit(frame, surface.id, &place, clip, opacity)?;
+            }
+
+            Ok(())
         } else {
             Ok(())
         }

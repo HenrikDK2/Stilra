@@ -75,6 +75,7 @@ struct Key {
     backdrop: Backdrop,
     background: [u8; 4],
     inactive_outline: stilra_color::Rgba,
+    hdr_params: Option<[u32; 14]>,
 }
 
 impl Key {
@@ -86,6 +87,7 @@ impl Key {
         Self {
             background: state.desktop_pixel(),
             inactive_outline: state.style.theme.outline_inactive,
+            hdr_params: super::hdr_scene::params_key(state),
             area: extent.clip(clamp),
             clamp,
             radius: surface.material.effects.blur,

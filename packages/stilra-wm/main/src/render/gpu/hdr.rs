@@ -11,7 +11,7 @@ use super::coalesce;
 use super::scene::{area, visible};
 use crate::profile::surfaces;
 use crate::render::Damage;
-use crate::render::hdr_surface::{Image, Path};
+use crate::render::hdr_surface::Path;
 use crate::state::{State, Surface};
 use std::collections::HashMap;
 use std::io::Result;
@@ -37,9 +37,25 @@ impl NativeImages {
         self.paths.retain(|id, _| keep(*id));
     }
 
+    /// Uploads the native image of `surface` while it paints in output space, or
+    /// while unified HDR overview renders off-workspace thumbnails natively.
+    pub(super) fn upload_for(
+        &mut self,
+        state: &State,
+        uploads: &mut Uploads<'_>,
+        surface: &Surface,
+        damage: Option<&Damage>,
+        merged: &mut Vec<Rect>,
+    ) -> Result<bool> {
+        let overview_native =
+            state.render.anim.overview.visible() && super::hdr_scene::supports_unified_hdr(state);
+        self.upload_inner(uploads, surface, damage, merged, overview_native)
+    }
+
     /// Uploads the native image of `surface` while it paints in output space.
     /// Returns true when its SDR texture must be rewritten in full: a path
     /// change replaced or blanked the SDR shadow without surface damage.
+    #[cfg(feature = "unit-tests")]
     pub(super) fn upload(
         &mut self,
         uploads: &mut Uploads<'_>,
@@ -47,11 +63,26 @@ impl NativeImages {
         damage: Option<&Damage>,
         merged: &mut Vec<Rect>,
     ) -> Result<bool> {
-        let path = surface
-            .image
-            .hdr
-            .as_deref()
-            .and_then(|image| image.output_path().map(|path| (path, image.shadow.get())));
+        self.upload_inner(uploads, surface, damage, merged, false)
+    }
+
+    fn upload_inner(
+        &mut self,
+        uploads: &mut Uploads<'_>,
+        surface: &Surface,
+        damage: Option<&Damage>,
+        merged: &mut Vec<Rect>,
+        overview_native: bool,
+    ) -> Result<bool> {
+        let path = surface.image.hdr.as_deref().and_then(|image| {
+            image
+                .output_path()
+                .or_else(|| {
+                    (overview_native && crate::render::hdr_surface::hdr_content(image.native().2))
+                        .then_some(Path::Direct)
+                })
+                .map(|path| (path, image.shadow.get()))
+        });
 
         let previous = match path {
             Some(path) => self.paths.insert(surface.id, path),
@@ -128,16 +159,16 @@ pub(super) fn native_shown(state: &State, id: u32) -> bool {
     }
 
     let overview = state.render.anim.overview.visible();
+    let unified_overview = overview && super::hdr_scene::supports_unified_hdr(state);
     state.surfaces.iter().any(|surface| {
         native_texture(surface.id) == id
             && surface.mapped
             && (surface.rect.is_some() || surface.visual.is_some() || overview || surface.captured)
-            && surface
-                .image
-                .hdr
-                .as_deref()
-                .and_then(Image::output_path)
-                .is_some()
+            && surface.image.hdr.as_deref().is_some_and(|image| {
+                image.output_path().is_some()
+                    || (unified_overview
+                        && crate::render::hdr_surface::hdr_content(image.native().2))
+            })
     })
 }
 

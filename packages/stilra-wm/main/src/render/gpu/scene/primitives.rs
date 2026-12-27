@@ -18,7 +18,7 @@ pub(in super::super) fn solid(
     let color = [red, green, blue, alpha].map(|channel| f32::from(channel) * opacity / 255.0);
 
     if visible(scissor) && color != [0.0; 4] {
-        frame.fill(area(scissor), color)?;
+        frame.fill_sdr(area(scissor), color)?;
     }
 
     Ok(())
@@ -44,7 +44,7 @@ pub(in super::super) fn border(
 
     outline.visit(clip, |rect| {
         if visible(rect) {
-            frame.fill(area(rect), color)?;
+            frame.fill_sdr(area(rect), color)?;
         }
 
         Ok(())
@@ -79,7 +79,7 @@ pub(super) fn handle(
     let color = surface.decoration.indicator.handle_color;
     let bar = place.outline.handle_rect().clip(clip);
     if color[3] != 0 && visible(bar) {
-        frame.fill(area(bar), premultiplied(color))?;
+        frame.fill_sdr(area(bar), premultiplied(color))?;
     }
 
     Ok(())

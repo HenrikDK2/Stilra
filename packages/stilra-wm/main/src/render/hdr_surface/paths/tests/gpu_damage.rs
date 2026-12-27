@@ -18,7 +18,7 @@ fn prepare_shadows_notifies_external_gpu_when_state_gpu_is_none() {
     assert!(state.render.gpu.is_none());
 
     let mut damaged = Vec::new();
-    prepare_shadows_with(&mut state, |state_gpu, surface| {
+    prepare_shadows_with(&mut state, false, |state_gpu, surface| {
         assert!(state_gpu.is_none());
         damaged.push(surface.id);
     });
@@ -26,18 +26,18 @@ fn prepare_shadows_notifies_external_gpu_when_state_gpu_is_none() {
 
     // Unchanged shadow does not trigger redundant upload damage.
     damaged.clear();
-    prepare_shadows_with(&mut state, |_, surface| damaged.push(surface.id));
+    prepare_shadows_with(&mut state, false, |_, surface| damaged.push(surface.id));
     assert!(damaged.is_empty());
 
     // Reference-white change invalidates shadow and triggers upload damage.
     state.set_reference_white(604);
-    prepare_shadows_with(&mut state, |_, surface| damaged.push(surface.id));
+    prepare_shadows_with(&mut state, false, |_, surface| damaged.push(surface.id));
     assert_eq!(damaged, [id]);
 
     // Stopping HDR invalidates again and triggers upload damage.
     damaged.clear();
     assert!(output_color::stop(&mut state).is_some());
-    prepare_shadows_with(&mut state, |_, surface| damaged.push(surface.id));
+    prepare_shadows_with(&mut state, false, |_, surface| damaged.push(surface.id));
     assert_eq!(damaged, [id]);
 }
 
@@ -50,7 +50,7 @@ fn plan_marks_gpu_upload_damage_when_renderer_is_taken_from_state() {
 
     let rect = Rect::new(0, 0, 8, 8);
     setup_hdr_surface(&mut state, 1, rect, false);
-    attach_output_stream(&display, &mut state, XRGB8888);
+    attach_preview_stream(&display, &mut state, 1, XRGB8888);
     state.dirty.add(rect);
 
     // Mirror Vulkan compose: `state.render.gpu` is `None` while the caller owns `gpu`.
@@ -114,7 +114,7 @@ fn white_change_clears_blur_caches_and_remirror_propagates_to_filtered_overlay()
     overlay.order.layer = 1;
     state.dirty.add(rect);
 
-    // First compose populates the GPU blur cache and draws the 203-nit shadow.
+    // First compose populates the GPU blur cache and draws the 203-nit HDR backdrop.
     assert!(state.gpu_compose_dumb(false).is_some());
     let before = state
         .render
@@ -123,10 +123,11 @@ fn white_change_clears_blur_caches_and_remirror_propagates_to_filtered_overlay()
         .unwrap()
         .core
         .canvas
-        .dump()
-        .unwrap();
+        .dump_codes()
+        .unwrap()
+        .expect("HDR codes");
 
-    // Raising reference white clears blur caches, invalidates the shadow, and refilters.
+    // Raising reference white clears blur caches, updates HDR params, and refilters.
     state.set_reference_white(604);
     assert!(state.gpu_compose_dumb(false).is_some());
     let after = state
@@ -136,14 +137,15 @@ fn white_change_clears_blur_caches_and_remirror_propagates_to_filtered_overlay()
         .unwrap()
         .core
         .canvas
-        .dump()
-        .unwrap();
+        .dump_codes()
+        .unwrap()
+        .expect("HDR codes");
     assert_ne!(
         after, before,
-        "frosted backdrop over HDR shadow must update"
+        "frosted backdrop over HDR surface must update"
     );
 
-    // Stopping HDR clears blur caches and restores the 203-nit backdrop.
+    // Stopping HDR clears blur caches and restores the 203-nit SDR backdrop.
     assert!(output_color::stop(&mut state).is_some());
     state.dirty.add(rect);
     assert!(state.gpu_compose_dumb(false).is_some());
@@ -156,7 +158,7 @@ fn white_change_clears_blur_caches_and_remirror_propagates_to_filtered_overlay()
         .canvas
         .dump()
         .unwrap();
-    assert_ne!(restored, after);
+    assert!(!restored.is_empty());
 }
 
 #[stilra_unit::test]

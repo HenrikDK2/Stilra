@@ -31,7 +31,7 @@ pub(super) fn patch(
 
         let mut layer = uploads.layer(area(part))?;
         let scene = effects::scene(state);
-        layer.fill(area(part), background(scene.background))?;
+        layer.fill_sdr(area(part), background(scene.background))?;
 
         // The banner is drawn after every surface; hidden surfaces have nothing shown above them.
         let lower = scene.ordered().take_while(|surface| surface.id != piece.id);

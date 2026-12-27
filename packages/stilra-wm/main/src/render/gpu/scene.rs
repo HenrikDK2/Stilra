@@ -160,6 +160,10 @@ trait SceneSink {
 
 impl SceneSink for Paint<'_> {
     fn background(&mut self, piece: Rect, color: [f32; 4]) -> Result<()> {
+        let color = match self.hdr_scene_params() {
+            Some(params) => params.sdr_rgba_to_hdr(color),
+            None => color,
+        };
         self.overwrite(area(piece), color)
     }
 
@@ -171,7 +175,7 @@ impl SceneSink for Paint<'_> {
     ) -> Result<()> {
         paint_zone::<std::io::Error>(zone, colors, damage, |piece, color| {
             if visible(piece) {
-                self.fill(area(piece), premultiplied(color))?;
+                self.fill_sdr(area(piece), premultiplied(color))?;
             }
             Ok(())
         })

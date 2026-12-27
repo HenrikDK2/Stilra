@@ -13,6 +13,8 @@ use crate::state::{PixelStorage, State, Surface};
 use gpu::reread_stale_half_floats;
 pub(crate) use gpu::{invalidate_shadows, sampled_with as mark_gpu_sampled};
 use mirror::{Shadow, mirror};
+#[cfg(feature = "unit-tests")]
+pub(crate) use paths::plan_unified;
 pub(crate) use paths::{ensure_shadow, plan, release_shadow};
 pub(crate) use pixels::{sdr_description, shadow_white};
 use std::cell::{Cell, RefCell};
@@ -136,7 +138,7 @@ impl Image {
 /// Wider-gamut, PQ, HLG or extended-range content: it takes the HDR light pass. SDR-range
 /// content (sRGB primaries, sRGB or gamma 2.2 transfer, nothing above SDR white) keeps its
 /// SDR shadow, converted as in SDR mode, and composes and blends in the SDR scene.
-fn hdr_content(source: &ColorDescription) -> bool {
+pub(crate) fn hdr_content(source: &ColorDescription) -> bool {
     let gamma = matches!(source.transfer, Transfer::Srgb | Transfer::Gamma22);
     let sdr = ColorDescription {
         transfer: Transfer::Gamma22,

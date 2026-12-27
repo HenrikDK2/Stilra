@@ -78,5 +78,79 @@ pub(super) fn options(
     }
 }
 
+impl super::output_color::OutputColor {
+    /// Compositing peak in cd/m² for the unified 10-bpc Gamma 2.2 HDR pass.
+    /// Raising above `luminance.max` when `reference_white > max` prevents white clipping.
+    pub(crate) fn hdr_peak_comp(&self) -> f32 {
+        self.description
+            .luminance
+            .max
+            .max(self.description.luminance.reference_white)
+            .max(1.0)
+    }
+
+    /// Parameters of the unified 10-bpc Gamma 2.2 HDR compositing space (`1.0 = peak_comp`),
+    /// preserving the exact gamut, vividness, night temperature, native gamut and display
+    /// primaries of [`Self::frame_transform`].
+    pub(crate) fn hdr_scene_params(&self) -> stilra_sys_vulkan::vk::HdrSceneParams {
+        let frame = self.frame_transform().shader();
+        let peak_comp = self.hdr_peak_comp().max(frame.src[0]);
+        let white = frame.src[0].clamp(1.0, peak_comp);
+        let scale = white / peak_comp;
+        let sdr_to_hdr = std::array::from_fn(|row| {
+            let coeff = frame.rows[row];
+            [
+                coeff[0] * scale,
+                coeff[1] * scale,
+                coeff[2] * scale,
+                frame.dst_y[row],
+            ]
+        });
+
+        stilra_sys_vulkan::vk::HdrSceneParams {
+            peak_comp,
+            sdr_white_g22: scale.powf(1.0 / 2.2),
+            sdr_to_hdr,
+        }
+    }
+
+    /// Color transform converting the unified Gamma 2.2 HDR scene (`1.0 = peak_comp`)
+    /// back into SDR BGRA anchored to this output's `reference_white` for screen capture.
+    pub(crate) fn sdr_capture_color(&self) -> stilra_sys_vulkan::shaders::Color {
+        let peak_comp = self.hdr_peak_comp();
+        let hdr_scene_desc = ColorDescription {
+            primaries: self.options().display.unwrap_or(Primaries::Bt2020),
+            transfer: Transfer::Gamma22,
+            luminance: stilra_color::Luminance {
+                reference_white: peak_comp,
+                min: 0.0,
+                max: peak_comp,
+                max_cll: None,
+                max_fall: None,
+            },
+            mastering: None,
+        };
+        let white = self.description.luminance.reference_white.max(1.0);
+        let sdr_dst = ColorDescription::default().with_reference_white(white);
+        let transform = Transform::new(&hdr_scene_desc, &sdr_dst, Options::default());
+
+        crate::gpu::hdr_scene::shader_color(&transform, true)
+    }
+
+    /// Push constants for painting a color-managed or HDR surface directly into the
+    /// unified Gamma 2.2 HDR scene via `Paint::color_quad`.
+    pub(crate) fn hdr_quad_color(
+        &self,
+        source: &ColorDescription,
+        copy: bool,
+        opaque: bool,
+    ) -> stilra_sys_vulkan::shaders::Color {
+        let mut color =
+            crate::gpu::hdr_scene::shader_color(&self.surface_transform(source, copy), opaque);
+        color.dst[1] = self.hdr_peak_comp();
+        color
+    }
+}
+
 #[cfg(feature = "unit-tests")]
 mod tests;

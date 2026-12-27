@@ -19,6 +19,7 @@ mod fallback;
 mod ghost;
 mod hdr;
 mod hdr_direct;
+pub(crate) mod hdr_scene;
 mod kms;
 mod lazy;
 pub mod lost;
@@ -69,6 +70,8 @@ pub struct Renderer {
     cursor: cursor::Sprite,
     banner: banner::Texture,
     color: color::Textures,
+    /// Whether the last frame on the active view used the unified 10-bpc HDR scene.
+    hdr_scene: bool,
 }
 
 impl Renderer {
@@ -85,7 +88,24 @@ impl Renderer {
             cursor: cursor::Sprite::default(),
             banner: banner::Texture::default(),
             color: color::Textures::default(),
+            hdr_scene: false,
         }
+    }
+
+    /// Syncs unified HDR mode transitions, plans HDR paths, propagates backdrop
+    /// damage, and coalesces output damage before drawing a frame.
+    pub(super) fn prepare_frame(&mut self, state: &mut State) {
+        let active = hdr_scene::use_unified_hdr_scene(state);
+        if self.hdr_scene != active && !state.dirty.is_empty() {
+            self.hdr_scene = active;
+            self.caches.clear();
+            self.overview.forget();
+            state.dirty.add(state.drawn_area());
+        }
+
+        crate::render::hdr_surface::plan(state, Some(self));
+        self.propagation.apply(state, &mut self.caches);
+        self.merge_dirty(state);
     }
 
     pub fn forget(&mut self, id: u32) {
@@ -269,9 +289,7 @@ impl State {
                     self.retire_gpu_targets_for_dumb();
                 }
 
-                crate::render::hdr_surface::plan(self, Some(&mut gpu));
-                gpu.propagation.apply(self, &mut gpu.caches);
-                gpu.merge_dirty(self);
+                gpu.prepare_frame(self);
 
                 let frame = gpu.fit(self).and_then(|()| {
                     if dumb::emulating() {
