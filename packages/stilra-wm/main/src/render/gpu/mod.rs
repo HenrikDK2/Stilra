@@ -95,12 +95,9 @@ impl Renderer {
     /// Syncs unified HDR mode transitions, plans HDR paths, propagates backdrop
     /// damage, and coalesces output damage before drawing a frame.
     pub(super) fn prepare_frame(&mut self, state: &mut State) {
-        let active = hdr_scene::use_unified_hdr_scene(state);
-        if self.hdr_scene != active && !state.dirty.is_empty() {
-            self.hdr_scene = active;
+        if hdr_scene::sync_mode(&mut self.hdr_scene, state) {
             self.caches.clear();
             self.overview.forget();
-            state.dirty.add(state.drawn_area());
         }
 
         crate::render::hdr_surface::plan(state, Some(self));

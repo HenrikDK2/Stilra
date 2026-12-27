@@ -1,6 +1,8 @@
 //! Deterministic unit tests for unified 10-bpc Gamma 2.2 HDR compositing:
 //! color math parity, SDR capture round-trip, Seek-over-T3-Code, Print-Screen-over-HDR,
 //! Direct-to-PQ fast path preservation, and SDR/mixed-HDR isolation.
+mod capture;
+
 use super::*;
 use crate::capture::{Stream, ring::Ring, source::ShareSource, stream::XRGB8888};
 use crate::commit::color::SurfaceColor;
@@ -8,7 +10,7 @@ use crate::render::hdr_surface::{self, Path};
 use crate::render::output_color::{self, Settings, start_with_target};
 use crate::state::{PixelStorage, State};
 use std::sync::Arc;
-use stilra_color::{ColorDescription, Options, Primaries, Transfer, Transform, pq_encode};
+use stilra_color::{ColorDescription, Primaries, Transfer, pq_encode};
 use stilra_protocols::server::share::wm_share_session_v1::WmShareSessionV1;
 use stilra_sys_vulkan::vk::CapturePlanes;
 use wayland_server::{
@@ -151,43 +153,6 @@ fn hdr_scene_params_matches_frame_transform_across_tuning_and_white_above_peak()
                 );
             }
         }
-    }
-}
-
-#[stilra_unit::test]
-fn sdr_capture_color_preserves_reference_brightness_one_to_one() {
-    let (_display, state, _client) = hdr_state(hdr_settings(604, 1000., 0));
-    let output = state.render.output_color.as_ref().unwrap();
-    let params = output.hdr_scene_params();
-    let capture = output.sdr_capture_color();
-
-    let hdr_scene_desc = ColorDescription {
-        primaries: Primaries::Bt2020,
-        transfer: Transfer::Gamma22,
-        luminance: stilra_color::Luminance {
-            reference_white: params.peak_comp,
-            min: 0.0,
-            max: params.peak_comp,
-            max_cll: None,
-            max_fall: None,
-        },
-        mastering: None,
-    };
-    let sdr_dst = ColorDescription::default().with_reference_white(604.);
-    let transform = Transform::new(&hdr_scene_desc, &sdr_dst, Options::default());
-
-    assert_eq!(capture.src[0], params.peak_comp);
-    assert_eq!(capture.dst[0], 604.0);
-    assert_eq!(capture.dst[1], 604.0);
-
-    for nits in [100.0_f32, 203.0_f32] {
-        let h = (nits / params.peak_comp).powf(1.0 / 2.2);
-        let sdr_signal = transform.pixel([h, h, h]);
-        let displayed_nits = sdr_signal[0].powf(2.2) * 604.0;
-        assert!(
-            (displayed_nits - nits).abs() < 0.5,
-            "capture round-trip for {nits} nits displayed at {displayed_nits} nits"
-        );
     }
 }
 

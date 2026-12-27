@@ -58,12 +58,22 @@ pub(super) fn draw_padding(
     solid_pixel: Option<[u8; 4]>,
     opacity: f32,
 ) -> Result<()> {
+    let unmirrored_hdr = frame.hdr_scene_params().is_some()
+        && super::super::super::hdr_scene::is_hdr_surface(surface)
+        && surface
+            .image
+            .hdr
+            .as_deref()
+            .is_some_and(|image| !image.shadow.get());
     if visible(content) && visible(place.image) {
         for strip in content.subtract(place.image) {
             if let Some([b, g, r, a]) = solid_pixel {
                 let rgba = [r, g, b, a].map(|value| f32::from(value) * opacity / 255.);
                 frame.fill_sdr(area(strip), rgba)?;
-            } else if !lazy::without_texture(surface) && !lazy::shadowless(surface) {
+            } else if !lazy::without_texture(surface)
+                && !lazy::shadowless(surface)
+                && !unmirrored_hdr
+            {
                 frame.extend_edge(surface.id, area(place.image), area(strip), opacity)?;
             }
         }

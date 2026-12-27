@@ -80,21 +80,7 @@ fn plan_marks_gpu_upload_damage_when_renderer_is_taken_from_state() {
     );
 }
 
-#[stilra_unit::test]
-fn white_change_clears_blur_caches_and_remirror_propagates_to_filtered_overlay() {
-    let (display, mut state, _client) = hdr_state();
-    let Some(gpu) = crate::gpu::test_vulkan::renderer((state.w, state.h)) else {
-        return eprintln!("skipped: no Vulkan device");
-    };
-
-    state.render.gpu = Some(gpu);
-    state.render.effects_enabled = true;
-
-    let rect = Rect::new(0, 0, 16, 16);
-    setup_hdr_surface(&mut state, 1, rect, false);
-    attach_output_stream(&display, &mut state, XRGB8888);
-
-    // Place a frosted translucent overlay on surface 0 above the HDR surface.
+fn setup_frosted_overlay(state: &mut State, rect: Rect) {
     let overlay = &mut state.surfaces[0];
     overlay.mapped = true;
     overlay.rect = Some(rect);
@@ -113,6 +99,22 @@ fn white_change_clears_blur_caches_and_remirror_propagates_to_filtered_overlay()
     overlay.material.effects.frost = 1;
     overlay.order.layer = 1;
     state.dirty.add(rect);
+}
+
+#[stilra_unit::test]
+fn white_change_clears_blur_caches_and_remirror_propagates_to_filtered_overlay() {
+    let (display, mut state, _client) = hdr_state();
+    let Some(gpu) = crate::gpu::test_vulkan::renderer((state.w, state.h)) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+
+    state.render.gpu = Some(gpu);
+    state.render.effects_enabled = true;
+
+    let rect = Rect::new(0, 0, 16, 16);
+    setup_hdr_surface(&mut state, 1, rect, false);
+    attach_output_stream(&display, &mut state, XRGB8888);
+    setup_frosted_overlay(&mut state, rect);
 
     // First compose populates the GPU blur cache and draws the 203-nit HDR backdrop.
     assert!(state.gpu_compose_dumb(false).is_some());
@@ -145,7 +147,51 @@ fn white_change_clears_blur_caches_and_remirror_propagates_to_filtered_overlay()
         "frosted backdrop over HDR surface must update"
     );
 
-    // Stopping HDR clears blur caches and restores the 203-nit SDR backdrop.
+    // Capture what a 604-nit SDR shadow render looks like for contrast.
+    let (d604, mut sdr_604, _c604) = crate::backend::kms::cursor_state();
+    sdr_604.render.gpu = crate::gpu::test_vulkan::renderer((sdr_604.w, sdr_604.h));
+    sdr_604.render.effects_enabled = true;
+    setup_hdr_surface(&mut sdr_604, 1, rect, false);
+    attach_output_stream(&d604, &mut sdr_604, XRGB8888);
+    {
+        let h = sdr_604.surfaces[1].image.hdr.as_mut().unwrap();
+        h.note_read_white(604.);
+        h.stale = true;
+    }
+
+    setup_frosted_overlay(&mut sdr_604, rect);
+    sdr_604.dirty.add(sdr_604.bounds());
+    assert!(sdr_604.gpu_compose_dumb(false).is_some());
+    let rendered_604 = sdr_604
+        .render
+        .gpu
+        .as_mut()
+        .unwrap()
+        .core
+        .canvas
+        .dump()
+        .unwrap();
+
+    // Fresh 203-nit SDR-only reference backdrop with identical surfaces.
+    let (d203, mut sdr_203, _c203) = crate::backend::kms::cursor_state();
+    sdr_203.render.gpu = crate::gpu::test_vulkan::renderer((sdr_203.w, sdr_203.h));
+    sdr_203.render.effects_enabled = true;
+    setup_hdr_surface(&mut sdr_203, 1, rect, false);
+    attach_output_stream(&d203, &mut sdr_203, XRGB8888);
+    setup_frosted_overlay(&mut sdr_203, rect);
+    sdr_203.dirty.add(sdr_203.bounds());
+    assert!(sdr_203.gpu_compose_dumb(false).is_some());
+    let reference_203 = sdr_203
+        .render
+        .gpu
+        .as_mut()
+        .unwrap()
+        .core
+        .canvas
+        .dump()
+        .unwrap();
+
+    // Stopping HDR clears blur caches and restores the exact 203-nit SDR backdrop.
     assert!(output_color::stop(&mut state).is_some());
     state.dirty.add(rect);
     assert!(state.gpu_compose_dumb(false).is_some());
@@ -158,7 +204,18 @@ fn white_change_clears_blur_caches_and_remirror_propagates_to_filtered_overlay()
         .canvas
         .dump()
         .unwrap();
-    assert!(!restored.is_empty());
+    assert_eq!(
+        restored, reference_203,
+        "stopping HDR must restore the exact 203-nit SDR frosted backdrop"
+    );
+    assert_ne!(
+        restored, rendered_604,
+        "restored 203-nit SDR backdrop must differ from 604-nit shadow render"
+    );
+    assert!(
+        restored.iter().any(|&channel| channel > 0),
+        "restored SDR backdrop must contain non-zero pixels"
+    );
 }
 
 #[stilra_unit::test]

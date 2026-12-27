@@ -3,13 +3,15 @@
 //! veil/pointer/indicator overlays, and scanout + on-demand SDR capture submission.
 use super::scene::{area, visible};
 use crate::render::animated::Placement;
-use crate::render::hdr_surface::{self, Path};
+use crate::render::hdr_surface;
 use crate::state::{State, Surface};
 use std::io::Result;
 use std::os::fd::OwnedFd;
 use stilra_sys_vulkan::vk::{
     Area, CapturePlanes, ColorQuad, HdrPostCapture, HdrSceneParams, HdrSceneSubmit, Paint,
 };
+use wayland_server::Resource;
+use wm_buffer::dmabuf::Image as DmabufImage;
 use wm_core::layout::Rect;
 use wm_core::sprite::sprite_rect;
 
@@ -46,6 +48,20 @@ pub(crate) fn use_unified_hdr_scene(state: &State) -> bool {
         || has_visible_hdr_content(state)
         || has_filtered_backdrop(state)
         || sprite_over_hdr_codes(state)
+}
+
+/// Syncs the tracked unified HDR mode with the current frame state. On any
+/// transition, updates `*hdr_scene`, dirties `state.drawn_area()` even when
+/// `state.dirty` started empty, and returns `true` so callers drop cached layers.
+pub(super) fn sync_mode(hdr_scene: &mut bool, state: &mut State) -> bool {
+    let active = use_unified_hdr_scene(state);
+    if *hdr_scene == active {
+        return false;
+    }
+
+    *hdr_scene = active;
+    state.dirty.add(state.drawn_area());
+    true
 }
 
 /// Unified HDR scene parameters when this frame uses the unified 10-bpc HDR pass.
@@ -107,10 +123,15 @@ pub(super) fn draw_native_surface(
         return Ok(false);
     }
 
-    let has_native = image.output_path().is_some()
-        || (state.render.anim.overview.visible()
-            && supports_unified_hdr(state)
-            && (image.is_gpu() || !image.native().0.is_empty()));
+    let native_ready = image.is_gpu() || {
+        let expected = (surface.image.w.max(0) as usize)
+            .checked_mul(surface.image.h.max(0) as usize)
+            .and_then(|pixels| pixels.checked_mul(4));
+        expected.is_some_and(|bytes| bytes > 0 && image.native().0.len() == bytes)
+    };
+    let has_native = native_ready
+        && (image.output_path().is_some()
+            || (state.render.anim.overview.visible() && supports_unified_hdr(state)));
     if !has_native {
         return Ok(false);
     }
@@ -121,34 +142,19 @@ pub(super) fn draw_native_surface(
     }
 
     let (_, _, source) = image.native();
-    let copy = image.output_path() == Some(Path::Copy);
     let opaque = (state.render.effects_enabled && surface.material.force_opaque)
-        || if surface.visual.is_some() {
-            !surface.image.alpha
-        } else {
-            crate::render::visibility::opaque_image(surface, scissor)
-        };
+        || !surface.image.alpha
+        || (surface.visual.is_none()
+            && place.image == surface.buffer_rect()
+            && crate::render::visibility::opaque_image(surface, scissor));
+    let copy = state.hdr_output_copy(surface, source, opaque);
 
     let mut color = output.hdr_quad_color(source, copy, opaque);
-    let viewport = image
-        .is_gpu()
-        .then(|| {
-            let same_size = surface
-                .scaling
-                .placement
-                .is_some_and(|p| (place.image.w, place.image.h) == p.physical);
-            same_size
-                .then(|| {
-                    super::dmabuf::converted_area(
-                        surface,
-                        (place.image.x, place.image.y),
-                        &mut color,
-                    )
-                })
-                .flatten()
-        })
-        .flatten()
-        .unwrap_or(place.image);
+    let viewport = if image.is_gpu() {
+        native_viewport(surface, place.image, &mut color)
+    } else {
+        place.image
+    };
 
     frame.color_quad(
         super::hdr::native_texture(surface.id),
@@ -162,6 +168,55 @@ pub(super) fn draw_native_surface(
     )?;
 
     Ok(true)
+}
+
+fn native_viewport(
+    surface: &Surface,
+    place_image: Rect,
+    color: &mut stilra_sys_vulkan::shaders::Color,
+) -> Rect {
+    let Some(placement) = surface.scaling.placement else {
+        return place_image;
+    };
+
+    if (place_image.w, place_image.h) == placement.physical {
+        return super::dmabuf::converted_area(surface, (place_image.x, place_image.y), color)
+            .unwrap_or(place_image);
+    }
+
+    let Some(buffer) = surface
+        .dma
+        .current
+        .as_ref()
+        .and_then(Resource::data::<DmabufImage>)
+    else {
+        return place_image;
+    };
+
+    scale_crop_viewport((buffer.width, buffer.height), placement.crop, place_image)
+}
+
+/// Scales a cropped buffer's full viewport so `crop` inside `buffer` lands on `place`.
+pub(super) fn scale_crop_viewport(
+    buffer: (i32, i32),
+    crop: (i32, i32, i32, i32),
+    place: Rect,
+) -> Rect {
+    let (cx, cy, cw, ch) = crop;
+    if cw <= 0 || ch <= 0 || (cx, cy, cw, ch) == (0, 0, buffer.0, buffer.1) {
+        return place;
+    }
+
+    let scale_i32 = |num: i32, mul: i32, den: i32| -> i32 {
+        let value = (f64::from(num) * f64::from(mul) / f64::from(den)).round();
+        value.clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+    };
+    Rect::new(
+        place.x.saturating_sub(scale_i32(cx, place.w, cw)),
+        place.y.saturating_sub(scale_i32(cy, place.h, ch)),
+        scale_i32(buffer.0, place.w, cw).max(1),
+        scale_i32(buffer.1, place.h, ch).max(1),
+    )
 }
 
 /// Ends the unified Gamma 2.2 HDR pass, converts active SDR captures via `HDR_TO_SDR`,
