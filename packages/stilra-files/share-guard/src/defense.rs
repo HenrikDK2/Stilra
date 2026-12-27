@@ -1,7 +1,7 @@
 //! Lockouts, temporary blocks and permanent bans. Pure state: the daemon
 //! feeds events with their time and carries out the returned actions. Windows
 //! slide on each event, so nothing needs a timer; the kernel expires blocks.
-use std::{collections::BTreeMap, net::IpAddr};
+use std::{collections::BTreeMap, io, net::IpAddr};
 use stilra_samba_admin::devices::{Bans, Device, Entry, Reason};
 
 use super::limits::{
@@ -128,21 +128,38 @@ impl Defense {
         }
     }
 
-    /// Adopt `on_disk`, the helper's latest bans, plus bans made since the
-    /// last save. Strikes are the guard's alone. Returns what to write.
-    pub fn merge(&mut self, mut on_disk: Bans) -> &Bans {
-        for entry in self.fresh.drain(..) {
+    fn add_pending(&self, on_disk: &mut Bans) {
+        for entry in &self.fresh {
             let present = on_disk
                 .banned
                 .iter()
                 .any(|e| e.key == entry.key && e.owner == entry.owner);
             if !present {
-                on_disk.banned.push(entry);
+                on_disk.banned.push(entry.clone());
             }
         }
+    }
+
+    /// Adopt the helper's latest bans. Pending bans and guard-owned strikes
+    /// remain in force across a reload.
+    pub fn reload(&mut self, mut on_disk: Bans) {
+        self.add_pending(&mut on_disk);
         on_disk.strikes = std::mem::take(&mut self.bans.strikes);
         self.bans = on_disk;
-        &self.bans
+    }
+
+    /// Retain pending bans until their merged state is published successfully.
+    pub fn persist(
+        &mut self,
+        mut on_disk: Bans,
+        write: impl FnOnce(&Bans) -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.add_pending(&mut on_disk);
+        on_disk.strikes.clone_from(&self.bans.strikes);
+        write(&on_disk)?;
+        self.bans = on_disk;
+        self.fresh.clear();
+        Ok(())
     }
 
     /// A failed sign-in or a refused connection. `account` is set when it

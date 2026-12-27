@@ -181,13 +181,18 @@ impl Guard {
     /// Write the bans and strikes, merged into the helper's latest file.
     pub(super) fn save_bans(&mut self) {
         let defense = &mut self.defense;
-        let _ = with_lock(|| {
+        let saved = with_lock(|| {
             let on_disk = super::disk::read_bans().ok_or(io::ErrorKind::InvalidData)?;
-            let text = defense.merge(on_disk).encode();
-            let text = text.ok_or(io::ErrorKind::InvalidData)?;
-            AtomicWrite::private(stilra_samba_admin::devices::BANS).write(text.as_bytes())?;
-            view::publish()
+            defense.persist(on_disk, |bans| {
+                let text = bans.encode().ok_or(io::ErrorKind::InvalidData)?;
+                AtomicWrite::private(stilra_samba_admin::devices::BANS).write(text.as_bytes())
+            })?;
+            let _ = view::publish();
+            Ok(())
         });
+        if saved.is_err() {
+            tools::journal("stilra-share-guard", "could not persist ban state", &[]);
+        }
     }
 
     fn disable(&mut self, account: &str) {

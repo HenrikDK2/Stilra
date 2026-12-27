@@ -145,14 +145,49 @@ fn saving_merges_new_bans_into_the_helpers_latest_file() {
         banned: vec![blocked.clone()],
         strikes: vec![],
     };
-    let saved = defense.merge(on_disk).clone();
+    let mut saved = Bans::default();
+    defense
+        .persist(on_disk, |state| {
+            saved.clone_from(state);
+            Ok(())
+        })
+        .unwrap();
     assert!(saved.banned.contains(&blocked));
     assert!(saved.is_banned(&source.device));
     assert!(!saved.strikes.is_empty(), "strikes are kept");
     // Nothing new: an unban on disk stays unbanned.
-    let after = defense.merge(Bans::default()).clone();
-    assert!(after.banned.is_empty());
-    assert!(!after.strikes.is_empty());
+    defense.reload(Bans::default());
+    assert!(defense.bans.banned.is_empty());
+    assert!(!defense.bans.strikes.is_empty());
+}
+
+#[test]
+fn a_failed_ban_write_keeps_the_pending_ban_across_reloads() {
+    let source = lan(9);
+    let mut defense = Defense::default();
+    defense.ban(&[source.device], Reason::Source, 200, None);
+
+    let error = defense
+        .persist(Bans::default(), |state| {
+            assert!(state.is_banned(&source.device));
+            Err(io::Error::other("synthetic publication error"))
+        })
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Other);
+
+    for _ in 0..2 {
+        defense.reload(Bans::default());
+        assert!(defense.bans.is_banned(&source.device));
+    }
+
+    defense
+        .persist(Bans::default(), |state| {
+            assert!(state.is_banned(&source.device));
+            Ok(())
+        })
+        .unwrap();
+    defense.reload(Bans::default());
+    assert!(!defense.bans.is_banned(&source.device));
 }
 
 #[test]
