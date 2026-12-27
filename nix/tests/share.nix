@@ -938,7 +938,16 @@ in pkgs.testers.runNixOSTest {
         block_since = lockout_observation_time()
         for index in range(10):
             lan2.fail(smb(lan2, f"user{index}", "wrong"))
-        server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
+        try:
+            server.wait_until_succeeds("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
+        except Exception:
+            block_until = lockout_observation_time()
+            state = source_ban_state(source_peer)
+            events = source_ban_events(source_peer, block_since, block_until)
+            print(f"Share source state after block wait {json.dumps(state)}")
+            print(f"Share source initial events {json.dumps(events)}")
+            raise
+
         block_until = lockout_observation_time()
         state_after_block = source_ban_state(source_peer)
         server.succeed(
