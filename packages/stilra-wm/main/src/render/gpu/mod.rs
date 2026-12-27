@@ -283,7 +283,7 @@ impl State {
                     Ok(frame) => frame,
                     Err(cause) => return self.gpu_lost_compose(gpu, cause, poll, retry),
                 };
-                sim::record();
+                sim::record(gpu.core.canvas.sim_counters_active());
 
                 if refiltered != 0 {
                     self.trace

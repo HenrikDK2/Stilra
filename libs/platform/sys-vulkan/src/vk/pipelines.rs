@@ -50,6 +50,8 @@ pub(super) const QUAD_VERTEX_COUNT: u32 = 4;
 pub struct QuadPipelines {
     pub(super) device: Rc<Device>,
     pub(super) functions: GraphicsFns,
+    /// Whether `sim_counters` command hooks, submit timing and SHM import accounting are active.
+    pub(super) instrumented: bool,
     /// Single-subpass render pass that keeps the color attachment in
     /// `COLOR_ATTACHMENT_OPTIMAL` and loads its previous contents.
     pub(super) pass: Handle,
@@ -88,12 +90,14 @@ impl QuadPipelines {
     pub fn new(device: Rc<Device>) -> Result<Self> {
         let mut functions =
             GraphicsFns::load(device.instance.functions.device_proc, device.device)?;
-        if super::sim_counters::should_instrument(device.is_lavapipe()) {
+        let instrumented = super::sim_counters::should_instrument(device.is_lavapipe());
+        if instrumented {
             super::sim_counters::instrument(&mut functions);
         }
         let mut state = Self {
             device,
             functions,
+            instrumented,
             pass: null_mut(),
             set_layout: null_mut(),
             sampler: null_mut(),

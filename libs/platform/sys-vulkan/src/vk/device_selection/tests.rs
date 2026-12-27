@@ -33,6 +33,7 @@ fn scanout_requires_foreign_and_copy_also_needs_host_and_sync_import() {
             timestamp_bits: 0,
             timestamp_period: 0.,
             calibrated_timestamps: false,
+            is_lavapipe: false,
             name: String::new(),
             driver: String::new(),
         };

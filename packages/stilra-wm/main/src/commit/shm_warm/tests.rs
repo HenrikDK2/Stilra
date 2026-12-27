@@ -229,3 +229,20 @@ fn idle_row_scratch_is_released_after_quiet_sweep_and_kept_while_active() {
     state.apply_commit(1);
     assert!(state.row_scratch_bytes() > 0);
 }
+
+#[stilra_unit::test]
+fn arm_pool_release_failure_clears_row_scratch_trigger() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    stilra_sys::memory::take_pool_read();
+    state.shm.row_scratch_used = true;
+
+    state.finish_arm_pool_release(Err(std::io::Error::other("fd limit")));
+    assert!(!state.shm.warm.armed);
+    assert!(
+        !state.shm.row_scratch_used,
+        "failed timer arming must consume row_scratch_used so settle_shm does not spam warnings"
+    );
+
+    state.settle_shm();
+    assert!(!state.shm.warm.armed);
+}

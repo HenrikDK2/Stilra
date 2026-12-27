@@ -34,7 +34,6 @@ static SUMS: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
 #[cfg(not(test))]
 static TAKEN: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
 static BENCH_REGISTERED: AtomicBool = AtomicBool::new(false);
-static INSTRUMENTED: AtomicBool = AtomicBool::new(false);
 
 /// Work recorded since the previous [`take`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -120,19 +119,11 @@ fn totals(out: &mut [u64]) {
     }
 }
 
-/// Report these counters per iteration under `bench --counters`. Call once at bench start.
+/// Report these counters per iteration under `bench --counters`. Call once at bench start,
+/// before opening a hardware device/pipeline if hardware benchmarking is wanted.
 pub fn register_bench() {
     BENCH_REGISTERED.store(true, Relaxed);
     stilra_sys::bench_host::register_extra(&NAMES, totals);
-}
-
-/// Whether command instrumentation has been installed for at least one device.
-pub fn is_instrumented() -> bool {
-    INSTRUMENTED.load(Relaxed)
-}
-
-pub(super) fn mark_instrumented() {
-    INSTRUMENTED.store(true, Relaxed);
 }
 
 /// Whether `sim_counters` should wrap commands and time submits on this device.

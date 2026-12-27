@@ -42,7 +42,7 @@ Fields, joins and attribution limits for the [profiler](../development/profiling
 
 # GPU sim
 
-The wm drains Vulkan-layer counters once per frame into instants `gpu-sim`, `gpu-sim-data` and `gpu-sim-cost`. Reports list them under `work_costs["gpu sim"]` as `gpu.sim.passes`, `draws`, `pipeline_binds`, `barriers`, `transitions`, `descriptor_updates`, `upload_bytes`, `copy_bytes` (4 B per texel), `shm_import_bytes`, `shaded_px` (min of viewport and scissor per draw) and `render_cpu_ns` (time in submit; secondary). `just stress` shows per-second rates. All are simulated: lavapipe, unconfirmed on owner hardware. Command interception, per-submit timing and `gpu-sim*` draining only activate on lavapipe, in tests, or after `vk::sim_counters::register_bench()`, leaving hardware GPUs uninstrumented.
+The wm drains Vulkan-layer counters once per frame into instants `gpu-sim`, `gpu-sim-data` and `gpu-sim-cost`. Reports list them under `work_costs["gpu sim"]` as `gpu.sim.passes`, `draws`, `pipeline_binds`, `barriers`, `transitions`, `descriptor_updates`, `upload_bytes`, `copy_bytes` (4 B per texel), `shm_import_bytes`, `shaded_px` (min of viewport and scissor per draw) and `render_cpu_ns` (time in submit; secondary). `just stress` shows per-second rates. All are simulated: lavapipe, unconfirmed on owner hardware. Command interception, per-submit timing and `gpu-sim*` draining only activate on lavapipe, in `stilra-sys-vulkan` unit tests, or after `vk::sim_counters::register_bench()` (called before opening the device/pipeline), leaving hardware GPUs uninstrumented.
 
 # Function attribution
 

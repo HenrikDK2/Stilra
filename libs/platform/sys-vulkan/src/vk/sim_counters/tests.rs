@@ -1,5 +1,5 @@
 use super::*;
-use crate::vk::device::driver_is_lavapipe;
+use crate::vk::device_selection::{VK_DRIVER_ID_MESA_LLVMPIPE, is_lavapipe_driver};
 
 #[test]
 fn hardware_gpus_skip_instrumentation_unless_bench_or_test_requests_it() {
@@ -17,21 +17,25 @@ fn hardware_gpus_skip_instrumentation_unless_bench_or_test_requests_it() {
     );
     assert!(
         should_instrument_for(true, false, false),
-        "unit tests remain instrumented"
+        "stilra-sys-vulkan unit tests remain instrumented"
+    );
+    assert!(
+        should_instrument_for(false, true, true),
+        "lavapipe with bench registration stays instrumented"
     );
 }
 
 #[test]
-fn lavapipe_driver_detection_matches_llvmpipe_only() {
-    assert!(driver_is_lavapipe("llvmpipe"));
-    assert!(!driver_is_lavapipe("radv"));
-    assert!(!driver_is_lavapipe("Intel open-source Mesa driver"));
-    assert!(!driver_is_lavapipe(""));
+fn lavapipe_driver_id_matches_mesa_llvmpipe_only() {
+    assert!(is_lavapipe_driver(VK_DRIVER_ID_MESA_LLVMPIPE));
+    assert!(!is_lavapipe_driver(0));
+    assert!(!is_lavapipe_driver(3));
+    assert!(!is_lavapipe_driver(6));
 }
 
 #[test]
-fn register_bench_enables_instrumentation_gate() {
-    assert!(!BENCH_REGISTERED.load(Relaxed));
+fn register_bench_enables_instrumentation_gate_idempotently() {
+    register_bench();
     register_bench();
     assert!(BENCH_REGISTERED.load(Relaxed));
     assert!(should_instrument_for(
@@ -42,12 +46,15 @@ fn register_bench_enables_instrumentation_gate() {
 }
 
 #[test]
-fn lavapipe_pipelines_mark_sim_counters_instrumented() {
+fn lavapipe_canvas_activates_sim_counters() {
     let Ok(device) = crate::vk::Device::open(0) else {
         return;
     };
 
     assert!(device.is_lavapipe());
-    let _pipelines = crate::vk::QuadPipelines::new(std::rc::Rc::new(device)).unwrap();
-    assert!(is_instrumented());
+    let pipelines =
+        std::rc::Rc::new(crate::vk::QuadPipelines::new(std::rc::Rc::new(device)).unwrap());
+    assert!(pipelines.instrumented);
+    let canvas = crate::vk::Canvas::new(pipelines, 16, 16).unwrap();
+    assert!(canvas.sim_counters_active());
 }

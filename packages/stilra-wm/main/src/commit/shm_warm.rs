@@ -163,10 +163,18 @@ impl State {
             }),
         };
 
+        self.finish_arm_pool_release(armed);
+    }
+
+    fn finish_arm_pool_release(&mut self, armed: std::io::Result<()>) {
         match armed {
-            Ok(()) => warm.armed = true,
-            // Pools stay mapped, as before this release existed.
-            Err(error) => stilra_log::warn!("shm", "cannot time the pool release: {error}"),
+            Ok(()) => self.shm.warm.armed = true,
+            // Pools stay mapped, as before this release existed; consume the row-scratch
+            // trigger too so quiet turns do not retry and spam warnings.
+            Err(error) => {
+                self.shm.row_scratch_used = false;
+                stilra_log::warn!("shm", "cannot time the pool release: {error}");
+            }
         }
     }
 }

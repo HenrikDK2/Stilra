@@ -90,7 +90,7 @@ impl QuadPipelines {
             match check(code, "vkAllocateMemory") {
                 Ok(()) => {
                     super::alloc_tag::record(memory, super::Category::ShmUpload, &requirements);
-                    if super::sim_counters::should_instrument(device.is_lavapipe()) {
+                    if self.instrumented {
                         super::sim_counters::shm_import(requirements.size);
                     }
                     return Ok(memory);

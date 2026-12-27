@@ -31,6 +31,8 @@ pub struct Device {
     pub(super) host_import: bool,
     /// `samplerYcbcrConversion` is enabled: the renderer samples Y'CbCr images.
     pub(super) ycbcr_supported: bool,
+    /// Whether this device runs on lavapipe (CPU Vulkan).
+    pub(super) is_lavapipe: bool,
     pub(super) pool: Handle,
     /// Empty simultaneous-use command buffer submitted by `Device::submit`.
     pub(super) buffer: Handle,
@@ -206,6 +208,7 @@ impl Device {
             copy_supported: selected.copy_supported,
             host_import: selected.copy_supported || selected.host_import,
             ycbcr_supported,
+            is_lavapipe: selected.is_lavapipe,
             pool: null_mut(),
             buffer: null_mut(),
             slots: Vec::new(),
@@ -241,17 +244,13 @@ impl Device {
 
     /// Whether this device runs on lavapipe (CPU Vulkan).
     pub(super) fn is_lavapipe(&self) -> bool {
-        driver_is_lavapipe(&self.driver)
+        self.is_lavapipe
     }
 
     /// Whether the queue was created with a HIGH global priority.
     pub fn global_priority(&self) -> GlobalPriority {
         self.global_priority
     }
-}
-
-pub(super) fn driver_is_lavapipe(driver: &str) -> bool {
-    driver.contains("llvmpipe")
 }
 
 impl Device {

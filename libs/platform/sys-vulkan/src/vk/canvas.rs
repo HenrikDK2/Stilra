@@ -93,6 +93,11 @@ impl Canvas {
         &self.target.graphics.device
     }
 
+    /// Whether `sim_counters` instrumentation is active on this canvas.
+    pub fn sim_counters_active(&self) -> bool {
+        self.target.graphics.instrumented
+    }
+
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
         Ok(Self {
             slot: Submission::new(graphics.clone())?,

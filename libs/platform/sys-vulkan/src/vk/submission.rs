@@ -311,7 +311,7 @@ impl Submission {
                 timing.dependencies = info.wait_semaphore_count as usize;
             }
 
-            let code = if super::sim_counters::should_instrument(dev.is_lavapipe()) {
+            let code = if self.graphics.instrumented {
                 let started = stilra_sys::time::monotonic_ns();
                 let code = (dev.functions.submit)(dev.queue, 1, &info, self.fence);
                 super::sim_counters::render_cpu(
@@ -321,6 +321,7 @@ impl Submission {
             } else {
                 (dev.functions.submit)(dev.queue, 1, &info, self.fence)
             };
+
             check(code, "vkQueueSubmit")?;
 
             if let Some(timing) = &mut self.job_timing {

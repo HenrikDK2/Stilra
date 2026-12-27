@@ -31,7 +31,12 @@ const DRM_PROPERTIES_EXTENSION: &CStr = c"VK_EXT_physical_device_drm";
 const VK_INCOMPLETE: i32 = 5;
 
 /// `VK_DRIVER_ID_MESA_LLVMPIPE`: the lavapipe CPU driver.
-const VK_DRIVER_ID_MESA_LLVMPIPE: u32 = 13;
+pub(super) const VK_DRIVER_ID_MESA_LLVMPIPE: u32 = 13;
+
+/// Whether a Vulkan 1.2 `driverID` identifies Mesa lavapipe (CPU Vulkan).
+pub(super) fn is_lavapipe_driver(driver_id: u32) -> bool {
+    driver_id == VK_DRIVER_ID_MESA_LLVMPIPE
+}
 
 /// `VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT`.
 const SEMAPHORE_FEATURE_EXPORTABLE: u32 = 0x1;
@@ -62,6 +67,8 @@ pub(super) struct SelectedDevice {
     pub timestamp_bits: u32,
     pub timestamp_period: f32,
     pub calibrated_timestamps: bool,
+    /// Whether the physical device is Mesa lavapipe (CPU Vulkan).
+    pub is_lavapipe: bool,
     pub name: String,
     pub driver: String,
 }
@@ -138,7 +145,7 @@ fn string(bytes: &[u8]) -> String {
 /// Checks the identity requested by `render_node`: lavapipe for zero, else that render node.
 fn matches_render_node(properties: &CandidateProperties, render_node: DevT) -> bool {
     if render_node == 0 {
-        return properties.driver_id == VK_DRIVER_ID_MESA_LLVMPIPE;
+        return is_lavapipe_driver(properties.driver_id);
     }
 
     let drm = &properties.drm;
@@ -210,6 +217,7 @@ impl Instance {
                 timestamp_bits,
                 timestamp_period: properties.timestamp_period,
                 calibrated_timestamps: extensions.supports(super::timestamps::CALIBRATED),
+                is_lavapipe: is_lavapipe_driver(properties.driver_id),
                 name: properties.name,
                 driver: properties.driver,
             });
