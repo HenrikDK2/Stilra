@@ -1,5 +1,6 @@
 mod capture;
 mod gpu_damage;
+mod half_float;
 
 use super::*;
 use crate::capture::{

@@ -265,44 +265,11 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
 /// samples it in place, so it needs no copier import (`State::restore_lease`).
 /// Direct present alone keeps the renderer composing on the GPU once it ends.
 pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool {
-    let Some(image) = buffer.data::<Image>().filter(|image| image.map.is_none()) else {
+    let Some(gpu) = state.render.gpu.as_mut() else {
         return false;
     };
-
-    let surface = &mut state.surfaces[index];
-
-    let Some(gpu) = state
-        .render
-        .gpu
-        .as_mut()
-        .filter(|_| !surface.scaling.resample && (!surface.captured || image.half_float()))
-    else {
-        return false;
-    };
-
     let adjust = state.render.output_color.is_none();
-    let Some(mode) = sampling(image, surface.current_color(), adjust) else {
-        return false;
-    };
-
-    let key = surface.current_key(image);
-    let (width, height) = gpu.core.canvas.size();
-    let adopted = image.width as u32 <= width
-        && image.height as u32 <= height
-        && surface
-            .scaling
-            .placement
-            .is_none_or(|placement| shadow::places(mode, image, placement))
-        && gpu.import(buffer, image, surface.id, key)
-        && gpu
-            .imports
-            .places((buffer, image), mode, surface.scaling.placement);
-
-    if adopted {
-        gpu.imports.stale_pixels(surface, mode);
-    }
-
-    adopted
+    pq_read::adopt_on(gpu, &mut state.surfaces[index], adjust, buffer)
 }
 
 impl Renderer {

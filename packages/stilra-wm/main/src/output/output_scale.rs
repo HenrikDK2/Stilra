@@ -186,6 +186,7 @@ impl State {
                 crate::render::sdr_output::configure(self, &tuning);
             }
 
+            crate::render::hdr_surface::invalidate_shadows(self);
             self.announce_output_color();
         }
     }

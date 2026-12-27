@@ -168,9 +168,80 @@ pub(crate) fn read_half_float(state: &mut State, index: usize) {
     }
 }
 
+/// Adopts `buffer` into `gpu` for in-place sampling on `surface`.
+pub(super) fn adopt_on(
+    gpu: &mut super::Renderer,
+    surface: &mut Surface,
+    adjust: bool,
+    buffer: &WlBuffer,
+) -> bool {
+    let Some(image) = buffer.data::<Image>().filter(|image| image.map.is_none()) else {
+        return false;
+    };
+
+    if surface.scaling.resample || (surface.captured && !image.half_float()) {
+        return false;
+    }
+
+    let Some(mode) = super::sampling(image, surface.current_color(), adjust) else {
+        return false;
+    };
+
+    let key = surface.current_key(image);
+    let (width, height) = gpu.core.canvas.size();
+    let adopted = image.width as u32 <= width
+        && image.height as u32 <= height
+        && surface
+            .scaling
+            .placement
+            .is_none_or(|placement| shadow::places(mode, image, placement))
+        && gpu.import(buffer, image, surface.id, key)
+        && gpu
+            .imports
+            .places((buffer, image), mode, surface.scaling.placement);
+
+    if adopted {
+        gpu.imports.stale_pixels(surface, mode);
+    }
+
+    adopted
+}
+
 /// Schedules a fresh PQ readback for a landed relative half-float surface after output white changed.
 pub(crate) fn reread_half_float(state: &mut State, index: usize) -> bool {
-    let Some(buffer) = state.surfaces[index].dma.current.as_ref() else {
+    reread_half_float_on(state, None, index)
+}
+
+/// Schedules a fresh PQ readback using an externally borrowed renderer when `state.render.gpu` is taken.
+pub(crate) fn reread_half_float_on(
+    state: &mut State,
+    gpu: Option<&mut super::Renderer>,
+    index: usize,
+) -> bool {
+    reread_half_float_with(state, index, |state, index, buffer| {
+        let adjust = state.render.output_color.is_none();
+        let surface = &mut state.surfaces[index];
+        let Some(gpu) = gpu.or(state.render.gpu.as_mut()) else {
+            return false;
+        };
+
+        let id = surface.id;
+        let sampled = gpu.imports.stale.contains_key(&id) || adopt_on(gpu, surface, adjust, buffer);
+
+        if sampled {
+            gpu.imports.reads.wanted.insert(id);
+        }
+
+        sampled && gpu.imports.stale.get(&id) == Some(&Sampling::Convert)
+    })
+}
+
+pub(crate) fn reread_half_float_with(
+    state: &mut State,
+    index: usize,
+    adopt: impl FnOnce(&mut State, usize, &WlBuffer) -> bool,
+) -> bool {
+    let Some(buffer) = state.surfaces[index].dma.current.clone() else {
         return false;
     };
 
@@ -178,14 +249,21 @@ pub(crate) fn reread_half_float(state: &mut State, index: usize) -> bool {
         return false;
     }
 
-    read_half_float(state, index);
-
-    if samples_current(&state.render.gpu, &state.surfaces[index]) {
-        crate::render::hdr_surface::import(state, index);
-        return true;
+    if !adopt(state, index, &buffer) {
+        return false;
     }
 
-    false
+    let surface = &state.surfaces[index];
+    if let Some(area) = surface
+        .visual
+        .map(crate::animation::Visual::visible)
+        .or(surface.rect)
+    {
+        state.dirty.add(area);
+    }
+
+    crate::render::hdr_surface::mark_gpu_sampled(state, index, true);
+    true
 }
 
 /// Lands the reads of the frame that just completed; one not yet readable

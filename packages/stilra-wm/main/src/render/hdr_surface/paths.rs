@@ -30,11 +30,15 @@ pub(crate) fn plan(state: &mut State, mut gpu: Option<&mut crate::gpu::Renderer>
     }
 }
 
-fn prepare(state: &mut State, gpu: Option<&mut crate::gpu::Renderer>, textures: bool) -> bool {
+fn prepare(state: &mut State, mut gpu: Option<&mut crate::gpu::Renderer>, textures: bool) -> bool {
     state.hdr.foregrounds.clear();
     if (!state.hdr.active && !has_captured_hdr(state)) || state.dirty.is_empty() {
         return true;
     }
+
+    super::reread_stale_half_floats(state, |state, index| {
+        crate::gpu::dmabuf::pq_read::reread_half_float_on(state, gpu.as_deref_mut(), index)
+    });
 
     let scene = Scene {
         surfaces: &state.surfaces,

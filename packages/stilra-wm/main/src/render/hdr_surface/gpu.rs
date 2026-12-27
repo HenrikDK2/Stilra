@@ -18,8 +18,13 @@ impl Image {
 /// Keeps the HDR image of a sampled surface `index` in step with how the
 /// renderer draws it: a pixel-less image while it converts, none otherwise.
 pub(super) fn sampled(state: &mut State, index: usize) {
+    let converts = crate::gpu::dmabuf::converts(&state.render.gpu, &state.surfaces[index]);
+    sampled_with(state, index, converts);
+}
+
+/// Updates surface `index`'s HDR image to reflect whether the renderer converts its buffer.
+pub(crate) fn sampled_with(state: &mut State, index: usize, converts: bool) {
     let w = &state.surfaces[index];
-    let converts = crate::gpu::dmabuf::converts(&state.render.gpu, w);
     let src = if w.x.client.is_some() {
         ColorDescription::default()
     } else {
@@ -61,4 +66,50 @@ pub(super) fn sampled(state: &mut State, index: usize) {
     }
 
     state.hdr.active |= hdr_content(&src);
+}
+
+/// Re-schedules stale landed relative half-float PQ readbacks visible on the active view.
+pub(super) fn reread_stale_half_floats(
+    state: &mut State,
+    mut reread: impl FnMut(&mut State, usize) -> bool,
+) {
+    let drawn = state.drawn_area();
+    let several = state.views.several();
+    let mut pending = Vec::new();
+    for (index, surface) in state.surfaces.iter().enumerate() {
+        let Some(place) = crate::render::animated::Placement::of(surface) else {
+            continue;
+        };
+        if several && place.image.clip(place.content).clip(drawn).is_empty() {
+            continue;
+        }
+        let Some(image) = surface.image.hdr.as_deref() else {
+            continue;
+        };
+        if !image.is_gpu() && image.read_white_mismatch(super::shadow_white(state, surface)) {
+            pending.push(index);
+        }
+    }
+
+    for index in pending {
+        reread(state, index);
+    }
+}
+
+/// Marks cached CPU HDR shadows stale after an output reference-white or HDR mode change,
+/// drops cached filtered backdrops, and re-schedules stale relative half-float PQ readbacks.
+pub(crate) fn invalidate_shadows(state: &mut State) {
+    if let Some(gpu) = &mut state.render.gpu {
+        gpu.clear_blur_caches();
+    }
+
+    for surface in &mut state.surfaces {
+        if let Some(image) = surface.image.hdr.as_deref_mut()
+            && hdr_content(&image.source)
+        {
+            image.stale = true;
+        }
+    }
+
+    reread_stale_half_floats(state, crate::gpu::dmabuf::pq_read::reread_half_float);
 }

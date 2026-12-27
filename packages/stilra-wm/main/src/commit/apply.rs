@@ -46,11 +46,18 @@ impl State {
         let mut pass = self.apply_pending(index);
         self.first_configure(index, popup_rect, bounds);
 
+        let preserve_read_white =
+            self.surfaces[index].staged.buffer.is_preserved() && !staged.reconvert;
         if !self.attach_buffer(index, &mut pass, (lease.as_ref(), retain), bounds) {
             return;
         }
 
-        self.settle_import(index, staged.color_changed, lease.as_ref());
+        self.settle_import(
+            index,
+            staged.color_changed,
+            preserve_read_white,
+            lease.as_ref(),
+        );
         self.apply_hints(index, &staged, pass);
     }
 }

@@ -39,6 +39,19 @@ impl crate::state::State {
         pixels: &[u8],
         white: f32,
     ) {
+        self.land_half_float_with(index, buffer, pixels, white, |state, index| {
+            crate::gpu::dmabuf::pq_read::reread_half_float(state, index);
+        });
+    }
+
+    pub(crate) fn land_half_float_with(
+        &mut self,
+        index: usize,
+        buffer: &WlBuffer,
+        pixels: &[u8],
+        white: f32,
+        on_reread: impl FnOnce(&mut Self, usize),
+    ) {
         let surface = &mut self.surfaces[index];
 
         if surface.dma.current.as_ref() != Some(buffer) {
@@ -52,18 +65,29 @@ impl crate::state::State {
         surface.image.pixels.copy_from_slice(pixels);
         surface.image.solid_rows.clear();
 
-        self.apply_restored(index, buffer, |_, surface, w, h, _| {
+        let read_white = if crate::gpu::dmabuf::pq_read::relative_half_float(surface) {
+            crate::render::hdr_surface::ReadWhite::Baked(white)
+        } else {
+            crate::render::hdr_surface::ReadWhite::Clear
+        };
+
+        self.apply_restored(index, buffer, read_white, |_, surface, w, h, _| {
             surface.dma.replace_placeholder(false);
             surface.damage.add(Rect::new(0, 0, w, h));
             true
         });
 
-        let surface = &mut self.surfaces[index];
+        let current_white = crate::render::hdr_surface::shadow_white(self, &self.surfaces[index]);
+        let surface = &self.surfaces[index];
         if surface.dma.current.as_ref() == Some(buffer)
-            && crate::gpu::dmabuf::pq_read::relative_half_float(surface)
-            && let Some(hdr) = surface.image.hdr.as_deref_mut()
+            && (surface.rect.is_some() || surface.visual.is_some())
+            && surface
+                .image
+                .hdr
+                .as_ref()
+                .is_some_and(|hdr| !hdr.is_gpu() && hdr.read_white_mismatch(current_white))
         {
-            hdr.note_read_white(white);
+            on_reread(self, index);
         }
     }
 }

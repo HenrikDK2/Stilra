@@ -121,11 +121,16 @@ impl State {
         };
 
         // The placeholder flag set at start makes this a full-image copy.
-        self.apply_restored(index, &buffer, |image, surface, width, height, new| {
-            let imported = surface.import(image, width, height, new);
-            surface.dma.spare = surface.dma.active_copy.take().and_then(Readback::recycle);
-            imported
-        })
+        self.apply_restored(
+            index,
+            &buffer,
+            crate::render::hdr_surface::ReadWhite::Clear,
+            |image, surface, width, height, new| {
+                let imported = surface.import(image, width, height, new);
+                surface.dma.spare = surface.dma.active_copy.take().and_then(Readback::recycle);
+                imported
+            },
+        )
     }
 
     /// Shows the restored pixels of `buffer`, surface `index`'s current attachment,
@@ -134,6 +139,7 @@ impl State {
         &mut self,
         index: usize,
         buffer: &WlBuffer,
+        read_white: crate::render::hdr_surface::ReadWhite,
         import: impl FnOnce(&Image, &mut crate::state::Surface, i32, i32, bool) -> bool,
     ) -> bool {
         let surface = &mut self.surfaces[index];
@@ -175,7 +181,7 @@ impl State {
             gpu.damage(&self.surfaces[index]);
         }
 
-        crate::render::hdr_surface::import(self, index);
+        crate::render::hdr_surface::import_with(self, index, read_white);
 
         if self.surfaces[index].captured {
             self.capture_commit(index);

@@ -10,6 +10,8 @@ mod pixels;
 use super::image_rect;
 use crate::state::{PixelStorage, State, Surface};
 
+use gpu::reread_stale_half_floats;
+pub(crate) use gpu::{invalidate_shadows, sampled_with as mark_gpu_sampled};
 use mirror::{Shadow, mirror};
 pub(crate) use paths::{ensure_shadow, plan, release_shadow};
 pub(crate) use pixels::{sdr_description, shadow_white};
@@ -42,6 +44,16 @@ pub(crate) enum Path {
     Direct,
     Over,
     Copy,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum ReadWhite {
+    /// Fresh buffer pixels replace `raw`: clear any previous baked `read_white`.
+    Clear,
+    /// Bufferless commit preserved `raw`: keep existing baked `read_white`.
+    Preserve,
+    /// Landed relative half-float PQ readback baked at this reference white.
+    Baked(f32),
 }
 
 impl Path {
@@ -106,7 +118,7 @@ impl Image {
         self.read_white = Some(white.to_bits());
     }
 
-    pub(super) fn read_white_mismatch(&self, white: f32) -> bool {
+    pub(crate) fn read_white_mismatch(&self, white: f32) -> bool {
         let bits = sdr_description(white).luminance.reference_white.to_bits();
         self.read_white.is_some_and(|baked| baked != bits)
     }
@@ -114,36 +126,10 @@ impl Image {
     pub(super) fn shadow_white_for(&self, white: f32) -> f32 {
         self.read_white.map_or(white, f32::from_bits)
     }
-}
 
-/// Marks cached CPU HDR shadows stale after an output reference-white or HDR mode change,
-/// drops cached filtered backdrops, and re-schedules stale relative half-float PQ readbacks.
-pub(crate) fn invalidate_shadows(state: &mut State) {
-    if let Some(gpu) = &mut state.render.gpu {
-        gpu.clear_blur_caches();
-    }
-
-    let mut reread = Vec::new();
-    for index in 0..state.surfaces.len() {
-        let white = shadow_white(state, &state.surfaces[index]);
-        let surface = &mut state.surfaces[index];
-        let Some(image) = surface.image.hdr.as_deref_mut() else {
-            continue;
-        };
-        if hdr_content(&image.source) {
-            image.stale = true;
-        }
-
-        if !image.is_gpu()
-            && image.read_white_mismatch(white)
-            && (surface.rect.is_some() || surface.visual.is_some())
-        {
-            reread.push(index);
-        }
-    }
-
-    for index in reread {
-        crate::gpu::dmabuf::pq_read::reread_half_float(state, index);
+    #[cfg(feature = "unit-tests")]
+    pub(crate) fn read_white(&self) -> Option<f32> {
+        self.read_white.map(f32::from_bits)
     }
 }
 
@@ -192,6 +178,10 @@ impl State {
 }
 
 pub(crate) fn import(s: &mut State, index: usize) {
+    import_with(s, index, ReadWhite::Clear);
+}
+
+pub(crate) fn import_with(s: &mut State, index: usize, read_white: ReadWhite) {
     let w = &s.surfaces[index];
 
     if crate::gpu::dmabuf::samples_current(&s.render.gpu, w) {
@@ -225,7 +215,7 @@ pub(crate) fn import(s: &mut State, index: usize) {
     let surface = &mut s.surfaces[index];
     surface.materialize_scaled_pixels();
     surface.scaling.gpu_pixels = None;
-    finish(surface, src, white, &mut s.hdr.active, pool);
+    finish(surface, src, white, read_white, &mut s.hdr.active, pool);
 }
 
 // Restore the native image before shm applies possibly partial damage.
@@ -264,6 +254,7 @@ fn finish(
     s: &mut Surface,
     src: ColorDescription,
     white: f32,
+    read_white: ReadWhite,
     active: &mut bool,
     pool: Option<&Pool>,
 ) {
@@ -282,13 +273,19 @@ fn finish(
         return;
     }
 
+    let was_gpu = s.image.hdr.as_ref().is_some_and(|image| image.gpu);
     let image = s.image.hdr.get_or_insert_with(|| {
         s.damage.add(full);
         Box::new(Image::new(src))
     });
     // Pixels read back from a buffer the renderer converted until now.
     image.gpu = false;
-    image.read_white = None;
+    match read_white {
+        ReadWhite::Clear => image.read_white = None,
+        ReadWhite::Preserve if was_gpu => image.read_white = None,
+        ReadWhite::Preserve => {}
+        ReadWhite::Baked(baked) => image.note_read_white(baked),
+    }
 
     if image.source != src {
         if !hdr_content(&src) {
@@ -309,6 +306,7 @@ fn finish(
     }
 
     s.image.solid_rows.resize(image.raw_rows.len(), None);
+    let white = image.shadow_white_for(white);
 
     if !hdr_content(&src) || image.shadow.get() || s.captured {
         if image.stale || image.shadow_mismatch(s.image.ten_bit, white) {

@@ -184,6 +184,7 @@ impl State {
         &mut self,
         index: usize,
         color_changed: bool,
+        preserve_read_white: bool,
         lease: Option<&DirectPresent>,
     ) {
         self.finish_scaled_import(index);
@@ -204,7 +205,13 @@ impl State {
                 crate::gpu::dmabuf::refresh_color(self, index);
             }
 
-            crate::render::hdr_surface::import(self, index);
+            let read_white = if preserve_read_white {
+                crate::render::hdr_surface::ReadWhite::Preserve
+            } else {
+                crate::render::hdr_surface::ReadWhite::Clear
+            };
+
+            crate::render::hdr_surface::import_with(self, index, read_white);
         }
 
         self.update_outline_corners(index, lease.map(|lease| lease.shm()));
