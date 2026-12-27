@@ -69,6 +69,7 @@ in pkgs.testers.runNixOSTest {
 
     HELPER = "PKEXEC_UID=1000 /etc/stilra/samba-admin"
     FOLDER = "/home/alice/Photos"
+    PDBEDIT = "LC_ALL=C pdbedit -s /etc/samba/smb.conf"
     SHARE_PEERS = (
         (lan, "eth1", "192.168.1.1", "192.168.1.2"),
         (lan2, "eth1", "192.168.1.3", "192.168.1.2"),
@@ -104,6 +105,88 @@ in pkgs.testers.runNixOSTest {
             f"smbclient //192.168.1.2/{share} -U '{account}%{password}' "
             f"--option='client min protocol={min_protocol}' {extra}{command_option}"
         )
+
+
+    def samba_account_state(account: str) -> dict[str, bool | None]:
+        flags = r"""
+            /^Account Flags:/ {
+                rows++
+                if (sub(/^Account Flags:[[:blank:]]*\[/, "") &&
+                    sub(/\][[:blank:]]*$/, "") && $0 ~ /^[A-Z ]*$/) {
+                    valid = 1
+                    disabled = index($0, "D") > 0
+                    locked = index($0, "L") > 0
+                }
+            }
+            END {
+                if (rows == 1 && valid) printf "present %d %d\n", disabled, locked
+                else print "flags-unreadable"
+            }
+        """
+        query = f"{PDBEDIT} -L -v -u {quote(account)}"
+        status, result = server.execute(
+            f'if record=$({query} 2>&1); then printf "%s\\n" "$record" | awk {quote(flags)}; '
+            'elif printf "%s\\n" "$record" | grep -Fx "Username not found!" >/dev/null; '
+            'then echo not-found; else echo query-failed; fi',
+        )
+        state: dict[str, bool | None] = {"exists": None, "disabled": None, "locked": None}
+        if status != 0:
+            return state
+
+        summary = result.strip()
+        if summary == "not-found":
+            state["exists"] = False
+        elif summary == "flags-unreadable":
+            state["exists"] = True
+        elif match := re.fullmatch(r"present ([01]) ([01])", summary):
+            state = {"exists": True, "disabled": match[1] == "1", "locked": match[2] == "1"}
+        return state
+
+
+    def samba_lockout_policy(name: str) -> int | None:
+        prefix = quote(f'account policy "{name}" value is: ')
+        extract = quote(
+            'index($0, prefix) == 1 { value = substr($0, length(prefix) + 1); '
+            'if (value ~ /^[0-9]+$/) print value }'
+        )
+        status, value = server.execute(
+            f"{PDBEDIT} -P {quote(name)} 2>/dev/null | awk -v prefix={prefix} {extract}",
+            timeout=timedelta(seconds=5),
+        )
+        value = value.strip()
+        return int(value) if status == 0 and re.fullmatch(r"[0-9]{1,10}", value) else None
+
+
+    def wait_for_samba_lockout(account: str) -> None:
+        last: dict[str, bool | None] = {"exists": None, "disabled": None, "locked": None}
+
+        def locked(_last_try: bool) -> bool:
+            nonlocal last
+            last = samba_account_state(account)
+            return last["locked"] is True
+
+        # Use the driver's existing observation window with an unlogged query.
+        try:
+            with server.nested("waiting for Samba account lockout"):
+                retry(locked)
+        except Exception:
+            print(f"Samba lockout account state {json.dumps(last)}")
+            try:
+                health = {}
+                for unit in ("samba-smbd.service", "stilra-share-guard.service"):
+                    status, _ = server.execute(
+                        f"systemctl is-active --quiet {unit}", timeout=timedelta(seconds=5)
+                    )
+                    health[unit] = True if status == 0 else False if status in (3, 4) else None
+                print(f"Share service health {json.dumps(health)}")
+                policy = {
+                    name: samba_lockout_policy(name)
+                    for name in ("bad lockout attempt", "lockout duration", "reset count minutes")
+                }
+                print(f"Samba lockout policy {json.dumps(policy)}")
+            except Exception as error:
+                print(f"Could not collect lockout diagnostics ({type(error).__name__})")
+            raise
 
 
     def wait_for_held_smb(name, phase):
@@ -610,7 +693,7 @@ in pkgs.testers.runNixOSTest {
     with subtest("two lockouts within a day disable the person and ban the sources"):
         for _ in range(5):
             lan.fail(smb(lan, anna, "wrong"))
-        server.wait_until_succeeds(f"pdbedit -L -v -u {anna} | grep 'Account Flags' | grep -q L")
+        wait_for_samba_lockout(anna)
         server.wait_until_succeeds(
             "grep -l 'Sign-in paused' /run/stilra-share-guard/notify/1000/*.json"
         )
