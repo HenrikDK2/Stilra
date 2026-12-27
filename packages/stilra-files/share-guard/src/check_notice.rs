@@ -11,6 +11,7 @@ use std::{
     path::Path,
     time::Duration,
 };
+use stilra_os::private_socket;
 use stilra_samba_admin::devices::Device;
 use stilra_share_guard::defense::Source;
 
@@ -39,9 +40,7 @@ pub fn listen() -> io::Result<UnixDatagram> {
         Err(error) => return Err(error),
     }
 
-    let socket = UnixDatagram::bind(path)?;
-    socket.set_nonblocking(true)?;
-    Ok(socket)
+    private_socket::bind_datagram(&path)
 }
 
 pub fn send(account: &str, source: Source, notify: bool) -> io::Result<()> {
@@ -108,8 +107,8 @@ fn notices_survive_sender_exit_and_oversized_datagrams_are_ignored() {
     let stage =
         stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".check-notice-").unwrap();
     let path = stage.path().join("notices");
-    let receiver = UnixDatagram::bind(&path).unwrap();
-    receiver.set_nonblocking(true).unwrap();
+    let receiver = private_socket::bind_datagram(&path).unwrap();
+    assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o600);
     UnixDatagram::unbound()
         .unwrap()
         .send_to(&[b'x'; MAX_MESSAGE + 2], &path)

@@ -10,7 +10,7 @@ Filter menus consume wheel events. Paging and caret moves preserve selection. Ty
 - Drag moves within volumes, copies across volumes. Ctrl copies, Shift moves. Reordering retargets drops. Removal cancels renaming.
 - Cross-disk moves flush before source removal.
 - Undo/redo verify device, inode and available birth time. Recreation updates subsequent renames. Cross-device moves and Trash check both directions. Parent renames preserve separate hard-link histories. Undo restores merged directory permissions.
-- [Sharing](../usage/samba.md#when-a-shared-folder-goes) ends before removal. Undo never reshares.
+- [Sharing](../usage/samba.md#when-a-shared-folder-goes) ends before removal. Undo never reshares. [Notices](../usage/samba.md#devices-and-bans).
 - Permanent deletion requires confirmation, default Cancel. Permission failures may offer authentication.
 - Copies, Trash and restore preserve folder permissions. Emptying Trash overrides them.
 - Previews never execute programs. Type icons replace missing artwork. Wait 100 ms for visible theme icons. Auto-search ELF icons only for visible local files.
