@@ -24,19 +24,17 @@ pub(super) fn specific(name: &str) -> bool {
 
 pub(super) fn is_interpreter(name: &str) -> bool {
     is_python(name)
+        || is_shell(name)
         || is_wine(name)
-        || matches!(
-            name,
-            "sh" | "bash"
-                | "dash"
-                | "zsh"
-                | "fish"
-                | "node"
-                | "electron"
-                | "ruby"
-                | "perl"
-                | "appimage-run"
-        )
+        || matches!(name, "node" | "electron" | "ruby" | "perl" | "appimage-run")
+}
+
+pub(super) fn is_dispatched_runtime(name: &str) -> bool {
+    name == "flatpak" || is_interpreter(name)
+}
+
+pub(super) fn is_shell(name: &str) -> bool {
+    matches!(name, "sh" | "bash" | "dash" | "zsh" | "fish")
 }
 
 pub(super) fn is_python(name: &str) -> bool {
@@ -47,11 +45,16 @@ pub(super) fn is_wine(name: &str) -> bool {
     name == "wine" || name == "wine64" || name.starts_with("wine-") || name.starts_with("wine64-")
 }
 
-pub(super) fn unwrap_nix_wrapper(name: &str) -> &str {
-    name.strip_prefix('.')
+pub(super) fn unwrap_nix_wrapper(mut name: &str) -> &str {
+    while let Some(inner) = name
+        .strip_prefix('.')
         .and_then(|s| s.strip_suffix("-wrapped"))
         .filter(|s| !s.is_empty())
-        .unwrap_or(name)
+    {
+        name = inner;
+    }
+
+    name
 }
 
 pub(super) fn basename(token: &str, windows_sep: bool) -> Option<&str> {
@@ -172,27 +175,25 @@ pub(super) fn extract_command(words: &[&str]) -> Extracted {
         return out;
     };
 
-    let prog = unwrap_nix_wrapper(base).to_ascii_lowercase();
+    let mut prog = unwrap_nix_wrapper(base).to_ascii_lowercase();
 
-    if prog == "flatpak" {
-        out.dispatched = true;
-        launchers::extract_flatpak(rest, &mut out.aliases);
-        return out;
+    if let Some(shell) = prog.strip_prefix('-')
+        && is_shell(shell)
+    {
+        prog = shell.to_owned();
     }
 
-    if is_interpreter(&prog) {
-        out.dispatched = true;
-        launchers::extract_interpreter(&prog, rest, &mut out);
-        return out;
+    if is_dispatched_runtime(&prog) {
+        return extract_runtime(&prog, rest);
     }
 
     if specific(&prog) {
         if program.starts_with('/') {
             out.exec_path = Some((*program).to_owned());
-        }
 
-        if appimage::is_appimage_path(program) {
-            out.appimage_path = Some((*program).to_owned());
+            if appimage::is_appimage_path(program) {
+                out.appimage_path = Some((*program).to_owned());
+            }
         }
 
         push_target_aliases(&prog, &mut out.aliases);
@@ -201,10 +202,19 @@ pub(super) fn extract_command(words: &[&str]) -> Extracted {
     out
 }
 
-pub(super) fn extract_first_target(args: &[&str], out: &mut Vec<String>) {
-    if let Some(target) = launchers::first_non_flag(args, &[]) {
-        push_path_aliases(target, false, out);
+pub(super) fn extract_runtime(prog: &str, args: &[&str]) -> Extracted {
+    let mut out = Extracted {
+        dispatched: true,
+        ..Extracted::default()
+    };
+
+    if prog == "flatpak" {
+        launchers::extract_flatpak(args, &mut out.aliases);
+    } else if is_interpreter(prog) {
+        launchers::extract_interpreter(prog, args, &mut out);
     }
+
+    out
 }
 
 pub(super) fn push_path_aliases(target: &str, windows_sep: bool, out: &mut Vec<String>) {

@@ -218,3 +218,84 @@ fn oversized_or_malformed_proc_inputs_fail_closed() {
         assert!(catalog.resolve(bad_cg.path(), "unknown").is_none());
     }
 }
+
+#[test]
+fn login_shells_openers_python_flags_modules_double_wraps_and_collisions() {
+    let root = Sandbox::new("task-review-reg");
+    let apps_dir = root.path().join("apps");
+    fs::create_dir_all(&apps_dir).unwrap();
+    install_entry(
+        &apps_dir,
+        "io.github.Faugus.faugus-launcher",
+        "Name=Faugus Launcher\nExec=/nix/store/aaaa-faugus/bin/faugus-launcher",
+    );
+    install_entry(&apps_dir, "firefox", "Name=Firefox\nExec=firefox");
+    install_entry(&apps_dir, "main", "Name=Main App\nExec=main");
+    install_entry(&apps_dir, "one.Editor", "Name=First\nExec=/usr/bin/editor");
+    install_entry(&apps_dir, "two.Editor", "Name=Second\nExec=editor");
+    let catalog = Catalog::scan(&Applications::scan(&[apps_dir]));
+
+    // Login shell inline command, openers, java, combined Python -c flags, and pkg.sub.main.
+    for (comm, exe, cmdline) in [
+        ("bash", "/bin/bash", "-bash\0-c\0faugus-launcher\0"),
+        ("bash", "/bin/bash", "custom-sh\0-c\0faugus-launcher\0"),
+        (
+            "xdg-open",
+            "/usr/bin/xdg-open",
+            "xdg-open\0/home/u/firefox\0",
+        ),
+        ("gio", "/usr/bin/gio", "gio\0open\0/home/u/firefox\0"),
+        ("java", "/usr/bin/java", "java\0-jar\0/home/u/firefox\0"),
+        (
+            "python3",
+            "/usr/bin/python3",
+            "python3\0-uc\0faugus-launcher\0",
+        ),
+        (
+            "python3",
+            "/usr/bin/python3",
+            "python3\0-Bc\0faugus-launcher\0",
+        ),
+        (
+            "python3",
+            "/usr/bin/python3",
+            "python3\0-Ic\0faugus-launcher\0",
+        ),
+        ("python3", "/usr/bin/python3", "python3\0-m\0pkg.sub.main\0"),
+        ("editor", "/usr/bin/editor", "/usr/bin/editor\0"),
+    ] {
+        let proc_dir = Sandbox::new("task-reg-none");
+        symlink(exe, proc_dir.path().join("exe")).unwrap();
+        fs::write(proc_dir.path().join("cmdline"), cmdline.as_bytes()).unwrap();
+        assert!(
+            catalog.resolve(proc_dir.path(), comm).is_none(),
+            "unexpected match for comm={comm} exe={exe}"
+        );
+    }
+
+    // Double-wrapped Nix binary resolves cleanly via exe or Python cmdline.
+    let dbl_exe = Sandbox::new("task-dbl-exe");
+    symlink(
+        "/nix/store/aaaa-faugus/bin/..faugus-launcher-wrapped-wrapped",
+        dbl_exe.path().join("exe"),
+    )
+    .unwrap();
+    assert_eq!(
+        catalog
+            .resolve(dbl_exe.path(), "..faugus-launch")
+            .unwrap()
+            .name,
+        "Faugus Launcher"
+    );
+
+    let dbl_py = Sandbox::new("task-dbl-py");
+    fs::write(
+        dbl_py.path().join("cmdline"),
+        b"/usr/bin/python3\0/nix/store/aaaa-faugus/bin/..faugus-launcher-wrapped-wrapped\0",
+    )
+    .unwrap();
+    assert_eq!(
+        catalog.resolve(dbl_py.path(), "python3").unwrap().name,
+        "Faugus Launcher"
+    );
+}

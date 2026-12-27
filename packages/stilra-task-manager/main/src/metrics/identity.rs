@@ -92,7 +92,8 @@ impl Catalog {
             .filter(|name| name.starts_with(comm));
         let key = full.map_or(short, |name| Cow::Owned(name.to_ascii_lowercase()));
 
-        if let Some((_, Some(identity))) = self.names.get(&*key) {
+        let fast_hit = self.names.get(&*key);
+        if let Some((_, Some(identity))) = fast_hit {
             return Some(Arc::clone(identity));
         }
 
@@ -100,21 +101,33 @@ impl Catalog {
             .is_none()
             .then(|| fs::read_link(path.join("exe")).ok());
         let exe = exe_path.or_else(|| slow_exe.as_ref().and_then(Option::as_deref));
-        let cmdline = probe::Cmdline::read(path);
-        let words = cmdline.as_ref().map(probe::Cmdline::words);
-        let args = words.as_deref().unwrap_or(&[]);
 
-        if let Some(identity) = probe::match_exe_or_cmdline(self, comm, exe, args) {
-            return Some(identity);
+        if matches!(fast_hit, Some((_, None)))
+            && exe
+                .and_then(Path::file_name)
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    name.eq_ignore_ascii_case(&key)
+                        || command::unwrap_nix_wrapper(name).eq_ignore_ascii_case(&key)
+                })
+        {
+            return None;
         }
 
-        if let Some(app_path) = appimage::detect_path(path, exe, args)
+        let mut scratch = Vec::new();
+        let cmdline_appimage =
+            match probe::match_exe_or_cmdline(self, path, comm, exe, &mut scratch) {
+                probe::ProbeMatch::Identity(identity) => return Some(identity),
+                probe::ProbeMatch::None { cmdline_appimage } => cmdline_appimage,
+            };
+
+        if let Some(app_path) = appimage::detect_path(path, exe, cmdline_appimage, &mut scratch)
             && let Some(identity) = appimage::resolve(self, &app_path)
         {
             return Some(identity);
         }
 
-        if let Some(id) = scope::read_scope_id(path)
+        if let Some(id) = scope::read_scope_id(path, &mut scratch)
             && let Some((identity, terminal)) = self.desktop_ids.get(&id)
             && !terminal
         {
@@ -122,8 +135,8 @@ impl Catalog {
         }
 
         let name = full.unwrap_or(comm);
-        let unwrapped = name.strip_prefix('.')?.strip_suffix("-wrapped")?;
-        (!unwrapped.is_empty()).then(|| background(unwrapped))
+        let unwrapped = command::unwrap_nix_wrapper(name);
+        (unwrapped != name).then(|| background(unwrapped))
     }
 }
 

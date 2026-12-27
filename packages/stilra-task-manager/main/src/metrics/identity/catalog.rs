@@ -94,9 +94,12 @@ impl Catalog {
     }
 
     fn insert_exec_path(&mut self, path: String, identity: &Arc<Identity>) {
-        let canon = appimage::is_appimage_path(&path)
-            .then(|| fs::canonicalize(&path).ok())
-            .flatten()
+        if !appimage::is_appimage_path(&path) {
+            return;
+        }
+
+        let canon = fs::canonicalize(&path)
+            .ok()
             .and_then(|p| p.into_os_string().into_string().ok())
             .filter(|p| p != &path);
 
@@ -167,18 +170,6 @@ impl Catalog {
     }
 
     pub(super) fn lookup_exec_path(&self, raw_path: &str) -> Option<Arc<Identity>> {
-        if let Some(entry) = self.exec_paths.get(raw_path) {
-            return entry.clone();
-        }
-
-        if raw_path.starts_with('/')
-            && let Ok(canon) = fs::canonicalize(raw_path)
-            && let Some(text) = canon.to_str()
-            && let Some(entry) = self.exec_paths.get(text)
-        {
-            return entry.clone();
-        }
-
-        None
+        self.exec_paths.get(raw_path).and_then(Clone::clone)
     }
 }

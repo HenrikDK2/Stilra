@@ -147,7 +147,57 @@ fn pinned_appimage_resolves_to_its_desktop_entry_and_exe_or_runner_work() {
 
     // Display-name cleanup preserves fallback if stripping empties the stem.
     assert_eq!(
-        appimage::clean_display_name("-0.1.2-x86_64.AppImage"),
-        "-0.1.2-x86_64"
+        appimage::clean_display_name("-0.1.2-x86_64.AppImage").as_deref(),
+        Some("-0.1.2-x86_64")
+    );
+}
+
+#[test]
+fn hostile_appimage_env_argv0_and_invisible_names_fail_closed_or_bound() {
+    let catalog = Catalog::default();
+
+    // Non-.AppImage APPIMAGE= value must never leak secrets as an app label.
+    for env in [
+        b"APPIMAGE=/path/to/secret-token\0".as_slice(),
+        "APPIMAGE=/\u{200b}.AppImage\0".as_bytes(),
+        b"APPIMAGE=/   .AppImage\0".as_slice(),
+    ] {
+        let proc_dir = Sandbox::new("task-appimage-bad");
+        fs::write(proc_dir.path().join("environ"), env).unwrap();
+        assert!(catalog.resolve(proc_dir.path(), "electron").is_none());
+    }
+
+    // Oversized .AppImage display names are bounded safely to at most 128 chars.
+    let over_dir = Sandbox::new("task-appimage-over");
+    let long_name = "A".repeat(300);
+    fs::write(
+        over_dir.path().join("environ"),
+        format!("APPIMAGE=/home/user/{long_name}.AppImage\0"),
+    )
+    .unwrap();
+    let over_id = catalog.resolve(over_dir.path(), "electron").unwrap();
+    assert_eq!(over_id.name.chars().count(), 128);
+    assert!(over_id.is_application());
+
+    // Bare relative argv[0] ending in .AppImage without APPIMAGE= or .AppImage exe fails closed.
+    let rel_dir = Sandbox::new("task-appimage-rel");
+    fs::write(rel_dir.path().join("cmdline"), b"fake.AppImage\0").unwrap();
+    assert!(catalog.resolve(rel_dir.path(), "fake.AppImage").is_none());
+
+    // Group key uses raw path without filesystem canonicalization (stable across symlinks).
+    let link_root = Sandbox::new("task-appimage-sym");
+    let target = link_root.path().join("RealApp-1.0.AppImage");
+    let link = link_root.path().join("AliasApp.AppImage");
+    fs::write(&target, b"").unwrap();
+    symlink(&target, &link).unwrap();
+    fs::write(
+        link_root.path().join("environ"),
+        format!("APPIMAGE={}\0", link.display()),
+    )
+    .unwrap();
+    let sym_id = catalog.resolve(link_root.path(), "electron").unwrap();
+    assert_eq!(
+        sym_id.group_key.as_deref(),
+        Some(format!("appimage:{}", link.display()).as_str())
     );
 }

@@ -3,7 +3,7 @@
 
 use super::{
     appimage,
-    command::{Extracted, is_python, is_wine, push_path_aliases, specific},
+    command::{Extracted, is_python, is_shell, is_wine, push_path_aliases, specific},
 };
 
 const FLATPAK_VALUE_FLAGS: &[&str] = &[
@@ -102,7 +102,7 @@ fn flatpak_app_id<'a>(args: &'a [&'a str]) -> Option<&'a str> {
 pub(super) fn extract_interpreter(prog: &str, args: &[&str], out: &mut Extracted) {
     if is_python(prog) {
         extract_python(args, &mut out.aliases);
-    } else if matches!(prog, "sh" | "bash" | "dash" | "zsh" | "fish") {
+    } else if is_shell(prog) {
         if let Some(script) = shell_target(args) {
             push_path_aliases(script, false, &mut out.aliases);
         }
@@ -118,11 +118,11 @@ pub(super) fn extract_interpreter(prog: &str, args: &[&str], out: &mut Extracted
         }
     } else if prog == "appimage-run" {
         if let Some(target) = first_non_flag(args, &[]) {
-            if appimage::is_appimage_path(target) {
-                out.appimage_path = Some(target.to_owned());
-            }
-
             if target.starts_with('/') {
+                if appimage::is_appimage_path(target) {
+                    out.appimage_path = Some(target.to_owned());
+                }
+
                 out.exec_path = Some(target.to_owned());
             }
 
@@ -141,20 +141,7 @@ fn extract_python(args: &[&str], out: &mut Vec<String>) {
     while i < args.len() {
         let arg = args[i];
 
-        if arg == "-" || arg == "-c" || arg.starts_with("-c") {
-            return;
-        }
-
-        if arg == "-m" {
-            if let Some(module) = args.get(i + 1) {
-                push_python_module(module, out);
-            }
-
-            return;
-        }
-
-        if let Some(module) = arg.strip_prefix("-m") {
-            push_python_module(module, out);
+        if arg == "-" {
             return;
         }
 
@@ -166,10 +153,49 @@ fn extract_python(args: &[&str], out: &mut Vec<String>) {
             return;
         }
 
-        if matches!(arg, "-W" | "-X" | "--check-hash-based-pycs") {
+        if arg == "--check-hash-based-pycs" {
             i += 2;
-        } else if arg.starts_with('-') {
+            continue;
+        }
+
+        if arg.starts_with("--") {
             i += 1;
+            continue;
+        }
+
+        if let Some(flags) = arg.strip_prefix('-') {
+            let mut step = 1;
+
+            for (idx, ch) in flags.char_indices() {
+                let tail = &flags[idx + ch.len_utf8()..];
+
+                match ch {
+                    'c' => return,
+                    'm' => {
+                        let module = if tail.is_empty() {
+                            args.get(i + 1).copied()
+                        } else {
+                            Some(tail)
+                        };
+
+                        if let Some(module) = module {
+                            push_python_module(module, out);
+                        }
+
+                        return;
+                    }
+                    'W' | 'X' => {
+                        if tail.is_empty() {
+                            step = 2;
+                        }
+
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+
+            i += step;
         } else {
             push_path_aliases(arg, false, out);
             return;
@@ -179,21 +205,24 @@ fn extract_python(args: &[&str], out: &mut Vec<String>) {
 
 fn push_python_module(module: &str, out: &mut Vec<String>) {
     let lower = module.to_ascii_lowercase();
+    let usable = |name: &str| specific(name) && !matches!(name, "main" | "__main__");
 
-    if specific(&lower) {
+    if usable(&lower) {
         out.push(lower.clone());
     }
 
-    if let Some((head, tail)) = lower.split_once('.') {
-        let candidate = if matches!(tail, "main" | "__main__") {
-            head
-        } else {
-            lower.rsplit('.').next().unwrap_or(head)
-        };
+    let Some((prefix, last)) = lower.rsplit_once('.') else {
+        return;
+    };
 
-        if specific(candidate) {
-            out.push(candidate.to_owned());
-        }
+    let candidate = if matches!(last, "main" | "__main__") {
+        prefix.rsplit('.').next().unwrap_or(prefix)
+    } else {
+        last
+    };
+
+    if usable(candidate) {
+        out.push(candidate.to_owned());
     }
 }
 

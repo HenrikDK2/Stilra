@@ -2,16 +2,21 @@
 
 use super::{
     Catalog, Identity, command,
-    probe::{ENVIRON_LIMIT, read_bounded},
-    single_line,
+    probe::{ENVIRON_LIMIT, read_bounded_into},
 };
-use std::{fs, path::Path, sync::Arc};
+use std::{path::Path, sync::Arc};
+
+const MAX_DISPLAY_CHARS: usize = 128;
 
 const ARCH_TAGS: &[&str] = &[
     "x86_64", "amd64", "aarch64", "arm64", "x64", "i386", "i686", "armv7l", "riscv64", "linux",
 ];
 
 pub(super) fn is_appimage_path(path: &str) -> bool {
+    if path.ends_with('/') {
+        return false;
+    }
+
     let Some(name) = command::basename(path, false) else {
         return false;
     };
@@ -22,23 +27,27 @@ pub(super) fn is_appimage_path(path: &str) -> bool {
             .is_some_and(|ext| ext.eq_ignore_ascii_case(".appimage"))
 }
 
-/// Detects an AppImage path from `/proc/<pid>/environ`, `/proc/<pid>/exe`, or `appimage-run`.
+/// Detects an AppImage path from `/proc/<pid>/environ`, `/proc/<pid>/exe`, or `cmdline`.
 pub(super) fn detect_path(
     proc_path: &Path,
     exe: Option<&Path>,
-    cmdline: &[&str],
+    cmdline_appimage: Option<String>,
+    scratch: &mut Vec<u8>,
 ) -> Option<String> {
-    if let Some((bytes, truncated)) = read_bounded(&proc_path.join("environ"), ENVIRON_LIMIT)
-        && let Some(path) = parse_appimage_env(&bytes, truncated)
+    if let Some(truncated) = read_bounded_into(&proc_path.join("environ"), ENVIRON_LIMIT, scratch)
+        && let Some(path) = parse_appimage_env(scratch, truncated)
     {
         return Some(path);
     }
 
-    if let Some(path) = exe.and_then(Path::to_str).filter(|s| is_appimage_path(s)) {
+    if let Some(path) = exe
+        .and_then(Path::to_str)
+        .filter(|s| valid_appimage_env_path(s))
+    {
         return Some(path.to_owned());
     }
 
-    command::extract_command(cmdline).appimage_path
+    cmdline_appimage.filter(|path| valid_appimage_env_path(path))
 }
 
 pub(super) fn resolve(catalog: &Catalog, raw_path: &str) -> Option<Arc<Identity>> {
@@ -63,29 +72,47 @@ pub(super) fn resolve(catalog: &Catalog, raw_path: &str) -> Option<Arc<Identity>
         }
     }
 
-    let display = clean_display_name(filename);
-    let key = canonical_or_raw(raw_path);
+    let display = clean_display_name(filename)?;
     Some(Arc::new(Identity::appimage(
-        single_line(&display),
-        format!("appimage:{key}"),
+        display,
+        format!("appimage:{raw_path}"),
     )))
 }
 
-pub(super) fn clean_display_name(filename: &str) -> String {
+pub(super) fn clean_display_name(filename: &str) -> Option<String> {
     let raw_stem = strip_appimage_ext(filename);
 
     if raw_stem.is_empty() {
-        return filename.to_owned();
+        return None;
     }
 
-    let stripped = strip_arch_and_version(raw_stem);
+    let visible: String = raw_stem
+        .chars()
+        .filter(|&ch| !stilra_announce::invisible(ch) && !ch.is_ascii_control())
+        .collect();
+    let visible = visible.trim();
+
+    if visible.is_empty() {
+        return None;
+    }
+
+    let stripped = strip_arch_and_version(visible);
     let formatted = format_words(stripped);
 
-    if formatted.is_empty() {
-        raw_stem.to_owned()
+    let chosen = if formatted.is_empty() {
+        visible
     } else {
-        formatted
+        &formatted
+    };
+
+    let bounded: String = chosen.chars().take(MAX_DISPLAY_CHARS).collect();
+    let trimmed = bounded.trim();
+
+    if trimmed.is_empty() || !trimmed.chars().any(char::is_alphanumeric) {
+        return None;
     }
+
+    Some(trimmed.to_owned())
 }
 
 fn parse_appimage_env(bytes: &[u8], truncated: bool) -> Option<String> {
@@ -117,18 +144,7 @@ fn valid_appimage_env_path(path: &str) -> bool {
     path.starts_with('/')
         && !path.ends_with('/')
         && !path.bytes().any(|b| b < 0x20 || b == 0x7f)
-        && command::basename(path, false).is_some()
-}
-
-fn canonical_or_raw(raw_path: &str) -> String {
-    if raw_path.starts_with('/')
-        && let Ok(canon) = fs::canonicalize(raw_path)
-        && let Some(text) = canon.to_str()
-    {
-        return text.to_owned();
-    }
-
-    raw_path.to_owned()
+        && is_appimage_path(path)
 }
 
 fn strip_appimage_ext(filename: &str) -> &str {

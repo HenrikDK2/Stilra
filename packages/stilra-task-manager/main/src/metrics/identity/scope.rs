@@ -1,17 +1,17 @@
 //! Systemd cgroup v2 `app.slice` scope lookup for desktop and Flatpak apps.
 
-use super::probe::{CGROUP_LIMIT, read_bounded};
+use super::probe::{CGROUP_LIMIT, read_bounded_into};
 use std::path::Path;
 
 /// Reads `/proc/<pid>/cgroup` (bounded) and extracts the unescaped desktop ID
 /// from an `app-wm-` or `app-flatpak-` scope under `app.slice/`.
-pub(super) fn read_scope_id(proc_path: &Path) -> Option<String> {
-    let (bytes, truncated) = read_bounded(&proc_path.join("cgroup"), CGROUP_LIMIT)?;
+pub(super) fn read_scope_id(proc_path: &Path, scratch: &mut Vec<u8>) -> Option<String> {
+    let truncated = read_bounded_into(&proc_path.join("cgroup"), CGROUP_LIMIT, scratch)?;
     let slice = if truncated {
-        let end = bytes.iter().rposition(|&b| b == b'\n')?;
-        &bytes[..end]
+        let end = scratch.iter().rposition(|&b| b == b'\n')?;
+        &scratch[..end]
     } else {
-        &bytes
+        scratch.as_slice()
     };
 
     let text = std::str::from_utf8(slice).ok()?;
