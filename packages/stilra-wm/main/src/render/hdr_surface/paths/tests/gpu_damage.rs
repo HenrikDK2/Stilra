@@ -44,28 +44,27 @@ fn prepare_shadows_notifies_external_gpu_when_state_gpu_is_none() {
 #[stilra_unit::test]
 fn plan_marks_gpu_upload_damage_when_renderer_is_taken_from_state() {
     let (display, mut state, _client) = hdr_state();
-    let Some(mut gpu) = crate::gpu::test_vulkan::renderer((state.w, state.h)) else {
+    let Some(gpu) = crate::gpu::test_vulkan::renderer((state.w, state.h)) else {
         return eprintln!("skipped: no Vulkan device");
     };
 
+    state.render.gpu = Some(gpu);
     let rect = Rect::new(0, 0, 8, 8);
     setup_hdr_surface(&mut state, 1, rect, false);
     attach_preview_stream(&display, &mut state, 1, XRGB8888);
-    state.dirty.add(rect);
 
-    // Mirror Vulkan compose: `state.render.gpu` is `None` while the caller owns `gpu`.
-    assert!(state.render.gpu.is_none());
-    plan(&mut state, Some(&mut gpu));
+    // `attach_preview_stream` calls `ensure_shadow`, which mirrors synchronously
+    // and marks full GPU upload damage on `state.render.gpu`.
     let id = state.surfaces[1].id;
-    let first = gpu.core.damage.remove(&id);
+    let first = state.render.gpu.as_mut().unwrap().core.damage.remove(&id);
     assert!(
-        first.is_some_and(|(size, damage)| size == (8, 8) && !damage.is_empty()),
-        "initial remirror must mark full GPU upload damage"
+        first.is_some_and(|(size, damage)| size == (8, 8)
+            && damage.iter().collect::<Vec<_>>() == [Rect::new(0, 0, 8, 8)]),
+        "initial ensure_shadow mirror must mark full GPU upload damage"
     );
 
     // Changing reference white while `state.render.gpu` is attached invalidates the shadow;
     // the subsequent Vulkan compose takes `gpu` and passes `Some(&mut gpu)` to `plan`.
-    state.render.gpu = Some(gpu);
     state.set_reference_white(604);
     let mut gpu = state.render.gpu.take().unwrap();
     assert!(state.render.gpu.is_none());
