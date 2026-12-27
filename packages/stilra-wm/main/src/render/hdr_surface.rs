@@ -11,7 +11,7 @@ use super::image_rect;
 use crate::state::{PixelStorage, State, Surface};
 
 use mirror::{Shadow, mirror};
-pub(crate) use paths::plan;
+pub(crate) use paths::{ensure_shadow, plan, release_shadow};
 use std::cell::{Cell, RefCell};
 use stilra_color::{ColorDescription, Rows, Transfer};
 use stilra_sys_dmabuf::pool::Pool;

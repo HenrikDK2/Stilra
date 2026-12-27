@@ -1,3 +1,5 @@
+mod capture;
+
 use super::*;
 use crate::capture::{
     Purpose, Stream,

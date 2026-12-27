@@ -15,8 +15,14 @@ impl State {
             let surface = &mut self.surfaces[index];
             let previous = surface.set_captured(captured);
 
-            if captured && !previous {
-                crate::gpu::dmabuf::capture_pixels(self, index);
+            if captured {
+                crate::render::hdr_surface::ensure_shadow(self, index);
+
+                if !previous {
+                    crate::gpu::dmabuf::capture_pixels(self, index);
+                }
+            } else if previous {
+                crate::render::hdr_surface::release_shadow(self, index);
             }
         }
     }
@@ -33,12 +39,21 @@ impl State {
 
         // An orphaned subsurface or popup belongs to no tree any more.
         let Some(root) = root_of(&self.surfaces, index) else {
-            self.surfaces[index].set_captured(false);
+            if self.surfaces[index].set_captured(false) {
+                crate::render::hdr_surface::release_shadow(self, index);
+            }
+
             return;
         };
 
         let captured = self.captures_toplevel(&self.surfaces[root]);
-        self.surfaces[index].set_captured(captured);
+        let previous = self.surfaces[index].set_captured(captured);
+
+        if captured {
+            crate::render::hdr_surface::ensure_shadow(self, index);
+        } else if previous {
+            crate::render::hdr_surface::release_shadow(self, index);
+        }
 
         let Some((x, y)) = captured
             .then(|| tree::position(&self.surfaces, index, root))
