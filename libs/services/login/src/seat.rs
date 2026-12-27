@@ -17,10 +17,8 @@ pub struct DeviceId(pub u32, pub u32);
 
 impl From<u64> for DeviceId {
     fn from(device: u64) -> Self {
-        Self(
-            ((device >> 8 & 0xfff) | (device >> 32 & 0xfffff000)) as u32,
-            ((device & 0xff) | (device >> 12 & 0xffffff00)) as u32,
-        )
+        let [major, minor] = stilra_sys::device_number(device);
+        Self(major, minor)
     }
 }
 

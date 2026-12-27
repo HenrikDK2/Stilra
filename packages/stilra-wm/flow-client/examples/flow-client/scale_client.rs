@@ -23,6 +23,8 @@ use wayland_protocols::wp::fractional_scale::v1::client as fractional;
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::xdg_output::zv1::client::zxdg_output_manager_v1 as xdg_output_manager;
 
+mod updates;
+
 type Error = Box<dyn std::error::Error>;
 
 /// Which surface a configure belongs to.
@@ -35,14 +37,11 @@ pub(super) enum Role {
 
 #[derive(Default)]
 pub(super) struct Scaled {
-    /// Latest unanswered configure: role, serial, logical size.
-    pub(super) configure: Option<(Role, u32, i32, i32)>,
+    pub(super) updates: updates::Surfaces,
     /// Logical size from the latest `xdg_toplevel.configure`.
     pub(super) size: (i32, i32),
     /// Logical popup rect from `xdg_popup.configure`.
     pub(super) popup: Option<(i32, i32, i32, i32)>,
-    /// Preferred scale in 120ths; 120 until the compositor says otherwise.
-    pub(super) preferred: u32,
     pub(super) output_scale: i32,
     pub(super) output_mode: Option<(i32, i32)>,
     pub(super) output_geometry: bool,
@@ -66,13 +65,14 @@ impl Canvas {
     /// showing `logical` through the viewport when there is one.
     fn draw(
         &mut self,
-        globals: &GlobalList,
+        shm: &wl_shm::WlShm,
         handle: &QueueHandle<Scaled>,
-        (width, height): (i32, i32),
+        physical: (i32, i32),
         logical: (i32, i32),
         pattern: impl Fn(i32, i32) -> u8,
     ) -> Result<(), Error> {
-        let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
+        let (width, height) = physical;
+        let mut pixels = Vec::with_capacity(harness::image_bytes(width, height)?);
 
         for y in 0..height {
             for x in 0..width {
@@ -85,7 +85,7 @@ impl Canvas {
         std::os::unix::fs::FileExt::write_all_at(&file, &pixels, 0)?;
         let format = wl_shm::Format::Xrgb8888;
         let buffer =
-            harness::file_buffer(globals, handle, &file, width as u32, height as u32, format)?;
+            harness::packed_buffer(shm, handle, &file, width as u32, height as u32, format)?;
 
         if let Some(viewport) = &self.viewport {
             viewport.set_destination(logical.0, logical.1);
@@ -102,20 +102,20 @@ impl Canvas {
 
 /// Physical size a fractional client renders for logical `size`.
 fn physical((width, height): (i32, i32), preferred: u32) -> (i32, i32) {
-    let scale = |value: i32| ((i64::from(value) * i64::from(preferred) + 60) / 120) as i32;
+    let scale = |value: i32| {
+        i32::try_from((i64::from(value) * i64::from(preferred) + 60) / 120).unwrap_or(0)
+    };
     (scale(width), scale(height))
 }
 
 pub(super) fn run(mode: &str) -> Result<(), Error> {
     let (_conn, globals, mut queue) = harness::connect::<Scaled>()?;
     let handle = &queue.handle();
-    let mut state = Scaled {
-        preferred: 120,
-        ..Scaled::default()
-    };
+    let mut state = Scaled::default();
 
     print_output(&globals, &mut queue, &mut state)?;
 
+    let shm = globals.bind(handle, 1..=1, ())?;
     let compositor: wl_compositor::WlCompositor = globals.bind(handle, 4..=4, ())?;
     let viewporter: wp_viewporter::WpViewporter = globals.bind(handle, 1..=1, ())?;
     let fractions: fractional::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1 =
@@ -135,7 +135,13 @@ pub(super) fn run(mode: &str) -> Result<(), Error> {
     };
 
     if !legacy {
-        fractions.get_fractional_scale(&canvas.surface, handle, ());
+        let role = if mode == "scale-layer" {
+            Role::Layer
+        } else {
+            Role::Window
+        };
+
+        fractions.get_fractional_scale(&canvas.surface, handle, role);
     }
 
     let base: xdg_wm_base::XdgWmBase = globals.bind(handle, 1..=3, ())?;
@@ -145,16 +151,14 @@ pub(super) fn run(mode: &str) -> Result<(), Error> {
 
     loop {
         // A roundtrip below may already have delivered the next configure.
-        if state.configure.is_none() {
+        let Some((role, update)) = state.updates.take() else {
             queue.blocking_dispatch(&mut state)?;
-        }
-
-        let Some((role, serial, width, height)) = state.configure.take() else {
             continue;
         };
 
+        let (x, y, width, height) = update.rect;
         let logical = (width.max(1), height.max(1));
-        let exact = physical(logical, state.preferred);
+        let exact = physical(logical, update.scale);
 
         // Printed after a roundtrip: the compositor has handled the commit
         // before a flow reads the line.
@@ -162,20 +166,19 @@ pub(super) fn run(mode: &str) -> Result<(), Error> {
 
         match role {
             Role::Layer => {
-                panel.as_ref().ok_or("no layer")?.ack_configure(serial);
-                canvas.draw(&globals, handle, exact, logical, |_, _| 255)?;
+                if let Some(serial) = update.serial {
+                    panel.as_ref().ok_or("no layer")?.ack_configure(serial);
+                }
+
+                canvas.draw(&shm, handle, exact, logical, |_, _| 255)?;
                 announce = format!("layer buffer {}x{}", exact.0, exact.1);
             }
             Role::Window => {
-                window.as_ref().ok_or("no window")?.ack_configure(serial);
-                announce = draw_window(
-                    mode,
-                    &mut canvas,
-                    &globals,
-                    handle,
-                    logical,
-                    state.preferred,
-                )?;
+                if let Some(serial) = update.serial {
+                    window.as_ref().ok_or("no window")?.ack_configure(serial);
+                }
+
+                announce = draw_window(mode, &mut canvas, &shm, handle, logical, update.scale)?;
 
                 if mode == "scale-popup" && popup.is_none() {
                     let xdg = window.as_ref().ok_or("no window")?;
@@ -191,16 +194,12 @@ pub(super) fn run(mode: &str) -> Result<(), Error> {
             }
             Role::Popup => {
                 let (xdg, canvas) = popup.as_mut().ok_or("no popup")?;
-                xdg.ack_configure(serial);
-                let (x, y, w, h) = state.popup.ok_or("no popup configure")?;
-                eprintln!("popup configure {x} {y} {w} {h}");
-                canvas.draw(
-                    &globals,
-                    handle,
-                    physical((w, h), state.preferred),
-                    (w, h),
-                    |_, _| 200,
-                )?;
+                if let Some(serial) = update.serial {
+                    xdg.ack_configure(serial);
+                    eprintln!("popup configure {x} {y} {width} {height}");
+                }
+
+                canvas.draw(&shm, handle, exact, logical, |_, _| 200)?;
                 announce = "popup drawn".into();
             }
         }
@@ -216,7 +215,7 @@ pub(super) fn run(mode: &str) -> Result<(), Error> {
 fn draw_window(
     mode: &str,
     canvas: &mut Canvas,
-    globals: &GlobalList,
+    shm: &wl_shm::WlShm,
     handle: &QueueHandle<Scaled>,
     logical: (i32, i32),
     preferred: u32,
@@ -228,32 +227,32 @@ fn draw_window(
     let announce = match mode {
         "scale-legacy" => {
             let half = logical.0 / 2;
-            canvas.draw(globals, handle, logical, logical, |x, _| {
+            canvas.draw(shm, handle, logical, logical, |x, _| {
                 if x < half { 50 } else { 200 }
             })?;
             format!("legacy buffer {}x{}", logical.0, logical.1)
         }
         "scale-popup" => {
-            canvas.draw(globals, handle, exact, logical, |_, _| 95)?;
+            canvas.draw(shm, handle, exact, logical, |_, _| 95)?;
             String::new()
         }
         "scale-game" => {
-            canvas.draw(globals, handle, exact, logical, |_, _| 95)?;
+            canvas.draw(shm, handle, exact, logical, |_, _| 95)?;
             format!("game buffer {}x{}", exact.0, exact.1)
         }
         "scale-gradient" => {
             let width = exact.0;
-            canvas.draw(globals, handle, exact, logical, move |x, _| {
+            canvas.draw(shm, handle, exact, logical, move |x, _| {
                 (i64::from(x) * 256 / i64::from(width)) as u8
             })?;
             format!("gradient buffer {}x{}", exact.0, exact.1)
         }
         "scale-game-legacy" => {
-            canvas.draw(globals, handle, logical, logical, |_, _| 95)?;
+            canvas.draw(shm, handle, logical, logical, |_, _| 95)?;
             format!("game buffer {}x{}", logical.0, logical.1)
         }
         _ => {
-            canvas.draw(globals, handle, exact, logical, |x, _| {
+            canvas.draw(shm, handle, exact, logical, |x, _| {
                 if x % 2 == 0 { 40 } else { 200 }
             })?;
             format!(
@@ -342,7 +341,7 @@ fn open_popup(
     handle: &QueueHandle<Scaled>,
 ) -> (xdg_surface::XdgSurface, Canvas) {
     let surface = compositor.create_surface(handle, ());
-    fractions.get_fractional_scale(&surface, handle, ());
+    fractions.get_fractional_scale(&surface, handle, Role::Popup);
     let viewport = viewporter.get_viewport(&surface, handle, ());
 
     let positioner = base.create_positioner(handle, ());

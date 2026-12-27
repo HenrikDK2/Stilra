@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# measure CMD...: run a timing command alone and on fixed cores.
+# One timing run at a time across agents (flock); pinned with taskset to
+# $MEASURE_CORES (default: the last four allowed cores). Builds are not kept off these
+# cores; that needs a cgroup and root, so check the printed load.
+set -euo pipefail
+[[ $# -gt 0 ]] || { echo "usage: just measure CMD..." >&2; exit 2; }
+allowed=$(awk '$1 == "Cpus_allowed_list:" { print $2 }' /proc/self/status)
+[[ -n "$allowed" ]] || { echo "measure: cannot read CPU affinity" >&2; exit 1; }
+cores=${MEASURE_CORES:-$(awk -v cpus="$allowed" 'BEGIN {
+    count = split(cpus, ranges, ",")
+    for (range = count; range > 0 && chosen < 4; range--) {
+        size = split(ranges[range], ends, "-")
+        for (cpu = ends[size]; cpu >= ends[1] && chosen < 4; cpu--) {
+            list = chosen++ ? cpu "," list : cpu
+        }
+    }
+    print list
+}')}
+lock=${MEASURE_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/stilra-measure.lock}
+if ! flock -n -o "$lock" true 2>/dev/null; then
+    echo "measure: waiting for another timing run" >&2
+fi
+echo "measure: cores $cores (allowed $allowed); load $(cut -d' ' -f1-3 /proc/loadavg)" >&2
+# -o: the command does not inherit the lock, so a process it leaves behind
+# cannot block later runs; flock keeps it until the command exits.
+exec flock -o "$lock" taskset -c "$cores" "$@"

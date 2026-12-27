@@ -12,7 +12,7 @@ const GREETER_MOTION: Meta = Meta {
     paths: &[
         "packages/stilra-greeter/main/src",
         "libs/facade/lock-screen/src",
-        "libs/toolkit/ui/src/widgets/sign_in",
+        "libs/toolkit/ui/dialogs/src/widgets/sign_in",
     ],
     replaces: "",
     ..Meta::DEFAULT
@@ -26,7 +26,7 @@ const GREETER_BACKDROP: Meta = Meta {
     paths: &[
         "packages/stilra-greeter/main/src",
         "libs/facade/lock-screen/src/wallpaper.rs",
-        "libs/toolkit/image/src/published.rs",
+        "libs/toolkit/image/wallpaper/src/published.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT
@@ -106,6 +106,7 @@ fn run(animations: &str, wallpaper: bool, check: impl FnOnce(&mut Journey, usize
                 ("STILRA_DEFAULT_CONFIG", &config.display().to_string()),
                 ("WAYLAND_DEBUG", "client"),
                 ("WM_TEST_ANIMATIONS", animations),
+                ("WM_TEST_LATE_WALLPAPER", if wallpaper { "1" } else { "0" }),
             ],
         );
         journey.until("the greeter to draw", |journey| {

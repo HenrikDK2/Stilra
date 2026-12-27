@@ -46,7 +46,7 @@ pub(super) fn started() -> bool {
 
 /// Atomic, root-owned, never through a symlink.
 pub(super) fn write_marker() -> Result<(), Error> {
-    stilra_os::AtomicWrite::new(marker())
+    stilra_os_api::AtomicWrite::new(marker())
         .mode(0o644)
         .write(b"")
         .map_err(|_| Error::Failed)

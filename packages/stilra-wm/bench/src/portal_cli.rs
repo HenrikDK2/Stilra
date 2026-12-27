@@ -43,11 +43,25 @@ pub fn main(args: &[String]) -> Result<i32> {
 fn cast(address: &str, program: &str, args: &[String]) -> Result<i32> {
     let mut bus = Bus::connect(address)?;
     let session = Cast::create(&mut bus)?;
-    let streams = session.start(&mut bus)?;
+    let result = consume(&mut bus, &session, program, args);
+
+    match (result, session.close(&mut bus)) {
+        (Err(error), Err(close)) => Err(format!("{error}, closing session: {close}").into()),
+        (result, Ok(())) => result,
+        (Ok(_), Err(error)) => Err(error.into()),
+    }
+}
+
+fn consume(bus: &mut Bus, session: &Cast, program: &str, args: &[String]) -> Result<i32> {
+    let streams = session.start(bus)?;
+    let serial = streams.first().ok_or("no capture streams")?.serial();
     let mut out = io::stdout().lock();
 
     for stream in &streams {
-        let (width, height) = stream.size().unwrap_or_default();
+        let (width, height) = stream
+            .size()
+            .filter(|(w, h)| *w > 0 && *h > 0)
+            .ok_or("invalid capture stream size")?;
         let kind = stream.source_type().unwrap_or_default();
         writeln!(
             out,
@@ -57,8 +71,7 @@ fn cast(address: &str, program: &str, args: &[String]) -> Result<i32> {
         )?;
     }
 
-    let serial = streams.first().map(|stream| stream.serial()).unwrap_or(0);
-    let fd = session.remote(&mut bus)?;
+    let fd = session.remote(bus)?;
     let mut command = Command::new(program);
     let number = stilra_sys::inherit::descriptor(&mut command, &fd)?;
     command.args(args.iter().map(|arg| {
@@ -68,11 +81,7 @@ fn cast(address: &str, program: &str, args: &[String]) -> Result<i32> {
     out.flush()?;
     let mut child = command.spawn()?;
     drop(fd);
-    writeln!(out, "spawned pid={}", child.id())?;
-    out.flush()?;
-    drop(out);
-    let status = child.wait()?;
-    session.close(&mut bus)?;
+    let status = report_and_wait(&mut child, out)?;
 
     // A signal death (the driver stops consumers with SIGTERM) maps to 128 + signal.
     let code = status.code().unwrap_or_else(|| {
@@ -82,4 +91,43 @@ fn cast(address: &str, program: &str, args: &[String]) -> Result<i32> {
     });
 
     Ok(code)
+}
+
+fn report_and_wait(
+    child: &mut std::process::Child,
+    mut out: impl Write,
+) -> Result<std::process::ExitStatus> {
+    let reported = writeln!(out, "spawned pid={}", child.id()).and_then(|()| out.flush());
+    drop(out);
+
+    match reported.and_then(|()| child.wait()) {
+        Ok(status) => Ok(status),
+        Err(error) => {
+            let killed = child.kill();
+            let waited = child.wait();
+
+            if killed.is_err() || waited.is_err() {
+                return Err(
+                    format!("{error}, consumer cleanup: kill={killed:?}, wait={waited:?}").into(),
+                );
+            }
+
+            Err(error.into())
+        }
+    }
+}
+
+#[test]
+fn broken_output_reaps_the_consumer() {
+    use std::os::unix::net::UnixStream;
+
+    let (out, peer) = UnixStream::pair().unwrap();
+    drop(peer);
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .arg("--list")
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    assert!(report_and_wait(&mut child, out).is_err());
+    assert!(child.try_wait().unwrap().is_some());
 }

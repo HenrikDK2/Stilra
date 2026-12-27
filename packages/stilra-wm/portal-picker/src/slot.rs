@@ -1,6 +1,6 @@
 //! Pixels of a wm-allocated memfd slot (`wm_share_pool_v1.slot_memfd`).
 use std::{io, os::fd::AsFd};
-use stilra_image::Image;
+use stilra_image_api::Image;
 use stilra_sys::shared_mapping::SharedMapping;
 
 const BPP: usize = 4;

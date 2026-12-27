@@ -6,7 +6,7 @@ Stilra hand-writes a few upstream formats instead of linking the C library; keep
 
 | Pin | Code | Risk |
 |---|---|---|
-| PipeWire shared-memory ABI | `libs/protocol/pipewire/src/abi.rs` | a changed layout kills screen sharing |
+| PipeWire shared-memory ABI | `libs/protocol/pipewire/codec/src/abi.rs` | a changed layout kills screen sharing |
 | XKB keymap text and keysym table | `libs/platform/keymap` | wrong keys after a layout update |
 
 The PipeWire client stays in-house; its only version-sensitive part is the

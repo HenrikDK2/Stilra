@@ -61,15 +61,11 @@ fn calendar_time(painter: &mut Painter, content: &mut Content, geometry: &Geomet
     let theme = &content.config.theme;
     let clock = &content.clock;
 
-    let hour = if content.config.clock12 {
-        &clock.hour12
-    } else {
-        &clock.hour24
-    };
+    let hour = crate::status::clock::hour(clock, content.config.clock12);
     let time = geometry.time();
 
     for (offset, text, color) in [
-        (0, hour.as_str(), theme.text1),
+        (0, hour, theme.text1),
         (42, ":", theme.accent_text),
         (84, clock.minute.as_str(), theme.text1),
     ] {

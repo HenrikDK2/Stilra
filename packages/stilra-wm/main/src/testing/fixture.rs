@@ -1,5 +1,5 @@
 //! The in-process [`Control`]: compositor `State`, display, clients and the loop that
-//! serves them. Nothing blocks except a due timer the kernel is about to fire.
+//! serves them. Bounded waits serve due timers and outstanding copies and draws.
 
 use super::{AnimationState, Client, Control, Frame, Input, Options, WindowInfo};
 use super::{boot, clock, frame, hdr, input, query};
@@ -10,9 +10,9 @@ use wayland_server::Display;
 
 /// Wakeups served in one settle before the fixture calls the loop stuck.
 const SETTLE_LIMIT: usize = 10_000;
-/// One blocking wait for a due timer's expiry, in milliseconds.
+/// One blocking wait for a kernel notification, in milliseconds.
 const DUE_WAIT_MS: i32 = 1;
-/// Waits for due timers in one settle before the fixture calls a timer lost.
+/// Waits in one settle before a pending notification is considered lost.
 const DUE_WAIT_LIMIT: usize = 2_000;
 
 pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -84,19 +84,34 @@ impl Fixture {
         panic!("client {id:?} round trip did not complete");
     }
 
-    /// Serves ready wakeups until the poll is empty and no timer is due.
+    /// Serves wakeups until due timers, SHM copies and submitted GPU draws finish.
     fn settle(&mut self) -> Result<()> {
         let mut due_waits = 0;
 
         for _ in 0..SETTLE_LIMIT {
             let token = match self.poll.try_wait()? {
                 Some(token) => token,
-                // A due timer or background SHM copy is about to wake the poll; block until it does.
-                None if self.clock.timers_due()? || self.state.shm.copies.any_in_flight() => {
+                None => {
+                    // New damage waits behind a submitted draw. Process its fence before
+                    // advancing time or reading back what could still be the old image.
+                    let pending = if self.clock.timers_due()? {
+                        "due timer"
+                    } else if self.state.shm.copies.any_in_flight() {
+                        "SHM copy"
+                    } else if self.state.gpu_busy() {
+                        "GPU frame fence"
+                    } else {
+                        return Ok(());
+                    };
+
                     due_waits += 1;
 
                     if due_waits > DUE_WAIT_LIMIT {
-                        return Err(io::Error::other("a due timer never fired").into());
+                        return Err(io::Error::new(
+                            io::ErrorKind::TimedOut,
+                            format!("waiting for {pending}"),
+                        )
+                        .into());
                     }
 
                     match self.poll.wait_timeout(DUE_WAIT_MS)? {
@@ -104,7 +119,6 @@ impl Fixture {
                         None => continue,
                     }
                 }
-                None => return Ok(()),
             };
 
             let serial = self.state.serial;
@@ -156,6 +170,7 @@ impl Fixture {
         s.flush_capture();
         s.flush_client_events(&mut self.display)?;
         s.settle_shm();
+        s.settle_fence_timer();
         s.watch_overdue_frames()?;
 
         Ok(())

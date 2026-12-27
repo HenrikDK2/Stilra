@@ -137,6 +137,16 @@ fn frames_on_kept_layers_show_what_new_ones_do() {
     assert!(images.len() > 3 && images.windows(2).all(|pair| pair[0] != pair[1]));
 
     // The pointer goes to a card: the feedback fades in on what is there.
+    assert!(
+        state
+            .render
+            .gpu
+            .as_ref()
+            .unwrap()
+            .core
+            .canvas
+            .keeps_layer(2)
+    );
     state.hover_first_card(true);
     let (calm, _) = draw_twice(state, "before the feedback");
 

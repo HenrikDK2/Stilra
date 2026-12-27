@@ -5,7 +5,7 @@ use super::{code_lines, is_product, rust_sources};
 use crate::common::Result;
 use crate::common::rx::re;
 
-const HELPER: &str = "libs/platform/os/src/private_socket.rs";
+const HELPER: &str = "libs/platform/os/api/src/private_socket.rs";
 
 /// File, reason: sockets that must not be private.
 const EXCEPTIONS: &[(&str, &str)] = &[(

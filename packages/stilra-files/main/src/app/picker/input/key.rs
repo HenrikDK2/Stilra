@@ -33,7 +33,7 @@ impl App {
                     }
                     TAB | ISO_LEFT_TAB => {}
                     _ if !event.mods.alt() && save.edit(event) => {
-                        self.damage.add(self.layout.footer);
+                        self.text_edit_changed(EditTarget::Save);
                         return true;
                     }
                     _ => {}

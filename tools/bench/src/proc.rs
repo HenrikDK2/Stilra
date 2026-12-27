@@ -5,6 +5,9 @@ use std::fs;
 
 pub mod checkpoint;
 mod cpu;
+mod switches;
+
+pub use switches::Switches;
 
 pub use cpu::{basis as cpu_basis, time as process_cpu_time};
 
@@ -17,22 +20,6 @@ fn field(text: &str, key: &str) -> Option<i64> {
     text.lines()
         .find_map(|line| line.strip_prefix(key)?.strip_prefix(':'))
         .and_then(|rest| rest.split_whitespace().next()?.parse().ok())
-}
-
-/// Voluntary context switches summed over all live threads, a wakeup count.
-pub fn voluntary_switches(pid: u32) -> Result<i64> {
-    let tasks = fs::read_dir(format!("/proc/{pid}/task")).map_err(|e| e.to_string())?;
-    let mut voluntary = 0;
-
-    for task in tasks.flatten() {
-        let Ok(status) = fs::read_to_string(task.path().join("status")) else {
-            continue;
-        };
-
-        voluntary += field(&status, "voluntary_ctxt_switches").unwrap_or(0);
-    }
-
-    Ok(voluntary)
 }
 
 /// PSS from `smaps_rollup`.

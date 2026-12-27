@@ -45,13 +45,17 @@ pub(super) fn merge(
 ) -> (Vec<Row>, Vec<usize>) {
     let (before, old_footer) = entries(old);
     let (after, new_footer) = entries(&fresh);
-    let kept: Vec<bool> = before
+    let places: std::collections::HashMap<_, _> = before
         .iter()
-        .map(|(id, _)| after.iter().any(|(other, _)| other == id))
+        .enumerate()
+        .map(|(index, (id, _))| (*id, index))
         .collect();
+    let live: std::collections::HashSet<_> = after.iter().map(|(id, _)| *id).collect();
+    presence.cancel_exits(&live);
+    let kept: Vec<bool> = before.iter().map(|(id, _)| live.contains(id)).collect();
 
     for (id, _) in &after {
-        if !before.iter().any(|(other, _)| other == id) {
+        if !places.contains_key(id) {
             presence.enter(*id, now);
         }
     }
@@ -70,7 +74,9 @@ pub(super) fn merge(
     let mut next = 0;
 
     for (id, range) in &after {
-        if let Some(at) = before.iter().position(|(other, _)| other == id) {
+        if let Some(&at) = places.get(id)
+            && at >= next
+        {
             for (index, (_, range)) in before.iter().enumerate().take(at).skip(next) {
                 if !kept[index] {
                     rows.extend(old[range.clone()].iter().map(ghost));
@@ -91,6 +97,7 @@ pub(super) fn merge(
     }
 
     if new_footer {
+        presence.take_footer();
         map[fresh.len() - 1] = rows.len();
         rows.push(fresh[fresh.len() - 1].clone());
     } else if old_footer && kept.iter().any(|kept| !kept) {
@@ -151,4 +158,23 @@ impl Options {
         self.index_history();
         self.slide = slide::Slide::between(&before, &self.keyed_tops(), now);
     }
+}
+
+#[test]
+fn fresh_footer_outlives_previous_exit() {
+    let mut presence = Presence::default();
+    presence.keep_footer();
+    let footer = Row {
+        label: String::new(),
+        kind: Kind::Item,
+        action: Some(Action::ClearAll),
+        icon: None,
+        secured: false,
+        quiet: false,
+        note: "".into(),
+        active: false,
+    };
+    let (rows, _) = merge(&[], vec![footer], &mut presence, 0);
+    assert_eq!(rows.len(), 1);
+    assert!(!presence.take_footer());
 }

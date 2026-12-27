@@ -13,8 +13,8 @@ use std::{
 };
 
 use stilra_dbus::Value;
-use stilra_desktop::ini;
-use stilra_desktop::keyfile::Line;
+use stilra_desktop_api::ini;
+use stilra_desktop_api::keyfile::Line;
 use stilra_sys::{event::Poll, peercred::PeerProcess};
 
 pub(super) const SERVICE: &str = "org.freedesktop.NetworkManager.openvpn";
@@ -214,7 +214,7 @@ fn parse(bytes: &[u8], fresh: bool) -> io::Result<Fields> {
     let text = std::str::from_utf8(bytes).map_err(|_| io::ErrorKind::InvalidData)?;
     // Borrow even ignored Value lines, including invalid or canceled replies.
     let mut sections = Vec::new();
-    for line in stilra_desktop::keyfile::lines(text) {
+    for line in stilra_desktop_api::keyfile::lines(text) {
         match line {
             Line::Group(name) => sections.push((name, std::collections::BTreeMap::new())),
             Line::Entry { key, value } => {

@@ -2,7 +2,8 @@
 //! `exclusive-keys`) to the app a rule names, press and matching release.
 
 use wayland_server::protocol::{wl_keyboard::KeyState, wl_surface::WlSurface};
-use wm_core::{config::Combo, trace::Detail};
+use wm_core_api::trace::Detail;
+use wm_settings::config::Combo;
 
 use crate::keyboard::{KeyLane, Recipient};
 use crate::{InputContext, InputSink, InputSurface};
@@ -43,7 +44,7 @@ pub fn deliver_key<H, S: InputSurface, D: Detail>(
     sink: &mut impl InputSink,
     event: KeyEvent,
     lane: KeyLane,
-    id: wm_core::trace::InputId,
+    id: wm_core_api::trace::InputId,
     dispatch: Option<&stilra_trace::profile::Span>,
 ) -> Delivery {
     let KeyEvent {

@@ -7,8 +7,8 @@ use std::{
 };
 
 use stilra_keymap::{Keymap, Modifier, ModifierState, compile_layouts};
-use wm_core::config::Config;
-use wm_core::keymap::ALT;
+use wm_core_api::keymap::ALT;
+use wm_settings::config::Config;
 
 const ISO_LEVEL3_SHIFT: u32 = 0xfe03;
 

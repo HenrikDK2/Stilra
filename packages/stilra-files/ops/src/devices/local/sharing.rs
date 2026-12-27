@@ -1,7 +1,7 @@
 //! Interactive sharing requests run on the Files worker, never as root.
 use std::{fs, os::unix::fs::MetadataExt, path::Path, sync::Mutex};
 
-use stilra_os::mountinfo;
+use stilra_os_files::mountinfo;
 use stilra_sys::peercred::effective_uid;
 
 mod admin;
@@ -17,7 +17,7 @@ pub use model::{
     valid_name,
 };
 
-pub use stilra_samba_admin::{
+pub use stilra_samba_admin_api::{
     Availability, Error as AdminError, Export, Network,
     attempt::{Attempt, Reason as Why},
     devices::{Device, Entry, Reason},
@@ -27,11 +27,11 @@ pub use stilra_samba_admin::{
     people::display_name as valid_person,
     reach::{Kind as Reach, Reachable},
     runtime::Runtime,
-    safety::Unsafe,
     seen::Seen,
     trust::Trusted,
     valid_name as valid_admin_name,
 };
+pub use stilra_samba_client::safety::Unsafe;
 
 /// The file to watch for changes to people, devices and networks, if any.
 pub fn watched() -> Option<std::path::PathBuf> {

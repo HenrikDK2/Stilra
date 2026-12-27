@@ -1,5 +1,6 @@
 //! Packed output rows using the same trilinear interpolation on RGB lanes.
 use core::arch::x86_64::*;
+use std::sync::Arc;
 
 struct Axis {
     lower: u32,
@@ -10,7 +11,7 @@ struct Axis {
 
 /// Packed vertices and coordinates for the SIMD row kernels.
 pub struct Grid {
-    vertices: Vec<[f32; 4]>,
+    vertices: Arc<[[f32; 4]]>,
     axis: Vec<Axis>,
     side: usize,
     /// SDR samples after blue interpolation, indexed by blue code then red and green.
@@ -26,6 +27,11 @@ impl Grid {
     /// Prepares grid coordinates for each input code.
     #[inline(never)]
     pub fn new(side: usize, vertices: Vec<[f32; 4]>, signals: &[f32]) -> Self {
+        Self::shared(side, vertices.into(), signals)
+    }
+
+    /// Shares the shader's texels and builds only CPU sampling data.
+    pub fn shared(side: usize, vertices: Arc<[[f32; 4]]>, signals: &[f32]) -> Self {
         assert!(side >= 2 && side.checked_pow(3) == Some(vertices.len()));
         assert!(matches!(signals.len(), 256 | 1024));
         let plane_stride = side * side * 3;

@@ -6,7 +6,9 @@ pub use config::Configured;
 
 use std::{borrow::Cow, path::Path};
 
-use stilra_image::{Image, Mode, PackedPixels, published, render};
+use stilra_image_api::{Image, Mode, PackedPixels};
+use stilra_image_render::render;
+use stilra_image_wallpaper::published;
 
 /// A monitor to find a wallpaper for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,9 +46,14 @@ enum Picture {
 impl Picture {
     fn backdrop(&mut self, size: (usize, usize)) -> Option<Cow<'_, Image>> {
         match self {
-            Self::Placed(still, Mode::Fill, _) => Some(Cow::Borrowed(still.raster())),
             Self::Placed(still, mode, color) => {
-                let pixels = render(Some(still.raster()), size.0, size.1, *mode, *color).ok()?;
+                if *mode == Mode::Fill && still.opaque {
+                    return Some(Cow::Borrowed(still.raster()));
+                }
+
+                let pixels = render(Some(still.raster()), size.0, size.1, *mode, *color)
+                    .inspect_err(|error| stilra_app::log("wallpaper composition", error))
+                    .ok()?;
 
                 Some(Cow::Owned(Image {
                     width: size.0,
@@ -232,3 +239,32 @@ pub(super) fn read(path: &Path, limit: u64) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn translucent_fill_matches_published_composition() {
+    let image = Image {
+        width: 2,
+        height: 1,
+        pixels: vec![0x00ff0000, 0x80ff0000],
+    };
+    let expected = render(Some(&image), 2, 1, Mode::Fill, 0x005500).unwrap();
+    let mut configured = Picture::Placed(Still::new(image), Mode::Fill, 0x005500);
+    let backdrop = configured.backdrop((2, 1)).unwrap();
+    assert_eq!(backdrop.pixels, expected);
+    assert_eq!(backdrop.pixels[0], 0xff005500);
+}
+
+#[test]
+fn opaque_fill_borrows_the_restored_raster_without_scaling() {
+    let image = Image {
+        width: 1,
+        height: 1,
+        pixels: vec![0xff123456],
+    };
+    let mut still = Still::new(image);
+    still.compact();
+    let mut configured = Picture::Placed(still, Mode::Fill, 0);
+    let backdrop = configured.backdrop((2, 1)).unwrap();
+    assert!(matches!(backdrop, Cow::Borrowed(_)));
+    assert_eq!(backdrop.pixels, [0xff123456]);
+}

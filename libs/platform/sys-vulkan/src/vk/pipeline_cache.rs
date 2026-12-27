@@ -6,6 +6,7 @@
 use super::QuadPipelines;
 use super::ffi::*;
 use super::{Device, check};
+use std::io::Read;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 
@@ -29,9 +30,26 @@ fn header(vendor: u32, device: u32, uuid: &[u8; 16]) -> [u8; HEADER_LENGTH] {
 
 /// Whether `data` is a cache of the device identified by the three ids.
 pub(super) fn valid(data: &[u8], vendor: u32, device: u32, uuid: &[u8; 16]) -> bool {
-    data.len() > HEADER_LENGTH
-        && data.len() <= MAX_BYTES
-        && data[..HEADER_LENGTH] == header(vendor, device, uuid)
+    valid_size(data.len()) && data[..HEADER_LENGTH] == header(vendor, device, uuid)
+}
+
+fn valid_size(size: usize) -> bool {
+    (HEADER_LENGTH + 1..=MAX_BYTES).contains(&size)
+}
+
+fn read_cache(path: PathBuf) -> Option<Vec<u8>> {
+    let file = std::fs::File::open(path).ok()?;
+    let metadata = file.metadata().ok()?;
+    let size = usize::try_from(metadata.len()).ok()?;
+    if !metadata.is_file() || !valid_size(size) {
+        return None;
+    }
+
+    let mut data = Vec::with_capacity(size);
+    file.take(MAX_BYTES as u64 + 1)
+        .read_to_end(&mut data)
+        .ok()?;
+    valid_size(data.len()).then_some(data)
 }
 
 fn path(vendor: u32, device: u32) -> Option<PathBuf> {
@@ -67,7 +85,7 @@ impl QuadPipelines {
 
         let (vendor, device, uuid) = identity(&self.device);
         let initial = path(vendor, device)
-            .and_then(|path| std::fs::read(path).ok())
+            .and_then(read_cache)
             .filter(|data| valid(data, vendor, device, &uuid));
 
         let info = PipelineCacheCreateInfo {
@@ -104,7 +122,7 @@ impl QuadPipelines {
         };
 
         if check(status, "vkGetPipelineCacheData").is_err()
-            || size <= HEADER_LENGTH
+            || !valid_size(size)
             || size == self.cache_size
         {
             return;
@@ -165,6 +183,17 @@ impl QuadPipelines {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_cache_is_refused_before_read() {
+        use std::os::fd::AsRawFd;
+        assert!(valid_size(MAX_BYTES));
+        assert!(!valid_size(MAX_BYTES + 1));
+        assert!(!valid_size(usize::MAX));
+        let file = stilra_sys::memory::anonymous_file().unwrap();
+        file.set_len(MAX_BYTES as u64 + 1).unwrap();
+        assert!(read_cache(format!("/proc/self/fd/{}", file.as_raw_fd()).into()).is_none());
+    }
 
     #[test]
     fn header_is_validated_against_the_device() {

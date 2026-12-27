@@ -91,7 +91,7 @@ pub(crate) fn open_and_drop(renderer: gpu::Selection, backend: &str) -> io::Resu
         Nice::Held => {
             // Mesa must not read `~/.drirc` or the user's shader cache while held.
             let hidden = privilege::user_paths::hide();
-            let early = renderer.open_early(backend);
+            let early = renderer.open_early::<stilra_sys_vulkan::vk::Canvas>(backend);
             let dropped = privilege::drop_nice();
             hidden.restore();
             let dropped = dropped?;

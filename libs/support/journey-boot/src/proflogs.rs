@@ -213,10 +213,7 @@ pub const KEY_F4: u32 = 62;
 /// samples); `None` before the first frame.
 pub fn pixel(control: &mut Control) -> io::Result<Option<[u8; 3]>> {
     let frame = control.frame()?;
-    let at = 120 * frame.stride as usize + 120 * 4;
-
-    // XRGB8888, little endian: B, G, R, X.
-    Ok(frame.pixels.get(at..at + 4).map(|b| [b[2], b[1], b[0]]))
+    Ok(frame.bgr(120, 120).map(|[b, g, r]| [r, g, b]))
 }
 
 /// Wait until the desktop at (120, 120) is `rgb`. The compositor has no colour event: re-read the

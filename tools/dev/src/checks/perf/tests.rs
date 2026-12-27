@@ -4,6 +4,14 @@ fn ids(source: &str) -> Vec<&'static str> {
     rules(source).1.iter().map(|hit| hit.id).collect()
 }
 
+fn linear_lookups(source: &str) -> Vec<&str> {
+    let (scan, hits) = rules(source);
+    hits.iter()
+        .filter(|hit| hit.id == "perf-linear-lookup-in-loop")
+        .map(|hit| scan.raw[hit.line].trim())
+        .collect()
+}
+
 #[test]
 fn stable_sort_of_primitives_is_flagged() {
     let source = "fn f() {\n    let mut names: Vec<String> = load();\n    names.sort();\n    let mut t: Vec<f64> = load();\n    t.sort_by(|a, b| a.total_cmp(b));\n}\n";
@@ -83,7 +91,134 @@ fn clone_that_is_used_before_the_comparison_passes() {
 }
 
 #[test]
+fn production_items_after_tests_are_still_checked() {
+    let code = r#"
+        #[cfg(test)]
+        mod fixture {
+            fn work(items: &[u32], ids: &[u32]) {
+                for id in ids {
+                    if items.contains(id) {}
+                }
+            }
+        }
+        fn work(items: &[u32], ids: &[u32]) {
+            for id in ids {
+                if items.contains(id) {}
+            }
+        }
+    "#;
+    let (_, hits) = rules(code);
+    assert!(!hits.is_empty());
+    assert!(hits.iter().all(|hit| hit.line >= 9));
+}
+
+#[test]
 fn test_modules_are_skipped() {
     let source = "#[cfg(test)]\nmod tests {\n    fn f(v: Vec<u32>, ids: &[u32]) {\n        for id in ids {\n            if v.contains(id) {}\n        }\n    }\n}\n";
     assert!(ids(source).is_empty());
+}
+
+#[test]
+fn production_block_arm_after_test_only_comma_arm_is_checked() {
+    let source = r#"
+        fn classify(kind: &str, ids: &[u32], live: Vec<u32>) {
+            match kind {
+                #[cfg(test)]
+                "probe" => drop((1, [2, 3])),
+                #[cfg(feature = "unit-tests")]
+                "another probe" => drop(Result::<u32, u32>::Ok(4)),
+                "production" => {
+                    for id in ids {
+                        if live.contains(id) {}
+                    }
+                }
+                _ => {}
+            }
+        }
+    "#;
+    assert_eq!(linear_lookups(source), ["if live.contains(id) {}"]);
+}
+
+#[test]
+fn test_only_generic_field_does_not_shadow_production_vec() {
+    let source = r#"
+        struct Counters {
+            #[cfg(test)]
+            pub(crate) keep: BTreeMap<
+                u32,
+                Option<(u8, [u16; 2])>,
+            >,
+        }
+
+        fn lookup(keep: Vec<u32>, ids: &[u32]) {
+            for id in ids {
+                if keep.contains(id) {}
+            }
+        }
+    "#;
+    assert_eq!(linear_lookups(source), ["if keep.contains(id) {}"]);
+    let (scan, _) = rules(source);
+    assert!(scan.code[2..7].iter().all(|line| line.trim().is_empty()));
+    assert_eq!(scan.code[7].trim(), "}");
+}
+
+#[test]
+fn test_only_generic_function_blanks_the_body_after_its_where_clause() {
+    let source = r#"
+        trait Fixed<const N: usize, U> {}
+
+        #[cfg(test)]
+        pub(crate) fn preparation<T, U>(ids: &[u32], _tag: u32)
+        where
+            T: Fixed<{ 2 + 3 }, U>,
+            U: Copy,
+        {
+            let fixture: Vec<u32> = Vec::new();
+            for id in ids {
+                if fixture.contains(id) {}
+            }
+        }
+
+        fn production(live: Vec<u32>, ids: &[u32]) {
+            for id in ids {
+                if live.contains(id) {}
+            }
+        }
+    "#;
+    assert_eq!(linear_lookups(source), ["if live.contains(id) {}"]);
+    let (scan, _) = rules(source);
+    assert!(scan.code[4..14].iter().all(|line| line.trim().is_empty()));
+}
+
+#[test]
+fn qualified_test_attributes_exclude_only_their_tests() {
+    let source = r#"
+        #[stilra_unit::test]
+        fn example() {
+            let fixture: Vec<u32> = Vec::new();
+            let ids = [1, 2];
+            for id in &ids {
+                if fixture.contains(id) {}
+            }
+        }
+
+        #[tokio::test(flavor = "current_thread")]
+        async fn async_example() {
+            let second: Vec<u32> = Vec::new();
+            let ids = [1, 2];
+            for id in &ids {
+                if second.contains(id) {}
+            }
+        }
+
+        #[metadata::note = test]
+        fn production(live: Vec<u32>, ids: &[u32]) {
+            for id in ids {
+                if live.contains(id) {}
+            }
+        }
+    "#;
+    assert_eq!(linear_lookups(source), ["if live.contains(id) {}"]);
+    let (scan, _) = rules(source);
+    assert!(scan.code[1..19].iter().all(|line| line.trim().is_empty()));
 }

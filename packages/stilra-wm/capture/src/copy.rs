@@ -13,7 +13,7 @@ use std::{
 
 use stilra_sys::memory::PixelLease;
 use stilra_sys_dmabuf::pool::Pool;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Pixels per pool job, and per revocation check on the worker; smaller bands
 /// cost more in hand-off than they save.

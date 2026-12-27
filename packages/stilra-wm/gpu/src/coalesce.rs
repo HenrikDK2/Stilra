@@ -3,7 +3,7 @@
 //! Each scissored draw has a setup cost. Balance fewer draws against the
 //! pixels repainted when damage regions are far apart.
 //! Self-contained (no wm state); a candidate for extraction.
-use wm_core::{damage::Damage, layout::Rect};
+use wm_core_api::{damage::Damage, layout::Rect};
 
 /// How much larger than the rects it covers a merged box may grow, as a
 /// fraction `numerator / denominator` of the covered area.

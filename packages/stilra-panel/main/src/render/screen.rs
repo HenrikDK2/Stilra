@@ -38,6 +38,7 @@ pub struct Screen {
     pub(crate) tip: crate::rail::app_tip::TipState,
     /// Scroll distance gathered towards the next step.
     pub scroll_total: f64,
+    pub scroll_target: Option<usize>,
     pub previews: Option<crate::rail::previews::Previews>,
     /// Toplevel handle the compositor was last asked to peek (0 = none).
     pub(crate) peek_sent: u32,
@@ -46,7 +47,7 @@ pub struct Screen {
     /// The detail card under its dashboard row and its height animation.
     pub expand: crate::dashboard::drawer::Expand,
     /// Battery level and charging state shown in the dashboard header.
-    pub battery: Option<(u8, bool)>,
+    pub battery: Option<panel_system::battery::Battery>,
     pub usage: stilra_os::usage::Usage,
     pub detail: Option<crate::dashboard::popup::Detail>,
     /// Live capture sessions, shown on the LIVE chip.
@@ -103,6 +104,7 @@ impl Default for Screen {
             tray: Default::default(),
             tip: Default::default(),
             scroll_total: 0.,
+            scroll_target: None,
             previews: None,
             peek_sent: 0,
             tiles: crate::dashboard::drawer::Tiles::all(),
@@ -148,7 +150,7 @@ impl Screen {
                 Some(View::Dashboard) => crate::dashboard::drawer::DASHBOARD_SURFACE,
                 Some(View::Section(Control::Volume)) => crate::dashboard::drawer::DASHBOARD_SURFACE,
                 Some(View::Section(_)) => crate::dashboard::drawer::SECTION_SURFACE,
-                None => 72,
+                None => crate::rail::paint::RAIL_WIDTH,
             };
 
             let shadow = if view.is_some() {
@@ -298,6 +300,9 @@ impl Screen {
                 || popup.detail == crate::dashboard::popup::Detail::Calendar && next.iso != old.iso;
         }
 
+        if old.clock12 != next.clock12 {
+            self.invalidate_clock();
+        }
         if next.icon_theme != old.icon_theme {
             self.options.refresh_rows = true;
             self.reset();
@@ -316,11 +321,9 @@ impl Screen {
 
         if next.theme != old.theme || next.font != old.font || next.mono != old.mono {
             self.dirty[0] = true;
-            return;
-        }
-
-        if old.clock12 != next.clock12 {
-            self.invalidate_clock();
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) use paint::tests::dock;

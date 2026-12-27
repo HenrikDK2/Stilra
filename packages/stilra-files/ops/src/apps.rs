@@ -1,5 +1,5 @@
 use std::path::Path;
-use stilra_desktop::{Applications, DesktopEntry, MimeGlobs, MimeHandlers};
+use stilra_desktop_entries::{Applications, DesktopEntry, MimeGlobs, MimeHandlers};
 
 pub struct Choices {
     pub mime: String,
@@ -29,8 +29,7 @@ impl Choices {
         let globs = MimeGlobs::installed();
         let mime = path
             .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(|name| globs.lookup(name))
+            .and_then(|name| globs.lookup(&name.to_string_lossy()))
             .unwrap_or("application/octet-stream");
         let (handlers, fallback) = if opening {
             MimeHandlers::for_file(&applications, mime)
@@ -43,7 +42,7 @@ impl Choices {
             default: handlers.default.cloned(),
             fallback: fallback.cloned(),
             handlers: handlers.apps.into_iter().cloned().collect(),
-            editors: stilra_desktop::editors(&applications, editor)
+            editors: stilra_desktop_entries::editors(&applications, editor)
                 .into_iter()
                 .cloned()
                 .collect(),

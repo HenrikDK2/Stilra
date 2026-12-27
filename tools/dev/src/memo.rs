@@ -24,7 +24,6 @@ const PURE: &[&str] = &[
     "check-structure",
     "check-span-map",
     "check-ui-home",
-    "check-harness",
 ];
 /// Checks that print nothing on success: the dispatcher adds one `<name>: ok` line.
 const SILENT: &[&str] = &[
@@ -38,7 +37,6 @@ const SILENT: &[&str] = &[
     "check-span-map",
     "check-ui-home",
     "check-build-shape",
-    "check-harness",
     "check-test-switches",
     "check-docs",
     "check-quality",
@@ -79,8 +77,8 @@ fn git_list(args: &[&str]) -> Option<Vec<u8>> {
 /// path, size and modification time, so hashing the file happens once per build.
 pub fn exe_digest(directory: &Path) -> Option<String> {
     use std::os::unix::fs::MetadataExt;
-    let exe = std::env::current_exe().ok()?;
-    let meta = std::fs::metadata(&exe).ok()?;
+    let exe = Path::new("/proc/self/exe");
+    let meta = std::fs::metadata(exe).ok()?;
     let stamp = format!(
         "{}\n{}\n{}\n{}.{}\n",
         exe.display(),
@@ -88,29 +86,37 @@ pub fn exe_digest(directory: &Path) -> Option<String> {
         meta.ino(),
         meta.mtime(),
         meta.mtime_nsec()
-    );
-    let name = sha256(exe.as_os_str().as_encoded_bytes());
+    ) + &format!("{}.{}\n", meta.ctime(), meta.ctime_nsec());
+    let path = std::fs::read_link(exe).ok()?;
+    let name = sha256(path.as_os_str().as_encoded_bytes());
     let note = directory.join(format!("exe-{}", &name[..32]));
     if let Some(hex) = std::fs::read_to_string(&note)
         .ok()
         .and_then(|text| text.strip_prefix(&stamp).map(|hex| hex.trim().to_string()))
-        .filter(|hex| hex.len() == 64)
+        .filter(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
     {
         return Some(hex);
     }
-    let hex = sha256(&std::fs::read(&exe).ok()?);
+
+    let hex = sha256(&std::fs::read(exe).ok()?);
     let _ = std::fs::create_dir_all(directory);
-    let partial = note.with_extension("partial");
-    if std::fs::write(&partial, format!("{stamp}{hex}")).is_ok() {
-        let _ = std::fs::rename(&partial, &note);
-    }
+    let _ = crate::common::persist::write(&note, format!("{stamp}{hex}").as_bytes());
     Some(hex)
 }
 
 /// Hex digest over the tool binary and the repository content, or None when not computable.
-fn key() -> Option<String> {
+fn key(check: &str) -> Option<String> {
     let mut digest = Sha256::default();
     digest.update(SCHEMA.as_bytes());
+    digest.update(exe_digest(&directory()?)?.as_bytes());
+
+    // Identical files can have a different thin-crate debt ceiling on another branch.
+    if check == "check-crates" {
+        for revision in crate::checks::thin_revisions().ok()? {
+            digest.update(revision.as_bytes());
+        }
+    }
+
     // The three listings walk the tree independently: run them side by side.
     let (staged, modified, untracked) = std::thread::scope(|scope| {
         let staged = scope.spawn(|| git_list(&["ls-files", "-s", "-z"]));
@@ -129,6 +135,7 @@ fn key() -> Option<String> {
         digest.update(name);
         match std::fs::symlink_metadata(path) {
             Ok(meta) if meta.is_symlink() => {
+                digest.update(b"\0link\0");
                 digest.update(
                     std::fs::read_link(path)
                         .ok()?
@@ -136,8 +143,14 @@ fn key() -> Option<String> {
                         .as_encoded_bytes(),
                 );
             }
-            Ok(meta) if meta.is_file() => digest.update(&std::fs::read(path).ok()?),
-            _ => digest.update(b"\0absent"),
+            Ok(meta) if meta.is_file() => {
+                digest.update(b"\0file\0");
+                digest.update(&std::fs::read(path).ok()?);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                digest.update(b"\0absent")
+            }
+            _ => return None,
         }
         digest.update(&[0]);
     }
@@ -182,14 +195,15 @@ fn ran(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> ExitCod
 pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> ExitCode {
     // The index records a gitlink even when its working tree is absent or dirty.
     let bypass = std::env::var("STILRA_CHECK_CACHE").is_ok_and(|v| v == "0")
-        || (matches!(name, "check-docs" | "check-harness") && Path::new(".gitmodules").exists());
+        || (name == "check-docs" && Path::new(".gitmodules").exists());
     let (Some(directory), true) = (
         directory(),
         args.is_empty() && !bypass && PURE.contains(&name),
     ) else {
         return ran(name, args, check);
     };
-    let Some(before) = key() else {
+
+    let Some(before) = key(name) else {
         return ran(name, args, check);
     };
     let entry = directory.join(format!("{name}-{}", &before[..32]));
@@ -201,7 +215,7 @@ pub fn run(name: &str, args: &[String], check: fn(&[String]) -> ExitCode) -> Exi
     }
 
     let code = ran(name, args, check);
-    if code == ExitCode::SUCCESS && key().as_deref() == Some(&before) {
+    if code == ExitCode::SUCCESS && key(name).as_deref() == Some(&before) {
         store(&directory, &entry, &before);
     }
     code

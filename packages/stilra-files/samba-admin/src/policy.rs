@@ -2,7 +2,7 @@
 //! usershare inventory. A managed operation cannot replace an external export.
 use crate::tools::{LIMIT, tool};
 use std::{collections::BTreeMap, path::Path};
-use stilra_os::permissions::verified_tool;
+use stilra_os_files::permissions::verified_tool;
 use stilra_samba_admin::{CHECK, CONFIG, Error, Export, FILE, STATIC, VETO};
 
 type Section = BTreeMap<String, String>;

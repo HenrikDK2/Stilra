@@ -151,3 +151,13 @@ fn malformed_pci_identity_cannot_contaminate_a_valid_client() {
     );
     assert!(result.coverage["clients"][1]["device"].is_null());
 }
+
+#[test]
+fn engine_without_memory_is_observed() {
+    let fixture = Fixture::new();
+    fixture.fd("1",Some("drm-driver: test\ndrm-pdev: 0000:01:00.0\ndrm-client-id: 7\ndrm-engine-render: 123 ns\n"));
+    let result = fixture.read();
+    assert_eq!(result.coverage["engine_status"].s(), "observed");
+    assert_eq!(result.coverage["memory_status"].s(), "unavailable");
+    assert_eq!(result.coverage["status"].s(), "partial");
+}

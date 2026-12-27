@@ -44,20 +44,15 @@ impl Client {
     }
 
     pub(super) fn paste_primary(
-        &self,
-        connection: &Connection,
+        &mut self,
+        queue: &mut wayland_client::EventQueue<Self>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let offer = self.primary.offer.as_ref().ok_or("no primary offer")?;
-        let (mut input, output) = std::os::unix::net::UnixStream::pair()?;
-        offer.receive("text/plain".into(), output.as_fd());
-        connection.flush()?;
-        drop(output);
-
-        let mut text = String::new();
-        input.read_to_string(&mut text)?;
-        eprintln!("pasted primary {text}");
-
-        Ok(())
+        offer.receive(
+            "text/plain".into(),
+            self.transfers.receive(selection::Target::Primary)?.as_fd(),
+        );
+        self.drive_selection(queue)
     }
 }
 
@@ -73,6 +68,10 @@ impl Dispatch<device::ZwpPrimarySelectionDeviceV1, ()> for Client {
         _: &QueueHandle<Self>,
     ) {
         if let device::Event::Selection { id } = event {
+            if let Some(old) = client.primary.offer.take() {
+                old.destroy();
+            }
+
             client.primary.offer = id;
 
             if client.primary.offer.is_some() {
@@ -88,7 +87,7 @@ impl Dispatch<device::ZwpPrimarySelectionDeviceV1, ()> for Client {
 
 impl Dispatch<source::ZwpPrimarySelectionSourceV1, ()> for Client {
     fn event(
-        _: &mut Self,
+        client: &mut Self,
         _: &source::ZwpPrimarySelectionSourceV1,
         event: source::Event,
         _: &(),
@@ -96,9 +95,23 @@ impl Dispatch<source::ZwpPrimarySelectionSourceV1, ()> for Client {
         _: &QueueHandle<Self>,
     ) {
         if let source::Event::Send { fd, .. } = event {
-            std::fs::File::from(fd)
-                .write_all(b"primary text")
+            client
+                .transfers
+                .send(fd, b"primary text")
                 .expect("write primary paste");
+        }
+    }
+}
+
+#[cfg(test)]
+impl PrimarySide {
+    pub(super) fn inert(connection: &Connection) -> Self {
+        use wayland_client::Proxy;
+        let backend = connection.backend().downgrade();
+        Self {
+            device: device::ZwpPrimarySelectionDeviceV1::inert(backend.clone()),
+            source: source::ZwpPrimarySelectionSourceV1::inert(backend),
+            offer: None,
         }
     }
 }

@@ -28,6 +28,8 @@ Anchor popovers to triggers. Preserve input. Prefer familiar labels, inline reco
 
 Clickable labels (menus, rows, buttons) end in “…” only when truncated.
 
+Use shared list and tile icon sizes. Retry theme candidates within preview limits. Charge SVG thumbnails by raster size. Revalidate font files on load. Publish wallpaper paths only after successful placement.
+
 ## Motion
 
 Animate every interactive change with brief shared transitions: hover, press, focus, selection, toggles, loading, menus, disclosures/accordions, list entries, role switches and login/unlock. Never delay input, shift targets or reveal sensitive frames. Give immediate equivalents under reduced motion. Stop idle drawing.

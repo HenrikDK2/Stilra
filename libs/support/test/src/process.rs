@@ -44,6 +44,12 @@ impl KillOnDrop {
         let mut line = String::new();
         BufReader::new(stdout).read_line(&mut line)?;
 
+        if line.trim().is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "child produced no readiness line",
+            ));
+        }
         Ok((child, line.trim_end().to_owned()))
     }
 }
@@ -67,4 +73,18 @@ impl Drop for KillOnDrop {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
+}
+
+#[test]
+fn readiness_requires_nonempty_output() {
+    for command in ["exit 0", "printf '  \n'"] {
+        assert!(KillOnDrop::spawn_ready(Command::new("sh").args(["-c", command])).is_err());
+    }
+
+    assert_eq!(
+        KillOnDrop::spawn_ready(Command::new("echo").arg("ready"))
+            .unwrap()
+            .1,
+        "ready"
+    );
 }

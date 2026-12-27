@@ -51,3 +51,40 @@ fn hdr_content_under_an_opaque_surface_leaves_auto_mode() {
         wm_core::layout::Rect::new(0, 0, 8, 16)
     ));
 }
+
+#[stilra_unit::test]
+fn only_plain_unscaled_textures_can_replay_above_translucent_hdr() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let surface = &mut state.surfaces[1];
+    let area = Rect::new(0, 0, 32, 16);
+    surface.rect = Some(area);
+    surface.image.w = area.w;
+    surface.image.h = area.h;
+    surface.image.alpha = true;
+    surface.decoration.border = false;
+    assert!(foreground::texture(surface));
+
+    surface.material.effects.blur = 1;
+    assert!(!foreground::texture(surface));
+    surface.material.effects.blur = 0;
+    surface.visual = Some(crate::animation::Visual {
+        base: area,
+        tile: area,
+        opacity: 100,
+        stretch: false,
+        clip: None,
+    });
+    assert!(!foreground::texture(surface));
+    surface.visual = None;
+    surface.scaling.current.destination = Some((area.w, area.h));
+    surface.scaling.placement = Some(
+        surface
+            .scaling
+            .current
+            .place((16, 8), crate::scale::Scale::ONE)
+            .unwrap(),
+    );
+    assert!(!foreground::texture(surface));
+    surface.scaling.placement = None;
+    assert!(foreground::texture(surface));
+}

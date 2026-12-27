@@ -1,6 +1,6 @@
 use std::{io, path::PathBuf};
 
-use stilra_desktop::file_picker::{DirectoryAction, PickerOutcome, PickerRequest};
+use stilra_desktop_picker::file_picker::{DirectoryAction, PickerOutcome, PickerRequest};
 
 use super::{Command, Editor, toolbar::OptionsMenu};
 

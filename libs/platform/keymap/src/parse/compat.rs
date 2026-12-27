@@ -63,7 +63,14 @@ pub(super) fn parse_statement<'a>(
         return cursor.expect(b';', "expected ; after interpret default");
     }
 
-    let mut interpret = parse_head(cursor, source)?;
+    let symbol = cursor
+        .next()
+        .ok_or(cursor.error("expected interpret keysym"))?;
+    let keysym = match symbol {
+        TokenKind::Ident(word) if word.eq_ignore_ascii_case("any") => Some(None),
+        token => keysym(token).map(Some),
+    };
+    let mut interpret = parse_head(cursor, source, keysym.flatten())?;
     interpret.level_one_only = defaults.level_one_only;
     interpret.repeat = defaults.repeat;
     cursor.expect(b'{', "expected { after interpret")?;
@@ -84,21 +91,18 @@ pub(super) fn parse_statement<'a>(
         cursor.expect(b';', "expected ; after interpret field")?;
     }
 
-    source.interprets.push(interpret);
+    if keysym.is_some() {
+        source.interprets.push(interpret);
+    }
     cursor.expect(b';', "expected ; after interpret")
 }
 
-/// `Sym`, `Sym+Predicate(mods)` or `Sym+mods`.
-fn parse_head<'a>(cursor: &mut Cursor<'a>, source: &Source<'a>) -> Result<Interpret, Error> {
-    let symbol = cursor
-        .next()
-        .ok_or(cursor.error("expected interpret keysym"))?;
-
-    let keysym = match symbol {
-        TokenKind::Ident(word) if word.eq_ignore_ascii_case("any") => None,
-        token => keysym(token).filter(|&value| value != 0),
-    };
-
+/// Modifiers after `Sym`: `+Predicate(mods)` or `+mods`.
+fn parse_head<'a>(
+    cursor: &mut Cursor<'a>,
+    source: &Source<'a>,
+    keysym: Option<u32>,
+) -> Result<Interpret, Error> {
     let mut interpret = Interpret {
         keysym,
         predicate: Predicate::AnyOfOrNone,

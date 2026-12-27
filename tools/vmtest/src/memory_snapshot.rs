@@ -87,7 +87,7 @@ fn measurements(raw: &Json, reported: &Json) -> Result<()> {
         let first = raw.at("pre_copy")?.at(group)?;
 
         for (field, row) in measured.at(group)?.fields() {
-            let (begin, end) = (first.get(field), late.get(field));
+            let (begin, end) = (first.at(field)?, late.at(field)?);
 
             for value in [begin, end] {
                 if !value.is_null() {
@@ -134,4 +134,39 @@ pub fn memory_snapshot(directory: &Path, capture: &Json, reported: &Json) -> Res
     measurements(&raw, reported)?;
 
     Ok(path)
+}
+
+#[test]
+fn unavailable_measurements_need_explicit_nulls() {
+    let metric = Json::Obj(vec![
+        ("begin".into(), Json::Null),
+        ("end".into(), Json::Null),
+        ("status".into(), s("unavailable")),
+        ("delta".into(), Json::Null),
+    ]);
+    let group = |fields: &[&str], value: &Json| {
+        Json::Obj(
+            fields
+                .iter()
+                .map(|name| (String::from(*name), value.clone()))
+                .collect(),
+        )
+    };
+    let sample = |value: &Json| {
+        Json::Obj(vec![
+            ("heap".into(), group(&["pss_kib"], value)),
+            ("allocator".into(), group(&ALLOCATOR_FIELDS, value)),
+        ])
+    };
+    let report = Json::Obj(vec![("measurements".into(), sample(&metric))]);
+    let raw = |fields: &[&str]| {
+        Json::Obj(vec![
+            ("pre_copy".into(), sample(&Json::Null)),
+            ("late_heap".into(), group(&["pss_kib"], &Json::Null)),
+            ("allocator".into(), group(fields, &Json::Null)),
+        ])
+    };
+
+    measurements(&raw(&ALLOCATOR_FIELDS), &report).unwrap();
+    assert!(measurements(&raw(&ALLOCATOR_FIELDS[1..]), &report).is_err());
 }

@@ -19,10 +19,10 @@ echo "$2 $3" >> "$root/refreshes"
 while [ -e "$root/hold" ]; do sleep 0.01; done
 [ ! -e "$root/broken" ] || exit 101
 if [ -e "$root/rebuilds" ]; then
-  new=$root/.target/debug/stilra-dev.new
+  new=$root/.target/stilra-host/stilra-dev.new
   printf '#!/bin/sh\necho "new build ran $1"\n' > "$new"
   chmod 755 "$new"
-  mv "$new" "$root/.target/debug/stilra-dev"
+  mv "$new" "$root/.target/stilra-host/stilra-dev"
 fi
 echo usage
 exit 2
@@ -46,10 +46,26 @@ impl Checkout {
             "tools/dev/src",
             "tools/common/src",
             "libs/platform/file-uri/src",
-            ".target/debug",
+            ".target/stilra-host",
+            ".cargo",
+            "nix",
         ] {
             fs::create_dir_all(root.join(dir))?;
         }
+
+        let checkout = Self(root.clone());
+        for file in [
+            "Cargo.toml",
+            "Cargo.lock",
+            ".cargo/config.toml",
+            "nix/rust-toolchain.toml",
+            "tools/scripts/dev/mold-linker",
+            "tools/dev/src/main.rs",
+            "libs/platform/file-uri/src/lib.rs",
+        ] {
+            checkout.edit(file, Duration::from_secs(60))?;
+        }
+
         for script in ["stilra-dev", "lib/tool-run"] {
             let to = root.join("tools/scripts/dev").join(script);
             fs::copy(Path::new(SCRIPTS).join(script), to)?;
@@ -57,14 +73,13 @@ impl Checkout {
         for (path, body) in [
             ("tools/scripts/dev/lib/launcher", LAUNCHER),
             ("tools/scripts/dev/lib/tool-fetch", "#!/bin/sh\nexit 1\n"),
-            (".target/debug/stilra-dev", "#!/bin/sh\necho \"ran $1\"\n"),
+            (
+                ".target/stilra-host/stilra-dev",
+                "#!/bin/sh\necho \"ran $1\"\n",
+            ),
         ] {
             fs::write(root.join(path), body)?;
             fs::set_permissions(root.join(path), fs::Permissions::from_mode(0o755))?;
-        }
-        let checkout = Self(root);
-        for file in ["tools/dev/src/main.rs", "libs/platform/file-uri/src/lib.rs"] {
-            checkout.edit(file, Duration::from_secs(60))?;
         }
         Ok(checkout)
     }
@@ -100,7 +115,7 @@ impl Checkout {
 
     /// Wait until `count` refreshes started and none still holds the lock.
     fn settled(&self, count: usize) {
-        let lock = self.0.join(".target/debug/stilra-dev.refresh-lock");
+        let lock = self.0.join(".target/stilra-host/stilra-dev.refresh-lock");
         let idle = || fs::File::open(&lock).is_ok_and(|lock| lock.try_lock().is_ok());
         wait("the refreshes ended", || {
             self.refreshes() >= count && idle()
@@ -125,7 +140,7 @@ fn every_edit_refreshes_the_tool() -> Outcome {
     assert!(
         !checkout
             .0
-            .join(".target/debug/stilra-dev.refresh-lock")
+            .join(".target/stilra-host/stilra-dev.refresh-lock")
             .exists()
     );
     for (count, file) in [
@@ -163,7 +178,7 @@ fn callers_never_wait_and_share_one_refresh() -> Outcome {
     checkout.edit("tools/dev/src/main.rs", Duration::ZERO)?;
     fs::write(checkout.0.join("hold"), "")?;
     // The marker an earlier version left behind blocks nothing.
-    fs::create_dir(checkout.0.join(".target/debug/stilra-dev.rebuild"))?;
+    fs::create_dir(checkout.0.join(".target/stilra-host/stilra-dev.rebuild"))?;
     checkout.call()?;
     wait("a refresh started", || checkout.refreshes() == 1);
     checkout.call()?;
@@ -216,5 +231,78 @@ fn a_verdict_waits_for_a_refresh_that_is_already_running() -> Outcome {
     let out = lint.wait_with_output()?;
     assert_eq!(String::from_utf8_lossy(&out.stdout), "new build ran lint\n");
     checkout.settled(1);
+    Ok(())
+}
+
+#[test]
+fn deleted_modules_trigger_refresh_and_missing_workspace_inputs_block_verdicts() -> Outcome {
+    let checkout = Checkout::new("deleted")?;
+    // Cross a filesystem timestamp tick before unlinking the module.
+    let binary = checkout
+        .0
+        .join(".target/stilra-host/stilra-dev")
+        .metadata()?
+        .modified()?;
+    let clock = checkout.0.join("clock");
+    wait("filesystem timestamp advanced", || {
+        fs::write(&clock, "").unwrap();
+        clock.metadata().unwrap().modified().unwrap() > binary
+    });
+    fs::remove_file(checkout.0.join("tools/dev/src/main.rs"))?;
+    let out = checkout.start("lint")?.wait_with_output()?;
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(checkout.refreshes(), 1);
+
+    fs::remove_file(checkout.0.join("Cargo.lock"))?;
+    let out = checkout.start("lint")?.wait_with_output()?;
+    assert!(!out.status.success() && out.stdout.is_empty(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Cargo.lock"));
+    Ok(())
+}
+
+#[test]
+fn replacement_binary_cannot_hide_a_concurrent_manifest_edit() -> Outcome {
+    let checkout = Checkout::new("raced")?;
+    fs::write(checkout.0.join("rebuilds"), "")?;
+    fs::write(checkout.0.join("hold"), "")?;
+    checkout.edit(".cargo/config.toml", Duration::ZERO)?;
+    let lint = checkout.start("lint")?;
+    wait("a refresh started", || checkout.refreshes() == 1);
+    checkout.edit("Cargo.toml", Duration::ZERO)?;
+    fs::remove_file(checkout.0.join("hold"))?;
+    let out = lint.wait_with_output()?;
+    assert!(!out.status.success() && out.stdout.is_empty(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("inputs changed during refresh"));
+
+    let retry = checkout.start("lint")?.wait_with_output()?;
+    assert!(retry.status.success(), "{retry:?}");
+    assert_eq!(retry.stdout, b"new build ran lint\n");
+    assert_eq!(checkout.refreshes(), 2);
+    Ok(())
+}
+
+#[test]
+fn bootstrap_and_verdict_reuse_a_fresh_manual_build_without_fetching() -> Outcome {
+    let checkout = Checkout::new("manual")?;
+    let root = &checkout.0;
+    let scripts = root.join("tools/scripts/dev");
+    fs::copy(Path::new(SCRIPTS).join("dev"), scripts.join("dev"))?;
+    fs::write(
+        scripts.join("lib/tool-fetch"),
+        "#!/bin/sh\ntouch \"$2/fetched\"\nexit 1\n",
+    )?;
+    fs::rename(root.join(".target/stilra-host"), root.join(".target/debug"))?;
+    let dev = Command::new(scripts.join("dev"))
+        .env_remove("STILRA_DEV_BIN")
+        .arg("true")
+        .output()?;
+    assert!(dev.status.success(), "{dev:?}");
+    assert_eq!(dev.stdout, b"ran dev\n");
+
+    let verdict = checkout.start("lint")?.wait_with_output()?;
+    assert!(verdict.status.success(), "{verdict:?}");
+    assert_eq!(verdict.stdout, b"ran lint\n");
+    assert_eq!(checkout.refreshes(), 0);
+    assert!(!root.join("fetched").exists());
     Ok(())
 }

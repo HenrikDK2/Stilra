@@ -64,6 +64,9 @@ impl<'a> Sampler<'a> {
         }
     }
 
+    pub(crate) fn wm_pid(&self) -> i64 {
+        self.wm_pid
+    }
     fn matches(&mut self, path: &Path, pid: i64, started: i64) -> bool {
         if pid == self.wm_pid {
             return true;
@@ -75,11 +78,15 @@ impl<'a> Sampler<'a> {
             return *matches;
         }
 
-        let matches = std::fs::read(path.join("environ")).is_ok_and(|environ| {
+        let Ok(environ) = std::fs::read(path.join("environ")) else {
+            return false;
+        };
+
+        let matches = {
             environ
                 .split(|byte| *byte == 0)
                 .any(|entry| entry == self.marker.as_slice())
-        });
+        };
         self.members.insert(pid, (started, matches));
 
         matches
@@ -189,4 +196,19 @@ impl<'a> Sampler<'a> {
             "sample_end_mono_ns" => end,
         })
     }
+}
+
+#[test]
+fn retry_membership_and_measure_empty_descriptors() {
+    let stage =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".member-").unwrap();
+    let path = stage.path();
+    let session = Session::with("wl".into(), "/tmp".into()).unwrap();
+    let mut sampler = Sampler::new(&session, 1);
+    assert!(!sampler.matches(path, 2, 7));
+    std::fs::write(path.join("environ"), b"WAYLAND_DISPLAY=wl\0").unwrap();
+    assert!(sampler.matches(path, 2, 7));
+    assert!(details(path, &Dict::new())["fds"].is_null());
+    std::fs::create_dir(path.join("fd")).unwrap();
+    assert_eq!(details(path, &Dict::new())["fds"], Value::Int(0));
 }

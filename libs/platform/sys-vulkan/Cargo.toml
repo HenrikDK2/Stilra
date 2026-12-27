@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "stilra-sys-vulkan"
 version.workspace = true
 edition.workspace = true
@@ -7,6 +8,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-sys-vulkan-api.workspace = true
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
 stilra-sys-proc = { workspace = true }
@@ -14,3 +16,7 @@ stilra-sys-proc = { workspace = true }
 [features]
 # GPU buffer producer for test and bench clients (vk::external::producer).
 flow-client = []
+
+# Link the Vulkan integration modules together.
+[[test]]
+name = "all"

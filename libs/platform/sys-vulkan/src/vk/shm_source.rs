@@ -267,7 +267,7 @@ impl Canvas {
 impl Uploads<'_> {
     /// Copies `rect` of texture `id` on the GPU straight from `source`, whose rows
     /// start `offset` bytes in and lie `stride` bytes apart. Returns false, recording
-    /// nothing, when the layout cannot be copied or the texture is not 32-bit.
+    /// nothing, when the destination is missing or the layout cannot be copied.
     pub fn write_shm(
         &mut self,
         id: u32,
@@ -277,10 +277,15 @@ impl Uploads<'_> {
         stride: usize,
     ) -> Result<bool> {
         let canvas = &mut self.canvas;
-        let texture = canvas
-            .textures
-            .get(&id)
-            .ok_or_else(|| Error::other("unknown texture"))?;
+        if !Rc::ptr_eq(canvas.device(), &source.0.graphics.device) {
+            return Err(Error::other(
+                "shared-memory source belongs to another Vulkan device",
+            ));
+        }
+
+        let Some(texture) = canvas.textures.get(&id) else {
+            return Ok(false);
+        };
         if texture.pixel_bytes != 4 {
             return Ok(false);
         }

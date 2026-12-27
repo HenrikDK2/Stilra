@@ -65,9 +65,9 @@ impl ClipboardCommand {
         }
 
         match sym {
-            0x63 => Some(Self::Copy),
-            0x78 => Some(Self::Cut),
-            0x76 => Some(Self::Paste),
+            0x43 | 0x63 => Some(Self::Copy),
+            0x58 | 0x78 => Some(Self::Cut),
+            0x56 | 0x76 => Some(Self::Paste),
             _ => None,
         }
     }
@@ -151,7 +151,7 @@ pub fn advance(
     now: u64,
 ) -> (Option<u64>, Option<Rect>) {
     if focused {
-        edit.advance_caret(now, stilra_os::time::scale())
+        edit.advance_caret(now, stilra_os_api::time::scale())
     } else {
         edit.stop_caret();
         (None, None)

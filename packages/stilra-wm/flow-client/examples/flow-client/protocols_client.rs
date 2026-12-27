@@ -21,11 +21,12 @@ use super::{
     icon_client, idle_client, ime_client,
 };
 
+mod configure;
 mod session_lock_client;
 
 #[derive(Default)]
 pub(super) struct Probe {
-    pub(super) configured: bool,
+    waiting: Option<xdg_surface::XdgSurface>,
     /// Serial of the latest pointer enter.
     pub(super) entered: Option<u32>,
     pub(super) dnd: toplevel_drag_client::Events,
@@ -71,9 +72,7 @@ pub(super) fn map_window(
 
     surface.commit();
 
-    while !probe.configured {
-        queue.blocking_dispatch(probe)?;
-    }
+    probe.wait_configure(queue, xdg)?;
 
     let format = wl_shm::Format::Xrgb8888;
     let (buffer, file) = harness::solid_buffer(globals, q, 64, 64, format, 0x0050_5050)?;
@@ -284,7 +283,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
                 xdg.ack_configure(serial);
             }
 
-            probe.configured = true;
+            probe.waiting.take_if(|pending| pending == xdg);
         }
     }
 }

@@ -1,6 +1,7 @@
 mod ownership;
 
 use super::*;
+use std::collections::HashSet;
 
 const BUS: &str = "org.freedesktop.DBus";
 const LIMIT: usize = 64;
@@ -210,12 +211,14 @@ impl Tray {
             })
             .take(LIMIT)
             .collect();
+        // Index only for membership. Lookup requests follow the bounded snapshot order.
+        let present: HashSet<_> = addresses.iter().copied().collect();
         let previous = self.registrations.len();
         let watched = self.watched_item_names();
         self.registrations
-            .retain(|entry| addresses.contains(&(entry.name.as_str(), entry.path.as_str())));
+            .retain(|entry| present.contains(&(entry.name.as_str(), entry.path.as_str())));
         self.lookups
-            .retain(|entry| addresses.contains(&(entry.name.as_str(), entry.path.as_str())));
+            .retain(|entry| present.contains(&(entry.name.as_str(), entry.path.as_str())));
         self.release_item_names(&watched)?;
 
         for (name, path) in addresses {

@@ -9,11 +9,33 @@ pub struct Command {
     /// Line of the workflow it starts on, from 1.
     pub line: usize,
     pub filter: Option<String>,
-    /// Empty when it names none, or by a variable: then any package counts.
+    /// Empty when the command names no packages explicitly.
     packages: Vec<String>,
     /// `lib`, `bin NAME`, `test NAME`; empty selects every program.
     targets: Vec<String>,
-    ignored: bool,
+    ignored: Ignored,
+    pub problem: Option<String>,
+}
+
+#[derive(Default)]
+enum Ignored {
+    #[default]
+    Default,
+    All,
+    Only,
+}
+
+fn interpolated(word: &str) -> bool {
+    word.as_bytes().windows(2).any(|pair| {
+        pair[0] == b'$'
+            && (pair[1].is_ascii_alphanumeric() || matches!(pair[1], b'_' | b'(' | b'{'))
+    })
+}
+
+fn selection(value: Option<String>, flag: &str) -> Result<String, String> {
+    value
+        .filter(|value| !interpolated(value))
+        .ok_or_else(|| format!("cannot resolve {flag} in nextest selection"))
 }
 
 impl Command {
@@ -25,7 +47,11 @@ impl Command {
 
         (self.packages.is_empty() || self.packages.contains(&test.package))
             && (self.targets.is_empty() || self.targets.contains(&target()))
-            && (self.ignored || !test.ignored)
+            && match self.ignored {
+                Ignored::Default => !test.ignored,
+                Ignored::All => true,
+                Ignored::Only => test.ignored,
+            }
     }
 
     fn parse(line: usize, words: Vec<String>) -> Self {
@@ -33,26 +59,68 @@ impl Command {
             line,
             ..Self::default()
         };
-        let unknown = words.iter().any(|word| word.starts_with('$'));
         let mut words = words.into_iter();
+        let mut filters = Vec::new();
 
         while let Some(word) = words.next() {
-            match word.as_str() {
-                "-p" | "--package" => command.packages.extend(words.next()),
-                "-E" | "--filterset" => command.filter = words.next(),
-                "--lib" => command.targets.push("lib".into()),
-                "--bin" | "--test" => {
-                    let name = words.next().unwrap_or_default();
-                    command.targets.push(format!("{} {name}", &word[2..]));
+            let (flag, inline) = word
+                .split_once('=')
+                .map_or((word.as_str(), None), |(key, value)| {
+                    (key, Some(value.to_owned()))
+                });
+            let value = || inline.or_else(|| words.next());
+            let check = match flag {
+                "-p" | "--package" => {
+                    selection(value(), flag).map(|name| command.packages.push(name))
                 }
-                "--run-ignored" => command.ignored = words.next().is_some(),
-                "--features" | "--success-output" | "-j" => drop(words.next()),
-                _ => {}
+                "-E" | "--filterset" | "--expr" => {
+                    selection(value(), flag).map(|value| filters.push(value))
+                }
+                "--lib" => {
+                    command.targets.push("lib".into());
+                    Ok(())
+                }
+                "--bin" | "--test" => selection(value(), flag)
+                    .map(|name| command.targets.push(format!("{} {name}", &flag[2..]))),
+                "--run-ignored" => match value().as_deref() {
+                    Some("all") => {
+                        command.ignored = Ignored::All;
+                        Ok(())
+                    }
+                    Some("only") => {
+                        command.ignored = Ignored::Only;
+                        Ok(())
+                    }
+                    Some("default") => {
+                        command.ignored = Ignored::Default;
+                        Ok(())
+                    }
+                    _ => Err("cannot resolve --run-ignored in nextest selection".into()),
+                },
+                "--features" | "-F" | "--success-output" | "-j" => {
+                    drop(value());
+                    Ok(())
+                }
+                "--" => break,
+                _ if interpolated(&word) => {
+                    Err("cannot resolve interpolated nextest arguments".into())
+                }
+                _ => Ok(()),
+            };
+
+            if let Err(error) = check {
+                command.problem.get_or_insert(error);
             }
         }
 
-        if unknown {
-            command.packages.clear();
+        if filters.len() == 1 {
+            command.filter = filters.pop();
+        } else if !filters.is_empty() {
+            let joined = filters
+                .into_iter()
+                .map(|filter| format!("({filter})"))
+                .collect::<Vec<_>>();
+            command.filter = Some(joined.join(" | "));
         }
 
         command

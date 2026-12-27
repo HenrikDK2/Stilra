@@ -87,11 +87,9 @@ impl Desk {
                 return;
             }
 
-            if let Some(backend) = self
-                .backends
-                .iter_mut()
-                .find_map(|b| (!b.ends && matches!(b.child.try_wait(), Ok(Some(_)))).then_some(b))
-            {
+            if let Some(backend) = self.backends.iter_mut().find_map(|b| {
+                (!b.ends && b.child.try_wait().expect("poll backend").is_some()).then_some(b)
+            }) {
                 panic!("waiting for {what}: backend exited: {}", backend.report());
             }
 

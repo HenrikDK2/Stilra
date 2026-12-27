@@ -6,7 +6,8 @@ edition.workspace = true
 [dependencies]
 stilra-dbus = { workspace = true, features = ["test-support"] }
 stilra-json.workspace = true
-stilra-image = { workspace = true }
+stilra-image-api = { workspace = true }
+stilra-image-encode.workspace = true
 stilra-sys = { workspace = true, features = ["virtual-time-control"] }
 stilra-test = { workspace = true }
 stilra-wm-control.workspace = true

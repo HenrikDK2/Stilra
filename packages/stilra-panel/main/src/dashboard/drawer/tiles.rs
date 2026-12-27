@@ -88,10 +88,7 @@ impl crate::Screen {
 
         self.set_tiles(Tiles::from_services(services, indicators));
 
-        let battery = services
-            .system
-            .battery()
-            .map(|battery| (battery.percent.round() as u8, battery.charging));
+        let battery = services.system.battery();
 
         self.set_header(battery);
 
@@ -124,7 +121,7 @@ impl crate::Screen {
 
     /// Keeps the header battery pill current: a new level repaints the header, a battery
     /// that comes or goes repaints the whole dashboard because rows move.
-    fn set_header(&mut self, battery: Option<(u8, bool)>) {
+    fn set_header(&mut self, battery: Option<panel_system::battery::Battery>) {
         if self.battery == battery {
             return;
         }
@@ -209,7 +206,7 @@ impl crate::Screen {
             .drawer_input
             .focus
             .current()
-            .is_some_and(|slot| !tiles.shown(slot))
+            .is_some_and(|slot| slot < CONTROLS.len() && !tiles.shown(slot))
         {
             self.drawer_input.focus.set(None);
         }
@@ -225,4 +222,36 @@ impl crate::Screen {
             self.detail = None;
         }
     }
+}
+
+#[test]
+fn header_focus_survives_tile_and_media_changes() {
+    let mut screen = crate::Screen::default();
+    screen.dirty.push(false);
+    screen.drawer = Some(View::Dashboard);
+    screen.session_actions = super::Header {
+        lock: true,
+        power: true,
+    };
+    for slot in screen.session_actions.slots() {
+        screen.drawer_input.focus.set(Some(slot));
+        let mut tiles = screen.tiles;
+        tiles.shown[slot_of(Control::Microphone).unwrap()] = false;
+        screen.set_tiles(tiles);
+        tiles.media.length = Some(42);
+        screen.set_tiles(tiles);
+        screen.set_tiles(Tiles::all());
+        assert_eq!(screen.drawer_input.focus.current(), Some(slot));
+    }
+}
+
+#[test]
+fn reverse_wrap_reaches_last_visible_header() {
+    let mut screen = crate::Screen::default();
+    screen.drawer = Some(View::Dashboard);
+    screen.session_actions.power = true;
+    screen.tiles.shown[0] = false;
+    let last = screen.session_actions.slots().last();
+    assert_eq!(screen.drawer_step(last, true), Some(1));
+    assert_eq!(screen.drawer_step(Some(1), false), last);
 }

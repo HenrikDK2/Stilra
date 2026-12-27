@@ -4,8 +4,14 @@
 //! Both runs share one sandbox, so they also meet each other's files, sockets and locks.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::SystemTime;
+
+mod record;
 
 use crate::{Outcome, cargo, changed, code_byte, journeys, root, say, sayln, spawn, timing};
 
@@ -37,7 +43,11 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--min" => {
                 options.min = value
                     .parse()
-                    .map_err(|_| format!("`{value}` is not a number of seconds"))?;
+                    .ok()
+                    .filter(|value: &f64| value.is_finite() && *value >= 0.0)
+                    .ok_or_else(|| {
+                        format!("{value} is not a finite, nonnegative number of seconds")
+                    })?;
             }
             _ => return Err(format!("unknown argument `{word}`")),
         }
@@ -46,7 +56,7 @@ fn options(args: &[String]) -> Result<Options, String> {
 }
 
 /// Builds the tests and the `journey-wm` that app journeys drive, as `test-crates` does.
-const BUILD: &str = r#"cargo flow-build --quiet --locked -p wm-journey --bin journey-wm &&
+pub(crate) const BUILD: &str = r#"cargo flow-build --quiet --locked -p wm-journey --bin journey-wm &&
 exec "$@""#;
 /// Runs the command twice at once, each into its log; prints both exit codes. A shell starts
 /// background jobs with interrupts ignored, which the tests would inherit: `env` undoes that.
@@ -56,7 +66,12 @@ env --default-signal=INT,QUIT "$@" >"$one" 2>&1 & first=$!
 wait "$first"; echo "$? $second""#;
 
 /// `sh -c SCRIPT sh LOGS... cargo nextest run ...` in the sandbox of `test-crates`.
-fn sandboxed(workspace: &Path, script: &str, logs: &[&str], nextest: &[String]) -> Command {
+pub(crate) fn sandboxed(
+    workspace: &Path,
+    script: &str,
+    logs: &[&str],
+    nextest: &[String],
+) -> Command {
     let mut command = Command::new(workspace.join("tools/scripts/dev/sandbox"));
     command.current_dir(workspace).arg("env");
     command.args(timing::NEXTEST_ENV.map(|(name, value)| format!("{name}={value}")));
@@ -71,64 +86,136 @@ fn codes(text: &str) -> Option<[i32; 2]> {
     Some([first.parse().ok()?, second.parse().ok()?])
 }
 
-/// The slower time of each test in two runs at once, or a report of what broke.
+struct FailedRun {
+    code: i32,
+    log: String,
+    text: String,
+}
+
+/// The slower duration per test, or evidence of a failed command.
 #[derive(Default)]
 struct Pair {
     times: BTreeMap<String, f64>,
-    /// Exit code, log and output of the first run that failed.
-    failed: Option<(i32, &'static str, String)>,
+    failed: Option<FailedRun>,
 }
 
-/// The two logs of a pair. The sandbox can write below `.target` only.
-type Logs = [&'static str; 2];
-const TESTS: Logs = [".target/logs/slowest-1.log", ".target/logs/slowest-2.log"];
-const JOURNEYS: Logs = [
-    ".target/logs/slowest-journeys-1.log",
-    ".target/logs/slowest-journeys-2.log",
-];
-/// The second pair, for journeys that the first one finds slower.
-const AGAIN: Logs = [
-    ".target/logs/slowest-journeys-again-1.log",
-    ".target/logs/slowest-journeys-again-2.log",
-];
+/// One private log directory per invocation, inside the sandbox's writable mount.
+fn log_dir(root: &Path) -> Result<PathBuf, String> {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
 
-fn build(root: &Path, nextest: &[String], out: &mut String) -> Result<Option<u8>, String> {
-    let log = spawn::log_path(root, "slowest-build")?;
+    let time = SystemTime::UNIX_EPOCH
+        .elapsed()
+        .map_err(|error| error.to_string())?
+        .as_nanos();
+    let parent = Path::new(".target/logs");
+    let absolute_parent = root.join(parent);
+    fs::create_dir_all(&absolute_parent)
+        .map_err(|error| format!("{}: {error}", absolute_parent.display()))?;
+    let pid = std::process::id();
+    loop {
+        let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = parent.join(format!("slowest-{time}-{pid}-{sequence}"));
+        let path = root.join(&dir);
+        match fs::create_dir(&path) {
+            Ok(()) => return Ok(dir),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(format!("{}: {error}", path.display())),
+        }
+    }
+}
+
+fn build(
+    root: &Path,
+    log_dir: &Path,
+    nextest: &[String],
+    out: &mut String,
+) -> Result<Option<u8>, String> {
+    let log = root.join(log_dir).join("build.log");
     let (code, text) = spawn::logged(&mut sandboxed(root, BUILD, &[], nextest), &log)?;
     if code == 0 {
         return Ok(None);
     }
-    say!(out, "slowest: build failed\n{}", spawn::tail(&text, TAIL));
+
+    say!(
+        out,
+        "slowest: build failed, log {}\n{}",
+        log.display(),
+        spawn::tail(&text, TAIL)
+    );
     Ok(Some(code_byte(code)))
 }
 
-fn pair(root: &Path, logs: Logs, nextest: &[String]) -> Result<Pair, String> {
-    let folder = root.join(".target/logs");
-    std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    let both = spawn::log_path(root, "slowest")?;
-    let (code, text) = spawn::logged(&mut sandboxed(root, TWICE, &logs, nextest), &both)?;
-    let codes = codes(&text)
-        .filter(|_| code == 0)
-        .ok_or_else(|| format!("the sandbox failed\n{}", spawn::tail(&text, TAIL)))?;
-    let mut pair = Pair {
-        times: BTreeMap::new(),
-        failed: None,
-    };
-    for (log, code) in logs.into_iter().zip(codes) {
-        let path = root.join(log);
-        let bytes =
-            std::fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-        let text = String::from_utf8_lossy(&bytes).into_owned();
-        timing::record(&mut pair.times, &text);
-        if code != 0 && pair.failed.is_none() {
-            pair.failed = Some((code, log, text));
-        }
+fn pair(root: &Path, log_dir: &Path, label: &str, nextest: &[String]) -> Result<Pair, String> {
+    let logs = [1, 2].map(|side| {
+        log_dir
+            .join(format!("{label}-{side}.log"))
+            .display()
+            .to_string()
+    });
+    let both = root.join(log_dir).join(format!("{label}.log"));
+    let names = logs.each_ref().map(String::as_str);
+    let (code, text) = spawn::logged(&mut sandboxed(root, TWICE, &names, nextest), &both)?;
+    let codes = codes(&text).filter(|_| code == 0).ok_or_else(|| {
+        format!(
+            "the sandbox failed, log {}\n{}",
+            both.display(),
+            spawn::tail(&text, TAIL)
+        )
+    })?;
+    let read =
+        |log: &str| fs::read_to_string(root.join(log)).map_err(|error| format!("{log}: {error}"));
+    if let Some((log, code)) = logs.iter().zip(codes).find(|(_, code)| *code != 0) {
+        return Ok(Pair {
+            failed: Some(FailedRun {
+                code,
+                log: log.clone(),
+                text: read(log)?,
+            }),
+            ..Pair::default()
+        });
     }
-    Ok(pair)
+
+    let complete =
+        |log: &str| timing::completed(&read(log)?).map_err(|error| format!("{log}: {error}"));
+    let mut times = complete(&logs[0])?;
+    let second = complete(&logs[1])?;
+    same_cases(times.keys(), second.keys(), label)?;
+    for (name, value) in second {
+        let first = times.get_mut(&name).ok_or("timing pair lost a test")?;
+        *first = first.max(value);
+    }
+
+    Ok(Pair {
+        times,
+        failed: None,
+    })
+}
+
+fn same_cases<'a>(
+    expected: impl Iterator<Item = &'a String>,
+    actual: impl Iterator<Item = &'a String>,
+    label: &str,
+) -> Result<(), String> {
+    let expected: BTreeSet<_> = expected.collect();
+    let actual: BTreeSet<_> = actual.collect();
+    if expected == actual {
+        return Ok(());
+    }
+
+    let missing: Vec<_> = expected.difference(&actual).copied().collect();
+    let extra: Vec<_> = actual.difference(&expected).copied().collect();
+    Err(format!(
+        "{label}: incomplete timings; missing {missing:?}; extra {extra:?}"
+    ))
 }
 
 /// Compares the journeys that ran to their recorded times, in a second pair too when one is slower.
-fn judge(root: &Path, ran: &Pair, nextest: &[String]) -> Result<(journeys::Verdict, Pair), String> {
+fn judge(
+    root: &Path,
+    log_dir: &Path,
+    ran: &Pair,
+    nextest: &[String],
+) -> Result<(journeys::Verdict, Pair), String> {
     if ran.times.is_empty() {
         return Ok(Default::default());
     }
@@ -136,13 +223,17 @@ fn judge(root: &Path, ran: &Pair, nextest: &[String]) -> Result<(journeys::Verdi
     let mut verdict = journeys::compare(&ran.times, &recorded);
     let mut again = Pair::default();
     if !verdict.slower.is_empty() && ran.failed.is_none() {
-        again = pair(root, AGAIN, nextest)?;
-        verdict.confirm(&again.times, &recorded);
+        again = pair(root, log_dir, "confirm", nextest)?;
+        if again.failed.is_none() {
+            same_cases(ran.times.keys(), again.times.keys(), "confirmation")?;
+            verdict.confirm(&again.times, &recorded);
+        }
     }
     Ok((verdict, again))
 }
 
-fn show_failure((code, log, text): &(i32, &str, String), out: &mut String) -> u8 {
+fn show_failure(failure: &FailedRun, out: &mut String) -> u8 {
+    let FailedRun { code, log, text } = failure;
     let mut shown = timing::failures(text, TAIL);
     if shown.is_empty() {
         shown = spawn::tail(text, TAIL);
@@ -154,25 +245,34 @@ fn show_failure((code, log, text): &(i32, &str, String), out: &mut String) -> u8
 pub fn main(args: &[String], out: &mut String) -> Outcome {
     let options = options(args)?;
     let root = root()?;
+    let logs = log_dir(&root)?;
+    let workspace = changed::Workspace::read(&root)?;
     if let Some(which) = &options.record {
-        return record(&root, which, out);
+        return record::record(&root, &logs, workspace.journeys, which, out);
     }
     let base = options
         .base
         .as_deref()
         .unwrap_or_else(|| changed::default_base(&root));
-    let changed = changed::crates(&root, base)?;
+    let changed = workspace.affected(&root, base)?;
     if changed.is_empty() {
         sayln!(out, "slowest: no crate changed since {base}");
         return Ok(0);
     }
     let crates: Vec<String> = changed.iter().cloned().collect();
-    if let Some(code) = build(&root, &cargo::nextest(&crates, &["--no-run"], None), out)? {
+    if let Some(code) = build(
+        &root,
+        &logs,
+        &cargo::nextest(&crates, &["--no-run"], None),
+        out,
+    )? {
         return Ok(code);
     }
+
     // Journeys run in a pair of their own, as they are recorded: beside heavy unit tests single
     // ones take far longer while the rest do not.
-    let targets: BTreeSet<String> = journeys::targets(&root)?
+    let targets: BTreeSet<String> = workspace
+        .journeys
         .into_iter()
         .filter(|t| {
             t.split_once("::")
@@ -182,15 +282,16 @@ pub fn main(args: &[String], out: &mut String) -> Outcome {
     let (only, rest) = journeys::filters(&targets);
     let others = pair(
         &root,
-        TESTS,
+        &logs,
+        "tests",
         &cargo::nextest(&crates, &cargo::RUN, rest.as_deref()),
     )?;
     let nextest = cargo::nextest(&crates, &cargo::RUN, only.as_deref());
     let ran = match &only {
-        Some(_) => pair(&root, JOURNEYS, &nextest)?,
+        Some(_) => pair(&root, &logs, "journeys", &nextest)?,
         None => Pair::default(),
     };
-    let (verdict, again) = judge(&root, &ran, &nextest)?;
+    let (verdict, again) = judge(&root, &logs, &ran, &nextest)?;
     let failed = [others.failed, ran.failed, again.failed];
     let (others, ran) = (others.times, ran.times);
     let slow: Vec<_> = timing::ranked(&others)
@@ -218,50 +319,6 @@ pub fn main(args: &[String], out: &mut String) -> Outcome {
         return Ok(*code);
     }
     Ok(u8::from(!slow.is_empty() || !verdict.passed()))
-}
-
-/// Pairs of runs that one recording takes the median of.
-const RECORD_RUNS: usize = 3;
-
-/// Times every journey and writes those whose name contains `which` (or all of them).
-fn record(root: &Path, which: &str, out: &mut String) -> Outcome {
-    let targets = journeys::targets(root)?;
-    let packages: BTreeSet<String> = targets
-        .iter()
-        .filter_map(|t| Some(t.split_once("::")?.0.to_string()))
-        .collect();
-    let packages: Vec<String> = packages.into_iter().collect();
-    let (only, _) = journeys::filters(&targets);
-    if let Some(code) = build(root, &cargo::nextest(&packages, &["--no-run"], None), out)? {
-        return Ok(code);
-    }
-    let run = cargo::nextest(&packages, &cargo::RUN, only.as_deref());
-    let mut samples: BTreeMap<String, Vec<f64>> = BTreeMap::new();
-    for _ in 0..RECORD_RUNS {
-        let pair = pair(root, JOURNEYS, &run)?;
-        if let Some(failure) = &pair.failed {
-            sayln!(out, "slowest: nothing recorded");
-            return Ok(show_failure(failure, out).max(1));
-        }
-        for (name, seconds) in pair.times {
-            samples.entry(name).or_default().push(seconds);
-        }
-    }
-    let ran: BTreeMap<String, f64> = samples
-        .into_iter()
-        .filter_map(|(name, times)| Some((name, journeys::median(times)?)))
-        .collect();
-    let before = if root.join(journeys::FILE).exists() {
-        journeys::read(root)?
-    } else {
-        BTreeMap::new()
-    };
-    let after = journeys::update(&before, &ran, which)?;
-    let path = root.join(journeys::FILE);
-    std::fs::write(&path, journeys::format(&after))
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    say!(out, "{}", journeys::changes(&before, &after));
-    Ok(0)
 }
 
 #[cfg(test)]

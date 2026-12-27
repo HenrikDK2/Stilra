@@ -36,15 +36,34 @@ fn kept() -> BTreeSet<Device> {
 
 /// The caller holds the pins lock. `Some(true)` when the record changed.
 pub fn record(device: Device, address: IpAddr) -> Option<bool> {
-    let mut seen = known::decode(&read(known::KNOWN)?).unwrap_or_default();
+    record_in(known::KNOWN, device, address)
+}
+
+fn record_in(path: &str, device: Device, address: IpAddr) -> Option<bool> {
+    let mut seen = known::decode(&read(path)?)?;
     let protected = OnceCell::new();
     let keep = |d: &Device| protected.get_or_init(kept).contains(d);
     if !known::saw(&mut seen, device, address, devices::now(), keep) {
         return Some(false);
     }
     let text = known::encode(&seen)?;
-    AtomicWrite::private(known::KNOWN)
-        .write(text.as_bytes())
-        .ok()?;
+    AtomicWrite::private(path).write(text.as_bytes()).ok()?;
     Some(true)
+}
+
+#[test]
+fn corrupt_sightings_are_never_overwritten() {
+    let stage =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".sighting-").unwrap();
+    let path = stage.path().join("known");
+    std::fs::write(&path, b"broken").unwrap();
+    assert_eq!(
+        record_in(
+            path.to_str().unwrap(),
+            Device::Mac([2, 0, 0, 0, 0, 1]),
+            std::net::Ipv4Addr::LOCALHOST.into()
+        ),
+        None
+    );
+    assert_eq!(std::fs::read(path).unwrap(), b"broken");
 }

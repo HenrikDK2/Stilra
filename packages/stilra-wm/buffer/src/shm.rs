@@ -4,7 +4,7 @@ use crate::trace::Rows;
 use std::sync::Arc;
 use std::{borrow::Cow, fs::File, io};
 use stilra_sys::memory::Mapping;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 pub mod budget;
 pub mod copies;

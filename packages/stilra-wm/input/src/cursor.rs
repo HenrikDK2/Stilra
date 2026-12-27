@@ -3,7 +3,7 @@
 use crate::cursor_theme::{Image, Theme};
 use std::sync::Arc;
 use wayland_server::protocol::wl_surface::WlSurface;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 use wm_output::scale::Scale;
 
 /// What the focused client asked the pointer to show.

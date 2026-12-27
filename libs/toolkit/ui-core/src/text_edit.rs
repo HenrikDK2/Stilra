@@ -57,6 +57,8 @@ pub struct TextEdit<B = String> {
     value: B,
     anchor: usize,
     cursor: usize,
+    /// At a shared wrap boundary the caret belongs to the preceding row.
+    upstream: bool,
     scroll: Cell<i32>,
     caret: Caret,
     pointer: pointer::PointerState,
@@ -85,6 +87,7 @@ impl<B: TextStorage> TextEdit<B> {
             value,
             anchor: 0,
             cursor: end,
+            upstream: false,
             scroll: Cell::new(0),
             caret: Caret::default(),
             pointer: pointer::PointerState::default(),
@@ -159,6 +162,7 @@ impl<B: TextStorage> TextEdit<B> {
     pub fn select_all(&mut self) {
         self.paste = None;
         self.anchor = 0;
+        self.upstream = false;
         self.cursor = self.value().len();
     }
 
@@ -300,6 +304,7 @@ impl<B: TextStorage> TextEdit<B> {
 
     fn move_to(&mut self, position: usize, selection: EditSelection) {
         self.paste = None;
+        self.upstream = false;
         self.cursor = position;
 
         if selection == EditSelection::Collapse {

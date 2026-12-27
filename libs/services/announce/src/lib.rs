@@ -22,7 +22,7 @@ use std::{
     thread,
     time::Duration,
 };
-use stilra_sys::time::monotonic_ns;
+use stilra_sys_runtime::time::monotonic_ns;
 
 const SERVICES: [&str; 2] = ["_device-info._tcp.local", "_smb._tcp.local"];
 /// Every way a name is asked for, best first. Each asks only the device.

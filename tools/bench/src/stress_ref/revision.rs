@@ -40,15 +40,14 @@ fn commit(root: &Path, spec: &str, log: &Path) -> io::Result<String> {
     Ok(revision)
 }
 
-fn origin(paths: &Paths, branch: &str) -> io::Result<String> {
-    let log = paths.directory.join("setup.log");
+fn origin(root: &Path, log: &Path, stamp: &str, branch: &str) -> io::Result<String> {
     let head = format!("refs/heads/{branch}");
-    command::git(&paths.root, &["check-ref-format", &head], &log)?;
-    let temporary = format!("refs/stilra/stress/{}", paths.stamp);
+    command::git(root, &["check-ref-format", &head], log)?;
+    let temporary = format!("refs/stilra/stress/{stamp}");
     let spec = format!("{head}:{temporary}");
     let fetched = (|| {
         command::git(
-            &paths.root,
+            root,
             &[
                 "fetch",
                 "--no-tags",
@@ -58,40 +57,48 @@ fn origin(paths: &Paths, branch: &str) -> io::Result<String> {
                 "origin",
                 &spec,
             ],
-            &log,
+            log,
         )?;
-        commit(&paths.root, &temporary, &log)
+        commit(root, &temporary, log)
     })();
-    let removed = command::git(&paths.root, &["update-ref", "-d", &temporary], &log);
+    let removed = command::git(root, &["update-ref", "-d", &temporary], log);
     let revision = fetched?;
     removed?;
     Ok(revision)
 }
 
 pub(super) fn resolve(paths: &Paths, spec: &str) -> io::Result<String> {
-    let log = paths.directory.join("setup.log");
+    resolve_at(
+        &paths.root,
+        &paths.directory.join("setup.log"),
+        &paths.stamp,
+        spec,
+    )
+}
+
+pub(crate) fn resolve_at(root: &Path, log: &Path, stamp: &str, spec: &str) -> io::Result<String> {
     match reference(spec) {
         Reference::Local(name) => {
             if name != "HEAD" {
-                command::git(&paths.root, &["check-ref-format", name], &log)?;
+                command::git(root, &["check-ref-format", name], log)?;
             }
-            commit(&paths.root, name, &log)
+            commit(root, name, log)
         }
         Reference::Object(prefix) => {
             let matches = command::git(
-                &paths.root,
+                root,
                 &["rev-parse", &format!("--disambiguate={prefix}")],
-                &log,
+                log,
             )?;
             match matches.lines().collect::<Vec<_>>().as_slice() {
-                [] => origin(paths, prefix),
-                [object] => commit(&paths.root, object, &log),
+                [] => origin(root, log, stamp, prefix),
+                [object] => commit(root, object, log),
                 _ => Err(io::Error::other(format!(
                     "ambiguous local object prefix {prefix:?}"
                 ))),
             }
         }
-        Reference::Origin(branch) => origin(paths, branch),
+        Reference::Origin(branch) => origin(root, log, stamp, branch),
     }
 }
 

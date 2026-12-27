@@ -10,8 +10,8 @@ workspace = true
 stilra-app = { workspace = true, features = ["ui"] }
 stilra-color = { workspace = true }
 stilra-config = { workspace = true }
-stilra-image = { workspace = true }
-stilra-os = { workspace = true }
+stilra-image-api = { workspace = true }
+stilra-os-api = { workspace = true }
 stilra-wlclient = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-ui = { workspace = true }

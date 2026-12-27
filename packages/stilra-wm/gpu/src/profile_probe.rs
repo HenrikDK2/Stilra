@@ -2,7 +2,7 @@
 use std::io::Result;
 use std::path::Path;
 use stilra_sys::time::monotonic_ns;
-use stilra_sys_vulkan::vk::{Area, Paint};
+use stilra_sys_vulkan_api::vk::{Area, ProbePaint};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Probe {
@@ -49,7 +49,7 @@ impl Probe {
         }
     }
 
-    pub fn backdrop(self, paint: &mut Paint<'_>, area: Area) -> Result<()> {
+    pub fn backdrop(self, paint: &mut impl ProbePaint, area: Area) -> Result<()> {
         if self == Self::Backdrop {
             paint.gpu_boundary("gpu-scene", 0);
 

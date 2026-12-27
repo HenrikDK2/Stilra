@@ -1,20 +1,22 @@
 //! The binary against real processes: exit codes, logs and what each kind of command prints.
 
+mod scratch;
+
+use scratch::Scratch;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
-struct Dir(PathBuf);
+struct Dir(Scratch);
 
 impl Dir {
     fn new(name: &str) -> std::io::Result<Self> {
-        let dir = std::env::temp_dir().join(format!("run-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir)?;
+        let dir = Scratch::new(name)?;
         let status = Command::new("git")
             .args(["init", "-q"])
-            .current_dir(&dir)
+            .current_dir(dir.path())
             .status()?;
         assert!(status.success());
         Ok(Self(dir))
@@ -23,7 +25,7 @@ impl Dir {
     fn run(&self, args: &[&str]) -> std::io::Result<(i32, String)> {
         let out = Command::new(env!("CARGO_BIN_EXE_run"))
             .args(args)
-            .current_dir(&self.0)
+            .current_dir(self.0.path())
             .output()?;
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
         Ok((out.status.code().unwrap_or(-1), text))
@@ -31,8 +33,8 @@ impl Dir {
 
     /// A stand-in program that prints `output` and exits with `code`.
     fn program(&self, name: &str, output: &str, code: u8) -> std::io::Result<String> {
-        let path = self.0.join(name);
-        std::fs::write(self.0.join("out.txt"), output)?;
+        let path = self.0.path().join(name);
+        std::fs::write(self.0.path().join("out.txt"), output)?;
         let script = format!("#!/bin/sh\ncat out.txt >&2\nexit {code}\n");
         std::fs::write(&path, script)?;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
@@ -41,21 +43,13 @@ impl Dir {
 
     fn logs(&self) -> std::io::Result<Vec<PathBuf>> {
         let mut logs = Vec::new();
-        for entry in std::fs::read_dir(self.0.join("target/run-logs"))? {
+        for entry in std::fs::read_dir(self.0.path().join("target/run-logs"))? {
             let path = entry?.path();
             if path.extension().is_some_and(|e| e == "log") {
                 logs.push(path);
             }
         }
         Ok(logs)
-    }
-}
-
-impl Drop for Dir {
-    fn drop(&mut self) {
-        if let Err(error) = std::fs::remove_dir_all(&self.0) {
-            eprintln!("cannot remove {}: {error}", self.0.display());
-        }
     }
 }
 
@@ -74,7 +68,7 @@ fn success_is_one_line_and_the_log_has_everything() -> Outcome {
     // The logs never show up as untracked files.
     let status = Command::new("git")
         .args(["status", "--porcelain"])
-        .current_dir(&dir.0)
+        .current_dir(dir.0.path())
         .output()?;
     assert_eq!(String::from_utf8(status.stdout)?, "");
     Ok(())
@@ -133,10 +127,10 @@ fn test_failures_show_name_and_message() -> Outcome {
 #[test]
 fn git_diff_is_compacted() -> Outcome {
     let dir = Dir::new("diff")?;
-    std::fs::write(dir.0.join("a.txt"), "1\n2\n3\n4\n5\n")?;
+    std::fs::write(dir.0.path().join("a.txt"), "1\n2\n3\n4\n5\n")?;
     let add = Command::new("git")
         .args(["add", "a.txt"])
-        .current_dir(&dir.0)
+        .current_dir(dir.0.path())
         .status()?;
     assert!(add.success());
     assert!(
@@ -144,7 +138,7 @@ fn git_diff_is_compacted() -> Outcome {
             .1
             .starts_with("ok: git diff: no differences")
     );
-    std::fs::write(dir.0.join("a.txt"), "1\n2\nthree\n4\n5\n")?;
+    std::fs::write(dir.0.path().join("a.txt"), "1\n2\nthree\n4\n5\n")?;
     let (code, out) = dir.run(&["git", "diff"])?;
     assert_eq!(code, 0);
     assert_eq!(
@@ -152,8 +146,14 @@ fn git_diff_is_compacted() -> Outcome {
         "1 files, +1 -1\n== a.txt (+1 -1)\n@1\n 2\n-3\n+three\n 4\n"
     );
     assert_eq!(dir.run(&["git", "diff", "--exit-code"])?.0, 1);
+    let (code, quiet) = dir.run(&["git", "diff", "--quiet"])?;
+    assert_eq!(code, 1);
+    assert!(quiet.starts_with("differences found (exit 1)"), "{quiet}");
     Ok(())
 }
+
+#[path = "cli/guardrails.rs"]
+mod guardrails;
 
 #[test]
 fn old_logs_are_pruned() -> Outcome {
@@ -186,7 +186,7 @@ fn git(dir: &Dir, args: &[&str]) -> std::io::Result<()> {
     let status = Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
         .args(args)
-        .current_dir(&dir.0)
+        .current_dir(dir.0.path())
         .status()?;
     assert!(status.success());
     Ok(())
@@ -196,11 +196,12 @@ fn git(dir: &Dir, args: &[&str]) -> std::io::Result<()> {
 fn git_status_log_and_show_are_short_unless_flags_are_given() -> Outcome {
     let dir = Dir::new("git")?;
     for n in 0..12 {
-        std::fs::write(dir.0.join("a.txt"), format!("{n}\n"))?;
+        std::fs::write(dir.0.path().join("a.txt"), format!("{n}\n"))?;
         git(&dir, &["add", "a.txt"])?;
         git(&dir, &["commit", "-qm", &format!("c{n}")])?;
     }
-    std::fs::write(dir.0.join("new.txt"), "x")?;
+
+    std::fs::write(dir.0.path().join("new.txt"), "x")?;
     let (code, out) = dir.run(&["git", "status"])?;
     assert_eq!(code, 0);
     assert!(
@@ -243,8 +244,8 @@ fn fmt_prints_one_line_when_clean_and_the_files_otherwise() -> Outcome {
     assert!(out.starts_with("fmt: clean"), "{out}");
     // A stand-in that reports a diff only under `--check`.
     let script = "#!/bin/sh\ncase \"$*\" in *--check*) echo 'Diff in /w/a.rs:3:' >&2; echo 'Diff in /w/b.rs:1:' >&2; exit 1;; esac\nexit 0\n";
-    std::fs::create_dir(dir.0.join("bin"))?;
-    let path = dir.0.join("bin/cargo");
+    std::fs::create_dir(dir.0.path().join("bin"))?;
+    let path = dir.0.path().join("bin/cargo");
     std::fs::write(&path, script)?;
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
     let (code, out) = dir.run(&[&path.display().to_string(), "fmt"])?;

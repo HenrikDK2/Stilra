@@ -8,7 +8,7 @@ use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-/// Kept automatic captures (`previous[19:]` are deleted before the new one lands).
+/// Previous captures retained alongside the new capture.
 const KEEP_AUTOMATIC: usize = 19;
 
 fn reason_text(reason: &str) -> Option<&'static str> {
@@ -39,17 +39,7 @@ fn capture(
         &format!("rolling {cutoff}"),
     )?;
     let mut metadata = Dict::new();
-    let identity = host::identity()?;
-    metadata.extend(
-        identity
-            .as_dict()
-            .into_iter()
-            .flat_map(Dict::iter)
-            .map(|(key, value)| (key.clone(), value.clone())),
-    );
-    metadata.insert("wm_pid", pid);
-    metadata.insert("wayland_display", session.display.as_str());
-    metadata.insert("os_release", host::os_release());
+    crate::record::insert_host(&mut metadata, session, pid)?;
     metadata.insert(
         "diagnostics",
         crate::metadata::build_metadata(&crate::metadata::Identities::new(pid)),
@@ -85,7 +75,31 @@ fn capture(
     Ok(())
 }
 
-/// Delete all but the newest kept `auto-*` captures, under `.auto.lock`, then land `pending`.
+/// Only collector-owned captures with the generated UTC stamp and nonce expire.
+fn automatic(path: &Path) -> bool {
+    let Some(name) = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .and_then(|n| n.strip_prefix("auto-"))
+    else {
+        return false;
+    };
+
+    let bytes = name.as_bytes();
+    bytes.len() == 25
+        && bytes[8] == b'T'
+        && &bytes[15..17] == b"Z-"
+        && bytes[..8]
+            .iter()
+            .chain(&bytes[9..15])
+            .all(u8::is_ascii_digit)
+        && bytes[17..]
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
+        && crate::report::read_json(&path.join("capture.json"))
+            .is_ok_and(|value| value["mode"].s() == "rolling")
+}
+
 fn land_automatic(pending: &Path, directory: &Path) -> io::Result<()> {
     let root = directory.parent().unwrap_or(Path::new("."));
     let lock_path = root.join(".auto.lock");
@@ -99,7 +113,7 @@ fn land_automatic(pending: &Path, directory: &Path) -> io::Result<()> {
         .into_iter()
         .filter(|name| name.starts_with("auto-"))
         .map(|name| root.join(name))
-        .filter(|path| path.is_dir())
+        .filter(|path| path.symlink_metadata().is_ok_and(|m| m.is_dir()) && automatic(path))
         .filter_map(|path| {
             let metadata = fs::metadata(&path).ok()?;
             Some((
@@ -111,11 +125,11 @@ fn land_automatic(pending: &Path, directory: &Path) -> io::Result<()> {
     // perf-ok: stable order matters (ties keep input order)
     previous.sort_by_key(|item| std::cmp::Reverse(item.0));
 
+    stilra_sys::rename::exclusive(pending, directory)?;
     for (_, expired) in previous.iter().skip(KEEP_AUTOMATIC) {
         fs::remove_dir_all(expired)?;
     }
 
-    fs::rename(pending, directory)?;
     drop(lock);
 
     Ok(())
@@ -144,7 +158,7 @@ pub fn flight_recorder(session: &Session, reason: &str, cutoff: i64) -> io::Resu
         capture(session, cutoff, trigger, &pending, manual)?;
 
         if manual {
-            fs::rename(&pending, &directory)
+            stilra_sys::rename::exclusive(&pending, &directory)
         } else {
             land_automatic(&pending, &directory)
         }
@@ -173,4 +187,26 @@ pub fn flight_recorder(session: &Session, reason: &str, cutoff: i64) -> io::Resu
     }
 
     Ok(())
+}
+
+#[test]
+fn failed_landing_preserves_previous_and_unrelated_directories() {
+    let stage =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".rolling-").unwrap();
+    let root = stage.path();
+    for i in 0..21 {
+        let path = root.join(format!("auto-20260101T000000Z-{i:08}"));
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("capture.json"), r#"{"mode":"rolling"}"#).unwrap();
+    }
+
+    let unrelated = root.join("auto-personal");
+    fs::create_dir(&unrelated).unwrap();
+    let pending = root.join("pending");
+    fs::create_dir(&pending).unwrap();
+    assert!(land_automatic(&pending, &unrelated).is_err());
+    assert_eq!(fs::read_dir(root).unwrap().count(), 24);
+    land_automatic(&pending, &root.join("auto-new")).unwrap();
+    assert!(unrelated.is_dir());
+    assert_eq!(fs::read_dir(root).unwrap().count(), 22);
 }

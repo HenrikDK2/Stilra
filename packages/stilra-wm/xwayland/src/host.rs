@@ -8,7 +8,7 @@ use std::{collections::HashMap, fs::File, os::fd::OwnedFd, path::Path, sync::Arc
 
 use stilra_x11::{Event, wm::Atoms};
 use wayland_server::backend::{ClientData, ClientId};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 use wm_output::scale::Scale;
 
 use crate::{Window, XState};

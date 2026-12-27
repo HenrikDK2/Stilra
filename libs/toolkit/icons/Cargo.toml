@@ -7,15 +7,11 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-stilra-raster = { workspace = true }
-stilra-image = { workspace = true }
-stilra-svg = { workspace = true }
-stilra-os = { workspace = true }
-stilra-log = { workspace = true }
-stilra-sys = { workspace = true }
-stilra-sys-dmabuf = { workspace = true }
+stilra-icons-api.workspace = true
+stilra-icons-themes.workspace = true
 
 [dev-dependencies]
+stilra-svg.workspace = true
 stilra-microbench = { workspace = true }
 
 [[bench]]

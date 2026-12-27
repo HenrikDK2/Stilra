@@ -56,13 +56,19 @@ pub const HIDDEN_PHASES: [&str; 7] = [
 ];
 pub const MAIN_PHASES: [&str; 4] = ["spawn", "actions", "settle", "idle"];
 
-fn manifests(results: &Path) -> BTreeSet<PathBuf> {
-    let entries = std::fs::read_dir(results).into_iter().flatten().flatten();
-
-    entries
-        .map(|entry| entry.path().join("manifest.json"))
-        .filter(|path| path.is_file())
-        .collect()
+fn manifests(results: &Path) -> Result<BTreeSet<PathBuf>> {
+    let report = |error| format!("{}: {error}", results.display());
+    let mut found = BTreeSet::new();
+    for entry in std::fs::read_dir(results).map_err(report)? {
+        let entry = entry.map_err(report)?;
+        if entry.file_type().map_err(report)?.is_dir() {
+            let path = entry.path().join("manifest.json");
+            if path.try_exists().map_err(report)? {
+                found.insert(path);
+            }
+        }
+    }
+    Ok(found)
 }
 
 fn invoke(repository: &Path, reference: &str, args: &[String]) -> Result<()> {
@@ -124,11 +130,11 @@ pub fn run(seed: &Path) -> Result<()> {
     ];
 
     for (reference, selected, workloads, args) in cases {
-        let before = manifests(&results);
+        let before = manifests(&results)?;
         phase(&results, "invoke", Some(reference), || {
             invoke(&repository, reference, &args)
         })?;
-        let added: Vec<PathBuf> = manifests(&results).difference(&before).cloned().collect();
+        let added: Vec<PathBuf> = manifests(&results)?.difference(&before).cloned().collect();
         ensure!(added.len() == 1, "expected one new manifest: {added:?}");
         let revision = std::fs::read_to_string(Path::new(&seed).join(selected))
             .map_err(|error| error.to_string())?;

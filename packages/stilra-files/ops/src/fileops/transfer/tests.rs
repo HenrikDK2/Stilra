@@ -1,6 +1,6 @@
 use std::fs;
 
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 use super::{
     super::{
@@ -146,4 +146,21 @@ fn read_only_folder_is_copied_with_its_permissions() {
         0o555
     );
     assert_eq!(fs::read_dir(&target).unwrap().count(), 1);
+}
+
+#[test]
+fn missing_copy_source_does_not_change_the_error() {
+    let dir = Stage::with_prefix(&std::env::temp_dir(), ".files-error-").unwrap();
+    let source = dir.path().join("No space left: on disk");
+    let target = dir.path().join("target");
+    fs::create_dir(&target).unwrap();
+    let job = Job::new(Kind::Copy, vec![source.clone()], Some(target));
+    let (job, notice) = Engine::default().run(job);
+    let Notice::Error(cause) = notice else {
+        panic!("expected missing source error")
+    };
+
+    assert_eq!(job.failed_source.as_ref(), Some(&source));
+    assert!(!cause.contains("No space left"));
+    assert_eq!(cause, source.metadata().unwrap_err().to_string());
 }

@@ -1,6 +1,6 @@
 use super::*;
 use crate::fileops::sharing::Sharing;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 #[test]
 fn replacement_is_never_moved_even_after_redo() {

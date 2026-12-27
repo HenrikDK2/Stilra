@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "stilra-image"
 version.workspace = true
 edition.workspace = true
@@ -7,21 +8,24 @@ edition.workspace = true
 workspace = true
 
 [features]
-slideshow = ["published"]
-published = ["dep:stilra-os"]
-thumbnail-cache = ["dep:stilra-os"]
-svg = ["dep:stilra-svg"]
+slideshow = ["published", "stilra-image-wallpaper/slideshow"]
+published = ["dep:stilra-image-wallpaper"]
+thumbnail-cache = ["stilra-image-thumbnail/thumbnail-cache"]
+svg = ["stilra-image-thumbnail/svg"]
 
 [dependencies]
-stilra-trace.workspace = true
-image-webp = { version = "=0.2.5", default-features = false }
-png = { version = "=0.18.1", default-features = false }
-zune-jpeg = { version = "=0.5.15", default-features = false, features = ["std", "x86", "neon"] }
-stilra-svg = { workspace = true, optional = true }
-stilra-os = { workspace = true, optional = true }
-stilra-sys.workspace = true
+stilra-image-render.workspace = true
+stilra-image-encode.workspace = true
+stilra-image-api.workspace = true
+stilra-image-decode.workspace = true
+stilra-image-thumbnail.workspace = true
+stilra-image-wallpaper = { workspace = true, optional = true }
 
 [dev-dependencies]
+stilra-image = { path = ".", features = ["svg"] }
+image-webp = { version = "=0.2.5", default-features = false }
+png = { version = "=0.18.1", default-features = false }
+stilra-os.workspace = true
 stilra-sys = { workspace = true, features = ["test-switches"] }
 stilra-microbench = { workspace = true, features = ["switches"] }
 stilra-test = { workspace = true }
@@ -45,3 +49,16 @@ required-features = ["slideshow"]
 [[bench]]
 name = "wallpaper"
 harness = false
+
+# Link integration modules together. Allocation probes require their own process.
+[[test]]
+name = "all"
+
+[[test]]
+name = "bombs"
+
+[[test]]
+name = "png_thumbnail_alloc"
+
+[[test]]
+name = "robustness"

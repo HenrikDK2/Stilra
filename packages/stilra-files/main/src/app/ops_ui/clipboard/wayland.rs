@@ -43,6 +43,7 @@ enum Payload {
 enum Incoming {
     Text(u64),
     Paste {
+        ticket: u64,
         folder: PathBuf,
         gnome: bool,
         token: Option<CutToken>,
@@ -81,7 +82,6 @@ pub(in crate::app) struct WaylandClipboard {
     publishing: bool,
     owner: Option<WlDataSource>,
     cut: bool,
-    pasting: bool,
     press: Option<Press>,
     drag: Option<drag::ActiveDrag>,
     hover: Option<Hover>,
@@ -111,7 +111,6 @@ impl WaylandClipboard {
             publishing: false,
             owner: None,
             cut: false,
-            pasting: false,
             press: None,
             drag: None,
             hover: None,
@@ -148,6 +147,12 @@ impl WaylandClipboard {
 }
 
 impl App {
+    pub(in crate::app) fn clear_file_press(&mut self) {
+        if let Some(clipboard) = &mut self.wayland_clipboard {
+            clipboard.press = None;
+        }
+    }
+
     pub(in crate::app) fn watch_transfers(
         &self,
         runtime: &mut Runtime<'_, App>,
@@ -206,14 +211,10 @@ impl App {
         }
     }
 
-    pub(super) fn receive_clipboard(&mut self, folder: PathBuf) -> bool {
+    pub(super) fn receive_clipboard(&mut self, ticket: u64, folder: PathBuf) -> bool {
         let Some(clipboard) = &mut self.wayland_clipboard else {
             return false;
         };
-
-        if clipboard.pasting {
-            return false;
-        }
 
         let Some(offer) = clipboard.selection.as_ref() else {
             return false;
@@ -226,6 +227,7 @@ impl App {
         }
 
         match clipboard.transfers.receive(Incoming::Paste {
+            ticket,
             folder,
             gnome,
             owner: clipboard.owner.clone(),
@@ -234,7 +236,6 @@ impl App {
             Ok(fd) => {
                 let mime = if gnome { GNOME_FILES } else { URI_LIST };
                 offer.receive(mime.into(), fd.as_fd());
-                clipboard.pasting = true;
                 true
             }
             Err(error) => {
@@ -262,12 +263,12 @@ impl App {
             match incoming {
                 Incoming::Text(token) => self.finish_text_paste(token, data),
                 Incoming::Paste {
+                    ticket,
                     folder,
                     gnome,
                     owner,
                     token,
                 } => {
-                    clipboard.pasting = false;
                     let selection = data.map(|data| {
                         let mut value = decode_selection(&data, gnome);
                         value.token = token;
@@ -283,14 +284,21 @@ impl App {
                         self.clear_wayland_cut();
                     }
 
-                    self.finish_external_paste(folder, selection);
+                    self.finish_external_paste(ticket, folder, selection);
                 }
                 Incoming::Drop {
                     folder,
                     kind,
                     offer,
                 } => {
-                    let paths = data.map(|data| decode_list(&data)).unwrap_or_default();
+                    let paths = match data {
+                        Ok(data) => decode_list(&data),
+                        Err(error) => {
+                            self.report(format!("Drop: {error}"));
+                            offer.destroy();
+                            continue;
+                        }
+                    };
 
                     if self.accept_drop(folder, kind, paths) {
                         offer.finish();

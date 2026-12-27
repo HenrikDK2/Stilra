@@ -1,6 +1,5 @@
 //! Stilra GUI toolkit: geometry, damage, theme, painting, text and icons for
-//! software-rendered Wayland surfaces. Apps own their loops and buffers; the
-//! optional `timed` feature supplies a pollable deadline for indicators.
+//! software-rendered Wayland surfaces. Apps own buffers, event loops and timer scheduling.
 //!
 //! This crate holds the widgets and re-exports `stilra-ui-core` (painter, text, interaction),
 //! so app import paths cover both.

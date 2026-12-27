@@ -12,7 +12,7 @@ use crate::common::{Result, repo};
 use crate::env::base_env;
 use crate::session::Session;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 pub struct Collector {
     command: PathBuf,
@@ -39,36 +39,24 @@ impl Collector {
         command
     }
 
-    /// Start recording `session`; `perf` adds sampled call stacks of the compositor.
-    /// `cli` overrides where `stilra-profile` is found (see `profile_cli`).
     pub fn start(
         session: &Session,
         extra: &[(&str, &str)],
         perf: bool,
         cli: Option<PathBuf>,
+        out: &Path,
     ) -> Result<Self> {
-        let mut collector = Self::configured(session, extra, cli)?;
-
-        let verb: &[&str] = if perf {
-            &["start"]
-        } else {
-            &["start", "--no-perf"]
-        };
-
-        // stderr stays inherited: the collector's worker keeps it open after `start` exits.
-        let output = collector
-            .run(verb)
-            .stderr(Stdio::inherit())
-            .output()
-            .map_err(|e| e.to_string())?;
-
-        if !output.status.success() {
-            return Err("profile start failed".into());
-        }
-
-        collector.folder = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
-
-        Ok(collector)
+        Self::start_owned(
+            session,
+            extra,
+            perf,
+            cli,
+            bounded::Settings {
+                timeout: std::time::Duration::from_secs(60),
+                out,
+                label: "stress",
+            },
+        )
     }
 
     fn configured(session: &Session, extra: &[(&str, &str)], cli: Option<PathBuf>) -> Result<Self> {
@@ -101,34 +89,21 @@ impl Collector {
 
     pub fn stop(&mut self) -> Result<()> {
         self.stopped = true;
-        let mut command = self.run(self.stop_args);
-        if let Some(bounded) = &mut self.bounded {
-            return bounded.stop(command);
-        }
-        let status = command
-            .stdout(Stdio::null())
-            .status()
-            .map_err(|e| e.to_string())?;
-
-        status
-            .success()
-            .then_some(())
-            .ok_or_else(|| "profile stop failed".into())
+        let command = self.run(self.stop_args);
+        self.bounded
+            .as_mut()
+            .ok_or("profile collector was never started")?
+            .stop(command)
     }
 }
 
 impl Drop for Collector {
     fn drop(&mut self) {
-        if !self.stopped {
-            if self.bounded.is_some() {
-                let _ = self.stop();
-                return;
-            }
-            let _ = self
-                .run(self.stop_args)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+        if !self.stopped
+            && self.bounded.is_some()
+            && let Err(error) = self.stop()
+        {
+            eprintln!("profile cleanup: {error}");
         }
     }
 }

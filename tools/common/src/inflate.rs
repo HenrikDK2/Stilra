@@ -118,19 +118,16 @@ pub fn inflate(data: &[u8], limit: usize) -> Result<(Vec<u8>, usize), Fail> {
     loop {
         let last = bits.take(1)? == 1;
         match bits.take(2)? {
-            0 => stored(&mut bits, &mut out)?,
+            0 => stored(&mut bits, &mut out, limit)?,
             1 => {
                 let (lengths, distances) = fixed()?;
-                codes(&mut bits, &mut out, &lengths, &distances)?;
+                codes(&mut bits, &mut out, &lengths, &distances, limit)?;
             }
             2 => {
                 let (lengths, distances) = dynamic(&mut bits)?;
-                codes(&mut bits, &mut out, &lengths, &distances)?;
+                codes(&mut bits, &mut out, &lengths, &distances, limit)?;
             }
             _ => return Err("invalid deflate block type"),
-        }
-        if out.len() > limit {
-            return Err("inflated data exceeds the limit");
         }
         if last {
             return Ok((out, bits.at));
@@ -138,7 +135,7 @@ pub fn inflate(data: &[u8], limit: usize) -> Result<(Vec<u8>, usize), Fail> {
     }
 }
 
-fn stored(bits: &mut Bits, out: &mut Vec<u8>) -> Result<(), Fail> {
+fn stored(bits: &mut Bits, out: &mut Vec<u8>, limit: usize) -> Result<(), Fail> {
     bits.buffer = 0;
     bits.count = 0;
     let header = bits
@@ -150,6 +147,7 @@ fn stored(bits: &mut Bits, out: &mut Vec<u8>) -> Result<(), Fail> {
         return Err("stored block length mismatch");
     }
     bits.at += 4;
+    check_output(out, limit, usize::from(length))?;
     let end = bits.at + usize::from(length);
     out.extend_from_slice(
         bits.data
@@ -216,10 +214,12 @@ fn codes(
     out: &mut Vec<u8>,
     lengths: &Huffman,
     distances: &Huffman,
+    limit: usize,
 ) -> Result<(), Fail> {
     loop {
         let symbol = usize::from(lengths.decode(bits)?);
         if symbol < 256 {
+            check_output(out, limit, 1)?;
             out.push(u8::try_from(symbol).unwrap_or(0));
             continue;
         }
@@ -239,6 +239,8 @@ fn codes(
         if distance > out.len() {
             return Err("distance too far back");
         }
+
+        check_output(out, limit, length)?;
         let start = out.len() - distance;
         for offset in 0..length {
             out.push(out[start + offset]);
@@ -248,4 +250,11 @@ fn codes(
 
 fn extra(bits: &mut Bits, count: u8) -> Result<usize, Fail> {
     Ok(usize::try_from(bits.take(u32::from(count))?).unwrap_or(0))
+}
+
+fn check_output(out: &[u8], limit: usize, additional: usize) -> Result<(), Fail> {
+    if additional > limit - out.len() {
+        return Err("inflated data exceeds the limit");
+    }
+    Ok(())
 }

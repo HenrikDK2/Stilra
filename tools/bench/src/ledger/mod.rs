@@ -11,6 +11,8 @@ mod tests;
 
 use crate::common::json::Json;
 use crate::common::{Result, finish};
+use std::fs::{self, OpenOptions};
+use std::io::{ErrorKind, Write};
 use std::process::ExitCode;
 use stilra_score::Area;
 
@@ -82,11 +84,27 @@ fn ledger(args: &[String]) -> Result<()> {
     let mut all = Vec::new();
     for path in captures {
         let capture = collect::open(path)?;
-        let report = std::fs::read_to_string(capture.dir.join("report.json")).unwrap_or_default();
-        let rss = wm_rss_mib(&Json::parse(&report).unwrap_or(Json::Null));
+        let rss = wm_rss_mib(&capture.report);
         all.push((collect::rows(&capture, &repo), rss));
     }
-    std::fs::write(out, render::ledger(&all)).map_err(|e| format!("{out}: {e}"))
+
+    let target = std::path::Path::new(out);
+    let staging = target.with_extension(format!("ledger.{}.partial", std::process::id()));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staging)
+        .map_err(|error| format!("{}: {error}", staging.display()))?;
+    let result = file
+        .write_all(render::ledger(&all).as_bytes())
+        .and_then(|()| fs::rename(&staging, target));
+    if result.is_err()
+        && let Err(error) = fs::remove_file(&staging)
+        && error.kind() != ErrorKind::NotFound
+    {
+        eprintln!("cleanup {}: {error}", staging.display());
+    }
+    result.map_err(|error| format!("{out}: {error}"))
 }
 
 pub fn run(args: &[String]) -> ExitCode {

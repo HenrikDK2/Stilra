@@ -4,8 +4,8 @@ use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
 use stilra_sys::event::Poll;
-use stilra_sys_vulkan::vk::Area;
-use wm_core::pixels::PixelStorage;
+use stilra_sys_vulkan_api::vk::Area;
+use wm_core_api::pixels::PixelStorage;
 
 mod readback;
 
@@ -28,7 +28,7 @@ pub struct CaptureTargets<'a> {
     pub stream: Option<&'a mut Arc<Vec<u32>>>,
 }
 
-impl Renderer {
+impl<C: stilra_sys_vulkan_api::vk::RenderCanvas> Renderer<C> {
     /// Holds the fence of the frame just submitted until its flip or readback.
     pub fn hold(&mut self, fence: OwnedFd, poll: &Poll) -> Result<()> {
         self.capture.frame = Some(self.canvas.frame());
@@ -55,9 +55,7 @@ impl Renderer {
         let capture = &mut self.capture;
 
         let action = match &capture.fence {
-            Some(fence) => at_flip(capture.watched, || {
-                stilra_sys_vulkan::vk::fence_signal_ns(fence.as_fd())
-            }),
+            Some(fence) => at_flip(capture.watched, || C::fence_signal_ns(fence.as_fd())),
             None => AtFlip::Watched,
         };
 

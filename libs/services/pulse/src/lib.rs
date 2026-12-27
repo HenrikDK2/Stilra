@@ -25,7 +25,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_os::xdg;
+use stilra_os_api::xdg;
 
 use wire::{Fields, TAG_NULL, TAG_PROPLIST, Wire, blob, invalid, number, string};
 

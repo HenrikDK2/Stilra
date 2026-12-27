@@ -1,30 +1,12 @@
 //! Exercise documentation companions and source lookups in isolated repositories.
 
-mod support;
-
-use std::process::Command;
-use support::Repo;
+use crate::support::Repo;
 
 const SOURCE: &str = "tools/sample/src/lib.rs";
 const DOC: &str = "docs/development/checks.md";
 
-fn tool(repo: &Repo, command: &str, args: &[&str]) -> support::Run {
-    let output = Command::new(env!("CARGO_BIN_EXE_stilra-dev"))
-        .arg(command)
-        .args(args)
-        .current_dir(&repo.dir)
-        .output()
-        .unwrap();
-
-    support::Run {
-        code: output.status.code().unwrap_or(-1),
-        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-    }
-}
-
-fn check(repo: &Repo, args: &[&str]) -> support::Run {
-    tool(repo, "check-docs-sync", args)
+fn check(repo: &Repo, args: &[&str]) -> crate::support::Run {
+    crate::check(repo, &[&["check-docs-sync"][..], args].concat())
 }
 
 #[test]
@@ -218,10 +200,32 @@ fn git_inspection_failure_is_not_treated_as_an_empty_diff() {
 #[test]
 fn unrelated_documentation_does_not_cover_multiple_components() {
     let repo = Repo::new("main", "unrelated-doc");
-    repo.write("packages/stilra-files/main/src/view.rs", "changed\n");
-    repo.write("packages/stilra-wm/gpu/src/render.rs", "changed\n");
+    let files = "packages/stilra-files/main/src/view.rs";
+    let renderer = "packages/stilra-wm/gpu/src/render.rs";
+    repo.write(files, "changed\n");
+    repo.write(renderer, "changed\n");
+    repo.write(SOURCE, "changed\n");
+    repo.write(DOC, "Tool changes.\n");
+
+    let missing = check(&repo, &[]);
+    assert_eq!(missing.code, 1, "{}", missing.stderr);
+    for expected in [
+        files,
+        "docs/usage/files.md",
+        renderer,
+        "docs/usage/display.md",
+    ] {
+        assert!(missing.stderr.contains(expected), "{}", missing.stderr);
+    }
+
+    assert!(!missing.stderr.contains(SOURCE));
+
     repo.write("docs/usage/files.md", "File behavior changed.\n");
-    assert_eq!(check(&repo, &[]).code, 1);
+    let partial = check(&repo, &[]);
+    assert_eq!(partial.code, 1, "{}", partial.stderr);
+    assert!(!partial.stderr.contains(files));
+    assert!(partial.stderr.contains(renderer));
+
     repo.write("docs/usage/display.md", "Rendering behavior changed.\n");
     assert_eq!(check(&repo, &[]).code, 0);
 }

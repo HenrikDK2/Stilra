@@ -8,9 +8,13 @@ workspace = true
 
 [dependencies]
 stilra-scale.workspace = true
-wm-core = { workspace = true }
+wm-core-api.workspace = true
+wm-settings.workspace = true
 wm-output = { workspace = true }
 wayland-backend = "0.3"
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+wm-core.workspace = true

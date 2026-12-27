@@ -1,7 +1,7 @@
 //! Scanout candidates: which plane could show a surface if its buffer had a format the
 //! plane accepts. Feeds the per-surface linux-dmabuf feedback's SCANOUT tranche.
 use super::{Format, Layer, PlaneCaps, PlaneModel, Planner, Slot, overlaps};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// The plane a surface is a candidate for and the formats that plane accepts.
 #[derive(Clone, PartialEq, Eq, Debug)]

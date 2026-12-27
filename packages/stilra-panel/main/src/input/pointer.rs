@@ -56,6 +56,13 @@ impl State {
         let direction: i8 = if vertical > 0. { -1 } else { 1 };
 
         if key.popup {
+            if screen.detail == Some(Detail::Live)
+                && let Some(popup) = &mut screen.popup
+            {
+                self.live.scroll(vertical);
+                popup.dirty = true;
+            }
+
             if screen.detail == Some(Detail::Calendar)
                 && let Some(popup) = &mut screen.popup
                 && popup

@@ -23,16 +23,16 @@ pub use options::Selection;
 
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
-use stilra_sys_vulkan::vk::{Area, Canvas};
-use wm_core::{damage::Damage, layout::Rect};
+use stilra_sys_vulkan_api::vk::{Area, RenderCanvas, RenderDevice};
+use wm_core_api::{damage::Damage, layout::Rect};
 
 /// Poll token of the frame fence; the other renderer tokens count up from it.
 pub const COMPLETE: u64 = 1 << 60;
 
 /// The renderer proper. The root owns it inside its own renderer next to the
 /// scene caches it paints with, and drives every frame.
-pub struct Renderer {
-    pub canvas: Canvas,
+pub struct Renderer<C> {
+    pub canvas: C,
     /// Upload damage per surface id and the image size it was recorded at.
     pub damage: HashMap<u32, ((i32, i32), Damage)>,
     /// Fence of the frame in flight.
@@ -56,8 +56,8 @@ pub struct Renderer {
     pub mirror: dumb::Mirroring,
 }
 
-impl Renderer {
-    pub fn new(canvas: Canvas) -> Self {
+impl<C: RenderCanvas> Renderer<C> {
+    pub fn new(canvas: C) -> Self {
         let shm_import = shm_import::ShmImport::probe(&canvas);
 
         Self {
@@ -88,7 +88,7 @@ impl Renderer {
     }
 
     /// The renderer's Vulkan device, shared with the dma-buf copier.
-    pub fn device(&self) -> &std::rc::Rc<stilra_sys_vulkan::vk::Device> {
+    pub fn device(&self) -> &std::rc::Rc<C::Device> {
         self.canvas.device()
     }
 

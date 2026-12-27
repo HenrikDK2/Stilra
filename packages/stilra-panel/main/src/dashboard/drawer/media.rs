@@ -198,13 +198,36 @@ impl crate::Screen {
         }
     }
 
+    pub(crate) fn reconcile_media_focus(&mut self) {
+        if self.drawer.is_some()
+            && self.playback.focus == MediaFocus::Timeline
+            && self
+                .tiles
+                .media
+                .layout(self.drawer_layout().controls[MEDIA])
+                .track
+                .is_none()
+        {
+            self.playback.focus = MediaFocus::Title;
+            self.damage_media();
+        }
+    }
+
     /// Tab follows the actual buttons in visual order and finishes on a seekable track.
     pub fn step_media(&mut self, forward: bool) -> bool {
         if self.drawer_input.focus.current() != Some(MEDIA) {
             return false;
         }
+
+        self.reconcile_media_focus();
         let current = self.playback.focus;
-        let mut stops = self.tiles.media.stops();
+        let area = self.drawer_layout().controls[MEDIA];
+        let visible = self.tiles.media.layout(area).track.is_some();
+        let mut stops = self
+            .tiles
+            .media
+            .stops()
+            .filter(|stop| visible || *stop != MediaFocus::Timeline);
         let next = if forward {
             stops.find(|stop| *stop == current);
             stops.next()
@@ -225,6 +248,10 @@ impl crate::Screen {
             return false;
         }
         let media = self.tiles.media;
+        self.reconcile_media_focus();
+        if self.playback.focus != MediaFocus::Timeline {
+            return false;
+        }
         let (Some(target), Some(length)) = (media.target, media.length) else {
             return false;
         };

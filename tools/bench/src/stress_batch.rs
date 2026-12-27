@@ -151,6 +151,10 @@ fn design_json(options: &Options, runs: &[design::Run]) -> Json {
         ("design".into(), Json::Str(kind.into())),
         ("seed".into(), Json::Num(options.seed as f64)),
         ("metric".into(), Json::Str(options.metric.clone())),
+        (
+            "resolved_revision".into(),
+            Json::Str(options.reference.clone()),
+        ),
         ("switches".into(), strings(options.names.clone())),
         ("runs".into(), Json::Arr(rows.collect())),
     ])
@@ -160,8 +164,12 @@ fn run_inner(args: &[String]) -> Result<()> {
     if args.first().is_some_and(|a| a == "--analyze") {
         return cli::analyze(&args[1..]);
     }
-    let o = parse(args)?;
+
+    let mut o = parse(args)?;
     let _lane = lane::acquire(&o.lane)?;
+    let revision = crate::stress_ref::pin_batch(&o.reference)?;
+    println!("stress-batch: {} at {revision}", o.reference);
+    o.reference = revision;
     // Owner rule: batches need at least 16 runs per design, so waves repeat the base rows.
     let rows = design::build(o.kind, o.names.len(), 1, o.seed)?.len() - 1;
     let waves = o.waves.unwrap_or_else(|| 16_usize.div_ceil(rows).max(1));
@@ -302,12 +310,11 @@ fn preflight(options: &Options) -> Result<()> {
     println!("stress-batch: preflight (build, counters, one quick run)");
     let quick = ["--opt", "all", "--quick"].map(str::to_owned).to_vec();
     let (dir, status) = launch(options, vec![quick], &mut |_| Ok(()))?;
-    let found = preflight::inspect(&dir.join("run-001"), status.success());
-    println!(
-        "{}",
-        preflight::zero_hits(&dir.join("run-001"), &options.names)
-    );
-    preflight::verdict(&found).inspect(|()| println!("stress-batch: preflight passed"))
+    let (found, tallies) = preflight::inspect(&dir.join("run-001"), status.success())?;
+    preflight::verdict(&found)?;
+    println!("{}", preflight::zero_hits(&tallies, &options.names));
+    println!("stress-batch: preflight passed");
+    Ok(())
 }
 
 pub fn run(args: &[String]) -> ExitCode {

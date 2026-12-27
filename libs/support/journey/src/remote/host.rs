@@ -7,8 +7,6 @@
 //! file lock lets one case of a run build while the others wait for it.
 
 use std::{
-    fs::File,
-    io::Write,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -33,29 +31,7 @@ pub(crate) fn ensure() -> PathBuf {
 
     let exe = std::env::current_exe().expect("test executable path");
     let dir = crate::desktop::profile_dir(&exe);
-    let path = dir.join(BIN);
-    let run = std::env::var("NEXTEST_RUN_ID")
-        .unwrap_or_else(|_| format!("process-{}", std::process::id()));
-    let stamp = dir.join(format!("{BIN}.stamp"));
-    let built = |stamp: &Path| {
-        path.is_file() && std::fs::read_to_string(stamp).is_ok_and(|text| text == run)
-    };
-
-    if built(&stamp) {
-        return path;
-    }
-
-    let lock = File::create(dir.join(format!("{BIN}.lock"))).expect("journey-wm build lock");
-    lock.lock().expect("lock the journey-wm build");
-
-    if !built(&stamp) {
-        build(&dir);
-        File::create(&stamp)
-            .and_then(|mut file| file.write_all(run.as_bytes()))
-            .expect("write the journey-wm stamp");
-    }
-
-    path
+    crate::desktop::build_once(&dir, BIN, build)
 }
 
 fn build(dir: &Path) {

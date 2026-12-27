@@ -4,7 +4,7 @@
 //! `networks.d/<16 hex>.conf` and rewrites the file in place whenever the
 //! controller sends a different one, after it applied the new one.
 
-pub use stilra_network::zerotier::{mac, node};
+pub use stilra_network_api::zerotier::{mac, node};
 
 /// The network a `networks.d` entry configures; not `<id>.local.conf`.
 pub fn config_network(name: &str) -> Option<u64> {

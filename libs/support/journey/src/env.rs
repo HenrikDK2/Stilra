@@ -8,6 +8,7 @@
 
 pub(crate) mod clock;
 mod data;
+mod mesa;
 
 use std::{
     ffi::OsString,
@@ -22,7 +23,7 @@ use std::{
 };
 
 /// Set in the re-executed process: the case's private root.
-const ROOT: &str = "STILRA_JOURNEY_ROOT";
+pub(crate) const ROOT: &str = "STILRA_JOURNEY_ROOT";
 /// Read before the re-exec: `1` gives the case a cold (disabled) Mesa shader cache.
 const COLD: &str = "STILRA_JOURNEY_COLD_CACHE";
 /// Lavapipe threads per case when the caller sets none (R0: 1-2 on 4 cores).
@@ -37,6 +38,8 @@ const KEEP: &[&str] = &[
     "XDG_CONFIG_DIRS",
     "VK_DRIVER_FILES",
     "VK_ICD_FILENAMES",
+    mesa::EGL,
+    mesa::GBM,
     "XCURSOR_PATH",
     "TMPDIR",
     "LP_NUM_THREADS",
@@ -171,6 +174,14 @@ fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
         Ok(dirs) => command.env("XDG_DATA_DIRS", dirs),
         Err(error) => return error,
     };
+
+    mesa::configure(
+        &mut command,
+        Path::new("/etc/stilra/headless-fixtures"),
+        Path::new("/nix/store"),
+        std::env::var_os("WM_APPS_MESA").as_deref().map(Path::new),
+    );
+
     command.envs(environment.iter().copied());
 
     let at = |dir: &str| root.join(dir);

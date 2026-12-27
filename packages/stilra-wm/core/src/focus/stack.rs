@@ -249,6 +249,13 @@ impl Desktop {
     }
 }
 
+impl wm_core_api::workspace::FloatingStack for Desktop {
+    #[inline]
+    fn stack(&self) -> impl Iterator<Item = u32> + '_ {
+        Desktop::stack(self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::ownership::tests::connect;

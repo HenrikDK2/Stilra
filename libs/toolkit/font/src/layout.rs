@@ -1,5 +1,7 @@
 use crate::{Face, emoji, plan, text_units};
 
+#[cfg(test)]
+thread_local! {static SHAPED:std::cell::Cell<usize>=const{std::cell::Cell::new(0)};}
 const ELLIPSIS: &str = "…";
 
 /// Shaping precision: positions come back in 1/`SUBUNITS` font design units.
@@ -22,7 +24,14 @@ pub struct Line {
     pub width: f32,
 }
 
-/// Horizontal single-line text layout over a primary face and its fallbacks.
+/// Left-to-right, single-line layout over a primary face and its fallbacks.
+///
+/// Each Unicode scalar keeps a slot for prefix measurements and selection.
+/// Non-color substitutions that change the glyph count fall back to individual
+/// glyphs. A font covering Arabic or Hebrew does not provide bidirectional layout.
+/// Runs and digits remain in logical order. Contextual joining, combining marks
+/// and visual caret placement are unreliable for these scripts. Ellipses follow
+/// a logical prefix, even when the language normally reads right-to-left.
 pub struct Layout<'a> {
     faces: Vec<Face<'a>>,
     color: Option<usize>,
@@ -111,6 +120,8 @@ impl<'a> Layout<'a> {
 
     /// Shape one run in a single face; returns its width.
     fn shape_run(&self, index: usize, run: &str, origin: f32, emit: &mut impl FnMut(Glyph)) -> f32 {
+        #[cfg(test)]
+        SHAPED.set(SHAPED.get() + run.chars().count());
         let face = &self.faces[index];
         // Sub-unit precision: the library rounds to whole scaled units.
         let scale = face.scale() / SUBUNITS;
@@ -235,10 +246,10 @@ impl<'a> Layout<'a> {
             return String::new();
         }
 
-        // Glyph ends bound the candidates; shaping the candidate settles kerning
-        // against the ellipsis.
+        // Keep the boundary glyph as a candidate. Its advance can shrink
+        // when shaped beside the ellipsis instead of its original neighbor.
         let ends: Vec<usize> = units_with_glyphs(text, self.line(text))
-            .filter(|(_, _, glyph)| glyph.x + glyph.advance + ellipsis.advance <= width)
+            .filter(|(_, _, glyph)| glyph.x + ellipsis.advance <= width)
             .map(|(index, unit, _)| index + unit.len())
             .collect();
         let mut end = 0;
@@ -260,6 +271,32 @@ impl<'a> Layout<'a> {
         result
     }
 
+    // Expand geometrically by complete units. Keep the next unit for
+    // kerning so a prefix boundary never decides the final break.
+    fn wrap_prefix(&self, text: &str, width: f32) -> Line {
+        let mut count = 16;
+        loop {
+            let Some((at, next)) = text_units(text).nth(count) else {
+                return self.line(text);
+            };
+
+            let prefix = &text[..at + next.len()];
+            let line = self.line(prefix);
+            if prefix.len() == text.len()
+                || (line.width > width
+                    && line
+                        .glyphs
+                        .iter()
+                        .take(prefix[..at].chars().count())
+                        .any(|g| g.x + g.advance > width))
+            {
+                return line;
+            }
+
+            count = count.saturating_mul(2);
+        }
+    }
+
     /// Break text into at most `max_lines` lines of `width`, at whitespace
     /// where possible. The last line is ellipsized when text remains.
     pub fn wrap(&self, text: &str, width: f32, max_lines: usize) -> Vec<String> {
@@ -279,7 +316,7 @@ impl<'a> Layout<'a> {
                     return result;
                 }
 
-                let line = self.line(rest);
+                let line = self.wrap_prefix(rest, width);
 
                 if line.width <= width {
                     result.push(rest.to_owned());
@@ -336,3 +373,6 @@ fn break_index(text: &str, line: Line, width: f32) -> usize {
 
     word_break.unwrap_or(fit_end)
 }
+
+#[cfg(test)]
+mod tests;

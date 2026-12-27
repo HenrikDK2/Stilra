@@ -10,7 +10,7 @@ watch = []
 stilra-log.workspace = true
 stilra-color = { workspace = true }
 stilra-font = { workspace = true }
-stilra-os = { workspace = true }
+stilra-os-api = { workspace = true }
 stilra-sys = { workspace = true }
 
 [lints]

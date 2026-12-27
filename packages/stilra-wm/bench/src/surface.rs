@@ -23,8 +23,7 @@ pub(crate) struct Surface {
     pub(super) mode: Mode,
     /// Size from the latest toplevel configure, applied on the next surface configure.
     pending_size: Option<(i32, i32)>,
-    /// Every buffer is still held by the compositor; commit resumes on release.
-    waiting_for_release: bool,
+    pending: Pending,
     /// The first frame was committed.
     started: bool,
     /// `suspended` flag of the latest toplevel configure; changes print `suspended 0|1`.
@@ -33,31 +32,60 @@ pub(crate) struct Surface {
     pub(super) buffer_scale: i32,
 }
 
+/// Echo events are countable even while both buffers are busy. Animation only
+/// needs one outstanding callback, and a resize may replace a blocked redraw.
+#[derive(Default)]
+struct Pending(usize);
+
+impl Pending {
+    fn request(&mut self, mode: Mode) {
+        self.0 = if mode == Mode::Echo {
+            self.0
+                .checked_add(1)
+                .expect("too many pending input events")
+        } else {
+            1
+        };
+    }
+
+    fn drain(&mut self, mut commit: impl FnMut() -> bool) {
+        while self.0 != 0 && commit() {
+            self.0 -= 1;
+        }
+    }
+}
+
 impl Surface {
     /// An input event: commit new content in echo mode.
     pub(super) fn echo(&mut self, queue_handle: &QueueHandle<Self>) {
-        if self.mode == Mode::Echo && self.started && !self.waiting_for_release {
+        if self.mode == Mode::Echo && self.started {
             self.frame(queue_handle);
         }
     }
 
     /// Attach the next free buffer and commit, or wait for a release.
     pub(super) fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
-        let attached = self
-            .buffers
-            .attach(&self.surface)
-            .expect("update frame buffer");
-        self.waiting_for_release = !attached;
+        self.pending.request(self.mode);
+        self.drain(queue_handle);
+    }
 
-        if !attached {
-            return;
-        }
+    fn drain(&mut self, queue_handle: &QueueHandle<Self>) {
+        self.pending.drain(|| {
+            if !self
+                .buffers
+                .attach(&self.surface, self.buffer_scale)
+                .expect("update frame buffer")
+            {
+                return false;
+            }
 
-        if self.mode.animates() {
-            self.surface.frame(queue_handle, ());
-        }
+            if self.mode.animates() {
+                self.surface.frame(queue_handle, ());
+            }
 
-        self.surface.commit();
+            self.surface.commit();
+            true
+        });
     }
 }
 
@@ -77,9 +105,7 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Surface {
     ) {
         state.buffers.release(buffer);
 
-        if state.waiting_for_release {
-            state.frame(queue_handle);
-        }
+        state.drain(queue_handle);
     }
 }
 
@@ -171,7 +197,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         shm,
         mode,
         pending_size: None,
-        waiting_for_release: false,
+        pending: Pending::default(),
         started: false,
         suspended: false,
         buffer_scale,
@@ -180,4 +206,43 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     loop {
         queue.blocking_dispatch(&mut state)?;
     }
+}
+
+#[test]
+fn echo_commits_every_event_across_backpressure() {
+    let mut pending = Pending::default();
+    let mut available = 2usize;
+    let mut commits = 0;
+    let mut submit = || {
+        let Some(left) = available.checked_sub(1) else {
+            return false;
+        };
+
+        available = left;
+        commits += 1;
+        true
+    };
+
+    for _ in 0..20 {
+        pending.request(Mode::Echo);
+        pending.drain(&mut submit);
+    }
+
+    assert_eq!(commits, 2);
+
+    for _ in 0..18 {
+        let mut released = true;
+        pending.drain(|| {
+            if !released {
+                return false;
+            }
+
+            released = false;
+            commits += 1;
+            true
+        });
+    }
+
+    pending.drain(|| panic!("no phantom commits"));
+    assert_eq!(commits, 20);
 }

@@ -8,8 +8,8 @@ const FILES_FROST: Meta = Meta {
     doc: "docs/usage/files.md#opening-files",
     paths: &[
         "packages/stilra-files/main/src/app",
-        "libs/facade/app/src/widget_surface.rs",
-        "libs/facade/app/src/frost.rs",
+        "libs/facade/app/surfaces/src/widget_surface.rs",
+        "libs/facade/app/surfaces/src/frost.rs",
         "libs/toolkit/color/src/theme.rs",
         "packages/stilra-wm/main/src/render/effects",
         "packages/stilra-wm/main/src/render/gpu/scene.rs",

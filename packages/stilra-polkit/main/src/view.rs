@@ -64,6 +64,7 @@ impl Rows {
 #[derive(Clone, Copy, Default)]
 pub struct Layout {
     pub controls: [Rect; 5],
+    pub next_page: Rect,
 }
 
 impl Layout {
@@ -129,11 +130,11 @@ pub fn paint(
         .open_amount(dialog.details.amount())
         .paint(brush, focus(0));
 
-    paint_details(
+    let next_page = paint_details(
         brush,
         row(rows.details + CAPTION_HEIGHT, detail_height),
-        &challenge.action,
-        &challenge.details,
+        dialog,
+        pointer.amount(5),
     );
 
     let identity = row(rows.identity, CONTROL_HEIGHT);
@@ -183,13 +184,38 @@ pub fn paint(
 
     Layout {
         controls: [info, identity, answer, cancel, submit],
+        next_page,
     }
 }
 
-fn paint_details(brush: &mut Brush, area: Rect, action: &str, details: &[String]) {
+const PAGE_ROWS: usize = MAX_DETAIL_ROWS - 1;
+
+impl Dialog {
+    pub(super) fn detail_pages(&self) -> usize {
+        let count = 1 + self.request.challenge.details.len();
+        if count <= MAX_DETAIL_ROWS {
+            1
+        } else {
+            count.div_ceil(PAGE_ROWS)
+        }
+    }
+    fn detail_rows(&self) -> impl Iterator<Item = &str> {
+        let challenge = &self.request.challenge;
+        std::iter::once(challenge.action.as_str())
+            .chain(challenge.details.iter().map(String::as_str))
+            .skip(self.detail_page * PAGE_ROWS)
+            .take(if self.detail_pages() > 1 {
+                PAGE_ROWS
+            } else {
+                MAX_DETAIL_ROWS
+            })
+    }
+}
+
+fn paint_details(brush: &mut Brush, area: Rect, dialog: &Dialog, hover: f32) -> Rect {
     let clip = brush.painter.clip();
     brush.painter.set_clip(clip.intersection(area));
-    let rows = std::iter::once(action).chain(details.iter().map(String::as_str));
+    let rows = dialog.detail_rows();
 
     for (index, line) in rows
         .take((area.height as usize).div_ceil(DETAIL_HEIGHT as usize))
@@ -203,7 +229,33 @@ fn paint_details(brush: &mut Brush, area: Rect, action: &str, details: &[String]
         );
         brush.label_left(line, Style::new(12, 400), row, brush.theme.text2);
     }
+
+    let next = if dialog.detail_pages() > 1 && area.height == MAX_DETAIL_ROWS as i32 * DETAIL_HEIGHT
+    {
+        let row = Rect::new(
+            area.x,
+            area.bottom() - DETAIL_HEIGHT,
+            area.width,
+            DETAIL_HEIGHT,
+        );
+        CredentialDialog::hover(brush, row, 4, hover);
+        brush.label_left(
+            &format!(
+                "Next page  ·  {} / {}  ·  ↑ ↓",
+                dialog.detail_page + 1,
+                dialog.detail_pages()
+            ),
+            Style::new(12, 500),
+            row,
+            brush.theme.accent_text,
+        );
+        row
+    } else {
+        Rect::default()
+    };
+
     brush.painter.set_clip(clip);
+    next
 }
 
 #[cfg(test)]

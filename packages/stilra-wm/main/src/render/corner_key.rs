@@ -188,7 +188,7 @@ impl State {
     /// detection input changed; `buffer` is the commit's shm buffer.
     pub(crate) fn detect_corners(&mut self, index: usize, buffer: Option<&Buffer>) -> Corners {
         let surface = &self.surfaces[index];
-        let probed = surface.image.alpha && surface.has_pixel_corners();
+        let probed = Corners::probe_area(surface).is_some();
         let mapping = buffer
             .filter(|_| probed && surface.corner_key_supported())
             .and_then(|buffer| buffer.read_mapping().ok());

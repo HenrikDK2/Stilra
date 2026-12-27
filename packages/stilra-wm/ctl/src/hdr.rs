@@ -5,7 +5,7 @@ use super::{
     command::{Action, HdrCommand},
 };
 use std::{fmt::Write, path::PathBuf};
-use wm_core::config::HdrMode;
+use wm_settings::config::HdrMode;
 
 #[derive(Clone)]
 pub struct OutputStatus {

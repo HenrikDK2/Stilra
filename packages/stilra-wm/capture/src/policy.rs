@@ -30,7 +30,7 @@ use wayland_server::{
     backend::{ClientData, ClientId, DisconnectReason},
 };
 
-use wm_core::config::{App, Direct, Remember, Screenshare};
+use wm_settings::config::{App, Direct, Remember, Screenshare};
 
 /// What a new direct capture request needs.
 #[derive(Clone, Copy, PartialEq, Eq)]

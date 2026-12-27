@@ -1,4 +1,5 @@
 use super::*;
+use selection::Target;
 use stilra_wlclient::noop_core;
 use wl_data_device_manager::DndAction;
 
@@ -20,24 +21,25 @@ pub(super) fn uri_manager(
 }
 
 impl Client {
-    pub(super) fn paste(&self, connection: &Connection) -> Result<(), Box<dyn std::error::Error>> {
+    pub(super) fn paste(
+        &mut self,
+        queue: &mut wayland_client::EventQueue<Self>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let offer = self.offer.as_ref().ok_or("no clipboard offer")?;
-        let (mut input, output) = std::os::unix::net::UnixStream::pair()?;
-        offer.receive("text/plain".into(), output.as_fd());
-        connection.flush()?;
-        drop(output);
-        let mut text = String::new();
-        input.read_to_string(&mut text)?;
-        eprintln!("pasted {text}");
-
-        Ok(())
+        offer.receive(
+            "text/plain".into(),
+            self.transfers.receive(Target::Clipboard)?.as_fd(),
+        );
+        self.drive_selection(queue)
     }
 
-    pub(super) fn uri_paste(&self, connection: &Connection) -> std::io::Result<()> {
+    pub(super) fn uri_paste(&mut self) -> std::io::Result<()> {
         if let Some(offer) = &self.offer {
             for mime in [URI_LIST, GNOME_FILES] {
-                let payload = receive(offer, mime, connection)?;
-                eprintln!("{mime} {}", payload.lines().collect::<Vec<_>>().join(" "));
+                offer.receive(
+                    mime.into(),
+                    self.transfers.receive(Target::Uri(mime))?.as_fd(),
+                );
             }
         }
 
@@ -64,7 +66,7 @@ impl Client {
         }
     }
 
-    pub(super) fn uri_source_event(&self, event: wl_data_source::Event) {
+    pub(super) fn uri_source_event(&mut self, event: wl_data_source::Event) {
         match event {
             wl_data_source::Event::Send { mime_type, fd } => {
                 let payload = if let Ok(uri) = std::env::var("FLOW_FILE_URI") {
@@ -76,9 +78,10 @@ impl Client {
                 } else {
                     "selected text".into()
                 };
-                std::fs::File::from(fd)
-                    .write_all(payload.as_bytes())
-                    .unwrap();
+
+                self.transfers
+                    .send(fd, payload.as_bytes())
+                    .expect("send clipboard");
             }
             wl_data_source::Event::Action { dnd_action } => {
                 eprintln!("uri source action {dnd_action:?}")
@@ -93,21 +96,6 @@ impl Client {
     }
 }
 
-fn receive(
-    offer: &wl_data_offer::WlDataOffer,
-    mime: &str,
-    connection: &Connection,
-) -> std::io::Result<String> {
-    let (mut input, output) = std::os::unix::net::UnixStream::pair()?;
-    offer.receive(mime.into(), output.as_fd());
-    connection.flush().map_err(std::io::Error::other)?;
-    drop(output);
-    let mut payload = String::new();
-    input.read_to_string(&mut payload)?;
-
-    Ok(payload)
-}
-
 noop_core!(Client: wl_data_offer::WlDataOffer, wl_data_device_manager::WlDataDeviceManager);
 impl Dispatch<wl_data_device::WlDataDevice, ()> for Client {
     fn event(
@@ -119,6 +107,10 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for Client {
         queue: &QueueHandle<Self>,
     ) {
         if let wl_data_device::Event::Selection { id } = event {
+            if let Some(old) = client.offer.take() {
+                old.destroy();
+            }
+
             client.offer = id;
 
             if client.offer.is_some() {
@@ -146,10 +138,11 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for Client {
                 }
                 wl_data_device::Event::Drop => {
                     let offer = client.drag_offer.take().unwrap();
-                    let payload = receive(&offer, URI_LIST, connection).unwrap();
-                    offer.finish();
-                    offer.destroy();
-                    eprintln!("uri dropped {}", payload.trim_end());
+                    let writer = client
+                        .transfers
+                        .receive(Target::Drop(offer.clone()))
+                        .expect("receive drop");
+                    offer.receive(URI_LIST.into(), writer.as_fd());
                 }
                 _ => {}
             }

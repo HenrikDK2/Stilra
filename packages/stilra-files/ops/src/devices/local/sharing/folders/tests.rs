@@ -1,6 +1,6 @@
 use std::{cell::Cell, os::unix::fs::symlink};
 
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 use super::*;
 
@@ -32,7 +32,9 @@ fn a_file_is_read_again_only_after_it_changed() {
         assert_eq!(read().as_str(), "one");
     }
     assert_eq!(reads.get(), 1);
-    stilra_os::AtomicWrite::new(&path).write(b"two").unwrap();
+    stilra_os_api::AtomicWrite::new(&path)
+        .write(b"two")
+        .unwrap();
     assert_eq!((read().as_str(), reads.get()), ("two", 2));
 }
 

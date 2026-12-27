@@ -31,17 +31,18 @@ impl State {
             gpu.core.direct = false;
         }
 
-        self.cancel_gpu_frame();
+        self.retire_gpu_targets_for_dumb();
         gpu.cursor.sync(self, cursor);
         super::display::damage(self);
         crate::render::hdr_surface::plan(self);
         gpu.propagation.apply(self, &mut gpu.caches);
         gpu.merge_dirty(self);
-        gpu.request_mirror(self);
-
         let frame = gpu
             .fit(self)
-            .and_then(|()| gpu.draw(self))
+            .and_then(|()| {
+                gpu.request_mirror(self);
+                gpu.draw(self)
+            })
             .and_then(|(fence, _)| {
                 gpu.core.canvas.completed()?;
                 gpu.core.hold(fence, &self.sync.poll)
@@ -82,6 +83,19 @@ pub(super) fn emulating() -> bool {
 }
 
 impl State {
+    /// An emulated dumb buffer has the same synchronous presentation boundary as KMS.
+    pub(super) fn finish_emulated_frame(&mut self, poll: &stilra_sys::event::Poll) -> Result<()> {
+        if emulating()
+            && let Some(gpu) = &self.render.gpu
+            && gpu.core.pending.is_some()
+        {
+            gpu.core.canvas.completed()?;
+            let refresh = (self.drawn_output().refresh_mhz / 1000).max(1) as u32;
+            self.gpu_complete(poll, refresh)?;
+        }
+        Ok(())
+    }
+
     /// After a mirrored headless frame's fence, copies it into the emulated buffers.
     pub(super) fn present_emulated(&mut self) -> Result<()> {
         #[cfg(feature = "testing")]

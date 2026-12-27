@@ -49,7 +49,7 @@ impl Canvas {
         self.record_host_read_barrier();
 
         let submission = self.slot.submit();
-        if submission.is_ok() {
+        if self.slot.queued() {
             self.commit_layouts();
         }
         self.await_dump(submission, staging)
@@ -58,6 +58,14 @@ impl Canvas {
     /// Synchronous dump of the PQ code image as native XRGB2101010 words;
     /// `None` until an HDR frame was submitted.
     pub fn dump_codes(&mut self) -> Result<Option<Vec<u8>>> {
+        if !self.hdr.as_ref().is_some_and(|stage| stage.written)
+            || self
+                .pq_chain
+                .get(self.current)
+                .is_some_and(|target| target.layout == Layout::Undefined)
+        {
+            return Ok(None);
+        }
         let Some(image) = self.code_image() else {
             return Ok(None);
         };
@@ -81,7 +89,7 @@ impl Canvas {
         self.record_host_read_barrier();
         self.release_pq();
         let submission = self.slot.submit();
-        if submission.is_ok() {
+        if self.slot.queued() {
             self.commit_layouts();
         }
         self.await_dump(submission, staging).map(Some)
@@ -90,7 +98,12 @@ impl Canvas {
     /// Test hook: synchronous dump of PQ swapchain image `index` itself (not the shared
     /// code image `dump_codes` prefers); `None` without a PQ swapchain or index.
     pub fn dump_chain_codes(&mut self, index: usize) -> Result<Option<Vec<u8>>> {
-        let Some(image) = self.pq_chain.get(index).map(|target| target.image) else {
+        let Some(image) = self
+            .pq_chain
+            .get(index)
+            .filter(|target| target.layout != Layout::Undefined)
+            .map(|target| target.image)
+        else {
             return Ok(None);
         };
 
@@ -100,9 +113,8 @@ impl Canvas {
         let size = extent.width as usize * extent.height as usize * BYTES_PER_CODE;
         let graphics = self.target.graphics.clone();
         let staging = Staging::readback(graphics, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
-        let current = std::mem::replace(&mut self.current, index);
-
         self.slot.begin()?;
+        let current = std::mem::replace(&mut self.current, index);
         self.pending_layout = None;
         self.pending_pq_layout = None;
         self.acquire_pq();
@@ -114,7 +126,7 @@ impl Canvas {
         self.record_host_read_barrier();
         self.release_pq();
         let submission = self.slot.submit();
-        if submission.is_ok() {
+        if self.slot.queued() {
             self.commit_layouts();
         }
         self.current = current;

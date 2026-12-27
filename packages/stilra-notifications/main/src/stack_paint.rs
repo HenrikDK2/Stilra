@@ -18,7 +18,11 @@ use stilra_ui::{
 impl Stack {
     /// Fade each translucent card over the physical pixels it covers.
     pub fn fade(&self, pixels: &mut [u32], stride: usize, scale: Scale) {
-        for card in self.cards.iter().filter(|card| card.alpha < 255) {
+        for card in self
+            .cards
+            .iter()
+            .filter(|card| card.alpha > 0 && card.alpha < 255)
+        {
             let area = card.area.scaled(scale);
             fade_rect(
                 pixels,
@@ -44,7 +48,7 @@ impl Stack {
 
     /// Bar fills of cards still fading; painted under the fade so they fade with the card.
     pub fn fading_fills(&self, history: &Notifications, now: Instant) -> Vec<Rect> {
-        self.fills(history, now, |card| card.alpha < 255)
+        self.fills(history, now, |card| card.alpha > 0 && card.alpha < 255)
     }
 
     fn fills(
@@ -184,6 +188,16 @@ impl Stack {
         picked: impl Fn(&Card) -> bool,
     ) {
         for (index, target) in self.targets.iter().enumerate() {
+            if target.command == Command::More
+                && focus.current() == Some(index)
+                && self
+                    .cards
+                    .iter()
+                    .any(|card| card.id == target.card && picked(card))
+            {
+                brush.focus_ring(target.area.inset(4), 8);
+            }
+
             let Some(label) = &target.label else {
                 continue;
             };

@@ -3,10 +3,10 @@
 //! session cost = cold compile × P(built in a session) + calls per session × call latency.
 
 use super::calls::{self, TOOLS};
-use super::rows::{Row, median, time_command, time_ok};
-use super::{hooks, tools};
-use crate::common::repo;
-use std::path::PathBuf;
+use super::rows::{Row, median, time_ok, time_usage};
+use super::tools;
+use crate::common::{persist::Scratch, repo};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const SAMPLES: usize = 10;
@@ -27,68 +27,51 @@ fn latency(mut run: impl FnMut() -> Result<f64, String>) -> Result<f64, String> 
     Ok(median(&mut samples))
 }
 
-fn script(name: &str, args: &[&str]) -> Command {
-    let mut command = Command::new(repo::root().join("tools/scripts/dev").join(name));
-    command.args(args).current_dir(repo::root());
+fn script(root: &Path, name: &str, args: &[&str]) -> Command {
+    let mut command = Command::new(root.join("tools/scripts/dev").join(name));
+    command.args(args).current_dir(root);
 
     command
 }
 
+fn run_wrapper(root: &Path) -> Result<f64, String> {
+    time_ok(&mut script(root, "run", &["speed-session", "--", "true"]))
+}
+
 /// Per-call latency of each tool, in `TOOLS` order.
-fn latencies() -> [Result<f64, String>; 6] {
-    let hook = std::fs::read_to_string(".claude/settings.json")
-        .ok()
-        .and_then(|s| {
-            hooks::commands(&s)
-                .into_iter()
-                .find(|c| c.contains("hook-pre"))
-        });
+fn latencies() -> [Result<f64, String>; 4] {
+    let root = repo::root();
 
     [
-        match hook {
-            Some(command) => latency(|| hooks::run_once(&command)),
-            None => Err("no hook-pre command in .claude/settings.json".into()),
-        },
-        latency(|| {
-            time_ok(&mut script(
-                "ctx",
-                &["outline", "tools/dev/src/speed/rows.rs"],
-            ))
-        }),
-        latency(|| time_ok(&mut script("q", &["true"]))),
-        latency(|| time_ok(&mut script("dev", &["true"]))),
+        latency(|| run_wrapper(root)),
+        latency(|| time_ok(&mut script(root, "dev", &["true"]))),
         latency(|| time_ok(&mut tools::dev(&["just", "lint"]))),
-        latency(|| time_command(&mut script("stilra-dev", &["--help"]), None)),
+        latency(|| time_usage(&mut script(root, "stilra-dev", &["--help"]))),
     ]
 }
 
-/// Cold build of a tool crate: `cargo clean -p`, then `cargo build -p`, through a copy of the
-/// running binary so the dev wrapper does not rebuild it behind the timer.
-fn cold_dev() -> Result<f64, String> {
-    cold_crate("stilra-dev")
-}
-
-fn cold_crate(package: &str) -> Result<f64, String> {
-    let copy = repo::root().join(".target/speed/stilra-dev-run");
-    let io = |e: std::io::Error| format!("{}: {e}", copy.display());
-
-    std::fs::create_dir_all(copy.parent().unwrap_or(repo::root())).map_err(io)?;
-    std::fs::copy(std::env::current_exe().map_err(io)?, &copy).map_err(io)?;
-    let run = |args: &[&str]| {
-        let mut command = tools::dev(args);
-        command.env("STILRA_DEV_BIN", &copy);
-
-        time_ok(&mut command)
-    };
-
-    run(&["cargo", "clean", "-p", package])?;
-
-    run(&["cargo", "build", "--locked", "--quiet", "-p", package])
+/// Cold build of the developer tool with private Cargo output.
+fn cold_dev(root: &Path) -> Result<f64, String> {
+    let scratch = Scratch::new(&std::env::temp_dir(), "stilra-speed-build")
+        .map_err(|error| format!("speed build directory: {error}"))?;
+    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut command = script(
+        root,
+        "dev",
+        &["cargo", "build", "--locked", "--quiet", "-p", "stilra-dev"],
+    );
+    command
+        .env("STILRA_DEV_BIN", executable)
+        .env("CARGO_TARGET_DIR", scratch.path())
+        .env("CARGO_BUILD_BUILD_DIR", scratch.path());
+    time_ok(&mut command)
 }
 
 /// Cold build of the launcher: the plain rustc line of tools/scripts/dev/lib/launcher.
 fn cold_launcher() -> Result<f64, String> {
-    let out = repo::root().join(".target/speed/stilra-launcher-cold");
+    let scratch = Scratch::new(&std::env::temp_dir(), "stilra-speed-launcher")
+        .map_err(|error| format!("speed launcher directory: {error}"))?;
+    let out = scratch.path().join("stilra-launcher");
     let mut command = Command::new("rustc");
     command
         .args([
@@ -103,10 +86,7 @@ fn cold_launcher() -> Result<f64, String> {
         .args(["--crate-type", "bin", "-o"])
         .arg(&out)
         .arg(repo::root().join("tools/launcher/src/main.rs"));
-    let seconds = time_ok(&mut command);
-    let _ = std::fs::remove_file(out);
-
-    seconds
+    time_ok(&mut command)
 }
 
 fn transcripts() -> PathBuf {
@@ -123,18 +103,51 @@ pub fn measure() -> Vec<Row> {
     } else {
         format!("calls avg of {sessions} transcripts")
     };
-    let latencies = latencies();
+
+    let chances = [DEV_CRATE, LAUNCHER_CRATE].map(|(_, paths)| calls::built_probability(paths));
+    session_rows(
+        calls,
+        &source,
+        latencies(),
+        [cold_dev(repo::root()), cold_launcher()],
+        chances,
+    )
+}
+
+fn session_rows(
+    calls: [f64; 4],
+    source: &str,
+    latencies: [Result<f64, String>; 4],
+    compiles: [Result<f64, String>; 2],
+    chances: [f64; 2],
+) -> Vec<Row> {
     let groups = [DEV_CRATE, LAUNCHER_CRATE];
-    let compiles = [cold_dev(), cold_launcher()];
-    let chances = groups.map(|(_, paths)| calls::built_probability(paths));
     let mut rows = Vec::new();
     let mut total = 0.0;
     let mut counted = [false; 2];
 
     for (i, (tool, latency)) in TOOLS.iter().zip(&latencies).enumerate() {
+        let metric = format!("session {tool}");
+        // The run wrapper has its own rustc build outside both Cargo groups.
+        if *tool == "run" {
+            match latency {
+                Ok(seconds) => {
+                    let cost = calls[i] * seconds;
+                    let note = format!(
+                        "{:.0} calls x {seconds:.3}s (latency only); {source}",
+                        calls[i]
+                    );
+                    total += cost;
+                    rows.push(Row::new(metric, cost, note));
+                }
+                Err(error) => rows.push(Row::failed(metric, error.clone())),
+            }
+
+            continue;
+        }
+
         let group = usize::from(*tool == "launcher");
         let (name, _) = groups[group];
-        let metric = format!("session {tool}");
 
         match (latency, &compiles[group]) {
             (Ok(latency), Ok(compile)) => {
@@ -164,4 +177,59 @@ pub fn measure() -> Vec<Row> {
     ));
 
     rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::common::testing::TempDir;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn executable(root: &TempDir, name: &str, body: &str) {
+        let path = root.write(name, format!("#!/bin/sh\nset -eu\n{body}\n"));
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    #[test]
+    fn session_timings_run_current_commands_and_leave_shared_outputs_alone() {
+        let root = TempDir::new("speed-session");
+        let sentinel = root.write(".target/retained", "shared output");
+        executable(
+            &root,
+            "tools/scripts/dev/run",
+            "test \"$*\" = 'speed-session -- true'\nprintf 'run\\n' >> invocations\nexec \"$3\"",
+        );
+        executable(
+            &root,
+            "tools/scripts/dev/dev",
+            "test \"$*\" = 'cargo build --locked --quiet -p stilra-dev'\ntest -d \"$CARGO_TARGET_DIR\"\ntest \"$CARGO_TARGET_DIR\" = \"$CARGO_BUILD_BUILD_DIR\"\ntest \"$CARGO_TARGET_DIR\" != \"$PWD/.target\"\nprintf '%s' \"$CARGO_TARGET_DIR\" > target-path\nprintf 'build\\n' >> invocations",
+        );
+
+        run_wrapper(root.path()).unwrap();
+        cold_dev(root.path()).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(root.join("invocations")).unwrap(),
+            "run\nbuild\n"
+        );
+        let target_path = std::fs::read_to_string(root.join("target-path")).unwrap();
+        assert!(!Path::new(&target_path).exists());
+        assert_eq!(std::fs::read_to_string(sentinel).unwrap(), "shared output");
+    }
+
+    #[test]
+    fn standalone_run_only_pays_for_calls_even_if_the_dev_build_fails() {
+        let rows = session_rows(
+            [3.0, 1.0, 2.0, 1.0],
+            "fixture",
+            [Ok(0.5), Ok(1.0), Ok(2.0), Ok(0.25)],
+            [Err("build failed".into()), Ok(4.0)],
+            [1.0, 0.5],
+        );
+        assert_eq!(rows[0].metric, "session run");
+        assert_eq!(rows[0].seconds, 1.5);
+        assert!(rows[0].note.contains("latency only"));
+        assert_eq!(rows[1].seconds, -1.0);
+        assert_eq!(rows[3].seconds, 2.25);
+        assert_eq!(rows[4].seconds, 3.75);
+    }
 }

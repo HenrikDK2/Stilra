@@ -13,10 +13,11 @@ use std::io::Result;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::ptr::null;
 use std::rc::Rc;
-use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, import_sync_file, sync_file_ready};
+use stilra_sys_dmabuf::dmabuf::sync_file_ready;
 
 #[cfg(test)]
 mod tests;
+mod wait;
 
 /// `VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT`: the only stage reading client images.
 pub(super) const FRAGMENT_SHADER: u32 = 0x80;
@@ -102,7 +103,7 @@ pub(super) struct DmabufFrame {
     acquired: Vec<Acquired>,
     /// Semaphores of `sync` the submission waits on, from the front.
     waiting: usize,
-    /// Wait stage per waited semaphore; all `FRAGMENT_SHADER`.
+    /// Wait stage per waited semaphore; including the ownership acquire.
     stages: Vec<u32>,
     pub profile_dependencies: Vec<Dependency>,
     /// Unready client write fences this frame waits on, for pacing.
@@ -160,85 +161,6 @@ impl DmabufFrame {
         (&semaphores[..self.waiting], &self.stages)
     }
 
-    /// Makes the next submission wait for the client's pending writes to
-    /// `texture`. Signalled fences cost no semaphore.
-    fn wait_for_writes(
-        &mut self,
-        graphics: &Rc<QuadPipelines>,
-        texture: &DmabufTexture,
-        writes: WriteFence<'_>,
-        surface: u32,
-    ) -> Result<()> {
-        let fence = match writes {
-            WriteFence::Implicit => export_sync_file(texture.0.fd(), Access::Read)?,
-            WriteFence::Explicit(Some(fence)) => fence.try_clone_to_owned()?,
-            WriteFence::Explicit(None) => return Ok(()),
-        };
-
-        if sync_file_ready(fence.as_fd())? {
-            return Ok(());
-        }
-
-        // opt-switch: owner=lead since=2026-12-16
-        if stilra_sys::opt!("lead-excl-client-wait") && self.client_waits.len() < 8 {
-            stilra_sys::opt_active!("lead-excl-client-wait");
-            self.client_waits.extend(fence.try_clone().ok());
-        }
-
-        let dependency =
-            (self.profile && self.profile_dependencies.len() < 32).then(|| Dependency {
-                surface,
-                observed_ns: stilra_sys::time::monotonic_ns(),
-                fence: fence.try_clone().ok(),
-            });
-
-        if self.sync.is_none() {
-            let device = &graphics.device;
-            let functions = CopyFns::load(device.instance.functions.device_proc, device.device)?;
-
-            self.sync = Some(Sync {
-                graphics: graphics.clone(),
-                functions,
-                semaphores: Vec::new(),
-            });
-        }
-
-        let sync = self.sync.as_mut().expect("created above");
-        let device = &sync.graphics.device;
-
-        if self.waiting == sync.semaphores.len() {
-            let mut semaphore = std::ptr::null_mut();
-
-            // SAFETY: create info and output live through the call; `Sync`
-            // destroys the semaphore after the canvas drained its submissions.
-            unsafe {
-                check(
-                    (device.functions.semaphore)(
-                        device.device,
-                        &SemaphoreCreateInfo::default(),
-                        null(),
-                        &mut semaphore,
-                    ),
-                    "vkCreateSemaphore",
-                )?;
-            }
-
-            sync.semaphores.push(semaphore);
-        }
-
-        import_wait(
-            device,
-            &sync.functions,
-            sync.semaphores[self.waiting],
-            fence,
-        )?;
-        self.waiting += 1;
-        self.stages.push(FRAGMENT_SHADER);
-        self.profile_dependencies.extend(dependency);
-
-        Ok(())
-    }
-
     /// Records the release of every drawn dma-buf back to its foreign owner.
     /// Call outside a render pass, after the last draw.
     pub fn release(&self, graphics: &QuadPipelines, command: Handle) {
@@ -270,12 +192,12 @@ impl DmabufFrame {
 
     /// Publishes `completion` as an implicit read fence on every drawn dma-buf,
     /// so client writes wait for the frame.
-    pub fn publish(&self, completion: BorrowedFd<'_>) {
+    pub fn publish(&self, completion: BorrowedFd<'_>) -> Result<()> {
+        let mut result = Ok(());
         for acquired in &self.acquired {
-            // Best effort: the buffer stays unreleased until the frame completes,
-            // so a failed import only loses protection against misbehaving clients.
-            let _ = import_sync_file(acquired.texture.0.fd(), Access::Read, completion);
+            result = result.and(acquired.texture.0.image.storage.publish(completion));
         }
+        result
     }
 }
 
@@ -315,9 +237,10 @@ impl Uploads<'_> {
     pub fn dmabuf(&mut self, id: u32, texture: &DmabufTexture, draw: DmabufDraw<'_>) -> Result<()> {
         let canvas = &mut self.canvas;
 
-        canvas.remove_texture(id);
-        if !canvas.dmabufs.sampled.contains(&id) {
-            canvas.dmabufs.sampled.push(id);
+        if !Rc::ptr_eq(canvas.device(), &texture.0.graphics.device) {
+            return Err(std::io::Error::other(
+                "dma-buf belongs to another Vulkan device",
+            ));
         }
 
         let existing = canvas
@@ -337,6 +260,10 @@ impl Uploads<'_> {
                 .wait_for_writes(&graphics, texture, draw.writes, id)?;
         }
 
+        canvas.remove_texture(id);
+        if !canvas.dmabufs.sampled.contains(&id) {
+            canvas.dmabufs.sampled.push(id);
+        }
         let acquired = if let Some(index) = existing {
             if is_implicit {
                 canvas.dmabufs.acquired[index].waited_implicit = true;
@@ -357,12 +284,12 @@ impl Uploads<'_> {
 
             // SAFETY: the upload phase records outside a render pass. The foreign
             // owner left the image in GENERAL layout; the wait above covers the
-            // fragment stage this acquire synchronizes with.
+            // ownership transfer before the fragment shader samples it.
             unsafe {
                 record(
                     &graphics,
                     canvas.slot.command,
-                    (FRAGMENT_SHADER, FRAGMENT_SHADER),
+                    (super::external::PRODUCER_FENCE_WAIT_STAGE, FRAGMENT_SHADER),
                     &barrier,
                 )
             };

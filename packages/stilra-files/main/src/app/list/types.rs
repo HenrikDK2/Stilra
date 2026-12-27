@@ -12,7 +12,7 @@ use stilra_desktop::{FileCategory, file_category};
 
 /// Longest key kept; longer extensions use the built-in category glyph.
 const KEY_BYTES: usize = 40;
-/// Distinct keys remembered per session, bounding the map and worker batches.
+/// Distinct keys requested per listing, bounding the map and worker batches.
 const MAX_KEYS: usize = 512;
 /// Keys per worker task, so a first listing shows common types quickly.
 const BATCH: usize = 32;
@@ -20,13 +20,20 @@ const BATCH: usize = 32;
 /// What a key resolved to.
 struct Resolved {
     category: FileCategory,
-    art: Option<Arc<str>>,
+    art: Option<Artwork>,
+}
+
+// The painter retains a strong reference for each cached raster. A weak
+// reference detects eviction without adding another owner of those rasters.
+struct Artwork {
+    name: Box<str>,
+    retained: std::sync::Weak<str>,
 }
 
 #[derive(Default)]
 pub(in crate::app) struct FileTypes {
     known: HashMap<Box<str>, Resolved>,
-    asked: HashSet<Box<str>>,
+    requested: HashSet<Box<str>>,
 }
 
 /// The lowercase lookup key: `.ext` for a name with an extension, otherwise the
@@ -69,7 +76,9 @@ impl FileTypes {
         let resolved = key(name, &mut buffer).and_then(|key| self.known.get(key));
 
         match resolved {
-            Some(Resolved { category, art }) => (art.as_deref(), glyph(*category)),
+            Some(Resolved { category, art }) => {
+                (art.as_ref().map(|art| art.name.as_ref()), glyph(*category))
+            }
             None => (None, glyph(file_category(name))),
         }
     }
@@ -77,23 +86,33 @@ impl FileTypes {
     /// Keys of `names` not yet asked about, in batches ready for a worker.
     pub fn unresolved(&mut self, names: impl Iterator<Item = impl AsRef<str>>) -> Vec<Vec<String>> {
         let mut fresh: Vec<String> = Vec::new();
+        let asked = &mut self.requested;
+        asked.clear();
 
         for name in names {
             let name = name.as_ref();
             let mut buffer = [0; KEY_BYTES];
 
-            if self.asked.len() >= MAX_KEYS {
+            if asked.len() >= MAX_KEYS {
                 break;
             }
 
             if let Some(key) = key(name, &mut buffer)
-                && !self.asked.contains(key)
+                && !asked.contains(key)
             {
-                self.asked.insert(key.into());
-                fresh.push(key.to_owned());
+                asked.insert(key.into());
+                if self.known.get(key).is_none_or(|resolved| {
+                    resolved
+                        .art
+                        .as_ref()
+                        .is_some_and(|art| art.retained.strong_count() == 0)
+                }) {
+                    fresh.push(key.to_owned());
+                }
             }
         }
 
+        self.known.retain(|key, _| asked.contains(key));
         fresh.chunks(BATCH).map(<[String]>::to_vec).collect()
     }
 
@@ -102,7 +121,14 @@ impl FileTypes {
         let mut art = Vec::new();
 
         for resolved in types {
-            let name = resolved.art.as_ref().map(|art| art.name().clone());
+            if !self.requested.contains(resolved.key.as_str()) {
+                continue;
+            }
+
+            let name = resolved.art.as_ref().map(|art| Artwork {
+                name: art.name().as_ref().into(),
+                retained: Arc::downgrade(art.name()),
+            });
             self.known.insert(
                 resolved.key.into(),
                 Resolved {
@@ -115,4 +141,48 @@ impl FileTypes {
 
         art
     }
+}
+
+#[test]
+fn later_and_returning_types_can_request_evicted_art() {
+    let mut types = FileTypes::default();
+    let batch = types.unresolved((0..MAX_KEYS).map(|i| format!("x.{i}")));
+    assert_eq!(batch.iter().map(Vec::len).sum::<usize>(), MAX_KEYS);
+    for key in ["later.pdf", "x.0"] {
+        assert_eq!(types.unresolved([key, key].into_iter()).concat().len(), 1);
+    }
+}
+
+#[test]
+fn resolved_generic_type_is_not_requeued_on_reload() {
+    let mut types = FileTypes::default();
+    types.known.insert(
+        ".txt".into(),
+        Resolved {
+            category: FileCategory::Text,
+            art: None,
+        },
+    );
+    assert!(types.unresolved(["note.txt"].into_iter()).is_empty());
+}
+#[test]
+fn reload_only_requeues_evicted_artwork() {
+    let mut types = FileTypes::default();
+    let cached: Arc<str> = "text-plain".into();
+    types.known.insert(
+        ".txt".into(),
+        Resolved {
+            category: FileCategory::Text,
+            art: Some(Artwork {
+                name: cached.as_ref().into(),
+                retained: Arc::downgrade(&cached),
+            }),
+        },
+    );
+    assert!(types.unresolved(["a.txt"].into_iter()).is_empty());
+    drop(cached);
+    assert_eq!(
+        types.unresolved(["a.txt", "b.txt"].into_iter()).concat(),
+        [".txt"]
+    );
 }

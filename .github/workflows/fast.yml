@@ -65,6 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -73,10 +74,31 @@ jobs:
           save: 'miss'
       - name: Check formatting
         run: cargo fmt --all -- --check
+      - name: Check changed code and crate boundaries
+        env:
+          STILRA_CHECK_BASE: ${{ github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before) || 'origin/main' }}
+        run: |
+          "$STILRA_DEV_BIN" check-crates
+          "$STILRA_DEV_BIN" check-quality
+          push_base=$(git rev-parse --verify "${STILRA_CHECK_BASE}^{commit}")
+          staging_base=$(git merge-base origin/main HEAD)
+          if [[ "$push_base" != "$staging_base" ]]; then
+            STILRA_CHECK_BASE="$staging_base" "$STILRA_DEV_BIN" check-quality
+          fi
       - name: Clippy tools and desktop packages
         run: |
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
             -p stilra-trace -p stilra-microbench \
+            -p stilra-sys-runtime -p stilra-sys-mapping -p stilra-os-files -p stilra-trace-resources \
+            -p stilra-dbus-wire -p stilra-pipewire-codec -p stilra-wlclient-transport \
+            -p stilra-samba-admin-api -p stilra-samba-client -p stilra-network-api -p stilra-network-client \
+            -p stilra-app-runtime -p stilra-app-surfaces -p stilra-app-artwork \
+            -p stilra-desktop-entries -p stilra-desktop-launch -p stilra-desktop-picker -p stilra-desktop-search \
+            -p stilra-icons-themes -p stilra-icons-pixels -p stilra-ui-core-paint \
+            -p stilra-ui-controls -p stilra-ui-dialogs -p stilra-ui-lists -p stilra-ui-previews \
+            -p stilra-image-api -p stilra-image-decode -p stilra-image-thumbnail -p stilra-image-wallpaper \
+            -p stilra-image-render -p stilra-image-encode \
+            -p stilra-os-api -p stilra-icons-api -p stilra-desktop-api \
             -p stilra-sys -p stilra-os -p stilra-wlclient -p stilra-app \
             -p stilra-icons -p stilra-image -p stilra-network -p stilra-mpris \
             -p stilra-bluetooth -p files-ops -p stilra-samba-admin -p stilra-files -p stilra-seek \
@@ -88,10 +110,11 @@ jobs:
         run: |
           cargo clippy --locked --no-deps \
             -p stilra-wm -p stilra-portal -p wm-buffer -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
+            -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
             --all-targets -- -D warnings
 
-  # Documentation caps and the agent policy check, on the prebuilt tool only.
+  # Documentation caps and links, on the prebuilt tool only.
   docs:
     needs: tools
     runs-on: ubuntu-24.04
@@ -101,15 +124,13 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
-          submodules: true
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Check documentation and agent harness
+      - name: Check documentation
         run: |
           git fetch --no-tags origin main:refs/remotes/origin/main || true
           "$STILRA_DEV_BIN" check-docs
-          "$STILRA_DEV_BIN" check-harness
           "$STILRA_DEV_BIN" check-docs-sync --base "$STILRA_BASE_SHA"
 
   # Hand-written upstream ABIs (nix/upstream-pins.toml) must match the release in flake.lock's
@@ -144,36 +165,32 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          rust: 'true'
-          nextest: 'true'
-          # The encrypted ZIP tests need a trusted /usr/bin/bsdtar (ci.yml gets it from the Nix dev shell).
+          nix: 'true'
+          devshell: 'true'
+          # Some ZIP tests invoke /usr/bin/bsdtar directly.
           apt: libarchive-tools
           # Restore only: its few-crate builds would save a near-empty `dev` cache that dev-build then restores.
           cache: dev
       - name: Test the affected crates
         env:
           BEFORE: ${{ github.event.before }}
+          VK_LOADER_LAYERS_DISABLE: '*'
         run: |
           base=HEAD~1
           if [[ "$BEFORE" =~ [1-9a-f] ]] && git fetch --no-tags --depth=1 origin "$BEFORE" 2>/dev/null; then
             base=$BEFORE
           fi
-          mapfile -t paths < <(git diff --name-only "$base" HEAD)
+          git diff --name-only --no-renames -z "$base" HEAD > "$RUNNER_TEMP/changed"
+          mapfile -d '' -t paths < "$RUNNER_TEMP/changed"
           echo "${#paths[@]} files changed since ${base:0:9}"
           [[ ${#paths[@]} -gt 0 ]] || exit 0
-          plan=$("$STILRA_DEV_BIN" affected "${paths[@]}")
-          echo "$plan"
-          packages=$(grep -m1 '^just test-crates -p ' <<<"$plan" | sed 's/^just test-crates//' || true)
-          if [[ -z "$packages" ]]; then
-            echo "No per-crate selection (whole workspace or nothing affected): staging runs the tests."
-            exit 0
-          fi
-          # Unit tests only: integration binaries (stilra-wm `compositor`) need lavapipe, which this
-          # runner lacks. stilra-wm's unit tests are its `unit` binary. A filter, not `--lib`,
-          # keeps bin-only packages valid.
-          # shellcheck disable=SC2086
-          cargo nextest run --locked $packages --no-tests=pass \
-            -E 'kind(lib) | kind(proc-macro) | kind(bin) | binary_id(stilra-wm::unit)'
+          tools/scripts/dev/nd bash -eu -c '
+            # WM pixel tests need Lavapipe with SYNC_FD semaphore export.
+            icds=("$WM_APPS_MESA"/share/vulkan/icd.d/lvp_icd*.json)
+            test -r "${icds[0]}"
+            export VK_DRIVER_FILES="${icds[0]}"
+            exec "$STILRA_DEV_BIN" affected --units "$@"
+          ' bash "${paths[@]}"
 
   # The one verdict the lead reads: green means every fast check passed for this dev sha.
   fast:

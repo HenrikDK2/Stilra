@@ -32,8 +32,8 @@ const ROUTES: &[(&str, &[&str])] = &[
         "packages/stilra-wm/main/src/handlers/session/session_lock.rs",
         &[SESSION_LOCK],
     ),
-    ("libs/facade/app/src/lock_watch", &[SESSION_LOCK]),
-    ("libs/facade/app/src/lock_watch.rs", &[SESSION_LOCK]),
+    ("libs/facade/app/runtime/src/lock_watch", &[SESSION_LOCK]),
+    ("libs/facade/app/runtime/src/lock_watch.rs", &[SESSION_LOCK]),
     ("packages/stilra-polkit", UI_SESSION),
     ("packages/stilra-wm/portal-picker", UI_CAPTURE),
     ("packages/stilra-wm/portal", UI_CAPTURE),
@@ -41,10 +41,10 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/flow-client", &[WINDOWING]),
     ("packages/stilra-wm/journey", TESTING),
     ("packages/stilra-wm/core", &[WINDOWING]),
-    ("packages/stilra-wm/core/src/keymap.rs", INPUT),
-    ("packages/stilra-wm/core/src/pixels.rs", RENDERING),
-    ("packages/stilra-wm/core/src/damage.rs", RENDERING),
-    ("packages/stilra-wm/core/src/trace.rs", TRACE),
+    ("packages/stilra-wm/core/api/src/keymap.rs", INPUT),
+    ("packages/stilra-wm/core/api/src/pixels.rs", RENDERING),
+    ("packages/stilra-wm/core/api/src/damage.rs", RENDERING),
+    ("packages/stilra-wm/core/api/src/trace.rs", TRACE),
     ("packages/stilra-wm/input", INPUT),
     ("packages/stilra-wm/xwayland", &[WINDOWING]),
     ("packages/stilra-wm/session", SESSION),
@@ -160,8 +160,8 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/support/fixtures", PERFORMANCE),
     ("libs/support/log", &[DIAGNOSTICS]),
     ("libs/support/trace", TRACE),
-    ("libs/support/trace/src/profile/resources", MEMORY),
-    ("libs/support/trace/src/profile/resources.rs", MEMORY),
+    ("libs/support/trace/resources/src/resources", MEMORY),
+    ("libs/support/trace/resources/src/resources.rs", MEMORY),
     ("libs/support/test", TESTING),
     ("libs/support/unit", TESTING),
     ("libs/support/unit-macros", TESTING),
@@ -170,11 +170,10 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/support/journey-boot", TESTING),
     ("libs/support/wm-control", TESTING),
     ("tools", TOOLING),
-    ("tools/dev/src/checks/harness.rs", CONTEXT),
     ("tools/dev/src/ops/agent_paths.rs", CONTEXT),
     ("tools/dev/src/ops/agent_routes.rs", CONTEXT),
-    ("tools/dev/tests/harness.rs", CONTEXT),
     ("tools/dev/src/ops/docs.rs", &[SOURCE_MAP]),
+    ("tools/dev/src/ops/layout_tests.rs", &[SOURCE_MAP]),
     ("tools/bench", PERFORMANCE),
     ("tools/bench/src/stress/hidden", HIDDEN_WORKSPACE),
     ("tools/bench/src/stress/hidden.rs", HIDDEN_WORKSPACE),
@@ -244,4 +243,12 @@ pub fn select(path: &str) -> Vec<&'static str> {
         .filter(|(prefix, _)| path == *prefix || beneath(path, prefix) || beneath(prefix, path))
         .flat_map(|(_, docs)| docs.iter().copied())
         .collect()
+}
+
+#[test]
+fn seek_and_layout_queries_select_their_owning_guides() {
+    assert!(select("packages/stilra-launcher/main/src/main.rs").contains(&CAPTURE));
+    assert!(select("tools/dev/src/ops/layout_tests.rs").contains(&SOURCE_MAP));
+    assert!(select("packages/stilra-wm/journey/src/host.rs").contains(&TESTING[0]));
+    assert!(select("libs/support/fixtures/src/lib.rs").contains(&PERFORMANCE[0]));
 }

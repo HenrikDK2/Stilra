@@ -42,7 +42,23 @@ impl App {
             | PointerEvent::Move { x, y }
             | PointerEvent::Button { x, y, .. } => Some((x as i32, y as i32)),
             PointerEvent::Leave => None,
-            PointerEvent::Scroll { .. } | PointerEvent::Pinch { .. } => return,
+            PointerEvent::Scroll {
+                vertical, notches, ..
+            } => {
+                if self.screens.content() == Some(output)
+                    && scroll_session(
+                        &mut self.sessions.menu,
+                        self.sessions.list.len(),
+                        if vertical == 0. { notches.1 } else { vertical },
+                    )
+                {
+                    self.screens.invalidate_content();
+                    self.refresh_sign_in_cursor();
+                }
+
+                return;
+            }
+            PointerEvent::Pinch { .. } => return,
         };
 
         // The other monitors show nothing to point at or to click.
@@ -222,4 +238,37 @@ fn visible_submit_replaces_the_text_cursor_only_when_enabled() {
     assert!(hit(true, true) == PointerHit::Action((1, PointerTarget::Control(Control::Submit))));
     assert!(hit(true, false) == PointerHit::None);
     assert!(cursor(PointerHit::Text) == PointerHit::Text);
+}
+
+fn scroll_session(menu: &mut Option<usize>, count: usize, vertical: f64) -> bool {
+    let Some(cursor) = menu else {
+        return false;
+    };
+
+    let old = *cursor;
+    if vertical > 0. {
+        *cursor = cursor.saturating_add(1).min(count.saturating_sub(1));
+    } else if vertical < 0. {
+        *cursor = cursor.saturating_sub(1);
+    }
+    old != *cursor
+}
+
+#[test]
+fn scrolling_reaches_later_session_hit_targets() {
+    for (width, height) in [(800, 600), (480, 380)] {
+        let layout = sign_in::Layout::new(width, height, false);
+        let mut menu = Some(0);
+        for _ in 0..8 {
+            assert!(scroll_session(&mut menu, 9, 1.));
+        }
+
+        assert!(
+            (0..height)
+                .any(|y| (0..width).any(|x| layout.session_at(x, y, menu.unwrap(), 9) == Some(8)))
+        );
+        assert!(!scroll_session(&mut menu, 9, 1.));
+        assert!(scroll_session(&mut menu, 9, -1.));
+        assert_eq!(menu, Some(7));
+    }
 }

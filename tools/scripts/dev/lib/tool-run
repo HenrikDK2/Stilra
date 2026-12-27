@@ -6,7 +6,7 @@
 tool_run() {
   local tool=$1; shift
   local root=$_tr_root bin
-  bin=${CARGO_TARGET_DIR:-$root/.target}/debug/stilra-$tool
+  bin=${CARGO_TARGET_DIR:-$root/.target}/stilra-host/stilra-$tool
   if [[ -x $bin ]]; then
     if [[ -n ${1:-} ]] && tool_stale "$root" "$bin"; then
       if tool_judges "$1"; then
@@ -21,6 +21,10 @@ tool_run() {
     fi
     exec "$bin" "$@"
   fi
+  # A manually built development binary can answer without a second download.
+  # Never clean it during a refresh: tests may have already selected it.
+  local manual=${CARGO_TARGET_DIR:-$root/.target}/debug/stilra-$tool
+  if [[ -x $manual ]] && ! tool_stale "$root" "$manual"; then exec "$manual" "$@"; fi
   mkdir -p "${bin%/*}" 2>/dev/null
   if "$root/tools/scripts/dev/lib/tool-fetch" "$tool" "$root" "$bin"; then exec "$bin" "$@"; fi
   # The launcher attests an unredirected compiler: build host tools without sccache.
@@ -37,21 +41,22 @@ tool_judges() {
   esac
 }
 
-# Whether a source is newer than the binary and its last refresh. The launcher keeps a binary whose
-# sources only got a new mtime; the stamp ends that search.
+# Directory timestamps cover removals. A refresh starts before its
+# replacement binary exists, so never let that binary mask a later edit.
 tool_stale() {
-  local root=$1 bin=$2 srcs newer
-  srcs=(tools/dev/src tools/dev/Cargo.toml tools/common libs/platform/file-uri Cargo.lock)
-  newer=(-newer "$bin")
-  [[ ! -f $bin.refreshed ]] || newer+=(-newer "$bin.refreshed")
-  [[ -n $(find "${srcs[@]/#/$root/}" -type f "${newer[@]}" -print -quit 2>/dev/null) ]]
+  local root=$1 bin=$2 since=$2 changed
+  local srcs=(tools/dev tools/common libs/platform/file-uri Cargo.toml Cargo.lock
+              .cargo/config.toml nix/rust-toolchain.toml tools/scripts/dev/mold-linker)
+  [[ ! -f $bin.refreshed ]] || since=$bin.refreshed
+  changed=$(find "${srcs[@]/#/$root/}" \( -newer "$since" -o -cnewer "$since" \) -print -quit) || return 0
+  [[ -n $changed ]]
 }
 
 # Refresh in the foreground, after a refresh that is already running.
 tool_wait() {
   local tool=$1 root=$2 bin=$3 log
   echo "stilra-$tool: its sources changed; building it first" >&2
-  if ! log=$( { flock 9; ! tool_stale "$root" "$bin" || tool_refresh "$tool" "$root" "$bin"; } \
+  if ! log=$( { flock 9 && { ! tool_stale "$root" "$bin" || tool_refresh "$tool" "$root" "$bin"; }; } \
     9>"$bin.refresh-lock" </dev/null 2>&1); then
     printf '%s\nstilra-%s: the build failed, and an older one gives no verdict\n' "$log" "$tool" >&2
     return 1
@@ -61,10 +66,14 @@ tool_wait() {
 # Holds descriptor 9 as the lock. Edits made during the refresh stay newer than its stamp.
 tool_refresh() {
   local tool=$1 root=$2 bin=$3 started code=0
-  started=$(date +%s.%N)
+  started=$(date +%s.%N) || return 1
   unset RUSTC_WRAPPER CARGO_INCREMENTAL
   "$root/tools/scripts/dev/lib/tool-fetch" "$tool" "$root" "$bin" ||
     "$root/tools/scripts/dev/lib/launcher" "$root" "stilra-$tool" --help || code=$?
   # `--help` prints the usage and exits 2; the launcher and Cargo fail with other codes.
-  [[ $code == 0 || $code == 2 ]] && touch -d "@$started" "$bin.refreshed"
+  [[ $code == 0 || $code == 2 ]] && touch -d "@$started" "$bin.refreshed" || return 1
+  if tool_stale "$root" "$bin"; then
+    echo "stilra-$tool: inputs changed during refresh" >&2
+    return 1
+  fi
 }

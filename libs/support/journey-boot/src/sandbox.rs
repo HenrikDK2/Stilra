@@ -32,33 +32,102 @@ pub struct Sandbox {
 
 /// Every host pid in pid namespace `inode`.
 pub fn processes_in(inode: u64) -> Vec<u32> {
-    let Ok(entries) = fs::read_dir("/proc") else {
-        return Vec::new();
+    scan(std::path::Path::new("/proc"), inode).expect("observe sandbox processes")
+}
+
+fn scan(root: &std::path::Path, inode: u64) -> io::Result<Vec<u32>> {
+    scan_with(root, inode, read_namespace)
+}
+
+fn scan_with(
+    root: &std::path::Path,
+    inode: u64,
+    namespace: impl Fn(&std::path::Path) -> io::Result<u64>,
+) -> io::Result<Vec<u32>> {
+    use std::os::unix::fs::MetadataExt;
+    let uid = fs::metadata("/proc/self")?.uid();
+    let nested = inode != namespace_of(std::process::id())?;
+    let mut pids = Vec::new();
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+            continue;
+        };
+
+        match namespace(&entry.path()) {
+            Ok(found) if found == inode => pids.push(pid),
+            Ok(_) => {}
+            Err(error) if vanished(&error) || error.kind() == io::ErrorKind::PermissionDenied => {
+                let path = entry.path();
+                match entry.metadata() {
+                    // Bubblewrap runs as this uid. Other users can hide their namespaces.
+                    Ok(owner)
+                        if owner.uid() != uid
+                            && error.kind() == io::ErrorKind::PermissionDenied =>
+                    {
+                        continue;
+                    }
+                    Ok(_) => {}
+                    Err(gone) if vanished(&gone) => continue,
+                    Err(other) => return Err(other),
+                }
+
+                if !nested || !host_only_or_gone(&path, pid)? {
+                    return Err(io::Error::new(
+                        error.kind(),
+                        format!("observe PID {pid}: {error}"),
+                    ));
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(pids)
+}
+
+// Procfs can report ESRCH as a task exits after its directory was listed.
+fn vanished(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::NotFound || error.raw_os_error() == Some(3)
+}
+
+/// The leftmost NSpid is relative to this procfs mount. A sandbox has a distinct
+/// child PID namespace, so a member must have at least one more ID. Process names
+/// need not be UTF-8. Never infer absence from an unreadable or ambiguous record.
+fn host_only_or_gone(path: &std::path::Path, pid: u32) -> io::Result<bool> {
+    let status = match fs::read(path.join("status")) {
+        Ok(status) => status,
+        Err(error) if vanished(&error) => return Ok(!path.try_exists()?),
+        Err(error) => return Err(error),
     };
 
-    entries
-        .flatten()
-        .filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok())
-        .filter(|pid| namespace_of(*pid) == Some(inode))
-        .collect()
+    let mut ids = status
+        .split(|byte| *byte == b'\n')
+        .filter_map(|line| line.strip_prefix(b"NSpid:"));
+    Ok(ids
+        .next()
+        .is_some_and(|id| id.trim_ascii() == pid.to_string().as_bytes())
+        && ids.next().is_none())
 }
 
-fn namespace_of(pid: u32) -> Option<u64> {
-    let link = fs::read_link(format!("/proc/{pid}/ns/pid")).ok()?;
-    let text = link.to_str()?;
-
-    text.strip_prefix("pid:[")?.strip_suffix(']')?.parse().ok()
+fn read_namespace(process: &std::path::Path) -> io::Result<u64> {
+    let link = fs::read_link(process.join("ns/pid"))?;
+    link.to_str()
+        .and_then(|s| s.strip_prefix("pid:["))
+        .and_then(|s| s.strip_suffix(']'))
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| io::Error::other("invalid pid namespace"))
 }
 
-fn children(pid: u32) -> Vec<u32> {
-    fs::read_to_string(format!("/proc/{pid}/task/{pid}/children"))
-        .unwrap_or_default()
+fn namespace_of(pid: u32) -> io::Result<u64> {
+    read_namespace(&std::path::Path::new("/proc").join(pid.to_string()))
+}
+fn children(pid: u32) -> io::Result<Vec<u32>> {
+    fs::read_to_string(format!("/proc/{pid}/task/{pid}/children"))?
         .split_whitespace()
-        .filter_map(|pid| pid.parse().ok())
+        .map(|pid| pid.parse().map_err(io::Error::other))
         .collect()
 }
 
-/// Environment of every process in the case: nothing from the host but the dev-shell paths.
 pub fn environment(host: &Host, extra: &[(&str, String)]) -> Vec<(String, OsString)> {
     let runtime = flags::runtime_dir(host.uid);
     let home = flags::HOME;
@@ -173,8 +242,13 @@ impl Sandbox {
         processes_in(self.namespace)
             .into_iter()
             .filter(|pid| {
-                fs::read_to_string(format!("/proc/{pid}/comm"))
-                    .is_ok_and(|text| text.trim() == comm)
+                fs::read_to_string(format!("/proc/{pid}/comm")).map_or_else(
+                    |error| match error.kind() {
+                        io::ErrorKind::NotFound => false,
+                        _ => panic!("read process {pid}: {error}"),
+                    },
+                    |text| text.trim() == comm,
+                )
             })
             .collect()
     }
@@ -183,7 +257,7 @@ impl Sandbox {
     pub fn teardown(mut self) -> io::Result<Vec<u32>> {
         self.stop()?;
 
-        Ok(processes_in(self.namespace))
+        scan(std::path::Path::new("/proc"), self.namespace)
     }
 
     fn stop(&mut self) -> io::Result<()> {

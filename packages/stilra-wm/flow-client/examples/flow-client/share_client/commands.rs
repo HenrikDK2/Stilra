@@ -232,6 +232,10 @@ impl Driver {
         let app_id = labels.first().copied().unwrap_or("test");
         let label = labels.get(1).copied().unwrap_or("test");
 
+        if self.state.streams.contains_key(*name) {
+            return Ok(format!("error duplicate session {name}"));
+        }
+
         let session = self.share.create_session(
             self.source_named(source)?,
             enum_arg(cursor)?,
@@ -314,7 +318,7 @@ impl Stream {
             stopped: None,
             pool: None,
             pools_made: 0,
-            damage: Vec::new(),
+            pending_pool: None,
         }
     }
 }

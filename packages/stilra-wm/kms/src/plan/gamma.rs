@@ -2,7 +2,7 @@
 
 use crate::sdr as sdr_output;
 use stilra_color::{IccProfile, NEUTRAL_KELVIN, Primaries};
-use wm_core::config::ColorTuning;
+use wm_settings::config::ColorTuning;
 
 /// Largest 16-bit table code.
 const MAX_CODE: f32 = 65535.;

@@ -5,7 +5,7 @@ use stilra_app::{
 
 use stilra_sys::time::monotonic_ns;
 
-use super::{App, input::paint_header, ops_ui::Layer};
+use super::{App, input::paint_header, list::RowMarks, ops_ui::Layer};
 
 mod footer;
 mod idle;
@@ -47,34 +47,39 @@ impl App {
         let sidebar_tint = self.sidebar_pointer_tint(pointer_sample);
         let (operation_tint, flash_tint) = self.dialog_pointer_tints(start);
         let dates = super::list::Dates::new(self.update_list_date(), &self.zone);
-        let (theme, current, query) = (
-            &self.settings.look.theme,
-            self.navigation.history.path(),
-            self.filter.query.as_ref(),
-        );
+        let theme = &self.settings.look.theme;
+        let current = self.navigation.history.path();
+        let query = self.filter.query.as_ref();
         let (layout, grid) = (self.layout, self.settings.grid);
         let (drop_highlight, marquee) = (self.drop_highlight(), self.marquee_rect());
         let body_drop = drop_highlight.filter(|area| !layout.path.contains(area.x, area.y));
         let (picker_enabled, cursor) = (self.picker_enabled(), self.list_focus());
         let (item_animation, renaming) = self.list.item_state(start, self.renaming());
-        let (cut, shared) = (
-            self.ops.cut_names(current),
-            self.sidebar.shared_names(current),
-        );
+        let marks = RowMarks::new(current, self.ops.cut_paths(), self.sidebar.local_shares());
+        let cut = marks.has_cut(self.search.active());
         let settled = self.retained_rows_available()
             && item_animation.is_none()
-            && cut.is_none()
+            && !cut
             && drop_highlight.or(marquee).is_none();
-        let view = build_view(
-            (&self.list, &shared),
-            (layout, theme, self.settings.translucent),
-            (dates, cursor, settled),
-        );
+        let view = super::viewport::View {
+            list: &self.list,
+            marks,
+            layout,
+            theme,
+            background: Brush::solid_window_color(theme, self.settings.translucent),
+            dates,
+            cursor,
+            settled,
+            item_animation,
+            renaming,
+            cut,
+        };
 
         let (view_toggle, window) = (&mut self.view_toggle, &mut self.window);
         let (list, sidebar, pathbar, text) =
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
-        let row_labels = (self.status.as_str(), query.map(|edit| edit.value()));
+        let status = self.search.status_for(&self.status);
+        let row_labels = (status, query.map(|edit| edit.value()));
         let copying = self.scroll_paint.copying(drop_highlight.or(marquee));
         let viewport = window.prepare_list_paint(view, text, &mut self.damage, copying)?;
         let copy_scroll = copying.then_some((layout.list.area(), list.scroll));
@@ -116,20 +121,16 @@ impl App {
                 }
 
                 if !viewport {
-                    view.paint_content(
-                        brush,
-                        (grid, &self.thumbnails),
-                        row_labels,
-                        (item_animation, renaming),
-                        cut,
-                    );
+                    view.paint_content(brush, grid, &self.thumbnails, row_labels);
                 }
 
                 if let Some(picker) = &mut self.picker {
                     let header_edit = pathbar.edit.is_some() || query.is_some();
                     picker.paint(brush, layout, picker_enabled, header_edit, &picker_tint);
+                    picker.paint_status(brush, layout.footer, row_labels.0);
                 } else if layout.footer.intersects(clip) && !self.sidebar.browsing {
-                    let state = (row_labels.0, query.is_some(), grid.active);
+                    let local_filter = query.is_some() && !self.search.active();
+                    let state = (row_labels.0, local_filter, grid.active);
                     paint_status(brush, layout, &list.entries, sidebar, current, state);
                 }
 
@@ -303,23 +304,6 @@ impl App {
             self.view_size.height,
             now - start
         ));
-    }
-}
-
-fn build_view<'a>(
-    (list, shared): (&'a super::list::List, &'a [std::ffi::OsString]),
-    (layout, theme, translucent): (super::layout::Layout, &'a stilra_app::ui::Theme, bool),
-    (dates, cursor, settled): (super::list::Dates<'a>, Option<usize>, bool),
-) -> super::viewport::View<'a> {
-    super::viewport::View {
-        shared,
-        layout,
-        list,
-        theme,
-        background: Brush::solid_window_color(theme, translucent),
-        dates,
-        cursor,
-        settled,
     }
 }
 

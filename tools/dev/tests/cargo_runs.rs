@@ -1,8 +1,7 @@
 //! Real Cargo checks retain feature isolation and caller resource limits.
-mod support;
 
+use crate::support::Repo;
 use std::process::{Command, Output};
-use support::Repo;
 
 fn check_packages(repo: &Repo) -> Output {
     let lock = Command::new("cargo")
@@ -138,4 +137,79 @@ fn packages_that_need_different_features_never_mix_builds() {
 
     let output = check_packages(&repo);
     assert!(output.status.success(), "{output:?}");
+}
+
+fn nextest_checkout() -> Repo {
+    use std::os::unix::fs::PermissionsExt;
+    let repo = Repo::new("main", "selectors");
+    repo.write(
+        "Cargo.toml",
+        "[workspace]\nresolver='2'\nmembers=['lens']\n",
+    );
+    repo.write(
+        "lens/Cargo.toml",
+        "[package]\nname='lens'\nversion='0.1.0'\n",
+    );
+    repo.write(
+        "lens/src/lib.rs",
+        "#[test] fn pick(){}\n#[test] fn pick_also(){}\n",
+    );
+    repo.write(
+        "Cargo.lock",
+        "version = 4\n[[package]]\nname='lens'\nversion='0.1.0'\n",
+    );
+    for (name, text) in [
+        ("run", "#!/bin/sh\nshift 2\nexec \"$@\"\n"),
+        (
+            "sandbox",
+            r#"#!/bin/sh
+echo "$*" >> .target/calls
+case " $* " in
+    *" nextest list "*) echo '{}';;
+    *" --no-tests fail "*" -- --exact missing ") exit 4;;
+esac
+"#,
+        ),
+    ] {
+        let path = format!("tools/scripts/dev/{name}");
+        repo.write(&path, text);
+        std::fs::set_permissions(repo.dir.join(path), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+    }
+
+    repo.write(".target/logs/test-crates.log", "Starting 0 tests");
+    repo
+}
+
+#[test]
+fn exact_filters_reach_list_and_run_and_zero_is_an_error() {
+    let repo = nextest_checkout();
+    let run = |case: &str| {
+        Command::new(env!("CARGO_BIN_EXE_stilra-dev"))
+            .args(["test-crates", "-p", "lens", "--", "--exact", case])
+            .env("CARGO_TARGET_DIR", ".target")
+            .current_dir(&repo.dir)
+            .output()
+            .unwrap()
+    };
+    let ok = run("pick");
+    assert!(ok.status.success(), "{ok:?}");
+    let calls = std::fs::read_to_string(repo.dir.join(".target/calls")).unwrap();
+    assert_eq!(
+        calls.lines().count(),
+        2,
+        "malformed inventory must run: {calls}"
+    );
+    for line in calls.lines() {
+        assert!(
+            line.ends_with(" -- --exact pick"),
+            "substring pick also selects pick_also: {line}"
+        );
+    }
+
+    assert!(
+        !String::from_utf8_lossy(&ok.stderr).contains("no tests matched"),
+        "read stale log"
+    );
+    assert!(!run("missing").status.success());
 }

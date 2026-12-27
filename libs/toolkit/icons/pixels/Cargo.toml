@@ -1,0 +1,16 @@
+[package]
+name = "stilra-icons-pixels"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-image-decode.workspace = true
+stilra-raster.workspace = true
+stilra-svg.workspace = true
+stilra-sys.workspace = true
+
+[dev-dependencies]
+stilra-image-encode.workspace = true

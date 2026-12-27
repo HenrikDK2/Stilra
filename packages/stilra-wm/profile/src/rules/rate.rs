@@ -108,7 +108,13 @@ pub fn frame_callback_rate(
     window: &Window,
     episode: Option<&Value>,
 ) -> Vec<Dict> {
-    let refresh = context.refresh_hz().filter(|&hz| hz != 0.0);
+    let refresh = context.session["outputs"]
+        .items()
+        .iter()
+        .filter_map(|o| o["refresh_mhz"].as_f64())
+        .filter(|hz| *hz > 0.)
+        .reduce(|a, b| a + b)
+        .map(|total| total / 1000.);
     let spans: Vec<&Value> = context
         .window_spans(window.begin, window.end)
         .map(|index| context.spans[index])
@@ -125,7 +131,7 @@ pub fn frame_callback_rate(
 
     let cost: i64 = spans.iter().map(|span| micros(&span["dur"])).sum();
     let symptom = format!(
-        "{}: frame callbacks {rate:.0}/s on a {hz:.0} Hz display",
+        "{}: frame-callback spans {rate:.0}/s across {hz:.0} Hz of outputs",
         place(episode)
     );
     let numbers = obj! { "callbacks_per_s" => round(rate, 1), "refresh_hz" => hz };
@@ -191,4 +197,30 @@ pub fn compose_cost(_context: &Context, window: &Window, episode: Option<&Value>
             .episode(episode)
             .make(),
     ]
+}
+
+#[test]
+fn callbacks_share_the_output_budget() {
+    let events: Vec<_> = (0..120)
+        .map(|i| {
+            std::rc::Rc::new(
+                obj! {"name"=>"frame-callbacks","ph"=>"X","tid"=>1,"ts"=>i*8000,"dur"=>1},
+            )
+        })
+        .collect();
+    let session = obj! {"outputs"=>vec![obj!{"refresh_mhz"=>60000};2]};
+    let context = Context::new(&events, &Value::Null, &session, &[], &[]);
+    let stats = crate::diag_stats::window_stats(&context, 0, 1000000000);
+    assert!(
+        frame_callback_rate(
+            &context,
+            &Window {
+                begin: 0,
+                end: 1000000000,
+                stats: &stats
+            },
+            None
+        )
+        .is_empty()
+    );
 }

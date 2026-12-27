@@ -9,6 +9,7 @@ mod deadline;
 mod env;
 mod fixture_io;
 mod frame;
+mod lane;
 mod ledger;
 mod micro;
 mod private_bus;

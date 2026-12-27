@@ -47,9 +47,9 @@ impl Sound {
         match self {
             Self::File(path) => regular(path),
             Self::Name(name) => {
-                for root in stilra_os::xdg::data_home()
+                for root in stilra_os_api::xdg::data_home()
                     .into_iter()
-                    .chain(stilra_os::xdg::data_dirs())
+                    .chain(stilra_os_api::xdg::data_dirs())
                 {
                     for extension in ["oga", "ogg", "wav"] {
                         let candidate = root

@@ -3,9 +3,9 @@ use stilra_dbus::{
     Kind, Message, Value,
     testing::{FixtureObjects, TestBus},
 };
-use stilra_network::Network;
+use stilra_network_client::Network;
 
-fn internet(state: stilra_network::Connectivity) -> LinkEvent {
+fn internet(state: stilra_network_api::Connectivity) -> LinkEvent {
     LinkEvent::Connectivity {
         state,
         wireless: true,
@@ -108,7 +108,7 @@ fn manual_radio_switch_sleep_and_delayed_vpn_teardown_stay_quiet() {
 
 #[test]
 fn honors_external_disconnect_reasons_and_reports_a_rejected_ethernet_activation() {
-    let Some(bus) = TestBus::start() else { return };
+    let bus = TestBus::start().expect("service test requires a private D-Bus daemon");
     let mut nm = bus.peer();
     let name = "org.freedesktop.NetworkManager";
     let serial = nm.bus.request_name(name, 0).unwrap();

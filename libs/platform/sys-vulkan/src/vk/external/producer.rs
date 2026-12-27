@@ -1,5 +1,6 @@
 //! Export packed RGB images for compositor interaction flows.
 use super::*;
+use std::os::fd::FromRawFd;
 
 use super::super::Modifier;
 

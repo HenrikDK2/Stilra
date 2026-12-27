@@ -5,7 +5,7 @@
 //! card geometry, hit areas and every output scale use the same layout.
 
 use super::{Action, Kind, Row};
-use crate::status::services::Services;
+use panel_media::Notifications;
 use std::borrow::Cow;
 use stilra_raster::IconKind;
 use stilra_ui::{Text, text::Style};
@@ -103,11 +103,10 @@ pub fn has_clear_all(options: &super::Options) -> bool {
 
 /// Entries newest first, then Clear all below two or more.
 pub(super) fn rows(
-    services: &Services,
+    notifications: &Notifications,
     text: &mut Text,
     mut ready: impl FnMut(&str) -> bool,
 ) -> Vec<Row> {
-    let notifications = services.media.notifications();
     let mut rows = Vec::new();
 
     for entry in notifications.history() {
@@ -124,6 +123,7 @@ pub(super) fn rows(
         actions.sort_by_key(|action| action.key == "inline-reply");
 
         let height = entry_height(lines.len(), !actions.is_empty());
+        let head_index = rows.len();
         let mut head = row(
             entry.summary.clone(),
             None,
@@ -143,33 +143,23 @@ pub(super) fn rows(
         ));
         rows.extend(lines.into_iter().map(|line| row(line, None, Kind::Line)));
 
-        let mut x = 0i32;
-
-        for (index, action) in actions.into_iter().enumerate() {
-            let remaining = tw.saturating_sub(x);
-            if remaining <= 0 {
-                break;
-            }
-            let width = text
-                .measure(&action.label, BUTTON)
-                .saturating_add(2 * BUTTON_PAD)
-                .clamp(0, remaining);
-
-            let command = if action.key == "inline-reply" {
-                Action::Reply(entry.id)
-            } else {
-                Action::Notify(entry.id, action.key.clone())
-            };
-            let kind = Kind::Button {
-                x: x.clamp(0, tw.min(i32::from(i16::MAX))) as i16,
-                width: width.clamp(0, i32::from(i16::MAX)) as i16,
-                first: index == 0,
-            };
-
-            rows.push(row(action.label.clone(), Some(command), kind));
-            x = x.saturating_add(width).saturating_add(BUTTON_GAP);
+        let action_lines = append_actions(
+            &mut rows,
+            text,
+            tw,
+            entry.id,
+            actions
+                .into_iter()
+                .map(|action| (action.key.as_str(), action.label.as_str())),
+        );
+        if let Kind::Notice { height, .. } = &mut rows[head_index].kind {
+            *height = height.saturating_add(
+                action_lines
+                    .saturating_sub(1)
+                    .max(0)
+                    .saturating_mul(ACTIONS as i16),
+            );
         }
-
         rows.push(row("", None, Kind::Gap));
     }
 
@@ -178,6 +168,59 @@ pub(super) fn rows(
     }
 
     rows
+}
+
+fn append_actions<'a>(
+    rows: &mut Vec<Row>,
+    text: &mut Text,
+    tw: i32,
+    id: u32,
+    actions: impl Iterator<Item = (&'a str, &'a str)>,
+) -> i16 {
+    let mut x = 0i32;
+    let mut lines = 0i16;
+    for (key, label) in actions {
+        let width = text
+            .measure(label, BUTTON)
+            .saturating_add(2 * BUTTON_PAD)
+            .clamp(0, tw);
+        if x.saturating_add(width) > tw {
+            x = 0;
+        }
+        if x == 0 {
+            lines = lines.saturating_add(1);
+        }
+
+        let command = if key == "inline-reply" {
+            Action::Reply(id)
+        } else {
+            Action::Notify(id, key.to_owned())
+        };
+        let kind = Kind::Button {
+            x: x.clamp(0, tw.min(i32::from(i16::MAX))) as i16,
+            width: width.clamp(0, i32::from(i16::MAX)) as i16,
+            first: x == 0,
+        };
+
+        rows.push(row(label.to_owned(), Some(command), kind));
+        x = x.saturating_add(width).saturating_add(BUTTON_GAP);
+    }
+    lines
+}
+#[test]
+fn long_actions_leave_reply_reachable() {
+    let mut rows = Vec::new();
+    let mut text = Text::new("Inter", "monospace");
+    let long = "wide".repeat(200);
+    append_actions(
+        &mut rows,
+        &mut text,
+        text_width(true),
+        7,
+        [("go", long.as_str()), ("inline-reply", "Reply")].into_iter(),
+    );
+    assert!(rows.iter().any(|row| row.action == Some(Action::Reply(7))
+        && matches!(row.kind, Kind::Button { width: 1.., .. })));
 }
 
 #[cfg(test)]
@@ -206,3 +249,6 @@ mod tests {
         assert_eq!(entry_height(usize::MAX, true), i16::MAX);
     }
 }
+
+#[cfg(test)]
+mod geometry;

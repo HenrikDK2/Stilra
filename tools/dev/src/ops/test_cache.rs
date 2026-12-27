@@ -1,8 +1,7 @@
 //! Content-addressed test result cache for `test-crates`: a test binary whose inputs are
 //! byte-identical to an earlier passing run is skipped.
 //!
-//! Key = sha256 over the binary, its package's non-Rust files, the inputs its package declares,
-//! the `STILRA_*` environment and `PATH`, the toolchain and the test filter. Only passes are stored (the
+//! Hash the test binary, runtime inputs, the sandbox environment and the invocation. Only passes are stored (the
 //! entry is the run's duration), never failures, and never a binary with a `flaky` test.
 //! A package opts in with `[package.metadata.stilra-test-cache]`: `unit = true` caches its lib
 //! and bin test binaries, `integration = true` its `tests/` binaries, and `inputs = [paths]`
@@ -42,40 +41,101 @@ pub fn declared(manifest: &str) -> Option<Declared> {
     let body = &manifest[start + HEADER.len()..];
     let end = body.find("\n[").unwrap_or(body.len());
     let table = toml::parse(&body[..end]).ok()?;
-    let flag = |key: &str| matches!(table.get(key), Some(toml::Value::Bool(true)));
+    let flag = |key| match table.get(key) {
+        Some(toml::Value::Bool(flag)) => Some(*flag),
+        None => Some(false),
+        Some(_) => None,
+    };
+    let inputs = match table.get("inputs") {
+        None => Vec::new(),
+        Some(toml::Value::Arr(entries)) => entries
+            .iter()
+            .map(|entry| {
+                entry
+                    .as_str()
+                    .filter(|path| !path.is_empty())
+                    .map(str::to_string)
+            })
+            .collect::<Option<Vec<_>>>()?,
+        Some(_) => return None,
+    };
 
     Some(Declared {
-        unit: flag("unit"),
-        integration: flag("integration"),
-        inputs: table
-            .list("inputs")
-            .iter()
-            .filter_map(|v| v.as_str().map(str::to_string))
-            .collect(),
+        unit: flag("unit")?,
+        integration: flag("integration")?,
+        inputs,
     })
 }
 
-/// The binaries of a nextest list with the tests the filters select.
-pub fn binaries(list: &Json) -> Vec<Binary> {
-    list.get("rust-suites")
-        .fields()
-        .iter()
-        .map(|(id, suite)| Binary {
+/// Validate the complete inventory before any suite can be skipped.
+pub fn binaries(list: &Json) -> Option<Vec<Binary>> {
+    let count = list.get("test-count").as_f64()?;
+    let Json::Obj(suites) = list.get("rust-suites") else {
+        return None;
+    };
+
+    let mut ids = std::collections::BTreeSet::new();
+    let mut listed = 0;
+    let mut binaries = Vec::new();
+
+    for (id, suite) in suites {
+        if id.is_empty() || !ids.insert(id) {
+            return None;
+        }
+
+        let package = required(suite, "package-name")?;
+        let path = PathBuf::from(required(suite, "binary-path")?);
+        let kind = required(suite, "kind")?;
+        if !path.is_absolute() {
+            return None;
+        }
+
+        let cases = suite.get("testcases");
+        let tests = match (suite.get("status").as_str(), cases) {
+            (Some("skipped"), Json::Null) => continue,
+            (Some("skipped"), Json::Obj(cases)) if cases.is_empty() => continue,
+            (Some("listed"), Json::Obj(cases)) => {
+                listed += cases.len();
+                matching_tests(cases)?
+            }
+            _ => return None,
+        };
+
+        binaries.push(Binary {
             id: id.clone(),
-            package: suite.get("package-name").as_str().unwrap_or("").into(),
-            path: suite.get("binary-path").as_str().unwrap_or("").into(),
-            kind: suite.get("kind").as_str().unwrap_or("").into(),
-            tests: suite
-                .get("testcases")
-                .fields()
-                .iter()
-                .filter(|(_, case)| {
-                    case.get("filter-match").get("status").as_str() == Some("matches")
-                })
-                .map(|(name, _)| name.clone())
-                .collect(),
-        })
-        .collect()
+            package,
+            path,
+            kind,
+            tests,
+        });
+    }
+
+    (listed as f64 == count).then_some(binaries)
+}
+
+fn required(suite: &Json, key: &str) -> Option<String> {
+    suite
+        .get(key)
+        .as_str()
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
+fn matching_tests(cases: &[(String, Json)]) -> Option<Vec<String>> {
+    let mut names = std::collections::BTreeSet::new();
+    let mut tests = Vec::new();
+    for (name, case) in cases {
+        if name.is_empty() || !names.insert(name) {
+            return None;
+        }
+
+        match case.get("filter-match").get("status").as_str() {
+            Some("matches") => tests.push(name.clone()),
+            Some("mismatch") => {}
+            _ => return None,
+        }
+    }
+    Some(tests)
 }
 
 /// Cacheable: declared by its package, with tests, and none marked flaky.
@@ -83,10 +143,11 @@ pub fn eligible(binary: &Binary, declared: Option<&Declared>) -> bool {
     let Some(declared) = declared else {
         return false;
     };
-    let allowed = if binary.kind == "test" {
-        declared.integration
-    } else {
-        declared.unit
+
+    let allowed = match binary.kind.as_str() {
+        "test" => declared.integration,
+        "bin" | "lib" => declared.unit,
+        _ => false,
     };
 
     allowed
@@ -98,82 +159,79 @@ pub fn eligible(binary: &Binary, declared: Option<&Declared>) -> bool {
 }
 
 /// Feed `label` and `bytes` so that adjacent parts cannot run together.
-fn part(digest: &mut Sha256, label: &str, bytes: &[u8]) {
+pub(super) fn part(digest: &mut Sha256, label: &str, bytes: &[u8]) {
     digest.update(format!("{label}\0{}\0", bytes.len()).as_bytes());
     digest.update(bytes);
 }
 
-/// Content hash of a file, remembered by path, size and mtime so big binaries hash once.
 fn file_hash(path: &Path) -> Option<String> {
-    use std::os::unix::fs::MetadataExt;
-    let info = std::fs::metadata(path).ok()?;
-    let stamp = format!(
-        "{}\0{}\0{}.{}",
-        path.display(),
-        info.len(),
-        info.mtime(),
-        info.mtime_nsec()
-    );
-    let memo = entry(&format!(
-        "memo-{}",
-        crate::common::sha256::sha256(stamp.as_bytes())
-    ));
-
-    if let Ok(text) = std::fs::read_to_string(&memo) {
-        return Some(text.trim().to_string());
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    let before = file.metadata().ok()?;
+    if !before.is_file() {
+        return None;
     }
 
-    let hash = crate::common::sha256::sha256(&std::fs::read(path).ok()?);
-    let _ = std::fs::create_dir_all(memo.parent()?);
-    let _ = std::fs::write(&memo, &hash);
-
-    Some(hash)
-}
-
-/// Every file below `path` (a file itself counts), sorted, skipping `target` directories.
-fn files_below(path: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(info) = std::fs::metadata(path) else {
-        return;
-    };
-
-    if info.is_file() {
-        out.push(path.to_path_buf());
-    } else if let Ok(entries) = std::fs::read_dir(path) {
-        let mut names: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-        names.sort();
-        names
-            .iter()
-            .filter(|p| {
-                p.file_name()
-                    .is_none_or(|n| n != "target" && n != ".target")
-            })
-            .for_each(|p| files_below(p, out));
-    }
-}
-
-/// Path and content of the files below each of `roots` (repo-relative or absolute), with an
-/// optional filter. A missing path hashes as missing, so creating it changes the key.
-fn hash_tree(digest: &mut Sha256, roots: &[PathBuf], skip_rust: bool) {
-    for root in roots {
-        let mut files = Vec::new();
-
-        // `dir/*` means the files directly in `dir` (the prebuilt binaries), not its subtrees.
-        if let Some(dir) = root.to_str().and_then(|r| r.strip_suffix("/*")) {
-            let mut names: Vec<PathBuf> = std::fs::read_dir(dir)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.is_file())
-                .collect();
-            names.sort();
-            files = names;
-        } else {
-            files_below(root, &mut files);
+    let mut bytes = file.take(before.len().saturating_add(1));
+    let mut digest = Sha256::default();
+    let mut block = [0; 32 * 1024];
+    loop {
+        let count = bytes.read(&mut block).ok()?;
+        if count == 0 {
+            break;
         }
 
+        digest.update(&block[..count]);
+    }
+
+    let stamp = super::cache_files::stamp;
+    (stamp(&before) == stamp(&bytes.into_inner().metadata().ok()?)
+        && stamp(&before) == stamp(&std::fs::metadata(path).ok()?))
+    .then(|| digest.hex())
+}
+
+/// Visit existing input files. Directory symlinks invalidate a key rather than following a cycle.
+fn files_below(path: &Path, out: &mut Vec<PathBuf>, recursive: bool) -> std::io::Result<()> {
+    let entry = std::fs::symlink_metadata(path)?;
+    if entry.is_file() || (entry.is_symlink() && std::fs::metadata(path)?.is_file()) {
+        out.push(path.to_path_buf());
+    } else if entry.is_dir() {
+        for child in std::fs::read_dir(path)? {
+            let child = child?;
+            let name = child.file_name();
+            if name == "target" || name == ".target" || (!recursive && child.file_type()?.is_dir())
+            {
+                continue;
+            }
+
+            files_below(&child.path(), out, recursive)?;
+        }
+    } else {
+        return Err(std::io::Error::other("unsupported test cache input"));
+    }
+    Ok(())
+}
+
+fn input_files(root: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    let wildcard = root.to_str().and_then(|path| path.strip_suffix("/*"));
+    let path = wildcard.map_or(root, Path::new);
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => files_below(path, &mut files, wildcard.is_none())?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+
+    files.sort_unstable();
+    Ok(files)
+}
+
+/// Hash optional roots, their names and all their readable files.
+fn hash_tree(digest: &mut Sha256, roots: &[PathBuf], skip_rust: bool) -> Option<()> {
+    for root in roots {
+        let files = input_files(root).ok()?;
         if files.is_empty() {
-            part(digest, "missing", root.to_string_lossy().as_bytes());
+            part(digest, "missing", root.as_os_str().as_encoded_bytes());
         }
 
         for file in files
@@ -181,14 +239,11 @@ fn hash_tree(digest: &mut Sha256, roots: &[PathBuf], skip_rust: bool) {
             .filter(|f| !(skip_rust && f.extension().is_some_and(|e| e == "rs")))
         {
             let name = file.strip_prefix(repo::root()).unwrap_or(file);
-            part(digest, "path", name.to_string_lossy().as_bytes());
-            part(
-                digest,
-                "data",
-                file_hash(file).unwrap_or_default().as_bytes(),
-            );
+            part(digest, "path", name.as_os_str().as_encoded_bytes());
+            part(digest, "data", file_hash(file)?.as_bytes());
         }
     }
+    Some(())
 }
 
 /// The key of one binary under `context` (filters, profile, toolchain, environment).
@@ -196,37 +251,37 @@ pub fn key(
     binary: &Binary,
     declared: &Declared,
     package_dir: &Path,
+    runtime: &[PathBuf],
     context: &str,
 ) -> Option<String> {
     let mut digest = Sha256::default();
+    part(&mut digest, "schema", b"3");
     part(&mut digest, "binary", binary.id.as_bytes());
     part(&mut digest, "exe", file_hash(&binary.path)?.as_bytes());
     part(&mut digest, "context", context.as_bytes());
+    for test in &binary.tests {
+        part(&mut digest, "case", test.as_bytes());
+    }
+
+    for file in runtime {
+        part(
+            &mut digest,
+            "runtime-path",
+            file.as_os_str().as_encoded_bytes(),
+        );
+        part(&mut digest, "runtime-bytes", file_hash(file)?.as_bytes());
+    }
+
     // Non-Rust package files (fixtures, data) are runtime inputs; Rust sources are in the binary.
-    hash_tree(&mut digest, &[package_dir.to_path_buf()], true);
+    hash_tree(&mut digest, &[package_dir.to_path_buf()], true)?;
     let inputs: Vec<PathBuf> = declared
         .inputs
         .iter()
         .map(|p| repo::root().join(p))
         .collect();
-    hash_tree(&mut digest, &inputs, false);
+    hash_tree(&mut digest, &inputs, false)?;
 
     Some(digest.hex())
-}
-
-/// What every key shares: the filter arguments, the `STILRA_*` environment and `PATH` and the toolchain.
-pub fn context(arguments: &[String], toolchain: &str) -> String {
-    let mut environment: Vec<String> = std::env::vars()
-        .filter(|(k, _)| k.starts_with("STILRA_") || k == "PATH")
-        .map(|(k, v)| format!("{k}={v}"))
-        .collect();
-    environment.sort();
-
-    format!(
-        "{}\n{}\n{toolchain}",
-        arguments.join("\u{1f}"),
-        environment.join("\u{1f}")
-    )
 }
 
 fn entry(key: &str) -> PathBuf {
@@ -235,22 +290,22 @@ fn entry(key: &str) -> PathBuf {
 
 /// The recorded duration (ms) of an earlier passing run, if any.
 pub fn lookup(key: &str) -> Option<u64> {
-    std::fs::read_to_string(entry(key))
-        .ok()?
+    let text = std::fs::read_to_string(entry(key)).ok()?;
+    let (stored_key, millis) = text
         .strip_prefix("pass ")?
-        .trim()
-        .parse()
-        .ok()
+        .strip_suffix('\n')?
+        .split_once(' ')?;
+    (stored_key == key).then(|| millis.parse().ok()).flatten()
 }
 
 /// Record a pass. Written through a rename so a concurrent reader never sees half an entry.
 pub fn store(key: &str, millis: u64) {
     let path = entry(key);
-    let _ = std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")));
-    let temp = path.with_extension(format!("tmp{}", std::process::id()));
-
-    if std::fs::write(&temp, format!("pass {millis}\n")).is_ok() {
-        let _ = std::fs::rename(&temp, &path);
+    let bytes = format!("pass {key} {millis}\n");
+    if let Err(error) = std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))
+        .and_then(|()| crate::common::persist::write(&path, bytes.as_bytes()))
+    {
+        eprintln!("{}: could not record test pass: {error}", path.display());
     }
 }
 

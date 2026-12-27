@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 
 use super::storage::Row;
 use super::*;
-use stilra_os::filename::{Filter, natural_cmp};
+use stilra_os_files::filename::{Filter, natural_cmp};
 
 impl Entries {
     pub fn view(&mut self, sort: Sort, hidden: bool, query: &str) {
@@ -104,6 +104,16 @@ impl Entry {
     }
 
     pub(super) fn compare(&self, other: &Self, names: &[u8], sort: Sort) -> Ordering {
+        self.compare_names(other, self.name(names), other.name(names), sort)
+    }
+
+    pub(super) fn compare_names(
+        &self,
+        other: &Self,
+        left: &OsStr,
+        right: &OsStr,
+        sort: Sort,
+    ) -> Ordering {
         if sort.folders_first && self.kind.is_directory() != other.kind.is_directory() {
             return other.kind.is_directory().cmp(&self.kind.is_directory());
         }
@@ -116,7 +126,7 @@ impl Entry {
             }
         }
 
-        let name = || natural_cmp(self.name(names), other.name(names));
+        let name = || natural_cmp(left, right);
 
         let order = match sort.column {
             Column::Name => Ordering::Equal,
@@ -124,7 +134,7 @@ impl Entry {
                 .size
                 .cmp(&other.size)
                 .then_with(name)
-                .then_with(|| self.name(names).cmp(other.name(names))),
+                .then_with(|| left.cmp(right)),
             Column::Modified => self.modified.cmp(&other.modified),
             Column::Type => self.kind.cmp(&other.kind),
         }

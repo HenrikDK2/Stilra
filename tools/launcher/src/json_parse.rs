@@ -203,11 +203,12 @@ impl Parser<'_> {
 
     fn object(&mut self, depth: usize) -> Result<Json, String> {
         self.at += 1;
-        let mut value = Json::obj();
+        let mut fields: Vec<(Vec<u8>, Json)> = Vec::new();
+        let mut positions = std::collections::HashMap::<Vec<u8>, usize>::new();
         self.space();
         if self.peek() == Some(b'}') {
             self.at += 1;
-            return Ok(value);
+            return Ok(Json::Obj(fields));
         }
         loop {
             self.space();
@@ -222,13 +223,19 @@ impl Parser<'_> {
             self.at += 1;
             self.space();
             let item = self.value(depth + 1)?;
-            value.set(&key, item);
+            if let Some(&slot) = positions.get(&key) {
+                fields[slot].1 = item;
+            } else {
+                positions.insert(key.clone(), fields.len());
+                fields.push((key, item));
+            }
+
             self.space();
             match self.peek() {
                 Some(b',') => self.at += 1,
                 Some(b'}') => {
                     self.at += 1;
-                    return Ok(value);
+                    return Ok(Json::Obj(fields));
                 }
                 _ => return self.fail("expected ',' or '}'"),
             }

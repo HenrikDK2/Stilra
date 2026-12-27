@@ -125,3 +125,52 @@ fn blits_preserve_sampling_alpha_and_scissors_at_fractional_scales() {
         }
     }
 }
+
+#[test]
+fn padded_edges_match_the_nonuniform_image_without_stretching() {
+    let Ok(device) = Device::open(0) else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+
+    eprintln!("Vulkan: {} ({})", device.name(), device.driver());
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let full = area(0, 0, 24, 16);
+    let mut canvas = Canvas::new(graphics, full.width, full.height).unwrap();
+    let image = area(4, 3, 11, 8);
+    let strips = [
+        area(0, 0, 24, 3),
+        area(0, 11, 24, 5),
+        area(0, 3, 4, 8),
+        area(15, 3, 9, 8),
+    ];
+    for (linear, width, height) in [
+        (false, 11, 8),
+        (true, 11, 8),
+        (true, 19, 14),
+        (false, 23, 17),
+    ] {
+        upload(&mut canvas, area(0, 0, width, height), linear, true);
+        let mut paint = canvas.begin().unwrap();
+        paint.overwrite(full, [0.1, 0.2, 0.3, 1.]).unwrap();
+        paint.blit(1, image, image, 0.75).unwrap();
+        for strip in strips {
+            paint.extend_edge(1, image, strip, 0.75).unwrap();
+        }
+
+        drop(paint.submit().unwrap());
+        canvas.completed().unwrap();
+        let data = canvas.dump().unwrap();
+        let pixels = data.as_chunks::<4>().0;
+        assert_ne!(pixels[3 * 24 + 4], pixels[10 * 24 + 14]);
+        for y in 0_usize..16 {
+            for x in 0_usize..24 {
+                assert_eq!(
+                    pixels[y * 24 + x],
+                    pixels[y.clamp(3, 10) * 24 + x.clamp(4, 14)],
+                    "linear={linear}, ({x},{y})"
+                );
+            }
+        }
+    }
+}

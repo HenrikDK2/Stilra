@@ -164,7 +164,10 @@ impl Mask {
     /// assert_eq!(mask.pixels.len(), 16);
     /// ```
     pub fn release_scratch(&mut self) {
-        self.scratch = None;
+        let remaining = self.scratch.take().and_then(|s| s.scan.allowance);
+        if let Some(points) = remaining {
+            self.limit_curve_points(points);
+        }
     }
 
     /// Fills `path` and returns the columns that can have coverage; the others are clear.
@@ -185,5 +188,39 @@ impl Mask {
         let scan = &mut self.scratch.get_or_insert_default().scan;
         let kept = (self.width, self.height);
         scan.fill(path, rule, area, kept, &mut self.pixels)
+    }
+}
+
+impl Mask {
+    /// Rasterize the union of independently wound shapes in one scan.
+    pub fn fill_union(&mut self, paths: impl Iterator<Item = (Path, FillRule)>) {
+        let size = (self.width, self.height);
+        self.scratch
+            .get_or_insert_default()
+            .scan
+            .fill_paths(paths, size, size, &mut self.pixels);
+    }
+}
+impl Path {
+    pub(crate) fn map_points(&mut self, map: impl Fn(f32, f32) -> (f32, f32)) {
+        let apply = |x: &mut f32, y: &mut f32| {
+            (*x, *y) = map(*x, *y);
+        };
+
+        for command in &mut self.commands {
+            match command {
+                Command::Move(x, y) | Command::Line(x, y) => apply(x, y),
+                Command::Quad(control_x, control_y, x, y) => {
+                    apply(control_x, control_y);
+                    apply(x, y);
+                }
+                Command::Cubic(first_x, first_y, second_x, second_y, x, y) => {
+                    apply(first_x, first_y);
+                    apply(second_x, second_y);
+                    apply(x, y);
+                }
+                Command::Close => {}
+            }
+        }
     }
 }

@@ -87,52 +87,49 @@ fn parse_extras(json: &Json, prefix: &str) -> (BTreeMap<String, Vec<f64>>, u64) 
     (counters, preempted)
 }
 
-/// One `--json` line of a bench target.
-pub fn parse_line(line: &str) -> Result<Side> {
-    let json = Json::parse(line).map_err(|error| format!("bench output {line:?}: {error}"))?;
+/// One benchmark JSON row with both arms when the program measured a pair.
+pub fn parse_line(line: &str) -> Result<(Side, Option<Side>)> {
+    let json = Json::parse(line).map_err(|error| format!("bench output: {error}"))?;
     let iters = json
         .get("iters")
         .as_f64()
-        .ok_or("bench output has no iters")? as u64;
-    let ns: Vec<f64> = json
-        .get("ns")
-        .items()
-        .iter()
-        .filter_map(Json::as_f64)
-        .collect();
+        .filter(|value| *value >= 1.0 && *value < u64::MAX as f64 && value.fract() == 0.0)
+        .ok_or("bench output needs a positive integer iteration count")? as u64;
+    let read_side = |key: &str, prefix: &str| -> Result<Side> {
+        let ns = json
+            .get(key)
+            .items()
+            .iter()
+            .map(|value| {
+                value
+                    .as_f64()
+                    .filter(|value| value.is_finite() && *value > 0.0)
+                    .ok_or_else(|| format!("invalid {key} timing sample"))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        if ns.is_empty() {
+            return Err(format!("bench output has no {key} samples"));
+        }
 
-    if ns.is_empty() {
-        return Err(format!("bench output {line:?} has no samples"));
-    }
-
-    let (counters, preempted) = parse_extras(&json, "");
-
-    Ok(Side {
-        iters,
-        ns,
-        counters,
-        preempted,
-    })
-}
-
-/// The `"old"` samples of a `Bench::run_pair` line.
-pub fn parse_old(line: &str) -> Option<Side> {
-    let json = Json::parse(line).ok()?;
-    let ns: Vec<f64> = json
-        .get("old")
-        .items()
-        .iter()
-        .filter_map(Json::as_f64)
-        .collect();
-
-    let (counters, preempted) = parse_extras(&json, "old_");
-
-    (!ns.is_empty()).then_some(Side {
-        iters: 0,
-        ns,
-        counters,
-        preempted,
-    })
+        let (counters, preempted) = parse_extras(&json, prefix);
+        Ok(Side {
+            iters,
+            ns,
+            counters,
+            preempted,
+        })
+    };
+    let new = read_side("ns", "")?;
+    let old = if json.fields().iter().any(|(key, _)| key == "old") {
+        let old = read_side("old", "old_")?;
+        if new.ns.len() != old.ns.len() {
+            return Err("unmatched old and new timing samples".into());
+        }
+        Some(old)
+    } else {
+        None
+    };
+    Ok((new, old))
 }
 
 fn quantile(values: &[f64], fraction: f64) -> f64 {
@@ -271,6 +268,23 @@ pub fn json(rows: &[Row]) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn timing_json_rejects_malformed_and_unpaired_samples() {
+        for row in [
+            r#"{"iters":3,"ns":[1,"missing"]}"#,
+            r#"{"iters":0,"ns":[1]}"#,
+            r#"{"iters":3,"ns":[1e999]}"#,
+            r#"{"iters":3,"ns":[1,2],"old":[1]}"#,
+            r#"{"iters":3,"ns":[1],"old":[]}"#,
+        ] {
+            assert!(parse_line(row).is_err(), "{row}");
+        }
+
+        let (new, old) = parse_line(r#"{"iters":3,"ns":[1],"old":[2]}"#).unwrap();
+        assert_eq!(new.ns, [1.0]);
+        assert_eq!(old.unwrap().ns, [2.0]);
+    }
+
     fn side(ns: &[f64]) -> Side {
         Side {
             iters: 1,
@@ -304,7 +318,8 @@ mod tests {
     #[test]
     fn bench_lines_parse_and_tables_align() {
         let parsed = parse_line(r#"{"name":"x","iters":7,"ns":[1.5,2.5]}"#).unwrap();
-        assert_eq!((parsed.iters, parsed.ns.len()), (7, 2));
+        assert_eq!((parsed.0.iters, parsed.0.ns.len()), (7, 2));
+        assert!(parsed.1.is_none());
         assert!(parse_line(r#"{"name":"x","iters":7,"ns":[]}"#).is_err());
         let text = table(&[row("parse", &[side(&[1500.0]), side(&[1200.0])])]);
         assert!(text.contains("1.50 µs") && text.contains("-20.0%") && text.contains("faster"));

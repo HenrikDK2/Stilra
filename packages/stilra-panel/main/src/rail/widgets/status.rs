@@ -57,12 +57,14 @@ impl Rail {
             .iter()
             .filter(|slot| !slot.kind.invisible())
             .count();
-        let compact = tray_count + status_count > COMPACT_THRESHOLD;
-        let columns: usize = if compact { 2 } else { 1 };
         let clock = self.widgets[chevron + 1].rect;
+        let chevron_top = clock.y - 12 - CELL;
+        let count = tray_count + status_count;
+        let compact =
+            count > COMPACT_THRESHOLD || chevron_top - rows(count, 1) * PITCH < self.dock_top;
+        let columns: usize = if compact { 2 } else { 1 };
         // Center the separator between the visible chevron and the first clock line.
         let line = Rect::new(22, clock.y - separator_rise(compact), 28, 1);
-        let chevron_top = clock.y - 12 - CELL;
         let total_capacity_rows = ((chevron_top - MIN_TRAY_TOP).max(0) / PITCH) as usize;
         let total_capacity = total_capacity_rows * columns;
         // Reserve status cells first; overflow hides tray items, never status indicators.
@@ -128,7 +130,7 @@ impl Rail {
         }
 
         let top = if dock_changed {
-            self.dock_top - 4
+            0
         } else {
             old_top.min(tray_top) - if live_moved { 56 } else { 4 }
         };

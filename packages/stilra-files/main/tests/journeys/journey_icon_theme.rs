@@ -11,7 +11,7 @@ const FIRST_FRAME: Meta = Meta {
     paths: &[
         "packages/stilra-files/main/src/app/services",
         "packages/stilra-files/ops/src/loader.rs",
-        "libs/toolkit/icons/src",
+        "libs/toolkit/icons",
     ],
     replaces: "",
     ..Meta::DEFAULT

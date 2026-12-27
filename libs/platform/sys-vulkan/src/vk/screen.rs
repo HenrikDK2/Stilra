@@ -71,7 +71,13 @@ impl Canvas {
 
     /// Frees the images of a monitor that is gone, once no frame uses them.
     pub fn drop_screen(&self, screen: Screen) -> Result<()> {
-        self.slot.wait()?;
+        if let Err(error) = self.slot.wait() {
+            self.slot
+                .retired_outputs
+                .borrow_mut()
+                .push(Box::new(screen));
+            return Err(error);
+        }
         drop(screen);
 
         Ok(())

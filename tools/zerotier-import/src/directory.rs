@@ -138,15 +138,16 @@ fn fields<'a>(record: &'a Json, provider: &str) -> Checked<Option<Selected<'a>>>
 
 /// Canonical, deduplicated addresses; zone identifiers and non-addresses are invalid.
 fn addresses(values: &[&Json]) -> Checked<Vec<String>> {
-    let mut ips: Vec<String> = Vec::new();
+    let mut ips = Vec::new();
+    let mut seen = HashSet::new();
 
     for value in values {
         let text = value.as_str().ok_or(Invalid)?;
         check(!text.contains('%'))?;
-        let ip = text.parse::<IpAddr>().map_err(|_| Invalid)?.to_string();
+        let ip = text.parse::<IpAddr>().map_err(|_| Invalid)?;
 
-        if !ips.contains(&ip) {
-            ips.push(ip);
+        if seen.insert(ip) {
+            ips.push(ip.to_string());
         }
     }
 

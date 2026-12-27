@@ -2,7 +2,9 @@
 //! app id, title, the committed pixels, and that it keeps running until the window is closed.
 
 use std::fs::File;
-use std::io::{BufRead, BufReader};
+#[path = "wl_window/mapped.rs"]
+mod mapped;
+use mapped::mapped;
 use std::os::fd::AsFd;
 use std::os::unix::fs::FileExt;
 use std::process::{Command, Stdio};
@@ -268,19 +270,13 @@ fn run(arguments: &[&str]) -> (Compositor, bool) {
     }
 
     let toplevel = state.toplevel.clone().expect("toplevel");
-    let mut line = String::new();
-
-    // `mapped` follows the client's round trip, which the server answers while it waits.
     let stdout = child.stdout.take().expect("stdout");
-    let mut reader = BufReader::new(stdout);
-
-    while line.is_empty() {
+    let fd = display.backend().poll_fd().try_clone_to_owned().unwrap();
+    let line = mapped(stdout, fd.as_fd(), || {
         display.dispatch_clients(&mut state).expect("dispatch");
         display.flush_clients().expect("flush");
-        wait_readable(reader.get_ref().as_fd());
-        reader.read_line(&mut line).expect("line");
-    }
-
+    })
+    .expect("mapped line");
     toplevel.close();
     display.flush_clients().expect("flush");
     let status = child.wait().expect("exit");

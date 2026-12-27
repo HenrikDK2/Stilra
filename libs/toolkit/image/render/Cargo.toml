@@ -1,0 +1,16 @@
+[package]
+name = "stilra-image-render"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-image-api.workspace = true
+
+[dev-dependencies]
+stilra-image-decode.workspace = true
+
+[features]
+slideshow = []

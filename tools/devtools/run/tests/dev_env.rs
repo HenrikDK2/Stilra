@@ -21,6 +21,7 @@ FIXTURE_FONTS='/store/two words'
 export FIXTURE_FONTS
 PATH=/store/bin
 export PATH
+export LD_LIBRARY_PATH=/store/lib
 SH
 "#;
 
@@ -86,8 +87,11 @@ impl Drop for Checkout {
 fn every_shell_variable_reaches_the_command() -> Outcome {
     let checkout = Checkout::new("variables")?;
     for _ in 0..2 {
-        let (out, _) = checkout.run("echo \"$FIXTURE_FONTS|${PATH%%:*}\"", &[])?;
-        assert_eq!(out, "/store/two words|/store/bin");
+        let (out, _) = checkout.run(
+            "echo \"$FIXTURE_FONTS|${PATH%%:*}|$LD_LIBRARY_PATH\"",
+            &[("LD_LIBRARY_PATH", "/caller/lib")],
+        )?;
+        assert_eq!(out, "/store/two words|/store/bin|/store/lib:/caller/lib");
     }
     assert_eq!(checkout.evaluations(), 1);
     Ok(())
@@ -102,6 +106,19 @@ fn a_change_under_nix_evaluates_the_flake_again() -> Outcome {
     fs::write(checkout.root.join("nix/added.nix"), "")?;
     checkout.run(":", &[])?;
     assert_eq!(checkout.evaluations(), 3);
+    Ok(())
+}
+
+#[test]
+fn a_hidden_nested_flake_input_invalidates_the_cache() -> Outcome {
+    let checkout = Checkout::new("nested-hidden")?;
+    fs::create_dir(checkout.root.join("nix/.nested"))?;
+    let nested = checkout.root.join("nix/.nested/.input.nix");
+    fs::write(&nested, "one")?;
+    checkout.run(":", &[])?;
+    fs::write(&nested, "two")?;
+    checkout.run(":", &[])?;
+    assert_eq!(checkout.evaluations(), 2);
     Ok(())
 }
 
@@ -134,5 +151,28 @@ fn a_failed_evaluation_is_reported_and_its_log_kept() -> Outcome {
     assert!(error.contains("target/dev-env/failed.log"), "{error}");
     let log = fs::read_to_string(checkout.root.join("target/dev-env/failed.log"))?;
     assert_eq!(log, "error: no network\n");
+    Ok(())
+}
+
+#[test]
+fn simultaneous_first_commands_share_one_evaluation() -> Outcome {
+    let checkout = Checkout::new("concurrent")?;
+    let mut children = Vec::new();
+    let path = std::env::var("PATH")?;
+
+    for _ in 0..6 {
+        let child = Command::new(checkout.root.join("tools/devtools/dev-env"))
+            .arg("true")
+            .env_remove("STILRA_DEV_ENV")
+            .env("PATH", format!("{}/fake:{path}", checkout.root.display()))
+            .spawn()?;
+        children.push(child);
+    }
+
+    for mut child in children {
+        assert!(child.wait()?.success());
+    }
+
+    assert_eq!(checkout.evaluations(), 1);
     Ok(())
 }

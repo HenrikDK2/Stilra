@@ -4,15 +4,27 @@ use super::test_cache::{self, Binary, Declared};
 use crate::common::cargo::Package;
 use crate::common::json::Json;
 use crate::common::repo;
+use std::ffi::OsStr;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
+
+mod runtime;
+
+struct Candidate {
+    binary: Binary,
+    files: Vec<PathBuf>,
+}
 
 /// What the cache decided for one invocation.
 pub struct Plan {
     /// Binary ids to leave out of the run.
     pub skipped: Vec<String>,
     /// Binaries that run and may be recorded: key and selected test count.
-    pending: Vec<(String, usize)>,
+    pending: Vec<(String, Candidate)>,
+    context: String,
+    request: Vec<String>,
+    threads: String,
     /// Selected tests that will run (cacheable or not); 0 means nothing is left to run.
     pub remaining: usize,
     hits: usize,
@@ -42,23 +54,46 @@ impl Plan {
 
     /// Record the run's passes. Only a clean exit records, and each binary gets a share of the
     /// wall time proportional to its tests.
-    pub fn record(&self, code: i32, elapsed: Duration) {
-        let total: usize = self.pending.iter().map(|(_, n)| n).sum();
+    pub fn record(&self, code: i32, elapsed: Duration, packages: &[Package]) {
+        let total: usize = self
+            .pending
+            .iter()
+            .map(|(_, candidate)| candidate.binary.tests.len())
+            .sum();
 
         if code != 0 || total == 0 {
             return;
         }
+        if runtime::fingerprint(&self.request, &self.threads).as_ref() != Some(&self.context) {
+            return;
+        }
 
-        for (key, tests) in &self.pending {
-            let share = elapsed.as_millis() as u64 * *tests as u64 / total as u64;
-            test_cache::store(key, share);
+        for (key, candidate) in &self.pending {
+            if keyed(candidate, packages, &self.context).as_ref() == Some(key) {
+                let share =
+                    elapsed.as_millis() as u64 * candidate.binary.tests.len() as u64 / total as u64;
+                test_cache::store(key, share);
+            }
         }
     }
 }
 
 /// `cargo nextest list` through the sandbox wrapper; stdout is the JSON, stderr shows the build.
-pub(super) fn list(command: &[String]) -> Option<Json> {
-    let output = Command::new("tools/scripts/dev/sandbox")
+pub(super) fn list(command: &[String], threads: Option<&str>) -> Option<Json> {
+    let output = sandbox_output(command, threads)?;
+    Json::parse(std::str::from_utf8(&output).ok()?).ok()
+}
+
+fn sandbox_output(
+    command: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    threads: Option<&str>,
+) -> Option<Vec<u8>> {
+    let mut sandbox = Command::new("tools/scripts/dev/sandbox");
+    if let Some(threads) = threads {
+        sandbox.env("RUST_TEST_THREADS", threads);
+    }
+
+    let output = sandbox
         .arg("env")
         .args(command)
         .current_dir(repo::root())
@@ -66,11 +101,7 @@ pub(super) fn list(command: &[String]) -> Option<Json> {
         .output()
         .ok()?;
 
-    if !output.status.success() {
-        return None;
-    }
-
-    Json::parse(&String::from_utf8(output.stdout).ok()?).ok()
+    output.status.success().then_some(output.stdout)
 }
 
 fn declaration(package: &Package) -> Option<Declared> {
@@ -79,64 +110,89 @@ fn declaration(package: &Package) -> Option<Declared> {
 
 /// Key every binary of `list_command` and decide. `None` (a failed list) means run everything.
 pub fn plan(
-    list_command: &[String],
-    filter_arguments: &[String],
+    request: Vec<String>,
+    threads: &str,
     packages: &[Package],
+    journeys: bool,
+    profile: &str,
 ) -> Option<Plan> {
-    let json = list(list_command);
-    let json = json?;
-    let toolchain = crate::common::process::stdout("rustc", &["-vV"])
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .unwrap_or_default();
-    let context = test_cache::context(filter_arguments, &toolchain);
+    let json = list(&request, Some(threads))?;
+    let binaries = test_cache::binaries(&json)?;
+    let remaining = binaries.iter().map(|binary| binary.tests.len()).sum();
+    let candidates: Vec<_> = binaries
+        .into_iter()
+        .filter_map(|binary| candidate(&json, binary, packages, journeys, profile))
+        .collect();
+    if candidates.is_empty() {
+        return None;
+    }
+
+    let context = runtime::fingerprint(&request, threads)?;
     let mut plan = Plan {
         skipped: Vec::new(),
         pending: Vec::new(),
-        remaining: 0,
+        context,
+        request,
+        threads: threads.into(),
+        remaining,
         hits: 0,
         tests: 0,
         saved: 0,
     };
 
-    for mut binary in test_cache::binaries(&json) {
-        // The sandbox mounts the repository at /workspace; hash the same file from outside.
-        if let Ok(inside) = binary.path.strip_prefix("/workspace") {
-            binary.path = repo::root().join(inside);
-        }
-
-        if binary.tests.is_empty() {
+    for candidate in candidates {
+        let Some(key) = keyed(&candidate, packages, &plan.context) else {
             continue;
-        }
+        };
 
-        let binary = &binary;
-
-        match keyed(binary, packages, &context) {
-            Some(key) => match test_cache::lookup(&key) {
-                Some(millis) => {
-                    plan.skipped.push(binary.id.clone());
-                    plan.hits += 1;
-                    plan.tests += binary.tests.len();
-                    plan.saved += millis;
-                }
-                None => {
-                    plan.pending.push((key, binary.tests.len()));
-                    plan.remaining += binary.tests.len();
-                }
-            },
-            None => plan.remaining += binary.tests.len(),
+        if let Some(millis) = test_cache::lookup(&key) {
+            let count = candidate.binary.tests.len();
+            plan.skipped.push(candidate.binary.id);
+            plan.hits += 1;
+            plan.tests += count;
+            plan.remaining -= count;
+            plan.saved += millis;
+        } else {
+            plan.pending.push((key, candidate));
         }
     }
 
     Some(plan)
 }
 
-fn keyed(binary: &Binary, packages: &[Package], context: &str) -> Option<String> {
-    let package = packages.iter().find(|p| p.name == binary.package)?;
-    let declared = declaration(package);
-
-    if !test_cache::eligible(binary, declared.as_ref()) {
+fn candidate(
+    json: &Json,
+    mut binary: Binary,
+    packages: &[Package],
+    journeys: bool,
+    profile: &str,
+) -> Option<Candidate> {
+    let package = packages
+        .iter()
+        .find(|package| package.name == binary.package)?;
+    if !test_cache::eligible(&binary, declaration(package).as_ref()) {
         return None;
     }
 
-    test_cache::key(binary, declared.as_ref()?, package.directory(), context)
+    binary.path = runtime::worktree_path(&binary.path);
+    let files = runtime::artifacts(json, &binary, package, journeys, profile)?;
+    Some(Candidate { binary, files })
+}
+
+fn keyed(candidate: &Candidate, packages: &[Package], context: &str) -> Option<String> {
+    let package = packages
+        .iter()
+        .find(|package| package.name == candidate.binary.package)?;
+    let declared = declaration(package)?;
+    if !test_cache::eligible(&candidate.binary, Some(&declared)) {
+        return None;
+    }
+
+    test_cache::key(
+        &candidate.binary,
+        &declared,
+        package.directory(),
+        &candidate.files,
+        context,
+    )
 }

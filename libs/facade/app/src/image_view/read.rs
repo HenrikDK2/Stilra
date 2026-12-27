@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_image::{Image, supported_path};
+use stilra_image_decode::{Image, supported_path};
 
 /// List supported neighboring files and the selected index. Keep a missing requested path visible.
 pub fn neighbors(path: PathBuf) -> (Vec<PathBuf>, usize) {
@@ -57,7 +57,7 @@ pub(super) fn image(path: &Path) -> Option<Image> {
     // Match the existing decoded budget of 64 Mi pixels at four bytes each.
     const MAX_ENCODED: u64 = 256 << 20;
     let bytes = stilra_sys::fs::read_regular_limited(path, MAX_ENCODED).ok()?;
-    let mut image = stilra_image::decode(&bytes).ok()?;
+    let mut image = stilra_image_decode::decode(&bytes).ok()?;
 
     for pixel in &mut image.pixels {
         let alpha = *pixel >> 24;
@@ -82,7 +82,8 @@ fn neighbors_preserve_path_order_links_and_missing_selection() {
         os::unix::{ffi::OsStrExt, fs::symlink},
     };
 
-    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".neighbors-").unwrap();
+    let dir =
+        stilra_os_files::file_tree::Stage::with_prefix(&env::temp_dir(), ".neighbors-").unwrap();
     let root = dir.path();
     let first = root.join("a.png");
     let last = root.join(OsStr::from_bytes(b"\xff.JPG"));

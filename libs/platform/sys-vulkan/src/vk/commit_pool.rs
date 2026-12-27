@@ -12,10 +12,9 @@ use super::staging::Staging;
 use std::collections::HashMap;
 use stilra_sys::time::monotonic_ns;
 
-/// Smallest staging buffer; sizes round up to a power of two up to `LARGE`.
-const GRANULE: usize = 64 * 1024;
-/// Above this, sizes round up to a multiple of it instead of a power of two.
-const LARGE: usize = 1 << 20;
+pub(super) use super::staging::{BUFFER_USAGE_TRANSFER_SRC, chunk_capacity as bucket};
+#[cfg(test)]
+use super::staging::{LARGE_CHUNK_STEP as LARGE, MIN_CHUNK_SIZE as GRANULE};
 /// Idle buffers kept for the next commits: at most this many, holding at most
 /// `FREE_BYTES`. Older ones are freed first; `trim` frees the rest when idle.
 const FREE_BUFFERS: usize = 8;
@@ -29,19 +28,6 @@ const SPARE_BYTES: usize = 8 << 20;
 pub(super) const SPARE_NS: u64 = 3_000_000_000;
 /// Reusable buffers serve requests down to this fraction of their size.
 pub(super) const SPARE_FIT: usize = 4;
-/// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
-pub(super) const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
-
-/// Capacity of the buffer that serves `size` bytes, so buffers serve damage of
-/// slightly different sizes.
-pub(super) fn bucket(size: usize) -> usize {
-    if size > LARGE {
-        size.next_multiple_of(LARGE)
-    } else {
-        size.next_power_of_two().max(GRANULE)
-    }
-}
-
 pub(super) struct Pending {
     pub(super) area: Area,
     pub(super) staging: Staging,

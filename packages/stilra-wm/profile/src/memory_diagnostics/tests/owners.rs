@@ -80,6 +80,10 @@ fn owner_basis_and_surface_generation_changes_cannot_look_like_retained_growth()
     );
     let mut after = gauge(200);
     after.set("basis", "capacity");
+    assert_eq!(
+        compared(vec![before.clone()], vec![after.clone()], true)["basis_conflicts"].i(),
+        1
+    );
     assert!(
         compared(vec![before], vec![after], true)["largest_positive_changes"]
             .items()

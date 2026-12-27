@@ -128,9 +128,14 @@ fn diagnostic_subprocess_fixture() {
                 &[
                     "sh",
                     "-c",
-                    "printf private-marker; printf private-marker >&2; exit 7",
+                    r#"IFS= read -r marker && [ "$marker" = "$1" ] || exit 1
+                       printf '%s' "$marker"
+                       printf '%s' "$marker" >&2
+                       exit 7"#,
+                    "diagnostic-fixture",
+                    "private-marker",
                 ],
-                Some("private-marker"),
+                Some("private-marker\n"),
             );
             assert_eq!(output.returncode, 7);
             assert_eq!(output.stdout, "private-marker");

@@ -127,11 +127,12 @@ impl Region {
 
     /// Cache output coverage on the opaque-region snapshot, outside the paint path.
     pub fn cache_coverage(&mut self, bounds: Rect) {
-        let representable =
-            bounds.x.checked_add(bounds.w).is_some() && bounds.y.checked_add(bounds.h).is_some();
-
-        if !bounds.is_empty() && representable && !self.covers(bounds) && self.fills(bounds) {
-            self.0.push(bounds);
+        if self.len() < MAX_RECTS
+            && Self::valid_bounds(bounds)
+            && !self.covers(bounds)
+            && self.fills(bounds)
+        {
+            self.add(bounds);
         }
     }
 
@@ -154,8 +155,16 @@ impl Region {
         false
     }
 
+    fn valid_bounds(bounds: Rect) -> bool {
+        !bounds.is_empty()
+            && bounds.x.checked_add(bounds.w).is_some()
+            && bounds.y.checked_add(bounds.h).is_some()
+    }
+
     pub fn covers(&self, bounds: Rect) -> bool {
+        // A full list has no slot for a redundant coverage rectangle.
         self.0.iter().any(|rect| rect.clip(bounds) == bounds)
+            || (self.len() == MAX_RECTS && Self::valid_bounds(bounds) && self.fills(bounds))
     }
 }
 

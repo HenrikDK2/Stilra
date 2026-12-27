@@ -166,11 +166,12 @@ fn body(args: &[String]) -> Result<()> {
     }
 
     let mut results = Vec::new();
+    let mut failures = Vec::new();
 
     for app in &options.apps {
         match measure(app, &mut lanes, &options) {
             Ok(samples) => results.push((app.name, samples)),
-            Err(error) => eprintln!("{}: skipped: {error}", app.name),
+            Err(error) => failures.push(format!("{}: {error}", app.name)),
         }
     }
 
@@ -184,7 +185,10 @@ fn body(args: &[String]) -> Result<()> {
 
     eprintln!("startup: {:.1} s", started.elapsed().as_secs_f64());
 
-    Ok(())
+    failures
+        .is_empty()
+        .then_some(())
+        .ok_or_else(|| failures.join("\n"))
 }
 
 #[cfg(test)]

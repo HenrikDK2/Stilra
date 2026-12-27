@@ -246,12 +246,12 @@ impl Rig {
     }
 }
 
-fn vulkan(size: (i32, i32)) -> Option<wm_gpu::Renderer> {
+fn vulkan(size: (i32, i32)) -> Option<wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>> {
     let chosen = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES"]
         .iter()
         .any(|key| std::env::var_os(key).is_some());
 
-    match crate::gpu::Selection::Vulkan.open("headless", size) {
+    match crate::gpu::Selection::Software.open("headless", size) {
         Ok(renderer) => Some(renderer),
         Err(error) => {
             assert!(!chosen, "the chosen Vulkan driver opens no device: {error}");

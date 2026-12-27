@@ -1,5 +1,5 @@
 //! Feeds the planner from the scene and records each change of plan in the trace.
-use super::{Cursor, Format, Layer, Primary};
+use super::{Cursor, Format, Layer, MAX_OVERLAYS, Primary};
 use crate::{
     state::{State, Surface},
     trace::Event,
@@ -59,6 +59,16 @@ fn buffer_format(surface: &Surface) -> (Format, bool, bool, Option<super::VideoC
 }
 
 impl State {
+    pub(in crate::render) fn plane_cursor(&self) -> Cursor {
+        let image = self.pointer.cursor.image();
+        let (x, y) = self.pointer.hover.position;
+        let position = Rect::new(x as i32, y as i32, image.width as i32, image.height as i32);
+        Cursor {
+            rect: wm_core::sprite::sprite_rect(position, image),
+            format: CURSOR_FORMAT,
+        }
+    }
+
     fn plane_layer(&self, surface: &Surface, bounds: Rect) -> Layer {
         let image = super::super::image_rect(surface);
         let rect = image.clip(bounds);
@@ -107,6 +117,18 @@ impl State {
             bounds,
             background: self.desktop_pixel(),
         };
+
+        let mut previous_overlays = [None; MAX_OVERLAYS];
+        if let Some(plan) = planner.current() {
+            for (slot, overlay) in previous_overlays
+                .iter_mut()
+                .zip(plan.overlays.into_iter().flatten())
+            {
+                *slot = planner
+                    .layer(overlay.surface)
+                    .map(|layer| (layer.id, layer.rect));
+            }
+        }
 
         let layers = planner.begin();
 
@@ -172,13 +194,22 @@ impl State {
             });
         }
 
-        let image = self.pointer.cursor.image();
-        let cursor = Cursor {
-            rect: Rect::new(0, 0, image.width as i32, image.height as i32),
-            format: CURSOR_FORMAT,
-        };
+        if let Some(next) = planner.finish(
+            bounds,
+            self.plane_cursor(),
+            self.pointer.cursor.generation(),
+        ) {
+            for (id, rect) in previous_overlays.into_iter().flatten() {
+                if !next
+                    .overlays
+                    .iter()
+                    .flatten()
+                    .any(|overlay| overlay.surface == id)
+                {
+                    self.dirty.add(rect);
+                }
+            }
 
-        if let Some(next) = planner.finish(bounds, cursor, self.pointer.cursor.generation()) {
             self.trace.push(Event::Planes(next));
         }
 
@@ -238,4 +269,53 @@ fn bordered_and_animated_surfaces_are_not_plain_for_planes() {
             .plane_layer(&scene.state.surfaces[idx], bounds)
             .plain
     );
+}
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn overlay_retirement_repairs_outside_popup_damage_and_uses_actual_cursor_position() {
+    use super::{CursorPath, PlaneModel, Planner};
+
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let video = scene.surface(0, 4);
+    let popup = scene.surface(0, 5);
+    let state = &mut scene.state;
+    let rect = Rect::new(80, 60, 60, 40);
+    {
+        let surface = &mut state.surfaces[video];
+        surface.mapped = true;
+        surface.rect = Some(rect);
+        surface.image.w = rect.w;
+        surface.image.h = rect.h;
+        surface.image.alpha = false;
+    }
+
+    state.pointer.hover.position = (100., 80.);
+    for (spec, path, overlays) in [
+        ("default,cursor=off", CursorPath::Compose, 0),
+        ("default", CursorPath::Plane, 1),
+    ] {
+        let model: PlaneModel = spec.parse().unwrap();
+        state.direct.planes = Some(Planner::new(model));
+        state.plan_planes();
+        let plan = state.direct.planes.as_ref().unwrap().current().unwrap();
+        assert_eq!(plan.cursor, path);
+        assert_eq!(plan.overlays.into_iter().flatten().count(), overlays);
+    }
+
+    let trigger = Rect::new(90, 75, 4, 4);
+    let surface = &mut state.surfaces[popup];
+    surface.rect = Some(trigger);
+    surface.mapped = true;
+    surface.image.w = trigger.w;
+    surface.image.h = trigger.h;
+    surface.image.alpha = true;
+    surface.order.layer = 1;
+
+    state.dirty.clear();
+    state.dirty.add(trigger);
+    state.plan_planes();
+    let plan = state.direct.planes.as_ref().unwrap().current().unwrap();
+    assert!(plan.overlays.into_iter().all(|overlay| overlay.is_none()));
+    assert!(state.dirty.iter().any(|damage| damage.clip(rect) == rect));
 }

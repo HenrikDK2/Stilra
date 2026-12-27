@@ -1,3 +1,0 @@
-#!/bin/sh
-# profile [--top N] -- CMD...: sample CMD with perf; list the hottest symbols.
-exec "$(dirname -- "$0")/kit" profile "$@"

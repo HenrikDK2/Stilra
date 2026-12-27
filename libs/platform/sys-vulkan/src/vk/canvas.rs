@@ -29,14 +29,7 @@ mod retention;
 /// Format, modifier and conversion of cached Y'CbCr pipelines.
 type YcbcrKey = (Format, u64, (Ycbcr, bool));
 
-/// Pixel coordinates. Viewports may extend beyond the output; scissors must be inside.
-#[derive(Clone, Copy)]
-pub struct Area {
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-}
+pub use stilra_sys_vulkan_api::vk::Area;
 
 /// One output's attachment, command slot and surface textures.
 ///
@@ -62,8 +55,6 @@ pub struct Canvas {
     pub(super) pixels: HashMap<u32, HostPixels>,
     /// Replaced imports kept alive until the in-flight command completes.
     pub(super) retired_pixels: Vec<HostPixels>,
-    /// An import failed; uploads use staging.
-    pub(super) host_pixels_failed: bool,
     /// Client shm sources this frame copied from, kept until its command completes.
     pub(super) retired_sources: Vec<super::shm_source::ShmSource>,
     /// Client dma-bufs the frame samples in place, kept until it completes.
@@ -78,10 +69,12 @@ pub struct Canvas {
     pub(super) ycbcr: std::cell::RefCell<Vec<(YcbcrKey, Rc<YcbcrPipelines>)>>,
     /// Light and PQ images of the HDR output stage, made by its first frame.
     pub(super) hdr: Option<OutputStage>,
+    /// Code pass recorded this frame, including whether it drew directly.
+    pub(super) direct_codes: Option<bool>,
     pub(super) sdr: Option<super::layers::EffectImage>,
     pub(super) capture: Readback,
-    /// The scene pass painted the scene image, which the light pass samples (sdr.rs).
-    pub(super) scene_light: bool,
+    /// This recording paints the SDR scene image for tuning or the light pass.
+    pub(super) scene_pass: bool,
     /// SDR tuning the light pass runs after its code pass.
     pub(super) tune: super::sdr::Tune,
     /// Displayed-frame mirror for CPU scanout buffers, and SDR display sprites.
@@ -116,15 +109,15 @@ impl Canvas {
             retired: Vec::new(),
             pixels: HashMap::new(),
             retired_pixels: Vec::new(),
-            host_pixels_failed: false,
             retired_sources: Vec::new(),
             dmabufs: DmabufFrame::default(),
             created: Vec::new(),
             ycbcr: Default::default(),
             hdr: None,
+            direct_codes: None,
             sdr: None,
             capture: Readback::default(),
-            scene_light: false,
+            scene_pass: false,
             tune: Default::default(),
             mirror: Default::default(),
             pq_reads: Default::default(),
@@ -190,7 +183,13 @@ impl Canvas {
         self.pending_pq_layout = None;
         self.commits.complete();
         self.capture.rewind();
-        self.scene_light = false;
+        self.mirror.rewind();
+        self.direct_codes = None;
+        self.scene_pass = false;
+        // An abandoned first pass never transitioned the scene out of UNDEFINED.
+        if self.sdr.as_ref().is_some_and(|scene| !scene.initialized) {
+            self.sdr = None;
+        }
         self.tune.clear();
 
         for id in self.created.drain(..) {
@@ -315,21 +314,36 @@ impl Canvas {
     }
 
     pub(super) fn submit_recorded_frame(&mut self) -> Result<OwnedFd> {
-        let mirrored = self.record_mirror();
+        let mirrored = self.record_mirror()?;
+        if self.direct_codes.is_some() {
+            self.release_pq();
+        }
         self.leave_attachment();
         self.dmabufs
             .release(&self.target.graphics, self.slot.command);
 
         let (waits, stages) = self.dmabufs.waits();
-        let fd = self.slot.submit_waiting(waits, stages)?;
+        let result = self.slot.submit_waiting(waits, stages);
+        if !self.slot.queued() {
+            return result;
+        }
+        if let Some(direct) = self.direct_codes.take() {
+            self.hdr.as_mut().expect("encoded frame").submitted(direct);
+        }
         self.commit_layouts();
         if mirrored {
             self.mirror.ready = true;
         }
-        self.capture.ready = self.capture.area.is_some();
+        if self.scene_pass {
+            self.sdr.as_mut().expect("recorded scene").initialized = true;
+        }
+
+        self.effects.submitted();
+        self.capture.submitted();
         self.pq_reads.submitted(self.recording);
-        self.dmabufs.publish(fd.as_fd());
         self.created.clear();
+        let fd = result?;
+        self.dmabufs.publish(fd.as_fd())?;
 
         Ok(fd)
     }

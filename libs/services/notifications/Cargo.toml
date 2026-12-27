@@ -4,14 +4,17 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
-stilra-os.workspace = true
+stilra-file-uri.workspace = true
+stilra-os-api.workspace = true
 stilra-dbus.workspace = true
-stilra-image.workspace = true
-stilra-icons.workspace = true
+stilra-image-decode.workspace = true
+stilra-icons-themes.workspace = true
 stilra-sys.workspace = true
 stilra-log.workspace = true
 
 [dev-dependencies]
+stilra-image-api.workspace = true
+stilra-image-encode.workspace = true
 stilra-dbus = { workspace = true, features = ["test-support"] }
 
 [lints]

@@ -25,7 +25,7 @@ const EXCEPTIONS: &[(&str, &[&str])] = &[
     ),
     ("wm-session", &["flate2"]),
     ("stilra-profile", &["flate2"]),
-    ("stilra-image", &["image-webp", "png", "zune-jpeg"]),
+    ("stilra-image-decode", &["image-webp", "png", "zune-jpeg"]),
     ("stilra-font", &["harfrust"]),
     // Repository tools only (pattern checks); the register lists no other user.
     ("stilra-bench", &["regex-lite"]),
@@ -51,11 +51,13 @@ fn allowed(package: &Package, dep: &Dependency, members: &BTreeSet<&str>) -> boo
         return false;
     }
 
-    let excepted = EXCEPTIONS
+    let fixture =
+        package.name == "stilra-image" && dep.kind == "dev" && matches!(name, "image-webp" | "png");
+    let registered = EXCEPTIONS
         .iter()
-        .any(|(owner, deps)| *owner == package.name && deps.contains(&name))
-        && dep.req.starts_with('=')
-        && !dep.uses_default_features;
+        .any(|(owner, deps)| *owner == package.name && deps.contains(&name));
+    let excepted =
+        (registered || fixture) && dep.req.starts_with('=') && !dep.uses_default_features;
 
     members.contains(name) || name.starts_with("wayland-") || excepted
 }
@@ -225,6 +227,24 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn only_the_decoder_may_ship_image_libraries() {
+        let cases = [
+            package(
+                "stilra-image-decode",
+                &[("png", "normal", "=0.18.1", false)],
+            ),
+            package("stilra-image", &[("png", "dev", "=0.18.1", false)]),
+            package("stilra-image", &[("png", "normal", "=0.18.1", false)]),
+            package("stilra-image", &[("zune-jpeg", "dev", "=0.5.15", false)]),
+        ];
+
+        assert_eq!(
+            violations(&cases),
+            ["stilra-image -> png", "stilra-image -> zune-jpeg"]
+        );
     }
 
     #[test]

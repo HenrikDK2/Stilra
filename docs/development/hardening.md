@@ -12,7 +12,7 @@ Find security and bug problems before users do. Tools run on the pinned toolchai
 | `pipewire_frame` | PipeWire frames (`stilra-pipewire`) |
 | `wm_config` | compositor config (`wm-core`) |
 | `config_theme` | theme and look files (`stilra-config`) |
-| `image_decode` | image and SVG thumbnails (`stilra-image`) |
+| `image_decode` | raster decoding through `stilra_image::decode_within` (4,194,304-pixel limit, excludes SVG) |
 | `desktop_metadata` | desktop entries, INI, MIME globs (`stilra-desktop`) |
 
 Corpora and crashes stay in `.target/harden/fuzz/NAME/`; any file in `crashes/` fails the run. The first line names the sanitizer; without an ASan runtime, debug assertions and overflow checks catch panics. Install `cargo-fuzz` with `cargo install cargo-fuzz --locked`; without it the exit code is 3. Keep the empty `[workspace]` table in new fuzz crates.

@@ -73,7 +73,7 @@ pub fn run(meta: &'static Meta, options: Options, case: impl FnOnce(&mut Journey
     run_with_env(meta, options, &[], case);
 }
 
-/// The real `stilra-wallpaper` app, built when missing, for a case with its own desktop that
+/// The real `stilra-wallpaper` app, checked by Cargo, for a case with its own desktop that
 /// starts the wallpaper itself. Call it before [`run`], while cargo still has its environment.
 pub fn wallpaper_app() -> std::path::PathBuf {
     desktop::ensure_wallpaper();

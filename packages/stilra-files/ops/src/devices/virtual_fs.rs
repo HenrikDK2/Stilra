@@ -3,11 +3,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_os::mountinfo::Mount;
+use stilra_os_files::mountinfo::Mount;
 
 /// Returns `true` when `path` resides on a FUSE filesystem or under `$XDG_RUNTIME_DIR/gvfs`.
 pub fn is_virtual_fs(path: &Path) -> bool {
-    let runtime = stilra_os::xdg::runtime_dir();
+    let runtime = stilra_os_api::xdg::runtime_dir();
     let Ok(mounts) = fs::read("/proc/self/mountinfo") else {
         return is_gvfs_path(path, runtime.as_deref());
     };
@@ -17,7 +17,7 @@ pub fn is_virtual_fs(path: &Path) -> bool {
 
 /// Whether either path is virtual, reading mountinfo and the runtime dir once for both.
 pub fn is_either_virtual_fs(first: &Path, second: &Path) -> bool {
-    let runtime = stilra_os::xdg::runtime_dir();
+    let runtime = stilra_os_api::xdg::runtime_dir();
     let runtime = runtime.as_deref();
     let Ok(mounts) = fs::read("/proc/self/mountinfo") else {
         return is_gvfs_path(first, runtime) || is_gvfs_path(second, runtime);
@@ -34,7 +34,7 @@ pub(super) fn is_virtual_fs_in(path: &Path, mountinfo: &[u8], runtime_dir: Optio
         return true;
     }
 
-    stilra_os::mountinfo::parse(mountinfo)
+    stilra_os_files::mountinfo::parse(mountinfo)
         .filter(|mount| check.starts_with(&mount.point))
         .max_by_key(|mount| mount.point.components().count())
         .is_some_and(|mount| is_fuse_mount(&mount))

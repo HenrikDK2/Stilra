@@ -17,7 +17,7 @@ pub(super) fn live_ring_bytes() -> (usize, usize, usize) {
     let mut resident = 0;
     let mut occupied = 0;
     visit_lanes(|lane| {
-        reserved += lane.cap * lane.samples.slot_bytes();
+        reserved += lane.reserved_bytes();
         resident += lane.resident_bytes();
         occupied += lane.occupied_bytes();
     });

@@ -68,6 +68,18 @@ impl Rail {
         self.plan.numbers.len() + self.plan.apps.len()
     }
 
+    /// Rebuild with the same item identities before transferring keyboard focus.
+    pub(crate) fn inherit_tray(&mut self, old: &Rail) {
+        let start = old.tray_start();
+        let items = std::array::from_fn(|i| match old.widgets[start + i].kind {
+            Kind::Tray(id) => Some(id),
+            _ => None,
+        });
+        if self.show_tray(&items) {
+            self.layout_indicators();
+        }
+    }
+
     fn show_tray(&mut self, items: &[Option<ItemId>; SLOTS]) -> bool {
         let start = self.tray_start();
         let mut changed = false;
@@ -110,10 +122,9 @@ impl State {
                     };
 
                     if let Some(command) = command
-                        && screen
-                            .tray_command(tray, self.seat.wl_seat(), command)
-                            .is_err()
+                        && let Err(error) = screen.tray_command(tray, self.seat.wl_seat(), command)
                     {
+                        stilra_log::warn!("action", "tray command failed: {error}");
                         services.tray = None;
                         screen.close_app_menu();
                         break;

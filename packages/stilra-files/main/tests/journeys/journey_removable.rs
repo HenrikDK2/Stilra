@@ -107,6 +107,8 @@ fn removable_drive() {
         });
         settled(journey);
         let (cx, cy) = (x + width / 2, y + height / 2);
+        flash_uses_the_mount_snapshot(journey, files, &fake, &table);
+
         // Keep the new position through selection, confirmation and eject.
         stilra_journey::files_a::drag(journey, (cx, cy - 130), (cx + 64, cy - 190));
         settled(journey);
@@ -128,6 +130,42 @@ fn removable_drive() {
 
 /// Right-clicks the first row and waits for its menu: it opens once its choices load, and
 /// keys sent before then go to the list. Flash precedes Properties and Trash.
+fn flash_uses_the_mount_snapshot(
+    journey: &mut Journey,
+    files: usize,
+    fake: &Udisks,
+    table: &std::path::Path,
+) {
+    // A simulated system filesystem that cannot be mapped must hide the drive from Flash.
+    // Change only the isolated snapshot, then signal UDisks to re-evaluate the same drive.
+    let publish = |filesystem| {
+        std::fs::write(
+            table,
+            format!("21 1 8:1 / / rw - {filesystem} /dev/sda1 rw\n"),
+        )
+        .unwrap();
+        fake.set_property(
+            stilra_fakes::udisks::DRIVE,
+            "org.freedesktop.UDisks2.Drive",
+            "Model",
+            stilra_dbus::Value::String(format!("Journey USB ({filesystem})")),
+        );
+    };
+    publish("zfs");
+    journey.until(
+        "Flash to reject the fixture with unresolvable system devices",
+        |j| j.app(files).log().contains("files-flash-targets count=0"),
+    );
+    publish("ext4");
+    journey.until("Flash to accept the fixture again", |j| {
+        j.app(files)
+            .log()
+            .matches("files-flash-targets count=1")
+            .count()
+            == 2
+    });
+}
+
 fn choose_flash(journey: &mut Journey, files: usize) {
     let menus = journey.app(files).log().matches("files-menu-ready").count();
     rows::click(journey, rows::ROW_Y[0], rows::BUTTON_RIGHT);

@@ -1,14 +1,14 @@
 //! Current links from NetworkManager and the local ZeroTier service.
-use std::net::IpAddr;
+use std::{collections::BTreeMap, net::IpAddr};
 use stilra_json::{Value, parse};
-use stilra_network::{ActiveNetworks, Kind};
+use stilra_network_api::{ActiveNetworks, Kind};
 use stilra_samba_admin::{
     Network,
     reach::{Kind as Reach, Reachable},
 };
 use stilra_share_guard::{
     local_api::{self, Networks},
-    pairs::{Link, Observed, Prefix},
+    pairs::{Link, Observed, Prefix, Share},
 };
 
 /// A joined ZeroTier network with its interface and addresses.
@@ -79,14 +79,20 @@ pub fn zerotier() -> Option<Vec<Joined>> {
 pub fn reach(
     active: &ActiveNetworks,
     joined: Option<&[Joined]>,
+    shares: &[Share<'_>],
     allowed: &stilra_share_guard::runtime::Allowed,
 ) -> Vec<Reachable> {
-    let shares = |interface: &str| -> Vec<String> {
+    // The guard uses Samba's lowercase keys. Owner views match configured names.
+    let names: BTreeMap<_, _> = shares
+        .iter()
+        .map(|share| (share.name.to_lowercase(), share.name))
+        .collect();
+    let reachable_shares = |interface: &str| -> Vec<String> {
         allowed
             .shares
             .iter()
             .filter(|(_, pairs)| pairs.iter().any(|p| p.interface == interface))
-            .map(|(name, _)| name.clone())
+            .filter_map(|(key, _)| names.get(key).copied().map(str::to_owned))
             .collect()
     };
     let mut list: Vec<Reachable> = active
@@ -104,7 +110,7 @@ pub fn reach(
                 },
                 network: c.identity().and_then(|i| Network::parse(&i.key())),
                 name: c.name.clone(),
-                shares: shares(&interface),
+                shares: reachable_shares(&interface),
                 interface,
                 addresses: c.addresses.clone(),
                 zerotier_private: None,
@@ -118,7 +124,7 @@ pub fn reach(
         interface: j.link.interface.clone(),
         addresses: j.addresses.clone(),
         zerotier_private: Some(j.link.zerotier_private),
-        shares: shares(&j.link.interface),
+        shares: reachable_shares(&j.link.interface),
     }));
     list
 }
@@ -151,6 +157,51 @@ pub fn observed(active: &ActiveNetworks, joined: Option<&[Joined]>) -> Observed 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reachable_shares_keep_the_configured_names_for_each_owner() {
+        use stilra_samba_admin::{Availability, view};
+        use stilra_share_guard::{pairs, runtime::Allowed};
+
+        let joined = [Joined {
+            id: 1,
+            name: "Home".into(),
+            addresses: vec!["192.0.2.2".parse().unwrap()],
+            link: Link {
+                interface: "zt0".into(),
+                network: Some(Network::ZeroTier(1)),
+                zerotier_private: true,
+                prefixes: vec![prefix("192.0.2.2/24").unwrap()],
+            },
+        }];
+        let shares = [("Photos", 1000), ("Trips", 1001)].map(|(name, owner)| Share {
+            name,
+            owner,
+            available: &Availability::All,
+        });
+        let active = ActiveNetworks::Known(Vec::new());
+        let allowed = Allowed {
+            shares: pairs::allowed(&shares, &BTreeMap::new(), &observed(&active, Some(&joined))),
+            ..Allowed::default()
+        };
+        assert!(allowed.shares.contains_key("photos"));
+        let state = view::State {
+            networks: Some(reach(&active, Some(&joined), &shares, &allowed)),
+            shares: shares
+                .iter()
+                .map(|s| (s.name.to_owned(), s.owner))
+                .collect(),
+            ..view::State::default()
+        };
+        assert_eq!(
+            view::View::of(1000, &state).networks.unwrap()[0].shares,
+            ["Photos"]
+        );
+        assert_eq!(
+            view::View::of(1001, &state).networks.unwrap()[0].shares,
+            ["Trips"]
+        );
+    }
 
     #[test]
     fn only_running_zerotier_networks_with_their_type() {

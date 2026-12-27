@@ -22,10 +22,27 @@ use std::sync::OnceLock;
 /// A source file: repo-relative name and text.
 pub type Source = (String, String);
 
-pub fn read(name: &str) -> String {
-    let bytes = std::fs::read(repo::root().join(name)).unwrap_or_default();
+fn read_source(root: &Path, name: String) -> Result<Option<Source>> {
+    let path = root.join(&name);
+    let report = |error| format!("{name}: {error}");
+    let metadata = match std::fs::symlink_metadata(&path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(report(error)),
+    };
+    if metadata.is_dir() {
+        return Ok(None);
+    }
 
-    String::from_utf8_lossy(&bytes).into_owned()
+    if !metadata.is_file()
+        && !(metadata.is_symlink() && std::fs::metadata(&path).map_err(report)?.is_file())
+    {
+        return Err(format!("{name}: expected a regular Rust source file"));
+    }
+
+    let text = std::fs::read_to_string(path).map_err(report)?;
+
+    Ok(Some((name, text)))
 }
 
 /// Every working-tree Rust file under packages, libs and tools, read once per run.
@@ -39,13 +56,9 @@ fn all_sources() -> Result<&'static [Source]> {
     let names = git::working_files(&["packages", "libs", "tools"])?;
     let sources = names
         .into_iter()
-        .filter(|name| name.ends_with(".rs") && Path::new(name).is_file())
-        .map(|name| {
-            let text = read(&name);
-
-            (name, text)
-        })
-        .collect();
+        .filter(|name| name.ends_with(".rs"))
+        .filter_map(|name| read_source(repo::root(), name).transpose())
+        .collect::<Result<Vec<_>>>()?;
 
     Ok(SOURCES.get_or_init(|| sources))
 }
@@ -109,5 +122,35 @@ fn check(args: &[String]) -> Result<()> {
         Ok(())
     } else {
         Err(format!("guard rails:\n  {}", problems.join("\n  ")))
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+    use crate::common::testing::TempDir;
+
+    #[test]
+    fn unreadable_source_is_distinct_from_a_deleted_path() {
+        let fixture = TempDir::new("guard-sources");
+        let root = fixture.path();
+        assert!(read_source(root, "deleted.rs".into()).unwrap().is_none());
+        std::os::unix::fs::symlink("missing", fixture.join("broken.rs")).unwrap();
+        assert!(
+            read_source(root, "broken.rs".into())
+                .unwrap_err()
+                .contains("broken.rs")
+        );
+        fixture.write("invalid.rs", [0xff]);
+        assert!(
+            read_source(root, "invalid.rs".into())
+                .unwrap_err()
+                .contains("invalid.rs")
+        );
+        fixture.write("usable.rs", "fn main() {}\n");
+        assert_eq!(
+            read_source(root, "usable.rs".into()).unwrap().unwrap().1,
+            "fn main() {}\n"
+        );
     }
 }

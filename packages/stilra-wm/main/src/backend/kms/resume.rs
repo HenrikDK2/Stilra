@@ -132,6 +132,7 @@ fn open<'a>(
 
     let error = match found {
         Ok((mut session, planes)) => {
+            options.note_monitor(&session.head.plan.name, &session.head.plan.description);
             show(&mut session, options, state, planes);
             // Nobody listened to plugging meanwhile.
             session.probe();

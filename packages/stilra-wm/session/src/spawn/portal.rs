@@ -194,7 +194,7 @@ fn command() -> Option<Vec<OsString>> {
         return Some(vec![binary.into_os_string()]);
     };
 
-    let words = wm_core::config::command_words(spec.to_str()?).ok()?;
+    let words = wm_settings::config::command_words(spec.to_str()?).ok()?;
 
     Some(words.into_iter().map(OsString::from).collect())
 }

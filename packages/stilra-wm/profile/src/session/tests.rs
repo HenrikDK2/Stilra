@@ -90,3 +90,68 @@ fn lock_control_and_components() {
     fs::write(root.join("wl.profile.78"), b"").unwrap();
     assert_eq!(session.components().into_keys().collect::<Vec<_>>(), [77]);
 }
+
+#[test]
+fn component_restart_cannot_claim_old_trace() {
+    let stage = runtime("restart");
+    let root = stage.path();
+    let session = Session::with("wl".into(), root.display().to_string()).unwrap();
+    let path = root.join("wl.profile.77");
+    let server = UnixDatagram::bind(&path).unwrap();
+    let worker = std::thread::spawn(move || {
+        let (_, peer) = server.recv_from(&mut [0; 16]).unwrap();
+        server.send_to(b"ok", peer.as_pathname().unwrap()).unwrap();
+    });
+    let pid = i64::from(std::process::id()) + 1;
+    fs::write(root.join(format!("old-{pid}.trace.json")), "{}").unwrap();
+    assert!(
+        session
+            .finish_component(pid, &path)
+            .unwrap()
+            .contains("changed")
+    );
+    worker.join().unwrap();
+}
+
+#[test]
+fn sync_does_not_substitute_for_output_or_hide_a_failed_component() {
+    let stage = runtime("coverage");
+    let root = stage.path();
+    let session = Session::with("wl".into(), root.display().to_string()).unwrap();
+    let pid = i64::from(std::process::id());
+    let live = root.join(format!("wl.profile.{pid}"));
+    let unavailable = root.join(format!("wl.profile.{}", pid + 1));
+    let server = UnixDatagram::bind(&live).unwrap();
+    server
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let departing = UnixDatagram::bind(&unavailable).unwrap();
+    let endpoints = session.components();
+    drop(departing);
+    fs::remove_file(unavailable).unwrap();
+
+    let worker = std::thread::spawn(move || {
+        for _ in 0..3 {
+            let mut message = [0; 16];
+            let (len, peer) = server.recv_from(&mut message).unwrap();
+            assert_eq!(&message[..len], b"sync");
+            server.send_to(b"ok", peer.as_pathname().unwrap()).unwrap();
+        }
+    });
+
+    let path = root.join(format!("panel-{pid}.trace.json"));
+    let missing = session.finish_components(&endpoints, root);
+    assert_eq!(missing[&pid], "component returned no trace file");
+    assert!(missing.contains_key(&(pid + 1)));
+    fs::write(&path, []).unwrap();
+    assert!(
+        session
+            .finish_components(&endpoints, root)
+            .contains_key(&pid)
+    );
+
+    fs::write(&path, br#"{"traceEvents":[]}"#).unwrap();
+    let failures = session.finish_components(&endpoints, root);
+    assert_eq!(failures.into_keys().collect::<Vec<_>>(), [pid + 1]);
+    worker.join().unwrap();
+}

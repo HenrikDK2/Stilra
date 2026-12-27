@@ -63,6 +63,8 @@ fn hundreds_of_apps_stay_bounded() {
         .map(|n| stream(n, &format!("App{n}"), 1))
         .collect();
     let mut list = List::open(crowd);
+    assert_eq!(list.apps.rows.len(), MAX_ROWS);
+    assert!(list.rows().iter().all(|row| row.1.is_some()));
     list.run((0..500).map(|n| app(&format!("Window{n}"))).collect());
     assert_eq!(list.apps.rows.len(), MAX_ROWS);
 }
@@ -113,4 +115,56 @@ fn the_list_opens_with_who_plays_first_and_keeps_its_order() {
         [("Firefox", Some(9), 100), ("Amberol", None, UNKNOWN)]
     );
     assert_eq!(list.id("Firefox"), firefox);
+}
+
+#[test]
+fn removed_stream_id_never_controls_survivor() {
+    let mut list = List::open(vec![
+        stream(7, "Firefox", THIRTY),
+        stream(8, "Firefox", FULL),
+    ]);
+    let first = list.apps.rows[0].id;
+    let second = list.apps.rows[1].id;
+    list.play(vec![stream(8, "Firefox", FULL)]);
+    assert_eq!(list.apps.set(first, Some(500), None), None);
+    assert_eq!(
+        list.apps.set(second, Some(500), None),
+        Some(crate::apps::Change::Stream(8))
+    );
+}
+#[test]
+fn new_stream_displaces_silent_row_at_capacity() {
+    let mut list = List::open(vec![]);
+    list.run((0..MAX_ROWS).map(|i| app(&format!("App{i}"))).collect());
+    assert_eq!(list.apps.rows.len(), MAX_ROWS);
+    list.play(vec![stream(7, "Player", THIRTY)]);
+    assert!(list.apps.rows.iter().any(|row| row.stream == Some(7)));
+    assert_eq!(list.apps.rows.len(), MAX_ROWS);
+}
+
+#[test]
+fn silent_rows_never_extend_an_overfull_stream_list() {
+    let mut list = List::open(
+        (0..=MAX_ROWS as u32)
+            .map(|id| stream(id, "Radio", FULL))
+            .collect(),
+    );
+    let mut active = list.apps.rows.clone();
+    assert_eq!(active.len(), MAX_ROWS);
+    let mut extra = active[0].clone();
+    extra.stream = Some(MAX_ROWS as u32);
+    active.push(extra);
+    let before = active.clone();
+    list.apps
+        .add_silent(&list.audio, &super::super::owner::Proc, &mut active);
+    assert_eq!(active, before);
+
+    list.apps.running.clear();
+    list.play(vec![stream(77, "Music", FULL)]);
+    list.audio.clients = vec![client(7, "Music")];
+    list.play(vec![]);
+    assert!(list.rows().iter().any(|row| row.0 == "Music"));
+    list.apps
+        .add_silent(&list.audio, &super::super::owner::Proc, &mut active);
+    assert_eq!(active, before);
 }

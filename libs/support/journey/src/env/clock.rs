@@ -1,6 +1,6 @@
 //! The case's virtual clock page, shared by the compositor (its owner, which freezes and
 //! advances it), the harness and every app (`stilra_sys::vclock_control::freeze_shared`).
-//! Layout in `libs/platform/sys/src/vclock.rs`; each process maps it from `STILRA_VCLOCK`
+//! Layout in `libs/platform/sys/runtime/src/vclock.rs`; each process maps it from `STILRA_VCLOCK`
 //! before its first clock read. Vulkan layers stay off, as the product sets them.
 
 use std::{fs::File, io, path::Path, process::Command};

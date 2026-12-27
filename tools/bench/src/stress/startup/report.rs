@@ -22,7 +22,7 @@ fn cost(samples: &[(&str, Vec<Samples>)]) -> (&'static str, fn(&Run) -> Option<f
     if counted {
         ("Minstr", instructions)
     } else {
-        ("cpu ms", |run| Some(run.cpu_ms))
+        ("client CPU ms", |run| run.cpu_ms)
     }
 }
 
@@ -36,7 +36,7 @@ fn side(values: &[f64]) -> Side {
 
 /// `base -> head (+x.x% verdict)` for one metric of two lanes.
 fn compare(name: &str, head: &[f64], base: &[f64]) -> String {
-    if head.is_empty() || base.is_empty() {
+    if head.is_empty() || base.is_empty() || head.len() != base.len() {
         return "-".into();
     }
 
@@ -55,8 +55,8 @@ pub(super) fn table(
 ) -> String {
     let (unit, pick) = cost(results);
     let mut lines = vec![format!(
-        "{:<13} {:<5} {:>9} {:>9} {:>7} {:>11}",
-        "app", "lane", "cold ms", "warm ms", "noise", unit
+        "{:<13} {:<5} {:>9} {:>9} {:>7} {:>11} {:>10}",
+        "app", "lane", "cold ms", "warm ms", "noise", unit, "WM CPU ms"
     )];
 
     for (app, lanes) in results {
@@ -65,15 +65,11 @@ pub(super) fn table(
             let (median, noise) = median_noise(&wall);
             let cold = column(&lane.cold, |run| Some(run.wall_ms));
 
+            let cost = observed_median(&lane.warm, pick);
+            let compositor = observed_median(&lane.warm, |run| run.wm_cpu_ms);
             lines.push(format!(
-                "{app:<13} {label:<5} {:>9} {median:>9.1} {:>6.1}% {:>11.1}",
-                if cold.is_empty() {
-                    f64::NAN
-                } else {
-                    median_noise(&cold).0
-                },
-                noise,
-                median_noise(&column(&lane.warm, pick)).0,
+                "{app:<13} {label:<5} {:>9} {median:>9.1} {noise:>6.1}% {cost:>11} {compositor:>10}",
+                if cold.is_empty() { "-".into() } else { format!("{:.1}", median_noise(&cold).0) },
             ));
         }
 
@@ -94,7 +90,7 @@ pub(super) fn table(
             lines.push(format!(
                 "{:<13} {unit} {}",
                 "",
-                compare("cost", &column(&head.warm, pick), &column(&base.warm, pick))
+                compare_cost(head, base, pick)
             ));
         }
 
@@ -140,13 +136,27 @@ pub(super) fn table(
     );
     lines.push("phases: time from the previous app-logged mark; commit→mapped = first buffer commit to the compositor applying it (event from the wm); unaccounted = last mark to it".into());
 
-    if unit == "cpu ms" {
-        lines.push(
-            "no perf counters here: cost is CPU time (utime+stime) until the first frame".into(),
-        );
-    }
+    lines.push("CPU is sampled when the bench observes the applied commit. WM CPU belongs to compositor-start runs. A dash means no complete set of observations.".into());
 
     lines.join("\n")
+}
+
+fn observed_median(runs: &[Run], pick: fn(&Run) -> Option<f64>) -> String {
+    let values = column(runs, pick);
+    if values.is_empty() || values.len() != runs.len() {
+        "-".into()
+    } else {
+        format!("{:.1}", median_noise(&values).0)
+    }
+}
+
+fn compare_cost(head: &Samples, base: &Samples, pick: fn(&Run) -> Option<f64>) -> String {
+    let head_values = column(&head.warm, pick);
+    let base_values = column(&base.warm, pick);
+    if head_values.len() != head.warm.len() || base_values.len() != base.warm.len() {
+        return "-".into();
+    }
+    compare("cost", &head_values, &base_values)
 }
 
 pub(super) fn json(labels: &[&str], results: &[(&str, Vec<Samples>)]) -> String {
@@ -157,16 +167,46 @@ pub(super) fn json(labels: &[&str], results: &[(&str, Vec<Samples>)]) -> String 
             .collect::<Vec<_>>()
             .join(",")
     };
+    let optional = |runs: &[Run], pick: fn(&Run) -> Option<f64>| {
+        runs.iter()
+            .map(|run| pick(run).map_or_else(|| "null".into(), |value| format!("{value:.3}")))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let coverage = |runs: &[Run]| {
+        runs.iter()
+            .map(|run| {
+                if run.phases.is_empty() {
+                    "null"
+                } else if super::breakdown::covered(run) {
+                    "true"
+                } else {
+                    "false"
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    };
     let mut rows = Vec::new();
 
     for (app, lanes) in results {
         for (label, lane) in labels.iter().zip(lanes) {
             rows.push(format!(
-                "{{\"app\":\"{app}\",\"lane\":\"{label}\",\"cold_ms\":[{}],\"warm_ms\":[{}],\"warm_cpu_ms\":[{}],\"warm_minstr\":[{}]}}",
+                concat!(
+                    "{{\"app\":\"{}\",\"lane\":\"{}\",\"cold_ms\":[{}],\"warm_ms\":[{}],",
+                    "\"cold_phase_coverage\":[{}],\"warm_phase_coverage\":[{}],",
+                    "\"warm_cpu_ms\":[{}],\"warm_wm_cpu_ms\":[{}],\"warm_cpu_observation_delay_ms\":[{}],\"warm_minstr\":[{}]}}"
+                ),
+                app,
+                label,
                 list(column(&lane.cold, |run| Some(run.wall_ms))),
                 list(column(&lane.warm, |run| Some(run.wall_ms))),
-                list(column(&lane.warm, |run| Some(run.cpu_ms))),
-                list(column(&lane.warm, instructions)),
+                coverage(&lane.cold),
+                coverage(&lane.warm),
+                optional(&lane.warm, |run| run.cpu_ms),
+                optional(&lane.warm, |run| run.wm_cpu_ms),
+                optional(&lane.warm, |run| run.cpu_observation_delay_ms),
+                optional(&lane.warm, instructions),
             ));
         }
     }

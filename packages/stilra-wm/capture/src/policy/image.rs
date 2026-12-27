@@ -116,7 +116,8 @@ pub fn resolve(pattern: &str) -> Option<Image> {
         if !candidate.is_absolute() {
             return None;
         }
-        let verified = stilra_os::permissions::verified_tool(&candidate).ok()?;
+
+        let verified = stilra_os_files::permissions::verified_tool(&candidate).ok()?;
         let image = Image::from_path(&verified)?;
         if resolved.as_ref().is_some_and(|previous| previous != &image) {
             return None;

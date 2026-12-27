@@ -55,7 +55,7 @@ pub(super) struct Scene {
     pub visible: BTreeMap<&'static str, (i64, i64)>,
 }
 
-const DEFAULT_CONFIG: &str = "packages/stilra-wm/core/src/config/default.conf";
+const DEFAULT_CONFIG: &str = "packages/stilra-wm/settings/src/config/default.conf";
 
 pub(super) fn spec() -> Result<String> {
     let keys = desktop_keys()?;

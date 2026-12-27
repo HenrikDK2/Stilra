@@ -9,9 +9,17 @@ use stilra_score::{Entry, Row, json, markdown, rank};
 
 const RSS_MIB: f64 = 1024.0;
 /// Fields that name what a nested gauge row belongs to.
-const LABELS: [&str; 5] = ["name", "phase", "library", "surface_id", "path"];
+const LABELS: [&str; 6] = ["client", "name", "phase", "library", "surface_id", "path"];
 
 fn label_of(dict: &Value, inherited: &str) -> String {
+    if dict.has("step") && dict.has("errno") {
+        return [
+            "step", "errno", "width", "height", "bytes", "format", "driver",
+        ]
+        .map(|field| format!("{field}={}", crate::py::repr(&dict[field])))
+        .join(" ");
+    }
+
     for field in LABELS {
         match &dict[field] {
             Value::Str(text) => return text.clone(),

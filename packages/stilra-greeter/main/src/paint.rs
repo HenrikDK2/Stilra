@@ -34,6 +34,8 @@ fn account_row_entries<'a>(
     }
 }
 
+mod handoff;
+
 impl App {
     fn output_names(&mut self) -> Vec<(OutputId, [String; 3])> {
         self.screens
@@ -54,6 +56,7 @@ impl App {
         focused: bool,
         sample: &Sample,
     ) -> Result<bool> {
+        let content = self.content_to_draw();
         let names = self.output_names();
         let (enabled, count) = self.paint_controls();
         let accounts = &self.accounts;
@@ -106,7 +109,6 @@ impl App {
             pointer: None,
         };
 
-        let content = self.screens.content();
         let mix = self.background.mix(now_ns);
         let leaving_soon = self.stage.leaving_soon();
         let painting = &mut self.painting;
@@ -115,6 +117,10 @@ impl App {
         let painted = self
             .screens
             .paint_rows(paced, |id, screen, size, scale, memory, rows| {
+                if content == Some(id) {
+                    self.sign_in.shown(id);
+                }
+
                 screen.set_levels(sample.frame.levels);
                 screen.set_backdrop_mix(mix);
                 screen.expect_unblur(leaving_soon);
@@ -143,7 +149,7 @@ impl App {
                 wallpaper.compact();
             }
 
-            self.background.painted(stilra_wlclient::monotonic_ns());
+            self.backdrop_painted();
         }
 
         Ok(painted)

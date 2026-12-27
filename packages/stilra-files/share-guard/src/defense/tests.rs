@@ -145,14 +145,49 @@ fn saving_merges_new_bans_into_the_helpers_latest_file() {
         banned: vec![blocked.clone()],
         strikes: vec![],
     };
-    let saved = defense.merge(on_disk).clone();
+    let mut saved = Bans::default();
+    defense
+        .persist(on_disk, |state| {
+            saved.clone_from(state);
+            Ok(())
+        })
+        .unwrap();
     assert!(saved.banned.contains(&blocked));
     assert!(saved.is_banned(&source.device));
     assert!(!saved.strikes.is_empty(), "strikes are kept");
     // Nothing new: an unban on disk stays unbanned.
-    let after = defense.merge(Bans::default()).clone();
-    assert!(after.banned.is_empty());
-    assert!(!after.strikes.is_empty());
+    defense.reload(Bans::default());
+    assert!(defense.bans.banned.is_empty());
+    assert!(!defense.bans.strikes.is_empty());
+}
+
+#[test]
+fn a_failed_ban_write_keeps_the_pending_ban_across_reloads() {
+    let source = lan(9);
+    let mut defense = Defense::default();
+    defense.ban(&[source.device], Reason::Source, 200, None);
+
+    let error = defense
+        .persist(Bans::default(), |state| {
+            assert!(state.is_banned(&source.device));
+            Err(io::Error::other("synthetic publication error"))
+        })
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Other);
+
+    for _ in 0..2 {
+        defense.reload(Bans::default());
+        assert!(defense.bans.is_banned(&source.device));
+    }
+
+    defense
+        .persist(Bans::default(), |state| {
+            assert!(state.is_banned(&source.device));
+            Ok(())
+        })
+        .unwrap();
+    defense.reload(Bans::default());
+    assert!(!defense.bans.is_banned(&source.device));
 }
 
 #[test]
@@ -192,4 +227,89 @@ fn waiting_devices_never_count_and_allowing_clears_strikes_and_failures() {
     }
     assert!(matches!(last[0], Action::Block { .. }));
     assert!(defense.bans.banned.is_empty());
+}
+
+fn lockout_round(defense: &mut Defense, start: u64, source: Source, account: &str) -> Vec<Action> {
+    let attempts = u64::from(crate::limits::LOCKOUT_ATTEMPTS);
+    for i in 0..attempts {
+        assert!(defense.failure(start + i, source, Some(account)).is_empty());
+    }
+    defense.lockout(start + attempts, account, Some(1000))
+}
+
+#[test]
+fn prior_failures_within_source_window_block_before_a_second_lockout() {
+    let mut defense = Defense::default();
+    let source = lan(1);
+    let prior = SOURCE_FAILURES - crate::limits::LOCKOUT_ATTEMPTS as usize - 1;
+    for i in 0..prior as u64 {
+        assert!(defense.failure(100 + i, source, None).is_empty());
+    }
+
+    let round1 = 160;
+    let first = lockout_round(&mut defense, round1, source, "anna-k7f3");
+    assert!(matches!(
+        first.as_slice(),
+        [Action::Lockout { .. }, Action::Save]
+    ));
+
+    let round2 = round1 + LOCKOUT_MINUTES * 60 + 60;
+    assert!(round2 - 100 < SOURCE_WINDOW_SECS);
+    assert_eq!(
+        defense.failure(round2, source, Some("anna-k7f3")),
+        vec![
+            Action::Block {
+                devices: vec![source.device, Device::Ip(source.ip)],
+                secs: SOURCE_BLOCK_SECS,
+            },
+            Action::Save,
+        ]
+    );
+    assert!(defense.bans.banned.is_empty());
+}
+
+#[test]
+fn advancing_past_source_window_lets_two_lockouts_disable_and_ban() {
+    let mut defense = Defense::default();
+    let source = lan(1);
+    for i in 0..4 {
+        assert!(defense.failure(100 + i, source, None).is_empty());
+    }
+
+    let step = SOURCE_WINDOW_SECS + 60;
+    let round1 = 100 + step;
+    let first = lockout_round(&mut defense, round1, source, "anna-k7f3");
+    assert!(matches!(
+        first.as_slice(),
+        [Action::Lockout { .. }, Action::Save]
+    ));
+
+    let round2 = round1 + step;
+    assert!(round2 - round1 < STRIKE_WINDOW_SECS);
+    defense.prune(round2);
+    assert!(defense.failures.is_empty());
+    assert_eq!(defense.contributors["anna-k7f3"].len(), 1);
+    let second = lockout_round(&mut defense, round2, source, "anna-k7f3");
+    assert_eq!(
+        second,
+        vec![
+            Action::Lockout {
+                account: "anna-k7f3".into(),
+            },
+            Action::Disable {
+                account: "anna-k7f3".into(),
+            },
+            Action::Ban {
+                devices: vec![source.device],
+                reason: Reason::Lockout,
+            },
+            Action::Block {
+                devices: vec![Device::Ip(source.ip)],
+                secs: SOURCE_BLOCK_SECS,
+            },
+            Action::Save,
+        ]
+    );
+    assert!(defense.bans.is_banned(&source.device));
+    assert!(!defense.bans.is_banned(&Device::Ip(source.ip)));
 }

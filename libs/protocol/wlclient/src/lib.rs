@@ -66,59 +66,42 @@
 //! # Ok(())
 //! # }
 //! ```
+//!
+//! Transport and shell surfaces share one size type.
+//! ```
+//! use stilra_wlclient_transport::Size;
+//! let slot: stilra_wlclient::Size = Size::new(4, 8);
+//! assert_eq!(slot.area(), 32);
+//! ```
 
 #![forbid(unsafe_code)]
 
 pub mod panel_protocol;
-mod private_display;
-pub use private_display::connect_private_display;
+pub use stilra_wlclient_transport::*;
 
 mod buffered_surface;
-mod client_wait;
-pub mod clipboard;
-pub mod data_transfer;
-mod deadline;
 mod delegate;
-mod error;
-mod frame;
-mod globals;
 pub use wayland_protocols::wp::cursor_shape::v1::client as cursor_shapes;
 pub mod layer;
 pub mod lock;
-mod output;
-pub mod scale;
 pub mod seat;
 mod shm;
 mod shm_pool;
-mod size;
-mod source;
 pub mod still;
 mod test_dispatch;
 pub mod xdg;
 
 pub use buffered_surface::{BufferedFrame, BufferedSurface, BufferedSurfaceBuilder, SurfaceDamage};
-pub use client_wait::{ClientWait, Wake};
-pub use deadline::Deadline;
-pub use error::Error;
-pub use frame::{FrameClock, FrameTicket};
-pub use globals::Globals;
 pub use layer::{LayerData, LayerHandler, LayerSurface};
 pub use lock::{LockHandler, LockSurface, SessionLock};
-pub use output::{Output, OutputHandler, OutputId, Outputs};
 pub use seat::{
     BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, KeyMods, PinchPhase, PointerEvent, Seat,
     SeatBuilder, SeatHandler,
 };
 
-pub use scale::{Scale, ScaleHandler, Scaling, SurfaceScale};
 pub use shm::{BufferData, Slot, SlotRing};
 pub use shm_pool::ShmPool;
-pub use size::Size;
-pub use source::Source;
 pub use xdg::{Configure, Popup, Window, XdgData, XdgHandler};
-
-/// The app's poll and clock, so apps need no direct `stilra-sys` dependency.
-pub use stilra_sys::{event::Poll, time::monotonic_ns};
 
 /// Re-exported so apps and the `delegate_*` macros name the same crate version.
 pub use stilra_keymap::keysyms;

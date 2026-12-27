@@ -24,6 +24,7 @@ pub(crate) use layout::{CONTENT_WIDTH, DASHBOARD_SURFACE, PAD, SECTION_SURFACE};
 pub use layout::{EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, section_level_track};
 
 pub use media::{BUTTONS, MediaFocus, MediaState};
+pub(crate) use slider_keys::STEP_PERCENT;
 pub use slider_keys::SliderKey;
 pub use status::{fallback_icon, indicator};
 

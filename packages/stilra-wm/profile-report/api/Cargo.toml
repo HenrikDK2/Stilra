@@ -1,0 +1,14 @@
+[package]
+name = "wm-profile-report-api"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys.workspace = true
+stilra-sys-profiling.workspace = true
+
+[lib]
+doctest = false

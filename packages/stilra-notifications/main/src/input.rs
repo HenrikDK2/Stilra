@@ -76,7 +76,7 @@ impl Stack {
                 (start + step) % stops
             };
             let target = self.targets.get(index)?;
-            if target.label.is_some() {
+            if target.label.is_some() || target.command == Command::More {
                 return Some(index);
             }
         }
@@ -258,4 +258,11 @@ fn replacing_a_toast_under_a_held_pointer_cannot_activate_its_successor() {
     pointer.press();
     next.forget_replaced(&next, &mut pointer, &mut focus);
     assert_eq!(pointer.release(), Some(0));
+}
+
+#[test]
+fn more_is_a_keyboard_stop_and_command() {
+    let stack = crate::slide_fixture::Slide::arrival().stack;
+    let more = stack.next_button(None, true, false);
+    assert!(matches!(stack.key_command(more, None), Some(Command::More)));
 }

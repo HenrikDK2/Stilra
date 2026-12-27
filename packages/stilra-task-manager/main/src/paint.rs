@@ -153,7 +153,7 @@ pub(crate) fn search(layout: &Layout) -> TextField<'static> {
 fn search_box(brush: &mut Brush, app: &App, layout: &Layout) {
     let theme = brush.theme;
     let area = layout.search;
-    let focused = app.focus == Hit::Search;
+    let focused = app.keyboard_focus.is_some() && app.focus == Hit::Search;
     let edge = if focused {
         theme.focus
     } else {

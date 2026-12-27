@@ -1,7 +1,7 @@
 //! Perfetto flow arrows commit -> apply -> compose for the merged `trace.json`.
 //!
 //! A client commit is `client-commit` (arg0 surface); the compositor stamps its wire time into the
-//! matching `surface-applied` (arg2), which is the join key. The frame is the first `output-frame`
+//! matching `surface-applied` (arg2), which is the join key. The frame is the first matching `frame-surface` and `output-frame`
 //! at or after the apply, the one that composed it. Flow ids are 1-based per commit; at most
 //! `LIMIT` commits are drawn (evenly thinned) so a 2000 commits/s capture keeps trace.json small.
 
@@ -61,7 +61,24 @@ pub fn commit_flows(events: &Events) -> Vec<Value> {
         rows
     };
 
-    let frames = named("output-frame");
+    let frames: HashMap<_, _> = named("output-frame")
+        .into_iter()
+        .map(|frame| ((arg(frame, 0), arg(frame, 1)), frame))
+        .collect();
+    let mut membership: HashMap<_, Vec<&Value>> = HashMap::new();
+    for member in named("frame-surface") {
+        if let Some(frame) = frames.get(&(arg(member, 0), arg(member, 1))) {
+            membership
+                .entry((arg(member, 2), arg(member, 3)))
+                .or_default()
+                .push(frame);
+        }
+    }
+
+    for matches in membership.values_mut() {
+        matches.sort_unstable_by_key(|event| stamp(event));
+    }
+
     let mut applied: Vec<&Value> = named("surface-applied")
         .into_iter()
         .filter(|event| commits.contains_key(&(arg(event, 0), arg(event, 2))))
@@ -94,26 +111,41 @@ pub fn commit_flows(events: &Events) -> Vec<Value> {
         }
     }
 
-    let starts: Vec<i64> = frames.iter().map(|frame| stamp(frame)).collect();
-    let mut cursor = 0;
-
     for (index, event) in applied.iter().enumerate() {
         let commit = commits[&(arg(event, 0), arg(event, 2))];
         let at = stamp(event);
 
-        while cursor < starts.len() && starts[cursor] < at {
-            cursor += 1;
-        }
-
+        let frame = membership
+            .get(&(arg(event, 0), arg(event, 1)))
+            .and_then(|rows| rows.get(rows.partition_point(|frame| stamp(frame) < at)));
         out.push(flow("commit", index + 1, "s", false, commit));
 
-        if cursor < frames.len() {
+        if let Some(frame) = frame {
             out.push(flow("commit", index + 1, "t", false, event));
-            out.push(flow("commit", index + 1, "f", true, frames[cursor]));
+            out.push(flow("commit", index + 1, "f", true, frame));
         } else {
             out.push(flow("commit", index + 1, "f", true, event));
         }
     }
 
     out
+}
+
+#[test]
+fn flow_requires_matching_surface_generation_and_output() {
+    let mut events = Events::default();
+    events.push(
+        "client-commit",
+        crate::obj! {"ts"=>1,"args"=>crate::obj!{"arg0"=>7}}.into(),
+    );
+    for (name, ts, a, b, c, d) in [
+        ("surface-applied", 2, 7, 5, 1000, 0),
+        ("output-frame", 3, 1, 1, 0, 0),
+        ("frame-surface", 4, 2, 2, 7, 5),
+        ("output-frame", 5, 2, 2, 0, 0),
+    ] {
+        events.push("flow",crate::obj!{"name"=>name,"ts"=>ts,"args"=>crate::obj!{"arg0"=>a,"arg1"=>b,"arg2"=>c,"arg3"=>d}}.into());
+    }
+
+    assert_eq!(commit_flows(&events).last().unwrap()["ts"].i(), 5);
 }

@@ -1,5 +1,5 @@
 //! IDs as ZeroTier writes them. A neighbor-cache MAC names its device through
-//! `stilra_network::zerotier`: reading the table needs no token and proves the
+//! `stilra_network_api::zerotier`: reading the table needs no token and proves the
 //! device is on that network.
 
 pub(super) fn network(id: &str) -> Option<u64> {

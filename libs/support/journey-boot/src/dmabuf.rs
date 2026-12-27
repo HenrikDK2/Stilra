@@ -27,9 +27,7 @@ pub const CASE: Case = Case {
 };
 
 fn blue_at_probe(frame: &Frame) -> bool {
-    let at = 100 * frame.stride as usize + 100 * 4;
-
-    frame.pixels.get(at..at + 3) == Some(&BLUE[..])
+    frame.bgr(100, 100) == Some(BLUE)
 }
 
 fn steps(desktop: &mut Desktop) -> io::Result<()> {
@@ -44,27 +42,78 @@ fn steps(desktop: &mut Desktop) -> io::Result<()> {
         desktop.control().advance_clock(8_000_000)?;
     }
 
-    Ok(())
+    need(
+        desktop
+            .control()
+            .windows()?
+            .iter()
+            .any(|w| w.app_id == "dma-rgba"),
+        || "DMA client exited before observation".into(),
+    )
+}
+
+// A read/write FIFO holds the flow client's blocking stdin read until sandbox teardown.
+fn launch(program: &str, input: &str) -> String {
+    format!("exec {program} 1 dma-rgba dma-rgba 0<>{input}")
+}
+
+pub fn available(name: &str) -> bool {
+    name != CASE.name
+        || stilra_test::needs(
+            name,
+            "udmabuf",
+            stilra_test::needs::check::openable("/dev/udmabuf"),
+        )
 }
 
 fn run(host: &Host, index: usize) -> io::Result<()> {
-    if !stilra_test::needs(
-        "dmabuf-rgba",
-        "udmabuf",
-        stilra_test::needs::check::exists("/dev/udmabuf"),
-    ) {
-        return Ok(());
-    }
-
     let client = host.binaries.join("examples/flow-client");
-    let config = "keybinds {\n Mod+F1 = spawn env VK_LOADER_LAYERS_DISABLE=* \
-                  /home/journey/flow-client 1 dma-rgba dma-rgba\n}\n"
-        .to_owned();
-
+    let config =
+        "keybinds {\n Mod+F1 = spawn env VK_LOADER_LAYERS_DISABLE=* dma-probe\n}\n".to_owned();
     session_with(
         host,
         options("dmabuf-rgba", index, config),
-        |desktop| fs::copy(&client, desktop.dir.home.join("flow-client")).map(drop),
+        |desktop| {
+            fs::copy(&client, desktop.dir.home.join("flow-client"))?;
+            crate::fifo::Fifo::create(&desktop.dir.home.join("dma-input"))?;
+            desktop.dir.shim(
+                "dma-probe",
+                &format!(
+                    "#!/bin/sh\n{}\n",
+                    launch("/home/journey/flow-client", "/home/journey/dma-input")
+                ),
+            )
+        },
         steps,
     )
+}
+
+#[test]
+fn client_input_remains_open_through_observation() {
+    use std::io::BufRead;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+    let root = stilra_test::Sandbox::new("dma-input");
+    let script = root.join("probe");
+    fs::write(
+        &script,
+        "#!/bin/sh\necho ready\nread -r line && echo \"$line\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+
+    let fifo = crate::fifo::Fifo::create(&root.join("input")).unwrap();
+    let mut child = stilra_test::KillOnDrop::spawn(
+        Command::new("sh")
+            .current_dir(root.path())
+            .args(["-c", &launch("./probe", "input")])
+            .stdout(std::process::Stdio::piped())
+            .stdin(std::process::Stdio::null()),
+    )
+    .unwrap();
+    let mut lines = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
+    assert_eq!(lines.next().unwrap().unwrap(), "ready");
+    assert!(child.try_wait().unwrap().is_none());
+    fifo.write("observed\n").unwrap();
+    assert_eq!(lines.next().unwrap().unwrap(), "observed");
 }

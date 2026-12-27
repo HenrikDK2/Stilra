@@ -3,8 +3,6 @@
 use super::stats::median;
 use crate::common::json::Json;
 use crate::stress_compare::{Rows, Visits};
-use std::fs;
-use std::path::Path;
 
 /// Selectable primary metrics: name, process, key, label. `wm+panel` is the session total.
 pub const PRIMARY: &[(&str, &str, &str, &str)] = &[
@@ -64,16 +62,24 @@ const VETO: &[(&str, &str, &str)] = &[
 
 pub type Metric = (&'static str, &'static str, &'static str);
 
-pub fn metrics(metric: &str) -> Vec<Metric> {
+fn metric_set(primary: Option<&str>) -> Vec<Metric> {
     PRIMARY
         .iter()
-        .filter(|(m, ..)| *m == metric)
+        .filter(|(name, ..)| primary.is_none_or(|selected| *name == selected))
         .map(|(_, p, k, l)| (*p, *k, *l))
         .chain(VETO.iter().copied())
         .chain(super::gauges::VETO.iter().copied())
         .chain(super::owner::veto())
         .chain(super::contend::VETO.iter().copied())
         .collect()
+}
+
+pub fn metrics(metric: &str) -> Vec<Metric> {
+    metric_set(Some(metric))
+}
+
+pub(super) fn all_metrics() -> Vec<Metric> {
+    metric_set(None)
 }
 
 pub fn value(data: &Rows, process: &str, key: &str) -> Option<f64> {
@@ -91,9 +97,7 @@ pub fn value(data: &Rows, process: &str, key: &str) -> Option<f64> {
 
 /// Add wm steady-state values to the `all` row: the median over the phases after the first
 /// (warm-up, when there are at least three) of end PSS, end RSS and lag p95.
-pub fn add_steady(rows: &mut Rows, capture: &Path) {
-    let text = fs::read_to_string(capture.join("stress.phases.json")).unwrap_or_default();
-    let Ok(json) = Json::parse(&text) else { return };
+pub fn add_steady(rows: &mut Rows, json: &Json) {
     let phases = json.get("phases").items();
     let skip = usize::from(phases.len() >= 3);
     let mut visits = Visits::default();
@@ -137,14 +141,14 @@ mod tests {
     #[test]
     fn steady_values_skip_the_warm_up_phase() {
         let dir = std::env::temp_dir().join(format!("steady-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
         let phase = |n: &str, rss: u32| {
             format!(
                 "{{\"name\":\"{n}\",\"after\":{{\"rss_kib\":{}}}}}",
                 rss * 1024
             )
         };
-        fs::write(
+        std::fs::write(
             dir.join("stress.phases.json"),
             format!(
                 "{{\"phases\":[{},{},{},{}]}}",
@@ -164,11 +168,14 @@ mod tests {
         ] {
             rows.insert(("wm".into(), name.into()), [("pss_mib", pss)].into());
         }
-        add_steady(&mut rows, &dir);
+
+        let json =
+            Json::parse(&std::fs::read_to_string(dir.join("stress.phases.json")).unwrap()).unwrap();
+        add_steady(&mut rows, &json);
         let all = &rows[&("wm".to_owned(), "all".to_owned())];
         assert_eq!(all["pss_steady_mib"], 410.0);
         assert_eq!(all["rss_steady_mib"], 310.0);
         assert!(!all.contains_key("lag_steady_ms"));
-        let _ = fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

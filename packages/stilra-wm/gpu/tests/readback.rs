@@ -1,12 +1,14 @@
 //! Widely separated dirty rects should cost their pixels, even on a large output.
 use stilra_sys_vulkan::vk::CapturePlanes;
-use wm_core::{layout::Rect, pixels::PixelStorage};
+use wm_core_api::{layout::Rect, pixels::PixelStorage};
 use wm_gpu::{Selection, area, capture::CaptureTargets};
 
 #[test]
 fn distant_damage_reads_only_changed_pixels_and_preserves_every_gap() {
     let size = (128, 96);
-    let Ok(mut renderer) = Selection::Software.open("headless", size) else {
+    let Ok(mut renderer) =
+        Selection::Software.open::<stilra_sys_vulkan::vk::Canvas>("headless", size)
+    else {
         eprintln!("skipped: no Vulkan device");
         return;
     };

@@ -71,7 +71,7 @@ fn signal_removes_attempt_files_and_releases_the_lock() {
     let child = e.start(&[], Run::new().mode("hold"));
     e.await_event("print-dev-env");
     term(child.0.id());
-    let result = e.finish(child, 2);
+    let result = e.finish_cancelled(child, 2);
     assert!(!result.status.success());
     e.assert_no_attempt_files();
     assert!(e.published().is_empty());
@@ -83,7 +83,7 @@ fn cancel_uncooperative_child(mode: &str, action: &str) {
     let child = e.start(&[], Run::new().mode(mode));
     e.await_event(action);
     term(child.0.id());
-    let result = e.finish(child, 2);
+    let result = e.finish_cancelled(child, 2);
     assert!(!result.status.success());
     e.assert_no_attempt_files();
     assert!(
@@ -115,7 +115,7 @@ fn cancelled_waiter_does_not_wait_for_or_stop_the_owner() {
     assert!(!e.finish(waiter, 2).status.success());
     assert!(owner.0.try_wait().unwrap().is_none());
     term(owner.0.id());
-    e.finish(owner, 5);
+    e.finish_cancelled(owner, 5);
     e.assert_no_attempt_files();
     e.success(&[], Run::new());
 }

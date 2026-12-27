@@ -1,6 +1,6 @@
 # Nix component builds
 
-How each component is packaged so an edit rebuilds only what it must. Run `just explain-package files` for selected crates, resources, fallback reasons,
+Run `just explain-package files` for selected crates, resources, fallback reasons,
 declared runtime inputs and installer references. [Packages](../../nix/packages.nix)
 retain separate Cargo invocations and default features over one build-only dependency
 layer (never push it to a cache) and drop Rust toolchain references. This evaluates
@@ -39,7 +39,7 @@ so a commit rebuilds no Rust.
 With Nix, `stilra-dev package-scope` checks filtered components against
 locked Cargo metadata. For full verification, run `stilra-dev package-source`;
 `--identity-report PATH` saves validated identities, excluding graph/build proof.
-In [fixtures](../../tools/dev/src/checks/package_source/fixtures.rs), edits replace hardlinks and new crates require fresh directories.
+Snapshots preserve symlinks and skip Git submodule directories. In [fixtures](../../tools/dev/src/checks/package_source/fixtures.rs), edits replace hardlinks and new crates require fresh directories.
 [Assertions](../../tools/dev/src/checks/package_source/assertions.rs) compare exact Nix source/derivation
 paths across leaf/shared-source, dependency, build, resource, compiler, flag
 and fallback changes, then verify bytes and independent Cargo graphs.

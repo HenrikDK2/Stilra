@@ -117,6 +117,14 @@ impl Query {
     }
 }
 
+fn nvidia_ids(cards: &[GpuSample]) -> std::collections::HashSet<&str> {
+    cards
+        .iter()
+        .filter(|card| card.driver == "nvidia")
+        .map(|card| card.id.as_str())
+        .collect()
+}
+
 fn command(cards: &[GpuSample]) -> Option<Command> {
     let binary = [
         "/run/current-system/sw/bin/nvidia-smi",
@@ -127,12 +135,10 @@ fn command(cards: &[GpuSample]) -> Option<Command> {
     .find(|binary| Path::new(binary).is_file())?;
     // NVML initialization may touch other GPUs. Also skip the query when
     // the kernel driver owns an adapter without a known active DRM node.
+    let ids = nvidia_ids(cards);
     for entry in std::fs::read_dir("/proc/driver/nvidia/gpus").ok()? {
         let name = entry.ok()?.file_name();
-        if !cards
-            .iter()
-            .any(|card| card.driver == "nvidia" && Some(card.id.as_str()) == name.to_str())
-        {
+        if !ids.contains(name.to_str()?) {
             return None;
         }
     }
@@ -242,4 +248,22 @@ fn closing_the_window_cancels_the_helper_and_blocks_late_requests() {
     let state = query.state.lock().unwrap();
     assert!(state.closed);
     assert!(state.pending.is_none());
+}
+
+#[test]
+fn only_known_nvidia_slots_are_safe_to_query() {
+    let cards = [
+        ("nvidia", "A"),
+        ("amdgpu", "B"),
+        ("nvidia", "C"),
+        ("nvidia", "A"),
+    ]
+    .map(|(driver, id)| GpuSample {
+        driver: driver.into(),
+        id: id.into(),
+        ..Default::default()
+    });
+    let ids = nvidia_ids(&cards);
+    assert_eq!(ids, std::collections::HashSet::from(["A", "C"]));
+    assert!(!ids.contains("B") && !ids.contains("a"));
 }

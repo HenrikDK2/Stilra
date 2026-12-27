@@ -1,12 +1,12 @@
 # Source map
 
-Use `bin/agent find PATTERN [PATH]` to search text, `bin/agent symbol NAME . --source` for Rust definitions, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
+Use `git grep -n -w NAME -- PATH` for definitions and callers, or `stilra-dev layout-tests WORD` for a crate's test files, journeys and owning doc. Preserve the indentation of the first fenced block. Packages own behavior; shared libraries provide mechanisms.
 
 ```text
 packages/<component>/<crate>/
-  stilra-wm/         tiers, lowest first: wm-core, wm-portal-picker, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms, wm-ctl, wm-capture, wm-session, wm-profile-probe, wm-profile-report, wm-input, wm-xwayland; then wm
+  stilra-wm/         tiers, lowest first: wm-core-api, wm-settings, wm-core, wm-portal-picker, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-report, wm-input, wm-xwayland; then wm
     main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits), stilra (report/shortcuts)
-    session/         wm-session: bin stilra-session (launcher)
+    journey/         wm-journey: bin journey-wm (private compositor for app journeys)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
     core/            config, layout, focus, actions, trace Event/sink, Damage/output pixels, pointer image/blending; no unsafe
     output/          outputs, scale/apply, surface placement/resampling
@@ -16,7 +16,7 @@ packages/<component>/<crate>/
     kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence, display keeper process; heads: CRTC/plane routes, fallback modes, monitor identity and hotplug settling for several monitors
     ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs
     capture/         client-buffer views, damage/copies/downscale, exclusion overlays, pointer, share rings/slot writes/frames/trace, copy worker, direct-capture policy and client identity
-    session/         resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle stages/veil/battery/ScreenSaver; report writes session logs/facts/config as DEFLATE ZIP
+    session/         wm-session: bin stilra-session (launcher); resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle stages/veil/battery/ScreenSaver; report writes session logs/facts/config as DEFLATE ZIP
     input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, pointer cursor and themes
     profile-probe/   motion/surface/app-id profiler instants; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, memory snapshot, off-loop writer, trim; no State
@@ -34,7 +34,7 @@ packages/<component>/<crate>/
     media/           notification history, player/artwork via stilra-mpris, audio via stilra-pulse
     system/          controls/state via stilra-network, stilra-bluetooth, stilra-upower
   stilra-launcher/
-    main/            bin: keyboard overlay for apps, filenames, arithmetic
+    main/            bin stilra-seek: keyboard overlay for apps, filenames, arithmetic
   stilra-polkit/
     main/            PolicyKit challenges, NetworkManager secrets, SSH askpass
   stilra-osd/
@@ -55,13 +55,15 @@ packages/<component>/<crate>/
     core/            compact listings, views/selection, history/undo/bookmarks, operation names
     ops/             loader/operation lanes
     samba-admin/     polkit helper: Samba shares, share-only people, devices, bans, trusted networks
+                     api/ for shared types, client/ for requests and state views
     share-guard/     root service: firewall sets, Samba connection check, owner Allow/Block notices
 libs/
   platform/
     file-uri/        local filesystem URI encoding/decoding for non-UTF-8 paths; shared by os and the repository tools
     display/         EDID/CTA/DisplayID, luminance overrides, DRM HDR metadata
     disk-image/      optional xz expansion, cancellable streaming writes, byte-for-byte FD checks
-    sys/             syscalls, event loop/clocks (a batched wait can deliver a timer that was re-armed since: read it with `Timer::expired`), memory/shared mappings, thread scheduling; few modules so edits rebuild little
+    sys/             syscalls, event loop/clocks (a batched wait can deliver a timer that was re-armed since: read it with `Timer::expired`), memory/shared mappings, thread scheduling
+                     runtime/ owns clocks, polling and limits, mapping/ owns mappings and signal handling
     sys-display/     DRM/KMS, device discovery/VT, evdev
     sys-dmabuf/      udmabuf, shm pool, shm-dmabuf import and route (wm, gpu, capture, colors, icons)
     sys-net/         netlink, dial, socket helpers, xattr, zstd
@@ -69,7 +71,10 @@ libs/
     sys-proc/        child-process output capture, named anonymous maps, map cleaning
     sys-profiling/   perf CPU sampler, heap sampler/allocation probe (largest allocation, live peak)
     sys-vulkan/      Vulkan device/allocator/textures/imports/pipelines, embedded SPIR-V
-    os/              xdg::{expand_path, resolve_path}, AtomicWrite with bounded temporary names and trace cleanup, random bytes/hex, time::scale, Linux CPU/RAM samples
+                     api/ defines shared graphics types and device contracts
+    os/api/          xdg paths, AtomicWrite, private sockets, random values, base64, sha256 and time::scale
+    os/              reexports os-api plus filesystem trees, URI, archive, random hex, Linux CPU/RAM samples
+                     files/ owns file trees, archive handling, mount info, permissions and filename folding
     scale/           Scale (1/120), logical/physical rounding, orthogonal transforms, Rect/Region; UI/Wayland/capture edges
     time/            TZif TimeZone, LocalTime::now, Date/MonthSelection, clock/filename formats
     input/           pointing-device logic; no I/O
@@ -80,19 +85,29 @@ libs/
     protocols/       generated server/client bindings of the five Wayland XMLs (share, panel, share-launcher, blur, test-control), scanned once
     share-protocol/  wm_share_v1, opt-in damage-driven thumbnails
     dbus/            wire client/object server, optional Unix FDs, RTKit; decode memory budget, undecodable messages dropped, replies accepted only from the called peer
+                     wire/ owns typed messages and encoding
     pipewire/        native codec/client-node state machine
+                     codec/ owns protocol, clocks and shared I/O buffers
     wlclient/        app-owned Wayland loops: Source, Deadline, ClientWait
+                     transport/ owns low-level client communication
   toolkit/
     image/           codecs, opaque raster packing, scaling/previews, backdrop blur/slideshows
+                     api/, decode/, encode/, render/, thumbnail/, wallpaper/ separate pixel data from operations
     raster/          antialiased fill/stroke, rounded rectangles/shadows/icons, premultiplied blits/masks
-    icons/           cached window/freedesktop icons; key-file parser (keyfile) for desktop entries/config/MIME; worker AppImage/PNG/SVG/file symbols; raster sources capped at 16 Mpx by header; themed rasters shared across apps in a private per-user disk cache (disk). Misses expire after 30 s and searches periodically reopen GTK indexes. Each resolver retains up to 32 recent writes (2 MiB), batches publication and drains the UI queue on its last request
+    icons/api/       desktop keyfile scanner
+    icons/           cached window/freedesktop icons; reexports keyfile; worker AppImage/PNG/SVG/file symbols; raster sources capped at 16 Mpx by header; themed rasters shared across apps in a private per-user disk cache (disk). Misses expire after 30 s and searches periodically reopen GTK indexes. Each resolver retains up to 32 recent writes (2 MiB), batches publication and drains the UI queue on its last request
+                     pixels/ owns raster data, themes/ owns lookups and caching
     svg/             static paths/shapes/gradients/transforms/clips/simple CSS over stilra-raster
     font/            TrueType/OpenType, variable weights, glyph cache/line layout; HarfRust shaping
     ui/              widget library over stilra-ui-core (re-exported); breadcrumbs share measured keyboard and pointer targets after truncation
+                     controls/, dialogs/, lists/ and previews/ group related widgets
     ui-core/         geometry, damage, theme, paint, text, input, scroll, text edit, Brush/Banner/workspace grid; all stilra-wm links (no widgets)
+                     paint/ owns painting and text
     color/           pure HDR/SDR models/transforms
   services/
-    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; ini facade over stilra-icons keyfile; data/stilra.desktop stock session entry, data/stilra-session.target systemd graphical user target
+    desktop/api/     ini sections and Locale matching over icons/api keyfile
+    desktop/         .desktop localization/NoDisplay/Exec/StartupWMClass; reexports desktop-api parsing; data/stilra.desktop stock session entry, data/stilra-session.target systemd graphical user target
+                     entries/, launch/, picker/ and search/ own application data and operations
                      Applications (IDs/menus/MIME); MimeParents (subclasses); MimeGlobs (globs2)
                      AppGroups (bookmarks/windows/detached launches); installed wayland_sessions
                      file_picker (Files requests/results/child lifecycle); Launch/Children (clean env, setsid/activation, capture/reap)
@@ -101,6 +116,7 @@ libs/
     notifications/   protocol/bounded history/hints, panel snapshots; file paths (`image-path`, absolute icon, `sound-file`) only from unconfined same-user senders, else `image-data`
     dbusmenu/        remote menu pages/actions/signals
     network/         NetworkManager mirror, borrowed Wi-Fi/Ethernet/VPN, async commands, active-network identity (profile + SSID or gateway MAC) with change flag, optional Secret Service agent
+                     api/ owns identity and events, client/ owns NetworkManager communication
     announce/        name a device announces (Bonjour/NetBIOS/LLMNR), asked of the device only, with a timeout; safe-name cleaning and the shared filter for untrusted names (`reorders`)
     bluetooth/       BlueZ mirror, borrowed adapters/devices, outgoing pairing agent
     upower/          battery aggregation/snapshot ownership
@@ -114,9 +130,11 @@ libs/
   facade/
     lock-screen/     lock/greeter wallpaper, identity/paint/sign-in through stilra-app
     app/             views/frost, runtime/services, worker delivery
+                     runtime/, surfaces/ and artwork/ own event delivery, views and assets
   support/
     log/             session markers, diagnostics/app logs, rotation/crash reports
     trace/           journey/bench trace, thread profiling, Chrome export/profile control
+                     resources/ owns resource sampling
     test/            test-only sandbox/process cleanup, FD waits, capture fixtures/parser robustness
     unit/            test-only libtest-style harness for unit tests compiled into a lib (stilra-wm `--test unit`)
     unit-macros/     `#[stilra_unit::test]`: registers a unit test before main
@@ -125,10 +143,11 @@ libs/
     journey/         test-only tier-1 Rust journeys; private compositor/virtual clock
     journey-boot/    test-only lib; bin journey-boot: real-session greeter/lock/terminal/notifications/profiler/Firefox/dmabuf, gate/ram
     wm-control/      test-only control of a running compositor, shared by wm's fixture and the journey harness
+    fixtures/        stilra-fixtures: replayable synthetic stress inputs for benches
     score/           performance score areas, weights and gauge keys (profile report, stress-batch)
 tools/
   dev/               bin stilra-dev; depends on stilra-tool-common, stilra-file-uri and regex-lite
-    src/checks/      check-* / lint / documentation links / harness parity
+    src/checks/      check-* / lint / documentation links
     src/ops/         gate/verdict/test-crates/review
     src/tables/      `tables` command: checked-in keysym and filename-fold generators (just tables)
     tests/           tooling/launcher tests

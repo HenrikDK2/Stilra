@@ -9,7 +9,7 @@ use std::{
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{DIRECTORY, devices::Device, people, uid_of, view};
 use stilra_share_guard::{
-    audit::{self, CheckKind, Event},
+    audit::{self, Event},
     check,
     defense::{Action, Source},
     notice::{self, Notice},
@@ -55,14 +55,10 @@ impl Guard {
     }
 
     /// The owner's folder that lists `account`, for the notice text.
-    fn folder(&self, account: &str, share: Option<&str>) -> String {
-        share
-            .and_then(|s| self.exports.iter().find(|e| e.name.eq_ignore_ascii_case(s)))
-            .or_else(|| {
-                self.exports
-                    .iter()
-                    .find(|e| e.people().iter().any(|p| p == account))
-            })
+    fn folder(&self, account: &str) -> String {
+        self.exports
+            .iter()
+            .find(|e| e.people().iter().any(|p| p == account))
             .map_or_else(|| "your shared folders".into(), |e| e.name.clone())
     }
 
@@ -70,49 +66,33 @@ impl Guard {
         let Some(event) = audit::event(line) else {
             return;
         };
+
+        let Event::SignIn {
+            account, status, ..
+        } = &event
+        else {
+            return;
+        };
+
         let now = stilra_samba_admin::devices::now();
-        let (account, share) = match &event {
-            Event::SignIn { account, .. } => (account.clone(), None),
-            Event::Check { account, share, .. } => (account.clone(), Some(share.clone())),
-        };
-        let known = self.person(&account).is_some();
-        let source = match &event {
-            Event::Check {
-                device: Some(device),
-                ip,
-                ..
-            } => Source {
-                device: *device,
-                ip: *ip,
-            },
-            _ => self.source(event.ip()),
-        };
-        // The connection check records its own sightings.
-        if matches!(event, Event::SignIn { .. }) {
-            super::naming::sighted(source);
-        }
-        if let Event::Check { kind, .. } = &event
-            && matches!(kind, CheckKind::NewDevice | CheckKind::Pinned)
-        {
-            self.new_device(&account, source, *kind == CheckKind::NewDevice);
-        }
-        if let Event::SignIn { status, ip, .. } = &event {
-            self.attempt(&account, status, *ip);
-        }
+        let known = self.person(account).is_some();
+        let ip = event.ip();
+        let source = self.source(ip);
+        super::naming::sighted(source);
+        self.attempt(account, status, ip);
+        let failed = event.failed();
         let mut actions = Vec::new();
-        if event.failed() {
+        if failed {
             let named = known.then_some(account.as_str());
             actions.extend(self.defense.failure(now, source, named));
         }
-        if let Event::SignIn { status, .. } = &event
-            && known
-            && (status == "NT_STATUS_ACCOUNT_LOCKED_OUT" || (event.failed() && locked(&account)))
-        {
-            let owner = self.person(&account).map(|p| p.owner);
-            actions.extend(self.defense.lockout(now, &account, owner));
+
+        if known && (status == "NT_STATUS_ACCOUNT_LOCKED_OUT" || (failed && locked(account))) {
+            let owner = self.person(account).map(|p| p.owner);
+            actions.extend(self.defense.lockout(now, account, owner));
         }
         for action in actions {
-            self.act(action, &account, source, share.as_deref(), now);
+            self.act(action, account, source, now);
         }
     }
 
@@ -120,16 +100,9 @@ impl Guard {
         clippy::redundant_clone,
         reason = "perf-ok: security code left unchanged; clone kept as reviewed"
     )]
-    fn act(
-        &mut self,
-        action: Action,
-        account: &str,
-        source: Source,
-        share: Option<&str>,
-        now: u64,
-    ) {
+    fn act(&mut self, action: Action, account: &str, source: Source, now: u64) {
         let owner = self.person(account).map(|p| (p.owner, p.name.clone()));
-        let folder = self.folder(account, share);
+        let folder = self.folder(account);
         match action {
             Action::Block { devices, secs } => {
                 let until = now.saturating_add(secs);
@@ -208,13 +181,18 @@ impl Guard {
     /// Write the bans and strikes, merged into the helper's latest file.
     pub(super) fn save_bans(&mut self) {
         let defense = &mut self.defense;
-        let _ = with_lock(|| {
+        let saved = with_lock(|| {
             let on_disk = super::disk::read_bans().ok_or(io::ErrorKind::InvalidData)?;
-            let text = defense.merge(on_disk).encode();
-            let text = text.ok_or(io::ErrorKind::InvalidData)?;
-            AtomicWrite::private(stilra_samba_admin::devices::BANS).write(text.as_bytes())?;
-            view::publish()
+            defense.persist(on_disk, |bans| {
+                let text = bans.encode().ok_or(io::ErrorKind::InvalidData)?;
+                AtomicWrite::private(stilra_samba_admin::devices::BANS).write(text.as_bytes())
+            })?;
+            let _ = view::publish();
+            Ok(())
         });
+        if saved.is_err() {
+            tools::journal("stilra-share-guard", "could not persist ban state", &[]);
+        }
     }
 
     fn disable(&mut self, account: &str) {

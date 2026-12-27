@@ -170,7 +170,7 @@ mod tests {
         thread,
         time::{Duration, SystemTime, UNIX_EPOCH},
     };
-    use stilra_os::private_socket;
+    use stilra_os_api::private_socket;
     use stilra_sys::event::Timer;
 
     #[test]

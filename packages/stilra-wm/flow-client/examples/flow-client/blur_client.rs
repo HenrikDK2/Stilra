@@ -4,6 +4,7 @@
 use super::*;
 use std::io::BufRead;
 use stilra_wlclient::{ignore_registry, noop_core};
+use wayland_client::Proxy;
 use wayland_protocols::ext::background_effect::v1::client::{
     ext_background_effect_manager_v1 as manager, ext_background_effect_surface_v1 as effect,
 };
@@ -95,7 +96,7 @@ fn commit_glass(surface: &wl_surface::WlSurface, buffer: &wl_buffer::WlBuffer) {
 }
 
 pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
-    let (_, globals, mut queue) = harness::connect::<Glass>()?;
+    let (connection, globals, mut queue) = harness::connect::<Glass>()?;
     let handle = &queue.handle();
     let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(handle, 1..=4, ())?;
     let shell = globals.bind::<shell::ZwlrLayerShellV1, _, _>(handle, 1..=4, ())?;
@@ -193,10 +194,12 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
             "duplicate" => {
                 manager.get_background_effect(&surface, handle, ());
 
-                if let Err(error) = queue.roundtrip(&mut glass) {
-                    eprintln!("protocol error {error}");
-                    return Ok(());
-                }
+                return verify_duplicate(
+                    &connection,
+                    &mut queue,
+                    &mut glass,
+                    manager.id().protocol_id(),
+                );
             }
             _ => return Err(format!("unknown command {command}").into()),
         }
@@ -245,4 +248,51 @@ fn run_kde(
     }
 
     Ok(())
+}
+
+fn verify_duplicate(
+    connection: &Connection,
+    queue: &mut wayland_client::EventQueue<Glass>,
+    glass: &mut Glass,
+    manager: u32,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let Err(failure) = queue.roundtrip(glass) else {
+        return Err("duplicate effect accepted".into());
+    };
+
+    if !duplicate_error(connection.protocol_error().as_ref(), manager) {
+        return Err(failure.into());
+    }
+
+    eprintln!("protocol error {failure}");
+    Ok(())
+}
+
+fn duplicate_error(
+    error: Option<&wayland_client::backend::protocol::ProtocolError>,
+    id: u32,
+) -> bool {
+    error.is_some_and(|error| {
+        error.object_id == id
+            && error.object_interface == "ext_background_effect_manager_v1"
+            && error.code == manager::Error::BackgroundEffectExists as u32
+    })
+}
+
+#[test]
+fn duplicate_must_fail_on_the_requested_manager() {
+    let mut error = wayland_client::backend::protocol::ProtocolError {
+        object_id: 3,
+        object_interface: "ext_background_effect_manager_v1".into(),
+        code: manager::Error::BackgroundEffectExists as u32,
+        message: String::new(),
+    };
+    assert!(!duplicate_error(None, 3));
+    assert!(duplicate_error(Some(&error), 3));
+    assert!(!duplicate_error(Some(&error), 4));
+    error.code += 1;
+    assert!(!duplicate_error(Some(&error), 3));
+    error.code -= 1;
+    error.object_interface = "wl_display".into();
+    assert!(!duplicate_error(Some(&error), 3));
 }

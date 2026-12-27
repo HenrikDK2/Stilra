@@ -196,3 +196,30 @@ fn shape_plan_cache_keeps_glyph_output() {
         }
     }
 }
+
+#[test]
+fn mixed_filenames_keep_logical_slots_digits_and_a_fitting_prefix() {
+    // This subset lacks both scripts. Exercise fallback slots without assuming
+    // that a missing glyph proves anything about native script shaping.
+    let font = Font::parse(FONT).unwrap();
+    let layout = layout(&font, 20., 400, false);
+    let prefix = "B…";
+    let limit = layout.measure(prefix) + 0.01;
+    for name in ["Bשלום-12.txt", "Bسلام-12.txt", "Bس12ת34.pdf"] {
+        let line = layout.line(name);
+        assert_eq!(line.glyphs.len(), name.chars().count());
+        for (glyph, letter) in line.glyphs.iter().zip(name.chars()) {
+            assert_eq!(glyph.id, font.glyph(letter).unwrap_or(0), "{name}");
+        }
+
+        let digits = name.find("12").unwrap();
+        let start = name[..digits].chars().count();
+        let left = layout.measure(&name[..digits]);
+        let right = layout.measure(&name[..digits + 2]);
+        assert!((line.glyphs[start].x - left).abs() < TOLERANCE);
+        assert!((line.glyphs[start + 2].x - right).abs() < TOLERANCE);
+        assert!(right > left);
+        assert_eq!(layout.ellipsize(name, limit), prefix);
+        assert_eq!(layout.wrap(name, limit, 1), [prefix]);
+    }
+}

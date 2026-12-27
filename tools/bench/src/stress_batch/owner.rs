@@ -4,8 +4,6 @@
 
 use crate::common::json::Json;
 use crate::stress_compare::Rows;
-use std::fs;
-use std::path::Path;
 
 /// How a gauge's number becomes a metric value.
 #[derive(Clone, Copy)]
@@ -164,9 +162,7 @@ pub fn veto() -> impl Iterator<Item = (&'static str, &'static str, &'static str)
 
 /// Add the wm gauges of a capture's `profiler.json` to the `all` row. An unobserved gauge (null,
 /// or a span with no sample) adds nothing, so the batch reports it as unmeasured.
-pub fn add(rows: &mut Rows, capture: &Path) {
-    let text = fs::read_to_string(capture.join("profiler.json")).unwrap_or_default();
-    let Ok(json) = Json::parse(&text) else { return };
+pub fn add(rows: &mut Rows, json: &Json) {
     let gauges = json.get("gauges");
     let entry = rows.entry(("wm".into(), "all".into())).or_default();
     let simulated = gauges
@@ -198,13 +194,8 @@ mod tests {
     use super::*;
 
     fn rows_of(json: &str) -> Rows {
-        let dir =
-            std::env::temp_dir().join(format!("gauges-{}-{}", std::process::id(), json.len()));
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("profiler.json"), json).unwrap();
         let mut rows = Rows::new();
-        add(&mut rows, &dir);
-        let _ = fs::remove_dir_all(&dir);
+        add(&mut rows, &Json::parse(json).unwrap());
         rows
     }
 

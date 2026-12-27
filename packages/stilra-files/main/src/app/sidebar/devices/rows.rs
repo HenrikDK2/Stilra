@@ -41,7 +41,7 @@ pub(super) fn merge(
         drive.service = Some(path.clone());
         drive.size = disk.size;
         drive.removable |= disk.removable;
-        drive.can_eject = disk.can_power_off && disk.removable;
+        drive.can_eject = disk.can_eject();
         drive.can_unmount = disk.volumes.iter().any(|volume| !volume.mounts.is_empty());
 
         if !disk.model.is_empty() {

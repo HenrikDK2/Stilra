@@ -6,18 +6,17 @@ use std::path::Path;
 use std::process::Command;
 
 /// Tools in table order.
-pub const TOOLS: [&str; 6] = ["hook", "ctx", "q", "dev", "just", "launcher"];
-/// Defaults when too few transcripts exist: hook-pre, ctx, q, dev, just lint, launcher.
-pub const DEFAULTS: [f64; 6] = [300.0, 30.0, 0.0, 20.0, 5.0, 0.0];
+pub const TOOLS: [&str; 4] = ["run", "dev", "just", "launcher"];
+/// Defaults when too few transcripts exist, in tool order.
+pub const DEFAULTS: [f64; 4] = [0.0, 20.0, 5.0, 0.0];
 /// Sessions needed before transcripts replace the defaults.
 const MIN_SESSIONS: usize = 3;
 /// Commits of dev history that decide the build probability.
 pub const COMMITS: usize = 20;
-const HOOKED: [&str; 5] = ["Read", "Grep", "Agent", "Task", "Bash"];
 
 /// Per-tool call counts of one transcript, in `TOOLS` order.
-pub fn count(transcript: &str) -> [f64; 6] {
-    let mut counts = [0.0; 6];
+pub fn count(transcript: &str) -> [f64; 4] {
+    let mut counts = [0.0; 4];
 
     for line in transcript.lines().filter(|l| l.contains("\"tool_use\"")) {
         let Ok(json) = Json::parse(line) else {
@@ -30,7 +29,6 @@ pub fn count(transcript: &str) -> [f64; 6] {
             }
 
             let name = block.get("name").as_str().unwrap_or_default();
-            counts[0] += f64::from(u8::from(HOOKED.contains(&name)));
 
             if name == "Bash" {
                 let command = block
@@ -40,7 +38,7 @@ pub fn count(transcript: &str) -> [f64; 6] {
                     .unwrap_or_default();
 
                 for (slot, hit) in bash_hits(command).into_iter().enumerate() {
-                    counts[slot + 1] += f64::from(u8::from(hit));
+                    counts[slot] += f64::from(u8::from(hit));
                 }
             }
         }
@@ -49,31 +47,29 @@ pub fn count(transcript: &str) -> [f64; 6] {
     counts
 }
 
-/// Which of ctx, q, dev, just and launcher one Bash command invokes.
-fn bash_hits(command: &str) -> [bool; 5] {
+/// Which of run, dev, just and launcher one Bash command invokes.
+fn bash_hits(command: &str) -> [bool; 4] {
     let word = |needle: &str| {
         command.starts_with(needle)
             || command.contains(&format!(" {needle}"))
             || command.contains(&format!("/{needle}"))
     };
-    let ctx = word("ctx ") || command.contains("bin/agent");
-    let q = word("q ") || word("q -s ");
+    let run = command.contains("scripts/dev/run ");
     let dev = command.contains("scripts/dev/dev ");
     let just = word("just ");
 
     [
-        ctx,
-        q,
+        run,
         dev,
         just,
-        ctx || q || dev || just || command.contains("stilra-dev"),
+        dev || just || command.contains("stilra-dev"),
     ]
 }
 
 /// Average calls per session over the transcripts under `root`/*/*.jsonl, and their count;
 /// the defaults (and 0 sessions) when fewer than `MIN_SESSIONS` exist.
-pub fn average(root: &Path) -> ([f64; 6], usize) {
-    let mut total = [0.0; 6];
+pub fn average(root: &Path) -> ([f64; 4], usize) {
+    let mut total = [0.0; 4];
     let mut sessions = 0;
     let files = std::fs::read_dir(root)
         .into_iter()
@@ -91,7 +87,7 @@ pub fn average(root: &Path) -> ([f64; 6], usize) {
         };
         let counts = count(&text);
 
-        if counts[0] > 0.0 {
+        if counts.iter().any(|&count| count > 0.0) {
             sessions += 1;
             total.iter_mut().zip(counts).for_each(|(sum, n)| *sum += n);
         }
@@ -135,18 +131,17 @@ mod tests {
     }
 
     #[test]
-    fn counts_hooks_and_tools() {
+    fn counts_project_tools() {
         let text = [
-            bash("just ctx show x"),
-            bash("bin/agent read AGENTS.md 1-9"),
-            bash("tools/scripts/dev/q -s cargo test"),
+            bash("just lint"),
+            bash("tools/scripts/dev/run build -- cargo test"),
             bash("tools/scripts/dev/dev cargo check"),
             bash("ls"),
         ]
         .join("\n");
         let counts = count(&text);
 
-        assert_eq!(counts, [5.0, 2.0, 1.0, 1.0, 1.0, 4.0]);
+        assert_eq!(counts, [1.0, 1.0, 1.0, 2.0]);
     }
 
     #[test]

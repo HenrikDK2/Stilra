@@ -5,7 +5,7 @@
 //! composed content on overlay planes, and the pointer sprite on the cursor plane.
 //! Everything else is composed into the primary plane. KMS fills [`PlaneModel`] from
 //! device caps; headless uses the fake model from `--planes` (see `model.rs`).
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 mod candidate;
 mod model;

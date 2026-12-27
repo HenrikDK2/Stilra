@@ -11,6 +11,7 @@ pub(super) struct Selection {
     generation: u64,
     /// Time the eases are painted at; `u64::MAX` settles them (animations off).
     sample: u64,
+    moving: bool,
 }
 
 impl Default for Selection {
@@ -19,6 +20,7 @@ impl Default for Selection {
             eases: BTreeMap::new(),
             generation: 0,
             sample: u64::MAX,
+            moving: false,
         }
     }
 }
@@ -50,7 +52,8 @@ impl Selection {
 
         self.eases.retain(|_, (_, seen)| *seen == generation);
 
-        animate && self.eases.values().any(|(ease, _)| ease.moving(now))
+        let moving = animate && self.eases.values().any(|(ease, _)| ease.moving(now));
+        std::mem::replace(&mut self.moving, moving) || moving
     }
 
     /// Eased selection of the row for `path`: 0 (off) to 1 (selected).
@@ -80,4 +83,16 @@ mod tests {
         assert!(selection.eases.contains_key(a));
         assert!(!selection.eases.contains_key(b));
     }
+}
+
+#[test]
+fn delayed_final_frame_damages_once() {
+    let mut selection = Selection::default();
+    let path = Path::new("/a");
+    let other = Path::new("/b");
+    selection.advance([path].into_iter(), other, 1, true);
+    assert!(selection.advance([path].into_iter(), path, 2, true));
+    assert!(selection.advance([path].into_iter(), path, 5_000_000_000, true));
+    assert_eq!(selection.amount(path, path), 1.0);
+    assert!(!selection.advance([path].into_iter(), path, 5_000_000_001, true));
 }

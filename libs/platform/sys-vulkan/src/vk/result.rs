@@ -1,5 +1,6 @@
 //! `VkResult` codes and their mapping to `io::Error`.
 use std::io::{Error, Result};
+use std::os::fd::{FromRawFd, OwnedFd};
 
 /// `VK_SUCCESS`.
 pub(super) const VK_SUCCESS: i32 = 0;
@@ -37,14 +38,26 @@ pub(super) fn check(code: i32, call: &str) -> Result<()> {
     }
 }
 
-/// Returns the descriptor `export`, a `vkGetSemaphoreFdKHR` call, writes, or -1. The work it
-/// belongs to is already queued, so a process without a free descriptor gives up its spare
-/// one: an error here costs the renderer.
-pub(super) fn export_sync_file(mut export: impl FnMut(&mut i32) -> i32) -> Result<i32> {
-    stilra_sys::file_limit::with_spare(|| {
-        let mut fd = -1;
-        check(export(&mut fd), "vkGetSemaphoreFdKHR").map(|()| fd)
-    })
+/// Exports a `SYNC_FD` semaphore payload. A successful `-1` means it has already signaled.
+/// Use the spare descriptor on export failure because the work is already queued.
+///
+/// # Safety
+/// A nonnegative descriptor written by `export` on success must transfer ownership.
+pub(super) unsafe fn export_sync_file(
+    mut export: impl FnMut(&mut i32) -> i32,
+) -> Result<Option<OwnedFd>> {
+    let fd = stilra_sys::file_limit::with_spare(|| {
+        let mut fd = i32::MIN;
+        check(export(&mut fd), "vkGetSemaphoreFdKHR")?;
+        Ok(fd)
+    })?;
+
+    match fd {
+        -1 => Ok(None),
+        // SAFETY: the successful SYNC_FD export transfers ownership of this descriptor.
+        0.. => Ok(Some(unsafe { OwnedFd::from_raw_fd(fd) })),
+        _ => Err(Error::other("vkGetSemaphoreFdKHR: invalid SYNC_FD")),
+    }
 }
 
 /// Like [`check`], reporting a fence wait that outlasted [`FENCE_TIMEOUT_NS`] as `TimedOut`.
@@ -60,29 +73,4 @@ pub(super) fn check_wait(code: i32, call: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_fence_export_without_a_free_descriptor_is_tried_again_on_the_spare_one() {
-        let refused = VK_ERRORS_EXHAUSTED[2];
-        // As the session does at startup; it holds one descriptor back.
-        stilra_sys::file_limit::raise_to_hard().unwrap();
-        let mut calls = 0;
-        let fd = export_sync_file(|fd| {
-            calls += 1;
-            if calls == 1 {
-                return refused;
-            }
-            *fd = 7;
-            VK_SUCCESS
-        });
-        assert_eq!((fd.unwrap(), calls), (7, 2));
-
-        // No spare is left: the renderer may come back after such a shortage.
-        let error = export_sync_file(|_| refused).unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::OutOfMemory);
-        let error = export_sync_file(|_| VK_ERROR_DEVICE_LOST).unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
-    }
-}
+mod tests;

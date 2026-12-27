@@ -2,7 +2,8 @@ use super::*;
 
 #[test]
 fn direct_undo_backup_restores_without_overwriting() {
-    let stage = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".undo-").unwrap();
+    let stage =
+        stilra_os_files::file_tree::Stage::with_prefix(Path::new("/tmp"), ".undo-").unwrap();
     let source = stage.path().join("photo");
     let root = stage.path().join("Trash");
     fs::write(&source, b"photo").unwrap();
@@ -66,7 +67,7 @@ fn cancelled_trash_does_not_probe_virtual_filesystem() {
 
 #[test]
 fn redoing_archive_cleanup_rejects_replaced_sources() {
-    let dir = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".trash-").unwrap();
+    let dir = stilra_os_files::file_tree::Stage::with_prefix(Path::new("/tmp"), ".trash-").unwrap();
     let source = dir.path().join("archive.zip");
     fs::write(&source, b"zip").unwrap();
     let stamp = Stamp::from(&source.symlink_metadata().unwrap());
@@ -91,7 +92,7 @@ fn redoing_archive_cleanup_rejects_replaced_sources() {
 #[test]
 fn folder_containing_a_mount_is_not_trashed() {
     let stage =
-        stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".mount-trash-").unwrap();
+        stilra_os_files::file_tree::Stage::with_prefix(Path::new("/tmp"), ".mount-trash-").unwrap();
     let shared = stage.path().join("shared");
     let folder = stage.path().join("folder");
     fs::create_dir_all(&shared).unwrap();
@@ -123,7 +124,8 @@ fn folder_containing_a_mount_is_not_trashed() {
 }
 #[test]
 fn trash_redo_leaves_replacement_in_place() {
-    let stage = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".undo-").unwrap();
+    let stage =
+        stilra_os_files::file_tree::Stage::with_prefix(Path::new("/tmp"), ".undo-").unwrap();
     let source = stage.path().join("photo");
     let root = stage.path().join("Trash");
     fs::write(&source, b"photo").unwrap();
@@ -148,7 +150,8 @@ fn trash_redo_leaves_replacement_in_place() {
 fn read_only_folder_moves_to_trash_and_back_with_its_permissions() {
     use std::os::unix::fs::PermissionsExt;
 
-    let stage = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".undo-").unwrap();
+    let stage =
+        stilra_os_files::file_tree::Stage::with_prefix(Path::new("/tmp"), ".undo-").unwrap();
     let source = stage.path().join("folder");
     fs::create_dir(&source).unwrap();
     fs::write(source.join("file"), b"content").unwrap();
@@ -174,9 +177,9 @@ fn read_only_folder_moves_to_trash_and_back_with_its_permissions() {
 
 #[test]
 fn item_trashed_through_a_linked_folder_can_be_restored() {
-    let data = stilra_os::xdg::data_home().unwrap();
+    let data = stilra_os_api::xdg::data_home().unwrap();
     fs::create_dir_all(&data).unwrap();
-    let area = stilra_os::file_tree::Stage::with_prefix(&data, ".linked-trash-").unwrap();
+    let area = stilra_os_files::file_tree::Stage::with_prefix(&data, ".linked-trash-").unwrap();
     let real = area.path().join("real");
     let link = area.path().join("link");
     fs::create_dir(&real).unwrap();
@@ -196,9 +199,9 @@ fn item_trashed_through_a_linked_folder_can_be_restored() {
 
 #[test]
 fn bind_mounted_folder_uses_its_own_trash_on_the_same_device() {
-    let data = stilra_os::xdg::data_home().unwrap();
+    let data = stilra_os_api::xdg::data_home().unwrap();
     fs::create_dir_all(&data).unwrap();
-    let area = stilra_os::file_tree::Stage::with_prefix(&data, ".bound-trash-").unwrap();
+    let area = stilra_os_files::file_tree::Stage::with_prefix(&data, ".bound-trash-").unwrap();
     let area = area.path().canonicalize().unwrap();
     let bound = area.join("Documents");
     fs::create_dir(&bound).unwrap();

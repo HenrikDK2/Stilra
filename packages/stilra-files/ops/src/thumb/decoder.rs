@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use stilra_desktop::{exec_words, is_executable};
+use stilra_desktop_entries::{exec_words, is_executable};
 
 const TRY_EXECUTABLES: [&str; 2] = ["ffmpegthumbnailer", "ffmpeg"];
 
@@ -215,8 +215,8 @@ impl Decoders {
     }
 
     pub fn installed() -> Self {
-        let mut data: Vec<_> = stilra_os::xdg::data_home().into_iter().collect();
-        data.extend(stilra_os::xdg::data_dirs());
+        let mut data: Vec<_> = stilra_os_api::xdg::data_home().into_iter().collect();
+        data.extend(stilra_os_api::xdg::data_dirs());
         let path = std::env::var_os("PATH")
             .map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
             .unwrap_or_default();

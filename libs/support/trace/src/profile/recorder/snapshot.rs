@@ -83,7 +83,8 @@ impl Snapshot {
         if first != 0 {
             self.samples = Arc::new(self.samples[first..].into());
         }
-        self.started_ns = self.started_ns.max(cutoff);
+
+        self.started_ns = self.started_ns.max(cutoff).min(self.ended_ns);
         self
     }
 
@@ -170,6 +171,7 @@ mod tests {
 
     #[test]
     fn begin_and_stop_drop_replaced_large_snapshot_outside_control_lock() {
+        let _guard = crate::profile::CPU_TEST_LOCK.lock().unwrap();
         let large_count = (MIB / size_of::<Sample>()) + 16;
 
         // Test begin() drops previous large snapshot after releasing CONTROL lock.

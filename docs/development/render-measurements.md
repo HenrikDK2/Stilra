@@ -4,7 +4,7 @@ How to check the rendering and thumbnail optimizations. See [stress loop](stress
 
 ## Rendering
 
-Run `cargo test -p wm-core damage`; verify clips, capture and ICC on hardware.
+Run `cargo test -p wm-core-api damage`; verify clips, capture and ICC on hardware.
 
 - Scanline fills convert only written columns. Task Manager graph timers stay armed awaiting frame callbacks.
 - CPU YUV imports decode damaged rows once. Beyond 64 rectangles, `damage-neighbors` checks 63 adjacent pairs when insertion wastes more than the added area.
@@ -24,6 +24,6 @@ Run `cargo test -p files-ops --lib thumb` and `cargo test -p stilra-files --bin 
 
 ## Panel drawer memory and damage
 
-Run `bin/run cargo test -p stilra-panel --bin stilra-panel screen::rail::tests:: -- --nocapture`. Compare pixel capacity and mask bytes when the narrow rail returns after focus loss or an animated close. A drawer reopened before resize should reuse its buffer. Measure process PSS separately.
+Run `just run cargo test -p stilra-panel --bin stilra-panel screen::rail::tests:: -- --nocapture`. Compare pixel capacity and mask bytes when the narrow rail returns after focus loss or an animated close. A drawer reopened before resize should reuse its buffer. Measure process PSS separately.
 
 For rail hover and drawer motion use `screen::rail::glass_tests::`: compare damage bytes with full uploads and check shadow edges at fractional scales. A full frost paint can publish smaller changes; resize and theme changes still invalidate the whole surface.

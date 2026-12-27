@@ -15,7 +15,7 @@ use std::sync::{
 /// A staging buffer taken out of the pool for a copy that runs off this thread.
 pub struct DetachedRows {
     staging: Option<Staging>,
-    /// Shared with the live target; tells whether the bytes were initialized.
+    /// Shared with the live target; tells whether the current worker accessed the bytes.
     lent: Arc<AtomicBool>,
     len: usize,
     /// Pool lookup result before the worker initializes fresh rows.
@@ -26,7 +26,9 @@ pub struct DetachedRows {
 pub struct RowsTarget {
     address: *mut u8,
     len: usize,
-    initialized: Arc<AtomicBool>,
+    capacity: usize,
+    written: Arc<AtomicBool>,
+    pooled: bool,
 }
 
 // SAFETY: the address points into a mapping that its `DetachedRows` keeps alive and
@@ -47,8 +49,10 @@ impl DetachedRows {
 
         Some(RowsTarget {
             address: staging.address(),
+            capacity: staging.len(),
             len: self.len,
-            initialized: self.lent.clone(),
+            written: self.lent.clone(),
+            pooled: self.pooled,
         })
     }
 
@@ -56,7 +60,9 @@ impl DetachedRows {
     fn reclaim(mut self) -> Option<(Staging, bool)> {
         let initialized = Arc::get_mut(&mut self.lent)?.load(Ordering::Relaxed);
 
-        self.staging.take().map(|staging| (staging, initialized))
+        self.staging
+            .take()
+            .map(|staging| (staging, initialized || self.pooled))
     }
 }
 
@@ -79,12 +85,13 @@ impl RowsTarget {
 
     /// The destination bytes, zeroed first when the buffer is new.
     pub fn bytes(&mut self) -> &mut [u8] {
-        if !self.initialized.load(Ordering::Relaxed) {
-            // SAFETY: mapped for at least `len` bytes, alive and exclusively ours
+        if !self.pooled && !self.written.load(Ordering::Relaxed) {
+            // SAFETY: mapped for the full staging capacity, alive and exclusively ours
             // while this target exists (module comment).
-            unsafe { self.address.write_bytes(0, self.len) };
-            self.initialized.store(true, Ordering::Relaxed);
+            unsafe { self.address.write_bytes(0, self.capacity) };
         }
+
+        self.written.store(true, Ordering::Relaxed);
 
         // SAFETY: as above, and initialized; the borrow of `self` keeps it unique.
         unsafe { std::slice::from_raw_parts_mut(self.address, self.len) }
@@ -108,7 +115,7 @@ impl Canvas {
 
         Ok(DetachedRows {
             staging: Some(staging),
-            lent: Arc::new(AtomicBool::new(pooled)),
+            lent: Arc::new(AtomicBool::new(false)),
             len,
             pooled,
         })
@@ -162,4 +169,68 @@ impl Canvas {
             self.commits.recycle_for(id, staging);
         }
     }
+}
+
+impl stilra_sys_vulkan_api::vk::CopyPool for Canvas {
+    type Rows = DetachedRows;
+    type Target = RowsTarget;
+
+    fn commit_detach(&mut self, surface: u32, len: usize) -> std::io::Result<DetachedRows> {
+        self.commit_detach(surface, len)
+    }
+
+    fn commit_return(&mut self, surface: u32, rows: DetachedRows) {
+        self.commit_return(surface, rows);
+    }
+
+    fn reserved_bytes(rows: &DetachedRows) -> usize {
+        rows.bytes_len()
+    }
+
+    fn target(rows: &mut DetachedRows) -> Option<RowsTarget> {
+        rows.target()
+    }
+
+    fn target_len(target: &RowsTarget) -> usize {
+        target.bytes_len()
+    }
+
+    fn target_bytes(target: &mut RowsTarget) -> &mut [u8] {
+        target.bytes()
+    }
+}
+
+#[test]
+fn detached_short_write_initializes_the_entire_bucket() {
+    use crate::vk::{Device, QuadPipelines};
+    use std::rc::Rc;
+    let Ok(device) = Device::open(0) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+
+    let mut canvas =
+        Canvas::new(Rc::new(QuadPipelines::new(Rc::new(device)).unwrap()), 8, 8).unwrap();
+    let mut short = canvas.commit_detach(1, 4).unwrap();
+    let mut target = short.target().unwrap();
+    assert_eq!(target.capacity, bucket(4));
+    target.bytes().fill(42);
+    drop(target);
+    canvas.commit_return(1, short);
+    let mut large = canvas.commit_detach(1, 128).unwrap();
+    assert!(large.pooled);
+
+    let mut uploads = canvas.uploads().unwrap();
+    uploads.texture(1, 8, 4, true).unwrap();
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: 8,
+        height: 4,
+    };
+    large = canvas
+        .commit_attach(1, area, large)
+        .expect_err("pooled data must be filled again");
+    let mut target = large.target().unwrap();
+    assert_eq!(&target.bytes()[..4], &[42; 4]);
+    assert_eq!(&target.bytes()[4..], &[0; 124]);
 }

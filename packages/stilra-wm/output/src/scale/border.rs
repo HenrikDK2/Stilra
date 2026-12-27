@@ -2,7 +2,7 @@
 //! scale of the output the window is on.
 
 use super::Scale;
-use wm_core::layout::BORDER;
+use wm_core_api::layout::BORDER;
 
 /// Border width in physical pixels on each side of a tile at `scale`;
 /// never thinner than 1 px.

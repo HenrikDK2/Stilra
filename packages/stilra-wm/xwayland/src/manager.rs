@@ -13,7 +13,7 @@ use stilra_x11::{
     wm::{Atoms, Metadata},
 };
 
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 pub const WIRE: u64 = crate::LISTENER + 2;
 

@@ -28,9 +28,41 @@ fn line(line: &str) -> Option<(&str, &str, f64)> {
 /// Adds every timed test in `log` to `times`, keeping each test's longest time.
 pub fn record(times: &mut BTreeMap<String, f64>, log: &str) {
     for (_, name, seconds) in log.lines().filter_map(line) {
+        if !seconds.is_finite() || seconds < 0.0 {
+            continue;
+        }
+
         let slot = times.entry(name.to_string()).or_insert(seconds);
         *slot = slot.max(seconds);
     }
+}
+
+/// One timed PASS per test in a successful nextest run.
+pub fn completed(log: &str) -> Result<BTreeMap<String, f64>, String> {
+    let mut found = BTreeMap::new();
+    let mut expected = None;
+    for text in log.lines().map(str::trim_start) {
+        if let Some(summary) = text.strip_prefix("Summary [") {
+            expected = summary
+                .split_once(']')
+                .and_then(|(_, tail)| tail.split_whitespace().next()?.parse::<usize>().ok());
+        } else if let Some(("PASS" | "LEAK", name, seconds)) = line(text)
+            && (!seconds.is_finite()
+                || seconds < 0.0
+                || found.insert(name.to_owned(), seconds).is_some())
+        {
+            return Err(format!("invalid or duplicate timing for {name}: {seconds}"));
+        }
+    }
+
+    let expected = expected.ok_or("nextest timing summary missing or malformed")?;
+    if found.len() != expected {
+        return Err(format!(
+            "nextest ran {expected} tests but recorded {} timings",
+            found.len()
+        ));
+    }
+    Ok(found)
 }
 
 /// What nextest printed for each test that did not pass: its status line and output, at most
@@ -78,6 +110,17 @@ pub fn show(tests: &[(&str, f64)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn successful_status_does_not_make_partial_or_nonfinite_timings_complete() {
+        let summary = "Summary [0.2s] 2 tests run: 2 passed\n";
+        let a = "PASS [0.1s] pkg::journeys first\n";
+        let b = "PASS [0.0s] pkg::journeys second\n";
+        assert_eq!(completed(&format!("{a}{b}{summary}")).unwrap().len(), 2);
+        for bad in ["", "PASS [NaNs] pkg::journeys second\n", a] {
+            assert!(completed(&format!("{a}{bad}{summary}")).is_err());
+        }
+    }
 
     const LOG: &str = "    Starting 3 tests across 1 binary
         PASS [   0.004s] (1/3) fx tests::good

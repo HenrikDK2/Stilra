@@ -91,16 +91,19 @@ fn documented(contract: &str) -> BTreeSet<&str> {
 }
 
 fn declares(text: &str, function: &str) -> bool {
-    let word = |c: char| !(c.is_alphanumeric() || c == '_');
-    let mut words = text.split(word);
-
-    while let Some(found) = words.next() {
-        if found == "fn" && words.clone().next() == Some(function) {
-            return true;
+    let mut after_fn = false;
+    let mut found = false;
+    crate::common::rustlex::lex_each(text, |kind, start, end| {
+        if matches!(kind, Kind::Doc | Kind::Cmt) {
+            return;
         }
-    }
 
-    false
+        let token = &text[start..end];
+        found |=
+            after_fn && kind == Kind::Id && token.strip_prefix("r#").unwrap_or(token) == function;
+        after_fn = kind == Kind::Id && token == "fn";
+    });
+    found
 }
 
 /// What is wrong with one span, given the text of each entry file and all product sources.
@@ -178,3 +181,18 @@ pub fn run(_: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod declaration_tests {
+    use super::*;
+
+    #[test]
+    fn comments_and_strings_cannot_declare_a_span_source() {
+        assert!(!declares(
+            r#"/* fn removed() {} */ const NOTE: &str = "fn removed";"#,
+            "removed"
+        ));
+        assert!(!declares("// fn removed() {}", "removed"));
+        assert!(declares("fn /* keep */ r#removed() {}", "removed"));
+    }
+}

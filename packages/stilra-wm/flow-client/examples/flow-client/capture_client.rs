@@ -41,16 +41,12 @@ enum Outcome {
     Failed(u32),
 }
 
+mod constraints;
+
 #[derive(Default)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "probe records independent protocol state flags"
-)]
 struct Capture {
-    size: Option<(u32, u32)>,
-    shm_xrgb: bool,
-    dmabuf_xr24: bool,
-    constraints_done: bool,
+    pending: constraints::Offer,
+    current: Option<constraints::Offer>,
     stopped: bool,
     damage: Vec<(i32, i32, i32, i32)>,
     outcome: Option<Outcome>,
@@ -65,6 +61,7 @@ pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::args().nth(2).ok_or("missing output path")?;
     let (_, globals, mut queue) = harness::connect::<Capture>()?;
     let handle = &queue.handle();
+    let shm = globals.bind(handle, 1..=1, ())?;
     let output = harness::capture_output(&globals, handle)?;
     let sources: sources::ExtOutputImageCaptureSourceManagerV1 = globals.bind(handle, 1..=1, ())?;
     let manager: manager::ExtImageCopyCaptureManagerV1 = globals.bind(handle, 1..=1, ())?;
@@ -85,28 +82,20 @@ pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
 
     let session = manager.create_session(&source, options, handle, ());
 
-    while !state.constraints_done {
+    while state.current.is_none() && !state.stopped {
         queue.blocking_dispatch(&mut state)?;
     }
 
-    let (width, height) = state.size.ok_or("no buffer size")?;
-
-    if state.stopped {
+    let Some((mut width, mut height)) = state.size()? else {
         eprintln!("capture stopped");
+        session.destroy();
+        source.destroy();
+        queue.roundtrip(&mut state)?;
         return Ok(());
-    }
-
-    assert!(state.shm_xrgb, "XRGB8888 shm not advertised");
-    assert!(state.dmabuf_xr24, "XR24 dma-buf not advertised");
-    let len = CaptureDump::pixel_bytes(width, height)?;
-
-    // `capture-small` attaches a buffer below the advertised size.
-    let (file, buffer) = if mode == "capture-small" {
-        allocate(mode, &globals, handle, 16, 16, 16 * 16 * 4)?
-    } else {
-        allocate(mode, &globals, handle, width, height, len)?
     };
 
+    let (mut file, mut buffer) = allocate(mode, &globals, &shm, handle, width, height)?;
+    let mut fresh = true;
     eprintln!("capture ready {width} {height}");
     let mut seq = 0;
 
@@ -123,14 +112,29 @@ pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
             other => return Err(format!("unknown command {other}").into()),
         }
 
+        // stdin can remain idle through several complete constraint batches.
+        queue.roundtrip(&mut state)?;
+        let Some(size) = state.size()? else {
+            eprintln!("capture stopped");
+            break;
+        };
+
+        if size != (width, height) {
+            let replacement = allocate(mode, &globals, &shm, handle, size.0, size.1)?;
+            buffer.destroy();
+            (file, buffer) = replacement;
+            (width, height) = size;
+            fresh = true;
+        }
+
         let frame = session.create_frame(handle, ());
         frame.attach_buffer(&buffer);
 
         // A buffer's first capture must be fully damaged by the client.
         // Window clients hint the largest damage, beyond any window or output.
-        if seq == 0 && window {
+        if fresh && window {
             frame.damage_buffer(0, 0, i32::MAX, i32::MAX);
-        } else if seq == 0 {
+        } else if fresh {
             frame.damage_buffer(0, 0, width as i32, height as i32);
         }
 
@@ -142,7 +146,7 @@ pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
         queue.roundtrip(&mut state)?;
         eprintln!("capture requested");
 
-        while matches!(state.outcome, Some(Outcome::Pending)) {
+        while matches!(state.outcome, Some(Outcome::Pending)) && !state.stopped {
             queue.blocking_dispatch(&mut state)?;
         }
 
@@ -153,19 +157,21 @@ pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
             continue;
         }
 
+        if !matches!(state.outcome, Some(Outcome::Ready)) {
+            eprintln!("capture stopped");
+            break;
+        }
+
+        fresh = false;
         seq += 1;
 
         // The benchmark passes `-`: it measures delivery, not the client's readback.
         if out != "-" {
+            let len = CaptureDump::pixel_bytes(width, height)?;
             CaptureDump::new(&file, len).write(&out, DumpFormat::Rgb8)?;
         }
 
-        let rects: Vec<String> = state
-            .damage
-            .iter()
-            .map(|(x, y, w, h)| format!("{x},{y},{w},{h}"))
-            .collect();
-        eprintln!("captured {seq} rects={}", rects.join(";"));
+        state.announce(seq);
     }
 
     // A window session stops when its toplevel closes.
@@ -185,11 +191,18 @@ pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
 fn allocate(
     mode: &str,
     globals: &wayland_client::globals::GlobalList,
+    shm: &wl_shm::WlShm,
     handle: &QueueHandle<Capture>,
     width: u32,
     height: u32,
-    len: usize,
 ) -> Result<(File, wl_buffer::WlBuffer), Box<dyn std::error::Error>> {
+    let (width, height) = if mode == "capture-small" {
+        (16, 16)
+    } else {
+        (width, height)
+    };
+
+    let len = harness::image_bytes(width as i32, height as i32)?;
     let stride = width as i32 * 4;
 
     if mode.starts_with("capture-dmabuf") {
@@ -219,6 +232,8 @@ fn allocate(
             handle,
             (),
         );
+        request.destroy();
+        manager.destroy();
         return Ok((memory, buffer));
     }
 
@@ -229,7 +244,7 @@ fn allocate(
     };
 
     let format = wl_shm::Format::Xrgb8888;
-    let buffer = crate::harness::file_buffer(globals, handle, &file, width, height, format)?;
+    let buffer = crate::harness::packed_buffer(shm, handle, &file, width, height, format)?;
 
     Ok((file, buffer))
 }
@@ -250,38 +265,6 @@ impl window::Listing for Capture {
 noop_core!(
     Capture: sources::ExtOutputImageCaptureSourceManagerV1, manager::ExtImageCopyCaptureManagerV1
 );
-
-impl Dispatch<session::ExtImageCopyCaptureSessionV1, ()> for Capture {
-    fn event(
-        state: &mut Self,
-        _: &session::ExtImageCopyCaptureSessionV1,
-        event: session::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            session::Event::BufferSize { width, height } => state.size = Some((width, height)),
-            session::Event::ShmFormat { format } => {
-                state.shm_xrgb |= format == wayland_client::WEnum::Value(wl_shm::Format::Xrgb8888);
-            }
-            session::Event::DmabufFormat { format, modifiers } => {
-                let linear = modifiers
-                    .as_chunks::<8>()
-                    .0
-                    .iter()
-                    .any(|modifier| u64::from_ne_bytes(*modifier) == 0);
-                state.dmabuf_xr24 |= format == XR24 && linear;
-            }
-            session::Event::Done => state.constraints_done = true,
-            session::Event::Stopped => {
-                state.stopped = true;
-                state.constraints_done = true;
-            }
-            _ => {}
-        }
-    }
-}
 
 impl Dispatch<frame::ExtImageCopyCaptureFrameV1, ()> for Capture {
     fn event(
@@ -310,5 +293,16 @@ impl Dispatch<frame::ExtImageCopyCaptureFrameV1, ()> for Capture {
             }
             _ => {}
         }
+    }
+}
+
+impl Capture {
+    fn announce(&self, sequence: u32) {
+        let rects: Vec<String> = self
+            .damage
+            .iter()
+            .map(|(x, y, w, h)| format!("{x},{y},{w},{h}"))
+            .collect();
+        eprintln!("captured {sequence} rects={}", rects.join(";"));
     }
 }

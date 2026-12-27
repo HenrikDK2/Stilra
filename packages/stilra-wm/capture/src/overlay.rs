@@ -5,7 +5,8 @@
 use crate::{damage::FrameDamage, target::Target};
 
 use std::io;
-use wm_core::{config::ExcludeMode, layout::Rect};
+use wm_core_api::layout::Rect;
+use wm_settings::config::ExcludeMode;
 
 /// Pixels per mask write.
 const MASK_RUN: usize = 256;
@@ -223,7 +224,7 @@ fn fill(target: &Target, part: Rect, row: &[u8; MASK_RUN * 4]) -> io::Result<()>
 #[cfg(test)]
 mod tests {
     use super::mean;
-    use wm_core::layout::Rect;
+    use wm_core_api::layout::Rect;
 
     #[test]
     fn mean_widens_accumulators_past_u32_overflow() {

@@ -1,6 +1,6 @@
 //! Reading a connection's fingerprint and completing a trusted entry with it.
 use std::{io, net::IpAddr, path::Path};
-use stilra_network::ActiveConnection;
+use stilra_network_api::ActiveConnection;
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
     Network,

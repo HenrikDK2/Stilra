@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_os::{AtomicWrite, xdg};
+use stilra_os_api::{AtomicWrite, xdg};
 
 /// Installs the embedded configuration only if no directory entry exists at `path`.
 pub fn create_default(path: &Path, text: &str) -> io::Result<()> {

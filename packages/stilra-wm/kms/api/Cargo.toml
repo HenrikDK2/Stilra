@@ -1,0 +1,13 @@
+[package]
+name = "wm-kms-api"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-display.workspace = true
+
+[lib]
+doctest = false

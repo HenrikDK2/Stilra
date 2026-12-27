@@ -56,9 +56,7 @@ fn pump(
 
 #[test]
 fn a_unit_change_is_answered_with_its_properties_and_other_units_are_never_heard() {
-    let Some(bus) = TestBus::start() else {
-        return;
-    };
+    let bus = TestBus::start().expect("service test requires a private D-Bus daemon");
     let poll = Arc::new(Poll::new().unwrap());
     let mut systemd = bus.peer();
     let serial = systemd.bus.request_name(SYSTEMD, 0).unwrap();

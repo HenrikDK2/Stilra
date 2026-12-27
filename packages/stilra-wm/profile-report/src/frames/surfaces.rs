@@ -53,6 +53,19 @@ impl<'a> Surfaces<'a> {
         let mut inputs = HashMap::<_, Vec<_>>::new();
         let mut dispatch_delays = HashMap::new();
         let mut kernel_input = HashMap::new();
+        for sample in samples {
+            if matches!(
+                sample.name,
+                "key-dispatch" | "pointer-dispatch" | "pointer-button-dispatch"
+            ) && let Some(found) = dispatch_arrival(sample)
+            {
+                kernel_input
+                    .entry(sample.timestamp_ns)
+                    .and_modify(|previous| *previous = None)
+                    .or_insert(Some(found));
+            }
+        }
+
         let mut ready = HashMap::new();
         let mut previous_receipts = HashMap::new();
         let mut first_receipts = HashMap::new();
@@ -66,14 +79,9 @@ impl<'a> Surfaces<'a> {
             visibility.observe(sample);
 
             match sample.name {
-                "key-dispatch" | "pointer-button-dispatch" | "pointer-dispatch" => {
-                    if let Some(found) = dispatch_arrival(sample) {
-                        kernel_input.insert(sample.timestamp_ns, found);
-                    }
-                }
                 "key-delivery-surface" | "pointer-delivery-surface" if sample.args[3] != 0 => {
                     let [surface, _, _, dispatch] = sample.args;
-                    let Some(&(device, arrival)) = kernel_input.get(&dispatch) else {
+                    let Some(&Some((device, arrival))) = kernel_input.get(&dispatch) else {
                         continue;
                     };
                     inputs.entry(surface).or_default().push(Input {
@@ -168,14 +176,9 @@ impl<'a> Surfaces<'a> {
             commits.input_arrival = input.arrival;
             commits.input_received = Some(received);
             commits.input_source = Some((input.device, input.dispatch));
+            commits.device_delay = input.arrival.map(|time| input.dispatch - time);
+            commits.input_dispatch_delay = self.dispatch_delays.get(&input.dispatch).copied();
         }
-
-        commits.device_delay = commits
-            .device_delay
-            .max(input.arrival.map(|time| input.dispatch - time));
-        commits.input_dispatch_delay = commits
-            .input_dispatch_delay
-            .max(self.dispatch_delays.get(&input.dispatch).copied());
     }
 
     /// Folds a visible commit into the frame's response times.

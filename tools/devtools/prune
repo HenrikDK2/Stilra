@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# prune [--yes] [--hours N]: free disk held by idle worktrees. Dry run unless --yes.
+# Run it in any worktree of the repository.
+usage() {
+    cat <<'TEXT'
+prune [--yes] [--hours N]: free disk held by idle worktrees under .worktrees/.
+Default is a dry run. A worktree is idle when no file in it changed in N hours (default 12).
+  merged into dev/main, no local files, idle   git worktree remove (never --force; the branch stays)
+  any other idle worktree                      delete target/debug and target/tmp
+.worktrees/page and .worktrees/handoffs are never touched.
+TEXT
+}
+
+yes=0
+hours=12
+while [ $# -gt 0 ]; do
+    case $1 in
+        --yes) yes=1 ;;
+        --hours)
+            [ $# -ge 2 ] || { echo "prune: --hours needs a number" >&2; exit 2; }
+            shift
+            hours=$1
+            ;;
+        -h | --help) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+    shift
+done
+case $hours in
+    # At most six digits, so hours * 60 cannot overflow.
+    [1-9] | [1-9][0-9] | [1-9][0-9][0-9] | [1-9][0-9][0-9][0-9] | [1-9][0-9][0-9][0-9][0-9] | [1-9][0-9][0-9][0-9][0-9][0-9]) ;;
+    *) hours= ;;
+esac
+[ -n "$hours" ] || { echo "prune: --hours needs a whole number of at least 1 and at most 999999, without leading zeros" >&2; exit 2; }
+
+common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
+main=${common%/.git}
+trees=$main/.worktrees
+if git -C "$main" rev-parse --verify --quiet origin/dev >/dev/null 2>&1; then
+    base_ref="origin/dev"
+elif git -C "$main" rev-parse --verify --quiet dev >/dev/null 2>&1; then
+    base_ref="dev"
+else
+    base_ref="main"
+fi
+merged=$(git -C "$main" branch --merged "$base_ref" --format='%(refname:short)') || exit 1
+kb_total=0
+status=0
+
+# Whether any file outside .git changed within the idle window.
+# A find that fails stops prune: not knowing is never idle.
+active() {
+    recent=$(find "$1" -name .git -prune -o -type f -mmin "-$((hours * 60))" -print -quit) || {
+        echo "prune: cannot search $1; stopping" >&2
+        exit 1
+    }
+    [ -n "$recent" ]
+}
+
+# Whether the worktree holds anything git would lose, apart from its build output.
+# Ignored and untracked files count; the user's showUntrackedFiles setting must not hide them.
+# Returns 0 for local files, 1 for none, 2 when git status fails.
+local_files() {
+    listing=$(git -C "$1" status --porcelain --ignored --untracked-files=all 2>&1) || return 2
+    printf '%s\n' "$listing" | cut -c4- | grep -qv '^target/\|^\.target/\|^$'
+}
+
+kb() {
+    local size
+    size=$(du -sk -- "$1") || return
+    printf '%s\n' "${size%%[[:space:]]*}"
+}
+
+# Anchor removal in the opened build directory. Even if its original path is
+# replaced, relative operands cannot cross a symlink in a parent component.
+trim() (
+    build=$1
+    [ -d "$build" ] && [ ! -L "$build" ] || exit 0
+    cd -P -- "$build" || exit 1
+    [ "$(pwd -P)" = "$build" ] || exit 0
+    for dir in debug tmp; do
+        [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+        part=$(kb "$dir") || exit 1
+        if [ "$yes" = 1 ]; then rm -rf -- "$dir" || exit 1; fi
+        printf '%s\n' "$part"
+    done
+)
+
+listing=$(mktemp) || exit 1
+trap 'rm -f -- "$listing"' EXIT
+# Git may write some records before failing. Read nothing until it succeeded.
+git -C "$main" worktree list --porcelain -z >"$listing" || exit 1
+path= branch=
+while IFS= read -r -d '' field; do
+    case $field in
+        'worktree '*) path=${field#worktree }; branch=; continue ;;
+        'branch '*) branch=${field#branch refs/heads/}; continue ;;
+        '') ;;
+        *) continue ;;
+    esac
+    case $path in "$trees"/*) ;; *) continue ;; esac
+    name=${path#"$trees"/}
+    case $name in page | handoffs | */*) continue ;; esac
+    [ -d "$path" ] && [ ! -L "$path" ] && [ ! -L "$trees" ] || continue
+    if active "$path"; then
+        echo "keep   $name: changed within $hours h"
+        continue
+    fi
+    size=$(kb "$path") || { status=1; continue; }
+    local_files "$path"
+    found=$?
+    if [ "$found" = 2 ]; then
+        echo "skip   $name: git status failed"
+        status=1
+        continue
+    fi
+    if [ -n "$branch" ] && printf '%s\n' "$merged" | grep -Fqx -- "$branch" && [ "$found" = 1 ]; then
+        echo "remove $name: merged, clean, $((size / 1024)) MB"
+        if [ "$yes" = 1 ]; then
+            git -C "$main" worktree remove "$path" || { status=1; continue; }
+        fi
+        kb_total=$((kb_total + size))
+        continue
+    fi
+    freed=0
+    for parent in target .target; do
+        parts=$(trim "$path/$parent") || status=1
+        for part in $parts; do freed=$((freed + part)); done
+    done
+    if [ "$freed" -gt 0 ]; then
+        echo "trim   $name: target/debug and target/tmp, $((freed / 1024)) MB"
+        kb_total=$((kb_total + freed))
+    fi
+done <"$listing"
+
+total=$(awk -v size="$kb_total" 'BEGIN { printf "%.2f", size / 1048576 }')
+if [ "$yes" = 1 ]; then echo "freed $total GB"; else echo "would free $total GB (run with --yes)"; fi
+exit $status

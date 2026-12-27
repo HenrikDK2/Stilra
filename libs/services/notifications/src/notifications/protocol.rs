@@ -174,7 +174,8 @@ impl Notifications {
         // still get their full lifetime when the stack resumes.
         let start =
             if popup { self.held_since } else { None }.unwrap_or_else(stilra_sys::time::instant);
-        let lifetime = Duration::from_millis(delay_ms as u64) / stilra_os::time::scale();
+
+        let lifetime = Duration::from_millis(delay_ms as u64) / stilra_os_api::time::scale();
         (Some(start + lifetime), lifetime)
     }
 

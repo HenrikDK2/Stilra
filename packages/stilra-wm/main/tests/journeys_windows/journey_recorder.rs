@@ -8,7 +8,7 @@ const RECORDER: Meta = Meta {
     doc: "docs/usage/configuration.md#application-rules",
     paths: &[
         "packages/stilra-wm/main/src/input",
-        "packages/stilra-wm/core/src/config",
+        "packages/stilra-wm/settings/src/config",
     ],
     replaces: "",
     ..Meta::DEFAULT

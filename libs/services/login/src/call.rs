@@ -108,7 +108,7 @@ impl RequestKind<'_> {
         let mut bus = Connection::system()?;
         let poll = Poll::new()?;
         let timeout = Timer::new()?;
-        timeout.set(WAIT.as_nanos() as u64 / u64::from(stilra_os::time::scale()))?;
+        timeout.set(WAIT.as_nanos() as u64 / u64::from(stilra_os_api::time::scale()))?;
         poll.watch(timeout.as_fd(), TIMEOUT)?;
         let request = Request {
             serial: bus.send(message)?,

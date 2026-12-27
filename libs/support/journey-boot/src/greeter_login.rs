@@ -15,6 +15,7 @@ use crate::host::Host;
 use crate::session::{Desktop, Options};
 use std::fs;
 use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
@@ -126,7 +127,10 @@ fn steps(desktop: &mut Desktop, host: &Host, run: &mut Run) -> io::Result<()> {
 
     let login = Instant::now();
     // wm holds the read end open since startup: this open does not block.
-    let mut keyboard = fs::OpenOptions::new().write(true).open(&fifo)?;
+    let mut keyboard = fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(stilra_sys::syscall::O_NONBLOCK)
+        .open(&fifo)?;
     tap(&mut keyboard, KEY_X)?;
     key(&mut keyboard, KEY_LEFTSHIFT, true)?;
     tap(&mut keyboard, KEY_HOME)?;

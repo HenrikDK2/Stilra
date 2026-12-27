@@ -91,11 +91,15 @@ impl Codes {
 
     /// Codes from [`Self::le_bytes`].
     pub fn from_le_bytes(width: usize, height: usize, maxval: u16, bytes: &[u8]) -> Self {
+        assert_eq!(
+            width.checked_mul(height).and_then(|n| n.checked_mul(6)),
+            Some(bytes.len()),
+            "codes for {width}x{height}"
+        );
         let code = |pair: &[u8]| u16::from_le_bytes([pair[0], pair[1]]);
         let pixels = bytes.as_chunks::<6>().0.iter();
         let rgb = pixels.map(|p| [code(&p[0..2]), code(&p[2..4]), code(&p[4..6])]);
         let rgb: Vec<[u16; 3]> = rgb.collect();
-        assert_eq!(rgb.len(), width * height, "codes for {width}x{height}");
 
         Self {
             width,

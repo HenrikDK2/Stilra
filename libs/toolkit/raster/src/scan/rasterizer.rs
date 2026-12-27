@@ -38,7 +38,7 @@ pub(super) struct Rasterizer<'a> {
     pub(super) inked: Range<usize>,
     /// Columns of `row` that the last rasterized pixel row wrote; the others are zero.
     pub(super) written: Range<usize>,
-    pub(super) rule: FillRule,
+    pub(super) groups: &'a mut [(FillRule, i32)],
     pub(super) height: usize,
     /// Shared work budget from `Scan::allowance`, or `None` for unbudgeted fills.
     pub(super) allowance: Option<&'a mut usize>,
@@ -76,6 +76,9 @@ impl Rasterizer<'_> {
 
     #[inline]
     fn sort_active_at(&mut self, y: f64) {
+        #[cfg(test)]
+        super::tests::SORT_COST
+            .set(super::tests::SORT_COST.get() + strip_sort_cost(self.active.len()));
         self.active
             .sort_unstable_by(|first, second| first.x_at(y).total_cmp(&second.x_at(y)));
     }
@@ -213,7 +216,8 @@ impl Rasterizer<'_> {
                 *row_splits += 1;
                 self.fill_splits += 1;
 
-                if !self.charge_work(strip_sort_cost(self.active.len())) {
+                // Each split schedules two child strips, each with its own sort.
+                if !self.charge_work(strip_sort_cost(self.active.len()).saturating_mul(2)) {
                     self.strips.clear();
 
                     if self.is_exhausted() {
@@ -290,16 +294,32 @@ impl Rasterizer<'_> {
     #[inline]
     fn accumulate_strip_with(&mut self, strip: Strip, edge_span: impl Fn(Edge) -> StripEdge) {
         let strip_height = strip.bottom - strip.top;
-        let mut winding = 0;
+        // A preceding strip may have unbalanced edges. Reset only groups
+        // used here when a sparse union has many more groups than edges.
+        if self.groups.len() <= self.active.len() {
+            for (_, winding) in &mut *self.groups {
+                *winding = 0;
+            }
+        } else {
+            for edge in self.active.iter() {
+                self.groups[edge.group as usize].1 = 0;
+            }
+        }
+
+        let mut inside = 0i32;
         let mut span_start = StripEdge {
             top_x: 0.,
             bottom_x: 0.,
         };
 
         for &edge in self.active.iter() {
-            let was_inside = self.rule.is_inside(winding);
-            winding += edge.winding;
-            let is_inside = self.rule.is_inside(winding);
+            // Union the inside spans before integrating fractional coverage.
+            let was_inside = inside > 0;
+            let (rule, winding) = &mut self.groups[edge.group as usize];
+            inside -= i32::from(rule.is_inside(*winding));
+            *winding += edge.winding;
+            inside += i32::from(rule.is_inside(*winding));
+            let is_inside = inside > 0;
 
             if !was_inside && is_inside {
                 span_start = edge_span(edge);
@@ -311,5 +331,42 @@ impl Rasterizer<'_> {
                 self.written.end = self.written.end.max(columns.end);
             }
         }
+    }
+}
+
+#[test]
+fn unbalanced_strip_does_not_change_the_next_rows_coverage() {
+    let mut edges = [
+        Edge::between((1., 0.), (1., 1.)).unwrap(),
+        Edge::between((1., 1.), (1., 2.)).unwrap(),
+        Edge::between((3., 2.), (3., 1.)).unwrap(),
+    ];
+    for edge in &mut edges {
+        edge.group = 1;
+    }
+
+    // Cover both dense and sparse group resets.
+    for count in [2, 3] {
+        let mut groups = [
+            (FillRule::EvenOdd, 0),
+            (FillRule::NonZero, 0),
+            (FillRule::EvenOdd, 0),
+        ];
+        let mut raster = Rasterizer {
+            pending: &edges,
+            active: &mut Vec::new(),
+            strips: &mut Vec::new(),
+            row: &mut [0.; 4],
+            inked: 0..4,
+            written: 0..0,
+            groups: &mut groups[..count],
+            height: 2,
+            allowance: None,
+            local_budget: 1024,
+            fill_splits: 0,
+        };
+        raster.rasterize_row(0);
+        raster.rasterize_row(1);
+        assert_eq!(raster.row, &[0., 1., 1., 0.]);
     }
 }

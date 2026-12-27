@@ -60,6 +60,17 @@ fn fade_steps_update_the_tables_without_a_test_or_the_shader() {
 }
 
 #[stilra_unit::test]
+fn a_fade_step_preserves_validation_of_a_pending_configuration_change() {
+    let (mut state, pending) = tuned_state();
+    applied(&mut state, &pending, Ok(()));
+
+    configure(&mut state, &dimmed(70));
+    set_temperature(&mut state, Some(3400.));
+    let pending = take_pending(&mut state).unwrap();
+    assert!(pending.tables.is_some() && pending.test);
+}
+
+#[stilra_unit::test]
 fn refused_tables_keep_the_shader_until_the_configuration_changes() {
     let (mut state, pending) = tuned_state();
     applied(&mut state, &pending, Err("refused".into()));

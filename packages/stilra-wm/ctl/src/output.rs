@@ -6,7 +6,7 @@
 
 use super::Refusal;
 use std::{fmt::Write, path::PathBuf};
-use wm_core::config::NamedOutput;
+use wm_settings::config::NamedOutput;
 
 pub const USAGE: &str = "usage: output status [MONITOR]\n\
     output on|off|primary MONITOR [--persist]\n\
@@ -144,7 +144,12 @@ fn set(
     target.change_monitor(monitor.id, change)?;
 
     if persist {
-        save(target, monitor, key, value)?;
+        save(target, monitor, key, value).map_err(|error| {
+            format!(
+                "{} {key} {value} applied live but not saved. Reload may revert it. {error}",
+                monitor.name
+            )
+        })?;
     }
 
     Ok(())

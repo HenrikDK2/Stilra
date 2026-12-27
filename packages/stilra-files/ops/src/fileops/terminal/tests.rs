@@ -3,7 +3,7 @@ use std::os::unix::{
     ffi::OsStrExt,
     fs::{PermissionsExt, symlink},
 };
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 fn fixture() -> (Stage, PathBuf) {
     let dir = Stage::with_prefix(Path::new("/tmp"), ".terminal-").unwrap();

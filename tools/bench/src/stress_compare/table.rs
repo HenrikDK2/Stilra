@@ -24,7 +24,11 @@ impl Visits {
 }
 
 fn number(cell: &str) -> Option<f64> {
-    cell.split_whitespace().next()?.parse().ok()
+    cell.split_whitespace()
+        .next()?
+        .parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite())
 }
 
 fn cells(line: &str) -> Vec<&str> {
@@ -61,8 +65,12 @@ pub fn parse(markdown: &str) -> Rows {
         }
         let value = |name: &str| column(&header, name).and_then(|i| number(row.get(i)?));
         if let Some(index) = column(&header, "process") {
-            let phase = visits.name(row[index], row[0]);
-            let entry = rows.entry((row[index].to_owned(), phase)).or_default();
+            let Some(process) = row.get(index).filter(|process| !process.is_empty()) else {
+                continue;
+            };
+
+            let phase = visits.name(process, row[0]);
+            let entry = rows.entry(((*process).to_owned(), phase)).or_default();
             for (name, metric) in [("CPU s", "cpu_s"), ("wakeups/s", "wakeups_s")] {
                 if let Some(v) = value(name) {
                     entry.insert(metric, v);

@@ -22,25 +22,41 @@ pub fn abba(switch: usize, block: usize, switches: usize) -> Vec<Run> {
         .collect()
 }
 
-/// Per `(switch, block)` the metric of each run, on-side and off-side. Values are `ln`ed.
+/// Raw metric readings in run order for each ABBA block.
 #[derive(Default)]
-pub struct Blocks(BTreeMap<(usize, usize), (Vec<f64>, Vec<f64>)>);
+pub struct Blocks(BTreeMap<(usize, usize), Vec<(bool, f64)>>);
 
 impl Blocks {
     pub fn add(&mut self, pair: (usize, usize), on: bool, value: f64) {
-        if value > 0.0 && value.is_finite() {
-            let (hi, lo) = self.0.entry(pair).or_default();
-            if on { hi } else { lo }.push(value.ln());
-        }
+        self.0.entry(pair).or_default().push((on, value));
     }
 
-    /// Mean log on-minus-off per block of `switch` that has both sides.
-    pub fn diffs(&self, switch: usize) -> Vec<f64> {
-        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
-        self.0
-            .iter()
-            .filter(|((s, _), (on, off))| *s == switch && !on.is_empty() && !off.is_empty())
-            .map(|(_, (on, off))| mean(on) - mean(off))
+    pub fn arms(&self, switch: usize) -> impl Iterator<Item = [f64; 4]> + '_ {
+        self.0.iter().filter_map(move |((owner, _), runs)| {
+            if *owner != switch {
+                return None;
+            }
+
+            let [(false, first), (true, second), (true, third), (false, last)] = runs.as_slice()
+            else {
+                return None;
+            };
+
+            let values = [*first, *second, *third, *last];
+            values
+                .iter()
+                .all(|value| value.is_finite())
+                .then_some(values)
+        })
+    }
+
+    pub fn diffs(&self, switch: usize, transform: impl Fn(f64) -> f64) -> Vec<f64> {
+        self.arms(switch)
+            .filter_map(|values| {
+                let [off, on, next_on, last_off] = values.map(&transform);
+                let delta = f64::midpoint(on, next_on) - f64::midpoint(off, last_off);
+                delta.is_finite().then_some(delta)
+            })
             .collect()
     }
 }
@@ -68,6 +84,26 @@ mod tests {
     }
 
     #[test]
+    fn incomplete_or_misordered_blocks_are_not_pairs() {
+        let mut blocks = Blocks::default();
+        for (index, states) in [
+            vec![false, true, false],
+            vec![true, false, false, true],
+            vec![false, true, true, false, true],
+            vec![false, true, true, false],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for on in states {
+                blocks.add((0, index), on, if on { 2.0 } else { 1.0 });
+            }
+        }
+
+        assert_eq!(blocks.diffs(0, f64::ln), [2.0_f64.ln()]);
+    }
+
+    #[test]
     fn pairing_cancels_drift_that_swamps_an_unpaired_comparison() {
         // True effect: -4% on a base that drifts +30% across the batch.
         let mut blocks = Blocks::default();
@@ -79,7 +115,8 @@ mod tests {
                 blocks.add((0, b), on, base * drift * if on { 0.96 } else { 1.0 });
             }
         }
-        let d = blocks.diffs(0);
+
+        let d = blocks.diffs(0, f64::ln);
         assert_eq!(d.len(), 6);
         let est = estimate(&d).unwrap();
         assert!((est.value - 0.96_f64.ln()).abs() < 1e-3, "{}", est.value);

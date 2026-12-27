@@ -128,11 +128,23 @@ impl<T: Send + 'static, J: Send + 'static> Background<T, J> {
         let _ = self.shared.ready.read();
         let mut done = self.shared.done.lock().unwrap();
 
-        for result in done.drain(..) {
-            match result {
-                Ok(value) => into.push(value),
-                Err(payload) => resume_unwind(payload),
+        let completed = done.iter().position(Result::is_err).unwrap_or(done.len());
+        into.extend(
+            done.drain(..completed)
+                .map(|result| result.expect("checked successful job")),
+        );
+        if !done.is_empty() {
+            let Err(payload) = done.remove(0) else {
+                unreachable!()
+            };
+
+            let remaining = !done.is_empty();
+            drop(done);
+            if remaining {
+                let _ = self.shared.ready.signal(1);
             }
+
+            resume_unwind(payload);
         }
     }
 }
@@ -177,4 +189,41 @@ fn work<T, J>(shared: &Shared<T, J>, run: fn(J) -> T) {
         // Overflow needs 2^64 unread signals; a failed signal only delays the wake.
         let _ = shared.ready.signal(1);
     }
+}
+
+#[test]
+fn caught_panic_preserves_later_results_and_worker() {
+    use std::time::Duration;
+    use stilra_sys::event::wait_readable;
+
+    let worker = Background::<u32>::new("recover").unwrap();
+    let (release, blocked) = std::sync::mpsc::channel();
+    let (sent, received) = std::sync::mpsc::channel();
+    worker.spawn(|| 1);
+    worker.spawn(|| panic!("job failed"));
+    worker.spawn(|| 3);
+    worker.spawn(move || {
+        // Keep job 4 from signalling until we verify the wake for job 3.
+        sent.send(()).unwrap();
+        blocked.recv().unwrap();
+        4
+    });
+
+    received.recv().unwrap();
+    let mut results = Vec::new();
+    assert!(catch_unwind(AssertUnwindSafe(|| worker.finished(&mut results))).is_err());
+    assert!(wait_readable(worker.as_fd(), Duration::ZERO).unwrap());
+    worker.finished(&mut results);
+    assert_eq!(results, [1, 3]);
+    assert!(!wait_readable(worker.as_fd(), Duration::ZERO).unwrap());
+
+    release.send(()).unwrap();
+    assert!(wait_readable(worker.as_fd(), Duration::from_secs(2)).unwrap());
+    worker.finished(&mut results);
+    assert_eq!(results, [1, 3, 4]);
+
+    worker.spawn(|| 5);
+    assert!(wait_readable(worker.as_fd(), Duration::from_secs(2)).unwrap());
+    worker.finished(&mut results);
+    assert_eq!(results, [1, 3, 4, 5]);
 }

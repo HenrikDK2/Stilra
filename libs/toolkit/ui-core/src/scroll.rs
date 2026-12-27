@@ -37,7 +37,7 @@
 //! * **Snapping**: [`Scroller::offset`] rounds; the animation settles on an integer.
 
 mod feed;
-pub mod thumb;
+pub use stilra_ui_core_paint::thumb;
 mod tuning;
 pub use feed::{AxisFrame, Feed};
 pub use tuning::Tuning;
@@ -175,10 +175,12 @@ impl Scroller {
     }
 
     /// Wheel travel in notches (`axis_value120 / 120`), positive down.
+    /// Fine events share the gain of their detent. A batch of whole
+    /// notches at one timestamp uses the gain at the start of the batch.
     pub fn wheel(&mut self, now: u64, notches: f64) {
         self.advance(now);
 
-        if notches == 0.0 {
+        if !notches.is_finite() || notches == 0.0 {
             return;
         }
 
@@ -186,15 +188,25 @@ impl Scroller {
         let continued = self.last_notch.is_some_and(|(at, sign)| {
             sign == notches.signum() && now.saturating_sub(at) as f64 * NS <= tuning.flywheel_window
         });
-        self.streak = if continued {
-            self.streak + notches.abs()
+        // Only completed detents of the burst accelerate the next one.
+        if !continued {
+            self.streak = 0.0;
+        }
+
+        let completed = self.streak.floor();
+        let boost = |count: f64| (1.0 + tuning.flywheel_gain * count).min(tuning.flywheel_cap);
+        let distance = notches.abs();
+        let remaining = 1.0 - self.streak.fract();
+        let boosted = if distance <= 1.0 && distance > remaining {
+            remaining * boost(completed) + (distance - remaining) * boost(completed + 1.0)
         } else {
-            0.0
+            distance * boost(completed)
         };
+
+        self.streak += distance;
         self.last_notch = Some((now, notches.signum()));
 
-        let boost = (1.0 + tuning.flywheel_gain * self.streak).min(tuning.flywheel_cap);
-        self.scroll_by(now, notches * tuning.notch * boost);
+        self.scroll_by(now, boosted.copysign(notches) * tuning.notch);
     }
 
     /// Animate by a relative distance from the current goal, for keys and paging.

@@ -7,8 +7,8 @@ use std::{
 };
 
 use stilra_dbus::{Connection, Message, Type, Value};
-use stilra_image::Png;
-use stilra_os::AtomicWrite;
+use stilra_image_encode::Png;
+use stilra_os_api::AtomicWrite;
 use stilra_ui::Rect;
 use stilra_wlclient::clipboard;
 

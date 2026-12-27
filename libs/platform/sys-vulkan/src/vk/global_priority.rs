@@ -16,55 +16,7 @@ const PRIORITY_HIGH: u32 = 512;
 /// `VK_QUEUE_GLOBAL_PRIORITY_REALTIME_KHR`.
 const PRIORITY_REALTIME: u32 = 1024;
 
-/// What happened to the global-priority request, logged once at device open.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Outcome {
-    /// The `vk-global-priority` switch is off.
-    Off,
-    /// The device lacks the extension.
-    Unsupported,
-    /// Device creation succeeded with a REALTIME or HIGH queue.
-    Granted,
-    /// Device creation failed with the request (`VkResult` code, usually
-    /// `VK_ERROR_NOT_PERMITTED_KHR`); the device was created with the default priority.
-    Denied(i32),
-    /// The process never had `CAP_SYS_NICE` (no wrapper): the default queue, unrequested.
-    Missing,
-    /// `CAP_SYS_NICE` was already dropped (a recreated device): the default queue.
-    Dropped,
-}
-
-impl Outcome {
-    /// Short name for logs.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Off => "off",
-            Self::Unsupported => "unsupported",
-            Self::Granted => "granted",
-            Self::Denied(_) => "denied",
-            Self::Missing => "missing",
-            Self::Dropped => "dropped",
-        }
-    }
-
-    /// Numeric tag for profiler captures: 0 off, 1 unsupported, 2 granted, 3 denied,
-    /// 4 missing, 5 dropped.
-    pub fn tag(self) -> u64 {
-        match self {
-            Self::Off => 0,
-            Self::Unsupported => 1,
-            Self::Granted => 2,
-            Self::Denied(_) => 3,
-            Self::Missing => 4,
-            Self::Dropped => 5,
-        }
-    }
-
-    /// Whether elevated priority was wanted and the queue fell back to the default priority.
-    pub fn fell_back(self) -> bool {
-        matches!(self, Self::Denied(_) | Self::Missing | Self::Dropped)
-    }
-}
+pub use stilra_sys_vulkan_api::vk::GlobalPriority as Outcome;
 
 /// Why no elevated priority is requested, or `None` to request it.
 pub(super) fn skipped(extension: Option<&CStr>) -> Option<Outcome> {

@@ -1,13 +1,13 @@
 //! Journey stand-in for Samba and the helper, behind `WM_FILES_TEST_SHARING`.
 //! Never compiled into shipped behavior: `test_var!` is `None` there.
 use std::{path::Path, sync::Mutex};
-use stilra_samba_admin::{
+use stilra_samba_admin_api::{
     Export, Network,
     pending::{self, Permission},
     people::Person,
     reach::{Kind, Reachable},
-    safety::{PRIVATE, Unsafe},
 };
+use stilra_samba_client::safety::{PRIVATE, Unsafe};
 
 use super::folders::{Folder, Keeper};
 use super::{Action, Change, Error, Issued, People, Share, Status};

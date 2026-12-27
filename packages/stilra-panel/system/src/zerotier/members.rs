@@ -28,8 +28,11 @@ pub(super) fn attach(client: &mut impl Client, snapshot: &mut Snapshot) {
     let Some(local) = snapshot.device_id.as_deref() else {
         return;
     };
+
+    let mut id = String::new();
     for network in snapshot.networks.iter_mut().filter(|n| n.connected) {
-        let id = network.id.to_ascii_lowercase();
+        id.clone_from(&network.id);
+        id.make_ascii_lowercase();
         let Some(bytes) = client.directory(&id) else {
             continue;
         };

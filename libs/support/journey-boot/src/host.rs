@@ -41,8 +41,8 @@ fn nix_binary(path: &str, name: &str) -> io::Result<PathBuf> {
     path.split(':')
         .map(|directory| Path::new(directory).join(name))
         .find(|candidate| candidate.is_file())
-        .map(|found| fs::canonicalize(found).unwrap_or_default())
         .ok_or_else(|| io::Error::other(format!("{name} not on the Nix PATH")))
+        .and_then(fs::canonicalize)
 }
 
 impl Host {
@@ -93,15 +93,21 @@ impl Host {
     /// runs; a case would then boot a binary of another build, or a profile could not symbolize
     /// its deleted executable. Copies left by gates that died are removed first.
     pub fn snapshot_binaries(&mut self) -> io::Result<BinarySnapshot> {
+        self.snapshot_selected(true)
+    }
+
+    pub(crate) fn snapshot_selected(&mut self, examples: bool) -> io::Result<BinarySnapshot> {
         let parent = self.repo.join(".target/journey-boot");
         fs::create_dir_all(&parent)?;
 
-        for entry in fs::read_dir(&parent)?.flatten() {
+        for entry in fs::read_dir(&parent)? {
+            let entry = entry?;
             let name = entry.file_name();
             let stale = name
                 .to_str()
                 .and_then(|name| name.strip_prefix("bin-"))
-                .is_some_and(|pid| !Path::new("/proc").join(pid).exists());
+                .and_then(|pid|pid.parse::<std::num::NonZeroU32>().ok())
+                .is_some_and(|pid| matches!(fs::metadata(Path::new("/proc").join(pid.to_string())),Err(e) if e.kind()==io::ErrorKind::NotFound));
 
             if stale {
                 fs::remove_dir_all(entry.path())?;
@@ -109,9 +115,13 @@ impl Host {
         }
 
         let snapshot = parent.join(format!("bin-{}", std::process::id()));
+        fs::create_dir(&snapshot)?;
         let guard = BinarySnapshot(snapshot.clone());
 
-        for sub in ["", "examples"] {
+        for sub in ["", "examples"]
+            .into_iter()
+            .filter(|s| examples || s.is_empty())
+        {
             copy_executables(&self.binaries.join(sub), &snapshot.join(sub), REPLACED)?;
         }
 
@@ -207,7 +217,11 @@ pub struct BinarySnapshot(PathBuf);
 
 impl Drop for BinarySnapshot {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        if let Err(error) = fs::remove_dir_all(&self.0)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            eprintln!("remove snapshot {}: {error}", self.0.display());
+        }
     }
 }
 

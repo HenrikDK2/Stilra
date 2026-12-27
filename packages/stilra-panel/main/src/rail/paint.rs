@@ -174,7 +174,7 @@ pub fn rail(
     let mut brush = painter.widgets(&mut content.text, theme);
     brush.rail_glass(glass);
 
-    if rail.separator.width > 0 {
+    if !rail.separator.is_empty() {
         brush.separator(rail.separator);
     }
 
@@ -326,11 +326,7 @@ fn rail_label(
             }
         }
         Kind::Clock => {
-            let hour = if clock12 {
-                &clock.hour12
-            } else {
-                &clock.hour24
-            };
+            let hour = crate::status::clock::hour(clock, clock12);
             Clock::paint_tile(
                 brush,
                 rect,

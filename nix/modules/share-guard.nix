@@ -195,6 +195,10 @@ in {
       wants = [ "stilra-share-reconcile.service" ];
       unitConfig.ConditionPathExists = active;
       serviceConfig = sandbox // {
+        # Samba workers inherit this stream, including its trusted unit attribution.
+        StandardOutput = "journal";
+        # Let smbd fall back to filesystem space when its quota probe is denied.
+        SystemCallFilter = sandbox.SystemCallFilter ++ [ "~quotactl:EPERM" ];
         # Owners' views say whether Samba runs; republish once it does.
         ExecStartPost = "-${helper}/libexec/stilra-samba-admin publish";
         # Shares can be any owner folder under /home; force user keeps each

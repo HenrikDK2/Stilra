@@ -3,7 +3,7 @@
 use super::Options;
 use stilra_scale::Transform;
 use stilra_sys_display::drm::Property;
-use wm_core::config::{NamedOutput, monitor_settings};
+use wm_settings::config::{NamedOutput, monitor_settings};
 
 #[cfg(test)]
 mod tests;

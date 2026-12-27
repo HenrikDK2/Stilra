@@ -11,7 +11,7 @@ const FIRST_FRAME: Meta = Meta {
     doc: "docs/usage/panel.md#dock",
     paths: &[
         "packages/stilra-panel/main/src/render/screen",
-        "libs/toolkit/icons/src",
+        "libs/toolkit/icons",
     ],
     replaces: "",
     ..Meta::DEFAULT

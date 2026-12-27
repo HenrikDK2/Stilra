@@ -16,6 +16,7 @@ enum Mapped {
 pub(in crate::profile::recorder) struct Store {
     heap: Vec<Sample>,
     map: Option<Mapped>,
+    first: usize,
 }
 
 enum View<'a> {
@@ -64,7 +65,9 @@ impl Store {
     }
 
     /// Overwrite slot `index`, which must exist.
-    pub(super) fn set(&mut self, index: usize, sample: Sample) {
+    pub(super) fn overwrite(&mut self, sample: Sample) {
+        let index = self.first;
+        self.first = (index + 1) % self.len();
         match &mut self.map {
             Some(Mapped::Wide(map)) => map.as_mut_slice()[index] = sample,
             Some(Mapped::Packed(map)) => map.as_mut_slice()[index] = Packed::new(sample),
@@ -76,6 +79,14 @@ impl Store {
     pub(in crate::profile::recorder) fn slot_bytes(&self) -> usize {
         match self.map {
             Some(Mapped::Packed(_)) => size_of::<Packed>(),
+            None if self.heap.is_empty()
+                // opt-switch: owner=lead since=2026-12-17
+                && stilra_sys::opt!("profile-lane-mmap")
+                // opt-switch: owner=lead since=2026-12-17
+                && stilra_sys::opt!("profile-lane-packed") =>
+            {
+                size_of::<Packed>()
+            }
             _ => size_of::<Sample>(),
         }
     }
@@ -110,12 +121,19 @@ impl Store {
         }
 
         match self.view() {
-            View::Wide(slice) => out.extend(slice.iter().filter(|s| keep(s.timestamp_ns)).copied()),
+            View::Wide(slice) => out.extend(
+                slice[self.first..]
+                    .iter()
+                    .chain(&slice[..self.first])
+                    .filter(|s| keep(s.timestamp_ns))
+                    .copied(),
+            ),
             View::Packed(slice) => {
                 let names = names();
                 out.extend(
-                    slice
+                    slice[self.first..]
                         .iter()
+                        .chain(&slice[..self.first])
                         .filter(|p| keep(p.timestamp_ns()))
                         .map(|p| p.sample(&names)),
                 );
@@ -133,14 +151,17 @@ impl Store {
 
     /// Move the samples out as a `Vec`, releasing the mapping at once.
     pub(in crate::profile::recorder) fn take_vec(&mut self) -> Vec<Sample> {
-        match self.map.take() {
+        let mut events = match self.map.take() {
             Some(Mapped::Wide(map)) => map.as_slice().to_vec(),
             Some(Mapped::Packed(map)) => {
                 let names = names();
                 map.as_slice().iter().map(|p| p.sample(&names)).collect()
             }
             None => std::mem::take(&mut self.heap),
-        }
+        };
+
+        events.rotate_left(std::mem::take(&mut self.first));
+        events
     }
 }
 

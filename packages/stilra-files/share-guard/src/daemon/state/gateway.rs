@@ -4,7 +4,7 @@
 /// entry yet; the resulting neighbour event triggers a refresh. Each gateway
 /// is probed once until the links change again.
 pub(super) fn probe_gateways(
-    active: &stilra_network::ActiveNetworks,
+    active: &stilra_network_api::ActiveNetworks,
     probed: &mut std::collections::BTreeSet<std::net::IpAddr>,
 ) {
     for connection in active.known().unwrap_or_default() {

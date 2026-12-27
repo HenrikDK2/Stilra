@@ -4,7 +4,8 @@ use crate::fileops::Job;
 #[test]
 fn changed_link_is_not_the_confirmed_entry() {
     use std::os::unix::fs::symlink;
-    let dir = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".delete-").unwrap();
+    let dir =
+        stilra_os_files::file_tree::Stage::with_prefix(Path::new("/tmp"), ".delete-").unwrap();
     let path = dir.path().join("link");
     let target = dir.path().join("file");
     fs::write(&target, "mine").unwrap();
@@ -25,7 +26,8 @@ fn changed_link_is_not_the_confirmed_entry() {
 #[test]
 fn replacing_either_half_protects_the_pair() {
     for replace_record in [true, false] {
-        let dir = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".delete-").unwrap();
+        let dir =
+            stilra_os_files::file_tree::Stage::with_prefix(Path::new("/tmp"), ".delete-").unwrap();
         let path = dir.path().join("item");
         let record = dir.path().join("info");
         fs::write(&path, "first").unwrap();
@@ -42,7 +44,8 @@ fn replacing_either_half_protects_the_pair() {
 
 #[test]
 fn orphan_is_preserved_when_counterpart_appears() {
-    let dir = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".delete-").unwrap();
+    let dir =
+        stilra_os_files::file_tree::Stage::with_prefix(Path::new("/tmp"), ".delete-").unwrap();
     let path = dir.path().join("item");
     let record = dir.path().join("info");
     fs::write(&record, "original").unwrap();
@@ -59,7 +62,8 @@ fn orphan_is_preserved_when_counterpart_appears() {
 fn emptying_trash_removes_folders_with_read_only_contents() {
     use std::os::unix::fs::PermissionsExt;
 
-    let dir = stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".delete-").unwrap();
+    let dir =
+        stilra_os_files::file_tree::Stage::with_prefix(Path::new("/tmp"), ".delete-").unwrap();
     let path = dir.path().join("item");
     let record = dir.path().join("info");
     let nested = path.join("module");

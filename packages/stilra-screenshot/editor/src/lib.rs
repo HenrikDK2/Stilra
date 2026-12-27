@@ -9,7 +9,8 @@ use std::{
 };
 
 use stilra_config::Look;
-use stilra_image::{Image, Level, Png};
+use stilra_image_api::Image;
+use stilra_image_encode::{Level, Png};
 use stilra_ui::{Rect, Rgba, Shapes, Text, TextEdit};
 use stilra_wlclient::{
     OutputId, Seat, Source,
@@ -75,12 +76,7 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
     let names: Vec<_> = capture.outputs().map(str::to_owned).collect();
 
     if launch.full {
-        let output = launch
-            .preferred
-            .as_ref()
-            .filter(|name| names.contains(name))
-            .or_else(|| names.first())
-            .ok_or("no output")?;
+        let output = launch.full_output(&names)?;
         save_output(&mut capture, output, &folder)?;
         return Ok(None);
     }
@@ -125,7 +121,7 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
         mode: Mode::Region,
         controls: toolbar::Controls::default(),
         target: None,
-        files: stilra_desktop::executable("files"),
+        files: stilra_desktop_launch::executable("files"),
         destinations: destinations.workers(),
         lifecycle: lifecycle::Lifecycle::default(),
         tool: Tool::Select,
@@ -136,6 +132,8 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
         pointer: None,
         press_route: input::PressRoute::default(),
         focus: None,
+        focus_owner: None,
+        previous_crop: None,
         context: None,
         typing: None,
         typing_focused: false,
@@ -218,6 +216,8 @@ struct Editor {
     pointer: Option<(OutputId, Point)>,
     press_route: input::PressRoute,
     focus: Option<usize>,
+    focus_owner: Option<u32>,
+    previous_crop: Option<(Selection, Mode)>,
     context: Option<(OutputId, Rect)>,
     typing: Option<TextEdit>,
     typing_focused: bool,

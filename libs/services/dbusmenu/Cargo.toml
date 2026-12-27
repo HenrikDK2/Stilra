@@ -5,10 +5,11 @@ edition.workspace = true
 
 [dependencies]
 stilra-dbus.workspace = true
-stilra-icons.workspace = true
+stilra-icons-pixels.workspace = true
 
 [dev-dependencies]
-stilra-image.workspace = true
+stilra-image-api.workspace = true
+stilra-image-encode.workspace = true
 
 [lints]
 workspace = true

@@ -120,10 +120,12 @@ impl Picker {
         self.save.as_mut().map(save::Save::text_edit)
     }
 
-    pub fn text_changed(&mut self) {
-        if let Some(save) = &mut self.save {
-            save.changed();
-        }
+    pub fn text_changed(&mut self) -> Option<u64> {
+        self.save.as_mut()?.changed()
+    }
+
+    pub fn cancel_save_check(&mut self) -> Option<u64> {
+        self.save.as_mut()?.cancel_check()
     }
 
     fn label(&self, index: usize) -> &str {
@@ -155,6 +157,17 @@ impl Picker {
         kind == Kind::Directory
             || kind == Kind::Link
             || (kind == Kind::File && !self.mode().directories_only() && self.accepts(name))
+    }
+
+    pub fn paint_status(&self, brush: &mut Brush, footer: Rect, message: &str) {
+        if message.is_empty() {
+            return;
+        }
+
+        let right = self.dropdown.map_or(self.buttons[0].x, |(area, _)| area.x);
+        let left = footer.x + 12;
+        let area = Rect::new(left, footer.bottom() - 40, (right - left - 8).max(0), 32);
+        brush.label_left(message, Style::new(12, 500), area, brush.theme.danger);
     }
 
     fn footer_focus(&self, header_edit: bool) -> Option<Focus> {

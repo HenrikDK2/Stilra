@@ -5,7 +5,7 @@ use std::{
     io,
     os::unix::fs::MetadataExt,
 };
-use stilra_os::file_tree::CopyOptions;
+use stilra_os_files::file_tree::CopyOptions;
 
 pub(in super::super) struct Policy {
     options: CopyOptions,
@@ -61,7 +61,8 @@ impl Policy {
                 .set_modified(modified);
             self.metadata_result(output.set_times(times))?;
         }
-        self.metadata_result(stilra_os::file_tree::copy_access(
+
+        self.metadata_result(stilra_os_files::file_tree::copy_access(
             input,
             output,
             metadata.mode() & 0o777,

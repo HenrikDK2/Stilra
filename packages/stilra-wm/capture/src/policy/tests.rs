@@ -9,19 +9,19 @@ fn panel_control_needs_a_matching_rule_and_is_denied_otherwise() {
     assert!(!policy.panel_allowed(&origin, None));
     policy.panel_control = vec!["other".into()];
     assert!(!policy.panel_allowed(&origin, None));
-    let config = wm_core::config::Config::parse(
+    let config = wm_settings::config::Config::parse(
         &format!("app {} {{\n panel-control = allow\n}}\n", origin.exe),
-        wm_core::keymap::Mods::SUPER,
+        wm_core_api::keymap::Mods::SUPER,
     )
     .unwrap();
-    policy.configure(&wm_core::config::Screenshare::default(), &config.apps);
+    policy.configure(&wm_settings::config::Screenshare::default(), &config.apps);
     assert!(policy.panel_allowed(&origin, None));
 }
 
 #[test]
 fn remember_never_suppresses_existing_and_new_direct_grants_on_reload() {
     use super::{Direct, Verdict};
-    use wm_core::config::{App, Remember, Screenshare, ShareSettings};
+    use wm_settings::config::{App, Remember, Screenshare, ShareSettings};
 
     let sandbox = stilra_test::Sandbox::new("share-direct-never");
     let mut policy = Policy::load(|_, _| {});
@@ -105,7 +105,7 @@ fn capture_and_panel_grants_do_not_follow_basenames_or_replacements() {
         process::Command,
     };
     use stilra_test::{HANG_TIMEOUT, KillOnDrop, Sandbox, Watchdog};
-    use wm_core::config::{App, Screenshare};
+    use wm_settings::config::{App, Screenshare};
 
     let _watchdog = Watchdog::start("capture peer", HANG_TIMEOUT);
     let sandbox = Sandbox::new("capture-peer");
@@ -187,10 +187,8 @@ fn capture_and_panel_grants_do_not_follow_basenames_or_replacements() {
 
 #[test]
 fn explicit_denials_override_grants_even_through_a_symlink() {
-    use wm_core::{
-        config::{Config, Direct, Screenshare},
-        keymap::Mods,
-    };
+    use wm_core_api::keymap::Mods;
+    use wm_settings::config::{Config, Direct, Screenshare};
     let sandbox = stilra_test::Sandbox::new("aliased-policy");
     let (stream, _peer) = UnixStream::pair().unwrap();
     let mut policy = Policy::load(|_, _| {});

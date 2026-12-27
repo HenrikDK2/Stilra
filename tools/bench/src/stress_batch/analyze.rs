@@ -4,8 +4,10 @@
 use super::stats::Est;
 
 /// One finished run: switch states, whether it is an all-off center run, and the metric value.
-pub struct Obs {
-    pub on: Vec<bool>,
+#[derive(Clone, Copy)]
+pub struct Obs<'a> {
+    pub on: &'a [bool],
+    pub one_factor: bool,
     pub center: bool,
     pub value: f64,
 }
@@ -13,7 +15,6 @@ pub struct Obs {
 pub struct Effect {
     pub effect: f64,
     pub se: f64,
-    pub off_mean: f64,
     /// Degrees of freedom of the noise estimate behind `se`.
     pub df: f64,
 }
@@ -41,7 +42,7 @@ fn sd(values: &[f64]) -> f64 {
 /// more, otherwise every run together (larger, so it never claims a gain that noise could
 /// explain). The pooled estimate has the residual df of a main-effects fit: one for the mean and
 /// one per switch are spent, so the t-CI and the z rule see the df the sigma really has.
-pub fn sigma_df(obs: &[Obs]) -> (f64, f64) {
+pub fn sigma_df(obs: &[Obs<'_>]) -> (f64, f64) {
     let centers: Vec<f64> = obs.iter().filter(|o| o.center).map(|o| o.value).collect();
     if centers.len() >= 3 {
         (sd(&centers), centers.len() as f64 - 1.0)
@@ -52,28 +53,49 @@ pub fn sigma_df(obs: &[Obs]) -> (f64, f64) {
     }
 }
 
-pub fn sigma(obs: &[Obs]) -> f64 {
+pub fn sigma(obs: &[Obs<'_>]) -> f64 {
     sigma_df(obs).0
 }
 
-/// Effect of `switch`. Center runs join the off side only when `centers_off` (one-factor designs).
-pub fn effect(obs: &[Obs], switch: usize, centers_off: bool) -> Option<Effect> {
-    let (mut on, mut off) = (Vec::new(), Vec::new());
-    for o in obs {
+/// One-factor runs enter only the control or their own treatment. Factorial
+/// screen runs use the on/off marginals, and leave all-off center runs for noise.
+pub fn eligible(obs: &Obs<'_>, switch: usize) -> bool {
+    obs.on.get(switch).is_some()
+        && (!obs.one_factor
+            || !obs
+                .on
+                .iter()
+                .enumerate()
+                .any(|(index, on)| index != switch && *on))
+}
+
+pub fn off(obs: &Obs<'_>, switch: usize) -> bool {
+    eligible(obs, switch) && !obs.on[switch] && (obs.one_factor || !obs.center)
+}
+
+pub fn effect(obs: &[Obs<'_>], switch: usize) -> Option<Effect> {
+    let own: Vec<_> = obs
+        .iter()
+        .copied()
+        .filter(|o| eligible(o, switch))
+        .collect();
+    let (mut treated, mut controls) = (Vec::new(), Vec::new());
+    for o in &own {
         if o.on[switch] {
-            on.push(o.value);
-        } else if centers_off || !o.center {
-            off.push(o.value);
+            treated.push(o.value);
+        } else if off(o, switch) {
+            controls.push(o.value);
         }
     }
-    if on.is_empty() || off.is_empty() || obs.len() < 3 {
+
+    if treated.is_empty() || controls.is_empty() || own.len() < 3 {
         return None;
     }
-    let (s, df) = sigma_df(obs);
+
+    let (s, df) = sigma_df(&own);
     Some(Effect {
-        effect: mean(&on) - mean(&off),
-        se: s * (1.0 / on.len() as f64 + 1.0 / off.len() as f64).sqrt(),
-        off_mean: mean(&off),
+        effect: mean(&treated) - mean(&controls),
+        se: s * (1.0 / treated.len() as f64 + 1.0 / controls.len() as f64).sqrt(),
         df,
     })
 }
@@ -83,9 +105,10 @@ mod tests {
     use super::super::tier::{Tier, classify};
     use super::*;
 
-    fn obs(on: &[bool], center: bool, value: f64) -> Obs {
+    fn obs(on: &[bool], center: bool, value: f64) -> Obs<'_> {
         Obs {
-            on: on.to_vec(),
+            on,
+            one_factor: false,
             center,
             value,
         }
@@ -95,27 +118,28 @@ mod tests {
     fn an_exact_effect_is_recovered_and_judged_against_noise() {
         // Switch 0 saves 10 of 100; switch 1 does nothing; tiny noise.
         let mut all = Vec::new();
-        for (i, (a, b)) in [(true, true), (true, false), (false, true), (false, false)]
-            .into_iter()
+        for (i, on) in [[true, true], [true, false], [false, true], [false, false]]
+            .iter()
             .enumerate()
         {
             for rep in 0..3 {
                 let noise = f64::from(i as u32 + rep) * 0.1;
                 all.push(obs(
-                    &[a, b],
+                    on,
                     false,
-                    100.0 - if a { 10.0 } else { 0.0 } + noise,
+                    100.0 - if on[0] { 10.0 } else { 0.0 } + noise,
                 ));
             }
         }
-        let e = effect(&all, 0, false).unwrap();
+
+        let e = effect(&all, 0).unwrap();
         assert!((e.effect + 10.0).abs() < 0.5, "{}", e.effect);
         assert_eq!(
-            classify(e.effect, e.se, e.effect / e.off_mean, false, None),
+            classify(e.effect, e.se, e.effect / 100.0, false, None),
             Tier::Gain
         );
-        let other = effect(&all, 1, false).unwrap();
-        let rel = other.effect / other.off_mean;
+        let other = effect(&all, 1).unwrap();
+        let rel = other.effect / 100.0;
         assert_eq!(
             classify(other.effect, other.se, rel, false, None),
             Tier::Neutral
@@ -128,13 +152,13 @@ mod tests {
         let all: Vec<Obs> = vals
             .iter()
             .enumerate()
-            .map(|(i, v)| obs(&[i % 2 == 0], false, *v))
+            .map(|(i, v)| obs(if i % 2 == 0 { &[true] } else { &[false] }, false, *v))
             .collect();
-        let e = effect(&all, 0, false).unwrap();
+        let e = effect(&all, 0).unwrap();
         assert_eq!(
-            classify(e.effect, e.se, e.effect / e.off_mean, false, None),
+            classify(e.effect, e.se, e.effect / 100.0, false, None),
             Tier::Neutral
         );
-        assert!(effect(&all[..2], 0, false).is_none());
+        assert!(effect(&all[..2], 0).is_none());
     }
 }

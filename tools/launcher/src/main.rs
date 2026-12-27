@@ -43,7 +43,7 @@ pub enum Error {
 }
 
 pub const UNSAFE: &str = "cannot safely invalidate reused regex-lite development artifacts; \
-    clean their development outputs with Cargo, then rerun the launcher";
+    clean their outputs with cargo clean --profile stilra-host -p regex-lite@0.1.9, then rerun the launcher";
 
 /// An `OSError` for `path`, worded like Python's.
 pub fn os_error(error: &io::Error, path: &[u8]) -> Error {

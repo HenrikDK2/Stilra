@@ -27,10 +27,10 @@ Derive hints from [`app_keymap! { shortcuts … }`](../../packages/stilra-files/
 
 [Task Manager](../../packages/stilra-task-manager/main/src/runtime.rs) creates a bounded `Completions` queue, starts a lane and registers `Runtime::on_completions` before submitting work. Keep both queue capacities explicit. On failed control submission, clear pending state and report the failure.
 
-[Files mounts](../../packages/stilra-files/main/src/app/network/service.rs) prepare a service, register events and call `start()` on demand. [`SystemHandle`](../../libs/facade/app/src/system_bus.rs) can accept startup while waiting for the bus. Handle command errors separately.
+[Files mounts](../../packages/stilra-files/main/src/app/network/service.rs) prepare a service, register events and call `start()` on demand. [`SystemHandle`](../../libs/facade/app/runtime/src/system_bus.rs) can accept startup while waiting for the bus. Handle command errors separately.
 
-After attachment fails, repeated starts return the error without replaying registrations. [Dispatch](../../libs/facade/app/src/runtime.rs) propagates a reconnection error, which can end the runtime loop.
+After attachment fails, repeated starts return the error without replaying registrations. [Dispatch](../../libs/facade/app/runtime/src/runtime.rs) propagates a reconnection error, which can end the runtime loop.
 
 ## Verify
 
-Test state changes with [delayed image replies](../../libs/toolkit/ui/src/widgets/image_view/switch_tests.rs) or [menu navigation](../../libs/toolkit/ui/src/widgets/menu/stack/tests.rs). Use [journeys](testing.md#harness) for visible behavior across processes. [`FilesFixture::system`](../../libs/support/journey/src/files_a/fixture.rs) keeps the default palette. Opt into animation and viewer registration independently.
+Test state changes with [delayed image replies](../../libs/toolkit/ui/previews/src/widgets/image_view/switch_tests.rs) or [menu navigation](../../libs/toolkit/ui/src/widgets/menu/stack/tests.rs). Use [journeys](testing.md#harness) for visible behavior across processes. [`FilesFixture::system`](../../libs/support/journey/src/files_a/fixture.rs) keeps the default palette. Opt into animation and viewer registration independently.

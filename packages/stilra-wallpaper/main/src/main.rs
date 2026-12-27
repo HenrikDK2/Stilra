@@ -157,7 +157,6 @@ impl State {
                                 compositor: self.compositor,
                                 id,
                                 generation: screen.generation,
-                                output: screen.output.clone(),
                                 shown,
                             }))
                             .map_err(std::io::Error::other)?;
@@ -189,7 +188,6 @@ impl State {
                             settings: settings.clone(),
                             resume,
                             playlist: screen.playlist.take(),
-                            reload: std::mem::take(&mut screen.reload),
                         }))
                         .map_err(std::io::Error::other)?;
                     screen.working = true;
@@ -257,10 +255,6 @@ impl State {
         screen.prefetch_lead = lead.max(MIN_PREFETCH_LEAD_NS);
         screen.working = false;
         screen.playlist = Some(ready.playlist);
-
-        if let Some(previous) = ready.previous_pixels {
-            screen.current = Some(previous);
-        }
 
         screen.next_preview = ready.preview;
         screen.preview_later = ready.preview_later;

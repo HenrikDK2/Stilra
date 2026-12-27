@@ -2,7 +2,7 @@
 
 use crate::Renderer;
 
-impl Renderer {
+impl<C: stilra_sys_vulkan_api::vk::RenderCanvas> Renderer<C> {
     pub fn sample_memory(&self, size: (i32, i32)) {
         self.visit_memory(size, |name, _, (_, id), bytes, size, traced| {
             if traced {
@@ -46,7 +46,7 @@ impl Renderer {
             );
         }
 
-        let tagged = stilra_sys_vulkan::vk::tagged_memory();
+        let tagged = C::tagged_memory();
         let total: usize = tagged.iter().map(|entry| entry.1).sum();
         for (category, bytes) in tagged {
             memory(
@@ -97,7 +97,7 @@ type MemoryVisitor<'a> =
     dyn FnMut(&'static str, &'static str, (&'static str, u32), usize, (i32, i32), bool) + 'a;
 
 fn canvas_gauges(
-    bytes: &stilra_sys_vulkan::vk::CanvasMemory,
+    bytes: &stilra_sys_vulkan_api::vk::CanvasMemory,
     size: (i32, i32),
     memory: &mut MemoryVisitor<'_>,
 ) {
@@ -131,7 +131,7 @@ fn canvas_gauges(
 }
 
 fn allocation_details(
-    bytes: &stilra_sys_vulkan::vk::CanvasMemory,
+    bytes: &stilra_sys_vulkan_api::vk::CanvasMemory,
     size: (i32, i32),
     memory: &mut MemoryVisitor<'_>,
 ) {
@@ -181,8 +181,8 @@ fn allocation_details(
     }
 }
 
-fn tagged_name(category: stilra_sys_vulkan::vk::Category) -> &'static str {
-    use stilra_sys_vulkan::vk::Category::*;
+fn tagged_name(category: stilra_sys_vulkan_api::vk::Category) -> &'static str {
+    use stilra_sys_vulkan_api::vk::Category::*;
     match category {
         Scanout => "memory:Vulkan tagged scanout",
         ClientImport => "memory:Vulkan tagged client import",

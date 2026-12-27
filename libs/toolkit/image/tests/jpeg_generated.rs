@@ -1,8 +1,6 @@
 //! JPEG decoding over a corpus generated here with a minimal baseline encoder.
 
-mod jpeg_encoder;
-
-use jpeg_encoder::{encode, smooth};
+use crate::jpeg_encoder::{encode, smooth};
 use stilra_image::{JpegScale, decode, decode_jpeg, thumbnail::Tile};
 
 /// Rounded mean of the source pixels under reduced pixel `(x, y)`, clipped at the edges.
@@ -341,3 +339,6 @@ fn a_preview_of_another_shape_without_bars_is_used_whole() {
     let tile = |bytes: &[u8]| Tile::decode(bytes, (96, 72), 1 << 20).unwrap().pixels;
     assert!(tile(&file) == tile(&preview));
 }
+
+#[path = "jpeg_generated/invalid.rs"]
+mod invalid;

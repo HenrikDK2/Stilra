@@ -20,7 +20,11 @@ fn expected_error(mode: &str, error: &io::Error) -> bool {
         }
         "readiness-text" => text.starts_with("sandbox did not start:"),
         "connect" => error.kind() == io::ErrorKind::NotFound,
-        "bus-spawn" => text.starts_with("spawn session-bus: Failed"),
+        // Agent::wait reports the failed command and the child-side spawn error.
+        "bus-spawn" => {
+            error.kind() == io::ErrorKind::Other
+                && text == format!("session-bus: {}", io::Error::from_raw_os_error(2))
+        }
         "bus-readiness" => {
             text.starts_with("session-bus printed nothing: Exited") && text.contains("code: 7")
         }

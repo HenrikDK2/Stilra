@@ -39,29 +39,41 @@ struct Window {
     commits: usize,
     /// wm asked the window to close.
     closing: bool,
-    /// Every buffer made so far; buffers live until the client exits.
+    /// Current size plus earlier submissions still held by the compositor.
     buffers: Vec<Slot>,
+}
+
+fn extent((width, height): (i32, i32), resize: bool) -> (i32, i32) {
+    let side = |configured: i32, fallback, maximum| {
+        let size = if configured <= 0 {
+            fallback
+        } else {
+            configured.min(maximum)
+        };
+        if resize { (size - 20).max(1) } else { size }
+    };
+    (side(width, 80, 320), side(height, 64, 240))
+}
+
+fn retire(slots: &mut Vec<Slot>, size: (i32, i32)) {
+    slots.retain(|slot| {
+        if slot.busy || slot.size == size {
+            return true;
+        }
+
+        slot.buffer.destroy();
+        false
+    });
 }
 
 impl Window {
     fn size(&self) -> (i32, i32) {
-        let (width, height) = self.configured;
-
-        let (width, height) = if width == 0 || height == 0 {
-            (80, 64)
-        } else {
-            (width.min(320), height.min(240))
-        };
-
-        if self.resize && self.commits > 0 {
-            return (width - 20, height - 20);
-        }
-
-        (width, height)
+        extent(self.configured, self.resize && self.commits > 0)
     }
 
     fn commit(&mut self, handle: &QueueHandle<Self>) {
         let size = self.size();
+        retire(&mut self.buffers, size);
 
         // Reuse a released buffer of this size, like a GL swapchain.
         let free = self
@@ -247,18 +259,24 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Window {
     fn event(
         window: &mut Self,
         buffer: &wl_buffer::WlBuffer,
-        _: wl_buffer::Event,
+        event: wl_buffer::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let Some(slot) = window
-            .buffers
-            .iter_mut()
-            .find(|slot| &slot.buffer == buffer)
+        if let wl_buffer::Event::Release = event
+            && let Some(slot) = window
+                .buffers
+                .iter_mut()
+                .find(|slot| &slot.buffer == buffer)
         {
             slot.busy = false;
+            let size = window.size();
+            retire(&mut window.buffers, size);
         }
     }
 }
 noop_core!(Window: wl_surface::WlSurface, wl_seat::WlSeat, manager::ZwpLinuxDmabufV1);
+
+#[cfg(test)]
+mod tests;

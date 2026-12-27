@@ -5,7 +5,7 @@ use super::*;
 /// Reads each part's rows from the pool file into its staging. A job with a row table
 /// hashes the rows first and skips the copy when the diff pays: the commit then copies
 /// only the changed bands when it applies. A job without parts only hashes.
-pub fn run(mut job: Job) -> Done {
+pub fn run<C: CopyPool>(mut job: Job<C>) -> Done {
     if job
         .state
         .compare_exchange(QUEUED, RUNNING, Ordering::AcqRel, Ordering::Acquire)
@@ -23,7 +23,7 @@ pub fn run(mut job: Job) -> Done {
     let bytes = job
         .parts
         .iter()
-        .map(|part| part.target.bytes_len())
+        .map(|part| C::target_len(&part.target))
         .sum::<usize>()
         + job.pixel_job.as_ref().map_or(0, |p| p.pixels.len());
     let _span = stilra_trace::profile::span!("shm-copy", [job.surface.into(), bytes as u64, 0, 0]);
@@ -56,7 +56,7 @@ pub fn run(mut job: Job) -> Done {
 
     for mut part in job.parts {
         // Zeroes a new buffer even after a failed part, so it can be pooled.
-        let rows = part.target.bytes();
+        let rows = C::target_bytes(&mut part.target);
 
         if ok && copy {
             ok = packed::copy_mapping(&job.map, &job.file, part.source, job.stride, part.row, rows);

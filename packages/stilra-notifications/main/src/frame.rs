@@ -33,38 +33,43 @@ pub fn paint(
     inputs: &Inputs<'_>,
 ) -> bool {
     let copied = sprites.is_some_and(|sprites| {
-        sprites.paint(
-            (text, theme, shapes),
-            pixels,
-            (area, scale, stride),
+        let paint = crate::sprites::CardPaint {
+            text,
+            theme,
+            shapes,
             stack,
+            scale,
             inputs,
-        )
+        };
+
+        sprites.paint(paint, pixels, area, stride)
     });
-    let mut widgets = Widgets::new(text, theme, shapes);
 
     if !copied {
+        let mut repair = crate::overlaps::Overlaps::default();
+        repair.begin(shapes.frosting());
         let paint = |brush: &mut Brush, fading| {
             stack.paint(
                 brush,
                 inputs.history,
                 (inputs.pointer, inputs.tint),
                 (inputs.focus, inputs.reply),
-                |card| (card.alpha < 255) == fading,
+                |card| card.alpha > 0 && (card.alpha < 255) == fading,
             );
         };
 
         pixels.fill(0);
-        widgets.draw(pixels, area, scale, |brush| {
+        Widgets::new(text, theme, shapes).draw(pixels, area, scale, |brush| {
             paint(brush, true);
             Stack::paint_timers(brush, inputs.fading_fills);
         });
         stack.fade(pixels, stride, scale);
-        widgets.draw(pixels, area, scale, |brush| paint(brush, false));
+        repair.fading((text, theme, scale, stack, inputs), pixels, stride);
+        Widgets::new(text, theme, shapes).draw(pixels, area, scale, |brush| paint(brush, false));
     }
 
     bars.capture(stack, pixels, stride, scale);
-    widgets.draw(pixels, area, scale, |brush| {
+    Widgets::new(text, theme, shapes).draw(pixels, area, scale, |brush| {
         Stack::paint_timers(brush, inputs.fills)
     });
 

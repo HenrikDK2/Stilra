@@ -25,6 +25,11 @@ impl Clock {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
+        stilra_sys::test_only! {
+            let seconds = stilra_sys::test_string!("WM_TEST_LOCK_SECONDS")
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(seconds);
+        }
         self.at(seconds, || {
             TimeZone::load().unwrap_or_else(|_| TimeZone::utc())
         })

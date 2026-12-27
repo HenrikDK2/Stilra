@@ -1,9 +1,9 @@
 //! A known scene yields known simulated GPU work counts, the same on every run.
 use stilra_sys_vulkan::vk::sim_counters::{self, Frame};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 use wm_gpu::{Selection, area};
 
-fn scene(renderer: &mut wm_gpu::Renderer) -> Frame {
+fn scene(renderer: &mut wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>) -> Frame {
     sim_counters::take();
     let uploads = renderer.canvas.uploads().unwrap();
     let mut paint = uploads.paint();
@@ -21,7 +21,9 @@ fn scene(renderer: &mut wm_gpu::Renderer) -> Frame {
 
 #[test]
 fn two_fills_count_two_draws_and_their_rect_areas() {
-    let Ok(mut renderer) = Selection::Software.open("headless", (128, 96)) else {
+    let Ok(mut renderer) =
+        Selection::Software.open::<stilra_sys_vulkan::vk::Canvas>("headless", (128, 96))
+    else {
         eprintln!("skipped: no Vulkan device");
         return;
     };

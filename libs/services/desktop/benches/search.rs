@@ -1,14 +1,18 @@
 //! Launcher search start to first file result, with the persisted indexes off, cold and warm.
-//! Needs a prepared tree: `HOME`, `XDG_DATA_HOME`, `XDG_DATA_DIRS` and `XDG_CACHE_HOME` point
-//! at a throwaway directory holding many `.desktop` files and a deep home tree with a file
-//! named `needle-target.txt` (see `STILRA_BENCH_QUERY`, default `needle-target`).
 //! Run with `just bench stilra-desktop search --head-only`.
 
-use std::{os::fd::AsFd, time::Duration};
+#[path = "search/fixture.rs"]
+mod fixture;
 
-use stilra_desktop::search::{Search, file_index_changed};
+use std::{
+    os::fd::AsFd,
+    path::Path,
+    time::{Duration, Instant},
+};
+
+use stilra_desktop::search::{Search, file_index_current};
 use stilra_microbench::{Bench, CountingAlloc, black_box};
-use stilra_sys::{event::wait_readable, opt::with_opt};
+use stilra_sys::{event::wait_readable, inotify::DirectoryWatch, opt::with_opt};
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
@@ -48,26 +52,30 @@ fn ask(search: &Search, query: &str, until: Until) -> usize {
     }
 }
 
-fn clear_cache() {
-    if let Some(cache) = stilra_os::xdg::cache_home() {
-        let _ = std::fs::remove_dir_all(cache.join("stilra-desktop"));
+fn clear_cache(cache: &std::path::Path) {
+    for name in ["applications", "files"] {
+        if let Err(error) = std::fs::remove_file(cache.join(name))
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            panic!("clear benchmark cache: {error}");
+        }
     }
 }
 
 fn main() {
+    let cache = fixture::enter();
     let mut bench = Bench::from_args();
     let query = std::env::var("STILRA_BENCH_QUERY").unwrap_or_else(|_| "needle-target".into());
+    let query = query.as_str();
     assert!(
-        first_file(&query, Until::File) > 0,
-        "prepared tree has no match for the query"
+        first_file(query, Until::File) > 0,
+        "fixture is missing its deep match"
     );
 
     // What every start with a persisted index does on a worker.
     with_opt("launcher-index-cache", true, || {
-        first_file(&query, Until::Complete);
-        std::thread::sleep(Duration::from_millis(500));
-        assert!(!file_index_changed());
-        bench.run("revalidate, unchanged", file_index_changed);
+        prepare_warm(query, &cache);
+        bench.run("revalidate, unchanged", file_index_current);
 
         // Typing on: a common letter, a word with a typo, and a name in a folder.
         let search = Search::start(8).unwrap();
@@ -86,17 +94,40 @@ fn main() {
     ] {
         // Seed both caches: a walk abandoned before it completes is never saved.
         with_opt("launcher-index-cache", true, || {
-            first_file(&query, Until::Complete);
-            std::thread::sleep(Duration::from_millis(500));
+            prepare_warm(query, &cache);
         });
         bench.run_switch(&format!("{name}/warm"), "launcher-index-cache", || {
-            first_file(black_box(&query), until)
+            first_file(black_box(query), until)
         });
         with_opt("launcher-index-cache", true, || {
             bench.run(&format!("{name}/cold-with-cache-switch"), || {
-                clear_cache();
-                first_file(black_box(&query), until)
+                clear_cache(&cache);
+                first_file(black_box(query), until)
             });
         });
     }
+}
+
+fn prepare_warm(query: &str, cache: &Path) {
+    std::fs::create_dir_all(cache).unwrap();
+    let watch = DirectoryWatch::new(&[cache.to_owned()]).unwrap();
+    assert!(first_file(query, Until::Complete) > 0);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !cache.join("files").is_file() || !cache.join("applications").is_file() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        assert!(
+            !remaining.is_zero() && wait_readable(watch.as_fd(), remaining).unwrap(),
+            "search caches were not published"
+        );
+        watch.drain(|_| {}).unwrap();
+    }
+
+    assert!(
+        file_index_current(),
+        "settled directory index was not persisted"
+    );
+    assert!(
+        first_file(query, Until::File) > 0,
+        "warm index lost the deep match"
+    );
 }

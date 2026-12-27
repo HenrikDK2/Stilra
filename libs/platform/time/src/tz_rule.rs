@@ -187,17 +187,21 @@ impl Rule {
 
     /// UTC offset in seconds at Unix time `time`.
     pub(crate) fn offset(&self, time: i64) -> i32 {
-        let standard_local = time.saturating_add(i64::from(self.standard));
-        let year = date(standard_local.div_euclid(SECONDS_PER_DAY)).year;
-        let start = self.start.instant(year, self.standard);
-        let end = self.end.instant(year, self.summer);
-
-        // Southern hemisphere rules start in one year and end in the next.
-        let in_summer = if start < end {
-            (start..end).contains(&time)
-        } else {
-            time >= start || time < end
+        // Find the latest start and end independently. Shift back to the
+        // rule day before choosing its year, including negative start times.
+        let latest = |boundary: &Boundary, prior: i32| {
+            let local_day = time
+                .saturating_sub(i64::from(boundary.seconds - prior))
+                .div_euclid(SECONDS_PER_DAY);
+            let year = date(local_day).year;
+            let instant = boundary.instant(year, prior);
+            if instant <= time {
+                instant
+            } else {
+                boundary.instant(year.saturating_sub(1), prior)
+            }
         };
+        let in_summer = latest(&self.start, self.standard) > latest(&self.end, self.summer);
 
         if in_summer {
             self.summer
@@ -205,4 +209,19 @@ impl Rule {
             self.standard
         }
     }
+}
+
+#[test]
+fn transition_crosses_into_the_adjacent_year() {
+    let rule = Rule::parse("STD-5:30DST,J1/-2,J60/0").unwrap();
+    let start = days(2024, 1, 1) * SECONDS_PER_DAY - 27_000;
+    assert_eq!(rule.offset(start - 1), 19800);
+    assert_eq!(rule.offset(start), 23400);
+    let march = days(2024, 3, 1) * SECONDS_PER_DAY - 23400;
+    assert_eq!(rule.offset(march - 1), 23400);
+    assert_eq!(rule.offset(march), 19800);
+    let southern = Rule::parse("STD0DST,J300,J1/0").unwrap();
+    let end = days(2025, 1, 1) * SECONDS_PER_DAY - 3600;
+    assert_eq!(southern.offset(end - 1), 3600);
+    assert_eq!(southern.offset(end), 0);
 }

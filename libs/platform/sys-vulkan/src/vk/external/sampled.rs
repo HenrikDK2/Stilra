@@ -5,6 +5,7 @@ use super::*;
 /// to the dma-buf, so the image stays valid after the client closes its fds.
 pub(in crate::vk) struct SampledImage {
     work: Work,
+    pub(in crate::vk) storage: Storage,
 }
 
 impl SampledImage {
@@ -20,9 +21,9 @@ impl SampledImage {
     ) -> Result<Self> {
         let mut work = Work::new(dev)?;
         let usage = VK_IMAGE_USAGE_SAMPLED_BIT;
-        work.import_image(size, format, modifier, planes, usage)?;
+        let storage = work.import_image(size, format, modifier, planes, usage)?;
 
-        Ok(Self { work })
+        Ok(Self { work, storage })
     }
 
     pub(in crate::vk) fn image(&self) -> Handle {

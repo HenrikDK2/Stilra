@@ -1,11 +1,28 @@
 use super::*;
 
+fn link_sandbox_fixture(root: &Path, fixture: &str) {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src/slowest/fixtures")
+        .join(fixture);
+    let sandbox = root.join("tools/scripts/dev/sandbox");
+    fs::create_dir_all(sandbox.parent().unwrap()).unwrap();
+    // Using a checked-in executable gives parallel forks a script with no open writer.
+    std::os::unix::fs::symlink(source, sandbox).unwrap();
+}
+
 fn words(line: &str) -> Vec<String> {
     line.split_whitespace().map(str::to_string).collect()
 }
 
 #[test]
 fn defaults_and_flags() {
+    assert_eq!(
+        options(&words("--record missing"))
+            .unwrap()
+            .record
+            .as_deref(),
+        Some("missing")
+    );
     assert_eq!(
         options(&[]),
         Ok(Options {
@@ -81,4 +98,66 @@ fn a_sandbox_that_prints_no_codes_is_not_a_pass() {
     assert_eq!(codes("warning\n0 100\n"), Some([0, 100]));
     assert_eq!(codes("sandbox: no bwrap\n"), None);
     assert_eq!(codes(""), None);
+}
+
+#[test]
+fn separate_invocations_get_private_logs_and_missing_cases_fail_validation() {
+    let dir = std::env::temp_dir().join(format!("kit-log-dirs-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (a, b) = std::thread::scope(|scope| {
+        let a = scope.spawn(|| log_dir(&dir).unwrap());
+        let b = scope.spawn(|| log_dir(&dir).unwrap());
+        (a.join().unwrap(), b.join().unwrap())
+    });
+    assert_ne!(a, b);
+    assert!(dir.join(a).is_dir() && dir.join(b).is_dir());
+    let expected = ["first".into(), "second".into()];
+    assert!(same_cases(expected.iter(), expected[..1].iter(), "record").is_err());
+    assert!(same_cases(expected.iter(), expected.iter(), "record").is_ok());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn recording_retains_the_existing_baseline_if_a_timing_is_missing() {
+    let dir = std::env::temp_dir().join(format!("kit-record-{}", std::process::id()));
+    link_sandbox_fixture(&dir, "record-sandbox.sh");
+    let baseline = dir.join(journeys::FILE);
+    fs::create_dir_all(baseline.parent().unwrap()).unwrap();
+    let prior = " 0.123 pkg::journeys first\n 0.234 pkg::journeys second\n";
+    fs::write(&baseline, prior).unwrap();
+
+    let incomplete = dir.join("incomplete");
+    fs::write(&incomplete, "").unwrap();
+    let record = |which| {
+        record::record(
+            &dir,
+            &log_dir(&dir).unwrap(),
+            BTreeSet::from(["pkg::journeys".into()]),
+            which,
+            &mut String::new(),
+        )
+    };
+
+    for which in ["all", "missing"] {
+        let error = record(which).unwrap_err();
+        assert!(error.contains("recorded 1 timings"), "{error}");
+    }
+
+    assert_eq!(fs::read_to_string(&baseline).unwrap(), prior);
+    fs::remove_file(incomplete).unwrap();
+    fs::write(&baseline, " 0.123 pkg::journeys first\n").unwrap();
+    assert_eq!(record("missing"), Ok(0));
+    let recorded = journeys::read(&dir).unwrap();
+    assert_eq!(recorded["pkg::journeys first"], 0.123);
+    assert_eq!(recorded["pkg::journeys second"], 0.3);
+    assert_eq!(record("all"), Ok(0));
+    assert_eq!(
+        journeys::read(&dir)
+            .unwrap()
+            .values()
+            .copied()
+            .collect::<Vec<_>>(),
+        [0.2, 0.3]
+    );
+    fs::remove_dir_all(dir).unwrap();
 }

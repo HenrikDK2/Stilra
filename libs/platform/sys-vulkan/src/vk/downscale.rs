@@ -196,6 +196,7 @@ fn draw(
     let set = source.set(recording);
     let origin = source.window_origin();
     let blit = shaders::Blit {
+        edge_image: [0.; 4],
         opacity: 1.0,
         signal_gain: 1.0,
         crop: [

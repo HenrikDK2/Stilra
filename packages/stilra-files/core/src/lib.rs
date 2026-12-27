@@ -6,7 +6,30 @@ mod history;
 mod naming;
 mod undo;
 
-pub use entry::{Column, Entries, EntryId, Kind, Sort};
+pub use entry::{Column, Entries, EntryId, Kind, SearchRow, Sort};
 pub use history::History;
 pub use naming::{conflict_names, trash_info};
 pub use undo::UndoLog;
+
+#[cfg(test)]
+#[path = "../benches/listing/edits.rs"]
+mod edits;
+
+#[test]
+fn repeated_filter_edits_preserve_distinct_duplicate_basenames() {
+    let mut entries = Entries::default();
+    let ids = [2, 60000, 60001].map(|index| {
+        entries
+            .push(edits::duplicate_name(index).as_ref(), Kind::File)
+            .unwrap()
+    });
+    for (query, expected) in edits::QUERIES.into_iter().zip([3, 3, 3, 2, 3]) {
+        assert!(!query.is_empty());
+        entries.view(Sort::default(), false, query);
+        assert_eq!(entries.visible().len(), expected);
+        if expected == 2 {
+            assert!(entries.visible().contains(&ids[1]));
+            assert!(entries.visible().contains(&ids[2]));
+        }
+    }
+}

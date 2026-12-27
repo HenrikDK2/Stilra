@@ -32,6 +32,8 @@ mod retention;
 mod scene;
 pub(crate) mod shm_holds;
 mod sim;
+#[cfg(feature = "unit-tests")]
+pub(crate) mod test_vulkan;
 mod underlay;
 mod view;
 use crate::{state::State, trace::Event};
@@ -55,7 +57,7 @@ pub use wm_gpu::COMPLETE;
 /// what painting `State`'s scene keeps between frames.
 pub struct Renderer {
     /// Boxed: the renderer moves in and out of `State` several times a frame.
-    pub core: Box<wm_gpu::Renderer>,
+    pub core: Box<wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>>,
     propagation: propagation::Propagation,
     retention: retention::Retention,
     caches: effects::BlurCaches,
@@ -70,7 +72,7 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub(crate) fn new(core: wm_gpu::Renderer) -> Self {
+    pub(crate) fn new(core: wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>) -> Self {
         Self {
             core: Box::new(core),
             propagation: propagation::Propagation::default(),
@@ -201,13 +203,12 @@ impl State {
             return Err(std::io::Error::other("no renderer to compose with"));
         };
 
-        if let Some(mut gpu) = self.render.gpu.take() {
-            let drawn = cursor::frames_cursor()
-                && (self.render.output_color.is_some() || dumb::emulating());
-            gpu.cursor.sync(self, drawn);
-            display::damage(self);
-            self.render.gpu = Some(gpu);
-        }
+        let mut gpu = self.render.gpu.take().unwrap();
+        let drawn =
+            cursor::frames_cursor() && (self.render.output_color.is_some() || dumb::emulating());
+        gpu.cursor.sync(self, drawn);
+        display::damage(self);
+        self.render.gpu = Some(gpu);
 
         let compose_now = !pending && !self.dirty.is_empty();
 
@@ -229,29 +230,56 @@ impl State {
         if compose_now {
             // A direct frame skips composition; returning to Vulkan repaints the whole
             // target through the mode switch.
+            if self.direct.presented.is_some() {
+                self.render.gpu = Some(gpu);
+                self.present_direct();
+                gpu = self
+                    .render
+                    .gpu
+                    .take()
+                    .expect("direct presentation keeps the renderer");
+            }
+
             let direct = self.direct.presented.is_some();
             // Without a GPU target (the fake dumb buffer) Vulkan composes all the same.
-            let client = !direct && self.gpu_scan_out_fake(&mut gpu.core.canvas);
+            let client = if direct {
+                false
+            } else {
+                let client = self.gpu_scan_out_fake(&mut gpu.core.canvas);
+                self.render.gpu = Some(gpu);
+                self.repair_scanout_leases(client);
+                gpu = self
+                    .render
+                    .gpu
+                    .take()
+                    .expect("lease repair keeps the renderer");
+                client
+            };
 
-            if gpu.core.direct != direct {
+            if gpu.core.direct && !direct {
                 self.dirty.add(self.drawn_area());
-                gpu.core.direct = direct;
             }
+            gpu.core.direct = direct;
 
             if direct {
                 gpu.propagation.clear();
                 gpu.caches.clear();
-                self.present_direct();
             } else {
+                if !self.has_gpu_target() && self.owns_gpu_chain() {
+                    self.retire_gpu_targets_for_dumb();
+                }
+
                 crate::render::hdr_surface::plan(self);
                 gpu.propagation.apply(self, &mut gpu.caches);
                 gpu.merge_dirty(self);
 
-                if dumb::emulating() {
-                    gpu.request_mirror(self);
-                }
-
-                let (fd, refiltered) = match gpu.fit(self).and_then(|()| gpu.draw(self)) {
+                let frame = gpu.fit(self).and_then(|()| {
+                    if dumb::emulating() {
+                        gpu.request_mirror(self);
+                    }
+                    gpu.draw(self)
+                });
+                let (fd, refiltered) = match frame {
                     Ok(frame) => frame,
                     Err(cause) => return self.gpu_lost_compose(gpu, cause, poll, retry),
                 };
@@ -290,7 +318,7 @@ impl State {
 
         self.render.gpu = Some(gpu);
 
-        Ok(())
+        self.finish_emulated_frame(poll)
     }
 }
 

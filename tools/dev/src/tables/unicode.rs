@@ -32,11 +32,19 @@ fn data_lines(path: &Path) -> Result<Vec<String>> {
 }
 
 fn scalar(text: &str) -> Result<u32> {
-    u32::from_str_radix(text.trim(), 16).map_err(|e| format!("{text}: {e}"))
+    let code = u32::from_str_radix(text.trim(), 16).map_err(|e| format!("{text}: {e}"))?;
+    if code > 0x10ffff {
+        return Err(format!("out-of-range Unicode character {text}"));
+    }
+    Ok(code)
 }
 
 fn scalars(text: &str) -> Result<Vec<u32>> {
     text.split_whitespace().map(scalar).collect()
+}
+
+fn content(line: &str) -> &str {
+    line.split_once('#').map_or(line, |(data, _)| data).trim()
 }
 
 impl Ucd {
@@ -55,29 +63,44 @@ impl Ucd {
                 ucd.version = version.trim_end_matches(".txt").to_string();
             }
 
-            let fields: Vec<&str> = line.split('#').next().unwrap_or("").split(';').collect();
-
-            if fields.len() >= 3 && matches!(fields[1].trim(), "C" | "F") {
-                ucd.fold.insert(scalar(fields[0])?, scalars(fields[2])?);
-            }
-        }
-
-        for line in data_lines(&dir.join("UnicodeData.txt"))? {
-            let fields: Vec<&str> = line.split(';').collect();
-
-            if fields.len() < 6 {
+            let data = content(&line);
+            if data.is_empty() {
                 continue;
             }
 
-            let code = scalar(fields[0])?;
+            let fields: Vec<&str> = data.split(';').map(str::trim).collect();
+            let [code, status, mapping, ""] = fields.as_slice() else {
+                return Err(format!("invalid CaseFolding.txt row {line:?}"));
+            };
 
+            let code = scalar(code)?;
+            let mapping = scalars(mapping)?;
+            if mapping.is_empty() || !matches!(*status, "C" | "F" | "S" | "T") {
+                return Err(format!("invalid CaseFolding.txt row {line:?}"));
+            }
+            if matches!(*status, "C" | "F") && ucd.fold.insert(code, mapping).is_some() {
+                return Err(format!("duplicate full case folding for {code:x}"));
+            }
+        }
+
+        let mut previous = None;
+        for line in data_lines(&dir.join("UnicodeData.txt"))? {
+            let fields: Vec<&str> = line.split(';').collect();
+            if fields.len() != 15 || fields[2].is_empty() {
+                return Err(format!("invalid UnicodeData.txt row {line:?}"));
+            }
+            let code = scalar(fields[0])?;
+            if previous.replace(code).is_some_and(|last| last >= code) {
+                return Err(format!("unordered UnicodeData entry {code:x}"));
+            }
             if fields[2].starts_with('M') {
                 ucd.mark.insert(code);
             }
 
-            if let Ok(class) = fields[3].parse::<u8>()
-                && class != 0
-            {
+            let class = fields[3]
+                .parse::<u8>()
+                .map_err(|_| format!("invalid combining class for {code:x}"))?;
+            if class != 0 {
                 ucd.combining.insert(code, class);
             }
 
@@ -87,13 +110,23 @@ impl Ucd {
         }
 
         let mut excluded = HashSet::new();
-
         for line in data_lines(&dir.join("DerivedNormalizationProps.txt"))? {
-            let fields: Vec<&str> = line.split('#').next().unwrap_or("").split(';').collect();
+            let data = content(&line);
+            if data.is_empty() {
+                continue;
+            }
 
-            if fields.len() == 2 && fields[1].trim() == "Full_Composition_Exclusion" {
-                let (first, last) = fields[0].split_once("..").unwrap_or((fields[0], fields[0]));
-                excluded.extend(scalar(first)?..=scalar(last)?);
+            let (range, property) = data
+                .split_once(';')
+                .ok_or_else(|| format!("invalid DerivedNormalizationProps.txt row {line:?}"))?;
+            if property.trim() == "Full_Composition_Exclusion" {
+                let (first, last) = range.split_once("..").unwrap_or((range, range));
+                let (first, last) = (scalar(first)?, scalar(last)?);
+                if first > last {
+                    return Err(format!("reversed Unicode range {line:?}"));
+                }
+
+                excluded.extend(first..=last);
             }
         }
 

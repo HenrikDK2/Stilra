@@ -21,6 +21,7 @@ pub(super) struct Save {
     name: TextEdit,
     native_name: Option<OsString>,
     replace: Option<PathBuf>,
+    pending: Option<((u64, u64, usize), String)>,
     dialog: ConfirmDialog,
     footer: Cell<Rect>,
 }
@@ -35,6 +36,7 @@ impl Save {
             name,
             native_name,
             replace: None,
+            pending: None,
             dialog: ConfirmDialog::new().icon(IconKind::Save).destructive(),
             footer: Cell::new(Rect::new(0, 0, 0, 0)),
         }
@@ -91,10 +93,7 @@ impl Save {
     }
 
     pub fn edit(&mut self, event: KeyEvent) -> bool {
-        let handled = text_field::key(&mut self.name, event);
-        self.changed();
-
-        handled
+        text_field::key(&mut self.name, event)
     }
 
     pub fn text_edit(&mut self) -> &mut TextEdit {
@@ -102,7 +101,7 @@ impl Save {
     }
 
     /// Caret and selection changes preserve the original native filename bytes.
-    pub fn changed(&mut self) {
+    pub fn changed(&mut self) -> Option<u64> {
         if self
             .native_name
             .as_ref()
@@ -110,6 +109,26 @@ impl Save {
         {
             self.native_name = None;
         }
+
+        self.pending
+            .take_if(|(_, name)| name != self.name.value())
+            .map(|(key, _)| key.0)
+    }
+
+    pub fn cancel_check(&mut self) -> Option<u64> {
+        self.pending.take().map(|(key, _)| key.0)
+    }
+
+    pub fn checking(&mut self, key: (u64, u64, usize)) {
+        self.pending = Some((key, self.name.value().to_owned()));
+    }
+
+    pub fn accept_check(&mut self, key: (u64, u64, usize), path: &Path) -> bool {
+        self.filename().and_then(Path::file_name) == path.file_name()
+            && self
+                .pending
+                .take_if(|(pending, _)| *pending == key)
+                .is_some()
     }
 
     pub fn filename(&self) -> Option<&Path> {
@@ -121,19 +140,10 @@ impl Save {
         is_single_component(path.as_os_str()).then_some(path)
     }
 
-    pub fn choose(&mut self, folder: &Path) -> Option<PathBuf> {
-        let path = folder.join(self.filename()?);
-
-        match path.symlink_metadata() {
-            Ok(existing) if existing.is_file() || existing.is_symlink() && path.is_file() => {
-                self.replace = Some(path);
-                self.dialog.focus_on(Decision::Cancel);
-                self.reset_footer();
-                None
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(path),
-            _ => None,
-        }
+    pub fn confirm_replacement(&mut self, path: PathBuf) {
+        self.replace = Some(path);
+        self.dialog.focus_on(Decision::Cancel);
+        self.reset_footer();
     }
 
     pub fn reset_footer(&self) {
@@ -171,5 +181,49 @@ impl Save {
 
     fn decide(&mut self, choice: Decision) -> Option<PathBuf> {
         self.replace.take().filter(|_| choice == Decision::Accept)
+    }
+}
+
+impl super::App {
+    pub(in crate::app) fn cancel_save_check(&mut self) {
+        if let Some(token) = self
+            .picker
+            .as_mut()
+            .and_then(super::Picker::cancel_save_check)
+        {
+            self.lanes.cancel(token);
+        }
+    }
+
+    pub(in crate::app) fn save_checked(
+        &mut self,
+        token: u64,
+        path: PathBuf,
+        result: std::io::Result<bool>,
+    ) {
+        if self.window.closed
+            || self.navigation.pending.is_some()
+            || path.parent() != Some(self.current())
+        {
+            return;
+        }
+
+        let Some(picker) = &mut self.picker else {
+            return;
+        };
+        let Some(save) = &mut picker.save else {
+            return;
+        };
+        if !save.accept_check((token, self.navigation.generation, picker.filter), &path) {
+            return;
+        }
+
+        match result {
+            Ok(true) => save.confirm_replacement(path),
+            Ok(false) => self.finish_save(path),
+            Err(error) => self.report(format!("{error} ({})", path.display())),
+        }
+
+        self.invalidate();
     }
 }

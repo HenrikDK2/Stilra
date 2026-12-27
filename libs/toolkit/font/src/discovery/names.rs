@@ -1,6 +1,15 @@
 //! Decoding of strings from the OpenType `name` table.
 
-use crate::Read;
+use super::{Record, file_stamp};
+use crate::{
+    Read,
+    read::{TABLE_RECORDS_START, directory_size, table_range},
+};
+use std::{
+    io::{self, Read as _},
+    os::unix::fs::FileExt,
+    path::Path,
+};
 
 // `name` table name ids.
 pub(super) const NAME_FAMILY: u16 = 1;
@@ -69,4 +78,49 @@ fn decode_name(platform: u16, bytes: &[u8]) -> Option<String> {
         PLATFORM_MACINTOSH => std::str::from_utf8(bytes).ok().map(str::to_owned),
         _ => None,
     }
+}
+
+/// Cache unsupported or partial content by stamp. Retry transient I/O errors on the next scan.
+pub(super) fn read_record(path: &Path, stamp: &str, length: u64) -> io::Result<Option<Record>> {
+    let mut file = stilra_sys::fs::open_regular_follow_links(path)?;
+    let changed = || io::Error::other("font changed while indexing");
+    if file_stamp(&file.metadata()?) != stamp {
+        return Err(changed());
+    }
+    if length < TABLE_RECORDS_START as u64 {
+        return Ok(None);
+    }
+
+    let mut header = [0; TABLE_RECORDS_START];
+    file.read_exact(&mut header)?;
+    let Some(directory_size) = directory_size(&header).filter(|&size| size as u64 <= length) else {
+        return Ok(None);
+    };
+
+    let mut directory = Vec::from(header);
+    directory.resize(directory_size, 0);
+    file.read_exact(&mut directory[TABLE_RECORDS_START..])?;
+
+    let glyphs = table_range(&directory, b"glyf").or_else(|| table_range(&directory, b"CBDT"));
+    let Some(names) = table_range(&directory, b"name").filter(|names| {
+        names.end as u64 <= length && glyphs.is_some_and(|range| range.end as u64 <= length)
+    }) else {
+        return Ok(None);
+    };
+
+    // Index only names. The outlines and other tables are loaded if a face is used.
+    let mut data = vec![0; names.len()];
+    file.read_exact_at(&mut data, names.start as u64)?;
+    if file_stamp(&file.metadata()?) != stamp {
+        return Err(changed());
+    }
+
+    Ok(name(&data, NAME_FAMILY).map(|legacy| Record {
+        family: name(&data, NAME_TYPOGRAPHIC_FAMILY).unwrap_or_else(|| legacy.clone()),
+        style: name(&data, NAME_TYPOGRAPHIC_SUBFAMILY)
+            .or_else(|| name(&data, NAME_SUBFAMILY))
+            .unwrap_or_default(),
+        aliases: legacy,
+        stamp: stamp.to_owned(),
+    }))
 }

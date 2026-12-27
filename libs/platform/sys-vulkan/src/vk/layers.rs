@@ -91,6 +91,8 @@ pub(super) struct EffectImage {
     pub(super) height: u32,
     /// Frame number of the last request served by this image.
     pub(super) used: u64,
+    /// A submitted pass populated the persistent SDR scene.
+    pub(super) initialized: bool,
     /// Its last reader was recorded, so another pass may overwrite this image.
     pub(super) reusable: bool,
     /// Kept for a later frame under this id (`EffectImages::hold`).
@@ -121,6 +123,7 @@ impl EffectImage {
             width,
             height,
             used: 0,
+            initialized: false,
             reusable: false,
             held: None,
         })

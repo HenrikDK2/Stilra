@@ -12,22 +12,21 @@ type Gauges = BTreeMap<(&'static str, u64), [u64; 4]>;
 type Holders = BTreeMap<u64, (Vec<&'static str>, u64)>;
 
 fn latest(recording: &Snapshot) -> Gauges {
-    let samples = recording.samples();
+    latest_samples(recording.samples())
+}
+
+fn latest_samples(samples: &[stilra_trace::profile::Sample]) -> Gauges {
     let mut marks = samples
         .iter()
+        .enumerate()
         .rev()
-        .filter(|sample| sample.name == "memory:Sample");
-    let last = marks.next().map_or(u64::MAX, |sample| sample.timestamp_ns);
-    let before = marks.next().map_or(0, |sample| sample.timestamp_ns);
-    samples
+        .filter(|(_, sample)| sample.name == "memory:Sample")
+        .map(|(index, _)| index);
+    let end = marks.next().unwrap_or(samples.len());
+    let start = marks.next().map_or(0, |i| i + 1);
+    samples[start..end]
         .iter()
-        .filter(|sample| {
-            sample.counter
-                && sample.name.starts_with("memory:")
-                && sample.name != "memory:Sample"
-                && sample.timestamp_ns > before
-                && sample.timestamp_ns <= last
-        })
+        .filter(|sample| sample.counter && sample.name.starts_with("memory:"))
         .map(|sample| ((sample.name, sample.args[1]), sample.args))
         .collect()
 }
@@ -107,7 +106,8 @@ pub fn write(
     let latest = latest(recording);
     write!(
         out,
-        r#"{{"mono_ns":{},"categories":["#,
+        r#"{{"page_size":{},"mono_ns":{},"categories":["#,
+        stilra_sys::memory::page_size(),
         stilra_sys::time::monotonic_ns()
     )?;
     let holders = categories(out, &latest)?;
@@ -146,4 +146,27 @@ pub fn write(
         ],
     )?;
     out.write_all(b"}\n")
+}
+
+#[test]
+fn tied_marks_bound_last_complete_snapshot() {
+    let samples = [
+        "memory:Old",
+        "memory:Sample",
+        "memory:New",
+        "memory:Sample",
+        "memory:Partial",
+    ]
+    .map(|name| stilra_trace::profile::Sample {
+        name,
+        timestamp_ns: 1,
+        args: [42, 0, 0, 0],
+        thread: 1,
+        duration_ns: None,
+        counter: true,
+    });
+    assert_eq!(
+        latest_samples(&samples).keys().copied().collect::<Vec<_>>(),
+        [("memory:New", 0)]
+    );
 }

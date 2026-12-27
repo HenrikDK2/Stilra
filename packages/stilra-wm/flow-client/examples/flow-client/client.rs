@@ -39,6 +39,7 @@ struct Client {
     buffer: wl_buffer::WlBuffer,
     data_device: wl_data_device::WlDataDevice,
     source: wl_data_source::WlDataSource,
+    transfers: selection::Exchange,
     offer: Option<wl_data_offer::WlDataOffer>,
     drag_offer: Option<wl_data_offer::WlDataOffer>,
     uri_manager: Option<wl_data_device_manager::WlDataDeviceManager>,
@@ -51,7 +52,7 @@ struct Client {
     )>,
     busy: Vec<wl_buffer::WlBuffer>,
     done: bool,
-    presentation_tag: u8,
+    feedback: presentation_client::Feedback,
     follow: Option<resize_client::Follow>,
     layout_probe: Option<client_events::LayoutProbe>,
 }
@@ -89,12 +90,14 @@ mod policy_client;
 mod popup_client;
 mod presentation_client;
 mod primary_client;
+mod progress;
 mod protocols_client;
 mod resize_client;
 mod scale_client;
 mod scale_events;
 mod screencopy_client;
 mod security_client;
+mod selection;
 mod share_client;
 mod single_pixel_client;
 mod solid_window;

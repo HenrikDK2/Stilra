@@ -1,4 +1,4 @@
-//! Bound overview length while preserving exact data files consumed by tools.
+//! Limit guide length while keeping the audit register and tool inputs intact.
 
 use crate::common::{Result, finish, git, repo};
 use std::io;
@@ -6,7 +6,8 @@ use std::process::ExitCode;
 
 const LIMIT: usize = 400;
 const GUIDE: &str = "docs/development/documentation.md";
-const DATA_FILES: &[&str] = &[
+const WORD_LIMIT_EXEMPTIONS: &[&str] = &[
+    "docs/roadmap.md",
     "docs/reference/source-map.md",
     "docs/reference/trace.md",
     "docs/reference/profiler-rules.md",
@@ -14,7 +15,7 @@ const DATA_FILES: &[&str] = &[
 
 fn applies(path: &str) -> bool {
     (path == "README.md" || (path.starts_with("docs/") && path.ends_with(".md")))
-        && !DATA_FILES.contains(&path)
+        && !WORD_LIMIT_EXEMPTIONS.contains(&path)
 }
 
 fn word_count(path: &str) -> io::Result<Option<usize>> {

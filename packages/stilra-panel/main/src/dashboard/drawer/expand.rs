@@ -103,8 +103,8 @@ impl Expand {
 
     /// Moves towards `wanted` (slot and full card height) at `now`. Returns true while
     /// the card still moves and needs another frame.
-    pub fn step(&mut self, wanted: Option<(usize, i32)>, now: Instant) -> bool {
-        self.step_towards(wanted, now, animated())
+    pub fn step(&mut self, wanted: Option<(usize, i32)>, now: Instant, animate: bool) -> bool {
+        self.step_towards(wanted, now, animate && animated())
     }
 
     /// Moves the height of a single-slot body towards `(slot, height)`, animating only

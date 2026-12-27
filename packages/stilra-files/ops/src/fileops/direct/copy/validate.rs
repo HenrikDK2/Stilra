@@ -50,7 +50,7 @@ pub(in super::super) fn validate_target(
 #[cfg(test)]
 mod tests {
     use std::{fs, sync::atomic::AtomicBool};
-    use stilra_os::file_tree::Stage;
+    use stilra_os_files::file_tree::Stage;
 
     #[test]
     fn iterative_copy_handles_deep_directory_tree_without_emfile() {

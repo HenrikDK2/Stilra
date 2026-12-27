@@ -5,7 +5,7 @@ use std::marker::PhantomData;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::rc::Rc;
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 use stilra_sys::time::monotonic_ns;
 
 const FILE_LIMIT: usize = 64;
@@ -42,8 +42,11 @@ pub fn flush_on_exit(component: &'static str) -> FlushOnExit {
 
 impl Drop for FlushOnExit {
     fn drop(&mut self) {
-        if enabled() && !std::thread::panicking() {
-            let _ = self.write();
+        if enabled()
+            && !std::thread::panicking()
+            && let Err(error) = self.write()
+        {
+            eprintln!("profile exit capture {}: {error}", self.component);
         }
     }
 }
@@ -79,46 +82,57 @@ impl FlushOnExit {
         let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
         let exited = monotonic_ns();
         let snapshot = stop();
-        let lock = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(directory.join(".lock"))?;
-        lock.lock()?;
-
-        let mut files = Vec::new();
-
-        for entry in fs::read_dir(&directory)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-
-            if name.starts_with('.') && name.contains(".trace.tmp-") {
-                // A writer can leave one temporary file if killed before rename.
-                fs::remove_file(entry.path())?;
-            } else if name.ends_with(".trace") {
-                files.push((entry.metadata()?.modified()?, entry.path()));
-            }
-        }
-
-        files.sort_unstable();
-        let evict = files.len().saturating_sub(FILE_LIMIT - 1);
-
-        for (_, path) in files.into_iter().take(evict) {
-            fs::remove_file(path)?;
-        }
-
         let target = directory.join(format!("{component}-{pid}-{start}.trace"));
 
-        AtomicWrite::private(target)
-            .without_sync()
-            .write_with(|out| {
-                let mut out = BufWriter::new(out);
-                write_tail(&mut out, &snapshot, component, process, boot.trim(), exited)?;
-                out.flush()
-            })
+        publish(&directory, &target, || {
+            AtomicWrite::private(&target)
+                .without_sync()
+                .write_with(|out| {
+                    let mut out = BufWriter::new(out);
+                    write_tail(&mut out, &snapshot, component, process, boot.trim(), exited)?;
+                    out.flush()
+                })
+        })
     }
+}
+
+fn publish(
+    directory: &std::path::Path,
+    target: &std::path::Path,
+    write: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(directory.join(".lock"))?;
+    lock.lock()?;
+
+    let mut files = Vec::new();
+
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+
+        if name.starts_with('.') && name.contains(".trace.tmp-") {
+            // A writer can leave one temporary file if killed before rename.
+            fs::remove_file(entry.path())?;
+        } else if name.ends_with(".trace") && entry.path() != target {
+            files.push((entry.metadata()?.modified()?, entry.path()));
+        }
+    }
+
+    write()?;
+    files.sort_unstable();
+    let evict = files.len().saturating_sub(FILE_LIMIT - 1);
+
+    for (_, path) in files.into_iter().take(evict) {
+        fs::remove_file(path)?;
+    }
+
+    Ok(())
 }
 
 fn write_tail(
@@ -206,4 +220,22 @@ fn write_tail(
     }
 
     out.write_all(b"]}\n")
+}
+
+#[test]
+fn failed_publication_keeps_previous_tails() {
+    let dir = stilra_test::Sandbox::new("exit");
+    for i in 0..FILE_LIMIT {
+        fs::write(dir.join(format!("{i}.trace")), []).unwrap();
+    }
+
+    let target = dir.join("next.trace");
+    assert!(publish(dir.path(), &target, || Err(io::Error::other("full"))).is_err());
+    for i in 0..FILE_LIMIT {
+        assert!(dir.join(format!("{i}.trace")).exists());
+    }
+
+    publish(dir.path(), &target, || fs::write(&target, [])).unwrap();
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), FILE_LIMIT + 1); // also .lock
+    assert!(target.exists());
 }

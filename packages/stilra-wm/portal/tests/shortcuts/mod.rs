@@ -5,7 +5,7 @@ pub(super) const PAGES: Meta = Meta {
     name: "portal_shortcut_pages",
     risk: "Page Up/Down cannot be recorded or the app's preferred Prior/Next names fail",
     paths: &[
-        "packages/stilra-wm/core/src/config/combo.rs",
+        "packages/stilra-wm/settings/src/config/combo.rs",
         "packages/stilra-wm/portal-picker/src",
         "packages/stilra-wm/portal/src/shortcuts",
     ],

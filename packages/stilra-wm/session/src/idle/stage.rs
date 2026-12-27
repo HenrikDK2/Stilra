@@ -1,7 +1,7 @@
 //! The built-in idle policy stages.
 
 use std::time::Duration;
-use wm_core::config::Idle as IdleConfig;
+use wm_settings::config::Idle as IdleConfig;
 
 /// How many stages there are.
 pub const COUNT: usize = 4;

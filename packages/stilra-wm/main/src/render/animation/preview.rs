@@ -3,7 +3,7 @@
 
 use super::{
     Clock,
-    path::{ZOOM, mix_rect},
+    path::{ZOOM, mix_rect, zoom},
 };
 
 use crate::state::State;
@@ -119,10 +119,7 @@ impl Preview {
 }
 
 fn shrink(rect: Rect) -> Rect {
-    let w = ((rect.w as f32 * ZOOM).round() as i32).max(1);
-    let h = ((rect.h as f32 * ZOOM).round() as i32).max(1);
-
-    Rect::new(rect.x + (rect.w - w) / 2, rect.y + (rect.h - h) / 2, w, h)
+    zoom(rect, ZOOM)
 }
 
 impl State {

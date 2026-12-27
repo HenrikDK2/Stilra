@@ -58,6 +58,7 @@ in {
         message = "Stilra requires direct Samba settings and reserves [${marker}]. Remove additional includes, registry settings or conflicting sections.";
       }
     ];
+    services.samba.smbd.extraArgs = lib.mkAfter [ "--debug-stdout" ];
     services.samba.settings.${marker} = section;
     # Checked again by the helper through testparm before every change.
     services.samba.settings.global = {
@@ -80,7 +81,7 @@ in {
       "smb3 unix extensions" = false;
       "invalid users" = logins;
       "usershare max shares" = 0;
-      "logging" = "systemd";
+      "debug syslog format" = "no";
       # Failed sign-ins are level 2, successful ones 3.
       # Negotiate, session setup and tree connect rejections (smb2, auth)
       # name the remote host in the journal; passwords are never logged.

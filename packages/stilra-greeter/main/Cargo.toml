@@ -12,7 +12,7 @@ stilra-greetd.workspace = true
 stilra-image = { workspace = true, features = ["published"] }
 stilra-input.workspace = true
 stilra-login.workspace = true
-stilra-os.workspace = true
+stilra-os-api.workspace = true
 stilra-sys.workspace = true
 stilra-time.workspace = true
 stilra-ui.workspace = true

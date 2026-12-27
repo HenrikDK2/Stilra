@@ -10,6 +10,7 @@ const TOOLS: [&str; 3] = ["dev", "bench", "launch"];
 #[test]
 fn launches_keep_their_contract() {
     let fx = Fixture::new();
+    let bash = super::support::which("bash", &fx.env["PATH"]).expect("bash on PATH");
     let (root, outside) = (fx.root.clone(), fx.outside.display().to_string());
     for tool in TOOLS {
         let first = fx.call(tool).args(&["two words", "", "*", "--flag"]).run();
@@ -39,7 +40,7 @@ fn launches_keep_their_contract() {
             assert_eq!(
                 data.field("exe"),
                 expected
-                    .join("debug")
+                    .join("stilra-host")
                     .join(format!("stilra-{tool}"))
                     .display()
                     .to_string()
@@ -55,7 +56,7 @@ fn launches_keep_their_contract() {
         let script = r#"printf "cwd=%s\narg=<%s>\n" "$PWD" "$1"; exit 23"#;
         let over = fx
             .call(tool)
-            .env(&format!("STILRA_{}_BIN", tool.to_uppercase()), "/bin/bash")
+            .env(&format!("STILRA_{}_BIN", tool.to_uppercase()), &bash)
             .env("RUSTC", "/missing/compiler")
             .args(&["-c", script, "override", "two words"])
             .status(23)
@@ -205,7 +206,7 @@ fn cargo_configuration_selects_flags_and_directories() {
     .unwrap();
     assert_eq!(
         fx.dev().field("exe"),
-        root.join("config selected/debug/stilra-dev")
+        root.join("config selected/stilra-host/stilra-dev")
             .display()
             .to_string()
     );
@@ -218,7 +219,7 @@ fn cargo_configuration_selects_flags_and_directories() {
         .run();
     assert!(
         data.field("exe")
-            .contains("/x86_64-unknown-linux-gnu/debug/")
+            .contains("/x86_64-unknown-linux-gnu/stilra-host/")
     );
     assert!(!flag(&fx.stamp(&target), "eligible"));
     let selected = || {
@@ -227,7 +228,7 @@ fn cargo_configuration_selects_flags_and_directories() {
     };
     assert_eq!(
         selected().run().field("exe"),
-        root.join("configured target/debug/stilra-dev")
+        root.join("configured target/stilra-host/stilra-dev")
             .display()
             .to_string()
     );

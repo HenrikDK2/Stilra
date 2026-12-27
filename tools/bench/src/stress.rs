@@ -15,6 +15,7 @@ mod evidence;
 mod firefox;
 mod fixtures;
 mod hidden;
+pub(crate) mod identity;
 mod input;
 pub(crate) mod instructions;
 mod journey;
@@ -104,15 +105,21 @@ fn body(args: &[String]) -> Result<Duration> {
         crate::env::set_opt(mask);
     }
     std::fs::create_dir_all(&options.out).map_err(|e| e.to_string())?;
+    let elapsed = run_options(&options)?;
+    identity::write(&options)?;
+    Ok(elapsed)
+}
+
+fn run_options(options: &Options) -> Result<Duration> {
     if options.mode == Mode::Hidden {
-        return hidden::run(&options);
+        return hidden::run(options);
     }
     if options.mode == Mode::Journey {
-        return journey::run(&options);
+        return journey::run(options);
     }
     if options.mode == Mode::Focus {
         let start = Instant::now();
-        firefox::run(&options)?;
+        firefox::run(options)?;
         return Ok(start.elapsed());
     }
     if options.mode == Mode::Desktop {
@@ -120,7 +127,8 @@ fn body(args: &[String]) -> Result<Duration> {
         desktop::run(&options.bin, &options.out, options.mix.terminals > 0)?;
         return Ok(start.elapsed());
     }
-    let elapsed = mixed(&options)?;
+
+    let elapsed = mixed(options)?;
     if options.rounds == 0 {
         println!("Spawn-only run excludes desktop and Firefox focus checks.");
         return Ok(elapsed);
@@ -131,7 +139,7 @@ fn body(args: &[String]) -> Result<Duration> {
     }
     let desktop = desktop::run(&options.bin, &options.out, options.mix.terminals > 0);
     if options.mix.firefox > 0 {
-        firefox::run(&options)?;
+        firefox::run(options)?;
     } else {
         println!("Firefox pair excluded by --firefox 0.");
     }
@@ -233,10 +241,11 @@ fn mixed(options: &Options) -> Result<Duration> {
     let fillers = plan.iter().filter(|k| matches!(k, Kind::Filler(_))).count();
     announce(options, &plan, fillers);
     let cli = Some(bin.join("stilra-profile"));
-    let mut collector = Collector::start(&session, &[], options.perf, cli)?.without_archive();
+    let mut collector =
+        Collector::start(&session, &[], options.perf, cli, &options.out)?.without_archive();
     input.memory = Some(memory::Context::new(pid, &session.path, &collector.folder));
     input.fixtures = options.fixtures.as_deref().map(fixtures::Recorder::new);
-    let counters = instructions::start(&options.out, pid, &input.peers);
+    let counters = instructions::start(&options.out, pid, &input.peers)?;
     let (capture, workspaces) = (Instant::now(), options.workspaces);
     let (mut missing, mut phases) = (0, Vec::new());
 
@@ -278,19 +287,27 @@ fn mixed(options: &Options) -> Result<Duration> {
     idle(pid, &mut input, options.rounds, &mut phases)?;
 
     let workload = capture.elapsed();
-    if let Some(counters) = counters {
-        counters.stop(&options.out)?;
-    }
-    collector.stop()?;
-    if let Some(recorder) = input.fixtures.take() {
-        recorder.finish(launcher.folder(), options.workloads.panel_services)?;
-    }
-    report(
+    let instructions = counters.map_or(Ok(()), |counters| counters.stop(&collector.folder));
+    let drivers = services
+        .as_mut()
+        .map_or(Ok(()), services::Services::finish_drivers);
+    let stopped = collector.stop();
+    let fixtures = input.fixtures.take().map_or(Ok(()), |recorder| {
+        recorder.finish(launcher.folder(), options.workloads.panel_services)
+    });
+    let reported = report(
         &collector.folder,
         &options.out,
         &phases,
         launcher.unconfirmed,
         missing,
-    )?;
+    );
+    let errors: Vec<_> = [instructions, drivers, stopped, fixtures, reported]
+        .into_iter()
+        .filter_map(std::result::Result::err)
+        .collect();
+    if !errors.is_empty() {
+        return Err(errors.join("\n"));
+    }
     Ok(workload)
 }

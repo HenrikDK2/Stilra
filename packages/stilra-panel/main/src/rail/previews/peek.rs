@@ -85,3 +85,51 @@ fn stationary_pointer_follows_scrolling_cards_but_not_keyboard_reveal() {
     previews.peek.pointer(false, None);
     assert_eq!(previews.peek.window, None);
 }
+
+#[test]
+fn scroll_drops_offscreen_keyboard_target() {
+    use super::{Previews, WindowInfo};
+    let window = WindowInfo {
+        handle: None,
+        title: String::new(),
+        active: false,
+        minimized: false,
+    };
+    let mut previews = Previews::new(String::new(), vec![window; 24]);
+    previews.animate = true;
+    previews.selected = Some(0);
+    previews.scroll_to(previews.layout.max_offset(), 0);
+    previews.scroll_tick(1_000_000_000);
+    assert!(!previews.layout.visible().contains(&0));
+    assert!(previews.selected.is_none());
+}
+#[test]
+fn refresh_discards_vanished_peek() {
+    use super::{Previews, WindowInfo};
+    let window = WindowInfo {
+        handle: None,
+        title: String::new(),
+        active: false,
+        minimized: false,
+    };
+    let mut previews = Previews::new(String::new(), vec![window.clone(); 2]);
+    previews.peek.window = Some(42);
+    previews.set_windows(vec![window]);
+    assert_eq!(previews.peek.window, None);
+}
+
+impl super::Previews {
+    pub(super) fn retarget(&mut self, now: u64) -> bool {
+        if !self.peek.keyboard
+            && self
+                .selected
+                .is_some_and(|i| !self.layout.visible().contains(&i))
+        {
+            self.selected = None;
+        }
+
+        let target = self.target();
+        self.peek.scrolled(target);
+        self.feedback.track(target, now)
+    }
+}

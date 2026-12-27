@@ -6,22 +6,24 @@ Stilra’s Wayland compositor owns windows, input and rendering.
 
 | Directory | Ownership |
 | --- | --- |
-| `packages/` | Compositor and apps, grouped by component |
+| `packages/` | Compositor and apps by component |
 | `libs/` | Shared platform, protocol, UI, services (`protocols`: XML) |
-| `tools/` | Development commands, benchmarks and launchers |
+| `tools/` | Development commands, benchmarks, launchers |
 | `tools/scripts/`, `nix/` | Thin wrappers over `stilra-dev`, packaging, system integration |
 
-`packages/stilra-wm/main` connects clients, devices, services: `handlers` and `backend` use `commit`, `render` and `capture`; those use `state` (`check-structure`). `wm-*` crates split subsystems, session, flow-client. Rendering uses Vulkan (software: lavapipe). Owners: [source map](../reference/source-map.md).
+`packages/stilra-wm/main` connects clients, devices, services: `handlers` and `backend` use `commit`, `render` and `capture`; those use `state` (`check-structure`). `wm-*` crates split subsystems, session, flow-client, journeys. Rendering uses Vulkan (software: lavapipe). Owners: [source map](../reference/source-map.md).
 
 ## Contracts
 
-Packages use their component and libraries. Libraries use their own or lower layers. Tools depend only on tools. See [tiers and exceptions](../../tools/dev/src/checks/crates.rs).
+Packages use their component and libraries. Library dependencies run laterally or downward. Tools use only tools. [Tiers and exceptions](../../tools/dev/src/checks/crates.rs).
 
-Confine unsafe to `sys*` wrappers. `stilra-dbus` drops forged answers. Use `stilra-log` for operators. Never copy across components. Gate overrides and virtual clocks behind test switches; exclude from releases. Fuzz crates stay standalone ([hardening](hardening.md)). Development builds use one `dev` profile (opt-level 1 dependencies, macros 0, no ThinLTO), workspace feature unification, pinned nightly; releases and Nix use the stable pin ([checks](checks.md)).
+Confine unsafe to `sys*` wrappers. `stilra-dbus` drops forged answers. Use `stilra-log` for operators. Never copy across components. Test switches exclude overrides, virtual clocks and mount fixtures from releases. Fuzz crates stay standalone ([hardening](hardening.md)). Development shares `dev` (dependencies 1, macros 0, no ThinLTO), unified features and pinned nightly. `stilra-host` inherits `dev`. Releases/Nix pin stable ([checks](checks.md)).
 
-Harnesses reuse `stilra-test`; journeys drive `journey-wm`. `stilra-trace`/`stilra-microbench`: benches. `stilra-sys`: identities, counters, `user_paths`, lazy SHM, idle-parked watchdog; `sys-{dmabuf,net,proc}`: rarities (lazy pixel pool).
+Harnesses reuse `stilra-test`; journeys drive `journey-wm`. `stilra-trace`/`stilra-microbench`/`stilra-fixtures`: benches. `stilra-sys`: `device_number`, identities, counters, `user_paths`, lazy SHM (host pages), idle-parked watchdog; `sys-{dmabuf,net,proc}`: rarities (lazy pixel pool).
 
-Reuse implementations; record verdicts in [dependency register](../../tools/scripts/checks/baselines/dependency-register.toml); `check-deps` checks lockfile agreement. Third-party crates need proof own code cannot be faster. Profiles name packages.
+Synchronize each DMA-BUF backing. `stilra-time` handles year-crossing transitions.
+
+Reuse implementations. Compare JSON integers exactly. Record [dependency verdicts](../../tools/scripts/checks/baselines/dependency-register.toml). `check-deps` verifies lockfile agreement. Prove local code cannot outperform third-party crates. Profiles name packages.
 
 Preferences: [configuration](../usage/configuration.md) or Home Manager; credentials, temporary state stay with their service.
 
@@ -35,16 +37,16 @@ Pair `MenuStack::size_in` with `scroll_at`.
 | --- | --- |
 | Window / desktop surface | `App::window` / `App::layer` |
 | Multiple surfaces | `Runtime`, `LayerViews` |
-| Reusable viewer | `ImageLoader`, `cancel` on close |
+| Reusable viewer | [`ImageLoader`](../../libs/facade/app/src/image_view/tests.rs), [`cancel`](../../libs/facade/app/src/image_view/prefetch/tests.rs) on close |
 | Settings | `Runtime::watch_config` |
-| Services | [D-Bus helpers](../../libs/facade/app/src/system_bus.rs) |
+| Services | [D-Bus helpers](../../libs/facade/app/runtime/src/system_bus.rs) |
 
-[`stilra-ui`](../../libs/toolkit/ui/src) owns widgets, layout, paint, input, focus, selection and transitions. Apps own [state/actions](design.md). [`stilra-ui-core`](../../libs/toolkit/ui-core/src) provides painting, text and input through `stilra-ui` re-exports.
+[`stilra-ui`](../../libs/toolkit/ui/src) owns widgets, layout, paint, input, focus, selection and transitions. Apps own [state/actions](design.md). [`stilra-ui-core`](../../libs/toolkit/ui-core/src) provides painting, text and input via `stilra-ui` re-exports.
 `SectionList::open_amount` synchronizes `TreeRow` disclosures with layout.
 Pair `paint_checked_link` with `checked_link_height` for two-line destinations.
-`ScrollWindow::with_height` handles partial uniform rows. Use `ScrollDriver` for variable layouts. Share `scroll::thumb` for painting and dragging.
+`ScrollWindow::with_height` handles partial uniform rows. `ScrollDriver` handles variable layouts. Share `scroll::thumb` for painting and dragging.
 `NotificationCard::reply_with_focus` preserves drafts across focus changes.
-Name key codes from `stilra-input`. Filter untrusted names with `stilra_announce`.
+Use keycodes from `stilra-input`. Filter untrusted names with `stilra_announce`.
 `Icons::preload` and `Hold` cap icon waits at 100 ms. Misses persist once.
 
 Captures spill (`profile-capture-spill`). `PropertyRow` and `SettingsGroup::property` expose values. `CopyStatus` times `CopyFeedback` after `Clipboard::copy`. `Row::leading_insets` and `reserve_right` align columns. `Theme::positive()` and `Theme::error_text()` adapt colors. Panel services share `ServiceCard`.

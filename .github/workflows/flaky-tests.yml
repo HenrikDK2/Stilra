@@ -13,9 +13,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
-
 jobs:
   repeat-tests:
     runs-on: ubuntu-24.04
@@ -33,26 +30,17 @@ jobs:
         with:
           apt: bubblewrap apparmor apparmor-profiles
           nix: 'true'
+          cachix-token: ${{ (github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main') && secrets.CACHIX_AUTH_TOKEN || '' }}
           devshell: 'true'
           tools: 'false'
-      - name: Enable the packaged Bubblewrap sandbox
-        run: |
-          sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
-            /etc/apparmor.d/bwrap-userns-restrict
-          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
-          mkdir -p "$RUNNER_TEMP/host-tools"
-          ln -s /usr/bin/bwrap "$RUNNER_TEMP/host-tools/bwrap"
-      - name: Give the tests a DMA-BUF device
-        run: |
-          # Some runner kernels have the driver built in: the device is there, without a module.
-          [[ -c /dev/udmabuf ]] || sudo modprobe udmabuf
-          sudo chown "$(id -u):$(id -g)" /dev/udmabuf
-          sudo chmod 0600 /dev/udmabuf
+      - uses: ./.github/actions/test-host
       - name: Restore the build
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             .target
+            !.target/logs
+            !.target/nextest
             ~/.cargo/registry
             ~/.cargo/git
           key: flaky-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'rust-toolchain.toml', 'nix/rust-toolchain.toml') }}
@@ -69,56 +57,85 @@ jobs:
       - name: Run the tests five times
         shell: bash tools/scripts/dev/run --tee ci-flaky-run-tests -- bash --noprofile --norc -euo pipefail {0}
         run: |
-          mkdir -p "$RUNNER_TEMP/flaky"
+          mkdir "$RUNNER_TEMP/flaky"
+          cp .config/nextest.toml .target/test-flaky.toml
+          printf '\n[store]\ndir = ".target/nextest"\n[profile.default.junit]\npath = "attempt.xml"\n' >> .target/test-flaky.toml
+          report=.target/nextest/default/attempt.xml
           for run in 1 2 3 4 5; do
+            rm -f .target/logs/test-crates.log "$report"
             code=0
             $ND bash -euo pipefail -c '
               export PATH="$RUNNER_TEMP/host-tools:$PATH"
-              exec tools/scripts/dev/stilra-dev test-crates --no-doc --no-cache
+              exec tools/scripts/dev/stilra-dev test-crates --no-doc --no-cache --config-file "$PWD/.target/test-flaky.toml"
             ' || code=$?
             echo "$code" > "$RUNNER_TEMP/flaky/run-$run.status"
-            cp .target/logs/test-crates.log "$RUNNER_TEMP/flaky/run-$run.log"
+            if [[ -s .target/logs/test-crates.log ]]; then
+              mv .target/logs/test-crates.log "$RUNNER_TEMP/flaky/run-$run.log"
+            fi
+            if [[ -s "$report" ]]; then
+              mv "$report" "$RUNNER_TEMP/flaky/run-$run.xml"
+            fi
           done
       - name: Summarize tests that failed in some runs
         if: always()
         shell: bash tools/scripts/dev/run --tee ci-flaky-summarize -- bash --noprofile --norc -euo pipefail {0}
         run: |
           python3 - <<'PY'
-          import collections, os, pathlib, re, sys
+          import collections, os, pathlib, sys
+          import xml.etree.ElementTree as ET
           root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'flaky'
-          ansi = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
-          line = re.compile(r'^\s*(FAIL|TIMEOUT|SIGSEGV|SIGABRT|SIGKILL|ABORT)\s+\[[^\]]*\]\s+(?:\(\s*\d+/\s*\d+\)\s+)?(\S.*?)\s*$')
-          runs = sorted(root.glob('run-*.status'), key=lambda p: int(p.stem.split('-')[1]))
+          attempts = set()
           counts = collections.Counter()
+          selected = None
           notes = []
-          for status in runs:
-              name = status.stem
-              code = status.read_text().strip()
-              failed = set()
-              for raw in (root / f'{name}.log').read_text(errors='replace').splitlines():
-                  match = line.match(ansi.sub('', raw))
-                  if match:
-                      failed.add(match.group(2))
-              counts.update(failed)
-              if code != '0' and not failed:
-                  notes.append(f'{name}: exit {code} with no test failures parsed; see the logs artifact')
-          total = len(runs)
-          flaky = sorted(t for t, n in counts.items() if n < total)
-          consistent = sorted(t for t, n in counts.items() if n == total)
+          for index in range(1, 6):
+              name = f'run-{index}'
+              try:
+                  code = int((root / f'{name}.status').read_text())
+                  if not (root / f'{name}.log').stat().st_size:
+                      raise ValueError('empty log')
+                  report = ET.parse(root / f'{name}.xml').getroot()
+                  uid = report.attrib['uuid']
+                  if not uid or uid in attempts:
+                      raise ValueError('missing or repeated run ID')
+                  results = {}
+                  for case in report.iter('testcase'):
+                      if case.find('skipped') is not None:
+                          continue
+                      key = (case.attrib['classname'], case.attrib['name'])
+                      if key in results:
+                          raise ValueError(f'duplicate test {key}')
+                      results[key] = case.find('error') is not None or case.find('failure') is not None
+                  if not results or len(results) + int(report.attrib['skipped']) != int(report.attrib['tests']):
+                      raise ValueError('empty or incomplete result set')
+                  if selected is not None and selected != results.keys():
+                      raise ValueError('different test selection')
+                  selected = set(results)
+                  attempts.add(uid)
+                  counts.update(' '.join(t) for t, failed in results.items() if failed)
+                  if code and not any(results.values()):
+                      notes.append(f'{name}: exit {code} without a failing test')
+              except (OSError, KeyError, ValueError, ET.ParseError) as error:
+                  notes.append(f'{name}: {error}')
+          total = len(attempts)
+          flaky = sorted(t for t, n in counts.items() if total == 5 and n < total)
+          consistent = sorted(t for t, n in counts.items() if total == 5 and n == total)
           out = [f'## Flaky test scan', '', f'Completed runs: {total}', '']
+          if total != 5:
+              out.append('Incomplete evidence. Flakiness cannot be determined.')
           out.append('### Failed in some runs, passed in others')
           out += ([f'- `{t}`: failed {counts[t]} of {total}' for t in flaky] or ['None.'])
           out += ['', '### Failed in every run (consistent, not flaky)']
           out += ([f'- `{t}`: failed {total} of {total}' for t in consistent] or ['None.'])
           if notes:
-              out += ['', '### Runs without parsed failures'] + [f'- {n}' for n in notes]
+              out += ['', '### Invalid or missing evidence'] + [f'- {n}' for n in notes]
           summary = os.environ.get('GITHUB_STEP_SUMMARY')
           text = '\n'.join(out) + '\n'
           if summary:
               with open(summary, 'a', encoding='utf-8') as handle:
                   handle.write(text)
           print(text)
-          if total != 5 or any(code != '0' for code in (s.read_text().strip() for s in runs)):
+          if total != 5 or notes or counts:
               sys.exit(1)
           PY
       - name: Preserve flaky test logs

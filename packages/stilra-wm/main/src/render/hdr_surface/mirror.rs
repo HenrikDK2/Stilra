@@ -1,7 +1,6 @@
 //! SDR shadow of an HDR surface image, painted by the fallback composite.
-use super::{Image, pixels};
+use super::Image;
 use crate::state::PixelStorage;
-use stilra_color::ColorDescription;
 use stilra_sys_dmabuf::pool::Pool;
 use stilra_sys_pixels::color_hdr::{words, words_mut};
 use wm_core::layout::Rect;
@@ -31,13 +30,15 @@ pub(super) fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Op
         ten_bit,
         alpha,
     } = shadow;
-    let rows = pixels::Output::get(
-        &mut image.fallback,
-        image.source,
-        ColorDescription::default(),
-        ten_bit,
-        stilra_color::Options::default(),
-    );
+    if image
+        .fallback
+        .as_ref()
+        .is_none_or(|(ten, _)| *ten != ten_bit)
+    {
+        image.fallback = Some((ten_bit, super::pixels::sdr_rows(&image.source, ten_bit)));
+    }
+
+    let (_, rows) = image.fallback.as_ref().unwrap();
     let first_row = area.y as usize;
     let end_row = (area.y + area.h) as usize;
 

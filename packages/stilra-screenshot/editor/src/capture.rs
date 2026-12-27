@@ -29,10 +29,12 @@ impl Editor {
                 .as_ref()
                 .filter(|selection| selection.confirmed)
                 .map(|selection| Target::Region(selection.output)),
-            Mode::Output => self
-                .pointer
-                .or(self.target)
-                .map(|(id, _)| Target::Screen(id)),
+            Mode::Output => screen_target(
+                self.focus.and(self.focus_owner),
+                self.pointer,
+                self.seat.keyboard_focus(),
+                self.target,
+            ),
             Mode::Window => self
                 .target_window()
                 .map(|(id, window)| Target::Window(id, window.clone())),
@@ -50,8 +52,8 @@ impl Editor {
 
         self.controls.options = OptionsMenu::Closed;
         self.focus = None;
-        let delay =
-            u64::from(self.controls.delay) * 1_000_000_000 / u64::from(stilra_os::time::scale());
+        let delay = u64::from(self.controls.delay) * 1_000_000_000
+            / u64::from(stilra_os_api::time::scale());
 
         let at = (delay != 0 || self.controls.pointer).then(|| monotonic_ns() + delay);
 
@@ -82,6 +84,7 @@ impl Editor {
 
         match self.capture_selection(target, refresh) {
             Ok(()) => {
+                self.previous_crop = None;
                 self.controls.stage = Stage::Annotation;
             }
             Err(error) => self.action_failed("capture", None, error.as_ref()),
@@ -124,4 +127,37 @@ impl Editor {
 
         Ok(())
     }
+}
+
+fn screen_target(
+    owner: Option<u32>,
+    pointer: Option<(u32, crate::Point)>,
+    keyboard: Option<u32>,
+    last: Option<(u32, crate::Point)>,
+) -> Option<Target> {
+    owner
+        .or_else(|| pointer.map(|p| p.0))
+        .or(keyboard)
+        .or_else(|| last.map(|p| p.0))
+        .map(Target::Screen)
+}
+
+#[test]
+fn keyboard_screen_precedes_old_pointer_target() {
+    assert!(matches!(
+        screen_target(Some(7), Some((1, (0, 0))), Some(1), None),
+        Some(Target::Screen(7))
+    ));
+    assert!(matches!(
+        screen_target(None, None, Some(7), None),
+        Some(Target::Screen(7))
+    ));
+    assert!(matches!(
+        screen_target(None, None, Some(7), Some((2, (0, 0)))),
+        Some(Target::Screen(7))
+    ));
+    assert!(matches!(
+        screen_target(None, Some((1, (0, 0))), Some(7), None),
+        Some(Target::Screen(1))
+    ));
 }

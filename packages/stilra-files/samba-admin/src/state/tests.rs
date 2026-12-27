@@ -1,6 +1,6 @@
 use super::*;
 use std::cell::Cell;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 use stilra_samba_admin::folder::Identity;
 
 fn request(old: &str, new: &str) -> Change {

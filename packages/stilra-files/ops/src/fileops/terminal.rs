@@ -11,8 +11,9 @@ use std::{
     process::{Command, ExitStatus},
 };
 
-use stilra_desktop::Launch;
-use stilra_os::{file_uri, mountinfo, permissions::verified_tool};
+use stilra_desktop_entries::Launch;
+use stilra_file_uri as file_uri;
+use stilra_os_files::{mountinfo, permissions::verified_tool};
 use stilra_sys::event::SignalWatch;
 
 use super::Stamp;

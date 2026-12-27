@@ -196,3 +196,18 @@ fn truncated_unsealed_probe_is_rejected() {
         None
     );
 }
+
+#[stilra_unit::test]
+fn too_small_for_a_corner_probe_does_not_create_a_readback_key() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let small = &mut state.surfaces[1];
+    small.x.window = Some(7);
+    small.image.alpha = true;
+    small.image.w = 8;
+    small.image.h = 8;
+    small.image.upload.lazy = true;
+    assert!(small.has_pixel_corners());
+    assert!(Corners::probe_area(small).is_none());
+    assert!(state.detect_corners(1, None) == Corners::default());
+    assert!(state.surfaces[1].decoration.corner_key.is_none());
+}

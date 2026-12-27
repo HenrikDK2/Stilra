@@ -55,33 +55,39 @@ pub(super) fn run(
         image: None,
         targets: Vec::new(),
         operation: None,
+        outcome: Completion::default(),
     };
 
+    let mut cancelling = false;
     loop {
         match poll.wait()? {
             BUS => service.bus_ready()?,
             MOUNTS => service.refresh()?,
             CANCEL => {
                 poll.unwatch(cancel.as_fd())?;
-
-                if !service.operation.as_ref().is_some_and(|job| job.writing) {
-                    service.updates.send(Update::Cancelled);
-                    break;
-                }
+                cancelling = true;
             }
             SHUTDOWN => break,
             REQUEST => {
                 service.commands.wake.read()?;
 
-                for request in requests.try_iter() {
-                    if let Err(error) = service.request(request) {
-                        service.fail(error.to_string());
-                    }
-                }
+                service.receive_requests(&requests);
             }
             _ => unreachable!("no other token is watched"),
         }
 
+        if cancelling {
+            let writing = service.operation.as_ref().is_some_and(|job| job.writing);
+            if !writing {
+                // A new eject may already be queued behind a completed write. Admit
+                // its acknowledgement before deciding whether cancellation is a duplicate.
+                service.receive_requests(&requests);
+            }
+
+            if service.outcome.cancel(service.updates, writing) {
+                break;
+            }
+        }
         poll.interest(service.bus.as_fd(), BUS, true, service.bus.wants_write())?;
     }
 
@@ -97,6 +103,7 @@ struct Worker<'a> {
     image: Option<Arc<Image>>,
     targets: Vec<Target>,
     operation: Option<Operation>,
+    outcome: Completion,
 }
 
 impl Drop for Worker<'_> {
@@ -119,7 +126,7 @@ impl Worker<'_> {
             }
 
             if let Err(error) = self.reply(message) {
-                self.fail(error.to_string());
+                self.fail(error);
             }
         }
 
@@ -143,11 +150,19 @@ impl Worker<'_> {
                 operation.unplugged = true;
                 self.cancel.request();
             } else {
-                self.fail("Target drive was unplugged".into());
+                self.fail(io::Error::other("Target drive was unplugged"));
             }
         }
 
         Ok(())
+    }
+
+    fn receive_requests(&mut self, requests: &mpsc::Receiver<Request>) {
+        for request in requests.try_iter() {
+            if let Err(error) = self.request(request) {
+                self.fail(error);
+            }
+        }
     }
 
     fn request(&mut self, request: Request) -> io::Result<()> {
@@ -159,18 +174,15 @@ impl Worker<'_> {
             }
             Request::Written(result) => {
                 self.bus_ready()?;
-                let disconnected = self.operation.take().is_some_and(|job| job.unplugged);
-
-                if disconnected {
-                    self.fail("Target drive was unplugged".into());
-                } else if self.cancel.check().is_err() {
-                    self.updates.send(Update::Cancelled);
-                } else {
-                    result?;
-                    self.updates.send(Update::Done);
+                if let Some(operation) = self.operation.take_if(|job| job.writing) {
+                    self.outcome
+                        .written(self.updates, result, operation.unplugged, self.cancel);
                 }
             }
-            Request::Flash(target) if self.operation.is_none() && self.cancel.check().is_ok() => {
+            Request::Flash(target) if self.operation.is_none() => {
+                if !self.outcome.start(self.cancel) {
+                    return Ok(());
+                }
                 let image = self
                     .image
                     .as_ref()
@@ -178,7 +190,10 @@ impl Worker<'_> {
                 self.operation = Some(Operation::flash(target, image));
                 self.advance()?;
             }
-            Request::Eject(target) if self.operation.is_none() && self.cancel.check().is_ok() => {
+            Request::Eject(target) if self.operation.is_none() => {
+                if !self.outcome.start(self.cancel) {
+                    return Ok(());
+                }
                 self.operation = Some(Operation::eject(target));
                 self.advance()?;
             }
@@ -222,7 +237,7 @@ impl Worker<'_> {
 
         if operation.ejecting {
             self.operation = None;
-            self.updates.send(Update::Ejected);
+            self.outcome.send(self.updates, Update::Ejected);
         } else {
             let target = operation.take_file(message, &self.client.mirror)?;
             let image = self
@@ -247,8 +262,66 @@ impl Worker<'_> {
         Ok(())
     }
 
-    fn fail(&mut self, message: String) {
+    fn fail(&mut self, error: io::Error) {
         self.operation = None;
-        self.updates.send(Update::Failed(message));
+        let update = if error.kind() == io::ErrorKind::Interrupted && self.cancel.check().is_err() {
+            Update::Cancelled
+        } else {
+            Update::Failed(error.to_string())
+        };
+
+        self.outcome.send(self.updates, update);
     }
 }
+
+#[derive(Default)]
+struct Completion {
+    sent: bool,
+}
+
+impl Completion {
+    fn start(&mut self, cancel: &Cancel) -> bool {
+        self.sent = false;
+        cancel.check().is_ok()
+    }
+
+    fn send(&mut self, updates: &Sender<Update>, update: Update) {
+        if !self.sent {
+            self.sent = true;
+            updates.send(update);
+        }
+    }
+
+    fn cancel(&mut self, updates: &Sender<Update>, writing: bool) -> bool {
+        if writing {
+            return false;
+        }
+
+        self.send(updates, Update::Cancelled);
+        true
+    }
+
+    fn written(
+        &mut self,
+        updates: &Sender<Update>,
+        result: io::Result<()>,
+        unplugged: bool,
+        cancel: &Cancel,
+    ) {
+        let update = if unplugged {
+            Update::Failed("Target drive was unplugged".into())
+        } else if cancel.check().is_err() {
+            Update::Cancelled
+        } else {
+            match result {
+                Ok(()) => Update::Done,
+                Err(error) => Update::Failed(error.to_string()),
+            }
+        };
+
+        self.send(updates, update);
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,6 +1,6 @@
 //! Whether a validated build may take the fast path: only the reviewed, pinned graph does.
 
-use crate::graph::{LIBRARIES, PIN, config, dependencies, is_config};
+use crate::graph::{LIBRARIES, NESTED_MEMBERS, PIN, config, dependencies, is_config};
 use crate::inputs::Env;
 use crate::json::Json;
 use crate::py::{self, join1};
@@ -8,7 +8,7 @@ use crate::{Error, field};
 use std::collections::HashSet;
 
 /// Cargo variables that cannot change what a build produces, or whose effect the stamp records.
-/// `tools/scripts/dev/dev` sets the job count and `bin/run` the progress bar: refusing them would
+/// `tools/scripts/dev/dev` sets the job count and `just run` the progress bar: refusing them would
 /// refuse the fast path inside the dev shell.
 const ALLOWED: [&str; 9] = [
     "CARGO_HOME",
@@ -107,6 +107,7 @@ fn workspace_supported(root: &[u8]) -> Result<bool, Error> {
     let unsupported = members.iter().any(|member| {
         *member != b"packages/*/*"
             && *member != b"libs/*/*"
+            && !NESTED_MEMBERS.iter().any(|path| path.as_bytes() == *member)
             && !member.starts_with(b"tools/")
             && !library(member)
     });

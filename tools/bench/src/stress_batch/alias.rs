@@ -31,8 +31,8 @@ fn lenth(pairs: &[(usize, usize, f64)]) -> f64 {
 }
 
 /// Aliases beyond 1.5 noise SE and at least 1% of the mean, from the non-center runs of `obs`.
-pub fn ambiguous(obs: &[Obs]) -> Vec<Alias> {
-    let runs: Vec<&Obs> = obs.iter().filter(|o| !o.center).collect();
+pub fn ambiguous(obs: &[Obs<'_>]) -> Vec<Alias> {
+    let runs: Vec<&Obs<'_>> = obs.iter().filter(|o| !o.center).collect();
     let n = runs.len() as f64;
     let Some(first) = runs.first() else {
         return Vec::new();
@@ -114,32 +114,33 @@ pub(super) mod tests {
     use super::*;
 
     /// Noise-free responses for `runs`: `f` maps the ±1 switch states to a value.
-    pub fn screen_obs(runs: &[Run], value_of: impl Fn(&[f64]) -> f64) -> Vec<Obs> {
+    pub fn screen_obs(runs: &[Run], value_of: impl Fn(&[f64]) -> f64) -> Vec<Obs<'_>> {
         runs.iter()
             .map(|run| {
                 let s: Vec<f64> = run.on.iter().map(|v| sign(*v)).collect();
                 Obs {
                     value: value_of(&s),
                     center: run.center,
-                    on: run.on.clone(),
+                    on: &run.on,
+                    one_factor: false,
                 }
             })
             .collect()
     }
 
-    fn screen(value_of: impl Fn(&[f64]) -> f64) -> Vec<Obs> {
-        screen_obs(&build(Kind::Pb, 8, 1, 3).unwrap(), value_of)
-    }
-
     #[test]
     fn real_main_effects_alone_are_not_ambiguous() {
-        let obs = screen(|s| 100.0 - 5.0 * s[0] - 2.0 * s[3] + 0.001 * s[1]);
+        let design = build(Kind::Pb, 8, 1, 3).unwrap();
+        let obs = screen_obs(&design, |s| 100.0 - 5.0 * s[0] - 2.0 * s[3] + 0.001 * s[1]);
         assert!(ambiguous(&obs).is_empty());
     }
 
     #[test]
     fn a_hidden_interaction_is_reported_against_the_switches_it_aliases() {
-        let obs = screen(|s| 100.0 - 5.0 * s[0] + 6.0 * s[1] * s[2] + 0.01 * s[3]);
+        let design = build(Kind::Pb, 8, 1, 3).unwrap();
+        let obs = screen_obs(&design, |s| {
+            100.0 - 5.0 * s[0] + 6.0 * s[1] * s[2] + 0.01 * s[3]
+        });
         let found = ambiguous(&obs);
         assert!(!found.is_empty());
         // The residual contrast spreads over every column the interaction partly aliases to.

@@ -1,7 +1,7 @@
 //! A click gives the panel keyboard focus before the button is released.
 //! Keep the previous window's opening sequence for that one dock click.
 
-use super::{Desktop, Toplevel};
+use super::{Desktop, Toplevel, actions::AppIds};
 use crate::rail::widgets::Rail;
 use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
 
@@ -25,7 +25,7 @@ impl Rail {
                 self.pressed_window = self
                     .hit(x.floor() as i32, y.floor() as i32)
                     .and_then(|index| self.app_at(index))
-                    .and_then(|app| desktop.active_sequence(&app.ids));
+                    .and_then(|app| desktop.active_sequence(&AppIds::new(&app.ids)));
             }
             PointerEvent::Button {
                 button: BUTTON_LEFT,
@@ -49,12 +49,10 @@ impl Desktop {
     }
 
     // Done is per window, so active flags may overlap until the next event.
-    fn active_sequence(&self, ids: &[String]) -> Option<u64> {
-        self.windows
-            .values()
-            // perf-ok: small bounded `ids`; linear scan beats building an index
-            .filter(|w| w.active && ids.contains(&w.app))
-            .map(|w| w.seq)
+    fn active_sequence(&self, ids: &AppIds<'_>) -> Option<u64> {
+        self.matching_windows(ids)
+            .filter(|window| window.active)
+            .map(|window| window.seq)
             .min()
     }
 
@@ -64,21 +62,22 @@ impl Desktop {
         forward: bool,
         origin: Option<u64>,
     ) -> Option<&Toplevel> {
+        let ids = AppIds::new(ids);
         // A newer activation wins. An absent or regrouped anchor starts at the first window.
         let anchor = self
-            .active_sequence(ids)
+            .active_sequence(&ids)
             .or_else(|| origin.filter(|_| !self.windows.values().any(|w| w.active)));
-        let Some(active) = anchor.filter(|seq| self.matching_windows(ids).any(|w| w.seq == *seq))
+        let Some(active) = anchor.filter(|seq| self.matching_windows(&ids).any(|w| w.seq == *seq))
         else {
-            return self.matching_windows(ids).min_by_key(|w| w.seq);
+            return self.matching_windows(&ids).min_by_key(|w| w.seq);
         };
 
         // Prefer the nearest window in the requested direction, then wrap.
         if forward {
-            self.matching_windows(ids)
+            self.matching_windows(&ids)
                 .min_by_key(|w| (w.seq <= active, w.seq))
         } else {
-            self.matching_windows(ids)
+            self.matching_windows(&ids)
                 .max_by_key(|w| (w.seq < active, w.seq))
         }
     }

@@ -72,19 +72,16 @@ pub(super) fn lookup(table: &[f32], values: __m256) -> __m256 {
     }
 }
 
-/// Encode linear light to rounded 10-bit PQ codes. Takes the bin's first
-/// sample without interpolation: a PQ10 code changes by less than one across
-/// a ten-mantissa-bit bin.
+/// Match scalar interpolation at bin boundaries, saturating beyond the last sample.
 #[target_feature(enable = "avx2")]
 pub(super) fn encode_code(table: &[f32], light: __m256) -> __m256i {
-    // Zero must be the second operand: x86 vmaxps returns the second operand when
-    // the first is NaN, mapping NaN and negative inputs to 0.0.
     let bits = _mm256_castps_si256(_mm256_max_ps(light, _mm256_setzero_ps()));
-    let index = clamp_bin(table_bin(bits), table.len() - 1);
-
-    // SAFETY: index is clamped to the nonempty encode table.
-    let encoded = unsafe { _mm256_i32gather_ps::<GATHER_SCALE>(table.as_ptr(), index) };
-
+    let above = _mm256_cmpgt_epi32(table_bin(bits), _mm256_set1_epi32((table.len() - 2) as i32));
+    let encoded = _mm256_blendv_ps(
+        lookup(table, light),
+        _mm256_set1_ps(table[table.len() - 1]),
+        _mm256_castsi256_ps(above),
+    );
     _mm256_cvttps_epi32(_mm256_add_ps(
         _mm256_mul_ps(encoded, _mm256_set1_ps(CODE_MAX_10)),
         _mm256_set1_ps(0.5),

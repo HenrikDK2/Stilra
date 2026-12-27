@@ -6,9 +6,11 @@ use stilra_app::{Size, text_field::Credential, wl::Scale};
 use stilra_ui::Rect;
 use stilra_wlclient::OutputId;
 
+mod handoff;
 mod motion;
 mod pointer;
 mod screen;
+pub use handoff::Handoff;
 pub use motion::{AccountFrame, AccountMotion};
 pub use pointer::PointerPaint;
 pub use screen::{Screen, Surface};

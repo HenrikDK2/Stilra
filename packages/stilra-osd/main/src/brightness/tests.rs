@@ -52,3 +52,29 @@ fn successful_latest_target_supersedes_an_earlier_failure() {
     assert_eq!(sent.recv().unwrap(), 2);
     assert!(!pending.lock().unwrap().failed);
 }
+
+#[test]
+fn idle_writer_refreshes_external_changes_before_stepping() {
+    let root = std::env::temp_dir().join(format!("osd-light-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let device = root.join("panel");
+    std::fs::create_dir(&device).unwrap();
+    std::fs::write(device.join("max_brightness"), "100").unwrap();
+    std::fs::write(device.join("brightness"), "20").unwrap();
+
+    let light = Backlight::builder()
+        .requested_level()
+        .discover(&root)
+        .unwrap();
+    let (send, recv) = channel();
+    let writer = Writer::new(move |raw| {
+        send.send(raw).unwrap();
+        Ok(())
+    })
+    .unwrap();
+    let mut brightness = Brightness(Some((light, writer)));
+    std::fs::write(device.join("brightness"), "70").unwrap();
+    assert!(brightness.change(&Command::BrightnessUp).is_some());
+    assert_eq!(recv.recv().unwrap(), 75);
+    std::fs::remove_dir_all(root).unwrap();
+}

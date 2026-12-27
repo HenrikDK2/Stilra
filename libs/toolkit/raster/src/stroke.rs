@@ -9,6 +9,7 @@ use crate::{
 pub enum Cap {
     Round,
     Butt,
+    Square,
 }
 
 /// Scratch buffers reused across `Mask::stroke` calls.
@@ -65,6 +66,7 @@ struct StrokeStyle {
     /// Largest angle one line segment of a round join may span.
     max_angle: f64,
     cap: Cap,
+    command_end: usize,
 }
 
 /// Order in which one side of a contour's outline is traced.
@@ -175,7 +177,7 @@ fn round_join_arc(
     };
     let start_angle = start_normal.1.atan2(start_normal.0);
 
-    for step in 1..steps {
+    for step in 1..steps.min(style.command_end.saturating_sub(outline.commands.len())) {
         let angle = start_angle + turn * step as f64 / steps as f64;
         let (sin, cos) = angle.sin_cos();
         let (x, y) = offset(center, (cos, sin), style.radius);
@@ -186,7 +188,15 @@ fn round_join_arc(
 /// Trace one side of the stroke outline along `contour` in `direction`.
 fn trace_side(outline: &mut Path, contour: &Contour<'_>, direction: Direction, style: StrokeStyle) {
     let first = contour.point(0, direction);
-    let (x, y) = offset(first, contour.segment(0, direction).normal, style.radius);
+    let normal = contour.segment(0, direction).normal;
+    let square = !contour.closed && style.cap == Cap::Square;
+    let start = if square {
+        (normal.0 + normal.1, normal.1 - normal.0)
+    } else {
+        normal
+    };
+
+    let (x, y) = offset(first, start, style.radius);
 
     // The backward side of an open contour continues the forward subpath.
     if direction == Direction::Backward && !contour.closed {
@@ -198,12 +208,17 @@ fn trace_side(outline: &mut Path, contour: &Contour<'_>, direction: Direction, s
     let last = contour.last();
 
     for step in 1..contour.points.len() {
+        if outline.commands.len() >= style.command_end {
+            return;
+        }
         let center = contour.point(step, direction);
         let before = contour.segment(step - 1, direction);
 
         if !contour.closed && step == last {
             // Open end: stop square; a round cap is added separately.
-            let (x, y) = offset(center, before.normal, style.radius);
+            let n = before.normal;
+            let end = if square { (n.0 - n.1, n.1 + n.0) } else { n };
+            let (x, y) = offset(center, end, style.radius);
             outline.line_to(x, y);
         } else {
             let after = contour.segment(step, direction);
@@ -269,6 +284,19 @@ impl Mask {
     /// Centered stroke with round joins. Closed contours ignore cap style. Returns the
     /// columns that can have coverage; the others are clear.
     pub fn stroke(&mut self, path: &Path, width: f32, cap: Cap) -> std::ops::Range<usize> {
+        self.stroke_mapped(path, width, cap, |x, y| (x, y), |x, y| (x, y))
+    }
+
+    /// Flatten in device pixels, trace in the original coordinate system,
+    /// then map the completed outline back to the device.
+    pub fn stroke_mapped(
+        &mut self,
+        path: &Path,
+        width: f32,
+        cap: Cap,
+        to_local: impl Fn(f64, f64) -> (f64, f64),
+        to_device: impl Fn(f32, f32) -> (f32, f32),
+    ) -> std::ops::Range<usize> {
         let Scratch { stroke, scan, .. } = &mut **self.scratch.get_or_insert_default();
         let Stroke {
             points,
@@ -285,22 +313,47 @@ impl Mask {
         let radius = f64::from(width) * 0.5;
 
         if radius > 0. && radius.is_finite() {
-            let style = StrokeStyle {
-                radius,
-                max_angle: max_join_angle(radius),
-                cap,
-            };
-
+            let limited = scan.allowance.is_some();
             let mut budget = scan.allowance.unwrap_or(MAX_CURVE_POINTS);
-            let mut visited = 0;
-            contours(path, points, &mut budget, |contour_points, closed| {
-                visited += contour_points.len();
-                stroke_contour(outline, segments, contour_points, closed, style);
-            });
+            contours(path, points, &mut budget, |contour, closed, remaining| {
+                if limited {
+                    *remaining = remaining.saturating_sub(contour.len());
+                    if *remaining == 0 {
+                        return false;
+                    }
+                }
 
-            if scan.allowance.is_some() {
-                let charge = visited + outline.commands.len();
-                scan.allowance = Some(budget.saturating_sub(charge));
+                for point in contour.iter_mut() {
+                    *point = to_local(point.0, point.1);
+                }
+
+                let before = outline.commands.len();
+                let command_end = if limited {
+                    before.saturating_add(*remaining)
+                } else {
+                    usize::MAX
+                };
+
+                let style = StrokeStyle {
+                    radius,
+                    max_angle: max_join_angle(radius),
+                    cap,
+                    command_end,
+                };
+                stroke_contour(outline, segments, contour, closed, style);
+                if limited {
+                    *remaining = remaining.saturating_sub(outline.commands.len() - before);
+                }
+                !limited || *remaining > 0
+            });
+            if limited {
+                scan.allowance = Some(budget);
+            }
+
+            if scan.allowance == Some(0) {
+                outline.clear();
+            } else {
+                outline.map_points(to_device);
             }
         }
 

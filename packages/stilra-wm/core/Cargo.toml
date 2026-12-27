@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "wm-core"
 version.workspace = true
 edition.workspace = true
@@ -7,19 +8,23 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-stilra-log.workspace = true
-stilra-config = { workspace = true }
-stilra-input = { workspace = true }
-stilra-scale = { workspace = true }
-stilra-sys.workspace = true
-stilra-sys-display.workspace = true
-stilra-trace.workspace = true
+wm-core-api.workspace = true
+wm-settings.workspace = true
 
 [dev-dependencies]
+stilra-input.workspace = true
+stilra-scale.workspace = true
 stilra-test = { workspace = true }
 
 [features]
-input-trace = []
+input-trace = ["wm-core-api/input-trace"]
 
 [lib]
 doctest = false
+
+# Link integration modules together. Allocation probes require their own process.
+[[test]]
+name = "all"
+
+[[test]]
+name = "robustness"

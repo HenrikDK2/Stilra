@@ -3,6 +3,7 @@
 use super::{command, parse};
 use crate::perf::run::Completed;
 use std::ffi::OsStr;
+use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 
@@ -45,10 +46,28 @@ fn lookup(
         index.as_os_str(),
     ]);
     let result = clean(&injected).then(|| list(&index));
-    let _ = fs::remove_file(index);
-    result
-        .filter(|r| clean(r) && r.stdout.lines().any(|line| parse::build_id(line).is_some()))
-        .unwrap_or_else(|| list(data))
+    let cleanup = fs::remove_file(index)
+        .err()
+        .filter(|e| e.kind() != std::io::ErrorKind::NotFound);
+    let mut output =
+        if let Some(result) = result
+            .filter(|r| clean(r) && r.stdout.lines().any(|line| parse::build_id(line).is_some()))
+        {
+            result
+        } else {
+            let mut original = list(data);
+            write!(original.stderr,
+            "\nbuild-id fallback to original recording after incomplete index (inject exit {}): {}",
+            injected.returncode,
+            injected.stderr.trim()
+        ).expect("writing to a String");
+            original
+        };
+
+    if let Some(error) = cleanup {
+        write!(output.stderr, "\nindex cleanup failed: {error}").expect("writing to a String");
+    }
+    output
 }
 
 fn clean(result: &Completed) -> bool {
@@ -138,6 +157,7 @@ mod tests {
                 }
             });
             assert_eq!(result.stdout, "original");
+            assert!(result.stderr.contains("fallback"));
             assert_eq!(fs::read(&data).unwrap(), b"recording");
         }
     }

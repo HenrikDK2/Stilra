@@ -3,7 +3,7 @@
 use super::{Image, Origin, Policy, image};
 use std::sync::{Arc, RwLock};
 use wayland_server::{Client, Resource};
-use wm_core::config::{App, Direct};
+use wm_settings::config::{App, Direct};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Access {

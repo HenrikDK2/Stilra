@@ -1,0 +1,95 @@
+//! The overview chrome and the workspace thumbnail layer behind it.
+use super::{CHROME_TEXTURE, PreviewLayout};
+use crate::render::{
+    animated::Placement,
+    gpu::scene::{self, area, visible},
+    overview::Scene,
+};
+use std::io::Result;
+use stilra_sys_vulkan::vk::{LayerImage, Paint, Uploads};
+use wm_core::layout::Rect;
+
+const PREVIEWS: u32 = 2;
+
+pub(super) fn draw(
+    desktop: &Scene<'_>,
+    uploads: &mut Uploads<'_>,
+    rect: Rect,
+    preview_cache: Option<&mut Option<PreviewLayout>>,
+) -> Result<LayerImage> {
+    let mut layout = PreviewLayout::default();
+    for (slot, preview) in layout.iter_mut().zip(desktop.previews()) {
+        *slot = Some(preview);
+    }
+
+    let previews = match preview_cache {
+        Some(cache) => {
+            let kept = (*cache == Some(layout))
+                .then(|| uploads.kept_layer(PREVIEWS, area(rect)))
+                .flatten();
+            if let Some(kept) = kept {
+                kept
+            } else {
+                let fresh = paint_previews(desktop, uploads, rect, &layout)?;
+                uploads.keep_layer(PREVIEWS, &fresh);
+                *cache = Some(layout);
+                fresh
+            }
+        }
+        None => paint_previews(desktop, uploads, rect, &layout)?,
+    };
+
+    let mut layer = uploads.layer(area(rect))?;
+    layer.overwrite(area(rect), [0.0; 4])?;
+    layer.blit(CHROME_TEXTURE, area(rect), area(rect), 1.0)?;
+
+    layer.layer_image(&previews, area(rect), 1.)?;
+    let cards = layer.finish();
+    uploads.recycle_layer(previews);
+    Ok(cards)
+}
+
+fn paint_previews(
+    desktop: &Scene<'_>,
+    uploads: &mut Uploads<'_>,
+    rect: Rect,
+    layout: &PreviewLayout,
+) -> Result<LayerImage> {
+    let mut layer = uploads.layer(area(rect))?;
+    layer.overwrite(area(rect), [0.; 4])?;
+    for &(workspace, clip) in layout.iter().flatten() {
+        paint_workspace(desktop, &mut layer, workspace, clip)?;
+    }
+    Ok(layer.finish())
+}
+
+pub(super) fn paint_workspace(
+    desktop: &Scene<'_>,
+    frame: &mut Paint<'_>,
+    workspace: usize,
+    bounds: Rect,
+) -> Result<()> {
+    frame.overwrite(area(bounds), scene::background(desktop.desktop.background))?;
+    desktop.draw(workspace, bounds, |surface, picture, visual| {
+        let place = Placement::animated(&picture, visual);
+        let clip = visual.visible();
+        let opacity = place.opacity * (picture.multiplier as f32 / u32::MAX as f32);
+        scene::border(frame, place.outline, clip, place.border)?;
+
+        if desktop.effects && surface.material.force_opaque {
+            let content = place.content.clip(clip);
+
+            if visible(content) {
+                frame.fill(area(content), [0.0, 0.0, 0.0, 1.0])?;
+            }
+        }
+
+        if let Some(color) = picture.solid {
+            scene::solid(frame, &place, clip, color, opacity)
+        } else if surface.image.w > 0 && surface.image.h > 0 {
+            scene::blit(frame, surface.id, &place, clip, opacity)
+        } else {
+            Ok(())
+        }
+    })
+}

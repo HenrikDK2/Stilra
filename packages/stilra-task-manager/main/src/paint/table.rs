@@ -64,10 +64,7 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, layout: &Layout) -> Rect {
         );
         let hit = Hit::Row(index);
         let hover = app.hover == hit;
-        if hover
-            && matches!(kind, Kind::Group(_))
-            && app.pointer.is_some_and(|(x, y)| cells[4].contains(x, y))
-        {
+        if hover && app.memory_tooltip() {
             tip = Some((Tooltip::new(RSS_NOTE), cells[4], false));
         } else if tree && (hover || (app.hover == Hit::None && app.focus == hit)) {
             tip = Some((Tooltip::new(title).style(style), label, true));

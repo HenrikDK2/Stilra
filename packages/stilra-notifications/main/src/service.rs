@@ -104,12 +104,14 @@ impl Service {
         }
     }
 
-    fn public_ready(&mut self) -> io::Result<()> {
+    fn public_ready(&mut self) -> io::Result<bool> {
+        let mut redraw = false;
         self.bus.flush()?;
 
         for message in self.bus.poll_read_packed()? {
             let was_dnd = self.server.history().dnd();
             let changes = self.server.dispatch(&mut self.bus, &message)?;
+            redraw |= affects_view(&changes);
 
             while let Some(claim) = self.server.claim_event() {
                 self.claimed(claim);
@@ -138,7 +140,7 @@ impl Service {
             }
         }
 
-        Ok(())
+        Ok(redraw)
     }
 
     /// A lost or duplicate claim ends the process cleanly: another daemon has the name and a
@@ -206,8 +208,7 @@ impl EventService for Service {
 
     fn ready(&mut self, source: u32) -> io::Result<Option<Self::Event>> {
         if source == 0 {
-            self.public_ready()?;
-            return Ok(Some(()));
+            return Ok(self.public_ready()?.then_some(()));
         }
         if source == self.sound_key
             && let Some(player) = &mut self.sound_child
@@ -225,4 +226,15 @@ fn save_dnd(path: &Path, dnd: bool) -> io::Result<()> {
         .map_err(io::Error::other)?;
 
     Ok(())
+}
+
+fn affects_view(changes: &[Change]) -> bool {
+    !changes.is_empty()
+}
+#[test]
+fn writable_wake_has_no_redraw_without_notification_changes() {
+    assert!(!affects_view(&[]));
+    for change in [Change::Popup, Change::Notifications, Change::Deliver(3)] {
+        assert!(affects_view(&[change]));
+    }
 }

@@ -24,10 +24,8 @@ pub mod touch;
 
 use stilra_input::keys::KEY_CAPS_LOCK;
 use wayland_server::protocol::wl_surface::WlSurface;
-use wm_core::{
-    config::Combo,
-    trace::{Detail, Trace},
-};
+use wm_core_api::trace::{Detail, Trace};
+use wm_settings::config::Combo;
 
 pub use keyboard::{KeyRoute, Keyboard};
 pub use seat::Seat;

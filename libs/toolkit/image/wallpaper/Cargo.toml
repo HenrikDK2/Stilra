@@ -1,0 +1,22 @@
+[package]
+name = "stilra-image-wallpaper"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-image-render = { workspace = true, optional = true }
+stilra-image-api.workspace = true
+stilra-os-api.workspace = true
+stilra-sys.workspace = true
+stilra-image-decode = { workspace = true, optional = true }
+stilra-trace = { workspace = true, optional = true }
+
+[features]
+slideshow = ["stilra-image-render/slideshow", "dep:stilra-image-decode", "dep:stilra-trace"]
+
+[dev-dependencies]
+stilra-os.workspace = true
+stilra-test.workspace = true

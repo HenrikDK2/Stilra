@@ -13,7 +13,7 @@ pub struct Inventory<'a> {
     pub directories: Vec<(Vec<u8>, Json)>,
     pub absent: Vec<Vec<u8>>,
     prior: HashMap<&'a [u8], &'a Json>,
-    pending: Vec<usize>,
+    pending: Vec<bool>,
     links: Links,
 }
 
@@ -60,12 +60,14 @@ impl<'a> Inventory<'a> {
                 self.files.len() - 1
             }
         };
-        self.pending.retain(|pending| *pending != slot);
+
+        self.pending.resize(self.files.len(), false);
+        self.pending[slot] = false;
         let content = match reused {
             Some(content) => content,
             None if !py::isfile(path) => Json::Null,
             None => {
-                self.pending.push(slot);
+                self.pending[slot] = true;
                 Json::Null
             }
         };
@@ -119,6 +121,8 @@ impl<'a> Inventory<'a> {
         let paths: Vec<(usize, Vec<u8>)> = self
             .pending
             .drain(..)
+            .enumerate()
+            .filter_map(|(slot, pending)| pending.then_some(slot))
             .map(|slot| (slot, self.files[slot].0.clone()))
             .collect();
         for (slot, content) in crate::hash::files(&paths)? {
@@ -186,12 +190,25 @@ pub fn snapshot(
             ]))),
         );
     }
-    let combined: Vec<Json> = parts
+
+    let mut combined: Vec<Json> = parts
         .iter()
         .map(|(name, _)| codes.get(name).cloned().unwrap_or(Json::Null))
         .collect();
+    // Cargo fingerprints the linker path. Bind the executable to the script
+    // and the tools behind it as well, even when Cargo reports a fresh link.
+    for (path, record) in &inventory.files {
+        if matches!(
+            py::basename(path),
+            b"mold-linker" | b"cc" | b"wild" | b"mold"
+        ) {
+            combined.push(Json::Arr(vec![Json::str(path), record.clone()]));
+        }
+    }
+
     codes.set(tool, Json::str(digest(&Json::Arr(combined))));
     let mut state = Json::obj();
+    state.set("tool", Json::str(tool));
     state.set("version", Json::Int(VERSION));
     state.set("root", Json::str(root));
     state.set("environment", Json::str(digest(&environment.json())));

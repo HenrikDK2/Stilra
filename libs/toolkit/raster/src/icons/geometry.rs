@@ -115,8 +115,14 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
         }
         Logout => logout(outline),
         Restart => restart(outline),
-        Home | Folder | File | Executable | ArchiveFile | VideoFile | AudioFile | ImageFile
-        | TextFile | Download | Picture | Trash | Drive | Phone | UsbDrive | Camera | Search
+        File => interface::page(outline, |_| {}),
+        Executable => interface::page(outline, interface::executable_mark),
+        ArchiveFile => interface::page(outline, interface::archive_mark),
+        VideoFile => interface::page(outline, interface::video_mark),
+        AudioFile => interface::page(outline, interface::audio_mark),
+        ImageFile => interface::page(outline, interface::image_mark),
+        TextFile => interface::page(outline, interface::text_mark),
+        Home | Folder | Download | Picture | Trash | Drive | Phone | UsbDrive | Camera | Search
         | List | Minus | Close | Eject | Monitor => interface::build(kind, outline),
         Archive | Bookmark | Clipboard | Copy | Cut | Edit | Keyboard | NewFolder | NewWindow
         | Pin | Properties | Run | Sort | Terminal | Window | WindowMinimize => {

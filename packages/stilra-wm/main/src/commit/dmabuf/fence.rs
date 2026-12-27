@@ -3,7 +3,7 @@ mod coalesce;
 mod fallback;
 mod ready;
 
-use super::{Image, commit::Commit};
+use super::{Image, commit::Commit, readback::Readback};
 #[cfg(feature = "unit-tests")]
 use acquire::set_export_supported;
 use acquire::{delayed_acquire, fence_timeout, pending_acquire};
@@ -22,7 +22,6 @@ use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 use stilra_sys::event::{Poll, Timer};
 use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
-use stilra_sys_vulkan::vk::external::Copy;
 pub(crate) const TOKEN: u64 = u64::MAX - 1;
 
 /// Fenced GPU commits one client may keep queued across its surfaces.
@@ -35,7 +34,7 @@ pub(crate) struct Pending {
     pub(super) retain_pixels: bool,
     /// The shown buffer's write fence timed out: nothing waits on its implicit fence.
     pub(crate) writes_dropped: bool,
-    pub(crate) active_copy: Option<Copy>,
+    pub(crate) active_copy: Option<Readback>,
     /// `active_copy` imports the current buffer after it left a plane
     /// (`State::import_lease`); later commits queue behind it.
     pub(super) restoring: bool,

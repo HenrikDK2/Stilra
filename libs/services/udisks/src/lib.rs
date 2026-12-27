@@ -90,6 +90,9 @@ impl Step {
 /// The calls of `action` in the order the drive needs them.
 fn steps(disk: &Disk, action: Action) -> VecDeque<Step> {
     let mut steps = VecDeque::new();
+    if action == Action::Eject && !disk.can_eject() {
+        return steps;
+    }
 
     if action == Action::Mount {
         if let Some(volume) = disk
@@ -118,7 +121,7 @@ fn steps(disk: &Disk, action: Action) -> VecDeque<Step> {
                 }),
         );
 
-        if action == Action::Eject && disk.removable && disk.can_power_off {
+        if action == Action::Eject {
             steps.extend(disk.unlocked.iter().map(|path| Step {
                 path: path.clone(),
                 interface: ENCRYPTED,
@@ -243,10 +246,21 @@ impl Client {
                 mounts: pending.step.mounts,
             })
         } else if let Some(next) = pending.next.pop_front() {
-            pending.serial = next.send(owner, bus)?;
-            pending.step = next;
-            self.pending = Some(pending);
-            return Ok((changed, None));
+            if next.method == "PowerOff"
+                && !model::can_power_off(self.mirror.objects(), &pending.drive)
+            {
+                Err(Failure {
+                    message: "This drive shares power with another drive or is no longer available"
+                        .into(),
+                    busy: false,
+                    mounts: Vec::new(),
+                })
+            } else {
+                pending.serial = next.send(owner, bus)?;
+                pending.step = next;
+                self.pending = Some(pending);
+                return Ok((changed, None));
+            }
         } else if pending.step.method == "Mount" {
             match message.body.first() {
                 Some(Value::String(path)) if std::path::Path::new(path).is_absolute() => {

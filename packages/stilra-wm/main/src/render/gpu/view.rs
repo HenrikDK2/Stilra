@@ -1,5 +1,5 @@
 //! What the renderer keeps for one monitor while several share it.
-use super::{Renderer, color, cursor};
+use super::{Renderer, cursor};
 use std::io::Result;
 use stilra_sys_vulkan::vk;
 use wm_core::layout::Rect;
@@ -7,14 +7,13 @@ use wm_core::layout::Rect;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-/// The images, readback and lookup tables of a monitor that is not being drawn.
+/// The images and readback of a monitor that is not being drawn.
 pub(crate) struct View {
     screen: vk::Screen,
     direct: bool,
     capture: wm_gpu::capture::Readback,
     mirror: wm_gpu::dumb::Mirroring,
     cursor: cursor::Sprite,
-    color: color::Textures,
 }
 
 impl View {
@@ -33,7 +32,6 @@ impl Renderer {
             capture: Default::default(),
             mirror: Default::default(),
             cursor: Default::default(),
-            color: Default::default(),
         })
     }
 
@@ -46,7 +44,6 @@ impl Renderer {
         swap(&mut self.core.capture, &mut view.capture);
         swap(&mut self.core.mirror, &mut view.mirror);
         swap(&mut self.cursor, &mut view.cursor);
-        swap(&mut self.color, &mut view.color);
     }
 
     /// Frees the images of a monitor that is gone.

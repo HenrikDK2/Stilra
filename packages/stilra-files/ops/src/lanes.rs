@@ -4,13 +4,13 @@ use std::{
     time::Duration,
 };
 
-use stilra_app::{
+use stilra_app_runtime::{
     Completions, Lane, WorkerPool,
     priority_lanes::{Job, PriorityLanes},
     profiling,
 };
 
-use stilra_desktop::Launch;
+use stilra_desktop_entries::Launch;
 use stilra_sys::inotify::DirectoryWatch;
 
 use crate::{
@@ -25,10 +25,13 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use stilra_os::file_usage::Usage;
+use stilra_os_files::file_usage::Usage;
 
+mod search;
 mod sharing;
+
 use crate::devices::sharing::{Action, Error, Status};
+pub use search::{SearchRequest, SearchUpdate};
 
 pub type Device = [u32; 2];
 
@@ -41,6 +44,7 @@ pub enum Priority {
 }
 
 pub enum Reply {
+    Search(Option<SearchUpdate>),
     Sharing(u64, PathBuf, Box<Action>, Box<Result<Status, Error>>),
     Loaded {
         worker: usize,
@@ -93,7 +97,7 @@ impl PropertyTask {
 
 enum Work {
     Launch(Launch),
-    SetDefault(String, Box<stilra_desktop::DesktopEntry>),
+    SetDefault(String, Box<stilra_desktop_entries::DesktopEntry>),
     Operation(Box<Operation>),
 }
 
@@ -103,6 +107,7 @@ type FolderSizeRequest = (PathBuf, Arc<AtomicBool>);
 
 pub struct Lanes {
     sharing: sharing::Sharing,
+    search: Option<search::SearchLane>,
     workers: WorkerPool<Reply>,
     watch: Arc<DirectoryWatch>,
     loaders: PriorityLanes<LoaderTask, Device>,
@@ -127,9 +132,9 @@ impl Lanes {
         let mut engine = Engine::default();
         let operations = workers.lane("files-operations", 8, move |work| match work {
             Work::Launch(launch) => Reply::Started(launch.spawn_independent()),
-            Work::SetDefault(mime, app) => {
-                Reply::DefaultSaved(stilra_desktop::MimeHandlers::set_default(&mime, &app))
-            }
+            Work::SetDefault(mime, app) => Reply::DefaultSaved(
+                stilra_desktop_entries::MimeHandlers::set_default(&mime, &app),
+            ),
             Work::Operation(job) => {
                 let (job, notice) = engine.run(*job);
                 Reply::Operation(Box::new(job), notice)
@@ -185,6 +190,7 @@ impl Lanes {
                 properties,
                 folder_sizes: None,
                 sharing: sharing::Sharing::default(),
+                search: None,
                 loaders,
                 thumbnails,
                 video,
@@ -194,6 +200,23 @@ impl Lanes {
             },
             results,
         ))
+    }
+
+    pub fn search(&mut self, request: SearchRequest) -> io::Result<()> {
+        if self.search.is_none() {
+            self.search = Some(search::SearchLane::new(&self.workers)?);
+        }
+
+        self.search
+            .as_ref()
+            .expect("started search lane")
+            .start(request)
+    }
+
+    pub fn cancel_search(&self) {
+        if let Some(search) = &self.search {
+            search.cancel();
+        }
     }
 
     pub fn load(
@@ -268,14 +291,21 @@ impl Lanes {
         self.operations.submit(Work::Launch(command)).is_ok()
     }
 
-    pub fn set_default(&self, mime: String, app: stilra_desktop::DesktopEntry) -> bool {
+    pub fn set_default(&self, mime: String, app: stilra_desktop_entries::DesktopEntry) -> bool {
         self.operations
             .submit(Work::SetDefault(mime, Box::new(app)))
             .is_ok()
     }
 
-    pub fn operation(&self, job: Box<Operation>) -> bool {
-        self.operations.submit(Work::Operation(job)).is_ok()
+    /// Return the original job on backpressure so a queued operation keeps its place.
+    pub fn operation(&self, job: Box<Operation>) -> Result<(), Box<Operation>> {
+        use std::sync::mpsc::TrySendError::{Disconnected, Full};
+        self.operations
+            .submit(Work::Operation(job))
+            .map_err(|error| match error {
+                Full(Work::Operation(job)) | Disconnected(Work::Operation(job)) => job,
+                _ => unreachable!("only submitted an operation"),
+            })
     }
 
     pub fn advance(&mut self, now: u64) -> io::Result<Option<u64>> {

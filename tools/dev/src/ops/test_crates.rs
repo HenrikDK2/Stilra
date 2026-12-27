@@ -4,7 +4,7 @@
 //! NAME is a package name (`stilra-wlclient`), a short name (`wlclient`) or a crate directory.
 //! An unknown name fails before cargo starts and lists the nearest matches. `--changed` tests
 //! the crates affected by the working tree against main. Doctests run in a second pass only for
-//! library crates whose sources contain examples; `--no-doc` skips that pass.
+//! crate targets for which Cargo enables them; `--no-doc` skips that pass.
 
 use super::scope::{affected_by, branch_changes};
 use super::test_packages::{packages, resolve};
@@ -23,6 +23,12 @@ fn parse(arguments: &[String]) -> (Vec<String>, bool, Vec<String>) {
     let mut iterator = arguments.iter();
 
     while let Some(argument) = iterator.next() {
+        if argument == "--" {
+            rest.push(argument.clone());
+            rest.extend(iterator.cloned());
+            break;
+        }
+
         if argument == "--since-green" || argument == "--changed" {
             changed = true;
         } else if argument == "-p" || argument == "--package" {
@@ -40,28 +46,7 @@ fn parse(arguments: &[String]) -> (Vec<String>, bool, Vec<String>) {
 }
 
 fn has_doctests(package: &Package) -> bool {
-    let library = package
-        .targets
-        .iter()
-        .flat_map(|t| &t.kinds)
-        .any(|k| matches!(k.as_str(), "lib" | "rlib" | "proc-macro"));
-
-    if !library {
-        return false;
-    }
-
-    crate::common::scan::files_with_extension(&package.directory().join("src"), "rs")
-        .iter()
-        .any(|path| {
-            let text =
-                String::from_utf8_lossy(&std::fs::read(path).unwrap_or_default()).into_owned();
-
-            text.lines().any(|line| {
-                let line = line.trim_start();
-
-                (line.starts_with("///") || line.starts_with("//!")) && line[3..].contains("```")
-            })
-        })
+    package.targets.iter().any(|target| target.doctest)
 }
 
 /// `STILRA_TEST_PROFILE=bench-fast` reuses the stress-batch build; the default is `dev`.
@@ -98,17 +83,18 @@ fn scope_and_terms(selected: &[String]) -> (Vec<String>, Vec<String>) {
 /// Cargo arguments must match `nextest_command` exactly (no `--config`): the list runs in the same
 /// sandbox, and any difference invalidates the shared build (a full rebuild per run) or fails it.
 pub(super) fn list_command(
+    profile: &str,
     selected: &[String],
     filters: &[String],
     positional: &[String],
 ) -> Vec<String> {
-    let (scope, terms) = scope_and_terms(selected);
+    let (scope, mut terms) = scope_and_terms(selected);
     let mut command = strings(&[
         "cargo",
         "nextest",
         "list",
         "--cargo-profile",
-        &test_profile(),
+        profile,
         "--features",
         "stilra-sys/test-switches",
         "--locked",
@@ -117,11 +103,7 @@ pub(super) fn list_command(
     ]);
     command.extend(scope);
 
-    if !terms.is_empty() {
-        command.extend(["-E".to_string(), terms.join(" & ")]);
-    }
-
-    command.extend(filters.iter().cloned());
+    filters::append_filters(&mut command, &mut terms, filters);
     command.extend(positional.iter().cloned());
 
     command
@@ -129,15 +111,18 @@ pub(super) fn list_command(
 
 /// Every test of the workspace as `cargo nextest list` prints it, from the build of `test-crates`.
 pub(crate) fn list_tests() -> Result<Json> {
-    test_cache_run::list(&list_command(&[], &[], &[])).ok_or("cargo nextest list failed".into())
+    let list = test_cache_run::list(&list_command(&test_profile(), &[], &[], &[]), None)
+        .ok_or("cargo nextest list failed")?;
+    test_cache::binaries(&list).ok_or("cargo nextest returned an incomplete suite inventory")?;
+    Ok(list)
 }
 
 /// The nextest argv. A `-p` set without the feature's package adds it and filters its tests out.
 fn nextest_command(
+    profile: &str,
     selected: &[String],
     filters: &[String],
     positional: &[String],
-    flags: &[String],
     threads: &str,
     skipped: &[&str],
 ) -> Vec<String> {
@@ -147,18 +132,12 @@ fn nextest_command(
         terms.push(test_cache::exclusion(skipped));
     }
 
-    let extra: Vec<String> = if terms.is_empty() {
-        terms
-    } else {
-        vec!["-E".to_string(), terms.join(" & ")]
-    };
-
     let mut command = strings(&[
         "cargo",
         "nextest",
         "run",
         "--cargo-profile",
-        &test_profile(),
+        profile,
         "--features",
         "stilra-sys/test-switches",
         "--locked",
@@ -171,7 +150,11 @@ fn nextest_command(
             "--retries",
             "0",
             "--no-tests",
-            "pass",
+            if positional.is_empty() && !filters::selects_tests(filters) {
+                "pass"
+            } else {
+                "fail"
+            },
             "--test-threads",
             threads,
             "--status-level",
@@ -182,14 +165,8 @@ fn nextest_command(
     }
 
     command.extend(scope);
-    command.extend(extra);
-    command.extend(filters.iter().cloned());
+    filters::append_filters(&mut command, &mut terms, filters);
     command.extend(positional.iter().cloned());
-
-    if !flags.is_empty() {
-        command.push("--".to_string());
-        command.extend(flags.iter().cloned());
-    }
 
     command
 }
@@ -215,31 +192,26 @@ fn sandboxed(name: &str, command: &[String], timeout: &str) -> i32 {
         .map_or(127, |s| s.code().unwrap_or(-1))
 }
 
-/// nextest passes with `--no-tests pass`, so a filter that matches nothing is silent: say why.
-fn zero_test_hint() {
-    let log = std::env::var("CARGO_TARGET_DIR").unwrap_or_else(|_| ".target".into());
-    let text = std::fs::read_to_string(repo::root().join(log).join("logs/test-crates.log"))
-        .unwrap_or_default();
-
-    if ["Starting 0 tests", "no tests to run", " 0 tests run:"]
+pub fn run(arguments: &[String]) -> ExitCode {
+    let split = arguments
         .iter()
-        .any(|marker| text.contains(marker))
-    {
-        eprintln!(
-            "hint: no tests matched. Filters match the full test path, which uses `::` \
-             (for example `composed::tests`), not `.` or `/`; list candidates with \
-             `cargo nextest list -p PACKAGE`."
-        );
+        .position(|a| a == "--")
+        .unwrap_or(arguments.len());
+    let (options, tail) = arguments.split_at(split);
+    if options.iter().any(|a| a == "--quick") {
+        return quick::run(arguments);
     }
+
+    regular(options, tail)
 }
 
-pub fn run(arguments: &[String]) -> ExitCode {
-    let run_docs = arguments
+fn regular(options: &[String], tail: &[String]) -> ExitCode {
+    let run_docs = options
         .iter()
         .rev()
         .find(|a| *a == "--doc" || *a == "--no-doc")
         .is_none_or(|a| a == "--doc");
-    let rest_args: Vec<String> = arguments
+    let rest_args: Vec<String> = options
         .iter()
         .filter(|a| !matches!(a.as_str(), "--doc" | "--no-doc" | "--no-cache"))
         .cloned()
@@ -266,7 +238,7 @@ pub fn run(arguments: &[String]) -> ExitCode {
 
     if changed && names.is_empty() {
         // `--since-green` (the verdict loop): only what changed since the last green verdict.
-        let since = arguments.iter().any(|a| a == "--since-green");
+        let since = options.iter().any(|a| a == "--since-green");
 
         let known = if since {
             changes_since_green().map(|(_, changes)| changes)
@@ -289,21 +261,25 @@ pub fn run(arguments: &[String]) -> ExitCode {
         }
     }
 
-    let split = rest.iter().position(|a| a == "--").unwrap_or(rest.len());
-    let (filters, tail) = rest.split_at(split);
-    let after: &[String] = tail.get(1..).unwrap_or(&[]);
-    let (flags, positional): (Vec<String>, Vec<String>) =
-        after.iter().cloned().partition(|a| a.starts_with('-'));
+    let filters = rest.as_slice();
+    let profile = test_profile();
     let timeout = std::env::var("FLOW_TEST_TIMEOUT").unwrap_or_else(|_| "1800".into());
     let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| all_threads());
-    let cached = (!arguments.iter().any(|a| a == "--no-cache"))
-        .then(|| {
-            let key_arguments = [filters, tail].concat();
-            let list = list_command(&selected, filters, &positional);
+    let journeys = journey::required(&packages, &selected, filters);
+    let prepared = if journeys {
+        journey::prebuild(&profile, &timeout)
+    } else {
+        0
+    };
 
-            test_cache_run::plan(&list, &key_arguments, &packages)
-        })
-        .flatten();
+    let cached = (prepared == 0
+        && !super::gate_cache::profile_requested()
+        && !options.iter().any(|a| a == "--no-cache" || a == "--no-run"))
+    .then(|| {
+        let list = list_command(&profile, &selected, filters, tail);
+        test_cache_run::plan(list, &threads, &packages, journeys, &profile)
+    })
+    .flatten();
     let skipped = cached
         .as_ref()
         .map_or(Vec::new(), |plan| plan.skipped_ids());
@@ -313,31 +289,27 @@ pub fn run(arguments: &[String]) -> ExitCode {
     }
 
     let started = std::time::Instant::now();
-    let mut code = if cached.as_ref().is_some_and(|plan| plan.remaining == 0) {
-        0
-    } else {
-        let nextest = nextest_command(&selected, filters, &positional, &flags, &threads, &skipped);
-        let host = journey::prebuild(&packages, &selected, arguments, &timeout);
-
-        if host == 0 {
-            sandboxed("test-crates", &nextest, &timeout)
-        } else {
-            host
-        }
-    };
-
-    if let Some(plan) = &cached {
-        plan.record(code, started.elapsed());
+    let mut code = prepared;
+    if code == 0
+        && !cached
+            .as_ref()
+            .is_some_and(|plan| plan.hit_any() && plan.remaining == 0)
+    {
+        let nextest = nextest_command(&profile, &selected, filters, tail, &threads, &skipped);
+        code = sandboxed("test-crates", &nextest, &timeout);
     }
 
-    zero_test_hint();
+    if let Some(plan) = &cached {
+        plan.record(code, started.elapsed(), &packages);
+    }
+
     let docs: Vec<&String> = packages
         .iter()
         .filter(|p| (selected.is_empty() || selected.contains(&p.name)) && has_doctests(p))
         .map(|p| &p.name)
         .collect();
 
-    if run_docs && !docs.is_empty() && positional.is_empty() {
+    if run_docs && !docs.is_empty() && !tail.iter().any(|a| !a.starts_with('-')) {
         let mut doc = strings(&["cargo", "flow-test", "--quiet", "--locked", "--doc"]);
         doc.extend(
             docs.iter()
@@ -346,7 +318,7 @@ pub fn run(arguments: &[String]) -> ExitCode {
         doc.extend(tail.iter().cloned());
         let doc_code = sandboxed("test-crates-doc", &doc, &timeout);
 
-        if doc_code != 0 {
+        if code == 0 {
             code = doc_code;
         }
     }
@@ -354,7 +326,9 @@ pub fn run(arguments: &[String]) -> ExitCode {
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 
+mod filters;
 mod journey;
+mod quick;
 
 #[cfg(test)]
 mod tests;

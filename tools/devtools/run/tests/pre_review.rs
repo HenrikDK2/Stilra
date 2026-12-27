@@ -1,4 +1,4 @@
-//! `bin/pre-review` with stand-ins for the programs it calls.
+//! `just pre-review` with stand-ins for the programs it calls.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -22,13 +22,13 @@ struct Checkout(PathBuf);
 impl Checkout {
     fn new(name: &str) -> std::io::Result<Self> {
         let dir = std::env::temp_dir().join(format!("pre-review-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("bin"))?;
+        std::fs::create_dir_all(dir.join("tools/devtools"))?;
         std::fs::create_dir_all(dir.join(".target/logs"))?;
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../bin/pre-review");
-        std::fs::copy(script, dir.join("bin/pre-review"))?;
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../pre-review");
+        std::fs::copy(script, dir.join("tools/devtools/pre-review"))?;
 
-        for (name, text) in [("run", RUN), ("slowest", SLOWEST)] {
-            let path = dir.join("bin").join(name);
+        for (name, text) in [("execute", RUN), ("review", SLOWEST)] {
+            let path = dir.join("tools/devtools").join(name);
             std::fs::write(&path, text)?;
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
         }
@@ -74,7 +74,7 @@ fn the_first_failing_step_ends_the_run_and_says_why() -> Outcome {
 
     for (at, fails) in steps.iter().enumerate() {
         let checkout = Checkout::new(fails)?;
-        let output = Command::new(checkout.0.join("bin/pre-review"))
+        let output = Command::new(checkout.0.join("tools/devtools/pre-review"))
             .env("FAILS", fails)
             .output()?;
         let text = String::from_utf8(output.stdout)? + &String::from_utf8(output.stderr)?;
@@ -104,7 +104,7 @@ fn the_first_failing_step_ends_the_run_and_says_why() -> Outcome {
 #[test]
 fn all_steps_passing_ends_with_the_evidence_block() -> Outcome {
     let checkout = Checkout::new("pass")?;
-    let output = Command::new(checkout.0.join("bin/pre-review"))
+    let output = Command::new(checkout.0.join("tools/devtools/pre-review"))
         .env("FAILS", "")
         .output()?;
     let text = String::from_utf8(output.stdout)?;
@@ -115,5 +115,35 @@ fn all_steps_passing_ends_with_the_evidence_block() -> Outcome {
     let table = std::fs::read_to_string(checkout.0.join(".target/logs/gate-summary.log"))?;
     assert_eq!(table.lines().count(), 3, "{table}");
 
+    Ok(())
+}
+
+#[test]
+fn quoted_refs_are_valid_json_and_unmeasured_fields_are_open() -> Outcome {
+    let checkout = Checkout::new("quoted")?;
+    let reference = "review\"quoted";
+    assert!(
+        Command::new("git")
+            .args(["branch", "-m", reference])
+            .current_dir(&checkout.0)
+            .status()?
+            .success()
+    );
+    let output = Command::new(checkout.0.join("tools/devtools/pre-review"))
+        .env("FAILS", "")
+        .args(["--base", reference])
+        .output()?;
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout)?;
+    assert!(text.contains("timing: <fill measured timings>"), "{text}");
+    assert!(
+        text.contains("gaps: <fill remaining verification>"),
+        "{text}"
+    );
+    let parsed = Command::new("python3")
+        .args(["-c", "import json, sys; row = json.loads(open(sys.argv[1]).read()); assert row['branch'] == row['base'] == sys.argv[2]"])
+        .arg(checkout.0.join("target/agent-metrics/pre-review.jsonl"))
+        .arg(reference).status()?;
+    assert!(parsed.success());
     Ok(())
 }

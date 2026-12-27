@@ -1,5 +1,7 @@
 mod bus;
+mod picker;
 mod preferences;
+use picker::{finish_picker, picker_poll, stop_requested};
 mod request;
 
 use std::{
@@ -45,6 +47,10 @@ impl Shared {
             openings: RefCell::default(),
             preferences: Preferences::load(),
         })))
+    }
+
+    fn stop_requested(&self) -> Result<bool> {
+        stop_requested(|| self.0.signals.borrow_mut().read())
     }
 
     pub fn clipboard(&self) -> &Clipboard {
@@ -100,11 +106,11 @@ pub(super) fn run_picker(
     request.picker = Some(picker);
     let shared = Shared::new()?;
     let mut window = WindowLoop::open(&config, request, shared.clone())?;
-    let poll = Poll::new()?;
-    poll.watch(window.runtime.as_fd(), FIRST_WINDOW)?;
-
+    let poll = picker_poll(window.runtime.as_fd(), shared.0.signals.borrow().as_fd())?;
     while window.dispatch()? {
-        poll.wait()?;
+        if poll.wait()? == SIGNAL && shared.stop_requested()? {
+            window.app.window.closed = true;
+        }
     }
 
     let (paths, filter) = window
@@ -112,9 +118,9 @@ pub(super) fn run_picker(
         .picker
         .take()
         .map_or_else(<_>::default, |picker| (picker.result, picker.filter));
-    stilra_desktop::file_picker::portal::reply_paths(&paths, filter, std::io::stdout().lock())?;
-    shared.preferences().save_picker_widths(&config)?;
-    Ok(())
+    finish_picker(&paths, filter, std::io::stdout().lock(), || {
+        shared.preferences().save_picker_widths(&config)
+    })
 }
 
 pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
@@ -181,13 +187,7 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
 
         match poll.wait()? {
             SIGNAL => {
-                let mut stop_requested = false;
-
-                while let Some(signal) = shared.0.signals.borrow_mut().read()? {
-                    stop_requested |= signal == SignalEvent::Stop;
-                }
-
-                if stop_requested && !stopping {
+                if shared.stop_requested()? && !stopping {
                     stopping = true;
                     bus = None;
                     windows.retain(|_, window| {

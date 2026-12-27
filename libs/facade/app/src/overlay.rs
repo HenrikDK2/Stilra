@@ -1,6 +1,6 @@
 //! Shared surface, input queue and event loop for menus and dialogs.
 
-use crate::{Frost, FrostRegion, NamedView, PixelCanvas, Runtime, SolidProtocols, named::ViewRole};
+use crate::{Frost, FrostRegion, NamedView, PixelCanvas, Runtime, SolidProtocols, ViewRole};
 use std::{ops::ControlFlow, os::fd::AsFd};
 use stilra_sys::{event::Signals, peercred};
 use stilra_ui::Shapes;
@@ -56,6 +56,7 @@ pub struct Overlay {
     background: u32,
     shm: WlShm,
     queue: QueueHandle<Self>,
+    display: wayland_client::protocol::wl_display::WlDisplay,
     outputs: Outputs,
     seat: Seat<()>,
     cursor_shapes: Option<WpCursorShapeManagerV1>,
@@ -95,7 +96,7 @@ impl OutputHandler for Overlay {
     }
 
     fn output_changed(&mut self, _: OutputId) {
-        self.remeasure();
+        self.remeasure(None);
     }
 
     fn output_removed(&mut self, _: OutputId) {}
@@ -122,8 +123,8 @@ impl LayerHandler for Overlay {
 impl ScaleHandler for Overlay {
     type Key = ();
 
-    fn scale_changed(&mut self, _: (), _: Scale) {
-        self.remeasure_if_scaled();
+    fn scale_changed(&mut self, _: (), scale: Scale) {
+        self.remeasure(Some(scale));
         self.invalidate();
     }
 }
@@ -163,6 +164,7 @@ pub(crate) struct OverlaySession<'a> {
     window: Overlay,
     _signals: Option<Signals>,
     compositor: Option<peercred::PeerProcess>,
+    worker_wakes: Option<std::rc::Rc<stilra_sys::event::Poll>>,
 }
 
 impl OverlaySession<'_> {
@@ -218,7 +220,9 @@ impl Overlay {
         let (source, window) = Self::connect(role, with_seat, solid, fractional, clipboard)?;
 
         let compositor = if with_seat {
-            peercred::PeerProcess::from_socket(source.as_fd()).ok()
+            peercred::PeerProcess::from_socket(source.as_fd())
+                .inspect_err(|error| crate::log("overlay compositor tracking", error))
+                .ok()
         } else {
             None
         };
@@ -233,14 +237,23 @@ impl Overlay {
             runtime.on_readable(signals.termination.try_clone()?, |_, _| Ok(false))?;
         }
 
-        for &fd in wake {
-            runtime.on_readable(fd, |_, _| Ok(true))?;
-        }
+        let worker_wakes = if wake.is_empty() {
+            None
+        } else {
+            let poll = std::rc::Rc::new(stilra_sys::event::Poll::new()?);
+            for &fd in wake {
+                poll.watch(fd, 0)?;
+            }
+
+            runtime.on_readable(poll.clone(), |_, _| Ok(true))?;
+            Some(poll)
+        };
 
         Ok(OverlaySession {
             runtime,
             window,
             _signals: signals,
+            worker_wakes,
             compositor,
         })
     }
@@ -260,6 +273,7 @@ impl Overlay {
             background: 0,
             shm: globals.bind(&queue, 1)?,
             queue: queue.clone(),
+            display: source.connection().display(),
             outputs: Outputs::new(&globals, &queue),
             seat: Seat::<()>::builder().pointer().keyboard().repeat().build(),
             cursor_shapes: with_seat.then(|| globals.try_bind(&queue, 1)).flatten(),
@@ -314,7 +328,7 @@ impl Overlay {
                 dialog,
             } => {
                 let shell: XdgWmBase =
-                    globals.bind_range(&queue, crate::desktop_shell::xdg_wm_base_versions())?;
+                    globals.bind_range(&queue, stilra_app_surfaces::xdg_wm_base_versions())?;
                 app.dialog = Some(dialog);
                 let builder = Window::builder().app_id(name).title(title);
                 let builder = match dialog.min {

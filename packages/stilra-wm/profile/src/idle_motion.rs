@@ -4,7 +4,7 @@
 //! Inputs are the wm trace instants `pointer-motion`, `motion-cpu` (arg0 thread CPU ns),
 //! `compose-damage` (rects, damaged px, output px; 0 rects = redraw without damage), `cursor-path`
 //! (0 plane, 1 gpu pass, 2 cpu blend) and `cursor-refused` (index into [`REFUSALS`], mirroring
-//! `packages/stilra-wm/main/src/profile/motion.rs`).
+//! `packages/stilra-wm/profile-probe/src/motion.rs`).
 
 mod delivery;
 
@@ -20,27 +20,8 @@ const NAMES: [&str; 5] = [
     "cursor-path",
     "cursor-refused",
 ];
-const PATHS: [&str; 3] = ["plane", "gpu-pass", "cpu-blend"];
-const REFUSALS: [&str; 18] = [
-    "no-plane",
-    "not-moved",
-    "scene-dirty",
-    "not-gpu-frame",
-    "scanned-out",
-    "modeset",
-    "variable-refresh",
-    "not-vsync",
-    "may-tear",
-    "plane-hidden",
-    "sprite-too-big",
-    "software-cursor-forced",
-    "capture-blocks",
-    "output-color",
-    "sdr-output",
-    "presented-direct",
-    "dma-release-pending",
-    "gpu-images-dirty",
-];
+mod labels;
+use labels::{PATHS, REFUSALS};
 const WINDOW_S: f64 = 1.0;
 
 /// An integer argument, 0 otherwise.
@@ -69,7 +50,7 @@ fn mean_us(cpu: &[i64]) -> Value {
 }
 
 /// One window: rates and per-event ratios; ratios are `None` without motion.
-fn window_row(index: i64, events: &[Vec<&Value>; 5]) -> Value {
+fn window_row(index: i64, seconds: Option<f64>, events: &[Vec<&Value>; 5]) -> Value {
     let motion = events[0].len();
     let cpu: Vec<i64> = events[1].iter().map(|event| arg(event, 0)).collect();
     let damage = &events[2];
@@ -81,15 +62,12 @@ fn window_row(index: i64, events: &[Vec<&Value>; 5]) -> Value {
     let mut paths = Dict::new();
 
     for event in &events[3] {
-        let path = arg(event, 0);
-
-        // Negative values index from the end.
-        if (-3..3).contains(&path) {
-            count(
-                &mut paths,
-                PATHS[path.rem_euclid(3) as usize],
-                &Value::Int(1),
-            );
+        if let Some(path) = event["args"]["arg0"]
+            .as_i64()
+            .and_then(|value| usize::try_from(value).ok())
+            .and_then(|index| PATHS.get(index))
+        {
+            count(&mut paths, path, &Value::Int(1));
         }
     }
 
@@ -111,7 +89,7 @@ fn window_row(index: i64, events: &[Vec<&Value>; 5]) -> Value {
 
     obj! {
         "window" => index,
-        "motion_per_s" => motion as f64 / WINDOW_S,
+        "motion_per_s" => seconds.map(|s| motion as f64/s),
         "frames" => composes as i64,
         "frames_per_motion" => if motion > 0 {
             Value::Float(composes as f64 / motion as f64)
@@ -162,7 +140,7 @@ fn sum_counters(rows: &[Value], key: &str) -> Dict {
 }
 
 /// Per-window rows over every window that saw motion, plus whole-capture totals.
-pub fn summarize(events: &Events) -> Value {
+pub fn summarize(events: &Events, capture: &Value) -> Value {
     let stamps: Vec<Vec<&Value>> = NAMES
         .iter()
         .map(|name| {
@@ -173,13 +151,17 @@ pub fn summarize(events: &Events) -> Value {
         })
         .collect();
 
-    if stamps[0].is_empty() {
+    if stamps.iter().all(Vec::is_empty) {
         return Value::Null;
     }
 
     let origin = num::min(stamps.iter().flatten().map(|event| &event["ts"]))
         .cloned()
         .unwrap_or_default();
+    let end = capture["start_mono_ns"]
+        .as_i128()
+        .zip(capture["duration_ns"].as_i128())
+        .and_then(|(start, duration)| start.checked_add(duration));
     let width = WINDOW_S * 1e6;
     let mut windows: BTreeMap<i64, [Vec<&Value>; 5]> = BTreeMap::new();
 
@@ -192,8 +174,13 @@ pub fn summarize(events: &Events) -> Value {
 
     let rows: Vec<Value> = windows
         .iter()
-        .map(|(index, slot)| window_row(*index, slot))
-        .filter(|row| row["motion_per_s"].truthy() || row["frames"].truthy())
+        .map(|(index, slot)| {
+            let seconds = end
+                .map(|ns| (ns as f64 / 1000. - origin.f() - *index as f64 * width) / 1e6)
+                .filter(|s| *s > 0.)
+                .map(|s| s.min(WINDOW_S));
+            window_row(*index, seconds, slot)
+        })
         .collect();
     let total = |key: &str| crate::resources::py_sum(rows.iter().map(|row| &row[key]));
     let cpu: Vec<i64> = stamps[1].iter().map(|event| arg(event, 0)).collect();
@@ -276,9 +263,9 @@ pub fn markdown(summary: &Value) -> Vec<String> {
 
     for row in summary["windows"].items() {
         lines.push(format!(
-            "| {} | {:.0} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             py::str_of(&row["window"]),
-            row["motion_per_s"].f(),
+            number(&row["motion_per_s"], ""),
             number(&row["frames_per_motion"], ""),
             number(&row["cpu_us_per_motion"], ""),
             py::str_of(&row["redraws_without_damage"]),
@@ -290,4 +277,31 @@ pub fn markdown(summary: &Value) -> Vec<String> {
     }
 
     lines
+}
+
+#[test]
+fn route_only_bin_and_partial_rate() {
+    let mut events = Events::default();
+    events.push(
+        "cursor-refused",
+        obj! {"ts"=>0,"args"=>obj!{"arg0"=>18}}.into(),
+    );
+    events.push("pointer-motion", obj! {"ts"=>1000000}.into());
+    let data = summarize(
+        &events,
+        &obj! {"start_mono_ns"=>0,"duration_ns"=>1250000000},
+    );
+    assert_eq!(data["totals"]["refusals"]["gpu-images-dirty"].i(), 1);
+    assert_eq!(data["windows"][1]["motion_per_s"].f(), 4.);
+}
+
+#[test]
+fn negative_paths_do_not_alias_the_last_cursor_path() {
+    let invalid = obj! {"args"=>obj!{"arg0"=>-1}};
+    let row = window_row(
+        0,
+        Some(1.0),
+        &[vec![], vec![], vec![], vec![&invalid], vec![]],
+    );
+    assert!(row["cursor_paths"]["cpu-blend"].is_null());
 }

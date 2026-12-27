@@ -6,20 +6,23 @@ mod control;
 pub mod cpu;
 mod exit;
 mod heap;
-mod modules;
 pub mod opt_switches;
 mod recorder;
-pub mod resources;
+pub use stilra_trace_resources::resources;
 mod settings;
 mod startup;
 mod wakeups;
 
-pub use chrome::json_string;
+// Recorder begin/stop and direct sampler tests share the process-wide CPU store.
+#[cfg(test)]
+static CPU_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub use cpu::{
     Stats as CpuStats, kernel_samples as cpu_kernel_samples, stats as cpu_stats,
     write_samples as write_cpu_samples,
 };
-pub use modules::{Mapping, elf_build_id, write_build_ids, write_modules};
+pub use stilra_trace_resources::json_string;
+pub use stilra_trace_resources::modules::{Mapping, elf_build_id, write_build_ids, write_modules};
 pub use wakeups::write_wakeups;
 
 /// Record reserved and occupied ring storage on the profile control thread.
@@ -166,7 +169,10 @@ pub fn phase_tagged(name: &'static str, tag: u64) {
 #[inline]
 pub fn phase_once(name: &'static str, seen: &std::sync::atomic::AtomicBool) {
     if !seen.swap(true, std::sync::atomic::Ordering::Relaxed) {
-        phase(name);
+        mark(false, || (name, [0; 4]));
+        if !startup::record(name, None) {
+            seen.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 }
 

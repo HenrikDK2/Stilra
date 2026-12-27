@@ -7,7 +7,7 @@ use std::{
     process::{Command, ExitStatus, Stdio},
     time::Duration,
 };
-use stilra_os::permissions::verified_tool;
+use stilra_os_files::permissions::verified_tool;
 use stilra_samba_admin::Error;
 use stilra_sys_proc::process_output::read_until;
 

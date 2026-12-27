@@ -60,6 +60,8 @@ pub struct Capture {
     pub tip_line: Option<usize>,
     pub focus: Option<usize>,
     popover: Option<Popover>,
+    offset: i32,
+    viewport: i32,
     /// Session list or grants changed since the main loop last looked.
     pub changed: bool,
     test_tick_on_press: bool,
@@ -143,10 +145,65 @@ impl Capture {
 
     /// The layout of the open page; rebuilt only after a change.
     pub fn popover(&mut self) -> &Popover {
-        self.popover.get_or_insert_with(|| match self.page {
-            Page::Sessions => Popover::sessions(&self.sessions, self.grants.len(), Instant::now()),
-            Page::Saved => Popover::saved(&self.grants),
+        self.popover.get_or_insert_with(|| {
+            let mut page = match self.page {
+                Page::Sessions => {
+                    Popover::sessions(&self.sessions, self.grants.len(), Instant::now())
+                }
+                Page::Saved => Popover::saved(&self.grants),
+            };
+
+            self.offset = self.offset.min((page.height - self.viewport).max(0));
+            page.shift(-self.offset);
+            page
         })
+    }
+
+    pub(crate) fn fit(&mut self, height: i32) -> i32 {
+        if self.viewport != height {
+            self.viewport = height.max(0);
+            self.popover = None;
+            self.reveal();
+        }
+        self.popover().height
+    }
+
+    fn move_by(&mut self, delta: i32) {
+        let limit = (self.popover().height - self.viewport).max(0);
+        let next = self.offset.saturating_add(delta).clamp(0, limit);
+        let dy = self.offset - next;
+        if dy != 0 {
+            self.offset = next;
+            self.pointer = Default::default();
+            self.tip_line = None;
+            self.popover
+                .as_mut()
+                .expect("layout computed above")
+                .shift(dy);
+            self.changed = true;
+        }
+    }
+
+    pub(crate) fn scroll(&mut self, vertical: f64) {
+        self.focus = None;
+        self.move_by((vertical * 4.).round() as i32);
+    }
+
+    fn reveal(&mut self) {
+        if let Some(index) = self.focus
+            && let Some(button) = self.popover().buttons.get(index)
+        {
+            let rect = button.rect;
+            let delta = if index == 0 {
+                -self.offset
+            } else if rect.y < 8 {
+                rect.y - 8
+            } else {
+                (rect.bottom() + 8 - self.viewport).max(0)
+            };
+
+            self.move_by(delta);
+        }
     }
 
     /// Drops the cached layout and pointer state when the buttons can change.
@@ -158,6 +215,7 @@ impl Capture {
     }
 
     pub fn reset_page(&mut self) {
+        self.offset = 0;
         self.page = Page::Sessions;
         self.invalidate();
     }
@@ -194,6 +252,8 @@ impl Capture {
             _ => return false,
         }
 
+        self.tip_line = None;
+        self.reveal();
         true
     }
 
@@ -247,6 +307,10 @@ impl Capture {
 
     /// Runs a popover button: protocol requests, or page changes.
     fn act(&mut self, action: &Action) {
+        if matches!(action, Action::OpenSaved | Action::Back) {
+            self.offset = 0;
+        }
+
         match action {
             Action::OpenSaved => self.page = Page::Saved,
             Action::Back => self.page = Page::Sessions,
@@ -278,3 +342,6 @@ impl Capture {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

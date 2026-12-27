@@ -103,7 +103,9 @@ impl State {
                         panel.next_keyboard_layout();
                     }
                 }
-                RailAction::OpenMenu { index, serial } => self.open_app_menu(output, index, serial),
+                RailAction::OpenMenu { index, serial } => {
+                    self.open_app_menu(output, index, serial, config.is_some())
+                }
                 RailAction::TraySettings {
                     index,
                     serial,

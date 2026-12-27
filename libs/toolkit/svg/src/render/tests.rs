@@ -10,10 +10,10 @@ use crate::{
 
 const OPEN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">"#;
 
-/// Hostile crossing path spanning `y = 0..16` with ~2400 active edges so row 0 produces
-/// non-zero coverage in `mask.pixels` and row 1 exhausts the shared 2M allowance.
+/// Draw a row before the crossing mesh so partial ink is present even when
+/// charging both child sorts exhausts the budget in the first mesh row.
 fn crossing_fill_d(ribbons: usize, height: f32) -> String {
-    let mut d = String::new();
+    let mut d = String::from("M0 0H1V1H0Z");
 
     for i in 0..ribbons {
         let top_x = i as f32 * (16.0 / ribbons as f32);
@@ -21,7 +21,7 @@ fn crossing_fill_d(ribbons: usize, height: f32) -> String {
         let bottom_x = (16.0 - top_x + jitter).clamp(0.0, 16.0);
         let _ = write!(
             d,
-            "M{top_x:.2} 0L{bottom_x:.2} {height:.0}L{:.2} {height:.0}Z",
+            "M{top_x:.2} 1L{bottom_x:.2} {height:.0}L{:.2} {height:.0}Z",
             bottom_x + 0.05
         );
     }

@@ -2,7 +2,6 @@
 
 use crate::{
     color::{self, Rgba},
-    css,
     document::{Document, is_gradient},
     geometry::Bounds,
     pixmap::Source,
@@ -201,15 +200,7 @@ fn stop_color(document: &Document, source: &Element, element: &Element) -> Rgba 
     let mut color = Some(Rgba::BLACK);
     let mut opacity = 1.;
     let attributes = element.attributes.iter().cloned();
-    let inline = element
-        .attribute("style")
-        .map(css::declarations)
-        .unwrap_or_default();
-
-    for (name, value) in attributes
-        .chain(document.sheet.matching(element))
-        .chain(inline)
-    {
+    for (name, value) in attributes.chain(document.sheet.matching(element)) {
         match name.as_str() {
             "color" => current = color::parse(&value).or(current),
             "stop-color" if value.trim().eq_ignore_ascii_case("currentColor") => color = None,

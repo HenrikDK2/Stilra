@@ -7,7 +7,7 @@ use std::{
     sync::atomic::Ordering,
 };
 
-use stilra_os::{archive, file_tree::Stage};
+use stilra_os_files::{archive, file_tree::Stage};
 use stilra_sys::{fs::statvfs, rename::exclusive};
 
 use crate::{

@@ -2,7 +2,7 @@
 //!
 //! Test switches (WM_TEST_* and the other test-only environment overrides, the virtual clock,
 //! the test-control global) exist only in builds with stilra-sys feature `test-switches`
-//! (libs/platform/sys/src/test_switch.rs). Two scans:
+//! (libs/platform/sys/runtime/src/test_switch.rs). Two scans:
 //!
 //!   check-test-switches                 source: every switch literal in shipped crate sources
 //!                                       sits inside test_var!/test_string!/fixture_var! or a
@@ -18,29 +18,15 @@
 
 use super::switches_bin::{FIXED, PREFIX, binary_problems, is_name_byte, release_binaries};
 use crate::common::rx::re;
-use crate::common::{Result, finish, process, repo};
+use crate::common::{Result, finish, git, repo};
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
-/// Harness crates, tests and benches never ship; gated modules compile only with the feature.
-const GIT_ARGS: &[&str] = &[
-    "grep",
-    "-l",
-    "",
-    "--",
-    "packages/**/*.rs",
-    "libs/**/*.rs",
-    ":!**/tests/**",
-    ":!**/examples/**",
-    ":!**/benches/**",
-    ":!libs/support/**",
-    ":!packages/stilra-wm/bench/**",
-];
 const GATED: &[&str] = &[
     "libs/platform/sys/src/opt.rs",
-    "libs/platform/sys/src/vclock.rs",
-    "libs/platform/sys/src/vclock/",
+    "libs/platform/sys/runtime/src/vclock.rs",
+    "libs/platform/sys/runtime/src/vclock/",
     "packages/stilra-wm/main/src/testing/",
     "packages/stilra-wm/main/src/handlers/test_control",
 ];
@@ -55,41 +41,46 @@ fn is_always(name: &str) -> bool {
             .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(is_name_byte))
 }
 
-fn read(path: &Path) -> String {
-    String::from_utf8_lossy(&std::fs::read(path).unwrap_or_default()).into_owned()
-}
-
-fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-
-        if path.is_dir() {
-            rust_files(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            out.push(path);
-        }
-    }
-}
-
 /// All sources for macro discovery and the length of the shipped prefix to lint.
 fn sources() -> Result<(Vec<Source>, usize)> {
-    let output = process::capture("git", GIT_ARGS)?;
-    let mut all: Vec<Source> = String::from_utf8_lossy(&output.stdout)
-        .split_whitespace()
-        .map(|name| (name.to_string(), read(&repo::root().join(name))))
-        .collect();
-    let mut support = Vec::new();
+    let (mut all, mut support) = (Vec::new(), Vec::new());
+    for name in git::working_files(&["packages", "libs"])? {
+        if !name.ends_with(".rs") {
+            continue;
+        }
 
-    rust_files(&repo::root().join("libs/support"), &mut support);
+        let product = !name.starts_with("libs/support/")
+            && !name.starts_with("packages/stilra-wm/bench/")
+            && !name
+                .split('/')
+                .any(|part| matches!(part, "tests" | "examples" | "benches"));
+        if !product && !name.starts_with("libs/support/") {
+            continue;
+        }
 
-    let extra = support.iter().map(|path| (String::new(), read(path)));
+        let text = match std::fs::read_to_string(repo::root().join(&name)) {
+            Ok(text) => text,
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound
+                    && !repo::root().join(&name).is_symlink() =>
+            {
+                continue;
+            }
+            Err(error) => return Err(format!("{name}: {error}")),
+        };
+
+        if product {
+            all.push((name, text));
+        } else {
+            support.push((name, text));
+        }
+    }
     let shipped = all.len();
-    all.extend(extra);
+    if shipped == 0 {
+        return Err("no shipped Rust sources to scan".into());
+    }
 
+    all.extend(support);
     Ok((all, shipped))
 }
 
@@ -208,6 +199,15 @@ fn self_test(names: &BTreeSet<String>) -> bool {
     checks.iter().all(|(_, passed)| *passed)
 }
 
+fn read_binary(path: &Path) -> Result<(String, Vec<u8>)> {
+    let name = path.display().to_string();
+    let data = std::fs::read(path).map_err(|error| format!("{name}: {error}"))?;
+    if data.is_empty() {
+        return Err(format!("{name}: empty binary"));
+    }
+    Ok((name, data))
+}
+
 fn execute(args: &[String]) -> Result<bool> {
     let (all, shipped) = sources()?;
     let names = switch_names(&all);
@@ -215,16 +215,10 @@ fn execute(args: &[String]) -> Result<bool> {
     let issues = match args.first().map(String::as_str) {
         Some("--self-test") => return Ok(self_test(&names)),
         Some("--release") => {
-            let binaries: Vec<(String, Vec<u8>)> = release_binaries(&shipped_crates()?)?
-                .into_iter()
-                .map(|path| {
-                    (
-                        path.display().to_string(),
-                        std::fs::read(&path).unwrap_or_default(),
-                    )
-                })
-                .collect();
-
+            let binaries = release_binaries(&shipped_crates()?)?
+                .iter()
+                .map(|path| read_binary(path))
+                .collect::<Result<Vec<_>>>()?;
             println!(
                 "scanned {} release binaries for {} switch names",
                 binaries.len(),
@@ -233,11 +227,14 @@ fn execute(args: &[String]) -> Result<bool> {
             binary_problems(&binaries, &names)
         }
         Some("--binaries") => {
-            let binaries: Vec<(String, Vec<u8>)> = args[1..]
-                .iter()
-                .map(|path| (path.clone(), std::fs::read(path).unwrap_or_default()))
-                .collect();
+            if args.len() < 2 {
+                return Err("check-test-switches --binaries requires one or more files".into());
+            }
 
+            let binaries = args[1..]
+                .iter()
+                .map(|path| read_binary(Path::new(path)))
+                .collect::<Result<Vec<_>>>()?;
             binary_problems(&binaries, &names)
         }
         _ => source_problems(&all[..shipped], &names),
@@ -290,10 +287,26 @@ mod tests {
     fn gated_modules_and_comments_are_skipped() {
         let text = "// \"WM_TEST_PLANTED\"\n".to_string();
         let gated = (
-            "libs/platform/sys/src/vclock.rs".to_string(),
+            "libs/platform/sys/runtime/src/vclock.rs".to_string(),
             "x(\"WM_TEST_PLANTED\")".to_string(),
         );
 
         assert!(source_problems(&[("a.rs".to_string(), text), gated], &names()).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod binary_input_tests {
+    use super::*;
+    use crate::common::testing::TempDir;
+
+    #[test]
+    fn release_evidence_requires_a_readable_nonempty_binary() {
+        let temp = TempDir::new("switch-inputs");
+        assert!(read_binary(&temp.join("missing")).is_err());
+        assert!(read_binary(temp.path()).is_err());
+        assert!(read_binary(&temp.write("empty", "")).is_err());
+        let binary = temp.write("has spaces", "binary");
+        assert_eq!(read_binary(&binary).unwrap().1, b"binary");
     }
 }

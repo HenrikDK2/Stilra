@@ -14,24 +14,26 @@ fn git(args: &[&str]) -> Option<String> {
 
 /// The checked-out revision; the script reruns when HEAD moves.
 fn revision() -> Option<String> {
-    for name in ["HEAD", "packed-refs"] {
-        if let Some(path) = git(&["rev-parse", "--path-format=absolute", "--git-path", name])
-            && std::path::Path::new(&path).exists()
-        {
-            println!("cargo:rerun-if-changed={path}");
-        }
-    }
-
-    if let Some(reference) = git(&["symbolic-ref", "-q", "HEAD"])
-        && let Some(path) = git(&[
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-path",
-            &reference,
-        ])
-        && std::path::Path::new(&path).exists()
+    let reference = git(&["symbolic-ref", "-q", "HEAD"]);
+    for name in ["HEAD", "packed-refs"]
+        .into_iter()
+        .chain(reference.as_deref())
     {
-        println!("cargo:rerun-if-changed={path}");
+        let Some(path) = git(&["rev-parse", "--path-format=absolute", "--git-path", name]) else {
+            continue;
+        };
+
+        let path = std::path::Path::new(&path);
+        // Packing deletes loose refs. The next commit recreates one without
+        // changing HEAD or packed-refs. Watch the nearest existing ref directory
+        // until then, even when the branch name contains slashes.
+        if path.exists() {
+            println!("cargo:rerun-if-changed={}", path.display());
+        } else if name.starts_with("refs/")
+            && let Some(parent) = path.ancestors().skip(1).find(|parent| parent.is_dir())
+        {
+            println!("cargo:rerun-if-changed={}", parent.display());
+        }
     }
 
     git(&["rev-parse", "HEAD"])

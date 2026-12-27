@@ -11,7 +11,7 @@ use stilra_journey::{Journey, Meta, Options};
 use std::path::{Path, PathBuf};
 
 const PATHS: &[&str] = &[
-    "libs/services/desktop/src/file_picker",
+    "libs/services/desktop/picker/src/file_picker",
     "packages/stilra-files/main/src/app",
 ];
 const DOC: &str = "docs/usage/files.md#launch-and-picker";
@@ -279,7 +279,19 @@ fn file_chooser_save(journey: &mut Journey) {
         ];
         let mut chooser = Chooser::open(journey, "SaveFile", "Save As", items);
         chooser.listed(journey, &home, None);
-        keys(journey, keys_after);
+        if saved.exists() {
+            let [x, y, width, height] = journey.content("files");
+            let area = [x + width / 2 - 210, y + height / 2 - 68, 420, 135];
+            let before = journey.frame();
+            assert_eq!(keys_after[0], "Return");
+            journey.key(keys_after[0]);
+            journey.until_frame("the replacement prompt before sending its keys", |frame| {
+                stilra_journey::frame::max_difference(&before, frame, area) > 40
+            });
+            keys(journey, &keys_after[1..]);
+        } else {
+            keys(journey, keys_after);
+        }
         chooser.answer(journey)
     };
 

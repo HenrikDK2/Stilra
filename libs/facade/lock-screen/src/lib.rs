@@ -44,7 +44,7 @@ pub struct Screen {
     size: Size,
     /// Blurred and shaded wallpaper at `size` (physical pixels).
     background: Shaded,
-    pixels: Vec<u32>,
+    bands: crate::Bands,
     /// Backdrop rows of a zone while it fades.
     scratch: Vec<u32>,
 }
@@ -128,7 +128,7 @@ impl Screen {
         view: Option<&View>,
         background: impl FnOnce(usize, usize) -> Backdrop,
     ) {
-        let (sign_in::Surface { size, scale }, rows) = target;
+        let sign_in::Surface { size, scale } = target.0;
 
         if size.is_empty() {
             return;
@@ -139,7 +139,6 @@ impl Screen {
             scale.physical(size.height as i32) as u32,
         );
         let width = physical.width as usize;
-        let height = size.height as i32;
 
         if width == 0 {
             return;
@@ -157,37 +156,71 @@ impl Screen {
         let content = view.zip(reading.as_ref());
         let content = content.map(|(view, reading)| (view.levels, view.sign_in(reading)));
         let moving = content.as_ref().is_some_and(|(at, _)| !at.settled());
-        let rows = repaint_rows(rows, height, changed || moving);
+        let damage = Damage {
+            rows: target.1,
+            changed,
+            moving,
+        };
 
+        self.bands
+            .draw(target.0, damage, memory, |pixels, band, first, end| {
+                let offset = first * width;
+                match &self.background {
+                    Shaded::Solid(color) => pixels.fill(*color),
+                    Shaded::Image(source) => {
+                        pixels.copy_from_slice(&source[offset..end * width]);
+                    }
+                }
+
+                if let Some((levels, view)) = &content {
+                    stage::paint_band(
+                        pixels,
+                        (band, scale),
+                        (size, view.sleep),
+                        *levels,
+                        &mut self.scratch,
+                        |pixels, area, layout| {
+                            painting.sign_in_region(pixels, area, scale, view, layout);
+                        },
+                    );
+                }
+            });
+    }
+}
+
+#[derive(Default)]
+struct Bands {
+    canvas: stilra_app::PixelCanvas,
+    moving: bool,
+}
+
+struct Damage {
+    rows: Option<Range<i32>>,
+    changed: bool,
+    moving: bool,
+}
+
+impl Bands {
+    fn draw(
+        &mut self,
+        sign_in::Surface { size, scale }: sign_in::Surface,
+        damage: Damage,
+        memory: &mut OutputMemory,
+        mut paint: impl FnMut(&mut [u32], Rect, usize, usize),
+    ) {
+        // The first still frame must also erase the previous moving frame.
+        let full = damage.changed || damage.moving || self.moving;
+        let rows = repaint_rows(damage.rows, size.height as i32, full);
+        self.moving = damage.moving;
         for top in (rows.start..rows.end).step_by(BAND_ROWS as usize) {
             let band = Rect::new(0, top, size.width as i32, BAND_ROWS.min(rows.end - top));
             let bounds = band.scaled(scale);
             let first = bounds.y as usize;
             let end = bounds.bottom() as usize;
-            let offset = first * width;
-            self.pixels.resize((end - first) * width, 0);
-
-            match &self.background {
-                Shaded::Solid(color) => self.pixels.fill(*color),
-                Shaded::Image(source) => {
-                    self.pixels.copy_from_slice(&source[offset..end * width]);
-                }
-            }
-
-            if let Some((levels, view)) = &content {
-                stage::paint_band(
-                    &mut self.pixels,
-                    (band, scale),
-                    (size, view.sleep),
-                    *levels,
-                    &mut self.scratch,
-                    |pixels, area, layout| {
-                        painting.sign_in_region(pixels, area, scale, view, layout);
-                    },
-                );
-            }
-
-            memory.copy_pixels(offset, &self.pixels);
+            let width = bounds.width as usize;
+            self.canvas.paint_band((bounds, width), memory, |pixels| {
+                paint(pixels, band, first, end)
+            });
         }
     }
 }

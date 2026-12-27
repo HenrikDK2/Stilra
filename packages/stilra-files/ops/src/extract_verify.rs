@@ -89,7 +89,7 @@ pub(super) fn verify(
     let mut remaining = Vec::new();
 
     for path in items {
-        if stilra_os::file_tree::entry_exists(&path)? {
+        if stilra_os_files::file_tree::entry_exists(&path)? {
             remaining.push(path);
         }
     }

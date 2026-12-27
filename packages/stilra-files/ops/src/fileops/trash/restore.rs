@@ -131,7 +131,7 @@ pub(super) fn destination(payload: &Path, info: &str) -> io::Result<PathBuf> {
     let recorded = info
         .lines()
         .find_map(|line| line.strip_prefix("Path="))
-        .and_then(stilra_os::file_uri::decode_path)
+        .and_then(stilra_file_uri::decode_path)
         .ok_or_else(unknown)?;
 
     if recorded
@@ -317,8 +317,9 @@ mod tests {
     fn restore_crosses_folders_that_can_be_entered_but_not_listed() {
         use std::os::unix::fs::PermissionsExt;
 
-        let area = stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".enter-only-")
-            .unwrap();
+        let area =
+            stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".enter-only-")
+                .unwrap();
         let shared = area.path().join("shared");
         fs::create_dir_all(shared.join("mine")).unwrap();
         fs::set_permissions(&shared, fs::Permissions::from_mode(0o311)).unwrap();

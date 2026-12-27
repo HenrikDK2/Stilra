@@ -7,17 +7,22 @@
 pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[(
     "stilra-wm",
     &[
+        "wm-core-api",
+        "wm-settings",
         "wm-core",
         "wm-portal-picker",
         "wm-output",
         "wm-effects",
         "wm-buffer",
         "wm-gpu",
+        "wm-kms-api",
         "wm-kms",
         "wm-ctl",
         "wm-capture",
+        "wm-session-api",
         "wm-session",
         "wm-profile-probe",
+        "wm-profile-report-api",
         "wm-profile-report",
         "wm-input",
         "wm-xwayland",
@@ -51,8 +56,13 @@ pub(super) const HARNESS: &[(&str, &str, &str)] = &[
     ),
     (
         "stilra-journey",
-        "stilra-image",
-        "journey harness decodes captured frames",
+        "stilra-image-api",
+        "journey harness reads captured pixels",
+    ),
+    (
+        "stilra-journey",
+        "stilra-image-encode",
+        "journey harness encodes captured frames",
     ),
     (
         "stilra-journey-boot",
@@ -93,10 +103,12 @@ pub(super) const TOOL_EDGES: &[(&str, &str, &str)] = &[
 /// Low-level crates that own safe system wrappers (docs/development/architecture.md#contracts),
 /// and the only allowed edges between them: crate -> sys crates it may depend on.
 pub const SYS_EDGES: &[(&str, &[&str])] = &[
-    ("stilra-sys", &[]),
+    ("stilra-sys-runtime", &[]),
+    ("stilra-sys-mapping", &["stilra-sys-runtime"]),
+    ("stilra-sys", &["stilra-sys-runtime", "stilra-sys-mapping"]),
     ("stilra-sys-display", &["stilra-sys"]),
     ("stilra-sys-dmabuf", &["stilra-sys"]),
-    ("stilra-sys-net", &["stilra-sys"]),
+    ("stilra-sys-net", &["stilra-sys-runtime"]),
     ("stilra-sys-pixels", &[]),
     ("stilra-sys-proc", &["stilra-sys"]),
     ("stilra-sys-profiling", &["stilra-sys"]),

@@ -8,6 +8,12 @@ use panel_media::Running;
 use stilra_desktop::AppGroups;
 
 impl State {
+    /// Consume the desktop change only on the first pass, before painting.
+    pub(crate) fn sync_desktop_sound_apps(&mut self, content: &mut Content) {
+        self.sound_apps_stale |= self.desktop.changed;
+        self.sync_sound_apps(content);
+    }
+
     /// Opens, refreshes or closes the application list to match what the screens show.
     pub(crate) fn sync_sound_apps(&mut self, content: &mut Content) {
         let open = self
@@ -25,8 +31,7 @@ impl State {
         let opened = open && !media.apps().open();
         media.show_apps(open);
 
-        let stale = std::mem::take(&mut self.sound_apps_stale) || self.desktop.changed;
-        if !open || !(opened || stale) {
+        if !needs_refresh(open, opened, &mut self.sound_apps_stale) {
             return;
         }
 
@@ -104,3 +109,21 @@ impl List {
 
 #[cfg(test)]
 mod tests;
+
+fn needs_refresh(open: bool, opened: bool, stale: &mut bool) -> bool {
+    let changed = std::mem::take(stale);
+    open && (opened || changed)
+}
+
+#[test]
+fn one_refresh_over_two_passes_for_one_desktop_change() {
+    let mut stale = true;
+    let updates = (0..2)
+        .filter(|_| needs_refresh(true, false, &mut stale))
+        .count();
+    assert_eq!(updates, 1);
+    assert!(needs_refresh(true, true, &mut stale));
+    stale = true;
+    assert!(!needs_refresh(false, false, &mut stale));
+    assert!(!stale);
+}

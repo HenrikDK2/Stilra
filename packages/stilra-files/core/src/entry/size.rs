@@ -70,6 +70,18 @@ impl Entries {
         }
     }
 
+    /// Seed the initial sort without claiming that the subtree is unchanged.
+    pub fn estimate_directory_size(&mut self, id: EntryId, bytes: u64) {
+        if self.needs_directory_size(id)
+            && let Some(index) = id.position(&self.entries)
+        {
+            self.entries[index].size = measured_size(Some(bytes));
+            if self.sort.is_some_and(|sort| sort.column == Column::Size) {
+                self.sort = None;
+            }
+        }
+    }
+
     /// Records a completed scan like `set_directory_size`, but never moves the row, so a
     /// view that already shows its final order keeps it. A later sort orders by the new size.
     ///

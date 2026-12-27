@@ -4,7 +4,10 @@
 pub struct Diagnostics {
     pub errors: Vec<String>,
     pub warnings: usize,
+    pub omitted: usize,
 }
+
+pub const MAX_ERRORS: usize = 20;
 
 #[derive(Default)]
 struct Block {
@@ -61,9 +64,9 @@ impl Block {
                 self.place = place.to_string();
             }
         } else if let Some((primary, text)) = label(line) {
-            if primary {
+            if primary && self.primary.len() < 2 {
                 self.primary.push(text.to_string());
-            } else {
+            } else if !primary && self.other.len() < 3 {
                 self.other.push(format!("[{}: {text}]", self.source_line));
             }
         } else if let Some(note) = trimmed
@@ -74,7 +77,7 @@ impl Block {
             let boilerplate = ["`#[", "`-D ", "for further", "to override "]
                 .iter()
                 .any(|p| note.starts_with(p));
-            if !boilerplate {
+            if !boilerplate && self.notes.len() < 3 {
                 self.notes.push(note.to_string());
             }
         } else if let Some((number, _)) = trimmed.split_once(" |")
@@ -111,42 +114,59 @@ impl Block {
 fn finish(block: Option<Block>, found: &mut Diagnostics) {
     let Some(block) = block else { return };
     if block.error {
-        let line = block.render();
+        let line = crate::log::clip(&block.render(), crate::log::SUMMARY_BYTES);
         // `--all-targets` reports the same problem once per target.
         if !found.errors.contains(&line) {
-            found.errors.push(line);
+            if found.errors.len() < MAX_ERRORS {
+                found.errors.push(line);
+            } else {
+                found.omitted += 1;
+            }
         }
     } else {
         found.warnings += 1;
     }
 }
 
-pub fn parse(log: &str) -> Diagnostics {
-    let mut found = Diagnostics::default();
-    let mut block: Option<Block> = None;
-    for line in log.lines() {
+#[derive(Default)]
+pub struct Parser {
+    found: Diagnostics,
+    block: Option<Block>,
+}
+
+impl Parser {
+    pub fn line(&mut self, line: &str) {
         if let Some(error) = title(line) {
-            finish(block.take(), &mut found);
+            finish(self.block.take(), &mut self.found);
             if !is_wrapper(line) {
-                block = Some(Block {
+                self.block = Some(Block {
                     error,
                     title: line.to_string(),
                     ..Block::default()
                 });
             }
         } else if line.is_empty() {
-            finish(block.take(), &mut found);
-        } else if let Some(block) = &mut block {
+            finish(self.block.take(), &mut self.found);
+        } else if let Some(block) = &mut self.block {
             block.take(line);
         }
     }
-    finish(block, &mut found);
-    found
+
+    pub fn finish(mut self) -> Diagnostics {
+        finish(self.block, &mut self.found);
+        self.found
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(log: &str) -> Diagnostics {
+        let mut parser = Parser::default();
+        log.lines().for_each(|line| parser.line(line));
+        parser.finish()
+    }
 
     const LOG: &str = "    Checking fx v0.1.0 (/x)
 error[E0308]: mismatched types

@@ -235,7 +235,10 @@ impl Value {
             Value::Int(number) => Some(*number),
             Value::Big(number) => i64::try_from(*number).ok(),
             Value::Bool(flag) => Some(i64::from(*flag)),
-            Value::Float(number) if number.fract() == 0.0 && number.is_finite() => {
+            Value::Float(number)
+                if number.fract() == 0.0
+                    && (i64::MIN as f64..-(i64::MIN as f64)).contains(number) =>
+            {
                 Some(*number as i64)
             }
             _ => None,
@@ -250,6 +253,12 @@ impl Value {
     pub fn as_i128(&self) -> Option<i128> {
         match self {
             Value::Big(number) => Some(*number),
+            Value::Float(number)
+                if number.fract() == 0.0
+                    && (i128::MIN as f64..-(i128::MIN as f64)).contains(number) =>
+            {
+                Some(*number as i128)
+            }
             _ => self.as_i64().map(i128::from),
         }
     }

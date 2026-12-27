@@ -1,6 +1,11 @@
 //! Gate meaningful API and test names; rustfmt owns formatting.
 //! `--baseline` records counts; `--update` only lowers them. Named paths check only those files.
 
+mod copies;
+mod registration;
+mod shape;
+mod written;
+
 use super::quality_api::{api_names, test_names};
 use super::quality_mask::mask;
 use super::report::{STYLE, finding};
@@ -114,6 +119,61 @@ fn fix_for(rule: &str) -> &'static str {
     }
 }
 
+fn readability(paths: &[String], failures: &mut Vec<String>) -> Result<()> {
+    let written = written::lines()?;
+    let mut copies = copies::Search::default();
+    for path in paths.iter().filter(|path| written.contains_key(*path)) {
+        let source = read(path)?;
+        copies.add(path, &source, &written);
+        for (rule, line) in shape::inspect(path, &source, &written) {
+            let (message, fix) = match rule {
+                "vague-module" => (
+                    "generic module name",
+                    "name the responsibility of the module",
+                ),
+                "long-run" => (
+                    "over 12 steps without a break",
+                    "split the work with a blank line or comment",
+                ),
+                "split-chain" => (
+                    "same name bound three times in a method chain",
+                    "join the calls or name the intermediate values",
+                ),
+                "block-gap" => (
+                    "next step touches a multiline block",
+                    "separate the steps with a blank line",
+                ),
+                "busy-wait" => (
+                    "busy wait keeps the thread runnable",
+                    "wait for a notification or a condition",
+                ),
+                "packed-binding" => (
+                    "three or more values unpacked immediately",
+                    "bind values separately or construct their owner",
+                ),
+                "packed-arguments" => (
+                    "tuple hides arguments",
+                    "use named parameters or a parameter struct",
+                ),
+                _ => (
+                    "tuple fields share a type",
+                    "give fields names or use an array",
+                ),
+            };
+
+            failures.push(finding(
+                &format!("{path}:{line}"),
+                rule,
+                message,
+                fix,
+                STYLE,
+            ));
+        }
+    }
+
+    copies.check(failures)
+}
+
 pub fn check(paths: &[String], mode: &str) -> Result<()> {
     let mut counts: BTreeMap<(String, String), usize> = BTreeMap::new();
     let mut locations: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
@@ -146,7 +206,7 @@ pub fn check(paths: &[String], mode: &str) -> Result<()> {
         write_baseline(&lowered)?;
     }
 
-    let failures: Vec<String> = counts
+    let mut failures: Vec<String> = counts
         .iter()
         .filter(|(key, count)| **count > limits.get(*key).copied().unwrap_or(0))
         .map(|(key, count)| {
@@ -167,6 +227,9 @@ pub fn check(paths: &[String], mode: &str) -> Result<()> {
             )
         })
         .collect();
+
+    readability(paths, &mut failures)?;
+    registration::check(paths, &mut failures)?;
 
     if failures.is_empty() {
         Ok(())

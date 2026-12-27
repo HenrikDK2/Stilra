@@ -166,6 +166,7 @@ impl<B: TextStorage> TextEdit<B> {
             .map(char::len_utf8)
             .sum();
         self.anchor = position - left;
+        self.upstream = false;
         self.cursor = position + right;
     }
 

@@ -6,55 +6,7 @@ use std::ptr::from_mut;
 pub(super) const BUDGET_EXTENSION: &CStr = c"VK_EXT_memory_budget";
 pub(super) type BudgetQuery = unsafe extern "system" fn(Handle, *mut MemoryProperties);
 
-/// Canvas storage, grouped by the owners that release it.
-/// ```
-/// # fn sample(canvas: &stilra_sys_vulkan::vk::Canvas) {
-/// let bytes = canvas.memory().swapchain;
-/// # }
-/// ```
-pub struct CanvasMemory {
-    pub canvas: usize,
-    pub swapchain: usize,
-    pub backdrops: usize,
-    pub output_stage: usize,
-    pub uploads: usize,
-    pub capture: usize,
-    pub retired_textures: usize,
-    /// Pooled, cached and retired effect image allocations; overlap `backdrops`.
-    pub effect_allocations: [usize; 3],
-    /// Upload-ring capacity, included in `uploads`.
-    pub upload_ring: usize,
-    /// Pending, in-flight, free and spare commit capacities, included in `uploads`.
-    pub commit_capacities: [usize; 4],
-}
-
-/// Device allocation backing a live cached texture.
-/// ```
-/// # fn sample(canvas: &stilra_sys_vulkan::vk::Canvas) {
-/// for texture in canvas.texture_memory() {
-///     println!("{}: {}", texture.id, texture.bytes);
-/// }
-/// # }
-/// ```
-pub struct TextureMemory {
-    pub id: u32,
-    pub size: (u32, u32),
-    pub bytes: usize,
-}
-
-/// Driver estimate for a Vulkan memory heap with budget support.
-/// ```
-/// # fn sample(canvas: &stilra_sys_vulkan::vk::Canvas) {
-/// for heap in canvas.heap_memory() {
-///     println!("{}: {} / {}", heap.index, heap.usage, heap.budget);
-/// }
-/// # }
-/// ```
-pub struct HeapMemory {
-    pub index: u32,
-    pub usage: u64,
-    pub budget: u64,
-}
+pub use stilra_sys_vulkan_api::vk::{CanvasMemory, HeapMemory, TextureMemory};
 
 impl Canvas {
     /// Create an independent offscreen attachment on the canvas device.

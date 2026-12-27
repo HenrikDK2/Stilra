@@ -1,9 +1,10 @@
 //! Baseline TIFF files generated in the test decode to the expected pixels.
 
-mod tiff_fixture;
-
+use crate::tiff_fixture::{Compression, Spec, build, samples};
+#[path = "tiff_fixture/patch.rs"]
+mod patch;
+use patch::patch_tag;
 use stilra_image::decode;
-use tiff_fixture::{Compression, Spec, build, samples};
 
 fn argb(alpha: u8, red: u8, green: u8, blue: u8) -> u32 {
     u32::from_be_bytes([alpha, red, green, blue])
@@ -163,27 +164,6 @@ fn unsupported_and_truncated_files_fail() {
     assert!(decode(&planar_float).is_err());
 }
 
-/// Overwrites the inline value of little-endian `tag` in the first directory.
-fn patch_tag(file: &mut [u8], tag: u16, value: u32) {
-    let ifd = u32::from_le_bytes(file[4..8].try_into().unwrap()) as usize;
-    let count = u16::from_le_bytes(file[ifd..ifd + 2].try_into().unwrap()) as usize;
-
-    for index in 0..count {
-        let entry = ifd + 2 + index * 12;
-
-        if u16::from_le_bytes(file[entry..entry + 2].try_into().unwrap()) == tag {
-            let long = u16::from_le_bytes(file[entry + 2..entry + 4].try_into().unwrap()) == 4;
-            let bytes = value.to_le_bytes();
-            file[entry + 8..entry + if long { 12 } else { 10 }]
-                .copy_from_slice(&bytes[..if long { 4 } else { 2 }]);
-
-            return;
-        }
-    }
-
-    panic!("tag {tag} missing");
-}
-
 #[test]
 fn unit_larger_than_its_data_allows_is_rejected_before_allocation() {
     let spec = Spec {
@@ -211,14 +191,30 @@ fn tiled_grid_larger_than_pixel_limit_is_rejected() {
     let spec = Spec {
         compression: Compression::Deflate,
         tile: Some((1, 1)),
-        size: (1000, 1),
+        size: (2048, 1),
         ..Spec::default()
     };
 
-    let mut file = build(&spec, &vec![0; 1000 * 3]);
+    let mut file = build(&spec, &vec![0; 2048 * 3]);
     assert!(decode(&file).is_ok());
 
-    // Claim 1000 tiles of height 100_000 (100M tile pixels for a 1000x1 image).
-    patch_tag(&mut file, 323, 100_000);
-    assert!(decode(&file).is_err());
+    // Exactly 64 Mi pixels clears the grid check and reaches payload validation.
+    patch_tag(&mut file, 323, 32768);
+    assert_eq!(
+        decode(&file).err(),
+        Some("TIFF image larger than its data allows")
+    );
+    patch_tag(&mut file, 323, 32769);
+    assert_eq!(decode(&file).err(), Some("unsupported image dimensions"));
+}
+
+#[test]
+#[should_panic(expected = "TIFF SHORT overflow")]
+fn fixture_cannot_truncate_a_short_tile_height() {
+    let spec = Spec {
+        tile: Some((1, 1)),
+        ..Spec::default()
+    };
+    let mut file = build(&spec, &samples(3));
+    patch_tag(&mut file, 323, 65536);
 }

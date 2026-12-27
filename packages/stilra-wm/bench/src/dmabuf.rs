@@ -32,19 +32,25 @@ use wayland_protocols::wp::{
 };
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
+mod hdr;
+mod release;
+
 const WIDTH: i32 = 1024;
 const HEIGHT: i32 = 768;
 const BAND: i32 = 96;
 const LATE_MS: u64 = 80;
 
+#[derive(Default)]
 struct Client {
+    busy: [bool; 2],
+    description: Option<Result<()>>,
     done: bool,
 }
 
 noop_core!(
-    Client: wl_compositor::WlCompositor, wl_surface::WlSurface, wl_buffer::WlBuffer,
+    Client: wl_compositor::WlCompositor, wl_surface::WlSurface,
     dmabuf::ZwpLinuxDmabufV1, WpColorManagerV1, creator::WpImageDescriptionCreatorParamsV1,
-    described::WpImageDescriptionV1, color_surface::WpColorManagementSurfaceV1,
+    color_surface::WpColorManagementSurfaceV1,
     syncobj::WpLinuxDrmSyncobjManagerV1, sync_surface::WpLinuxDrmSyncobjSurfaceV1,
     timeline::WpLinuxDrmSyncobjTimelineV1, xdg_toplevel::XdgToplevel
 );
@@ -62,7 +68,7 @@ impl Dispatch<params::ZwpLinuxBufferParamsV1, ()> for Client {
         _: &QueueHandle<Self>,
     ) {
     }
-    wayland_client::event_created_child!(Client, params::ZwpLinuxBufferParamsV1, [0 => (wl_buffer::WlBuffer, ())]);
+    wayland_client::event_created_child!(Client, params::ZwpLinuxBufferParamsV1, [0 => (wl_buffer::WlBuffer, None::<usize>)]);
 }
 
 impl Dispatch<wl_callback::WlCallback, ()> for Client {
@@ -91,6 +97,7 @@ impl Slot {
         manager: &dmabuf::ZwpLinuxDmabufV1,
         queue: &QueueHandle<Client>,
         fourcc: &[u8; 4],
+        index: usize,
     ) -> Result<Self> {
         let size = (WIDTH * HEIGHT * 4) as usize;
         let (pixels, memory) = OutputMemory::wayland_pool(size)?;
@@ -103,7 +110,7 @@ impl Slot {
             u32::from_le_bytes(*fourcc),
             params::Flags::empty(),
             queue,
-            (),
+            Some(index),
         );
         request.destroy();
 
@@ -117,28 +124,10 @@ impl Slot {
 
     /// Paint the band for frame `n`; the rest keeps the first frame's fill.
     fn paint(&mut self, n: u64, color: impl Fn(u64) -> u32) {
-        let top = (n as i32 * 16) % (HEIGHT - BAND);
+        let top = (n % (HEIGHT - BAND) as u64) as i32 * 16 % (HEIGHT - BAND);
         self.pixels
             .fill_pixels((top * WIDTH) as usize, (BAND * WIDTH) as usize, color(n));
     }
-}
-
-/// PQ and BT.2020 image description, for the surface of an HDR client.
-fn tag_hdr(
-    globals: &wayland_client::globals::GlobalList,
-    queue: &QueueHandle<Client>,
-    surface: &wl_surface::WlSurface,
-) -> Result<()> {
-    let colors: WpColorManagerV1 = globals.bind(queue, 1..=1, ())?;
-    let request = colors.create_parametric_creator(queue, ());
-    request.set_tf_named(manager::TransferFunction::St2084Pq);
-    request.set_primaries_named(manager::Primaries::Bt2020);
-    let description = request.create(queue, ());
-    colors
-        .get_surface(surface, queue, ())
-        .set_image_description(&description, manager::RenderIntent::Perceptual);
-
-    Ok(())
 }
 
 pub(super) fn run(args: &[String]) -> Result<()> {
@@ -153,7 +142,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     let conn = super::private_connection()?;
     let (globals, mut queue) = registry_queue_init::<Client>(&conn)?;
     let q = &queue.handle();
-    let mut client = Client { done: false };
+    let mut client = Client::default();
     let compositor: wl_compositor::WlCompositor = globals.bind(q, 1..=4, ())?;
     let wm_base: xdg_wm_base::XdgWmBase = globals.bind(q, 1..=6, ())?;
     let manager: dmabuf::ZwpLinuxDmabufV1 = globals.bind(q, 4..=4, ())?;
@@ -163,11 +152,11 @@ pub(super) fn run(args: &[String]) -> Result<()> {
 
     let fourcc = if hdr { b"XR30" } else { b"XR24" };
     let mut slots = [
-        Slot::new(&manager, q, fourcc)?,
-        Slot::new(&manager, q, fourcc)?,
+        Slot::new(&manager, q, fourcc, 0)?,
+        Slot::new(&manager, q, fourcc, 1)?,
     ];
     let color = |n: u64| {
-        let level = (n as u32 * 37) & 0x3ff;
+        let level = (n as u32).wrapping_mul(37) & 0x3ff;
         if hdr {
             // x2r10g10b10, up to PQ 75%.
             (level << 20) | (0x300 << 10) | 0x100
@@ -181,50 +170,35 @@ pub(super) fn run(args: &[String]) -> Result<()> {
             .fill_pixels(0, (WIDTH * HEIGHT) as usize, color(0));
     }
 
-    if hdr {
-        tag_hdr(&globals, q, &surface)?;
-    }
-
-    let late = device
+    let mut late = device
         .as_ref()
-        .map(|device| -> Result<_> {
-            let manager: syncobj::WpLinuxDrmSyncobjManagerV1 = globals.bind(q, 1..=1, ())?;
-            let (acquire, release) = (device.create()?, device.create()?);
-            let acquire_object = manager.import_timeline(acquire.export()?.as_fd(), q, ());
-            let release_object = manager.import_timeline(release.export()?.as_fd(), q, ());
-
-            Ok((
-                manager.get_surface(&surface, q, ()),
-                acquire,
-                acquire_object,
-                release,
-                release_object,
-            ))
-        })
+        .map(|device| release::Late::new(device, &globals, q, &surface))
         .transpose()?;
-
     surface.commit();
     queue.roundtrip(&mut client)?;
 
-    for n in 0u64.. {
-        let slot = &mut slots[(n % 2) as usize];
+    if hdr {
+        hdr::tag(&globals, &mut queue, &mut client, &surface)?;
+    }
+
+    for n in 0..u64::MAX {
+        let preferred = (n % 2) as usize;
+        let index = match &mut late {
+            Some(sync) => sync.reserve(preferred, n + 1)?,
+            None => client.reserve(preferred, &mut queue)?,
+        };
+        let slot = &mut slots[index];
         slot.paint(n, color);
         surface.attach(Some(&slot.buffer), 0, 0);
         surface.damage(0, 0, WIDTH, HEIGHT);
         surface.frame(q, ());
         client.done = false;
 
-        if let Some((sync, _, acquire, _, release)) = &late {
-            sync.set_acquire_point(acquire, 0, n as u32 + 1);
-            sync.set_release_point(release, 0, n as u32 + 1);
-        }
-
         surface.commit();
         queue.flush()?;
 
-        if let Some((_, acquire, ..)) = &late {
-            Timer::sleep(Duration::from_millis(LATE_MS))?;
-            acquire.signal(n + 1)?;
+        if let Some(sync) = &late {
+            sync.signal()?;
         }
 
         while !client.done {

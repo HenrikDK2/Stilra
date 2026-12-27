@@ -250,6 +250,7 @@ impl<'a> Menu<'a> {
         let mut session = self.open_session(&look, field.is_some())?;
         crate::profiling::phase("startup:overlay");
         let compositor = session.compositor.take();
+        let workers = session.worker_wakes.take();
         let mut text = stilra_ui::Text::new(&look.font, &look.mono);
         let mut had_focus = false;
         let mut feedback = PointerFeedback::default();
@@ -292,6 +293,9 @@ impl<'a> Menu<'a> {
                 ControlFlow::Continue(frame) => frame,
                 ControlFlow::Break(MenuExit::Dismiss) => return Ok(ControlFlow::Break(())),
                 ControlFlow::Break(MenuExit::Activate(app_id)) => {
+                    if let Some(workers) = &workers {
+                        super::activation::stop_workers(workers, &self.wake)?;
+                    }
                     token_deadline = window.request_activation(&app_id);
                     return Ok(match token_deadline {
                         Some(deadline) => ControlFlow::Continue(Some(deadline)),

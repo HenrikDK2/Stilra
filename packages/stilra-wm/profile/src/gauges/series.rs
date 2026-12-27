@@ -40,16 +40,24 @@ pub(super) fn group(
 
 pub(super) fn seconds(points: &[Point]) -> Option<f64> {
     let (first, last) = (points.first()?, points.last()?);
-    let window = (last.ns - first.ns) as f64 / 1e9;
+    let window = last.ns.checked_sub(first.ns)? as f64 / 1e9;
 
     (window > 0.0).then_some(window)
 }
 
 /// Counter growth from the first to the last point; `None` when unread or the counter reset.
 pub(super) fn delta(points: &[Point], read: impl Fn(&Value) -> Option<i64>) -> Option<i64> {
-    let growth = read(points.last()?.row)? - read(points.first()?.row)?;
+    let first = read(points.first()?.row)?;
+    let mut previous = first;
+    for point in &points[1..] {
+        let now = read(point.row)?;
+        if now < previous {
+            return None;
+        }
 
-    (growth >= 0).then_some(growth)
+        previous = now;
+    }
+    previous.checked_sub(first)
 }
 
 /// Least-squares slope of `read` per minute, over every point that has a reading.

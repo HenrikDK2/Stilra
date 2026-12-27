@@ -68,6 +68,8 @@ struct Store {
     kernel_rows: u64,
     hz: u64,
     started_ns: u64,
+    stopped_ns: Option<u64>,
+    drain_cpu_ns: Option<u64>,
 }
 
 struct Running {
@@ -90,9 +92,14 @@ fn configured_hz() -> u64 {
 
 /// Start sampling this process; clears earlier samples. `STILRA_PROFILE_CPU=0` disables it.
 pub fn start() {
+    let enabled = std::env::var("STILRA_PROFILE_CPU").as_deref() != Ok("0");
+    start_with(enabled, spawn);
+}
+
+fn start_with(enabled: bool, launch: impl FnOnce(u64) -> io::Result<Running>) {
     stop();
 
-    if std::env::var("STILRA_PROFILE_CPU").as_deref() == Ok("0") {
+    if !enabled {
         *STORE.lock().unwrap() = Some(Store {
             status: "disabled by STILRA_PROFILE_CPU=0".into(),
             ..Store::default()
@@ -107,22 +114,55 @@ pub fn start() {
         status: "starting".into(),
         ..Store::default()
     });
-    let Ok(wake) = EventFd::new(0, false) else {
-        return;
-    };
+    match launch(hz) {
+        Ok(running) => *RUNNING.lock().unwrap() = Some(running),
+        Err(error) => STORE.lock().unwrap().as_mut().unwrap().failed(error),
+    }
+}
 
-    let Ok(thread_wake) = wake.try_clone() else {
-        return;
-    };
-
+fn spawn(hz: u64) -> io::Result<Running> {
+    let wake = EventFd::new(0, false)?;
+    let thread_wake = wake.try_clone()?;
     STOP.store(false, Relaxed);
     let handle = std::thread::Builder::new()
         .name("profile-cpu".into())
-        .spawn(move || run(hz, &thread_wake))
-        .ok();
+        .spawn(move || {
+            run(hz, &thread_wake);
+            if let Some(store) = STORE.lock().unwrap().as_mut() {
+                store.stopped_ns = Some(monotonic_ns());
+                if store.kernel_included.is_some() {
+                    store.status.push_str(" (stopped)");
+                }
+            }
+        })?;
+    Ok(Running { wake, handle })
+}
 
-    if let Some(handle) = handle {
-        *RUNNING.lock().unwrap() = Some(Running { wake, handle });
+impl Store {
+    fn failed(&mut self, error: io::Error) {
+        self.status = format!("unavailable: {error} (mode=none)");
+        self.stopped_ns = Some(monotonic_ns());
+    }
+
+    fn running_ns(&self) -> u64 {
+        if self.started_ns == 0 {
+            0
+        } else {
+            self.stopped_ns
+                .unwrap_or_else(monotonic_ns)
+                .saturating_sub(self.started_ns)
+        }
+    }
+
+    fn push(&mut self, row: Row) {
+        if self.rows.len() >= MAX_ROWS {
+            let evicted = self.rows.drain(..MAX_ROWS / 2);
+            self.dropped_rows += evicted.len() as u64;
+            self.kernel_rows -= evicted.filter(|row| row.kernel()).count() as u64;
+        }
+
+        self.kernel_rows += u64::from(row.kernel());
+        self.rows.push(row);
     }
 }
 
@@ -133,8 +173,15 @@ pub fn stop() {
     };
 
     STOP.store(true, Relaxed);
-    let _ = running.wake.signal(1);
-    let _ = running.handle.join();
+    if let Err(error) = running.wake.signal(1) {
+        eprintln!("profile CPU wake: {error}");
+    }
+
+    if running.handle.join().is_err()
+        && let Some(store) = STORE.lock().unwrap().as_mut()
+    {
+        store.failed(io::Error::other("CPU drain thread panicked"));
+    }
 }
 
 /// Stop sampling and drop all retained CPU samples and deduplicated stacks.
@@ -143,7 +190,7 @@ pub fn release() {
     *STORE.lock().unwrap() = None;
 }
 
-/// Whether kernel-mode samples are recorded (`None` before sampling starts) and how many were taken.
+/// Whether kernel-mode samples are recorded (`None` before sampling starts) and how many are retained.
 pub fn kernel_samples() -> (Option<bool>, u64) {
     STORE.lock().unwrap().as_ref().map_or((None, 0), |store| {
         (store.kernel_included, store.kernel_rows)
@@ -180,11 +227,7 @@ pub fn stats() -> Option<Stats> {
         uncovered_threads: store.uncovered,
         kernel_included: store.kernel_included,
         kernel_rows: store.kernel_rows,
-        running_ns: if store.started_ns == 0 {
-            0
-        } else {
-            monotonic_ns().saturating_sub(store.started_ns)
-        },
+        running_ns: store.running_ns(),
     })
 }
 
@@ -274,6 +317,8 @@ fn absorb(batch: &mut Vec<stilra_sys_profiling::perf::CpuSample>, lost: u64, unc
     } else {
         stilra_sys::event::long_dispatches()
     };
+
+    let drain_cpu_ns = export::drain_time(std::path::Path::new("/proc/thread-self/schedstat"));
     let mut guard = STORE.lock().unwrap();
     let Some(store) = guard.as_mut() else {
         batch.clear();
@@ -282,6 +327,7 @@ fn absorb(batch: &mut Vec<stilra_sys_profiling::perf::CpuSample>, lost: u64, unc
 
     store.lost = lost;
     store.uncovered = uncovered;
+    store.drain_cpu_ns = drain_cpu_ns;
 
     for sample in batch.drain(..) {
         let source = dispatches
@@ -307,14 +353,7 @@ fn absorb(batch: &mut Vec<stilra_sys_profiling::perf::CpuSample>, lost: u64, unc
             None => u32::MAX,
         };
 
-        if store.rows.len() >= MAX_ROWS {
-            let half = MAX_ROWS / 2;
-            store.rows.drain(..half);
-            store.dropped_rows += half as u64;
-        }
-
-        store.kernel_rows += u64::from(sample.kernel);
-        store.rows.push(Row {
+        store.push(Row {
             time_ns: sample.time_ns,
             tid_kernel: sample.tid | if sample.kernel { KERNEL_BIT } else { 0 },
             stack,
@@ -324,25 +363,4 @@ fn absorb(batch: &mut Vec<stilra_sys_profiling::perf::CpuSample>, lost: u64, unc
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn release_drops_retained_store() {
-        let mut store = Store {
-            status: "test".into(),
-            ..Store::default()
-        };
-        store.rows.push(Row {
-            time_ns: 1,
-            tid_kernel: 1,
-            stack: 0,
-            source: 0,
-        });
-        *STORE.lock().unwrap() = Some(store);
-        assert!(stats().is_some());
-
-        release();
-        assert!(stats().is_none());
-    }
-}
+mod tests;

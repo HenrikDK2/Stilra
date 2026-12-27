@@ -63,7 +63,9 @@ pub(super) fn snapshot(
         Some(Control::Ethernet) => ethernet(&mut rows, services),
         Some(Control::Vpn) => vpn(&mut rows, services),
         Some(Control::Bluetooth) => bluetooth(&mut rows, services),
-        Some(Control::Notifications) => rows.0 = super::notices::rows(services, text, ready),
+        Some(Control::Notifications) => {
+            rows.0 = super::notices::rows(services.media.notifications(), text, ready)
+        }
         _ => {}
     }
 

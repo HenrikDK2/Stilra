@@ -2,7 +2,7 @@
 //! check's view in line with it.
 use std::{collections::BTreeMap, io};
 use stilra_dbus::Connection;
-use stilra_network::Network as Manager;
+use stilra_network_client::Network as Manager;
 use stilra_os::AtomicWrite;
 use stilra_samba_admin::{
     Export,
@@ -223,7 +223,8 @@ impl Guard {
         if std::fs::read_to_string(WSDD).ok().as_deref().unwrap_or("") != lines.as_str() {
             AtomicWrite::new(WSDD).mode(0o644).write(lines.as_bytes())?;
         }
-        let reach = observe::reach(&active, self.joined.as_deref(), &self.allowed);
+
+        let reach = observe::reach(&active, self.joined.as_deref(), &shares, &self.allowed);
         if self.reach.as_ref() != Some(&reach) {
             if let Some(text) = stilra_samba_admin::reach::encode(&reach) {
                 AtomicWrite::private(stilra_samba_admin::reach::REACH).write(text.as_bytes())?;
@@ -329,7 +330,7 @@ pub(super) fn merge_reload_bans(
     blocks: &mut Vec<(Device, u64, Device)>,
     bans: stilra_samba_admin::devices::Bans,
 ) {
-    defense.merge(bans);
+    defense.reload(bans);
     blocks.retain(|(device, _, _)| !defense.bans.is_banned(device));
 }
 

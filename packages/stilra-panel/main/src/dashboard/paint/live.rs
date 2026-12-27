@@ -61,13 +61,13 @@ pub fn live_popover(
 
     for line in &page.lines {
         let (style, color) = match line.tone {
-            Tone::Primary => (Style::new(15, 400), theme.text1),
+            Tone::Heading | Tone::Primary => (Style::new(15, 400), theme.text1),
             Tone::Secondary => (Style::new(12, 400), theme.text2),
         };
 
         let rect = at(line.rect);
 
-        if line.text == "Sharing" {
+        if line.tone == Tone::Heading {
             let badge = Rect::new(body.x + 16, rect.y - 4, 32, 32);
             IconDisc::blank(badge).paint(&mut painter.widgets(text, theme));
             Badge::dot(painter, badge.place(10, 10, 0.5, 0.5), theme.danger);
@@ -110,18 +110,15 @@ pub fn live_popover(
             .paint(&mut brush, state);
     }
 
-    let line = tip.and_then(|index| page.lines.get(index)).or_else(|| {
-        let button = page.buttons.get(focus?)?;
-        page.lines.iter().find(|line| {
-            (line.rect.y - button.rect.y).abs() <= 2 && line.rect.right() <= button.rect.x
-        })
-    });
+    let line = tip
+        .and_then(|index| page.lines.get(index))
+        .or_else(|| page.button_line(focus?));
 
     if glass == body
         && let Some(line) = line
     {
         let style = match line.tone {
-            Tone::Primary => Style::new(15, 400),
+            Tone::Heading | Tone::Primary => Style::new(15, 400),
             Tone::Secondary => Style::new(12, 400),
         };
 

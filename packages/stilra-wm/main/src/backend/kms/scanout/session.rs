@@ -96,9 +96,8 @@ impl Head<'_> {
         let plane = self.pointer.plane.as_ref().filter(|_| shown);
         let cursor = plane.map(|plane| CursorImage {
             fb: plane.images.fb(),
-            rect: state.on_monitor(
-                state.kms_cursor_rect((plane.images.size().0 as i32, plane.images.size().1 as i32)),
-            ),
+            rect: state
+                .kms_cursor_rect((plane.images.size().0 as i32, plane.images.size().1 as i32)),
         });
 
         let (client, gpu) =

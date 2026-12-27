@@ -1,38 +1,40 @@
 # Testing
 
-- `just test-crates -p PACKAGE -- TEST_NAME`: tests/journeys.
+- `just test-crates -p PACKAGE -- TEST_NAME`: [quick tests](quick-tests.md).
 - `just journey [CASE]`: session tests; `--full`: extended.
 - `just tool journey-skips LOG`: skips.
-- `just vm-test`: session integration.
-- `python3 bin/tests/branch.py`: branch ledger.
+- `just vm-test`: ordered session integration.
 
 ## Journeys
 
-Write `tests/journey_*.rs`, grouped in `tests/journeys/main.rs` (or `tests/<group>/main.rs`): one `mod` per file, one link per group, cases `file::case`. Assert with bound waits; first await a click's focus, a window's map, a delivered reply, never a pause without events.
+Use `tests/<group>/main.rs`. Bound focus, mapping and replies by absolute deadlines. Catalog compiled `module::case` paths (`tests/all.rs`) or populated `journey_<case>` families. Isolate allocation probes. `cargo nextest run -p stilra-wm --test pointer_gap --no-capture` measures blocked motion.
 
-- Merge matching journeys, preserving assertions, risks, docs and paths. Separate for different apps, boot modes, fixtures or clearer failures.
-- Booted journeys and `just session` screenshots use the default [config](../../tools/fixtures/standard-config) and wallpaper; cases add only functional settings.
-- Reuse [journey helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs).
-- For a child’s virtual clock, call `stilra_journey::clock_page` before spawning.
+- Merge only matching apps, boots, fixtures and failures. Preserve assertions, risks, docs and paths.
+- Journeys and `just session` use default [config](../../tools/fixtures/standard-config) and wallpaper. Only override functional settings.
+- Reuse [helpers](../../libs/support/journey/src/lib.rs) and [session fixtures](../../libs/support/journey-boot/src/gate.rs).
+- Call `stilra_journey::clock_page` before spawning virtual-clock children.
 - Sandbox only, inside `tools/scripts/dev/dev`: `tools/scripts/dev/sandbox env cargo nextest run --features stilra-sys/test-switches -p CRATE -E 'test(NAME)'`. [nextest.toml](../../.config/nextest.toml) kills hangs; `cargo test` collides on `XDG_RUNTIME_DIR`.
-- Sandbox clears the environment: pass `env` arguments or read `/etc/stilra/headless-fixtures`.
-- Lavapipe: `VK_LOADER_LAYERS_DISABLE='*'` (sandbox default), `VK_DRIVER_FILES=$WM_APPS_MESA/share/vulkan/icd.d/lvp_icd*.json`. Mesa cache `<target>/journey-cache/mesa` (`STILRA_JOURNEY_COLD_CACHE=1` disables). `STILRA_JOURNEY_TIMEOUT_SCALE` scales limits.
-- Scratch: `$TMPDIR`, never `/tmp`. Launch fixtures are Rust ([helpers](../../tools/launch/tests/launch_case/mod.rs)).
+- Sandbox clears variables. Use `env` or `/etc/stilra/headless-fixtures`. Mount `/bin/sh` and `/bin/bash` read-only. Only headless sandboxes select `WM_APPS_MESA` for Xwayland EGL/GBM. Other drivers remain unchanged.
+- Scratch: `$TMPDIR`, never `/tmp`. Rust launch fixtures ([helpers](../../tools/launch/tests/launch_case/mod.rs)).
 
 ## Harness
 
-Journeys need user namespaces and Bubblewrap (isolated homes, sockets, services, networks). Leases prevent reuse; the tier-2 gate parallelises cases (`JOURNEY_BOOT_JOBS`, default from CPUs/RAM); [lifecycle checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) verify teardown.
+Bubblewrap user namespaces isolate homes, sockets, services and networks. Leases prevent reuse. `JOURNEY_BOOT_JOBS` defaults to CPU/cgroup memory limits. [Teardown checks](../../libs/support/journey-boot/examples/sandbox_lifecycle.rs) use `NSpid` to exclude restricted host processes. Ambiguous membership fails.
 
-App journeys rebuild [`journey-wm`](../../packages/stilra-wm/journey/src/host.rs). WM tests run in-process. Skips include first timers. `frame()` samples idle trees. `frame_unsettled(reason)` needs a `check-unsettled` entry. Disconnect fixtures assert EOF and protocol invalidation. `guest/session-diagnostics.json` captures process, DRM and journal state.
+App journeys rebuild wallpaper and [`journey-wm`](../../packages/stilra-wm/journey/src/host.rs) per run; one descriptor carries exact-length BGRA frames and little-endian RGB codes. In-process WM fixtures drain expired fence timers. Skips include first timers. `frame()` awaits idle trees and fences. `frame_unsettled(reason)` needs a `check-unsettled` entry. Disconnect fixtures assert EOF and protocol invalidation.
 
 Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `just bench wm --head-only`. `stilra-fakes` gates gcr and keyring fakes behind `polkit` (default on).
 
-KVM [CI](ci.md) requires `/dev/kvm`; `vm-test REDUCED` proves only greeter boot. [VM tests](../../nix/tests/session.nix) cover greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching (`vmtest`, `stilra-vmtest`). Log: `.target/logs/vm-test.log`. [Stress VM](../../nix/tests/stress.nix) checks main, HEAD and [hidden-window lifecycle](hidden-workspaces.md) in independent sandboxes: scene identity, client destruction, memory, ZIP, timings.
+[VKMS](../../nix/tests/desktop-monitors.nix) checks overview’s single-monitor CRC. [CI](ci.md) requires `/dev/kvm`. `just vm-test` rejects filters. `vm-test REDUCED` boots greeter only. [Session VM](../../nix/tests/session.nix) tests packaged login (PATH logging), greetd/PAM, input, keyring, Polkit, lock, logout and desktop switching. See `.target/logs/vm-test.log`. [Share VM](../../nix/tests/share.nix) checks lockout windows and reboot MAC bans. [Stress VM](../../nix/tests/stress.nix) checks [hidden-window lifecycle](hidden-workspaces.md), scene identity, client destruction, memory, ZIP and timings in isolated main/HEAD sandboxes.
 
 ## Result cache
 
-`just test-crates` reuses passes when inputs (binary, package files, declared `inputs`, `STILRA_*`, `PATH`, toolchain, filter) match. Failures and `flaky` tests never cache. Opt in per package: `[package.metadata.stilra-test-cache]` with `unit`, `integration`, `inputs` (`dir/*`: direct files). `--no-cache` runs all. Store: `.target/test-cache/`
+`just test-crates` reuses passes when nextest inventories and readable inputs (binaries, package files, fixtures, tools, sandbox, filters) match. Per-package opt-in uses `[package.metadata.stilra-test-cache]` with `unit`, `integration`, `inputs` (`dir/*` selects direct files). Failures and `flaky` tests never cache. `--no-cache` runs all. Profiling reruns tests. `--doc` selects Cargo doctests. Store `.target/test-cache/`.
+
+## HDR
+
+WM tests compare scaled/unscaled PQ codes and partial mirror damage. Measure luminance on hardware. [HDR evidence](quality-gates.md#display-and-hardware-evidence)
 
 ## Hardware
 
-Headless tests cannot prove GPU, display or input. Configure [NixOS](../usage/nix.md), run [`tty-check`](../../tools/scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT, no graphics, SysRq (`kernel.sysrq=1`), SSH and confirmed login from another device. Recovery: `loginctl terminate-session ID` over SSH or another TTY. Checklist: [hardware checks](hardware-checks.md).
+[Hardware setup](quality-gates.md#display-and-hardware-evidence)

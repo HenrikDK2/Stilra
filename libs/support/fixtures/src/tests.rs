@@ -61,3 +61,13 @@ fn write_and_load_use_the_directory() {
     assert!(write(&dir, "../x", &[]).is_err());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn empty_fields_round_trip_but_empty_kind_preserves_old_stream() {
+    let dir = env::temp_dir().join(format!("stilra-kind-{}", std::process::id()));
+    let records = [Record::new(1, "key", &["", ""])];
+    write(&dir, "input", &records).unwrap();
+    assert!(write(&dir, "input", &[Record::new(1, "", &["key"])]).is_err());
+    assert_eq!(load_from(&dir, "input").unwrap(), records);
+    fs::remove_dir_all(dir).unwrap();
+}

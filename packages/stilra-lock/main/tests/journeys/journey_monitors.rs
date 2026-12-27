@@ -119,7 +119,9 @@ fn lock_primary_monitor() {
     };
     stilra_journey::run(&LOCK_PRIMARY_MONITOR, options, |journey: &mut Journey| {
         let helper = lockgreet::lock_helper(&journey.home());
-        let env = lockgreet::lock_env(&helper);
+        let mut env = lockgreet::lock_env(&helper);
+        // Keep the entire clock in the pixel comparison across real minute boundaries.
+        env.push(("WM_TEST_LOCK_SECONDS", "1700000000".into()));
         let mut pictures = Vec::new();
         for in_use in ["1", "2"] {
             journey.key(&format!("Super+{in_use}"));
@@ -172,6 +174,13 @@ fn lock_primary_monitor() {
         };
         journey.ctl("output primary WM-2").expect("a new primary");
         journey.until_frame("the content with its typed text on WM-2", moved);
+        journey.ctl("output primary WM-1").expect("switch back");
+        journey.until_frame("the typed text back on WM-1", |frame| {
+            assert!(!(clock(frame, 0) && clock(frame, WIDTH)), "never on both");
+            picture(frame, 0) == content && picture(frame, 1) == *backdrop
+        });
+        journey.ctl("output primary WM-2").expect("switch again");
+        journey.until_frame("the typed text back on WM-2", moved);
         journey.ctl("output off WM-2").expect("unplugged");
         journey.until_frame("the content on the monitor that is left", |frame| {
             frame.width == WIDTH as usize && picture(frame, 0) == content

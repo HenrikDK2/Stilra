@@ -10,7 +10,7 @@ use crate::planes::{Format, PlaneModel, Slot};
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 use stilra_sys_display::drm;
-use stilra_sys_vulkan::vk::ScanoutImage;
+use stilra_sys_vulkan_api::vk::ScanoutImage;
 
 /// A client dma-buf to import as a framebuffer: size, DRM fourcc, modifier and up to
 /// four memory planes (fd, offset, stride), first plane first.

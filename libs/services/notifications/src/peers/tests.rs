@@ -7,12 +7,12 @@ fn own_uid() -> u32 {
 
 fn png() -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("peers-{}.png", process::id()));
-    let image = stilra_image::Image {
+    let image = stilra_image_api::Image {
         width: 2,
         height: 2,
         pixels: vec![0xff00_00ff; 4],
     };
-    std::fs::write(&path, stilra_image::Png::encode(&image).unwrap()).unwrap();
+    std::fs::write(&path, stilra_image_encode::Png::encode(&image).unwrap()).unwrap();
     path
 }
 

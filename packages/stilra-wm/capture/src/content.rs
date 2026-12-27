@@ -1,7 +1,7 @@
 //! What a capture session shows and the buffers that takes.
 
 use crate::target::{ARGB8888, XRGB8888};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// What the frames of a capture session show.
 #[derive(Clone, Copy, PartialEq, Eq)]

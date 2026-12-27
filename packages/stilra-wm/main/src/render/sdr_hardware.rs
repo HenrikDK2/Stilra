@@ -106,7 +106,12 @@ pub(crate) fn offer(state: &mut State, changed: bool) {
     let pending = match tables {
         Some(tables) => Some(Pending {
             tables: Some(tables),
-            test: changed || !active,
+            test: changed
+                || !active
+                || hardware
+                    .pending
+                    .as_ref()
+                    .is_some_and(|pending| pending.test),
         }),
         None => {
             unpark(state);

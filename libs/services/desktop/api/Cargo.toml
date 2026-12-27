@@ -1,0 +1,10 @@
+[package]
+name = "stilra-desktop-api"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-icons-api.workspace = true

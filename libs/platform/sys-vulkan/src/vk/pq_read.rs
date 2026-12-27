@@ -2,25 +2,16 @@
 //! have no host reader: SHADOW renders them as premultiplied A2R10G10B10 PQ
 //! codes into a ten-bit target in the frame that samples them, and the frame
 //! copies the target into a persistent host-visible buffer.
-use super::constants::{
-    VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_IGNORED,
-};
-use super::ffi::*;
+use super::constants::VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 use super::hdr_pipelines::OutputPipeline;
 use super::shadow::draw;
 use super::staging::Staging;
-use super::texture::{Texture, color_range, record_image_barrier};
+use super::texture::Texture;
 use super::upload_region::region_copy;
 use super::{Area, Canvas, Format, Uploads};
 use crate::shaders;
 use std::collections::HashMap;
 use std::io::Result;
-
-/// `VK_ACCESS_TRANSFER_READ_BIT` from vulkan_core.h.
-const VK_ACCESS_TRANSFER_READ_BIT: u32 = 0x800;
-
-/// `VK_BUFFER_USAGE_TRANSFER_DST_BIT` from vulkan_core.h.
-const VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
 
 /// Bytes per A2R10G10B10 word.
 const BYTES_PER_CODE: usize = 4;
@@ -33,6 +24,7 @@ struct Read {
     recording: Option<u64>,
     /// That recording was submitted.
     submitted: bool,
+    initialized: bool,
 }
 
 /// Ten-bit copies by surface id, and replaced ones the in-flight frame may use.
@@ -46,12 +38,14 @@ impl PqReads {
     /// The recording `recording` was submitted: its copies land when it completes.
     pub(super) fn submitted(&mut self, recording: u64) {
         for read in self.reads.values_mut() {
+            read.initialized = true;
             read.submitted |= read.recording == Some(recording);
         }
     }
 
     /// Frees replaced copies. Call only after the previous frame completed.
     pub(super) fn reap(&mut self) {
+        self.reads.retain(|_, read| read.initialized);
         self.retired.clear();
     }
 
@@ -82,14 +76,15 @@ impl Uploads<'_> {
         {
             let graphics = canvas.target.graphics.clone();
             let target = Texture::target_as(graphics.clone(), (width, height), Format::AR30)?;
-            target.initialize(canvas.slot.command, canvas.recording);
             let bytes = width as usize * height as usize * BYTES_PER_CODE;
             let staging = Staging::readback(graphics, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
+            target.initialize(canvas.slot.command, canvas.recording);
             let read = Read {
                 target,
                 staging,
                 recording: None,
                 submitted: false,
+                initialized: false,
             };
 
             reads.retired.extend(reads.reads.insert(id, read));
@@ -144,20 +139,8 @@ impl Canvas {
 
     /// Records the copy of ten-bit `target` into `staging` and makes it host-readable.
     fn record_pq_copy(&self, target: &Texture, staging: &Staging) {
-        let graphics = &self.target.graphics;
         let image = target.image(self.recording);
         let (width, height, _) = target.dimensions;
-        let barrier = ImageMemoryBarrier {
-            src_access_mask: VK_ACCESS_MEMORY_WRITE_BIT,
-            dst_access_mask: VK_ACCESS_TRANSFER_READ_BIT,
-            old_layout: VK_IMAGE_LAYOUT_GENERAL,
-            new_layout: VK_IMAGE_LAYOUT_GENERAL,
-            src_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-            dst_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-            image,
-            subresource_range: color_range(),
-            ..Default::default()
-        };
         let copy = region_copy(
             0,
             0,
@@ -169,20 +152,7 @@ impl Canvas {
             },
         );
 
-        // SAFETY: recording outside any pass; the target stays in GENERAL, and
-        // the whole-image copy fits the staging buffer sized for it.
-        unsafe {
-            record_image_barrier(graphics, self.slot.command, &barrier);
-            (graphics.functions.download)(
-                self.slot.command,
-                image,
-                VK_IMAGE_LAYOUT_GENERAL,
-                staging.buffer,
-                1,
-                &copy,
-            );
-        }
-
+        self.record_codes(image, staging, &[copy]);
         self.record_host_read_barrier();
     }
 }

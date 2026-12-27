@@ -12,6 +12,15 @@ use crate::shaders;
 use std::io::{Error, Result};
 use std::rc::Rc;
 
+// In stepped COLOR and SHADOW draws, rows[0..3].w carry width, height
+// and origin x. The remaining origin y travels in dst.w (texel.glsl).
+const _: () = {
+    use crate::shaders::Color;
+    assert!(std::mem::offset_of!(Color, src_tf) == 92);
+    assert!(std::mem::offset_of!(Color, dst_tf) == 108);
+    assert!(size_of::<Color>() == 128);
+};
+
 impl shaders::Color {
     /// Shows the whole source scaled to `area` of the frame, each pixel taking the texel
     /// that CPU resampling picks for ten-bit images (`texel.glsl`), without filtering.
@@ -141,6 +150,14 @@ pub(super) fn draw(
     kind: OutputPipeline,
     transform: &shaders::Color,
 ) -> Result<()> {
+    if canvas.dmabufs.binding(source).is_none()
+        && canvas
+            .textures
+            .get(&source)
+            .is_some_and(|input| std::ptr::eq(input.as_ref(), texture))
+    {
+        return Err(Error::other("shadow source aliases the render target"));
+    }
     let set = source_set(canvas, source)?;
     let recording = canvas.recording;
     let (width, height, _) = texture.dimensions;

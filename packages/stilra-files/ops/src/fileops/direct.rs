@@ -7,7 +7,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use stilra_os::file_tree;
+use stilra_os_files::file_tree;
 
 use super::{
     Kind, Progress,

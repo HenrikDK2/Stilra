@@ -13,7 +13,7 @@ use stilra_wlclient::wayland_client::Connection;
 
 use std::{os::fd::BorrowedFd, time::Duration};
 
-use stilra_image::Image;
+use stilra_image_api::Image;
 
 pub struct Real(pub Host);
 
@@ -93,7 +93,7 @@ impl Picker for Real {
 
 /// `WM_TEST_TIME_SCALE`: positive integer divisor of product timeouts.
 pub(super) fn time_scale() -> u32 {
-    stilra_os::time::scale()
+    stilra_os_api::time::scale()
 }
 
 impl Host {

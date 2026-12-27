@@ -57,9 +57,9 @@ fn padded_image_matches_in_both_decoders_and_rejects_truncation() {
 
 #[test]
 fn file_icons_paint_with_the_same_alpha_as_raw_data() {
-    let file = std::env::temp_dir().join(stilra_os::random::hex(12).unwrap());
+    let file = std::env::temp_dir().join(stilra_os_api::random::hex(12).unwrap());
     let pixels = vec![0x00ff0000, 0x80ff0000];
-    let png = stilra_image::Png::encode(&stilra_image::Image {
+    let png = stilra_image_encode::Png::encode(&stilra_image_api::Image {
         width: 2,
         height: 1,
         pixels,

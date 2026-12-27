@@ -1,3 +1,4 @@
+mod closing;
 mod gvfs;
 mod icons;
 mod launch;
@@ -38,7 +39,7 @@ type Result<T> = std::io::Result<T>;
 
 #[derive(Default)]
 pub(super) struct Services {
-    places_pending: bool,
+    pub(super) places_pending: bool,
     pub(super) text_pending: bool,
     mount_refresh: mounts::MountRefresh,
     gvfs: Option<stilra_app::system_bus::SystemHandle<'static, App, gvfs::MountTracker>>,
@@ -70,7 +71,6 @@ pub(super) fn window(
     let clipboard = shared.clipboard().clone();
     let watch_clipboard = clipboard.watch(&watch).ok();
     let (lanes, completions) = Lanes::new(watch.clone())?;
-    let app_watch = watch.clone();
     let text = Text::new(&settings.look.font, &settings.look.mono);
     let layout = Layout::initial(
         window::DEFAULT_SIZE,
@@ -118,6 +118,7 @@ pub(super) fn window(
         pathbar: Default::default(),
         input: Default::default(),
         filter: Default::default(),
+        search: Default::default(),
         menu: None,
         pending_menu: None,
         menu_serial: None,
@@ -142,7 +143,7 @@ pub(super) fn window(
 
     app.sync_sharing_menu();
     app.start_browser(&mut runtime, path, &mut mounts)?;
-    runtime.on_readable(app_watch, move |app, watch| {
+    runtime.on_readable(app.watch.clone(), move |app, watch| {
         watch::watched(app, watch, watch_clipboard)
     })?;
     runtime.on_completions(completions, App::reply)?;
@@ -165,22 +166,7 @@ impl App {
         let now = monotonic_ns();
 
         if self.window.closed {
-            self.navigation.folder_sizes.cancel();
-            self.close_network();
-        }
-
-        if self.window.closed && !self.sidebar.edits.writing() {
-            let operations = self.finish_operations_on_close(now);
-            let thumbnails = self.finish_thumbnails_on_close(now);
-
-            if let Some(due) = operations.into_iter().chain(thumbnails).min() {
-                let loader = self.lanes.advance(now)?;
-                return Ok(ControlFlow::Continue(Some(
-                    loader.map_or(due, |loader| due.min(loader)),
-                )));
-            }
-
-            return Ok(ControlFlow::Break(()));
+            return self.close_step(now);
         }
 
         let network_due = self.network_deadline(now);

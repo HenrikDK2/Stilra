@@ -1,8 +1,11 @@
 //! A short check before a batch spends its budget: the build works with test-switches, the
 //! profiler writes `opt_switches` counters and one quick run yields CPU, lag and PSS data.
 
-use super::cause;
-use crate::stress_compare::first_capture;
+use super::{
+    cause,
+    hits::{self, Source, Tallies},
+};
+use crate::stress_compare::first_capture_data;
 use std::fs;
 use std::path::Path;
 
@@ -62,14 +65,7 @@ pub fn verdict(findings: &Findings) -> Result<(), String> {
 
 /// One line after the all-on preflight run: the switches that never entered (not exercised by
 /// this workload, so a batch could not judge them).
-pub fn zero_hits(run: &Path, names: &[String]) -> String {
-    let Ok(Some((path, _))) = first_capture(run) else {
-        return "stress-batch: preflight left no capture; switch hits unknown".into();
-    };
-    let (source, tallies) = super::hits::read(&path);
-    if source != super::hits::Source::Counted {
-        return format!("stress-batch: preflight capture has no switch counters ({source:?})");
-    }
+pub fn zero_hits(tallies: &Tallies, names: &[String]) -> String {
     let zero: Vec<&str> = names
         .iter()
         .filter(|n| tallies.get(*n).is_none_or(|t| t.on + t.off == 0.0))
@@ -86,7 +82,7 @@ pub fn zero_hits(run: &Path, names: &[String]) -> String {
 }
 
 /// Read the quick run's directory into findings.
-pub fn inspect(run: &Path, finished: bool) -> Findings {
+pub fn inspect(run: &Path, finished: bool) -> Result<(Findings, Tallies), String> {
     let log: Vec<String> = ["console.log", "bench-stress.log"]
         .iter()
         .filter_map(|f| fs::read_to_string(run.join(f)).ok())
@@ -96,16 +92,18 @@ pub fn inspect(run: &Path, finished: bool) -> Findings {
         log: log.join("\n"),
         ..Findings::default()
     };
-    if let Ok(Some((path, data))) = first_capture(run) {
-        found.counters = super::batch::hits(&path, &[]).0;
-        let has = |p, k| super::metrics::value(&data, p, k).is_some();
+    if finished && let Some((_, capture)) = first_capture_data(run)? {
+        let (source, tallies) = hits::from_profiler(capture.profiler.as_ref());
+        found.counters = source == Source::Counted;
+        let has = |p, k| super::metrics::value(&capture.rows, p, k).is_some();
         found.metrics = Metrics {
             cpu: has("wm+panel", "cpu_s"),
             lag: has("wm", "lag_p95_ms"),
             pss: has("wm", "pss_mib"),
         };
+        return Ok((found, tallies));
     }
-    found
+    Ok((found, Tallies::new()))
 }
 
 #[cfg(test)]

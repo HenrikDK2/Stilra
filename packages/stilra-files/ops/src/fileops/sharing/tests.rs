@@ -4,7 +4,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use stilra_os::{file_tree::Stage, permissions::Seen};
+use stilra_os_files::{file_tree::Stage, permissions::Seen};
 
 use super::super::{Answer, Engine, Job, Kind, Notice, Progress};
 use super::*;
@@ -67,7 +67,7 @@ impl Setup {
     fn new() -> Self {
         // Beside the home's own Trash: a Trash for all of /tmp would show up
         // in every Files that runs at the same time.
-        let data = stilra_os::xdg::data_home().unwrap();
+        let data = stilra_os_api::xdg::data_home().unwrap();
         fs::create_dir_all(&data).unwrap();
         let stage = Stage::with_prefix(&data, ".sharing-").unwrap();
         let setup = Self {
@@ -143,14 +143,14 @@ impl Setup {
 impl Drop for Setup {
     /// Take back out of Trash what this test left there.
     fn drop(&mut self) {
-        let trash = stilra_os::xdg::data_home().unwrap().join("Trash");
+        let trash = stilra_os_api::xdg::data_home().unwrap().join("Trash");
         let stage = self.path("").display().to_string();
         for entry in fs::read_dir(trash.join("info")).into_iter().flatten() {
             let record = entry.unwrap().path();
             let ours = fs::read_to_string(&record).is_ok_and(|text| text.contains(&stage));
             if ours {
                 let payload = trash.join("files").join(record.file_stem().unwrap());
-                stilra_os::file_tree::remove(&payload).unwrap();
+                stilra_os_files::file_tree::remove(&payload).unwrap();
                 fs::remove_file(record).unwrap();
             }
         }

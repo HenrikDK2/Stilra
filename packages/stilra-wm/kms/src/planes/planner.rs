@@ -1,6 +1,6 @@
 //! Stateful per-frame plane planner with bounded, surface-scoped refusal isolation.
 use super::{Cursor, Format, Layer, Plan, PlaneModel, Slot, plan};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Maximum per-surface refusal records kept in memory at once.
 pub const MAX_SCOPED_REJECTS: usize = 64;
@@ -15,6 +15,7 @@ pub struct Planner {
     current: Option<Plan>,
     /// `Cursor::generation` the plan was made for: a bigger image leaves the plane.
     cursor_generation: u64,
+    cursor_rect: Rect,
     /// Cursor `(generation, rect)` for which the cursor plane was refused.
     cursor_refused_for: Option<(u64, Rect)>,
 }
@@ -28,6 +29,7 @@ impl Planner {
             bounds: Rect::new(0, 0, 0, 0),
             current: None,
             cursor_generation: 0,
+            cursor_rect: Rect::default(),
             cursor_refused_for: None,
         })
     }
@@ -37,6 +39,12 @@ impl Planner {
     #[inline]
     pub fn cursor_changed(&self, generation: u64) -> bool {
         self.cursor_generation != generation
+    }
+
+    pub fn software_cursor_moved(&self, rect: Rect) -> bool {
+        self.current
+            .is_some_and(|plan| plan.cursor == super::CursorPath::Compose)
+            && self.cursor_rect != rect
     }
 
     /// Size of the cursor plane's buffers; `None` without a cursor plane.
@@ -152,6 +160,7 @@ impl Planner {
             &mut self.composed_above,
         );
         self.cursor_generation = generation;
+        self.cursor_rect = cursor.rect;
         self.bounds = bounds;
 
         if self.current == Some(next) {

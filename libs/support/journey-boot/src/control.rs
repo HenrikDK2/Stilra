@@ -31,12 +31,13 @@ pub struct Window {
     pub focused: bool,
 }
 
-/// A captured frame, XRGB8888.
-pub struct Frame {
-    pub width: u32,
-    pub height: u32,
-    pub stride: u32,
-    pub pixels: Vec<u8>,
+mod frame;
+pub use frame::Frame;
+
+fn remaining(end: Instant) -> io::Result<Duration> {
+    end.checked_duration_since(Instant::now())
+        .filter(|d| !d.is_zero())
+        .ok_or_else(|| io::ErrorKind::TimedOut.into())
 }
 
 #[derive(Debug)]
@@ -189,10 +190,7 @@ impl Control {
         let deadline = Instant::now() + timeout;
 
         loop {
-            match self
-                .events
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            {
+            match self.events.recv_timeout(remaining(deadline)?) {
                 Ok(Event::Closed(reason)) => return Err(closed(reason)),
                 Ok(event) if wanted(&event) => return Ok(event),
                 Ok(Event::Unsupported(request, reason)) => {
@@ -215,6 +213,10 @@ impl Control {
 
     /// The current window list.
     pub fn windows(&mut self) -> io::Result<Vec<Window>> {
+        self.windows_before(Instant::now() + Duration::from_secs(5))
+    }
+    fn windows_before(&mut self, end: Instant) -> io::Result<Vec<Window>> {
+        remaining(end)?;
         self.backlog
             .retain(|event| !matches!(event, Event::Window(_) | Event::WindowsDone));
         self.object.list_windows();
@@ -222,7 +224,7 @@ impl Control {
         let mut windows = Vec::new();
 
         loop {
-            match self.wait(Duration::from_secs(5), |event| {
+            match self.wait(remaining(end)?, |event| {
                 matches!(event, Event::Window(_) | Event::WindowsDone)
             })? {
                 Event::Window(window) => windows.push(window),
@@ -243,13 +245,13 @@ impl Control {
             // Drop stale change notes: the list below is newer than all of them.
             self.backlog
                 .retain(|event| !matches!(event, Event::Changed));
-            let windows = self.windows()?;
+            let windows = self.windows_before(deadline)?;
 
             if ready(&windows) {
                 return Ok(windows);
             }
 
-            let left = deadline.saturating_duration_since(Instant::now());
+            let left = remaining(deadline)?;
             self.wait(left, |event| matches!(event, Event::Changed))
                 .map_err(|error| {
                     io::Error::new(error.kind(), format!("{error}; last windows: {windows:?}"))
@@ -295,7 +297,16 @@ impl Control {
         };
         // The compositor wrote through its own offset; read from the start.
         let file = File::from(fd);
-        let mut pixels = vec![0; stride as usize * height as usize];
+        let length = (stride as usize)
+            .checked_mul(height as usize)
+            .ok_or(io::ErrorKind::InvalidData)?;
+        if width.checked_mul(4).is_none_or(|row| row > stride)
+            || length as u64 > file.metadata()?.len()
+        {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+
+        let mut pixels = vec![0; length];
         file.read_exact_at(&mut pixels, 0)?;
 
         Ok(Frame {
@@ -332,3 +343,6 @@ impl Control {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

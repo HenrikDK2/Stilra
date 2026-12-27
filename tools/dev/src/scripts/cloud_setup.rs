@@ -14,6 +14,8 @@
 //! Native cloud mode reports failures via exit status. Safe to rerun. Logs:
 //! `.target/logs/cloud-setup.log`; per-step seconds go to stdout.
 
+mod warm;
+
 use super::cloud_env::{self, JUST_VERSION, WILD_VERSION};
 use super::env_util::{find_in, var};
 use crate::common::repo;
@@ -117,7 +119,7 @@ fn native(setup: &mut Setup, exe: &str) -> ExitCode {
 
     ensure_just(setup);
     ensure_wild(setup);
-    native_warm(setup, exe)
+    warm::native(setup, exe)
 }
 
 /// Install the pinned `just` when the one on the cloud PATH is missing, wrong or broken.
@@ -193,63 +195,6 @@ fn ensure_wild(setup: &mut Setup) {
             &wild_root,
         ])],
     );
-}
-
-fn native_warm(setup: &mut Setup, exe: &str) -> ExitCode {
-    setup.step(
-        "fetch",
-        600,
-        &[cmd(&["cargo", "fetch", "--locked", "--quiet"])],
-    );
-    setup.step("guest", 600, &[cmd(&[exe, "cloud-packages", "guest"])]);
-    setup.step("doctor", 60, &[cmd(&[exe, "doctor"])]);
-
-    if !setup.failed {
-        let warm = var("STILRA_CLOUD_WARM").unwrap_or_else(|| "flow".into());
-
-        match warm.as_str() {
-            "flow" => setup.step(
-                "flow",
-                1500,
-                &[cmd(&[
-                    "cargo",
-                    "flow-test",
-                    "--locked",
-                    "-p",
-                    "stilra-wm",
-                    "--test",
-                    "unit",
-                    "--no-run",
-                ])],
-            ),
-            "bench-fast" | "release" => setup.step(
-                "bench",
-                1500,
-                // Optimized builds keep per-package features, like shipped binaries.
-                &[format!(
-                    "env CARGO_RESOLVER_FEATURE_UNIFICATION=package \
-                     cargo build --locked --profile {warm} -p stilra-wm -p wm-bench"
-                )
-                .split_whitespace()
-                .map(String::from)
-                .collect()],
-            ),
-            "none" => {}
-            _ => {
-                eprintln!("STILRA_CLOUD_WARM must be flow, bench-fast, release or none");
-                return ExitCode::from(2);
-            }
-        }
-    }
-
-    let log = repo::root().join(LOG).display().to_string();
-    setup.total(&log);
-
-    if setup.failed {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
 }
 
 fn nix_mode(setup: &mut Setup) -> ExitCode {

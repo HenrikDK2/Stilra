@@ -1,7 +1,7 @@
 // Backdrop effects limited to a client-set region.
 use crate::Region;
 use wayland_backend::server::ObjectId;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 use wm_output::scale::Scale;
 
 /// Regions with more rectangles blur their bounding box: splitting them into

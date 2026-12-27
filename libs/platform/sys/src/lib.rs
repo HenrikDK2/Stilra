@@ -12,18 +12,10 @@
 compile_error!("stilra-sys implements the Linux x86_64 LP64 ABI");
 pub mod ancillary;
 pub mod bench_host;
-pub mod event;
-pub mod eventfd;
-mod fault_guard;
-pub mod file_limit;
-pub mod file_map;
+mod device;
 pub mod fs;
-pub mod inherit;
 pub mod inotify;
-pub mod memory;
-pub mod oom;
 pub mod opt;
-pub mod own_env;
 pub mod passcred;
 pub mod peercred;
 pub mod privilege;
@@ -32,14 +24,14 @@ pub mod random;
 pub mod rename;
 pub mod scheduling;
 pub mod secret;
-pub mod shared_mapping;
 mod socket_message;
 pub mod stat_at;
-pub mod syscall;
-pub mod test_switch;
-pub mod time;
-#[cfg(feature = "test-switches")]
-mod vclock;
+
+pub use device::device_number;
+pub use stilra_sys_mapping::{event, file_map, inherit, memory, oom, own_env, shared_mapping};
 #[cfg(feature = "virtual-time-control")]
-pub use vclock::control as vclock_control;
-pub mod vma;
+pub use stilra_sys_runtime::vclock_control;
+pub use stilra_sys_runtime::{
+    eventfd, file_limit, fixture_var, syscall, test_only, test_string, test_switch, test_var, time,
+    vma,
+};

@@ -87,6 +87,9 @@ vec3 toLight(vec3 signal) {
     bool inside = all(greaterThanEqual(rgb, vec3(0.0))) && all(lessThanEqual(rgb, vec3(peak)));
     if (!inside) {
         float neutral = clamp(y, 0.0, peak);
+        // At either endpoint only the neutral color fits. A neutral source
+        // beyond the range would otherwise divide zero by zero.
+        if (neutral <= 0.0 || neutral >= peak) return vec3(neutral);
         float gain = 1.0;
         for (int i = 0; i < 3; ++i) {
             if (rgb[i] < 0.0) gain = min(gain, neutral / (y - rgb[i]));

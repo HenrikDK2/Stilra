@@ -118,7 +118,13 @@ impl<'a, 'd> Renderer<'a, 'd> {
         }
     }
 
-    fn element(&mut self, element: &Element, matrix: Matrix, parent: &Style, target: &mut Pixmap) {
+    pub(crate) fn element(
+        &mut self,
+        element: &Element,
+        matrix: Matrix,
+        parent: &Style,
+        target: &mut Pixmap,
+    ) {
         if DEFINITIONS.contains(&element.name.as_str()) || self.depth >= MAX_DEPTH {
             return;
         }
@@ -137,7 +143,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
 
         let local = element.attribute("transform").and_then(transform::parse);
         let matrix = matrix.then_after(local.unwrap_or(Matrix::IDENTITY));
-        let container = matches!(element.name.as_str(), "g" | "a" | "switch" | "use");
+        let container = matches!(element.name.as_str(), "svg" | "g" | "a" | "switch" | "use");
 
         let overlap = !matches!(style.fill, Paint::None)
             && !matches!(style.stroke, Paint::None)
@@ -208,7 +214,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
         self.depth += 1;
 
         match element.name.as_str() {
-            "g" | "a" | "switch" => self.children(element, matrix, style, target),
+            "svg" | "g" | "a" | "switch" => self.children(element, matrix, style, target),
             "use" => self.reference(element, matrix, style, target),
             _ => {
                 if let Some(geometry) = shape::outline(element, matrix) {
@@ -268,7 +274,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
             target.paint(&self.mask.pixels, &source);
         }
 
-        let width = style.stroke_width * matrix.mean_scale();
+        let width = style.stroke_width;
         let stroke = self.source(
             &style.stroke,
             style,
@@ -279,7 +285,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
 
         if let Some(source) = stroke.filter(|_| width > 0.) {
             self.charge(2);
-            self.stroke_mask(&geometry.path, width, style.line_cap);
+            self.stroke_mask(&geometry.path, width, style.line_cap, matrix);
 
             if self.exhausted() {
                 return;
@@ -289,8 +295,34 @@ impl<'a, 'd> Renderer<'a, 'd> {
         }
     }
 
-    fn stroke_mask(&mut self, path: &Path, width: f32, cap: Cap) {
-        self.mask.stroke(path, width, cap);
+    fn stroke_mask(&mut self, path: &Path, width: f32, cap: Cap, matrix: Matrix) {
+        let Some(inverse) = matrix.invert() else {
+            self.mask.pixels.fill(0);
+            return;
+        };
+
+        let same_scale = (matrix.scale_x == matrix.scale_y && matrix.skew_y == -matrix.skew_x)
+            || (matrix.scale_x == -matrix.scale_y && matrix.skew_x == matrix.skew_y);
+        if same_scale {
+            self.mask.stroke(path, width * matrix.mean_scale(), cap);
+        } else {
+            self.mask.stroke_mapped(
+                path,
+                width,
+                cap,
+                |x, y| {
+                    (
+                        f64::from(inverse.scale_x) * x
+                            + f64::from(inverse.skew_x) * y
+                            + f64::from(inverse.shift_x),
+                        f64::from(inverse.skew_y) * x
+                            + f64::from(inverse.scale_y) * y
+                            + f64::from(inverse.shift_y),
+                    )
+                },
+                |x, y| matrix.apply(x, y),
+            );
+        }
     }
 
     fn source(

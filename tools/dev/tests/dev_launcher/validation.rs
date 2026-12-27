@@ -90,7 +90,7 @@ fn directories_changed_during_a_build_are_followed() {
         let extra = swap(base, step, &config, &configured(&new));
         let data = fx.call("dev").envs(&extra).run();
         assert!(
-            data.field("exe") == new.join("debug/stilra-dev").display().to_string()
+            data.field("exe") == new.join("stilra-host/stilra-dev").display().to_string()
                 && data.count("metadata") >= 3
         );
         let stamp = super::support::stamp_of(&new, "dev");

@@ -1,7 +1,7 @@
 //! Plane property assignments of one atomic request, kept device-free so headless runs
 //! can build, test and trace the exact request KMS would commit.
 use super::caps::KmsPlane;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// The plane properties scanout sets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

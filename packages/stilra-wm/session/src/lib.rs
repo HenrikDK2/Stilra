@@ -9,8 +9,8 @@
 
 #![forbid(unsafe_code)]
 
-pub mod greeter;
+pub use wm_session_api::greeter;
 pub mod idle;
-pub mod latency;
+pub use wm_session_api::latency;
 pub mod report;
 pub mod spawn;

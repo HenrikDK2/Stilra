@@ -60,6 +60,8 @@ fn native_cloud_cache_uses_canonical_worktree_identity() {
     let root = source_root();
 
     for tree in ["first", "second tree"] {
+        fs::create_dir_all(fixture.join(tree).join(".git")).unwrap();
+
         for path in [
             "tools/scripts/dev/cloud-env",
             "tools/scripts/dev/stilra-dev",

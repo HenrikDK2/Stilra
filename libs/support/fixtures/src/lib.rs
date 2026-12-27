@@ -88,6 +88,10 @@ fn unescape(field: &str) -> Result<String, String> {
 
 /// The file text of stream `name`.
 pub fn render(name: &str, records: &[Record]) -> String {
+    assert!(
+        records.iter().all(|r| !r.kind.is_empty()),
+        "empty fixture kind"
+    );
     let mut text = format!("{MAGIC} {name}\n");
     for record in records {
         let _ = write!(text, "{} {}", record.at_ms, escape(&record.kind));
@@ -143,8 +147,26 @@ fn path(dir: &Path, name: &str) -> io::Result<PathBuf> {
 /// Write stream `name` into `dir` (created if missing).
 pub fn write(dir: &Path, name: &str, records: &[Record]) -> io::Result<()> {
     let file = path(dir, name)?;
+    if let Some(index) = records.iter().position(|r| r.kind.is_empty()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("line {}: expected KIND", index + 2),
+        ));
+    }
+
     fs::create_dir_all(dir)?;
-    fs::write(file, render(name, records))
+    let temp = file.with_extension(format!("{}.tmp", std::process::id()));
+    let mut output = fs::File::create_new(&temp)?;
+    let publish = || {
+        io::Write::write_all(&mut output, render(name, records).as_bytes())?;
+        output.sync_all()?;
+        fs::rename(&temp, file)
+    };
+    publish().inspect_err(|_| {
+        if let Err(error) = fs::remove_file(&temp) {
+            eprintln!("cleanup {}: {error}", temp.display());
+        }
+    })
 }
 
 pub fn load_from(dir: &Path, name: &str) -> io::Result<Vec<Record>> {

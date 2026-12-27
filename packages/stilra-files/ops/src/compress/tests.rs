@@ -68,6 +68,28 @@ fn request(root: &Path, value: &str) -> Compression {
 }
 
 #[test]
+fn nested_members_keep_native_components_and_reject_invalid_paths() {
+    let root = Path::new("/work");
+    let mut request = request(root, "secret");
+    let nested = Path::new(OsStr::from_bytes(b"nested/-file\xff"));
+    request.sources = vec![root.join(nested)];
+    assert_eq!(request.members().unwrap(), [Path::new(".").join(nested)]);
+
+    for path in [
+        root.to_owned(),
+        root.join("nested/../../outside"),
+        root.join("nested/nul\0name"),
+        PathBuf::from("/work-other/file"),
+    ] {
+        request.sources = vec![path];
+        assert_eq!(
+            request.members().unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
+}
+
+#[test]
 fn encrypted_zip_requires_the_matching_password() {
     let dir = Stage::with_prefix(&std::env::temp_dir(), ".files-zip-").unwrap();
     let root = dir.path();

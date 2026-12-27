@@ -43,14 +43,16 @@ impl<B: TextStorage> TextEdit<B> {
             .collect()
     }
 
-    fn row_of(rows: &[Row], position: usize) -> usize {
+    fn row_of(&self, rows: &[Row], position: usize) -> usize {
         rows.iter()
-            .rposition(|row| row.bytes.start <= position)
+            .rposition(|row| {
+                row.bytes.start < position || (!self.upstream && row.bytes.start == position)
+            })
             .unwrap_or(0)
     }
 
     fn column_x(&self, text: &mut Text, rows: &[Row], position: usize, scale: Scale) -> i32 {
-        let row = &rows[Self::row_of(rows, position)];
+        let row = &rows[self.row_of(rows, position)];
         let value = self.value()[row.bytes.clone()].trim_end();
         let end = (position - row.bytes.start).min(value.len());
 
@@ -114,7 +116,7 @@ impl<B: TextStorage> TextEdit<B> {
             }
         }
 
-        let row = Self::row_of(&rows, self.cursor);
+        let row = self.row_of(&rows, self.cursor);
         let x = self.column_x(brush.text, &rows, self.cursor, scale);
         let y = label.y + row as i32 * CAPTION_LINE;
         let caret = Rect::new(x, y + 2, 2, CAPTION_LINE - 4);
@@ -125,14 +127,11 @@ impl<B: TextStorage> TextEdit<B> {
     fn wrapped_hit(
         &self,
         text: &mut Text,
-        label: Rect,
+        row: &Row,
         scale: Scale,
-        (x, y): (i32, i32),
+        x: i32,
         word: bool,
-    ) -> usize {
-        let rows = self.rows(text, label, scale);
-        let index = ((y - label.y).div_euclid(CAPTION_LINE)).clamp(0, rows.len() as i32 - 1);
-        let row = &rows[index as usize];
+    ) -> (usize, bool) {
         let value = self.value();
         let line = value[row.bytes.clone()].trim_end();
         let mut best = (i32::MAX, row.bytes.start);
@@ -155,7 +154,7 @@ impl<B: TextStorage> TextEdit<B> {
             }
         }
 
-        best.1
+        (best.1, best.1 == row.bytes.end && !row.bytes.is_empty())
     }
 
     pub(super) fn select_wrapped(
@@ -170,12 +169,16 @@ impl<B: TextStorage> TextEdit<B> {
             return;
         }
 
-        let position = self.wrapped_hit(text, label, scale, (x, y), clicks == 2);
+        let rows = self.rows(text, label, scale);
+        let index = ((y - label.y).div_euclid(CAPTION_LINE)).clamp(0, rows.len() as i32 - 1);
+        let row = &rows[index as usize];
+        let (position, upstream) = self.wrapped_hit(text, row, scale, x, clicks == 2);
 
         if clicks == 2 {
             self.select_word(position);
         } else {
             self.move_to(position, EditSelection::from(clicks == 0));
+            self.upstream = upstream;
         }
     }
 
@@ -194,7 +197,7 @@ impl<B: TextStorage> TextEdit<B> {
         };
 
         let rows = self.rows(text, label, scale);
-        let row = Self::row_of(&rows, self.cursor);
+        let row = self.row_of(&rows, self.cursor);
         let selection = EditSelection::from(extend);
         let target = if down { row + 1 } else { row.wrapping_sub(1) };
 
@@ -205,9 +208,9 @@ impl<B: TextStorage> TextEdit<B> {
         }
 
         let x = self.column_x(text, &rows, self.cursor, scale);
-        let y = label.y + target as i32 * CAPTION_LINE;
-        let position = self.wrapped_hit(text, label, scale, (x, y), false);
+        let (position, upstream) = self.wrapped_hit(text, &rows[target], scale, x, false);
         self.move_to(position, selection);
+        self.upstream = upstream;
 
         true
     }
@@ -219,7 +222,7 @@ impl<B: TextStorage> TextEdit<B> {
         };
 
         let rows = self.rows(text, label, scale);
-        let row = &rows[Self::row_of(&rows, self.cursor)];
+        let row = &rows[self.row_of(&rows, self.cursor)];
 
         let position = if end {
             row.bytes.start + self.value()[row.bytes.clone()].trim_end().len()
@@ -227,7 +230,35 @@ impl<B: TextStorage> TextEdit<B> {
             row.bytes.start
         };
         self.move_to(position, EditSelection::from(extend));
+        self.upstream = end && position == row.bytes.end;
 
         true
+    }
+}
+
+#[test]
+fn repeated_end_and_vertical_motion_keep_visual_affinity() {
+    let mut text = Text::hermetic();
+    for value in ["WWWWWWWWWWWW", "WW WW WW WW "] {
+        let mut edit = TextEdit::new(value.into(), 0);
+        let width = advance(&mut text, "WW ", Scale::ONE) + 2 * CAPTION_INSET + 2;
+        let label = Rect::new(0, 0, width, 100);
+        edit.pointer.layout.set(Some((
+            label,
+            super::pointer::Content::Wrapped {
+                label,
+                scale: Scale::ONE,
+            },
+        )));
+        let rows = edit.rows(&mut text, label, Scale::ONE);
+        let first = value[rows[0].bytes.clone()].trim_end().len();
+        for _ in 0..2 {
+            assert!(edit.move_line_edge(&mut text, true, true));
+            assert_eq!(edit.selection(), 0..first);
+        }
+
+        assert!(edit.move_vertical(&mut text, true, false));
+        assert!(edit.move_line_edge(&mut text, false, false));
+        assert_eq!(edit.cursor(), rows[1].bytes.start);
     }
 }

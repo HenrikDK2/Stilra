@@ -282,3 +282,38 @@ fn a_binary_that_stays_missing_is_named() {
         .expect_err("a lost binary");
     assert!(error.to_string().contains("from/lost: "), "{error}");
 }
+
+#[test]
+fn selected_snapshot_omits_unused_examples_and_cleans_up() {
+    let repo = Sandbox::new("selected-snapshot");
+    let bin = repo.create_dir("bin");
+    fs::create_dir(bin.join("examples")).unwrap();
+    for file in ["wm", "examples/flow-client"] {
+        fs::write(bin.join(file), file).unwrap();
+        fs::set_permissions(bin.join(file), fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    let mut host = super::Host {
+        repo: repo.path().to_owned(),
+        binaries: bin.clone(),
+        uid: 1,
+        user: "test".into(),
+        path: String::new(),
+        mesa: PathBuf::new(),
+        passthrough: Vec::new(),
+        fonts: None,
+        shell: PathBuf::new(),
+        env: PathBuf::new(),
+    };
+    for examples in [false, true] {
+        host.binaries = bin.clone();
+        let guard = host.snapshot_selected(examples).unwrap();
+        assert_eq!(fs::read(host.binaries.join("wm")).unwrap(), b"wm");
+        assert_eq!(
+            host.binaries.join("examples/flow-client").is_file(),
+            examples
+        );
+        drop(guard);
+        assert!(!host.binaries.exists());
+    }
+}

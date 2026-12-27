@@ -1,17 +1,24 @@
 //! Every test function in the sources must be in the list.
 
 use super::Test;
+use crate::checks::test_cfg::is_test_attribute;
 use crate::common::cargo;
 use crate::common::rustlex::{Kind, Token, lex};
 use crate::common::{Result, git, repo};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+#[derive(Debug, PartialEq)]
+struct Function {
+    path: Vec<String>,
+    registered: bool,
+}
+
 /// What a source file says about tests.
 #[derive(Default, Debug, PartialEq)]
 struct Source {
     /// The test functions: the modules inside the file, then the function.
-    functions: Vec<Vec<String>>,
+    functions: Vec<Function>,
     /// `#[path = "FILE"] mod NAME;` as `(FILE, NAME)`.
     renamed: Vec<(String, String)>,
 }
@@ -26,14 +33,19 @@ fn parse(text: &str) -> Source {
     // The open modules with the depth of their braces.
     let mut modules: Vec<(String, usize)> = Vec::new();
     let mut other_place = None;
-    let (mut depth, mut marked) = (0, false);
+    let (mut depth, mut marked) = (0, None);
     let mut at = 0;
 
     while at < tokens.len() {
         match word(at) {
             "#" if word(at + 1) == "[" => {
                 let end = closing(&tokens, at + 1);
-                marked |= is_test(&tokens[at + 2..end]);
+                if is_test_attribute(&tokens[at + 2..end]) {
+                    let registered = word(at + 2) == "stilra_unit"
+                        && word(at + 3) == "::"
+                        && word(at + 4) == "test";
+                    marked = Some(registered);
+                }
 
                 if word(at + 2) == "path" {
                     other_place = Some(word(at + 4).trim_matches('"').to_owned());
@@ -55,11 +67,12 @@ fn parse(text: &str) -> Source {
                 }
             }
             "fn" => {
-                if std::mem::take(&mut marked) {
+                if let Some(registered) = marked.take() {
                     let outer = modules.iter().map(|(name, _)| name.clone());
-                    source
-                        .functions
-                        .push(outer.chain([word(at + 1).to_owned()]).collect());
+                    source.functions.push(Function {
+                        path: outer.chain([word(at + 1).to_owned()]).collect(),
+                        registered,
+                    });
                 }
             }
             _ => {}
@@ -88,17 +101,6 @@ fn closing(tokens: &[Token], open: usize) -> usize {
     }
 
     tokens.len() - 1
-}
-
-/// `test` or a path that ends in it, such as `stilra_unit::test`, with or without arguments.
-fn is_test(attribute: &[Token]) -> bool {
-    let path: Vec<&str> = attribute
-        .iter()
-        .map(|token| token.value.as_str())
-        .take_while(|word| *word != "(")
-        .collect();
-
-    path.last() == Some(&"test") && !path.contains(&"=") && !path.contains(&",")
 }
 
 /// The module path that a file's place gives it, from the root of the repository:
@@ -156,30 +158,70 @@ fn module_paths(place: Vec<String>, renamed: &[Renamed]) -> Vec<Vec<String>> {
     paths
 }
 
-/// Whether `names` has the test. The names of a program start at its root, somewhere in `path`.
-fn listed(names: &BTreeSet<&str>, path: &[String], function: &[String]) -> bool {
-    let whole = [path, function].concat();
+/// Look up exact Rust test names in the Cargo targets whose module tree can contain this file.
+fn listed(
+    package: &cargo::Package,
+    root: &Path,
+    names: &BTreeMap<(&str, &str, &str), BTreeSet<&str>>,
+    file: &str,
+    paths: &[Vec<String>],
+    function: &Function,
+) -> bool {
+    let source = root.join(file);
+    let primary = package.targets.iter().any(|target| target.source == source);
+    package.targets.iter().any(|target| {
+        if primary && target.source != source {
+            return false;
+        }
+        let Some(relative) = target.source.strip_prefix(root).ok().and_then(Path::to_str) else {
+            return false;
+        };
+        let Some(parent) = Path::new(relative).parent().and_then(Path::to_str) else {
+            return false;
+        };
 
-    (0..=path.len()).any(|from| names.contains(whole[from..].join("::").as_str()))
-}
+        let parent: Vec<_> = parent.split('/').map(str::to_string).collect();
+        let kind = target.kinds.first().map_or("", String::as_str);
+        // The WM library registers its tests in the separate unit executable.
+        let key = match (
+            function.registered,
+            package.name.as_str(),
+            kind,
+            target.name.as_str(),
+        ) {
+            (true, "stilra-wm", "lib", "wm") => ("stilra-wm", "test", "unit"),
+            (true, ..) => return false,
+            (false, package, kind, name) => (package, kind, name),
+        };
 
-/// The directory and name of every package in the workspace.
-fn packages() -> Result<Vec<(String, String)>> {
-    Ok(cargo::packages()?
-        .into_iter()
-        .filter_map(|package| {
-            let directory = repo::relative(package.directory())?.to_str()?.to_owned();
-            Some((directory + "/", package.name))
-        })
-        .collect())
+        let Some(names) = names.get(&key) else {
+            return false;
+        };
+        if target.source == source {
+            return names.contains(function.path.join("::").as_str());
+        }
+
+        let crate_root = modules(relative);
+        paths
+            .iter()
+            .filter_map(|path| {
+                path.strip_prefix(crate_root.as_slice())
+                    .or_else(|| path.strip_prefix(parent.as_slice()))
+            })
+            .any(|module| names.contains([module, &function.path].concat().join("::").as_str()))
+    })
 }
 
 pub fn check(tests: &[Test]) -> Result<Vec<String>> {
-    let packages = packages()?;
-    let mut names: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let packages = cargo::packages()?;
+    let root = repo::root();
+    let mut names: BTreeMap<(&str, &str, &str), BTreeSet<&str>> = BTreeMap::new();
 
     for test in tests {
-        names.entry(&test.package).or_default().insert(&test.name);
+        names
+            .entry((&test.package, &test.kind, &test.binary))
+            .or_default()
+            .insert(&test.name);
     }
 
     let mut renamed = Vec::new();
@@ -187,15 +229,23 @@ pub fn check(tests: &[Test]) -> Result<Vec<String>> {
 
     for file in git::working_files(&["packages", "libs", "tools"])? {
         // A file outside every package belongs to a workspace of its own.
+        let path = root.join(&file);
         let package = packages
             .iter()
-            .filter(|(directory, _)| file.starts_with(directory.as_str()))
-            .max_by_key(|(directory, _)| directory.len());
-        let Some((_, package)) = package.filter(|_| file.ends_with(".rs")) else {
+            .filter(|package| path.starts_with(package.directory()))
+            .max_by_key(|package| package.directory().components().count());
+        let Some(package) = package.filter(|_| file.ends_with(".rs")) else {
             continue;
         };
-        let text = std::fs::read_to_string(repo::root().join(&file))
-            .map_err(|e| format!("{file}: {e}"))?;
+
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
+                continue;
+            }
+            Err(error) => return Err(format!("{file}: {error}")),
+        };
+
         let source = parse(&text);
         renamed.extend(source.renamed.into_iter().map(|r| Renamed::new(&file, r)));
 
@@ -205,15 +255,13 @@ pub fn check(tests: &[Test]) -> Result<Vec<String>> {
     }
 
     let mut found = Vec::new();
-    let none = BTreeSet::new();
 
     for (file, package, functions) in functions {
-        let names = names.get(package.as_str()).unwrap_or(&none);
         let paths = module_paths(modules(&file), &renamed);
 
         for function in functions {
-            if !paths.iter().any(|path| listed(names, path, &function)) {
-                let function = function.join("::");
+            if !listed(package, root, &names, &file, &paths, &function) {
+                let function = function.path.join("::");
                 found.push(format!("{file}: `{function}` is in no test program"));
             }
         }

@@ -4,7 +4,7 @@ pub(crate) mod socket;
 pub(crate) mod spawn;
 mod state;
 pub(crate) use state::SessionState;
-pub(crate) use wm_session::{greeter, latency};
+pub(crate) use wm_session_api::{greeter, latency};
 
 use std::{
     io::{self, Write},

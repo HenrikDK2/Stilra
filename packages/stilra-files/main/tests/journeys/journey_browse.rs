@@ -23,7 +23,7 @@ const BROWSE_FOLDERS: Meta = Meta {
     paths: &[
         "packages/stilra-files/main/src/app/sidebar",
         "packages/stilra-files/main/src/app/navigation",
-        "libs/platform/os/src/xdg.rs",
+        "libs/platform/os/api/src/xdg.rs",
         "packages/stilra-files/ops/src/places.rs",
         "packages/stilra-files/main/src/app/pathbar",
         "packages/stilra-files/main/src/app/input",

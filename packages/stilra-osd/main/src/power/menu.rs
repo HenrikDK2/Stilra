@@ -72,6 +72,7 @@ pub struct Menu {
     pub view: View,
     /// Focused list row.
     pub focus: usize,
+    keyboard: bool,
     pub confirm: ConfirmDialog,
     pub outcome: Outcome,
     pub dirty: bool,
@@ -94,6 +95,7 @@ impl Menu {
         Self {
             view: View::List,
             focus: 0,
+            keyboard: false,
             confirm: ConfirmDialog::new().destructive(),
             outcome: Outcome::Open,
             dirty: true,
@@ -101,6 +103,17 @@ impl Menu {
     }
 
     pub fn handle(&mut self, input: Input, layout: &Layout) {
+        if self.outcome != Outcome::Open {
+            return;
+        }
+
+        if matches!(
+            input,
+            Input::Pointer(PointerEvent::Move { .. } | PointerEvent::Enter { .. })
+        ) {
+            self.dirty |= std::mem::take(&mut self.keyboard);
+        }
+
         match input {
             Input::Key(event) => self.key(event),
             Input::Pointer(event) => self.pointer(event, layout),
@@ -122,7 +135,11 @@ impl Menu {
         }
     }
 
+    pub fn visible_focus(&self, tints: [f32; ITEMS.len()]) -> Option<usize> {
+        (self.keyboard || tints.iter().all(|&tint| tint == 0.)).then_some(self.focus)
+    }
     fn move_focus(&mut self, forward: bool) {
+        self.keyboard = true;
         if matches!(self.view, View::Confirm(_)) {
             self.confirm.move_focus();
         } else {
@@ -181,5 +198,41 @@ impl Menu {
                 Target::Outside => self.outcome = Outcome::Closed,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn key(key: u32) -> Input {
+        Input::Key(KeyEvent {
+            key,
+            sym: 0,
+            text: None,
+            mods: stilra_wlclient::KeyMods::NONE,
+            repeated: false,
+        })
+    }
+    #[test]
+    fn first_terminal_choice_wins() {
+        let layout = Layout::new(800, 600);
+        for (first, last, expected) in [
+            (KEY_ESC, KEY_ENTER, Outcome::Closed),
+            (KEY_ENTER, KEY_ESC, Outcome::Run(Item::Lock)),
+        ] {
+            let mut menu = Menu::new();
+            menu.handle(key(first), &layout);
+            menu.handle(key(last), &layout);
+            assert_eq!(menu.outcome, expected);
+        }
+    }
+    #[test]
+    fn navigation_shows_focus_despite_stationary_hover() {
+        let layout = Layout::new(800, 600);
+        let mut menu = Menu::new();
+        menu.handle(key(KEY_DOWN), &layout);
+        assert_eq!(menu.visible_focus([1., 0., 0., 0., 0.]), Some(1));
+        menu.handle(Input::Pointer(PointerEvent::Move { x: 4., y: 5. }), &layout);
+        assert_eq!(menu.visible_focus([1., 0., 0., 0., 0.]), None);
     }
 }

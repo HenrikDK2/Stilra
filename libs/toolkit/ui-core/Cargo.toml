@@ -7,14 +7,9 @@ edition.workspace = true
 workspace = true
 
 [features]
-# Freedesktop theme icons through `stilra-icons` (PNG/SVG decoding, theme lookup).
-icons = ["dep:stilra-icons"]
+icons = ["stilra-ui-core-paint/icons"]
 
 [dependencies]
+stilra-ui-core-paint.workspace = true
+stilra-scale.workspace = true
 stilra-trace.workspace = true
-stilra-color = { workspace = true }
-stilra-font = { workspace = true }
-stilra-log.workspace = true
-stilra-raster = { workspace = true }
-stilra-scale = { workspace = true }
-stilra-icons = { workspace = true, optional = true }

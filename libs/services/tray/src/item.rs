@@ -1,6 +1,6 @@
 use std::path::Path;
 use stilra_dbus::{DictSv, Kind, Message, Value};
-use stilra_icons::PixelIcon;
+use stilra_icons_pixels::PixelIcon;
 
 pub(super) const INTERFACE: &str = "org.kde.StatusNotifierItem";
 

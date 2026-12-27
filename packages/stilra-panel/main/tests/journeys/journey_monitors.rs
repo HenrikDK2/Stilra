@@ -28,7 +28,7 @@ const LATE_ICONS: Meta = Meta {
     doc: "docs/usage/panel.md#monitors",
     paths: &[
         "packages/stilra-panel/main/src/render",
-        "libs/toolkit/icons/src",
+        "libs/toolkit/icons",
     ],
     replaces: "",
     ..Meta::DEFAULT

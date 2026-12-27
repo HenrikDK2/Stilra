@@ -9,10 +9,11 @@ use stilra_samba_admin::{
 use stilra_share_guard::{
     audit::{CHECK_IDENTIFIER, CheckKind},
     check::{self, Request, State},
+    defense::Source,
     runtime::{ALLOWED, Allowed},
 };
 
-use super::{attempts, tools};
+use super::{attempts, check_notice, tools};
 
 fn read(path: &str) -> Option<Vec<u8>> {
     match stilra_sys::fs::read_regular_limited(Path::new(path), 1 << 20) {
@@ -46,7 +47,7 @@ fn folder_safe(record: &Record) -> bool {
         && stilra_samba_admin::safety::check(&export.path, &home).is_ok()
 }
 
-fn decide(user: &str, ip: IpAddr, share: &str) -> Result<(check::Decision, Option<u32>), Reason> {
+fn decide(user: &str, ip: IpAddr, share: &str) -> Result<check::Decision, Reason> {
     let neighbour = tools::neighbour(ip);
     // Read under the lock: whoever takes a person's devices away does it
     // after their access ended, so a late connection can't pin one again.
@@ -89,7 +90,7 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Result<(check::Decision, Optio
     }
     if let (CheckKind::NewDevice, Some(device)) = (decision.kind, decision.device) {
         let waiting = read(devices::WAITING).ok_or(Reason::State)?;
-        let mut waiting = devices::decode_pins(&waiting).unwrap_or_default();
+        let mut waiting = waiting_devices(&waiting)?;
         let list = waiting.entry(user.to_owned()).or_default();
         if !list.contains(&device) {
             list.push(device);
@@ -108,10 +109,20 @@ fn decide(user: &str, ip: IpAddr, share: &str) -> Result<(check::Decision, Optio
     if changed {
         publish_with_backoff(stilra_samba_admin::view::publish);
     }
-    Ok((decision, owner))
+    Ok(decision)
 }
 
 /// Publish until it works: four tries (no sleeping: real time is off limits here).
+fn waiting_devices(bytes: &[u8]) -> Result<devices::Pins, Reason> {
+    devices::decode_pins(bytes).ok_or(Reason::State)
+}
+
+#[test]
+fn waiting_devices_distinguish_absent_and_corrupt_state() {
+    assert!(waiting_devices(b"").unwrap().is_empty());
+    assert!(matches!(waiting_devices(b"damaged"), Err(Reason::State)));
+}
+
 fn publish_with_backoff<E>(mut publish: impl FnMut() -> Result<(), E>) -> bool {
     if (0..4).any(|_| publish().is_ok()) {
         return true;
@@ -143,21 +154,44 @@ pub fn check(user: &str, ip: &str, share: &str) -> bool {
         );
         return false;
     };
-    let (kind, reason, device, admitted) = match decide(&user, address, share) {
-        Ok((decision, _)) => (
-            decision.kind,
-            decision.reason,
-            decision.device.map(|d| d.to_string()).unwrap_or_default(),
-            decision.admitted(),
-        ),
-        Err(reason) => (CheckKind::Refused, Some(reason), String::new(), false),
-    };
-    log(kind, &user, &address.to_string(), share, &device, reason);
-    admitted
+
+    let decision = decide(&user, address, share).unwrap_or_else(|reason| check::Decision {
+        kind: CheckKind::Refused,
+        device: None,
+        reason: Some(reason),
+    });
+    if matches!(decision.kind, CheckKind::Pinned | CheckKind::NewDevice)
+        && let Some(device) = decision.device
+        && check_notice::send(
+            &user,
+            Source {
+                device,
+                ip: address,
+            },
+            decision.kind == CheckKind::NewDevice,
+        )
+        .is_err()
+    {
+        tools::journal(CHECK_IDENTIFIER, "couldn't queue a device notice", &[]);
+    }
+
+    let device_text = decision
+        .device
+        .map(|device| device.to_string())
+        .unwrap_or_default();
+    log(
+        decision.kind,
+        &user,
+        &address.to_string(),
+        share,
+        &device_text,
+        decision.reason,
+    );
+    decision.admitted()
 }
 
-/// The message names the share and the reason only; the fields carry what
-/// the guard itself reads back.
+/// The message names the share and the reason. The fields retain the
+/// structured connection audit.
 fn log(kind: CheckKind, user: &str, address: &str, share: &str, device: &str, why: Option<Reason>) {
     let name = clean(share);
     let reason = why.map_or("", |r| r.code());

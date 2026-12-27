@@ -24,7 +24,7 @@ struct Scan<'a> {
 
 impl Scan<'_> {
     fn skip(&mut self) {
-        while self.text.get(self.at).is_some_and(u8::is_ascii_whitespace) {
+        while matches!(self.text.get(self.at), Some(b' ' | b'\t' | b'\r' | b'\n')) {
             self.at += 1;
         }
     }
@@ -36,16 +36,89 @@ impl Scan<'_> {
         found
     }
 
+    fn hex(&mut self) -> Option<u32> {
+        let digits = self.text.get(self.at..self.at + 4)?;
+        self.at += 4;
+        digits
+            .iter()
+            .try_fold(0, |n, b| Some(n * 16 + char::from(*b).to_digit(16)?))
+    }
+
     fn string(&mut self) -> Option<String> {
-        self.skip();
-        (self.text.get(self.at) == Some(&b'"')).then_some(())?;
-        self.at += 1;
-        let start = self.at;
-        while *self.text.get(self.at)? != b'"' {
-            self.at += if self.text[self.at] == b'\\' { 2 } else { 1 };
+        self.eat(b'"').then_some(())?;
+        let mut bytes = Vec::new();
+        loop {
+            let b = *self.text.get(self.at)?;
+            self.at += 1;
+            match b {
+                b'"' => return String::from_utf8(bytes).ok(),
+                0..=31 => return None,
+                b'\\' => {
+                    let escape = *self.text.get(self.at)?;
+                    self.at += 1;
+                    match escape {
+                        b'u' => {
+                            let mut code = self.hex()?;
+                            if (0xd800..=0xdbff).contains(&code) {
+                                (self.text.get(self.at..self.at + 2)? == b"\\u").then_some(())?;
+                                self.at += 2;
+                                let low = self.hex()?;
+                                (0xdc00..=0xdfff).contains(&low).then_some(())?;
+                                code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+                            }
+
+                            bytes.extend_from_slice(
+                                char::from_u32(code)?.encode_utf8(&mut [0; 4]).as_bytes(),
+                            );
+                        }
+                        b'"' | b'/' | b'\\' => bytes.push(escape),
+                        b'b' => bytes.push(8),
+                        b'f' => bytes.push(12),
+                        b'n' => bytes.push(10),
+                        b'r' => bytes.push(13),
+                        b't' => bytes.push(9),
+                        _ => return None,
+                    }
+                }
+                _ => bytes.push(b),
+            }
         }
-        self.at += 1;
-        Some(String::from_utf8_lossy(&self.text[start..self.at - 1]).into_owned())
+    }
+
+    fn digits(&mut self) -> Option<()> {
+        let start = self.at;
+        while self.text.get(self.at).is_some_and(u8::is_ascii_digit) {
+            self.at += 1;
+        }
+        (start != self.at).then_some(())
+    }
+
+    fn scalar(&mut self) -> Option<()> {
+        for literal in ["true", "false", "null"] {
+            if self.text[self.at..].starts_with(literal.as_bytes()) {
+                self.at += literal.len();
+                return Some(());
+            }
+        }
+
+        self.at += usize::from(self.text.get(self.at) == Some(&b'-'));
+        if self.text.get(self.at) == Some(&b'0') {
+            self.at += 1;
+        } else {
+            self.digits()?;
+        }
+
+        if self.text.get(self.at) == Some(&b'.') {
+            self.at += 1;
+            self.digits()?;
+        }
+
+        if matches!(self.text.get(self.at), Some(b'e' | b'E')) {
+            self.at += 1;
+            self.at += usize::from(matches!(self.text.get(self.at), Some(b'+' | b'-')));
+            self.digits()?;
+        }
+        Some(())
     }
 
     fn leaf(&mut self) {
@@ -53,25 +126,37 @@ impl Scan<'_> {
             .insert(format!("{}:{}", self.family, self.path.join(".")));
     }
 
-    fn value(&mut self) -> Option<()> {
+    fn value(&mut self, depth: usize) -> Option<()> {
         self.skip();
         match *self.text.get(self.at)? {
-            b'{' => {
-                self.at += 1;
-                while !self.eat(b'}') {
-                    self.eat(b',');
-                    let key = self.string()?;
-                    self.eat(b':');
-                    self.path.push(key);
-                    self.value()?;
-                    self.path.pop();
+            open @ (b'{' | b'[') => {
+                if depth >= 128 {
+                    return None;
                 }
-            }
-            b'[' => {
+
                 self.at += 1;
-                while !self.eat(b']') {
-                    self.eat(b',');
-                    self.value()?;
+                let object = open == b'{';
+                let close = if object { b'}' } else { b']' };
+                if self.eat(close) {
+                    return Some(());
+                }
+
+                loop {
+                    if object {
+                        let key = self.string()?;
+                        self.eat(b':').then_some(())?;
+                        self.path.push(key);
+                    }
+
+                    self.value(depth + 1)?;
+                    if object {
+                        self.path.pop();
+                    }
+                    if self.eat(close) {
+                        break;
+                    }
+
+                    self.eat(b',').then_some(())?;
                 }
             }
             b'"' => {
@@ -79,9 +164,7 @@ impl Scan<'_> {
                 self.leaf();
             }
             _ => {
-                while !matches!(self.text.get(self.at)?, b',' | b'}' | b']') {
-                    self.at += 1;
-                }
+                self.scalar()?;
                 self.leaf();
             }
         }
@@ -90,7 +173,7 @@ impl Scan<'_> {
 }
 
 /// Every scalar's path in `json` as `family:a.b.c`, sorted and unique. Arrays add no segment.
-/// A malformed document yields what was read before the error.
+/// Invalid or excessively nested output yields one unscored diagnostic.
 pub fn leaf_paths(family: &str, json: &str) -> Vec<String> {
     let mut scan = Scan {
         text: json.as_bytes(),
@@ -99,7 +182,11 @@ pub fn leaf_paths(family: &str, json: &str) -> Vec<String> {
         path: Vec::new(),
         out: BTreeSet::new(),
     };
-    let _ = scan.value();
+    let valid = scan.value(0).is_some();
+    scan.skip();
+    if !valid || scan.at != scan.text.len() {
+        return vec!["<invalid JSON>".into()];
+    }
     scan.out.into_iter().collect()
 }
 
@@ -132,6 +219,26 @@ mod tests {
         );
     }
 
+    #[test]
+    fn damaged_output_never_yields_partial_coverage() {
+        for text in [
+            r#"{"a":1,"b":,"unknown":2}"#,
+            r#"{"a":1 "unknown":2}"#,
+            r#"{"a":"\q"}"#,
+            r#"{"a":01}"#,
+            "[] trailing",
+            "[1,]",
+        ] {
+            let paths = leaf_paths("test", text);
+            assert_eq!(
+                unscored(paths.iter().map(String::as_str)),
+                ["<invalid JSON>"],
+                "{text}"
+            );
+        }
+
+        assert_eq!(leaf_paths("test", r#"{"\u0061":1}"#), ["test:a"]);
+    }
     #[test]
     fn a_star_matches_exactly_one_segment() {
         assert!(matches("a.*.c", "a.b.c"));

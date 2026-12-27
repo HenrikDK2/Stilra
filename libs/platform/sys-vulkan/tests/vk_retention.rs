@@ -11,16 +11,11 @@ const AREA: Area = Area {
 };
 
 fn canvas() -> Option<Canvas> {
-    let canvas = Device::open(0)
-        .and_then(|device| QuadPipelines::new(Rc::new(device)))
-        .and_then(|graphics| Canvas::new(Rc::new(graphics), AREA.width, AREA.height));
-    match canvas {
-        Ok(canvas) => Some(canvas),
-        Err(error) => {
-            eprintln!("skipped: Vulkan retention unavailable: {error}");
-            None
-        }
-    }
+    let device = Device::open(0)
+        .inspect_err(|error| eprintln!("skipped: {error}"))
+        .ok()?;
+    let graphics = QuadPipelines::new(Rc::new(device)).unwrap();
+    Some(Canvas::new(Rc::new(graphics), AREA.width, AREA.height).unwrap())
 }
 
 fn submit(canvas: &mut Canvas) -> Vec<u8> {

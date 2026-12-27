@@ -21,14 +21,31 @@ const QUAD_VERTICES: u32 = 4;
 struct RoundedDraw {
     style: shaders::Rounded,
     signal_gain: f32,
+    crop: [i32; 4],
 }
+
+/// Bottom-sited video uses the regular draw constants plus this block at byte 64.
+#[repr(C)]
+struct BottomDraw {
+    phase: [f32; 4],
+    crop: [i32; 4],
+    edge_image: [f32; 4],
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(BottomDraw, crop) == 16);
+    assert!(std::mem::offset_of!(BottomDraw, edge_image) == 32);
+    assert!(64 + size_of::<BottomDraw>() <= size_of::<shaders::Color>());
+};
 
 enum Texture<'a> {
     Surface(u32),
+    Edge(u32, [f32; 4]),
     Layer(&'a LayerImage),
 }
 
-const _: () = assert!(size_of::<RoundedDraw>() == 40);
+const _: () =
+    assert!(size_of::<RoundedDraw>() == 56 && std::mem::offset_of!(RoundedDraw, crop) == 40);
 
 struct ResolvedQuad {
     id: u32,
@@ -38,6 +55,7 @@ struct ResolvedQuad {
     height: u32,
     signal_gain: f32,
     crop: [i32; 4],
+    edge_image: [f32; 4],
     pipeline: super::ffi::Handle,
     layout: super::ffi::Handle,
 }
@@ -57,6 +75,21 @@ impl Paint<'_> {
     /// Draws texture `id` into `viewport`, clipped to `scissor`, at `opacity`.
     pub fn blit(&mut self, id: u32, viewport: Area, scissor: Area, opacity: f32) -> Result<()> {
         self.textured(Texture::Surface(id), viewport, scissor, None, opacity)
+    }
+
+    /// Repeat the nearest edge texels into a strip outside the placed image.
+    pub fn extend_edge(&mut self, id: u32, image: Area, strip: Area, opacity: f32) -> Result<()> {
+        if image.width == 0 || image.height == 0 {
+            return Err(Error::other("cannot extend an empty image"));
+        }
+
+        let edge_image = [
+            (i64::from(image.x) - i64::from(self.origin.0)) as f32,
+            (i64::from(image.y) - i64::from(self.origin.1)) as f32,
+            image.width as f32,
+            image.height as f32,
+        ];
+        self.textured(Texture::Edge(id, edge_image), strip, strip, None, opacity)
     }
 
     /// Composites a finished frame layer over the current destination at its recorded position.
@@ -91,8 +124,13 @@ impl Paint<'_> {
         let canvas = &mut self.canvas;
         let mut opaque_texels = false;
 
+        let edge_image = match texture {
+            Texture::Edge(_, uv) => uv,
+            _ => [0.; 4],
+        };
+
         let (id, binding) = match texture {
-            Texture::Surface(id) => {
+            Texture::Surface(id) | Texture::Edge(id, _) => {
                 let binding = match canvas.dmabufs.binding(id) {
                     Some(binding) => binding,
                     None => {
@@ -138,7 +176,7 @@ impl Paint<'_> {
         };
         // Opaque texels at full opacity replace the destination; skip blending.
         let opaque = opaque_texels && opacity == 1.0 && !rounded;
-        let simple = opaque && signal_gain == 1.0 && crop[2] == 0;
+        let simple = opaque && signal_gain == 1.0 && crop[2] == 0 && edge_image[2] == 0.;
 
         // Y'CbCr textures sample through their conversion's pipelines.
         let (pipeline, layout) = match ycbcr {
@@ -157,6 +195,7 @@ impl Paint<'_> {
             height,
             signal_gain,
             crop,
+            edge_image,
             pipeline,
             layout,
         })
@@ -175,11 +214,18 @@ impl Paint<'_> {
         self.set_area(viewport, scissor)?;
         let quad = self.resolve_quad(texture, style.is_some(), opacity)?;
 
+        self.record_quad(&quad, style, opacity);
+        Ok(())
+    }
+
+    fn record_quad(&mut self, quad: &ResolvedQuad, style: Option<shaders::Rounded>, opacity: f32) {
         let rounded = style.map(|style| RoundedDraw {
             style,
             signal_gain: quad.signal_gain,
+            crop: quad.crop,
         });
         let blit = shaders::Blit {
+            edge_image: quad.edge_image,
             opacity,
             signal_gain: quad.signal_gain,
             crop: quad.crop,
@@ -199,19 +245,23 @@ impl Paint<'_> {
             (functions.push)(cmd, quad.layout, STAGE_FRAGMENT, 0, len as u32, ptr);
 
             if let Some([kr, kb]) = quad.ycbcr_bottom {
-                let phase = [
-                    kr,
-                    kb,
-                    1.0 / quad.height as f32,
-                    f32::from(rounded.is_some()),
-                ];
+                let video = BottomDraw {
+                    phase: [
+                        kr,
+                        kb,
+                        1.0 / quad.height as f32,
+                        f32::from(rounded.is_some()),
+                    ],
+                    crop: quad.crop,
+                    edge_image: quad.edge_image,
+                };
                 (functions.push)(
                     cmd,
                     quad.layout,
                     STAGE_FRAGMENT,
-                    48,
-                    16,
-                    phase.as_ptr().cast(),
+                    64,
+                    size_of_val(&video) as u32,
+                    from_ref(&video).cast(),
                 );
             }
 
@@ -223,7 +273,8 @@ impl Paint<'_> {
                 .slot
                 .gpu_surface_boundary("gpu-dmabuf-color", quad.id);
         }
-
-        Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

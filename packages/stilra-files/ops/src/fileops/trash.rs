@@ -167,7 +167,7 @@ pub(super) fn put_for_undo(source: &Path, cancel: &AtomicBool) -> io::Result<Sto
         return put(source, cancel);
     }
 
-    let data = stilra_os::xdg::data_home()
+    let data = stilra_os_api::xdg::data_home()
         .ok_or_else(|| io::Error::other("Local Trash location unavailable"))?;
 
     if !data.is_absolute() || !source.is_absolute() || crate::devices::is_virtual_fs(&data) {
@@ -225,7 +225,7 @@ fn put_at_cached(
     // to Trash, where Empty Trash would later reach it.
     match cache.as_deref_mut() {
         Some(cache) => cache.refuse_mounts(source)?,
-        None => stilra_os::file_tree::refuse_mounts(source)?,
+        None => stilra_os_files::file_tree::refuse_mounts(source)?,
     }
 
     for directory in [&root, &files, &info] {
@@ -256,7 +256,7 @@ fn put_at_cached(
     let contents = files_core::trash_info(&original, &date);
 
     let name = if name.len() > 230 {
-        std::ffi::OsString::from(stilra_os::random::hex(12)?)
+        std::ffi::OsString::from(stilra_os_api::random::hex(12)?)
     } else {
         name.to_owned()
     };

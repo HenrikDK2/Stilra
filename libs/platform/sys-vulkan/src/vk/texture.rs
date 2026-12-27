@@ -18,8 +18,7 @@ mod window;
 
 use window::Window;
 
-/// Largest surface texture edge accepted, in pixels.
-pub const MAX_TEXTURE_EDGE: u32 = 8192;
+pub use stilra_sys_vulkan_api::vk::MAX_TEXTURE_EDGE;
 
 /// Sampled BGRA8 copy of one client surface, bound to its own descriptor set.
 ///

@@ -144,7 +144,7 @@ impl App {
         }
 
         let folder = (kind.is_directory() && paths.len() == 1).then(|| paths[0].clone());
-        let device = self.mounts.device(self.current());
+        let device = self.mounts.shared_device(&paths);
 
         let icon = DragIcon::from_preview(&self.window.shell, preview, paths.len());
         let clipboard = self

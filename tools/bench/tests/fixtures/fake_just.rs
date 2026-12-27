@@ -42,7 +42,14 @@ fn git_out(args: &[&str]) -> String {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     assert_eq!(args.first().map(String::as_str), Some("bench-stress"));
-    assert!(env("CARGO_TARGET_DIR") == ".target" && env("STILRA_BENCH_PROFILE") == "release");
+    let profile = env("STRESS_REF_EXPECT_PROFILE");
+    let profile = if profile.is_empty() {
+        "release"
+    } else {
+        &profile
+    };
+
+    assert!(env("CARGO_TARGET_DIR") == ".target" && env("STILRA_BENCH_PROFILE") == profile);
     assert_eq!(umask(), "0077\n");
     let fixture = PathBuf::from(env("STRESS_REF_FIXTURE"));
     fs::create_dir_all(fixture.join("calls")).unwrap();
@@ -66,47 +73,39 @@ fn main() {
     )
     .unwrap();
     fs::write(call.join("source"), fs::read("source.txt").unwrap()).unwrap();
-    must("git", &["diff", "--exit-code"]);
-    must("git", &["diff", "--cached", "--exit-code"]);
-    if tool("git", &["symbolic-ref", "-q", "HEAD"], Stdio::inherit()).success() {
-        eprintln!("fixture expected a detached worktree");
-        exit(90);
-    }
-    if count == 1 && !env("STRESS_REF_MOVE_ORIGIN").is_empty() {
-        let git_dir = format!("--git-dir={}", env("STRESS_REF_ORIGIN"));
-        must(
-            "git",
-            &[
-                &git_dir,
-                "update-ref",
-                "refs/heads/topic/stress",
-                &env("STRESS_REF_ADVANCE_TO"),
-            ],
-        );
-    }
+    verify_worktree(count);
     println!("run {count} stdout revision={revision}");
     eprintln!("run {count} stderr");
-    if env("STRESS_REF_FAIL_BUILD") == count.to_string() {
-        eprintln!("build failed before producing captures");
-        exit(43);
-    }
+    wait_for_build(count);
+
     let artifact = Path::new(".target/release/fixture-artifact");
     if let Ok(old) = fs::read(artifact) {
         fs::write(call.join("reused-artifact"), old).unwrap();
     }
+
     fs::create_dir_all(".target/release").unwrap();
     fs::write(artifact, format!("{revision}\n")).unwrap();
     let case = env("STRESS_REF_CARGO_CASE");
     if !case.is_empty() {
         cargo_case(&case, count, &call);
     }
+
     let last = args.last().unwrap();
     assert!(
         args.len() >= 2
             && args[args.len() - 2] == "--out"
             && last.starts_with(".target/stress/run-")
     );
+    if env("STRESS_REF_EMPTY_CAPTURE") == count.to_string() {
+        fs::create_dir_all(last).unwrap();
+        return;
+    }
+
     write_capture(&fixture, count, &revision, last);
+    if env("STRESS_REF_BATCH_METRICS") == "yes" {
+        write_batch_metrics(Path::new(last).join("profile").as_path());
+    }
+
     if env("STRESS_REF_FAIL_RUN") == count.to_string() {
         fs::write(
             Path::new(last).join("failure.txt"),
@@ -116,6 +115,7 @@ fn main() {
         eprintln!("stress workload failed in run {count}");
         exit(23);
     }
+
     if count == 1 {
         match env("STRESS_REF_MUTATE").as_str() {
             "source" => fs::write("source.txt", "modified source\n").unwrap(),
@@ -167,6 +167,32 @@ fn write_capture(fixture: &Path, count: u32, revision: &str, last: &str) {
     .unwrap();
 }
 
+fn write_batch_metrics(profile: &Path) {
+    fs::write(
+        profile.join("stress.phases.json"),
+        r#"{"phases":[{"name":"spawn","start_ns":1,"end_ns":2}]}"#,
+    )
+    .unwrap();
+    fs::write(profile.join("frames.jsonl"), "").unwrap();
+    fs::write(
+        profile.join("stress.md"),
+        concat!(
+            "| phase | wall s | wm CPU s | PSS MiB | p95 |\n|---|---:|---:|---:|---:|\n",
+            "| spawn | 1 | 2 | 10 | 3 |\n\n",
+            "| phase | process | CPU s | wakeups/s |\n|---|---|---:|---:|\n",
+            "| spawn | panel | 1 | 2 |\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        profile.join("profiler.json"),
+        r#"{"opt_switches":[
+        {"name":"demo","file":"packages/stilra-wm/x.rs","on":true,"hits":3}
+    ]}"#,
+    )
+    .unwrap();
+}
+
 fn cargo_case(case: &str, count: u32, call: &Path) {
     let mut build = Command::new("cargo");
     build
@@ -209,4 +235,45 @@ fn cargo_case(case: &str, count: u32, call: &Path) {
         .unwrap()
         .write_all(&out.stdout)
         .unwrap();
+}
+
+fn verify_worktree(count: u32) {
+    must("git", &["diff", "--exit-code"]);
+    must("git", &["diff", "--cached", "--exit-code"]);
+    if tool("git", &["symbolic-ref", "-q", "HEAD"], Stdio::inherit()).success() {
+        eprintln!("fixture expected a detached worktree");
+        exit(90);
+    }
+
+    if count == 1 && !env("STRESS_REF_MOVE_ORIGIN").is_empty() {
+        let git_dir = format!("--git-dir={}", env("STRESS_REF_ORIGIN"));
+        must(
+            "git",
+            &[
+                &git_dir,
+                "update-ref",
+                "refs/heads/topic/stress",
+                &env("STRESS_REF_ADVANCE_TO"),
+            ],
+        );
+    }
+}
+
+fn wait_for_build(count: u32) {
+    if env("STRESS_REF_FAIL_BUILD") == count.to_string() {
+        eprintln!("build failed before producing captures");
+        exit(43);
+    }
+
+    if let Some(hold) = std::env::var_os("STRESS_REF_HOLD_FILE") {
+        let hold = Path::new(&hold);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        while hold.exists() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "test did not release its run"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
 }

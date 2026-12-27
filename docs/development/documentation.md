@@ -4,7 +4,7 @@ Rules for writing and updating these pages.
 
 ## Structure
 
-`README.md` introduces Stilra. Link each guide from the [docs index](../README.md), directly or through its section. Under `docs/`: `usage/` (installing and using), `development/` (contributors), `agents/` ([harness extensions](agent-harness.md)), `reference/` (machine inputs), `contracts/` (observable guarantees). [Vision](../vision.md) records owner-approved principles.
+`README.md` introduces Stilra. Link each guide from the [docs index](../README.md), directly or through its section. Under `docs/`: `usage/` (installing and using), `development/` (contributors), `agents/` ([roles and checklists](../agents/README.md)), `reference/` (machine inputs), `contracts/` (observable guarantees). [Vision](../vision.md) records owner-approved principles.
 
 ## Rules
 
@@ -17,7 +17,7 @@ Rules for writing and updating these pages.
 
 Lead with the action. Use plain, short sentences and descriptive headings. Keep common commands, examples and limitations; link details.
 
-Caps are maximums, not targets: aim for 100–250 words, warn at 340, maximum **400 whitespace-separated words** including code and Markdown (see `.agent-harness/docs/agents/rules/doc-audit.md`). Only tool inputs [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md) are exempt. `just doc-budget <path>` shows words left.
+Caps are maximums, not targets: aim for 100–250 words, warn at 340, maximum **400 whitespace-separated words** including code and Markdown. The exemptions are the [audit roadmap](../roadmap.md) and three tool inputs, [source map](../reference/source-map.md), [trace format](../reference/trace.md) and [profiler rules](../reference/profiler-rules.md). Only the exact path `docs/roadmap.md` is exempt for the audit. Link and reachability checks still apply. `just doc-budget <path>` shows words left.
 
 Never cram or invent abbreviations. At 340 words, compress or split into a focused sibling page; index lines name each section's purpose.
 

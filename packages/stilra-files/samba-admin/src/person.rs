@@ -7,7 +7,7 @@ use std::{
     os::{fd::AsFd, unix::fs::FileTypeExt},
     path::{Path, PathBuf},
 };
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 use stilra_samba_admin::{
     Error, exports,
     people::{self, Permission, Person, UIDS},
@@ -80,7 +80,7 @@ fn stdout_pipe() -> Result<File, Error> {
 }
 
 fn random_bytes<const N: usize>() -> Result<[u8; N], Error> {
-    stilra_os::random::bytes().map_err(|_| Error::Failed)
+    stilra_os_api::random::bytes().map_err(|_| Error::Failed)
 }
 
 fn generate_password() -> Result<Vec<u8>, Error> {

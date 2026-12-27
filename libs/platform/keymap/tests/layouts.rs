@@ -14,7 +14,20 @@ const LOCK: u32 = 0x02;
 const CONTROL: u32 = 0x04;
 const NUM_LOCK: u32 = 0x10;
 const LEVEL_THREE: u32 = 0x80;
-const MAX_EVDEV: u32 = 255;
+const LEGACY_MAX_EVDEV: u32 = 255;
+// Pinned libxkbcommon 1.13.2 reports these keysyms in all STATES, with repeat and
+// no Unicode text. Unbound entries provide boundary checks for the same keymaps.
+const HIGH_KEYS: [(u32, Option<u32>); 9] = [
+    (256, None),
+    (352, Some(0x1008_1160)),
+    (372, Some(0x1008_ffb8)),
+    (431, Some(0x1008_11af)),
+    (464, Some(0x1008_11d0)),
+    (528, Some(0x1008_1210)),
+    (592, Some(0x1008_1250)),
+    (704, None),
+    (767, None),
+];
 
 /// Modifier states of the `.expected` files.
 const STATES: [(&str, ModifierState); 14] = [
@@ -96,25 +109,48 @@ fn fixture(layout: &str) -> Vec<u8> {
 fn mismatches(keymap: &Keymap, expected: &Expected) -> Vec<String> {
     let mut found = Vec::new();
 
-    for evdev in 1..=MAX_EVDEV {
-        if keymap.repeats(evdev) == expected.no_repeat.contains(&evdev) {
+    let low = (1..=LEGACY_MAX_EVDEV).map(|key| (key, None));
+    let high = HIGH_KEYS.into_iter().map(|(key, sym)| (key, Some(sym)));
+    for (evdev, high) in low.chain(high) {
+        let repeats =
+            high.map_or_else(|| !expected.no_repeat.contains(&evdev), |sym| sym.is_some());
+        if keymap.repeats(evdev) != repeats {
             found.push(format!("key {evdev}: repeats {}", keymap.repeats(evdev)));
         }
 
         for (name, modifiers) in &STATES {
-            let want = expected.lookups.get(&(evdev, (*name).to_owned()));
+            let want = match high {
+                Some(sym) => sym.map(|sym| (sym, 0)),
+                None => expected.lookups.get(&(evdev, (*name).to_owned())).copied(),
+            };
 
             let got = keymap
                 .lookup(evdev, modifiers)
                 .map(|lookup| (lookup.keysym, lookup.text.map_or(0, u32::from)));
 
-            if got.as_ref() != want {
+            if got != want {
                 found.push(format!("key {evdev} {name}: got {got:x?}, want {want:x?}"));
             }
         }
     }
 
     found
+}
+
+#[test]
+fn comparison_reports_a_high_key_mismatch() {
+    let map = Keymap::parse(
+        "xkb_keymap { xkb_keycodes { <I360> = 360; }; xkb_symbols { key <I360> { [ a ] }; }; };",
+    )
+    .unwrap();
+    let found = mismatches(&map, &read_expected("us"));
+    for (state, _) in STATES {
+        assert!(
+            found
+                .iter()
+                .any(|line| line.starts_with(&format!("key 352 {state}:")))
+        );
+    }
 }
 
 fn check_layout(layout: &str, keymap_text: &[u8]) {

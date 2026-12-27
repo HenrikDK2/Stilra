@@ -30,7 +30,7 @@ pub struct Seat<H> {
     pub pressed_button: Option<(u32, u32, u32)>,
     pub pointer_focus: PointerFocus,
     pub routes: [KeyRoute; 768],
-    pub keys: wm_core::config::Keys,
+    pub keys: wm_settings::config::Keys,
     pub binding_mod: u32,
     /// Seat parts owned by the root's protocol handlers (tablets, gestures, grabs).
     pub handlers: H,
@@ -55,14 +55,14 @@ impl<H> Seat<H> {
             pressed_button: None,
             pointer_focus: PointerFocus::default(),
             routes: [KeyRoute::Focus; 768],
-            keys: wm_core::config::Keys::default(),
+            keys: wm_settings::config::Keys::default(),
             binding_mod,
             handlers,
         }
     }
 
     /// The configured main modifier.
-    pub fn binding(&self) -> wm_core::keymap::Mods {
-        wm_core::keymap::Mods::from_xkb(self.binding_mod)
+    pub fn binding(&self) -> wm_core_api::keymap::Mods {
+        wm_core_api::keymap::Mods::from_xkb(self.binding_mod)
     }
 }

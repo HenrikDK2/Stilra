@@ -55,6 +55,16 @@ pub(super) struct OutputStage {
 }
 
 impl OutputStage {
+    pub(super) fn submitted(&mut self, direct: bool) {
+        self.written = true;
+        if !direct {
+            self.lit = true;
+            self.idle_light_frames = 0;
+        } else if self.light.is_some() {
+            self.idle_light_frames = self.idle_light_frames.saturating_add(1);
+        }
+    }
+
     pub(super) fn image_bytes(&self) -> usize {
         self.light.as_ref().map_or(0, EffectImage::bytes)
             + self.codes.as_ref().map_or(0, EffectImage::bytes)
@@ -237,7 +247,7 @@ impl<'a> Paint<'a> {
         let canvas = self.canvas;
         let command = canvas.slot.command;
 
-        if canvas.scene_light {
+        if canvas.scene_pass {
             canvas.end_scene();
         } else {
             // SAFETY: the canvas pass began exactly one inline subpass.
@@ -252,7 +262,7 @@ impl<'a> Paint<'a> {
         let scene_set = canvas
             .sdr
             .as_ref()
-            .filter(|_| canvas.scene_light)
+            .filter(|_| canvas.scene_pass)
             .map(|scene| scene.storage.set);
         let target_view = canvas.target.view;
         let stage = canvas.hdr.as_mut().expect("created above");
@@ -262,7 +272,7 @@ impl<'a> Paint<'a> {
         };
 
         // The scene image stays in GENERAL; the target was not drawn this frame.
-        if !canvas.scene_light {
+        if !canvas.scene_pass {
             canvas.transition(
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_IMAGE_LAYOUT_GENERAL,
@@ -271,15 +281,10 @@ impl<'a> Paint<'a> {
 
         let extent = canvas.target.extent;
         let direct = if direct {
-            let stage = canvas.hdr.as_mut().expect("created above");
-            if stage.light.is_some() {
-                stage.idle_light_frames = stage.idle_light_frames.saturating_add(1);
-            }
             Some(canvas.begin_codes(None))
         } else {
             let graphics = canvas.target.graphics.clone();
             let stage = canvas.hdr.as_mut().expect("created above");
-            stage.idle_light_frames = 0;
             if stage.light.is_none() {
                 let light =
                     EffectImage::new(graphics.clone(), Kind::Float, extent.width, extent.height)?;

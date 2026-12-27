@@ -3,30 +3,22 @@ mod live;
 mod names;
 mod roots;
 
-use crate::{
-    Font, FontInner,
-    read::{TABLE_RECORDS_START, directory_size, table_range},
-};
-
-use names::{
-    NAME_FAMILY, NAME_SUBFAMILY, NAME_TYPOGRAPHIC_FAMILY, NAME_TYPOGRAPHIC_SUBFAMILY, name,
-};
-
+use crate::{Font, FontInner};
 use cache::{DirStamp, Record, Snapshot};
 pub(crate) use live::shared_font;
+use names::read_record;
 use roots::font_roots;
-use stilra_os::xdg;
+use stilra_os_api::xdg;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::Read;
-use std::os::unix::fs::{FileExt, MetadataExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::UNIX_EPOCH;
 
 /// Cache file below the cache home; bump the version when the format changes.
-const CACHE_FILE: &str = "stilra/font-index-v4";
+const CACHE_FILE: &str = "stilra/font-index-v6";
 
 /// Family of the color emoji font.
 pub const EMOJI: &str = "Noto Color Emoji";
@@ -59,7 +51,7 @@ pub struct FontIndex {
     records: BTreeMap<PathBuf, Record>,
     /// Fonts currently live, so families sharing a file share one copy without pinning unused fallbacks.
     // PERF: Weak<FontInner> lets unused fallback font mappings drop once callers drop their Font.
-    loaded: Mutex<HashMap<PathBuf, Weak<FontInner>>>,
+    loaded: Mutex<HashMap<PathBuf, (String, Weak<FontInner>)>>,
 }
 
 impl FontIndex {
@@ -69,7 +61,7 @@ impl FontIndex {
             Ok(loaded) => {
                 let live: Vec<Font> = loaded
                     .values()
-                    .filter_map(Weak::upgrade)
+                    .filter_map(|(_, font)| font.upgrade())
                     .map(|inner| Font { inner })
                     .collect();
                 Font::retained_bytes(live.iter().chain(additional.iter().copied()))
@@ -135,8 +127,10 @@ impl FontIndex {
 
         let snapshot = walk(roots, previous.map(|snapshot| snapshot.records));
 
-        if let Some(path) = cache {
-            let _ = snapshot.save(path);
+        if let Some(path) = cache
+            && let Err(error) = snapshot.save(path)
+        {
+            eprintln!("cannot save font index {}: {error}", path.display());
         }
 
         Self::from_snapshot(snapshot)
@@ -154,7 +148,11 @@ impl FontIndex {
     fn read_font(&self, path: &Path) -> Option<Font> {
         let mut loaded = self.loaded.lock().ok()?;
 
-        if let Some(inner) = loaded.get(path).and_then(Weak::upgrade) {
+        let stamp = file_stamp(&fs::metadata(path).ok()?);
+        if let Some((old, face)) = loaded.get(path)
+            && old == &stamp
+            && let Some(inner) = face.upgrade()
+        {
             return Some(Font { inner });
         }
 
@@ -167,8 +165,13 @@ impl FontIndex {
         } else {
             shared_font(path)?
         };
-        loaded.retain(|_, face| face.strong_count() > 0);
-        loaded.insert(path.to_path_buf(), Arc::downgrade(&font.inner));
+
+        if file_stamp(&fs::metadata(path).ok()?) != stamp {
+            return None;
+        }
+
+        loaded.retain(|_, (_, face)| face.strong_count() > 0);
+        loaded.insert(path.to_path_buf(), (stamp, Arc::downgrade(&font.inner)));
 
         Some(font)
     }
@@ -243,8 +246,15 @@ fn walk(roots: &[PathBuf], mut previous: Option<BTreeMap<PathBuf, Record>>) -> S
     let mut seen = HashSet::new();
 
     while let Some(path) = pending.pop() {
-        let Ok(meta) = fs::metadata(&path) else {
-            continue;
+        let meta = match fs::metadata(&path) {
+            Ok(meta) => meta,
+            Err(error) => {
+                if error.kind() != std::io::ErrorKind::NotFound || !roots.contains(&path) {
+                    snapshot.incomplete = true;
+                }
+
+                continue;
+            }
         };
 
         if meta.is_dir() {
@@ -256,12 +266,18 @@ fn walk(roots: &[PathBuf], mut previous: Option<BTreeMap<PathBuf, Record>>) -> S
 
             if let Ok(entries) = fs::read_dir(&path) {
                 // A regular file without a font extension needs no stat.
-                pending.extend(entries.flatten().filter_map(|entry| {
+                pending.extend(entries.filter_map(|entry| {
+                    let Ok(entry) = entry else {
+                        snapshot.incomplete = true;
+                        return None;
+                    };
                     let is_plain_file = entry.file_type().is_ok_and(|kind| kind.is_file());
                     let path = entry.path();
 
                     (!is_plain_file || has_font_extension(&path)).then_some(path)
                 }));
+            } else {
+                snapshot.incomplete = true;
             }
 
             continue;
@@ -273,14 +289,19 @@ fn walk(roots: &[PathBuf], mut previous: Option<BTreeMap<PathBuf, Record>>) -> S
 
         // Reuse the cached names while the file is unchanged.
         let stamp = file_stamp(&meta);
-        let record = previous
+        let cached = previous
             .as_mut()
             .and_then(|records| records.remove(&path))
-            .filter(|record| record.stamp == stamp)
-            .or_else(|| read_record(&path, stamp, meta.len()));
+            .filter(|record| record.stamp == stamp);
 
-        if let Some(record) = record {
-            snapshot.records.insert(path, record);
+        match cached.map_or_else(|| read_record(&path, &stamp, meta.len()), |r| Ok(Some(r))) {
+            Ok(Some(record)) => {
+                snapshot.records.insert(path, record);
+            }
+            Ok(None) => {
+                snapshot.skipped.insert(path, stamp);
+            }
+            Err(_) => snapshot.incomplete = true,
         }
     }
 
@@ -309,44 +330,6 @@ fn file_stamp(meta: &fs::Metadata) -> String {
         meta.ctime(),
         meta.ctime_nsec()
     )
-}
-
-/// Names of a TrueType outline or color bitmap font, or `None` for other files.
-fn read_record(path: &Path, stamp: String, length: u64) -> Option<Record> {
-    let mut file = fs::File::open(path).ok()?;
-    let mut header = [0; TABLE_RECORDS_START];
-    file.read_exact(&mut header).ok()?;
-    let directory_size = directory_size(&header)?;
-
-    if directory_size as u64 > length {
-        return None;
-    }
-
-    let mut directory = Vec::from(header);
-    directory.resize(directory_size, 0);
-    file.read_exact(&mut directory[TABLE_RECORDS_START..])
-        .ok()?;
-
-    let glyphs = table_range(&directory, b"glyf").or_else(|| table_range(&directory, b"CBDT"))?;
-    let names = table_range(&directory, b"name")?;
-
-    if glyphs.end as u64 > length || names.end as u64 > length {
-        return None;
-    }
-
-    // Index only names. The outlines and other tables are loaded if a face is used.
-    let mut data = vec![0; names.len()];
-    file.read_exact_at(&mut data, names.start as u64).ok()?;
-    let legacy = name(&data, NAME_FAMILY)?;
-
-    Some(Record {
-        family: name(&data, NAME_TYPOGRAPHIC_FAMILY).unwrap_or_else(|| legacy.clone()),
-        style: name(&data, NAME_TYPOGRAPHIC_SUBFAMILY)
-            .or_else(|| name(&data, NAME_SUBFAMILY))
-            .unwrap_or_default(),
-        aliases: legacy,
-        stamp,
-    })
 }
 
 /// Preference for a candidate style: exact match, then Regular, then any.

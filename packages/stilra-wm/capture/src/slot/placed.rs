@@ -8,7 +8,7 @@ use crate::{
     target::Target,
 };
 use std::io;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 pub(super) fn write_placed(
     target: &Target,

@@ -70,7 +70,7 @@ impl Screen {
                         widget.rect,
                     )
                 {
-                    damage.add(rect);
+                    damage.add(rect.union(crate::rail::paint::symmetric_tile(rect, self.scale)));
                 }
             }
         }
@@ -307,3 +307,6 @@ impl Screen {
         })
     }
 }
+
+#[cfg(test)]
+pub(crate) mod tests;

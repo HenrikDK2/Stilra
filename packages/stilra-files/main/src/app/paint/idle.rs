@@ -25,6 +25,16 @@ fn trim_caches(
     true
 }
 
+use crate::app::window::Visibility;
+
+fn defers_trim(
+    visibility: Visibility,
+    awaiting_frame: bool,
+    motion: impl FnOnce() -> bool,
+) -> bool {
+    visibility != Visibility::Suspended && (awaiting_frame || motion())
+}
+
 impl App {
     fn dialog_open(&self) -> bool {
         self.window.dialog_card.is_some()
@@ -35,13 +45,14 @@ impl App {
     }
 
     fn is_animating(&self, now: u64) -> bool {
-        self.window.awaiting_frame
-            || self.list.scroller.animating()
-            || self.sidebar.scroll_deadline(now).is_some()
-            || self.view_toggle.needs_frame()
-            || self.pathbar.needs_frame
-            || !self.list.size_fades.is_empty()
-            || self.ops.overlay_easing(now)
+        defers_trim(self.window.visibility, self.window.awaiting_frame, || {
+            self.list.scroller.animating()
+                || self.sidebar.scroll_deadline(now).is_some()
+                || self.view_toggle.needs_frame()
+                || self.pathbar.needs_frame
+                || !self.list.size_fades.is_empty()
+                || self.ops.overlay_easing(now)
+        })
     }
 
     fn reclaim_now(&mut self, now: u64) -> bool {
@@ -141,4 +152,12 @@ mod tests {
         assert_eq!((freed, released), (1, 2));
         assert_eq!(text.cache_bytes(), 0);
     }
+}
+
+#[test]
+fn suspended_window_trims_despite_withheld_frame() {
+    assert!(!defers_trim(Visibility::Suspended, true, || true));
+    assert!(defers_trim(Visibility::Visible, true, || false));
+    assert!(defers_trim(Visibility::Visible, false, || true));
+    assert!(!defers_trim(Visibility::Visible, false, || false));
 }

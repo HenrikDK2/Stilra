@@ -7,6 +7,7 @@ mod audited_hashes;
 mod build_shape;
 mod cargo_runs;
 mod ci_summary;
+mod comparison;
 mod crate_line_report;
 mod crates;
 mod crates_scan;
@@ -23,8 +24,8 @@ mod docs_sync;
 mod docs_unfree;
 mod ellipsis;
 mod guards;
-mod harness;
 mod health;
+pub(crate) mod journey_meta;
 mod journey_skips;
 mod lines;
 mod lint;
@@ -58,6 +59,7 @@ mod structure;
 mod switches;
 mod switches_bin;
 mod techniques;
+mod test_cfg;
 mod test_list;
 #[cfg(test)]
 mod tool_lines;
@@ -66,7 +68,8 @@ mod unsettled;
 mod vclock;
 mod wm_pixels;
 
-pub(crate) use crates::verified_references;
+pub(super) use comparison::check_base;
+pub(crate) use crates::{thin::thin_revisions, verified_references};
 
 use crate::Command;
 
@@ -145,11 +148,6 @@ pub const COMMANDS: &[Command] = &[
         name: "check-docs",
         help: "docs length, reachability, dangling docs paths, broken links/anchors, unfree list",
         run: docs::run,
-    },
-    Command {
-        name: "check-harness",
-        help: "verify pinned harness, prompt order, overlays, provider parity, file references and word limits",
-        run: harness::run,
     },
     Command {
         name: "doc-budget",
@@ -238,7 +236,7 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "health",
-        help: "fast static tree health in one process: fmt, opt lint, docs, line limit, agent harness, build shape, scoped Clippy",
+        help: "fast static tree health in one process: fmt, opt lint, docs, line limit, build shape, scoped Clippy",
         run: health::run,
     },
     Command {

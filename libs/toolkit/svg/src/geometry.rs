@@ -24,6 +24,8 @@ const KAPPA: f32 = 0.552_284_8;
 pub struct Builder {
     path: Path,
     matrix: Matrix,
+    pen: (f32, f32),
+    start: (f32, f32),
     low: (f32, f32),
     high: (f32, f32),
 }
@@ -33,12 +35,15 @@ impl Builder {
         Self {
             path: Path::new(),
             matrix,
+            pen: (0., 0.),
+            start: (0., 0.),
             low: (f32::MAX, f32::MAX),
             high: (f32::MIN, f32::MIN),
         }
     }
 
     fn device(&mut self, x: f32, y: f32) -> (f32, f32) {
+        self.pen = (x, y);
         self.low = (self.low.0.min(x), self.low.1.min(y));
         self.high = (self.high.0.max(x), self.high.1.max(y));
 
@@ -46,6 +51,7 @@ impl Builder {
     }
 
     pub fn move_to(&mut self, x: f32, y: f32) {
+        self.start = (x, y);
         let (x, y) = self.device(x, y);
         self.path.move_to(x, y);
     }
@@ -56,20 +62,79 @@ impl Builder {
     }
 
     pub fn quad_to(&mut self, control: (f32, f32), end: (f32, f32)) {
-        let control = self.device(control.0, control.1);
+        self.extrema(control, None, end);
+        let control = self.matrix.apply(control.0, control.1);
         let end = self.device(end.0, end.1);
         self.path.quad_to(control.0, control.1, end.0, end.1);
     }
 
     pub fn cubic_to(&mut self, first: (f32, f32), second: (f32, f32), end: (f32, f32)) {
-        let first = self.device(first.0, first.1);
-        let second = self.device(second.0, second.1);
+        self.extrema(first, Some(second), end);
+        let first = self.matrix.apply(first.0, first.1);
+        let second = self.matrix.apply(second.0, second.1);
         let end = self.device(end.0, end.1);
         self.path
             .cubic_to(first.0, first.1, second.0, second.1, end.0, end.1);
     }
 
+    fn extrema(&mut self, first: (f32, f32), second: Option<(f32, f32)>, end: (f32, f32)) {
+        for (start, p, q, last, low, high) in [
+            (
+                self.pen.0,
+                first.0,
+                second.map(|v| v.0),
+                end.0,
+                &mut self.low.0,
+                &mut self.high.0,
+            ),
+            (
+                self.pen.1,
+                first.1,
+                second.map(|v| v.1),
+                end.1,
+                &mut self.low.1,
+                &mut self.high.1,
+            ),
+        ] {
+            let [start, p, last] = [start, p, last].map(f64::from);
+            // Power basis relative to the starting point. Only roots of
+            // the derivative inside the segment can extend the endpoint box.
+            let (a, b, c) = if let Some(q) = q.map(f64::from) {
+                (
+                    last - start + 3. * (p - q),
+                    3. * (start - 2. * p + q),
+                    3. * (p - start),
+                )
+            } else {
+                (0., start - 2. * p + last, 2. * (p - start))
+            };
+
+            let mut include = |t: f64| {
+                if t > 0. && t < 1. {
+                    let value = (((a * t + b) * t + c) * t + start) as f32;
+                    *low = low.min(value);
+                    *high = high.max(value);
+                }
+            };
+            if a == 0. {
+                if b != 0. {
+                    include(-c / (2. * b));
+                }
+            } else {
+                let discriminant = b * b - 3. * a * c;
+                if discriminant >= 0. {
+                    let root = -b - discriminant.sqrt().copysign(b);
+                    include(root / (3. * a));
+                    if root != 0. {
+                        include(c / root);
+                    }
+                }
+            }
+        }
+    }
+
     pub fn close(&mut self) {
+        self.pen = self.start;
         self.path.close();
     }
 

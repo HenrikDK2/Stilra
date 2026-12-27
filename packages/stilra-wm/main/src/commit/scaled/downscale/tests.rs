@@ -26,8 +26,8 @@ fn fast_commits_stay_busy_until_quiet() {
 fn widened_damage_covers_every_changed_physical_pixel() {
     use stilra_sys_vulkan::vk::{Area, downscale_inner};
 
-    let buffer = (4380, 2504);
-    for physical in [(2519, 1440), (3504, 2003), (2190, 1252)] {
+    let buffer = (23, 16);
+    for physical in [(13, 9), (19, 13), (11, 8)] {
         let placement = Placement {
             subpixels: [0; 4],
             logical: physical,
@@ -38,10 +38,10 @@ fn widened_damage_covers_every_changed_physical_pixel() {
         let margin = margin(buffer, physical);
         let bounds = Rect::new(0, 0, buffer.0, buffer.1);
         for damage in [
-            Rect::new(100, 200, 1, 1),
-            Rect::new(0, 0, 30, 3),
-            Rect::new(4370, 2500, 10, 4),
-            Rect::new(1234, 777, 400, 2),
+            Rect::new(5, 6, 1, 1),
+            Rect::new(0, 0, 7, 3),
+            Rect::new(20, 13, 3, 3),
+            Rect::new(9, 5, 5, 2),
         ] {
             let reported = placement.physical_damage(damage.inset_by(-1));
             let written = damage.inset_by(-margin).clip(bounds);
@@ -59,19 +59,25 @@ fn widened_damage_covers_every_changed_physical_pixel() {
             let taps = |i: i32, b: i32, p: u32| {
                 let pos = (i as f64 + 0.5) * b as f64 / p as f64 - 0.5;
                 let first = pos.floor() as i32;
-                (first.max(0), (first + 1).min(b - 1))
+                let last = first + i32::from(pos.fract() != 0.);
+                (first.clamp(0, b - 1), last.clamp(0, b - 1))
             };
-            for y in reported.y..reported.y + reported.h {
-                for x in reported.x..reported.x + reported.w {
+            let mut changed = 0;
+            for y in 0..physical.1 as i32 {
+                for x in 0..physical.0 as i32 {
                     let (x0, x1) = taps(x, buffer.0, physical.0);
                     let (y0, y1) = taps(y, buffer.1, physical.1);
                     let hit = x1 >= damage.x && x0 < damage.x + damage.w;
                     if hit && y1 >= damage.y && y0 < damage.y + damage.h {
+                        changed += 1;
                         let pixel = Rect::new(x, y, 1, 1);
+                        assert_eq!(reported.union(pixel), reported, "{damage:?} {physical:?}");
                         assert_eq!(drawn.union(pixel), drawn, "{damage:?} {physical:?}");
                     }
                 }
             }
+
+            assert_ne!(changed, 0, "{damage:?} {physical:?}");
         }
     }
 }

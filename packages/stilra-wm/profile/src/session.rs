@@ -189,38 +189,52 @@ impl Session {
                 let workers: Vec<_> = chunk
                     .iter()
                     .map(|(pid, endpoint)| {
-                        scope.spawn(move || {
-                            (**pid, self.finish_component(**pid, endpoint, directory))
-                        })
+                        scope.spawn(move || (**pid, self.finish_component(**pid, endpoint)))
                     })
                     .collect();
 
-                for worker in workers {
-                    if let Ok((pid, Some(error))) = worker.join() {
-                        errors.insert(pid, error);
+                for ((pid, _), worker) in chunk.iter().zip(workers) {
+                    match worker.join() {
+                        Ok((_, None)) => {}
+                        Ok((_, Some(error))) => {
+                            errors.insert(**pid, error);
+                        }
+                        Err(_) => {
+                            errors.insert(**pid, "component sync worker panicked".into());
+                        }
                     }
                 }
             });
         }
 
+        let traced: std::collections::HashSet<_> = host::names(directory)
+            .into_iter()
+            .filter_map(|name| {
+                let (_, suffix) = name.strip_suffix(".trace.json")?.rsplit_once('-')?;
+                let pid = suffix.parse::<i64>().ok()?;
+                let file = directory.join(name).symlink_metadata().ok()?;
+                (file.is_file() && file.len() != 0).then_some(pid)
+            })
+            .collect();
+        for &pid in endpoints.keys() {
+            if !traced.contains(&pid) {
+                errors
+                    .entry(pid)
+                    .or_insert_with(|| "component returned no trace file".into());
+            }
+        }
         errors
     }
-
-    fn finish_component(&self, pid: i64, endpoint: &Path, directory: &Path) -> Option<String> {
-        if let Err(error) = self.request("sync", Some(endpoint)) {
-            return Some(error.to_string());
+    fn finish_component(&self, pid: i64, endpoint: &Path) -> Option<String> {
+        match self.request("sync", Some(endpoint)) {
+            Err(error) => return Some(error.to_string()),
+            Ok(actual) if pid != actual => {
+                return Some(format!("component changed from {pid} to {actual}"));
+            }
+            Ok(_) => {}
         }
 
-        let suffix = format!("-{pid}.trace.json");
-
-        if host::names(directory)
-            .iter()
-            .any(|name| name.ends_with(&suffix))
-        {
-            None
-        } else {
-            Some("component returned no trace file".into())
-        }
+        None
     }
 
     /// Ask the running collector over its control socket; `None` when none is listening.

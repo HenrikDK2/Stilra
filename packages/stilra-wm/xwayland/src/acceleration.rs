@@ -4,7 +4,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use wm_core::config::XwaylandAcceleration;
+use wm_settings::config::XwaylandAcceleration;
 
 static OFF: AtomicBool = AtomicBool::new(false);
 /// Glamor failed to start once: later Xwayland generations stay on shm.

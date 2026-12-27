@@ -23,11 +23,5 @@
 2 single-letter-api packages/stilra-wm/main/src/render/output_color.rs
 1 single-letter-api packages/stilra-wm/main/src/render/visibility.rs
 1 single-letter-api packages/stilra-wm/main/src/xwayland/interactive.rs
-3 single-letter-api packages/stilra-wm/main/tests/support/client_events.rs
-5 single-letter-api packages/stilra-wm/main/tests/support/color_client.rs
-7 single-letter-api packages/stilra-wm/main/tests/support/color_patch.rs
-4 single-letter-api packages/stilra-wm/main/tests/support/dmabuf_client.rs
-4 single-letter-api packages/stilra-wm/main/tests/support/effect_client.rs
-1 single-letter-api packages/stilra-wm/main/tests/support/presentation_client.rs
 1 vague-test-name packages/stilra-files/main/tests/journeys/journey_browse.rs
 1 vague-test-name packages/stilra-wm/kms/src/plan/hdr/auto.rs

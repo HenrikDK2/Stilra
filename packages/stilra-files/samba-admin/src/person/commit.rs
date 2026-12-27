@@ -1,5 +1,5 @@
 use std::{fs, io::Write, path::Path};
-use stilra_os::AtomicWrite;
+use stilra_os_api::AtomicWrite;
 use stilra_samba_admin::{Error, people::Person};
 
 fn remove_userdb(dir: &Path, account: &str, uid: u32) {
@@ -122,7 +122,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "stilra-person-add-{tag}-{}-{}",
             std::process::id(),
-            stilra_os::random::hex(6).unwrap()
+            stilra_os_api::random::hex(6).unwrap()
         ));
         fs::create_dir_all(&dir).unwrap();
         dir

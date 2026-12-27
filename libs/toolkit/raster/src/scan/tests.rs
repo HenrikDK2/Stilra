@@ -1,10 +1,14 @@
-use std::time::{Duration, Instant};
+mod stroke;
 
-use crate::{Cap, FillRule, Mask, Path};
+use crate::{FillRule, Mask, Path};
 
 /// The working buffers of a mask that was drawn into.
 fn scratch(mask: &Mask) -> &crate::path::Scratch {
     mask.scratch.as_ref().expect("the mask was drawn into")
+}
+
+thread_local! {
+    pub(super) static SORT_COST: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Builds a path with `pairs * 2` edges that mutually cross at distinct y values inside
@@ -30,15 +34,14 @@ fn crossing_mesh(pairs: usize, width: f32, height: f32) -> Path {
 }
 
 #[test]
-fn hostile_crossing_segments_exhaust_budget_quickly() {
+fn hostile_crossing_segments_exhaust_budget_with_bounded_sorts() {
     // 4000 mutually crossing edges inside a single pixel row (y = 0..1).
     let path = crossing_mesh(2000, 16.0, 1.0);
     let mut mask = Mask::new(16, 16);
     mask.limit_curve_points(2 << 20);
 
-    let start = Instant::now();
+    SORT_COST.set(0);
     mask.fill(&path, FillRule::NonZero);
-    let elapsed = start.elapsed();
 
     assert!(
         mask.curve_points_exhausted(),
@@ -49,20 +52,20 @@ fn hostile_crossing_segments_exhaust_budget_quickly() {
         "strips stack must be empty after early abort"
     );
     assert!(
-        elapsed < Duration::from_millis(100),
-        "hostile crossing fill took {elapsed:?}, expected <100ms"
+        (1..=2 << 20).contains(&SORT_COST.get()),
+        "{}",
+        SORT_COST.get()
     );
 }
 
 #[test]
-fn unbudgeted_hostile_crossing_segments_degrade_and_complete_fast() {
+fn unbudgeted_hostile_crossing_segments_degrade_with_bounded_sorts() {
     // Same hostile mesh without `limit_curve_points` (e.g. font/UI callers).
     let path = crossing_mesh(2000, 16.0, 1.0);
     let mut mask = Mask::new(16, 16);
 
-    let start = Instant::now();
+    SORT_COST.set(0);
     mask.fill(&path, FillRule::NonZero);
-    let elapsed = start.elapsed();
 
     assert!(scratch(&mask).scan.strips.is_empty());
     assert!(
@@ -75,8 +78,10 @@ fn unbudgeted_hostile_crossing_segments_degrade_and_complete_fast() {
         "midpoint fallback should still produce coverage on row 0"
     );
     assert!(
-        elapsed < Duration::from_millis(100),
-        "unbudgeted hostile crossing fill took {elapsed:?}, expected <100ms"
+        (1..=(2 * super::rasterizer::MAX_ROW_CROSSING_SPLITS + 1) * 4000 * 12)
+            .contains(&SORT_COST.get()),
+        "{}",
+        SORT_COST.get()
     );
 }
 
@@ -188,32 +193,6 @@ fn normal_diagonal_and_bowtie_accuracy_preserved() {
 }
 
 #[test]
-fn exhausted_allowance_aborts_fill_and_stroke_cleanly() {
-    let mut path = Path::new();
-    path.move_to(1.0, 1.0);
-    path.line_to(7.0, 7.0);
-    path.line_to(1.0, 7.0);
-    path.close();
-
-    let mut mask = Mask::new(8, 8);
-    mask.pixels.fill(255);
-    mask.limit_curve_points(0);
-
-    mask.fill(&path, FillRule::NonZero);
-    assert!(mask.curve_points_exhausted());
-    assert!(mask.pixels.iter().all(|&p| p == 0));
-
-    mask.pixels.fill(255);
-    mask.stroke(&path, 2.0, Cap::Round);
-    assert!(mask.curve_points_exhausted());
-    assert!(mask.pixels.iter().all(|&p| p == 0));
-    assert!(
-        scratch(&mask).stroke.outline.commands.is_empty(),
-        "exhausted stroke must return before constructing outline commands"
-    );
-}
-
-#[test]
 fn non_crossing_dense_vertex_row_is_budgeted() {
     // 1500 parallel sloped ribbons spanning y = 0..1 plus 500 tiny vertex steps inside y = 0..1.
     let mut path = Path::new();
@@ -236,14 +215,14 @@ fn non_crossing_dense_vertex_row_is_budgeted() {
     let mut mask = Mask::new(16, 16);
     mask.limit_curve_points(2 << 20);
 
-    let start = Instant::now();
+    SORT_COST.set(0);
     mask.fill(&path, FillRule::NonZero);
-    let elapsed = start.elapsed();
 
     assert!(mask.curve_points_exhausted());
     assert!(
-        elapsed < Duration::from_millis(100),
-        "dense vertex row took {elapsed:?}, expected <100ms"
+        (1..=2 << 20).contains(&SORT_COST.get()),
+        "{}",
+        SORT_COST.get()
     );
 }
 

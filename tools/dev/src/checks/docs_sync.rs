@@ -1,5 +1,6 @@
 //! Require a documentation companion for code changes; the lead reviews its relevance.
 
+use super::comparison::{commit, merge_base_with};
 use crate::common::{Result, finish, git, process, repo};
 use crate::ops::agent_routes;
 use std::collections::BTreeSet;
@@ -19,46 +20,6 @@ const ROOT_CONFIG: &[&str] = &[
     "Dockerfile",
     "rust-toolchain",
 ];
-
-fn commit(reference: &str) -> Result<String> {
-    git::output(&[
-        "rev-parse",
-        "--verify",
-        "--end-of-options",
-        &format!("{reference}^{{commit}}"),
-    ])
-}
-
-/// Merge-base of HEAD with the first of `references` that exists and shares history.
-fn merge_base_with(references: &[&str]) -> Result<Option<(String, String)>> {
-    let head = commit("HEAD")?;
-    let existing = git::output(&["for-each-ref", "--format=%(refname)"])?;
-
-    for reference in references {
-        if !existing.lines().any(|name| name == *reference) {
-            continue;
-        }
-
-        let target = commit(reference)?;
-        let output = process::capture("git", &["merge-base", &target, &head])?;
-
-        match output.status.code() {
-            Some(0) => {
-                let base = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                return Ok(Some((base, (*reference).to_string())));
-            }
-            Some(1) => continue,
-            _ => {
-                return Err(format!(
-                    "git merge-base failed: {}",
-                    String::from_utf8_lossy(&output.stderr).trim()
-                ));
-            }
-        }
-    }
-
-    Ok(None)
-}
 
 const DEV_REF: &str = "refs/remotes/origin/dev";
 
@@ -184,10 +145,7 @@ fn has_content(name: &str) -> Result<bool> {
     }
 }
 
-fn obligations(
-    reference: Option<&str>,
-    mut visit: impl FnMut(&str, &[&str], bool) -> Result<()>,
-) -> Result<()> {
+fn check(reference: Option<&str>) -> Result<()> {
     let base = match reference {
         Some(reference) => commit(reference)?,
         None => default_base()?,
@@ -206,31 +164,29 @@ fn obligations(
         }
     }
 
-    for path in changes.iter().filter(|path| needs_documentation(path)) {
-        let owners = agent_routes::for_path(path);
-        let covered = companions.contains("docs/development/development-log.md")
-            || owners.iter().any(|owner| companions.contains(owner))
-            || (owners.is_empty()
-                && (companions.contains("README.md")
-                    || companions.contains("docs/development/architecture.md")));
-
-        visit(path, &owners, covered)?;
+    if companions.contains("docs/development/development-log.md") {
+        return Ok(());
     }
-    Ok(())
-}
 
-fn check(reference: Option<&str>) -> Result<()> {
-    obligations(reference, |path, owners, covered| {
-        if covered {
-            return Ok(());
+    let mut missing = Vec::new();
+    for path in changes.iter().filter(|path| needs_documentation(path)) {
+        let mut owners = agent_routes::for_path(path);
+        if owners.is_empty() {
+            owners.extend(["README.md", "docs/development/architecture.md"]);
         }
-        Err(format!(
-            "Code/build/config/test changes need a documentation update for {path}: \
-             expected an owning guide ({}) or development log for internal work. \
-             The lead reviews relevance.",
-            owners.join(", ")
-        ))
-    })
+        if !owners.iter().any(|owner| companions.contains(owner)) {
+            missing.push(format!("  {path} → {}", owners.join(", ")));
+        }
+    }
+
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "These changes need a documentation update. Update an owning guide for each path \
+         or the development log for internal work. The lead reviews relevance.\n{}",
+        missing.join("\n")
+    ))
 }
 
 pub fn run(args: &[String]) -> ExitCode {

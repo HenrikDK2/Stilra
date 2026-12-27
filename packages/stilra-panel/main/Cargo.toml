@@ -37,3 +37,7 @@ stilra-journey.workspace = true
 stilra-test.workspace = true
 stilra-fakes.workspace = true
 stilra-notifications.workspace = true
+
+[[example]]
+name = "panel-fixtures"
+test = true

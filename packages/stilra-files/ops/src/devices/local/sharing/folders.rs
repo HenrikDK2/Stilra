@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use stilra_samba_admin as bridge;
+use stilra_samba_client as bridge;
 use stilra_sys::peercred::effective_uid;
 
 use super::{CONFIG, fixture, output};

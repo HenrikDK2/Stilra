@@ -74,6 +74,11 @@ impl View {
             }
             PointerEvent::Scroll { .. } => {
                 self.pressed = None;
+                if !matches!(self.focus, Some(Hit::Field | Hit::Back | Hit::Switch(_))) {
+                    self.focus = None;
+                    self.feedback = Default::default();
+                }
+
                 let animate = self.animate();
                 self.driver
                     .input(&mut self.offset, self.max, animate, event);
@@ -198,8 +203,6 @@ impl View {
             return None;
         }
         let command = Command::Join(id.to_owned());
-        self.field = Field::default();
-        self.navigate(Page::List);
         Some(Effect::Command(command))
     }
 

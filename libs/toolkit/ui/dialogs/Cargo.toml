@@ -1,0 +1,15 @@
+[package]
+name = "stilra-ui-dialogs"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-ui-core.workspace = true
+stilra-input.workspace = true
+stilra-ui-controls.workspace = true
+
+[features]
+icons = ["stilra-ui-core/icons", "stilra-ui-controls/icons"]

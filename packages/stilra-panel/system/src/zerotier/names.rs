@@ -148,6 +148,20 @@ mod tests {
     }
 
     #[test]
+    fn individual_keys_and_paste_have_the_same_policy() {
+        let raw = " \u{200b}é\n猫\u{202e}".repeat(MAX_CHARS);
+        let mut keys = String::new();
+        for ch in raw.chars() {
+            if accepts(ch, keys.chars().count()) {
+                keys.push(ch);
+            }
+        }
+
+        assert_eq!(keys, typed(&raw));
+        assert_eq!(keys.chars().count(), MAX_CHARS);
+    }
+
+    #[test]
     fn source_order_is_the_documented_priority() {
         assert!(Source::Nickname > Source::Directory);
         assert!(Source::Directory > Source::Announced(Via::Llmnr));

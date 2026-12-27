@@ -38,20 +38,52 @@ impl Config {
             Err(error) => return Err(error),
         };
 
+        Self::parse(&source)
+    }
+    fn parse(source: &str) -> io::Result<Self> {
         let mut config = Self {
             policy: Policy::default(),
-            theme: stilra_config::theme::parse(&source, "notifications"),
+            theme: stilra_config::theme::parse(source, "notifications"),
             anchor: Anchor::Top | Anchor::Right,
             margin: 12,
             width: 320,
             count: 3,
-            dnd: block_settings(&source, "panel")
-                .any(|(key, value)| key == "do-not-disturb" && value == "yes"),
+            dnd: block_settings(source, "panel")
+                .filter(|(key, _)| *key == "do-not-disturb")
+                .map(|(_, value)| value.trim_matches('"') == "yes")
+                .last()
+                .unwrap_or(false),
             sound: true,
             progress_bar: true,
         };
 
-        for (key, value) in block_settings(&source, "notifications") {
+        for (key, value) in block_settings(source, "notifications") {
+            if value == "@default" {
+                let defaults = Policy::default();
+                match key {
+                    "position" => config.anchor = Anchor::Top | Anchor::Right,
+                    "margin" => config.margin = 12,
+                    "width" => config.width = 320,
+                    "visible-count" => config.count = 3,
+                    "timeout-ms" | "timeout-normal" => {
+                        config.policy.timeout_ms = defaults.timeout_ms
+                    }
+                    "timeout-low" => config.policy.timeout_low = defaults.timeout_low,
+                    "timeout-critical" => {
+                        config.policy.timeout_critical = defaults.timeout_critical
+                    }
+                    "client-timeout" => config.policy.honor_exact = defaults.honor_exact,
+                    "sticky" => config.policy.sticky = defaults.sticky,
+                    "progress-bar" => config.progress_bar = true,
+                    "sound" => config.sound = true,
+                    "do-not-disturb" => config.dnd = false,
+                    "exclude" => config.policy.exclude.clear(),
+                    "mute" => config.policy.mute.clear(),
+                    _ => {}
+                }
+
+                continue;
+            }
             let value = value.trim_matches('"');
             let invalid = || io::Error::other(format!("invalid notifications setting {key}"));
 
@@ -124,4 +156,15 @@ fn identities(value: &str) -> Vec<String> {
         .filter(|entry| !entry.is_empty())
         .map(str::to_owned)
         .collect()
+}
+
+#[test]
+fn legacy_overrides_and_explicit_resets_follow_file_order() {
+    let legacy = "panel {\n do-not-disturb = yes\n do-not-disturb = no\n}\n";
+    assert!(!Config::parse(legacy).unwrap().dnd);
+    let reset=Config::parse("panel {\n do-not-disturb = yes\n}\nnotifications {\n width = 400\n width = @default\n do-not-disturb = @default\n timeout-normal = @default\n mute = @default\n}\n").unwrap();
+    assert_eq!(reset.width, 320);
+    assert!(!reset.dnd && reset.policy.mute.is_empty());
+    assert_eq!(reset.policy.timeout_ms, Policy::default().timeout_ms);
+    assert!(Config::parse("notifications {\n width = invalid\n}").is_err());
 }

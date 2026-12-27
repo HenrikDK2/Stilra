@@ -1,5 +1,14 @@
 //! Gaussian coefficients shared by repeated blur passes on one canvas.
 
+/// Inputs that determine cached grid pixels, before reconstruction and frost.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct GridKernel {
+    pub scale: i32,
+    pub sigma_bits: u32,
+    pub reach: i32,
+    pub smooth: bool,
+}
+
 /// A fixed cache avoids repeating the Gaussian normalization for each pass
 /// and damage rectangle. Animated overview kernels replace old entries.
 #[derive(Default)]

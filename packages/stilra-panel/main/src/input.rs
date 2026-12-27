@@ -1,5 +1,5 @@
 use crate::{State, dashboard::popup::Detail};
-use rail::activate_rail;
+use rail::{activate_rail, middle_click};
 
 use stilra_ui::widgets::Slider;
 use stilra_wlclient::{
@@ -106,6 +106,7 @@ impl SeatHandler for State {
 impl State {
     fn clear_pointer(&mut self, key: SurfaceKey) {
         if let Some(screen) = self.screens.get_mut(key.output) {
+            screen.scroll_target = None;
             screen.end_slider_drag();
             screen.cancel_tray_press();
             screen.hover_rail(None);
@@ -140,7 +141,7 @@ impl State {
             return;
         }
 
-        if self.rail_pointer(key, event) {
+        if !slider_grab && self.rail_pointer(key, event) {
             return;
         }
 
@@ -150,14 +151,14 @@ impl State {
                 pressed,
                 x,
                 y,
-            } if !key.popup => self
+            } if !key.popup && !slider_grab => self
                 .screens
                 .get_mut(key.output)
                 .and_then(|screen| screen.rail_button(x.floor() as i32, y.floor() as i32, pressed)),
             _ => None,
         };
 
-        if !key.popup && self.dock_press(key.output, event, rail_action, origin) {
+        if !key.popup && !slider_grab && self.dock_press(key.output, event, rail_action, origin) {
             return;
         }
 
@@ -340,16 +341,4 @@ impl State {
             }
         }
     }
-}
-
-/// Middle click on an app tile: another window of the app.
-fn middle_click(screen: &mut crate::Screen) {
-    let Some(rail) = &screen.rail else { return };
-    let Some(index) = rail.pointer.hovered() else {
-        return;
-    };
-
-    screen
-        .rail_actions
-        .extend(crate::rail::rail_actions::middle(rail, index));
 }

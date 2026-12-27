@@ -11,7 +11,7 @@ use std::{
     sync::atomic::AtomicBool,
 };
 
-use stilra_os::file_tree;
+use stilra_os_files::file_tree;
 
 use super::{checkpoint, cleanup::Copy};
 

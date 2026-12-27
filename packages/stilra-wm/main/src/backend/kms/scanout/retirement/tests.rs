@@ -30,7 +30,7 @@ fn imported(
             let buffer = client
                 .create_resource::<WlBuffer, _, State>(handle, 1, Buffer::test_shm(client, 64, 32))
                 .unwrap();
-            scanout.imports.fb(device, &buffer, &image).unwrap()
+            scanout.imports.fb(device, &buffer, &image, &[]).unwrap()
         })
         .collect();
 

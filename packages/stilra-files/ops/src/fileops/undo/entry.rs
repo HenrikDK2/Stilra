@@ -228,7 +228,7 @@ impl Entry {
     }
 
     pub(super) fn create_directory(&self, path: &Path) -> io::Result<()> {
-        let stage = stilra_os::file_tree::Stage::beside(path)?;
+        let stage = stilra_os_files::file_tree::Stage::beside(path)?;
         let held = stage.path().join("folder");
         fs::DirBuilder::new().mode(0o700).create(&held)?;
         fs::set_permissions(&held, fs::Permissions::from_mode(self.mode))?;

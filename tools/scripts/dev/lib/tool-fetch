@@ -35,4 +35,6 @@ len=$(od -An -t u8 -j 120 -N 8 "$tmp.nar" | tr -d ' ')
 chmod 755 "$tmp"
 out=$("$tmp" 2>&1 </dev/null) || true
 [[ $out == usage:* ]] || exit 1
+current=$("${BASH_SOURCE[0]%/*}/tool-key" "$tool" "$root") || exit 1
+[[ $current == "$key" ]] || exit 1
 mv -f "$tmp" "$dest"

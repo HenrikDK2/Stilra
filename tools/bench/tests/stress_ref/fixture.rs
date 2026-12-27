@@ -99,6 +99,10 @@ impl Fixture {
     }
 
     pub fn command(&self, args: &[&str]) -> Command {
+        self.bench_command("bench-stress-ref", args)
+    }
+
+    pub fn bench_command(&self, subcommand: &str, args: &[&str]) -> Command {
         let inherited_path = std::env::var_os("PATH").unwrap_or_default();
         let search =
             std::iter::once(self.root.join("bin")).chain(std::env::split_paths(&inherited_path));
@@ -110,7 +114,7 @@ impl Fixture {
                 "stress-ref-fixture",
                 env!("CARGO_BIN_EXE_stilra-bench"),
             ])
-            .arg("bench-stress-ref")
+            .arg(subcommand)
             .args(args)
             .current_dir(self.repo.join("tools"))
             .env("PATH", std::env::join_paths(search).unwrap())
@@ -121,6 +125,9 @@ impl Fixture {
             .env("STRESS_REF_MOVE_ORIGIN", "")
             .env("STRESS_REF_FAIL_RUN", "")
             .env("STRESS_REF_FAIL_BUILD", "")
+            .env("STRESS_REF_EMPTY_CAPTURE", "")
+            .env("STRESS_REF_BATCH_METRICS", "")
+            .env_remove("STRESS_REF_HOLD_FILE")
             .env("STRESS_REF_MUTATE", "")
             .env("STRESS_REF_CARGO_CASE", "")
             .env("CARGO_TARGET_DIR", self.root.join("external target"))

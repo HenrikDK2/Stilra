@@ -11,7 +11,7 @@ const LOCK_MOTION: Meta = Meta {
     paths: &[
         "packages/stilra-lock/main/src",
         "libs/facade/lock-screen/src",
-        "libs/toolkit/ui/src/widgets/sign_in",
+        "libs/toolkit/ui/dialogs/src/widgets/sign_in",
     ],
     replaces: "",
     ..Meta::DEFAULT

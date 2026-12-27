@@ -26,9 +26,29 @@ record! {
     WindowInfo { id, app_id, title, rect, content, drawn, opacity, floating, workspace }
     AnimationState { tracks, running, settled }
     LayerInfo { id, namespace, rect }
-    Codes { width, height, maxval, rgb }
     LockRecovery { program, args, env, env_remove, stdout, stderr }
     Sample { name, args }
+}
+
+impl Wire for Codes {
+    fn put(&self, out: &mut Writer) {
+        self.width.put(out);
+        self.height.put(out);
+        self.maxval.put(out);
+        self.rgb.put(out);
+    }
+    fn get(input: &mut Reader<'_>) -> io::Result<Self> {
+        let codes = Self {
+            width: Wire::get(input)?,
+            height: Wire::get(input)?,
+            maxval: Wire::get(input)?,
+            rgb: Wire::get(input)?,
+        };
+        if codes.width.checked_mul(codes.height) != Some(codes.rgb.len()) {
+            return Err(invalid("RGB dimensions"));
+        }
+        Ok(codes)
+    }
 }
 
 /// Pixels go as one block, not byte by byte.
@@ -40,10 +60,17 @@ impl Wire for Frame {
     }
 
     fn get(input: &mut Reader<'_>) -> io::Result<Self> {
+        let width = usize::get(input)?;
+        let height = usize::get(input)?;
+        let bytes = input.bytes()?;
+        if width.checked_mul(height).and_then(|n| n.checked_mul(4)) != Some(bytes.len()) {
+            return Err(invalid("BGRA dimensions"));
+        }
+
         Ok(Self {
-            width: Wire::get(input)?,
-            height: Wire::get(input)?,
-            bgra: input.bytes()?.to_vec(),
+            width,
+            height,
+            bgra: bytes.to_vec(),
         })
     }
 }

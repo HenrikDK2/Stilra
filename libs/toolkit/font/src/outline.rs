@@ -220,3 +220,37 @@ fn read_coordinate_step(data: &[u8], at: &mut usize, flag: u8, axis: Axis) -> Op
 
     Some(delta)
 }
+
+#[test]
+fn variable_outline_and_accent_follow_reference_points() {
+    // FreeType 2.14.3 FT_LOAD_NO_SCALE on the fixture, width 100.
+    let font = Font::parse(include_bytes!("../tests/fixtures/NotoSans.ttf").as_slice()).unwrap();
+    let mut warm = crate::GlyphCache::new(8);
+    for (weight, a, accent) in [
+        (400, (459., 221.), 433.),
+        (700, (472., 168.), 504.),
+        (900, (480., 134.), 548.),
+        (400, (459., 221.), 433.),
+    ] {
+        let face = crate::Face::new(&font, 64., weight, false).unwrap();
+        for (ch, index, x, y) in [('A', 1, a.0, a.1), ('é', 44, accent, 766.)] {
+            let id = font.glyph(ch).unwrap();
+            assert_eq!(font.glyph_data(id).unwrap().i16(0).unwrap() < 0, ch == 'é');
+            let outline = font.outline(id, &face.coords, 0, &mut 4096).unwrap();
+            let point = outline.points[index];
+            assert!(
+                (point.x - x).abs() <= 1. && (point.y - y).abs() <= 1.,
+                "{ch} {weight}: {},{}",
+                point.x,
+                point.y
+            );
+            let mut cold = crate::GlyphCache::new(1);
+            let expected = cold.get(&face, id, 0, false).unwrap();
+            let hit = warm.get(&face, id, 0, false).unwrap();
+            assert_eq!(
+                (hit.left, hit.top, &hit.mask.pixels),
+                (expected.left, expected.top, &expected.mask.pixels)
+            );
+        }
+    }
+}

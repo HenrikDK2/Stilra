@@ -1,8 +1,6 @@
 //! Client-node method encoding: field order of Update, PortUpdate and
 //! PortBuffers, info masking, fd counting, limits.
 
-mod protocol_support;
-
 use stilra_pipewire::Error;
 use stilra_pipewire::pod::Fraction;
 use stilra_pipewire::protocol::flags::{port_change, port_update};

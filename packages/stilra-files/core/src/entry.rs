@@ -1,4 +1,12 @@
-use std::{collections::BTreeSet, ffi::OsStr, os::unix::ffi::OsStrExt};
+use std::{
+    collections::{BTreeSet, HashMap},
+    ffi::OsStr,
+    os::unix::ffi::OsStrExt,
+    path::PathBuf,
+};
+
+mod search;
+pub use search::SearchRow;
 
 mod selection;
 mod size;
@@ -92,6 +100,7 @@ struct Entry {
     length: u32,
     kind: Kind,
     directory_measured: bool,
+    from_search: bool,
 }
 
 const _: () = assert!(size_of::<Entry>() <= 32);
@@ -120,6 +129,8 @@ pub struct Entries {
     next_id: u64,
     sort: Option<Sort>,
     names_indexed: bool,
+    search_paths: HashMap<EntryId, PathBuf>,
+    search_order: Vec<EntryId>,
 }
 
 impl Entries {
@@ -142,6 +153,7 @@ impl Entries {
             length,
             kind,
             directory_measured: false,
+            from_search: false,
         });
 
         if let Some(sort) = self.sort {
@@ -171,7 +183,13 @@ impl Entries {
     }
 
     pub fn name(&self, id: EntryId) -> Option<&OsStr> {
-        self.get(id).map(|entry| entry.name(&self.names))
+        if let Some(path) = self.search_path(id) {
+            return path.file_name();
+        }
+
+        self.get(id)
+            .filter(|entry| !entry.from_search)
+            .map(|entry| entry.name(&self.names))
     }
 
     pub fn kind(&self, id: EntryId) -> Option<Kind> {
@@ -278,7 +296,14 @@ impl Entries {
             self.by_name.remove(slot);
         }
         let entry = &mut self.entries[index];
-        self.dead_bytes += std::mem::take(&mut entry.length) as usize;
+        let length = std::mem::take(&mut entry.length);
+        if entry.from_search {
+            self.search_paths.remove(&id);
+            self.search_order.retain(|&other| other != id);
+        } else {
+            self.dead_bytes += length as usize;
+        }
+
         self.live -= 1;
         self.selected.remove(&id);
         if let Some(slot) = self.ordered.iter().position(|&item| item == record) {
@@ -308,7 +333,15 @@ impl Entries {
             let Some(index) = id.position(&self.entries) else {
                 continue;
             };
-            self.dead_bytes += std::mem::take(&mut self.entries[index].length) as usize;
+
+            let entry = &mut self.entries[index];
+            let length = std::mem::take(&mut entry.length);
+            if entry.from_search {
+                self.search_paths.remove(&id);
+            } else {
+                self.dead_bytes += length as usize;
+            }
+
             self.live -= 1;
             self.selected.remove(&id);
         }
@@ -318,6 +351,8 @@ impl Entries {
         self.by_name.retain(live);
         self.ordered.retain(live);
         self.visible.retain(|id| id.position(entries).is_some());
+        self.search_order
+            .retain(|id| id.position(entries).is_some());
         self.reclaim_names();
     }
 
@@ -334,7 +369,11 @@ impl Entries {
         // Entries and names are both in insertion order, even after record
         // reclamation. Earlier destinations never overwrite unread names.
         let mut next = 0;
-        for entry in self.entries.iter_mut().filter(|entry| entry.length > 0) {
+        for entry in self
+            .entries
+            .iter_mut()
+            .filter(|entry| entry.length > 0 && !entry.from_search)
+        {
             let start = entry.start as usize;
             let length = entry.length as usize;
             if start != next {

@@ -225,7 +225,7 @@ pub fn read_space(path: &Path) -> Option<stilra_sys::fs::Space> {
 }
 
 fn runtime_gvfs_dir() -> Option<PathBuf> {
-    runtime_gvfs_dir_with(stilra_os::xdg::runtime_dir().as_deref(), || {
+    runtime_gvfs_dir_with(stilra_os_api::xdg::runtime_dir().as_deref(), || {
         let uid = std::fs::metadata("/proc/self").ok()?.uid();
 
         Some(PathBuf::from(format!("/run/user/{uid}")))
@@ -266,7 +266,7 @@ fn uri_from_dirname(name: &str) -> (String, GvfsDeviceType) {
 
 /// The plain text of a percent-encoded name; one that is not valid text stays as it is.
 fn decoded(name: &str) -> String {
-    stilra_os::file_uri::decode_field(name).unwrap_or_else(|| name.to_owned())
+    stilra_file_uri::decode_field(name).unwrap_or_else(|| name.to_owned())
 }
 
 fn human_name(name: &str, dtype: GvfsDeviceType) -> String {

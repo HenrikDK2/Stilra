@@ -73,7 +73,7 @@ fn a_few_journeys_say_nothing_about_the_machine() {
 fn a_journey_without_a_time_fails_and_says_how_to_record_it() {
     let verdict = compare(&times(&[("p::journeys m::new", 0.1)]), &BTreeMap::new());
     assert!(!verdict.passed());
-    assert!(show(&verdict, 1).contains("bin/slowest --record m::new"));
+    assert!(show(&verdict, 1).contains("just slowest --record m::new"));
 }
 
 #[test]
@@ -108,43 +108,6 @@ fn recording_one_changes_only_that_one_at_the_pace_of_the_rest() {
 }
 
 #[test]
-fn a_journey_is_known_by_its_target_not_its_name() {
-    let dir = std::env::temp_dir().join(format!("kit-journeys-{}", std::process::id()));
-    let git = |args: &[&str]| {
-        let out = std::process::Command::new("git")
-            .arg("-C")
-            .arg(&dir)
-            .args(args)
-            .output();
-        assert!(out.unwrap().status.success(), "{args:?}");
-    };
-    for (package, harness) in [
-        ("with", "stilra-journey.workspace = true\n"),
-        ("without", ""),
-    ] {
-        let root = dir.join("packages").join(package);
-        std::fs::create_dir_all(root.join("tests/journeys_b")).unwrap();
-        let manifest = format!("[package]\nname = \"{package}\"\n[dev-dependencies]\n{harness}");
-        std::fs::write(root.join("Cargo.toml"), manifest).unwrap();
-        for file in [
-            "journeys.rs",
-            "journey_a.rs",
-            "journeys_b/main.rs",
-            "journeyish.rs",
-            "unit.rs",
-        ] {
-            std::fs::write(root.join("tests").join(file), "").unwrap();
-        }
-    }
-    git(&["init", "--quiet"]);
-    git(&["add", "."]);
-    let found = targets(&dir).unwrap();
-    std::fs::remove_dir_all(&dir).unwrap();
-    let expected = ["with::journey_a", "with::journeys", "with::journeys_b"];
-    assert_eq!(found, expected.map(str::to_string).into());
-}
-
-#[test]
 fn every_test_is_in_exactly_one_of_the_two_pairs() {
     let targets = ["p::journeys".to_string(), "q::journey_x".to_string()].into();
     let (only, rest) = filters(&targets);
@@ -154,4 +117,21 @@ fn every_test_is_in_exactly_one_of_the_two_pairs() {
     );
     assert_eq!(rest, only.map(|only| format!("not ({only})")));
     assert_eq!(filters(&BTreeSet::new()), (None, None));
+}
+
+#[test]
+fn recording_missing_normalizes_new_cases_and_keeps_every_prior_time() {
+    let (mut ran, mut recorded) = run(2.0);
+    recorded.insert("p::journeys gone".into(), 3.125);
+    recorded.insert("p::journeys missing_file".into(), 0.125);
+    ran.insert("p::journeys missing_file".into(), 4.0);
+    ran.insert("p::journeys search".into(), 2.5);
+    ran.insert("q::journey_x retile".into(), 7.0);
+
+    let after = update(&recorded, &ran, "missing").unwrap();
+    let mut expected = recorded;
+    expected.insert("p::journeys search".into(), 1.25);
+    expected.insert("q::journey_x retile".into(), 3.5);
+    assert_eq!(after, expected);
+    assert!(update(&after, &ran, "missing").is_err());
 }

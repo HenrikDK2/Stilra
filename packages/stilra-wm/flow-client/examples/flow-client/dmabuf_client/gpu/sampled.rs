@@ -33,6 +33,11 @@ pub(super) fn exercise(
         dimension("WM_COPY_WIDTH", 320)?,
         dimension("WM_COPY_HEIGHT", 240)?,
     );
+    harness::image_bytes(width as i32, height as i32)?;
+    if width < 2 || height < 2 {
+        return Err("empty sampled rectangle".into());
+    }
+
     let first = pattern(width, height);
     let mut second = first.clone();
 

@@ -1,6 +1,7 @@
 //! Slow update driver: the fixtures are passive, so a thread calls their test hooks with
 //! `dbus-send` at the cadence of a real laptop session, not as a flood.
 
+use crate::common::Result;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,22 +22,46 @@ struct Bus {
 }
 
 impl Bus {
-    fn call(&self, destination: &str, path: &str, member: &str, args: &[String]) {
+    fn call(&self, destination: &str, path: &str, member: &str, args: &[String]) -> Result<()> {
+        self.call_with(Command::new("dbus-send"), destination, path, member, args)
+    }
+
+    fn call_with(
+        &self,
+        mut command: Command,
+        destination: &str,
+        path: &str,
+        member: &str,
+        args: &[String],
+    ) -> Result<()> {
         let (flag, variable) = if self.system {
             ("--system", "DBUS_SYSTEM_BUS_ADDRESS")
         } else {
             ("--session", "DBUS_SESSION_BUS_ADDRESS")
         };
-        let _ = Command::new("dbus-send")
+
+        let output = command
             .env(variable, &self.address)
-            .args([flag, "--print-reply", "--type=method_call"])
+            .args([
+                flag,
+                "--print-reply",
+                "--reply-timeout=5000",
+                "--type=method_call",
+            ])
             .arg(format!("--dest={destination}"))
             .arg(path)
             .arg(member)
             .args(args)
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+            .output()
+            .map_err(|error| format!("{destination} {member}: {error}"))?;
+        output.status.success().then_some(()).ok_or_else(|| {
+            format!(
+                "{destination} {member}: {}: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim(),
+            )
+        })
     }
 }
 
@@ -106,7 +131,7 @@ pub(in crate::stress) fn tick_ms() -> u64 {
     TICK.as_millis() as u64
 }
 
-pub(super) fn spawn(stop: Arc<AtomicBool>, system: &str, session: &str) -> JoinHandle<()> {
+pub(super) fn spawn(stop: Arc<AtomicBool>, system: &str, session: &str) -> JoinHandle<Result<()>> {
     let buses = [
         Bus {
             system: true,
@@ -122,20 +147,59 @@ pub(super) fn spawn(stop: Arc<AtomicBool>, system: &str, session: &str) -> JoinH
 
         while !stop.load(Ordering::Relaxed) {
             std::thread::sleep(TICK);
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
 
             for call in due(tick) {
                 let bus = &buses[usize::from(!call.system)];
-                bus.call(call.destination, call.path, &call.member, &call.args);
+                bus.call(call.destination, call.path, &call.member, &call.args)?;
             }
 
             tick += 1;
         }
+        Ok(())
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rejected_bus_update_surfaces_its_reply_error() {
+        let bus = Bus {
+            system: true,
+            address: "unix:path=/unused".into(),
+        };
+        let update = due(BATTERY).pop().unwrap();
+        let mut rejected = Command::new("sh");
+        rejected.args(["-c", "echo 'fixture refused the update' >&2; exit 29"]);
+        let error = bus
+            .call_with(
+                rejected,
+                update.destination,
+                update.path,
+                &update.member,
+                &update.args,
+            )
+            .unwrap_err();
+        assert!(error.contains(update.destination), "{error}");
+        assert!(
+            error.contains("29") && error.contains("fixture refused the update"),
+            "{error}"
+        );
+        let mut accepted = Command::new("sh");
+        accepted.args(["-c", "exit 0"]);
+        bus.call_with(
+            accepted,
+            update.destination,
+            update.path,
+            &update.member,
+            &update.args,
+        )
+        .unwrap();
+    }
 
     #[test]
     fn calls_fall_on_their_ticks() {
