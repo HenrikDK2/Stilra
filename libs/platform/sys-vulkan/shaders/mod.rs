@@ -70,6 +70,20 @@ shader!(COLOR_PQ, "color_pq.frag.spv");
 shader!(ICC, "icc.frag.spv");
 shader!(DISPLAY, "display.frag.spv");
 shader!(SHADOW, "shadow.frag.spv");
+shader!(BLIT_HDR, "blit_hdr.frag.spv");
+shader!(ROUNDED_HDR, "rounded_hdr.frag.spv");
+shader!(COLOR_HDR, "color_hdr.frag.spv");
+shader!(ENCODE_HDR, "encode_hdr.frag.spv");
+shader!(ICC_HDR, "icc_hdr.frag.spv");
+shader!(HDR_TO_SDR, "hdr_to_sdr.frag.spv");
+shader!(BLUR_HDR, "blur_hdr.frag.spv");
+shader!(FROSTED_HDR, "frosted_hdr.frag.spv");
+
+mod hdr_scene;
+pub use hdr_scene::{
+    BlitHdr, BlurHdr, EncodeHdr, FrostedHdr, HDR_COLOR_DITHER, HDR_FLAG_DITHER,
+    HDR_FLAG_PASSTHROUGH, RoundedHdr,
+};
 
 /// Premultiplied source, opacity in [0, 1]. All pushes are fragment stage, offset zero.
 #[repr(C)]

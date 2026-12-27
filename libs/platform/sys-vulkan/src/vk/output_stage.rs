@@ -29,7 +29,7 @@ pub(super) const LIGHT_IDLE_FRAMES: u32 = 180;
 const MAX_CACHED_VIEWS: usize = 8;
 
 /// One cached descriptor set sampling a specific swapchain target view.
-struct FrameBinding {
+pub(super) struct FrameBinding {
     view: Handle,
     pool: Handle,
     set: Handle,
@@ -38,20 +38,22 @@ struct FrameBinding {
 /// Output-sized light and code images plus cached descriptor sets sampling the SDR
 /// target views.
 pub(super) struct OutputStage {
-    graphics: Rc<QuadPipelines>,
+    pub(super) graphics: Rc<QuadPipelines>,
     /// Allocated by the first frame that blends in light; evicted after idle direct frames.
-    light: Option<EffectImage>,
+    pub(super) light: Option<EffectImage>,
     pub(super) codes: Option<EffectImage>,
+    /// Unified 10-bpc Gamma 2.2 HDR scene image and lazy SDR capture target.
+    pub(super) scene: super::hdr_scene::HdrSceneState,
     /// Cached descriptor sets per scanout target image view (avoids per-frame updates).
-    frame_sets: Vec<FrameBinding>,
+    pub(super) frame_sets: Vec<FrameBinding>,
     /// Active descriptor set sampling the current frame's SDR target or scene image.
-    frame: Handle,
+    pub(super) frame: Handle,
     /// Whether a submitted frame wrote the codes, so passes keep their texels.
     pub(super) written: bool,
     /// Whether a submitted frame wrote the light image.
     pub(super) lit: bool,
     /// Consecutive direct-encode frames recorded while `light` remained allocated.
-    idle_light_frames: u32,
+    pub(super) idle_light_frames: u32,
 }
 
 impl OutputStage {
@@ -68,6 +70,7 @@ impl OutputStage {
     pub(super) fn image_bytes(&self) -> usize {
         self.light.as_ref().map_or(0, EffectImage::bytes)
             + self.codes.as_ref().map_or(0, EffectImage::bytes)
+            + self.scene.image_bytes()
     }
 
     fn new(canvas: &Canvas, direct: bool) -> Result<Self> {
@@ -85,6 +88,7 @@ impl OutputStage {
                 .is_empty()
                 .then(|| EffectImage::new(graphics.clone(), Kind::Pq, width, height))
                 .transpose()?,
+            scene: Default::default(),
             graphics,
             frame_sets: Vec::new(),
             frame: null_mut(),

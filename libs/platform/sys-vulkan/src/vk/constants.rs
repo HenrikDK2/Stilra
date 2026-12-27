@@ -101,6 +101,10 @@ pub(super) const VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
 /// `VK_FORMAT_A2R10G10B10_UNORM_PACK32` from vulkan_core.h.
 pub(super) const VK_FORMAT_A2R10G10B10_UNORM_PACK32: u32 = 58;
 
+/// `VK_FORMAT_A2B10G10R10_UNORM_PACK32` from vulkan_core.h; mandatory Vulkan 1.0 core for
+/// color attachments, blending, linear sampling and transfers.
+pub(super) const VK_FORMAT_A2B10G10R10_UNORM_PACK32: u32 = 64;
+
 /// `VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT` from vulkan_core.h.
 pub(super) const VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT: u32 = 1_000_158_000;
 

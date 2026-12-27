@@ -1,7 +1,7 @@
 //! Code pass of the HDR output stage (output_stage.rs): ENCODE converts the
 //! damaged light into ten-bit PQ codes, or COLOR_PQ already wrote them; then
 //! captures, display-only codes and submission.
-mod area;
+pub(super) mod area;
 use super::blur::begin;
 use super::canvas::{Area, Canvas, Paint};
 use super::constants::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
@@ -58,30 +58,20 @@ impl Light<'_> {
                     width: 0,
                     height: 0,
                 }; 64];
-                let mut count = 0;
                 let preserved = stage.written
                     && stage.codes.is_some()
                     && shown.is_empty()
                     && overlay.size_hint().1 == Some(0)
                     && damage.size_hint().1.is_some_and(|n| n <= clips.len());
                 // opt-switch: owner=gpu since=2026-12-20
-                let region = if preserved && stilra_sys::opt!("hdr-damage-area") {
-                    for clip in damage.by_ref().take(clips.len()) {
-                        clips[count] = clip;
-                        count += 1;
-                    }
-                    if damage.peek().is_none() {
-                        let local = clips.map(|clip| canvas.local(clip));
-                        area::bounds(extent, graphics.hdr.granularity, &local[..count])
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                };
-                if region.is_some() {
-                    stilra_sys::opt_active!("hdr-damage-area");
-                }
+                let (region, count) = area::damage_region(
+                    canvas,
+                    extent,
+                    graphics.hdr.granularity,
+                    preserved,
+                    &mut damage,
+                    &mut clips,
+                );
                 let framebuffer = canvas.begin_codes(region);
                 canvas.encode(light, clips[..count].iter().copied().chain(damage), icc)?;
                 // SAFETY: the code pass began above as exactly one inline subpass.

@@ -96,9 +96,9 @@ pub struct Blurred {
 /// An offscreen paint pass in output coordinates. Draw with `Paint`
 /// methods, then `finish` to sample it.
 pub struct Layer<'a> {
-    paint: Paint<'a>,
-    image: usize,
-    area: Area,
+    pub(super) paint: Paint<'a>,
+    pub(super) image: usize,
+    pub(super) area: Area,
 }
 
 impl<'a> Deref for Layer<'a> {
@@ -200,6 +200,19 @@ impl Uploads<'_> {
     /// Begins an offscreen layer covering output `area`. Its contents are
     /// undefined until drawn.
     pub fn layer(&mut self, area: Area) -> Result<Layer<'_>> {
+        if let Some(params) = self.canvas.hdr_params {
+            return self.hdr_layer(area, params);
+        }
+
+        self.begin_layer(area, Kind::Layer, None)
+    }
+
+    pub(super) fn begin_layer(
+        &mut self,
+        area: Area,
+        kind: Kind,
+        hdr_params: Option<super::HdrSceneParams>,
+    ) -> Result<Layer<'_>> {
         if area.width == 0 || area.height == 0 {
             return Err(Error::other("empty effect layer"));
         }
@@ -208,31 +221,27 @@ impl Uploads<'_> {
         let graphics = canvas.target.graphics.clone();
         let image = canvas
             .effects
-            .acquire(&graphics, Kind::Layer, area.width, area.height)?;
+            .acquire(&graphics, kind, area.width, area.height)?;
         let extent = Extent2D {
             width: area.width,
             height: area.height,
         };
-
         let render_area = Rect2D {
             offset: Offset2D::default(),
             extent,
         };
 
         let effect = canvas.effects.get(image);
+        let pass = effect.kind.pass(&graphics)?;
         effect.barrier(canvas.slot.command, Stage::Discard);
-        begin(
-            canvas,
-            effect.kind.pass(&graphics),
-            effect.storage.framebuffer,
-            render_area,
-        );
+        begin(canvas, pass, effect.storage.framebuffer, render_area);
 
-        Ok(Layer {
-            paint: Paint::new(canvas, (area.x, area.y), extent),
-            image,
-            area,
-        })
+        let paint = match hdr_params {
+            Some(params) => Paint::new_hdr(canvas, (area.x, area.y), extent, params),
+            None => Paint::new(canvas, (area.x, area.y), extent),
+        };
+
+        Ok(Layer { paint, image, area })
     }
 }
 
@@ -245,6 +254,10 @@ impl Paint<'_> {
     }
 
     fn reconstruct(&mut self, blurred: &Blurred, client: Option<(Handle, f32, f32)>) -> Result<()> {
+        if let Some(params) = self.hdr_scene {
+            return self.reconstruct_hdr(params, blurred, client);
+        }
+
         let mut push = shaders::Blur {
             dst_origin: [self.origin.0, self.origin.1],
             src_origin: blurred.cells,

@@ -33,7 +33,7 @@ Fakes: `Timeline::fake()`, `WM_TEST_SHM_IMPORT_FAULT`, `FakeDisplay`, `Scene`; `
 
 ## HDR
 
-WM tests compare scaled/unscaled PQ codes and partial mirror damage. Measure luminance on hardware. [HDR evidence](quality-gates.md#display-and-hardware-evidence)
+WM tests check PQ codes/mirror damage; `vk_hdr_scene` checks Gamma 2.2 HDR. Measure luminance on hardware. [HDR evidence](quality-gates.md#display-and-hardware-evidence)
 
 ## Hardware
 

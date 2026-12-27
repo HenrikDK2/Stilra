@@ -38,7 +38,7 @@ const _: () = {
     assert!(64 + size_of::<BottomDraw>() <= size_of::<shaders::Color>());
 };
 
-enum Texture<'a> {
+pub(super) enum Texture<'a> {
     Surface(u32),
     Edge(u32, [f32; 4]),
     Layer(&'a LayerImage),
@@ -211,6 +211,10 @@ impl Paint<'_> {
         style: Option<shaders::Rounded>,
         opacity: f32,
     ) -> Result<()> {
+        if self.hdr_scene.is_some() {
+            return self.textured_hdr(texture, viewport, scissor, style, opacity);
+        }
+
         self.set_area(viewport, scissor)?;
         let quad = self.resolve_quad(texture, style.is_some(), opacity)?;
 

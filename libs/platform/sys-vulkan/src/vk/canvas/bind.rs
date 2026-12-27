@@ -31,6 +31,19 @@ impl<'a> Paint<'a> {
             bound_pipeline: null_mut(),
             bound_layout: null_mut(),
             bound_set: null_mut(),
+            hdr_scene: None,
+        }
+    }
+
+    pub(in super::super) fn new_hdr(
+        canvas: &'a mut Canvas,
+        origin: (i32, i32),
+        extent: Extent2D,
+        params: super::super::HdrSceneParams,
+    ) -> Self {
+        Self {
+            hdr_scene: Some(params),
+            ..Self::new(canvas, origin, extent)
         }
     }
 

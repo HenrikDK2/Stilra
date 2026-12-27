@@ -5,6 +5,10 @@ use super::{Area, Paint, Result};
 impl Paint<'_> {
     /// Fills `area` with `rgba`, blended as premultiplied alpha.
     pub fn fill(&mut self, area: Area, rgba: [f32; 4]) -> Result<()> {
+        if self.hdr_scene.is_some() {
+            return self.fill_hdr(area, rgba);
+        }
+
         self.set_area(area, area)?;
 
         let graphics = &self.canvas.target.graphics;

@@ -18,6 +18,70 @@ pub enum CapturePlanes {
     SceneAndPq,
 }
 
+/// Parameters of the unified 10-bpc Gamma 2.2 HDR compositing space (`1.0 = peak_comp`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HdrSceneParams {
+    /// Compositing peak in cd/m²: `max(output.luminance.max, output.luminance.reference_white)`.
+    pub peak_comp: f32,
+    /// SDR white encoded in Gamma 2.2 `H`: `(W_out / peak_comp)^(1/2.2)`.
+    pub sdr_white_g22: f32,
+    /// `M_sdr_to_dst * (W_out / peak_comp)` in `.xyz`; optional destination luminance
+    /// weights (`dst_y`) in `.w` for luminance-preserving gamut compression.
+    pub sdr_to_hdr: [[f32; 4]; 3],
+}
+
+impl HdrSceneParams {
+    /// Converts premultiplied SDR Gamma 2.2 RGBA into premultiplied Gamma 2.2 `H` RGBA
+    /// (for solid fills and rounded borders).
+    pub fn sdr_rgba_to_hdr(self, rgba: [f32; 4]) -> [f32; 4] {
+        let alpha = rgba[3].clamp(0.0, 1.0);
+        if alpha <= 0.0 {
+            return [0.0; 4];
+        }
+
+        let lin = [0, 1, 2].map(|i| (rgba[i] / alpha).clamp(0.0, 1.0).powf(2.2));
+        let mut h = [0, 1, 2].map(|r| {
+            let row = self.sdr_to_hdr[r];
+            row[0] * lin[0] + row[1] * lin[1] + row[2] * lin[2]
+        });
+
+        if h.iter().any(|&v| !(0.0..=1.0).contains(&v)) {
+            let dst_y = [
+                self.sdr_to_hdr[0][3],
+                self.sdr_to_hdr[1][3],
+                self.sdr_to_hdr[2][3],
+            ];
+            h = compress_gamut(h, dst_y);
+        }
+
+        let enc = h.map(|c| c.clamp(0.0, 1.0).powf(1.0 / 2.2) * alpha);
+        [enc[0], enc[1], enc[2], alpha]
+    }
+}
+
+fn compress_gamut(rgb: [f32; 3], dst_y: [f32; 3]) -> [f32; 3] {
+    if dst_y[0] + dst_y[1] + dst_y[2] <= 0.0 {
+        return rgb.map(|channel| channel.clamp(0.0, 1.0));
+    }
+
+    let y = dst_y[0] * rgb[0] + dst_y[1] * rgb[1] + dst_y[2] * rgb[2];
+    let neutral = y.clamp(0.0, 1.0);
+    if neutral <= 0.0 || neutral >= 1.0 {
+        return [neutral; 3];
+    }
+
+    let mut gain = 1.0_f32;
+    for channel in rgb {
+        if channel < 0.0 {
+            gain = gain.min(neutral / (y - channel));
+        } else if channel > 1.0 {
+            gain = gain.min((1.0 - neutral) / (channel - y));
+        }
+    }
+
+    rgb.map(|channel| (neutral + gain * (channel - y)).clamp(0.0, 1.0))
+}
+
 /// Canvas storage, grouped by the owners that release it.
 /// ```
 /// # fn sample(canvas: &impl stilra_sys_vulkan_api::vk::RenderCanvas) {

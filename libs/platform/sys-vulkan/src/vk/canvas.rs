@@ -85,6 +85,12 @@ pub struct Canvas {
     pub(super) pending_layout: Option<super::target::Layout>,
     /// PQ swapchain layout recorded in the current command buffer, committed on submit.
     pub(super) pending_pq_layout: Option<(usize, super::target::Layout)>,
+    /// Active unified Gamma 2.2 HDR scene parameters for this frame's layers and draws.
+    pub(super) hdr_params: Option<super::HdrSceneParams>,
+    /// This recording paints into the unified 10-bpc Gamma 2.2 HDR scene image.
+    pub(super) hdr_scene_pass: bool,
+    /// This recording converted `hdr_scene` into the lazy BGRA8 `sdr_capture` image.
+    pub(super) hdr_sdr_captured: bool,
 }
 
 impl Canvas {
@@ -128,6 +134,9 @@ impl Canvas {
             pq_reads: Default::default(),
             pending_layout: None,
             pending_pq_layout: None,
+            hdr_params: None,
+            hdr_scene_pass: false,
+            hdr_sdr_captured: false,
         })
     }
 
@@ -191,6 +200,9 @@ impl Canvas {
         self.mirror.rewind();
         self.direct_codes = None;
         self.scene_pass = false;
+        self.hdr_params = None;
+        self.hdr_scene_pass = false;
+        self.hdr_sdr_captured = false;
         // An abandoned first pass never transitioned the scene out of UNDEFINED.
         if self.sdr.as_ref().is_some_and(|scene| !scene.initialized) {
             self.sdr = None;
@@ -296,6 +308,8 @@ pub struct Paint<'a> {
     pub(super) bound_pipeline: Handle,
     pub(super) bound_layout: Handle,
     pub(super) bound_set: Handle,
+    /// Active unified 10-bpc Gamma 2.2 HDR scene parameters, when painting in HDR mode.
+    pub(super) hdr_scene: Option<super::HdrSceneParams>,
 }
 
 impl Paint<'_> {
@@ -323,7 +337,9 @@ impl Canvas {
         if self.direct_codes.is_some() {
             self.release_pq();
         }
-        self.leave_attachment();
+        if !self.hdr_scene_pass {
+            self.leave_attachment();
+        }
         self.dmabufs
             .release(&self.target.graphics, self.slot.command);
 
@@ -335,6 +351,11 @@ impl Canvas {
         if let Some(direct) = self.direct_codes.take() {
             self.hdr.as_mut().expect("encoded frame").submitted(direct);
         }
+
+        if self.hdr_scene_pass {
+            self.commit_hdr_scene();
+        }
+
         self.commit_layouts();
         if mirrored {
             self.mirror.ready = true;

@@ -132,6 +132,10 @@ impl Canvas {
         if self.mirror.codes && self.direct_codes.is_none() {
             return Err(Error::other("PQ mirror requires encoded output"));
         }
+        if !self.mirror.codes && self.hdr_scene_pass {
+            return Err(Error::other("HDR scene mirror requires PQ codes"));
+        }
+
         let width = self.target.extent.width;
         let copies: Vec<BufferImageCopy> = self
             .mirror

@@ -5,11 +5,11 @@
 //! own image while its output is in use, then keeps images across frames.
 use super::constants::{
     VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-    VK_ACCESS_SHADER_READ_BIT, VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_FORMAT_B8G8R8A8_UNORM,
-    VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
-    VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-    VK_QUEUE_FAMILY_IGNORED,
+    VK_ACCESS_SHADER_READ_BIT, VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+    VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_LAYOUT_GENERAL,
+    VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT,
+    VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_QUEUE_FAMILY_IGNORED,
 };
 use super::device_image::{DeviceImage, ImageSpec};
 use super::ffi::*;
@@ -45,6 +45,10 @@ pub(super) enum Kind {
     Float,
     /// Ten-bit PQ output codes, readable by transfers for frame dumps.
     Pq,
+    /// Persistent unified 10-bpc Gamma 2.2 HDR scene (`A2B10G10R10_UNORM`).
+    HdrScene,
+    /// Pooled 10-bpc Gamma 2.2 HDR backdrop layers (`A2B10G10R10_UNORM`).
+    HdrLayer,
 }
 
 impl Kind {
@@ -53,14 +57,14 @@ impl Kind {
             Self::Layer | Self::Sdr => VK_FORMAT_B8G8R8A8_UNORM,
             Self::Float => VK_FORMAT_R16G16B16A16_SFLOAT,
             Self::Pq => VK_FORMAT_A2R10G10B10_UNORM_PACK32,
+            Self::HdrScene | Self::HdrLayer => VK_FORMAT_A2B10G10R10_UNORM_PACK32,
         }
     }
 
     fn bytes_per_pixel(self) -> usize {
         match self {
-            Self::Layer | Self::Sdr => 4,
+            Self::Layer | Self::Sdr | Self::Pq | Self::HdrScene | Self::HdrLayer => 4,
             Self::Float => 8,
-            Self::Pq => 4,
         }
     }
 
@@ -70,15 +74,18 @@ impl Kind {
         match self {
             Self::Float => drawn,
             // Layers patch capture readbacks (capture_patch.rs).
-            Self::Layer | Self::Pq | Self::Sdr => drawn | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+            Self::Layer | Self::Pq | Self::Sdr | Self::HdrScene | Self::HdrLayer => {
+                drawn | VK_IMAGE_USAGE_TRANSFER_SRC_BIT
+            }
         }
     }
 
-    pub(super) fn pass(self, graphics: &QuadPipelines) -> Handle {
+    pub(super) fn pass(self, graphics: &QuadPipelines) -> Result<Handle> {
         match self {
-            Self::Layer | Self::Sdr => graphics.layer_pass,
-            Self::Float => graphics.float_pass,
-            Self::Pq => graphics.hdr.pass,
+            Self::Layer | Self::Sdr => Ok(graphics.layer_pass),
+            Self::Float => Ok(graphics.float_pass),
+            Self::Pq => Ok(graphics.hdr.pass),
+            Self::HdrScene | Self::HdrLayer => graphics.hdr_scene_pass(),
         }
     }
 }
@@ -113,7 +120,7 @@ impl EffectImage {
             usage: kind.usage(),
             opaque: false,
             linear: false,
-            pass: Some(kind.pass(&graphics)),
+            pass: Some(kind.pass(&graphics)?),
             category: Category::RenderTargets,
         };
 

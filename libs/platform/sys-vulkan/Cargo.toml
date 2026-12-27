@@ -20,3 +20,6 @@ flow-client = []
 # Link the Vulkan integration modules together.
 [[test]]
 name = "all"
+
+[[test]]
+name = "vk_hdr_scene"

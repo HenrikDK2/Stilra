@@ -37,7 +37,7 @@ pub(super) struct Readback {
     codes_initialized: bool,
     /// Packed BGRA regions. The same offsets drive transfer and host unpacking.
     pub(super) copies: Vec<BufferImageCopy>,
-    planes: CapturePlanes,
+    pub(super) planes: CapturePlanes,
     pub(super) codes: Option<Staging>,
     codes_area: Option<Area>,
     /// Layers copied over the readback after the frame copy.
@@ -140,6 +140,7 @@ impl Uploads<'_> {
 
         if planes == CapturePlanes::Disabled {
             canvas.capture.release();
+            canvas.release_hdr_capture();
             return Ok(None);
         }
 

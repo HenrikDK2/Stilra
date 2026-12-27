@@ -5,6 +5,7 @@ use super::constants::{
 use super::ffi::*;
 
 use super::hdr_pipelines::HdrPipelines;
+use super::hdr_scene_pipelines::HdrScenePipelines;
 use super::{Device, check};
 use crate::shaders;
 use std::io::Result;
@@ -78,6 +79,8 @@ pub struct QuadPipelines {
     pub(super) float_blur: Handle,
     /// Render pass and pipelines of the HDR output stage.
     pub(super) hdr: HdrPipelines,
+    /// Lazy render pass and pipelines of the unified 10-bpc Gamma 2.2 HDR scene.
+    pub(super) hdr_scene: HdrScenePipelines,
     /// Persistent pipeline cache (`pipeline_cache.rs`); null when off.
     pub(super) cache: Handle,
     /// Byte size of the cache when last loaded or saved.
@@ -110,6 +113,7 @@ impl QuadPipelines {
             float_pass: null_mut(),
             float_blur: null_mut(),
             hdr: HdrPipelines::default(),
+            hdr_scene: HdrScenePipelines::default(),
             cache: null_mut(),
             cache_size: 0,
             prebuilt: std::cell::Cell::new(0),
@@ -360,6 +364,7 @@ impl Drop for QuadPipelines {
 
             (self.functions.destroy_pipeline)(device, self.float_blur, null());
             self.hdr.destroy(device, &self.functions);
+            self.hdr_scene.destroy(device, &self.functions);
             (self.functions.destroy_layout)(device, self.layout, null());
             (self.functions.destroy_set_layout)(device, self.set_layout, null());
 

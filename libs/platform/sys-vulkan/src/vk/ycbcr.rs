@@ -50,6 +50,8 @@ pub(super) struct YcbcrPipelines {
     /// BLIT and ROUNDED, the textured quad pipelines.
     pub blit: Handle,
     pub rounded: Handle,
+    /// Lazy BLIT_HDR, ROUNDED_HDR, COLOR_HDR, COLOR_HDR opaque pipelines for hdr_scene_pass.
+    pub(super) hdr: [std::cell::Cell<Handle>; 4],
     pub bottom: Option<[f32; 2]>,
 }
 
@@ -108,6 +110,7 @@ impl YcbcrPipelines {
             layout: null_mut(),
             blit: null_mut(),
             rounded: null_mut(),
+            hdr: [const { std::cell::Cell::new(null_mut()) }; 4],
         };
 
         state.create_conversion(format, ycbcr, features)?;
@@ -291,6 +294,10 @@ impl Drop for YcbcrPipelines {
         unsafe {
             (functions.destroy_pipeline)(device, self.blit, null());
             (functions.destroy_pipeline)(device, self.rounded, null());
+            for pipeline in &self.hdr {
+                (functions.destroy_pipeline)(device, pipeline.get(), null());
+            }
+
             (functions.destroy_layout)(device, self.layout, null());
             (functions.destroy_set_layout)(device, self.set_layout, null());
             (functions.destroy_sampler)(device, self.sampler, null());

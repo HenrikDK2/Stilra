@@ -41,6 +41,40 @@ pub(super) fn bounds(size: Extent2D, step: Extent2D, damage: &[Area]) -> Option<
     })
 }
 
+/// Buffers up to `clips.len()` damage rects and computes a render-pass subarea when
+/// `preserved` and `hdr-damage-area` are active; returns `(region, buffered_count)`.
+pub(in super::super) fn damage_region(
+    canvas: &super::Canvas,
+    extent: Extent2D,
+    granularity: Extent2D,
+    preserved: bool,
+    damage: &mut std::iter::Peekable<std::iter::Fuse<impl Iterator<Item = Area>>>,
+    clips: &mut [Area; 64],
+) -> (Option<Rect2D>, usize) {
+    let mut count = 0;
+    let region = if preserved && stilra_sys::opt!("hdr-damage-area") {
+        for clip in damage.by_ref().take(clips.len()) {
+            clips[count] = clip;
+            count += 1;
+        }
+
+        if damage.peek().is_none() {
+            let local = clips.map(|clip| canvas.local(clip));
+            bounds(extent, granularity, &local[..count])
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    if region.is_some() {
+        stilra_sys::opt_active!("hdr-damage-area");
+    }
+
+    (region, count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

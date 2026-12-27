@@ -28,16 +28,15 @@ Bilinear filtering preserves 1/256-pixel crops, rounding once across transforms.
 
 ## HDR
 
-Unsupported displays, GPUs or drivers use SDR.
-[Verify HDR/scanout](../development/testing.md); [HDR CLI](cli.md#desktop-commands).
-Auto HDR ignores covered content and respects cooldowns. scRGB preserves highlights.
-Window previews/captures keep native HDR; peak clipping needs composition.
+Unsupported displays/GPUs/drivers use SDR. [Verify HDR](../development/testing.md); [HDR CLI](cli.md#desktop-commands).
+Auto HDR ignores covered content, respects cooldowns. scRGB keeps highlights.
+Previews/captures keep native HDR; peak clipping needs composition. Vulkan provides a 10-bpc Gamma 2.2 `hdr_scene` (`A2B10G10R10`) pass with PQ scanout and on-demand SDR capture.
 
 ## Color management
 
-Shared `output` sets brightness, night color, HDR white and ICC. White persists per monitor. Untinted night light is free. GPU pipelines cache in `$XDG_CACHE_HOME/stilra/`.
-HDR white adjustments reuse ICC calibration until reload or output change.
-`GAMMA_LUT` handles SDR brightness and night color. ICC profiles use the GPU, preferring relative-intent tables.
+Shared `output` sets brightness, night color, HDR white and ICC. White persists per monitor. Untinted night light is free. Pipelines cache in `$XDG_CACHE_HOME/stilra/`.
+HDR white reuses ICC calibration until reload/output change.
+`GAMMA_LUT` handles SDR brightness/night color. ICC uses the GPU (relative intent).
 Wayland supports color descriptions.
 
 ## Animations
@@ -62,6 +61,6 @@ Restart GTK after portal updates for grayscale smoothing.
 
 ## Updates and app buffers
 
-Hidden windows refresh for captures/previews only. Scaled uploads release CPU pixels. Resizing repeats cropped and video edges.
-KMS callbacks follow queuing. Repaint lead starts at 1 ms, grows after compose/GPU overruns, then decays. Shared-memory buffers import if supported, else copy.
+Hidden windows refresh for captures/previews only. Scaled uploads free CPU pixels. Resizing repeats cropped/video edges.
+KMS callbacks follow queuing. Repaint lead starts at 1 ms, grows on compose/GPU overruns, then decays. SHM buffers import if supported, else copy.
 Gauges: [trace format](../reference/trace.md).

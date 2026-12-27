@@ -322,12 +322,7 @@ fn record(
     let command = canvas.slot.command;
 
     image.barrier(command, stage);
-    begin(
-        canvas,
-        image.kind.pass(graphics),
-        image.storage.framebuffer,
-        area,
-    );
+    begin(canvas, graphics.float_pass, image.storage.framebuffer, area);
 
     let viewport = Viewport {
         width: image.width as f32,
