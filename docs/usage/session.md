@@ -33,14 +33,14 @@ Screen-off blanks, then powers displays down; input wakes them, lock first
 when locked. Displays stay on, black, while captured. Monitors dropping off in standby
 keep their place. Hidden programs draw once a second.
 
-Visible surfaces can inhibit idle actions; an inhibitor created after one waits
-for the next wake. Input-only notifications track input during inhibition.
+Visible surfaces can inhibit idle actions; inhibitors created afterward wait
+for next wake. Input-only notifications track input during inhibition.
 
 **Mod+Escape** opens lock, logout, suspend, restart and power-off actions.
 
 ## Session lock
 
-**Mod+L** locks. Enter or keypad Enter submits your password. Only the primary shows the prompt and clock. Its timezone refreshes every minute. Content rises over an opaque cover and fades on unlock, matching [login](greeter.md#motion).
+**Mod+L** locks. Enter or keypad Enter submits. Only the primary shows prompt and clock. Its timezone refreshes every minute. Content rises over an opaque cover and fades on unlock, matching [login](greeter.md#motion).
 
 Password errors shake at animation speed. Disabling animations preserves error text and color without shaking. Transparent wallpaper reveals the [configured background color](greeter.md#wallpaper).
 
@@ -57,7 +57,7 @@ The NixOS greetd [login screen](greeter.md) selects users and sessions. Scroll f
 `stilra-polkit` asks for administrator passwords. **Details** reveals the request. Use ↑/↓ or **Next page** for longer lists.
 Standalone installs need Polkit, its helper and `pkexec` (Task Manager); NixOS supplies them.
 
-An agent that fails restarts once; after a clean exit it stays stopped. Exported reports keep only timing, level, component, category, reason code, SHM import step and static message.
+Failed agents restart once; clean exits stay stopped. Exported reports keep timing, level, component, category, reason code, SHM step, static message and system facts (reading `/proc/cpuinfo` `model name` with whitespace before `:`).
 
 ## NetworkManager secret agent
 

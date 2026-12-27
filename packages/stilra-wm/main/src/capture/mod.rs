@@ -166,13 +166,14 @@ impl Capture {
         self.reads_frame() || !self.indicator.strips.is_empty()
     }
 
-    /// Whether a capture shows `area`; HDR surfaces there must render into `State.frame`.
+    /// Whether an output capture shows `area`; HDR surfaces there must render into `State.frame`.
     pub(crate) fn covers(&self, area: wm_core::layout::Rect) -> bool {
         let sdr = self.streams.iter().any(|stream| {
-            stream
-                .ring
-                .as_ref()
-                .is_none_or(|ring| ring.fourcc != hdr_stream::XR30)
+            stream.window.is_none()
+                && stream
+                    .ring
+                    .as_ref()
+                    .is_none_or(|ring| ring.fourcc != hdr_stream::XR30)
         }) || self.sessions.iter().any(Session::reads_frame);
 
         sdr && area.w > 0 && area.h > 0

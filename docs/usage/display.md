@@ -29,10 +29,9 @@ Bilinear filtering preserves 1/256-pixel crops, rounding once across transforms.
 ## HDR
 
 Unsupported displays, GPUs or drivers use SDR.
-[Verify HDR and scanout on hardware](../development/testing.md).
-[Inspect or change HDR](cli.md#desktop-commands).
-Auto HDR ignores covered content and respects switch cooldowns. scRGB preserves highlights.
-Peak clipping requires composition.
+[Verify HDR/scanout](../development/testing.md); [HDR CLI](cli.md#desktop-commands).
+Auto HDR ignores covered content and respects cooldowns. scRGB preserves highlights.
+Window previews/captures keep native HDR; peak clipping needs composition.
 
 ## Color management
 

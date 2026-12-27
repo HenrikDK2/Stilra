@@ -32,7 +32,7 @@ pub(crate) fn plan(state: &mut State) {
 
 fn prepare(state: &mut State, textures: bool) -> bool {
     state.hdr.foregrounds.clear();
-    if !state.hdr.active || state.dirty.is_empty() {
+    if (!state.hdr.active && !has_captured_hdr(state)) || state.dirty.is_empty() {
         return true;
     }
 
@@ -123,7 +123,7 @@ fn prepare(state: &mut State, textures: bool) -> bool {
 
         h.above.set(if direct { above } else { Rect::default() });
         h.shadow
-            .set(!direct || filtered || (over && !above.is_empty()));
+            .set(!direct || filtered || (over && !above.is_empty()) || surface.captured);
 
         if h.path.replace(Some(path)) != Some(path) {
             state.dirty.add(area);
@@ -134,16 +134,37 @@ fn prepare(state: &mut State, textures: bool) -> bool {
     }
 
     drop(order);
-    prepare_shadows(state);
+    let captured = prepare_shadows(state);
 
-    state.hdr.active = active;
+    state.hdr.active = active || captured;
     true
 }
 
+fn has_captured_hdr(state: &State) -> bool {
+    state.surfaces.iter().any(|surface| {
+        surface.captured
+            && surface
+                .image
+                .hdr
+                .as_ref()
+                .is_some_and(|image| hdr_content(&image.source))
+    })
+}
+
 /// Clears the SDR rows under HDR overlays and redraws the SDR copy of HDR images that
-/// fall back to it.
-fn prepare_shadows(state: &mut State) {
+/// fall back to it or feed a window capture.
+fn prepare_shadows(state: &mut State) -> bool {
+    let mut captured_hdr = false;
+
     for w in &mut state.surfaces {
+        if let Some(h) = &w.image.hdr
+            && w.captured
+            && hdr_content(&h.source)
+        {
+            captured_hdr = true;
+            h.shadow.set(true);
+        }
+
         if w.image
             .hdr
             .as_ref()
@@ -155,7 +176,7 @@ fn prepare_shadows(state: &mut State) {
         }
 
         if let Some(h) = &mut w.image.hdr
-            && (w.rect.is_some() || w.visual.is_some())
+            && (w.rect.is_some() || w.visual.is_some() || w.captured)
             && h.stale
             && h.shadow.get()
         {
@@ -172,6 +193,8 @@ fn prepare_shadows(state: &mut State) {
             h.stale = false;
         }
     }
+
+    captured_hdr
 }
 
 fn eligible(state: &State, below: &[&Surface], surface: &Surface, area: Rect) -> bool {
@@ -220,3 +243,6 @@ fn path_for(
         Path::Direct
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

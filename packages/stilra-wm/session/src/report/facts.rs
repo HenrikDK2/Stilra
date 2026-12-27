@@ -9,7 +9,11 @@ fn first_line(path: impl AsRef<Path>) -> Option<String> {
 
 fn field(text: &str, key: &str) -> Option<String> {
     text.lines()
-        .find_map(|row| row.strip_prefix(key)?.strip_prefix(':'))
+        .find_map(|row| {
+            row.strip_prefix(key)?
+                .trim_start_matches([' ', '\t'])
+                .strip_prefix(':')
+        })
         .map(|value| value.trim().to_owned())
 }
 
@@ -89,4 +93,48 @@ pub fn system() -> String {
     }
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::field;
+
+    #[test]
+    fn field_parses_proc_cpuinfo_tabs_and_mixed_horizontal_whitespace() {
+        let cpuinfo = "\
+processor\t: 0
+vendor_id\t: AuthenticAMD
+model name\t: AMD Ryzen 9 7950X 16-Core Processor
+cpu MHz\t\t: 4500.000
+";
+        assert_eq!(
+            field(cpuinfo, "model name").as_deref(),
+            Some("AMD Ryzen 9 7950X 16-Core Processor")
+        );
+        assert_eq!(
+            field("model name \t : Custom CPU  ", "model name").as_deref(),
+            Some("Custom CPU")
+        );
+    }
+
+    #[test]
+    fn field_parses_proc_meminfo_spaces() {
+        let meminfo = "\
+MemTotal:       32841216 kB
+MemFree:         8123456 kB
+";
+        assert_eq!(field(meminfo, "MemTotal").as_deref(), Some("32841216 kB"));
+    }
+
+    #[test]
+    fn field_rejects_prefix_collisions_and_missing_keys() {
+        let text = "\
+model name extra: should not match
+MemTotalExtra: 123 kB
+model name\t\t
+";
+        assert_eq!(field(text, "model name"), None);
+        assert_eq!(field(text, "MemTotal"), None);
+        assert_eq!(field("", "model name"), None);
+    }
 }
