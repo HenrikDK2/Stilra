@@ -1,0 +1,270 @@
+mod capture;
+
+use super::*;
+use crate::capture::{
+    Purpose, Stream,
+    hdr_stream::XR30,
+    ring::Ring,
+    source::{Resolved, ShareSource},
+    stream::XRGB8888,
+};
+use crate::commit::color::SurfaceColor;
+use crate::render::hdr_surface::{self, Path};
+use crate::render::output_color::{Settings, start_with_target};
+use crate::state::{PixelStorage, State};
+use std::sync::Arc;
+use stilra_color::{ColorDescription, Transfer};
+use stilra_protocols::server::share::wm_share_session_v1::WmShareSessionV1;
+use wayland_server::{
+    Display, Resource,
+    backend::{ClientId, Handle, ObjectData, ObjectId, protocol::Message},
+};
+use wm_core::pixels::Pixels;
+
+struct DummySession;
+
+impl ObjectData<State> for DummySession {
+    fn request(
+        self: Arc<Self>,
+        _: &Handle,
+        _: &mut State,
+        _: ClientId,
+        _: Message<ObjectId, std::os::fd::OwnedFd>,
+    ) -> Option<Arc<dyn ObjectData<State>>> {
+        None
+    }
+
+    fn destroyed(self: Arc<Self>, _: &Handle, _: &mut State, _: ClientId, _: ObjectId) {}
+}
+
+fn hdr_state() -> (Display<State>, State, Box<dyn std::any::Any>) {
+    let (display, mut state, client) = crate::backend::kms::cursor_state();
+    let settings = Settings {
+        white: Some(203),
+        frame_average: None,
+        peak: Some(1000.),
+        min: None,
+        edid_primaries: None,
+        tuning: Default::default(),
+        monitor: Default::default(),
+    };
+    start_with_target(&mut state, settings, Pixels::Pending);
+    (display, state, Box::new(client))
+}
+
+fn setup_hdr_surface(state: &mut State, index: usize, rect: Rect, alpha: bool) {
+    let pq = ColorDescription {
+        transfer: Transfer::Pq,
+        ..Default::default()
+    };
+    let surface = &mut state.surfaces[index];
+    surface.mapped = true;
+    surface.rect = Some(rect);
+    surface.decoration.border = false;
+    surface.image.w = rect.w;
+    surface.image.h = rect.h;
+    surface.image.alpha = alpha;
+    surface.image.ten_bit = false;
+    let mut pixels = PixelStorage::new((rect.w * rect.h * 4) as usize);
+    pixels.as_chunks_mut::<4>().0.fill([0x90, 0x90, 0x90, 0xff]);
+
+    surface.image.pixels = pixels;
+    surface.image.solid_rows = vec![None; rect.h as usize];
+    surface.hints.color = Some(Box::new(SurfaceColor::described_for_test(pq)));
+    surface.damage.add(Rect::new(0, 0, rect.w, rect.h));
+    hdr_surface::import(state, index);
+    state.dirty.add(rect);
+}
+
+fn attach_preview_stream(
+    display: &Display<State>,
+    state: &mut State,
+    target_index: usize,
+    fourcc: u32,
+) {
+    let target = &mut state.surfaces[target_index];
+    target.mapped = true;
+    if target.image.w == 0 || target.image.h == 0 {
+        target.image.w = 16;
+        target.image.h = 16;
+        target.rect = Some(Rect::new(0, 0, 16, 16));
+        target.image.pixels = PixelStorage::new(16 * 16 * 4);
+    }
+
+    let source = ShareSource::Toplevel {
+        handle: target.id,
+        generation: Some(target.map_generation),
+    };
+    let client = target.obj.client().unwrap();
+    let object = client
+        .create_resource_from_objdata::<WmShareSessionV1, State>(
+            &display.handle(),
+            2,
+            Arc::new(DummySession),
+        )
+        .unwrap();
+    let Resolved::Area(area) = state.resolve(&source) else {
+        panic!("mapped source")
+    };
+
+    let size = (area.w, area.h);
+    let mut stream = Stream::new(1, object, client.id(), source, area, true, size, size);
+    stream.purpose = Purpose::Preview;
+    stream.ring = Some(Ring::allocate(1, size.0, size.1, false, fourcc).unwrap());
+    state.capture.streams.push(stream);
+    state.mark_captured();
+}
+
+fn attach_output_stream(display: &Display<State>, state: &mut State, fourcc: u32) {
+    let client = state.surfaces[1].obj.client().unwrap();
+    let object = client
+        .create_resource_from_objdata::<WmShareSessionV1, State>(
+            &display.handle(),
+            2,
+            Arc::new(DummySession),
+        )
+        .unwrap();
+    let source = ShareSource::Output {
+        output: "WM-1".into(),
+    };
+    let area = state.bounds();
+    let size = (area.w, area.h);
+    let mut stream = Stream::new(2, object, client.id(), source, area, true, size, size);
+    stream.ring = Some(Ring::allocate(1, 16, 16, false, fourcc).unwrap());
+    state.capture.streams.push(stream);
+}
+
+#[stilra_unit::test]
+fn preview_window_stream_keeps_unrelated_hdr_surface_direct() {
+    let (display, mut state, _client) = hdr_state();
+    let rect = Rect::new(20, 0, 8, 8);
+    setup_hdr_surface(&mut state, 1, rect, false);
+    attach_preview_stream(&display, &mut state, 0, XRGB8888);
+
+    assert!(!state.capture.covers(rect));
+    assert!(state.surfaces[0].captured);
+    assert!(!state.surfaces[1].captured);
+
+    plan(&mut state);
+    let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
+    assert_eq!(hdr.output_path(), Some(Path::Direct));
+    assert!(!hdr.shadow.get());
+
+    attach_output_stream(&display, &mut state, XRGB8888);
+    assert!(state.capture.covers(rect));
+    state.dirty.add(rect);
+    plan(&mut state);
+    let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
+    assert_eq!(hdr.path.get(), Some(Path::Fallback));
+    assert!(hdr.shadow.get());
+    assert!(!hdr.stale);
+
+    state.capture.streams.pop();
+    attach_output_stream(&display, &mut state, XR30);
+    assert!(!state.capture.covers(rect));
+    state.dirty.add(rect);
+    plan(&mut state);
+    let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
+    assert_eq!(hdr.output_path(), Some(Path::Direct));
+    assert!(!hdr.shadow.get());
+}
+
+#[stilra_unit::test]
+fn captured_visible_hdr_surface_keeps_direct_path_and_populates_shadow() {
+    let (display, mut state, _client) = hdr_state();
+    let rect = Rect::new(0, 0, 8, 8);
+    setup_hdr_surface(&mut state, 1, rect, false);
+
+    plan(&mut state);
+    {
+        let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
+        assert_eq!(hdr.output_path(), Some(Path::Direct));
+        assert!(!hdr.shadow.get());
+        assert!(hdr.stale);
+        assert!(state.surfaces[1].image.pixels.iter().all(|&b| b == 0));
+    }
+
+    attach_preview_stream(&display, &mut state, 1, XRGB8888);
+    assert!(state.surfaces[1].captured);
+    assert!(!state.capture.covers(rect));
+    state.dirty.add(rect);
+    plan(&mut state);
+    {
+        let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
+        assert_eq!(hdr.output_path(), Some(Path::Direct));
+        assert!(hdr.shadow.get());
+        assert!(!hdr.stale);
+        assert!(state.surfaces[1].image.pixels.iter().any(|&b| b != 0));
+    }
+
+    // A partial-damage commit while captured refreshes the shadow immediately.
+    let before = state.surfaces[1].image.pixels[0..4].to_vec();
+    hdr_surface::begin(&mut state.surfaces[1]);
+    state.surfaces[1].image.pixels[0..4].copy_from_slice(&[0xe0, 0xe0, 0xe0, 0xff]);
+    state.surfaces[1].damage.clear();
+    state.surfaces[1].damage.add(Rect::new(0, 0, 1, 1));
+    hdr_surface::import(&mut state, 1);
+    assert_ne!(&state.surfaces[1].image.pixels[0..4], before.as_slice());
+    assert!(!state.surfaces[1].image.hdr.as_ref().unwrap().stale);
+
+    // Stopping capture drops the shadow requirement on the next plan.
+    state.capture.streams.clear();
+    state.mark_captured();
+    assert!(!state.surfaces[1].captured);
+    state.dirty.add(rect);
+    plan(&mut state);
+    assert!(!state.surfaces[1].image.hdr.as_ref().unwrap().shadow.get());
+}
+
+#[stilra_unit::test]
+fn captured_translucent_hdr_surface_keeps_over_path_and_shadow() {
+    let (display, mut state, _client) = hdr_state();
+    let rect = Rect::new(0, 0, 8, 8);
+    setup_hdr_surface(&mut state, 1, rect, true);
+    attach_preview_stream(&display, &mut state, 1, XRGB8888);
+    state.dirty.add(rect);
+
+    plan(&mut state);
+    let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
+    assert_eq!(hdr.output_path(), Some(Path::Over));
+    assert!(hdr.shadow.get());
+    assert!(!hdr.stale);
+    assert!(state.surfaces[1].image.pixels.iter().any(|&b| b != 0));
+    assert!(
+        state.surfaces[1]
+            .image
+            .solid_rows
+            .iter()
+            .all(|row| *row != Some([0; 4]))
+    );
+}
+
+#[stilra_unit::test]
+fn off_workspace_captured_hdr_surface_populates_shadow_after_hdr_inactive() {
+    let (_display, mut state, _client) = hdr_state();
+    let rect = Rect::new(0, 0, 8, 8);
+    setup_hdr_surface(&mut state, 1, rect, false);
+    plan(&mut state);
+
+    // Leave workspace: HDR becomes inactive while shadow is still stale and blank.
+    state.surfaces[1].rect = None;
+    state.surfaces[1].visual = None;
+    state.note_hdr_visibility();
+    assert!(!state.hdr.active);
+    assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
+    assert!(state.surfaces[1].image.pixels.iter().all(|&b| b == 0));
+
+    // A window capture opens on the off-workspace HDR window; panel redraws a rect.
+    state.surfaces[1].captured = true;
+    state.dirty.add(Rect::new(0, 0, 4, 4));
+    plan(&mut state);
+
+    let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
+    assert!(hdr.shadow.get());
+    assert!(!hdr.stale);
+    assert!(state.surfaces[1].image.pixels.iter().any(|&b| b != 0));
+    assert!(state.hdr.active);
+
+    state.note_hdr_visibility();
+    assert!(state.hdr.active);
+}

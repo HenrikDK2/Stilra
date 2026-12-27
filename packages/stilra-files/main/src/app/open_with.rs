@@ -32,18 +32,8 @@ pub(super) struct OpenWith {
 impl OpenWith {
     pub fn filter(&mut self) {
         self.matches.clear();
-        let needle = self.query.value().to_lowercase();
-
         if let Some(choices) = &self.choices {
-            self.matches.extend(
-                choices
-                    .all
-                    .iter()
-                    .enumerate()
-                    // perf-ok: Unicode to_lowercase (final-sigma rule) has no allocation-free equivalent.
-                    .filter(|(_, app)| app.name.to_lowercase().contains(&needle))
-                    .map(|(index, _)| index),
-            );
+            self.matches = stilra_desktop::search::rank_apps(&choices.all, self.query.value());
         }
     }
 
@@ -295,3 +285,6 @@ impl App {
         self.launch(launch.app_id(id));
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -2,7 +2,7 @@
 
 See [panel](panel.md) and [shortcuts](shortcuts.md).
 
-Changing [HDR](display.md#hdr) preserves other monitors’ runtime reference white.
+Changing [HDR](display.md#hdr) preserves other monitors’ white; window previews and captures keep HDR windows off SDR fallback.
 
 Desktop probes check popup scaling, capture resizing, delayed releases, selection transfers and per-window feedback.
 
@@ -18,16 +18,16 @@ Per-monitor [wallpaper settings](configuration.md#defaults) apply on startup and
 
 ## Input safety
 
-Ctrl+C, Ctrl+X and Ctrl+V work with Caps Lock. Cut preserves selections if clipboard access fails. In wrapped filenames, End stops on the current line and Shift+End selects to that edge.
+Ctrl+C, Ctrl+X and Ctrl+V work with Caps Lock. Cut preserves selections if clipboard access fails. In wrapped filenames, End stops on that line; Shift+End selects to its edge.
 
-Drags retain grabs outside windows until release. Hiding or closing cancels them. Pointer locks stop on lost focus or unusable content, and persistent ones can resume. Keys and buttons release when the last device lets go or disconnects. Locking and session handoff cancel grabs and reset input.
+Drags retain grabs outside windows until release. Hiding or closing cancels them. Pointer locks stop on lost focus or unusable content, and persistent ones can resume. Keys and buttons release on final release or disconnect. Locking and session handoff cancel grabs and reset input.
 
 ## Floating
 
 - **Mod+T** toggles floating. Hold Mod and drag with the left button to move, the right to resize. Shift shows a tiling preview; drop to tile, or Escape to cancel.
 - Dialogs and fixed-size windows may float; oversized ones keep their top visible.
 - **Mod+F** toggles fullscreen, hiding that output’s panel.
-- Restore minimized windows from the dock or Alt+Tab. Leaving fullscreen or floating restores the previous placement where possible.
+- Restore minimized windows from the dock or Alt+Tab. Leaving fullscreen or floating restores prior placement where possible.
 
 ## Focus indicator
 
@@ -41,4 +41,4 @@ XWayland starts on demand and shares workspaces, controls and the clipboard unti
 
 Earlier application directories win for matching IDs (`vendor/editor.desktop` becomes `vendor-editor`), and menus honor `OnlyShowIn` and `NotShowIn`. Calculator results beyond exact decimals use floating point.
 
-Debuggers can attach only after the compositor drops privileges, never to the greeter. The panel fades in at login (300 ms) and unlock (260 ms); `animations = off` skips both.
+Debuggers can attach only after the compositor drops privileges, never to the greeter. The panel fades at login (300 ms) and unlock (260 ms); `animations = off` skips both.

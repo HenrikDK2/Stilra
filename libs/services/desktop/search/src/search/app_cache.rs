@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use super::cache::{Reader, State, cache_file, put_bytes, put_path, put_u32, store};
 use crate::{Applications, DesktopEntry, Locale};
 
-const MAGIC: &[u8; 4] = b"SAP2";
+const MAGIC: &[u8; 4] = b"SAP3";
 const FILE: &str = "applications";
 
 /// The visible, sorted application commands and the blob that reproduces them.
@@ -192,6 +192,7 @@ fn put_entry(out: &mut Vec<u8>, entry: &DesktopEntry) {
         id,
         path,
         name,
+        search_terms,
         icon,
         exec,
         try_exec,
@@ -204,10 +205,16 @@ fn put_entry(out: &mut Vec<u8>, entry: &DesktopEntry) {
         mime_types,
         categories,
     } = entry;
+    let generic_name = search_terms.as_deref().and_then(|(g, _)| g.as_deref());
+    let keywords = search_terms
+        .as_deref()
+        .map_or(&[][..], |(_, k)| k.as_slice());
 
     put_bytes(out, id.as_bytes());
     put_path(out, path);
     put_bytes(out, name.as_bytes());
+    put_optional(out, generic_name);
+    put_list(out, keywords);
     put_optional(out, icon.as_deref());
     put_optional(out, exec.as_deref());
     put_optional(out, try_exec.as_deref());
@@ -233,108 +240,32 @@ fn take_list(reader: &mut Reader<'_>) -> Option<Vec<String>> {
 }
 
 fn take_entry(reader: &mut Reader<'_>) -> Option<DesktopEntry> {
-    Some(DesktopEntry {
-        id: reader.text()?.to_owned(),
-        path: reader.path()?,
-        name: reader.text()?.to_owned(),
-        icon: take_optional(reader)?,
-        exec: take_optional(reader)?,
-        try_exec: take_optional(reader)?,
-        no_display: reader.u8()? != 0,
-        hidden: reader.u8()? != 0,
-        terminal: reader.u8()? != 0,
-        desktop_names: take_list(reader)?,
-        startup_wm_class: take_optional(reader)?,
-        pin_source_id: take_optional(reader)?.map(String::into_boxed_str),
-        mime_types: take_list(reader)?,
-        categories: take_list(reader)?,
-    })
+    let id = reader.text()?.to_owned();
+    let path = reader.path()?;
+    let name = reader.text()?.to_owned();
+    let generic_name = take_optional(reader)?;
+    let keywords = take_list(reader)?;
+    Some(
+        DesktopEntry {
+            id,
+            path,
+            name,
+            search_terms: None,
+            icon: take_optional(reader)?,
+            exec: take_optional(reader)?,
+            try_exec: take_optional(reader)?,
+            no_display: reader.u8()? != 0,
+            hidden: reader.u8()? != 0,
+            terminal: reader.u8()? != 0,
+            desktop_names: take_list(reader)?,
+            startup_wm_class: take_optional(reader)?,
+            pin_source_id: take_optional(reader)?.map(String::into_boxed_str),
+            mime_types: take_list(reader)?,
+            categories: take_list(reader)?,
+        }
+        .with_search_terms(generic_name, keywords),
+    )
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn entry(id: &str) -> DesktopEntry {
-        DesktopEntry {
-            id: id.into(),
-            path: std::path::Path::new("/usr/share/applications").join(format!("{id}.desktop")),
-            name: "Editor".into(),
-            icon: Some("edit".into()),
-            exec: Some("editor %F".into()),
-            terminal: true,
-            mime_types: vec!["text/plain".into()],
-            pin_source_id: Some("orig".into()),
-            ..DesktopEntry::default()
-        }
-    }
-
-    #[test]
-    fn entries_round_trip() {
-        let entries = vec![entry("a"), entry("b")];
-        let dirs = vec![(PathBuf::from("/x"), State::Absent)];
-        let blob = encode(dirs.len(), &dirs, &[], &entries);
-        let parsed = decode(&blob, &[PathBuf::from("/x")]).unwrap();
-
-        assert_eq!(parsed.entries, entries);
-        assert_eq!(parsed.entries[1].pin_source_id.as_deref(), Some("orig"));
-        assert!(decode(&blob, &[PathBuf::from("/y")]).is_none());
-        assert!(decode(&blob[..blob.len() - 1], &[PathBuf::from("/x")]).is_none());
-    }
-
-    #[test]
-    fn cached_catalog_holds_until_an_input_changes() {
-        use std::{
-            fs,
-            time::{Duration, SystemTime},
-        };
-
-        let sandbox = stilra_test::Sandbox::new("app-cache");
-        let dir = sandbox.create_dir("applications");
-        let file = dir.join("editor.desktop");
-        let text = "[Desktop Entry]\nType=Application\nName=Editor\nExec=editor\n";
-        fs::write(&file, text).unwrap();
-        let old = SystemTime::now() - Duration::from_secs(3600);
-        for path in [&file, &dir] {
-            fs::File::open(path).unwrap().set_modified(old).unwrap();
-        }
-
-        let dirs = vec![dir];
-        let catalog = Catalog::build(&dirs);
-        let parsed = decode(&catalog.blob, &dirs).unwrap();
-        assert!(parsed.holds());
-        assert_eq!(parsed.entries, Catalog::build(&dirs).entries);
-        assert_eq!(parsed.entries[0].name, "Editor");
-
-        fs::write(&file, text.replace("Editor", "Writer")).unwrap();
-        assert!(!parsed.holds());
-        assert_eq!(Catalog::build(&dirs).entries[0].name, "Writer");
-    }
-}
-
-#[test]
-fn a_valid_replacement_snapshot_supersedes_an_older_served_list() {
-    let sandbox = stilra_test::Sandbox::new("nested-cache");
-    let root = sandbox.create_dir("apps");
-    let vendor = sandbox.create_dir("apps/vendor");
-    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
-    let file = vendor.join("editor.desktop");
-    std::fs::write(&file, "[Desktop Entry]\nName=Fresh\nExec=editor").unwrap();
-    for path in [&file, &vendor, &root] {
-        std::fs::File::open(path)
-            .unwrap()
-            .set_modified(old)
-            .unwrap();
-    }
-    let dirs = [root];
-    let catalog = Catalog::build(&dirs);
-    let parsed = decode(&catalog.blob, &dirs).unwrap();
-    assert!(parsed.holds());
-    assert_eq!(
-        reconcile(Some(&catalog.blob), &dirs, &[]).unwrap()[0].name,
-        "Fresh"
-    );
-    assert!(reconcile(Some(&catalog.blob), &dirs, &parsed.entries).is_none());
-    std::fs::write(vendor.join("new.desktop"), "").unwrap();
-    assert!(!parsed.holds());
-}
+mod tests;

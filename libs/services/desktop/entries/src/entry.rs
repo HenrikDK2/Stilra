@@ -31,6 +31,8 @@ pub struct DesktopEntry {
     pub path: PathBuf,
     /// Localized `Name`, or the ID when the file has none.
     pub name: String,
+    /// Localized `GenericName` and bounded `Keywords`, boxed to keep `DesktopEntry` compact.
+    pub search_terms: Option<Box<(Option<String>, Vec<String>)>>,
     /// `Icon`: a theme icon name or an absolute path.
     pub icon: Option<String>,
     /// Raw `Exec` line; [`DesktopEntry::command`] expands it.
@@ -54,6 +56,9 @@ pub struct DesktopEntry {
     /// `Categories` values, such as `TextEditor`.
     pub categories: Vec<String>,
 }
+
+const MAX_KEYWORDS: usize = 32;
+const MAX_KEYWORD_BYTES: usize = 128;
 
 /// `Categories` of programs that play or record. Main categories are left out where most of
 /// their programs are silent, such as `Network` and `Utility`.
@@ -96,6 +101,28 @@ impl DesktopEntry {
     /// Whether other programs run inside its windows.
     pub fn is_terminal_emulator(&self) -> bool {
         self.has_category(&["TerminalEmulator"])
+    }
+
+    /// Localized `GenericName`, such as `Web Browser`.
+    pub fn generic_name(&self) -> Option<&str> {
+        self.search_terms.as_deref()?.0.as_deref()
+    }
+
+    /// Localized `Keywords` values, semicolon-separated and bounded.
+    pub fn keywords(&self) -> &[String] {
+        self.search_terms
+            .as_deref()
+            .map_or(&[], |(_, keywords)| keywords.as_slice())
+    }
+
+    /// Attach `GenericName` and `Keywords` search terms cleanly without allocating when empty.
+    pub fn with_search_terms(
+        mut self,
+        generic_name: Option<String>,
+        keywords: Vec<String>,
+    ) -> Self {
+        self.search_terms = pack_search_terms(generic_name, keywords);
+        self
     }
 
     /// Reads and parses the file at `path`; the ID is its name without `.desktop`.
@@ -153,10 +180,17 @@ impl DesktopEntry {
 
         let string = |key: &str| group.get(key).map(ini::unescape).filter(|v| !v.is_empty());
 
+        let generic_name = localized_string(group, "GenericName", locale);
+        let keywords = group
+            .get_localized("Keywords", locale)
+            .map(parse_keywords)
+            .unwrap_or_default();
+
         Some(Self {
             id: id.to_owned(),
             path: PathBuf::new(),
-            name: localized_name(group, locale).unwrap_or_else(|| id.to_owned()),
+            name: localized_string(group, "Name", locale).unwrap_or_else(|| id.to_owned()),
+            search_terms: pack_search_terms(generic_name, keywords),
             icon: string("Icon"),
             exec: string("Exec"),
             try_exec: string("TryExec"),
@@ -203,10 +237,10 @@ fn shown_on(current: &str, only: Option<&str>, excluded: Option<&str>) -> bool {
     only.is_none()
 }
 
-/// Keys of the entry group the parser reads; `Name[tag]` only for the locale's tags.
+/// Keys of the entry group the parser reads; localized keys only for the locale's tags.
 fn wanted_key(key: &str, tags: &[String]) -> bool {
     match key.split_once('[') {
-        Some(("Name", tag)) => tag
+        Some(("Name" | "GenericName" | "Keywords", tag)) => tag
             .strip_suffix(']')
             .is_some_and(|tag| tags.iter().any(|candidate| candidate == tag)),
         Some(_) => false,
@@ -214,6 +248,8 @@ fn wanted_key(key: &str, tags: &[String]) -> bool {
             key,
             "Type"
                 | "Name"
+                | "GenericName"
+                | "Keywords"
                 | "Icon"
                 | "Exec"
                 | "TryExec"
@@ -231,22 +267,78 @@ fn wanted_key(key: &str, tags: &[String]) -> bool {
     }
 }
 
-fn localized_name(group: &Section, locale: &Locale) -> Option<String> {
+fn pack_search_terms(
+    generic_name: Option<String>,
+    keywords: Vec<String>,
+) -> Option<Box<(Option<String>, Vec<String>)>> {
+    if generic_name.is_none() && keywords.is_empty() {
+        None
+    } else {
+        Some(Box::new((generic_name, keywords)))
+    }
+}
+
+fn localized_string(group: &Section, key: &str, locale: &Locale) -> Option<String> {
     group
-        .get_localized("Name", locale)
+        .get_localized(key, locale)
         .map(ini::unescape)
-        .filter(|name| !name.is_empty())
+        .filter(|value| !value.is_empty())
+}
+
+fn parse_keywords(raw: &str) -> Vec<String> {
+    let mut items = Vec::new();
+    let mut current = String::new();
+    let mut chars = raw.chars();
+
+    while let Some(character) = chars.next() {
+        if items.len() == MAX_KEYWORDS {
+            break;
+        }
+
+        match character {
+            '\\' => match chars.next() {
+                Some(';') => push_bounded(&mut current, ';'),
+                Some('s') => push_bounded(&mut current, ' '),
+                Some('n') => push_bounded(&mut current, '\n'),
+                Some('t') => push_bounded(&mut current, '\t'),
+                Some('r') => push_bounded(&mut current, '\r'),
+                Some('\\') => push_bounded(&mut current, '\\'),
+                Some(other) => {
+                    push_bounded(&mut current, '\\');
+                    push_bounded(&mut current, other);
+                }
+                None => push_bounded(&mut current, '\\'),
+            },
+            ';' => push_keyword(&mut items, &mut current),
+            other => push_bounded(&mut current, other),
+        }
+    }
+
+    if items.len() < MAX_KEYWORDS {
+        push_keyword(&mut items, &mut current);
+    }
+
+    items
+}
+
+fn push_bounded(target: &mut String, ch: char) {
+    if target.len() + ch.len_utf8() <= MAX_KEYWORD_BYTES {
+        target.push(ch);
+    }
+}
+
+fn push_keyword(items: &mut Vec<String>, current: &mut String) {
+    let trimmed = current.trim();
+    if !trimmed.is_empty() {
+        items.push(trimmed.to_owned());
+    }
+
+    current.clear();
 }
 
 fn flag(group: &Section, key: &str) -> bool {
     group.get(key) == Some("true")
 }
 
-#[test]
-fn menu_visibility_respects_desktop_order_and_exact_names() {
-    assert!(shown_on("wm:Other", Some("wm;"), None));
-    assert!(!shown_on("wm:Other", Some("WM;"), None));
-    assert!(!shown_on("wm:Other", None, Some("Other;")));
-    assert!(!shown_on("", Some("wm;"), None));
-    assert!(shown_on("", None, Some("wm;")));
-}
+#[cfg(test)]
+mod tests;

@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use crate::path_search::{Activity, EntryKind, Quality, Query, Rank};
+use crate::path_search::{
+    Activity, EntryKind, Quality, Query, Rank, fold::fold as fold_for_search,
+};
 
 use super::{
     PathMatch,
@@ -50,6 +52,7 @@ impl<'a> Ranked<'a> {
         quality: Quality,
         parent: impl FnOnce() -> Parent,
         kind: EntryKind,
+        name_len: usize,
         path: impl Fn() -> std::path::PathBuf,
     ) {
         if self.paths.len() == self.limit
@@ -68,7 +71,7 @@ impl<'a> Ranked<'a> {
             Activity::default()
         };
 
-        let rank = Rank::new(quality, activity, kind, parent.depth);
+        let rank = Rank::new(quality, activity, kind, parent.depth, name_len);
         let directory = kind == EntryKind::Directory;
         // Preserve the best file even when the ordinary top matches are
         // all folders. No filesystem reads or guesses about executability.
@@ -112,7 +115,7 @@ impl<'a> Ranked<'a> {
         }
     }
 
-    pub fn recent(&mut self, query: &Query<'_>) {
+    pub fn recent(&mut self, query: &Query) {
         for path in self.scores.paths() {
             if !path.is_absolute()
                 || path
@@ -131,23 +134,24 @@ impl<'a> Ranked<'a> {
             };
 
             // perf-ok: per-item string, count bounded by the input list
-            let folded = name.to_string_lossy().to_lowercase();
-            if let Some(quality) = query.file(&folded)
+            let folded = fold_for_search(&name.to_string_lossy());
+            if let Some(quality) = query.file_with_original(&folded, name.to_str())
                 && query.includes_parent(parent)
                 && let Ok(metadata) = path.symlink_metadata()
                 && (metadata.is_dir() || metadata.is_file())
             {
                 let quality = if metadata.is_dir() {
-                    let Some(quality) = query.name(&folded) else {
+                    let Some(quality) = query.name_with_original(&folded, name.to_str()) else {
                         continue;
                     };
+
                     quality
                 } else {
                     quality
                 };
                 let parent = || Parent::new(parent, self.scores);
                 let kind = EntryKind::from(metadata.file_type());
-                self.consider(quality, parent, kind, || path.to_owned());
+                self.consider(quality, parent, kind, folded.len(), || path.to_owned());
             }
         }
     }

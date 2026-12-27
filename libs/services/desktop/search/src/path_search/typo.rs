@@ -1,21 +1,25 @@
+use std::ops::ControlFlow;
+
+use super::{Normalization, words};
+
 /// Short tokens stay literal. Longer ones can afford a second typo without
 /// flooding Seek's small result list with unrelated names.
-pub(super) struct Token<'a> {
-    text: &'a str,
+pub(super) struct Token {
+    pub(super) text: String,
     budget: u8,
     letters: u32,
     head: u32,
 }
 
-impl<'a> Token<'a> {
-    pub fn new(text: &'a str) -> Self {
+impl Token {
+    pub fn new(text: &str) -> Self {
         let budget = match text.chars().count() {
             0..=3 => 0,
             4..=7 => 1,
             _ => 2,
         };
         Self {
-            text,
+            text: text.to_owned(),
             budget,
             letters: letters(text),
             head: text
@@ -29,27 +33,25 @@ impl<'a> Token<'a> {
         (self.letters & !letters).count_ones() <= u32::from(self.budget)
     }
 
-    pub fn edits(&self, name: &str) -> Option<usize> {
-        if name.contains(self.text) {
+    pub fn edits(
+        &self,
+        name: &str,
+        original: Option<&str>,
+        normalization: Normalization,
+    ) -> Option<usize> {
+        if name.contains(self.text.as_str()) {
             return Some(0);
         }
+
         if self.budget == 0 {
             return None;
         }
 
-        // Anchor at word starts but keep the suffix intact so a query such
-        // as "repotr.pdf" can match across the extension separator.
+        // Anchor at word and CamelCase starts while keeping the suffix intact so a
+        // query such as "repotr.pdf" can match across the extension separator.
         let ascii = self.text.is_ascii() && name.is_ascii();
-        let mut after_separator = true;
         let mut best = None;
-        for (index, ch) in name.char_indices() {
-            let alphanumeric = ch.is_alphanumeric();
-            let at_start = after_separator && alphanumeric;
-            after_separator = !alphanumeric;
-            if !at_start {
-                continue;
-            }
-
+        words::for_each_word_start(name, original, normalization, |index| {
             // Even two edits leave at least one of the first three query
             // characters in the first three candidate characters.
             let suffix = &name[index..];
@@ -66,13 +68,17 @@ impl<'a> Token<'a> {
                     }
                 };
                 if matches(1) {
-                    return Some(1);
+                    best = Some(1);
+                    return ControlFlow::Break(());
                 }
+
                 if self.budget == 2 && best.is_none() && matches(2) {
                     best = Some(2);
                 }
             }
-        }
+
+            ControlFlow::Continue(())
+        });
         best
     }
 }
@@ -88,13 +94,16 @@ where
         let Some(want) = query.next() else {
             return true;
         };
+
         let before_word = word.clone();
         let Some(got) = word.next() else {
             return query.take(usize::from(budget)).count() < usize::from(budget);
         };
+
         if want == got {
             continue;
         }
+
         // After the last edit the remainder must be a literal prefix.
         let matches = |mut word: I, mut query: I| {
             if budget == 1 {
@@ -114,7 +123,7 @@ where
 /// Each missing bit requires at least one deletion or substitution. Hash
 /// collisions only admit extra candidates for the full check. Use one bit
 /// per scalar (not byte), so a multibyte typo costs just one edit.
-pub(crate) fn letters(text: &str) -> u32 {
+pub fn letters(text: &str) -> u32 {
     text.chars().fold(0, |mask, ch| {
         // Keep digits and separators from filling the bits for a..z.
         let bit = match ch {
@@ -127,7 +136,7 @@ pub(crate) fn letters(text: &str) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Token, letters};
+    use super::{Normalization, Token, letters};
 
     // The journey keyboard only types US layout characters.
     #[test]
@@ -144,7 +153,12 @@ mod tests {
             if edits.is_some() {
                 assert!(token.could_match(letters(name)), "{query}");
             }
-            assert_eq!(token.edits(name), edits, "{query}");
+
+            assert_eq!(
+                token.edits(name, None, Normalization::Lowercase),
+                edits,
+                "{query}"
+            );
         }
     }
 }

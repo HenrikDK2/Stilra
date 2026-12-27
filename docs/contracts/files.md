@@ -19,7 +19,7 @@ Center modals, confine heading drags and block other input.
 
 [Journeys](../../packages/stilra-files/main/tests/journeys/journey_grid_names.rs), [tests](../development/testing.md).
 
-Search keeps native paths, including duplicate names. It includes symlink rows without descending through them and skips unreadable branches. Hidden settings apply to ancestors. Matching folds accents. Escape restores selection and scroll. Search transitions clear double-click tracking. New queries and navigation invalidate older replies. Gesture delays and bookmark motion use the same test time rate.
+Search keeps native paths and duplicates, lists symlinks without descending, skips unreadable dirs and `/proc`/`/sys`/`/dev`, and reads bounded `.desktop` metadata (`O_NOFOLLOW`, no execution). Hidden rules cover ancestors; matching folds accents. Session caches invalidate on refresh, hidden, root or navigation changes. Escape restores selection/scroll; transitions clear double-clicks; newer queries drop stale replies. Gestures share test time.
 
 ## Sidebar
 

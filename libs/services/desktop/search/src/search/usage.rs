@@ -134,8 +134,9 @@ fn read(path: &Path) -> Vec<Record> {
     records
 }
 
+/// Loaded frecency scores for previously launched applications and visited paths.
 #[derive(Default)]
-pub(super) struct Scores {
+pub struct Scores {
     apps: HashMap<Vec<u8>, Activity>,
     paths: HashMap<Vec<u8>, Activity>,
     /// The directories of `paths`.
@@ -189,7 +190,7 @@ impl Scores {
         map.get(key).copied().unwrap_or_default()
     }
 
-    pub fn paths(&self) -> impl Iterator<Item = &Path> {
+    pub(super) fn paths(&self) -> impl Iterator<Item = &Path> {
         self.paths
             .keys()
             .map(|key| Path::new(std::ffi::OsStr::from_bytes(key)))

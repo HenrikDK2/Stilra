@@ -9,11 +9,10 @@ for results, even after the modifier is released.
 
 Seek waits for missing selections to return, canceling pending opens only if still missing when scanning ends.
 
-Seek searches visible home files and known Steam folders. Remembered visible paths can appear outside both roots. Files searches only below the current folder.
+Seek searches visible home files and Steam folders, folding accents and matching path segments, acronyms, and `GenericName`/`Keywords`. Remembered visible paths appear outside both roots. Files searches below the current folder.
 
 For `Tool.2.1.exe`, try `tool.exe`. Linux programs, AppImages and
-Windows programs share Files' icon lookup; search never runs a program for
-artwork.
+Windows programs share Files' icon lookup; search never runs programs for artwork.
 
 ## Screenshots
 

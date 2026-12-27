@@ -11,7 +11,7 @@ use super::image_rect;
 use crate::state::{PixelStorage, State, Surface};
 
 use mirror::{Shadow, mirror};
-pub(crate) use paths::plan;
+pub(crate) use paths::{ensure_shadow, plan, release_shadow};
 use std::cell::{Cell, RefCell};
 use stilra_color::{ColorDescription, Rows, Transfer};
 use stilra_sys_dmabuf::pool::Pool;
@@ -122,10 +122,10 @@ pub(crate) fn content_on(s: &State, area: Rect) -> bool {
 }
 
 impl State {
-    /// Notes whether a shown window has HDR content, once every window has its place.
+    /// Notes whether a shown or captured window has HDR content, once every window has its place.
     pub(crate) fn note_hdr_visibility(&mut self) {
         self.hdr.active = self.surfaces.iter().any(|surface| {
-            (surface.rect.is_some() || surface.visual.is_some())
+            (surface.rect.is_some() || surface.visual.is_some() || surface.captured)
                 && surface
                     .image
                     .hdr
@@ -245,8 +245,8 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
 
     s.image.solid_rows.resize(image.raw_rows.len(), None);
 
-    if !hdr_content(&src) || image.shadow.get() {
-        for area in s.damage.iter() {
+    if !hdr_content(&src) || image.shadow.get() || s.captured {
+        if image.stale {
             let shadow = Shadow {
                 pixels: &mut s.image.pixels,
                 solid_rows: &mut s.image.solid_rows,
@@ -255,7 +255,20 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
                 alpha: s.image.alpha,
             };
 
-            mirror(image, shadow, area.clip(full), pool);
+            mirror(image, shadow, full, pool);
+            image.stale = false;
+        } else {
+            for area in s.damage.iter() {
+                let shadow = Shadow {
+                    pixels: &mut s.image.pixels,
+                    solid_rows: &mut s.image.solid_rows,
+                    stride,
+                    ten_bit: s.image.ten_bit,
+                    alpha: s.image.alpha,
+                };
+
+                mirror(image, shadow, area.clip(full), pool);
+            }
         }
     } else if !s.damage.is_empty() {
         image.stale = true;

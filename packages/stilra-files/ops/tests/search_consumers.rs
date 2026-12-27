@@ -172,6 +172,7 @@ fn files(tree: &Path) {
         root: tree.into(),
         hidden: false,
         publish_first: true,
+        refresh: false,
     };
     let mut expected = Vec::new();
     let unreadable = usize::from(fs::read_dir(tree.join("restricted")).is_err());
@@ -235,5 +236,29 @@ fn files(tree: &Path) {
         }
     }
 
+    // Verify persisted Usage::Path frecency boosts a visited file to rank first in Files.
+    let boosted = tree.join("group-60/nested").join(QUERY);
+    stilra_desktop_search::search::remember(stilra_desktop_search::search::Usage::Path(&boosted));
+    let mut boosted_req = request(5, QUERY);
+    boosted_req.refresh = true;
+    lanes.search(boosted_req).unwrap();
+    let mut boosted_first = None;
+    let start = Instant::now();
+    while boosted_first.is_none() {
+        let remaining = LIMIT.saturating_sub(start.elapsed());
+        assert!(!remaining.is_zero() && wait_readable(replies.as_fd(), remaining).unwrap());
+        replies
+            .drain(|reply| {
+                if let Reply::Search(Some(update)) = reply
+                    && update.token == 5
+                    && !update.scanning
+                {
+                    boosted_first = update.rows.first().map(|row| row.path.clone());
+                }
+            })
+            .unwrap();
+    }
+
+    assert_eq!(boosted_first.as_deref(), Some(boosted.as_path()));
     lanes.cancel_search();
 }

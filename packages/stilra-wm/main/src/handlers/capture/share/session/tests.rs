@@ -232,3 +232,46 @@ fn remap_discards_an_in_flight_window_copy_without_output_pixels() {
         [0x10, 0x10, 0x10, 255],
     );
 }
+
+#[stilra_unit::test]
+fn covers_ignores_window_streams_and_xr30_outputs() {
+    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    let area = state.bounds();
+    let object = window_stream(&display.handle(), &mut state);
+
+    assert!(!state.capture.covers(area));
+
+    let sdr_ring = Ring::allocate(1, 64, 32, false, crate::capture::stream::XRGB8888).unwrap();
+    state.capture.streams[0].ring = Some(sdr_ring);
+    assert!(
+        !state.capture.covers(area),
+        "window preview stream with SDR ring must not cover output area"
+    );
+
+    let output = ShareSource::Output {
+        output: "WM-1".into(),
+    };
+    let client = state.surfaces[1].obj.client().unwrap();
+    let source = client
+        .create_resource::<WmShareSourceV1, ShareSource, State>(&display.handle(), 1, output)
+        .unwrap();
+    state.retarget(&object, 1, &source);
+    assert!(state.capture.covers(area));
+    assert!(!state.capture.covers(Rect::default()));
+
+    let xr30_ring = Ring::allocate(1, 64, 32, false, crate::capture::hdr_stream::XR30).unwrap();
+    state.capture.streams[0].ring = Some(xr30_ring);
+    assert!(!state.capture.covers(area));
+
+    state
+        .capture
+        .sessions
+        .push(Session::new(2, None, Content::Cursor));
+    assert!(!state.capture.covers(area));
+
+    state
+        .capture
+        .sessions
+        .push(Session::new(3, None, Content::Output { cursor: false }));
+    assert!(state.capture.covers(area));
+}
