@@ -78,36 +78,13 @@ pub fn apply(backend: Backend, script: &str) -> io::Result<()> {
 struct Lines {
     _child: Child,
     out: File,
-    pending: Vec<u8>,
+    pending: PendingLines,
 }
 
 /// Upper bound on bytes drained from a child stdout pipe per epoll wakeup.
 const MAX_READ_PER_WAKE: usize = 256 * 1024;
-/// Upper bound on an incomplete line kept in `Lines::pending`.
+/// Upper bound on an incomplete line kept between wakes.
 const MAX_PENDING_BYTES: usize = 1 << 20;
-
-/// Extracts all complete `\n`-terminated lines from `pending` in a single O(N) pass,
-/// dropping an oversized incomplete tail.
-fn take_lines(pending: &mut Vec<u8>) -> Vec<Vec<u8>> {
-    let mut lines = Vec::new();
-    let mut start = 0;
-
-    while let Some(rel) = pending[start..].iter().position(|&b| b == b'\n') {
-        let end = start + rel + 1;
-        lines.push(pending[start..end].to_vec());
-        start = end;
-    }
-
-    if start > 0 {
-        pending.drain(..start);
-    }
-
-    if pending.len() >= MAX_PENDING_BYTES {
-        pending.clear();
-    }
-
-    lines
-}
 
 impl Lines {
     fn spawn(path: Option<&str>, args: &[&str], signals: &Signals) -> io::Result<Self> {
@@ -122,30 +99,87 @@ impl Lines {
         Ok(Self {
             _child: child,
             out,
-            pending: Vec::new(),
+            pending: PendingLines::default(),
         })
     }
 
-    /// Complete lines read so far. End of file is an error: the guard
-    /// exits and systemd's stop command closes the firewall.
-    fn read(&mut self) -> io::Result<Vec<Vec<u8>>> {
+    fn read(&mut self) -> io::Result<LineBatch> {
+        self.pending.read(&mut self.out)
+    }
+}
+
+struct LineBatch {
+    lines: Vec<Vec<u8>>,
+    closed: bool,
+}
+
+#[derive(Default)]
+struct PendingLines {
+    bytes: Vec<u8>,
+    discarding: bool,
+}
+
+impl PendingLines {
+    /// Keep the complete lines even when the pipe closes during this read.
+    fn read(&mut self, stream: &mut impl Read) -> io::Result<LineBatch> {
         let mut buffer = [0; 16 * 1024];
         let mut read_bytes = 0;
-        while read_bytes < MAX_READ_PER_WAKE && self.pending.len() < MAX_PENDING_BYTES {
+        let mut closed = false;
+        while read_bytes < MAX_READ_PER_WAKE && self.bytes.len() < MAX_PENDING_BYTES {
             let max_chunk = (MAX_READ_PER_WAKE - read_bytes)
-                .min(MAX_PENDING_BYTES - self.pending.len())
+                .min(MAX_PENDING_BYTES - self.bytes.len())
                 .min(buffer.len());
-            match self.out.read(&mut buffer[..max_chunk]) {
-                Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            match stream.read(&mut buffer[..max_chunk]) {
+                Ok(0) => {
+                    closed = true;
+                    break;
+                }
                 Ok(n) => {
                     read_bytes += n;
-                    self.pending.extend_from_slice(&buffer[..n]);
+                    self.bytes.extend_from_slice(&buffer[..n]);
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
                 Err(e) => return Err(e),
             }
         }
-        Ok(take_lines(&mut self.pending))
+
+        Ok(LineBatch {
+            lines: self.take_lines(),
+            closed,
+        })
+    }
+
+    /// Keep a partial record across wakes, except after the length limit.
+    /// An oversized record is skipped through its terminating newline.
+    fn take_lines(&mut self) -> Vec<Vec<u8>> {
+        let mut lines = Vec::new();
+        let mut start = 0;
+        if self.discarding {
+            let Some(newline) = self.bytes.iter().position(|&b| b == b'\n') else {
+                self.bytes.clear();
+                return lines;
+            };
+
+            start = newline + 1;
+            self.discarding = false;
+        }
+
+        while let Some(rel) = self.bytes[start..].iter().position(|&b| b == b'\n') {
+            let end = start + rel + 1;
+            lines.push(self.bytes[start..end].to_vec());
+            start = end;
+        }
+
+        if start > 0 {
+            self.bytes.drain(..start);
+        }
+
+        if self.bytes.len() >= MAX_PENDING_BYTES {
+            self.bytes.clear();
+            self.discarding = true;
+        }
+
+        lines
     }
 }
 
@@ -198,15 +232,30 @@ pub fn run(backend: Backend) -> io::Result<()> {
         match poll.wait()? {
             BUS => guard.bus_ready()?,
             MONITOR => {
-                let lines = monitor.read()?;
-                guard.links_changed(&lines);
+                let batch = monitor.read()?;
+                if batch.closed {
+                    return Err(io::ErrorKind::UnexpectedEof.into());
+                }
+
+                guard.links_changed(&batch.lines);
             }
             JOURNAL => {
-                for line in journal.read()? {
+                let batch = journal.read()?;
+                // Close access before accounting for the final records on EOF.
+                if batch.closed {
+                    apply(backend, &firewall::close_allows(backend))?;
+                }
+
+                for line in batch.lines {
                     match refusal::record(&line) {
-                        Some(refusal) => guard.refused(&refusal)?,
+                        Some(refusal) if !batch.closed => guard.refused(&refusal)?,
+                        Some(_) => {}
                         None => guard.journal(&line),
                     }
+                }
+
+                if batch.closed {
+                    return Err(io::ErrorKind::UnexpectedEof.into());
                 }
             }
             CHECK_NOTICE => {
@@ -241,17 +290,37 @@ mod tests {
 
     #[test]
     fn take_lines_drains_complete_lines_and_drops_oversized_partial() {
-        let mut pending = b"first\nsecond\npartial".to_vec();
-        let lines = take_lines(&mut pending);
+        let mut pending = PendingLines {
+            bytes: b"first\nsecond\npartial".to_vec(),
+            ..Default::default()
+        };
+        let lines = pending.take_lines();
         assert_eq!(lines, vec![b"first\n".to_vec(), b"second\n".to_vec()]);
-        assert_eq!(pending, b"partial");
+        assert_eq!(pending.bytes, b"partial");
 
-        let mut at_limit = vec![b'x'; MAX_PENDING_BYTES];
-        assert!(take_lines(&mut at_limit).is_empty());
-        assert!(at_limit.is_empty());
+        for size in [MAX_PENDING_BYTES, MAX_PENDING_BYTES + 1] {
+            let mut pending = PendingLines {
+                bytes: vec![b'x'; size],
+                ..Default::default()
+            };
+            assert!(pending.take_lines().is_empty());
+            assert!(pending.bytes.is_empty());
+        }
+    }
 
-        let mut huge = vec![b'x'; MAX_PENDING_BYTES + 1];
-        assert!(take_lines(&mut huge).is_empty());
-        assert!(huge.is_empty());
+    #[test]
+    fn oversized_record_is_discarded_through_its_newline() {
+        let mut pending = PendingLines::default();
+        let oversized = vec![b'x'; MAX_PENDING_BYTES];
+        let mut stream = oversized.as_slice();
+        for _ in 0..MAX_PENDING_BYTES.div_ceil(MAX_READ_PER_WAKE) {
+            assert!(pending.read(&mut stream).unwrap().lines.is_empty());
+        }
+
+        let next = b"oversized record tail\nnext record\n";
+        // Keep the stream open after the next record, as with a following journal.
+        let mut stream = next.as_slice().chain(io::repeat(b'y'));
+        let lines = pending.read(&mut stream).unwrap().lines;
+        assert_eq!(lines, vec![b"next record\n".to_vec()]);
     }
 }
