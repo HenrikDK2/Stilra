@@ -1,6 +1,6 @@
 //! The root service. It sleeps in epoll on the system bus (NetworkManager),
 //! `ip monitor` (links, addresses, neighbours), the journal (Samba's sign-in
-//! audit and the connection check), ZeroTier's saved network configurations,
+//! audit), connection-check notices, ZeroTier's saved network configurations,
 //! signals and the answers of name lookups and router proofs. No timers:
 //! idle means no wakeups.
 mod aging;
@@ -27,7 +27,7 @@ use std::{
 use stilra_share_guard::firewall::{self, Backend};
 use stilra_sys::event::{Poll, Signals};
 
-use super::tools;
+use super::{check_notice, tools};
 use state::Guard;
 
 const BUS: u64 = 1;
@@ -40,6 +40,7 @@ const NAMES: u64 = 7;
 const PROBES: u64 = 8;
 const RETRY: u64 = 9;
 const PROBE_RETRY: u64 = 10;
+const CHECK_NOTICE: u64 = 11;
 const SIGUSR1: u32 = 10;
 
 /// Empty every set; nothing shared means nothing allowed.
@@ -148,6 +149,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
     let mut signals = Signals::new()?;
     let poll = Poll::new()?;
     let mut guard = Guard::start(backend)?;
+    let notices = check_notice::listen()?;
     let mut monitor = Lines::spawn(
         option_env!("STILRA_IP"),
         &["-o", "monitor", "link", "address", "neigh"],
@@ -170,6 +172,7 @@ pub fn run(backend: Backend) -> io::Result<()> {
     poll.watch(guard.bus.as_fd(), BUS)?;
     poll.watch(monitor.out.as_fd(), MONITOR)?;
     poll.watch(journal.out.as_fd(), JOURNAL)?;
+    poll.watch(notices.as_fd(), CHECK_NOTICE)?;
     poll.watch(signals.as_fd(), SIGNAL)?;
     poll.watch(signals.termination.as_fd(), STOP)?;
     let mut zerotier = zerotier_files::ZeroTierFiles::new()?;
@@ -195,6 +198,11 @@ pub fn run(backend: Backend) -> io::Result<()> {
                         None => guard.journal(&line),
                     }
                 }
+            }
+            CHECK_NOTICE => {
+                check_notice::receive(&notices, |account, source, notify| {
+                    guard.new_device(account, source, notify);
+                })?;
             }
             SIGNAL => {
                 if signals.read()?.0 == SIGUSR1 {
