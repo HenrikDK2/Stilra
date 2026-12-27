@@ -38,7 +38,11 @@ impl Uploads<'_> {
         target: Area,
         spec: BlurSpec,
     ) -> Result<bool> {
-        if !spec.smooth || spec.scale != 4 || self.canvas.dmabufs.binding(texture).is_some() {
+        if !spec.smooth
+            || spec.scale != 4
+            || self.canvas.hdr_params.is_some()
+            || self.canvas.dmabufs.binding(texture).is_some()
+        {
             return Ok(false);
         }
         let Some(texture) = self.canvas.textures.get(&texture) else {

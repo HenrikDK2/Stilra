@@ -2,7 +2,9 @@
 //! transforms, legacy pass-mismatch guards, and non-finite input rejection.
 use super::{canvas, full, hdr_params, hdr_to_sdr_color, pq_to_hdr_color};
 use std::io::ErrorKind;
-use stilra_sys_vulkan::vk::{Area, CapturePlanes, ColorQuad, HdrPostCapture, HdrSceneSubmit};
+use stilra_sys_vulkan::vk::{
+    Area, BlurSpec, CapturePlanes, ColorQuad, HdrPostCapture, HdrSceneSubmit,
+};
 
 #[test]
 fn hdr_layer_capture_patch_converts_through_hdr_to_sdr_at_patch_offset() {
@@ -192,4 +194,49 @@ fn hdr_scene_rejects_non_finite_matrix_and_opacity() {
             .expect_err("non-finite opacity must be rejected");
         assert_eq!(err.kind(), ErrorKind::InvalidInput);
     }
+}
+
+#[test]
+fn blur_opaque_into_returns_false_when_hdr_scene_is_active() {
+    let Some(mut canvas) = canvas(64, 64) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+
+    let area = full(64, 64);
+    let spec = BlurSpec {
+        scale: 4,
+        sigma: 1.5,
+        reach: 4,
+        frost: 0,
+        smooth: true,
+    };
+    let params = hdr_params(203.0, 1000.0);
+
+    let mut uploads = canvas.uploads().unwrap();
+    uploads.texture(1, area.width, area.height, false).unwrap();
+    let pixels = vec![128u8; (area.width * area.height * 4) as usize];
+    uploads.write(1, area, &pixels, &[]).unwrap();
+    uploads.blur_cache(2, area, spec).unwrap();
+
+    // While an HDR scene is active, opaque BGRA8 textures must take the normal
+    // layer -> BLIT_HDR -> blur_into path instead of entering blur.frag raw.
+    uploads.set_hdr_scene(Some(params)).unwrap();
+    assert!(
+        !uploads
+            .blur_opaque_into(2, (1, area), area, area, spec)
+            .unwrap()
+    );
+    assert!(uploads.cached(2, spec).is_none());
+
+    // Clearing HDR scene mode restores the fast path for the exact same input.
+    uploads.set_hdr_scene(None).unwrap();
+    assert!(
+        uploads
+            .blur_opaque_into(2, (1, area), area, area, spec)
+            .unwrap()
+    );
+    assert!(uploads.cached(2, spec).is_some());
+
+    drop(uploads.paint().submit().unwrap());
+    canvas.completed().unwrap();
 }
