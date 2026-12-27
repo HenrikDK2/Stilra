@@ -8,6 +8,7 @@ use stilra_json::{Value, parse};
 use stilra_samba_admin::{attempt::Reason, devices::Device};
 
 pub const CHECK_IDENTIFIER: &str = "stilra-share-check";
+pub const AUTHENTICATION_PREFIX: &str = "JSON Authentication: ";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
@@ -103,7 +104,7 @@ pub fn remote(text: &str) -> Option<IpAddr> {
 /// Samba's audit text is `JSON Authentication: {…}` (audit_logging.c). Other
 /// smbd messages may quote what a client sent, so a record must start there.
 fn samba(message: &str) -> Option<Event> {
-    let json = message.trim_start().strip_prefix("JSON Authentication: ")?;
+    let json = message.trim_start().strip_prefix(AUTHENTICATION_PREFIX)?;
     let record = parse(json.as_bytes()).ok()?;
     if record.get("type").as_str()? != "Authentication" {
         return None;

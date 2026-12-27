@@ -505,14 +505,19 @@ in pkgs.testers.runNixOSTest {
         neighbours = "ip -j neighbour show"
         photos = "jq -e '.shares.photos | length > 0' /run/stilra-share-guard/allowed.json >/dev/null"
         pinned = []
+        sample_window = f"--since=@{quote(since)}"
+        wake_sources = (
+            f"awk '/^(eventfd-count|clockid|ticks|it_value):/ {{print FILENAME, $0}}' /proc/{pid}/fdinfo/*"
+        )
+        sources_before = ""
 
         def guard_sample():
-            data = server.succeed(f"cat /proc/{pid}/stat /proc/{pid}/status")
-            stat, _, status = data.partition("\n")
+            data = server.succeed(f"date +%s.%N; cat /proc/{pid}/stat /proc/{pid}/status")
+            observed, stat, status = data.split("\n", 2)
             start = stat.rsplit(")", 1)[1].split()[19]
             switches = re.findall(r"ctxt_switches:\s+(\d+)", status)
             assert len(switches) == 2, "Share guard context-switch counters are missing"
-            return start, sum(map(int, switches))
+            return observed, start, tuple(map(int, switches))
 
         def verify_fixture_neighbours(expected):
             entries = json.loads(server.succeed(neighbours, timeout=timedelta(seconds=5)))
@@ -555,25 +560,36 @@ in pkgs.testers.runNixOSTest {
                 f"{neighbours} | jq -e 'all(.[]; (.state | length > 0) and "
                 'all(.state[]; IN("STALE", "PERMANENT", "NOARP", "FAILED")))\' >/dev/null && '
                 f"{ALLOWED} && {photos} && systemctl is-active --quiet samba-smbd.service && "
+                f"! grep -shExq 'share-names|share-anchor' /proc/{pid}/task/*/comm && "
                 f"grep -Exq 'do_epoll_wait|ep_poll' /proc/{pid}/wchan",
                 timeout=timedelta(seconds=15),
             )
-            started, before = guard_sample()
+            sources_before = server.succeed(wake_sources, timeout=timedelta(seconds=5)).strip()
+            sample_start, started, before = guard_sample()
             server.sleep(30)
-            ended, after = guard_sample()
+            sample_end, ended, after = guard_sample()
+            sample_window = f"--since=@{quote(sample_start)} --until=@{quote(sample_end)}"
             assert guard_pid() == pid and ended == started, "Share guard restarted during the idle sample"
             verify_fixture_neighbours(expected)
             server.succeed(f"{ALLOWED} && {photos} && systemctl is-active --quiet samba-smbd.service")
             rss = server.succeed(f"grep VmRSS /proc/{pid}/status").strip()
-            print(f"guard idle context switches in 30 s: {after - before}; {rss}")
-            assert after - before == 0, "the idle guard woke up"
+            voluntary, involuntary = (end - start for start, end in zip(before, after, strict=True))
+            print(f"guard idle context switches in 30 s: {voluntary} voluntary, {involuntary} involuntary; {rss}")
+            assert voluntary == 0 and involuntary == 0, "the idle guard woke up"
         except Exception:
+            if sources_before:
+                print(f"Guard timers and eventfds before sample:\n{sources_before}")
+            journal = f"journalctl -b {sample_window} -o json --no-pager"
+            count_records = quote(
+                '{records: length, relevant: (map(select(.MESSAGE | strings | contains($marker))) | length)}'
+            )
             evidence = (
                 ("SMB sessions", f"{sessions} | jq '.sessions | length'"),
                 ("Neighbour states by device", f"{neighbours} | jq -c '[.[] | {{dev, state}}] | group_by(.) | map(.[0] + {{count: length}})'"),
                 ("Guard wait and counters", f"cat /proc/{pid}/wchan; grep -E '^(State|Threads|.*ctxt_switches):' /proc/{pid}/status"),
-                ("Samba journal records", f"journalctl -b --since=@{quote(since)} -u samba-smbd.service -o json --no-pager | wc -l"),
-                ("Kernel journal records", f"journalctl -b --since=@{quote(since)} -k -o json --no-pager | wc -l"),
+                ("Guard timers and eventfds after sample", wake_sources),
+                ("Samba journal records", f"{journal} _SYSTEMD_UNIT=samba-smbd.service | jq -sc --arg marker 'JSON Authentication: ' {count_records}"),
+                ("Kernel journal records", f"{journal} _TRANSPORT=kernel | jq -sc --arg marker 'stilra-share refused: ' {count_records}"),
             )
             for label, command in evidence:
                 try:
