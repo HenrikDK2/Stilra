@@ -35,13 +35,22 @@ fn crowded_prefix_keeps_a_file_without_displacing_the_leading_folder() {
         let parent = || Parent::new(dir, &scores);
         for i in 0..=12 {
             if i == index {
-                ranked.consider(Quality::Prefix, parent, EntryKind::File, || {
-                    dir.join("nvforever-launcher")
-                });
+                ranked.consider(
+                    Quality::Prefix,
+                    parent,
+                    EntryKind::File,
+                    "nvforever-launcher".len(),
+                    || dir.join("nvforever-launcher"),
+                );
             } else {
-                ranked.consider(Quality::Prefix, parent, EntryKind::Directory, || {
-                    dir.join(format!("nvforever-{i}"))
-                });
+                let folder = format!("nvforever-{i}");
+                ranked.consider(
+                    Quality::Prefix,
+                    parent,
+                    EntryKind::Directory,
+                    folder.len(),
+                    || dir.join(&folder),
+                );
             }
         }
         let paths: Vec<_> = ranked.paths().collect();
@@ -179,4 +188,64 @@ fn recent_visible_paths_can_extend_seek_beyond_its_indexed_roots() {
         ranked.paths().map(|hit| &hit.path).collect::<Vec<_>>(),
         [&outside]
     );
+}
+
+#[test]
+fn seek_and_recursive_walk_agree_on_accents_stem_word_prefix_acronym_and_segments() {
+    use crate::{
+        path_search::{self, Event, Normalization, Policy},
+        search::files::FileNames,
+    };
+    use std::fs;
+    use stilra_test::Sandbox;
+
+    let fixture = Sandbox::new("shared-rank-rich");
+    let root = fixture.path();
+    for file in [
+        "documents/2026/report.pdf",
+        "documents/2026/report-2026-backup.zip",
+        "documents/2026/my-report.pdf",
+        "documents/2026/MyReport.txt",
+        "documents/2026/preportable.txt",
+        "documents/2026/FooBar.txt",
+        "documents/2026/Café.txt",
+        "documents/2026/résumé.pdf",
+    ] {
+        let file = root.join(file);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"sample").unwrap();
+    }
+
+    let scores = Scores::default();
+    let mut seek = FileNames::recording(vec![(root.to_owned(), true)]);
+    while !seek.complete() {
+        seek.advance(16);
+    }
+
+    for text in ["report", "doc/rep", "fb", "cafe", "resume"] {
+        let mut ranked = Ranked::new(16, &scores);
+        seek.matches(0..seek.len(), &Query::new(text), &mut ranked);
+        let mut recursive = Vec::new();
+        let policy = Policy {
+            hidden: false,
+            normalization: Normalization::Fold(path_search::fold::fold),
+            activity: None,
+        };
+        path_search::scan(
+            [root.to_owned()],
+            text,
+            policy,
+            || false,
+            |event| {
+                if let Event::Match(hit, _) = event {
+                    recursive.push(hit);
+                }
+            },
+        )
+        .unwrap();
+        recursive.sort_unstable();
+        let seek_paths: Vec<_> = ranked.paths().map(|hit| hit.path.as_path()).collect();
+        let walk_paths: Vec<_> = recursive.iter().map(|hit| hit.path.as_path()).collect();
+        assert_eq!(seek_paths, walk_paths, "{text}");
+    }
 }

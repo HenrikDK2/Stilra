@@ -3,17 +3,19 @@
 use std::{
     fs::FileType,
     io,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
+pub(crate) mod fold;
+mod parent;
 mod query;
 mod typo;
 pub(crate) mod walk;
+mod words;
 
-pub(crate) use query::{Quality, Query, Rank};
-pub(crate) use typo::letters;
-use walk::Directory;
+pub use query::{DesktopFields, Quality, Query, Rank};
+pub use typo::letters;
+pub use walk::{DirReader, TreeWalker};
 
 /// The directory entry's own type. Links are results and are never traversed below a root.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -46,7 +48,7 @@ pub enum Normalization {
 }
 
 impl Normalization {
-    fn apply(self, text: &str) -> String {
+    pub(crate) fn apply(self, text: &str) -> String {
         match self {
             Self::Lowercase => text.to_lowercase(),
             Self::Fold(fold) => fold(text),
@@ -67,12 +69,18 @@ pub struct Policy<'a> {
     pub activity: Option<&'a dyn Fn(&Path) -> Activity>,
 }
 
-/// A match ordered by quality, activity, directory preference, depth and native path.
+/// A match ordered by quality, activity, directory preference, depth, folded length and native path.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Match {
     rank: Rank,
     pub path: PathBuf,
     pub kind: EntryKind,
+}
+
+impl Match {
+    pub fn new(rank: Rank, path: PathBuf, kind: EntryKind) -> Self {
+        Self { rank, path, kind }
+    }
 }
 
 pub struct Metadata {
@@ -107,28 +115,27 @@ pub fn scan(
     mut cancelled: impl FnMut() -> bool,
     mut receive: impl FnMut(Event),
 ) -> io::Result<()> {
-    let normalized = policy.normalization.apply(text.trim());
-    let query = Query::with_normalization(&normalized, policy.normalization);
-    if normalized.is_empty() {
+    let query = Query::with_normalization(text, policy.normalization);
+    if query.is_empty() {
         return Ok(());
     }
 
-    let mut pending: Vec<_> = roots.into_iter().map(Directory::root).collect();
-    while let Some(directory) = pending.pop() {
+    let mut walker = TreeWalker::new(roots, policy.hidden);
+    while let Some(step) = walker.next_dir() {
         check(&mut cancelled)?;
-        let mut reader = match directory.open().and_then(walk::Reader::open) {
-            Ok(reader) => reader,
-            Err(error) => {
-                receive(Event::Unreadable(directory.path, error));
+        let mut dir = match step {
+            Ok(dir) => dir,
+            Err((path, error)) => {
+                receive(Event::Unreadable(path, error));
                 continue;
             }
         };
 
-        let included = query.includes_parent(&directory.path);
-        let depth = directory.path.components().count();
+        let included = query.includes_parent_in(dir.path(), dir.root());
+        let depth = dir.depth();
         loop {
             check(&mut cancelled)?;
-            let Some(entry) = reader.next(policy.hidden) else {
+            let Some(entry) = dir.next_entry() else {
                 break;
             };
 
@@ -136,34 +143,32 @@ pub fn scan(
                 Ok(Some(entry)) => entry,
                 Ok(None) => continue,
                 Err(error) => {
-                    receive(Event::Unreadable(directory.path.clone(), error));
+                    receive(Event::Unreadable(dir.path().to_owned(), error));
                     continue;
                 }
             };
 
             if kind == EntryKind::Directory {
-                pending.push(directory.child(&name, &reader.handle));
+                walker.push_child(&dir, &name);
             }
 
             if included {
                 let folded = policy.normalization.apply(&name.to_string_lossy());
                 if query.could_match(letters(&folded))
-                    && let Some(quality) = query.path_name(kind, &folded)
+                    && let Some(quality) = query.path_name(kind, &folded, &name)
                 {
-                    let path = directory.path.join(&name);
+                    let path = dir.path().join(&name);
                     let activity = policy
                         .activity
                         .map_or_else(Activity::default, |get| get(&path));
-                    let rank = Rank::new(quality, activity, kind, depth);
-                    let metadata = reader.metadata(&name).map(|metadata| Metadata {
-                        size: metadata.len(),
-                        modified: (metadata.mtime() >= 0).then(|| metadata.mtime()),
-                    });
-                    receive(Event::Match(Match { rank, path, kind }, metadata));
+                    let rank = Rank::new(quality, activity, kind, depth, folded.len());
+                    let metadata = dir.metadata(&name);
+                    receive(Event::Match(Match::new(rank, path, kind), metadata));
                 }
             }
         }
     }
+
     Ok(())
 }
 

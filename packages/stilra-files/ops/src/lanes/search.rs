@@ -1,21 +1,29 @@
 use std::{
-    collections::BTreeMap,
     io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::TrySendError,
     },
 };
 
 use files_core::{Kind, SearchRow};
 use stilra_app_runtime::{Lane, WorkerPool};
-use stilra_desktop_search::path_search::{
-    self, EntryKind, Event, Match, Metadata, Normalization, Policy,
+use stilra_desktop_search::{
+    path_search::{Activity, EntryKind, Match, Metadata, Query},
+    search::{Scores, Usage},
 };
 
 use super::Reply;
+
+mod arena;
+mod cache;
+mod desktop;
+mod stream;
+
+use cache::TreeCache;
+use stream::RunParams;
 
 pub struct SearchRequest {
     pub token: u64,
@@ -23,6 +31,7 @@ pub struct SearchRequest {
     pub query: String,
     pub hidden: bool,
     pub publish_first: bool,
+    pub refresh: bool,
 }
 
 pub struct SearchUpdate {
@@ -35,7 +44,9 @@ pub struct SearchUpdate {
 #[derive(Default)]
 struct Pending {
     token: AtomicU64,
+    invalidate_cache: AtomicBool,
     request: Mutex<Option<SearchRequest>>,
+    cache: Mutex<Option<TreeCache>>,
 }
 
 pub(super) struct SearchLane {
@@ -51,10 +62,23 @@ impl SearchLane {
             let request = next.request.lock().unwrap().take();
             let reply = request.and_then(|request| {
                 let token = request.token;
-                request.run(
+                let mut cache = next.cache.lock().unwrap();
+                if next.invalidate_cache.swap(false, Ordering::AcqRel) {
+                    *cache = None;
+                }
+
+                let update = request.run_with_cache(
+                    &mut cache,
                     || next.token.load(Ordering::Acquire) != token,
                     |update| report(Reply::Search(Some(update))),
-                )
+                );
+                if next.invalidate_cache.swap(false, Ordering::AcqRel)
+                    || cache.as_ref().is_some_and(|tree| tree.capped)
+                {
+                    *cache = None;
+                }
+
+                update
             });
             Reply::Search(reply)
         })?;
@@ -80,7 +104,11 @@ impl SearchLane {
 
     pub(super) fn cancel(&self) {
         self.pending.token.store(0, Ordering::Release);
+        self.pending.invalidate_cache.store(true, Ordering::Release);
         self.pending.request.lock().unwrap().take();
+        if let Ok(mut cache) = self.pending.cache.try_lock() {
+            *cache = None;
+        }
     }
 }
 
@@ -91,64 +119,61 @@ impl Drop for SearchLane {
 }
 
 impl SearchRequest {
-    fn run(
+    fn run_with_cache(
         self,
+        cache: &mut Option<TreeCache>,
+        cancelled: impl FnMut() -> bool,
+        report: impl FnMut(SearchUpdate),
+    ) -> Option<SearchUpdate> {
+        let scores = Scores::load();
+        self.run_with(
+            cache,
+            &|path| scores.get(Usage::Path(path)),
+            &|dir| scores.used_in(dir),
+            cancelled,
+            report,
+        )
+    }
+
+    fn run_with(
+        self,
+        cache: &mut Option<TreeCache>,
+        activity: &dyn Fn(&Path) -> Activity,
+        used_in: &dyn Fn(&Path) -> bool,
         mut cancelled: impl FnMut() -> bool,
         mut report: impl FnMut(SearchUpdate),
     ) -> Option<SearchUpdate> {
-        let mut matches = BTreeMap::new();
-        let mut unreadable = 0;
-        let policy = Policy {
-            hidden: self.hidden,
-            normalization: Normalization::Fold(stilra_os_files::filename::fold_for_search),
-            activity: None,
-        };
-        let result =
-            path_search::scan(
-                [self.root],
-                &self.query,
-                policy,
-                &mut cancelled,
-                |event| match event {
-                    Event::Match(hit, metadata) => {
-                        let metadata = metadata.inspect_err(|_| unreadable += 1).ok();
-                        if matches.is_empty() && self.publish_first {
-                            report(SearchUpdate {
-                                token: self.token,
-                                rows: vec![search_row(hit.clone(), metadata.as_ref())],
-                                scanning: true,
-                                unreadable,
-                            });
-                        }
-
-                        matches.insert(hit, metadata);
-                    }
-                    Event::Unreadable(_, _) => unreadable += 1,
-                },
-            );
-        if result.is_err() || cancelled() {
-            return None;
+        let query = Query::new(&self.query);
+        if query.is_empty() {
+            return Some(SearchUpdate {
+                token: self.token,
+                rows: Vec::new(),
+                scanning: false,
+                unreadable: 0,
+            });
         }
 
-        let mut rows = Vec::with_capacity(matches.len());
-        for (hit, metadata) in matches {
-            if cancelled() {
-                return None;
-            }
-
-            rows.push(search_row(hit, metadata.as_ref()));
+        if self.refresh
+            || !cache
+                .as_ref()
+                .is_some_and(|tree| tree.matches_session(&self.root, self.hidden))
+        {
+            *cache = Some(TreeCache::new(self.root.clone(), self.hidden));
         }
 
-        Some(SearchUpdate {
+        let tree = cache.as_mut().expect("session cache initialized");
+        let params = RunParams {
             token: self.token,
-            rows,
-            scanning: false,
-            unreadable,
-        })
+            publish_first: self.publish_first,
+            query: &query,
+            activity,
+            used_in,
+        };
+        tree.execute(&params, &mut cancelled, &mut report)
     }
 }
 
-fn search_row(hit: Match, metadata: Option<&Metadata>) -> SearchRow {
+pub(super) fn search_row(hit: Match, metadata: Option<&Metadata>) -> SearchRow {
     SearchRow {
         path: hit.path,
         kind: match hit.kind {

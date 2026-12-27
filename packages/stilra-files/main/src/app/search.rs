@@ -93,6 +93,7 @@ impl App {
             return;
         }
 
+        let was_active = self.search.active();
         let started_ns = stilra_sys::time::monotonic_ns();
         let request = SearchRequest {
             token: next_token(),
@@ -100,6 +101,7 @@ impl App {
             query: query.to_owned(),
             hidden: self.settings.hidden,
             publish_first: !keep_results,
+            refresh: keep_results || !was_active,
         };
         let token = request.token;
         let root = request.root.clone();
@@ -110,7 +112,7 @@ impl App {
         }
 
         self.invalidate_search_gestures();
-        if !self.search.active() {
+        if !was_active {
             self.navigation.interrupt_metadata();
             self.navigation.folder_sizes.invalidate(None);
             self.search.local = Some(FolderView {
@@ -118,13 +120,14 @@ impl App {
                 scroll: self.list.scroll,
                 entries: std::mem::take(&mut self.list.entries),
             });
-        }
-
-        if !keep_results {
             self.dismiss_name();
             self.list.reset(Entries::default());
             self.list.search_root = Some(root);
             self.reset_thumbnails();
+        } else if !keep_results {
+            // Keep existing search rows until the new token's first update arrives.
+            self.dismiss_name();
+            self.list.search_root = Some(root);
         }
 
         self.search.token = Some(token);

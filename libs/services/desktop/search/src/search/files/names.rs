@@ -44,9 +44,9 @@ impl Name {
         if text.is_ascii() {
             folded[at..].make_ascii_lowercase();
         } else {
-            let lowercase = folded[at..].to_lowercase();
+            let normalized = crate::path_search::fold::fold(&folded[at..]);
             folded.truncate(at);
-            folded.push_str(&lowercase);
+            folded.push_str(&normalized);
         }
 
         let letters = letters(&folded[at..]);
@@ -194,7 +194,7 @@ mod tests {
         names.push_stored(2..11, EntryKind::File);
         names.push_stored(13..22, EntryKind::Directory);
         let invalid = OsStr::from_bytes(b"\xffA");
-        for name in ["new.txt", "New", "ÉCOLE"] {
+        for name in ["new.txt", "New", "ÉCOLE", "Café", "résumé"] {
             names.push(OsStr::new(name), EntryKind::File);
         }
 
@@ -205,7 +205,9 @@ mod tests {
             ("Upper.TXT", "upper.txt", true),
             ("new.txt", "new.txt", false),
             ("New", "new", false),
-            ("ÉCOLE", "école", false),
+            ("ÉCOLE", "ecole", false),
+            ("Café", "cafe", false),
+            ("résumé", "resume", false),
         ];
         assert_eq!(names.len(), expected.len() + 1);
         let mut listed = names.range(0..names.len());

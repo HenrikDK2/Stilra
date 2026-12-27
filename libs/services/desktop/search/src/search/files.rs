@@ -1,4 +1,11 @@
-use std::{cell::LazyCell, collections::HashMap, fs::File, ops::Range, path::PathBuf, sync::Arc};
+use std::{
+    cell::LazyCell,
+    collections::{HashMap, VecDeque},
+    fs::File,
+    ops::Range,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use stilra_os_api::xdg;
 
@@ -17,9 +24,10 @@ use names::Names;
 
 /// Incrementally index basenames, sharing each indexed directory path among its entries.
 pub(super) struct FileNames {
+    roots: Vec<PathBuf>,
     directories: Vec<Directory>,
-    pending: Vec<Scan>,
-    reading: Option<(Source, Scan)>,
+    pending: VecDeque<Scan>,
+    reading: Option<(Source, Scan, Arc<walk::Root>)>,
     names: Names,
     cache: Option<persist::Persist>,
 }
@@ -70,16 +78,18 @@ impl FileNames {
                 })
             });
         }
+
         home.into_iter()
             .map(|path| (path, true))
-            .chain(steam.into_iter().rev().map(|path| (path, false)))
+            .chain(steam.into_iter().map(|path| (path, false)))
             .collect()
     }
 
     fn walk(roots: Vec<(PathBuf, bool)>, record: bool) -> Self {
-        let paths = roots.iter().map(|(path, _)| path.clone()).collect();
+        let paths: Vec<PathBuf> = roots.iter().map(|(path, _)| path.clone()).collect();
         let pending = roots
             .into_iter()
+            .filter(|(path, _)| !walk::is_virtual_fs(path))
             .map(|(path, visible)| Scan {
                 directory: walk::Directory::root(path),
                 scope: if visible {
@@ -91,6 +101,7 @@ impl FileNames {
             .collect();
 
         Self {
+            roots: paths.clone(),
             directories: Vec::new(),
             pending,
             reading: None,
@@ -114,10 +125,11 @@ impl FileNames {
 
     pub(super) fn advance(&mut self, budget: usize) {
         for _ in 0..budget {
-            let Some((source, scan)) = &mut self.reading else {
-                let Some(directory) = self.pending.pop() else {
+            let Some((source, scan, root)) = &mut self.reading else {
+                let Some(directory) = self.pending.pop_front() else {
                     break;
                 };
+
                 self.reading = self.open(directory);
                 continue;
             };
@@ -140,6 +152,7 @@ impl FileNames {
                         {
                             *state = State::Unsettled;
                         }
+
                         continue;
                     }
                     Some(Ok(_)) => continue,
@@ -149,22 +162,28 @@ impl FileNames {
                         self.reading = None;
                         continue;
                     };
+
                     (self.names.push_stored(place, kind), &*handle)
                 }
             };
 
             if visible_tree && name.is_directory() {
-                self.pending.push(Scan {
-                    directory: scan.directory.child(name.original(), handle),
-                    scope: Scope::VisibleTree,
-                });
+                let child_path = scan.directory.path.join(name.original());
+                if !walk::is_virtual_fs(&child_path) {
+                    let parent =
+                        (self.pending.len() < walk::MAX_BUFFERED_PARENTS).then_some(handle);
+                    self.pending.push_back(Scan {
+                        directory: scan.directory.child(name.original(), root, parent),
+                        scope: Scope::VisibleTree,
+                    });
+                }
             }
         }
     }
 
     /// Start reading from a cached listing while its stamp holds, else from the open directory.
-    fn open(&mut self, scan: Scan) -> Option<(Source, Scan)> {
-        let handle = scan.directory.open().ok()?;
+    fn open(&mut self, scan: Scan) -> Option<(Source, Scan, Arc<walk::Root>)> {
+        let (handle, root) = scan.directory.open().ok()??;
         let path = &scan.directory.path;
         if let Some(persist) = &mut self.cache {
             let state = State::opened(&handle, false);
@@ -173,17 +192,17 @@ impl FileNames {
             {
                 persist.states.push(known);
                 self.enter(path.clone());
-                return Some((Source::Known(entries, handle), scan));
+                return Some((Source::Known(entries, handle), scan, root));
             }
 
             let reader = walk::Reader::open(handle).ok()?;
             persist.states.push(state);
             self.enter(path.clone());
-            Some((Source::Disk(reader), scan))
+            Some((Source::Disk(reader), scan, root))
         } else {
             let reader = walk::Reader::open(handle).ok()?;
             self.enter(path.clone());
-            Some((Source::Disk(reader), scan))
+            Some((Source::Disk(reader), scan, root))
         }
     }
 
@@ -202,7 +221,14 @@ impl FileNames {
         self.directories[index].first..next.map_or(self.names.len(), |next| next.first)
     }
 
-    pub(super) fn matches(&self, range: Range<usize>, query: &Query<'_>, ranked: &mut Ranked<'_>) {
+    fn root_for(&self, directory: &Path) -> Option<&Path> {
+        self.roots
+            .iter()
+            .find(|root| directory.starts_with(root))
+            .map(PathBuf::as_path)
+    }
+
+    pub(super) fn matches(&self, range: Range<usize>, query: &Query, ranked: &mut Ranked<'_>) {
         let scores = ranked.scores();
         let entered = |directory: &Directory| directory.first <= range.start;
         let first = self.directories.partition_point(entered).saturating_sub(1);
@@ -214,18 +240,24 @@ impl FileNames {
                 break;
             }
 
-            if !query.includes_parent(&directory.path) {
+            let included = match self.root_for(&directory.path) {
+                Some(root) => query.includes_parent_in(&directory.path, root),
+                None => query.includes_parent(&directory.path),
+            };
+            if !included {
                 continue;
             }
-            let parent = LazyCell::new(|| Parent::new(&directory.path, scores));
 
+            let parent = LazyCell::new(|| Parent::new(&directory.path, scores));
             let names = names.start.max(range.start)..names.end.min(range.end);
 
             for name in self.names.range(names) {
                 if !query.could_match(name.letters()) {
                     continue;
                 }
-                let Some(quality) = query.path_name(name.kind(), name.searched()) else {
+
+                let searched = name.searched();
+                let Some(quality) = query.path_name(name.kind(), searched, name.original()) else {
                     continue;
                 };
 
@@ -233,6 +265,7 @@ impl FileNames {
                     quality,
                     || *parent,
                     name.kind(),
+                    searched.len(),
                     || directory.path.join(name.original()),
                 );
             }

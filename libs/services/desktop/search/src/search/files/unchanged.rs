@@ -5,14 +5,16 @@
 //! that moved.
 
 use std::{
+    collections::VecDeque,
     ffi::{OsStr, OsString},
+    io,
     path::Path,
 };
 
 use super::Scope;
 use crate::path_search::{
     EntryKind,
-    walk::{Directory, Reader},
+    walk::{self, Directory, Reader},
 };
 use crate::search::{
     cache::State,
@@ -39,14 +41,21 @@ impl Place<'_> {
         }
     }
 
-    fn open(&self) -> std::io::Result<Reader> {
+    fn open(&self) -> io::Result<Reader> {
         let parent = Directory::root(self.parent.to_path_buf());
+        let (handle, root) = parent
+            .open()?
+            .ok_or_else(|| io::Error::from(io::ErrorKind::PermissionDenied))?;
         let directory = if let Some(name) = self.name {
-            parent.child(name, &parent.open()?)
+            parent.child(name, &root, Some(&handle))
         } else {
-            parent
+            return Reader::open(handle);
         };
-        Reader::open(directory.open()?)
+
+        let (child_handle, _) = directory
+            .open()?
+            .ok_or_else(|| io::Error::from(io::ErrorKind::PermissionDenied))?;
+        Reader::open(child_handle)
     }
 
     fn readable(&self) -> bool {
@@ -60,8 +69,9 @@ pub(super) fn unchanged(roots: &[(std::path::PathBuf, bool)], blob: &[u8]) -> Op
     let paths = roots.iter().map(|(path, _)| path.as_path());
     let (mut reader, count) = file_cache::directories(blob, paths)?;
     let mut left = count;
-    let mut places: Vec<_> = roots
+    let mut places: VecDeque<_> = roots
         .iter()
+        .filter(|(path, _)| !walk::is_virtual_fs(path))
         .map(|(path, visible_tree)| Place {
             parent: path,
             name: None,
@@ -71,12 +81,13 @@ pub(super) fn unchanged(roots: &[(std::path::PathBuf, bool)], blob: &[u8]) -> Op
     let mut reread = 0;
     let mut next = Header::take(&mut reader, &mut left)?;
 
-    while let Some(place) = places.pop() {
+    while let Some(place) = places.pop_front() {
         let Some(header) = next.take_if(|header| place.is(header.path)) else {
             // Not readable when the index was made. It may be now.
             if place.readable() {
                 return Some(false);
             }
+
             continue;
         };
 
@@ -91,6 +102,7 @@ pub(super) fn unchanged(roots: &[(std::path::PathBuf, bool)], blob: &[u8]) -> Op
             if reread > REREAD_LIMIT {
                 return Some(false);
             }
+
             disk = Some(entries);
         }
 
@@ -106,11 +118,14 @@ pub(super) fn unchanged(roots: &[(std::path::PathBuf, bool)], blob: &[u8]) -> Op
             }
 
             if kind == EntryKind::Directory && place.visible_tree {
-                places.push(Place {
-                    parent: header.path,
-                    name: Some(name),
-                    visible_tree: true,
-                });
+                let child = header.path.join(name);
+                if !walk::is_virtual_fs(&child) {
+                    places.push_back(Place {
+                        parent: header.path,
+                        name: Some(name),
+                        visible_tree: true,
+                    });
+                }
             }
         }
 

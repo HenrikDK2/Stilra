@@ -18,14 +18,32 @@ use stilra_sys::event::wait_readable;
 
 use super::*;
 
-fn request(token: u64, root: &Path, query: &str, hidden: bool) -> SearchRequest {
+mod session;
+
+pub(super) fn request(token: u64, root: &Path, query: &str, hidden: bool) -> SearchRequest {
     SearchRequest {
         token,
         root: root.into(),
         query: query.into(),
         hidden,
         publish_first: true,
+        refresh: false,
     }
+}
+
+pub(super) fn run_fresh(
+    req: SearchRequest,
+    cancelled: impl FnMut() -> bool,
+    report: impl FnMut(SearchUpdate),
+) -> Option<SearchUpdate> {
+    let mut cache = None;
+    req.run_with(
+        &mut cache,
+        &|_| Activity::default(),
+        &|_| false,
+        cancelled,
+        report,
+    )
 }
 
 #[test]
@@ -56,9 +74,16 @@ fn files_search_retains_all_native_rows_and_respects_the_root_and_hidden_policy(
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
     let unreadable = usize::from(fs::read_dir(&locked).is_err());
     let mut first = None;
-    let visible = request(1, &root, "report", false)
-        .run(|| false, |update| first = Some(update))
-        .unwrap();
+    let visible = run_fresh(
+        request(1, &root, "report", false),
+        || false,
+        |update| {
+            if first.is_none() {
+                first = Some(update);
+            }
+        },
+    )
+    .unwrap();
 
     fs::set_permissions(&locked, permissions).unwrap();
     assert_eq!(visible.unreadable, unreadable);
@@ -74,7 +99,7 @@ fn files_search_retains_all_native_rows_and_respects_the_root_and_hidden_policy(
     let native: Vec<_> = visible
         .rows
         .iter()
-        .filter(|row| row.path.to_string_lossy().ends_with("report�"))
+        .filter(|row| row.path.to_string_lossy().ends_with("report\u{fffd}"))
         .collect();
     assert_eq!(native.len(), 2);
     assert_ne!(native[0].path, native[1].path);
@@ -88,9 +113,7 @@ fn files_search_retains_all_native_rows_and_respects_the_root_and_hidden_policy(
             .iter()
             .any(|row| row.path == first.rows[0].path)
     );
-    let accented = request(2, &root, "REPORT CAFÉ", true)
-        .run(|| false, |_| {})
-        .unwrap();
+    let accented = run_fresh(request(2, &root, "REPORT CAFÉ", true), || false, |_| {}).unwrap();
     assert_eq!(accented.rows.len(), 14);
     assert!(
         accented
@@ -117,8 +140,7 @@ fn files_matching_orders_exact_prefix_and_substring_and_supports_typo_and_parent
     }
 
     let ask = |query| {
-        request(1, root, query, false)
-            .run(|| false, |_| {})
+        run_fresh(request(1, root, query, false), || false, |_| {})
             .unwrap()
             .rows
             .into_iter()
@@ -165,9 +187,13 @@ fn newest_request_replaces_pending_work_and_cancellation_drops_the_reply() {
 
     lane.cancel();
     assert_eq!(lane.pending.token.load(Ordering::Acquire), 0);
+    assert!(lane.pending.cache.lock().unwrap().is_none());
     assert!(
-        request(3, root, "alpha", false)
-            .run(|| true, |_| panic!("cancelled update"))
-            .is_none()
+        run_fresh(
+            request(3, root, "alpha", false),
+            || true,
+            |_| { panic!("cancelled") }
+        )
+        .is_none()
     );
 }

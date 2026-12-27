@@ -15,7 +15,7 @@ use crate::path_search::EntryKind;
 
 use super::cache::{Reader, State, cache_file, put_bytes, put_path, put_u32, store};
 
-const MAGIC: &[u8; 4] = b"SFN2";
+const MAGIC: &[u8; 4] = b"SFN3";
 const FILE: &str = "files";
 
 /// One directory of a stored index, in visit order.
