@@ -245,6 +245,7 @@ fn prior_failures_within_source_window_block_before_a_second_lockout() {
     for i in 0..prior as u64 {
         assert!(defense.failure(100 + i, source, None).is_empty());
     }
+
     let round1 = 160;
     let first = lockout_round(&mut defense, round1, source, "anna-k7f3");
     assert!(matches!(
@@ -274,6 +275,7 @@ fn advancing_past_source_window_lets_two_lockouts_disable_and_ban() {
     for i in 0..4 {
         assert!(defense.failure(100 + i, source, None).is_empty());
     }
+
     let step = SOURCE_WINDOW_SECS + 60;
     let round1 = 100 + step;
     let first = lockout_round(&mut defense, round1, source, "anna-k7f3");

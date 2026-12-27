@@ -249,10 +249,12 @@ fn reboot_reloads_permanent_lan_mac_ban_without_banning_leased_ipv4() {
             assert!(event.failed());
             last = defense.failure(at, source, None);
         }
+
         if wave == 0 {
             let [Action::Block { devices, secs }, Action::Save] = last.as_slice() else {
                 panic!("expected first wave temporary block: {last:?}");
             };
+
             record_blocks(&mut blocks, &defense.bans, source, devices, at + secs);
         } else {
             let [
@@ -269,6 +271,7 @@ fn reboot_reloads_permanent_lan_mac_ban_without_banning_leased_ipv4() {
             else {
                 panic!("expected second wave permanent MAC ban + leased IP block: {last:?}");
             };
+
             assert_eq!(banned, &[device]);
             assert_eq!(leased, &[Device::Ip(ip)]);
             assert_eq!(*secs, SOURCE_BLOCK_SECS);
