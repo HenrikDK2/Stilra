@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod attempts;
+mod check_notice;
 mod connection;
 mod daemon;
 mod dial;

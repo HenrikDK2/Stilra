@@ -264,6 +264,9 @@ in pkgs.testers.runNixOSTest {
         change(None, ["Photos", "", "", "private"])
         server.wait_for_unit("stilra-share-guard.service")
         server.wait_for_unit("samba-smbd.service")
+        server.succeed("test -S /run/stilra-share-guard/check/notices")
+        server.succeed("test \"$(stat -c '%u:%a' /run/stilra-share-guard/check)\" = 0:700")
+        server.fail("runuser -u bob -- test -x /run/stilra-share-guard/check")
 
     anna, anna_password = helper("add", "Anna", FOLDER).split()
 
@@ -407,10 +410,31 @@ in pkgs.testers.runNixOSTest {
         server.fail("nft list set inet nixos-fw stilra-ban4 | grep -q 192.168.1.3")
 
     with subtest("a second device is refused, noticed, allowed, then blocked"):
-        lan2.fail(smb(lan2, anna, anna_password))
-        server.wait_until_succeeds("ls /run/stilra-share-guard/notify/1000/*.json")
+        lan2.fail(smb(lan2, anna, anna_password), timeout=timedelta(seconds=30))
+        wait_for_owner_view(view, '[.waiting[][]] | length == 1', "the second device")
+        notice_matches = (
+            'any(.[]; . as $notice | ($owner[0].waiting[$notice.account // ""] // [])'
+            ' | index($notice.device) != null)'
+        )
+        notice_dir = "/run/stilra-share-guard/notify/1000"
+        try:
+            server.wait_until_succeeds(
+                f"jq -es --slurpfile owner {view} {quote(notice_matches)} {notice_dir}/*.json >/dev/null 2>&1",
+                timeout=timedelta(seconds=30),
+            )
+        except Exception:
+            try:
+                _, status = server.execute(
+                    "systemctl is-active stilra-share-guard.service samba-smbd.service; "
+                    f"find {notice_dir} -maxdepth 1 -name '*.json' -printf '.' 2>/dev/null | wc -c",
+                    timeout=timedelta(seconds=5),
+                )
+                print(f"Guard and Samba state, then queued notice count:\n{status}")
+            except Exception as error:
+                print(f"Could not collect device notice diagnostics ({type(error).__name__})")
+            raise
         waiting = server.succeed(
-            "runuser -u alice -- jq -r '.waiting[][0]' /var/lib/stilra-samba/owners/1000.json"
+            f"runuser -u alice -- jq -r '.waiting[][0]' {view}"
         ).strip()
         helper("pin", anna, waiting)
         lan2.succeed(smb(lan2, anna, anna_password))
