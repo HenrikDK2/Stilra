@@ -138,18 +138,66 @@ fn record_cover(state: &State, damage: Rect, uncovered: &[Rect]) {
     });
 }
 
-fn paint_preview(
-    frame: &mut Paint<'_>,
-    zone: crate::animation::Zone,
-    colors: crate::render::tile_preview::Colors,
-    damage: Rect,
-) -> Result<()> {
-    paint_zone::<std::io::Error>(zone, colors, damage, |piece, color| {
-        if visible(piece) {
-            frame.fill(area(piece), premultiplied(color))?;
-        }
-        Ok(())
-    })
+trait SceneSink {
+    fn background(&mut self, piece: Rect, color: [f32; 4]) -> Result<()>;
+    fn preview(
+        &mut self,
+        zone: crate::animation::Zone,
+        colors: crate::render::tile_preview::Colors,
+        damage: Rect,
+    ) -> Result<()>;
+    fn surface(
+        &mut self,
+        state: &State,
+        target: draw::Placed<'_>,
+        piece: Rect,
+        backdrops: Option<&Backdrops>,
+    ) -> Result<()>;
+    fn ghost(&mut self, ghost: &crate::animation::Ghost, damage: Rect) -> Result<()>;
+    fn overlays(&mut self, state: &State, damage: Rect, show_banner: bool) -> Result<bool>;
+    fn gpu_boundary(&mut self, stage: &'static str, surface: u32);
+}
+
+impl SceneSink for Paint<'_> {
+    fn background(&mut self, piece: Rect, color: [f32; 4]) -> Result<()> {
+        self.overwrite(area(piece), color)
+    }
+
+    fn preview(
+        &mut self,
+        zone: crate::animation::Zone,
+        colors: crate::render::tile_preview::Colors,
+        damage: Rect,
+    ) -> Result<()> {
+        paint_zone::<std::io::Error>(zone, colors, damage, |piece, color| {
+            if visible(piece) {
+                self.fill(area(piece), premultiplied(color))?;
+            }
+            Ok(())
+        })
+    }
+
+    fn surface(
+        &mut self,
+        state: &State,
+        target: draw::Placed<'_>,
+        piece: Rect,
+        backdrops: Option<&Backdrops>,
+    ) -> Result<()> {
+        draw::draw(state, self, target, piece, backdrops, true)
+    }
+
+    fn ghost(&mut self, ghost: &crate::animation::Ghost, damage: Rect) -> Result<()> {
+        ghost::draw_ghost(self, ghost, damage)
+    }
+
+    fn overlays(&mut self, state: &State, damage: Rect, show_banner: bool) -> Result<bool> {
+        draw::paint_overlays(state, self, damage, show_banner)
+    }
+
+    fn gpu_boundary(&mut self, stage: &'static str, surface: u32) {
+        Paint::gpu_boundary(self, stage, surface);
+    }
 }
 
 /// Reuses an empty `Vec`'s heap allocation for a different reference lifetime.
@@ -177,7 +225,7 @@ impl Drop for ScratchGuard<'_> {
 
 fn paint_rects(
     state: &State,
-    frame: &mut Paint<'_>,
+    frame: &mut impl SceneSink,
     backdrops: &Backdrops,
     damages: impl Iterator<Item = Rect>,
     report: bool,
@@ -211,7 +259,9 @@ fn paint_rects(
     };
     let draw_backdrops = exclude.is_none().then_some(backdrops);
     let (mut painted, mut dirty_px) = (0u64, 0u64);
-    let mut scene_non_surface_work = false;
+    // Pre-surface GPU work (underlays, overview preparation, layout transitions,
+    // render-pass entry) closes into "gpu-scene" before the first drawn surface.
+    let mut scene_non_surface_work = true;
 
     for damage in damages {
         if !visible(damage) {
@@ -231,7 +281,7 @@ fn paint_rects(
 
         for &piece in &visibility.open {
             painted += pixels(piece);
-            frame.overwrite(area(piece), background)?;
+            frame.background(piece, background)?;
             scene_non_surface_work = true;
         }
 
@@ -240,7 +290,7 @@ fn paint_rects(
                 && !covered
                 && let Some(rect) = preview
             {
-                paint_preview(frame, rect, colors, damage)?;
+                frame.preview(rect, colors, damage)?;
                 scene_non_surface_work = true;
             }
 
@@ -269,7 +319,7 @@ fn paint_rects(
                         surface,
                         place: &place,
                     };
-                    draw::draw(state, frame, target, piece, draw_backdrops, true)?;
+                    frame.surface(state, target, piece, draw_backdrops)?;
                 }
 
                 if report {
@@ -280,13 +330,13 @@ fn paint_rects(
             // Closing snapshots sit above the windows they leave behind.
             if layer == i8::from(split) && !covered && exclude.is_none() {
                 for ghost in &state.render.anim.ghosts {
-                    ghost::draw_ghost(frame, ghost, damage)?;
+                    frame.ghost(ghost, damage)?;
                     scene_non_surface_work = true;
                 }
             }
         }
 
-        if draw::paint_overlays(state, frame, damage, exclude.is_none())? {
+        if frame.overlays(state, damage, exclude.is_none())? {
             scene_non_surface_work = true;
         }
     }
@@ -297,3 +347,6 @@ fn paint_rects(
 
     Ok(())
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;
