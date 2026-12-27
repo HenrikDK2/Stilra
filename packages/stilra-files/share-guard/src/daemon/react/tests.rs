@@ -214,3 +214,92 @@ fn complete_audits_before_eof_produce_a_block_and_a_reloadable_strike() {
         "stilra-banmac {{ 02:00:00:00:00:09 timeout {SOURCE_BLOCK_SECS}s }}"
     )));
 }
+
+#[test]
+fn reboot_reloads_permanent_lan_mac_ban_without_banning_leased_ipv4() {
+    use super::super::{PendingLines, state};
+    use stilra_share_guard::{
+        defense::Defense,
+        firewall::{self, Backend, Drop},
+        limits::{SOURCE_BLOCK_SECS, SOURCE_FAILURES, SOURCE_WINDOW_SECS},
+        runtime::Allowed,
+    };
+
+    let ip: IpAddr = "192.0.2.3".parse().unwrap();
+    let neighbour = check::Neighbour {
+        interface: "fixture0".into(),
+        mac: [2, 0, 0, 0, 0, 3],
+    };
+    let device = check::device(&neighbour, &Allowed::default()).unwrap();
+    let source = Source { device, ip };
+    let mut defense = Defense::default();
+    let mut blocks = Vec::new();
+    let first_wave = 1_000;
+    let second_wave = first_wave + SOURCE_WINDOW_SECS + 60;
+
+    for (wave, at) in [first_wave, second_wave].into_iter().enumerate() {
+        let raw = source_audit_batch(ip);
+        let mut stream = raw.as_slice();
+        let batch = PendingLines::default().read(&mut stream).unwrap();
+        assert_eq!(batch.lines.len(), SOURCE_FAILURES);
+        let mut last = Vec::new();
+        for line in &batch.lines {
+            let event = audit::event(line).unwrap();
+            assert_eq!(event.ip(), ip);
+            assert!(event.failed());
+            last = defense.failure(at, source, None);
+        }
+        if wave == 0 {
+            let [Action::Block { devices, secs }, Action::Save] = last.as_slice() else {
+                panic!("expected first wave temporary block: {last:?}");
+            };
+            record_blocks(&mut blocks, &defense.bans, source, devices, at + secs);
+        } else {
+            let [
+                Action::Ban {
+                    devices: banned,
+                    reason: Reason::Source,
+                },
+                Action::Block {
+                    devices: leased,
+                    secs,
+                },
+                Action::Save,
+            ] = last.as_slice()
+            else {
+                panic!("expected second wave permanent MAC ban + leased IP block: {last:?}");
+            };
+            assert_eq!(banned, &[device]);
+            assert_eq!(leased, &[Device::Ip(ip)]);
+            assert_eq!(*secs, SOURCE_BLOCK_SECS);
+            prune_devices(&mut blocks, banned);
+            record_blocks(&mut blocks, &defense.bans, source, leased, at + secs);
+        }
+    }
+
+    let mut snapshot = None;
+    defense
+        .persist(Bans::default(), |bans| {
+            snapshot = bans.encode();
+            Ok(())
+        })
+        .unwrap();
+    let saved = Bans::decode(snapshot.unwrap().as_bytes()).unwrap();
+    assert!(saved.is_banned(&device));
+    assert!(!saved.is_banned(&Device::Ip(ip)));
+
+    let rebooted = Defense::new(saved);
+    let mut rebooted_blocks = Vec::new();
+    let drops = state::collect_drops(
+        &rebooted.bans.banned,
+        &mut rebooted_blocks,
+        second_wave + 10,
+    );
+    assert_eq!(drops, vec![Drop { device, secs: None }]);
+    let scripts = firewall::scripts(Backend::Nftables, &drops, &[], &Default::default());
+    let bans = &scripts[0];
+    assert!(bans.contains("add element inet nixos-fw stilra-banmac { 02:00:00:00:00:03 }\n"));
+    assert!(!bans.contains("timeout"));
+    assert!(!bans.contains(&ip.to_string()));
+    assert!(!bans.contains("add element inet nixos-fw stilra-ban4"));
+}
