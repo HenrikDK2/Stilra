@@ -101,10 +101,11 @@ impl Surface {
     }
 
     /// Runs every wake. Leave quiet hidden surfaces untouched.
+    /// Returns `true` when any queued presentation feedback was discarded.
     #[inline]
-    pub fn hide_feedback(&mut self, trace: &mut Trace) {
+    pub fn hide_feedback(&mut self, trace: &mut Trace) -> bool {
         if self.rect.is_some() {
-            return;
+            return false;
         }
 
         if self.frames.timing.ready || self.frames.timing.submitted {
@@ -112,12 +113,19 @@ impl Surface {
             self.frames.timing.submitted = false;
         }
 
+        let mut discarded = false;
+
         if !self.captured && self.ready_feedback() {
             discard(&mut self.frames.presentation.ready, self.id, trace);
+            discarded = true;
         }
+
         if !self.captured && self.submitted_feedback() {
             discard(&mut self.frames.presentation.submitted, self.id, trace);
+            discarded = true;
         }
+
+        discarded
     }
 
     pub fn destroy_feedback(&mut self, trace: &mut Trace) {

@@ -14,13 +14,15 @@ impl State {
         // PERF: P-flush-configures — fast-skip visible quiet surfaces and non-toplevels
         // without calling `hide_feedback`, `captures_toplevel`, or `anim.shows`; hoist
         // `any_anim_shows` outside the loop.
+        let mut discarded_feedback = false;
+
         for s in &mut self.surfaces {
             if s.rect.is_some() {
                 if !s.configures.suspended && !s.configures.resend && s.configures.next.is_none() {
                     continue;
                 }
-            } else {
-                s.hide_feedback(&mut self.trace);
+            } else if s.hide_feedback(&mut self.trace) {
+                discarded_feedback = true;
             }
 
             if s.window.toplevel.is_none() {
@@ -96,6 +98,10 @@ impl State {
 
             s.configures.sent = Some(cfg);
             s.configures.suspended = suspended;
+        }
+
+        if discarded_feedback {
+            self.pointer.motion.note_client_event();
         }
     }
 }

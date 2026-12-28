@@ -231,7 +231,7 @@ impl Live<'_, '_> {
             }
             token if input_devices::source::owns(token) => self.state.read_fake_input(token)?,
             token if self.kms.is_some() => {
-                pass.evdev_only = evdev_only && token >= (1 << 54);
+                pass.evdev_only = evdev_only && backend::kms::is_evdev_token(token);
                 self.kms.as_mut().unwrap().dispatch(token, self.state)?;
             }
             _ if self.devices.is_some() => {}

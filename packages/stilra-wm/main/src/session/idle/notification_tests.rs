@@ -186,3 +186,32 @@ fn per_client_idle_watch_cap_rejects_excess_watches() {
     assert!(err, "17th watch must trigger a protocol error");
     assert!(pair.state.session.idle.watches.len() <= 16);
 }
+
+#[stilra_unit::test]
+fn unconsumed_input_seen_prevents_spurious_zero_timeout_idle() {
+    let mut pair = Pair::new();
+    let zero = pair.watch(0, 0, false);
+    assert_eq!(pair.events(&zero), [Idled]);
+
+    // Wake the 0ms watch with input so its reidle_after_ns is armed 1 ms ahead.
+    pair.input();
+    pair.pump();
+    assert_eq!(pair.events(&zero), [Idled, Resumed]);
+
+    // Simulate continuous coalesced evdev motion where `evdev_quiet` skipped
+    // `idle_after_dispatch()`, leaving `input_seen == true` when the idle timer fires.
+    let due = monotonic_ns() + 2 * NANOS_PER_MILLISECOND;
+    pair.state.note_input();
+    assert!(pair.state.session.idle.input_seen);
+    pair.evaluate(due);
+    assert!(!pair.state.session.idle.input_seen);
+    assert_eq!(
+        pair.events(&zero),
+        [Idled, Resumed],
+        "unconsumed input_seen must refresh last_input_ns/reidle_after_ns before idling"
+    );
+
+    // Once input stops and the 1 ms reidle window elapses, the watch idles normally.
+    pair.evaluate(due + NANOS_PER_MILLISECOND);
+    assert_eq!(pair.events(&zero), [Idled, Resumed, Idled]);
+}

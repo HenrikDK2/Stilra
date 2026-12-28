@@ -88,18 +88,33 @@ impl State {
         self.session.idle.away(!self.idle_watches_suppressed())
     }
 
+    /// Consumes pending `input_seen`, updating `last_input_ns`/`reidle_after_ns`
+    /// and waking idle state when away. Returns `true` if idle state woke.
+    fn consume_idle_input(&mut self, now: u64) -> bool {
+        if !self.session.idle.input_seen {
+            return false;
+        }
+
+        self.session.idle.input_seen = false;
+        self.session.idle.last_input_ns = now;
+        self.session.idle.reidle_after_ns = now.saturating_add(super::NANOS_PER_MILLISECOND);
+
+        // Awake with a timer armed: the timer finds the new input time when it fires.
+        if self.session.idle.away(!self.idle_watches_suppressed()) {
+            self.pointer.motion.note_client_event();
+            self.idle_wake(true);
+            return true;
+        }
+
+        false
+    }
+
     /// Once per main-loop pass: reads the clock when input arrived and watches inhibitors.
     pub(crate) fn idle_after_dispatch(&mut self) {
         if self.session.idle.input_seen {
-            self.session.idle.input_seen = false;
             let now = stilra_sys::time::monotonic_ns();
-            self.session.idle.last_input_ns = now;
-            self.session.idle.reidle_after_ns = now.saturating_add(super::NANOS_PER_MILLISECOND);
 
-            // Awake with a timer armed: the timer finds the new input time when it fires.
-            if self.session.idle.away(!self.idle_watches_suppressed()) {
-                self.pointer.motion.note_client_event();
-                self.idle_wake(true);
+            if self.consume_idle_input(now) {
                 self.idle_evaluate(now);
             }
         }
@@ -203,6 +218,7 @@ impl State {
     /// Runs every stage and notification whose deadline passed and arms the timer for the next.
     pub(crate) fn idle_evaluate(&mut self, now: u64) {
         self.session.idle.cleanup();
+        self.consume_idle_input(now);
 
         let inhibited = self.idle_inhibited();
 

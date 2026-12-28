@@ -207,3 +207,18 @@ fn callback_vblank_completion_records_wakeup_work() {
     assert_eq!(source.cpu.no_work, 1);
     client.assert_done(&mut display, &[0]);
 }
+
+#[stilra_unit::test]
+fn is_evdev_token_excludes_kms_control_and_secondary_repaint_tokens() {
+    use crate::backend::kms::is_evdev_token;
+
+    assert!(!is_evdev_token(0));
+    assert!(!is_evdev_token((1 << 54) - 1));
+    assert!(is_evdev_token(1 << 54));
+    assert!(is_evdev_token((1 << 54) + 7));
+    assert!(is_evdev_token((1 << 55) - 1));
+    assert!(!is_evdev_token(1 << 55));
+    assert!(!is_evdev_token((1 << 55) + 5));
+    assert!(!is_evdev_token((1 << 55) + 7));
+    assert!(!is_evdev_token((1 << 55) + 64));
+}

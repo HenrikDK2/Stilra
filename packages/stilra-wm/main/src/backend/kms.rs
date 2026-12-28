@@ -57,6 +57,12 @@ pub(crate) use target::Pixels;
 // Keep evdev slots below KMS control tokens and above fixed event-loop tokens.
 const INPUT_TOKEN_BASE: u64 = 1 << 54;
 
+/// Whether `token` belongs to a KMS evdev input device slot (excluding `1 << 55`
+/// KMS control, hotplug, connector, resume, and secondary-head repaint tokens).
+pub(crate) fn is_evdev_token(token: u64) -> bool {
+    (INPUT_TOKEN_BASE..hotplug::TOKEN).contains(&token)
+}
+
 /// The display: the monitors and the input devices of the console this session has.
 pub struct Session<'a> {
     head: Head<'a>,
