@@ -224,6 +224,17 @@ mod tests {
         let rects: Vec<_> = bars.damage(&middle_only).unwrap().collect();
         assert_eq!(rects, [grow(initial[1])]);
 
+        // Shrinking a bar all the way to width 0 still damages its full bar track once.
+        let mut drained = middle_only.clone();
+        drained[1].width = 0;
+        bars.painted(middle_only);
+        assert_eq!(
+            bars.damage(&drained).unwrap().collect::<Vec<_>>(),
+            [grow(initial[1])]
+        );
+        bars.painted(drained.clone());
+        assert_eq!(bars.damage(&drained).unwrap().count(), 0);
+
         let mismatched = vec![Rect::new(12, 1, 300, 2)];
         let fallback: Vec<_> = bars.damage(&mismatched).unwrap().collect();
         assert_eq!(
@@ -232,6 +243,6 @@ mod tests {
         );
 
         bars.invalidate();
-        assert!(bars.damage(&middle_only).is_none());
+        assert!(bars.damage(&drained).is_none());
     }
 }
