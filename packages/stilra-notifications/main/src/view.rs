@@ -72,6 +72,7 @@ pub struct State {
     canvas: PixelCanvas,
     bars: Bars,
     sprites: crate::sprites::Sprites,
+    settle_trim: paint::SettleTrim,
     placement: Option<(u32, Anchor, i32, Size)>,
     cursor_shapes: Option<WpCursorShapeManagerV1>,
     queue: QueueHandle<Self>,
@@ -122,6 +123,7 @@ impl State {
             canvas: PixelCanvas::default(),
             bars: Bars::default(),
             sprites: crate::sprites::Sprites::default(),
+            settle_trim: paint::SettleTrim::Idle,
             placement: None,
             cursor_shapes: globals.try_bind(queue, 1),
             queue: queue.clone(),
@@ -167,6 +169,7 @@ impl State {
         self.canvas = PixelCanvas::default();
         self.bars.clear();
         self.sprites.clear();
+        self.settle_trim = paint::SettleTrim::Idle;
         self.stack = Stack::default();
         self.base = Stack::default();
         self.surface_height = 0;
@@ -203,6 +206,7 @@ impl State {
         if self.pacing.running && !self.motion.active(now) {
             // Settled: shrink the surface to the final stack once.
             self.pacing.running = false;
+            self.settle_trim = paint::SettleTrim::Pending;
             relayout = true;
         }
 

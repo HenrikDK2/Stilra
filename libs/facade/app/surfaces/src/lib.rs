@@ -73,10 +73,42 @@ pub use wl::{Size, layer::Layer};
 pub struct PixelCanvas(Vec<u32>);
 
 impl PixelCanvas {
+    fn resize_exact(&mut self, len: usize) {
+        if len > self.0.capacity() {
+            self.0.reserve_exact(len - self.0.len());
+        }
+
+        self.0.resize(len, 0);
+
+        if self.0.capacity() > len {
+            self.0.shrink_to_fit();
+        }
+    }
+
     pub fn paint(&mut self, size: Size, target: &mut OutputMemory, paint: impl FnOnce(&mut [u32])) {
-        self.0.resize(size.area(), 0);
+        self.resize_exact(size.area());
         paint(&mut self.0);
         target.copy_pixels(0, &self.0);
+    }
+
+    /// Paint into the retained canvas and copy only `bands` into `target`, or the
+    /// entire canvas when `paint` returns `true`.
+    #[cfg(feature = "ui")]
+    pub fn paint_bands(
+        &mut self,
+        size: Size,
+        target: &mut OutputMemory,
+        bands: impl IntoIterator<Item = Band>,
+        paint: impl FnOnce(&mut [u32]) -> bool,
+    ) {
+        self.resize_exact(size.area());
+
+        if paint(&mut self.0) {
+            target.copy_pixels(0, &self.0);
+            return;
+        }
+
+        copy_bands(&self.0, size, target, bands);
     }
 
     /// Paint one rectangle of a buffer `stride` pixels wide.
@@ -87,7 +119,14 @@ impl PixelCanvas {
         target: &mut OutputMemory,
         paint: impl FnOnce(&mut [u32]),
     ) {
-        self.0.resize(area.width as usize * area.height as usize, 0);
+        let len = area.width as usize * area.height as usize;
+
+        if len > self.0.capacity() {
+            self.0.clear();
+            self.0.reserve_exact(len);
+        }
+
+        self.0.resize(len, 0);
         paint(&mut self.0);
         damage_surface::write_band(area, stride, &self.0, |offset, pixels| {
             target.copy_pixels(offset, pixels);
@@ -96,9 +135,18 @@ impl PixelCanvas {
 
     #[cfg(feature = "ui")]
     fn fill_region(&mut self, len: usize, color: u32) {
+        if len > self.0.capacity() {
+            self.0.clear();
+            self.0.reserve_exact(len);
+        }
+
         self.0.truncate(len);
         self.0.fill(color);
         self.0.resize(len, color);
+
+        if self.0.capacity() > len {
+            self.0.shrink_to_fit();
+        }
     }
 
     #[cfg(feature = "ui")]
@@ -158,5 +206,81 @@ impl PixelCanvas {
         if fill_surroundings {
             target.fill_pixels(end, size.area() - end, color);
         }
+    }
+}
+
+#[cfg(feature = "ui")]
+fn copy_bands(
+    pixels: &[u32],
+    size: Size,
+    target: &mut OutputMemory,
+    bands: impl IntoIterator<Item = Band>,
+) {
+    let stride = size.width as usize;
+    let rows = size.height as usize;
+
+    for band in bands {
+        let area = band.physical;
+        let left = area.x.clamp(0, stride as i32) as usize;
+        let right = area.right().clamp(0, stride as i32) as usize;
+        let top = area.y.clamp(0, rows as i32) as usize;
+        let bottom = area.bottom().clamp(0, rows as i32) as usize;
+
+        if left >= right || top >= bottom {
+            continue;
+        }
+
+        let width = right - left;
+
+        if left == 0 && width == stride {
+            let start = top * stride;
+            target.copy_pixels(start, &pixels[start..bottom * stride]);
+            continue;
+        }
+
+        for row in top..bottom {
+            let start = row * stride + left;
+            target.copy_pixels(start, &pixels[start..start + width]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pixel_canvas_uses_exact_capacity_on_grow_and_shrink() {
+        let mut canvas = PixelCanvas::default();
+        let small = Size::new(368, 143);
+        let large = Size::new(368, 251);
+        let (mut small_mem, _) = OutputMemory::new(small.area() * 4).unwrap();
+        let (mut large_mem, _) = OutputMemory::new(large.area() * 4).unwrap();
+
+        canvas.paint(small, &mut small_mem, |pixels| pixels.fill(0x1122_3344));
+        assert_eq!(canvas.0.len(), small.area());
+        assert_eq!(canvas.0.capacity(), small.area());
+
+        // Steady-state paint preserves existing pixels without reallocation.
+        let ptr = canvas.0.as_ptr();
+        canvas.paint(small, &mut small_mem, |pixels| {
+            assert_eq!(pixels[0], 0x1122_3344);
+        });
+        assert_eq!(canvas.0.as_ptr(), ptr);
+        assert_eq!(canvas.0.capacity(), small.area());
+
+        // Growing must allocate exact capacity instead of doubling.
+        canvas.paint(large, &mut large_mem, |pixels| pixels.fill(0x5566_7788));
+        assert_eq!(canvas.0.len(), large.area());
+        assert_eq!(canvas.0.capacity(), large.area());
+
+        // Shrinking must release excess capacity immediately.
+        canvas.paint(small, &mut small_mem, |_| {});
+        assert_eq!(canvas.0.len(), small.area());
+        assert_eq!(canvas.0.capacity(), small.area());
+
+        canvas.paint(Size::new(0, 0), &mut small_mem, |_| {});
+        assert_eq!(canvas.0.len(), 0);
+        assert_eq!(canvas.0.capacity(), 0);
     }
 }

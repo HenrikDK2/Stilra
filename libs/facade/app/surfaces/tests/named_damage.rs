@@ -1,12 +1,14 @@
-//! Verify multi-rect damage submission on NamedView over a private Wayland socket.
+//! Verify multi-rect damage submission and banded canvas copies on NamedView over a private Wayland socket.
+#![cfg(feature = "ui")]
 
 use std::{
-    io::{Read, Write},
+    io::{Read, Seek, SeekFrom, Write},
     os::unix::net::UnixStream,
 };
 
-use crate::{
-    NamedView,
+use stilra_app_surfaces::{
+    Band, NamedView, OutputMemory, PixelCanvas,
+    ui::Rect,
     wl::{
         LayerHandler, LayerSurface, Scale, ScaleHandler, Scaling, Size,
         layer::{Layer, ZwlrLayerShellV1},
@@ -16,7 +18,6 @@ use crate::{
         },
     },
 };
-use stilra_ui::Rect;
 
 struct Client;
 
@@ -31,9 +32,9 @@ impl ScaleHandler for Client {
     fn scale_changed(&mut self, _: u32, _: Scale) {}
 }
 
-crate::wl::delegate_core!(Client);
-crate::wl::delegate_layer!(Client);
-crate::wl::delegate_scaling!(Client);
+stilra_app_surfaces::wl::delegate_core!(Client);
+stilra_app_surfaces::wl::delegate_layer!(Client);
+stilra_app_surfaces::wl::delegate_scaling!(Client);
 delegate_noop!(Client: ignore WlRegistry);
 
 struct Peer {
@@ -240,4 +241,56 @@ fn paint_bands_tracks_each_disjoint_rect_across_double_buffers() {
     assert_eq!(presented, Some(slot0));
     assert_eq!(wire_2, [(9, [10, 90, 180, 4])]);
     peer.release(slot1);
+}
+
+#[test]
+fn pixel_canvas_paint_bands_copies_only_requested_bands_unless_full() {
+    let size = Size::new(8, 6);
+    let (mut memory, mut file) = OutputMemory::new(size.area() * 4).unwrap();
+    let mut canvas = PixelCanvas::default();
+
+    let read_pixels = |file: &mut std::fs::File| -> Vec<u32> {
+        file.seek(SeekFrom::Start(0)).unwrap();
+        let mut bytes = vec![0u8; size.area() * 4];
+        file.read_exact(&mut bytes).unwrap();
+        bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .copied()
+            .map(u32::from_ne_bytes)
+            .collect()
+    };
+
+    // Initial full copy fills target with 0x1111_1111.
+    canvas.paint_bands(size, &mut memory, std::iter::empty(), |pixels| {
+        pixels.fill(0x1111_1111);
+        true
+    });
+    assert_eq!(read_pixels(&mut file), vec![0x1111_1111; size.area()]);
+
+    // Partial copy modifies every canvas pixel, but only copies the requested band.
+    let strip = Rect::new(2, 1, 4, 2);
+    let band = Band {
+        logical: strip,
+        physical: strip,
+    };
+    canvas.paint_bands(size, &mut memory, [band], |pixels| {
+        pixels.fill(0x2222_2222);
+        false
+    });
+
+    let actual = read_pixels(&mut file);
+
+    for y in 0..6 {
+        for x in 0..8 {
+            let expected = if (2..6).contains(&x) && (1..3).contains(&y) {
+                0x2222_2222
+            } else {
+                0x1111_1111
+            };
+
+            assert_eq!(actual[y * 8 + x], expected, "pixel ({x}, {y})");
+        }
+    }
 }

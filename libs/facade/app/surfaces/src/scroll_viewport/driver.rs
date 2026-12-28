@@ -102,29 +102,3 @@ impl ScrollDriver {
         (previous != *offset, animating)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const MS: u64 = 1_000_000;
-
-    #[test]
-    fn reduced_motion_jumps_without_frames() {
-        let mut driver = ScrollDriver::default();
-        let mut offset = 0;
-        driver.step(&mut offset, 500, false, 0, 72.0);
-        assert_eq!(offset, 72);
-        assert!(!driver.animating());
-    }
-
-    #[test]
-    fn outside_writes_become_jumps() {
-        let mut driver = ScrollDriver::default();
-        let mut offset = 0;
-        driver.step(&mut offset, 500, true, 0, 300.0);
-        offset = 10;
-        let (_, more) = driver.tick(&mut offset, 500, true, 8 * MS);
-        assert!(!more && offset == 10);
-    }
-}

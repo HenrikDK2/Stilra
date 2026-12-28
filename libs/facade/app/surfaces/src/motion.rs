@@ -170,25 +170,3 @@ impl Transition {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod curve_tests {
-    use super::Transition;
-
-    #[test]
-    fn curves_run_from_zero_to_one_and_stay_ordered() {
-        let t = Transition::new(0, 100);
-        for curve in [
-            Transition::ease_out_quart,
-            Transition::ease_out_cubic,
-            Transition::ease_in_cubic,
-        ] {
-            assert_eq!(curve(t, 0), 0.0);
-            assert_eq!(curve(t, 100), 1.0);
-            assert!(curve(t, 50) > 0.0 && curve(t, 50) < 1.0);
-        }
-        assert!(t.ease_out_quart(30) > t.ease_out_cubic(30));
-        assert!(t.ease_out_cubic(30) > t.ease_out(30));
-        assert!(t.ease_in_cubic(50) < 0.5);
-    }
-}

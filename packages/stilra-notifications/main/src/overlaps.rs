@@ -14,7 +14,7 @@ pub struct Overlaps {
     /// Mended opaque overlaps at their physical place, waiting for the opaque copies.
     pending: Vec<(Rect, Vec<u32>)>,
     spare: Vec<Vec<u32>>,
-    shapes: Shapes,
+    pub(crate) shapes: Shapes,
 }
 
 /// What painting needs besides the pixels.
@@ -118,7 +118,7 @@ pub fn clear(
         .cards
         .iter()
         .filter(|card| card.alpha > 0)
-        .map(|card| card.area.scaled(scale))
+        .map(|card| crate::sprites::sprite_rect(card.area, scale))
         .collect();
     let rows = (pixels.len() / stride.max(1)) as i32;
     let width = stride as i32;

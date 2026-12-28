@@ -1,11 +1,12 @@
-//! Card pixels painted once and copied while the card only moves or fades, so an animation
-//! frame costs a copy per card instead of a repaint. Used only where the copy is the same
-//! pixels a repaint gives: cards at whole physical pixels and no live reply field. Where
-//! cards overlap, the overlap is repainted.
+//! Card pixels painted once at their canonical origin and copied while the card only moves
+//! or fades, so an animation frame costs a copy per card instead of a repaint. At integer
+//! scales and whole-pixel positions copies match a full repaint pixel-for-pixel; at fractional
+//! scales cards glide rigidly without internal 1px jitter and repaint afresh once settled.
+//! Cards holding a live reply field still repaint; card overlaps are repainted over the copies.
 
 use crate::{
     frame::Inputs,
-    motion::{fade_into, fade_rect},
+    motion::fade_rect,
     overlaps::Overlaps,
     toast::{Card, Command, Stack},
 };
@@ -21,13 +22,23 @@ struct Key<'a> {
 }
 
 mod item;
+mod render;
 use item::{Item, item_key};
+pub(crate) use render::sprite_rect;
+use render::{Sprite, blit, render};
+
+#[derive(PartialEq)]
+enum ActionKind {
+    More,
+    Dismiss,
+    Choice,
+}
 
 #[derive(PartialEq)]
 struct Action {
     area: Rect,
     label: String,
-    dismiss: bool,
+    kind: ActionKind,
     state: State,
     tint: u32,
 }
@@ -42,15 +53,6 @@ pub(crate) struct CardPaint<'a> {
     pub(crate) inputs: &'a Inputs<'a>,
 }
 
-struct Sprite {
-    key: Key<'static>,
-    width: usize,
-    pixels: Vec<u32>,
-    /// Glass shapes the card registers, relative to its origin.
-    frost: Vec<(Rect, i32)>,
-    used: bool,
-}
-
 /// Painted cards of one surface. Keep them only while cards animate.
 #[derive(Default)]
 pub struct Sprites {
@@ -63,13 +65,17 @@ pub struct Sprites {
 }
 
 impl Sprites {
+    pub fn is_empty(&self) -> bool {
+        self.sprites.is_empty() && self.drawn.is_none() && self.setting.is_none()
+    }
+
     pub fn clear(&mut self) {
         *self = Self::default();
     }
 
     /// Clear `pixels` and paint the stack's cards from their sprites, fading those that
     /// fade, and repaint only where cards overlap; false, with nothing touched, when a copy
-    /// could differ from painting the stack.
+    /// cannot be used (e.g. a live reply field).
     pub fn paint(
         &mut self,
         mut paint: CardPaint<'_>,
@@ -87,11 +93,13 @@ impl Sprites {
 
         let previous = self.drawn.take();
         let previous = previous.filter(|drawn| (drawn.0, drawn.1) == (stride, pixels.len()));
-        if !reusable(stack, scale, inputs) {
+
+        if !reusable(stack, inputs) {
             return false;
         }
 
         let setting = (theme.clone(), scale, paint.shapes.frosting());
+
         if self.setting.as_ref() != Some(&setting) {
             self.sprites.clear();
             self.setting = Some(setting);
@@ -124,7 +132,7 @@ impl Sprites {
         for card in &fading {
             // Faded out, a card only clears what other fading cards left on it.
             if card.alpha > 0 && filled(card) {
-                let at = card.area.scaled(scale);
+                let at = sprite_rect(card.area, scale).union(card.area.scaled(scale));
                 fade_rect(
                     pixels,
                     stride,
@@ -153,13 +161,13 @@ impl Sprites {
             .cards
             .iter()
             .filter(|card| card.alpha > 0)
-            .map(|card| card.area);
+            .map(|card| sprite_rect(card.area, scale).union(card.area.scaled(scale)));
         let bars = inputs
             .fills
             .iter()
             .chain(inputs.fading_fills)
-            .map(|fill| fill.inset(-2));
-        let areas = cards.chain(bars).map(|at| at.scaled(scale)).collect();
+            .map(|fill| fill.inset(-2).scaled(scale));
+        let areas = cards.chain(bars).collect();
         self.drawn = Some((stride, pixels.len(), areas));
         true
     }
@@ -176,53 +184,48 @@ impl Sprites {
     ) {
         let key = key(paint.stack, card, paint.inputs);
         let index = match self.sprites.iter().position(|sprite| sprite.key == key) {
-            Some(index) => {
-                for &(shape, radius) in &self.sprites[index].frost {
-                    let at = Rect::new(
-                        shape.x + card.area.x,
-                        shape.y + card.area.y,
-                        shape.width,
-                        shape.height,
-                    );
-                    paint.shapes.frost_shape(at, radius);
-                }
-                index
-            }
+            Some(index) => index,
             None => {
                 let key = Key {
                     card: key.card,
                     item: key.item.map(Item::into_owned),
                     actions: key.actions,
                 };
-                let sprite = render(paint, card, key);
+                let sprite = render(paint, &mut self.overlaps.shapes, key);
                 self.sprites.push(sprite);
                 self.sprites.len() - 1
             }
         };
         let sprite = &mut self.sprites[index];
         sprite.used = true;
+
+        for &(shape, radius) in &sprite.frost {
+            let at = Rect::new(
+                shape.x + card.area.x,
+                shape.y + card.area.y,
+                shape.width,
+                shape.height,
+            );
+            paint.shapes.frost_shape(at, radius);
+        }
+
         if card.alpha > 0 {
             let rows = pixels.len() / stride.max(1);
             blit(
                 pixels,
                 (stride, rows),
-                card.area.scaled(paint.scale),
+                sprite_rect(card.area, paint.scale),
                 (sprite, alpha),
             );
         }
     }
 }
 
-/// Copies equal repaints when every card sits at whole physical pixels and none holds the
-/// live reply field.
-fn reusable(stack: &Stack, scale: Scale, inputs: &Inputs<'_>) -> bool {
-    let whole = |logical: i32| (i64::from(logical) * i64::from(scale.units())) % 120 == 0;
+/// Copies can be used whenever no card holds a live reply field.
+fn reusable(stack: &Stack, inputs: &Inputs<'_>) -> bool {
     let replying = |card: &Card| card.reply.is_some() && inputs.reply.id() == Some(card.id);
 
-    stack
-        .cards
-        .iter()
-        .all(|card| whole(card.area.x) && whole(card.area.y) && !replying(card))
+    stack.cards.iter().all(|card| !replying(card))
 }
 
 fn key<'a>(stack: &Stack, card: &Card, inputs: &Inputs<'a>) -> Key<'a> {
@@ -239,6 +242,17 @@ fn key<'a>(stack: &Stack, card: &Card, inputs: &Inputs<'a>) -> Key<'a> {
         .filter_map(|(index, target)| {
             let mut state = inputs.pointer.state(index);
             state.focus = inputs.focus.current() == Some(index);
+            let (kind, label) = if target.command == Command::More {
+                (ActionKind::More, String::new())
+            } else {
+                let label = target.label.clone()?;
+                let kind = if target.command == Command::Dismiss(target.card) {
+                    ActionKind::Dismiss
+                } else {
+                    ActionKind::Choice
+                };
+                (kind, label)
+            };
 
             Some(Action {
                 area: Rect::new(
@@ -247,11 +261,8 @@ fn key<'a>(stack: &Stack, card: &Card, inputs: &Inputs<'a>) -> Key<'a> {
                     target.area.width,
                     target.area.height,
                 ),
-                label: target
-                    .label
-                    .clone()
-                    .or_else(|| (target.command == Command::More).then(String::new))?,
-                dismiss: target.command == Command::Dismiss(target.card),
+                label,
+                kind,
                 state,
                 tint: inputs.tint.amount((target.card, index)).to_bits(),
             })
@@ -262,79 +273,5 @@ fn key<'a>(stack: &Stack, card: &Card, inputs: &Inputs<'a>) -> Key<'a> {
         card: card.shifted(-card.area.x, -card.area.y, 255),
         item: item.map(item_key),
         actions,
-    }
-}
-
-/// Paint `card` and its actions alone into a buffer the size of the card.
-fn render(paint: &mut CardPaint<'_>, card: &Card, key: Key<'static>) -> Sprite {
-    let CardPaint {
-        text,
-        theme,
-        shapes,
-        stack,
-        scale,
-        inputs,
-    } = paint;
-    let scale = *scale;
-    let physical = card.area.scaled(scale);
-    let width = physical.width.max(0) as usize;
-    let mut pixels = vec![0; width * physical.height.max(0) as usize];
-    let before = shapes.frost_shapes().len();
-
-    Widgets::new(text, theme, shapes).draw(&mut pixels, card.area, scale, |brush| {
-        Stack::paint_card(brush, card, inputs.history, inputs.reply);
-        stack.paint_actions(brush, (inputs.pointer, inputs.tint), inputs.focus, |c| {
-            c.id == card.id
-        });
-    });
-
-    let frost = shapes.frost_shapes()[before..]
-        .iter()
-        .map(|&(shape, radius)| {
-            let at = Rect::new(
-                shape.x - card.area.x,
-                shape.y - card.area.y,
-                shape.width,
-                shape.height,
-            );
-            (at, radius)
-        })
-        .collect();
-
-    Sprite {
-        key,
-        width,
-        pixels,
-        frost,
-        used: false,
-    }
-}
-
-/// Copy the sprite, faded by `alpha`, to its physical place `at`, clipped to the
-/// `(stride, rows)` surface.
-fn blit(
-    pixels: &mut [u32],
-    (stride, rows): (usize, usize),
-    at: Rect,
-    (sprite, alpha): (&Sprite, u8),
-) {
-    let (left, top) = (at.x.max(0), at.y.max(0));
-    let right = (at.x + sprite.width as i32).min(stride as i32);
-    let height = (sprite.pixels.len() / sprite.width.max(1)) as i32;
-    let bottom = (at.y + height).min(rows as i32);
-
-    if right <= left || bottom <= top {
-        return;
-    }
-
-    let span = (right - left) as usize;
-    for row in top..bottom {
-        let source = (row - at.y) as usize * sprite.width + (left - at.x) as usize;
-        let target = row as usize * stride + left as usize;
-        fade_into(
-            &mut pixels[target..target + span],
-            &sprite.pixels[source..source + span],
-            alpha,
-        );
     }
 }

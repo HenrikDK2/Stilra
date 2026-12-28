@@ -124,6 +124,3 @@ fn damage(rect: Rect) -> SurfaceDamage {
         height: rect.height,
     }
 }
-
-#[cfg(test)]
-mod tests;

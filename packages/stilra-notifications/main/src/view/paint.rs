@@ -3,6 +3,14 @@ use crate::frame::{self, Inputs};
 use stilra_notifications::Notifications;
 use stilra_ui::Theme;
 
+/// One-shot trim state for reclaiming cached shape masks and heap once animation settles.
+#[derive(Default, PartialEq, Eq)]
+pub(super) enum SettleTrim {
+    #[default]
+    Idle,
+    Pending,
+}
+
 impl State {
     pub fn repaint(&mut self) {
         self.pacing.repainted();
@@ -52,23 +60,21 @@ impl State {
         let fading_fills = self
             .stack
             .fading_fills(history, stilra_sys::time::instant());
-        // Cards are kept painted only while they animate.
-        if !animating {
-            self.sprites.clear();
-        }
+        prepare_settle(animating, &mut self.sprites, &mut self.settle_trim);
+
         let sprites = animating.then_some(&mut self.sprites);
 
         if !full && view.pending() && view.damage().is_some() {
             sync_bar_damage(view, &self.bars, &fills);
         }
 
-        let painted = view.paint(&self.shm, queue, |physical, buffer| {
+        let painted = view.paint_bands(&self.shm, queue, |buffer, physical, bands| {
             if animating {
                 self.pacing.request(&surface, queue, now);
             }
 
             let stride = physical.width as usize;
-            self.canvas.paint(physical, buffer, |pixels| {
+            self.canvas.paint_bands(physical, buffer, bands, |pixels| {
                 if !full && self.bars.restore(pixels, stride) {
                     Widgets::new(&mut self.text, theme, &mut self.shapes).draw(
                         pixels,
@@ -76,7 +82,7 @@ impl State {
                         scale,
                         |brush| Stack::paint_timers(brush, &fills),
                     );
-                    return;
+                    return scale.units() < 120;
                 }
 
                 self.frost.paint(
@@ -102,6 +108,7 @@ impl State {
                         );
                     },
                 );
+                true
             });
         })?;
 
@@ -109,10 +116,36 @@ impl State {
             stilra_app::profiling::milestone("notification-painted", [full.into(), 0, 0]);
             self.reply.painted(&self.stack, area);
             self.bars.painted(fills);
+            finish_settle(&mut self.settle_trim, &mut self.shapes);
         }
 
         Ok(())
     }
+}
+
+/// Cards are kept painted only while they animate; transition to settled marks a one-shot trim.
+fn prepare_settle(
+    animating: bool,
+    sprites: &mut crate::sprites::Sprites,
+    settle_trim: &mut SettleTrim,
+) {
+    if animating {
+        *settle_trim = SettleTrim::Idle;
+    } else if !sprites.is_empty() {
+        sprites.clear();
+        *settle_trim = SettleTrim::Pending;
+    }
+}
+
+/// Drop retained card masks and return unused heap once after the settled frame paints.
+fn finish_settle(settle_trim: &mut SettleTrim, shapes: &mut Shapes) -> bool {
+    if std::mem::take(settle_trim) != SettleTrim::Pending {
+        return false;
+    }
+
+    shapes.clear_masks();
+    stilra_sys::memory::release_unused_heap();
+    true
 }
 
 /// Include every bar that diverged from the last committed fills before a deferred
@@ -221,5 +254,65 @@ mod tests {
         sync_bar_damage(&mut view, &bars, &tick2);
         assert!(view.pending());
         assert!(view.damage().is_none());
+    }
+
+    #[test]
+    fn settle_trims_sprites_and_shapes_once_without_repeating_on_bar_frames() {
+        let mut slide = crate::slide_fixture::Slide::arrival();
+        let scale = Scale::from_units(138);
+        let area = Rect::new(0, 0, slide.stack.width, slide.height);
+        let stride = scale.physical(area.width) as usize;
+        let mut pixels = vec![0u32; stride * scale.physical(area.height) as usize];
+        let mut shapes = Shapes::default();
+        let mut sprites = crate::sprites::Sprites::default();
+        let mut bars = Bars::default();
+        let theme = slide.config.theme.clone();
+        let stack = slide.placed(0);
+
+        let now = std::time::Instant::now();
+        let (fills, fading_fills) = (
+            stack.timer_fills(&slide.history, now),
+            stack.fading_fills(&slide.history, now),
+        );
+        let inputs = Inputs {
+            history: &slide.history,
+            pointer: &slide.pointer,
+            tint: &slide.tint,
+            focus: &slide.focus,
+            reply: &slide.reply,
+            fills: &fills,
+            fading_fills: &fading_fills,
+        };
+
+        let mut settle_trim = SettleTrim::Idle;
+        prepare_settle(true, &mut sprites, &mut settle_trim);
+        assert!(frame::paint(
+            (&mut slide.text, &theme, &mut shapes),
+            &mut pixels,
+            (area, scale, stride),
+            (&stack, &mut bars, Some(&mut sprites)),
+            &inputs,
+        ));
+        assert!(!sprites.is_empty());
+        assert!(!finish_settle(&mut settle_trim, &mut shapes));
+
+        // Transitioning to settled clears sprites and trims shape masks after the settled paint.
+        prepare_settle(false, &mut sprites, &mut settle_trim);
+        assert!(sprites.is_empty());
+        assert!(settle_trim == SettleTrim::Pending);
+
+        let _ = shapes.rounded(360, 100, 12, 1);
+        assert!(shapes.mask_bytes() > 0);
+        assert!(finish_settle(&mut settle_trim, &mut shapes));
+        assert_eq!(shapes.mask_bytes(), 0);
+        assert!(settle_trim == SettleTrim::Idle);
+
+        // Subsequent 20 Hz bar frames must not trigger trim again.
+        let _ = shapes.rounded(336, 2, 1, 0);
+        let bar_bytes = shapes.mask_bytes();
+        assert!(bar_bytes > 0);
+        prepare_settle(false, &mut sprites, &mut settle_trim);
+        assert!(!finish_settle(&mut settle_trim, &mut shapes));
+        assert_eq!(shapes.mask_bytes(), bar_bytes);
     }
 }

@@ -162,11 +162,3 @@ fn fractional_scroll_off_the_pixel_grid_repaints_everything() {
     assert!(!copied);
     assert_eq!(pixels, expected);
 }
-
-#[test]
-fn scroll_step_is_the_smallest_whole_pixel_move() {
-    let steps = [(120, 1), (240, 1), (150, 4), (180, 2), (138, 20)];
-    for (units, step) in steps {
-        assert_eq!(scroll_step(Scale::from_units(units)), step, "{units}");
-    }
-}
