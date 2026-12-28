@@ -264,6 +264,7 @@ fn remove_dir_contents(
             {
                 unlink_at(parent.dir.as_fd(), &child_name, true)?;
             }
+
             continue;
         };
 

@@ -14,7 +14,7 @@ Files R1 [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files
 
 [Archive passwords](../contracts/files.md#archive-availability), [guest ZIP tests](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd. `stilra_announce` filters untrusted names; [read-only folders](../contracts/files.md) survive copies.
 
-Files R4 [sharing](../usage/samba.md) pins devices; admin approval for shares, share-only accounts; `stilra-files-remove` (`org.stilra.files.remove`) handles Polkit deletes. Network R5 B updates SMB dialog/picker/sidebar.
+Files R4 [sharing](../usage/samba.md) pins devices; admin share approval, share-only accounts; `stilra-files-remove` (`org.stilra.files.remove`) runs `statx`-verified Polkit deletes. Network R5 B updates SMB dialog/picker/sidebar.
 
 Login/unlock fades (300/260ms), 100ms disclosure reversal. [Focus](../usage/desktop.md#focus-indicator) tracks per-window dwell. Default [greeter handoff](../usage/display-handoff.md) skips passphrase boots. [Startup](startup.md).
 
