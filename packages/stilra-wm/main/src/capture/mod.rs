@@ -87,6 +87,9 @@ pub(crate) struct Capture {
     pub(crate) hdr_bytes: Vec<u8>,
     /// The running screenshot tool's connection, so only one runs at a time.
     pub(crate) screenshot: Option<std::sync::Arc<policy::Origin>>,
+    /// Generation bumped whenever composed pixels in `State.frame` may no longer be
+    /// delivered as fresh (new capture, exclusion/lock/layout/color change).
+    pub(crate) epoch: u64,
 }
 
 impl Capture {
@@ -124,6 +127,11 @@ impl Capture {
 
     pub(crate) fn active(&self) -> bool {
         !self.sessions.is_empty() || !self.streams.is_empty() || !self.cursors.is_empty()
+    }
+
+    /// Mark any previously completed GPU capture frame as stale for future deliveries.
+    pub(crate) fn invalidate_frame(&mut self) {
+        self.epoch = self.epoch.wrapping_add(1);
     }
 
     /// Sessions of any kind, counted against [`MAX_SESSIONS`].

@@ -88,6 +88,7 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
     s.trace.push(Event::OutputColor(white, source.as_str()));
     super::hdr_surface::invalidate_shadows(s);
     s.refresh_indicator_colors();
+    s.capture.invalidate_frame();
     s.dirty.add(s.bounds());
     s.night_configure(night);
 }
@@ -95,6 +96,7 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
 /// Ends the HDR output stage and invalidates cached HDR shadows.
 pub(crate) fn stop(state: &mut State) -> Option<Box<OutputColor>> {
     let previous = state.render.output_color.take()?;
+    state.capture.invalidate_frame();
     super::hdr_surface::invalidate_shadows(state);
     Some(previous)
 }
@@ -196,6 +198,7 @@ pub(super) fn apply(s: &mut State, settings: Settings, runtime: bool) {
         output.edid_primaries = settings.edid_primaries;
         output.tuning = settings.tuning;
         s.refresh_indicator_colors();
+        s.capture.invalidate_frame();
         s.dirty.add(s.bounds());
 
         if white_changed {
@@ -262,6 +265,7 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
         &mut output.native,
     );
     state.refresh_indicator_colors();
+    state.capture.invalidate_frame();
     state.dirty.add(state.drawn_area());
 }
 

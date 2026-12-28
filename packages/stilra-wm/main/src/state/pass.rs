@@ -133,7 +133,7 @@ impl State {
         // PERF: skip `display.flush_clients()` on pure coalesced-in-place evdev
         // turns or quiet maintenance-only timer wakes where no client events
         // (touch, tablet, scroll, key, button, idle resume, buffer release) were queued.
-        let skip_evdev = evdev_only && coalesced && quiet;
+        let skip_evdev = evdev_only && coalesced && quiet && !self.capture.active();
         let skip_maintenance = maintenance_only
             && quiet
             && !self.pointer.motion.has_held()
@@ -189,6 +189,16 @@ mod tests {
         assert!(state.needs_client_flush(serial.wrapping_sub(1), seq, true, false));
         state.pointer.motion.set_coalesced_in_place_for_test();
         assert!(state.needs_client_flush(serial, seq, false, false));
+
+        // Active capture must flush queued capture events even on coalesced evdev turns.
+        let id = state.capture.allocate_id();
+        state.capture.sessions.push(crate::capture::Session::new(
+            id,
+            None,
+            crate::capture::Content::Output { cursor: false },
+        ));
+        state.pointer.motion.set_coalesced_in_place_for_test();
+        assert!(state.needs_client_flush(serial, seq, true, false));
     }
 
     #[stilra_unit::test]

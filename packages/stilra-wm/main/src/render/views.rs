@@ -15,6 +15,8 @@ use wm_core::layout::Rect;
 
 mod frame;
 #[cfg(feature = "unit-tests")]
+pub(crate) use frame::monitor_composed;
+#[cfg(feature = "unit-tests")]
 mod tests;
 
 #[derive(Default)]
@@ -232,6 +234,7 @@ impl State {
         }
 
         self.views.list.clear();
+        self.capture.invalidate_frame();
         self.dirty.add(self.bounds());
 
         let color = self.render.output_color.as_ref();
@@ -242,6 +245,7 @@ impl State {
 
     /// Follows a change of the output layout: every monitor repaints its area.
     pub(crate) fn place_views(&mut self) {
+        self.capture.invalidate_frame();
         let size = (self.w, self.h);
 
         for view in &mut self.views.list {

@@ -12,6 +12,7 @@ use wayland_server::{Client, Display, Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::shm::Buffer;
 use wm_core::layout::Rect;
 
+mod freshness;
 mod outputs;
 mod reported;
 

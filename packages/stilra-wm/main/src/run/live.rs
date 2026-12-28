@@ -313,6 +313,11 @@ impl Live<'_, '_> {
         if !maintenance_quiet {
             self.state.before_draw(self.handle);
         }
+
+        if self.state.has_fresh_gpu_capture() {
+            self.state.flush_capture();
+        }
+
         profile::Control::stall_next_frame(self.profile.as_mut(), self.state);
         session::latency::phase(session::latency::DRAW, pass.last_token);
         let input = self.state.pending_input(serial, self.display);

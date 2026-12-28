@@ -49,3 +49,99 @@ fn a_monitor_waits_for_the_running_frame_of_another() {
         assert!(state.render.gpu.is_some(), "waiting is no lost device");
     }
 }
+
+#[stilra_unit::test]
+fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
+    use crate::capture::{Content, Frame, FrameData, FrameObject};
+    use std::{os::unix::net::UnixStream, sync::Arc};
+    use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1;
+    use wayland_server::protocol::wl_buffer::WlBuffer;
+    use wm_buffer::shm::Buffer;
+
+    let (harness, _peer) = crate::testing::PassHarness::new(false);
+    let (display, mut state) = harness.into_parts();
+    let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", (state.w, state.h)) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+
+    state.render.gpu = Some(crate::gpu::Renderer::new(renderer));
+
+    let mut handle = display.handle();
+    let (server, _client_peer) = UnixStream::pair().unwrap();
+    let client = handle
+        .insert_client(server, Arc::new(crate::spawn::PortalPeer))
+        .unwrap();
+    let buffer = client
+        .create_resource::<WlBuffer, _, State>(
+            &handle,
+            1,
+            Buffer::test_shm(&client, state.w, state.h),
+        )
+        .unwrap();
+    let id = state.capture.allocate_id();
+    state.start_capture(id, None, Content::Output { cursor: false }, None);
+
+    let arm = |state: &mut State| {
+        let object = client
+            .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(&handle, 1, FrameData::new(id))
+            .unwrap();
+        let mut frame = Frame::new(FrameObject::Ext(object), state.bounds());
+        frame.buffer = Some(buffer.clone());
+        frame.captured = true;
+        state.capture.sessions[0].frame = Some(frame);
+    };
+    let wait_copy = |state: &mut State| {
+        for _ in 0..200 {
+            state.capture_fence_ready();
+            let session = &state.capture.sessions[0];
+            if session.frame.is_none() && session.copying.is_none() {
+                return;
+            }
+
+            state.sync.poll.wait_timeout(10).unwrap();
+        }
+
+        panic!("capture copy never completed");
+    };
+
+    // Frame 1 composes and finishes GPU readback; immediate next-frame damage
+    // (simulating early-frame-callbacks) must not starve delivery.
+    arm(&mut state);
+    state.gpu_compose_dumb(false).unwrap();
+    state.finish_gpu_capture().unwrap();
+    state.dirty.add(Rect::new(0, 0, 8, 8));
+    assert!(state.has_fresh_gpu_capture());
+    assert!(state.stale_areas().is_empty());
+    state.flush_capture();
+    wait_copy(&mut state);
+    assert_eq!(state.capture.sessions[0].seq, 1);
+
+    // An exclusion layout change invalidates the capture epoch: the next frame
+    // must wait until recomposed with the updated exclusion layout.
+    arm(&mut state);
+    state.overlays.banner = Some(crate::config::overlay::Banner::message(
+        state.w,
+        state.h,
+        "notice",
+        &state.style.theme,
+    ));
+    state.prepare_capture();
+    assert!(!state.has_fresh_gpu_capture());
+    assert!(!state.stale_areas().is_empty());
+    state.flush_capture();
+    assert!(
+        state.capture.sessions[0].copying.is_none() && state.capture.sessions[0].frame.is_some(),
+        "capture must wait after exclusion change"
+    );
+    assert_eq!(state.capture.sessions[0].seq, 1);
+
+    // Recompose with the new exclusion layout: delivery succeeds even if
+    // next-frame damage is queued immediately after readback finishes.
+    state.gpu_compose_dumb(false).unwrap();
+    state.finish_gpu_capture().unwrap();
+    state.dirty.add(Rect::new(0, 0, 8, 8));
+    assert!(state.has_fresh_gpu_capture());
+    state.flush_capture();
+    wait_copy(&mut state);
+    assert_eq!(state.capture.sessions[0].seq, 2);
+}

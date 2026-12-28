@@ -51,6 +51,7 @@ impl State {
         // A window-only stream kept no output image. Initialize it before this
         // retarget can publish a frame, including on an otherwise idle desktop.
         if !read_frame && self.capture.reads_frame() {
+            self.capture.invalidate_frame();
             self.dirty.add(self.bounds());
         }
     }

@@ -279,6 +279,7 @@ impl State {
             gpu.core.direct = direct;
 
             if direct {
+                gpu.core.capture.invalidate_completed();
                 gpu.propagation.clear();
                 gpu.caches.clear();
             } else {

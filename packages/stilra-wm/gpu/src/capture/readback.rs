@@ -19,10 +19,22 @@ pub struct Readback {
     pub(super) regions: Vec<Rect>,
     /// Portal window delivery waits for this compose without downloading its pixels.
     pub(super) composition_pending: bool,
+    /// Capture epoch recorded for the frame in flight.
+    pub(super) submitted_epoch: Option<u64>,
+    /// Latest capture epoch whose readback or composition finished cleanly.
+    pub(super) completed_epoch: Option<u64>,
     /// When the render fence of the frame in flight signalled.
     pub(super) signalled_ns: Option<u64>,
     /// When the client fences that frame waited on signalled, read with the render fence.
     pub client_wait_ns: Option<u64>,
+}
+
+/// Capture interests consumed when a rendered frame completes.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Completed {
+    pub(super) damage: Option<Rect>,
+    pub(super) composition: bool,
+    pub(super) epoch: Option<u64>,
 }
 
 /// How the fence of the frame in flight is reported when its flip lands.
@@ -50,6 +62,16 @@ impl Readback {
         self.damage
     }
 
+    /// Latest capture epoch whose readback or composition finished cleanly.
+    pub fn completed_epoch(&self) -> Option<u64> {
+        self.completed_epoch
+    }
+
+    /// Forget any finished capture readback, e.g. when entering direct scanout.
+    pub fn invalidate_completed(&mut self) {
+        self.completed_epoch = None;
+    }
+
     /// Capture follows scene damage. Scanout image repair and erasing the
     /// display-only ring are independent of changes to the captured pixels.
     /// `dirty` is the frame's damage when a capture reads the frame, `None`
@@ -60,6 +82,7 @@ impl Readback {
         dirty: Option<impl Iterator<Item = Rect>>,
         bounds: Rect,
         composition: bool,
+        epoch: Option<u64>,
     ) {
         self.fence = None;
         self.composition_pending = composition;
@@ -67,9 +90,15 @@ impl Readback {
         let Some(dirty) = dirty else {
             self.damage = None;
             self.regions.clear();
+            self.submitted_epoch = composition.then_some(epoch).flatten();
+            if !composition {
+                self.completed_epoch = None;
+            }
+
             return;
         };
 
+        self.submitted_epoch = epoch;
         let changes = self
             .damage
             .into_iter()
@@ -150,10 +179,16 @@ impl Readback {
     }
 
     /// Consume both delivery interests only after the render completed.
-    pub(super) fn complete(&mut self) -> Option<Rect> {
+    pub(super) fn complete(&mut self) -> Completed {
         self.fence = None;
-        self.composition_pending = false;
-        self.damage.take()
+        let composition = std::mem::take(&mut self.composition_pending);
+        let damage = self.damage.take();
+        let epoch = self.submitted_epoch.take();
+        Completed {
+            damage,
+            composition,
+            epoch,
+        }
     }
 
     /// A rejected page flip will never signal completion. Use the same

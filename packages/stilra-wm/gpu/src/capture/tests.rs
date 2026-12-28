@@ -1,6 +1,9 @@
 use super::*;
 use wm_core_api::layout::Rect;
 
+mod epoch;
+mod mock;
+
 #[test]
 fn rejected_flip_watches_held_fence_once_even_without_capture() {
     let poll = Poll::new().unwrap();
@@ -25,6 +28,7 @@ fn window_delivery_waits_and_wakes_without_a_scene_copy() {
         None::<std::iter::Empty<Rect>>,
         Rect::new(0, 0, 64, 32),
         true,
+        Some(1),
     );
     assert!(readback.pending());
     assert_eq!(readback.area(), None);
@@ -40,7 +44,10 @@ fn window_delivery_waits_and_wakes_without_a_scene_copy() {
         "readiness alone does not retire the render"
     );
 
-    assert_eq!(readback.complete(), None);
+    let done = readback.complete();
+    assert_eq!(done.damage, None);
+    assert!(done.composition);
+    assert_eq!(done.epoch, Some(1));
     assert!(!readback.pending());
     assert!(!readback.holds_fence());
     assert!(!readback.needs_watch());
@@ -50,15 +57,18 @@ fn window_delivery_waits_and_wakes_without_a_scene_copy() {
 fn output_and_window_interests_finish_together_and_do_not_survive_the_next_record() {
     let mut readback = Readback::default();
     let area = Rect::new(0, 0, 64, 32);
-    readback.record(Some(std::iter::once(area)), area, true);
+    readback.record(Some(std::iter::once(area)), area, true, Some(2));
     assert_eq!(readback.area(), Some(area));
     assert!(readback.pending());
-    assert_eq!(readback.complete(), Some(area));
+    let done = readback.complete();
+    assert_eq!(done.damage, Some(area));
+    assert!(done.composition);
+    assert_eq!(done.epoch, Some(2));
     assert!(!readback.pending());
 
-    readback.record(None::<std::iter::Empty<Rect>>, area, true);
+    readback.record(None::<std::iter::Empty<Rect>>, area, true, Some(3));
     assert!(readback.pending());
-    readback.record(None::<std::iter::Empty<Rect>>, area, false);
+    readback.record(None::<std::iter::Empty<Rect>>, area, false, None);
     assert!(!readback.pending());
     assert!(!readback.needs_watch());
 }
@@ -94,7 +104,12 @@ fn fences_of_one_description_can_be_watched_one_after_the_other() {
 
     for _ in 0..3 {
         let fence = over.try_clone().unwrap().into_fd();
-        readback.record(None::<std::iter::Empty<Rect>>, Rect::default(), true);
+        readback.record(
+            None::<std::iter::Empty<Rect>>,
+            Rect::default(),
+            true,
+            Some(1),
+        );
         readback.hold(fence, &poll).unwrap();
         assert_eq!(poll.wait().unwrap(), CAPTURE);
         readback.unwatch(&poll);

@@ -75,6 +75,7 @@ impl State {
         };
 
         if self.capture.exclude.update(&scene, &mut self.dirty) {
+            self.capture.invalidate_frame();
             for stream in &mut self.capture.streams {
                 if stream.window.is_none()
                     && let Some(copy) = &mut stream.copying

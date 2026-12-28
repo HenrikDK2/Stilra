@@ -134,6 +134,7 @@ impl State {
         }
 
         // Recompose once: direct scanout and HDR surface paths switch to `State.frame`.
+        self.capture.invalidate_frame();
         self.dirty.add(self.bounds());
     }
 

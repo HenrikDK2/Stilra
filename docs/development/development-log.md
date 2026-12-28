@@ -4,7 +4,7 @@
 
 [Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, paces preview captures, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions.
 
-WM compacts hidden scaled images off-loop; occlusion culling; KMS flip recovery (3 modesets), descriptor-shortage retries, DPMS `link-status`, 250 ms outputless rescans. Hermetic fonts; relative crash `file:line`.
+WM compacts hidden scaled images off-loop; occlusion culling; KMS flip recovery (3 modesets), descriptor-shortage retries, DPMS `link-status`, 250ms outputless rescans; GPU capture epoch/pre-draw flush. Hermetic fonts; relative crash `file:line`.
 
 [Switch registry](../../libs/platform/sys/src/opt/registry.rs): SDR night-tint, Vulkan pipeline cache/release, effect/PQ prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, HDR opt-switch tags, pinned-DSO trim.
 
@@ -16,7 +16,7 @@ Files R1 [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files
 
 Files R4 [sharing](../usage/samba.md) pins devices; admin approval for shares, share-only accounts. Network R5 B updates SMB dialog/picker/sidebar.
 
-Login/unlock fades (300/260 ms), 100 ms disclosure reversal. [Focus](../usage/desktop.md#focus-indicator) tracks per-window dwell. Default [greeter handoff](../usage/display-handoff.md) skips passphrase boots. [Startup](startup.md).
+Login/unlock fades (300/260ms), 100ms disclosure reversal. [Focus](../usage/desktop.md#focus-indicator) tracks per-window dwell. Default [greeter handoff](../usage/display-handoff.md) skips passphrase boots. [Startup](startup.md).
 
 [Rendering, graphs, thumbnails](render-measurements.md). [Test cache](testing.md#result-cache). CPU/VRAM trims: surfaces, caches, `shm_copy`, `tune_heap`, scroll/reclaim, wallpaper SHM, `row_scratch`, `sim_counters`, scene `Placement`, GPU timestamps, `MaskKey` FxHash, switch-walk skip, DMA-BUF eviction, `writable()` syncobj, identity catalog/launchers.
 
@@ -42,10 +42,10 @@ Upload profiles keep mixed routes; Settings defer MCP schemas. [Hardening](harde
 
 362 journeys: 6× green.
 
-Nix 2.31.2 ABBA: 17.0→6.4 s CPU, 159→250 MiB RSS, 87 guarded; 5,938 batched: 6,822→15 cmds, 60.05→0.55 s.
+Nix 2.31.2 ABBA: 17.0→6.4s CPU, 159→250MiB RSS, 87 guarded; 5,938 batched: 6,822→15 cmds, 60.05→0.55s.
 
 Gauges: VRAM, scanout, input-trace, GPU-sim, [sim display](performance.md#simulated-display); `ux` feeds latency/pacing; HW-only: `overlay-translucent-blend`, `vrr-cursor-only`.
 
-KMS `--dry-run` needs VT. CI lints `wm-flow-client`. WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9 s.
+KMS `--dry-run` needs VT. CI lints `wm-flow-client`. WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9s.
 
-Wakeups: `STAGING_IDLE` backoff (1 s), 250 ms `SHM_HOLD`, 20 Hz notification bar, quiet maintenance skips `before_draw`/`flush_clients`.
+Wakeups: `STAGING_IDLE` backoff (1s), 250ms `SHM_HOLD`, 20Hz notification bar, quiet maintenance skips `before_draw`/`flush_clients`, active capture flushes evdev.

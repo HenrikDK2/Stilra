@@ -15,6 +15,7 @@ impl State {
         }
 
         gpu.core.direct = true;
+        gpu.core.capture.invalidate_completed();
     }
 
     /// Returns (client primary, GPU primary). Otherwise the dumb buffer is needed.

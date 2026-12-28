@@ -54,6 +54,8 @@ impl Head<'_> {
         if let Some(tuning) = tuning {
             crate::render::sdr_output::configure(state, &tuning);
         }
+
+        state.capture.invalidate_frame();
         state.dirty.add(state.drawn_area());
 
         for p in &self.plan.color.settings {

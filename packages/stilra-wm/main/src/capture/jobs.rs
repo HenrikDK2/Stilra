@@ -9,6 +9,7 @@ use crate::{state::State, trace::Event};
 impl State {
     /// Keep portal pools across a canvas resize, discarding copies of the old canvas.
     pub(crate) fn capture_canvas_changed(&mut self) {
+        self.capture.invalidate_frame();
         for stream in &mut self.capture.streams {
             if let Some(copy) = &mut stream.copying {
                 copy.masked = true;
@@ -20,6 +21,7 @@ impl State {
 
     /// Keep a copy that crossed the lock boundary from announcing old pixels.
     pub(crate) fn capture_lock_changed(&mut self) {
+        self.capture.invalidate_frame();
         let locked = self.session.lock.locked();
         self.capture.sprite_generation = None;
 

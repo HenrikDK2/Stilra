@@ -140,13 +140,18 @@ impl State {
     }
 
     /// The areas of monitors whose latest frame is not in `State.frame` as the scene is
-    /// now: a client buffer is scanned out, or damage waits. Pending damage means the frame
-    /// lacks commits already imported into it, or predates capture mode.
+    /// now: a client buffer is scanned out, or damage waits without a fresh GPU capture
+    /// for the current capture epoch.
     pub(crate) fn stale_areas(&mut self) -> Vec<Rect> {
+        let root_dirty = !self.dirty.is_empty();
         let stale = |state: &mut Self| {
-            let composed = state.direct.presented.is_none()
-                && state.dirty.is_empty()
-                && state.gpu_capture_ready();
+            let dirty = root_dirty || !state.dirty.is_empty();
+            let composed = monitor_composed(
+                state.direct.presented.is_some(),
+                dirty,
+                state.gpu_capture_ready(),
+                state.gpu_capture_fresh(),
+            );
 
             (!composed).then(|| state.drawn_area())
         };
@@ -155,13 +160,22 @@ impl State {
             return stale(self).into_iter().collect();
         }
 
-        if !self.dirty.is_empty() {
-            return vec![self.bounds()];
-        }
-
         let outputs = self.views.outputs().into_iter();
         outputs
             .filter_map(|output| self.in_view(output, stale))
             .collect()
     }
+}
+
+/// Whether a monitor's composed output in `State.frame` can be delivered now.
+///
+/// Pending next-frame damage does not stall delivery once a GPU capture for the
+/// current capture epoch has already completed cleanly.
+pub(crate) fn monitor_composed(
+    direct: bool,
+    dirty: bool,
+    gpu_ready: bool,
+    gpu_fresh: bool,
+) -> bool {
+    !direct && gpu_ready && (!dirty || gpu_fresh)
 }

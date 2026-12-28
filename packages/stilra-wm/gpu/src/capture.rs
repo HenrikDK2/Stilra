@@ -123,13 +123,22 @@ impl<C: stilra_sys_vulkan_api::vk::RenderCanvas> Renderer<C> {
 
     /// Copies the finished capture readback into `targets`.
     pub fn finish_capture(&mut self, targets: CaptureTargets<'_>) -> Result<()> {
-        if self.capture.complete().is_none() {
+        let completed = self.capture.complete();
+        let drawn = (targets.drawn.0 as u32, targets.drawn.1 as u32);
+
+        if completed.damage.is_none() {
+            if completed.composition
+                && !self.direct
+                && !targets.reads_frame
+                && self.canvas.size() == drawn
+            {
+                self.capture.completed_epoch = completed.epoch;
+            }
+
             return Ok(());
         }
 
         let (w, h) = targets.size;
-
-        let drawn = (targets.drawn.0 as u32, targets.drawn.1 as u32);
 
         if self.direct || !targets.reads_frame || self.canvas.size() != drawn {
             return Ok(());
@@ -162,17 +171,17 @@ impl<C: stilra_sys_vulkan_api::vk::RenderCanvas> Renderer<C> {
             span.set_arg(2, count);
             span.set_arg(3, 1);
         }
-        let Some((area, codes)) = codes else {
-            return Ok(());
-        };
 
-        targets.hdr_bytes.resize(frame_len, 0);
-        copy_plane(targets.hdr_bytes, stride, area, codes);
+        if let Some((area, codes)) = codes {
+            targets.hdr_bytes.resize(frame_len, 0);
+            copy_plane(targets.hdr_bytes, stride, area, codes);
 
-        if let Some(words) = targets.stream {
-            copy_stream_codes(Arc::make_mut(words).as_mut_slice(), stride, area, codes);
+            if let Some(words) = targets.stream {
+                copy_stream_codes(Arc::make_mut(words).as_mut_slice(), stride, area, codes);
+            }
         }
 
+        self.capture.completed_epoch = completed.epoch;
         Ok(())
     }
 }

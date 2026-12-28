@@ -51,6 +51,7 @@ impl State {
 
         // Recompose once: direct scanout and HDR surface paths switch to `State.frame`.
         if content != Content::Cursor {
+            self.capture.invalidate_frame();
             self.dirty
                 .add(output.map_or_else(|| self.bounds(), |(_, bounds)| bounds));
         }
@@ -59,6 +60,7 @@ impl State {
     /// Outputs came, went or moved: a capture of one that kept its size goes on from its new
     /// place on the canvas, any other capture of an output ends.
     pub(crate) fn captures_follow_outputs(&mut self) {
+        self.capture.invalidate_frame();
         let mut ended = Vec::new();
 
         for session in &mut self.capture.sessions {

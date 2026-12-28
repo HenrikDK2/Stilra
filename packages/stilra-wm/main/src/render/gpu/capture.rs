@@ -22,6 +22,7 @@ pub(super) fn record(readback: &mut wm_gpu::capture::Readback, state: &mut State
         reads.then(|| state.dirty.iter()),
         state.drawn_area(),
         composed,
+        (reads || composed).then_some(state.capture.epoch),
     );
 }
 
@@ -41,6 +42,29 @@ impl State {
             .gpu
             .as_ref()
             .is_none_or(|gpu| gpu.core.direct || !gpu.core.capture.pending())
+    }
+
+    pub(crate) fn gpu_capture_fresh(&self) -> bool {
+        self.render.gpu.as_ref().is_some_and(|gpu| {
+            !gpu.core.direct
+                && !gpu.core.capture.pending()
+                && gpu.core.capture.completed_epoch() == Some(self.capture.epoch)
+        })
+    }
+
+    pub(crate) fn has_fresh_gpu_capture(&mut self) -> bool {
+        if !self.capture.active() || self.render.gpu.is_none() {
+            return false;
+        }
+
+        if !self.views.several() {
+            return self.gpu_capture_fresh();
+        }
+
+        self.views
+            .outputs()
+            .into_iter()
+            .any(|output| self.in_view(output, |state| state.gpu_capture_fresh()))
     }
 
     pub(crate) fn gpu_captured_hdr(&self) -> bool {

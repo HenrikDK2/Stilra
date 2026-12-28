@@ -26,7 +26,7 @@ fn distant_damage_reads_only_changed_pixels_and_preserves_every_gap() {
     {
         renderer
             .capture
-            .record(Some(rects.iter().copied()), bounds, false);
+            .record(Some(rects.iter().copied()), bounds, false, Some(1));
         let mut uploads = renderer.canvas.uploads().unwrap();
         renderer
             .capture
@@ -51,6 +51,7 @@ fn distant_damage_reads_only_changed_pixels_and_preserves_every_gap() {
                 stream: None,
             })
             .unwrap();
+        assert_eq!(renderer.capture.completed_epoch(), Some(1));
         assert_eq!(&*frame, renderer.canvas.dump().unwrap());
         if index == 3 {
             let regions: Vec<_> = renderer.canvas.captured_output().unwrap().collect();
