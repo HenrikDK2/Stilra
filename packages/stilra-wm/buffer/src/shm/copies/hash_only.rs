@@ -141,3 +141,76 @@ fn hash_only_rejects_partial_damage_and_disabled_history() {
             .is_none()
     );
 }
+
+#[test]
+fn hash_only_in_flight_coalesces_only_when_proven() {
+    use std::sync::{Mutex, OnceLock};
+
+    static GATE: Mutex<()> = Mutex::new(());
+    static POPPED: OnceLock<()> = OnceLock::new();
+
+    fn blocked(job: Job<Canvas>) -> Done {
+        let _ = POPPED.set(());
+        let _guard = GATE.lock().unwrap_or_else(|error| error.into_inner());
+        run(job)
+    }
+
+    let mut fixture = Fixture::new(17);
+    fixture.copies.work_with("hash-only-in-flight", blocked);
+    let bounds = fixture.bounds;
+    let mut waiting = Waiting::default();
+    let gate = GATE.lock().unwrap();
+
+    // Job #1 runs on the worker so in_flight > 0 and diff is None for subsequent calls.
+    let t1 = fixture
+        .copy_rows(vec![bounds], None, &mut waiting)
+        .expect("initial hash-only job must submit");
+    POPPED.wait();
+    assert_eq!(fixture.copies.in_flight(7), 1);
+
+    // Unproven history: !coalesce_proven with diff.is_none() -> copy_rows returns None.
+    assert!(!fixture.history.proven());
+    assert!(
+        fixture
+            .copy_rows(vec![bounds], None, &mut waiting)
+            .is_none()
+    );
+    assert_eq!(fixture.copies.in_flight(7), 1);
+    assert_eq!(fixture.copies.staging_bytes(), 0);
+
+    // Proven history + partial damage: !coalesce_proven -> still returns None.
+    fixture.history.compared_pixels(true);
+    assert!(fixture.history.proven());
+    assert!(
+        fixture
+            .copy_rows(vec![Rect::new(0, 0, 64, 64)], None, &mut waiting)
+            .is_none()
+    );
+
+    // Proven history + full damage: coalesce_proven == true -> queues zero-staging job.
+    let t2 = fixture
+        .copy_rows(vec![bounds], None, &mut waiting)
+        .expect("proven full-damage hash-only commit in flight must queue coalesced job");
+    assert_eq!(fixture.copies.in_flight(7), 2);
+    assert_eq!(fixture.copies.staging_bytes(), 0);
+
+    drop(gate);
+    while fixture.copies.in_flight(7) > 0 {
+        fixture.copies.wait(None);
+    }
+
+    assert!(t1.ready() && t2.ready());
+    assert!(matches!(
+        fixture.copies.take(&t1),
+        Prepared::Hashed { regions, diff, .. }
+            if regions.is_empty() && diff.bands.as_deref() == Some(&[][..])
+    ));
+    assert!(matches!(
+        fixture.copies.take(&t2),
+        Prepared::Copied {
+            damage,
+            regions,
+            diff: None,
+        } if damage == [bounds] && regions.is_empty()
+    ));
+}
