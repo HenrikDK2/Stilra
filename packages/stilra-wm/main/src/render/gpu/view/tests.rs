@@ -98,7 +98,13 @@ fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
                 return;
             }
 
-            state.sync.poll.wait_timeout(10).unwrap();
+            if let Some(token) = state.sync.poll.wait_timeout(10).unwrap() {
+                assert_ne!(
+                    token,
+                    crate::gpu::CAPTURE,
+                    "stale GPU capture fence left watched"
+                );
+            }
         }
 
         panic!("capture copy never completed");
@@ -108,7 +114,9 @@ fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
     // (simulating early-frame-callbacks) must not starve delivery.
     arm(&mut state);
     state.gpu_compose_dumb(false).unwrap();
-    state.finish_gpu_capture().unwrap();
+    let poll = state.sync.poll.clone();
+    state.gpu_capture_wake(&poll);
+    assert!(state.render.gpu.is_some(), "capture wake kept the renderer");
     state.dirty.add(Rect::new(0, 0, 8, 8));
     assert!(state.has_fresh_gpu_capture());
     assert!(state.stale_areas().is_empty());
@@ -138,7 +146,9 @@ fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
     // Recompose with the new exclusion layout: delivery succeeds even if
     // next-frame damage is queued immediately after readback finishes.
     state.gpu_compose_dumb(false).unwrap();
-    state.finish_gpu_capture().unwrap();
+    let poll = state.sync.poll.clone();
+    state.gpu_capture_wake(&poll);
+    assert!(state.render.gpu.is_some(), "capture wake kept the renderer");
     state.dirty.add(Rect::new(0, 0, 8, 8));
     assert!(state.has_fresh_gpu_capture());
     state.flush_capture();
@@ -155,6 +165,8 @@ fn uninitialized_secondary_view_stays_stale_when_home_gpu_capture_is_fresh() {
     state.add_outputs(1);
     state.outputs[1].set_native_size((64, 48));
     state.display_replaced(1, (64, 48), 60_000);
+    assert_eq!(state.outputs[0].canvas, Rect::new(0, 0, 64, 48));
+    assert_eq!(state.outputs[1].canvas, Rect::new(64, 0, 64, 48));
     let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", (64, 48)) else {
         return eprintln!("skipped: no Vulkan device");
     };
@@ -170,9 +182,11 @@ fn uninitialized_secondary_view_stays_stale_when_home_gpu_capture_is_fresh() {
     state
         .draw_view(1, |state| {
             state.gpu_compose_dumb(false).unwrap();
-            state.finish_gpu_capture().unwrap();
         })
         .unwrap();
+    let poll = state.sync.poll.clone();
+    state.gpu_capture_wake(&poll);
+    assert!(state.render.gpu.is_some());
     state.in_view(1, |state| state.dirty.add(Rect::new(0, 0, 8, 8)));
 
     let monitor1 = state.outputs[0].canvas;
@@ -193,9 +207,11 @@ fn uninitialized_secondary_view_stays_stale_when_home_gpu_capture_is_fresh() {
     state
         .draw_view(2, |state| {
             state.gpu_compose_dumb(false).unwrap();
-            state.finish_gpu_capture().unwrap();
         })
         .unwrap();
+    let poll = state.sync.poll.clone();
+    state.gpu_capture_wake(&poll);
+    assert!(state.render.gpu.is_some());
     assert!(state.in_view(2, |state| state.views.entered_has_gpu()));
     assert!(state.in_view(2, |state| state.gpu_capture_fresh()));
     assert!(state.stale_areas().is_empty());
@@ -209,9 +225,11 @@ fn uninitialized_secondary_view_stays_stale_when_home_gpu_capture_is_fresh() {
     state
         .draw_view(2, |state| {
             state.gpu_compose_dumb(false).unwrap();
-            state.finish_gpu_capture().unwrap();
         })
         .unwrap();
+    let poll = state.sync.poll.clone();
+    state.gpu_capture_wake(&poll);
+    assert!(state.render.gpu.is_some());
     assert!(state.has_fresh_gpu_capture());
     assert_eq!(state.stale_areas(), vec![monitor1]);
 }

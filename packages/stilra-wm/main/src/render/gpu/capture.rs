@@ -101,7 +101,7 @@ impl State {
             self.in_view(output, |state| {
                 let gpu = state.render.gpu.as_ref();
 
-                if gpu.is_some_and(|gpu| gpu.core.capture.woke()) {
+                if state.views.entered_has_gpu() && gpu.is_some_and(|gpu| gpu.core.capture.woke()) {
                     state.finish_watched_frame(poll);
                 }
             });
@@ -117,6 +117,10 @@ impl State {
 
         let taken = self.views.outputs().into_iter().any(|output| {
             self.in_view(output, |state| {
+                if !state.views.entered_has_gpu() {
+                    return false;
+                }
+
                 let capture = state.render.gpu.as_mut().map(|gpu| &mut gpu.core.capture);
                 capture.is_some_and(|held| held.running() && held.watch_held(poll).is_ok())
             })
