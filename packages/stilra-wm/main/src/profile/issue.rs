@@ -117,7 +117,7 @@ fn run_snapshot(snapshot: Snapshot) -> io::Result<PathBuf> {
     let saved = std::fs::read_to_string(snapshot.logs.join("hdr-report.txt")).unwrap_or_default();
     let live = format!("{}\nhdr report (last saved)\n{saved}", snapshot.facts);
 
-    report::write(&Request {
+    let result = report::write(&Request {
         kind: Kind::Manual,
         home: &snapshot.home,
         logs: &snapshot.logs,
@@ -126,7 +126,13 @@ fn run_snapshot(snapshot: Snapshot) -> io::Result<PathBuf> {
         stamp: &snapshot.stamp,
         live: &live,
         recording: None,
-    })
+    });
+    drop(live);
+    drop(saved);
+    drop(snapshot);
+    stilra_sys::memory::release_unused_heap();
+
+    result
 }
 
 fn format_result(result: io::Result<PathBuf>) -> String {
@@ -146,7 +152,7 @@ pub(crate) fn write(state: &State, hdr: Option<String>) -> io::Result<PathBuf> {
     });
     let live = format!("{}\n{hdr}", facts(state));
 
-    report::write(&Request {
+    let result = report::write(&Request {
         kind: Kind::Manual,
         home: &paths.home,
         logs: &paths.logs,
@@ -155,7 +161,13 @@ pub(crate) fn write(state: &State, hdr: Option<String>) -> io::Result<PathBuf> {
         stamp: &stamp(),
         live: &live,
         recording: None,
-    })
+    });
+    drop(live);
+    drop(hdr);
+    drop(paths);
+    stilra_sys::memory::release_unused_heap();
+
+    result
 }
 
 /// The report hotkey: snapshot compositor facts on the main thread, write the zip

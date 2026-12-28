@@ -251,6 +251,7 @@ impl<C: CopyPool> Record<C> {
         Self {
             id: job.id,
             surface: job.surface,
+            map_ptr: Arc::as_ptr(&job.map) as usize,
             state: job.state.clone(),
             ready: Rc::new(Cell::new(false)),
             joined: Vec::new(),

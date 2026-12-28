@@ -17,6 +17,12 @@ use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::{Resource, Weak};
 use wm_buffer::shm::{Buffer, rows};
 
+/// Largest SHM pool kept across client buffer destruction for GPU-loss recovery.
+/// Larger pools (e.g. 4K browser windows) are dropped as soon as the client
+/// releases them so dead memfds do not stay pinned in kernel Shmem RAM;
+/// GPU loss falls back to `request_repaint()` via `restore_missing_lazy_pixels`.
+const MAX_KEPT_POOL_BYTES: usize = 8 << 20;
+
 /// The last shm attachment, to read the whole image from again.
 pub(crate) struct Source {
     buffer: Attachment,
@@ -33,13 +39,14 @@ enum Attachment {
 impl Surface {
     pub(super) fn note_shm_source(&mut self, buffer: &WlBuffer) {
         // A solid image is no texture, a ten-bit one is not restored from here,
-        // and wallpaper layers free their pool after drawing and repaint on configure.
+        // wallpaper layers free their pool after drawing and repaint on configure,
+        // and oversized pools are not pinned past client release.
         let keep = !self.is_wallpaper()
             && self.image.solid_pixel.is_none()
             && buffer.is_alive()
-            && buffer
-                .data::<Buffer>()
-                .is_some_and(|shm| !shm.ten_bit && shm.lease.roomy());
+            && buffer.data::<Buffer>().is_some_and(|shm| {
+                !shm.ten_bit && shm.map.len() <= MAX_KEPT_POOL_BYTES && shm.lease.roomy()
+            });
         self.image.upload.source = Some(Source {
             buffer: if keep {
                 Attachment::Kept(buffer.clone())
@@ -196,5 +203,7 @@ fn matches_commit(pixels: &[u8], stride: usize, expected: &[u64]) -> bool {
     }
 }
 
+#[cfg(feature = "unit-tests")]
+mod cap_tests;
 #[cfg(feature = "unit-tests")]
 mod tests;

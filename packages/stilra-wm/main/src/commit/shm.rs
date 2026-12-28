@@ -3,6 +3,11 @@ use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
 use wm_buffer::shm::{Buffer, DIFF_MIN_ROWS, Image};
 
+/// Pools at least this large drop their compositor PTEs immediately after a
+/// CPU read or hash completes so large unsealed/fallback SHM surfaces do not
+/// inflate WM RSS/PSS between `shm_warm` sweeps.
+const LARGE_DISCARD_BYTES: usize = 8 << 20;
+
 impl State {
     pub(super) fn import_shm(
         &mut self,
@@ -10,7 +15,7 @@ impl State {
         attachment: &DirectPresent,
         retain: bool,
     ) -> bool {
-        let discard = !retain && !self.surfaces[index].mapped;
+        let initial = !self.surfaces[index].mapped;
 
         if !self.import_shm_image(index, attachment, retain) {
             return false;
@@ -18,12 +23,33 @@ impl State {
 
         self.surfaces[index].note_shm_source(attachment.buffer());
 
-        if discard {
-            // The surface's pixel storage holds the initial image for rendering.
-            attachment.shm().map.discard_resident_pages();
+        if !retain {
+            if initial {
+                // The surface's pixel storage holds the initial image for rendering.
+                attachment.shm().map.discard_resident_pages();
+            } else {
+                self.discard_large_shm(index, attachment.shm());
+            }
         }
 
         true
+    }
+
+    /// Drops compositor PTEs for a large SHM mapping whose CPU read or hash just
+    /// finished, unless a background copy or GPU udmabuf hold still uses it.
+    pub(super) fn discard_large_shm(&self, index: usize, buffer: &Buffer) {
+        let id = self.surfaces[index].id;
+        if buffer.map.mapped_bytes() >= LARGE_DISCARD_BYTES
+            && buffer.map.recently_read()
+            && !self.shm.copies.reading_map(&buffer.map)
+            && !self
+                .render
+                .gpu
+                .as_ref()
+                .is_some_and(|gpu| gpu.holds_shm(id))
+        {
+            buffer.map.discard_resident_pages();
+        }
     }
 
     pub(super) fn import_shm_image(
@@ -313,3 +339,6 @@ pub(super) fn set_copied(span: &mut Option<stilra_trace::profile::Span>, pixels:
         span.set_arg(1, pixels * 4);
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

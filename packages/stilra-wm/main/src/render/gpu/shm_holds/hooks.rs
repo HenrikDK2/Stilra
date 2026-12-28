@@ -103,6 +103,11 @@ impl Renderer {
         result
     }
 
+    /// Whether texture `id` currently holds a client SHM buffer for a GPU copy.
+    pub(crate) fn holds_shm(&self, id: u32) -> bool {
+        self.shm_holds.holds(id)
+    }
+
     /// Texture `id` is replaced or gone: its held buffer is released uncopied.
     pub(in crate::render::gpu) fn drop_shm_hold(&mut self, id: u32) {
         self.shm_holds.pending.remove(&id);

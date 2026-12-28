@@ -269,6 +269,7 @@ impl State {
                             damages.iter().map(super::shm::area_px).sum(),
                         );
 
+                        self.discard_large_shm(index, buffer);
                         return true;
                     }
 
@@ -330,7 +331,13 @@ impl State {
 
         super::shm::set_copied(&mut copy, damages.iter().map(super::shm::area_px).sum());
 
-        copy_inline_damage(gpu, surface.id, buffer, damages, read)
+        let copied = copy_inline_damage(gpu, surface.id, buffer, damages, read);
+
+        if copied {
+            self.discard_large_shm(index, buffer);
+        }
+
+        copied
     }
 
     /// Commit only the imported extent. Source rows still use the client's stride.

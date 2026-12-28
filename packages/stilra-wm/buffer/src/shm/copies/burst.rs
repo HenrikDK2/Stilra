@@ -53,9 +53,12 @@ fn burst_coalescing_predicate_and_queue_skip_intermediate_commits_without_gpu() 
     EXECUTED.store(0, Ordering::Relaxed);
     let mut copies = ShmCopies::default();
     copies.worker = Some(Background::with_jobs("burst-coalesce", blocked).unwrap());
+    let other_map = Arc::new(Mapping::lazy(file.clone(), 4096).unwrap());
     let gate = GATE.lock().unwrap();
     let t1 = push(&mut copies, make_job(1), Vec::new());
     POPPED.wait();
+    assert!(copies.reading_map(&map));
+    assert!(!copies.reading_map(&other_map));
 
     // Commits 2, 3, 4 arrive in a burst while commit 1 is running: 2 and 3 are
     // cancelled and superseded so only commit 1 and commit 4 execute on the worker.
@@ -82,6 +85,8 @@ fn burst_coalescing_predicate_and_queue_skip_intermediate_commits_without_gpu() 
     while copies.in_flight(7) > 0 {
         copies.wait(None);
     }
+
+    assert!(!copies.reading_map(&map));
 
     assert_eq!(
         EXECUTED.load(Ordering::Relaxed),

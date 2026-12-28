@@ -111,6 +111,7 @@ pub struct Done {
 struct Record<C: CopyPool> {
     id: u64,
     surface: u32,
+    map_ptr: usize,
     state: Arc<AtomicU8>,
     ready: Rc<Cell<bool>>,
     /// Superseded commits that become ready with this copy.
@@ -214,6 +215,14 @@ impl<C: CopyPool> ShmCopies<C> {
     pub fn in_flight(&self, id: u32) -> usize {
         let records = self.records.iter();
         records.filter(|r| r.surface == id && r.in_flight()).count()
+    }
+
+    /// Whether any queued or running copy is still reading `map`.
+    pub fn reading_map(&self, map: &Arc<Mapping>) -> bool {
+        let ptr = Arc::as_ptr(map) as usize;
+        self.records
+            .iter()
+            .any(|record| record.in_flight() && record.map_ptr == ptr)
     }
 
     /// Whether any background SHM copy is still queued or running.
