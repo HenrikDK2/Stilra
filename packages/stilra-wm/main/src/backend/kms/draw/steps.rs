@@ -85,12 +85,16 @@ impl Head<'_> {
         self.note_cursor_image(&state.pointer.cursor);
 
         if !self.modeset && !changed {
-            if state.dirty.is_empty()
-                && !self.pointer.moved
-                && (!state.pending_callbacks() || self.queue_vblank(state)?)
-            {
-                self.cancel_repaint()?;
-                return Ok(None);
+            if state.dirty.is_empty() && !self.pointer.moved {
+                let Some(check) = state.pending_callback_check() else {
+                    self.cancel_repaint()?;
+                    return Ok(None);
+                };
+
+                if self.queue_vblank(state, check)? {
+                    self.cancel_repaint()?;
+                    return Ok(None);
+                }
             }
 
             if !self.may_tear(state, enabled)

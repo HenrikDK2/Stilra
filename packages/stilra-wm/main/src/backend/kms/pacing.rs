@@ -84,27 +84,34 @@ impl Head<'_> {
         Ok(true)
     }
 
-    pub(super) fn queue_vblank(&mut self, state: &mut State) -> io::Result<bool> {
+    pub(super) fn queue_vblank(
+        &mut self,
+        state: &mut State,
+        check: crate::render::frame_callbacks::PendingCallbacks,
+    ) -> io::Result<bool> {
         let cookie = match self
             .vblank
             .request(|cookie| self.plan.card.next_vblank(self.plan.pipe, cookie))
         {
-            Ok(cookie) => cookie,
+            Ok(Some(cookie)) => cookie,
+            Ok(None) => {
+                check.recycle(state);
+                return Ok(false);
+            }
             Err(error) => {
+                check.recycle(state);
                 stilra_log::warn!("kms", "vblank request failed ({error}); using page flip");
                 return Ok(false);
             }
         };
-        let Some(cookie) = cookie else {
-            return Ok(false);
-        };
 
-        if !self.vrr.enabled && timing::callbacks_only(state) {
-            self.vblank.track(cookie, state);
+        if !self.vrr.enabled && check.callbacks_only {
+            self.vblank.track(cookie, state, check.hidden);
         } else {
             self.pending = Some(cookie);
-            timing::submit(state);
+            timing::submit(state, check.hidden);
         }
+
         Ok(true)
     }
 

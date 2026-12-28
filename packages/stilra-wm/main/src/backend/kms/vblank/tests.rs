@@ -16,7 +16,7 @@ fn replacement_cancels_counts_without_reusing_a_queued_callback_cookie() {
     let (mut display, mut state, mut client) = crate::backend::kms::cursor_state();
     let mut vblank = Vblank::default();
     let old = vblank.request(|_| Ok(())).unwrap().unwrap();
-    vblank.track(old, &mut state);
+    vblank.track(old, &mut state, None);
     assert_eq!(state.surfaces[0].frames.submitted, 1);
     vblank.cancel(&mut state);
     assert_eq!(state.surfaces[0].frames.submitted, 0);
@@ -25,7 +25,7 @@ fn replacement_cancels_counts_without_reusing_a_queued_callback_cookie() {
 
     let fresh = vblank.request(|_| Ok(())).unwrap().unwrap();
     assert_eq!(fresh, old - 1);
-    vblank.track(fresh, &mut state);
+    vblank.track(fresh, &mut state, None);
     assert!(!vblank.complete(&event(old)));
     assert!(vblank.pending());
     assert_eq!(state.surfaces[0].frames.submitted, 1);

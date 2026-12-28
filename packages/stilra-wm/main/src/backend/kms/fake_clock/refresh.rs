@@ -1,10 +1,36 @@
-use super::{Clock, note_pause, timing};
+use super::{Clock, Wake, controls, note_pause, timing};
 use crate::state::State;
 use std::io;
-use stilra_sys::time::monotonic_ns;
+use stilra_sys::{event::Timer, time::monotonic_ns};
 use stilra_sys_display::drm::FlipEvent;
 
 impl Clock {
+    pub(super) fn arm_flip(&mut self, timer: &Timer, flip: bool, submitted: u64) -> io::Result<()> {
+        // A repaint can cross a refresh boundary before the frame is ready.
+        self.timing.frame_done(submitted);
+
+        let at = if self.enabled {
+            // A variable-refresh fake accepts the next frame as soon as it is submitted.
+            submitted
+        } else {
+            self.timing.next_vblank(submitted)
+        };
+        let held = flip
+            && self
+                .controls
+                .as_ref()
+                .is_some_and(controls::Controls::hold_flip);
+        if held {
+            eprintln!("fake KMS flip held");
+        } else {
+            timer.set_at(at)?;
+        }
+
+        self.wake = Some(Wake::Complete { at, flip, held });
+
+        Ok(())
+    }
+
     pub(super) fn waiting_callback_vblank(&self, state: &State, enabled: bool) -> bool {
         self.callback_at.is_some()
             && (state.dirty.is_empty()
@@ -12,11 +38,34 @@ impl Clock {
                 || super::super::pacing::may_tear(state, enabled, super::super::FlipMode::Vsync))
     }
 
-    pub(super) fn arm_callback_vblank(&mut self, state: &mut State) -> io::Result<()> {
+    /// Checks non-flip pending work in one pass, arming a callback vblank directly
+    /// when eligible or returning any precomputed occlusion buffer for `submit`.
+    pub(super) fn non_flip_vblank(
+        &mut self,
+        state: &mut State,
+        enabled: bool,
+    ) -> io::Result<Option<Option<Vec<u32>>>> {
+        let Some(check) = state.pending_callback_check() else {
+            return Ok(None);
+        };
+
+        if !enabled && check.callbacks_only {
+            self.arm_callback_vblank(state, check.hidden)?;
+            return Ok(None);
+        }
+
+        Ok(Some(check.hidden))
+    }
+
+    pub(super) fn arm_callback_vblank(
+        &mut self,
+        state: &mut State,
+        hidden: Option<Vec<u32>>,
+    ) -> io::Result<()> {
         let at = self.timing.next_vblank(monotonic_ns());
         self.callback_timer.as_ref().unwrap().set_at(at)?;
         self.callback_at = Some(at);
-        timing::submit_callback_vblank(state);
+        timing::submit_callback_vblank(state, hidden);
 
         Ok(())
     }

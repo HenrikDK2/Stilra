@@ -140,17 +140,10 @@ impl State {
             && !self.capture.active()
     }
 
-    /// Whether a pure coalesced-in-place evdev pass can skip `before_draw` without
-    /// delaying animations, idle wakeups, protocol updates, or due motion delivery.
-    pub(crate) fn evdev_quiet(
-        &mut self,
-        evdev_only: bool,
-        previous_serial: u32,
-        previous_seq: u64,
-    ) -> bool {
-        if !evdev_only
-            || !self.pointer.motion.coalesced_in_place
-            || self.pointer.motion.client_events_queued
+    /// Shared `before_draw` safety guards for fast-path passes (coalesced evdev and
+    /// pure callback-only Wayland turns).
+    fn before_draw_quiet(&self, previous_serial: u32, previous_seq: u64) -> bool {
+        if self.pointer.motion.client_events_queued
             || self.serial != previous_serial
             || self.clock.seq != previous_seq
             || self.pointer.frame_queued.get()
@@ -179,10 +172,44 @@ impl State {
             return false;
         }
 
+        true
+    }
+
+    /// Whether a pure coalesced-in-place evdev pass can skip `before_draw` without
+    /// delaying animations, idle wakeups, protocol updates, or due motion delivery.
+    pub(crate) fn evdev_quiet(
+        &mut self,
+        evdev_only: bool,
+        previous_serial: u32,
+        previous_seq: u64,
+    ) -> bool {
+        if !evdev_only
+            || !self.pointer.motion.coalesced_in_place
+            || !self.before_draw_quiet(previous_serial, previous_seq)
+        {
+            return false;
+        }
+
         // Piggyback due motion delivery even when skipping `before_draw`; if it
         // fires, `frame_queued` becomes true so `needs_client_flush` still flushes.
         self.flush_due_motion();
         true
+    }
+
+    /// Whether a pure callback-only Wayland client turn can skip `x.update`,
+    /// `before_draw`, and `display.flush_clients()`: all `maintenance_quiet`
+    /// invariants plus all `before_draw` protocol/session guards must hold.
+    pub(crate) fn callbacks_quiet(
+        &self,
+        callbacks_only: bool,
+        previous_serial: u32,
+        previous_seq: u64,
+    ) -> bool {
+        callbacks_only
+            && self.before_draw_quiet(previous_serial, previous_seq)
+            && !self.pointer.motion.has_held()
+            && self.dirty.is_empty()
+            && !self.sync.release.pending()
     }
 
     fn has_unsynced_outputs(&self) -> bool {
@@ -194,14 +221,15 @@ impl State {
     }
 
     /// Whether the end-of-turn `display.flush_clients()` can be skipped because
-    /// the turn only updated coalesced pointer motion in place or ran pure
-    /// no-work maintenance timers, queuing no Wayland client events.
+    /// the turn only updated coalesced pointer motion in place, ran pure no-work
+    /// maintenance timers, or processed pure callback-only client commits,
+    /// queuing no Wayland client events.
     pub(crate) fn needs_client_flush(
         &mut self,
         previous_serial: u32,
         previous_seq: u64,
         evdev_only: bool,
-        maintenance_only: bool,
+        quiet_pass: bool,
     ) -> bool {
         let coalesced = self.pointer.motion.take_coalesced_in_place();
         let other_client_events = self.pointer.motion.take_client_events_queued();
@@ -215,7 +243,7 @@ impl State {
         // queues Wayland client events advances `serial`/`clock.seq`, sets
         // `frame_queued`, or calls `note_client_event()`.
         let skip_evdev = evdev_only && coalesced && no_client_events && !self.capture.active();
-        let skip_maintenance = maintenance_only
+        let skip_quiet = quiet_pass
             && no_client_events
             && self.dirty.is_empty()
             && !self.any_animation_active()
@@ -223,7 +251,7 @@ impl State {
             && !self.sync.release.pending()
             && !self.sync.scheduler.queued
             && !self.capture.active();
-        !(skip_evdev || skip_maintenance)
+        !(skip_evdev || skip_quiet)
     }
 
     pub(crate) fn flush_client_events(

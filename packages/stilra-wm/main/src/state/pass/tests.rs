@@ -185,3 +185,81 @@ fn needs_client_flush_skips_quiet_maintenance_turns_only() {
     assert!(!state.maintenance_quiet(serial, seq.wrapping_sub(1)));
     assert!(state.needs_client_flush(serial, seq.wrapping_sub(1), false, true));
 }
+
+#[stilra_unit::test]
+fn callbacks_quiet_and_flush_skip_only_on_pure_quiet_callback_turns() {
+    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    let handle = display.handle();
+
+    // Initial pass settles output globals and focused output announcement.
+    state.before_draw(&handle);
+    state.dirty.clear();
+    state.panel.dirty = false;
+    state.pointer.motion.clear_coalesced_in_place();
+    let serial = state.serial;
+    let seq = state.clock.seq;
+
+    // Non-callback turn never takes the callback-only fast path.
+    assert!(!state.callbacks_quiet(false, serial, seq));
+    assert!(state.needs_client_flush(serial, seq, false, false));
+
+    // Pure quiet callback-only turn skips both before_draw and display.flush_clients().
+    assert!(state.callbacks_quiet(true, serial, seq));
+    assert!(!state.needs_client_flush(serial, seq, false, true));
+
+    // Pending damage blocks both skipping before_draw and skipping client flush.
+    state.dirty.add(Rect::new(0, 0, 16, 16));
+    assert!(!state.callbacks_quiet(true, serial, seq));
+    assert!(state.needs_client_flush(serial, seq, false, true));
+    state.dirty.clear();
+
+    // Active animation blocks both skipping before_draw and skipping client flush.
+    state
+        .session
+        .idle
+        .veil
+        .fade_to(128, stilra_sys::time::monotonic_ns(), 100_000_000);
+    assert!(!state.callbacks_quiet(true, serial, seq));
+    assert!(state.needs_client_flush(serial, seq, false, true));
+    state.session.idle.veil = Default::default();
+
+    // Held pointer motion blocks skipping before_draw and skipping client flush.
+    let surface = state.surfaces[0].obj.clone();
+    state.pointer.hover.over = Some(surface);
+    state.deliver_hovered_motion(1, (4.0, 5.0), 0);
+    state.deliver_hovered_motion(2, (8.0, 9.0), 0);
+    assert!(state.pointer.motion.has_held());
+    state.pointer.frame_queued.set(false);
+    state.pointer.motion.clear_coalesced_in_place();
+    assert!(!state.callbacks_quiet(true, serial, seq));
+    assert!(state.needs_client_flush(serial, seq, false, true));
+    state.flush_motion();
+    state.pointer.frame_queued.set(false);
+    state.pointer.motion.clear_coalesced_in_place();
+
+    // If backend::draw actually drew a frame (`clock.seq` advanced), flush MUST run.
+    assert!(state.callbacks_quiet(true, serial, seq));
+    state.clock.seq = seq.wrapping_add(1);
+    assert!(!state.callbacks_quiet(true, serial, seq));
+    assert!(state.needs_client_flush(serial, seq, false, true));
+    state.clock.seq = seq;
+
+    // Serial advance or queued client event blocks skipping.
+    assert!(!state.callbacks_quiet(true, serial.wrapping_sub(1), seq));
+    assert!(state.needs_client_flush(serial.wrapping_sub(1), seq, false, true));
+    state.pointer.motion.note_client_event();
+    assert!(!state.callbacks_quiet(true, serial, seq));
+    assert!(state.needs_client_flush(serial, seq, false, true));
+
+    // Protocol/session work guarded by before_draw blocks skipping before_draw.
+    state.shell.foreign.changed();
+    assert!(!state.callbacks_quiet(true, serial, seq));
+    state.shell.foreign.dirty = false;
+
+    state.session.idle.outputs_off.push(1);
+    assert!(!state.callbacks_quiet(true, serial, seq));
+    state.session.idle.outputs_off.clear();
+
+    assert!(state.callbacks_quiet(true, serial, seq));
+    assert!(!state.needs_client_flush(serial, seq, false, true));
+}

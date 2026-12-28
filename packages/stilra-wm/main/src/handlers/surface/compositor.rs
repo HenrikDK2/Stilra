@@ -106,6 +106,7 @@ tracked_requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
                 );
             } else {
                 s.surfaces[index].frames.callbacks.push(callback);
+                s.note_callback_request();
             }
         }
 

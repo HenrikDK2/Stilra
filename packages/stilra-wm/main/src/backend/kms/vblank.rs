@@ -44,9 +44,9 @@ impl Vblank {
         }
     }
 
-    pub(super) fn track(&mut self, cookie: u64, state: &mut State) {
+    pub(super) fn track(&mut self, cookie: u64, state: &mut State, hidden: Option<Vec<u32>>) {
         self.callback = Some(cookie);
-        timing::submit_callback_vblank(state);
+        timing::submit_callback_vblank(state, hidden);
     }
 
     pub(super) fn pending(&self) -> bool {

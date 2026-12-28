@@ -12,11 +12,19 @@ impl State {
         self.cleanup.destroyed = true;
     }
 
+    pub(crate) fn note_callback_request(&mut self) {
+        self.cleanup.callback_requests += 1;
+    }
+
     pub(crate) fn dispatch_clients(
         &mut self,
         display: &mut wayland_server::Display<Self>,
     ) -> std::io::Result<()> {
+        self.cleanup.callback_requests = 0;
+        self.cleanup.callbacks_only = false;
+        let disconnects = quiet::disconnect_count();
         let count = self.batch_motion(|state| display.dispatch_clients(state))?;
+        let callback_requests = std::mem::take(&mut self.cleanup.callback_requests);
         // Nonempty dispatch drains destruction callbacks, including disconnected
         // clients. Empty polls can leave server-side destroys queued.
         let lost = std::mem::take(&mut self.cleanup.destroyed);
@@ -24,8 +32,12 @@ impl State {
             stilra_sys::event::note_work();
         }
 
-        let scan = lost || (count == 0 && self.tracked_scan_due());
-        if count == 0 && !scan {
+        let disconnected = quiet::disconnect_count() != disconnects;
+        let scan = lost || disconnected || (count == 0 && self.tracked_scan_due());
+        let pure_callbacks = count > 0 && callback_requests == count && !scan;
+        self.cleanup.callbacks_only = pure_callbacks;
+
+        if (count == 0 || pure_callbacks) && !scan {
             self.cleanup_quiet();
             return Ok(());
         }
@@ -39,10 +51,13 @@ impl State {
         self.cleanup_resources(true);
     }
 
-    /// O(1) housekeeping for empty client polls when no resources died and no
-    /// disconnect or periodic safety liveness scan is due.
+    /// O(1) housekeeping for empty client polls or pure callback-only dispatches
+    /// when no resources died and no disconnect or periodic liveness scan is due.
     fn cleanup_quiet(&mut self) {
-        self.displays.color.flush_pending_done();
+        if self.displays.color.flush_pending_done() {
+            self.pointer.motion.note_client_event();
+        }
+
         self.activation_cleanup();
         self.sweep_shm_copies();
         self.reap_dmabuf_imports();
@@ -55,8 +70,8 @@ impl State {
         if check_tracked {
             self.displays.color.cleanup();
             self.session.idle.cleanup();
-        } else {
-            self.displays.color.flush_pending_done();
+        } else if self.displays.color.flush_pending_done() {
+            self.pointer.motion.note_client_event();
         }
 
         // opt-switch: owner=lead since=2026-12-16

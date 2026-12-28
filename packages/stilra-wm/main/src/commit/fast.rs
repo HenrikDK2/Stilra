@@ -48,6 +48,8 @@ impl State {
         let surface = &mut self.surfaces[index];
         surface.frames.committed = surface.frames.callbacks.len();
         crate::profile::surfaces::committed(surface, false);
+        self.note_callback_request();
+        stilra_sys::event::note_work();
     }
 
     /// Runs `full`, the ordinary commit of `obj`, and panics unless it left the state

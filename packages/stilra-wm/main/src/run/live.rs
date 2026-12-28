@@ -1,5 +1,7 @@
 //! One pass of the product event loop: serve what woke it, then draw.
 
+mod frame;
+
 use super::wake;
 use crate::{
     Parts, State, autostart, backend, config, ctl, handlers, input_devices, profile, session,
@@ -42,12 +44,19 @@ pub(super) struct Live<'r, 'k> {
     pub(super) latency: &'r mut session::latency::Latency,
 }
 
+/// Single-source wakeup kind for fast-path passes; any mixed or general token yields `Other`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Any,
+    Evdev,
+    Maintenance,
+    Callbacks,
+    Other,
+}
+
 /// What the events of one pass were.
 struct Pass {
-    /// Only input devices woke the loop.
-    evdev_only: bool,
-    /// Only pure internal maintenance timers fired with no client-facing work.
-    maintenance_only: bool,
+    source: Source,
     last_token: u64,
     /// Xwayland still has to see this pass.
     x_sync: bool,
@@ -87,6 +96,7 @@ impl Live<'_, '_> {
         if self.state.dirty.is_empty() && !self.state.any_animation_active() {
             profile::Control::set_idle(true);
         }
+
         let count = backend::wait_batch(
             self.headless,
             self.devices.as_ref(),
@@ -105,8 +115,11 @@ impl Live<'_, '_> {
         let seq = self.state.clock.seq;
         self.state.pointer.motion.clear_coalesced_in_place();
         let mut pass = Pass {
-            evdev_only: !tokens.is_empty(),
-            maintenance_only: !tokens.is_empty(),
+            source: if tokens.is_empty() {
+                Source::Other
+            } else {
+                Source::Any
+            },
             last_token: 0,
             x_sync: false,
         };
@@ -130,11 +143,10 @@ impl Live<'_, '_> {
         }
 
         if self.state.sync.scheduler.queued {
-            pass.maintenance_only = false;
-            pass.evdev_only = false;
+            pass.source = Source::Other;
         }
 
-        self.settle(&pass)?;
+        self.settle(&pass, serial, seq)?;
         self.draw(&pass, serial, seq)?;
 
         Ok(Next::Go)
@@ -142,8 +154,7 @@ impl Live<'_, '_> {
 
     /// Serves one wakeup. Session services come first, then clients and devices.
     fn dispatch(&mut self, token: u64, pass: &mut Pass) -> Result<Next> {
-        let evdev_only = std::mem::replace(&mut pass.evdev_only, false);
-        let maintenance_only = std::mem::replace(&mut pass.maintenance_only, false);
+        let prior = std::mem::replace(&mut pass.source, Source::Other);
 
         match token {
             profile::TOKEN => self
@@ -155,8 +166,10 @@ impl Live<'_, '_> {
             backend::kms::hdr_auto::TOKEN => self.hdr.fired()?,
             profile::BISECT_TIMER => self.profile.as_mut().unwrap().expire_bisect(self.state)?,
             token if wake::owned(token) => {
-                if wake::serve(self.state, token, self.poll, self.refresh)? {
-                    pass.maintenance_only = maintenance_only;
+                if wake::serve(self.state, token, self.poll, self.refresh)?
+                    && matches!(prior, Source::Any | Source::Maintenance)
+                {
+                    pass.source = Source::Maintenance;
                 }
             }
             autostart::TOKEN => self.starts.fired(self.state, self.name)?,
@@ -190,20 +203,25 @@ impl Live<'_, '_> {
                 .as_mut()
                 .unwrap()
                 .ready(self.state, self.poll)?,
-            _ => return self.dispatch_events(token, evdev_only, pass),
+            _ => return self.dispatch_events(token, prior, pass),
         }
 
         Ok(Next::Go)
     }
 
     /// Serves clients, signals and the backend's devices.
-    fn dispatch_events(&mut self, token: u64, evdev_only: bool, pass: &mut Pass) -> Result<Next> {
+    fn dispatch_events(&mut self, token: u64, prior: Source, pass: &mut Pass) -> Result<Next> {
         match token {
             5 => self.headless.tick(self.state, self.refresh)?,
             1 => socket::accept_clients(self.socket.unwrap(), self.state, self.handle)?,
             2 => {
                 self.state.dispatch_clients(self.display)?;
-                self.state.update_dnd(0);
+                if !self.state.update_dnd(0)
+                    && self.state.cleanup.callbacks_only
+                    && matches!(prior, Source::Any | Source::Callbacks)
+                {
+                    pass.source = Source::Callbacks;
+                }
             }
             3 => {
                 let ended = session::signal(
@@ -231,7 +249,12 @@ impl Live<'_, '_> {
             }
             token if input_devices::source::owns(token) => self.state.read_fake_input(token)?,
             token if self.kms.is_some() => {
-                pass.evdev_only = evdev_only && backend::kms::is_evdev_token(token);
+                if matches!(prior, Source::Any | Source::Evdev)
+                    && backend::kms::is_evdev_token(token)
+                {
+                    pass.source = Source::Evdev;
+                }
+
                 self.kms.as_mut().unwrap().dispatch(token, self.state)?;
             }
             _ if self.devices.is_some() => {}
@@ -279,71 +302,6 @@ impl Live<'_, '_> {
                 self.kms_options,
             ),
         )?;
-
-        Ok(())
-    }
-
-    /// Follows up on the events before the frame is decided.
-    fn settle(&mut self, pass: &Pass) -> Result {
-        profile::Control::apply_toggle(self.profile.as_mut(), self.state);
-        if pass.x_sync
-            && !pass.maintenance_only
-            && let Some(x) = self.xserver
-        {
-            x.update(self.state, self.poll, 0)?;
-        }
-        backend::kms::resume::step(
-            (self.devices.as_ref(), self.poll, self.watchdog.as_ref()),
-            self.kms,
-            self.kms_options,
-            self.state,
-        )?;
-        self.hdr.step(
-            (self.devices, self.kms, self.poll, self.watchdog),
-            (self.kms_options, self.state),
-        );
-        self.state.schedule_commits()?;
-
-        Ok(())
-    }
-
-    fn draw(&mut self, pass: &Pass, serial: u32, seq: u64) -> Result {
-        // PERF: skip `before_draw` and `flush_clients` on quiet maintenance or
-        // pure coalesced-in-place evdev passes with no pending protocol work.
-        let maintenance_quiet = pass.maintenance_only && self.state.maintenance_quiet(serial, seq);
-        if !(maintenance_quiet || self.state.evdev_quiet(pass.evdev_only, serial, seq)) {
-            self.state.before_draw(self.handle);
-        }
-
-        if self.state.has_fresh_gpu_capture() {
-            self.state.flush_capture();
-        }
-
-        profile::Control::stall_next_frame(self.profile.as_mut(), self.state);
-        session::latency::phase(session::latency::DRAW, pass.last_token);
-        let input = self.state.pending_input(serial, self.display);
-        backend::draw(
-            (self.kms, self.headless),
-            (self.state, self.poll),
-            self.devices.is_some(),
-            input,
-        )?;
-        profile::Control::flush_captures(self.profile.as_ref(), self.state);
-        self.state.schedule_diagnostics();
-        self.startup
-            .take_if(|_| self.kms.as_ref().is_some_and(|active| active.presented()));
-        self.state.flush_capture();
-        self.headless.finish_dump(self.state)?;
-        if self
-            .state
-            .needs_client_flush(serial, seq, pass.evdev_only, maintenance_quiet)
-        {
-            self.state.flush_client_events(self.display)?;
-        }
-        self.state.settle_shm();
-        self.state.settle_fence_timer();
-        self.state.watch_overdue_frames()?;
-        stilra_sys::file_limit::restock();
 
         Ok(())
     }

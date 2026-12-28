@@ -119,7 +119,7 @@ fn due(held: bool, sent_ns: u64, now: u64, interval: u64) -> bool {
 impl State {
     /// Delivers motion to the currently hovered surface, updating a held motion in place
     /// when the coalescing timer is already armed to avoid clock/timer/clone overhead.
-    pub(super) fn deliver_hovered_motion(&mut self, time: u32, local: (f64, f64), at_ns: u64) {
+    pub(crate) fn deliver_hovered_motion(&mut self, time: u32, local: (f64, f64), at_ns: u64) {
         let Some(over) = self.pointer.hover.over.as_ref() else {
             return;
         };

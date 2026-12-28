@@ -102,7 +102,7 @@ impl Head<'_> {
         self.pace.timing.cursor_only();
         self.pointer.moved = false;
         s.trace_frame(Some(s.drawn_output().id), seq, true);
-        timing::submit(s);
+        timing::submit(s, None);
         self.pending = Some(seq);
         self.pointer.flip = Some(seq);
 

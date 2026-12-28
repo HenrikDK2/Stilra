@@ -59,7 +59,7 @@ fn a_failed_flip_never_sends_and_the_next_frame_sends_once() {
 #[stilra_unit::test]
 fn plain_submit_keeps_the_flip_completion_path() {
     let (mut display, mut state, mut client) = cursor_state();
-    submit(&mut state);
+    submit(&mut state, None);
     client.assert_done(&mut display, &[]);
     assert_eq!(state.surfaces[0].frames.submitted, 1);
     complete(&mut state, &flip(1), 60_000, false);

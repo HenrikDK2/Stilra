@@ -191,15 +191,20 @@ impl OutputColor {
         }
     }
 
-    pub(crate) fn flush_pending_done(&mut self) {
+    pub(crate) fn flush_pending_done(&mut self) -> bool {
         if self.pending_done.is_empty() {
-            return;
+            return false;
         }
+
+        let mut sent = false;
 
         // The Wayland backend installs new object data after the request returns.
         for info in self.pending_done.drain(..).filter(Resource::is_alive) {
             info.done();
+            sent = true;
         }
+
+        sent
     }
 
     pub fn cleanup(&mut self) {

@@ -50,6 +50,16 @@ impl Occlusion {
     pub(crate) fn recycle(&self, ids: Vec<u32>) {
         self.scratch.set(ids);
     }
+
+    #[cfg(feature = "unit-tests")]
+    pub(crate) fn clear_cache_for_test(&self) {
+        *self.cached.borrow_mut() = None;
+    }
+
+    #[cfg(feature = "unit-tests")]
+    pub(crate) fn cache_populated_for_test(&self) -> bool {
+        self.cached.borrow().is_some()
+    }
 }
 
 impl Surface {
@@ -61,46 +71,102 @@ impl Surface {
     }
 }
 
+/// Pending frame-clock work returned by [`State::pending_callback_check`], carrying
+/// any `occluded_ids()` buffer computed during the check so vblank arming reuses it.
+pub(crate) struct PendingCallbacks {
+    /// True when no buffer releases, commit timing, or presentation feedback need a full flip.
+    pub(crate) callbacks_only: bool,
+    /// Sorted occluded surface IDs when already computed by the check.
+    pub(crate) hidden: Option<Vec<u32>>,
+}
+
+impl PendingCallbacks {
+    /// Return any carried occlusion buffer to `state`'s scratch pool.
+    pub(crate) fn recycle(self, state: &State) {
+        if let Some(hidden) = self.hidden {
+            state.callbacks.occlusion.recycle(hidden);
+        }
+    }
+}
+
 impl State {
     pub fn pending_callbacks(&self) -> bool {
-        if self.sync.release.pending()
-            // Running animations advance on the frame clock.
-            || self.render.anim.active()
-            || self.white_ease_active()
-            || self.session.idle.veil.fading()
-        {
-            return true;
+        match self.pending_callback_check() {
+            Some(check) => {
+                check.recycle(self);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Single-pass check for pending frame callbacks, animations, releases, or feedback.
+    /// Avoids computing `occluded_ids()` when zero placed surfaces wait on callbacks, and
+    /// hands any computed occlusion set to the caller so vblank arming never scans twice.
+    pub(crate) fn pending_callback_check(&self) -> Option<PendingCallbacks> {
+        if self.sync.release.pending() {
+            return Some(PendingCallbacks {
+                callbacks_only: false,
+                hidden: None,
+            });
         }
 
+        let mut need_frame =
+            // Running animations advance on the frame clock.
+            self.render.anim.active()
+            || self.white_ease_active()
+            || self.session.idle.veil.fading();
+        let mut callbacks_only = true;
         let overview = self.render.anim.overview.visible();
         let cursor = self.pointer.cursor.surface();
         let scope = self.frame_scope();
         let mut waiting_placed = 0;
 
         for surface in &self.surfaces {
-            if !scope.shows(surface, cursor == Some(&surface.obj)) {
+            let is_cursor = cursor == Some(&surface.obj);
+            let shown_as_surface = scope.shows(surface, false);
+            let shown = if is_cursor {
+                scope.shows(surface, true)
+            } else {
+                shown_as_surface
+            };
+
+            let timing_or_feedback =
+                surface.rect.is_some() && (surface.frames.timing.ready || surface.ready_feedback());
+
+            if timing_or_feedback && shown_as_surface {
+                callbacks_only = false;
+            }
+
+            if !shown {
                 continue;
             }
 
-            if surface.frames.completed > 0 {
-                return true;
+            if surface.frames.completed > 0 || timing_or_feedback {
+                need_frame = true;
+            } else if surface.rect.is_some() {
+                waiting_placed += usize::from(surface.frames.committed > 0);
+            } else if surface.frames.committed > 0 && (overview && surface.mapped || is_cursor) {
+                need_frame = true;
             }
 
-            if surface.rect.is_some() {
-                if surface.frames.timing.ready || surface.ready_feedback() {
-                    return true;
-                }
-
-                waiting_placed += usize::from(surface.frames.committed > 0);
-            } else if surface.frames.committed > 0
-                && (overview && surface.mapped || cursor == Some(&surface.obj))
-            {
-                return true;
+            if need_frame && !callbacks_only {
+                return Some(PendingCallbacks {
+                    callbacks_only: false,
+                    hidden: None,
+                });
             }
         }
 
+        if need_frame {
+            return Some(PendingCallbacks {
+                callbacks_only,
+                hidden: None,
+            });
+        }
+
         if waiting_placed == 0 {
-            return false;
+            return None;
         }
 
         let hidden = self.occluded_ids();
@@ -114,10 +180,16 @@ impl State {
         } else {
             hidden.len()
         };
-        let pending = covered < waiting_placed;
-        self.callbacks.occlusion.recycle(hidden);
 
-        pending
+        if covered < waiting_placed {
+            Some(PendingCallbacks {
+                callbacks_only,
+                hidden: Some(hidden),
+            })
+        } else {
+            self.callbacks.occlusion.recycle(hidden);
+            None
+        }
     }
 
     /// Sorted ids of surfaces with frame callbacks waiting that nothing of can show: opaque

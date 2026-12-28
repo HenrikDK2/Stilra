@@ -260,3 +260,57 @@ fn dispatch_clients_records_work_for_requests_and_resource_loss_only() {
     assert_eq!(source.cpu.dispatches, 3);
     assert_eq!(source.cpu.no_work, 1);
 }
+
+#[stilra_unit::test]
+fn dispatch_clients_tracks_pure_callback_only_commits_conservatively() {
+    let (mut display, mut state, mut client) = crate::backend::kms::cursor_state();
+    let handle = display.handle();
+    let surface_obj = state.surfaces[1].obj.clone();
+    let wl_client = surface_obj.client().unwrap();
+    let layer = wl_client
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, surface_obj)
+        .unwrap();
+
+    let scale = state.target_scale(1);
+    let surface = &mut state.surfaces[1];
+    surface.layer_shell.role = Some(layer);
+    surface.mapped = true;
+    surface.scale = scale;
+    surface.decoration.scale = scale;
+    surface.staged.dirty = false;
+    assert!(state.callbacks_only(1));
+
+    // Prime initial quiet scan and clear initial destroyed flag.
+    state.dispatch_clients(&mut display).unwrap();
+    assert!(!state.cleanup.callbacks_only);
+
+    // 1. Pure `wl_surface.frame` + `wl_surface.commit` marks callbacks_only.
+    let before = state.surfaces[1].frames.committed;
+    client.send_frame_and_commit(1, 10);
+    state.dispatch_clients(&mut display).unwrap();
+    assert!(state.cleanup.callbacks_only);
+    assert_eq!(state.surfaces[1].frames.committed, before + 1);
+
+    // 2. Empty poll clears callbacks_only.
+    state.dispatch_clients(&mut display).unwrap();
+    assert!(!state.cleanup.callbacks_only);
+
+    // 3. Damage + frame + commit is NOT pure callback-only.
+    client.send_damage_frame_and_commit(1, 11);
+    state.dispatch_clients(&mut display).unwrap();
+    assert!(!state.cleanup.callbacks_only);
+    state.surfaces[1].damage.clear();
+    state.surfaces[1].staged.dirty = false;
+
+    // 4. Pure callback commit mixed with another Wayland request is NOT pure callback-only.
+    client.send_frame_and_commit(1, 12);
+    client.send_surface_request();
+    state.dispatch_clients(&mut display).unwrap();
+    assert!(!state.cleanup.callbacks_only);
+
+    // 5. Pure callback commit combined with resource loss is NOT pure callback-only.
+    state.note_resource_loss();
+    client.send_frame_and_commit(1, 13);
+    state.dispatch_clients(&mut display).unwrap();
+    assert!(!state.cleanup.callbacks_only);
+}

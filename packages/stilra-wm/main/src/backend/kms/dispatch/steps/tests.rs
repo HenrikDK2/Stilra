@@ -158,7 +158,7 @@ fn callback_vblank_completion_records_wakeup_work() {
     let mut vblank = Vblank::default();
     let mut timing = Timing::new(60_000);
     let cookie = vblank.request(|_| Ok(())).unwrap().unwrap();
-    vblank.track(cookie, &mut state);
+    vblank.track(cookie, &mut state, None);
 
     let event = |user_data| FlipEvent {
         sequence: 1,

@@ -182,13 +182,13 @@ impl Clock {
             return Ok(());
         }
 
-        if !flip && !state.pending_callbacks() {
+        let hidden = if flip {
+            None
+        } else if let Some(hidden) = self.non_flip_vblank(state, enabled)? {
+            hidden
+        } else {
             return Ok(());
-        }
-
-        if !flip && !enabled && timing::callbacks_only(state) {
-            return self.arm_callback_vblank(state);
-        }
+        };
 
         #[cfg(feature = "input-trace")]
         if flip {
@@ -209,7 +209,7 @@ impl Clock {
         }
 
         state.flush_before_compose(input)?;
-        self.submit(state, timer, flip, enabled)
+        self.submit(state, timer, flip, enabled, hidden)
     }
 
     fn submit(
@@ -218,6 +218,7 @@ impl Clock {
         timer: &Timer,
         flip: bool,
         enabled: bool,
+        hidden: Option<Vec<u32>>,
     ) -> io::Result<()> {
         let start = monotonic_ns();
         let mut full_frame = false;
@@ -257,7 +258,7 @@ impl Clock {
         if full_frame {
             timing::submit_composed(state);
         } else {
-            timing::submit(state);
+            timing::submit(state, hidden);
         }
 
         let now = monotonic_ns();
@@ -296,32 +297,6 @@ impl Clock {
         self.commit_flip(state.clock.seq, timer, flip)
     }
 
-    fn arm_flip(&mut self, timer: &Timer, flip: bool, submitted: u64) -> io::Result<()> {
-        // A repaint can cross a refresh boundary before the frame is ready.
-        self.timing.frame_done(submitted);
-
-        let at = if self.enabled {
-            // A variable-refresh fake accepts the next frame as soon as it is submitted.
-            submitted
-        } else {
-            self.timing.next_vblank(submitted)
-        };
-        let held = flip
-            && self
-                .controls
-                .as_ref()
-                .is_some_and(controls::Controls::hold_flip);
-        if held {
-            eprintln!("fake KMS flip held");
-        } else {
-            timer.set_at(at)?;
-        }
-
-        self.wake = Some(Wake::Complete { at, flip, held });
-
-        Ok(())
-    }
-
     pub(in crate::backend) fn tick(&mut self, state: &mut State, timer: &Timer) -> io::Result<()> {
         match self.wake.take() {
             Some(Wake::Repaint(at)) => {
@@ -336,6 +311,7 @@ impl Clock {
                     timer,
                     true,
                     self.vrr.enabled(super::pacing::vrr_wants(state)),
+                    None,
                 )?;
             }
             Some(Wake::TestGpu(sequence)) => self.test_gpu_ready(sequence, timer)?,

@@ -2,8 +2,8 @@ use crate::{render::presentation::Frame, state::State, trace::Event};
 use stilra_sys_display::drm::FlipEvent;
 pub(super) use wm_kms::timing::{Timing, note_flip_event, timestamp};
 
-pub(super) fn submit(state: &mut State) {
-    submit_with(state, false);
+pub(super) fn submit(state: &mut State, hidden: Option<Vec<u32>>) {
+    submit_with(state, false, hidden);
 }
 
 /// A composed frame was queued: its content is latched, so with `early-frame-callbacks`
@@ -15,10 +15,11 @@ pub(super) fn submit_composed(state: &mut State) {
     if early {
         stilra_sys::opt_active!("early-frame-callbacks");
     }
-    submit_with(state, early);
+
+    submit_with(state, early, None);
 }
 
-fn submit_with(state: &mut State, early: bool) {
+fn submit_with(state: &mut State, early: bool, hidden: Option<Vec<u32>>) {
     let now = stilra_sys::time::monotonic_ns();
     let seq = state.clock.seq;
     state.sync.release.submit();
@@ -36,7 +37,7 @@ fn submit_with(state: &mut State, early: bool) {
     }
 
     let overview = state.render.anim.overview.visible();
-    let hidden = state.occluded_ids();
+    let hidden = hidden.unwrap_or_else(|| state.occluded_ids());
     let cursor = state.pointer.cursor.surface();
     let scope = state.frame_scope();
 
@@ -58,6 +59,7 @@ fn submit_with(state: &mut State, early: bool) {
                     stilra_trace::profile::span!("kms-frame-callbacks", [seq, 0, 0, 0]);
                 send_callbacks(surface, count, now);
             }
+
             surface.frames.vblank = 0;
             surface.frames.submitted = 0;
         } else {
@@ -68,20 +70,9 @@ fn submit_with(state: &mut State, early: bool) {
     state.callbacks.occlusion.recycle(hidden);
 }
 
-pub(super) fn callbacks_only(state: &State) -> bool {
-    let scope = state.frame_scope();
-
-    !state.sync.release.pending()
-        && !state.surfaces.iter().any(|surface| {
-            surface.rect.is_some()
-                && scope.shows(surface, false)
-                && (surface.frames.timing.ready || surface.ready_feedback())
-        })
-}
-
-pub(super) fn submit_callback_vblank(state: &mut State) {
+pub(super) fn submit_callback_vblank(state: &mut State, hidden: Option<Vec<u32>>) {
     let overview = state.render.anim.overview.visible();
-    let hidden = state.occluded_ids();
+    let hidden = hidden.unwrap_or_else(|| state.occluded_ids());
     let cursor = state.pointer.cursor.surface();
     let scope = state.frame_scope();
 

@@ -13,10 +13,17 @@ pub(crate) fn note_disconnect() {
     DISCONNECTS.fetch_add(1, Ordering::Relaxed);
 }
 
-/// Whether objects may have died since the last sweep.
+pub(super) fn disconnect_count() -> u64 {
+    DISCONNECTS.load(Ordering::Relaxed)
+}
+
+/// Whether objects may have died since the last sweep, and whether the latest
+/// client dispatch handled only pure frame-callback requests and commits.
 pub(crate) struct Cleanup {
     pub(crate) destroyed: bool,
     pub(crate) scan: QuietScan,
+    pub(crate) callback_requests: usize,
+    pub(crate) callbacks_only: bool,
 }
 
 impl Default for Cleanup {
@@ -24,6 +31,8 @@ impl Default for Cleanup {
         Self {
             destroyed: true,
             scan: Default::default(),
+            callback_requests: 0,
+            callbacks_only: false,
         }
     }
 }
