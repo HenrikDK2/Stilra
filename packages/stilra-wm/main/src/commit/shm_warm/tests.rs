@@ -252,17 +252,17 @@ fn shm_rows_read_arms_warm_pools_and_evicts_within_tightened_period() {
     use wm_buffer::shm::rows;
     use wm_core::layout::Rect;
 
-    assert_eq!(
-        PERIOD_NS, 1_000_000_000,
-        "quiet SHM pools should evict in 1–2 s"
-    );
-
     // Distinct page-aligned size (> MIN_DISCARD_BYTES) to locate this mapping in /proc/self/smaps.
     const W: i32 = 512;
     const H: i32 = 518;
     const LEN: usize = W as usize * H as usize * 4;
+
+    assert_eq!(
+        PERIOD_NS, 1_000_000_000,
+        "quiet SHM pools should evict in 1–2 s"
+    );
     const {
-        assert!(LEN >= MIN_DISCARD_BYTES && LEN % 4096 == 0);
+        assert!(LEN >= MIN_DISCARD_BYTES && LEN.is_multiple_of(4096));
     }
 
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();

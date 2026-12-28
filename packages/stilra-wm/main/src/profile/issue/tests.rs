@@ -90,7 +90,7 @@ fn issue_report_worker_runs_off_thread_wakes_poll_and_bounds_concurrency() {
     let path = results.pop().unwrap().expect("report zip should succeed");
     assert!(path.starts_with(&home));
     assert!(path.exists(), "created archive must exist on disk");
-    let message = format_result(Ok(path.clone()));
+    let message = format_result(Ok(path));
     assert!(message.starts_with("Report saved: "));
     state.diagnostics.issue.in_flight = false;
 
