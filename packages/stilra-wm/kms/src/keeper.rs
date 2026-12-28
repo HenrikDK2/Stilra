@@ -1,5 +1,7 @@
 //! Optional, unprivileged bridge between two independent logind sessions.
 //! Only the render node stays open. No seat, KMS or client fd crosses the socket.
+#[cfg(test)]
+mod hdr_tests;
 mod record;
 mod service;
 #[cfg(test)]
@@ -174,8 +176,20 @@ fn acknowledge(mut socket: UnixStream, active: Scanout) -> io::Result<()> {
 /// keeps the live link either way when the kernel needs no modeset.
 /// `Some(true)` only when that same frame still shows the greeter's picture.
 pub fn inherit(plan: &mut Plan) -> Option<bool> {
-    let (original, recorded) = lookup().ok()?;
-    original.apply(plan).ok()?;
+    let (original, recorded) = match lookup() {
+        Ok(found) => found,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            stilra_log::warn!("kms", "display rollback inheritance rejected: {error}");
+            return None;
+        }
+    };
+
+    if let Err(error) = original.apply(plan) {
+        stilra_log::warn!("kms", "display rollback inheritance rejected: {error}");
+        return None;
+    }
+
     let (neutral, content) = recorded.split();
     let retained = Scanout::active(&plan.card, plan.crtc, plan.plane).ok() == Some(neutral);
     stilra_log::info!(

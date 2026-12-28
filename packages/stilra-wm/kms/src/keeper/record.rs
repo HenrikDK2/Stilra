@@ -1,5 +1,6 @@
 //! No property names, arbitrary values or metadata blobs can be supplied.
-//! Only a previously untagged SDR output is eligible.
+//! Rollback always restores untagged SDR (`max bpc` only); an already-HDR
+//! connector is eligible only when this session drives HDR on it.
 use super::{HOLD, invalid};
 use crate::Plan;
 use std::{
@@ -117,40 +118,55 @@ impl Original {
     }
 
     pub fn capture(plan: &Plan) -> io::Result<Self> {
-        if plan.previous_metadata.is_some() {
-            return Err(invalid());
-        }
-        Self::live(plan, Self::saved_bpc(&plan.color)?)
+        let saved = Self::saved_bpc(&plan.color, plan.previous_metadata.is_some())?;
+        Self::live(plan, saved)
     }
 
-    pub(super) fn saved_bpc(color: &crate::plan::hdr::ConnectorPlan) -> io::Result<u8> {
-        if color
-            .settings
-            .iter()
-            .any(|p| p.key != drm::MAX_BPC && p.previous != 0)
-        {
+    pub(super) fn saved_bpc(
+        color: &crate::plan::hdr::ConnectorPlan,
+        had_metadata: bool,
+    ) -> io::Result<u8> {
+        let already_tagged = had_metadata
+            || color
+                .settings
+                .iter()
+                .any(|p| p.key != drm::MAX_BPC && p.previous != 0);
+        if already_tagged && color.hdr.is_none() {
             return Err(invalid());
         }
+
         let saved = color
             .settings
             .iter()
             .find(|p| p.key == drm::MAX_BPC)
-            .map_or(0, |p| p.previous);
+            .map_or(0, |p| if already_tagged { p.sdr } else { p.previous });
         saved.try_into().map_err(|_| invalid())
     }
 
     pub fn apply(self, plan: &mut Plan) -> io::Result<()> {
-        if self != Self::live(plan, self.saved)? {
+        let live = Self::live(plan, self.saved)?;
+        self.apply_if_live(live, &mut plan.color, &mut plan.previous_metadata)
+    }
+
+    pub(super) fn apply_if_live(
+        self,
+        live: Self,
+        color: &mut crate::plan::hdr::ConnectorPlan,
+        previous_metadata: &mut Option<Vec<u8>>,
+    ) -> io::Result<()> {
+        if self != live {
             return Err(invalid());
         }
-        for setting in &mut plan.color.settings {
+
+        for setting in &mut color.settings {
             setting.previous = if setting.key == drm::MAX_BPC {
                 u64::from(self.saved)
             } else {
                 0
             };
         }
-        plan.previous_metadata = None;
+
+        *previous_metadata = None;
         Ok(())
     }
 }

@@ -97,7 +97,7 @@ fn sdr_and_automatic_hdr_validate_matching_originals() {
         |saved, props: &drm::Properties| Original::from_properties(1, 24, 30, saved, props);
     let setting = |props: &drm::Properties| {
         let config = ConnectorPlan::new(Request::Auto, None, props, &[], &Default::default(), 100);
-        Original::saved_bpc(&config)
+        Original::saved_bpc(&config, false)
     };
     let without_bpc = setting(&props).unwrap();
     assert_eq!(without_bpc, 0);
