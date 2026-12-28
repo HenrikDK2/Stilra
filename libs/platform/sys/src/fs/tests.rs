@@ -102,3 +102,29 @@ fn unlink_at_removes_files_symlinks_and_empty_dirs_and_rejects_bad_names() {
     drop(dir_fd);
     fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn mount_id_matches_parent_on_same_mount_and_differs_across_mounts() {
+    use std::os::fd::AsFd;
+
+    let directory = scratch("mount-id");
+    let file = directory.join("file");
+    fs::write(&file, b"data").unwrap();
+
+    let dir_opath = open_search_directory(&directory).unwrap();
+    let opened_file = open_regular(&file).unwrap();
+    let parent_mount = mount_id(dir_opath.as_fd()).unwrap();
+    let child_mount = mount_id(opened_file.as_fd()).unwrap();
+    assert_eq!(parent_mount, child_mount);
+
+    let root_fd = open_search_directory(Path::new("/")).unwrap();
+    let proc_fd = open_search_directory(Path::new("/proc")).unwrap();
+    assert_ne!(
+        mount_id(root_fd.as_fd()).unwrap(),
+        mount_id(proc_fd.as_fd()).unwrap()
+    );
+
+    drop(opened_file);
+    drop(dir_opath);
+    fs::remove_dir_all(directory).unwrap();
+}

@@ -23,7 +23,8 @@ mod flush;
 mod sparse;
 #[cfg(test)]
 mod tests;
-pub use at::unlink_at;
+pub(crate) use at::{RawStatx, raw_statx};
+pub use at::{mount_id, unlink_at};
 pub use executable::{find_executable, is_executable};
 pub use flush::{FilesystemFlush, await_writeback, start_writeback};
 pub use sparse::next_data;

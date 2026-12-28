@@ -36,7 +36,7 @@ Reject network-action drops. Credentials use protected input and D-Bus, never ad
 
 Combine discovery and address entry. Refresh preserves drafts. Enter activates focus. Anchor sharing to folders. Show reachable shares with their configured names.
 
-Auto-refresh advertisement roots serially and briefly. Preserve edits, URI, focus, scroll. Changed rows cancel presses. Accepted errors notify once inline. Ignore stale replies.
+Auto-refresh only advertisement roots serially and briefly. Preserve edits, URI, focus, scroll. Changed rows cancel presses. Accepted errors notify once inline. Ignore stale replies.
 
 ## Archive availability
 

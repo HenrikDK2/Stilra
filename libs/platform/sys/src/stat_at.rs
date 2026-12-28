@@ -2,42 +2,22 @@
 //! of a walk of the full path.
 
 use std::{
-    ffi::{CStr, CString, OsStr, c_char},
+    ffi::{CStr, CString, OsStr},
     io,
     mem::MaybeUninit,
     os::{fd::AsRawFd, fd::BorrowedFd, unix::ffi::OsStrExt},
 };
 
-use crate::syscall::check;
+use crate::{
+    fs::{RawStatx, raw_statx},
+    syscall::check,
+};
 
 const AT_SYMLINK_NOFOLLOW: i32 = 0x100;
 const AT_EMPTY_PATH: i32 = 0x1000;
 const STATX_TYPE: u32 = 1;
 const STATX_MTIME: u32 = 0x40;
 const STATX_SIZE: u32 = 0x200;
-
-// Linux `struct statx`: fixed layout on every architecture.
-#[repr(C)]
-struct RawStatx {
-    mask: u32,
-    block_size: u32,
-    attributes: u64,
-    links: u32,
-    uid: u32,
-    gid: u32,
-    mode: u16,
-    spare: u16,
-    inode: u64,
-    size: u64,
-    blocks: u64,
-    attributes_mask: u64,
-    times: [u64; 8], // atime, btime, ctime, mtime as {i64 sec, u32 nsec, i32 spare}
-    rest: [u64; 16],
-}
-
-unsafe extern "C" {
-    fn statx(dir: i32, name: *const c_char, flags: i32, mask: u32, out: *mut RawStatx) -> i32;
-}
 
 /// Type bits, size and modification time of one entry, symbolic links not followed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -90,7 +70,7 @@ fn stat(descriptor: BorrowedFd<'_>, name: &CStr, flags: i32) -> io::Result<Stat>
 
     // SAFETY: name is NUL terminated, out has the size of struct statx, fd is borrowed.
     unsafe {
-        check(statx(
+        check(raw_statx(
             descriptor.as_raw_fd(),
             name.as_ptr(),
             flags,

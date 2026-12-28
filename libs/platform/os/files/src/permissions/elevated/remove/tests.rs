@@ -3,10 +3,22 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use super::*;
 use crate::file_tree::Stage;
 
+mod guards;
+
 const CLEAN_MOUNTS: &[u8] = b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n";
 
 fn clean_mounts() -> io::Result<Vec<u8>> {
     Ok(CLEAN_MOUNTS.to_vec())
+}
+
+fn remove_verified_target_with(
+    path: &Path,
+    seen: Seen,
+    mountinfo: impl FnMut() -> io::Result<Vec<u8>>,
+) -> io::Result<()> {
+    remove_verified_target_using(path, seen, mountinfo, real_mount_id, |parent, name| {
+        open_directory(&proc_fd_child(parent, name))
+    })
 }
 
 fn scratch() -> Stage {
