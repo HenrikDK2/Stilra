@@ -18,7 +18,7 @@ Files R4 [sharing](../usage/samba.md): pinned devices, admin approval, share-onl
 
 Login/unlock fades (300/260ms), 100ms reversal; [focus](../usage/desktop.md#focus-indicator) dwell; [greeter handoff](../usage/display-handoff.md) skips passphrase boots; [startup](startup.md).
 
-[Rendering](render-measurements.md), [test cache](testing.md#result-cache). Trims: surfaces, caches, `shm_copy` downscaled hash-only, `tune_heap`, reclaim, 1s SHM eviction, `row_scratch`, `sim_counters`, `Placement`, GPU timestamps, `MaskKey` FxHash, switch-walk, DMA-BUF eviction, `writable()`, `may_async_flip` pacing, async issue report.
+[Rendering](render-measurements.md), [test cache](testing.md#result-cache). Trims: surfaces, caches, `shm_copy` downscaled hash-only, `tune_heap`, reclaim, 1s SHM eviction, `row_scratch`, `sim_counters`, `Placement`, GPU timestamps, `MaskKey` FxHash, switch-walk, DMA-BUF eviction, `writable()`, `may_async_flip` pacing, async issue-report/fixture settle.
 
 ## Maintenance
 

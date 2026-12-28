@@ -26,6 +26,11 @@ pub(crate) struct Worker {
 }
 
 impl Worker {
+    #[cfg(feature = "testing")]
+    pub(crate) fn in_flight(&self) -> bool {
+        self.in_flight
+    }
+
     fn submit(&mut self, poll: &Poll, snapshot: Snapshot) -> io::Result<()> {
         if self.worker.is_none() {
             let worker = Background::with_jobs("issue-report", run_snapshot)?;

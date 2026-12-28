@@ -126,3 +126,60 @@ fn issue_report_worker_runs_off_thread_wakes_poll_and_bounds_concurrency() {
         "finish must consume the eventfd readiness"
     );
 }
+
+#[stilra_unit::test]
+fn issue_report_settles_through_wake_serve_and_publishes_zip() {
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    assert!(!state.diagnostics.issue.in_flight());
+
+    let root = TempDir::new("settle");
+    let home = root.0.join("home");
+    let logs = root.0.join("logs");
+    let config = root.0.join("config");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::create_dir_all(&config).unwrap();
+
+    let live_facts = facts(&state);
+    let poll = state.sync.poll.clone();
+    state
+        .diagnostics
+        .issue
+        .submit(&poll, snapshot_in(home.clone(), logs, config, &live_facts))
+        .unwrap();
+    assert!(state.diagnostics.issue.in_flight());
+
+    let mut waits = 0;
+
+    while state.diagnostics.issue.in_flight() {
+        let token = match poll.try_wait().unwrap() {
+            Some(token) => token,
+            None => {
+                waits += 1;
+                assert!(waits <= 2_000, "issue report worker did not wake poll");
+                let Some(token) = poll.wait_timeout(1).unwrap() else {
+                    continue;
+                };
+
+                token
+            }
+        };
+
+        if crate::run::wake::owned(token) {
+            crate::run::wake::serve(&mut state, token, &poll, 60).unwrap();
+        }
+    }
+
+    assert!(!state.diagnostics.issue.in_flight());
+    let zips: Vec<_> = std::fs::read_dir(&home)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("stilra-report-") && name.ends_with(".zip"))
+        })
+        .collect();
+    assert_eq!(zips.len(), 1, "settled report wrote {zips:?}");
+}

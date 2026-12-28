@@ -84,7 +84,7 @@ impl Fixture {
         panic!("client {id:?} round trip did not complete");
     }
 
-    /// Serves wakeups until due timers, SHM copies and submitted GPU draws finish.
+    /// Serves wakeups until due timers, SHM copies, issue reports and submitted GPU draws finish.
     fn settle(&mut self) -> Result<()> {
         let mut due_waits = 0;
 
@@ -98,6 +98,8 @@ impl Fixture {
                         "due timer"
                     } else if self.state.shm.copies.any_in_flight() {
                         "SHM copy"
+                    } else if self.state.diagnostics.issue.in_flight() {
+                        "issue report"
                     } else if self.state.gpu_busy() {
                         "GPU frame fence"
                     } else {
