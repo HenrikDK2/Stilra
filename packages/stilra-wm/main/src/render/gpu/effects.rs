@@ -6,18 +6,19 @@
 //! backdrop changed (propagation.rs marks them stale) are filtered again.
 //! All filtering of a frame is recorded before its paint pass begins; lower
 //! filtered surfaces that show through a backdrop are brought up to date first.
-use super::scene::{self, area, visible};
-use crate::effects::{Backdrop, Grid, Scene};
-use crate::state::{State, Surface};
-use std::collections::{HashMap, HashSet};
-use std::io::{Error, Result};
-use stilra_sys_vulkan::vk::{BlurSpec, Blurred, Uploads};
-use wm_core::layout::Rect;
+mod caches;
+#[cfg(feature = "unit-tests")]
+use caches::BACKDROP_LIMIT;
+pub(super) use caches::BlurCaches;
+use caches::{Entry, Key};
 
-/// Stale rects kept per cache before they merge into their bounding box.
-const STALE_LIMIT: usize = 16;
-/// Bound the empty map retained between frames, even after a deep window stack.
-const BACKDROP_LIMIT: usize = 64;
+use super::scene::{self, area, visible};
+use crate::effects::{Grid, Scene};
+use crate::state::{State, Surface};
+use std::collections::HashMap;
+use std::io::{Error, Result};
+use stilra_sys_vulkan::vk::{BlurSpec, Blurred, HdrSceneParams, Uploads};
+use wm_core::layout::Rect;
 
 /// Blurred backdrops of one frame, by surface id.
 pub(super) type Backdrops = HashMap<u32, Blurred>;
@@ -64,155 +65,84 @@ pub(super) fn scene(state: &State) -> Scene<'_> {
     }
 }
 
-/// What a cache's cells depend on besides the backdrop pixels.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Key {
-    /// Output area whose backdrop the cache holds.
-    area: Rect,
-    /// Bounds that samples clamp into.
-    clamp: Rect,
-    radius: u16,
-    backdrop: Backdrop,
-    background: [u8; 4],
-    inactive_outline: stilra_color::Rgba,
-    hdr_params: Option<[u32; 14]>,
-}
-
-impl Key {
-    fn for_surface(state: &State, surface: &Surface, bounds: Rect) -> Self {
-        let clamp = surface
-            .blur_extent()
-            .map_or(bounds, |region| region.clip(bounds));
-        let extent = surface.backdrop_extent().unwrap_or_default();
-        Self {
-            background: state.desktop_pixel(),
-            inactive_outline: state.style.theme.outline_inactive,
-            hdr_params: super::hdr_scene::params_key(state),
-            area: extent.clip(clamp),
-            clamp,
-            radius: surface.material.effects.blur,
-            backdrop: surface.material.backdrop,
-        }
-    }
-}
-
-struct Entry {
-    key: Key,
-    /// Output rects whose cells must be filtered again.
-    stale: Vec<Rect>,
-}
-
-/// Wm-side state of the per-surface GPU blur caches.
-#[derive(Default)]
-pub(super) struct BlurCaches {
-    entries: HashMap<u32, Entry>,
-    live: HashSet<u32>,
-    scratch: Option<Backdrops>,
-}
-
-impl BlurCaches {
-    /// The frame owns this map until submission. Errors drop it in place.
-    fn take_backdrops(&mut self) -> Backdrops {
-        self.scratch.take().unwrap_or_default()
-    }
-
-    /// PERF: vk-backdrop-reuse — keep buckets only. Blurred handles are
-    /// frame-local. See pruned_backdrop_updates_keep_pixels_and_sampling_borders.
-    pub(super) fn recycle(&mut self, mut backdrops: Backdrops) {
-        // opt-switch: owner=gpu since=2026-12-20
-        if stilra_sys::opt!("vk-backdrop-reuse")
-            && !self.live.is_empty()
-            && (1..=BACKDROP_LIMIT).contains(&backdrops.capacity())
-        {
-            stilra_sys::opt_active!("vk-backdrop-reuse");
-            backdrops.clear();
-            self.scratch = Some(backdrops);
-        }
-    }
-
-    /// Marks the cells under output `rect` of surface `id` stale.
-    pub fn stale(&mut self, id: u32, rect: Rect) {
-        let Some(entry) = self.entries.get_mut(&id) else {
-            return;
-        };
-        let rect = rect.clip(entry.key.area);
-
-        if !visible(rect) || entry.stale.iter().any(|old| old.clip(rect) == rect) {
-            return;
-        }
-
-        // A later broad update makes earlier contained updates redundant.
-        entry.stale.retain(|old| old.clip(rect) != *old);
-        entry.stale.push(rect);
-
-        if entry.stale.len() > STALE_LIMIT {
-            let bounds = entry.stale.iter().copied().reduce(Rect::union).unwrap();
-            entry.stale.clear();
-            entry.stale.push(bounds);
-        }
-    }
-
-    /// Forgets every cache, so each one is filtered again in full. Changes
-    /// on frames Vulkan does not compose do not reach the caches.
-    pub fn clear(&mut self) {
-        self.entries.clear();
-        self.scratch = None;
-    }
+/// Brings the caches of filtered surfaces under this frame's damage up to
+/// date, reusing already-computed unified HDR scene parameters.
+pub(super) fn prepare_for_frame(
+    state: &State,
+    hdr_params: Option<HdrSceneParams>,
+    uploads: &mut Uploads<'_>,
+    caches: &mut BlurCaches,
+) -> Result<(Backdrops, usize)> {
+    prepare_inner(
+        state,
+        Some(super::hdr_scene::params_key_of(hdr_params)),
+        uploads,
+        caches,
+    )
 }
 
 /// Brings the caches of filtered surfaces under this frame's damage up to
 /// date. Returns their backdrops and how many stale rects were filtered.
+#[cfg(feature = "unit-tests")]
 pub(super) fn prepare(
     state: &State,
     uploads: &mut Uploads<'_>,
     caches: &mut BlurCaches,
 ) -> Result<(Backdrops, usize)> {
+    prepare_inner(state, None, uploads, caches)
+}
+
+fn prepare_inner(
+    state: &State,
+    hdr_params: Option<Option<[u32; 14]>>,
+    uploads: &mut Uploads<'_>,
+    caches: &mut BlurCaches,
+) -> Result<(Backdrops, usize)> {
     let scene = scene(state);
-    let enabled = state.render.effects_enabled;
-    // Walking the stack visits every layer and every floating root. A flat
-    // scan can rule out all backdrops before we need the stack membership.
-    caches.live.clear();
-    if enabled && scene.surfaces.iter().any(|s| filtered(enabled, s)) {
-        caches.live.extend(
-            scene
-                .ordered()
-                .filter(|s| filtered(enabled, s))
-                .map(|s| s.id),
-        );
-    }
-
-    let live = &caches.live;
-    caches.entries.retain(|id, _| live.contains(id));
-    uploads.retain_blur_caches(|id| live.contains(&id));
-    let any_live = !live.is_empty();
-
-    let mut frame = Frame {
-        state,
-        scene,
-        uploads,
-        backdrops: caches.take_backdrops(),
-        caches,
-        refiltered: 0,
-    };
+    let any_live = caches.sync_live(state, scene, |live| {
+        uploads.retain_blur_caches(|id| live.binary_search(&id).is_ok());
+    });
+    let backdrops = caches.take_backdrops();
 
     if !any_live {
         if !state.render.anim.overview.visible() {
-            frame.uploads.release_effects();
+            uploads.release_effects();
         }
 
-        return Ok((frame.backdrops, 0));
+        return Ok((backdrops, 0));
     }
 
-    for damage in state.dirty.iter() {
-        frame.under(damage.clip(scene.bounds), None)?;
-    }
+    let ordered = std::mem::take(&mut caches.ordered);
+    let mut frame = Frame {
+        state,
+        scene,
+        hdr_params,
+        ordered,
+        uploads,
+        caches,
+        backdrops,
+        refiltered: 0,
+    };
 
-    Ok((frame.backdrops, frame.refiltered))
+    let result = frame.run();
+    let Frame {
+        ordered,
+        caches,
+        backdrops,
+        refiltered,
+        ..
+    } = frame;
+    caches.ordered = ordered;
+    result?;
+
+    Ok((backdrops, refiltered))
 }
 
 struct Frame<'a, 'u, 'c> {
     state: &'a State,
     scene: Scene<'a>,
+    hdr_params: Option<Option<[u32; 14]>>,
+    ordered: Vec<usize>,
     uploads: &'u mut Uploads<'c>,
     caches: &'u mut BlurCaches,
     backdrops: Backdrops,
@@ -220,27 +150,41 @@ struct Frame<'a, 'u, 'c> {
 }
 
 impl Frame<'_, '_, '_> {
-    /// Prepares the backdrops that painting `area` needs, for surfaces below
-    /// `target` or for all surfaces.
-    fn under(&mut self, area: Rect, target: Option<&Surface>) -> Result<()> {
-        if !visible(area) {
+    fn run(&mut self) -> Result<()> {
+        for damage in self.state.dirty.iter() {
+            if self.backdrops.len() == self.ordered.len() {
+                break;
+            }
+
+            self.under(damage.clip(self.scene.bounds), self.ordered.len())?;
+        }
+
+        Ok(())
+    }
+
+    fn hdr_params(&mut self) -> Option<[u32; 14]> {
+        *self
+            .hdr_params
+            .get_or_insert_with(|| super::hdr_scene::params_key(self.state))
+    }
+
+    /// Prepares the backdrops that painting `area` needs, for filtered surfaces
+    /// below `limit` in `self.ordered`.
+    fn under(&mut self, area: Rect, limit: usize) -> Result<()> {
+        if !visible(area) || limit == 0 {
             return Ok(());
         }
 
-        let scene = self.scene;
-        let lower = scene
-            .ordered()
-            .take_while(|s| target.is_none_or(|target| s.id != target.id));
-
-        for surface in lower.filter(|s| filtered(self.state.render.effects_enabled, s)) {
-            if self.backdrops.contains_key(&surface.id) {
+        for pos in 0..limit {
+            let surface = &self.state.surfaces[self.ordered[pos]];
+            if !self.backdrops.is_empty() && self.backdrops.contains_key(&surface.id) {
                 continue;
             }
 
             let clip = surface.backdrop_shown().unwrap_or_default().clip(area);
 
             if visible(clip) && pieces(surface, clip).next().is_some() {
-                self.backdrop(surface)?;
+                self.backdrop(pos, surface)?;
             }
         }
 
@@ -248,14 +192,22 @@ impl Frame<'_, '_, '_> {
     }
 
     /// Filters the stale cells of `surface`'s cache and records its backdrop.
-    fn backdrop(&mut self, surface: &Surface) -> Result<()> {
+    fn backdrop(&mut self, pos: usize, surface: &Surface) -> Result<()> {
         let grid = Grid::new(surface.material.effects.blur);
-        let mut key = Key::for_surface(self.state, surface, self.scene.bounds);
+        let hdr_params = self.hdr_params();
+        let mut key = Key::for_surface_with(
+            self.state,
+            surface,
+            self.scene.bounds,
+            self.scene.background,
+            hdr_params,
+        );
+        let existing = self.caches.entries.get(&surface.id);
 
         // Filtering a whole window costs more than keeping a larger cache for the rest of
         // an animation.
         if surface.visual.is_some()
-            && let Some(entry) = self.caches.entries.get(&surface.id)
+            && let Some(entry) = existing
             && entry.key.area.clip(key.area) == key.area
             && entry.key.clamp.clip(key.clamp) == key.clamp
             && (Key {
@@ -267,7 +219,10 @@ impl Frame<'_, '_, '_> {
             key = entry.key;
         }
 
-        let clamp = key.clamp;
+        if !visible(key.area) {
+            return Err(Error::other("filtered surface without an area"));
+        }
+
         let spec = BlurSpec {
             scale: grid.scale,
             sigma: grid.sigma(),
@@ -276,10 +231,17 @@ impl Frame<'_, '_, '_> {
             smooth: surface.material.backdrop.smooth(),
         };
 
-        if !visible(key.area) {
-            return Err(Error::other("filtered surface without an area"));
+        // Warm fast path: unchanged cache key, no stale cells, and complete GPU cache.
+        if let Some(entry) = existing
+            && entry.key == key
+            && entry.stale.is_empty()
+            && let Some(blurred) = self.uploads.cached(surface.id, spec)
+        {
+            self.backdrops.insert(surface.id, blurred);
+            return Ok(());
         }
 
+        let clamp = key.clamp;
         let fresh = self.uploads.blur_cache(surface.id, area(key.area), spec)?;
         let entry = self
             .caches
@@ -321,7 +283,7 @@ impl Frame<'_, '_, '_> {
                 continue;
             }
 
-            self.under(source, Some(surface))?;
+            self.under(source, pos)?;
             let mut layer = self.uploads.layer(area(source))?;
             scene::paint_below(self.state, &mut layer, surface, source, &self.backdrops)?;
             let image = layer.finish();
@@ -342,6 +304,9 @@ impl Frame<'_, '_, '_> {
         Ok(())
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod fast_path_tests;
 
 #[cfg(feature = "unit-tests")]
 mod tests;

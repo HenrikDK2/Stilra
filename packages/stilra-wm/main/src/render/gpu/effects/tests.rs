@@ -1,4 +1,5 @@
 use super::*;
+use crate::effects::Backdrop;
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
 
@@ -67,7 +68,7 @@ fn stale_pruning_preserves_exact_sparse_coverage() {
 #[stilra_unit::test]
 fn backdrop_scratch_releases_peak_capacity_and_invalidated_frames() {
     let mut caches = BlurCaches::default();
-    caches.live.insert(1);
+    caches.live.push(1);
     caches.recycle(Backdrops::with_capacity(BACKDROP_LIMIT + 1));
     assert!(caches.scratch.is_none());
     caches.recycle(Backdrops::with_capacity(8));

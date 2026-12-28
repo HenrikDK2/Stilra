@@ -73,10 +73,9 @@ pub(super) fn params_if_active(state: &State) -> Option<HdrSceneParams> {
         .map(crate::render::output_color::OutputColor::hdr_scene_params)
 }
 
-/// Bitwise cache key for blur caches and kept overview layers so tuning, white,
-/// temperature, or mode switches rebuild Gamma 2.2 `H` caches automatically.
-pub(super) fn params_key(state: &State) -> Option<[u32; 14]> {
-    let params = params_if_active(state)?;
+/// Bitwise cache key derived from already-computed unified HDR scene parameters.
+pub(super) fn params_key_of(params: Option<HdrSceneParams>) -> Option<[u32; 14]> {
+    let params = params?;
     Some([
         params.peak_comp.to_bits(),
         params.sdr_white_g22.to_bits(),
@@ -93,6 +92,12 @@ pub(super) fn params_key(state: &State) -> Option<[u32; 14]> {
         params.sdr_to_hdr[2][2].to_bits(),
         params.sdr_to_hdr[2][3].to_bits(),
     ])
+}
+
+/// Bitwise cache key for blur caches and kept overview layers so tuning, white,
+/// temperature, or mode switches rebuild Gamma 2.2 `H` caches automatically.
+pub(super) fn params_key(state: &State) -> Option<[u32; 14]> {
+    params_key_of(params_if_active(state))
 }
 
 /// Whether `surface` carries HDR content whose native texture is painted via `color_quad`.

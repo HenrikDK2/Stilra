@@ -45,7 +45,7 @@ Wayland supports color descriptions.
 
 ## Appearance
 
-Files, Properties and Task Manager blur visible content (28 px, 7% visibility). Opaque windows hide wallpaper. The [panel](panel.md) blurs live content. Separate menus use `popover`. Embedded menus stay opaque.
+Files, Properties, Task Manager (28 px, 7% visibility) and [panel](panel.md) blur live content using warm Vulkan backdrop caches; opaque windows hide wallpaper. Separate menus use `popover`; embedded menus stay opaque.
 
 `theme` sets positive and error colors and `glass` (default `#14161ced`). Opaque tints, unsupported blur or `frost = off` give solid backgrounds. Apps can override opacity, blur and frost. Files supports `translucent = no`.
 

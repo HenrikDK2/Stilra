@@ -1,0 +1,290 @@
+//! Unit tests for `effects::prepare` fast-paths (GPU-free and Lavapipe-safe).
+use super::*;
+use crate::effects::Backdrop;
+use crate::render::gpu::hdr_scene;
+use crate::testing::scene::Scene as TestScene;
+use std::rc::Rc;
+use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
+
+fn make_filtered_surface(state: &mut State, index: usize, rect: Rect, layer: i8, blur: u16) {
+    let surface = &mut state.surfaces[index];
+    surface.rect = Some(rect);
+    surface.mapped = true;
+    surface.image.w = rect.w;
+    surface.image.h = rect.h;
+    surface.image.alpha = true;
+    surface.order.layer = layer;
+    surface.decoration.border = false;
+    surface.material.effects.blur = blur;
+}
+
+#[stilra_unit::test]
+fn sync_live_skips_pruning_when_filtered_set_unchanged_and_prunes_on_changes() {
+    let mut builder = TestScene::new(1);
+    let wall = builder.surface(0, 1);
+    let panel = builder.surface(0, 2);
+    let notif = builder.surface(0, 3);
+    let app = builder.surface(0, 4);
+    let state = &mut builder.state;
+    state.render.effects_enabled = true;
+
+    let full = Rect::new(0, 0, 96, 48);
+    state.surfaces[wall].rect = Some(full);
+    state.surfaces[wall].order.layer = -2;
+    state.surfaces[app].rect = Some(Rect::new(0, 10, 96, 38));
+    state.surfaces[app].order.layer = 0;
+    make_filtered_surface(state, panel, Rect::new(0, 0, 96, 10), 1, 16);
+    make_filtered_surface(state, notif, Rect::new(48, 12, 40, 20), 2, 12);
+
+    let panel_id = state.surfaces[panel].id;
+    let notif_id = state.surfaces[notif].id;
+    let mut caches = BlurCaches::default();
+
+    // Seed an entry for a dead surface plus both live surfaces to verify pruning.
+    let key = Key::for_surface(state, &state.surfaces[panel], state.bounds());
+    caches.entries.insert(
+        999,
+        Entry {
+            key,
+            stale: Vec::new(),
+        },
+    );
+    caches.entries.insert(
+        panel_id,
+        Entry {
+            key,
+            stale: Vec::new(),
+        },
+    );
+    caches.entries.insert(
+        notif_id,
+        Entry {
+            key,
+            stale: Vec::new(),
+        },
+    );
+
+    // Frame 1: cold sync prunes dead entries and calls GPU retain once.
+    let mut retained: Vec<Vec<u32>> = Vec::new();
+    let any = caches.sync_live(state, scene(state), |live| retained.push(live.to_vec()));
+    assert!(any);
+    assert_eq!(retained.len(), 1);
+    assert_eq!(retained[0], {
+        let mut expected = vec![panel_id, notif_id];
+        expected.sort_unstable();
+        expected
+    });
+    assert!(!caches.entries.contains_key(&999));
+    assert!(caches.entries.contains_key(&panel_id));
+    assert!(caches.entries.contains_key(&notif_id));
+    assert_eq!(caches.ordered, [panel, notif]);
+
+    // Frame 2: identical live set skips both HashMap and GPU retain work.
+    let any = caches.sync_live(state, scene(state), |live| retained.push(live.to_vec()));
+    assert!(any);
+    assert_eq!(retained.len(), 1);
+    assert_eq!(caches.ordered, [panel, notif]);
+
+    // Frame 3: reindexing `state.surfaces` without changing filtered IDs/order
+    // updates `ordered` indices while still skipping retain.
+    state.surfaces.swap(wall, app);
+    let any = caches.sync_live(state, scene(state), |live| retained.push(live.to_vec()));
+    assert!(any);
+    assert_eq!(retained.len(), 1);
+    assert_eq!(
+        caches
+            .ordered
+            .iter()
+            .map(|&idx| state.surfaces[idx].id)
+            .collect::<Vec<_>>(),
+        [panel_id, notif_id]
+    );
+
+    // Frame 4: removing blur from `notif` triggers pruning of its entry and GPU cache.
+    let notif_pos = state
+        .surfaces
+        .iter()
+        .position(|s| s.id == notif_id)
+        .unwrap();
+    state.surfaces[notif_pos].material.effects.blur = 0;
+    let any = caches.sync_live(state, scene(state), |live| retained.push(live.to_vec()));
+    assert!(any);
+    assert_eq!(retained.len(), 2);
+    assert_eq!(retained[1], [panel_id]);
+    assert!(caches.entries.contains_key(&panel_id));
+    assert!(!caches.entries.contains_key(&notif_id));
+
+    // Frame 5: `clear()` resets sync state so the next frame prunes again.
+    caches.clear();
+    assert!(!caches.live_synced);
+    let any = caches.sync_live(state, scene(state), |live| retained.push(live.to_vec()));
+    assert!(any);
+    assert_eq!(retained.len(), 3);
+
+    // Frame 6: disabling effects clears live caches and reports no live backdrops.
+    state.render.effects_enabled = false;
+    let any = caches.sync_live(state, scene(state), |live| retained.push(live.to_vec()));
+    assert!(!any);
+    assert_eq!(retained.len(), 4);
+    assert!(retained[3].is_empty());
+    assert!(caches.entries.is_empty());
+}
+
+#[stilra_unit::test]
+fn hdr_params_key_of_matches_params_key() {
+    let builder = TestScene::new(1);
+    let state = &builder.state;
+    assert_eq!(
+        hdr_scene::params_key_of(hdr_scene::params_if_active(state)),
+        hdr_scene::params_key(state)
+    );
+}
+
+fn upload_stack(state: &State, uploads: &mut Uploads<'_>, variant: u8) {
+    for (index, surface) in state.surfaces.iter().enumerate() {
+        let size = Rect::new(0, 0, surface.image.w, surface.image.h);
+        uploads
+            .texture(
+                surface.id,
+                size.w as u32,
+                size.h as u32,
+                surface.image.alpha,
+            )
+            .unwrap();
+        let pixels: Vec<u8> = (0..size.w * size.h)
+            .flat_map(|i| match index {
+                0 => {
+                    let shift = i32::from(variant) * 37;
+                    [
+                        ((i * 3 + shift) % 256) as u8,
+                        ((i / 7 + shift) % 256) as u8,
+                        180u8.wrapping_sub(variant * 40),
+                        255,
+                    ]
+                }
+                1 => [20, 40, 60, 96],
+                _ => [60, 30, 20, 112],
+            })
+            .collect();
+        uploads.write(surface.id, area(size), &pixels, &[]).unwrap();
+    }
+}
+
+struct StackFrame {
+    pixels: Vec<u8>,
+    refiltered: usize,
+    backdrops: usize,
+}
+
+fn render_stack(
+    state: &State,
+    canvas: &mut Canvas,
+    caches: &mut BlurCaches,
+    variant: u8,
+) -> StackFrame {
+    let mut uploads = canvas.uploads().unwrap();
+    upload_stack(state, &mut uploads, variant);
+    let hdr_params = hdr_scene::params_if_active(state);
+    let (backdrops, refiltered) =
+        prepare_for_frame(state, hdr_params, &mut uploads, caches).unwrap();
+    let backdrop_count = backdrops.len();
+    let mut paint = uploads.paint();
+    scene::paint_whole(state, &mut paint, &backdrops, Rect::new(0, 0, 96, 48)).unwrap();
+    drop(paint.submit().unwrap());
+    caches.recycle(backdrops);
+    canvas.completed().unwrap();
+    StackFrame {
+        pixels: canvas.dump().unwrap(),
+        refiltered,
+        backdrops: backdrop_count,
+    }
+}
+
+#[stilra_unit::test]
+fn fast_path_reuses_warm_cache_and_preserves_stacked_blur_and_invalidation() {
+    let Ok(device) = Device::open(0) else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+
+    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let mut builder = TestScene::new(1);
+    let wall = builder.surface(0, 1);
+    let lower = builder.surface(0, 2);
+    let upper = builder.surface(0, 3);
+    let state = &mut builder.state;
+    state.render.effects_enabled = true;
+
+    let full = Rect::new(0, 0, 96, 48);
+    state.surfaces[wall].rect = Some(full);
+    state.surfaces[wall].mapped = true;
+    state.surfaces[wall].image.w = 96;
+    state.surfaces[wall].image.h = 48;
+    state.surfaces[wall].image.alpha = false;
+    state.surfaces[wall].order.layer = -2;
+    state.surfaces[wall].decoration.border = false;
+
+    make_filtered_surface(state, lower, Rect::new(0, 0, 64, 48), 0, 16);
+    make_filtered_surface(state, upper, Rect::new(24, 8, 56, 32), 1, 12);
+    state.surfaces[lower].material.backdrop = Backdrop::Scene;
+    state.surfaces[upper].material.backdrop = Backdrop::Scene;
+    let lower_id = state.surfaces[lower].id;
+    let upper_id = state.surfaces[upper].id;
+
+    let mut reference = Canvas::new(graphics.clone(), 96, 48).unwrap();
+    let mut optimized = Canvas::new(graphics, 96, 48).unwrap();
+    let mut caches = BlurCaches::default();
+
+    // Frame 1: multi-rect damage builds both stacked blur caches.
+    state.dirty.clear();
+    state.dirty.add(Rect::new(0, 0, 32, 48));
+    state.dirty.add(Rect::new(32, 0, 64, 48));
+    let first = render_stack(state, &mut optimized, &mut caches, 0);
+    let expected = render_stack(state, &mut reference, &mut BlurCaches::default(), 0);
+    assert_eq!(first.refiltered, 2);
+    assert_eq!(first.backdrops, 2);
+    assert_eq!(first.pixels, expected.pixels);
+
+    // Frame 2: damage outside both blurred surfaces prepares zero backdrops and zero refilters.
+    state.dirty.clear();
+    state.dirty.add(Rect::new(84, 0, 12, 48));
+    let untouched = render_stack(state, &mut optimized, &mut caches, 0);
+    assert_eq!(untouched.refiltered, 0);
+    assert_eq!(untouched.backdrops, 0);
+
+    // Frame 3: multi-rect damage over both blurred surfaces hits warm fast path (0 refilters).
+    state.dirty.clear();
+    state.dirty.add(Rect::new(4, 4, 20, 20));
+    state.dirty.add(Rect::new(30, 10, 40, 20));
+    let warm = render_stack(state, &mut optimized, &mut caches, 0);
+    assert_eq!(warm.refiltered, 0);
+    assert_eq!(warm.backdrops, 2);
+    assert_eq!(warm.pixels, expected.pixels);
+
+    // Frame 4: frost changes at reconstruction time without refiltering cached cells.
+    state.surfaces[upper].material.effects.frost = 60;
+    let frosted = render_stack(state, &mut optimized, &mut caches, 0);
+    let expected_frosted = render_stack(state, &mut reference, &mut BlurCaches::default(), 0);
+    assert_eq!(frosted.refiltered, 0);
+    assert_eq!(frosted.backdrops, 2);
+    assert_eq!(frosted.pixels, expected_frosted.pixels);
+    assert_ne!(frosted.pixels, expected.pixels);
+
+    // Frame 5: wallpaper changes under stacked blur -> both refilter cleanly in paint order.
+    caches.stale(lower_id, Rect::new(0, 0, 64, 48));
+    caches.stale(upper_id, Rect::new(24, 8, 56, 32));
+    let updated = render_stack(state, &mut optimized, &mut caches, 1);
+    let expected_updated = render_stack(state, &mut reference, &mut BlurCaches::default(), 1);
+    assert_eq!(updated.refiltered, 2);
+    assert_eq!(updated.backdrops, 2);
+    assert_eq!(updated.pixels, expected_updated.pixels);
+
+    // Frame 6: canvas resize discards GPU caches; warm fast path detects missing GPU cache
+    // and rebuilds cleanly through the slow path.
+    assert!(optimized.show(area(Rect::new(0, 0, 112, 56))).unwrap());
+    assert!(optimized.show(area(Rect::new(0, 0, 96, 48))).unwrap());
+    let rebuilt = render_stack(state, &mut optimized, &mut caches, 1);
+    assert_eq!(rebuilt.refiltered, 2);
+    assert_eq!(rebuilt.backdrops, 2);
+    assert_eq!(rebuilt.pixels, expected_updated.pixels);
+}

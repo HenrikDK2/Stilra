@@ -68,6 +68,21 @@ impl<'a, S: Stacked, M: FloatingStack> Scene<'a, S, M> {
     }
 
     pub fn ordered(self) -> impl Iterator<Item = &'a S> {
+        self.ordered_iter()
+    }
+
+    /// Indices into `self.surfaces` in the exact same paint order as [`Self::ordered`].
+    pub fn ordered_indices(self) -> impl Iterator<Item = usize> + 'a
+    where
+        M: 'a,
+    {
+        OrderedIndices(self.ordered_iter())
+    }
+
+    fn ordered_iter(self) -> StageIter<'a, S, impl Iterator<Item = u32> + 'a>
+    where
+        M: 'a,
+    {
         let phase = if self.surfaces.is_empty() {
             Phase::Done
         } else {
@@ -200,7 +215,7 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> StageIter<'a, S, I> {
         self.phase = Phase::Done;
     }
 
-    fn next_window(&mut self, index: &mut usize) -> Option<&'a S> {
+    fn next_window(&mut self, index: &mut usize) -> Option<usize> {
         let first_scan = self.layers.is_some() && self.target == -2;
         let collect = self.stack.is_some() && (self.layers.is_none() || self.target == -2);
         let limit = self.end;
@@ -230,24 +245,20 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> StageIter<'a, S, I> {
                 layers[(stack + 2) as usize].include(pos);
             }
             if stack == self.target {
-                return Some(surface);
+                return Some(pos);
             }
         }
         None
     }
-}
 
-impl<'a, S: Stacked, I: Iterator<Item = u32>> Iterator for StageIter<'a, S, I> {
-    type Item = &'a S;
-
-    fn next(&mut self) -> Option<Self::Item> {
+    fn next_index(&mut self) -> Option<usize> {
         loop {
             match &mut self.phase {
                 Phase::Windows(index) => {
                     let mut pos = *index;
-                    if let Some(surface) = self.next_window(&mut pos) {
+                    if let Some(found) = self.next_window(&mut pos) {
                         self.phase = Phase::Windows(pos);
-                        return Some(surface);
+                        return Some(found);
                     }
                     if self.stack.is_some() && (self.layers.is_none() || self.target == 0) {
                         self.enter_stack();
@@ -271,10 +282,11 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> Iterator for StageIter<'a, S, I> {
                     };
                     let end = self.floats.end;
                     while *index < end {
-                        let surface = &self.surfaces[*index];
-                        *index += 1;
+                        let pos = *index;
+                        let surface = &self.surfaces[pos];
+                        *index = pos + 1;
                         if surface.stack_root() == Some(id) && surface.lift() == 0 {
-                            return Some(surface);
+                            return Some(pos);
                         }
                     }
                     *current = None;
@@ -283,10 +295,11 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> Iterator for StageIter<'a, S, I> {
                     let want = *rank;
                     let end = self.lifted.end;
                     while *index < end {
-                        let surface = &self.surfaces[*index];
-                        *index += 1;
+                        let pos = *index;
+                        let surface = &self.surfaces[pos];
+                        *index = pos + 1;
                         if surface.lift() == want {
-                            return Some(surface);
+                            return Some(pos);
                         }
                     }
                     if want < self.lift_high {
@@ -298,6 +311,24 @@ impl<'a, S: Stacked, I: Iterator<Item = u32>> Iterator for StageIter<'a, S, I> {
                 Phase::Done => return None,
             }
         }
+    }
+}
+
+impl<'a, S: Stacked, I: Iterator<Item = u32>> Iterator for StageIter<'a, S, I> {
+    type Item = &'a S;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.next_index().map(|pos| &self.surfaces[pos])
+    }
+}
+
+struct OrderedIndices<'a, S, I>(StageIter<'a, S, I>);
+
+impl<S: Stacked, I: Iterator<Item = u32>> Iterator for OrderedIndices<'_, S, I> {
+    type Item = usize;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.0.next_index()
     }
 }
 

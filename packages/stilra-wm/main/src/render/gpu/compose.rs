@@ -195,7 +195,8 @@ impl Renderer {
         uploads.gpu_boundary("gpu-upload");
         let uploaded = prepared.as_ref().map(|_| monotonic_ns());
         let blur = stilra_trace::profile::span!("blur");
-        let (backdrops, refiltered) = effects::prepare(state, &mut uploads, &mut self.caches)?;
+        let (backdrops, refiltered) =
+            effects::prepare_for_frame(state, hdr_params, &mut uploads, &mut self.caches)?;
         drop(blur);
         uploads.gpu_boundary("gpu-effects");
 

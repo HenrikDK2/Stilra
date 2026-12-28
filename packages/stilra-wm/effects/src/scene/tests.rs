@@ -77,6 +77,14 @@ fn ordered_and_paint_stage_match_reference_order() {
         .flat_map(|layer| ref_stage(scene, layer, false))
         .collect();
     assert_eq!(scene.ordered().map(|s| s.0).collect::<Vec<_>>(), expected);
+    assert_eq!(
+        scene
+            .ordered_indices()
+            .map(|idx| surfaces[idx].0)
+            .collect::<Vec<_>>(),
+        expected
+    );
+
     for split in [false, true] {
         for layer in -2..=3 {
             let got: Vec<_> = scene.paint_stage(layer, split).map(|s| s.0).collect();
