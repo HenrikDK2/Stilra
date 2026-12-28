@@ -18,8 +18,18 @@ fn make_filtered_surface(state: &mut State, index: usize, rect: Rect, layer: i8,
     surface.material.effects.blur = blur;
 }
 
-#[stilra_unit::test]
-fn sync_live_skips_pruning_when_filtered_set_unchanged_and_prunes_on_changes() {
+struct SyncFixture {
+    builder: TestScene,
+    wall: usize,
+    panel: usize,
+    notif: usize,
+    app: usize,
+    panel_id: u32,
+    notif_id: u32,
+    caches: BlurCaches,
+}
+
+fn sync_live_fixture() -> SyncFixture {
     let mut builder = TestScene::new(1);
     let wall = builder.surface(0, 1);
     let panel = builder.surface(0, 2);
@@ -39,95 +49,112 @@ fn sync_live_skips_pruning_when_filtered_set_unchanged_and_prunes_on_changes() {
     let panel_id = state.surfaces[panel].id;
     let notif_id = state.surfaces[notif].id;
     let mut caches = BlurCaches::default();
-
-    // Seed an entry for a dead surface plus both live surfaces to verify pruning.
     let key = Key::for_surface(state, &state.surfaces[panel], state.bounds());
-    caches.entries.insert(
-        999,
-        Entry {
-            key,
-            stale: Vec::new(),
-        },
-    );
-    caches.entries.insert(
+    for id in [999, panel_id, notif_id] {
+        caches.entries.insert(
+            id,
+            Entry {
+                key,
+                stale: Vec::new(),
+            },
+        );
+    }
+
+    SyncFixture {
+        builder,
+        wall,
+        panel,
+        notif,
+        app,
         panel_id,
-        Entry {
-            key,
-            stale: Vec::new(),
-        },
-    );
-    caches.entries.insert(
         notif_id,
-        Entry {
-            key,
-            stale: Vec::new(),
-        },
-    );
+        caches,
+    }
+}
+
+#[stilra_unit::test]
+fn sync_live_skips_pruning_when_filtered_set_is_unchanged() {
+    let mut f = sync_live_fixture();
+    let state = &mut f.builder.state;
+    let mut retained: Vec<Vec<u32>> = Vec::new();
 
     // Frame 1: cold sync prunes dead entries and calls GPU retain once.
-    let mut retained: Vec<Vec<u32>> = Vec::new();
-    let any = caches.sync_live(state, scene(state), |live| retained.push(live.to_vec()));
-    assert!(any);
-    assert_eq!(retained.len(), 1);
-    assert_eq!(retained[0], {
-        let mut expected = vec![panel_id, notif_id];
-        expected.sort_unstable();
-        expected
-    });
-    assert!(!caches.entries.contains_key(&999));
-    assert!(caches.entries.contains_key(&panel_id));
-    assert!(caches.entries.contains_key(&notif_id));
-    assert_eq!(caches.ordered, [panel, notif]);
+    assert!(
+        f.caches
+            .sync_live(state, scene(state), |live| retained.push(live.to_vec()))
+    );
+    let mut expected = vec![f.panel_id, f.notif_id];
+    expected.sort_unstable();
+    assert_eq!(retained, [expected]);
+    assert!(!f.caches.entries.contains_key(&999));
+    assert!(f.caches.entries.contains_key(&f.panel_id));
+    assert!(f.caches.entries.contains_key(&f.notif_id));
+    assert_eq!(f.caches.ordered, [f.panel, f.notif]);
 
     // Frame 2: identical live set skips both HashMap and GPU retain work.
-    let any = caches.sync_live(state, scene(state), |live| retained.push(live.to_vec()));
-    assert!(any);
+    assert!(
+        f.caches
+            .sync_live(state, scene(state), |live| retained.push(live.to_vec()))
+    );
     assert_eq!(retained.len(), 1);
-    assert_eq!(caches.ordered, [panel, notif]);
+    assert_eq!(f.caches.ordered, [f.panel, f.notif]);
 
     // Frame 3: reindexing `state.surfaces` without changing filtered IDs/order
     // updates `ordered` indices while still skipping retain.
-    state.surfaces.swap(wall, app);
-    let any = caches.sync_live(state, scene(state), |live| retained.push(live.to_vec()));
-    assert!(any);
+    state.surfaces.swap(f.wall, f.app);
+    assert!(
+        f.caches
+            .sync_live(state, scene(state), |live| retained.push(live.to_vec()))
+    );
     assert_eq!(retained.len(), 1);
-    assert_eq!(
-        caches
-            .ordered
-            .iter()
-            .map(|&idx| state.surfaces[idx].id)
-            .collect::<Vec<_>>(),
-        [panel_id, notif_id]
+    let ids: Vec<_> = f
+        .caches
+        .ordered
+        .iter()
+        .map(|&idx| state.surfaces[idx].id)
+        .collect();
+    assert_eq!(ids, [f.panel_id, f.notif_id]);
+}
+
+#[stilra_unit::test]
+fn sync_live_prunes_on_filter_removal_clear_and_disable() {
+    let mut f = sync_live_fixture();
+    let state = &mut f.builder.state;
+    let mut retained: Vec<Vec<u32>> = Vec::new();
+    assert!(
+        f.caches
+            .sync_live(state, scene(state), |live| retained.push(live.to_vec()))
     );
 
-    // Frame 4: removing blur from `notif` triggers pruning of its entry and GPU cache.
-    let notif_pos = state
-        .surfaces
-        .iter()
-        .position(|s| s.id == notif_id)
-        .unwrap();
-    state.surfaces[notif_pos].material.effects.blur = 0;
-    let any = caches.sync_live(state, scene(state), |live| retained.push(live.to_vec()));
-    assert!(any);
+    // Removing blur from `notif` triggers pruning of its entry and GPU cache.
+    state.surfaces[f.notif].material.effects.blur = 0;
+    assert!(
+        f.caches
+            .sync_live(state, scene(state), |live| retained.push(live.to_vec()))
+    );
     assert_eq!(retained.len(), 2);
-    assert_eq!(retained[1], [panel_id]);
-    assert!(caches.entries.contains_key(&panel_id));
-    assert!(!caches.entries.contains_key(&notif_id));
+    assert_eq!(retained[1], [f.panel_id]);
+    assert!(f.caches.entries.contains_key(&f.panel_id));
+    assert!(!f.caches.entries.contains_key(&f.notif_id));
 
-    // Frame 5: `clear()` resets sync state so the next frame prunes again.
-    caches.clear();
-    assert!(!caches.live_synced);
-    let any = caches.sync_live(state, scene(state), |live| retained.push(live.to_vec()));
-    assert!(any);
+    // `clear()` resets sync state so the next frame prunes again.
+    f.caches.clear();
+    assert!(!f.caches.live_synced);
+    assert!(
+        f.caches
+            .sync_live(state, scene(state), |live| retained.push(live.to_vec()))
+    );
     assert_eq!(retained.len(), 3);
 
-    // Frame 6: disabling effects clears live caches and reports no live backdrops.
+    // Disabling effects clears live caches and reports no live backdrops.
     state.render.effects_enabled = false;
-    let any = caches.sync_live(state, scene(state), |live| retained.push(live.to_vec()));
-    assert!(!any);
+    assert!(
+        !f.caches
+            .sync_live(state, scene(state), |live| retained.push(live.to_vec()))
+    );
     assert_eq!(retained.len(), 4);
     assert!(retained[3].is_empty());
-    assert!(caches.entries.is_empty());
+    assert!(f.caches.entries.is_empty());
 }
 
 #[stilra_unit::test]
@@ -181,6 +208,7 @@ fn render_stack(
     canvas: &mut Canvas,
     caches: &mut BlurCaches,
     variant: u8,
+    paint_whole: bool,
 ) -> StackFrame {
     let mut uploads = canvas.uploads().unwrap();
     upload_stack(state, &mut uploads, variant);
@@ -189,7 +217,14 @@ fn render_stack(
         prepare_for_frame(state, hdr_params, &mut uploads, caches).unwrap();
     let backdrop_count = backdrops.len();
     let mut paint = uploads.paint();
-    scene::paint_whole(state, &mut paint, &backdrops, Rect::new(0, 0, 96, 48)).unwrap();
+    let region = Rect::new(0, 0, 96, 48);
+
+    if paint_whole {
+        scene::paint_whole(state, &mut paint, &backdrops, region).unwrap();
+    } else {
+        scene::paint_region(state, &mut paint, &backdrops, region).unwrap();
+    }
+
     drop(paint.submit().unwrap());
     caches.recycle(backdrops);
     canvas.completed().unwrap();
@@ -239,8 +274,8 @@ fn fast_path_reuses_warm_cache_and_preserves_stacked_blur_and_invalidation() {
     state.dirty.clear();
     state.dirty.add(Rect::new(0, 0, 32, 48));
     state.dirty.add(Rect::new(32, 0, 64, 48));
-    let first = render_stack(state, &mut optimized, &mut caches, 0);
-    let expected = render_stack(state, &mut reference, &mut BlurCaches::default(), 0);
+    let first = render_stack(state, &mut optimized, &mut caches, 0, true);
+    let expected = render_stack(state, &mut reference, &mut BlurCaches::default(), 0, true);
     assert_eq!(first.refiltered, 2);
     assert_eq!(first.backdrops, 2);
     assert_eq!(first.pixels, expected.pixels);
@@ -248,23 +283,24 @@ fn fast_path_reuses_warm_cache_and_preserves_stacked_blur_and_invalidation() {
     // Frame 2: damage outside both blurred surfaces prepares zero backdrops and zero refilters.
     state.dirty.clear();
     state.dirty.add(Rect::new(84, 0, 12, 48));
-    let untouched = render_stack(state, &mut optimized, &mut caches, 0);
+    let untouched = render_stack(state, &mut optimized, &mut caches, 0, false);
     assert_eq!(untouched.refiltered, 0);
     assert_eq!(untouched.backdrops, 0);
+    assert_eq!(untouched.pixels, expected.pixels);
 
     // Frame 3: multi-rect damage over both blurred surfaces hits warm fast path (0 refilters).
     state.dirty.clear();
     state.dirty.add(Rect::new(4, 4, 20, 20));
     state.dirty.add(Rect::new(30, 10, 40, 20));
-    let warm = render_stack(state, &mut optimized, &mut caches, 0);
+    let warm = render_stack(state, &mut optimized, &mut caches, 0, true);
     assert_eq!(warm.refiltered, 0);
     assert_eq!(warm.backdrops, 2);
     assert_eq!(warm.pixels, expected.pixels);
 
     // Frame 4: frost changes at reconstruction time without refiltering cached cells.
     state.surfaces[upper].material.effects.frost = 60;
-    let frosted = render_stack(state, &mut optimized, &mut caches, 0);
-    let expected_frosted = render_stack(state, &mut reference, &mut BlurCaches::default(), 0);
+    let frosted = render_stack(state, &mut optimized, &mut caches, 0, true);
+    let expected_frosted = render_stack(state, &mut reference, &mut BlurCaches::default(), 0, true);
     assert_eq!(frosted.refiltered, 0);
     assert_eq!(frosted.backdrops, 2);
     assert_eq!(frosted.pixels, expected_frosted.pixels);
@@ -273,8 +309,8 @@ fn fast_path_reuses_warm_cache_and_preserves_stacked_blur_and_invalidation() {
     // Frame 5: wallpaper changes under stacked blur -> both refilter cleanly in paint order.
     caches.stale(lower_id, Rect::new(0, 0, 64, 48));
     caches.stale(upper_id, Rect::new(24, 8, 56, 32));
-    let updated = render_stack(state, &mut optimized, &mut caches, 1);
-    let expected_updated = render_stack(state, &mut reference, &mut BlurCaches::default(), 1);
+    let updated = render_stack(state, &mut optimized, &mut caches, 1, true);
+    let expected_updated = render_stack(state, &mut reference, &mut BlurCaches::default(), 1, true);
     assert_eq!(updated.refiltered, 2);
     assert_eq!(updated.backdrops, 2);
     assert_eq!(updated.pixels, expected_updated.pixels);
@@ -283,7 +319,7 @@ fn fast_path_reuses_warm_cache_and_preserves_stacked_blur_and_invalidation() {
     // and rebuilds cleanly through the slow path.
     assert!(optimized.show(area(Rect::new(0, 0, 112, 56))).unwrap());
     assert!(optimized.show(area(Rect::new(0, 0, 96, 48))).unwrap());
-    let rebuilt = render_stack(state, &mut optimized, &mut caches, 1);
+    let rebuilt = render_stack(state, &mut optimized, &mut caches, 1, true);
     assert_eq!(rebuilt.refiltered, 2);
     assert_eq!(rebuilt.backdrops, 2);
     assert_eq!(rebuilt.pixels, expected_updated.pixels);
