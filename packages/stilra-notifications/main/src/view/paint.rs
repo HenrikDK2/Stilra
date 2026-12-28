@@ -269,7 +269,7 @@ mod tests {
         let theme = slide.config.theme.clone();
         let stack = slide.placed(0);
 
-        let now = std::time::Instant::now();
+        let now = stilra_sys::time::instant();
         let (fills, fading_fills) = (
             stack.timer_fills(&slide.history, now),
             stack.fading_fills(&slide.history, now),

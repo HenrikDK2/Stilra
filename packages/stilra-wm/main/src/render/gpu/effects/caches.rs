@@ -150,6 +150,7 @@ impl BlurCaches {
         let Some(entry) = self.entries.get_mut(&id) else {
             return;
         };
+
         let rect = rect.clip(entry.key.area);
 
         if !visible(rect) || entry.stale.iter().any(|old| old.clip(rect) == rect) {

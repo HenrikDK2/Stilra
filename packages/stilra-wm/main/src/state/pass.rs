@@ -143,7 +143,7 @@ impl State {
     /// Shared `before_draw` safety guards for fast-path passes (coalesced evdev and
     /// pure callback-only Wayland turns).
     fn before_draw_quiet(&self, previous_serial: u32, previous_seq: u64) -> bool {
-        if self.pointer.motion.client_events_queued
+        !(self.pointer.motion.client_events_queued
             || self.serial != previous_serial
             || self.clock.seq != previous_seq
             || self.pointer.frame_queued.get()
@@ -163,16 +163,19 @@ impl State {
             || self.is_idle_away()
             || self.has_unsynced_outputs()
             || self.focused_output_unannounced()
-        {
-            return false;
-        }
+            || self.test_control_pending())
+    }
 
+    fn test_control_pending(&self) -> bool {
         #[cfg(feature = "testing")]
-        if self.has_test_control_pending() {
-            return false;
+        {
+            self.has_test_control_pending()
         }
 
-        true
+        #[cfg(not(feature = "testing"))]
+        {
+            false
+        }
     }
 
     /// Whether a pure coalesced-in-place evdev pass can skip `before_draw` without

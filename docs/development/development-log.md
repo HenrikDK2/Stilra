@@ -10,21 +10,21 @@ WM compacts hidden scaled images off-loop; occlusion culling; KMS flip recovery 
 
 [ZeroTier](../usage/panel.md#zerotier) collapses IDs; [Frost](../usage/display.md#appearance) keeps 7% background and panel/dock blur.
 
-Files R1 [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [Linux icons](../usage/files.md#previews), [terminal actions](../usage/files.md#opening-files), [SMB](../usage/files.md#network-shares), [sharing popovers](../usage/samba.md). Menu A R1 restores **Compress** (272px minimum).
+Files R1: [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [icons](../usage/files.md#previews), [terminal](../usage/files.md#opening-files), [SMB](../usage/files.md#network-shares), [sharing](../usage/samba.md); Menu restores **Compress** (272px min).
 
 [Archive passwords](../contracts/files.md#archive-availability), [guest ZIP tests](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd. `stilra_announce` filters untrusted names; [read-only folders](../contracts/files.md) survive copies.
 
-Files R4 [sharing](../usage/samba.md) pins devices; admin share approval, share-only accounts; `stilra-files-remove` (`org.stilra.files.remove`) runs `statx`-verified Polkit deletes. Network R5 B updates SMB dialog/picker/sidebar.
+Files R4 [sharing](../usage/samba.md): pinned devices, admin approval, share-only accounts, `stilra-files-remove` `statx`-verified Polkit deletes; SMB dialog/picker/sidebar.
 
-Login/unlock fades (300/260ms), 100ms disclosure reversal. [Focus](../usage/desktop.md#focus-indicator) tracks per-window dwell. Default [greeter handoff](../usage/display-handoff.md) skips passphrase boots. [Startup](startup.md).
+Login/unlock fades (300/260ms), 100ms reversal; [focus](../usage/desktop.md#focus-indicator) dwell; [greeter handoff](../usage/display-handoff.md) skips passphrase boots; [startup](startup.md).
 
 [Rendering](render-measurements.md), [test cache](testing.md#result-cache). Trims: surfaces, caches, `shm_copy` downscaled hash-only, `tune_heap`, reclaim, 1s SHM eviction, `row_scratch`, `sim_counters`, `Placement`, GPU timestamps, `MaskKey` FxHash, switch-walk, DMA-BUF eviction, `writable()`, `may_async_flip` pacing, async issue report.
 
 ## Maintenance
 
-[Tools](tool-index.md), [ABI pins](upstream-pins.md). Test discovery, staging block gaps, named toolkit args. Profile awaits stdin; decode Samba JSON.
+[Tools](tool-index.md), [ABI pins](upstream-pins.md): test discovery, block gaps, named toolkit args; profile stdin, Samba JSON.
 
-Launchers cache stilra-score. CI shards evals, drops stress. Stress records fixtures, caches baselines, `--switch` confirms; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`. UI core/sys split; `journey-wm`.
+Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines, `--switch`, scoped opt-verify; `damage_surface/scroll.rs`, UI core/sys split, `journey-wm`.
 
 [Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs. Files fixtures set palette/motion/viewer; resolve shortcuts, split network ops, reject stale metadata, cap history/heap.
 
@@ -46,6 +46,6 @@ Nix 2.31.2 ABBA: 17.0→6.4s CPU, 159→250MiB RSS, 87 guarded; 5,938 batched: 6
 
 Gauges: VRAM, scanout, input-trace, GPU-sim, [sim display](performance.md#simulated-display); `ux` feeds latency/pacing; HW-only: `overlay-translucent-blend`, `vrr-cursor-only`.
 
-KMS `--dry-run` needs VT. CI lints `wm-flow-client`. WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9s.
+KMS `--dry-run` needs VT; CI lints `wm-flow-client`; WM [`--test unit`](../../libs/support/unit/src/lib.rs): 35.0→23.9s.
 
-Wakeups: 1s `STAGING_IDLE` backoff, 250ms `SHM_HOLD`, 20Hz notifications, quiet maintenance skips `before_draw`/`flush_clients`, active capture flushes evdev.
+Perf R1–4: WM 1s `STAGING_IDLE`, 250ms `SHM_HOLD`, quiet maintenance/evdev/callback fast-paths, capture flushes evdev, cached callback occlusion, warm blur-cache fast-path, HDR dead-SDR drop, idle DMA-BUF/SHM eviction; wallpaper off-heap stash; notifications 20Hz, per-bar damage, exact `PixelCanvas`, settle trim, fractional sprites, banded bar copy.
