@@ -47,11 +47,18 @@ fn cut(
 
 impl Shown {
     /// `damage` of a surface of size `logical` is about to be presented, all of it if `None`.
-    pub(super) fn change(&mut self, damage: Option<Rect>, logical: Size) {
+    pub(super) fn change(&mut self, damage: Option<Damage>, logical: Size) {
         let full = Rect::new(0, 0, logical.width as i32, logical.height as i32);
 
         if let Some(stale) = &mut self.stale {
-            stale.add(damage.unwrap_or(full));
+            match damage {
+                Some(damage) => {
+                    for &rect in damage.rects() {
+                        stale.add(rect);
+                    }
+                }
+                None => stale.add(full),
+            }
         }
     }
 }

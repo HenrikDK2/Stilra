@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use stilra_ui::Rect;
+use stilra_ui::{Damage, Rect};
 use wayland_client::{
     Dispatch, QueueHandle,
     protocol::{
@@ -219,6 +219,13 @@ pub(crate) struct SolidOverlay {
     committed: Option<(Size, Rect)>,
 }
 
+pub(crate) struct SolidPaint {
+    pub(crate) logical: Size,
+    pub(crate) region: Rect,
+    pub(crate) damage: Option<Damage>,
+    pub(crate) scale: Scale,
+}
+
 impl SolidOverlay {
     pub(crate) fn content_surface(&self) -> &WlSurface {
         &self.content.surface
@@ -239,8 +246,7 @@ impl SolidOverlay {
 
     pub(crate) fn paint<D>(
         &mut self,
-        (logical, region, damage): (Size, Rect, Option<Rect>),
-        scale: Scale,
+        paint: SolidPaint,
         shm: &WlShm,
         queue: &QueueHandle<D>,
         draw: impl FnOnce(Size, &mut OutputMemory),
@@ -251,6 +257,12 @@ impl SolidOverlay {
             + Dispatch<wayland_client::protocol::wl_callback::WlCallback, FrameTicket>
             + 'static,
     {
+        let SolidPaint {
+            logical,
+            region,
+            damage,
+            scale,
+        } = paint;
         let size = Size::new(region.width as u32, region.height as u32);
         self.canvas.set_integer_scale(scale.ceil());
         let Some(mut slot) = self
@@ -267,16 +279,7 @@ impl SolidOverlay {
             self.content.role.set_position(region.x, region.y);
         }
 
-        let damage = damage.map_or(SurfaceDamage::Full, |rect| {
-            let local = Rect {
-                x: rect.x - region.x,
-                y: rect.y - region.y,
-                ..rect
-            };
-
-            crate::named::buffer_damage(local, Scale::from_integer(scale.ceil()))
-        });
-        slot.present(damage);
+        crate::named::present_local_damage(slot, damage, region, Scale::from_integer(scale.ceil()));
 
         let width = logical.width as i32;
         let height = logical.height as i32;

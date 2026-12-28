@@ -13,16 +13,21 @@ impl State {
         }
     }
 
-    /// Bar-only step: repaint and damage just the bars. Nothing is committed when no bar
-    /// moved a pixel; everything is repainted when a full paint is still due.
+    /// Bar-only step: repaint and damage just the changed bars. Nothing is committed when
+    /// no bar moved a pixel; everything is repainted when a full paint is still due.
     pub(super) fn bar_frame(&mut self, fills: &[Rect]) {
-        let (Some(view), Some(area), false) = (&mut self.view, self.bars.area(), self.bars.full())
-        else {
+        let (Some(view), Some(areas)) = (&mut self.view, self.bars.damage(fills)) else {
             return self.repaint();
         };
 
-        if !self.bars.unchanged(fills) {
+        let mut changed = false;
+
+        for area in areas {
             view.invalidate_rect(area);
+            changed = true;
+        }
+
+        if changed {
             self.pacing.repainted();
         }
     }

@@ -55,17 +55,18 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             .as_mut()
             .filter(|solid| solid.supports(self.logical, scale, backdrop))
         {
-            if !solid.paint(
-                (self.logical, backdrop.region, self.damage),
+            let paint = crate::solid_overlay::SolidPaint {
+                logical: self.logical,
+                region: backdrop.region,
+                damage: self.damage,
                 scale,
-                shm,
-                queue,
-                |size, memory| {
-                    canvas.fill_region(size.area(), backdrop.color);
-                    draw(&mut canvas.0);
-                    memory.copy_pixels(0, &canvas.0);
-                },
-            )? {
+            };
+
+            if !solid.paint(paint, shm, queue, |size, memory| {
+                canvas.fill_region(size.area(), backdrop.color);
+                draw(&mut canvas.0);
+                memory.copy_pixels(0, &canvas.0);
+            })? {
                 return Ok(false);
             }
 

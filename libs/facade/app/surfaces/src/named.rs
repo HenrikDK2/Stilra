@@ -4,7 +4,7 @@ use crate::{OutputMemory, wl::*};
 use crate::{SolidProtocols, solid_overlay::SolidOverlay};
 use std::sync::Arc;
 #[cfg(feature = "ui")]
-use stilra_ui::Rect;
+use stilra_ui::{Damage, Rect};
 use wayland_client::{
     Dispatch, QueueHandle,
     protocol::{
@@ -31,6 +31,8 @@ mod region;
 pub use bands::Band;
 #[cfg(feature = "ui")]
 pub use damage::buffer_damage;
+#[cfg(feature = "ui")]
+pub(crate) use damage::present_local_damage;
 
 /// A role accepted by a named view. Pass the role directly to `new`.
 pub enum ViewRole {
@@ -82,7 +84,7 @@ pub struct NamedView<K> {
     logical: Size,
     dirty: bool,
     #[cfg(feature = "ui")]
-    damage: Option<Rect>,
+    damage: Option<Damage>,
 }
 
 #[cfg(feature = "ui")]
@@ -269,18 +271,24 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
 
     #[cfg(feature = "ui")]
     pub fn invalidate_rect(&mut self, rect: Rect) {
+        if rect.is_empty() {
+            return;
+        }
+
         if !self.dirty {
-            self.damage = Some(rect);
+            let mut damage = Damage::default();
+            damage.add(rect);
+            self.damage = Some(damage);
         } else if let Some(damage) = &mut self.damage {
-            *damage = damage.union(rect);
+            damage.add(rect);
         }
 
         self.dirty = true;
     }
 
     #[cfg(feature = "ui")]
-    pub fn damage(&self) -> Option<Rect> {
-        self.damage
+    pub fn damage(&self) -> Option<&[Rect]> {
+        self.damage.as_ref().map(Damage::rects)
     }
 
     /// Retry after release if all slots are busy. The closure receives physical pixels.
@@ -318,17 +326,8 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             return Ok(false);
         }
 
-        let damage = SurfaceDamage::Full;
         #[cfg(feature = "ui")]
-        let damage = self.damage.map_or(damage, |rect| {
-            damage::surface_damage(
-                rect,
-                self.logical,
-                self.target.physical(self.logical),
-                self.scale(),
-            )
-        });
-
+        let scale = self.scale();
         let Some(mut slot) = self
             .target
             .acquire(self.role.surface(), self.logical, shm, queue)?
@@ -347,7 +346,11 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
         }
 
         crate::profiling::first_commit();
-        slot.present(damage);
+        #[cfg(feature = "ui")]
+        damage::present_damage(slot, self.damage, self.logical, size, scale);
+        #[cfg(not(feature = "ui"))]
+        slot.present(SurfaceDamage::Full);
+
         self.dirty = false;
         #[cfg(feature = "ui")]
         {

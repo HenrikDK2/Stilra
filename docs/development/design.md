@@ -34,7 +34,7 @@ Use shared list and tile icon sizes. Retry theme candidates within preview limit
 
 Animate every interactive change with brief shared transitions: hover, press, focus, selection, toggles, loading, menus, disclosures/accordions, list entries, role switches and login/unlock. Never delay input, shift targets or reveal sensitive frames. Give immediate equivalents under reduced motion. Stop idle drawing.
 
-Match cursors to live hit tests. Use pointers for enabled clickable controls, default for disabled/inert content, I-beams for text and resize/drag cursors. Refresh on state changes. Repaint only what input changes: `ImageView::take_changed` reports it, and focus changes damage only the ring.
+Match cursors to live hit tests: pointers on enabled controls, default on disabled/inert content, I-beams on text, resize/drag on edges; refresh on state changes. Repaint only changed regions: `ImageView::take_changed`, focus rings, and disjoint `NamedView` partial damage (such as notification timer bars).
 
 ## Visual verification
 

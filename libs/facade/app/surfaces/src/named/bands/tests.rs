@@ -57,13 +57,17 @@ fn bands_cover_each_buffer_pixel_once() {
 #[test]
 fn a_buffer_lacks_all_changes_since_its_last_frame() {
     let size = Size::new(100, 50);
+    let mut first = Damage::default();
+    first.add(Rect::new(1, 1, 2, 2));
     let mut shown = Shown::default();
-    shown.change(Some(Rect::new(1, 1, 2, 2)), size);
+    shown.change(Some(first), size);
     assert!(shown.stale.is_none(), "never painted");
 
     shown.stale = Some(Damage::default());
-    shown.change(Some(Rect::new(1, 1, 2, 2)), size);
-    shown.change(Some(Rect::new(40, 1, 2, 2)), size);
+    let mut multi = Damage::default();
+    multi.add(Rect::new(1, 1, 2, 2));
+    multi.add(Rect::new(40, 1, 2, 2));
+    shown.change(Some(multi), size);
     let stale = shown.stale.as_ref().unwrap();
     assert_eq!(
         stale.rects(),
