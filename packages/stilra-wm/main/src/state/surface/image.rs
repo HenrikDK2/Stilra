@@ -37,6 +37,8 @@ pub(crate) struct UploadState {
     pub(crate) source: Option<shm_restore::Source>,
     /// Texture baseline and the shared payoff of row comparisons.
     pub(crate) rows: wm_buffer::shm::rows::RowHistory,
+    /// Monotonic timestamp (ns) of the last completed >=8 MiB mapped SHM CPU read/hash.
+    pub(crate) last_large_shm_ns: Option<u64>,
 }
 
 /// Opaque and input regions, committed and pending.

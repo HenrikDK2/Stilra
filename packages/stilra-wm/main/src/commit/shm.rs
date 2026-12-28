@@ -3,10 +3,13 @@ use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
 use wm_buffer::shm::{Buffer, DIFF_MIN_ROWS, Image};
 
-/// Pools at least this large drop their compositor PTEs immediately after a
-/// CPU read or hash completes so large unsealed/fallback SHM surfaces do not
-/// inflate WM RSS/PSS between `shm_warm` sweeps.
+/// Pools at least this large drop their compositor PTEs immediately after an
+/// infrequent CPU read or hash completes so large unsealed/fallback SHM surfaces
+/// do not inflate WM RSS/PSS between `shm_warm` sweeps.
 const LARGE_DISCARD_BYTES: usize = 8 << 20;
+/// Minimum interval between large mapped SHM CPU reads for immediate PTE discard;
+/// faster commits (e.g. 30–120 Hz animations) stay warm and evict via `shm_warm`.
+const LARGE_DISCARD_COOLDOWN_NS: u64 = 250_000_000;
 
 impl State {
     pub(super) fn import_shm(
@@ -15,7 +18,7 @@ impl State {
         attachment: &DirectPresent,
         retain: bool,
     ) -> bool {
-        let initial = !self.surfaces[index].mapped;
+        let discard = !retain && !self.surfaces[index].mapped;
 
         if !self.import_shm_image(index, attachment, retain) {
             return false;
@@ -23,31 +26,43 @@ impl State {
 
         self.surfaces[index].note_shm_source(attachment.buffer());
 
-        if !retain {
-            if initial {
-                // The surface's pixel storage holds the initial image for rendering.
-                attachment.shm().map.discard_resident_pages();
-            } else {
-                self.discard_large_shm(index, attachment.shm());
-            }
+        if discard {
+            // The surface's pixel storage holds the initial image for rendering.
+            attachment.shm().map.discard_resident_pages();
         }
 
         true
     }
 
     /// Drops compositor PTEs for a large SHM mapping whose CPU read or hash just
-    /// finished, unless a background copy or GPU udmabuf hold still uses it.
-    pub(super) fn discard_large_shm(&self, index: usize, buffer: &Buffer) {
+    /// finished when commits are infrequent (<= 4 Hz), unless a background copy
+    /// or GPU udmabuf hold still uses it.
+    pub(super) fn discard_large_shm(&mut self, index: usize, buffer: &Buffer) {
+        self.discard_large_shm_at(index, buffer, stilra_sys::time::monotonic_ns());
+    }
+
+    pub(super) fn discard_large_shm_at(&mut self, index: usize, buffer: &Buffer, now: u64) {
         let id = self.surfaces[index].id;
-        if buffer.map.mapped_bytes() >= LARGE_DISCARD_BYTES
-            && buffer.map.recently_read()
-            && !self.shm.copies.reading_map(&buffer.map)
-            && !self
+
+        if buffer.map.mapped_bytes() < LARGE_DISCARD_BYTES
+            || !buffer.map.recently_read()
+            || self.shm.copies.reading_map(&buffer.map)
+            || self
                 .render
                 .gpu
                 .as_ref()
                 .is_some_and(|gpu| gpu.holds_shm(id))
         {
+            return;
+        }
+
+        let prev = self.surfaces[index]
+            .image
+            .upload
+            .last_large_shm_ns
+            .replace(now);
+
+        if prev.is_none_or(|p| now.saturating_sub(p) >= LARGE_DISCARD_COOLDOWN_NS) {
             buffer.map.discard_resident_pages();
         }
     }
@@ -123,6 +138,10 @@ impl State {
         surface.image.upload.lost = false;
 
         if new_image && skip_solid && self.apply_prepared_pixels(index, buffer, bounds) {
+            if self.surfaces[index].mapped {
+                self.discard_large_shm(index, buffer);
+            }
+
             return true;
         }
 
@@ -148,7 +167,13 @@ impl State {
             surface.image.solid_rows.clear();
         }
 
-        self.copy_shm_damage(index, buffer, new_image)
+        let copied = self.copy_shm_damage(index, buffer, new_image);
+
+        if copied && self.surfaces[index].mapped {
+            self.discard_large_shm(index, buffer);
+        }
+
+        copied
     }
 
     fn apply_prepared_pixels(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
