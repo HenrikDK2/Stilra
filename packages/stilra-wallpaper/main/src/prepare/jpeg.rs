@@ -20,6 +20,8 @@ fn shared_jpeg_and_reloaded_transition_keep_the_same_crop() {
         let source = stilra_image::decode(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!((source.width, source.height), (33, 17), "{name}");
 
+        let mut stash = Stash::default();
+
         for (id, size, shared) in [(1, (37, 19), true), (2, (13, 31), false)] {
             let settings = Settings {
                 path: Some(path.clone()),
@@ -31,6 +33,7 @@ fn shared_jpeg_and_reloaded_transition_keep_the_same_crop() {
                     .unwrap();
             let ready = prepare_image(
                 &mut pictures,
+                &mut stash,
                 Job {
                     compositor: None,
                     id,
@@ -39,6 +42,7 @@ fn shared_jpeg_and_reloaded_transition_keep_the_same_crop() {
                     settings,
                     playlist: None,
                     resume: None,
+                    reload: false,
                     preview_later: true,
                     shared,
                 },

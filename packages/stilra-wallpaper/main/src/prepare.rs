@@ -1,15 +1,20 @@
 //! The image worker: decodes and scales each picture, then blurs it for the lock screen.
 
+mod stash;
+pub use stash::Stash;
+
 use crate::options::Settings;
 use std::path::PathBuf;
 use stilra_app::profiling;
 use stilra_image::{Image, Mode, Pictures, Playlist, shown, wallpaper::Preview};
 use stilra_wlclient::monotonic_ns;
 
-/// One serial queue, so a picture's preview is always answered before the next picture.
+/// One serial queue, so a picture's preview and stash are answered before the next picture.
 pub enum Work {
     Image(Job),
     Finish(Finished),
+    /// Drop any stashed pixels for a reset or removed output.
+    Discard(u32),
     /// Every output shows its picture or colour: free the decoded file.
     Forget,
 }
@@ -21,7 +26,7 @@ pub enum Reply {
         generation: u64,
         preview: Option<Preview>,
     },
-    Forgotten,
+    Done,
 }
 
 /// Request for the image worker to prepare one screen's next image.
@@ -33,6 +38,8 @@ pub struct Job {
     pub settings: Settings,
     pub playlist: Option<Playlist>,
     pub resume: Option<PathBuf>,
+    /// Restore the currently shown slide before advancing the playlist.
+    pub reload: bool,
     /// Login waits for the first picture, so its preview follows once it is shown.
     pub preview_later: bool,
     /// Another output still waits for its first picture, probably this one.
@@ -47,6 +54,7 @@ pub struct Ready {
     pub playlist: Playlist,
     pub preview: Option<Preview>,
     pub preview_later: bool,
+    pub previous_pixels: Option<Vec<u32>>,
     pub pixels: std::result::Result<Vec<u32>, String>,
 }
 
@@ -54,9 +62,13 @@ pub struct Ready {
 pub struct Shown {
     pub size: (usize, usize),
     pub pixels: Vec<u32>,
+    /// Blur a lock-screen preview from these pixels.
+    pub preview: bool,
+    /// Save these pixels off-heap for the next animated transition.
+    pub stash: bool,
 }
 
-/// The first picture is on screen. Prepare its lock-screen preview.
+/// A picture is on screen: blur its preview and/or stash its pixels off-heap.
 pub struct Finished {
     pub compositor: Option<u32>,
     pub id: u32,
@@ -90,22 +102,31 @@ fn first_picture(settings: &Settings, latest: impl FnOnce() -> Option<PathBuf>) 
     }
 }
 
-pub fn perform(pictures: &mut Pictures, work: Work) -> Reply {
+/// Drop unused `Vec` slack so decoded image buffers carry no extra capacity.
+fn trim_capacity(mut pixels: Vec<u32>) -> Vec<u32> {
+    if pixels.capacity() > pixels.len() {
+        pixels.shrink_to_fit();
+    }
+
+    pixels
+}
+
+pub fn perform(pictures: &mut Pictures, stash: &mut Stash, work: Work) -> Reply {
     match work {
-        Work::Image(job) => Reply::Image(prepare_image(pictures, job)),
-        Work::Finish(finished) => {
-            // Every output known at login has its picture by now.
-            pictures.forget();
-            finish(finished)
+        Work::Image(job) => Reply::Image(prepare_image(pictures, stash, job)),
+        Work::Finish(finished) => finish(pictures, stash, finished),
+        Work::Discard(id) => {
+            stash.discard(id);
+            Reply::Done
         }
         Work::Forget => {
             pictures.forget();
-            Reply::Forgotten
+            Reply::Done
         }
     }
 }
 
-fn finish(finished: Finished) -> Reply {
+fn finish(pictures: &mut Pictures, stash: &mut Stash, finished: Finished) -> Reply {
     let Finished {
         compositor,
         id,
@@ -113,6 +134,17 @@ fn finish(finished: Finished) -> Reply {
         shown,
     } = finished;
     let (width, height) = shown.size;
+
+    if shown.stash {
+        stash.save(id, generation, shown.size, &shown.pixels);
+    }
+
+    if !shown.preview {
+        return Reply::Done;
+    }
+
+    // Every output known at login has its picture by now.
+    pictures.forget();
     let image = Image {
         width,
         height,
@@ -128,7 +160,7 @@ fn finish(finished: Finished) -> Reply {
     }
 }
 
-fn prepare_image(pictures: &mut Pictures, job: Job) -> Ready {
+fn prepare_image(pictures: &mut Pictures, stash: &mut Stash, job: Job) -> Ready {
     let started = monotonic_ns();
     profiling::phase("wallpaper:job");
     let settings = &job.settings;
@@ -141,6 +173,22 @@ fn prepare_image(pictures: &mut Pictures, job: Job) -> Ready {
         )
     });
     let (width, height) = job.size;
+
+    // Before `next` moves `last` on to the new file.
+    let previous_pixels = job
+        .reload
+        .then(|| {
+            profiling::stage(
+                "service:wallpaper-reload",
+                [job.generation, u64::from(job.id), 0],
+                || {
+                    stash
+                        .take(job.id, job.generation, job.size)
+                        .or_else(|| playlist.reload_last(width, height).map(trim_capacity))
+                },
+            )
+        })
+        .flatten();
 
     let pixels = profiling::stage(
         "service:wallpaper-prepare",
@@ -155,6 +203,7 @@ fn prepare_image(pictures: &mut Pictures, job: Job) -> Ready {
 
     let mut preview = None;
     let pixels = pixels.map(|pixels| {
+        let pixels = trim_capacity(pixels);
         let image = Image {
             width,
             height,
@@ -174,6 +223,7 @@ fn prepare_image(pictures: &mut Pictures, job: Job) -> Ready {
         id: job.id,
         generation: job.generation,
         playlist,
+        previous_pixels,
         pixels,
     }
 }
@@ -181,6 +231,7 @@ fn prepare_image(pictures: &mut Pictures, job: Job) -> Ready {
 #[test]
 fn the_first_picture_is_answered_before_its_preview_is_blurred() {
     let mut pictures = Pictures::default();
+    let mut stash = Stash::default();
     let job = |preview_later| {
         Work::Image(Job {
             compositor: Some(std::process::id()),
@@ -190,18 +241,21 @@ fn the_first_picture_is_answered_before_its_preview_is_blurred() {
             settings: Settings::defaults(),
             playlist: None,
             resume: None,
+            reload: false,
             preview_later,
             shared: false,
         })
     };
-    let Reply::Image(first) = perform(&mut pictures, job(true)) else {
+    let Reply::Image(first) = perform(&mut pictures, &mut stash, job(true)) else {
         panic!("a picture job answers with a picture");
     };
+
     assert!(first.preview.is_none() && first.preview_later);
     let pixels = first.pixels.unwrap();
 
     let Reply::Preview { id, generation, .. } = perform(
         &mut pictures,
+        &mut stash,
         Work::Finish(Finished {
             compositor: Some(std::process::id()),
             id: 7,
@@ -209,16 +263,20 @@ fn the_first_picture_is_answered_before_its_preview_is_blurred() {
             shown: Shown {
                 size: (64, 32),
                 pixels,
+                preview: true,
+                stash: false,
             },
         }),
     ) else {
         panic!("a shown picture answers with its preview");
     };
+
     assert_eq!((id, generation), (7, 3));
 
-    let Reply::Image(later) = perform(&mut pictures, job(false)) else {
+    let Reply::Image(later) = perform(&mut pictures, &mut stash, job(false)) else {
         panic!("a picture job answers with a picture");
     };
+
     assert!(!later.preview_later);
 }
 

@@ -11,10 +11,13 @@ mod protocol;
 mod screen;
 
 use options::Options;
-use prepare::{Finished, Job, Ready, Reply, Work, preview_can_wait};
+use prepare::{Finished, Job, Ready, Reply, Stash, Work, preview_can_wait};
 use screen::Screen;
-use std::{collections::BTreeMap, sync::mpsc::Sender};
-use stilra_image::{Playlist, published};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::mpsc::Sender,
+};
+use stilra_image::published;
 
 use stilra_app::LayerViews;
 use stilra_wlclient::{
@@ -45,38 +48,13 @@ struct State {
     jobs: Sender<Work>,
     /// The worker may keep a decoded file for an output that still waits for its picture.
     decoded_kept: bool,
+    /// Outputs whose shown slide is currently stashed off-heap in the image worker.
+    stashed: BTreeSet<OutputId>,
 }
 
 /// Both globals are required to stretch a single-pixel fill.
 fn can_present_solid(manager: bool, viewport: bool) -> bool {
     manager && viewport
-}
-
-/// Whether the screen needs its next image prepared now.
-fn needs_job(screen: &Screen, now: u64, prefetch_at: u64, interval: u64) -> bool {
-    if screen.working || screen.next.is_some() {
-        return false;
-    }
-
-    let rotates = interval > 0 && screen.playlist.as_ref().is_some_and(Playlist::multiple);
-    let prefetch_due = !screen.transition.running() && now >= prefetch_at && rotates;
-
-    screen.current.is_none() || prefetch_due
-}
-
-/// When the screen next needs attention, if a timer is required.
-fn wake_time(screen: &Screen, now: u64, prefetch_at: u64, interval: u64) -> Option<u64> {
-    let wake = if screen.next.is_none() && !screen.working {
-        prefetch_at
-    } else {
-        screen.deadline
-    };
-    let active = screen.next.is_some()
-        || screen.working
-        || screen.playlist.as_ref().is_some_and(Playlist::multiple);
-    let idle = screen.current.is_some() && !screen.transition.running();
-
-    (idle && wake > now && interval > 0 && active).then_some(wake)
 }
 
 /// Name the pictures of output `id` are remembered and published under. A second monitor
@@ -152,6 +130,10 @@ impl State {
                         screen.paint(&mut view, queue, now, self.measure, self.solids.as_ref())?;
 
                     if let Some(shown) = shown {
+                        if shown.stash {
+                            self.stashed.insert(id);
+                        }
+
                         self.jobs
                             .send(Work::Finish(Finished {
                                 compositor: self.compositor,
@@ -167,7 +149,7 @@ impl State {
                 let interval = settings.interval;
                 let prefetch_at = screen.deadline.saturating_sub(screen.prefetch_lead);
 
-                if !solid_ready && needs_job(screen, now, prefetch_at, interval) {
+                if !solid_ready && screen.needs_job(now, prefetch_at, interval) {
                     let resume = screen
                         .current
                         .is_none()
@@ -176,6 +158,11 @@ impl State {
                     waiting = waiting.saturating_sub(usize::from(screen.needs_first()));
                     let shared = screen.current.is_none() && waiting > 0;
                     self.decoded_kept |= shared;
+                    let reload = std::mem::take(&mut screen.reload);
+
+                    if reload {
+                        self.stashed.remove(&id);
+                    }
 
                     self.jobs
                         .send(Work::Image(Job {
@@ -187,19 +174,43 @@ impl State {
                             size,
                             settings: settings.clone(),
                             resume,
+                            reload,
                             playlist: screen.playlist.take(),
                         }))
                         .map_err(std::io::Error::other)?;
                     screen.working = true;
                 }
 
-                if let Some(wake) = wake_time(screen, now, prefetch_at, interval) {
+                if let Some(wake) = screen.wake_time(now, prefetch_at, interval) {
                     earliest = Some(earliest.map_or(wake, |current| current.min(wake)));
                 }
 
                 Ok(())
             },
         )?;
+
+        self.prune_worker_state()?;
+
+        Ok(earliest)
+    }
+
+    /// Drop stashed slides for reset/removed outputs and free shared initial decodes once shown.
+    fn prune_worker_state(&mut self) -> Result<()> {
+        if !self.stashed.is_empty() {
+            let stale: Vec<_> = self
+                .stashed
+                .iter()
+                .copied()
+                .filter(|&id| !self.screens.get_mut(id).is_some_and(|screen| screen.reload))
+                .collect();
+
+            for id in stale {
+                self.stashed.remove(&id);
+                self.jobs
+                    .send(Work::Discard(id))
+                    .map_err(std::io::Error::other)?;
+            }
+        }
 
         // An output with a plain colour, or one that went away, asks for no picture, so
         // only this frees the file that was decoded for it.
@@ -219,7 +230,7 @@ impl State {
                 .map_err(std::io::Error::other)?;
         }
 
-        Ok(earliest)
+        Ok(())
     }
 
     fn accept(&mut self, reply: Reply) -> Result<()> {
@@ -235,9 +246,10 @@ impl State {
                 {
                     screen.present_preview(preview);
                 }
+
                 Ok(())
             }
-            Reply::Forgotten => Ok(()),
+            Reply::Done => Ok(()),
         }
     }
 
@@ -251,14 +263,19 @@ impl State {
             return Ok(());
         }
 
+        let pixels = ready.pixels.map_err(std::io::Error::other)?;
         let lead = ready.preparation_ns.saturating_mul(PREFETCH_LEAD_FACTOR);
         screen.prefetch_lead = lead.max(MIN_PREFETCH_LEAD_NS);
         screen.working = false;
         screen.playlist = Some(ready.playlist);
 
+        if let Some(previous) = ready.previous_pixels {
+            screen.current = Some(previous);
+        }
+
         screen.next_preview = ready.preview;
         screen.preview_later = ready.preview_later;
-        screen.next = Some(ready.pixels.map_err(std::io::Error::other)?);
+        screen.next = Some(pixels);
         stilra_app::profiling::wire_milestone("wallpaper-preload", || {
             [
                 u64::from(ready.id),
@@ -278,6 +295,7 @@ impl State {
 fn run(options: Options) -> Result<()> {
     let signals = Signals::new()?;
     let mut pictures = prepare::ahead(&options.settings("", ""));
+    let mut stash = Stash::new();
     let (mut runtime, globals) = stilra_app::Runtime::<State>::connect_profiled(|state| {
         for (output, screen) in state.screens.iter() {
             let bytes = screen
@@ -294,7 +312,7 @@ fn run(options: Options) -> Result<()> {
     let jobs = stilra_app::worker(
         &mut runtime,
         "wallpaper-image",
-        move |work| prepare::perform(&mut pictures, work),
+        move |work| prepare::perform(&mut pictures, &mut stash, work),
         State::accept,
     )?;
 
@@ -306,6 +324,7 @@ fn run(options: Options) -> Result<()> {
         screens: LayerViews::bind(&globals, &queue)?,
         jobs,
         decoded_kept: true,
+        stashed: BTreeSet::new(),
     };
 
     runtime.run(&mut state, |state| state.update(&queue, monotonic_ns()))

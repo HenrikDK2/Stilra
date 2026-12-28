@@ -16,7 +16,7 @@ use stilra_wlclient::{SurfaceDamage, wayland_client::QueueHandle};
 /// Everything drawn on one output.
 ///
 /// `current` holds the pixels on screen: `None` before the first paint, and
-/// an empty vec between transitions when no animated transition needs it.
+/// an empty vec between transitions when stashed off-heap or not needed by an animation.
 #[derive(Default)]
 pub struct Screen {
     /// Bumped on reset so stale worker results and frame callbacks are ignored.
@@ -25,6 +25,8 @@ pub struct Screen {
     /// Owned by the image worker while `working`.
     pub playlist: Option<Playlist>,
     pub current: Option<Vec<u32>>,
+    /// The next image job restores the shown pixels as the transition's old image.
+    pub reload: bool,
 
     /// Prepared pixels waiting for the next paint.
     pub next: Option<Vec<u32>>,
@@ -53,6 +55,7 @@ impl OutputModel for Screen {
         self.settings = None;
         self.playlist = None;
         self.current = None;
+        self.reload = false;
 
         self.next = None;
         self.next_preview = None;
@@ -67,6 +70,34 @@ impl Screen {
     /// No picture is shown, prepared or requested yet.
     pub fn needs_first(&self) -> bool {
         self.current.is_none() && self.next.is_none() && !self.working
+    }
+
+    /// Whether the screen needs its next image prepared now.
+    pub fn needs_job(&self, now: u64, prefetch_at: u64, interval: u64) -> bool {
+        if self.working || self.next.is_some() {
+            return false;
+        }
+
+        let rotates = interval > 0 && self.playlist.as_ref().is_some_and(Playlist::multiple);
+        let prefetch_due = !self.transition.running() && now >= prefetch_at && rotates;
+
+        self.current.is_none() || prefetch_due
+    }
+
+    /// When the screen next needs attention, if a timer is required.
+    pub fn wake_time(&self, now: u64, prefetch_at: u64, interval: u64) -> Option<u64> {
+        let wake = if self.next.is_none() && !self.working {
+            prefetch_at
+        } else {
+            self.deadline
+        };
+
+        let active = self.next.is_some()
+            || self.working
+            || self.playlist.as_ref().is_some_and(Playlist::multiple);
+        let idle = self.current.is_some() && !self.transition.running();
+
+        (idle && wake > now && interval > 0 && active).then_some(wake)
     }
 
     /// Let the lock screen use the blur of the picture on screen.
@@ -145,10 +176,16 @@ impl Screen {
             let unused = self.finish_transition(now, effect, duration, interval);
             let pixels =
                 || unused.unwrap_or_else(|| self.current.clone().expect("presented pixels"));
-            if preview_later {
+
+            if preview_later || self.reload {
                 let pixels = pixels();
                 publish(&self.output, self.shown.as_deref(), size, || pixels.clone());
-                return Ok(Some(Shown { size, pixels }));
+                return Ok(Some(Shown {
+                    size,
+                    pixels,
+                    preview: preview_later,
+                    stash: self.reload,
+                }));
             }
 
             publish(&self.output, self.shown.as_deref(), size, pixels);
@@ -173,13 +210,25 @@ impl Screen {
         self.deadline = now.saturating_add(interval);
 
         let rotates = self.playlist.as_ref().is_some_and(Playlist::multiple);
+        let lead = self.prefetch_lead.max(crate::MIN_PREFETCH_LEAD_NS);
 
         if effect == Effect::None || duration == 0 || interval == 0 || !rotates {
+            self.reload = false;
+            self.current = Some(Vec::new());
+            Some(next)
+        } else if interval > lead {
+            // Drop the decoded raster from heap while idle; the worker stashes it off-heap
+            // and restores it when prefetching the next transition.
+            self.reload = true;
             self.current = Some(Vec::new());
             Some(next)
         } else {
+            self.reload = false;
             self.current = Some(next);
             None
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
