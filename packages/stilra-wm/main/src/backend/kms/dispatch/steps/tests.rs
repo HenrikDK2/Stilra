@@ -131,3 +131,79 @@ fn rel_accumulator_combines_xy_and_classifies_routed_pointer_events() {
     assert!(is_routed_pointer_event(&btn_left));
     assert!(!is_routed_pointer_event(&key_a));
 }
+
+#[stilra_unit::test]
+fn callback_vblank_completion_records_wakeup_work() {
+    use super::complete_vblank_callback;
+    use crate::backend::kms::{timing::Timing, vblank::Vblank};
+    use std::{env, process::Command};
+    use stilra_sys::event::{
+        Poll, Timer, handler_done, handler_start, set_wakeup_counting, wakeup_sources,
+    };
+    use stilra_sys_display::drm::FlipEvent;
+
+    const TOKEN: u64 = 0x7e57_d2a1;
+
+    if env::var_os("ISOLATED_DRM_VBLANK_WORK").is_none() {
+        let status = Command::new(env::current_exe().unwrap())
+            .env("ISOLATED_DRM_VBLANK_WORK", "1")
+            .arg("callback_vblank_completion_records_wakeup_work")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+
+    let (mut display, mut state, mut client) = crate::backend::kms::cursor_state();
+    let mut vblank = Vblank::default();
+    let mut timing = Timing::new(60_000);
+    let cookie = vblank.request(|_| Ok(())).unwrap().unwrap();
+    vblank.track(cookie, &mut state);
+
+    let event = |user_data| FlipEvent {
+        sequence: 1,
+        seconds: 1,
+        microseconds: 0,
+        crtc: 7,
+        user_data,
+        page_flip: false,
+    };
+
+    let poll = Poll::new().unwrap();
+    let mut timer = Timer::registered(&poll, TOKEN).unwrap();
+    set_wakeup_counting(true);
+
+    timer.set_at(1).unwrap();
+    assert_eq!(poll.wait_timeout(100).unwrap(), Some(TOKEN));
+    let _ = timer.consume();
+
+    // A stale/non-matching event completes nothing and must remain `no_work`.
+    let stale_stamp = handler_start();
+    assert!(!complete_vblank_callback(
+        &mut vblank,
+        &mut timing,
+        &event(cookie.wrapping_sub(1)),
+        &mut state,
+    ));
+    handler_done(TOKEN, stale_stamp);
+
+    // A matching callback-only vblank event delivers frame callbacks and records work.
+    let vblank_stamp = handler_start();
+    assert!(complete_vblank_callback(
+        &mut vblank,
+        &mut timing,
+        &event(cookie),
+        &mut state,
+    ));
+    handler_done(TOKEN, vblank_stamp);
+
+    set_wakeup_counting(false);
+
+    let source = wakeup_sources()
+        .into_iter()
+        .find(|source| source.token == Some(TOKEN))
+        .expect("recorded test wakeup token");
+    assert_eq!(source.cpu.dispatches, 2);
+    assert_eq!(source.cpu.no_work, 1);
+    client.assert_done(&mut display, &[0]);
+}

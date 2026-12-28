@@ -69,7 +69,7 @@ enum Handle {
 #[derive(Default)]
 pub struct Lists {
     subscriptions: Vec<Subscription>,
-    dirty: bool,
+    pub(crate) dirty: bool,
 }
 
 impl Lists {

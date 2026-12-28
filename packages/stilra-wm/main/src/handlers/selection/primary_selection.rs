@@ -87,7 +87,7 @@ requests!(
     }
 );
 
-requests!(
+tracked_requests!(
     source::ZwpPrimarySelectionSourceV1,
     Mutex<Vec<String>>,
     |_s, _obj, req, mimes, _init| {
@@ -102,7 +102,7 @@ requests!(
     }
 );
 
-requests!(
+tracked_requests!(
     device::ZwpPrimarySelectionDeviceV1,
     (),
     |s, dev, req, _ud, _init| {

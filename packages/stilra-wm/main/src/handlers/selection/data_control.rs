@@ -108,7 +108,7 @@ macro_rules! control_protocol {
             }
         });
 
-        requests!(
+        tracked_requests!(
             $source::$Source,
             SourceMimes,
             |_s, source, req, mimes, _init| {
@@ -120,7 +120,7 @@ macro_rules! control_protocol {
             }
         );
 
-        requests!($device::$Device, (), |s, device, req, _ud, _init| {
+        tracked_requests!($device::$Device, (), |s, device, req, _ud, _init| {
             let manager = access::can_manage(device);
             match req {
                 $device::Request::SetSelection { source } => {

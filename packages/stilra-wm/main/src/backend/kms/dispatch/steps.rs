@@ -2,7 +2,7 @@
 
 mod drm;
 #[cfg(feature = "unit-tests")]
-use drm::complete_kms_staging;
+use drm::{complete_kms_staging, complete_vblank_callback};
 
 use super::{chord, noop::is_noop, profile_input};
 use crate::backend::kms::{Seat, key_state::Record, plan::Result};

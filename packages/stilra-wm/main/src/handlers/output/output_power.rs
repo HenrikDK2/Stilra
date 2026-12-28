@@ -34,7 +34,7 @@ requests!(
     }
 );
 
-requests!(
+tracked_requests!(
     power::ZwlrOutputPowerV1,
     u32,
     |state, object, request, data, _init| {

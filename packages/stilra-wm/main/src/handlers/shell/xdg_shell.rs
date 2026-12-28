@@ -166,7 +166,7 @@ requests!(
         }
     }
 );
-requests!(
+tracked_requests!(
     xdg_popup::XdgPopup,
     (wl_surface::WlSurface, Positioner),
     |s, role, req, data, _init| {

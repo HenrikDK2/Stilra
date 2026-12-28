@@ -21,6 +21,17 @@ impl CursorClient {
         assert_eq!(self.client.completed, expected);
     }
 
+    pub(crate) fn send_surface_request(&mut self) {
+        let qh = self.queue.handle();
+        let _surface = self
+            .client
+            .compositor
+            .as_ref()
+            .expect("bound compositor")
+            .create_surface(&qh, ());
+        self.queue.flush().unwrap();
+    }
+
     // Both socket ends live on this thread. A roundtrip would wait for a
     // server that cannot dispatch the sync request until the wait ends.
     fn receive(&mut self) {

@@ -69,7 +69,7 @@ requests!(
         }
     }
 );
-requests!(
+tracked_requests!(
     wl_data_source::WlDataSource,
     Mutex<Source>,
     |_s, object, req, data, _init| {
@@ -98,7 +98,7 @@ requests!(
         }
     }
 );
-requests!(
+tracked_requests!(
     wl_data_device::WlDataDevice,
     (),
     |s, dev, req, _ud, _init| {

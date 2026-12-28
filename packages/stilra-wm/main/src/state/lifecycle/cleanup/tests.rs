@@ -138,3 +138,125 @@ fn null_attachment_and_role_loss_release_scaled_images() {
         }
     }
 }
+
+#[stilra_unit::test]
+fn quiet_empty_dispatch_keeps_o1_housekeeping_and_clears_row_scratch_on_non_destructive_pass() {
+    let (mut display, mut state, _client) = crate::backend::kms::cursor_state();
+    let focused_id = state.surfaces[0].id;
+    state.focused = Some(state.surfaces[0].obj.clone());
+    // Prime the initial quiet scan and clear initial destroyed flag.
+    state.dispatch_clients(&mut display).unwrap();
+
+    // Even on a quiet empty poll (count == 0, !lost, !scan), O(1) urgent cleanup still runs.
+    assert!(state.shell.activation.set_urgent(focused_id, true));
+    state.dispatch_clients(&mut display).unwrap();
+    assert!(!state.shell.activation.is_urgent(focused_id));
+
+    // Non-destructive cleanup_resources(false) still releases row_scratch when no alpha surface is mapped.
+    state.shm.row_scratch = PixelStorage::new(64);
+    state.surfaces[0].mapped = false;
+    state.surfaces[1].mapped = false;
+    state.cleanup_resources(false);
+    assert!(state.shm.row_scratch.is_empty());
+}
+
+#[stilra_unit::test]
+fn tracked_layer_and_power_destruction_sets_loss_and_cleans_up_on_dispatch() {
+    use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::ZwlrOutputPowerV1;
+    use wayland_server::Dispatch;
+
+    let (mut display, mut state, _client) = crate::backend::kms::cursor_state();
+    let handle = display.handle();
+    let backend = handle.backend_handle();
+    let client = state.surfaces[0].obj.client().unwrap();
+    let client_id = client.id();
+    let layer_surface = state.surfaces[1].obj.clone();
+    let layer = client
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, layer_surface.clone())
+        .unwrap();
+    let power = client
+        .create_resource::<ZwlrOutputPowerV1, _, State>(&handle, 1, 0)
+        .unwrap();
+    state.surfaces[1].layer_shell.role = Some(layer.clone());
+    state.surfaces[1].mapped = true;
+    state.session.idle.power_objects.push(power.clone());
+
+    // Prime quiet state so only tracked destruction can trigger the full sweep.
+    state.dispatch_clients(&mut display).unwrap();
+    assert!(!state.cleanup.destroyed);
+
+    backend.destroy_object::<State>(&layer.id()).unwrap();
+    <State as Dispatch<ZwlrLayerSurfaceV1, _>>::destroyed(
+        &mut state,
+        client_id.clone(),
+        &layer,
+        &layer_surface,
+    );
+    assert!(state.cleanup.destroyed);
+
+    backend.destroy_object::<State>(&power.id()).unwrap();
+    <State as Dispatch<ZwlrOutputPowerV1, _>>::destroyed(&mut state, client_id, &power, &0);
+
+    state.dispatch_clients(&mut display).unwrap();
+    assert!(!state.surfaces[1].mapped);
+    assert!(state.surfaces[1].layer_shell.role.is_none());
+    assert!(state.session.idle.power_objects.is_empty());
+}
+
+#[stilra_unit::test]
+fn dispatch_clients_records_work_for_requests_and_resource_loss_only() {
+    use std::{env, process::Command};
+    use stilra_sys::event::{
+        Poll, Timer, handler_done, handler_start, set_wakeup_counting, wakeup_sources,
+    };
+
+    const TOKEN: u64 = 0x7e57_c1ea;
+
+    if env::var_os("ISOLATED_CLIENT_DISPATCH_WORK").is_none() {
+        let status = Command::new(env::current_exe().unwrap())
+            .env("ISOLATED_CLIENT_DISPATCH_WORK", "1")
+            .arg("dispatch_clients_records_work_for_requests_and_resource_loss_only")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+
+    let (mut display, mut state, mut client) = crate::backend::kms::cursor_state();
+    // Prime initial scan so subsequent empty polls take the quiet fast-path.
+    state.dispatch_clients(&mut display).unwrap();
+
+    let poll = Poll::new().unwrap();
+    let mut timer = Timer::registered(&poll, TOKEN).unwrap();
+    set_wakeup_counting(true);
+
+    timer.set_at(1).unwrap();
+    assert_eq!(poll.wait_timeout(100).unwrap(), Some(TOKEN));
+    let _ = timer.consume();
+
+    // 1. Quiet empty poll: count == 0 && !lost -> must remain `no_work`.
+    let empty_stamp = handler_start();
+    state.dispatch_clients(&mut display).unwrap();
+    handler_done(TOKEN, empty_stamp);
+
+    // 2. Resource loss without client requests: lost == true -> records work.
+    state.note_resource_loss();
+    let loss_stamp = handler_start();
+    state.dispatch_clients(&mut display).unwrap();
+    handler_done(TOKEN, loss_stamp);
+
+    // 3. Real Wayland client request (zero damage): count > 0 -> records work.
+    client.send_surface_request();
+    let req_stamp = handler_start();
+    state.dispatch_clients(&mut display).unwrap();
+    handler_done(TOKEN, req_stamp);
+
+    set_wakeup_counting(false);
+
+    let source = wakeup_sources()
+        .into_iter()
+        .find(|source| source.token == Some(TOKEN))
+        .expect("recorded client dispatch token");
+    assert_eq!(source.cpu.dispatches, 3);
+    assert_eq!(source.cpu.no_work, 1);
+}

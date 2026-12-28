@@ -131,7 +131,7 @@ impl State {
     }
 }
 
-requests!(popup_object::ZwpInputPopupSurfaceV2);
+tracked_requests!(popup_object::ZwpInputPopupSurfaceV2);
 
 #[cfg(feature = "unit-tests")]
 #[stilra_unit::test]

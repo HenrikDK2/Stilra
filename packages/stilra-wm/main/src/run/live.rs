@@ -131,6 +131,7 @@ impl Live<'_, '_> {
 
         if self.state.sync.scheduler.queued {
             pass.maintenance_only = false;
+            pass.evdev_only = false;
         }
 
         self.settle(&pass)?;
@@ -307,10 +308,10 @@ impl Live<'_, '_> {
     }
 
     fn draw(&mut self, pass: &Pass, serial: u32, seq: u64) -> Result {
-        // PERF: skip `before_draw` and `flush_clients` on maintenance-only wakes
-        // with no client events, damage, animations, releases or active capture.
+        // PERF: skip `before_draw` and `flush_clients` on quiet maintenance or
+        // pure coalesced-in-place evdev passes with no pending protocol work.
         let maintenance_quiet = pass.maintenance_only && self.state.maintenance_quiet(serial, seq);
-        if !maintenance_quiet {
+        if !(maintenance_quiet || self.state.evdev_quiet(pass.evdev_only, serial, seq)) {
             self.state.before_draw(self.handle);
         }
 

@@ -83,6 +83,11 @@ impl State {
         self.idle_evaluate(now);
     }
 
+    /// Whether the session is currently in an away/idle state that input must wake.
+    pub(crate) fn is_idle_away(&self) -> bool {
+        self.session.idle.away(!self.idle_watches_suppressed())
+    }
+
     /// Once per main-loop pass: reads the clock when input arrived and watches inhibitors.
     pub(crate) fn idle_after_dispatch(&mut self) {
         if self.session.idle.input_seen {

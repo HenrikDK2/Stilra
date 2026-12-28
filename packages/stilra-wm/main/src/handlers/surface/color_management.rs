@@ -191,6 +191,17 @@ impl OutputColor {
         }
     }
 
+    pub(crate) fn flush_pending_done(&mut self) {
+        if self.pending_done.is_empty() {
+            return;
+        }
+
+        // The Wayland backend installs new object data after the request returns.
+        for info in self.pending_done.drain(..).filter(Resource::is_alive) {
+            info.done();
+        }
+    }
+
     pub fn cleanup(&mut self) {
         // opt-switch: owner=lead since=2026-12-16
         if stilra_sys::opt!("wm-cleanup-skip-empty")
@@ -201,11 +212,8 @@ impl OutputColor {
             stilra_sys::opt_active!("wm-cleanup-skip-empty");
             return;
         }
-        // The Wayland backend installs new object data after the request returns.
-        for info in self.pending_done.drain(..).filter(Resource::is_alive) {
-            info.done();
-        }
 
+        self.flush_pending_done();
         self.outputs.retain(Resource::is_alive);
         self.feedback
             .retain(|f| f.is_alive() && f.data::<WlSurface>().is_some_and(Resource::is_alive));
@@ -292,7 +300,7 @@ impl State {
         }
     }
 }
-requests!(
+tracked_requests!(
     output::WpColorManagementOutputV1,
     u32,
     |s, _obj, req, id, init| {
@@ -302,7 +310,7 @@ requests!(
         }
     }
 );
-requests!(
+tracked_requests!(
     feedback::WpColorManagementSurfaceFeedbackV1,
     WlSurface,
     |s, obj, req, wl, init| {

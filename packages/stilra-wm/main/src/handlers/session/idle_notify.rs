@@ -57,4 +57,4 @@ requests!(
     }
 );
 
-requests!(notification::ExtIdleNotificationV1);
+tracked_requests!(notification::ExtIdleNotificationV1);

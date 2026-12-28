@@ -87,7 +87,7 @@ requests!(
         }
     }
 );
-requests!(
+tracked_requests!(
     wl_subsurface::WlSubsurface,
     WlSurface,
     |s, obj, req, surface, _init| {

@@ -1,5 +1,5 @@
 use crate::backend::kms::{
-    FlipMode, Head, Session, frame_trace, head::Company, plan::Result, timing,
+    FlipMode, Head, Session, frame_trace, head::Company, plan::Result, timing, vblank::Vblank,
 };
 use crate::{state::State, trace::Event};
 use stilra_sys_display::drm::FlipEvent;
@@ -33,10 +33,11 @@ impl Session<'_> {
 
 impl Head<'_> {
     fn drm_event(&mut self, event: &FlipEvent, state: &mut State) {
-        if self.vblank.complete(event) {
-            self.pace.timing.observe_callback(timing::timestamp(event));
-            timing::complete_callback_vblank(state, event);
-        } else if self.pending == Some(event.user_data) {
+        if complete_vblank_callback(&mut self.vblank, &mut self.pace.timing, event, state) {
+            return;
+        }
+
+        if self.pending == Some(event.user_data) {
             self.flip_completed(event, state);
         }
     }
@@ -128,6 +129,24 @@ impl Head<'_> {
 
         Ok(())
     }
+}
+
+pub(super) fn complete_vblank_callback(
+    vblank: &mut Vblank,
+    timing: &mut timing::Timing,
+    event: &FlipEvent,
+    state: &mut State,
+) -> bool {
+    if !vblank.complete(event) {
+        return false;
+    }
+
+    // A callback-only vblank event delivers frame callbacks and paces the next refresh:
+    // it is work, so the wakeup `no_work` count must not include it.
+    stilra_sys::event::note_work();
+    timing.observe_callback(timing::timestamp(event));
+    timing::complete_callback_vblank(state, event);
+    true
 }
 
 pub(super) fn complete_kms_staging(state: &mut State, frame_follows: bool) {

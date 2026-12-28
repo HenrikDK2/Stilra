@@ -64,7 +64,7 @@ requests!(
         }
     }
 );
-requests!(
+tracked_requests!(
     zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
     wl_surface::WlSurface,
     |s, _obj, req, surface, _init| {

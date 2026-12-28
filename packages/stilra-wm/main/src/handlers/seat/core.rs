@@ -40,4 +40,4 @@ tracked_requests!(wl_pointer::WlPointer, (), |s, obj, req, _ud, _init| {
         s.pointer_set_cursor(obj, surface, (hotspot_x, hotspot_y));
     }
 });
-requests!(wl_touch::WlTouch);
+tracked_requests!(wl_touch::WlTouch);

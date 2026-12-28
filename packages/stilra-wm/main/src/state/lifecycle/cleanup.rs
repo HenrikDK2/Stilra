@@ -20,7 +20,16 @@ impl State {
         // Nonempty dispatch drains destruction callbacks, including disconnected
         // clients. Empty polls can leave server-side destroys queued.
         let lost = std::mem::take(&mut self.cleanup.destroyed);
+        if count > 0 || lost {
+            stilra_sys::event::note_work();
+        }
+
         let scan = lost || (count == 0 && self.tracked_scan_due());
+        if count == 0 && !scan {
+            self.cleanup_quiet();
+            return Ok(());
+        }
+
         self.cleanup_resources(scan);
         Ok(())
     }
@@ -30,18 +39,43 @@ impl State {
         self.cleanup_resources(true);
     }
 
+    /// O(1) housekeeping for empty client polls when no resources died and no
+    /// disconnect or periodic safety liveness scan is due.
+    fn cleanup_quiet(&mut self) {
+        self.displays.color.flush_pending_done();
+        self.activation_cleanup();
+        self.sweep_shm_copies();
+        self.reap_dmabuf_imports();
+        self.cancel_unmapped_window_drag();
+        self.cleanup_dnd();
+        self.cleanup_pointer_grab();
+    }
+
     fn cleanup_resources(&mut self, check_tracked: bool) {
-        self.displays.color.cleanup();
-        self.session.idle.cleanup();
+        if check_tracked {
+            self.displays.color.cleanup();
+            self.session.idle.cleanup();
+        } else {
+            self.displays.color.flush_pending_done();
+        }
+
         // opt-switch: owner=lead since=2026-12-16
         if !(stilra_sys::opt!("wm-cleanup-skip-empty") && self.consents_empty()) {
             self.forget_dead_consents();
         } else {
             stilra_sys::opt_active!("wm-cleanup-skip-empty");
         }
-        self.clipboard_cleanup(false);
+
+        if check_tracked {
+            self.clipboard_cleanup(false);
+        }
+
         self.refresh_virtual_input(crate::input::ownership::Refresh::Disconnected);
-        self.cursor_cleanup();
+
+        if check_tracked {
+            self.cursor_cleanup();
+        }
+
         self.activation_cleanup();
         // opt-switch: owner=lead since=2026-12-16
         if !(stilra_sys::opt!("wm-cleanup-skip-empty") && self.foreign_links_empty()) {
@@ -50,46 +84,56 @@ impl State {
             stilra_sys::opt_active!("wm-cleanup-skip-empty");
         }
 
-        // The seat, outputs and surfaces all belong to one display.
-        let handle = self.surfaces.first().and_then(|s| s.obj.handle().upgrade());
-
-        if check_tracked && let Some(display) = &handle {
-            let alive = |id| display.object_info(id).is_ok();
-            self.seat.keyboards.retain(|k| alive(k.object.id()));
-            self.displays.wl.retain(|o| alive(o.id()));
-            self.seat.pointers.retain(|p| alive(p.id()));
-        } else if handle.is_none() {
-            // Clients may bind these globals before creating any surfaces.
-            self.seat.keyboards.retain(|k| k.object.is_alive());
-            self.displays.wl.retain(Resource::is_alive);
-            self.seat.pointers.retain(Resource::is_alive);
-        }
-
-        self.cleanup_touch();
-        self.seat.handlers.tablets.cleanup();
-
-        let mut gone = false;
+        let mut changed = false;
         let mut has_alpha = false;
 
-        for index in 0..self.surfaces.len() {
-            let surface = &self.surfaces[index];
+        if check_tracked {
+            // The seat, outputs and surfaces all belong to one display.
+            let handle = self.surfaces.first().and_then(|s| s.obj.handle().upgrade());
 
-            if handle
-                .as_ref()
-                .is_none_or(|h| surface.gone_on(h, check_tracked))
-            {
-                gone = true;
-
-                // Take all closing snapshots before removing any windows.
-                if surface.mapped {
-                    self.animate_close(index);
-                }
+            if let Some(display) = &handle {
+                let alive = |id| display.object_info(id).is_ok();
+                self.seat.keyboards.retain(|k| alive(k.object.id()));
+                self.displays.wl.retain(|o| alive(o.id()));
+                self.seat.pointers.retain(|p| alive(p.id()));
             } else {
-                has_alpha |= surface.mapped && surface.image.alpha;
+                // Clients may bind these globals before creating any surfaces.
+                self.seat.keyboards.retain(|k| k.object.is_alive());
+                self.displays.wl.retain(Resource::is_alive);
+                self.seat.pointers.retain(Resource::is_alive);
+            }
+
+            self.cleanup_touch();
+            self.seat.handlers.tablets.cleanup();
+
+            let mut gone = false;
+
+            for index in 0..self.surfaces.len() {
+                let surface = &self.surfaces[index];
+
+                if handle.as_ref().is_none_or(|h| surface.gone_on(h)) {
+                    gone = true;
+
+                    // Take all closing snapshots before removing any windows.
+                    if surface.mapped {
+                        self.animate_close(index);
+                    }
+                } else {
+                    has_alpha |= surface.mapped && surface.image.alpha;
+                }
+            }
+
+            if gone {
+                stilra_sys::event::note_work();
+                changed = self.remove_matching_surfaces(Surface::gone);
+            }
+        } else {
+            self.seat.handlers.tablets.cleanup();
+            if !self.shm.row_scratch.is_empty() {
+                has_alpha = self.surfaces.iter().any(|s| s.mapped && s.image.alpha);
             }
         }
 
-        let changed = gone && self.remove_matching_surfaces(Surface::gone);
         self.sweep_shm_copies();
         self.reap_dmabuf_imports();
 
@@ -104,6 +148,7 @@ impl State {
         if changed {
             self.arrange()
         }
+
         self.cleanup_pointer_grab();
     }
 

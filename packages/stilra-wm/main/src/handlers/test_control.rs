@@ -136,8 +136,16 @@ fn defer_capture(object: &StilraTestControlV1) -> bool {
 }
 
 impl State {
+    /// Whether any test-control client or clock acknowledgment is active.
+    pub(crate) fn has_test_control_pending(&self) -> bool {
+        control()
+            .as_ref()
+            .is_some_and(|control| !control.clients.is_empty() || !control.clock_acks.is_empty())
+    }
+
     /// Once per main-loop pass: tell authenticated clients when the window list changed.
-    pub(crate) fn flush_test_control(&self) {
+    pub(crate) fn flush_test_control(&mut self) {
+        let mut sent = false;
         let mut guard = control();
         let Some(control) = guard.as_mut() else {
             return;
@@ -148,6 +156,7 @@ impl State {
         if let Some(generation) = control.windows.changed(self) {
             for client in &control.clients {
                 client.windows_changed(generation);
+                sent = true;
             }
         }
 
@@ -159,7 +168,14 @@ impl State {
 
             for client in control.clock_acks.drain(..).filter(Resource::is_alive) {
                 client.clock_advanced(settled.into());
+                sent = true;
             }
+        }
+
+        drop(guard);
+
+        if sent {
+            self.pointer.motion.note_client_event();
         }
     }
 }

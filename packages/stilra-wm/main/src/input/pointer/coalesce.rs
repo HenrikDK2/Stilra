@@ -33,10 +33,10 @@ pub(crate) struct Coalesce {
     timer: Option<Timer>,
     armed: bool,
     /// True when the current event-loop turn updated a held motion in place.
-    coalesced_in_place: bool,
+    pub(crate) coalesced_in_place: bool,
     /// True when any non-coalesced client-event path (touch, tablet, scroll,
     /// button, key, gesture, idle resume) ran on the current turn.
-    client_events_queued: bool,
+    pub(crate) client_events_queued: bool,
     /// During client dispatch, the first pending absolute deadline, or zero if flushed.
     deferred: Option<u64>,
     /// O(1) pointer hit-test cache (`input/pointer/hit.rs`).

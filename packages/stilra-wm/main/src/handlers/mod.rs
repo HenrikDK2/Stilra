@@ -101,6 +101,14 @@ macro_rules! requests {
 /// These resources signal both explicit destruction and client disconnects,
 /// allowing cleanup to skip liveness probes on ordinary dispatch passes.
 macro_rules! tracked_requests {
+    ($interface:ty) => {
+        requests!(
+            $interface,
+            (),
+            |_state, _object, _request, _data, _init| {},
+            on_destroy = note_resource_loss
+        );
+    };
     ($($tokens:tt)*) => {
         requests!($($tokens)*, on_destroy = note_resource_loss);
     };

@@ -16,8 +16,10 @@ impl State {
         }
 
         let outputs_changed = self.sync_output_globals(display);
+        let panel_dirty = self.panel.dirty;
 
-        if outputs_changed || self.panel.dirty {
+        if outputs_changed || panel_dirty {
+            self.pointer.motion.note_client_event();
             self.sync_workspace_groups(display);
         }
 
@@ -37,8 +39,19 @@ impl State {
         self.flush_configures();
         #[cfg(feature = "testing")]
         self.flush_test_control();
+
+        if !self.session.lock.locked() && (self.shell.foreign.dirty || self.panel.icons_dirty) {
+            self.pointer.motion.note_client_event();
+        }
+
         self.flush_foreign(display);
+
+        if self.session.lock.locked() {
+            self.pointer.motion.note_client_event();
+        }
+
         self.recover_lock(display);
+
         if self.session.programs.lock_watcher_running() {
             // `D` needs both a lock surface to unlock with and a presented lock.
             let recovering = self.session.lock.watcher_managed();
@@ -47,8 +60,23 @@ impl State {
                 .programs
                 .report_lock(recovering, recovering && drawn);
         }
+
+        if self.session.programs.has_screenshot_request() {
+            self.pointer.motion.note_client_event();
+        }
+
         self.start_screenshot(display);
+
+        if self.panel.dirty {
+            self.pointer.motion.note_client_event();
+        }
+
         self.flush_panel();
+
+        if !self.consent.share.picker.objects.is_empty() {
+            self.pointer.motion.note_client_event();
+        }
+
         self.flush_share();
 
         // Last: exclusions follow the surface state the flushes above settled.
@@ -92,6 +120,7 @@ impl State {
         if let Some(display) = input {
             self.flush_client_events(display)?;
         }
+
         Ok(())
     }
 
@@ -111,6 +140,59 @@ impl State {
             && !self.capture.active()
     }
 
+    /// Whether a pure coalesced-in-place evdev pass can skip `before_draw` without
+    /// delaying animations, idle wakeups, protocol updates, or due motion delivery.
+    pub(crate) fn evdev_quiet(
+        &mut self,
+        evdev_only: bool,
+        previous_serial: u32,
+        previous_seq: u64,
+    ) -> bool {
+        if !evdev_only
+            || !self.pointer.motion.coalesced_in_place
+            || self.pointer.motion.client_events_queued
+            || self.serial != previous_serial
+            || self.clock.seq != previous_seq
+            || self.pointer.frame_queued.get()
+            || self.any_animation_active()
+            || self.panel.dirty
+            || self.panel.icons_dirty
+            || self.shell.foreign.dirty
+            || self.capture.active()
+            || !self.capture.exclude.is_empty()
+            || !self.capture.indicator.strips.is_empty()
+            || self.session.lock.locked()
+            || self.session.programs.lock_watcher_running()
+            || self.session.programs.has_screenshot_request()
+            || !self.consent.share.picker.objects.is_empty()
+            || self.consent.share.picker.focused != self.focused
+            || self.sync.scheduler.queued
+            || self.is_idle_away()
+            || self.has_unsynced_outputs()
+            || self.focused_output_unannounced()
+        {
+            return false;
+        }
+
+        #[cfg(feature = "testing")]
+        if self.has_test_control_pending() {
+            return false;
+        }
+
+        // Piggyback due motion delivery even when skipping `before_draw`; if it
+        // fires, `frame_queued` becomes true so `needs_client_flush` still flushes.
+        self.flush_due_motion();
+        true
+    }
+
+    fn has_unsynced_outputs(&self) -> bool {
+        self.displays
+            .unplugged
+            .iter()
+            .any(|output| output.global.is_some())
+            || self.outputs.iter().any(|output| output.global.is_none())
+    }
+
     /// Whether the end-of-turn `display.flush_clients()` can be skipped because
     /// the turn only updated coalesced pointer motion in place or ran pure
     /// no-work maintenance timers, queuing no Wayland client events.
@@ -123,19 +205,20 @@ impl State {
     ) -> bool {
         let coalesced = self.pointer.motion.take_coalesced_in_place();
         let other_client_events = self.pointer.motion.take_client_events_queued();
-        let quiet = !other_client_events
+        let no_client_events = !other_client_events
             && self.serial == previous_serial
             && self.clock.seq == previous_seq
             && !self.pointer.frame_queued.get()
-            && self.dirty.is_empty()
-            && !self.panel.dirty
-            && !self.any_animation_active();
+            && !self.panel.dirty;
         // PERF: skip `display.flush_clients()` on pure coalesced-in-place evdev
-        // turns or quiet maintenance-only timer wakes where no client events
-        // (touch, tablet, scroll, key, button, idle resume, buffer release) were queued.
-        let skip_evdev = evdev_only && coalesced && quiet && !self.capture.active();
+        // turns even while damage or animations are pending — every path that
+        // queues Wayland client events advances `serial`/`clock.seq`, sets
+        // `frame_queued`, or calls `note_client_event()`.
+        let skip_evdev = evdev_only && coalesced && no_client_events && !self.capture.active();
         let skip_maintenance = maintenance_only
-            && quiet
+            && no_client_events
+            && self.dirty.is_empty()
+            && !self.any_animation_active()
             && !self.pointer.motion.has_held()
             && !self.sync.release.pending()
             && !self.sync.scheduler.queued
@@ -161,83 +244,4 @@ impl State {
 }
 
 #[cfg(feature = "unit-tests")]
-mod tests {
-    use wm_core::layout::Rect;
-
-    #[stilra_unit::test]
-    fn needs_client_flush_skips_only_pure_coalesced_evdev_turns() {
-        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-        state.dirty.clear();
-        state.panel.dirty = false;
-        let serial = state.serial;
-        let seq = state.clock.seq;
-
-        // Non-coalesced turn always flushes.
-        assert!(state.needs_client_flush(serial, seq, true, false));
-
-        // Pure coalesced-in-place evdev turn skips flush.
-        state.pointer.motion.set_coalesced_in_place_for_test();
-        assert!(!state.needs_client_flush(serial, seq, true, false));
-
-        // Coalesced motion batched with touch/tablet/idle-resume MUST flush.
-        state.pointer.motion.set_coalesced_in_place_for_test();
-        state.pointer.motion.note_client_event();
-        assert!(state.needs_client_flush(serial, seq, true, false));
-
-        // If serial advanced (click/key/focus) or non-evdev token ran, must flush.
-        state.pointer.motion.set_coalesced_in_place_for_test();
-        assert!(state.needs_client_flush(serial.wrapping_sub(1), seq, true, false));
-        state.pointer.motion.set_coalesced_in_place_for_test();
-        assert!(state.needs_client_flush(serial, seq, false, false));
-
-        // Active capture must flush queued capture events even on coalesced evdev turns.
-        let id = state.capture.allocate_id();
-        state.capture.sessions.push(crate::capture::Session::new(
-            id,
-            None,
-            crate::capture::Content::Output { cursor: false },
-        ));
-        state.pointer.motion.set_coalesced_in_place_for_test();
-        assert!(state.needs_client_flush(serial, seq, true, false));
-    }
-
-    #[stilra_unit::test]
-    fn needs_client_flush_skips_quiet_maintenance_turns_only() {
-        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-        state.dirty.clear();
-        state.panel.dirty = false;
-        let serial = state.serial;
-        let seq = state.clock.seq;
-
-        // Pure quiet maintenance-only wake skips both before_draw and flush.
-        assert!(state.maintenance_quiet(serial, seq));
-        assert!(!state.needs_client_flush(serial, seq, false, true));
-
-        // Non-maintenance wake always flushes.
-        assert!(state.needs_client_flush(serial, seq, false, false));
-
-        // Queued client event, damage, panel update, serial/seq advance, or scheduled commit MUST flush.
-        state.pointer.motion.note_client_event();
-        assert!(state.needs_client_flush(serial, seq, false, true));
-
-        state.dirty.add(Rect::new(0, 0, 8, 8));
-        assert!(!state.maintenance_quiet(serial, seq));
-        assert!(state.needs_client_flush(serial, seq, false, true));
-        state.dirty.clear();
-
-        state.panel.dirty = true;
-        assert!(!state.maintenance_quiet(serial, seq));
-        assert!(state.needs_client_flush(serial, seq, false, true));
-        state.panel.dirty = false;
-
-        state.sync.scheduler.queued = true;
-        assert!(!state.maintenance_quiet(serial, seq));
-        assert!(state.needs_client_flush(serial, seq, false, true));
-        state.sync.scheduler.queued = false;
-
-        assert!(!state.maintenance_quiet(serial.wrapping_sub(1), seq));
-        assert!(state.needs_client_flush(serial.wrapping_sub(1), seq, false, true));
-        assert!(!state.maintenance_quiet(serial, seq.wrapping_sub(1)));
-        assert!(state.needs_client_flush(serial, seq.wrapping_sub(1), false, true));
-    }
-}
+mod tests;

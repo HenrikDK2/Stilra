@@ -54,6 +54,13 @@ impl State {
         }
     }
 
+    /// Whether the currently focused output has not yet been announced to panel/holders.
+    pub(crate) fn focused_output_unannounced(&self) -> bool {
+        self.outputs
+            .get(self.model.focused_monitor())
+            .is_some_and(|output| self.panel.holders.focused != output.id)
+    }
+
     /// Tells the daemon which output its next toasts belong on, and the panel.
     pub(crate) fn announce_focused_output(&mut self) {
         let Some(output) = self.outputs.get(self.model.focused_monitor()) else {
@@ -66,11 +73,17 @@ impl State {
         }
 
         holders.focused = output.id;
+        let mut sent = false;
 
         for obj in holders.objects.iter().chain(&self.panel.clients) {
             if obj.version() >= FOCUS_VERSION && obj.is_alive() {
                 obj.focused_output(output.name.clone());
+                sent = true;
             }
+        }
+
+        if sent {
+            self.pointer.motion.note_client_event();
         }
     }
 

@@ -76,6 +76,7 @@ impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, wl_surface::WlSurface> for 
         _: &lock_surface::ExtSessionLockSurfaceV1,
         _: &wl_surface::WlSurface,
     ) {
+        state.note_resource_loss();
         state.arrange();
     }
 }

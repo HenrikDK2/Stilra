@@ -73,14 +73,14 @@ impl From<View<'_>> for Toplevel {
 
 #[derive(Default)]
 pub(crate) struct Pickers {
-    objects: Vec<WmSharePickerV1>,
+    pub(crate) objects: Vec<WmSharePickerV1>,
     sent: Vec<Toplevel>,
     sent_outputs: Outputs,
     sent_region: Option<(String, Rect)>,
     /// Region of the newest region session, output-local logical pixels.
     last_region: Option<(String, Rect)>,
     /// Keyboard focus as last seen, and the wm-wide focus counter.
-    focused: Option<wl_surface::WlSurface>,
+    pub(crate) focused: Option<wl_surface::WlSurface>,
     focus_counter: u32,
     /// Scratch sets reused across `flush_share` passes.
     listed_ids: HashSet<u32>,

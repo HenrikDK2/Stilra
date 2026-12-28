@@ -159,6 +159,7 @@ impl State {
         });
 
         if self.sync.release.pending() && !drawing {
+            self.pointer.motion.note_client_event();
             self.sync.release.submit();
             self.finish_dma_release();
         }

@@ -31,19 +31,14 @@ impl Surface {
         self.obj
             .handle()
             .upgrade()
-            .is_none_or(|handle| self.gone_on(&handle, true))
+            .is_none_or(|handle| self.gone_on(&handle))
     }
 
-    pub(super) fn gone_on(
-        &self,
-        handle: &wayland_backend::server::Handle,
-        check_tracked: bool,
-    ) -> bool {
+    pub(super) fn gone_on(&self, handle: &wayland_backend::server::Handle) -> bool {
         let dead = |id| handle.object_info(id).is_err();
 
-        // Only wl_surface and xdg_toplevel notify cleanup of their destruction.
-        (check_tracked
-            && (dead(self.obj.id()) || self.window.toplevel.as_ref().is_some_and(|o| dead(o.id()))))
+        dead(self.obj.id())
+            || self.window.toplevel.as_ref().is_some_and(|o| dead(o.id()))
             || self.dead_sub()
             || self.popups.xdg.as_ref().is_some_and(|p| dead(p.role.id()))
             || self

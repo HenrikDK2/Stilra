@@ -21,4 +21,4 @@ requests!(
     }
 );
 
-requests!(inhibitor::ZwpIdleInhibitorV1);
+tracked_requests!(inhibitor::ZwpIdleInhibitorV1);

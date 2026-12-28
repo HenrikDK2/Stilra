@@ -43,6 +43,11 @@ impl Programs {
         }
     }
 
+    /// Whether a screenshot launch is waiting for the next `before_draw` pass.
+    pub fn has_screenshot_request(&self) -> bool {
+        self.screenshot.request.is_some()
+    }
+
     /// The pending screenshot request, `Some(full)` once per `request_screenshot`.
     pub fn take_screenshot_request(&mut self) -> Option<bool> {
         self.screenshot.request.take()
