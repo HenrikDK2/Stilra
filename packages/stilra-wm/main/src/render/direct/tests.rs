@@ -4,6 +4,7 @@ use stilra_color::{ColorDescription, Transfer};
 use wm_buffer::staged::Update;
 use wm_core::layout::Rect;
 
+mod async_flip;
 mod pq_scanout;
 
 #[stilra_unit::test]

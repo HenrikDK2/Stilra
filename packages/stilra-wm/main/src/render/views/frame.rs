@@ -143,7 +143,7 @@ impl State {
     }
 
     /// The fullscreen windows on the monitor this frame is for.
-    pub(crate) fn fullscreen_windows(&self) -> impl Iterator<Item = &Surface> {
+    fn fullscreen_windows(&self) -> impl Iterator<Item = &Surface> {
         let fullscreen = self.model.has_fullscreen();
 
         self.surfaces.iter().filter(move |surface| {

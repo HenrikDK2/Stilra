@@ -280,6 +280,25 @@ impl State {
         })
     }
 
+    fn wants_async_flip(&self, index: usize) -> bool {
+        let surface = &self.surfaces[index];
+        let wants_async = surface.hints.tearing.current
+            || (!surface.hints.tearing.requested()
+                && surface.hints.content_type.current() == ContentKind::Game);
+
+        wants_async && !surface.frames.timing.ready && self.model.fullscreen(surface.id)
+    }
+
+    /// Whether this frame may submit an async page flip: either the previous
+    /// present was already async or the current direct-scanout candidate wants one.
+    pub(crate) fn may_async_flip(&self) -> bool {
+        self.direct.async_flip
+            || (self.direct.allow_tearing
+                && self
+                    .direct_surface()
+                    .is_some_and(|index| self.wants_async_flip(index)))
+    }
+
     pub(crate) fn prepare_present(&mut self) {
         self.show_renderer_notice();
         self.lock_composing();
@@ -319,14 +338,7 @@ impl State {
         }
 
         let async_flip = self.direct.allow_tearing
-            && direct_index.is_some_and(|index| {
-                let surface = &self.surfaces[index];
-                let wants_async = surface.hints.tearing.current
-                    || (!surface.hints.tearing.requested()
-                        && surface.hints.content_type.current() == ContentKind::Game);
-
-                wants_async && !surface.frames.timing.ready && self.model.fullscreen(surface.id)
-            });
+            && direct_index.is_some_and(|index| self.wants_async_flip(index));
 
         if self.direct.path.is_none() || self.direct.async_flip != async_flip {
             self.trace.push(Event::Flip(async_flip));

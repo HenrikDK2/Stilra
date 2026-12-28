@@ -115,7 +115,7 @@ impl<'a> Session<'a> {
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum FlipMode {
     Vsync,
     Async,

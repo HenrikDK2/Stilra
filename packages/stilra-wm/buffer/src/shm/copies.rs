@@ -377,6 +377,8 @@ mod burst;
 #[cfg(test)]
 mod cancellation;
 #[cfg(test)]
+mod hash_only;
+#[cfg(test)]
 mod orphans;
 #[cfg(test)]
 mod recovery;

@@ -12,6 +12,7 @@ pub(crate) struct Diagnostics {
     pub(crate) mapping: Mapping,
     pub(crate) frames: Frames,
     pub(crate) capture: crate::profile::Capture,
+    pub(crate) issue: crate::profile::issue::Worker,
     /// Test runs stretch their time limits by this factor.
     pub(crate) time_scale: u32,
 }
@@ -22,6 +23,7 @@ impl Default for Diagnostics {
             mapping: Default::default(),
             frames: Default::default(),
             capture: Default::default(),
+            issue: Default::default(),
             time_scale: 1,
         }
     }

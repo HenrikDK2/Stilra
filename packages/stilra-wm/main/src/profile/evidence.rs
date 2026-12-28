@@ -85,6 +85,7 @@ pub(super) fn name_wakeups() {
         (10, "overlay timer"),
         (super::TOKEN, "profile control"),
         (super::BISECT_TIMER, "profile bisect timer"),
+        (super::issue::TOKEN, "issue report"),
         (crate::commit::dmabuf::fence::TOKEN, "dma-buf fence"),
         (crate::commit::timing::TOKEN, "commit timing"),
         (crate::diagnostics::MAP_TIMEOUT, "map timeout"),

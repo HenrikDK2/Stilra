@@ -1,5 +1,5 @@
 use crate::backend::kms::cursor::{ColorFacts, Target};
-use crate::backend::kms::{FlipMode, Head, frame_trace, pacing, plan::Result, timing};
+use crate::backend::kms::{FlipMode, Head, frame_trace, plan::Result, timing};
 use crate::profile::motion::{self, Refusal};
 use crate::state::State;
 use stilra_sys_display::drm;
@@ -54,7 +54,7 @@ impl Head<'_> {
                 Refusal::Variable,
             ),
             (self.flip_mode != FlipMode::Vsync, Refusal::NotVsync),
-            (pacing::may_tear(state), Refusal::MayTear),
+            (self.may_tear(state, variable), Refusal::MayTear),
             (!plane.visible, Refusal::Hidden),
             (!plane.fits(&state.pointer.cursor), Refusal::DoesNotFit),
             (

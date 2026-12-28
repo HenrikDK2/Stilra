@@ -2,7 +2,7 @@
 //! test fixture, so both serve these tokens the same way.
 
 use crate::render::frame_callbacks::overdue;
-use crate::{State, capture, commit, diagnostics, gpu, handlers, input, render, session};
+use crate::{State, capture, commit, diagnostics, gpu, handlers, input, profile, render, session};
 use stilra_sys::event::Poll;
 
 /// Whether [`serve`] handles `token`.
@@ -12,6 +12,7 @@ pub(crate) fn owned(token: u64) -> bool {
         commit::dmabuf::fence::TOKEN
             | commit::timing::TOKEN
             | diagnostics::MAP_TIMEOUT
+            | profile::issue::TOKEN
             | capture::TOKEN
             | capture::IDLE_PAGES..=commit::shm_warm::TOKEN
             | gpu::COMPLETE..=gpu::STAGING_IDLE
@@ -44,6 +45,7 @@ pub(crate) fn serve(
         commit::dmabuf::fence::TOKEN => state.ready_dma(),
         commit::timing::TOKEN => state.timing_wake()?,
         diagnostics::MAP_TIMEOUT => state.map_timeout()?,
+        profile::issue::TOKEN => profile::issue::finish(state),
         capture::TOKEN => state.capture_fence_ready(),
         token @ capture::IDLE_PAGES..=commit::shm_warm::TOKEN => {
             state.idle_pages(token)?;

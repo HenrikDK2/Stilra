@@ -5,6 +5,13 @@ use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm::FlipEvent;
 
 impl Clock {
+    pub(super) fn waiting_callback_vblank(&self, state: &State, enabled: bool) -> bool {
+        self.callback_at.is_some()
+            && (state.dirty.is_empty()
+                || enabled != self.enabled
+                || super::super::pacing::may_tear(state, enabled, super::super::FlipMode::Vsync))
+    }
+
     pub(super) fn arm_callback_vblank(&mut self, state: &mut State) -> io::Result<()> {
         let at = self.timing.next_vblank(monotonic_ns());
         self.callback_timer.as_ref().unwrap().set_at(at)?;

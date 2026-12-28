@@ -107,15 +107,14 @@ impl Head<'_> {
         }
         Ok(true)
     }
+
+    pub(super) fn may_tear(&self, state: &State, vrr_enabled: bool) -> bool {
+        may_tear(state, vrr_enabled, self.flip_mode)
+    }
 }
 
-pub(super) fn may_tear(state: &State) -> bool {
-    state.direct.async_flip
-        || (state.direct.allow_tearing
-            && state.fullscreen_windows().any(|surface| {
-                surface.hints.tearing.current
-                    || surface.hints.content_type.current() == ContentKind::Game
-            }))
+pub(super) fn may_tear(state: &State, vrr_enabled: bool, flip_mode: super::FlipMode) -> bool {
+    !vrr_enabled && flip_mode != super::FlipMode::AsyncRejected && state.may_async_flip()
 }
 
 /// What the VRR policy asks of the fullscreen window of the monitor at hand
@@ -129,3 +128,6 @@ pub(super) fn vrr_wants(state: &State) -> impl FnOnce(Want) -> bool + '_ {
         })
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

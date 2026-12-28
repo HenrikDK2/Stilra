@@ -110,11 +110,6 @@ impl State {
                 (image.width, image.height)
             });
         let mask = self.lazy_commit_gate(index, buffer, (buffer.w, buffer.h));
-        // Off-thread copies keep only changed rows; a downscale needs their margin.
-        if surface.scaling.downscale.active {
-            return false;
-        }
-
         let size = if (buffer.w, buffer.h) == image {
             gate::SIZE
         } else {

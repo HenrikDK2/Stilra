@@ -18,7 +18,7 @@ Files R4 [sharing](../usage/samba.md) pins devices; admin share approval, share-
 
 Login/unlock fades (300/260ms), 100ms disclosure reversal. [Focus](../usage/desktop.md#focus-indicator) tracks per-window dwell. Default [greeter handoff](../usage/display-handoff.md) skips passphrase boots. [Startup](startup.md).
 
-[Rendering, graphs, thumbnails](render-measurements.md). [Test cache](testing.md#result-cache). CPU/VRAM trims: surfaces, caches, `shm_copy`, `tune_heap`, scroll/reclaim, wallpaper SHM, `row_scratch`, `sim_counters`, scene `Placement`, GPU timestamps, `MaskKey` FxHash, switch-walk skip, DMA-BUF eviction, `writable()` syncobj, identity catalog/launchers.
+[Rendering](render-measurements.md), [test cache](testing.md#result-cache). Trims: surfaces, caches, `shm_copy` downscaled hash-only, `tune_heap`, reclaim, 1s SHM eviction, `row_scratch`, `sim_counters`, `Placement`, GPU timestamps, `MaskKey` FxHash, switch-walk, DMA-BUF eviction, `writable()`, `may_async_flip` pacing, async issue report.
 
 ## Maintenance
 

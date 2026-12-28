@@ -16,9 +16,10 @@ use crate::state::State;
 pub(crate) const TOKEN: u64 = 20;
 const _: () = assert!(TOKEN == crate::capture::IDLE_PAGES + 1);
 /// A pool is released between one and two periods after its last read.
-// PERF: Evict quiet client SHM page-table entries after 3–6 s instead of 15–30 s
-// so hidden/idle windows drop compositor SHM PSS promptly.
-const PERIOD_NS: u64 = 3_000_000_000;
+// PERF: Evict quiet client SHM page-table entries after 1–2 s instead of 3–6 s
+// so one-shot and idle SHM windows drop compositor private PSS promptly while
+// active >=1 Hz surfaces stay warm without refaults.
+const PERIOD_NS: u64 = 1_000_000_000;
 /// Small pools (panels, notifications, cursors) stay mapped to avoid periodic refaults.
 const MIN_DISCARD_BYTES: usize = 1 << 20;
 /// Keep a small allocation for ordinary pool turnover.

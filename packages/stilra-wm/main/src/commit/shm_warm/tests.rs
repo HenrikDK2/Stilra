@@ -246,3 +246,61 @@ fn arm_pool_release_failure_clears_row_scratch_trigger() {
     state.settle_shm();
     assert!(!state.shm.warm.armed);
 }
+
+#[stilra_unit::test]
+fn shm_rows_read_arms_warm_pools_and_evicts_within_tightened_period() {
+    use wm_buffer::shm::rows;
+    use wm_core::layout::Rect;
+
+    assert_eq!(
+        PERIOD_NS, 1_000_000_000,
+        "quiet SHM pools should evict in 1–2 s"
+    );
+
+    // Distinct page-aligned size (> MIN_DISCARD_BYTES) to locate this mapping in /proc/self/smaps.
+    const W: i32 = 512;
+    const H: i32 = 518;
+    const LEN: usize = W as usize * H as usize * 4;
+    const {
+        assert!(LEN >= MIN_DISCARD_BYTES && LEN % 4096 == 0);
+    }
+
+    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let file = anonymous_file().unwrap();
+    file.set_len(LEN as u64).unwrap();
+    std::fs::write(
+        format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&file)),
+        vec![5; LEN],
+    )
+    .unwrap();
+    let map = Arc::new(Mapping::new(&file, LEN).unwrap());
+    state.shm.warm.track(&map);
+
+    // Drain any prior global read flag, then read exclusively through rows::diff_with_abort.
+    stilra_sys::memory::take_pool_read();
+    let diff = rows::diff_with_abort(rows::DiffParams {
+        map: &map,
+        source: 0,
+        stride: W as usize * 4,
+        rect: Rect::new(0, 0, W, H),
+        previous: &[],
+        previous_arc: None,
+        epoch: 0,
+        allow_abort: false,
+    });
+    assert!(diff.is_some());
+    assert_eq!(resident_kib(LEN), LEN / 1024);
+
+    // settle_shm must observe the read from diff_with_abort and arm WarmPools.
+    state.settle_shm();
+    assert!(
+        state.shm.warm.armed,
+        "rows::diff_with_abort read must arm WarmPools via settle_shm"
+    );
+
+    // First sweep marks the mapping warm; second quiet sweep discards PTEs to 0 KiB.
+    assert!(state.sweep_quiet_shm());
+    assert_eq!(resident_kib(LEN), LEN / 1024);
+    assert!(!state.sweep_quiet_shm());
+    assert_eq!(resident_kib(LEN), 0);
+}

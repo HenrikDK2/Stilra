@@ -75,7 +75,9 @@ impl Head<'_> {
         let enabled = self.plan.vrr.enabled(pacing::vrr_wants(state));
         let changed = enabled != self.vrr.enabled;
 
-        if self.vblank.pending() && (state.dirty.is_empty() || changed || pacing::may_tear(state)) {
+        if self.vblank.pending()
+            && (state.dirty.is_empty() || changed || self.may_tear(state, enabled))
+        {
             return Ok(None);
         }
 
@@ -91,7 +93,9 @@ impl Head<'_> {
                 return Ok(None);
             }
 
-            if !pacing::may_tear(state) && self.wait_for_repaint(state.clock.seq.wrapping_add(1))? {
+            if !self.may_tear(state, enabled)
+                && self.wait_for_repaint(state.clock.seq.wrapping_add(1))?
+            {
                 return Ok(None);
             }
         }

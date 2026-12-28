@@ -42,6 +42,8 @@ pub struct RowCopy<'a> {
     /// No timing constraint and no subsurface tree.
     pub plain: bool,
     pub rows: &'a RowHistory,
+    /// Never stage copied rows on the worker; only hash full-buffer damage.
+    pub hash_only: bool,
 }
 
 impl<C: CopyPool> ShmCopies<C> {
@@ -105,6 +107,7 @@ impl<C: CopyPool> ShmCopies<C> {
             damage,
             plain,
             rows,
+            hash_only: force_hash_only,
         } = copy;
         let bounds = Rect::new(0, 0, buffer.w, buffer.h);
         let in_flight = self.in_flight(surface);
@@ -121,26 +124,33 @@ impl<C: CopyPool> ShmCopies<C> {
         // coalesces any further burst commits via `cancel_queued` and diffs once
         // inline against the fresh row table when it applies.
         let coalesce_proven = should_coalesce_proven(in_flight, rows.proven(), &damage, bounds);
-        // A surface whose diff has paid reserves no staging: its changed bands are
-        // small and copy when the commit applies. Should most rows change after all,
-        // that one commit copies on the event loop.
-        let hash_only = (diff.is_some() && rows.proven()) || coalesce_proven;
-        let to_copy: &[Rect] = if hash_only { &[] } else { &damage };
-        let bytes = to_copy.iter().map(damage::rect_bytes).sum::<usize>();
-        let canvas = canvas?;
 
-        if self.bytes() + bytes > BYTES_LIMIT {
+        if force_hash_only && diff.is_none() && !coalesce_proven {
             return None;
         }
 
+        // A surface whose diff has paid reserves no staging: its changed bands are
+        // small and copy when the commit applies. Should most rows change after all,
+        // that one commit copies on the event loop.
+        let hash_only = force_hash_only || (diff.is_some() && rows.proven()) || coalesce_proven;
+        let to_copy: &[Rect] = if hash_only { &[] } else { &damage };
         let mut regions = Vec::with_capacity(to_copy.len());
 
-        for &rect in to_copy {
-            match canvas.commit_detach(surface, damage::rect_bytes(&rect)) {
-                Ok(rows) => regions.push((rect, rows)),
-                Err(_) => {
-                    give_back(&mut Some(canvas), surface, regions);
-                    return None;
+        if !to_copy.is_empty() {
+            let bytes = to_copy.iter().map(damage::rect_bytes).sum::<usize>();
+            let canvas = canvas?;
+
+            if self.bytes() + bytes > BYTES_LIMIT {
+                return None;
+            }
+
+            for &rect in to_copy {
+                match canvas.commit_detach(surface, damage::rect_bytes(&rect)) {
+                    Ok(rows) => regions.push((rect, rows)),
+                    Err(_) => {
+                        give_back(&mut Some(canvas), surface, regions);
+                        return None;
+                    }
                 }
             }
         }

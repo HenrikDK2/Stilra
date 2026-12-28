@@ -112,6 +112,10 @@ impl State {
             damage,
             plain,
             rows: &surface.image.upload.rows,
+            // Off-thread copies keep only changed rows; a downscale needs their
+            // filter margin, so downscaled surfaces only hash rows off-thread
+            // and widen/copy changed bands inline when the commit applies.
+            hash_only: surface.scaling.downscale.active,
         };
         let wake = Wake {
             poll: &self.sync.poll,
@@ -140,5 +144,7 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod burst_tests;
+#[cfg(feature = "unit-tests")]
+mod downscale_tests;
 #[cfg(feature = "unit-tests")]
 mod recovery_tests;
