@@ -178,6 +178,7 @@ impl State {
         self.capture.jobs.release(&self.sync.poll, previous);
 
         if previous_pq != (fourcc == XR30) {
+            self.capture.invalidate_frame();
             self.dirty.add(self.bounds());
         }
 
@@ -251,3 +252,6 @@ impl Dispatch<WmSharePoolV1, PoolData> for State {
         state.capture.jobs.release(&state.sync.poll, ring);
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

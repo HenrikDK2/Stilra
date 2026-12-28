@@ -45,26 +45,21 @@ impl State {
     }
 
     pub(crate) fn gpu_capture_fresh(&self) -> bool {
-        self.render.gpu.as_ref().is_some_and(|gpu| {
-            !gpu.core.direct
-                && !gpu.core.capture.pending()
-                && gpu.core.capture.completed_epoch() == Some(self.capture.epoch)
-        })
+        self.views.entered_has_gpu()
+            && self
+                .render
+                .gpu
+                .as_ref()
+                .is_some_and(|gpu| gpu.capture_fresh(self.capture.epoch))
     }
 
-    pub(crate) fn has_fresh_gpu_capture(&mut self) -> bool {
-        if !self.capture.active() || self.render.gpu.is_none() {
-            return false;
-        }
-
-        if !self.views.several() {
-            return self.gpu_capture_fresh();
-        }
-
-        self.views
-            .outputs()
-            .into_iter()
-            .any(|output| self.in_view(output, |state| state.gpu_capture_fresh()))
+    pub(crate) fn has_fresh_gpu_capture(&self) -> bool {
+        self.capture.active()
+            && self
+                .render
+                .gpu
+                .as_ref()
+                .is_some_and(|gpu| self.views.any_fresh_gpu_capture(gpu, self.capture.epoch))
     }
 
     pub(crate) fn gpu_captured_hdr(&self) -> bool {

@@ -47,6 +47,34 @@ impl Scope {
     }
 }
 
+impl super::Views {
+    /// Whether `State.render.gpu` belongs to the entered monitor.
+    ///
+    /// A secondary monitor whose images are not allocated yet (`parts.gpu == None`)
+    /// skips `gpu.swap_view` in `exchange_parts`, leaving `State.render.gpu` aliasing
+    /// the home monitor.
+    pub(crate) fn entered_has_gpu(&self) -> bool {
+        self.entered.is_none_or(|index| {
+            self.list[index]
+                .parts
+                .as_ref()
+                .is_none_or(|parts| parts.gpu.is_some())
+        })
+    }
+
+    /// Whether any monitor has a fresh GPU capture for `epoch`, inspecting stored views
+    /// in place without allocating or swapping.
+    pub(crate) fn any_fresh_gpu_capture(&self, gpu: &crate::gpu::Renderer, epoch: u64) -> bool {
+        gpu.capture_fresh(epoch)
+            || self
+                .list
+                .iter()
+                .filter_map(|view| view.parts.as_deref())
+                .filter_map(|parts| parts.gpu.as_ref())
+                .any(|view| view.capture_fresh(epoch))
+    }
+}
+
 impl State {
     /// The part of the desktop this frame draws: everything with one monitor.
     pub(crate) fn drawn_area(&self) -> Rect {

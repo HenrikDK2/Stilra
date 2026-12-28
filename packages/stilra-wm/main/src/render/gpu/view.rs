@@ -22,9 +22,21 @@ impl View {
     pub(crate) fn move_to(&mut self, area: Rect) {
         self.screen.move_to(area.x, area.y);
     }
+
+    /// Whether this monitor's stored GPU readback completed cleanly for `epoch`.
+    pub(crate) fn capture_fresh(&self, epoch: u64) -> bool {
+        !self.direct && !self.capture.pending() && self.capture.completed_epoch() == Some(epoch)
+    }
 }
 
 impl Renderer {
+    /// Whether the active monitor's GPU readback completed cleanly for `epoch`.
+    pub(crate) fn capture_fresh(&self, epoch: u64) -> bool {
+        !self.core.direct
+            && !self.core.capture.pending()
+            && self.core.capture.completed_epoch() == Some(epoch)
+    }
+
     /// Images for the monitor that shows `area`; nothing is drawn in them yet.
     pub(crate) fn new_view(&self, area: Rect) -> Result<View> {
         Ok(View {

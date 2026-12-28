@@ -22,7 +22,7 @@ cancels capture and background export before publication. **Shift+Print** saves
 the full output under the pointer. Unavailable named outputs stop capture. Tab reaches colors and widths. Escape cancels a restarted crop before closing.
 Switching tools mid-crop or canceling mode changes preserves annotations and undo/redo.
 Delays pass pointer input through; window crops stay inside the window.
-Completed GPU captures deliver immediately during animations while waiting for exclusion or layout changes.
+Completed GPU captures deliver immediately during animations, waiting only after exclusion or layout changes.
 
 ## Screen sharing
 

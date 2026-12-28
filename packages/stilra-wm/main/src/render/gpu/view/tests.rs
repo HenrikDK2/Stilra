@@ -145,3 +145,73 @@ fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
     wait_copy(&mut state);
     assert_eq!(state.capture.sessions[0].seq, 2);
 }
+
+#[stilra_unit::test]
+fn uninitialized_secondary_view_stays_stale_when_home_gpu_capture_is_fresh() {
+    use crate::capture::Content;
+
+    let mut scene = Scene::new(0);
+    let state = &mut scene.state;
+    state.add_outputs(1);
+    state.outputs[1].set_native_size((64, 48));
+    state.display_replaced(1, (64, 48), 60_000);
+    let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", (64, 48)) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+
+    state.render.gpu = Some(crate::gpu::Renderer::new(renderer));
+    state.split_views(&[1, 2]);
+
+    let id = state.capture.allocate_id();
+    state.start_capture(id, None, Content::Output { cursor: false }, None);
+
+    // Draw only monitor 1 (home) and complete its GPU capture readback, then queue
+    // next-frame damage on monitor 1 while monitor 2 still has parts.gpu == None.
+    state
+        .draw_view(1, |state| {
+            state.gpu_compose_dumb(false).unwrap();
+            state.finish_gpu_capture().unwrap();
+        })
+        .unwrap();
+    state.in_view(1, |state| state.dirty.add(Rect::new(0, 0, 8, 8)));
+
+    let monitor1 = state.outputs[0].canvas;
+    let monitor2 = state.outputs[1].canvas;
+
+    assert!(state.in_view(1, |state| state.views.entered_has_gpu()));
+    assert!(state.in_view(1, |state| state.gpu_capture_fresh()));
+    assert!(!state.in_view(2, |state| state.views.entered_has_gpu()));
+    assert!(!state.in_view(2, |state| state.gpu_capture_fresh()));
+    assert!(state.has_fresh_gpu_capture());
+    assert_eq!(
+        state.stale_areas(),
+        vec![monitor2],
+        "uninitialized monitor 2 must stay stale while fresh monitor 1 is omitted"
+    );
+
+    // Once monitor 2 initializes and finishes a GPU capture, neither monitor is stale.
+    state
+        .draw_view(2, |state| {
+            state.gpu_compose_dumb(false).unwrap();
+            state.finish_gpu_capture().unwrap();
+        })
+        .unwrap();
+    assert!(state.in_view(2, |state| state.views.entered_has_gpu()));
+    assert!(state.in_view(2, |state| state.gpu_capture_fresh()));
+    assert!(state.stale_areas().is_empty());
+
+    // After epoch invalidation, drawing only monitor 2 makes has_fresh_gpu_capture()
+    // true via in-place stored view inspection while monitor 1 stays stale.
+    state.capture.invalidate_frame();
+    state.in_view(1, |state| state.dirty.add(Rect::new(0, 0, 8, 8)));
+    state.in_view(2, |state| state.dirty.add(monitor2));
+    assert!(!state.has_fresh_gpu_capture());
+    state
+        .draw_view(2, |state| {
+            state.gpu_compose_dumb(false).unwrap();
+            state.finish_gpu_capture().unwrap();
+        })
+        .unwrap();
+    assert!(state.has_fresh_gpu_capture());
+    assert_eq!(state.stale_areas(), vec![monitor1]);
+}
