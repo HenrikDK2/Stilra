@@ -125,7 +125,7 @@ fn an_sdr_output_never_builds_the_pq_paths() {
         return eprintln!("skipped: no Vulkan device");
     };
 
-    let graphics = canvas.graphics.clone();
+    let graphics = &canvas.graphics;
 
     for _ in 0..8 {
         graphics.prebuild_step();

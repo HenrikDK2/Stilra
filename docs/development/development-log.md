@@ -48,4 +48,4 @@ Gauges: VRAM, scanout, input-trace, GPU-sim, [sim display](performance.md#simula
 
 KMS `--dry-run` needs VT; CI lints `wm-flow-client`; WM [`--test unit`](../../libs/support/unit/src/lib.rs): 35.0→23.9s.
 
-Perf R1–4: WM 1s `STAGING_IDLE`, 250ms `SHM_HOLD`, quiet maintenance/evdev/callback fast-paths, capture flushes evdev, cached callback occlusion, warm blur-cache fast-path, HDR dead-SDR drop, idle DMA-BUF/SHM eviction; wallpaper off-heap stash; notifications 20Hz, per-bar damage, exact `PixelCanvas`, settle trim, fractional sprites, banded bar copy.
+Perf R1–4: WM 1s `STAGING_IDLE`, 250ms `SHM_HOLD`, quiet maintenance/evdev/callback fast-paths, capture flushes evdev, cached callback occlusion, warm blur-cache fast-path, HDR dead-SDR drop, idle DMA-BUF/SHM eviction; wallpaper off-heap stash; notifications 20Hz, per-bar damage, exact `PixelCanvas`, settle trim, fractional sprites, banded bar copy; `output_stage` clippy.
