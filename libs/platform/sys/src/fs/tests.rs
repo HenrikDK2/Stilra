@@ -44,3 +44,61 @@ fn only_regular_files_open_and_devices_and_fifos_are_rejected() {
 
     fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn unlink_at_removes_files_symlinks_and_empty_dirs_and_rejects_bad_names() {
+    use std::{
+        ffi::OsStr,
+        os::{fd::AsFd, unix::ffi::OsStrExt},
+    };
+
+    let directory = scratch("unlink-at");
+    let file = directory.join("file");
+    let target = directory.join("target");
+    let link = directory.join("link");
+    let subdir = directory.join("subdir");
+    let nested = directory.join("nonempty");
+
+    fs::write(&file, b"hello").unwrap();
+    fs::write(&target, b"keep").unwrap();
+    symlink(&target, &link).unwrap();
+    fs::create_dir(&subdir).unwrap();
+    fs::create_dir(&nested).unwrap();
+    fs::write(nested.join("child"), b"x").unwrap();
+
+    let dir_fd = open_directory(&directory).unwrap();
+
+    // Reject traversal, empty, separator, and NUL names.
+    for bad in [
+        OsStr::new(""),
+        OsStr::new("."),
+        OsStr::new(".."),
+        OsStr::new("a/b"),
+        OsStr::new("/a"),
+        OsStr::new("a/"),
+        OsStr::from_bytes(b"a\0b"),
+    ] {
+        let err = unlink_at(dir_fd.as_fd(), bad, false).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "{bad:?}");
+        let err = unlink_at(dir_fd.as_fd(), bad, true).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "{bad:?}");
+    }
+
+    // Unlink regular file.
+    unlink_at(dir_fd.as_fd(), OsStr::new("file"), false).unwrap();
+    assert!(!file.exists());
+
+    // Unlink symlink without touching its target.
+    unlink_at(dir_fd.as_fd(), OsStr::new("link"), false).unwrap();
+    assert!(link.symlink_metadata().is_err());
+    assert_eq!(fs::read(&target).unwrap(), b"keep");
+
+    // Directory requires directory_entry = true and must be empty.
+    assert!(unlink_at(dir_fd.as_fd(), OsStr::new("subdir"), false).is_err());
+    assert!(unlink_at(dir_fd.as_fd(), OsStr::new("nonempty"), true).is_err());
+    unlink_at(dir_fd.as_fd(), OsStr::new("subdir"), true).unwrap();
+    assert!(!subdir.exists());
+
+    drop(dir_fd);
+    fs::remove_dir_all(directory).unwrap();
+}

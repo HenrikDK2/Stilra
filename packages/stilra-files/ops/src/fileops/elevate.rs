@@ -1,11 +1,18 @@
 //! Permanent delete with administrator rights after a permission error.
 //! The caller confirms first; nothing here ever reaches the undo stack.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, path::PathBuf, sync::OnceLock};
 
-use stilra_os_files::permissions::{Seen, remove_elevated};
+use stilra_os_files::permissions::{Seen, remove_elevated, remove_elevated_with_helper};
 
 use super::{Answer, Item, Job, Kind, Notice, io};
+
+static REMOVE_HELPER: OnceLock<PathBuf> = OnceLock::new();
+
+/// Configure the installed `stilra-files-remove` Polkit helper path for elevated deletes.
+pub fn set_remove_helper(path: &'static str) {
+    REMOVE_HELPER.get_or_init(|| PathBuf::from(path));
+}
 
 const EACCES: i32 = 13;
 const EPERM: i32 = 1;
@@ -90,7 +97,11 @@ impl Job {
     /// Delete everything deferred with one polkit prompt. `Some` pauses the
     /// job in its error state with the items still pending.
     pub(super) fn flush_elevated(&mut self) -> Option<Notice> {
-        self.flush_with(remove_elevated)
+        if let Some(helper) = REMOVE_HELPER.get() {
+            self.flush_with(|targets| remove_elevated_with_helper(helper, targets))
+        } else {
+            self.flush_with(remove_elevated)
+        }
     }
 
     pub(super) fn flush_with(

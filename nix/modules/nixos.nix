@@ -52,7 +52,7 @@ in {
     services.udisks2.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
     services.gvfs.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
     services.usbmuxd.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
-    security.polkit = lib.mkIf (cfg.components.stilra-task-manager && cfg.components.polkit) {
+    security.polkit = lib.mkIf ((cfg.components.stilra-task-manager || cfg.components.files) && cfg.components.polkit) {
       enable = lib.mkDefault true;
       enablePkexecWrapper = lib.mkDefault true;
     };

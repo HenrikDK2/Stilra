@@ -13,14 +13,16 @@ use std::{
         unix::fs::{MetadataExt, OpenOptionsExt},
     },
     path::{Component, Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Command, Output, Stdio},
 };
 
 use stilra_sys::fs::open_directory;
 
-use super::trusted::{find_tool, trusted_dir, verified_tool};
+use super::trusted::{find_tool, pkexec, trusted_dir, verified_tool};
 
+mod remove;
 mod subtree;
+pub use remove::{remove_elevated_with_helper, remove_verified_target};
 use subtree::{SubtreePolicy, verify_recursive_subtree_with};
 
 const O_NOFOLLOW: i32 = 0o400000;
@@ -49,42 +51,81 @@ impl Seen {
             ino: item.ino(),
         }
     }
+
+    pub fn encode(self) -> String {
+        format!("{:o}:{}:{}", self.kind, self.dev, self.ino)
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        let (kind, rest) = text.split_once(':')?;
+        let (dev, ino) = rest.split_once(':')?;
+        if kind.starts_with('+') || dev.starts_with('+') || ino.starts_with('+') {
+            return None;
+        }
+
+        let kind = u32::from_str_radix(kind, 8).ok()?;
+        if !matches!(
+            kind,
+            0o010000 | 0o020000 | 0o040000 | 0o060000 | 0o100000 | 0o120000 | 0o140000
+        ) {
+            return None;
+        }
+
+        Some(Self {
+            kind,
+            dev: dev.parse().ok()?,
+            ino: ino.parse().ok()?,
+        })
+    }
 }
 
 /// Permanently remove the named paths as root through the system polkit
-/// agent: `pkexec <rm> -rf --one-file-system -- <paths>`. Each path is
-/// verified via non-symlink dirfd traversal and requires every ancestor to be
-/// protected against non-root renames (including root-owned children of the
-/// sticky Nix store). Exit 126 is `ErrorKind::Interrupted`.
+/// agent: `pkexec --disable-internal-agent <rm> -rf --one-file-system -- <paths>`.
+/// Each path is verified via non-symlink dirfd traversal and requires every
+/// ancestor to be protected against non-root renames (including root-owned
+/// children of the sticky Nix store). Exit 126 is `ErrorKind::Interrupted`.
 pub fn remove_elevated(items: &[(PathBuf, Seen)]) -> io::Result<()> {
     if items.is_empty() {
         return Ok(());
     }
 
-    let pkexec = verified_tool(&find_tool("pkexec")?)?;
+    let mut command = pkexec().ok_or_else(|| io::Error::other("Polkit unavailable"))?;
+    let targets = collect_removable(items)?;
+    let rm = verified_tool(&find_tool("rm")?)?;
 
-    remove_through(pkexec.as_os_str(), items)
+    run_rm_command(&mut command, &rm, &targets)
 }
 
-pub(super) fn remove_through(pkexec: &OsStr, items: &[(PathBuf, Seen)]) -> io::Result<()> {
-    if items.is_empty() {
-        return Ok(());
-    }
-
+fn collect_removable(items: &[(PathBuf, Seen)]) -> io::Result<Vec<PathBuf>> {
     let mut targets = Vec::with_capacity(items.len());
 
     for (path, seen) in items {
         targets.push(removable(path, *seen)?);
     }
 
+    Ok(targets)
+}
+
+#[cfg(test)]
+pub(super) fn remove_through(pkexec: &OsStr, items: &[(PathBuf, Seen)]) -> io::Result<()> {
+    if items.is_empty() {
+        return Ok(());
+    }
+
+    let targets = collect_removable(items)?;
     let rm = verified_tool(&find_tool("rm")?)?;
 
     invoke_remove(pkexec, &rm, &targets)
 }
 
+#[cfg(test)]
 pub(super) fn invoke_remove(pkexec: &OsStr, rm: &Path, targets: &[PathBuf]) -> io::Result<()> {
     let mut command = Command::new(pkexec);
     stilra_sys::event::restore_signals_in_child(&mut command);
+    run_rm_command(&mut command, rm, targets)
+}
+
+fn run_rm_command(command: &mut Command, rm: &Path, targets: &[PathBuf]) -> io::Result<()> {
     let elevated = command
         .arg(rm)
         .args(["-rf", "--one-file-system", "--"])
@@ -92,6 +133,10 @@ pub(super) fn invoke_remove(pkexec: &OsStr, rm: &Path, targets: &[PathBuf]) -> i
         .stdin(Stdio::null())
         .output()?;
 
+    check_elevated_output(elevated)
+}
+
+fn check_elevated_output(elevated: Output) -> io::Result<()> {
     match elevated.status.code() {
         Some(0) => Ok(()),
         Some(126) => Err(io::Error::new(

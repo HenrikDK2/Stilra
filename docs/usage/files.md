@@ -10,7 +10,7 @@
 
 ## Navigation and devices
 
-Breadcrumbs start at Home or drive. Drives that share power offer unmounting without powering off the other drives. **Ctrl+L** path, **Alt+Up** parent, **Ctrl+D** bookmark.
+Breadcrumbs start at Home or drive. Shared-power drives unmount without powering off siblings. **Ctrl+L** path, **Alt+Up** parent, **Ctrl+D** bookmark.
 
 ## Network shares
 
@@ -22,7 +22,7 @@ Requires GVfs SMB support ([troubleshooting](troubleshooting.md#network-folders-
 
 ## Moving and deleting
 
-Shared cuts paste once, in queue order. **Shift** changes **Move to Trash** to **Delete permanently** and **Extract** to **Extract and Trash Archive**. **Shift+Delete** requires confirmation. Mount-containing folders stay protected. Pre-confirmation checks reject replacements during deletion and Trash cleanup. **Restore** preserves filename bytes without overwriting. Dropping onto **Trash** trashes items or confirms deletion inside Trash. Permission errors may prompt Polkit.
+Shared cuts paste once, in queue order. **Shift** changes **Move to Trash** to **Delete permanently** and **Extract** to **Extract and Trash Archive**. **Shift+Delete** requires confirmation. Mount-containing folders stay protected. Pre-confirmation checks reject replacements during deletion and Trash cleanup. **Restore** preserves filename bytes without overwriting. Dropping onto **Trash** trashes items or confirms deletion inside Trash. Permission errors authenticate via Polkit (`org.stilra.files.remove` / `stilra-files-remove`).
 
 Cross-disk moves verify originals before deletion. Unsafe cleanup restores originals or gives recovery locations. Failed claims keep both copies. Closing cancels operations and waits for disk writers.
 

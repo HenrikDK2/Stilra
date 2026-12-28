@@ -41,6 +41,10 @@ fn main() {
 }
 
 fn run() -> std::io::Result<()> {
+    if let Some(helper) = option_env!("STILRA_FILES_REMOVE_HELPER") {
+        files_ops::fileops::set_remove_helper(helper);
+    }
+
     let mut args = env::args_os().skip(1).peekable();
 
     if args

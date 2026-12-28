@@ -51,7 +51,7 @@ packages/<component>/<crate>/
   stilra-task-manager/
     main/            crate/bin stilra-task-manager: resources/process control
   stilra-files/
-    main/            bins stilra-files (manager/native selection), stilra-files-portal (activatable FileChooser)
+    main/            bins stilra-files (manager/native selection), stilra-files-portal (activatable FileChooser), stilra-files-remove (polkit helper)
     core/            compact listings, views/selection, history/undo/bookmarks, operation names
     ops/             loader/operation lanes
     samba-admin/     polkit helper: Samba shares, share-only people, devices, bans, trusted networks

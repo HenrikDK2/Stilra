@@ -14,7 +14,7 @@ Files R1 [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files
 
 [Archive passwords](../contracts/files.md#archive-availability), [guest ZIP tests](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd. `stilra_announce` filters untrusted names; [read-only folders](../contracts/files.md) survive copies.
 
-Files R4 [sharing](../usage/samba.md) pins devices; admin approval for shares, share-only accounts. Network R5 B updates SMB dialog/picker/sidebar.
+Files R4 [sharing](../usage/samba.md) pins devices; admin approval for shares, share-only accounts; `stilra-files-remove` (`org.stilra.files.remove`) handles Polkit deletes. Network R5 B updates SMB dialog/picker/sidebar.
 
 Login/unlock fades (300/260ms), 100ms disclosure reversal. [Focus](../usage/desktop.md#focus-indicator) tracks per-window dwell. Default [greeter handoff](../usage/display-handoff.md) skips passphrase boots. [Startup](startup.md).
 
@@ -26,13 +26,13 @@ Login/unlock fades (300/260ms), 100ms disclosure reversal. [Focus](../usage/desk
 
 Launchers cache stilra-score. CI shards evals, drops stress. Stress records fixtures, caches baselines, `--switch` confirms; opt-verify scopes diffs. Scroll: `damage_surface/scroll.rs`. UI core/sys split; `journey-wm`.
 
-[Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs. Files fixtures configure palette, motion, viewer; resolves shortcuts, splits network ops, rejects stale metadata, caps history, heap.
+[Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs. Files fixtures set palette/motion/viewer; resolve shortcuts, split network ops, reject stale metadata, cap history/heap.
 
 [Trusted networks](../usage/samba-networks.md) pin keys. ZeroTier clips blur, sleeps closed; Rust imports directories.
 
 Apps share clipboard readiness, key symbols, menu sizing, configs. Compiled catalogs, simulated syncobj/flips, Nix component/unit-macro checks.
 
-Wayland [reparenting](wm-pixels.md) keeps queued commits; [downscaled SHM](hidden-workspaces.md) handles overlaps. WM tracks row generations/retries, callbacks, retention, frosted bindings; opaque wallpaper skips blur.
+Wayland [reparenting](wm-pixels.md) keeps queued commits; [downscaled SHM](hidden-workspaces.md) handles overlaps. WM tracks generations/retries, callbacks, retention, frosted bindings; opaque wallpapers skip blur.
 
 Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events). [HDR](testing.md#hdr) compares PQ; FP16 PQ-encodes; [empty submissions](wm-crates.md#rendering-owners) accept signaled exports.
 
@@ -48,4 +48,4 @@ Gauges: VRAM, scanout, input-trace, GPU-sim, [sim display](performance.md#simula
 
 KMS `--dry-run` needs VT. CI lints `wm-flow-client`. WM builds once ([`--test unit`](../../libs/support/unit/src/lib.rs)): 35.0→23.9s.
 
-Wakeups: `STAGING_IDLE` backoff (1s), 250ms `SHM_HOLD`, 20Hz notification bar, quiet maintenance skips `before_draw`/`flush_clients`, active capture flushes evdev.
+Wakeups: 1s `STAGING_IDLE` backoff, 250ms `SHM_HOLD`, 20Hz notifications, quiet maintenance skips `before_draw`/`flush_clients`, active capture flushes evdev.

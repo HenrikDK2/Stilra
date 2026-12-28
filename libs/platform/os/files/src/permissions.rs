@@ -10,7 +10,7 @@ mod elevated;
 mod trusted;
 
 use elevated::verified_elevated_chown_target;
-pub use elevated::{Seen, remove_elevated};
+pub use elevated::{Seen, remove_elevated, remove_elevated_with_helper, remove_verified_target};
 #[cfg(test)]
 use elevated::{invoke_remove, remove_through, verified_elevated_target};
 use trusted::find_tool;
@@ -110,8 +110,7 @@ pub fn change_owner(
     }
 
     let chown = verified_tool(&chown)?;
-    let mut command = Command::new(verified_tool(&find_tool("pkexec")?)?);
-    stilra_sys::event::restore_signals_in_child(&mut command);
+    let mut command = pkexec().ok_or_else(|| io::Error::other("Polkit unavailable"))?;
     let elevated = command
         .arg(chown)
         .args(args)

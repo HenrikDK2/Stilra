@@ -68,6 +68,7 @@ impl Stamp {
     }
 }
 
+pub use elevate::set_remove_helper;
 pub use progress::Progress;
 pub use transfer::Details;
 pub use trash::TrashUnsupported;

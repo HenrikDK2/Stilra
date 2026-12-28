@@ -333,8 +333,18 @@ let
         --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${pkgs.papirus-icon-theme}/share:${pkgs.shared-mime-info}/share:${pkgs.inter}/share:${pkgs.noto-fonts}/share"'
       # Typing `files` still opens the file manager.
       ln -s stilra-files "$out/bin/files"
+      mkdir -p "$out/libexec"
+      mv "$out/bin/stilra-files-remove" "$out/libexec/stilra-files-remove"
+      policy="$out/share/polkit-1/actions/org.stilra.files.remove.policy"
+      install -Dm644 "$data/org.stilra.files.remove.policy" "$policy"
+      substituteInPlace "$policy" --replace-fail @helper@ "$out/libexec/stilra-files-remove"
     '';
-    compile.STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar";
+    compile = {
+      STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar";
+      preBuild = ''
+        export STILRA_FILES_REMOVE_HELPER="$out/libexec/stilra-files-remove"
+      '';
+    };
   };
 
   # Only the opt-in NixOS module installs the helper and its Polkit action.
