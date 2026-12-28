@@ -35,7 +35,7 @@ pub fn profile_pipelines<T>(
 impl super::Canvas {
     /// Create and discard independent graphics pipelines for a cold setup measurement.
     pub fn measure_pipeline_setup(&self) -> std::io::Result<()> {
-        super::QuadPipelines::new(self.target.graphics.device.clone()).map(drop)
+        super::QuadPipelines::new(self.graphics.device.clone()).map(drop)
     }
 }
 

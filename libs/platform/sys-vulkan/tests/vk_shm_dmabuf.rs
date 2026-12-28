@@ -36,7 +36,7 @@ fn the_startup_probe_passes_and_names_no_step() {
     canvas.probe_shm_source(&device).unwrap();
     eprintln!("finding: startup probe took {:?}", started.elapsed());
 
-    drop(canvas.uploads().unwrap().paint().submit().unwrap());
+    drop(canvas.uploads().unwrap().paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
 }
 
@@ -90,7 +90,7 @@ fn copies_outside_the_wrapped_range_are_refused() {
             .unwrap()
     );
 
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
 }
 
@@ -151,7 +151,7 @@ fn shm_buffers_copy_into_textures_on_the_gpu() {
                 .unwrap()
         );
         let recorded = started.elapsed();
-        drop(uploads.paint().submit().unwrap());
+        drop(uploads.paint().unwrap().submit().unwrap());
         canvas.completed().unwrap();
         let frame = started.elapsed();
 
@@ -182,7 +182,7 @@ fn shm_buffers_copy_into_textures_on_the_gpu() {
                 .write_shm(ID, damage, &source, range.offset as usize, stride)
                 .unwrap()
         );
-        drop(uploads.paint().submit().unwrap());
+        drop(uploads.paint().unwrap().submit().unwrap());
         canvas.completed().unwrap();
         canvas.read_texture(ID, &mut pixels).unwrap();
 

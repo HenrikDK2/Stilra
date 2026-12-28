@@ -33,7 +33,7 @@ fn every_texel_in_a_four_pixel_cell_has_equal_weight() {
         layer.blit(1, FULL, FULL, 1.).unwrap();
         let layer = layer.finish();
         let cells = uploads.blur(&layer, FULL, smooth()).unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         paint.blurred(&cells, FULL).unwrap();
         drop(paint.submit().unwrap());
         let frame = readback(&mut canvas);
@@ -71,7 +71,7 @@ fn cached_frost_has_stable_phase_across_split_draws_and_preserves_flat_areas() {
 
         let cells = uploads.cached(1, smooth()).unwrap();
         let plain = uploads.cached(1, spec(4)).unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         assert!(!paint.can_frost(&plain, 1));
         assert!(!paint.can_frost(&cells, 2));
         if split {

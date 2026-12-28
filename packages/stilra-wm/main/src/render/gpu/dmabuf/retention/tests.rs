@@ -29,7 +29,7 @@ fn unused_dead_imports_are_released_without_composition() {
     let buffer = buffer(&display, &state, 1);
     let mut imports = Imports::default();
     imports.buffers.insert(buffer.clone(), (None, None));
-    imports.purge(&state.surfaces);
+    imports.purge(&state, 0);
     assert_eq!(
         imports.buffers.len(),
         1,
@@ -51,7 +51,7 @@ fn destroyed_current_and_pending_attachments_outlive_protocol_objects() {
     state.surfaces[0].staged.buffer = Update::Set(buffer.clone());
     destroy(&display, &mut imports, &buffer);
     imports.reap_destroyed(&state.surfaces);
-    imports.purge(&state.surfaces);
+    imports.purge(&state, 0);
     assert_eq!(imports.buffers.len(), 1);
     assert_eq!(imports.retention.destroyed.len(), 1);
 
@@ -82,7 +82,7 @@ fn a_destroyed_queued_attachment_keeps_its_accepted_import_until_retired() {
 
     destroy(&display, &mut imports, &buffer);
     imports.reap_destroyed(&state.surfaces);
-    imports.purge(&state.surfaces);
+    imports.purge(&state, 0);
     assert_eq!(imports.buffers.len(), 1);
     let surface = &mut state.surfaces[1];
     surface.retire_dma(&mut state.sync.release, &mut state.trace);
@@ -98,14 +98,14 @@ fn idle_unheld_live_imports_evict_after_idle_frames() {
     let mut retention = State::default();
 
     for _ in 1..IDLE_FRAMES {
-        purge_map(&mut buffers, &mut retention, &state.surfaces);
+        purge_map(&mut buffers, &mut retention, &state, 0, true);
         assert!(
             buffers.contains_key(&buf),
             "must survive before IDLE_FRAMES"
         );
     }
 
-    purge_map(&mut buffers, &mut retention, &state.surfaces);
+    purge_map(&mut buffers, &mut retention, &state, 0, true);
     assert!(
         buffers.is_empty(),
         "idle unheld import must evict at IDLE_FRAMES"
@@ -122,7 +122,7 @@ fn lru_cap_evicts_oldest_unheld_imports_without_counting_failed_sentinels() {
 
     for step in 0..(MAX_UNHELD_IMPORTS + 4) {
         let buf = buffer(&display, &state, 1);
-        retention.last_used.insert(buf.clone(), step as u64);
+        retention.last_used.insert(buf.clone(), (step as u64, 0));
         buffers.insert(buf.clone(), (Some(()), None));
         imported.push(buf);
     }
@@ -131,10 +131,12 @@ fn lru_cap_evicts_oldest_unheld_imports_without_counting_failed_sentinels() {
 
     // Failed-import sentinels must not consume the GPU texture cap.
     let failed = buffer(&display, &state, 1);
-    retention.last_used.insert(failed.clone(), retention.tick);
+    retention
+        .last_used
+        .insert(failed.clone(), (retention.tick, 0));
     buffers.insert(failed.clone(), (None, None));
 
-    purge_map(&mut buffers, &mut retention, &state.surfaces);
+    purge_map(&mut buffers, &mut retention, &state, 0, true);
 
     assert!(buffers.contains_key(&failed));
 
@@ -159,13 +161,14 @@ fn lru_cap_evicts_oldest_unheld_imports_without_counting_failed_sentinels() {
 fn held_imports_are_immune_to_idle_age_and_lru_eviction() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     let held_buf = buffer(&display, &state, 1);
+    state.surfaces[1].rect = Some(wm_core::layout::Rect::new(0, 0, 8, 4));
     state.surfaces[1].dma.current = Some(held_buf.clone());
 
     let mut buffers = HashMap::from([(held_buf.clone(), (Some(()), None))]);
     let mut retention = State::default();
 
-    for _ in 0..(IDLE_FRAMES + 5) {
-        purge_map(&mut buffers, &mut retention, &state.surfaces);
+    for step in 0..(IDLE_FRAMES + 5) {
+        purge_map(&mut buffers, &mut retention, &state, step * IDLE_NS, true);
     }
 
     assert!(
@@ -173,14 +176,17 @@ fn held_imports_are_immune_to_idle_age_and_lru_eviction() {
         "held import must survive idle ticks"
     );
 
+    let now = (IDLE_FRAMES + 5) * IDLE_NS;
     // Flood with > MAX_UNHELD_IMPORTS newer unheld imports; held entry stays immune.
     for _ in 0..(MAX_UNHELD_IMPORTS + 3) {
         let buf = buffer(&display, &state, 1);
-        retention.last_used.insert(buf.clone(), retention.tick);
+        retention
+            .last_used
+            .insert(buf.clone(), (retention.tick, now));
         buffers.insert(buf, (Some(()), None));
     }
 
-    purge_map(&mut buffers, &mut retention, &state.surfaces);
+    purge_map(&mut buffers, &mut retention, &state, now, true);
     assert!(
         buffers.contains_key(&held_buf),
         "held import must survive LRU cap"
@@ -188,4 +194,5 @@ fn held_imports_are_immune_to_idle_age_and_lru_eviction() {
     assert_eq!(buffers.len(), MAX_UNHELD_IMPORTS + 1);
 }
 
+mod off_workspace;
 mod subsurface;

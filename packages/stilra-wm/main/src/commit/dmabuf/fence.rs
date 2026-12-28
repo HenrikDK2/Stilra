@@ -297,12 +297,14 @@ impl Pending {
         self.queue.len()
     }
 
+    pub(crate) fn queues(&self, buffer: &WlBuffer) -> bool {
+        self.queue
+            .iter()
+            .any(|commit| commit.buffer.as_set() == Some(buffer))
+    }
+
     pub(crate) fn holds(&self, buffer: &WlBuffer) -> bool {
-        self.current.as_ref() == Some(buffer)
-            || self
-                .queue
-                .iter()
-                .any(|commit| commit.buffer.as_set() == Some(buffer))
+        self.current.as_ref() == Some(buffer) || self.queues(buffer)
     }
 }
 

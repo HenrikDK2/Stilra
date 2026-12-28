@@ -55,7 +55,7 @@ fn scrgb_buffers_read_back_as_pq_light() {
     let white = pq_copy().luminance.reference_white;
     let color = read_color(&ColorDescription::scrgb(), false, white);
     uploads.read_pq((1, 2), (WIDTH, HEIGHT), &color).unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(area, [0.; 4]).unwrap();
     drop(paint.submit().unwrap());
     canvas.completed().unwrap();

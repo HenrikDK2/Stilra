@@ -56,7 +56,7 @@ fn opaque_texture_matches_clipped_layer_and_skips_its_allocation() {
             uploads.blur_into(2, input, SOURCE, spec).unwrap();
         }
         let result = uploads.cached(2, spec).unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         paint.fill(FULL, GREEN).unwrap();
         paint.blurred(&result, SOURCE).unwrap();
         drop(paint.submit().unwrap());
@@ -117,6 +117,7 @@ fn direct_filter_requires_exact_and_fully_covered_xrgb_texels() {
                 .unwrap()
         );
     }
-    drop(uploads.paint().submit().unwrap());
+
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
 }

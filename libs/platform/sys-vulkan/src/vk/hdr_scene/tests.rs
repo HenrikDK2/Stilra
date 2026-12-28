@@ -110,3 +110,15 @@ fn require_sdr_capture_color_rejects_missing_transform_when_scene_active() {
         assert_eq!(got_area.width, area.width);
     }
 }
+
+#[test]
+fn validate_extent_rejects_zero_dimensions_and_accepts_positive_sizes() {
+    use crate::vk::canvas::validate_extent;
+
+    assert!(validate_extent(0, 16).is_err());
+    assert!(validate_extent(16, 0).is_err());
+    assert!(validate_extent(0, 0).is_err());
+
+    let extent = validate_extent(3440, 1440).unwrap();
+    assert_eq!((extent.width, extent.height), (3440, 1440));
+}

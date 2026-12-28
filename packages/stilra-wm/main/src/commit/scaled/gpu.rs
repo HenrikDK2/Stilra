@@ -245,7 +245,7 @@ mod tests {
                 &[],
             )
             .unwrap();
-        drop(uploads.paint().submit().unwrap());
+        drop(uploads.paint().unwrap().submit().unwrap());
         canvas.reap_completed().unwrap();
         let mut gpu = crate::gpu::Renderer::new(wm_gpu::Renderer::new(canvas));
 

@@ -22,7 +22,7 @@ fn abandoned_hdr_capture_retries_the_entire_image() {
             .unwrap();
         assert_eq!((captured.width, captured.height), (8, 8));
         uploads.mirror_output(true, std::iter::empty()).unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         paint.overwrite(area, [0.25, 0.5, 0.75, 1.]).unwrap();
         let mut light = paint.light().unwrap();
         light.frame(area, &params).unwrap();
@@ -72,7 +72,7 @@ fn direct_frames_never_sample_a_cached_light() {
         let mut uploads = canvas.uploads().unwrap();
         uploads.texture(1, 8, 8, true).unwrap();
         uploads.write(1, area, &[255; 256], &[]).unwrap();
-        let light = uploads.paint().light_encoded().unwrap();
+        let light = uploads.paint().unwrap().light_encoded().unwrap();
         let sprite = Shown::Sprite {
             texture: 1,
             viewport: area,
@@ -106,7 +106,7 @@ fn missing_cube_and_aliased_shadow_are_errors() {
     }
 
     uploads.retain(|_| false);
-    let light = uploads.paint().light().unwrap();
+    let light = uploads.paint().unwrap().light().unwrap();
     assert!(
         light
             .submit(
@@ -127,7 +127,7 @@ fn move_onto_abandoned_texture_survives_rewind() {
 
     let mut uploads = canvas.uploads().unwrap();
     uploads.texture(1, 8, 8, true).unwrap();
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
     canvas.uploads().unwrap().texture(2, 4, 4, true).unwrap();
     canvas.commit_reserve(2, full(4, 4)).unwrap().fill(42);
@@ -177,7 +177,7 @@ fn rejected_scanout_growth_keeps_the_chain_and_mirror_precedes_release() {
     let params = color();
     let mut uploads = canvas.uploads().unwrap();
     uploads.mirror_output(true, std::iter::empty()).unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(area, [1., 0., 0., 1.]).unwrap();
     let mut light = paint.light_encoded().unwrap();
     light.frame(area, &params).unwrap();
@@ -211,7 +211,7 @@ fn abandoned_pq_read_repeats_the_initial_transition() {
     let mut uploads = canvas.uploads().unwrap();
     uploads.texture(1, 8, 8, true).unwrap();
     uploads.write(1, area, &[255; 256], &[]).unwrap();
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
     for submit in [false, true] {
         let mut uploads = canvas.uploads().unwrap();
@@ -225,7 +225,7 @@ fn abandoned_pq_read_repeats_the_initial_transition() {
             1
         );
         if submit {
-            drop(uploads.paint().submit().unwrap());
+            drop(uploads.paint().unwrap().submit().unwrap());
         }
 
         assert_eq!(canvas.take_pq(7).unwrap().is_some(), submit);
@@ -260,7 +260,7 @@ fn abandoned_scene_is_discarded_before_an_ordinary_frame() {
 
     let uploads = canvas.uploads().unwrap();
     assert!(uploads.canvas.sdr.is_none());
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(area, [0., 1., 0., 1.]).unwrap();
     drop(paint.submit().unwrap());
     assert!(canvas.sdr.is_none());

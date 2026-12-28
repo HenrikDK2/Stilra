@@ -6,7 +6,7 @@ fn layer_frame(canvas: &mut Canvas, area: Area, color: [f32; 4]) {
     let mut layer = uploads.layer(area).unwrap();
     layer.overwrite(area, color).unwrap();
     let layer = layer.finish();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.layer_image(&layer, FULL, 1.).unwrap();
     drop(paint.submit().unwrap());
     canvas.completed().unwrap();
@@ -62,7 +62,7 @@ fn pair_frame(canvas: &mut Canvas, areas: [Area; 2]) {
     let mut second = uploads.layer(areas[1]).unwrap();
     second.overwrite(areas[1], RED).unwrap();
     let second = second.finish();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.layer_image(&first, stripe(0), 1.).unwrap();
     paint
         .layer_image(

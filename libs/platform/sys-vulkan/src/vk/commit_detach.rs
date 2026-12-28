@@ -106,7 +106,7 @@ impl Canvas {
         let (staging, pooled) = match self.commits.take(id, len) {
             Some(staging) => (staging, true),
             None => {
-                let graphics = self.target.graphics.clone();
+                let graphics = self.graphics.clone();
                 let staging = Staging::new(graphics, bucket(len), BUFFER_USAGE_TRANSFER_SRC)?;
 
                 (staging, false)
@@ -127,7 +127,7 @@ impl Canvas {
             && rows
                 .staging
                 .as_ref()
-                .is_some_and(|staging| staging.same_device(&self.target.graphics))
+                .is_some_and(|staging| staging.same_device(&self.graphics))
     }
 
     /// Queues the filled `rows` as the copy of `rect` into texture `id`, like

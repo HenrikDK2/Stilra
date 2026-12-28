@@ -45,7 +45,7 @@ impl Canvas {
             return Ok(());
         }
 
-        let graphics = self.target.graphics.clone();
+        let graphics = self.graphics.clone();
         let command = self.slot.command;
         let image = self.code_image().expect("encoded output");
         self.transition_image(image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
@@ -95,7 +95,7 @@ impl Canvas {
 impl Paint<'_> {
     /// Records `shown` inside the active code pass; `transform` converts the SDR frame.
     pub(super) fn display(&mut self, transform: &shaders::Color, shown: &[Shown]) -> Result<()> {
-        let graphics = self.canvas.target.graphics.clone();
+        let graphics = self.canvas.graphics.clone();
         let functions = &graphics.functions;
         let command = self.canvas.slot.command;
         let stage = self

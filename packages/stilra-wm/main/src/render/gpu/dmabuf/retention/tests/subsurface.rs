@@ -15,7 +15,7 @@ fn destroyed_subsurface_cached_attachment_survives_until_superseded() {
 
     destroy(&display, &mut imports, &buffer);
     imports.reap_destroyed(&state.surfaces);
-    imports.purge(&state.surfaces);
+    imports.purge(&state, 0);
     assert_eq!(imports.buffers.len(), 1);
     state.surfaces[1].staged.buffer = Update::Clear;
     state.commit(&object);

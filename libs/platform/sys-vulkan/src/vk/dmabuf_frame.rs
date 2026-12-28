@@ -251,7 +251,7 @@ impl Uploads<'_> {
         let waited_implicit =
             existing.is_some_and(|index| canvas.dmabufs.acquired[index].waited_implicit);
         let is_implicit = matches!(draw.writes, WriteFence::Implicit);
-        let graphics = canvas.target.graphics.clone();
+        let graphics = canvas.graphics.clone();
 
         if matches!(draw.writes, WriteFence::Explicit(Some(_))) || (is_implicit && !waited_implicit)
         {

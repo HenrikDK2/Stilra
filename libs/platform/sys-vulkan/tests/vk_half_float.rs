@@ -84,7 +84,7 @@ fn half_codes(format: Format, values: &[f32], color: &Color) -> Option<Vec<u32>>
     uploads
         .write(1, area, &half_bars(size, values), &[])
         .unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(area, [0.; 4]).unwrap();
     let mut light = paint.light().unwrap();
     light.texture(1, area, area, color).unwrap();
@@ -180,7 +180,7 @@ fn read_pq(size: (u32, u32), words: &[u8], color: &Color) -> Option<Vec<u32>> {
         .unwrap();
     uploads.write(1, area, words, &[]).unwrap();
     uploads.read_pq((1, 7), size, color).unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(area, [0.; 4]).unwrap();
     let fence = paint.submit().unwrap();
     canvas.completed().unwrap();

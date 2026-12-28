@@ -69,7 +69,7 @@ impl Imports {
                 stilra_trace::profile::instant!("surface-cached-import", [surface.into(), 0, 0, 0]);
             }
 
-            self.touch(buffer);
+            self.touch(buffer, stilra_sys::time::monotonic_ns());
             return sampled;
         }
 
@@ -97,7 +97,7 @@ impl Imports {
 
         let sampled = texture.is_some();
         self.buffers.insert(buffer.clone(), (texture, key));
-        self.note_import(buffer);
+        self.note_import(buffer, stilra_sys::time::monotonic_ns());
 
         sampled
     }
@@ -133,6 +133,19 @@ impl Imports {
         else {
             return Ok(false);
         };
+
+        // Re-import on workspace reveal if the GPU texture was evicted while hidden.
+        if !self.buffers.contains_key(buffer)
+            && let Some(image) = buffer.data::<Image>()
+            && !image.inverted
+            && (image.yuv.is_none() || image.format[2] != b'3')
+        {
+            let key = surface.current_key(image);
+            self.sample(uploads.canvas(), (buffer, image), surface.id, key);
+            if self.lost {
+                return Err(lost::import_error());
+            }
+        }
 
         let Some((Some(texture), _)) = self.buffers.get(buffer) else {
             return Ok(false);

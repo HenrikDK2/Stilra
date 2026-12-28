@@ -204,7 +204,7 @@ impl Imported {
 impl Canvas {
     /// Output size in pixels.
     pub fn size(&self) -> (u32, u32) {
-        (self.target.extent.width, self.target.extent.height)
+        (self.extent.width, self.extent.height)
     }
 
     /// Imports the modifier `planes` of one dma-buf for sampling in place.
@@ -249,7 +249,7 @@ impl Canvas {
         planes: &[Plane<'_>],
         ycbcr: Option<(Ycbcr, bool)>,
     ) -> Result<DmabufTexture> {
-        let graphics = self.target.graphics.clone();
+        let graphics = self.graphics.clone();
 
         let ycbcr = match ycbcr.filter(|_| format.is_ycbcr()) {
             Some(ycbcr) => Some(self.ycbcr_pipelines(format, modifier, ycbcr)?),
@@ -297,7 +297,7 @@ impl Canvas {
             return Ok(pipelines.clone());
         }
 
-        let graphics = self.target.graphics.clone();
+        let graphics = self.graphics.clone();
         let pipelines = Rc::new(YcbcrPipelines::new(
             graphics, format, modifier, ycbcr.0, ycbcr.1,
         )?);

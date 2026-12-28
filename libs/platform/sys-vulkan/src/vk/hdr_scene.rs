@@ -43,8 +43,8 @@ impl OutputStage {
     /// Creates an output stage for the unified HDR scene pass without eagerly
     /// compiling legacy `COLOR` or `DISPLAY` pipelines.
     pub(super) fn new_scene(canvas: &Canvas) -> Result<Self> {
-        let graphics = canvas.target.graphics.clone();
-        let Extent2D { width, height } = canvas.target.extent;
+        let graphics = canvas.graphics.clone();
+        let Extent2D { width, height } = canvas.extent;
         Ok(Self {
             light: None,
             codes: canvas
@@ -177,8 +177,17 @@ impl Paint<'_> {
 
 impl Canvas {
     fn begin_hdr_scene(&mut self, params: HdrSceneParams) -> Result<Paint<'_>> {
-        let graphics = self.target.graphics.clone();
-        let extent = self.target.extent;
+        if self.chain.is_empty()
+            && let Some(dropped) = self.target.take()
+            && let Some(hdr) = &mut self.hdr
+        {
+            hdr.forget_view(dropped.view);
+        }
+
+        self.sdr = None;
+
+        let graphics = self.graphics.clone();
+        let extent = self.extent;
         if self.hdr.is_none() {
             self.hdr = Some(OutputStage::new_scene(self)?);
         }

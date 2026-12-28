@@ -53,12 +53,12 @@ impl Paint<'_> {
             HdrScenePipeline::Fill
         };
 
-        let pipeline = self.canvas.target.graphics.hdr_scene_pipeline(kind)?;
+        let pipeline = self.canvas.graphics.hdr_scene_pipeline(kind)?;
 
         // SAFETY: `hdr_scene_pass` is active and `rgba` matches `FILL`'s vec4 push constant.
         unsafe {
             self.bind_pipeline(pipeline);
-            let graphics = &self.canvas.target.graphics;
+            let graphics = &self.canvas.graphics;
             let command = self.canvas.slot.command;
             (graphics.functions.push)(
                 command,
@@ -110,7 +110,7 @@ impl Paint<'_> {
             push.src_tf |= shaders::HDR_COLOR_DITHER;
         }
 
-        let graphics = &self.canvas.target.graphics;
+        let graphics = &self.canvas.graphics;
         let (pipeline, layout) = match ycbcr {
             Some(ycbcr) if ycbcr.bottom.is_some() => {
                 return Err(Error::other(
@@ -140,7 +140,7 @@ impl Paint<'_> {
         unsafe {
             self.bind_pipeline(pipeline);
             self.bind_set(layout, set);
-            let graphics = &self.canvas.target.graphics;
+            let graphics = &self.canvas.graphics;
             let command = self.canvas.slot.command;
             graphics.push_fragment(command, layout, &push);
             (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
@@ -217,7 +217,7 @@ impl Paint<'_> {
         }
 
         let opaque = opaque_texels && opacity >= 1.0 && !rounded;
-        let graphics = &canvas.target.graphics;
+        let graphics = &canvas.graphics;
         let (pipeline, layout) = match binding.ycbcr {
             Some(ycbcr) if ycbcr.bottom.is_some() => {
                 return Err(Error::other("bottom-sited Y'CbCr unsupported in HDR scene"));
@@ -292,7 +292,7 @@ impl Paint<'_> {
         unsafe {
             self.bind_pipeline(quad.pipeline);
             self.bind_set(quad.layout, quad.set);
-            let graphics = &self.canvas.target.graphics;
+            let graphics = &self.canvas.graphics;
             let command = self.canvas.slot.command;
             (graphics.functions.push)(
                 command,

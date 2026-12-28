@@ -121,7 +121,8 @@ impl Uploads<'_> {
                     }
                     (false, _) => whole_buffer,
                 };
-                let graphics = canvas.target.graphics.clone();
+
+                let graphics = canvas.graphics.clone();
                 let mut source = Texture::new(
                     graphics,
                     window.width,
@@ -153,7 +154,7 @@ impl Uploads<'_> {
         let target = match target {
             Some(target) => target,
             None => {
-                let graphics = canvas.target.graphics.clone();
+                let graphics = canvas.graphics.clone();
                 let target = Texture::target(graphics, width, height)?;
                 target.set_downscaled(spec.buffer);
                 target.initialize(canvas.slot.command, canvas.recording);
@@ -189,7 +190,7 @@ fn draw(
     scissors: &[Area],
 ) -> Result<()> {
     let recording = canvas.recording;
-    let graphics = canvas.target.graphics.clone();
+    let graphics = canvas.graphics.clone();
     let command = canvas.slot.command;
     let (width, height) = spec.physical;
     let extent = Extent2D { width, height };

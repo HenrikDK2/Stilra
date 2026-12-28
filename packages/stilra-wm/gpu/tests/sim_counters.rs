@@ -6,7 +6,7 @@ use wm_gpu::{Selection, area};
 fn scene(renderer: &mut wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>) -> Frame {
     sim_counters::take();
     let uploads = renderer.canvas.uploads().unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint
         .fill(area(Rect::new(0, 0, 64, 32)), [0., 0., 0., 1.])
         .unwrap();

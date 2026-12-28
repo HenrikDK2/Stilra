@@ -28,8 +28,16 @@ impl<S: Clone> Imports<S> {
         key: &ObjectId,
         now: u64,
     ) -> Option<Result<(S, usize), Miss>> {
-        match self.slots.get(key) {
-            Some(Slot::Imported { source, offset, .. }) => Some(Ok((source.clone(), *offset))),
+        match self.slots.get_mut(key) {
+            Some(Slot::Imported {
+                source,
+                offset,
+                last_used_ns,
+                ..
+            }) => {
+                *last_used_ns = now;
+                Some(Ok((source.clone(), *offset)))
+            }
             Some(Slot::InvalidLayout) => Some(Err(Miss::Layout)),
             Some(Slot::Refused(cause)) => {
                 let cause = *cause;

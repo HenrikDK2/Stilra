@@ -140,7 +140,7 @@ impl Uploads<'_> {
     /// # Ok(()) }
     /// ```
     pub fn probe_dependency_wait(&mut self) -> Result<()> {
-        let device = self.canvas.target.graphics.device.clone();
+        let device = self.canvas.graphics.device.clone();
         self.canvas.slot.probe_wait = Some(ProbeWait::new(device)?);
 
         Ok(())

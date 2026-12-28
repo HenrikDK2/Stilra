@@ -74,8 +74,8 @@ impl OutputStage {
     }
 
     fn new(canvas: &Canvas, direct: bool) -> Result<Self> {
-        let graphics = canvas.target.graphics.clone();
-        let Extent2D { width, height } = canvas.target.extent;
+        let graphics = canvas.graphics.clone();
+        let Extent2D { width, height } = canvas.extent;
 
         // Prepare the light pass and display overlays with the HDR target.
         // The first software pointer or veil can then use it immediately.
@@ -257,7 +257,7 @@ impl<'a> Paint<'a> {
             canvas.end_scene();
         } else {
             // SAFETY: the canvas pass began exactly one inline subpass.
-            unsafe { (canvas.target.graphics.functions.end_pass)(command) };
+            unsafe { (canvas.graphics.functions.end_pass)(command) };
             canvas.slot.gpu_boundary("gpu-hdr-scene");
         }
 
@@ -270,11 +270,11 @@ impl<'a> Paint<'a> {
             .as_ref()
             .filter(|_| canvas.scene_pass)
             .map(|scene| scene.storage.set);
-        let target_view = canvas.target.view;
+        let target_view = canvas.target.as_ref().map(|target| target.view);
         let stage = canvas.hdr.as_mut().expect("created above");
         stage.frame = match scene_set {
             Some(set) => set,
-            None => stage.select_target_view(target_view)?,
+            None => stage.select_target_view(target_view.expect("SDR pass allocated target"))?,
         };
 
         // The scene image stays in GENERAL; the target was not drawn this frame.
@@ -285,11 +285,11 @@ impl<'a> Paint<'a> {
             );
         }
 
-        let extent = canvas.target.extent;
+        let extent = canvas.extent;
         let direct = if direct {
             Some(canvas.begin_codes(None))
         } else {
-            let graphics = canvas.target.graphics.clone();
+            let graphics = canvas.graphics.clone();
             let stage = canvas.hdr.as_mut().expect("created above");
             if stage.light.is_none() {
                 let light =
@@ -369,7 +369,7 @@ impl Light<'_> {
         }
 
         let (pipeline, layout) = {
-            let graphics = &self.paint.canvas.target.graphics;
+            let graphics = &self.paint.canvas.graphics;
             let pipeline = graphics.output_pipeline(color_pipeline(self.direct.is_some()))?;
             (pipeline, graphics.layout)
         };
@@ -379,7 +379,7 @@ impl Light<'_> {
         unsafe {
             self.paint.bind_pipeline(pipeline);
             self.paint.bind_set(layout, set);
-            let graphics = &self.paint.canvas.target.graphics;
+            let graphics = &self.paint.canvas.graphics;
             let command = self.paint.canvas.slot.command;
             let transform = transform.seen_from(self.paint.canvas.origin);
             graphics.push_fragment(command, layout, &transform);

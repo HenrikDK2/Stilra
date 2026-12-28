@@ -288,7 +288,7 @@ fn hdr_scene_rejects_invalid_params_and_mismatched_passes() {
     assert!(uploads.set_hdr_scene(Some(bad)).is_err());
 
     // color_quad and submit_hdr_scene rejected on an SDR BGRA8 pass.
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     assert!(paint.hdr_scene_params().is_none());
     let pq_color = pq_to_hdr_color(203.0, 1000.0);
     assert!(

@@ -34,7 +34,7 @@ fn upload(canvas: &mut Canvas, size: Area, linear: bool, alpha: bool) {
         uploads.texture(1, size.width, size.height, alpha).unwrap();
     }
     uploads.write(1, size, &pixels(size), &[]).unwrap();
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
 }
 

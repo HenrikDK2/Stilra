@@ -96,7 +96,7 @@ impl Retention {
     }
 }
 
-fn surface_shown(state: &State, surface: &Surface) -> bool {
+pub(super) fn surface_shown(state: &State, surface: &Surface) -> bool {
     surface.rect.is_some()
         || surface.visual.is_some()
         || surface.captured
@@ -276,7 +276,7 @@ mod dma_tests {
                     },
                 )
                 .unwrap();
-            drop(uploads.paint().submit().unwrap());
+            drop(uploads.paint().unwrap().submit().unwrap());
         }
         canvas.reap_completed().unwrap();
         assert!(canvas.dmabuf_sampled(id));

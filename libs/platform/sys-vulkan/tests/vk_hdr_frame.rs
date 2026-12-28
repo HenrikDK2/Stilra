@@ -153,7 +153,7 @@ fn frame(canvas: &mut Canvas, (width, height): (u32, u32), variant: Variant, upl
         uploads.convert(1, 2, &color(3, 0)).unwrap();
     }
 
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(area, [0.; 4]).unwrap();
     if variant.scene {
         paint.blit(2, area, area, 1.).unwrap();
@@ -225,7 +225,7 @@ fn encoded_light_matches_the_light_image() {
         let baseline = canvas.dump_codes().unwrap().unwrap();
         let mut uploads = canvas.uploads().unwrap();
         uploads.write(1, full(width, height), &upload, &[]).unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         paint.overwrite(damage, [0.4, 0.2, 0.7, 1.]).unwrap();
         let mut light = if encoded {
             paint.light_encoded().unwrap()

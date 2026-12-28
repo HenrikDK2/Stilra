@@ -40,10 +40,10 @@ fn open_with(
 }
 
 fn run_hdr_frame(canvas: &mut Canvas, direct: bool) {
-    let area = full(canvas.target.extent.width, canvas.target.extent.height);
+    let area = full(canvas.extent.width, canvas.extent.height);
     let params = color();
     let uploads = canvas.uploads().unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(area, [0.3, 0.5, 0.7, 1.0]).unwrap();
     let mut light = if direct {
         paint.light_encoded().unwrap()
@@ -63,7 +63,9 @@ fn cached_target_view_sets_skip_descriptor_updates_when_rotating() {
     let Some(mut canvas) = open_canvas(32, 24) else {
         return eprintln!("skipped: no Vulkan device");
     };
-    let graphics = canvas.target.graphics.clone();
+
+    canvas.ensure_target().unwrap();
+    let graphics = canvas.graphics.clone();
     let second = super::super::OutputTarget::new(graphics, 32, 24).unwrap();
     canvas.chain = vec![None, Some(second)];
 
@@ -106,7 +108,7 @@ fn a_pq_output_prepares_the_path_it_has_not_used_between_frames() {
         };
 
         run_hdr_frame(&mut canvas, direct);
-        let graphics = canvas.target.graphics.clone();
+        let graphics = canvas.graphics.clone();
         assert!(graphics.has_built(used));
         assert!(!graphics.has_built(other), "one pipeline per frame");
 
@@ -122,7 +124,8 @@ fn an_sdr_output_never_builds_the_pq_paths() {
     let Some(canvas) = open_canvas(32, 24) else {
         return eprintln!("skipped: no Vulkan device");
     };
-    let graphics = canvas.target.graphics.clone();
+
+    let graphics = canvas.graphics.clone();
 
     for _ in 0..8 {
         graphics.prebuild_step();
@@ -189,14 +192,14 @@ fn consecutive_same_pipeline_quads_skip_redundant_binds() {
     let mut uploads = canvas.uploads().unwrap();
     uploads.texture(1, 8, 8, false).unwrap();
     uploads.write(1, area, &[128u8; 8 * 8 * 4], &[]).unwrap();
-    let fence = uploads.paint().submit().unwrap();
+    let fence = uploads.paint().unwrap().submit().unwrap();
     canvas.reap_completed().unwrap();
     drop(fence);
 
     // Three opaque fills + three identical blits should bind only 2 pipelines total.
     sim_counters::take();
     let uploads = canvas.uploads().unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     for x in [0, 8, 16] {
         paint
             .fill(Area { x, ..area }, [0.2, 0.3, 0.4, 1.0])

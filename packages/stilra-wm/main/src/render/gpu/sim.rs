@@ -59,7 +59,7 @@ mod tests {
 
     fn draw_fills(canvas: &mut Canvas, count: usize) {
         let uploads = canvas.uploads().unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         for _ in 0..count {
             paint
                 .fill(

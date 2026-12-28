@@ -13,16 +13,19 @@ use std::os::fd::OwnedFd;
 impl Canvas {
     /// Synchronous explicit dump. Normal presentation never maps the attachment.
     pub fn dump(&mut self) -> Result<Vec<u8>> {
-        if self.target.layout == Layout::Undefined {
+        let Some(target) = &self.target else {
+            return Err(Error::other("output has no submitted frame"));
+        };
+        if target.layout == Layout::Undefined {
             return Err(Error::other("output has no submitted frame"));
         }
 
         self.slot.wait()?;
 
-        let extent = self.target.extent;
+        let extent = self.extent;
         let size = extent.width as usize * extent.height as usize * BYTES_PER_CODE;
         let staging = Staging::readback(
-            self.target.graphics.clone(),
+            self.graphics.clone(),
             size,
             VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         )?;
@@ -35,8 +38,9 @@ impl Canvas {
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
         );
+        let image = self.target.as_ref().expect("checked above").image;
         self.record_download(
-            self.target.image,
+            image,
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             &staging,
             &[region_copy(0, 0, self.local(self.visible()))],
@@ -72,9 +76,9 @@ impl Canvas {
 
         self.slot.wait()?;
 
-        let extent = self.target.extent;
+        let extent = self.extent;
         let size = extent.width as usize * extent.height as usize * BYTES_PER_CODE;
-        let graphics = self.target.graphics.clone();
+        let graphics = self.graphics.clone();
         let staging = Staging::readback(graphics, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
 
         self.slot.begin()?;
@@ -109,9 +113,9 @@ impl Canvas {
 
         self.slot.wait()?;
 
-        let extent = self.target.extent;
+        let extent = self.extent;
         let size = extent.width as usize * extent.height as usize * BYTES_PER_CODE;
-        let graphics = self.target.graphics.clone();
+        let graphics = self.graphics.clone();
         let staging = Staging::readback(graphics, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
         self.slot.begin()?;
         let current = std::mem::replace(&mut self.current, index);

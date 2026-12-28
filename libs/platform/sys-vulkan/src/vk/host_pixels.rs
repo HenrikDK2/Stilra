@@ -258,7 +258,8 @@ impl Uploads<'_> {
             {
                 return Ok(false);
             }
-            match HostPixels::import(&canvas.target.graphics, pin, BUFFER_USAGE_TRANSFER_SRC) {
+
+            match HostPixels::import(&canvas.graphics, pin, BUFFER_USAGE_TRANSFER_SRC) {
                 Ok(pixels) => {
                     canvas.retired_pixels.extend(
                         canvas
@@ -284,7 +285,7 @@ impl Uploads<'_> {
         // SAFETY: the region is in bounds of the imported pages and the texture. The
         // canvas retains both until the submission completes.
         unsafe {
-            (canvas.target.graphics.functions.upload)(
+            (canvas.graphics.functions.upload)(
                 canvas.slot.command,
                 source.buffer(canvas.recording),
                 texture.image(canvas.recording),

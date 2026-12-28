@@ -106,7 +106,7 @@ impl Canvas {
             Some(staging) => staging,
             None => {
                 let capacity = bucket(size);
-                let graphics = self.target.graphics.clone();
+                let graphics = self.graphics.clone();
                 let staging = Staging::new(graphics, capacity, BUFFER_USAGE_TRANSFER_SRC)?;
 
                 // The mapping is handed out as initialized bytes.
@@ -253,7 +253,7 @@ impl Uploads<'_> {
             // SAFETY: disjoint rectangles lie in the texture and fit the buffer, which
             // `inflight` keeps alive until the frame completes.
             unsafe {
-                (canvas.target.graphics.functions.upload)(
+                (canvas.graphics.functions.upload)(
                     canvas.slot.command,
                     pending.staging.buffer,
                     texture.image(canvas.recording),

@@ -67,7 +67,7 @@ fn repeated_filter_updates_reuse_the_first_update_storage() {
             uploads.blur_into(1, image, FULL, spec).unwrap();
         }
         let result = uploads.cached(1, spec).unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         paint.blurred(&result, FULL).unwrap();
         let fence = paint.submit().unwrap();
         canvas.completed().unwrap();
@@ -108,7 +108,7 @@ fn later_updates_preserve_other_outputs_and_capture_patches() {
         }
         let second = uploads.cached(1, spec).unwrap();
         let third = uploads.cached(2, spec).unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         paint.blurred(&first, stripe(0)).unwrap();
         paint.blurred(&second, stripe(32)).unwrap();
         paint.blurred(&third, stripe(64)).unwrap();
@@ -156,7 +156,7 @@ fn recording_cancellation_and_cache_replacement_repaint_correctly() {
                 continue;
             }
             let result = uploads.cached(7, spec).unwrap();
-            let mut paint = uploads.paint();
+            let mut paint = uploads.paint().unwrap();
             paint.blurred(&result, area).unwrap();
             let fence = paint.submit().unwrap();
             canvas.completed().unwrap();
@@ -192,7 +192,7 @@ fn a_reused_cache_image_draws_like_a_new_one() {
         let image = layer.finish();
         uploads.blur_into(id, image, area, spec).unwrap();
         let result = uploads.cached(id, spec).unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         paint.blurred(&result, area).unwrap();
         let fence = paint.submit().unwrap();
         canvas.completed().unwrap();

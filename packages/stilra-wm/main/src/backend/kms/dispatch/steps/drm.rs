@@ -150,8 +150,18 @@ pub(super) fn complete_vblank_callback(
 }
 
 pub(super) fn complete_kms_staging(state: &mut State, frame_follows: bool) {
+    let extra =
+        (!frame_follows)
+            .then(|| {
+                state.render.gpu.as_ref().and_then(|gpu| {
+                    gpu.idle_import_deadline(state, stilra_sys::time::monotonic_ns())
+                })
+            })
+            .flatten();
     if let Some(gpu) = &mut state.render.gpu
-        && let Err(error) = gpu.core.staging_completed(&state.sync.poll, frame_follows)
+        && let Err(error) = gpu
+            .core
+            .staging_completed(&state.sync.poll, frame_follows, extra)
     {
         stilra_log::warn!("kms", "gpu staging idle timer: {error}");
     }

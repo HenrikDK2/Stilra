@@ -67,7 +67,7 @@ fn upload_linear_texture(renderer: &mut crate::gpu::Renderer, id: u32, pixels: &
             &[],
         )
         .unwrap();
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.reap_completed().unwrap();
 }
 

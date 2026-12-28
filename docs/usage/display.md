@@ -30,7 +30,7 @@ Bilinear filtering preserves 1/256-pixel crops, rounding once across transforms.
 
 Unsupported displays/GPUs/drivers use SDR. [Verify HDR](../development/testing.md); [HDR CLI](cli.md#desktop-commands).
 Auto HDR ignores covered content, respects cooldowns; scRGB keeps highlights.
-Pure HDR Vulkan composites windows, overlays, blur, fades and captures in 10-bpc Gamma 2.2 `hdr_scene` (`A2B10G10R10`) with PQ scanout and on-demand SDR capture; opaque SDR frames use Direct-to-PQ.
+Pure HDR composites in 10-bpc Gamma 2.2 `hdr_scene` (`A2B10G10R10`) with PQ scanout, lazy SDR targets (dropped in HDR) and on-demand SDR capture; opaque SDR frames use Direct-to-PQ.
 
 ## Color management
 
@@ -41,15 +41,15 @@ Wayland supports color descriptions.
 
 ## Animations
 
-`animations` controls transitions (`off` disables them). Reduced motion applies. Panels fade during login and lock.
+`animations` controls transitions (`off` disables them). Reduced motion applies. Panels fade during login/lock.
 
 ## Appearance
 
-Files, Properties, Task Manager (28 px, 7% visibility) and [panel](panel.md) blur live content using warm Vulkan backdrop caches; opaque windows hide wallpaper. Separate menus use `popover`; embedded menus stay opaque.
+Files, Properties, Task Manager (28 px, 7% visibility) and [panel](panel.md) blur live content with warm Vulkan backdrop caches; opaque windows hide wallpaper. Separate menus use `popover`; embedded menus stay opaque.
 
-`theme` sets positive and error colors and `glass` (default `#14161ced`). Opaque tints, unsupported blur or `frost = off` give solid backgrounds. Apps can override opacity, blur and frost. Files supports `translucent = no`.
+`theme` sets positive/error colors and `glass` (default `#14161ced`). Opaque tints, unsupported blur or `frost = off` give solid backgrounds. Apps override opacity, blur and frost; Files supports `translucent = no`.
 
-`wallpaper` supports fill, fit, center and tile. [Per-monitor resets](configuration.md#defaults) override shared settings. Random slideshows sample alternatives uniformly. Transitions keep displayed pixels stashed off-heap. Unreadable images use placeholders or solid colors. Without viewports, solids use shared memory. Panel [settings](configuration.md#defaults) control fonts. [Layout](../../libs/toolkit/font/src/layout.rs) is left-to-right only.
+`wallpaper` supports fill, fit, center and tile. [Per-monitor resets](configuration.md#defaults) override shared settings. Random slideshows sample uniformly. Transitions stash displayed pixels off-heap. Unreadable images use placeholders or solid colors. Without viewports, solids use SHM. Panel [settings](configuration.md#defaults) control fonts. [Layout](../../libs/toolkit/font/src/layout.rs) is left-to-right only.
 
 Image Viewer honors TIFF orientation and both PBM encodings.
 
@@ -61,6 +61,6 @@ Restart GTK after portal updates for grayscale smoothing.
 
 ## Updates and app buffers
 
-Hidden windows refresh for captures/previews only. Scaled uploads free CPU pixels. Resizing repeats cropped/video edges.
-KMS callbacks follow queuing. Repaint lead starts at 1 ms, grows on compose/GPU overruns, then decays. SHM buffers import if supported, else copy.
+Hidden windows refresh for captures/previews only, evicting idle DMA-BUF imports and SHM pins (re-importing on reveal). Scaled uploads free CPU pixels. Resizing repeats cropped/video edges.
+KMS callbacks follow queuing. Repaint lead starts at 1 ms, grows on overruns, decays. SHM buffers import when supported, else copy.
 Gauges: [trace format](../reference/trace.md).

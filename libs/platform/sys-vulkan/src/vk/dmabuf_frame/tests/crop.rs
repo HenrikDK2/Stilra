@@ -38,7 +38,7 @@ fn rounded_crop_matches_blit_and_foreign_devices_are_refused() {
     for rounded in [false, true] {
         let mut uploads = canvas.uploads().unwrap();
         uploads.dmabuf(7, &texture, draw()).unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         if rounded {
             paint
                 .rounded(
@@ -96,7 +96,7 @@ fn cropped_nearest_dmabuf_padding_matches_every_interpolated_column() {
         )
         .unwrap();
 
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     let image = Area {
         x: 0,
         y: 4,

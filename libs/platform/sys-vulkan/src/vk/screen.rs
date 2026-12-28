@@ -3,7 +3,8 @@
 //! One canvas serves several monitors in turn: textures, effects and the command slot are
 //! shared, the images a monitor shows are its own. Callers use one coordinate system for
 //! the whole desktop; [`Canvas::local`] translates to pixels of the current images.
-use super::ffi::{BufferImageCopy, Offset3D};
+use super::canvas::validate_extent;
+use super::ffi::{BufferImageCopy, Extent2D, Offset3D};
 use super::mirror::Mirror;
 use super::output_stage::OutputStage;
 use super::readback::Readback;
@@ -18,7 +19,8 @@ mod tests;
 pub struct Screen {
     /// Desktop coordinate of its top-left pixel.
     origin: (i32, i32),
-    target: OutputTarget,
+    extent: Extent2D,
+    target: Option<OutputTarget>,
     chain: Vec<Option<OutputTarget>>,
     pq_chain: Vec<OutputTarget>,
     current: usize,
@@ -38,11 +40,12 @@ impl Screen {
 impl Canvas {
     /// Images for the monitor that shows `area` of the desktop.
     pub fn new_screen(&self, area: Area) -> Result<Screen> {
-        let graphics = self.target.graphics.clone();
+        let extent = validate_extent(area.width, area.height)?;
 
         Ok(Screen {
             origin: (area.x, area.y),
-            target: OutputTarget::new(graphics, area.width, area.height)?,
+            extent,
+            target: None,
             chain: Vec::new(),
             pq_chain: Vec::new(),
             current: 0,
@@ -59,6 +62,7 @@ impl Canvas {
         use std::mem::swap;
 
         swap(&mut self.origin, &mut screen.origin);
+        swap(&mut self.extent, &mut screen.extent);
         swap(&mut self.target, &mut screen.target);
         swap(&mut self.chain, &mut screen.chain);
         swap(&mut self.pq_chain, &mut screen.pq_chain);
@@ -85,7 +89,7 @@ impl Canvas {
 
     /// The part of the desktop the current images show.
     pub(super) fn visible(&self) -> Area {
-        let extent = self.target.extent;
+        let extent = self.extent;
 
         Area {
             x: self.origin.0,

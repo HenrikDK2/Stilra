@@ -26,7 +26,7 @@ fn gpu_scaled(
         .shadow_target(2, target.width, target.height)
         .unwrap();
     uploads.convert(1, 2, color).unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(target, [0.; 4]).unwrap();
     paint.blit(2, target, target, 1.).unwrap();
     drop(paint.submit().unwrap());
@@ -222,7 +222,7 @@ fn a_scaled_ten_bit_shadow_picks_the_texels_of_the_cpu_path() {
             .unwrap();
         let color = transform(&pq(), false, false, default_white).stepped(target);
         uploads.convert(1, 2, &color).unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         paint.overwrite(target, [0.; 4]).unwrap();
         paint.blit(2, target, target, 1.).unwrap();
         drop(paint.submit().unwrap());

@@ -51,7 +51,7 @@ impl Canvas {
             |t| &mut t.import,
             || {
                 pixels.pin().and_then(|pin| {
-                    HostPixels::import(&self.target.graphics, &pin, BUFFER_USAGE_TRANSFER_DST).ok()
+                    HostPixels::import(&self.graphics, &pin, BUFFER_USAGE_TRANSFER_DST).ok()
                 })
             },
         );
@@ -82,13 +82,7 @@ impl Canvas {
         self.slot.wait()?;
         let staging = observer.measure(
             |t| &mut t.staging,
-            || {
-                Staging::readback(
-                    self.target.graphics.clone(),
-                    out.len(),
-                    BUFFER_USAGE_TRANSFER_DST,
-                )
-            },
+            || Staging::readback(self.graphics.clone(), out.len(), BUFFER_USAGE_TRANSFER_DST),
         )?;
         let staging = Destination::Staging(staging);
         if let Destination::Staging(result) = self.download_texture(texture, staging, observer)? {
@@ -194,7 +188,7 @@ impl Canvas {
             },
         );
 
-        let functions = &self.target.graphics.functions;
+        let functions = &self.graphics.functions;
 
         // SAFETY: recorded outside a pass on the owning queue; the texture stays in
         // GENERAL, and the packed rectangle fills the readback buffer.

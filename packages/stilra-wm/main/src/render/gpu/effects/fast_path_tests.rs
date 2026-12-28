@@ -216,7 +216,7 @@ fn render_stack(
     let (backdrops, refiltered) =
         prepare_for_frame(state, hdr_params, &mut uploads, caches).unwrap();
     let backdrop_count = backdrops.len();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     let region = Rect::new(0, 0, 96, 48);
 
     if paint_whole {

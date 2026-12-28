@@ -11,7 +11,7 @@ impl Paint<'_> {
 
         self.set_area(area, area)?;
 
-        let graphics = &self.canvas.target.graphics;
+        let graphics = &self.canvas.graphics;
         let pipeline = if rgba[3] == 1.0 {
             graphics.opaque[FILL_PIPELINE]
         } else {
@@ -21,7 +21,7 @@ impl Paint<'_> {
         // SAFETY: pass is active, push matches FILL's fragment-stage vec4.
         unsafe {
             self.bind_pipeline(pipeline);
-            let graphics = &self.canvas.target.graphics;
+            let graphics = &self.canvas.graphics;
             let functions = &graphics.functions;
             let command = self.canvas.slot.command;
             (functions.push)(

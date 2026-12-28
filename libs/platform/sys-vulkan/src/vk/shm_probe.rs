@@ -63,10 +63,7 @@ impl Canvas {
             )
         })?;
 
-        let mut scratch = step(
-            "import",
-            Canvas::new(self.target.graphics.clone(), WIDTH, HEIGHT),
-        )?;
+        let mut scratch = step("import", Canvas::new(self.graphics.clone(), WIDTH, HEIGHT))?;
         let source = step(
             "import",
             scratch.import_shm_source(range.dmabuf.as_fd(), range.len),
@@ -89,7 +86,7 @@ impl Canvas {
                     return Err(Error::other("layout refused"));
                 }
 
-                drop(uploads.paint().submit()?);
+                drop(uploads.paint()?.submit()?);
                 scratch.completed()
             })(),
         )?;

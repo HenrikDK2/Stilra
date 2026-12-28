@@ -142,7 +142,8 @@ fn render(
     if !changed {
         check_scratch(backdrops[&state.surfaces[1].id]);
     }
-    let mut paint = uploads.paint();
+
+    let mut paint = uploads.paint().unwrap();
     scene::paint_whole(state, &mut paint, &backdrops, Rect::new(0, 0, 96, 48)).unwrap();
     drop(paint.submit().unwrap());
     caches.recycle(backdrops);

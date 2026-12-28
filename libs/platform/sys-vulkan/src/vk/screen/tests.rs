@@ -48,7 +48,7 @@ fn frame(canvas: &mut Canvas, shown: Area) -> (Vec<u8>, Vec<u8>) {
     uploads
         .mirror_output(false, std::iter::once(shown))
         .unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(shown, [0.1, 0.4, 0.7, 1.]).unwrap();
     let image = area(32, 4, 16, 16);
     paint.blit(TEXTURE, image, clip(image, shown), 1.).unwrap();
@@ -132,7 +132,7 @@ fn hdr_frame(canvas: &mut Canvas, shown: Area, encoded: bool) -> Vec<u8> {
     uploads
         .write(TEXTURE, area(0, 0, 16, 16), &pixels, &[])
         .unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(shown, [0.3, 0.5, 0.7, 1.]).unwrap();
     let mut light = if encoded {
         paint.light_encoded().unwrap()
@@ -228,7 +228,7 @@ fn a_draw_outside_the_monitor_is_refused() {
     };
     let mut other = canvas.new_screen(RIGHT).unwrap();
     canvas.swap_screen(&mut other);
-    let mut paint = canvas.uploads().unwrap().paint();
+    let mut paint = canvas.uploads().unwrap().paint().unwrap();
 
     assert!(paint.overwrite(LEFT, [0.; 4]).is_err());
     assert!(paint.fill(area(0, 0, 4, 4), [0.; 4]).is_err());
@@ -241,8 +241,10 @@ fn scanout_images_do_not_keep_the_size_of_the_last_monitor() {
     let Some(mut canvas) = open(LEFT.width, LEFT.height) else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     // As `make_scanout` leaves them, without export, which the software renderer lacks.
-    let graphics = canvas.target.graphics.clone();
+    canvas.ensure_target().unwrap();
+    let graphics = canvas.graphics.clone();
     let second = OutputTarget::new(graphics, LEFT.width, LEFT.height).unwrap();
     canvas.chain = vec![None, Some(second)];
 
@@ -263,7 +265,7 @@ fn timed_out_screen_is_retained_until_completion() {
     };
 
     let mut screen = canvas.new_screen(RIGHT).unwrap();
-    let graphics = canvas.target.graphics.clone();
+    let graphics = canvas.graphics.clone();
     drop(canvas.begin().unwrap().submit().unwrap());
     canvas.swap_screen(&mut screen);
     let before = Rc::strong_count(&graphics);

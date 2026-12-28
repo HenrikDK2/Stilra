@@ -352,3 +352,5 @@ impl<S> Slot<S> {
         }
     }
 }
+
+mod idle;

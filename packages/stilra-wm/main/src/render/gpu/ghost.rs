@@ -120,7 +120,7 @@ fn remapping_during_close_keeps_both_snapshots() {
     let mut canvas = Canvas::new(graphics, 24, 24).unwrap();
     let mut uploads = canvas.uploads().unwrap();
     upload_ghosts(&state, &mut uploads).unwrap();
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
 
     let ids = [0, 1].map(|index| ghost_texture(ghosts[index].snapshot));

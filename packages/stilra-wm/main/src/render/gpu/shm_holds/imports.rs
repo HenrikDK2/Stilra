@@ -26,6 +26,10 @@ use wayland_server::backend::{ClientId, ObjectId};
 
 /// Images below this copy on the CPU: the copy costs less than holding the buffer.
 const MIN_BYTES: u64 = 64 << 10;
+/// Idle time (1 s) before an off-workspace surface's pinned SHM udmabuf import evicts.
+const OFF_WORKSPACE_IDLE_NS: u64 = 1_000_000_000;
+/// Idle time (3 s) before a visible quiet surface's pinned SHM udmabuf import evicts.
+const VISIBLE_IDLE_NS: u64 = 3_000_000_000;
 /// Caps on what clients pin. An import is a Vulkan buffer and a memory object beside
 /// its pages; a client is a connection, so the totals are what bounds the compositor.
 const LIMITS: Limits = Limits {
@@ -48,6 +52,10 @@ enum Slot<S> {
         client: ClientId,
         /// Pinned bytes, charged to `client`.
         len: u64,
+        /// Surface id that last held this buffer, if known.
+        surface: Option<u32>,
+        /// Monotonic timestamp (ns) when this import was created or last used.
+        last_used_ns: u64,
     },
     /// The kernel or the device refused it, for this reason; it copies on the CPU for good.
     Refused(Cause),
@@ -186,10 +194,97 @@ impl<S: Clone> Imports<S> {
                 offset,
                 client,
                 len,
+                surface: None,
+                last_used_ns: now,
             },
         );
 
         Ok((source, offset))
+    }
+
+    /// Associates an active import with `surface_id` and refreshes its idle timestamp.
+    pub(super) fn touch_surface(&mut self, key: &ObjectId, surface_id: u32, now: u64) {
+        if let Some(Slot::Imported {
+            surface,
+            last_used_ns,
+            ..
+        }) = self.slots.get_mut(key)
+        {
+            *surface = Some(surface_id);
+            *last_used_ns = now;
+        }
+    }
+
+    /// Whether any `wl_buffer` currently holds a pinned udmabuf import.
+    pub(super) fn has_imported(&self) -> bool {
+        self.slots
+            .values()
+            .any(|slot| matches!(slot, Slot::Imported { .. }))
+    }
+
+    /// Evicts idle and off-workspace `Slot::Imported` udmabuf pins, releasing their
+    /// pin budget while leaving `wl_buffer` eligible for re-import on future commits.
+    /// Returns the remaining wait until the next non-pending import expires, if any.
+    pub(super) fn purge_idle(
+        &mut self,
+        now: u64,
+        is_shown: impl Fn(u32) -> bool,
+        is_pending: impl Fn(&ObjectId) -> bool,
+    ) -> Option<u64> {
+        let mut evicted = Vec::new();
+        let mut next_deadline: Option<u64> = None;
+
+        for (key, slot) in &self.slots {
+            let Slot::Imported {
+                surface,
+                last_used_ns,
+                ..
+            } = slot
+            else {
+                continue;
+            };
+
+            if is_pending(key) {
+                continue;
+            }
+
+            let timeout = idle_timeout(*surface, &is_shown);
+            let deadline = last_used_ns.saturating_add(timeout);
+            if now >= deadline {
+                evicted.push(key.clone());
+            } else {
+                next_deadline = Some(next_deadline.map_or(deadline, |min| min.min(deadline)));
+            }
+        }
+
+        for key in evicted {
+            if let Some(Slot::Imported { client, len, .. }) = self.slots.remove(&key) {
+                self.budget.release(&client, len);
+            }
+        }
+
+        next_deadline.map(|deadline| deadline.saturating_sub(now))
+    }
+
+    /// Earliest monotonic deadline when a non-pending pinned SHM import can be evicted.
+    pub(super) fn next_idle_deadline(
+        &self,
+        is_shown: impl Fn(u32) -> bool,
+        is_pending: impl Fn(&ObjectId) -> bool,
+    ) -> Option<u64> {
+        self.slots
+            .iter()
+            .filter_map(|(key, slot)| match slot {
+                Slot::Imported {
+                    surface,
+                    last_used_ns,
+                    ..
+                } if !is_pending(key) => {
+                    Some(last_used_ns.saturating_add(idle_timeout(*surface, &is_shown)))
+                }
+                _ => None,
+            })
+            .min()
     }
 
     /// Drops the largest import of `client` and its pin. A frame still copying from
@@ -219,6 +314,14 @@ impl<S: Clone> Imports<S> {
         if let Some(Slot::Imported { client, len, .. }) = self.slots.remove(buffer) {
             self.budget.release(&client, len);
         }
+    }
+}
+
+fn idle_timeout(surface: Option<u32>, is_shown: &impl Fn(u32) -> bool) -> u64 {
+    if surface.is_some_and(|id| !is_shown(id)) {
+        OFF_WORKSPACE_IDLE_NS
+    } else {
+        VISIBLE_IDLE_NS
     }
 }
 

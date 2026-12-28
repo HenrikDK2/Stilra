@@ -68,7 +68,7 @@ fn draw(canvas: &mut Canvas, event: Event, partial: bool) -> Vec<u8> {
             .unwrap();
     }
 
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     if !partial {
         paint.overwrite(OUTPUT, [0., 0., 0., 1.]).unwrap();
     }

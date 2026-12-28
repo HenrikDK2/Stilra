@@ -43,7 +43,7 @@ fn submit(canvas: &mut Canvas, commit: bool) {
         );
     }
 
-    let paint = uploads.paint();
+    let paint = uploads.paint().unwrap();
     drop(paint.submit().unwrap());
     canvas.completed().unwrap();
 }
@@ -68,7 +68,7 @@ fn staged_rows_preserve_stride_offsets_and_solid_overrides() {
     let mut uploads = canvas.uploads().unwrap();
     uploads.texture(ID, WIDTH, HEIGHT, true).unwrap();
     uploads.write(ID, full(), &expected, &[]).unwrap();
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
 
     let mut uploads = canvas.uploads().unwrap();
@@ -105,7 +105,7 @@ fn staged_rows_preserve_stride_offsets_and_solid_overrides() {
         .unwrap();
     expected[15 * row + 12..15 * row + 40].fill(99);
 
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
     let mut actual = vec![0; expected.len()];
     canvas.read_texture(ID, &mut actual).unwrap();
@@ -304,7 +304,7 @@ fn clipped_and_fragmented_staged_uploads_keep_exact_pixels() {
         assert_eq!(actual, expected, "pending commit overlay");
         let mut uploads = canvas.uploads().unwrap();
         assert!(uploads.apply_commits(ID).unwrap());
-        drop(uploads.paint().submit().unwrap());
+        drop(uploads.paint().unwrap().submit().unwrap());
         canvas.completed().unwrap();
         canvas.read_texture(ID, &mut actual).unwrap();
         assert_eq!(actual, expected, "submitted commit pixels");

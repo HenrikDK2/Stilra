@@ -109,6 +109,66 @@ impl Renderer {
     }
 }
 
+impl super::Holds {
+    /// Evicts idle and off-workspace `ShmSource` udmabuf pins and returns the remaining
+    /// wait until the next non-pending pin expires, if any.
+    pub(in crate::render::gpu) fn purge_idle(&mut self, state: &State, now: u64) -> Option<u64> {
+        if !self.imports.has_imported() {
+            return None;
+        }
+
+        let shown = shown_surfaces(state);
+        let pending = pending_buffers(&self.pending);
+
+        self.imports.purge_idle(
+            now,
+            |id| shown.binary_search(&id).is_ok(),
+            |key| pending.contains(key),
+        )
+    }
+
+    /// Earliest monotonic deadline when a non-pending pinned SHM import can be evicted.
+    pub(in crate::render::gpu) fn next_idle_deadline(&self, state: &State) -> Option<u64> {
+        if !self.imports.has_imported() {
+            return None;
+        }
+
+        let shown = shown_surfaces(state);
+        let pending = pending_buffers(&self.pending);
+
+        self.imports.next_idle_deadline(
+            |id| shown.binary_search(&id).is_ok(),
+            |key| pending.contains(key),
+        )
+    }
+}
+
+fn shown_surfaces(state: &State) -> Vec<u32> {
+    let mut ids: Vec<u32> = state
+        .surfaces
+        .iter()
+        .filter(|surface| crate::render::gpu::retention::surface_shown(state, surface))
+        .map(|surface| surface.id)
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+fn pending_buffers(
+    pending: &std::collections::HashMap<u32, stilra_sys_dmabuf::shm_dmabuf::Pending<Held, Rect>>,
+) -> std::collections::HashSet<ObjectId> {
+    use wayland_server::Resource;
+
+    if pending.is_empty() {
+        return std::collections::HashSet::new();
+    }
+
+    pending
+        .values()
+        .filter_map(|hold| hold.held().map(|held| held.attachment.buffer().id()))
+        .collect()
+}
+
 impl State {
     /// A shm `wl_buffer` was destroyed.
     pub(crate) fn forget_shm_import(&mut self, buffer: &ObjectId) {

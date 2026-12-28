@@ -98,8 +98,14 @@ impl<C: stilra_sys_vulkan_api::vk::RenderCanvas> Renderer<C> {
     }
 
     /// Arms or updates the idle staging trim timer after a KMS flip completes.
-    pub fn staging_completed(&mut self, poll: &Poll, frame_follows: bool) -> Result<()> {
-        self.staging.completed(poll, frame_follows, &self.canvas)
+    pub fn staging_completed(
+        &mut self,
+        poll: &Poll,
+        frame_follows: bool,
+        extra_deadline: Option<u64>,
+    ) -> Result<()> {
+        self.staging
+            .completed(poll, frame_follows, &self.canvas, extra_deadline)
     }
 
     /// The capture fence signalled: notes when, for pacing and the profiler.

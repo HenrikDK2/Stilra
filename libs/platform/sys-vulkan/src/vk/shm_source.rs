@@ -164,7 +164,7 @@ impl Canvas {
         dmabuf: BorrowedFd<'_>,
         len: u64,
     ) -> std::result::Result<ShmSource, ShmFailure> {
-        let graphics = self.target.graphics.clone();
+        let graphics = self.graphics.clone();
         let device = &graphics.device;
 
         injected(Step::VkCaps)?;
@@ -306,7 +306,7 @@ impl Uploads<'_> {
         // SAFETY: the region is in bounds of the imported pages and the texture. The
         // canvas retains both until the submission completes.
         unsafe {
-            (canvas.target.graphics.functions.upload)(
+            (canvas.graphics.functions.upload)(
                 canvas.slot.command,
                 source.0.buffer,
                 texture.image(canvas.recording),

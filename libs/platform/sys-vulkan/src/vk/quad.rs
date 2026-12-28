@@ -169,7 +169,7 @@ impl Paint<'_> {
             canvas.slot.gpu_surface_boundary("gpu-scene-surface", id);
         }
 
-        let graphics = &canvas.target.graphics;
+        let graphics = &canvas.graphics;
         let index = if rounded {
             ROUNDED_PIPELINE
         } else {
@@ -245,7 +245,7 @@ impl Paint<'_> {
         unsafe {
             self.bind_pipeline(quad.pipeline);
             self.bind_set(quad.layout, quad.set);
-            let functions = &self.canvas.target.graphics.functions;
+            let functions = &self.canvas.graphics.functions;
             let cmd = self.canvas.slot.command;
             (functions.push)(cmd, quad.layout, STAGE_FRAGMENT, 0, len as u32, ptr);
 

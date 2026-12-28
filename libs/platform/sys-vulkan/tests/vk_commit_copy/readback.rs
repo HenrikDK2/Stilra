@@ -86,7 +86,8 @@ fn unused_textures_release_on_removal_and_resize() {
         assert!(uploads.texture(id, WIDTH, HEIGHT, true).unwrap());
         uploads.write(id, full(), &base_pixels(), &[]).unwrap();
     }
-    drop(uploads.paint().submit().unwrap());
+
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
     canvas.commit_reserve(ID, full()).unwrap().fill(42);
 
@@ -104,7 +105,7 @@ fn unused_textures_release_on_removal_and_resize() {
     let replacement = vec![117; (half.width * half.height * 4) as usize];
     uploads.write(resized, half, &replacement, &[]).unwrap();
     assert!(uploads.apply_commits(ID).unwrap());
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
 
     assert_eq!(canvas.texture_counts(), (2, 0));
     assert_eq!(canvas.memory().retired_textures, 0);
@@ -126,7 +127,7 @@ fn same_frame_draw_keeps_replaced_texture_alive() {
     let mut uploads = canvas.uploads().unwrap();
     assert!(uploads.texture(ID, WIDTH, HEIGHT, true).unwrap());
     uploads.write(ID, full(), &red, &[]).unwrap();
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
 
     let mut uploads = canvas.uploads().unwrap();
@@ -137,7 +138,7 @@ fn same_frame_draw_keeps_replaced_texture_alive() {
     assert!(uploads.texture(ID, WIDTH, HEIGHT, true).unwrap());
     let blue = [255, 0, 0, 255].repeat((WIDTH * HEIGHT) as usize);
     uploads.write(ID, full(), &blue, &[]).unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.layer_image(&image, full(), 1.).unwrap();
     drop(paint.submit().unwrap());
 
@@ -175,7 +176,8 @@ fn replacing_a_host_import_releases_only_completed_copies() {
         eprintln!("skipped: no Vulkan host-pointer import");
         return;
     }
-    drop(uploads.paint().submit().unwrap());
+
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
 
     let mut left = PixelMemory::new(bytes);
@@ -211,7 +213,7 @@ fn replacing_a_host_import_releases_only_completed_copies() {
         left.resize(bytes * 2).is_err(),
         "recorded copy still owns the import"
     );
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
     canvas.reap_completed().unwrap();
     left.resize(bytes * 2)
@@ -241,7 +243,7 @@ fn downscaled_commits_use_source_bounds_and_upload_through_the_source() {
     uploads
         .downscale(ID, spec, |u| u.write(ID, full(), &base_pixels(), &[]))
         .unwrap();
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
 
     let edge = Area {
@@ -277,7 +279,7 @@ fn downscaled_commits_use_source_bounds_and_upload_through_the_source() {
                 Ok(())
             })
             .unwrap();
-        drop(uploads.paint().submit().unwrap());
+        drop(uploads.paint().unwrap().submit().unwrap());
         canvas.completed().unwrap();
         let mut actual = vec![0; pixels.len()];
         canvas.read_texture(ID, &mut actual).unwrap();
@@ -294,7 +296,7 @@ fn downscaled_commits_use_source_bounds_and_upload_through_the_source() {
             Ok(())
         })
         .unwrap();
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
     assert!(!canvas.commit_pending(ID));
 }

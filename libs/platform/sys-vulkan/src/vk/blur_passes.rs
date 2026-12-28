@@ -32,7 +32,7 @@ impl Uploads<'_> {
         let horizontal = self.horizontal(Input::Layer(layer), first, size, spec)?;
 
         let canvas = &mut *self.canvas;
-        let graphics = canvas.target.graphics.clone();
+        let graphics = canvas.graphics.clone();
         let image =
             canvas
                 .effects
@@ -74,7 +74,7 @@ impl Uploads<'_> {
 
         let (first, last) = spec.cells(area);
         let size = [last[0] - first[0] + 1, last[1] - first[1] + 1];
-        let graphics = self.canvas.target.graphics.clone();
+        let graphics = self.canvas.graphics.clone();
 
         let fresh = self.canvas.effects.cache(&graphics, id, first, size)?;
         let cache = self.canvas.effects.cached_mut(id).expect("just allocated");
@@ -187,7 +187,7 @@ impl Uploads<'_> {
         let (source, src_origin, src_size) = self.cells(layer, first, size, spec)?;
         let rows = [size[0], size[1] + 2 * spec.reach];
         let canvas = &mut *self.canvas;
-        let graphics = canvas.target.graphics.clone();
+        let graphics = canvas.graphics.clone();
         let image =
             canvas
                 .effects
@@ -246,7 +246,7 @@ impl Uploads<'_> {
 
         let origin = [first[0] - spec.reach, first[1] - spec.reach];
         let cells = [size[0] + 2 * spec.reach, size[1] + 2 * spec.reach];
-        let graphics = canvas.target.graphics.clone();
+        let graphics = canvas.graphics.clone();
         let image =
             canvas
                 .effects
@@ -317,7 +317,7 @@ fn record(
     push: &shaders::Blur,
     stage: Stage,
 ) {
-    let graphics = &canvas.target.graphics;
+    let graphics = &canvas.graphics;
     let functions = &graphics.functions;
     let command = canvas.slot.command;
 

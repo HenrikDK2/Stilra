@@ -11,7 +11,7 @@ pub use stilra_sys_vulkan_api::vk::{CanvasMemory, HeapMemory, TextureMemory};
 impl Canvas {
     /// Create an independent offscreen attachment on the canvas device.
     pub fn offscreen_target(&self, width: u32, height: u32) -> std::io::Result<OutputTarget> {
-        OutputTarget::new(self.target.graphics.clone(), width, height)
+        OutputTarget::new(self.graphics.clone(), width, height)
     }
 
     /// Sample retained renderer storage without allocating or waiting for the queue.
@@ -28,7 +28,10 @@ impl Canvas {
             .sum();
 
         CanvasMemory {
-            canvas: self.target.allocation_bytes,
+            canvas: self
+                .target
+                .as_ref()
+                .map_or(0, OutputTarget::allocation_bytes),
             swapchain: swapchain
                 .map(|target: &OutputTarget| target.allocation_bytes)
                 .sum(),
@@ -67,7 +70,7 @@ impl Canvas {
 
     /// Query the driver's current usage and budget estimates for supported heaps.
     pub fn heap_memory(&self) -> impl Iterator<Item = HeapMemory> {
-        let device = &self.target.graphics.device;
+        let device = &self.graphics.device;
         let mut budget = PhysicalDeviceMemoryBudgetProperties::default();
         let mut properties = MemoryProperties {
             p_next: from_mut(&mut budget).cast(),

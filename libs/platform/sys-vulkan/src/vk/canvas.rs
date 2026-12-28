@@ -36,9 +36,14 @@ pub use stilra_sys_vulkan_api::vk::Area;
 /// Fields drop in order: drain the command slot before freeing referenced resources.
 pub struct Canvas {
     pub(super) slot: Submission,
+    pub(super) graphics: Rc<QuadPipelines>,
+    /// Output pixel dimensions of the current screen.
+    pub(super) extent: Extent2D,
     /// Desktop coordinate of the target's top-left pixel; nonzero on a second monitor.
     pub(super) origin: (i32, i32),
-    pub(super) target: OutputTarget,
+    /// Lazy private BGRA8 attachment or active SDR scanout image (`chain[current]`).
+    /// `None` until the first SDR draw pass, and dropped in HDR (`XR30` / unified HDR scene).
+    pub(super) target: Option<OutputTarget>,
     pub(super) effects: EffectImages,
     /// Scanout swapchain: the other targets, by index; `target` is `chain[current]`,
     /// whose slot is empty. Empty for a single headless target.
@@ -93,24 +98,30 @@ pub struct Canvas {
     pub(super) hdr_sdr_captured: bool,
 }
 
+pub(super) use resize::validate_extent;
+
 impl Canvas {
     /// The device this canvas renders on, for sharing with other users of the GPU.
     pub fn device(&self) -> &Rc<super::Device> {
-        &self.target.graphics.device
+        &self.graphics.device
     }
 
     /// Whether `sim_counters` instrumentation is active on this canvas.
     pub fn sim_counters_active(&self) -> bool {
-        self.target.graphics.instrumented
+        self.graphics.instrumented
     }
 
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
+        let extent = validate_extent(width, height)?;
+
         Ok(Self {
             slot: Submission::new(graphics.clone())?,
-            origin: (0, 0),
             uploads: UploadRing::new(&graphics)?,
+            graphics,
+            extent,
+            origin: (0, 0),
             commits: CommitCopies::default(),
-            target: OutputTarget::new(graphics, width, height)?,
+            target: None,
             effects: EffectImages::default(),
             chain: Vec::new(),
             pq_chain: Vec::new(),
@@ -180,14 +191,14 @@ impl Canvas {
 
         // opt-switch: owner=lead since=2026-12-17
         if stilra_sys::opt!("vk-pipeline-prebuild") {
-            self.target.graphics.prebuild_step();
+            self.graphics.prebuild_step();
         }
 
         Ok(())
     }
 
     pub fn begin(&mut self) -> Result<Paint<'_>> {
-        Ok(self.uploads()?.paint())
+        self.uploads()?.paint()
     }
 
     pub fn uploads(&mut self) -> Result<Uploads<'_>> {
@@ -237,38 +248,41 @@ impl Canvas {
         );
     }
 
-    pub(super) fn begin_pass(&mut self) -> Paint<'_> {
+    pub(super) fn begin_pass(&mut self) -> Result<Paint<'_>> {
+        self.ensure_target()?;
         self.flush_uploads();
 
         // Serialize preserved attachment data with prior rendering.
         self.enter_attachment();
 
+        let framebuffer = self.target.as_ref().expect("allocated above").framebuffer;
         let pass = RenderPassBeginInfo {
-            render_pass: self.target.graphics.pass,
-            framebuffer: self.target.framebuffer,
+            render_pass: self.graphics.pass,
+            framebuffer,
             render_area: Rect2D {
                 offset: Offset2D::default(),
-                extent: self.target.extent,
+                extent: self.extent,
             },
             ..Default::default()
         };
 
         // SAFETY: render area lies within framebuffer; render pass uses LOAD and no clears.
         unsafe {
-            (self.target.graphics.functions.begin_pass)(
+            (self.graphics.functions.begin_pass)(
                 self.slot.command,
                 &pass,
                 VK_SUBPASS_CONTENTS_INLINE,
             )
         };
 
-        let (origin, extent) = (self.origin, self.target.extent);
-        Paint::new(self, origin, extent)
+        let (origin, extent) = (self.origin, self.extent);
+        Ok(Paint::new(self, origin, extent))
     }
 
     /// Records a full memory barrier moving the attachment between layouts.
     pub(super) fn transition(&self, old_layout: u32, new_layout: u32) {
-        self.transition_image(self.target.image, old_layout, new_layout);
+        let image = self.target.as_ref().expect("SDR target allocated").image;
+        self.transition_image(image, old_layout, new_layout);
     }
 
     pub(super) fn transition_image(&self, image: Handle, old_layout: u32, new_layout: u32) {
@@ -294,7 +308,7 @@ impl Canvas {
 
         // SAFETY: barriers occur outside render passes on the owning graphics
         // queue, and callers pass the attachment's current layout.
-        unsafe { record_image_barrier(&self.target.graphics, self.slot.command, &barrier) };
+        unsafe { record_image_barrier(&self.graphics, self.slot.command, &barrier) };
     }
 }
 
@@ -319,7 +333,7 @@ impl Paint<'_> {
         let canvas = self.canvas;
 
         // SAFETY: begin entered exactly one inline subpass.
-        unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
+        unsafe { (canvas.graphics.functions.end_pass)(canvas.slot.command) };
         canvas.slot.gpu_boundary("gpu-scene");
 
         canvas.submit_frame()
@@ -342,8 +356,8 @@ impl Canvas {
         if !self.hdr_scene_pass {
             self.leave_attachment();
         }
-        self.dmabufs
-            .release(&self.target.graphics, self.slot.command);
+
+        self.dmabufs.release(&self.graphics, self.slot.command);
 
         let (waits, stages) = self.dmabufs.waits();
         let result = self.slot.submit_waiting(waits, stages);

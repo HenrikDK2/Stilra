@@ -61,7 +61,7 @@ impl Canvas {
             return;
         }
 
-        let graphics = &self.target.graphics;
+        let graphics = &self.graphics;
         let command = self.slot.command;
         let ordered = MemoryBarrier {
             src_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,

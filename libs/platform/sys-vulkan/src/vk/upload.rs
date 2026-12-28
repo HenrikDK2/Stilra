@@ -122,7 +122,7 @@ impl Canvas {
         // SAFETY: recorded outside render passes on the owning graphics queue;
         // one memory barrier and no buffer or image barriers.
         unsafe {
-            (self.target.graphics.functions.barrier)(
+            (self.graphics.functions.barrier)(
                 self.slot.command,
                 src_stage,
                 dst_stage,
@@ -260,7 +260,7 @@ impl Uploads<'_> {
         canvas.remove_texture(id);
         canvas.dmabufs.forget_sampled(id);
 
-        let graphics = canvas.target.graphics.clone();
+        let graphics = canvas.graphics.clone();
         let texture = Texture::new(graphics, width, height, alpha, format, linear)?;
         texture.initialize(canvas.slot.command, canvas.recording);
         canvas.created.push(id);
@@ -311,10 +311,9 @@ impl Uploads<'_> {
 
         let row = rect.width as usize * pixel_bytes;
         let size = row * rect.height as usize;
-        let (chunk, offset, grew) =
-            canvas
-                .uploads
-                .reserve(&canvas.target.graphics, size, pixel_bytes)?;
+        let (chunk, offset, grew) = canvas
+            .uploads
+            .reserve(&canvas.graphics, size, pixel_bytes)?;
         // A hit fits an existing chunk; a miss had to allocate one.
         canvas.commits.stats.written(id, size, !grew);
 
@@ -342,7 +341,7 @@ impl Uploads<'_> {
 
         // SAFETY: both regions are in bounds. Slot retains source and destination.
         unsafe {
-            (canvas.target.graphics.functions.upload)(
+            (canvas.graphics.functions.upload)(
                 canvas.slot.command,
                 chunk.buffer,
                 texture.image(canvas.recording),
@@ -357,8 +356,13 @@ impl Uploads<'_> {
 }
 
 impl<'a> Uploads<'a> {
+    /// Read-only access to the owning canvas (e.g., to re-import an evicted DMA-BUF).
+    pub fn canvas(&self) -> &Canvas {
+        self.canvas
+    }
+
     /// Ends the upload phase and begins the draw pass.
-    pub fn paint(self) -> Paint<'a> {
+    pub fn paint(self) -> Result<Paint<'a>> {
         self.canvas.sdr = None;
         self.canvas.begin_pass()
     }

@@ -26,7 +26,7 @@ fn submit(canvas: &mut Canvas) -> Vec<u8> {
     uploads
         .capture_output(CapturePlanes::Scene, Some(AREA), [AREA].into_iter())
         .unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.blit(ID, AREA, AREA, 1.).unwrap();
     drop(paint.submit().unwrap());
     pixels

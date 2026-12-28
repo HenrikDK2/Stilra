@@ -59,7 +59,7 @@ impl Uploads<'_> {
 
         canvas.remove_texture(id);
 
-        let texture = Texture::target(canvas.target.graphics.clone(), width, height)?;
+        let texture = Texture::target(canvas.graphics.clone(), width, height)?;
         texture.initialize(canvas.slot.command, canvas.recording);
         canvas.created.push(id);
         canvas.textures.insert(id, Rc::new(texture));
@@ -161,7 +161,7 @@ pub(super) fn draw(
     let set = source_set(canvas, source)?;
     let recording = canvas.recording;
     let (width, height, _) = texture.dimensions;
-    let graphics = canvas.target.graphics.clone();
+    let graphics = canvas.graphics.clone();
     let pipeline = graphics.output_pipeline(kind)?;
     let pass = match kind {
         OutputPipeline::ShadowPq => graphics.hdr.pass,

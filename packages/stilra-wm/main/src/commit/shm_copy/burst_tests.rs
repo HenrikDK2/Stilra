@@ -60,7 +60,7 @@ fn setup_proven_gpu_surface(
             &[],
         )
         .unwrap();
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.reap_completed().unwrap();
     state.render.gpu = Some(crate::gpu::Renderer::new(wm_gpu::Renderer::new(canvas)));
     state.shm.copies.work_with("burst-test", blocked);

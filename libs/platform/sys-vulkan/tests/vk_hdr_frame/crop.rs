@@ -37,7 +37,7 @@ fn a_cropped_image_keeps_its_texels() {
             uploads.write(1, full(size.0, size.1), upload, &[]).unwrap();
             uploads.shadow_target(2, width, height).unwrap();
             uploads.convert_in(1, 2, Some(area), &color(3, 0)).unwrap();
-            let mut paint = uploads.paint();
+            let mut paint = uploads.paint().unwrap();
             paint.overwrite(screen, [0.; 4]).unwrap();
             paint.blit(2, screen, screen, 1.).unwrap();
             let mut light = paint.light().unwrap();
@@ -99,7 +99,7 @@ fn a_stepped_image_takes_the_texels_of_cpu_resampling() {
                     .texture_as(1, size.0, size.1, true, Format::AR30)
                     .unwrap();
                 uploads.write(1, full(size.0, size.1), upload, &[]).unwrap();
-                let mut paint = uploads.paint();
+                let mut paint = uploads.paint().unwrap();
                 paint.overwrite(screen, [0.; 4]).unwrap();
                 let mut light = if encoded {
                     paint.light_encoded().unwrap()

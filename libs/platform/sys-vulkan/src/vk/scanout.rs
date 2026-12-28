@@ -17,8 +17,8 @@ pub use stilra_sys_vulkan_api::vk::ScanoutImage;
 impl Canvas {
     /// Rebuilds size-dependent resources when a nested window changes size.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
-        if (width, height) != (self.target.extent.width, self.target.extent.height) {
-            *self = Self::new(self.target.graphics.clone(), width, height)?;
+        if (width, height) != (self.extent.width, self.extent.height) {
+            *self = Self::new(self.graphics.clone(), width, height)?;
         }
 
         Ok(())
@@ -47,8 +47,8 @@ impl Canvas {
             return Err(Error::other("empty scanout swapchain"));
         }
 
-        let graphics = self.target.graphics.clone();
-        let Extent2D { width, height } = self.target.extent;
+        let graphics = self.graphics.clone();
+        let Extent2D { width, height } = self.extent;
         let target =
             |_| OutputTarget::with_modifiers(graphics.clone(), width, height, format, allowed);
 
@@ -58,12 +58,9 @@ impl Canvas {
         self.slot.wait()?;
 
         if format == Format::XR30 {
-            if !self.chain.is_empty() {
-                // The old SDR attachment may still be on screen. PQ composition
-                // needs a private SDR scene image while the old framebuffer retires.
-                self.target = OutputTarget::new(graphics, width, height)?;
-            }
-
+            // Release any prior SDR target (private or scanout): unified HDR scene
+            // never touches it, and legacy SDR->PQ passes allocate one lazily if needed.
+            self.target = None;
             self.chain.clear();
             self.pq_chain = chain;
             self.hdr = None;
@@ -73,7 +70,7 @@ impl Canvas {
 
         self.pq_chain.clear();
         self.hdr = None;
-        self.target = chain.remove(0);
+        self.target = Some(chain.remove(0));
         self.chain = std::iter::once(None)
             .chain(chain.into_iter().map(Some))
             .collect();
@@ -89,20 +86,16 @@ impl Canvas {
             return Err(Error::other("no scanout swapchain to grow"));
         }
 
-        let Extent2D { width, height } = self.target.extent;
+        let Extent2D { width, height } = self.extent;
         if self
             .target_at(self.current)
             .is_none_or(|target| target.format != format)
         {
             return Err(Error::other("scanout format differs from the swapchain"));
         }
-        let image = OutputTarget::with_modifiers(
-            self.target.graphics.clone(),
-            width,
-            height,
-            format,
-            allowed,
-        )?;
+
+        let image =
+            OutputTarget::with_modifiers(self.graphics.clone(), width, height, format, allowed)?;
 
         if self.pq_chain.is_empty() {
             self.chain.push(Some(image));
@@ -155,8 +148,8 @@ impl Canvas {
         let next = self.chain[index]
             .take()
             .expect("only the current slot is empty");
-        let previous = std::mem::replace(&mut self.target, next);
-        self.chain[self.current] = Some(previous);
+        let previous = self.target.replace(next);
+        self.chain[self.current] = previous;
         self.current = index;
     }
 
@@ -164,7 +157,7 @@ impl Canvas {
         if !self.pq_chain.is_empty() {
             self.pq_chain.get(index)
         } else if index == self.current {
-            Some(&self.target)
+            self.target.as_ref()
         } else {
             self.chain.get(index)?.as_ref()
         }
@@ -183,12 +176,13 @@ impl Canvas {
     /// the graphics queue, from wherever the last frame left it.
     pub(super) fn enter_attachment(&mut self) {
         let attachment = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        let target = self.target.as_ref().expect("SDR target allocated");
 
-        match self.target.layout {
+        match target.layout {
             Layout::Undefined => self.transition(VK_IMAGE_LAYOUT_UNDEFINED, attachment),
             Layout::Attachment => self.transition(attachment, attachment),
             Layout::Foreign => {
-                self.ownership(self.target.image, VK_IMAGE_LAYOUT_GENERAL, attachment, true)
+                self.ownership(target.image, VK_IMAGE_LAYOUT_GENERAL, attachment, true)
             }
         }
 
@@ -201,13 +195,15 @@ impl Canvas {
             return;
         }
 
-        self.ownership(
-            self.target.image,
-            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            VK_IMAGE_LAYOUT_GENERAL,
-            false,
-        );
-        self.pending_layout = Some(Layout::Foreign);
+        if let Some(target) = &self.target {
+            self.ownership(
+                target.image,
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_IMAGE_LAYOUT_GENERAL,
+                false,
+            );
+            self.pending_layout = Some(Layout::Foreign);
+        }
     }
 
     pub(super) fn acquire_pq(&self) {
@@ -241,8 +237,10 @@ impl Canvas {
     /// Applies layout transitions recorded for the current command buffer once
     /// its submission succeeds, so an aborted `Paint` cannot desync image state.
     pub(super) fn commit_layouts(&mut self) {
-        if let Some(layout) = self.pending_layout.take() {
-            self.target.layout = layout;
+        if let Some(layout) = self.pending_layout.take()
+            && let Some(target) = &mut self.target
+        {
+            target.layout = layout;
         }
 
         if let Some((index, layout)) = self.pending_pq_layout.take()
@@ -255,7 +253,7 @@ impl Canvas {
     /// Records a queue family ownership transfer: from the foreign family to this queue
     /// (`acquire`), or the release back.
     fn ownership(&self, image: Handle, old_layout: u32, new_layout: u32, acquire: bool) {
-        let family = self.target.graphics.device.family;
+        let family = self.graphics.device.family;
         let memory_access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
 
         let (source, destination) = if acquire {
@@ -279,7 +277,7 @@ impl Canvas {
         // SAFETY: recorded outside render passes on the owning queue; `old_layout` is
         // the layout the previous frame left, and the foreign family is valid because
         // the device enables VK_EXT_queue_family_foreign with DRM format modifiers.
-        unsafe { record_image_barrier(&self.target.graphics, self.slot.command, &barrier) };
+        unsafe { record_image_barrier(&self.graphics, self.slot.command, &barrier) };
     }
 }
 

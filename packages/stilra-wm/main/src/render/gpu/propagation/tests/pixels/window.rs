@@ -73,7 +73,7 @@ impl Content {
                 .unwrap();
         }
         let (backdrops, refilters) = effects::prepare(state, &mut uploads, caches).unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         let window = &state.surfaces[2];
         assert_eq!(
             paint.can_frost(&backdrops[&window.id], window.id),

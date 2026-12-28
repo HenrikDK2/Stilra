@@ -64,7 +64,7 @@ fn main() {
                 }
             }
 
-            drop(uploads.paint().submit().unwrap());
+            drop(uploads.paint().unwrap().submit().unwrap());
             renderer.canvas.completed().unwrap();
         });
     }

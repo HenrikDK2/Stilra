@@ -80,7 +80,7 @@ fn gpu(canvas: &mut Canvas, words: &[u32], alpha: bool, color: &shaders::Color) 
     uploads.write(1, full, &bytes, &[]).unwrap();
     uploads.shadow_target(2, WIDTH, HEIGHT).unwrap();
     uploads.convert(1, 2, color).unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(full, [0.; 4]).unwrap();
     paint.blit(2, full, full, 1.).unwrap();
     drop(paint.submit().unwrap());

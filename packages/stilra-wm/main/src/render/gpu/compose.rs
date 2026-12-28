@@ -167,7 +167,9 @@ impl Renderer {
         self.core.damage.retain(|id, _| mapped(*id));
         self.native.retain(mapped);
         ghost::upload_ghosts(state, &mut uploads)?;
-        self.imports.purge(&state.surfaces);
+        let now = monotonic_ns();
+        self.imports.purge(state, now);
+        self.shm_holds.purge_idle(state, now);
         self.overview.release(&mut uploads);
 
         let mut parts = surface::Parts {
@@ -333,7 +335,7 @@ fn record_and_submit(
     let mut paint = if state.render.sdr_output.is_some() {
         uploads.scene()?
     } else {
-        uploads.paint()
+        uploads.paint()?
     };
     let record = stilra_trace::profile::span!("record");
     overview.paint(state, &mut paint, backdrops)?;

@@ -55,7 +55,7 @@ fn check_edges(video: bool, crop: [i32; 4]) {
     }
 
     uploads.write(1, area(0, 0, 16, 12), &pixels, &[]).unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     let image = area(4, 4, 16, 8);
     let edge = Texture::Edge(1, [4., 4., 16., 8.]);
     let mut quad = paint.resolve_quad(edge, false, 1.).unwrap();

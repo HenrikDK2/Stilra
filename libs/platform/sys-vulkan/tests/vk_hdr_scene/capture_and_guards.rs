@@ -91,7 +91,7 @@ fn hdr_layer_capture_patch_converts_through_hdr_to_sdr_at_patch_offset() {
     patch.fill_sdr(patch_area, [0.5, 0.5, 0.5, 1.0]).unwrap();
     let patch_img = patch.finish();
     uploads.patch_capture(patch_img).unwrap();
-    assert!(uploads.paint().submit().is_err());
+    assert!(uploads.paint().unwrap().submit().is_err());
 }
 
 #[test]
@@ -237,6 +237,50 @@ fn blur_opaque_into_returns_false_when_hdr_scene_is_active() {
     );
     assert!(uploads.cached(2, spec).is_some());
 
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
+}
+
+#[test]
+fn hdr_scene_drops_dead_sdr_target_and_sdr_fallback_reallocates_cleanly() {
+    let Some(mut canvas) = canvas(16, 16) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+
+    let area = full(16, 16);
+    let params = hdr_params(203.0, 1000.0);
+
+    // Fresh canvas allocates no SDR OutputTarget until an SDR pass runs.
+    assert_eq!(canvas.memory().canvas, 0);
+    assert!(canvas.dump().is_err());
+
+    // Unified HDR scene never allocates Canvas::target.
+    let mut paint = canvas.uploads().unwrap().hdr_scene(params).unwrap();
+    paint.fill_sdr(area, [0.2, 0.4, 0.6, 1.0]).unwrap();
+    let fence = paint
+        .submit_hdr_scene([area], HdrSceneSubmit::default())
+        .unwrap();
+    canvas.completed().unwrap();
+    drop(fence);
+    assert_eq!(canvas.memory().canvas, 0);
+    assert!(canvas.dump_codes().unwrap().is_some());
+
+    // Switching to SDR lazily allocates Canvas::target and supports readback.
+    let mut paint = canvas.uploads().unwrap().paint().unwrap();
+    paint.overwrite(area, [0.0, 0.5, 1.0, 1.0]).unwrap();
+    drop(paint.submit().unwrap());
+    canvas.completed().unwrap();
+    assert!(canvas.memory().canvas > 0);
+    let pixels = canvas.dump().unwrap();
+    assert_eq!(pixels.len(), 16 * 16 * 4);
+
+    // Re-entering unified HDR scene frees the now-dead private SDR target.
+    let mut paint = canvas.uploads().unwrap().hdr_scene(params).unwrap();
+    paint.fill_sdr(area, [0.5, 0.5, 0.5, 1.0]).unwrap();
+    let fence = paint
+        .submit_hdr_scene([area], HdrSceneSubmit::default())
+        .unwrap();
+    canvas.completed().unwrap();
+    drop(fence);
+    assert_eq!(canvas.memory().canvas, 0);
 }

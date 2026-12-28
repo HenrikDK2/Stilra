@@ -167,7 +167,8 @@ fn occlusion_preserves_vulkan_pixels_during_fractional_resize_and_effects() {
                 assert_eq!(cover(&state, top, &place, damage, &Backdrops::new()), None);
                 assert!(cover(&state, top, &place, damage, &backdrops).is_some());
             }
-            let mut frame = uploads.paint();
+
+            let mut frame = uploads.paint().unwrap();
             if culled {
                 scene::paint_whole(&state, &mut frame, &backdrops, damage).unwrap();
             } else {

@@ -39,7 +39,7 @@ fn abgr_ten_bit_matches_argb_ten_bit() {
         uploads.write(1, area, &upload, &[]).unwrap();
         uploads.shadow_target(2, size.0, size.1).unwrap();
         uploads.convert(1, 2, &color(3, 0)).unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         paint.blit(2, area, area, 1.).unwrap();
         let mut light = paint.light().unwrap();
         light.texture(1, area, area, &color(1, OPAQUE)).unwrap();

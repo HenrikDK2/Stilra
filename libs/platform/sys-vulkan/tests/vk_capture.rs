@@ -41,7 +41,7 @@ fn draw(canvas: &mut Canvas, clip: Area, pq: bool, red: f32) {
     uploads
         .capture_output(planes, Some(clip), std::iter::once(clip))
         .unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(clip, [red, 0.5, 0.75, 1.]).unwrap();
     let mut light = paint.light().unwrap();
     light.frame(clip, &SDR_TO_PQ).unwrap();
@@ -122,7 +122,8 @@ fn exclusion_over_a_gap_overwrites_the_bounding_readback_without_changing_the_di
                     .is_err()
             );
         }
-        let mut paint = uploads.paint();
+
+        let mut paint = uploads.paint().unwrap();
         paint.overwrite(FULL, [0., 0., 1., 1.]).unwrap();
         drop(paint.submit().unwrap());
         canvas.completed().unwrap();
@@ -234,7 +235,8 @@ fn sparse_corners_initialize_the_full_scene_after_every_reset() {
                 .unwrap();
             assert!(!uploads.has_capture_storage());
         }
-        let mut paint = uploads.paint();
+
+        let mut paint = uploads.paint().unwrap();
         paint.overwrite(FULL, [0., 0., 1., 1.]).unwrap();
         drop(paint.submit().unwrap());
         canvas.completed().unwrap();

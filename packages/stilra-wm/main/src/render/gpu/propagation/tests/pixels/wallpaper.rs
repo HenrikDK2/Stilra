@@ -14,7 +14,7 @@ fn paint(state: &State, canvas: &mut Canvas, texture_alpha: bool, source: Rect) 
     uploads
         .write(wall.id, scene::area(size), &pixels, &[])
         .unwrap();
-    let mut frame = uploads.paint();
+    let mut frame = uploads.paint().unwrap();
     frame
         .overwrite(scene::area(state.bounds()), [1., 0., 1., 1.])
         .unwrap();

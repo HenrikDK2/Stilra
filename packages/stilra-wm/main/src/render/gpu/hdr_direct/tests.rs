@@ -79,7 +79,7 @@ fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {
         native_images
             .upload(&mut uploads, &state.surfaces[1], None, &mut merged)
             .unwrap();
-        drop(uploads.paint().submit().unwrap());
+        drop(uploads.paint().unwrap().submit().unwrap());
     }
 
     canvas.reap_completed().unwrap();
@@ -91,7 +91,7 @@ fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {
     {
         let mut uploads = canvas.uploads().unwrap();
         uploads.retain(retention.for_frame(&state));
-        drop(uploads.paint().submit().unwrap());
+        drop(uploads.paint().unwrap().submit().unwrap());
     }
 
     canvas.reap_completed().unwrap();
@@ -104,7 +104,7 @@ fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {
         native_images
             .upload(&mut uploads, &state.surfaces[1], None, &mut merged)
             .unwrap();
-        drop(uploads.paint().submit().unwrap());
+        drop(uploads.paint().unwrap().submit().unwrap());
     }
 
     canvas.reap_completed().unwrap();

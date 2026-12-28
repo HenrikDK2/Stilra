@@ -62,7 +62,7 @@ fn render_frame(
             .unwrap();
     }
     let (backdrops, _) = effects::prepare(state, &mut uploads, caches).unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     if full_stack {
         let bounds = state.bounds();
         paint

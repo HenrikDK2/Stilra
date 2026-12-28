@@ -1,5 +1,6 @@
 //! SDR and HDR readback for frame dumps and capture.
 mod dump;
+mod state;
 
 use super::constants::{
     VK_ACCESS_HOST_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
@@ -14,7 +15,7 @@ use super::upload_region::region_copy;
 
 use super::texture::{color_range, record_image_barrier};
 
-use super::{Area, Canvas, LayerImage, Uploads};
+use super::{Area, Canvas, Uploads};
 
 use std::io::{Error, Result};
 use std::ptr::null;
@@ -22,81 +23,8 @@ use std::ptr::null;
 /// Bytes per BGRA8 pixel or A2R10G10B10 code word.
 const BYTES_PER_CODE: usize = 4;
 
+pub(super) use state::Readback;
 pub use stilra_sys_vulkan_api::vk::CapturePlanes;
-
-/// The frame's download into host memory, for capture clients and frame dumps.
-#[derive(Default)]
-pub(super) struct Readback {
-    /// The scene, kept mapped between frames.
-    pub(super) staging: Option<Staging>,
-    /// Bounds of what this submission writes to the mappings.
-    pub(super) area: Option<Area>,
-    /// The submission that writes `area` was made.
-    pub(super) ready: bool,
-    scene_initialized: bool,
-    codes_initialized: bool,
-    /// Packed BGRA regions. The same offsets drive transfer and host unpacking.
-    pub(super) copies: Vec<BufferImageCopy>,
-    pub(super) planes: CapturePlanes,
-    pub(super) codes: Option<Staging>,
-    codes_area: Option<Area>,
-    /// Layers copied over the readback after the frame copy.
-    pub(super) patches: Vec<LayerImage>,
-}
-
-impl Readback {
-    pub(super) fn submitted(&mut self) {
-        self.ready = self.area.is_some();
-        self.scene_initialized |= self.ready;
-        self.codes_initialized |= self.codes_area.is_some();
-    }
-
-    /// Forget the last frame's regions and keep the mappings.
-    pub(super) fn rewind(&mut self) {
-        self.area = None;
-        self.copies.clear();
-        self.ready = false;
-        self.codes_area = None;
-        self.patches.clear();
-    }
-
-    /// Drop the mappings, which have the size of the output.
-    pub(super) fn release(&mut self) {
-        self.scene_initialized = false;
-        self.codes_initialized = false;
-        self.staging = None;
-        self.codes = None;
-        self.ready = false;
-        self.codes_area = None;
-    }
-
-    pub(super) fn single(&mut self, area: Area) {
-        self.copies.clear();
-        self.copies.push(region_copy(0, 0, area));
-    }
-
-    /// Keep a single transfer command, packing each region into its own bytes.
-    /// Even overlapping source rectangles then have disjoint destinations.
-    fn pack(&mut self, bounds: Area, regions: impl Iterator<Item = Area>) -> Result<()> {
-        self.copies.clear();
-        let mut offset = 0;
-        for region in regions {
-            if !inside(region, bounds) {
-                return Err(Error::other("readback region outside the damage"));
-            }
-            if bytes(region) >= bytes(bounds) - offset {
-                self.single(bounds);
-                return Ok(());
-            }
-            self.copies.push(region_copy(offset as u64, 0, region));
-            offset += bytes(region);
-        }
-        if self.copies.len() < 2 {
-            self.single(bounds);
-        }
-        Ok(())
-    }
-}
 
 impl Uploads<'_> {
     /// Whether a submitted frame initialized the scene mapping. Its first use covers
@@ -148,7 +76,7 @@ impl Uploads<'_> {
             return Ok(None);
         };
 
-        let extent = canvas.target.extent;
+        let extent = canvas.extent;
 
         if !inside(area, canvas.visible()) {
             return Err(Error::other("readback damage outside the output"));
@@ -156,7 +84,7 @@ impl Uploads<'_> {
 
         if canvas.capture.staging.is_none() {
             canvas.capture.staging = Some(Staging::readback(
-                canvas.target.graphics.clone(),
+                canvas.graphics.clone(),
                 extent.width as usize * extent.height as usize * BYTES_PER_CODE,
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             )?);
@@ -188,7 +116,7 @@ impl Canvas {
         // SAFETY: image is transfer-readable. Each checked region fits within
         // the image, and its packed destination ends within staging.
         unsafe {
-            (self.target.graphics.functions.download)(
+            (self.graphics.functions.download)(
                 self.slot.command,
                 image,
                 layout,
@@ -210,12 +138,17 @@ impl Canvas {
                 return;
             }
 
+            let Some(target) = &self.target else {
+                return;
+            };
+
+            let image = target.image;
             self.transition(
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             );
             self.record_download(
-                self.target.image,
+                image,
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 staging,
                 &self.local_copies(&self.capture.copies),
@@ -274,7 +207,7 @@ impl Canvas {
         {
             if self.capture.codes.is_none() {
                 self.capture.codes = Some(Staging::readback(
-                    self.target.graphics.clone(),
+                    self.graphics.clone(),
                     staging.len(),
                     VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                 )?);
@@ -302,7 +235,7 @@ impl Canvas {
         staging: &Staging,
         copies: &[BufferImageCopy],
     ) {
-        let graphics = &self.target.graphics;
+        let graphics = &self.graphics;
 
         let barrier = ImageMemoryBarrier {
             src_access_mask: VK_ACCESS_MEMORY_WRITE_BIT,
@@ -335,7 +268,7 @@ impl Canvas {
         // SAFETY: transfer writes become visible to host reads after fence
         // completion. One memory barrier, no buffer or image barriers.
         unsafe {
-            (self.target.graphics.functions.barrier)(
+            (self.graphics.functions.barrier)(
                 self.slot.command,
                 VK_PIPELINE_STAGE_TRANSFER_BIT,
                 VK_PIPELINE_STAGE_HOST_BIT,

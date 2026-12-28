@@ -50,7 +50,7 @@ fn orphaned_imports_retire_before_completion_and_release_after() {
     uploads.retain(|_| true);
     assert!(!uploads.canvas.pixels.contains_key(&1));
     assert_eq!(uploads.canvas.retired_pixels.len(), 2);
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
 
     drop(directly_reaped);
     canvas.reap_completed().unwrap();
@@ -99,13 +99,13 @@ fn moving_row_crop_rebinds_pages_and_keeps_inflight_uploads() {
     assert!(!uploads.write_pinned(1, area, &b, offset_b, 128).unwrap());
     uploads.texture(2, 32, 32, true).unwrap();
     assert!(!uploads.write_pinned(2, area, &b, offset_b, 128).unwrap());
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     let mut result = [0; 4096];
     canvas.read_texture(1, &mut result).unwrap();
     assert_eq!(result, [0x33; 4096]);
     let mut uploads = canvas.uploads().unwrap();
     assert!(uploads.write_pinned(1, area, &b, offset_b, 128).unwrap());
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.read_texture(1, &mut result).unwrap();
     assert_eq!(result, [0x34; 4096]);
 
@@ -120,7 +120,7 @@ fn moving_row_crop_rebinds_pages_and_keeps_inflight_uploads() {
     );
     // The original mapping is now retired, still in use by the first copy.
     assert!(!uploads.write_pinned(1, area, &a, offset_a, 128).unwrap());
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     drop(a);
     drop(b);
     drop(pixels);
@@ -155,7 +155,8 @@ fn cpu_writes_never_land_in_pages_an_upload_still_reads() {
         eprintln!("skipped: no Vulkan host pointer import");
         return;
     }
-    drop(uploads.paint().submit().unwrap());
+
+    drop(uploads.paint().unwrap().submit().unwrap());
 
     // The submission may still be copying from `uploaded`: the write must move away.
     pixels[0] = 0xaa;
@@ -173,7 +174,7 @@ fn cpu_writes_never_land_in_pages_an_upload_still_reads() {
     canvas.reap_completed().unwrap();
     let mut uploads = canvas.uploads().unwrap();
     assert!(uploads.write_pinned(1, area, &written, 0, 128).unwrap());
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
     canvas.reap_completed().unwrap();
     pixels[1] = 0xbb;
@@ -216,6 +217,6 @@ fn failed_host_import_keeps_other_bindings_and_allows_retry() {
     assert!(uploads.write_pinned(1, area, &a, 0, 128).unwrap());
     assert_eq!(uploads.canvas.pixels[&1].buffer, original);
     assert!(uploads.write_pinned(2, area, &b, 0, 128).unwrap());
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
 }

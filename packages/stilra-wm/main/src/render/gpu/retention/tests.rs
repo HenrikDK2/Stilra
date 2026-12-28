@@ -119,7 +119,7 @@ fn hidden_cpu_and_native_images_reveal_with_exact_pixels_after_eviction() {
                 assert!(uploads.texture(id, 8, 4, false).unwrap());
             }
             uploads.write(id, area, &expected, &[]).unwrap();
-            drop(uploads.paint().submit().unwrap());
+            drop(uploads.paint().unwrap().submit().unwrap());
             canvas.reap_completed().unwrap();
         };
         upload(&mut canvas);
@@ -133,7 +133,7 @@ fn hidden_cpu_and_native_images_reveal_with_exact_pixels_after_eviction() {
         assert_eq!(retention.texture(id), Some(false));
         let mut uploads = canvas.uploads().unwrap();
         uploads.retain(|id| retention.texture(id) == Some(true));
-        drop(uploads.paint().submit().unwrap());
+        drop(uploads.paint().unwrap().submit().unwrap());
         canvas.reap_completed().unwrap();
         assert_eq!(canvas.texture_counts(), (0, 0));
         state.surfaces[1].rect = Some(Rect::new(0, 0, 8, 4));

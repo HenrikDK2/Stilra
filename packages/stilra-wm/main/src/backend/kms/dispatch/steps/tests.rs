@@ -34,7 +34,7 @@ fn kms_flip_completion_arms_staging_idle_and_reclaims_oversized_upload() {
                 &[],
             )
             .unwrap();
-        let fence = uploads.paint().submit().unwrap();
+        let fence = uploads.paint().unwrap().submit().unwrap();
         gpu.core.canvas.completed().unwrap();
         gpu.core.staging.submitted();
         fence

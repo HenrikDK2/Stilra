@@ -112,7 +112,7 @@ fn dmabuf_and_texture_sources_convert_alike() {
         uploads.convert(source, target, &color).unwrap();
     }
 
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.overwrite(area(0, WIDTH * 2), [0.; 4]).unwrap();
     paint.blit(2, area(0, WIDTH), area(0, WIDTH), 1.).unwrap();
     paint

@@ -73,6 +73,8 @@ pub(super) struct Holds {
 
 impl Holds {
     fn hold(&mut self, id: u32, held: Held, damage: Vec<Rect>, bounds: Rect, now: u64) {
+        self.imports
+            .touch_surface(&held.attachment.buffer().id(), id, now);
         let pending = self.pending.entry(id).or_default();
 
         // A replaced buffer is released unread: the new one holds the whole image.

@@ -4,7 +4,7 @@ use super::*;
 fn abandon_large_commits(canvas: &mut Canvas) -> usize {
     let mut uploads = canvas.uploads().unwrap();
     uploads.texture(ID + 1, 1024, 2048, true).unwrap();
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
 
     let large = Area {
@@ -251,7 +251,7 @@ fn detached_updates_require_the_current_downscale_source_size() {
     uploads
         .downscale_target(ID, (WIDTH, HEIGHT), physical)
         .unwrap();
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
     let resized = Downscale {
         buffer: (WIDTH + 2, HEIGHT),
@@ -273,7 +273,7 @@ fn detached_updates_require_the_current_downscale_source_size() {
     let mut uploads = canvas.uploads().unwrap();
     assert!(uploads.texture(ID, physical.0, physical.1, true).unwrap());
     assert!(uploads.apply_commits(ID).is_err());
-    drop(uploads.paint().submit().unwrap());
+    drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();
     assert!(canvas.downscale_buffer(ID, physical).is_none());
     let mut pixels = vec![0; (physical.0 * physical.1 * 4) as usize];

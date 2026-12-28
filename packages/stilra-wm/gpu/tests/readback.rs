@@ -32,7 +32,7 @@ fn distant_damage_reads_only_changed_pixels_and_preserves_every_gap() {
             .capture
             .prepare(&mut uploads, CapturePlanes::Scene)
             .unwrap();
-        let mut paint = uploads.paint();
+        let mut paint = uploads.paint().unwrap();
         for (i, &rect) in rects.iter().enumerate() {
             paint
                 .overwrite(area(rect), [(i % 2) as f32, index as f32 / 3., 0.25, 1.])

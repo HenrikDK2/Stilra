@@ -6,7 +6,7 @@
 //! let mut layer = uploads.layer(source)?;
 //! layer.fill(source, background)?;
 //! let blurred = uploads.blur(&layer.finish(), target, spec)?;
-//! let mut paint = uploads.paint();
+//! let mut paint = uploads.paint()?;
 //! paint.blurred(&blurred, target)?;
 //! ```
 mod frosted;
@@ -122,7 +122,7 @@ impl Layer<'_> {
         let command = canvas.slot.command;
 
         // SAFETY: `Uploads::layer` began exactly one inline subpass.
-        unsafe { (canvas.target.graphics.functions.end_pass)(command) };
+        unsafe { (canvas.graphics.functions.end_pass)(command) };
         canvas.slot.gpu_boundary("gpu-backdrop");
         canvas
             .effects
@@ -218,7 +218,7 @@ impl Uploads<'_> {
         }
 
         let canvas = &mut *self.canvas;
-        let graphics = canvas.target.graphics.clone();
+        let graphics = canvas.graphics.clone();
         let image = canvas
             .effects
             .acquire(&graphics, kind, area.width, area.height)?;
@@ -286,7 +286,7 @@ impl Paint<'_> {
             push.norm = client_opacity;
         }
         let (pipeline, layout) = {
-            let graphics = &self.canvas.target.graphics;
+            let graphics = &self.canvas.graphics;
             if client.is_some() {
                 (
                     graphics.output_pipeline(OutputPipeline::Frosted)?,
@@ -305,13 +305,14 @@ impl Paint<'_> {
             let command = self.canvas.slot.command;
             if client.is_some() {
                 let sets = [set, client_set];
-                let graphics = &self.canvas.target.graphics;
+                let graphics = &self.canvas.graphics;
                 graphics.bind_sets(command, layout, &sets);
                 self.invalidate_sets();
             } else {
                 self.bind_set(layout, set);
             }
-            let graphics = &self.canvas.target.graphics;
+
+            let graphics = &self.canvas.graphics;
             graphics.push_fragment(command, layout, &push);
             (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
@@ -347,7 +348,7 @@ pub(super) fn begin(
 ) {
     canvas.flush_uploads();
 
-    let graphics = &canvas.target.graphics;
+    let graphics = &canvas.graphics;
 
     let info = RenderPassBeginInfo {
         render_pass: pass,

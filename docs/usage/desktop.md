@@ -8,13 +8,13 @@ Desktop probes check popup scaling, capture resizing, delayed releases, selectio
 
 ## Workspaces
 
-Windows tile automatically. Ten workspaces retain layouts and minimized windows. Growing tiles repeat edge pixels until clients respond.
+Windows tile across ten workspaces, keeping layouts and minimized windows while evicting idle off-workspace GPU imports. Growing tiles repeat edge pixels until clients respond.
 
-- Hover focuses windows after 28 ms. `focus-follows-mouse = no` disables this, even across monitors.
-- Hold **Mod+W** for previews, select by mouse or Tab, then release. Escape cancels.
+- Hover focuses after 28 ms; `focus-follows-mouse = no` disables across monitors.
+- Hold **Mod+W** for previews, pick by mouse/Tab, then release; Escape cancels.
 - **Mod+Tab** cycles layouts.
 
-Per-monitor [wallpaper settings](configuration.md#defaults) apply on startup and reload. Stop rotation with `interval = @default` or `stilra-wallpaper -o DP-1 --reset interval`.
+Per-monitor [wallpaper settings](configuration.md#defaults) apply on startup/reload. Stop rotation with `interval = @default` or `stilra-wallpaper -o DP-1 --reset interval`.
 
 ## Input safety
 

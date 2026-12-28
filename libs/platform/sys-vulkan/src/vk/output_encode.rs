@@ -29,7 +29,7 @@ impl Light<'_> {
     ) -> Result<OwnedFd> {
         let Light { paint, direct } = self;
         let Paint { canvas, extent, .. } = paint;
-        let graphics = canvas.target.graphics.clone();
+        let graphics = canvas.graphics.clone();
         let functions = &graphics.functions;
         let command = canvas.slot.command;
 
@@ -114,15 +114,10 @@ impl Canvas {
 
         let render_area = region.unwrap_or(Rect2D {
             offset: Offset2D::default(),
-            extent: self.target.extent,
+            extent: self.extent,
         });
 
-        begin(
-            self,
-            self.target.graphics.hdr.pass,
-            framebuffer,
-            render_area,
-        );
+        begin(self, self.graphics.hdr.pass, framebuffer, render_area);
         framebuffer
     }
 
@@ -133,7 +128,7 @@ impl Canvas {
         damage: impl IntoIterator<Item = Area>,
         icc: Option<(u32, &shaders::Color)>,
     ) -> Result<()> {
-        let graphics = self.target.graphics.clone();
+        let graphics = self.graphics.clone();
         let functions = &graphics.functions;
         let command = self.slot.command;
 
@@ -161,7 +156,7 @@ impl Canvas {
             }
         }
 
-        let (origin, extent, output) = (self.origin, self.target.extent, self.visible());
+        let (origin, extent, output) = (self.origin, self.extent, self.visible());
         let mut paint = Paint::new(self, origin, extent);
 
         // SAFETY: the pipeline and sets above remain bound throughout this pass.

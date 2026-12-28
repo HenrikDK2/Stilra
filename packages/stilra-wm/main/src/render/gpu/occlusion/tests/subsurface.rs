@@ -234,7 +234,8 @@ fn clipping_the_parent_preserves_vulkan_pixels() {
                 .write(surface.id, scene::area(DAMAGE), &pixels, &[])
                 .unwrap();
         }
-        let mut frame = uploads.paint();
+
+        let mut frame = uploads.paint().unwrap();
         scene::paint_whole(state, &mut frame, &Backdrops::new(), DAMAGE).unwrap();
         drop(frame.submit().unwrap());
         canvas.completed().unwrap();

@@ -64,9 +64,9 @@ impl Canvas {
             return Ok(());
         }
 
-        let graphics = self.target.graphics.clone();
+        let graphics = self.graphics.clone();
         let command = self.slot.command;
-        let extent = self.target.extent;
+        let extent = self.extent;
 
         let (capture_stage, first_capture) = {
             let stage = self.hdr.as_mut().expect("HDR scene stage exists");
@@ -127,9 +127,9 @@ impl Canvas {
         color: &shaders::Color,
         first_capture: bool,
     ) -> Result<()> {
-        let graphics = self.target.graphics.clone();
+        let graphics = self.graphics.clone();
         let command = self.slot.command;
-        let extent = self.target.extent;
+        let extent = self.extent;
         let stage = self.hdr.as_ref().expect("HDR scene stage exists");
         let scene_set = stage
             .scene

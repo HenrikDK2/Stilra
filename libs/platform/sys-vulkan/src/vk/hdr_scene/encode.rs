@@ -34,7 +34,7 @@ impl Paint<'_> {
         }
 
         let Paint { canvas, extent, .. } = self;
-        let graphics = canvas.target.graphics.clone();
+        let graphics = canvas.graphics.clone();
         let command = canvas.slot.command;
 
         // SAFETY: `begin_hdr_scene` entered exactly one inline subpass.
@@ -99,7 +99,7 @@ impl Canvas {
         icc: Option<u32>,
         dither: bool,
     ) -> Result<()> {
-        let graphics = self.target.graphics.clone();
+        let graphics = self.graphics.clone();
         let command = self.slot.command;
         let scene_set = self
             .hdr
@@ -148,7 +148,7 @@ impl Canvas {
             graphics.push_fragment(command, layout, &push);
         }
 
-        let (origin, extent, output) = (self.origin, self.target.extent, self.visible());
+        let (origin, extent, output) = (self.origin, self.extent, self.visible());
         let mut paint = Paint::new(self, origin, extent);
         // SAFETY: pipeline and sets above stay bound throughout the draw loop.
         unsafe { paint.draw_clips(output, damage)? };
@@ -167,7 +167,7 @@ impl Canvas {
             return Ok(());
         }
 
-        let graphics = self.target.graphics.clone();
+        let graphics = self.graphics.clone();
         let command = self.slot.command;
         let render_area = Rect2D {
             offset: Offset2D::default(),

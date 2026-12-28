@@ -66,7 +66,7 @@ impl Paint<'_> {
             color,
         };
 
-        let functions = &self.canvas.target.graphics.functions;
+        let functions = &self.canvas.graphics.functions;
 
         // SAFETY: active pass has one color attachment and layer; the nonempty
         // rectangles are within its render area. Both records have Vulkan's C layout.
@@ -102,10 +102,10 @@ impl Paint<'_> {
         let canvas = self.canvas;
 
         // SAFETY: the previous paint entered one inline pass.
-        unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
+        unsafe { (canvas.graphics.functions.end_pass)(canvas.slot.command) };
         canvas.slot.gpu_boundary("gpu-scene");
         canvas.record_capture();
-        let mut paint = canvas.begin_pass();
+        let mut paint = canvas.begin_pass()?;
 
         for &(area, color) in shade {
             paint.fill(area, color)?;
@@ -133,7 +133,7 @@ impl Paint<'_> {
         let canvas = paint.canvas;
 
         // SAFETY: begin_pass entered one inline pass.
-        unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
+        unsafe { (canvas.graphics.functions.end_pass)(canvas.slot.command) };
         canvas.slot.gpu_boundary("gpu-display-overlay");
         canvas.submit_recorded_frame()
     }

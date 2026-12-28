@@ -122,7 +122,7 @@ fn the_last_frame_import_reference_drops_at_confirmed_completion() {
         width: 32,
         height: 16,
     };
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.blit(7, area, area, 1.).unwrap();
     drop(paint.submit().unwrap());
     assert_eq!(
@@ -221,7 +221,7 @@ fn shared_dmabuf_across_multiple_surfaces_deduplicates_barriers() {
         width: 32,
         height: 16,
     };
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.blit(7, area, area, 1.).unwrap();
     paint.blit(8, area, area, 1.).unwrap();
     drop(paint.submit().unwrap());
@@ -287,7 +287,7 @@ fn explicit_none_then_implicit_on_shared_dmabuf_waits_implicit_once() {
         width: 32,
         height: 16,
     };
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     paint.blit(7, area, area, 1.).unwrap();
     paint.blit(8, area, area, 1.).unwrap();
     drop(paint.submit().unwrap());

@@ -30,7 +30,7 @@ impl Paint<'_> {
             }
         };
 
-        let graphics = &self.canvas.target.graphics;
+        let graphics = &self.canvas.graphics;
         if let Some((client_set, opacity, client_opacity)) = client {
             let pipeline = graphics.hdr_scene_pipeline(HdrScenePipeline::Frosted)?;
             let layout = graphics.hdr.two_set_layout;
@@ -49,11 +49,10 @@ impl Paint<'_> {
                 self.bind_pipeline(pipeline);
                 let command = self.canvas.slot.command;
                 self.canvas
-                    .target
                     .graphics
                     .bind_sets(command, layout, &[set, client_set]);
                 self.invalidate_sets();
-                let graphics = &self.canvas.target.graphics;
+                let graphics = &self.canvas.graphics;
                 graphics.push_fragment(command, layout, &push);
                 (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
             }
@@ -73,7 +72,7 @@ impl Paint<'_> {
             unsafe {
                 self.bind_pipeline(pipeline);
                 self.bind_set(layout, set);
-                let graphics = &self.canvas.target.graphics;
+                let graphics = &self.canvas.graphics;
                 let command = self.canvas.slot.command;
                 graphics.push_fragment(command, layout, &push);
                 (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);

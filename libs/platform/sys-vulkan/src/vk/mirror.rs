@@ -52,14 +52,14 @@ impl Uploads<'_> {
         regions: impl Iterator<Item = Area>,
     ) -> Result<&[Area]> {
         let canvas = &mut self.canvas;
-        let extent = canvas.target.extent;
+        let extent = canvas.extent;
         let visible = canvas.visible();
         let mirror = &mut canvas.mirror;
         mirror.regions.clear();
 
         if mirror.staging.is_none() || mirror.codes != codes {
             let size = extent.width as usize * extent.height as usize * BYTES;
-            let graphics = canvas.target.graphics.clone();
+            let graphics = canvas.graphics.clone();
             let staging = Staging::readback(graphics, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
             staging.zero();
             mirror.staging = Some(staging);
@@ -136,7 +136,7 @@ impl Canvas {
             return Err(Error::other("HDR scene mirror requires PQ codes"));
         }
 
-        let width = self.target.extent.width;
+        let width = self.extent.width;
         let copies: Vec<BufferImageCopy> = self
             .mirror
             .regions
@@ -151,12 +151,17 @@ impl Canvas {
         if self.mirror.codes {
             self.record_codes(self.code_image().expect("encoded mirror"), staging, &copies);
         } else {
+            let image = self
+                .target
+                .as_ref()
+                .ok_or_else(|| Error::other("SDR mirror requires an SDR pass"))?
+                .image;
             self.transition(
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             );
             self.record_download(
-                self.target.image,
+                image,
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 staging,
                 &copies,
@@ -191,7 +196,7 @@ mod tests {
         {
             let mut uploads = canvas.uploads().unwrap();
             uploads.mirror_output(false, std::iter::empty()).unwrap();
-            let _aborted_paint = uploads.paint();
+            let _aborted_paint = uploads.paint().unwrap();
         }
 
         assert!(canvas.mirror().unwrap().is_none());
@@ -201,7 +206,7 @@ mod tests {
         let regions = uploads.mirror_output(false, std::iter::empty()).unwrap();
         assert_eq!(regions.len(), 1);
         assert_eq!((regions[0].width, regions[0].height), (16, 16));
-        let fence = uploads.paint().submit().unwrap();
+        let fence = uploads.paint().unwrap().submit().unwrap();
         drop(fence);
         assert!(canvas.mirror().unwrap().is_some());
         assert!(canvas.dump().is_ok());

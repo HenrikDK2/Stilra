@@ -74,7 +74,7 @@ impl Uploads<'_> {
             .get(&id)
             .is_none_or(|read| !read.target.is_target(width, height))
         {
-            let graphics = canvas.target.graphics.clone();
+            let graphics = canvas.graphics.clone();
             let target = Texture::target_as(graphics.clone(), (width, height), Format::AR30)?;
             let bytes = width as usize * height as usize * BYTES_PER_CODE;
             let staging = Staging::readback(graphics, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;

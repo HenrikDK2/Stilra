@@ -30,7 +30,7 @@ fn expected(left: i32, top: i32) -> Vec<u8> {
 
 fn compare(case: &str, state: &State, canvas: &mut Canvas, left: i32, top: i32) {
     let uploads = canvas.uploads().unwrap();
-    let mut paint = uploads.paint();
+    let mut paint = uploads.paint().unwrap();
     scene::paint(state, &mut paint, &Default::default()).unwrap();
     drop(paint.submit().unwrap());
     canvas.completed().unwrap();
