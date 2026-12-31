@@ -227,7 +227,8 @@ impl GlobalDispatch<Manager, Data<()>> for State {
         };
 
         for i in 0..10 {
-            let Ok(handle) = client.create_resource::<Space, _, State>(dh, 1, (manager.clone(), i))
+            let Ok(handle) =
+                client.create_resource::<Space, _, State>(dh, 1, Data((manager.clone(), i)))
             else {
                 return;
             };
@@ -253,7 +254,7 @@ impl GlobalDispatch<Manager, Data<()>> for State {
 requests!(group::ExtWorkspaceGroupHandleV1);
 requests!(
     space::ExtWorkspaceHandleV1,
-    (Manager, usize),
+    Data<(Manager, usize)>,
     |state, obj, req, data, _init| {
         if matches!(
             req,
@@ -266,13 +267,13 @@ requests!(
                 .panel
                 .groups
                 .iter_mut()
-                .find(|sub| sub.manager == data.0)
+                .find(|sub| sub.manager == data.0.0)
         {
             if let space::Request::Assign { workspace_group } = req {
                 let group = sub.groups.iter().find(|g| g.handle == workspace_group);
-                sub.pending.assigned = group.map(|group| (data.1, group.id));
+                sub.pending.assigned = group.map(|group| (data.0.1, group.id));
             } else {
-                sub.pending.workspace = Some(data.1);
+                sub.pending.workspace = Some(data.0.1);
             }
         }
     }

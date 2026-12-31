@@ -22,6 +22,7 @@ const OTHER_DATA: &[&str] = &[
     "()",
     "Data<()>",
     "(Manager,usize)",
+    "Data<(Manager,usize)>",
     "(Shared,Account)",
     "Data<Bind>",
     "Buffer",
