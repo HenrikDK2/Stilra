@@ -120,6 +120,7 @@ jobs:
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
             -p wm-testkit -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
             -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
+            -p wm-profile-memory -p wm-profile-report \
             --all-targets -- -D warnings
 
   # Documentation caps and links, on the prebuilt tool only.
