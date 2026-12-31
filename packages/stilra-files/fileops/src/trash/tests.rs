@@ -12,7 +12,11 @@ fn direct_undo_backup_restores_without_overwriting() {
         &source,
         &cancel,
         effective_uid().unwrap(),
-        (root, source.clone(), true),
+        TrashLocation {
+            root,
+            original: source.clone(),
+            home: true,
+        },
         true,
         None,
     )
@@ -76,7 +80,11 @@ fn redoing_archive_cleanup_rejects_replaced_sources() {
         &source,
         &cancel,
         effective_uid().unwrap(),
-        (dir.path().join("Trash"), source.clone(), true),
+        TrashLocation {
+            root: dir.path().join("Trash"),
+            original: source.clone(),
+            home: true,
+        },
         false,
         Some(stamp),
     )
@@ -112,7 +120,11 @@ fn folder_containing_a_mount_is_not_trashed() {
         &folder,
         &cancel,
         effective_uid().unwrap(),
-        (stage.path().join("Trash"), folder.clone(), true),
+        TrashLocation {
+            root: stage.path().join("Trash"),
+            original: folder.clone(),
+            home: true,
+        },
         true,
         None,
     );
@@ -134,7 +146,11 @@ fn trash_redo_leaves_replacement_in_place() {
         &source,
         &cancel,
         effective_uid().unwrap(),
-        (root, source.clone(), true),
+        TrashLocation {
+            root,
+            original: source.clone(),
+            home: true,
+        },
         false,
         None,
     )
@@ -162,7 +178,11 @@ fn read_only_folder_moves_to_trash_and_back_with_its_permissions() {
         &source,
         &cancel,
         effective_uid().unwrap(),
-        (stage.path().join("Trash"), source.clone(), true),
+        TrashLocation {
+            root: stage.path().join("Trash"),
+            original: source.clone(),
+            home: true,
+        },
         false,
         None,
     )
@@ -215,11 +235,19 @@ fn bind_mounted_folder_uses_its_own_trash_on_the_same_device() {
     let mut cache = super::super::batch_cache::BatchCache::with_mounts(&mounts);
 
     // A rename never crosses mounts, even between two views of one filesystem.
-    let (root, original, home) = location_cached(&bound.join("note"), 7, &mut cache).unwrap();
+    let TrashLocation {
+        root,
+        original,
+        home,
+    } = location_cached(&bound.join("note"), 7, &mut cache).unwrap();
     assert_eq!(root, bound.join(".Trash-7"));
     assert_eq!((original.as_path(), home), (Path::new("note"), false));
 
-    let (root, original, home) = location_cached(&area.join("near"), 7, &mut cache).unwrap();
+    let TrashLocation {
+        root,
+        original,
+        home,
+    } = location_cached(&area.join("near"), 7, &mut cache).unwrap();
     assert_eq!(root, data.join("Trash"));
     assert_eq!((original, home), (area.join("near"), true));
 }

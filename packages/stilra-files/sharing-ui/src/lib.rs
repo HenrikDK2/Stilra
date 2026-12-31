@@ -109,6 +109,13 @@ pub enum Hit {
     Outside,
 }
 
+/// What the trace reports about the shared folder.
+pub struct TraceCounts {
+    pub shared: bool,
+    pub people: usize,
+    pub refused: bool,
+}
+
 pub struct Sharing {
     pub path: PathBuf,
     anchor: Rect,
@@ -181,12 +188,12 @@ impl Sharing {
         }
     }
 
-    pub fn trace_counts(&self) -> (bool, usize, bool) {
-        (
-            self.shared(),
-            self.members().len(),
-            self.refusal().is_some(),
-        )
+    pub fn trace_counts(&self) -> TraceCounts {
+        TraceCounts {
+            shared: self.shared(),
+            people: self.members().len(),
+            refused: self.refusal().is_some(),
+        }
     }
 
     fn export(&self) -> Option<&Export> {

@@ -201,9 +201,10 @@ impl<D: Host> SharingImpl for App<D> {
             self.schedule_mount_refresh();
         }
         if let Some(sharing) = self.network.active.sharing() {
-            let (shared, people, refused) = sharing.trace_counts();
+            let counts = sharing.trace_counts();
             self.trace.emit(format_args!(
-                "files-sharing shared={shared} people={people} refused={refused}"
+                "files-sharing shared={} people={} refused={}",
+                counts.shared, counts.people, counts.refused
             ));
         }
         let follow = reply.follow.or_else(|| {

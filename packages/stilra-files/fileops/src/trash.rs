@@ -9,7 +9,9 @@ use super::{Stamp, transfer::checkpoint, undo::Entry};
 pub use files_transfer::trash::{
     Removal, TrashRoot, contains, effective_uid, empty_item, is_root, pending, restore, roots,
 };
-use files_transfer::trash::{location, location_cached, trash_directory, write_record};
+use files_transfer::trash::{
+    TrashLocation, location, location_cached, trash_directory, write_record,
+};
 
 #[cfg(test)]
 mod empty_tests;
@@ -123,7 +125,11 @@ pub(super) fn put_cached(
     let uid = cache.effective_uid()?;
     let location = location_cached(source, uid, cache)?;
 
-    put_at_cached(source, cancel, uid, location, (false, None), Some(cache))
+    let mode = PutMode {
+        direct: false,
+        expected: None,
+    };
+    put_at_cached(source, cancel, uid, location, mode, Some(cache))
 }
 
 pub(super) fn put_unchanged(
@@ -191,7 +197,11 @@ pub(super) fn put_for_undo(source: &Path, cancel: &AtomicBool) -> io::Result<Sto
         source,
         cancel,
         effective_uid()?,
-        (root, source.to_owned(), true),
+        TrashLocation {
+            root,
+            original: source.to_owned(),
+            home: true,
+        },
         true,
         None,
     )
@@ -201,21 +211,41 @@ pub(super) fn put_at(
     source: &Path,
     cancel: &AtomicBool,
     uid: u32,
-    target: (PathBuf, PathBuf, bool),
+    target: TrashLocation,
     direct: bool,
     expected: Option<Stamp>,
 ) -> io::Result<Stored> {
-    put_at_cached(source, cancel, uid, target, (direct, expected), None)
+    put_at_cached(
+        source,
+        cancel,
+        uid,
+        target,
+        PutMode { direct, expected },
+        None,
+    )
+}
+
+/// How an item is moved and what it must still look like.
+#[derive(Clone, Copy)]
+struct PutMode {
+    direct: bool,
+    expected: Option<Stamp>,
 }
 
 fn put_at_cached(
     source: &Path,
     cancel: &AtomicBool,
     uid: u32,
-    (root, original, home): (PathBuf, PathBuf, bool),
-    (direct, expected): (bool, Option<Stamp>),
+    target: TrashLocation,
+    mode: PutMode,
     mut cache: Option<&mut super::batch_cache::BatchCache>,
 ) -> io::Result<Stored> {
+    let PutMode { direct, expected } = mode;
+    let TrashLocation {
+        root,
+        original,
+        home,
+    } = target;
     let files = root.join("files");
     let info = root.join("info");
 
