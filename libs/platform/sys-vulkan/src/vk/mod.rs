@@ -7,6 +7,8 @@ pub use stilra_sys_vulkan_device::alloc_tag::{
     SIMULATED as MEMORY_SIMULATED, Tally, memory_peak_growth, memory_tallies, register_bench_probe,
     reset_memory_peak, tagged_memory, write_sim_json as write_memory_gauges,
 };
+#[doc(hidden)]
+pub mod bench_api;
 mod blur;
 mod blur_kernel;
 mod blur_passes;

@@ -30,4 +30,12 @@ name = "vk_hdr_scene"
 
 
 [dev-dependencies]
+stilra-microbench.workspace = true
 stilra-sys-vulkan-pipelines = { workspace = true, features = ["test-hooks"] }
+
+[[test]]
+name = "hot_path_alloc"
+
+[[bench]]
+name = "hot_paths"
+harness = false
