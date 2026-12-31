@@ -66,25 +66,23 @@ impl Support {
     }
 }
 
-impl Instance {
-    pub(super) fn supports_calibration(&self, physical: Handle) -> bool {
-        let Ok(domains) = TimeDomainFns::load(self.get, self.handle) else {
+pub(super) fn supports_calibration(instance: &Instance, physical: Handle) -> bool {
+    let Ok(domains) = TimeDomainFns::load(instance.get, instance.handle) else {
+        return false;
+    };
+
+    // SAFETY: physical belongs to this instance. The array has space for count entries.
+    unsafe {
+        let mut count = 0;
+
+        if (domains.get)(physical, &mut count, null_mut()) != 0 || count == 0 {
             return false;
-        };
-
-        // SAFETY: physical belongs to this instance. The array has space for count entries.
-        unsafe {
-            let mut count = 0;
-
-            if (domains.get)(physical, &mut count, null_mut()) != 0 || count == 0 {
-                return false;
-            }
-
-            let mut values = vec![0; count as usize];
-            (domains.get)(physical, &mut count, values.as_mut_ptr()) == 0
-                && values[..count as usize].contains(&DEVICE)
-                && values[..count as usize].contains(&MONOTONIC)
         }
+
+        let mut values = vec![0; count as usize];
+        (domains.get)(physical, &mut count, values.as_mut_ptr()) == 0
+            && values[..count as usize].contains(&DEVICE)
+            && values[..count as usize].contains(&MONOTONIC)
     }
 }
 

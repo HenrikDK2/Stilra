@@ -5,7 +5,7 @@
 //! vulkan_core.h and are checked at compile time.
 
 /// Dispatchable or non-dispatchable Vulkan object handle (`VkInstance`, `VkImage`, ...).
-pub(super) type Handle = *mut std::ffi::c_void;
+pub type Handle = *mut std::ffi::c_void;
 
 /// Declares a `#[repr(C)]` Vulkan struct with compile-time layout checks.
 ///
@@ -31,10 +31,10 @@ pub(super) type Handle = *mut std::ffi::c_void;
 /// ```text
 /// #[repr(C)]
 /// #[derive(Clone, Copy)]
-/// pub(in crate::vk) struct FenceCreateInfo {
-///     pub(in crate::vk) s_type: u32,
-///     pub(in crate::vk) p_next: *const std::ffi::c_void,
-///     pub(in crate::vk) flags: u32,
+/// pub struct FenceCreateInfo {
+///     pub s_type: u32,
+///     pub p_next: *const std::ffi::c_void,
+///     pub flags: u32,
 /// }
 ///
 /// impl Default for FenceCreateInfo {
@@ -61,8 +61,8 @@ macro_rules! layout {
     ) => {
         #[repr(C)]
         #[derive(Clone, Copy)]
-        pub(in crate::vk) struct $name {
-            $(pub(in crate::vk) $field: $field_type,)*
+        pub struct $name {
+            $(pub $field: $field_type,)*
         }
 
         impl Default for $name {
@@ -100,13 +100,13 @@ mod pass;
 mod pipeline;
 mod ycbcr;
 
-pub(super) use command::*;
-pub(super) use descriptor::*;
-pub(super) use external::*;
-pub(super) use format::*;
-pub(super) use functions::*;
-pub(super) use host::*;
-pub(super) use instance::*;
-pub(super) use pass::*;
-pub(super) use pipeline::*;
-pub(super) use ycbcr::*;
+pub use command::*;
+pub use descriptor::*;
+pub use external::*;
+pub use format::*;
+pub use functions::*;
+pub use host::*;
+pub use instance::*;
+pub use pass::*;
+pub use pipeline::*;
+pub use ycbcr::*;

@@ -8,7 +8,7 @@ use std::io::{Error, Result};
 type Proc = unsafe extern "system" fn();
 
 /// `PFN_vkGetInstanceProcAddr` or `PFN_vkGetDeviceProcAddr`.
-pub(in crate::vk) type GetProc = unsafe extern "system" fn(Handle, *const c_char) -> Option<Proc>;
+pub type GetProc = unsafe extern "system" fn(Handle, *const c_char) -> Option<Proc>;
 
 /// `const VkAllocationCallbacks*`; callers always pass null.
 type Alloc = *const c_void;
@@ -42,7 +42,7 @@ fn lookup(get: GetProc, handle: Handle, name: &CStr, missing: &'static str) -> R
 /// Expansion:
 ///
 /// ```text
-/// pub(in crate::vk) struct InstanceDestroy {
+/// pub struct InstanceDestroy {
 ///     pub destroy: unsafe extern "system" fn(Handle, Alloc) -> (),
 /// }
 ///
@@ -71,7 +71,7 @@ macro_rules! dispatch {
             $($field:ident: $name:literal ($($arg:ty),*) -> $ret:ty),* $(,)?
         }
     ) => {
-        pub(in crate::vk) struct $table {
+        pub struct $table {
             $(pub $field: unsafe extern "system" fn($($arg),*) -> $ret,)*
         }
 
@@ -222,7 +222,6 @@ dispatch!(CopyFns {
     free_cmd: "vkFreeCommandBuffers"(Handle, Handle, u32, *const Handle) -> (),
 });
 
-#[cfg(any(test, feature = "flow-client"))]
 dispatch!(ProducerFns {
     upload: "vkCmdCopyBufferToImage"(
         Handle, Handle, Handle, u32, u32, *const BufferImageCopy
@@ -242,7 +241,7 @@ dispatch!(ModifierFns {
         Handle, Handle, *mut ImageDrmFormatModifierPropertiesEXT
     ) -> i32,
 });
-pub(in crate::vk) use graphics::GraphicsFns;
+pub use graphics::GraphicsFns;
 
 dispatch!(HostPixelFns {
     host_props: "vkGetMemoryHostPointerPropertiesEXT"(

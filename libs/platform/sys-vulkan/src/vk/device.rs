@@ -51,7 +51,7 @@ pub struct Device {
 
 impl Device {
     /// Opens the device for `render_node`; zero selects lavapipe.
-    /// See `Instance::select_device` for the selection criteria.
+    /// See `device_selection::select_device` for the selection criteria.
     pub fn open(render_node: DevT) -> Result<Self> {
         Self::open_with_profile_wait(render_node, false)
     }
@@ -113,11 +113,11 @@ impl Device {
     }
 
     fn open_on(instance: Instance, render_node: DevT, profile_wait: bool) -> Result<Self> {
-        let selected = instance.select_device(render_node)?;
+        let selected = device_selection::select_device(&instance, render_node)?;
 
         let priority = 1.0;
-        let calibrated =
-            selected.calibrated_timestamps && instance.supports_calibration(selected.physical);
+        let calibrated = selected.calibrated_timestamps
+            && timestamps::supports_calibration(&instance, selected.physical);
         let extensions = device_extensions::enabled(&selected, calibrated);
 
         // Y'CbCr sampling is optional: without it those buffers take the host copy.

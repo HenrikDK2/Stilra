@@ -21,7 +21,7 @@ unsafe extern "C" {
 /// Pins `libLLVM*` with `RTLD_NODELETE` and issues `MADV_DONTNEED` on verified read-only
 /// `PT_LOAD` segments via `clean_maps::release_pinned`, then advises `MADV_PAGEOUT` on
 /// remaining `libLLVM` ranges.
-pub(super) fn release(driver: &str) -> (u64, u64) {
+pub fn release(driver: &str) -> (u64, u64) {
     if driver.contains("llvmpipe") {
         return (0, 0);
     }
@@ -43,7 +43,7 @@ pub(super) fn release(driver: &str) -> (u64, u64) {
 }
 
 /// Release cold `libvulkan_radeon.so` read-only segments after static pipeline creation.
-pub(super) fn release_radeon(driver: &str) -> usize {
+pub fn release_radeon(driver: &str) -> usize {
     if driver.contains("llvmpipe") {
         return 0;
     }
@@ -114,19 +114,5 @@ mod tests {
         assert!(is_radeon_path("/nix/store/x/lib/libvulkan_radeon.so"));
         assert!(!is_radeon_path("/nix/store/x/lib/libLLVM.so.21.1"));
         assert!(!is_radeon_path("/nix/store/x/lib/libvulkan_lvp.so"));
-    }
-
-    #[test]
-    fn pageout_shrinks_resident_llvm_on_lavapipe_host() {
-        let Ok(device) = super::super::Device::open(0) else {
-            return;
-        };
-        let (before, after) = release("test-driver");
-        println!("libLLVM resident {before} KiB -> {after} KiB");
-        drop(device);
-
-        assert!(after <= before);
-        assert_eq!(release("llvmpipe"), (0, 0), "lavapipe keeps its pages");
-        assert_eq!(release_radeon("llvmpipe"), 0, "lavapipe skips radeon trim");
     }
 }

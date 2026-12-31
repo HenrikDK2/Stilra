@@ -3,17 +3,17 @@ use std::io::{Error, Result};
 use std::os::fd::{FromRawFd, OwnedFd};
 
 /// `VK_SUCCESS`.
-pub(super) const VK_SUCCESS: i32 = 0;
+pub const VK_SUCCESS: i32 = 0;
 
 /// `VK_TIMEOUT`.
-pub(super) const VK_TIMEOUT: i32 = 2;
+pub const VK_TIMEOUT: i32 = 2;
 
 /// Longest a fence wait blocks the calling thread. A submission can wait on a
 /// client's implicit dma-buf fence that never signals.
-pub(super) const FENCE_TIMEOUT_NS: u64 = 2_000_000_000;
+pub const FENCE_TIMEOUT_NS: u64 = 2_000_000_000;
 
 /// `VK_ERROR_DEVICE_LOST`: reported as `BrokenPipe` so callers can reopen the device.
-pub(super) const VK_ERROR_DEVICE_LOST: i32 = -4;
+pub const VK_ERROR_DEVICE_LOST: i32 = -4;
 
 /// `VK_ERROR_OUT_OF_HOST_MEMORY`, `VK_ERROR_OUT_OF_DEVICE_MEMORY` and
 /// `VK_ERROR_TOO_MANY_OBJECTS`: reported as `OutOfMemory`, since they can pass.
@@ -21,7 +21,7 @@ const VK_ERRORS_EXHAUSTED: [i32; 3] = [-1, -2, -10];
 
 /// Converts a `VkResult` from `call` to an error unless it is `VK_SUCCESS`.
 #[inline]
-pub(super) fn check(code: i32, call: &str) -> Result<()> {
+pub fn check(code: i32, call: &str) -> Result<()> {
     if code == VK_SUCCESS {
         Ok(())
     } else {
@@ -53,9 +53,8 @@ fn failure(code: i32, call: &str) -> Error {
 ///
 /// # Safety
 /// A nonnegative descriptor written by `export` on success must transfer ownership.
-pub(super) unsafe fn export_sync_file(
-    mut export: impl FnMut(&mut i32) -> i32,
-) -> Result<Option<OwnedFd>> {
+#[inline]
+pub unsafe fn export_sync_file(mut export: impl FnMut(&mut i32) -> i32) -> Result<Option<OwnedFd>> {
     let fd = stilra_sys::file_limit::with_spare(|| {
         let mut fd = i32::MIN;
         check(export(&mut fd), "vkGetSemaphoreFdKHR")?;
@@ -72,7 +71,7 @@ pub(super) unsafe fn export_sync_file(
 
 /// Like [`check`], reporting a fence wait that outlasted [`FENCE_TIMEOUT_NS`] as `TimedOut`.
 #[inline]
-pub(super) fn check_wait(code: i32, call: &str) -> Result<()> {
+pub fn check_wait(code: i32, call: &str) -> Result<()> {
     if code == VK_TIMEOUT {
         Err(Error::new(
             std::io::ErrorKind::TimedOut,

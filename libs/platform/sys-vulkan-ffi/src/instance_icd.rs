@@ -5,10 +5,10 @@
 //! system ICD manifest directory (`loader::Library::driver`) and is called through its
 //! `vk_icdGetInstanceProcAddr`, as the loader would, so no other library is consulted.
 
-use super::check;
 use super::ffi::*;
 use super::instance::{Instance, VK_API_VERSION_1_2};
 use super::loader::Library;
+use super::result::check;
 use std::io::Result;
 use std::ptr::{null, null_mut};
 
@@ -38,19 +38,5 @@ impl Instance {
 
         // SAFETY: `handle` was just created and has no other owner.
         unsafe { Self::adopt(lib, None, get, handle) }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    /// Lavapipe opens without the loader where it is installed (CI and cloud hosts).
-    #[test]
-    fn lavapipe_opens_without_the_loader() {
-        if super::Library::driver(0).is_err() {
-            return;
-        }
-
-        let device = super::super::Device::open_without_loader(0, false).unwrap();
-        assert_eq!(device.loader(), "icd");
     }
 }

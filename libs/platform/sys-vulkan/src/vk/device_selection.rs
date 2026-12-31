@@ -47,7 +47,7 @@ const SEMAPHORE_FEATURE_IMPORTABLE: u32 = 0x2;
 /// `VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT`.
 const QUEUE_GRAPHICS_AND_COMPUTE: u32 = 0x1 | 0x2;
 
-/// Physical device and queue family chosen by `Instance::select_device`.
+/// Physical device and queue family chosen by [`select_device`].
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent device capability flags"
@@ -156,183 +156,181 @@ fn matches_render_node(properties: &CandidateProperties, render_node: DevT) -> b
         && drm.render_minor == i64::from(minor)
 }
 
-impl Instance {
-    /// Picks the first physical device, in enumeration order, that:
-    /// - exposes all `REQUIRED` extensions and Vulkan 1.2;
-    /// - is lavapipe when `render_node` is zero, else reports that DRM render node.
-    ///
-    /// The matching device must then export SYNC_FD semaphores and have a graphics and
-    /// compute queue family; otherwise selection fails instead of trying later devices.
-    pub fn select_device(&self, render_node: DevT) -> Result<SelectedDevice> {
-        // SAFETY: list supplies either null or space for count handles.
-        let devices = list(|count, handles| unsafe {
-            (self.functions.enumerate)(self.handle, count, handles)
-        })?;
+/// Picks the first physical device, in enumeration order, that:
+/// - exposes all `REQUIRED` extensions and Vulkan 1.2;
+/// - is lavapipe when `render_node` is zero, else reports that DRM render node.
+///
+/// The matching device must then export SYNC_FD semaphores and have a graphics and
+/// compute queue family; otherwise selection fails instead of trying later devices.
+pub(super) fn select_device(instance: &Instance, render_node: DevT) -> Result<SelectedDevice> {
+    // SAFETY: list supplies either null or space for count handles.
+    let devices = list(|count, handles| unsafe {
+        (instance.functions.enumerate)(instance.handle, count, handles)
+    })?;
 
-        let mut skipped = Vec::new();
+    let mut skipped = Vec::new();
 
-        for physical in devices {
-            let extensions = self.device_extensions(physical)?;
-            let modifiers = extensions.supports_all(&SCANOUT_EXTENSIONS);
+    for physical in devices {
+        let extensions = device_extensions(instance, physical)?;
+        let modifiers = extensions.supports_all(&SCANOUT_EXTENSIONS);
 
-            if !extensions.supports_all(&REQUIRED) || (render_node != 0 && !modifiers) {
-                let mut missing = extensions.missing(&REQUIRED);
+        if !extensions.supports_all(&REQUIRED) || (render_node != 0 && !modifiers) {
+            let mut missing = extensions.missing(&REQUIRED);
 
-                if render_node != 0 && !modifiers {
-                    missing.extend(extensions.missing(&SCANOUT_EXTENSIONS));
-                }
-
-                skipped.push(missing.join(", "));
-                continue;
+            if render_node != 0 && !modifiers {
+                missing.extend(extensions.missing(&SCANOUT_EXTENSIONS));
             }
 
-            let Some(properties) = self.candidate_properties(physical, &extensions, render_node)
-            else {
-                continue;
-            };
-
-            if !matches_render_node(&properties, render_node) {
-                continue;
-            }
-
-            let semaphore_features = self.sync_fd_semaphore_features(physical);
-
-            if semaphore_features & SEMAPHORE_FEATURE_EXPORTABLE == 0 {
-                return Err(Error::other("SYNC_FD semaphore export unsupported"));
-            }
-
-            let (family, timestamp_bits) = self.graphics_compute_family(physical)?;
-            return Ok(SelectedDevice {
-                modifiers,
-                copy_supported: extensions.copy_supported(semaphore_features),
-                host_import: extensions.supports(HOST_IMPORT),
-                global_priority: GLOBAL_PRIORITY
-                    .into_iter()
-                    .find(|name| extensions.supports(name)),
-                physical,
-                memory_budget: extensions
-                    .supports(super::memory::BUDGET_EXTENSION)
-                    .then_some(self.functions.memory2),
-                family,
-                timestamp_bits,
-                timestamp_period: properties.timestamp_period,
-                calibrated_timestamps: extensions.supports(super::timestamps::CALIBRATED),
-                is_lavapipe: is_lavapipe_driver(properties.driver_id),
-                name: properties.name,
-                driver: properties.driver,
-            });
+            skipped.push(missing.join(", "));
+            continue;
         }
 
-        let hint = if skipped.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "; devices lacked: [{}]. A Mesa without these (e.g. apt lavapipe) cannot run \
-                 the compositor: run through the Nix dev shell (tools/scripts/dev/dev <cmd>)",
-                skipped.join("] ["),
-            )
+        let Some(properties) = candidate_properties(instance, physical, &extensions, render_node)
+        else {
+            continue;
         };
 
-        Err(Error::other(format!(
-            "no matching Vulkan 1.2 device with dma-buf and external semaphore fd support \
-             for dev_t {render_node}{hint}"
-        )))
-    }
-
-    fn device_extensions(&self, physical: Handle) -> Result<DeviceExtensions> {
-        // SAFETY: physical belongs to instance; list sizes both calls; null layer
-        // selects the driver's own extensions.
-        let extensions = list(|count, properties| unsafe {
-            (self.functions.extensions)(physical, null(), count, properties)
-        })?;
-        Ok(DeviceExtensions(extensions))
-    }
-
-    /// Reads core, driver and, for a nonzero `render_node`, DRM properties.
-    /// Returns `None` for devices older than Vulkan 1.2 or without the DRM query.
-    fn candidate_properties(
-        &self,
-        physical: Handle,
-        extensions: &DeviceExtensions,
-        render_node: DevT,
-    ) -> Option<CandidateProperties> {
-        let mut drm = PhysicalDeviceDrmPropertiesEXT::default();
-        let mut driver = PhysicalDeviceDriverProperties::default();
-        let mut props = PhysicalDeviceProperties2::default();
-
-        // SAFETY: first query has no extension chain; physical belongs to instance.
-        unsafe {
-            (self.functions.properties)(physical, &mut props);
+        if !matches_render_node(&properties, render_node) {
+            continue;
         }
 
-        if props.properties.api_version < VK_API_VERSION_1_2 {
+        let semaphore_features = sync_fd_semaphore_features(instance, physical);
+
+        if semaphore_features & SEMAPHORE_FEATURE_EXPORTABLE == 0 {
+            return Err(Error::other("SYNC_FD semaphore export unsupported"));
+        }
+
+        let (family, timestamp_bits) = graphics_compute_family(instance, physical)?;
+        return Ok(SelectedDevice {
+            modifiers,
+            copy_supported: extensions.copy_supported(semaphore_features),
+            host_import: extensions.supports(HOST_IMPORT),
+            global_priority: GLOBAL_PRIORITY
+                .into_iter()
+                .find(|name| extensions.supports(name)),
+            physical,
+            memory_budget: extensions
+                .supports(super::memory::BUDGET_EXTENSION)
+                .then_some(instance.functions.memory2),
+            family,
+            timestamp_bits,
+            timestamp_period: properties.timestamp_period,
+            calibrated_timestamps: extensions.supports(super::timestamps::CALIBRATED),
+            is_lavapipe: is_lavapipe_driver(properties.driver_id),
+            name: properties.name,
+            driver: properties.driver,
+        });
+    }
+
+    let hint = if skipped.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "; devices lacked: [{}]. A Mesa without these (e.g. apt lavapipe) cannot run \
+                 the compositor: run through the Nix dev shell (tools/scripts/dev/dev <cmd>)",
+            skipped.join("] ["),
+        )
+    };
+
+    Err(Error::other(format!(
+        "no matching Vulkan 1.2 device with dma-buf and external semaphore fd support \
+             for dev_t {render_node}{hint}"
+    )))
+}
+
+fn device_extensions(instance: &Instance, physical: Handle) -> Result<DeviceExtensions> {
+    // SAFETY: physical belongs to instance; list sizes both calls; null layer
+    // selects the driver's own extensions.
+    let extensions = list(|count, properties| unsafe {
+        (instance.functions.extensions)(physical, null(), count, properties)
+    })?;
+    Ok(DeviceExtensions(extensions))
+}
+
+/// Reads core, driver and, for a nonzero `render_node`, DRM properties.
+/// Returns `None` for devices older than Vulkan 1.2 or without the DRM query.
+fn candidate_properties(
+    instance: &Instance,
+    physical: Handle,
+    extensions: &DeviceExtensions,
+    render_node: DevT,
+) -> Option<CandidateProperties> {
+    let mut drm = PhysicalDeviceDrmPropertiesEXT::default();
+    let mut driver = PhysicalDeviceDriverProperties::default();
+    let mut props = PhysicalDeviceProperties2::default();
+
+    // SAFETY: first query has no extension chain; physical belongs to instance.
+    unsafe {
+        (instance.functions.properties)(physical, &mut props);
+    }
+
+    if props.properties.api_version < VK_API_VERSION_1_2 {
+        return None;
+    }
+
+    if render_node != 0 {
+        if !extensions.supports(DRM_PROPERTIES_EXTENSION) {
             return None;
         }
 
-        if render_node != 0 {
-            if !extensions.supports(DRM_PROPERTIES_EXTENSION) {
-                return None;
-            }
+        driver.p_next = from_mut(&mut drm).cast();
+    }
 
-            driver.p_next = from_mut(&mut drm).cast();
-        }
+    props.p_next = from_mut(&mut driver).cast();
 
-        props.p_next = from_mut(&mut driver).cast();
+    // SAFETY: Vulkan 1.2 guarantees driver properties; the DRM struct is chained only
+    // when its extension exists. Every chained struct lives on this stack frame.
+    unsafe {
+        (instance.functions.properties)(physical, &mut props);
+    }
 
-        // SAFETY: Vulkan 1.2 guarantees driver properties; the DRM struct is chained only
-        // when its extension exists. Every chained struct lives on this stack frame.
-        unsafe {
-            (self.functions.properties)(physical, &mut props);
-        }
+    Some(CandidateProperties {
+        driver_id: driver.driver_id,
+        drm,
+        name: string(&props.properties.device_name),
+        driver: string(&driver.driver_name),
+        timestamp_period: props.properties.timestamp_period,
+    })
+}
 
-        Some(CandidateProperties {
-            driver_id: driver.driver_id,
-            drm,
-            name: string(&props.properties.device_name),
-            driver: string(&driver.driver_name),
-            timestamp_period: props.properties.timestamp_period,
+/// `VkExternalSemaphoreFeatureFlags` for SYNC_FD semaphore handles.
+fn sync_fd_semaphore_features(instance: &Instance, physical: Handle) -> u32 {
+    let info = PhysicalDeviceExternalSemaphoreInfo {
+        handle_type: SEMAPHORE_HANDLE_SYNC_FD,
+        ..Default::default()
+    };
+
+    let mut capabilities = ExternalSemaphoreProperties::default();
+
+    // SAFETY: initialized input/output for core 1.1 external semaphore query.
+    unsafe {
+        (instance.functions.external_sem)(physical, &info, &mut capabilities);
+    }
+
+    capabilities.external_semaphore_features
+}
+
+/// Index of the first queue family with queues and both graphics and compute.
+fn graphics_compute_family(instance: &Instance, physical: Handle) -> Result<(u32, u32)> {
+    let mut count = 0;
+    // SAFETY: count-only query followed by correctly sized queue family array.
+    let families = unsafe {
+        (instance.functions.families)(physical, &mut count, null_mut());
+        let mut families = vec![QueueFamilyProperties::default(); count as usize];
+        (instance.functions.families)(physical, &mut count, families.as_mut_ptr());
+        families.truncate(count as usize);
+        families
+    };
+
+    let index = families
+        .iter()
+        .position(|family| {
+            family.queue_count != 0
+                && family.queue_flags & QUEUE_GRAPHICS_AND_COMPUTE == QUEUE_GRAPHICS_AND_COMPUTE
         })
-    }
+        .ok_or_else(|| Error::other("no graphics + compute queue"))?;
 
-    /// `VkExternalSemaphoreFeatureFlags` for SYNC_FD semaphore handles.
-    fn sync_fd_semaphore_features(&self, physical: Handle) -> u32 {
-        let info = PhysicalDeviceExternalSemaphoreInfo {
-            handle_type: SEMAPHORE_HANDLE_SYNC_FD,
-            ..Default::default()
-        };
-
-        let mut capabilities = ExternalSemaphoreProperties::default();
-
-        // SAFETY: initialized input/output for core 1.1 external semaphore query.
-        unsafe {
-            (self.functions.external_sem)(physical, &info, &mut capabilities);
-        }
-
-        capabilities.external_semaphore_features
-    }
-
-    /// Index of the first queue family with queues and both graphics and compute.
-    fn graphics_compute_family(&self, physical: Handle) -> Result<(u32, u32)> {
-        let mut count = 0;
-        // SAFETY: count-only query followed by correctly sized queue family array.
-        let families = unsafe {
-            (self.functions.families)(physical, &mut count, null_mut());
-            let mut families = vec![QueueFamilyProperties::default(); count as usize];
-            (self.functions.families)(physical, &mut count, families.as_mut_ptr());
-            families.truncate(count as usize);
-            families
-        };
-
-        let index = families
-            .iter()
-            .position(|family| {
-                family.queue_count != 0
-                    && family.queue_flags & QUEUE_GRAPHICS_AND_COMPUTE == QUEUE_GRAPHICS_AND_COMPUTE
-            })
-            .ok_or_else(|| Error::other("no graphics + compute queue"))?;
-
-        Ok((index as u32, families[index].timestamp_valid_bits))
-    }
+    Ok((index as u32, families[index].timestamp_valid_bits))
 }
 
 #[cfg(test)]

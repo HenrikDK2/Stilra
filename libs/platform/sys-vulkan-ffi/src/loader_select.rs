@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Loader variables that choose drivers by themselves: the regular enumeration must honour them.
-pub(super) const OVERRIDES: [&str; 6] = [
+pub const OVERRIDES: [&str; 6] = [
     "VK_DRIVER_FILES",
     "VK_ICD_FILENAMES",
     "VK_ADD_DRIVER_FILES",
@@ -16,7 +16,7 @@ pub(super) const OVERRIDES: [&str; 6] = [
 /// Loader override that stops direct loading of `manifest`, if any. `VK_LOADER_DRIVERS_DISABLE`
 /// only removes drivers, so it blocks direct loading only when it names this manifest: the
 /// user's choice wins when more restrictive, and never keeps foreign drivers mapped otherwise.
-pub(super) fn blocked(env: impl Fn(&str) -> Option<String>, manifest: &str) -> Option<String> {
+pub fn blocked(env: impl Fn(&str) -> Option<String>, manifest: &str) -> Option<String> {
     if let Some(key) = OVERRIDES.iter().find(|key| env(key).is_some()) {
         return Some(format!("{key} is set"));
     }
@@ -53,7 +53,7 @@ fn glob(pattern: &str, text: &str) -> bool {
 
 /// Manifest file name and library path of the first plain ICD manifest for `driver`. Unusual
 /// manifests (including escaped paths) are left to the system Vulkan loader.
-pub(super) fn find(directories: &[&Path], driver: &str) -> Option<(String, PathBuf)> {
+pub fn find(directories: &[&Path], driver: &str) -> Option<(String, PathBuf)> {
     for directory in directories {
         for suffix in [".x86_64.json", ".json"] {
             let name = format!("{driver}_icd{suffix}");

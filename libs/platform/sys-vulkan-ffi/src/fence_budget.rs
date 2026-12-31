@@ -1,8 +1,8 @@
-use super::{FENCE_TIMEOUT_NS, VK_SUCCESS, VK_TIMEOUT};
+use super::result::{FENCE_TIMEOUT_NS, VK_SUCCESS, VK_TIMEOUT};
 
 /// Fence wait bound that shrinks after a timeout and recovers on progress.
 #[derive(Default)]
-pub(super) struct FenceBudget(std::cell::Cell<bool>);
+pub struct FenceBudget(std::cell::Cell<bool>);
 
 impl FenceBudget {
     /// Wait bound after a timeout: enough for the compositor's own short
@@ -10,7 +10,7 @@ impl FenceBudget {
     const WEDGED_TIMEOUT_NS: u64 = 20_000_000;
 
     #[inline]
-    pub(super) fn timeout(&self) -> u64 {
+    pub fn timeout(&self) -> u64 {
         if self.0.get() {
             Self::WEDGED_TIMEOUT_NS
         } else {
@@ -20,7 +20,7 @@ impl FenceBudget {
 
     /// A timeout shrinks the bound; any signalled fence restores it.
     #[inline]
-    pub(super) fn record(&self, code: i32) {
+    pub fn record(&self, code: i32) {
         match code {
             VK_TIMEOUT => self.0.set(true),
             VK_SUCCESS => self.0.set(false),

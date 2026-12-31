@@ -1,0 +1,22 @@
+[package]
+name = "stilra-sys-vulkan-ffi"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys-vulkan-api.workspace = true
+stilra-sys = { workspace = true }
+stilra-sys-proc = { workspace = true }
+
+[dev-dependencies]
+stilra-microbench.workspace = true
+
+[[test]]
+name = "hot_path_alloc"
+
+[[bench]]
+name = "hot_paths"
+harness = false

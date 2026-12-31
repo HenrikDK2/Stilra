@@ -1,18 +1,18 @@
-use super::check;
 use super::ffi::*;
 use super::loader::Library;
+use super::result::check;
 use std::io::Result;
 use std::ptr::{from_ref, null, null_mut};
 
 /// `VK_API_VERSION_1_2`: variant 0, major 1, minor 2, patch 0.
-pub(super) const VK_API_VERSION_1_2: u32 = (1 << 22) | (2 << 12);
+pub const VK_API_VERSION_1_2: u32 = (1 << 22) | (2 << 12);
 
 /// Loaded Vulkan library and instance. Owns the loader until the instance is destroyed.
-pub(super) struct Instance {
-    pub(super) _lib: Library,
-    pub(super) _driver: Option<Library>,
-    pub(super) handle: Handle,
-    pub(super) get: GetProc,
+pub struct Instance {
+    pub _lib: Library,
+    pub _driver: Option<Library>,
+    pub handle: Handle,
+    pub get: GetProc,
     /// Instance-level function table, also used by other `vk` modules.
     pub functions: InstanceFns,
 }
@@ -68,7 +68,7 @@ impl Instance {
     ///
     /// `handle` must be a live instance that `get`, a function of `lib` or `driver`, created.
     /// Nothing else may own it.
-    pub(super) unsafe fn adopt(
+    pub unsafe fn adopt(
         lib: Library,
         driver: Option<Library>,
         get: GetProc,

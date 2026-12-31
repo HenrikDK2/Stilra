@@ -19,7 +19,7 @@ const PRIORITY_REALTIME: u32 = 1024;
 pub use stilra_sys_vulkan_api::vk::GlobalPriority as Outcome;
 
 /// Why no elevated priority is requested, or `None` to request it.
-pub(super) fn skipped(extension: Option<&CStr>) -> Option<Outcome> {
+pub fn skipped(extension: Option<&CStr>) -> Option<Outcome> {
     decide(extension.is_some(), stilra_sys::privilege::nice())
 }
 
@@ -36,7 +36,7 @@ fn decide(extension: bool, nice: Nice) -> Option<Outcome> {
 /// Creates the device through `attempt`, probing REALTIME then HIGH global priority
 /// chained to the queue unless `skipped` says why not, then falling back to default.
 /// `attempt` receives the chain to attach to the queue create info, if any.
-pub(super) fn create(
+pub fn create(
     skipped: Option<Outcome>,
     mut attempt: impl FnMut(Option<&DeviceQueueGlobalPriorityCreateInfo>) -> i32,
 ) -> (i32, Outcome) {

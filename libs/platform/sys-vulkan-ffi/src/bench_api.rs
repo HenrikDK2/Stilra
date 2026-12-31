@@ -1,7 +1,7 @@
 //! Entry points for this crate's allocation tests and microbenchmarks.
 
-use super::fence_budget::FenceBudget;
-use super::result::{VK_SUCCESS, VK_TIMEOUT, check, check_wait, export_sync_file};
+use crate::fence_budget::FenceBudget;
+use crate::result::{VK_SUCCESS, VK_TIMEOUT, check, check_wait, export_sync_file};
 use std::hint::black_box;
 
 /// The per-submission result checks on their success path.

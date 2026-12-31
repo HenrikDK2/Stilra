@@ -177,8 +177,14 @@ pub const SYS_EDGES: &[(&str, &[&str])] = &[
     ("stilra-sys-pixels", &[]),
     ("stilra-sys-proc", &["stilra-sys"]),
     ("stilra-sys-profiling", &["stilra-sys"]),
+    ("stilra-sys-vulkan-ffi", &["stilra-sys", "stilra-sys-proc"]),
     (
         "stilra-sys-vulkan",
-        &["stilra-sys", "stilra-sys-dmabuf", "stilra-sys-proc"],
+        &[
+            "stilra-sys",
+            "stilra-sys-dmabuf",
+            "stilra-sys-proc",
+            "stilra-sys-vulkan-ffi",
+        ],
     ),
 ];

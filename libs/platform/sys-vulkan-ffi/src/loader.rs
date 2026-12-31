@@ -18,11 +18,11 @@ unsafe extern "C" {
 }
 
 /// `dlopen` handle of the Vulkan loader, closed on drop.
-pub(super) struct Library(Ptr);
+pub struct Library(Ptr);
 
 /// Failure while locating or loading a direct Vulkan ICD driver.
 #[derive(Debug)]
-pub(super) enum DriverLoadError {
+pub enum DriverLoadError {
     LayersEnabled,
     ReadDriverLink { path: String, source: Error },
     UnmappedKernelDriver(String),
@@ -83,9 +83,7 @@ impl Library {
 
     /// Loads a driver for exclusive, per-instance discovery. Explicit loader
     /// overrides always take the regular enumeration path.
-    pub(super) fn driver(
-        render_node: DevT,
-    ) -> std::result::Result<(Self, GetProc), DriverLoadError> {
+    pub fn driver(render_node: DevT) -> std::result::Result<(Self, GetProc), DriverLoadError> {
         if std::env::var_os("VK_LOADER_LAYERS_DISABLE").as_deref() != Some("*".as_ref()) {
             return Err(DriverLoadError::LayersEnabled);
         }
