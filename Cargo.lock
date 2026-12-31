@@ -2551,6 +2551,7 @@ dependencies = [
  "wm-profile-report-api",
  "wm-session",
  "wm-session-api",
+ "wm-testkit",
  "wm-xwayland",
 ]
 
@@ -3176,6 +3177,18 @@ dependencies = [
  "stilra-log",
  "stilra-scale",
  "wm-core-api",
+]
+
+[[package]]
+name = "wm-testkit"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-sys",
+ "stilra-wlclient",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
 ]
 
 [[package]]

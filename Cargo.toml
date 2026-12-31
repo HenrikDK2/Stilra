@@ -210,6 +210,7 @@ wm-kms-scanout = { path = "packages/stilra-wm/kms-scanout" }
 wm-kms-plan = { path = "packages/stilra-wm/kms-plan" }
 wm-kms = { path = "packages/stilra-wm/kms" }
 wm-capture = { path = "packages/stilra-wm/capture" }
+wm-testkit = { path = "packages/stilra-wm/testkit" }
 wm-session-api = { path = "packages/stilra-wm/session/api" }
 wm-session = { path = "packages/stilra-wm/session" }
 wm-input = { path = "packages/stilra-wm/input" }

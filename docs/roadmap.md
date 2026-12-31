@@ -252,7 +252,7 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
 
 Each slice follows the two-step audit/optimize -> extract rule with zero `dyn` on hot paths, narrow `&mut` sub-contexts, before/after benches + `CountingAlloc`, `nix/lib/audited-hashes.nix` re-pin, independent review, and checkpoint push:
 
-- `[ ]` **Slice 6A:** `testing/` (6.2k) & `capture/` (9.7k)
+- `[~]` **Slice 6A:** `testing/` (6.2k) & `capture/` (9.7k). Done: state-free test client and clock → `wm-testkit` (`wm/main` `131,469 -> 130,814`). Remaining: mostly `impl State` over types of 6B–6F, so take it after `state/` types move to lower crates; a few small state-free files (e.g. `capture/share/shortcuts/policy.rs`) could move now. Open: the clippy lists in CI (`.github/workflows/ci.yml`) still omit `wm-testkit` (owner approval needed).
 - `[ ]` **Slice 6B:** `commit/` (14.3k) — SHM, DMA-BUF, syncobj, scaled
 - `[ ]` **Slice 6C:** `backend/` (18.7k) — KMS, headless, scanout, flip timing *(hardware `tty-check` confirmation)*
 - `[ ]` **Slice 6D:** `handlers/` (24.7k) — shell, surface, seat, selection, output, panel, IME

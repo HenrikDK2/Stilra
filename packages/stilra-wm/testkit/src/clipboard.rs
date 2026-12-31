@@ -17,14 +17,14 @@ use wayland_client::{
     },
 };
 
-use super::client::{Client, Handlers};
+use crate::client::{Client, Handlers};
 
 const TEXT: &str = "text/plain;charset=utf-8";
 
 #[derive(Default)]
 pub struct Clipboard {
-    pub(super) manager: Option<WlDataDeviceManager>,
-    pub(super) seat: Option<WlSeat>,
+    pub(crate) manager: Option<WlDataDeviceManager>,
+    pub seat: Option<WlSeat>,
     device: Option<WlDataDevice>,
     source: Option<WlDataSource>,
     text: Vec<u8>,
@@ -33,7 +33,7 @@ pub struct Clipboard {
 
 impl Clipboard {
     /// Creates the data device once the manager and the seat are bound.
-    pub(super) fn bound(&mut self, qh: &QueueHandle<Handlers>) {
+    pub(crate) fn bound(&mut self, qh: &QueueHandle<Handlers>) {
         if self.device.is_none()
             && let (Some(manager), Some(seat)) = (&self.manager, &self.seat)
         {
@@ -109,7 +109,11 @@ impl Dispatch<WlDataSource, ()> for Handlers {
         if let wl_data_source::Event::Send { fd, .. } = event {
             // The compositor on this thread reads a long text only after this returns.
             let text = state.clipboard.text.clone();
-            std::thread::spawn(move || std::fs::File::from(fd).write_all(&text));
+            std::thread::spawn(move || {
+                if let Err(error) = std::fs::File::from(fd).write_all(&text) {
+                    stilra_log::warn!("testing", "clipboard paste write failed: {error}");
+                }
+            });
         }
     }
 }

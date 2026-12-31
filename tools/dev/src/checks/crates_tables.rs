@@ -71,6 +71,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
     (
         "stilra-wm",
         &[
+            "wm-testkit",
             "wm-core-api",
             "wm-settings",
             "wm-core",
