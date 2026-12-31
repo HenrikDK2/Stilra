@@ -11,7 +11,6 @@ use stilra_sys_vulkan::vk::{
     Area, CapturePlanes, ColorQuad, HdrPostCapture, HdrSceneParams, HdrSceneSubmit, Paint,
 };
 use wayland_server::Resource;
-use wm_buffer::dmabuf::Image as DmabufImage;
 use wm_core::layout::Rect;
 use wm_core::sprite::sprite_rect;
 
@@ -189,7 +188,7 @@ fn native_viewport(
         .dma
         .current
         .as_ref()
-        .and_then(Resource::data::<DmabufImage>)
+        .and_then(Resource::data::<wm_buffer::dmabuf::Image>)
     else {
         return place_image;
     };

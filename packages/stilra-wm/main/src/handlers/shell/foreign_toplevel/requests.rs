@@ -45,27 +45,27 @@ macro_rules! manager_requests {
 manager_requests!(ext_list::ExtForeignToplevelListV1, Ext);
 manager_requests!(wlr_list::ZwlrForeignToplevelManagerV1, Wlr);
 
-impl Dispatch<ExtHandle, Data<Key>> for State {
+impl Dispatch<ExtHandle, Data<(u32, u64)>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &ExtHandle,
         _: ext_handle::Request,
-        _: &Data<Key>,
+        _: &Data<(u32, u64)>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
     }
-    invalidate_on_destroy!(ExtHandle, Data<Key>);
+    invalidate_on_destroy!(ExtHandle, Data<(u32, u64)>);
 }
 
-impl Dispatch<WlrHandle, Data<Key>> for State {
+impl Dispatch<WlrHandle, Data<(u32, u64)>> for State {
     fn request(
         state: &mut Self,
         client: &Client,
         _: &WlrHandle,
         req: wlr_handle::Request,
-        key: &Data<Key>,
+        key: &Data<(u32, u64)>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -123,7 +123,7 @@ impl Dispatch<WlrHandle, Data<Key>> for State {
             _ => {}
         }
     }
-    invalidate_on_destroy!(WlrHandle, Data<Key>);
+    invalidate_on_destroy!(WlrHandle, Data<(u32, u64)>);
 }
 
 impl State {

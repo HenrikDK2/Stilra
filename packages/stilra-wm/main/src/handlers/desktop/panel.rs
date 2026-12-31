@@ -122,7 +122,7 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmPanelV1, _>(WmPanelV1::interface().version, ());
+    display.create_global::<State, WmPanelV1, _>(WmPanelV1::interface().version, Data(()));
 }
 
 pub(crate) fn is_trusted_panel(state: &State, client: &Client) -> bool {
@@ -136,13 +136,13 @@ pub(crate) fn is_trusted_panel(state: &State, client: &Client) -> bool {
         })
 }
 
-impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
+impl wayland_server::GlobalDispatch<WmPanelV1, Data<()>> for State {
     fn bind(
         state: &mut Self,
         _: &DisplayHandle,
         client: &Client,
         new: wayland_server::New<WmPanelV1>,
-        _: &(),
+        _: &Data<()>,
         init: &mut DataInit<'_, Self>,
     ) {
         let obj = init.init(new, Data(()));
@@ -181,7 +181,7 @@ impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
         state.panel.icons_dirty = true;
     }
 
-    fn can_view(client: Client, _: &()) -> bool {
+    fn can_view(client: Client, _: &Data<()>) -> bool {
         crate::handlers::security_context::unrestricted(&client)
     }
 }

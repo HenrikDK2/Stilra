@@ -9,12 +9,9 @@ use wayland_server::protocol::wl_callback::WlCallback;
 
 /// User data that binds an object to a surface; `bound_surface` resolves each.
 const SURFACE_DATA: &[&str] = &[
-    "WlSurface",
     "Data<WlSurface>",
-    "(WlSurface,Positioner)",
     "Data<(WlSurface,Positioner)>",
     "Toplevel",
-    "XdgToplevel",
     "Data<XdgToplevel>",
 ];
 
@@ -24,9 +21,8 @@ const SURFACE_DATA: &[&str] = &[
 const OTHER_DATA: &[&str] = &[
     "()",
     "Data<()>",
-    "(Manager,usize)",
     "Data<(Manager,usize)>",
-    "(Shared,Account)",
+    "Data<(u32,u64)>",
     "Data<(Shared,Account)>",
     "Data<Bind>",
     "Buffer",
@@ -34,36 +30,21 @@ const OTHER_DATA: &[&str] = &[
     "CursorData",
     "FrameData",
     "Image",
-    "Key",
-    "Data<Key>",
     "LeaseRequest",
-    "Mutex<DragOffer>",
     "Data<Mutex<DragOffer>>",
-    "Mutex<IconDraft>",
     "Data<Mutex<IconDraft>>",
-    "Mutex<Params>",
     "Data<Mutex<Params>>",
-    "Mutex<Pending>",
     "Data<Mutex<Pending>>",
-    "Mutex<Pool>",
     "Data<Mutex<Pool>>",
-    "Mutex<Positioner>",
     "Data<Mutex<Positioner>>",
-    "Mutex<Source>",
     "Data<Mutex<Source>>",
-    "Mutex<TokenRequest>",
     "Data<Mutex<TokenRequest>>",
-    "Mutex<Vec<String>>",
     "Data<Mutex<Vec<String>>>",
     "Offer",
-    "Option<Arc<Timeline>>",
     "Data<Option<Arc<Timeline>>>",
-    "Option<Owner>",
-    "Option<WlPointer>",
     "Data<Option<WlPointer>>",
     "Planes",
     "PoolData",
-    "RegionData",
     "Data<RegionData>",
     "Session",
     "SessionData",
@@ -73,19 +54,17 @@ const OTHER_DATA: &[&str] = &[
     "SolidPixel",
     "Data<Source>",
     "SourceMimes",
-    "String",
     "Data<String>",
-    "SyncDevice",
     "Data<SyncDevice>",
-    "WlDataSource",
     "Data<WlDataSource>",
-    "WlOutput",
     "Data<WlOutput>",
-    "WpDrmLeaseDeviceV1",
     "Data<WpDrmLeaseDeviceV1>",
-    "u32",
     "Data<u32>",
 ];
+
+/// User data declared outside `handlers/` that stays unwrapped because a lower crate
+/// reads it: these impls stay with `State` when the handlers move up.
+const READ_FROM_BELOW: &[&str] = &["Buffer", "Image", "SolidPixel", "FrameData"];
 
 /// A request handler in the source: interface, user data, and the text up to the next
 /// handler (the hand-written `Dispatch` body).
@@ -141,13 +120,111 @@ fn every_surface_bearing_type_is_recognised() {
         target(&surface, &Data(()), wl_surface::REQ_ATTACH_OPCODE),
         bound
     );
-    assert_eq!(target(&other, &surface, 0), bound, "WlSurface data");
-    let popup = (surface.clone(), Positioner::default());
+    assert_eq!(
+        target(&other, &Data(surface.clone()), 0),
+        bound,
+        "WlSurface data"
+    );
+    let popup = Data((surface.clone(), Positioner::default()));
     assert_eq!(target(&other, &popup, 0), bound, "(WlSurface, Positioner)");
     let role = Toplevel::new(surface);
     assert_eq!(target(&toplevel, &role, 0), bound, "Toplevel data");
-    assert_eq!(target(&other, &toplevel, 0), bound, "XdgToplevel data");
+    assert_eq!(
+        target(&other, &Data(toplevel), 0),
+        bound,
+        "XdgToplevel data"
+    );
     assert_eq!(target(&other, &Data(()), 0), None);
+}
+
+/// `data::<D>()` of a type no handler declares compiles and returns `None`, so a lookup
+/// left behind by a change of user data would fail silently.
+#[stilra_unit::test]
+fn every_user_data_lookup_names_declared_data() {
+    let declared: std::collections::BTreeSet<String> =
+        handlers().into_iter().map(|handler| handler.data).collect();
+    let mut errors = Vec::new();
+    let mut lookups = 0;
+
+    // wm-capture reads user data of State's objects too.
+    for (file, text) in sources("src").into_iter().chain(sources("../capture/src")) {
+        // Test sources look up client proxies too.
+        if file.contains("/tests") || file.contains("test_client") {
+            continue;
+        }
+
+        for (at, _) in text.match_indices("data::<") {
+            if text[..at].ends_with("get_") {
+                continue;
+            }
+
+            lookups += 1;
+            let data = normalize(&split_top(&text[at + "data::<".len()..]).0);
+
+            if !declared.contains(&data) {
+                errors.push(format!("{file}: no handler declares user data `{data}`"));
+            }
+        }
+
+        if file.contains("/handlers/") && text.contains("object.data()") {
+            errors.push(format!("{file}: name the type of a user data lookup"));
+        }
+    }
+
+    assert!(lookups > 100, "found only {lookups} lookups");
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
+}
+
+/// The handlers move above `State`'s crate, where an impl is legal only with user data
+/// of their own crate: declared next to them, or wrapped in [`Data`].
+#[stilra_unit::test]
+fn state_impls_carry_local_user_data() {
+    let sources = sources("src/handlers");
+    let local: std::collections::BTreeSet<&str> = sources
+        .iter()
+        .flat_map(|(_, text)| {
+            text.lines().filter_map(|line| {
+                let words = line.split_whitespace();
+                let mut words = words.skip_while(|word| !matches!(*word, "struct" | "enum"));
+                words.nth(1)?.split(['<', '(', '{', ';']).next()
+            })
+        })
+        .collect();
+    let mut errors = Vec::new();
+    let mut checked = 0;
+
+    let mut check = |file: &str, data: &str| {
+        checked += 1;
+
+        if !data.starts_with("Data<") && !local.contains(data) && !READ_FROM_BELOW.contains(&data) {
+            errors.push(format!("{file}: wrap user data `{data}` in `Data`"));
+        }
+    };
+
+    for (file, text) in &sources {
+        for (at, _) in text.match_indices("Dispatch<") {
+            let start = text[..at].rfind("impl ");
+
+            if !start.is_some_and(|start| at - start <= "impl ::wayland_server::Global".len()) {
+                continue;
+            }
+
+            let (_, rest) = split_top(&text[at + "Dispatch<".len()..]);
+            let (data, rest) = split_top(rest.trim_start().trim_start_matches(','));
+            let target = rest.trim_start_matches(['>', ' ', '\n']);
+
+            if target.starts_with("for State") || target.starts_with("for crate::state::State") {
+                check(file, &normalize(&data));
+            }
+        }
+    }
+
+    for handler in handlers().iter().filter(|handler| !handler.manual) {
+        check(&handler.file, &handler.data);
+    }
+
+    assert!(checked > 150, "found only {checked} impls");
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
 }
 
 #[stilra_unit::test]

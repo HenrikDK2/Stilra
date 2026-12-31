@@ -27,7 +27,11 @@ unbound!(std::sync::Mutex<DragOffer>);
 
 impl DragOffer {
     pub(super) fn action(object: &WlDataOffer) -> DndAction {
-        let offer = object.data::<Data<Mutex<Self>>>().unwrap().lock().unwrap();
+        let offer = object
+            .data::<Data<Mutex<DragOffer>>>()
+            .unwrap()
+            .lock()
+            .unwrap();
 
         if offer.accepted {
             offer.action
@@ -93,7 +97,11 @@ impl DragOffer {
             return false;
         }
 
-        let mut offer = object.data::<Data<Mutex<Self>>>().unwrap().lock().unwrap();
+        let mut offer = object
+            .data::<Data<Mutex<DragOffer>>>()
+            .unwrap()
+            .lock()
+            .unwrap();
 
         if (object.version() >= 3 && !offer.accepted) || offer.action.is_empty() {
             return false;
@@ -105,7 +113,11 @@ impl DragOffer {
     }
 
     pub(super) fn leave(object: &WlDataOffer) {
-        let mut offer = object.data::<Data<Mutex<Self>>>().unwrap().lock().unwrap();
+        let mut offer = object
+            .data::<Data<Mutex<DragOffer>>>()
+            .unwrap()
+            .lock()
+            .unwrap();
 
         if offer.phase == Phase::Hover {
             offer.phase = Phase::Left;
@@ -166,7 +178,11 @@ impl DragOffer {
 
     pub(super) fn modifiers(object: &WlDataOffer, modifiers: u32) {
         if object.is_alive() {
-            let mut offer = object.data::<Data<Mutex<Self>>>().unwrap().lock().unwrap();
+            let mut offer = object
+                .data::<Data<Mutex<DragOffer>>>()
+                .unwrap()
+                .lock()
+                .unwrap();
 
             if offer.phase == Phase::Hover && offer.source.is_alive() && object.version() >= 3 {
                 offer.negotiate(object, modifiers);
