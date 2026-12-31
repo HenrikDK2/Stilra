@@ -2,24 +2,6 @@
 
 use super::*;
 use crate::dashboard::drawer::{POPOVER_GAP, POPOVER_RADIUS, POPOVER_SHADOW};
-use crate::dashboard::live::popover::HEADER_CENTER;
-
-impl Detail {
-    pub(super) fn reveals(self) -> bool {
-        matches!(
-            self,
-            Self::Calendar | Self::Live | Self::ZeroTier | Self::AppTip(_)
-        )
-    }
-
-    pub(super) fn vertical_offset(self, height: i32, anchor: Rect) -> i32 {
-        match self {
-            Detail::Workspace(_) => (24 + height / 2 - anchor.y - anchor.height / 2).max(0),
-            Detail::Live | Detail::ZeroTier => height / 2 - POPOVER_SHADOW - HEADER_CENTER,
-            _ => 0,
-        }
-    }
-}
 
 impl Drop for Popup {
     fn drop(&mut self) {

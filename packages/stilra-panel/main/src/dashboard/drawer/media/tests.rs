@@ -1,11 +1,13 @@
 use super::*;
+use panel_dashboard::drawer::MediaState;
+use panel_media::Player;
+use panel_media::TrackId;
+use stilra_ui::Rect;
 
 #[test]
 fn repeated_seeks_use_the_pending_target_until_feedback_or_timeout() {
-    let mut state = MediaState {
-        position: 20 * SECOND,
-        ..MediaState::default()
-    };
+    let mut state = MediaState::default();
+    state.position = 20 * SECOND;
     let now = 10;
     let old_sample = Player::position_stamp();
     let step = SliderKey::Step(5);
@@ -21,7 +23,7 @@ fn repeated_seeks_use_the_pending_target_until_feedback_or_timeout() {
         33 * SECOND
     );
     state.position = i64::MAX;
-    state.pending = None;
+    state.clear_pending();
     assert_eq!(state.seek(step, i64::MAX, now), i64::MAX - 1);
 }
 
@@ -75,7 +77,7 @@ fn pending_seek_expires_at_two_seconds_on_the_panel_clock() {
         state.seek(SliderKey::Step(5), 60 * SECOND, 2_000_000_100),
         5 * SECOND
     );
-    assert_eq!(state.queued, 0);
+    assert_eq!(state.queued_len(), 0);
 }
 
 #[test]

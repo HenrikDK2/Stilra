@@ -14,29 +14,11 @@ use wayland_client::{
 
 use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_wm_base};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Detail {
-    Workspace(usize),
-    Status(Control),
-    /// The month calendar anchored at the rail clock.
-    Calendar,
-    /// The Sharing popover of the LIVE chip.
-    Live,
-    ZeroTier,
-    /// Text tooltip of the rail widget at this index.
-    AppTip(usize),
-    /// Window previews of the app tile at this rail widget index.
-    Previews(usize),
-    /// Context menu of the app tile at this rail widget index.
-    AppMenu(usize),
-}
+pub use panel_dashboard::{Control, Detail, battery_glyph, battery_low, battery_power_name};
+use panel_dashboard_ui::popup::{PanelClip, Shown};
 
-mod clip;
-mod control;
 mod paint;
-mod shown;
 mod state;
-pub use control::{Control, battery_glyph, battery_low, battery_power_name, battery_status};
 
 /// One child role and its independently released pixel buffer.
 pub struct Popup {
@@ -54,13 +36,13 @@ pub struct Popup {
     target: BufferedSurface,
     frost_region: stilra_app::FrostRegion,
     pixels: Vec<u32>,
-    pub shown: shown::Shown,
+    pub shown: Shown,
     pointer_motion: stilra_app::pointer::Motion,
     motion: crate::dashboard::drawer::Expand,
     /// Body height of a popup whose content height changes while it is open.
     fit: crate::dashboard::drawer::Expand,
     closing: bool,
-    clip: Option<clip::PanelClip>,
+    clip: Option<PanelClip>,
 }
 
 impl Screen {
@@ -157,7 +139,7 @@ impl Screen {
             fit: Popup::fitted(detail, height),
             closing: false,
             clip: matches!(detail, Detail::ZeroTier | Detail::Live)
-                .then(|| clip::PanelClip::new(compositor, queue)),
+                .then(|| PanelClip::new(compositor, queue)),
         });
     }
 
@@ -243,6 +225,7 @@ impl Popup {
         if !self.repaint_due() {
             return Ok(());
         }
+        let _stall = stilra_log::StallGuard::start("panel-render", "popup_paint", 16);
 
         let (width, height) = self.size;
         let mut body = self.bounds();
@@ -285,8 +268,14 @@ impl Popup {
             |shapes| {
                 let mut painter = Painter::new(&mut self.pixels, (width, height), scale, shapes);
 
-                self.detail
-                    .paint(&mut painter, content, &mut data, (visible, body), sample);
+                paint::paint_detail(
+                    self.detail,
+                    &mut painter,
+                    content,
+                    &mut data,
+                    (visible, body),
+                    sample,
+                );
             },
         );
         slot.write_pixels(&self.pixels);

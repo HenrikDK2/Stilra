@@ -2,48 +2,40 @@
 
 use super::*;
 
-impl Detail {
-    pub(super) fn paint(
-        self,
-        painter: &mut Painter,
-        content: &mut Content,
-        data: &mut crate::dashboard::details::DetailData<'_>,
-        (visible, body): (Rect, Rect),
-        sample: u64,
-    ) {
-        if self == Detail::ZeroTier {
-            data.zerotier.paint(
-                &mut painter.widgets(&mut content.text, &content.config.theme),
-                body,
-                visible,
-            );
-        } else if self == Detail::Live {
-            crate::dashboard::paint::live_popover(
-                painter,
-                content,
-                (visible, body),
-                data.live,
-                sample,
-            );
-        } else if let (Detail::AppMenu(_), Some(menu)) = (self, data.menu.as_deref_mut()) {
-            painter.set_clip(painter.clip().intersection(body));
-            crate::rail::paint::app_menu(painter, body, menu, content, sample);
-        } else if let (Detail::AppTip(_), Some(tip)) = (self, data.tip) {
-            crate::dashboard::paint::app_tip(painter, content, tip, visible);
-        } else if let (Detail::Previews(_), Some(previews)) = (self, data.previews) {
-            let mut brush = painter.widgets(&mut content.text, &content.config.theme);
-            previews.paint(&mut brush, &mut content.icons, sample);
-        } else if self == Detail::Calendar {
-            crate::dashboard::paint::calendar_popup(
-                painter,
-                content,
-                data.calendar,
-                (visible, body),
-                sample,
-            );
-        } else {
-            crate::dashboard::paint::detail(painter, body, self, content, data.desktop);
-        }
+pub(super) fn paint_detail(
+    detail: Detail,
+    painter: &mut Painter,
+    content: &mut Content,
+    data: &mut crate::dashboard::details::DetailData<'_>,
+    (visible, body): (Rect, Rect),
+    sample: u64,
+) {
+    if detail == Detail::ZeroTier {
+        data.zerotier.paint(
+            &mut painter.widgets(&mut content.text, &content.config.theme),
+            body,
+            visible,
+        );
+    } else if detail == Detail::Live {
+        crate::dashboard::paint::live_popover(painter, content, (visible, body), data.live, sample);
+    } else if let (Detail::AppMenu(_), Some(menu)) = (detail, data.menu.as_deref_mut()) {
+        painter.set_clip(painter.clip().intersection(body));
+        crate::rail::paint::app_menu(painter, body, menu, content, sample);
+    } else if let (Detail::AppTip(_), Some(tip)) = (detail, data.tip) {
+        crate::dashboard::paint::app_tip(painter, content, tip, visible);
+    } else if let (Detail::Previews(_), Some(previews)) = (detail, data.previews) {
+        let mut brush = painter.widgets(&mut content.text, &content.config.theme);
+        previews.paint(&mut brush, &mut content.icons, sample);
+    } else if detail == Detail::Calendar {
+        crate::dashboard::paint::calendar_popup(
+            painter,
+            content,
+            data.calendar,
+            (visible, body),
+            sample,
+        );
+    } else {
+        crate::dashboard::paint::detail(painter, body, detail, content, data.desktop);
     }
 }
 
@@ -52,7 +44,7 @@ impl Popup {
     /// change animates underneath it.
     pub(super) fn fit_body(
         body: &mut Rect,
-        clip: &mut Option<clip::PanelClip>,
+        clip: &mut Option<PanelClip>,
         (surface, size): (&WlSurface, (i32, i32)),
         (fit, detail): (i32, Detail),
         data: &crate::dashboard::details::DetailData<'_>,
@@ -93,7 +85,14 @@ impl Screen {
             position.set_gravity(xdg_positioner::Gravity::Right);
         }
 
-        position.set_offset(0, detail.vertical_offset(height, anchor));
+        position.set_offset(
+            0,
+            detail.vertical_offset(
+                height,
+                anchor,
+                crate::dashboard::live::popover::HEADER_CENTER,
+            ),
+        );
         position.set_constraint_adjustment(
             xdg_positioner::ConstraintAdjustment::SlideY
                 | xdg_positioner::ConstraintAdjustment::ResizeX,

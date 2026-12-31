@@ -36,7 +36,7 @@ packages/stilra-files/archiver/src/archiver/space.rs
 packages/stilra-files/archiver/src/archiver_progress.rs
 packages/stilra-panel/main/src/content.rs
 packages/stilra-panel/main/src/dashboard/details.rs
-packages/stilra-panel/main/src/dashboard/live.rs
+packages/stilra-panel/dashboard-ui/src/live.rs
 packages/stilra-panel/main/src/dashboard/popup.rs
 packages/stilra-panel/main/src/rail/icon_idle.rs
 packages/stilra-panel/main/src/render/screen/paint.rs

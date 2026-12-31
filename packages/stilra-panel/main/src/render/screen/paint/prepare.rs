@@ -26,7 +26,7 @@ impl Screen {
         if self.rail.is_none() {
             let rail = content.rail(self.logical.1 as i32, desktop, output);
             self.tiles = crate::dashboard::drawer::Tiles::from_services(
-                &content.services,
+                content.services.view(),
                 &crate::status::providers::Status::indicators(&content.services),
             );
             self.dirty =

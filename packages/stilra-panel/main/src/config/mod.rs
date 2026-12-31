@@ -96,21 +96,7 @@ pub(crate) enum MicSound {
     Off,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum DockMotion {
-    Animate,
-    Immediate,
-}
-
-impl DockMotion {
-    /// Applies the panel's configured motion preference to its frame clock.
-    pub fn pointer_sample(self, motion: &stilra_app::pointer::Motion, now: u64) -> u64 {
-        match self {
-            Self::Animate => motion.sample(now),
-            Self::Immediate => u64::MAX,
-        }
-    }
-}
+pub(crate) use panel_dashboard::DockMotion;
 
 pub fn load(path: Option<&Path>) -> Config {
     let source = path

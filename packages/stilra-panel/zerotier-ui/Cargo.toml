@@ -1,0 +1,18 @@
+[package]
+name = "panel-zerotier-ui"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+panel-dashboard.workspace = true
+panel-system.workspace = true
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-input.workspace = true
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-raster.workspace = true
+stilra-ui.workspace = true
+stilra-wlclient.workspace = true

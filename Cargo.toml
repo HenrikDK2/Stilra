@@ -183,6 +183,9 @@ panel-media = { path = "packages/stilra-panel/media" }
 panel-zerotier-model = { path = "packages/stilra-panel/zerotier-model" }
 panel-zerotier-service = { path = "packages/stilra-panel/zerotier-service" }
 panel-system = { path = "packages/stilra-panel/system" }
+panel-dashboard = { path = "packages/stilra-panel/dashboard" }
+panel-dashboard-ui = { path = "packages/stilra-panel/dashboard-ui" }
+panel-zerotier-ui = { path = "packages/stilra-panel/zerotier-ui" }
 task-core = { path = "packages/stilra-task-manager/core" }
 task-metrics = { path = "packages/stilra-task-manager/metrics" }
 task-views = { path = "packages/stilra-task-manager/views" }

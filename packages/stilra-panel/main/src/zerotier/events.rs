@@ -78,16 +78,3 @@ impl State {
         screen.repaint_zerotier();
     }
 }
-
-impl super::Panel {
-    pub(crate) fn advance(&mut self, now: u64, focused: bool) -> (Option<u64>, bool) {
-        let mut dirty = self.view.advance(now);
-        let mut deadline = self.view.deadline();
-        if let Some(edit) = self.view.edit() {
-            let (caret, damage) = text_field::advance(edit, focused, now);
-            dirty |= damage.is_some();
-            deadline = deadline.into_iter().chain(caret).min();
-        }
-        (deadline, dirty)
-    }
-}

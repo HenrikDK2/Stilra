@@ -29,7 +29,8 @@ impl Screen {
             *feedback = DrawerFeedback::default();
             return false;
         }
-        let targets = CONTROLS.map(|control| control.active(&content.services));
+        let view = content.services.view();
+        let targets = CONTROLS.map(|control| control.active(view));
         let active = feedback
             .active
             .get_or_insert_with(|| targets.map(Ease::resting));
@@ -164,7 +165,12 @@ impl Screen {
                 )
             }),
             battery: self.drawer_battery(),
-            usage: self.resource_usage(),
+            usage: self
+                .resource_usage()
+                .map(|u| panel_dashboard::ResourceUsage {
+                    cpu: u.cpu,
+                    ram: u.ram,
+                }),
             actions: self.drawer_actions(),
         }
     }

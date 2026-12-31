@@ -135,8 +135,11 @@ impl Screen {
             return Ok(());
         }
 
+        let _stall = stilra_log::StallGuard::start("panel-render", "screen_paint", 16);
         let mut measurement = None;
-        let surface = self.surface.clone().expect("a painted screen is mapped");
+        let Some(surface) = self.surface.clone() else {
+            return Ok(());
+        };
         let mut region = std::mem::take(&mut self.frost_region);
         let mut shapes = std::mem::take(&mut self.shapes);
         let painted = frame.paint_frame(

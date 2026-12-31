@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Instant;
 fn session() -> Session {
     Session {
         id: 1,
@@ -13,11 +14,9 @@ fn session() -> Session {
 }
 #[test]
 fn minute_during_saved_press_preserves_action() {
-    let mut capture = Capture {
-        sessions: vec![session()],
-        test_tick_on_press: true,
-        ..Default::default()
-    };
+    let mut capture = Capture::default();
+    capture.sessions = vec![session()];
+    capture.test_tick_on_press = true;
     let (x, y) = capture.popover().buttons.last().unwrap().rect.center();
     capture.point(Some((x, y)));
     capture.button(true, x, y);
@@ -43,18 +42,16 @@ fn saved_keyboard_tip_follows_row() {
 }
 #[test]
 fn saved_keyboard_reveals_last_row() {
-    let mut capture = Capture {
-        page: Page::Saved,
-        grants: (0..20)
-            .map(|id| Grant {
-                id: id.to_string(),
-                label: "name".into(),
-                app_key: "app".into(),
-                mode: 1,
-            })
-            .collect(),
-        ..Default::default()
-    };
+    let mut capture = Capture::default();
+    capture.page = Page::Saved;
+    capture.grants = (0..20)
+        .map(|id| Grant {
+            id: id.to_string(),
+            label: "name".into(),
+            app_key: "app".into(),
+            mode: 1,
+        })
+        .collect();
     let mut screen = crate::Screen::default();
     screen.detail = Some(crate::dashboard::popup::Detail::Live);
     screen.logical = (72, 540);

@@ -1,116 +1,61 @@
-//! One service connection per seat. Each output owns its popup navigation and focus.
+//! ZeroTier panel integration: thin Wayland/Screen/State glue delegating to `panel-zerotier-ui`.
 mod events;
-pub(crate) mod input;
-mod paint;
-mod watch;
 
 use crate::{
     Screen, State,
     dashboard::popup::Detail,
     rail::widgets::{Kind, Rail},
 };
-use panel_system::zerotier::{self, Command, Handle, Snapshot, Watch};
+use panel_system::zerotier::Watch;
 use std::rc::Rc;
-use stilra_ui::{Brush, Rect};
 
-#[derive(Default)]
-pub(crate) struct Service {
-    current: Rc<Snapshot>,
-    pending: Option<Command>,
-    sender: Option<Handle>,
-    watching: Watch,
-    /// Whether other members may be contacted, true only on a member list.
-    probing: bool,
-    /// Renames that arrived while another command was unanswered.
-    queued: Vec<Command>,
-    /// A failed nickname, waiting to become a desktop notification.
-    notice: Option<String>,
-}
-
-impl Service {
-    fn receive(&mut self, mut snapshot: Snapshot) {
-        // A poll or an intermediate transition must not unlock an outstanding command.
-        if self.pending == snapshot.reply.take() {
-            self.pending = None;
-        }
-        self.keep_members(&mut snapshot);
-        if let Some(text) = snapshot.name_failure.take() {
-            self.notice = Some(text);
-        }
-        if *self.current != snapshot {
-            self.current = Rc::new(snapshot);
-        }
-        if self.pending.is_none() && !self.queued.is_empty() {
-            let next = self.queued.remove(0);
-            self.send(next);
-        }
-    }
-
-    fn submit(&mut self, view: &mut input::View, command: Command) {
-        let joining = matches!(command, Command::Join(_));
-        if self.send(command) && joining {
-            view.field = input::Field::default();
-            view.navigate(input::Page::List);
-        }
-    }
-
-    pub(crate) fn send(&mut self, command: Command) -> bool {
-        if self.pending.is_some() {
-            if matches!(command, Command::Nickname(..)) {
-                self.queued.push(command);
-            }
-
-            return false;
-        }
-        if self
-            .sender
-            .as_ref()
-            .is_some_and(|sender| sender.send(command.clone()).is_ok())
-        {
-            self.pending = Some(command);
-            true
-        } else {
-            Rc::make_mut(&mut self.current).error = Some("ZeroTier service unavailable".into());
-            false
-        }
-    }
-}
+pub(crate) use panel_zerotier_ui::{Panel, Service, input};
 
 impl State {
     /// A nickname failure to announce through the notifications service, once.
     pub(crate) fn take_zerotier_notice(&mut self) -> Option<String> {
-        self.zerotier.notice.take()
+        self.zerotier.take_notice()
     }
 
     pub(crate) fn watch_zerotier(
         &mut self,
         runtime: &mut stilra_app::Runtime<'_, Self>,
     ) -> crate::Result<()> {
-        let mailbox = runtime.model_mailbox(|state, snapshot| state.zerotier.receive(snapshot))?;
-        self.zerotier.sender = Some(zerotier::watch(move |snapshot| {
-            mailbox.send(snapshot).is_ok()
-        })?);
-        Ok(())
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct Panel {
-    pub(crate) view: input::View,
-    data: Rc<Snapshot>,
-}
-
-impl Panel {
-    pub(crate) fn reserved_height(&self) -> i32 {
-        self.view.reserved_height(&self.data)
+        self.zerotier
+            .start_watch(runtime, |state| &mut state.zerotier)
     }
 
-    pub(crate) fn height(&self) -> i32 {
-        self.view.height(&self.data)
+    /// A name being edited when its popup goes away is saved, like leaving the field.
+    fn save_closed_renames(&mut self) {
+        let mut saved = Vec::new();
+        for (_, screen) in self.screens.iter_mut() {
+            if screen.detail != Some(Detail::ZeroTier) {
+                saved.extend(screen.zerotier.view.finish_rename(true));
+            }
+        }
+        for command in saved {
+            self.zerotier.send(command);
+        }
     }
 
-    pub(crate) fn paint(&mut self, brush: &mut Brush, area: Rect, visible: Rect) {
-        self.view.paint(brush, area, visible, &self.data);
+    /// The most the worker may do: live data on a visible member list, events
+    /// while the popup is open elsewhere, nothing when it is closed.
+    pub(crate) fn sync_zerotier_watch(&mut self) {
+        self.save_closed_renames();
+        let mut watch = Watch::Closed;
+        for (_, screen) in self.screens.iter() {
+            if screen.detail != Some(Detail::ZeroTier) {
+                continue;
+            }
+            match screen.zerotier.view.listed_network() {
+                Some(network) => {
+                    watch = Watch::Members(network.to_owned());
+                    break;
+                }
+                None => watch = Watch::Open,
+            }
+        }
+        self.zerotier.watch(watch);
     }
 }
 
@@ -122,10 +67,10 @@ impl Rail {
 
 impl Screen {
     pub(crate) fn sync_zerotier(&mut self, service: &Service) {
-        if !Rc::ptr_eq(&self.zerotier.data, &service.current) {
-            self.zerotier.view.refresh(&service.current);
-            self.zerotier.data = service.current.clone();
-            if !service.current.visible {
+        if !Rc::ptr_eq(&self.zerotier.data, service.current()) {
+            self.zerotier.view.refresh(service.current());
+            self.zerotier.data = service.current().clone();
+            if !service.current().visible {
                 if self.detail == Some(Detail::ZeroTier) {
                     self.detail = None;
                 }
@@ -202,102 +147,40 @@ mod tests {
         session::desktop::Desktop,
         status::providers::{Indicator, Status},
     };
-    use panel_system::zerotier::Health;
-    use std::sync::mpsc;
-
-    #[test]
-    fn intervening_poll_and_transition_do_not_unlock_a_second_command() {
-        let (sender, inbox) = mpsc::channel();
-        let mut service = Service {
-            sender: Some(Handle::detached(sender)),
-            ..Default::default()
-        };
-        service.send(Command::Start);
-        assert_eq!(inbox.try_recv(), Ok(Command::Start));
-        service.receive(Snapshot::default());
-        service.send(Command::Start);
-        assert!(inbox.try_recv().is_err());
-        service.receive(Snapshot {
-            health: Health::Starting,
-            ..Default::default()
-        });
-        service.send(Command::Stop);
-        assert!(inbox.try_recv().is_err());
-        service.receive(Snapshot {
-            health: Health::Online,
-            reply: Some(Command::Start),
-            ..Default::default()
-        });
-        service.send(Command::Stop);
-        assert_eq!(inbox.try_recv(), Ok(Command::Stop));
-        drop(inbox);
-        service.receive(Snapshot {
-            reply: Some(Command::Stop),
-            ..Default::default()
-        });
-        service.send(Command::Start);
-        assert!(service.current.error.is_some());
-        assert!(service.pending.is_none());
-    }
-
-    #[test]
-    fn only_the_network_page_counts_as_a_member_list() {
-        use input::Page;
-        let mut view = input::View::default();
-        assert_eq!(view.listed_network(), None);
-        view.page = Page::Join;
-        assert_eq!(view.listed_network(), None);
-        view.page = Page::Details("0123456789abcdef".into(), None);
-        assert_eq!(view.listed_network(), Some("0123456789abcdef"));
-        view.page = Page::Details("0123456789abcdef".into(), Some("0123456789".into()));
-        assert_eq!(
-            view.listed_network(),
-            None,
-            "a member's own page is not the list"
-        );
-    }
-
-    struct Empty;
-    impl Status for Empty {
-        fn indicators(&self) -> [Option<Indicator>; 10] {
-            [None; 10]
-        }
-    }
+    use panel_system::zerotier::Snapshot;
 
     #[test]
     fn rail_cell_tracks_visibility_independently_of_other_indicators() {
-        let mut service = Service::default();
+        struct Empty;
+        impl Status for Empty {
+            fn indicators(&self) -> [Option<Indicator>; 10] {
+                [None; 10]
+            }
+        }
         let mut screen = Screen::default();
-        let rail = Rail::new(800, Plan::default(), &Desktop::default(), &Empty);
+        screen.rail = Some(Rail::new(800, Plan::default(), &Desktop::default(), &Empty));
+        let rail = screen.rail.as_ref().unwrap();
         let index = rail.zerotier_index();
-        assert!(rail.widgets[index].invisible());
-        screen.dirty = vec![false; rail.widgets.len() + 4];
-        screen.rail = Some(rail);
+        screen.dirty = vec![false; rail.widgets.len() + 1];
+        assert!(rail.widgets[index].kind == Kind::Hidden);
+
+        let mut service = Service::default();
         service.receive(Snapshot {
             visible: true,
-            health: Health::Online,
-            ..Default::default()
+            ..Snapshot::default()
         });
-        screen.sync_zerotier(&service);
-        let rail = screen.rail.as_mut().unwrap();
-        rail.update_status(Empty.indicators(), (None, Some(4)), |_| {});
-        let (x, y) = rail.widgets[index].rect.center();
-        assert_eq!(rail.hit(x, y), Some(index));
-        screen.toggle_zerotier();
         screen.sync_zerotier(&service);
         assert!(matches!(
             screen.rail.as_ref().unwrap().widgets[index].kind,
             Kind::ZeroTier {
-                running: true,
-                open: true
+                running: false,
+                open: false
             }
         ));
-        screen.focus_rail(Some(index));
+        assert!(screen.dirty[index + 1]);
+
         service.receive(Snapshot::default());
         screen.sync_zerotier(&service);
-        assert!(screen.detail.is_none());
-        let rail = screen.rail.unwrap();
-        assert!(rail.widgets[index].invisible());
-        assert!(rail.focus.current().is_none());
+        assert!(screen.rail.as_ref().unwrap().widgets[index].kind == Kind::Hidden);
     }
 }

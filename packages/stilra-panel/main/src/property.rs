@@ -1,74 +1,8 @@
 //! Ethernet copies only the value of an explicitly marked read-only property.
 use crate::{
     State,
-    dashboard::details::{CardFocus, Kind, Options},
-    dashboard::drawer::CardHit,
     dashboard::popup::{Control, Detail},
 };
-use std::cell::RefCell;
-use stilra_app::text_field::CopyStatus;
-use stilra_ui::{Brush, Rect, interact, widgets::PropertyRow};
-use stilra_wlclient::monotonic_ns;
-
-#[derive(Default)]
-pub(crate) struct Properties {
-    pub(crate) status: CopyStatus<usize>,
-    pub(crate) pending: Option<usize>,
-    // Card painting borrows its model. Remember the exact measured target and
-    // reject it if layout moves before the next paint.
-    targets: RefCell<Vec<(Rect, Rect)>>,
-}
-
-impl Options {
-    fn offer_property(&mut self, offer: impl FnOnce(&str) -> bool) -> bool {
-        let Some(index) = self.properties.pending.take() else {
-            return false;
-        };
-        let Some(row) = self
-            .rows
-            .get(index)
-            .filter(|row| row.kind == Kind::Property)
-        else {
-            return false;
-        };
-        let success = offer(&row.note);
-        self.properties.status.set(index, success, monotonic_ns());
-        true
-    }
-
-    pub(crate) fn paint_property(
-        &self,
-        brush: &mut Brush,
-        index: usize,
-        rect: Rect,
-        hit: Option<CardHit>,
-    ) {
-        let row = &self.rows[index];
-        let state = interact::State {
-            hover: hit == Some(CardHit::Row(index)),
-            focus: self.focus == CardFocus::Row && self.selected == index,
-            ..Default::default()
-        };
-        let target = PropertyRow::new(rect, &row.label, &row.note, 200 + index)
-            .positive(row.active)
-            .feedback(self.properties.status.for_row(index))
-            .paint(brush, state);
-        let mut targets = self.properties.targets.borrow_mut();
-        if targets.len() <= index {
-            targets.resize(index + 1, Default::default());
-        }
-        targets[index] = (rect, target);
-    }
-}
-
-impl Properties {
-    pub(crate) fn contains(&self, index: usize, rect: Rect, x: i32, y: i32) -> bool {
-        self.targets
-            .borrow()
-            .get(index)
-            .is_some_and(|&(painted, target)| painted == rect && target.contains(x, y))
-    }
-}
 
 impl State {
     pub(crate) fn copy_property(&mut self, output: u32) {
@@ -114,11 +48,11 @@ mod tests {
     use super::*;
     use crate::{
         Screen,
-        dashboard::details::{self, Row},
-        dashboard::drawer::Card,
+        dashboard::details::{self, Kind, Row},
+        dashboard::drawer::{Card, CardHit},
         input::keyboard,
     };
-    use stilra_ui::{Painter, Shapes, Text, Theme, widgets::CopyFeedback};
+    use stilra_ui::{Painter, Rect, Shapes, Text, Theme, widgets::CopyFeedback};
     use stilra_wlclient::{KeyEvent, KeyMods};
 
     const VALUE: &str = "192.0.2.1, 2001:db8:0:1::1, 2001:db8:0:2::1, 2001:db8:0:3::1";
@@ -157,7 +91,7 @@ mod tests {
         options.paint_property(&mut painter.widgets(&mut text, &theme), 0, rect, None);
         assert_eq!(card.hit(options, rect.x + 10, y), None);
         assert_eq!(card.hit(options, x, y), Some(CardHit::Row(0)));
-        let glyph = options.properties.targets.borrow()[0].1.x + 8;
+        let glyph = options.properties.painted_target(0).unwrap().1.x + 8;
         assert_eq!(card.hit(options, glyph, y), Some(CardHit::Row(0)));
         let moved = Card::new(Rect::new(1, 0, 320, 120), options, true);
         assert_eq!(moved.hit(options, x, y), None);

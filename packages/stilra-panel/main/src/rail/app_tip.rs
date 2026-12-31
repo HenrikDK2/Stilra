@@ -322,7 +322,7 @@ fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
                 return None;
             }
 
-            let (name, description) = control.description(&content.services);
+            let (name, description) = control.description(content.services.view());
 
             if control == Control::Battery
                 && let Some(battery) = content.services.system.battery()

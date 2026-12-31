@@ -133,6 +133,52 @@ impl Content {
             self.icons.set_theme(theme);
         }
     }
+
+    #[inline]
+    pub(crate) fn paint_context(&mut self) -> panel_dashboard_ui::PaintContext<'_, PanelIcons<'_>> {
+        let indicators = crate::status::providers::Status::indicators(&self.services);
+        panel_dashboard_ui::PaintContext {
+            services: self.services.view(),
+            indicators,
+            theme: &self.config.theme,
+            text: &mut self.text,
+            icons: PanelIcons(&mut self.icons),
+            clock: &self.clock,
+            clock12: self.config.clock12,
+        }
+    }
+
+    pub(crate) fn isolated_bench() -> Result<Self> {
+        let services = services::Services::isolated_bench()?;
+        let clock = MinuteClock::new()?.start(&services.system.clock)?;
+        Ok(Self {
+            services,
+            clock,
+            config: config::load(None),
+            text: Text::hermetic(),
+            icons: stilra_icons::Icons::new("hicolor"),
+            preloaded_icons: Vec::new(),
+            dock: AppGroups::default(),
+            measure: false,
+            profile: false,
+            report_icons_idle: false,
+        })
+    }
+}
+
+pub(crate) struct PanelIcons<'a>(&'a mut stilra_icons::Icons);
+
+impl panel_dashboard_ui::AppIconPainter for PanelIcons<'_> {
+    #[inline]
+    fn paint_app_icon(
+        &mut self,
+        painter: &mut stilra_ui::Painter,
+        app: &str,
+        area: stilra_ui::Rect,
+        size: i32,
+    ) {
+        let _ = painter.app_icon(self.0, app, area, size);
+    }
 }
 
 #[cfg(test)]

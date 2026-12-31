@@ -53,13 +53,7 @@ const SYSTEM: u32 = 0;
 const MEDIA: u32 = 1;
 const TRAY: u32 = 3;
 
-/// Color settings last reported by wm. Absent values mean the protocol lacks the control.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Color {
-    pub brightness: Option<u8>,
-    pub night_light: Option<bool>,
-    pub scheduled: bool,
-}
+pub(crate) use panel_dashboard::Color;
 
 /// Service sockets own their snapshots and disappear from epoll on close.
 pub struct Services {
@@ -74,6 +68,29 @@ pub struct Services {
 }
 
 impl Services {
+    #[inline]
+    pub(crate) fn view(&self) -> panel_dashboard::ServiceView<'_> {
+        panel_dashboard::ServiceView {
+            system: &self.system,
+            media: &self.media,
+            color: self.color,
+            output_brightness: self.output_brightness(),
+            vpn_glyph: self.vpn_glyph(),
+        }
+    }
+
+    pub(crate) fn isolated_bench() -> io::Result<Self> {
+        Ok(Self {
+            system: System::with_bus(None, std::path::Path::new("/dev/null"))?,
+            media: Media::connect(None, None),
+            tray: None,
+            color: Default::default(),
+            mic_cue: false,
+            system_changes: Vec::new(),
+            pending_brightness: Default::default(),
+        })
+    }
+
     pub(crate) fn set_mic_cue(&mut self, enabled: bool) {
         self.mic_cue = enabled;
     }
@@ -99,6 +116,7 @@ impl Services {
             dashboard::details::LevelTarget, dashboard::drawer::Command, dashboard::popup::Control,
         };
         use panel_media::{AudioCommand, volume_raw};
+        let _stall = stilra_log::StallGuard::start("panel-dbus", "command", 100);
 
         let command = match command {
             Command::Session(action) => {

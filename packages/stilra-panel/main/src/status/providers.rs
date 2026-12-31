@@ -1,5 +1,3 @@
-use stilra_raster::IconKind;
-
 #[derive(Clone, Copy, PartialEq)]
 pub enum Workspace {
     Empty,
@@ -22,13 +20,7 @@ pub struct AppWindows {
     pub urgent: bool,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub struct Indicator {
-    pub icon: IconKind,
-    pub available: bool,
-    pub badge: Option<u16>,
-    pub percent: Option<u16>,
-}
+pub use panel_dashboard::Indicator;
 
 pub trait Status {
     fn indicators(&self) -> [Option<Indicator>; 10];
@@ -56,7 +48,7 @@ impl Workspaces for Demo {
 #[cfg(test)]
 impl Status for Demo {
     fn indicators(&self) -> [Option<Indicator>; 10] {
-        use IconKind::*;
+        use stilra_raster::IconKind::*;
         [
             Wifi(3),
             EthernetOff,

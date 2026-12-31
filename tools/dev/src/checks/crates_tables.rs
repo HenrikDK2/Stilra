@@ -46,6 +46,9 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
             "panel-zerotier-model",
             "panel-zerotier-service",
             "panel-system",
+            "panel-dashboard",
+            "panel-dashboard-ui",
+            "panel-zerotier-ui",
         ],
     ),
     (

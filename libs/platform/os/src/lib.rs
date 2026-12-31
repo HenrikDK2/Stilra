@@ -18,6 +18,6 @@ pub mod usage;
 
 pub use stilra_file_uri as file_uri;
 pub use stilra_os_api::{
-    AtomicWrite, PreparedWrite, base64, private_socket, random, sha256, time, xdg,
+    AtomicWrite, PreparedWrite, StackBuf, base64, private_socket, random, sha256, time, xdg,
 };
 pub use stilra_os_files::{archive, file_tree, file_usage, filename, mountinfo, permissions};

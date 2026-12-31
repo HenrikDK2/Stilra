@@ -158,3 +158,18 @@ impl Date {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Date;
+
+    #[test]
+    fn month_year_formats_month_name_and_year() {
+        let d = Date {
+            year: 2026,
+            month: 12,
+            day: 31,
+        };
+        assert_eq!(d.month_year(), "December 2026");
+    }
+}

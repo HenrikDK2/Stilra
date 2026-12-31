@@ -26,6 +26,9 @@ stilra-wlclient = { workspace = true }
 stilra-app = { workspace = true, features = ["clock", "ui"] }
 panel-system = { workspace = true }
 panel-media = { workspace = true }
+panel-dashboard = { workspace = true }
+panel-dashboard-ui = { workspace = true }
+panel-zerotier-ui = { workspace = true }
 stilra-pulse = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["thumbnail-client"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
@@ -34,9 +37,17 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 stilra-dbus = { workspace = true, features = ["test-support"] }
 
 stilra-journey.workspace = true
+stilra-microbench.workspace = true
 stilra-test.workspace = true
 stilra-fakes.workspace = true
 stilra-notifications.workspace = true
+
+[lib]
+doctest = false
+
+[[bench]]
+name = "hot_paths"
+harness = false
 
 [[example]]
 name = "panel-fixtures"

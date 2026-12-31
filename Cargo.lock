@@ -758,6 +758,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "panel-dashboard"
+version = "0.1.0"
+dependencies = [
+ "panel-media",
+ "panel-system",
+ "stilra-app",
+ "stilra-dbus",
+ "stilra-log",
+ "stilra-notifications",
+ "stilra-os-api",
+ "stilra-raster",
+ "stilra-sys",
+ "stilra-ui",
+ "stilra-wlclient",
+]
+
+[[package]]
+name = "panel-dashboard-ui"
+version = "0.1.0"
+dependencies = [
+ "panel-dashboard",
+ "panel-media",
+ "panel-system",
+ "stilra-app",
+ "stilra-input",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-raster",
+ "stilra-sys",
+ "stilra-ui",
+ "stilra-wlclient",
+ "wayland-client",
+ "wayland-protocols",
+]
+
+[[package]]
 name = "panel-media"
 version = "0.1.0"
 dependencies = [
@@ -818,6 +854,21 @@ dependencies = [
  "stilra-sys-net",
  "stilra-sys-proc",
  "stilra-test",
+]
+
+[[package]]
+name = "panel-zerotier-ui"
+version = "0.1.0"
+dependencies = [
+ "panel-dashboard",
+ "panel-system",
+ "stilra-app",
+ "stilra-input",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-raster",
+ "stilra-ui",
+ "stilra-wlclient",
 ]
 
 [[package]]
@@ -1716,8 +1767,11 @@ dependencies = [
 name = "stilra-panel"
 version = "0.1.0"
 dependencies = [
+ "panel-dashboard",
+ "panel-dashboard-ui",
  "panel-media",
  "panel-system",
+ "panel-zerotier-ui",
  "stilra-app",
  "stilra-color",
  "stilra-config",
@@ -1729,6 +1783,7 @@ dependencies = [
  "stilra-input",
  "stilra-journey",
  "stilra-log",
+ "stilra-microbench",
  "stilra-notifications",
  "stilra-os",
  "stilra-pulse",

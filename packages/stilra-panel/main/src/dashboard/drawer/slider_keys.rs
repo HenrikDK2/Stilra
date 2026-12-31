@@ -1,26 +1,5 @@
-use super::{CONTROLS, Command, SLIDERS};
+use super::{CONTROLS, Command, SLIDERS, STEP_PERCENT, SliderKey};
 use crate::dashboard::details::Kind;
-
-pub(crate) const STEP_PERCENT: i16 = 5;
-
-/// Keyboard adjustments shared by dashboard and card sliders.
-#[derive(Clone, Copy)]
-pub enum SliderKey {
-    Step(i16),
-    Minimum,
-    Maximum,
-}
-
-impl SliderKey {
-    pub fn percent(self, current: u8) -> u8 {
-        match self {
-            Self::Step(delta) => (i16::from(current) + delta).clamp(0, 100) as u8,
-            Self::Minimum => 0,
-            Self::Maximum => 100,
-        }
-    }
-}
-
 impl crate::Screen {
     pub fn adjust_slider(&mut self, key: SliderKey) -> bool {
         if self.drawer.is_none() {

@@ -1,81 +1,5 @@
-use super::{CONTROLS, View, indicator, slot_of};
+use super::{CONTROLS, Tiles, View, indicator, slot_of};
 use crate::dashboard::popup::Control;
-use crate::status::providers::Indicator;
-use std::ops::Range;
-
-/// Slots of the slider rows, the toggle grid and the rest, in `CONTROLS` order.
-pub const SLIDERS: Range<usize> = 0..3;
-pub const TOGGLES: Range<usize> = 3..9;
-pub const MEDIA: usize = 9;
-
-/// Which drawer tiles currently exist. A slot index stays the tile's identity
-/// (values, dirty bits, hover); hidden slots take no layout space.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Tiles {
-    pub media: super::media::Media,
-    shown: [bool; CONTROLS.len()],
-}
-
-impl Tiles {
-    pub fn all() -> Self {
-        Self {
-            media: Default::default(),
-            shown: [true; CONTROLS.len()],
-        }
-    }
-
-    /// Tiles whose device or service reports state.
-    pub fn from_services(
-        services: &crate::status::services::Services,
-        indicators: &[Option<Indicator>],
-    ) -> Self {
-        let reported = |wanted: Control| {
-            indicators
-                .iter()
-                .flatten()
-                .any(|item| Control::from_icon(item.icon) == Some(wanted))
-        };
-
-        Self {
-            media: services
-                .media
-                .players()
-                .active()
-                .map(super::media::Media::from_player)
-                .unwrap_or_default(),
-            shown: std::array::from_fn(|slot| match CONTROLS[slot] {
-                Control::NightLight => services.color.night_light.is_some(),
-                Control::Brightness => {
-                    super::indicator(services, indicators, Control::Brightness).is_some()
-                }
-                Control::Dnd | Control::Notifications => reported(Control::Notifications),
-                Control::Volume => {
-                    reported(Control::Volume) || !services.media.audio().inputs.is_empty()
-                }
-                Control::Microphone => services.media.audio().default_source().is_some(),
-                control => reported(control),
-            }),
-        }
-    }
-
-    pub fn shown(&self, slot: usize) -> bool {
-        self.shown[slot]
-    }
-
-    /// Visible slots in order.
-    pub fn slots(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..CONTROLS.len()).filter(|&slot| self.shown[slot])
-    }
-}
-
-/// What a dashboard row showed when it was last painted.
-#[derive(Default)]
-pub struct Value {
-    indicator: Option<crate::status::providers::Indicator>,
-    subtitle: String,
-    active: bool,
-}
-
 impl crate::Screen {
     pub fn update_controls(
         &mut self,
@@ -86,7 +10,7 @@ impl crate::Screen {
             return;
         }
 
-        self.set_tiles(Tiles::from_services(services, indicators));
+        self.set_tiles(Tiles::from_services(services.view(), indicators));
 
         let battery = services.system.battery();
 
@@ -103,9 +27,9 @@ impl crate::Screen {
         }
 
         for (index, control) in CONTROLS.into_iter().enumerate() {
-            let indicator = indicator(services, indicators, control);
-            let subtitle = control.subtitle(services);
-            let active = control.active(services);
+            let indicator = indicator(services.view(), indicators, control);
+            let subtitle = control.subtitle(services.view());
+            let active = control.active(services.view());
             let old = &mut self.control_values[index];
 
             if old.indicator != indicator || old.subtitle != subtitle || old.active != active {
