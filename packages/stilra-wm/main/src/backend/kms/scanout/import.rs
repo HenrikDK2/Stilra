@@ -34,7 +34,7 @@ impl Imports {
     /// The framebuffer of `buffer`, importing `image` on first use.
     pub(super) fn fb(
         &mut self,
-        device: &mut dyn Device,
+        device: &mut (impl Device + ?Sized),
         buffer: &WlBuffer,
         image: &FbSource<'_>,
         request: &[Assignment],
@@ -62,7 +62,7 @@ impl Imports {
 
     /// Frees framebuffers of destroyed buffers, and the oldest beyond [`MAX_IMPORTS`],
     /// unless a queued or displayed request still shows them.
-    fn sweep(&mut self, device: &mut dyn Device, request: &[Assignment]) {
+    fn sweep(&mut self, device: &mut (impl Device + ?Sized), request: &[Assignment]) {
         let mut excess = self.entries.len().saturating_sub(MAX_IMPORTS - 1);
         let (queued, displayed) = (&self.queued, &self.displayed);
         let referenced = |fb: &u32| {
@@ -98,7 +98,7 @@ impl Imports {
     }
 
     /// The queued request is on screen; framebuffers only the old one showed can go.
-    pub(super) fn flip(&mut self, device: &mut dyn Device) {
+    pub(super) fn flip(&mut self, device: &mut (impl Device + ?Sized)) {
         std::mem::swap(&mut self.queued, &mut self.displayed);
         self.queued.clear();
 

@@ -74,7 +74,7 @@ impl Renderer {
 /// Headless frames present through emulated dumb buffers (testing only).
 pub(super) fn emulating() -> bool {
     #[cfg(feature = "testing")]
-    return crate::testing::emulated::active();
+    return super::emulated::active();
 
     #[cfg(not(feature = "testing"))]
     false
@@ -104,7 +104,7 @@ impl State {
 
             if !damage.is_empty() {
                 let gpu = &*gpu;
-                crate::testing::emulated::BUFFERS.with_borrow_mut(|buffers| match buffers {
+                super::emulated::BUFFERS.with_borrow_mut(|buffers| match buffers {
                     Some(buffers) => buffers.present(gpu, &damage),
                     None => Ok(()),
                 })?;

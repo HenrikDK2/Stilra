@@ -1,10 +1,10 @@
 use super::{DirectPresent, PresentPath};
-use wm_buffer::shm::Buffer;
 
 /// Client buffers shown without composition, and the planes that show them.
 pub(crate) struct DirectScanout {
     pub(crate) presented: Option<DirectPresent>,
-    pub(crate) target: fn(&Buffer) -> PresentPath,
+    /// How the backend would take a shm buffer this frame.
+    pub(crate) shm_path: PresentPath,
     /// The backend presents CPU-readable dma-bufs without a copy: headless always, KMS
     /// while plane scanout runs (set each frame by the KMS draw).
     pub(crate) cpu_dmabuf: bool,
@@ -23,7 +23,7 @@ impl Default for DirectScanout {
     fn default() -> Self {
         Self {
             presented: None,
-            target: |_| PresentPath::Direct,
+            shm_path: PresentPath::Direct,
             cpu_dmabuf: false,
             allow_tearing: true,
             async_flip: false,

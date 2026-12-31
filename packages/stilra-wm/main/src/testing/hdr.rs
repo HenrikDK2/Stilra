@@ -10,25 +10,13 @@ use crate::{
         kms::{self, hdr_auto},
     },
     config, ctl,
+    gpu::emulated::FRAMES_CURSOR,
     state::State,
 };
 
-use std::{
-    io,
-    path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
-};
+use std::{io, path::PathBuf, sync::atomic::Ordering, time::Duration};
 
 use stilra_sys::event::Poll;
-
-/// While set, HDR frames include the pointer, as `WM_TEST_FRAMES_CURSOR` does for a
-/// session (a plane-less output: the light pass draws it).
-static FRAMES_CURSOR: AtomicBool = AtomicBool::new(false);
-
-pub(crate) fn frames_cursor() -> bool {
-    FRAMES_CURSOR.load(Ordering::Relaxed)
-}
 
 /// The `hdr = auto` wake and the output options the control target switches.
 pub(super) struct Hooks {

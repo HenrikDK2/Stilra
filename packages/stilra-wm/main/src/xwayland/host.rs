@@ -20,10 +20,14 @@ pub fn launch() -> Launch {
     }
 }
 
+/// A case's `Xwayland` replacement for later starts in this process (a glamor that fails).
+#[cfg(feature = "testing")]
+pub(crate) static GLAMOR_STUB: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
 /// The Xwayland binary; in-process cases may replace it with a glamor that fails to start.
 fn program() -> &'static std::path::Path {
     #[cfg(feature = "testing")]
-    if let Some(stub) = crate::testing::glamor_stub() {
+    if let Some(stub) = GLAMOR_STUB.get() {
         return stub;
     }
 
@@ -33,7 +37,7 @@ fn program() -> &'static std::path::Path {
 /// Xwayland needs the render node Wayland clients already get from linux-dmabuf feedback.
 fn render_node() -> bool {
     #[cfg(feature = "testing")]
-    if crate::testing::glamor_stub().is_some() {
+    if GLAMOR_STUB.get().is_some() {
         return true;
     }
 

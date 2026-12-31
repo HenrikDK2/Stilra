@@ -15,6 +15,8 @@ mod dump;
 pub(crate) use wm_gpu::dumb::DumbTarget;
 pub(crate) mod dmabuf;
 mod effects;
+#[cfg(feature = "testing")]
+pub(crate) mod emulated;
 mod fallback;
 mod ghost;
 mod hdr;

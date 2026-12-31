@@ -27,7 +27,7 @@ impl Fixture {
 
         std::env::var("DBUS_SYSTEM_BUS_ADDRESS")
             .map_err(|_| io::Error::other("missing fixture bus"))?;
-        let deadline = startup::deadline(crate::args::time_scale("headless"))?;
+        let deadline = startup::deadline(crate::state::time_scale::for_backend("headless"))?;
         let mut devices = Devices::new()?;
         let output = devices.take_fixture()?;
         poll.watch(devices.seat.as_fd(), devices::TOKEN)?;
