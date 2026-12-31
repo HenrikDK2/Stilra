@@ -30,3 +30,10 @@ wayland-protocols = { version = "0.32", features = ["server", "staging"] }
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+stilra-microbench.workspace = true
+
+[[bench]]
+name = "hot_paths"
+harness = false

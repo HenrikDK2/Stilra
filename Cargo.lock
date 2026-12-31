@@ -2942,6 +2942,7 @@ dependencies = [
  "stilra-display",
  "stilra-log",
  "stilra-login",
+ "stilra-microbench",
  "stilra-os-api",
  "stilra-scale",
  "stilra-sys",
