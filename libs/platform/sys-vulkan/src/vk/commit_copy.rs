@@ -32,6 +32,16 @@ fn covers(outer: Area, inner: Area) -> bool {
         && outer_bottom >= inner_bottom
 }
 
+/// Hands every entry `covered` accepts to `drop`, keeping the order of the rest.
+pub(super) fn drain_covered<T>(
+    list: &mut Vec<T>,
+    mut covered: impl FnMut(&T) -> bool,
+    drop: impl FnMut(T),
+) {
+    let dropped = list.extract_if(.., |old| covered(old)).collect::<Vec<_>>();
+    dropped.into_iter().for_each(drop);
+}
+
 pub(super) enum Destination {
     Pages(HostPixels),
     Staging(Staging),

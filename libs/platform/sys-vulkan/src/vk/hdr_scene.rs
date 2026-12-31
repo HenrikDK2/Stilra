@@ -79,6 +79,14 @@ impl HdrPostCapture<'_> {
     pub(super) fn is_empty(&self) -> bool {
         self.shade.is_empty() && self.sprites.is_empty() && self.overlay.is_empty()
     }
+
+    /// The clips drawn into the scene, which its codes must be encoded again under.
+    pub(super) fn reencoded(&self) -> impl Iterator<Item = Area> {
+        let mut clips = Vec::new();
+        clips.extend(self.shade.iter().map(|&(clip, _)| clip));
+        clips.extend(self.sprites.iter().map(|&(_, _, clip)| clip));
+        clips.into_iter()
+    }
 }
 
 /// Parameters for [`Paint::submit_hdr_scene`].

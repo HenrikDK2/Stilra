@@ -183,6 +183,24 @@ impl Uploads<'_> {
     }
 }
 
+/// Physical scissors of one downscale: the whole target, or what `written` reaches.
+pub(super) fn scissors(
+    full: bool,
+    written: &[Area],
+    buffer: (u32, u32),
+    physical: (u32, u32),
+) -> impl Iterator<Item = Area> {
+    let scissors: Vec<Area> = if full {
+        vec![area(physical)]
+    } else {
+        written
+            .iter()
+            .filter_map(|&rect| inner(rect, buffer, physical))
+            .collect()
+    };
+    scissors.into_iter()
+}
+
 /// Records BLIT resampling `source` into `target` inside `scissors`.
 fn draw(
     canvas: &mut Canvas,
