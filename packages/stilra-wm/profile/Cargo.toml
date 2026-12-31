@@ -8,6 +8,7 @@ name = "stilra-profile"
 path = "src/main.rs"
 
 [dependencies]
+profile-stacks = { workspace = true }
 profile-gpu = { workspace = true }
 profile-frames = { workspace = true }
 profile-memory = { workspace = true }

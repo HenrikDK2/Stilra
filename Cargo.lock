@@ -1084,6 +1084,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "profile-stacks"
+version = "0.1.0"
+dependencies = [
+ "profile-base",
+ "profile-frames",
+ "profile-proc",
+ "profile-symbols",
+ "stilra-json",
+ "stilra-log",
+ "stilra-os",
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+]
+
+[[package]]
 name = "profile-symbols"
 version = "0.1.0"
 dependencies = [
@@ -2082,6 +2097,7 @@ dependencies = [
  "profile-gpu",
  "profile-memory",
  "profile-proc",
+ "profile-stacks",
  "profile-symbols",
  "stilra-json",
  "stilra-microbench",
