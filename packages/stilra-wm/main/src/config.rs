@@ -1,7 +1,6 @@
 pub(crate) mod notice;
-pub(crate) mod overlay;
+pub(crate) use wm_view_model::{overlay, style};
 pub(crate) mod overlays;
-pub(crate) mod style;
 use crate::{input::KeyRoute, state::State};
 use std::io;
 use std::path::Path;

@@ -1,6 +1,6 @@
 use stilra_ui_core::widgets::{Banner as Card, BannerColors, BannerLine, Tone};
 use stilra_ui_core::{Painter, Scale, Shapes, Text, Theme};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 pub struct Banner {
     pub rect: Rect,
@@ -13,15 +13,18 @@ static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 
 impl Banner {
     /// Unique per built banner; a GPU copy of the pixels is current while it matches.
+    #[inline]
     pub fn generation(&self) -> u64 {
         self.generation
     }
 
+    #[inline]
     pub fn is_opaque(&self) -> bool {
         self.opaque
     }
 
     /// Premultiplied ARGB texels, rows tightly packed (`rect.w` x `rect.h`).
+    #[inline]
     pub fn bytes(&self) -> &[u8] {
         self.pixels.as_flattened()
     }
@@ -163,7 +166,7 @@ fn readable_header(header: &str) -> (String, Option<&str>) {
     }
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -181,7 +184,7 @@ mod tests {
         )
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn config_error_banner_draws_text_in_the_banner_colors() {
         let theme = Theme::default();
         let banner = Banner::new(1920, 1080, &[ERROR.to_owned()], &theme);
@@ -203,7 +206,7 @@ mod tests {
         );
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn config_error_banner_stays_visible_without_fonts() {
         let theme = Theme::default();
         let text =
@@ -219,7 +222,7 @@ mod tests {
         assert!(background > 2000, "background {background}");
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn config_error_banner_survives_tiny_and_many_errors() {
         let theme = Theme::default();
         let many = vec![ERROR.to_owned(); 20];
