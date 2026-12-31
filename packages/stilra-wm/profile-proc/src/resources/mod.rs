@@ -8,7 +8,7 @@ use crate::num;
 use std::collections::HashMap;
 
 pub use gpu::resident as gpu_memory;
-pub(crate) use gpu::{coverage as gpu_memory_coverage, regions as gpu_memory_regions};
+pub use gpu::{coverage as gpu_memory_coverage, regions as gpu_memory_regions};
 pub use summary::summarize_resources;
 
 const IO_FIELDS: [&str; 2] = ["read_bytes", "write_bytes"];
@@ -23,10 +23,10 @@ pub struct Interval<'a> {
 }
 
 /// Hashable form of two JSON numbers that identify something.
-pub(crate) type Key = (Option<i128>, Option<i128>);
+pub type Key = (Option<i128>, Option<i128>);
 
 /// `(pid, started)`.
-pub(crate) fn identity(process: &Value) -> Key {
+pub fn identity(process: &Value) -> Key {
     (process["pid"].as_i128(), process["started"].as_i128())
 }
 
@@ -42,7 +42,7 @@ pub fn delta(before: &Value, after: &Value) -> Value {
 // Resource totals require float compensation, which num::sum does not provide.
 /// The sum: integers exactly, then floats with Neumaier compensation
 /// (integers met after the first float are added uncompensated).
-pub(crate) fn py_sum<'a>(values: impl IntoIterator<Item = &'a Value>) -> Value {
+pub fn py_sum<'a>(values: impl IntoIterator<Item = &'a Value>) -> Value {
     let mut values = values.into_iter();
     let mut integer: i128 = 0;
 
@@ -82,7 +82,7 @@ pub(crate) fn py_sum<'a>(values: impl IntoIterator<Item = &'a Value>) -> Value {
 }
 
 /// The sum of the non-`None` values, `None` when there are none.
-pub(crate) fn optional_sum(values: impl IntoIterator<Item = Value>) -> Value {
+pub fn optional_sum(values: impl IntoIterator<Item = Value>) -> Value {
     let observed: Vec<Value> = values
         .into_iter()
         .filter(|value| !value.is_null())

@@ -131,7 +131,7 @@ fn legacy_rows(process: &Value) -> Vec<Value> {
     rows
 }
 
-pub(crate) fn regions(process: &Value) -> Vec<Value> {
+pub fn regions(process: &Value) -> Vec<Value> {
     if let Value::List(rows) = &process["gpu_fdinfo"]["memory"] {
         rows.iter()
             .filter_map(|row| metadata_row(process, row))
@@ -165,7 +165,7 @@ pub fn resident(process: &Value) -> Value {
         .into()
 }
 
-pub(crate) fn coverage(process: &Value) -> Value {
+pub fn coverage(process: &Value) -> Value {
     let metadata = &process["gpu_fdinfo"];
 
     if metadata.is_null() {

@@ -81,7 +81,12 @@ impl Session {
             Err(fs::TryLockError::Error(error)) => return Err(error),
         }
 
-        let _ = fs::remove_file(&self.control);
+        // A stale socket that stays makes the bind that follows fail with its own error.
+        if let Err(error) = fs::remove_file(&self.control)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            stilra_log::warn!("profile", "cannot remove the old control socket: {error}");
+        }
 
         Ok(lock)
     }

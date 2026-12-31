@@ -64,7 +64,7 @@ impl<'a> Sampler<'a> {
         }
     }
 
-    pub(crate) fn wm_pid(&self) -> i64 {
+    pub fn wm_pid(&self) -> i64 {
         self.wm_pid
     }
     fn matches(&mut self, path: &Path, pid: i64, started: i64) -> bool {
