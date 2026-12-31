@@ -5,6 +5,8 @@ pub use wm_xwayland::*;
 
 mod buttons;
 mod host;
+#[cfg(feature = "testing")]
+pub(crate) use host::GLAMOR_STUB;
 pub(crate) mod interactive;
 mod keys;
 mod peer;

@@ -42,7 +42,6 @@ mod client;
 mod compositor;
 mod device;
 mod dumb;
-pub(crate) mod emulated;
 mod external;
 mod fixture;
 mod frame;
@@ -64,10 +63,8 @@ mod xwayland;
 pub use stilra_wm_control::{Codes, Frame, LayerInfo, Options};
 
 pub use fixture::{ClientId, Fixture};
-pub(crate) use hdr::frames_cursor;
 pub use pass::PassHarness;
 pub use wm_testkit::client::{Client, Window, WindowId};
-pub(crate) use xwayland::glamor_stub;
 pub use xwayland::{Sprite, XDisplay, XWindow};
 
 pub use stilra_wm_control::{AnimationState, Compositor, Control, Input, WindowInfo};
