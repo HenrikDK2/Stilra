@@ -1,12 +1,12 @@
 //! `stilra-profile`: record and analyze Stilra desktop profiles.
 
-pub mod addr2line;
+pub use profile_symbols::addr2line;
 pub mod analysis;
 pub mod attribution;
 pub mod bundle;
 pub mod cli;
 pub mod diag_stats;
-pub mod diagnostics;
+pub use profile_symbols::diagnostics;
 pub mod drm;
 pub mod episodes;
 #[cfg(test)]
@@ -25,7 +25,7 @@ pub use profile_base::host;
 pub mod idle_budget;
 pub mod idle_dispatch;
 pub mod idle_motion;
-pub mod idle_symbols;
+pub use profile_symbols::idle_symbols;
 pub use profile_base::ordered;
 pub use profile_base::progress;
 use stilra_json as json;
@@ -36,8 +36,8 @@ pub mod memory_diagnostics;
 pub mod memory_tree;
 pub mod metadata;
 use stilra_json::num;
-pub mod perf;
-pub mod perf_symbols;
+pub use profile_symbols::perf;
+pub use profile_symbols::perf_symbols;
 pub mod proc;
 pub use profile_base::py;
 pub mod record;
@@ -57,7 +57,7 @@ pub mod spanmap;
 pub mod stack_windows;
 pub mod stacks;
 pub mod surface_report;
-pub mod symbol_modules;
+pub use profile_symbols::symbol_modules;
 pub use profile_base::tally;
 pub mod trace;
 pub mod trace_counters;

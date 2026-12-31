@@ -56,7 +56,8 @@ pub fn output(binary: &Path, addresses: &[i128]) -> Result<String, Failure> {
     let mut input = String::with_capacity(addresses.len() * 9);
 
     for address in addresses {
-        let _ = writeln!(input, "{address:x}");
+        // Writing to a `String` cannot fail.
+        writeln!(input, "{address:x}").unwrap_or_default();
     }
 
     let mut argv = ["addr2line", "-a", "-f", "-i", "-C", "-e"]
@@ -133,7 +134,9 @@ impl Requests {
         std::thread::scope(|scope| {
             for _ in 0..helpers {
                 // Without another thread this one does all the work.
-                let _ = std::thread::Builder::new().spawn_scoped(scope, work);
+                if let Err(error) = std::thread::Builder::new().spawn_scoped(scope, work) {
+                    stilra_log::debug!("profile", "one addr2line thread fewer: {error}");
+                }
             }
 
             work();

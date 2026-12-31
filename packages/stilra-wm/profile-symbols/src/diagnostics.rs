@@ -146,8 +146,12 @@ impl Scope {
             "profile-diagnostic {{\"schema_version\":1,\"stage\":\"{label}\",\"event\":\"{event}\",\"span\":{span},\"monotonic_ns\":{monotonic_ns},\"pid\":{pid},\"process_cpu_ns\":{process_cpu_ns},\"child_pid\":{child_pid},\"exit_code\":{exit_code}}}\n"
         );
         let mut stderr = io::stderr().lock();
-        let _ = stderr.write_all(row.as_bytes());
-        let _ = stderr.flush();
+        if let Err(error) = stderr
+            .write_all(row.as_bytes())
+            .and_then(|()| stderr.flush())
+        {
+            stilra_log::warn!("profile", "cannot write a stage diagnostic: {error}");
+        }
     }
 }
 

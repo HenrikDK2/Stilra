@@ -213,6 +213,7 @@ wm-profile-probe = { path = "packages/stilra-wm/profile-probe" }
 wm-profile-report-api = { path = "packages/stilra-wm/profile-report/api" }
 wm-profile-report = { path = "packages/stilra-wm/profile-report" }
 wm-xwayland = { path = "packages/stilra-wm/xwayland" }
+profile-symbols = { path = "packages/stilra-wm/profile-symbols" }
 profile-base = { path = "packages/stilra-wm/profile-base" }
 wm-portal-picker = { path = "packages/stilra-wm/portal-picker" }
 stilra-wm = { path = "packages/stilra-wm/main" }
