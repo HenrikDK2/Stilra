@@ -281,7 +281,7 @@ fn write_sites(out: &mut impl Write) -> io::Result<Window> {
 }
 
 /// Appends `,"kernel":…,"allocator":…,"heap_sites":…` members to an open JSON object.
-pub(crate) fn write_process(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<[Window; 3]> {
+pub fn write_process(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<[Window; 3]> {
     out.write_all(b",")?;
     write_kernel(out, maps)?;
     let start = stilra_sys::time::monotonic_ns();

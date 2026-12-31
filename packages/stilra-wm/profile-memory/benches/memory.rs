@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use stilra_microbench::{Bench, CountingAlloc, black_box};
-use wm_profile_memory::{BeforeCopy, ProcessMaps, Window, observe, write_snapshot};
+use wm_profile_memory::{BeforeCopy, ProcessMaps, Window, observe, write_process, write_snapshot};
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
@@ -48,6 +48,10 @@ fn main() {
     let mut out = Vec::with_capacity(8 << 20);
 
     bench.run("memory/observe", || observe(|| ()));
+    bench.run("memory/kernel_json", || {
+        out.clear();
+        write_process(&mut out, black_box(&maps)).map(|_| out.len())
+    });
     // No trace samples: the kernel section and the fixed members around it.
     let empty = stilra_trace::profile::Snapshot::default();
     bench.run("memory/empty_capture_json", || {

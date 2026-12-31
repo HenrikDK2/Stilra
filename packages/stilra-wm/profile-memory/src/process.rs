@@ -26,7 +26,7 @@ impl Window {
     }
 }
 
-pub(crate) fn kib(rollup: &str, key: &str) -> Option<u64> {
+pub fn kib(rollup: &str, key: &str) -> Option<u64> {
     rollup.lines().find_map(|line| {
         line.strip_prefix(key)?
             .strip_prefix(':')?
@@ -189,10 +189,7 @@ pub fn write_allocator(out: &mut impl Write, stats: Option<AllocatorStats>) -> i
     }
 }
 
-pub(crate) fn write_windows(
-    out: &mut impl Write,
-    windows: &[(&str, Option<Window>)],
-) -> io::Result<()> {
+pub fn write_windows(out: &mut impl Write, windows: &[(&str, Option<Window>)]) -> io::Result<()> {
     out.write_all(br#", "observation_windows":{"#)?;
     for (index, (name, window)) in windows.iter().enumerate() {
         if index != 0 {
