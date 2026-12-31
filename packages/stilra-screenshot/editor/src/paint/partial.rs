@@ -109,15 +109,18 @@ impl Shown {
         for area in self.overlays {
             areas.push(area);
         }
+
         // The toolbar rarely moves.
         for &area in &next.overlays {
             if !self.overlays.contains(&area) {
                 areas.push(area);
             }
         }
+
         for area in outside(self.visible, next.visible) {
             areas.push(area);
         }
+
         for area in outside(next.visible, self.visible) {
             areas.push(area);
         }
@@ -172,6 +175,7 @@ pub(crate) fn repaint(
             saved.extend_from_slice(&pixels[row(area, y)]);
         }
     }
+
     for area in areas {
         for y in area.y..area.bottom() {
             let row = row(area, y);

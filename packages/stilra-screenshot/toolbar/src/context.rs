@@ -143,6 +143,7 @@ fn format_width(buf: &mut [u8; 20], width: i32, effect: bool) -> &str {
     } else {
         write!(cursor, "{width} px")
     };
+
     let len = if written.is_ok() {
         cursor.position() as usize
     } else {
