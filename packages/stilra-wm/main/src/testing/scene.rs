@@ -1,7 +1,7 @@
 //! A compositor `State` with test clients on socket pairs, for tests that need real
 //! `wl_buffer` and `wl_surface` resources, and the `wl_buffer.release` events clients receive.
-#[cfg(feature = "unit-tests")]
 use crate::user_data::Data;
+#[cfg(feature = "unit-tests")]
 use std::io::Read;
 use std::os::unix::net::UnixStream;
 #[cfg(feature = "unit-tests")]

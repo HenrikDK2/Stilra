@@ -74,7 +74,6 @@ struct Handler {
     manual: bool,
 }
 
-#[stilra_unit::test]
 /// `data::<D>()` of a type no handler declares compiles and returns `None`, so a lookup
 /// left behind by a change of user data would fail silently.
 #[stilra_unit::test]
