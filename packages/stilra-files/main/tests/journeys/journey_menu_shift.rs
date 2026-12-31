@@ -12,7 +12,9 @@ const MENU_SHIFT: Meta = Meta {
            Shift is released",
     doc: "docs/usage/files.md#moving-and-deleting",
     paths: &[
-        "packages/stilra-files/main/src/app/menu",
+        "packages/stilra-files/menu/src",
+        "packages/stilra-files/app-ops/src/menu",
+        "packages/stilra-files/app-state/src/menu",
         "packages/stilra-files/main/src/app/window.rs",
     ],
     replaces: "none (new journey)",
