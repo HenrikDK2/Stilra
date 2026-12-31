@@ -62,10 +62,12 @@ pub trait CanvasDownload {
 }
 
 impl CanvasDownload for Canvas {
+    #[inline]
     fn read_texture_pixels(&mut self, id: u32, size: usize) -> Result<PixelMemory> {
         self.read_pixels_inner(id, size, &mut ())
     }
 
+    #[inline]
     fn timed_texture_pixels(
         &mut self,
         id: u32,
@@ -109,6 +111,7 @@ impl CanvasDownload for Canvas {
         Ok(pixels)
     }
 
+    #[inline]
     fn read_texture(&mut self, id: u32, out: &mut [u8]) -> Result<()> {
         self.read_staging(id, out, &mut ())
     }

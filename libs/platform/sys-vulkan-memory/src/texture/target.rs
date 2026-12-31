@@ -28,7 +28,7 @@ impl Texture {
         let pass = if format.raw() == VK_FORMAT_A2R10G10B10_UNORM_PACK32 {
             graphics.hdr.pass
         } else {
-            graphics.layer_pass
+            graphics.layer_pass()
         };
 
         Self::create(graphics, (width, height, true), format, false, Some(pass))

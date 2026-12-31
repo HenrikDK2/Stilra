@@ -52,22 +52,25 @@ pub mod prelude {
     pub use stilra_sys_vulkan_effects::prelude::*;
 }
 
+#[cfg(test)]
+mod test_hooks;
+
 /// The names unit tests share.
 #[cfg(test)]
 mod vk {
     pub use crate::display_codes::Shown;
     pub use crate::hdr_capture;
     pub use crate::readback::{self, CapturePlanes};
+    pub(crate) use crate::test_hooks;
     pub use stilra_sys_vulkan_device::{Device, Format};
     pub use stilra_sys_vulkan_frame::canvas::Area;
     pub use stilra_sys_vulkan_frame::canvas::{self, Canvas};
-    pub use stilra_sys_vulkan_pipelines::{QuadPipelines, sim_counters};
+    pub use stilra_sys_vulkan_pipelines::QuadPipelines;
 }
 
 /// Tests of `frame` state that record through the passes above it.
 #[cfg(test)]
 mod tests {
-    mod dmabuf_frame;
     mod host_pixels;
     mod quad;
     mod screen;

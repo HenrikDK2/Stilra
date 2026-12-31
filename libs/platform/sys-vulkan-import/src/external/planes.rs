@@ -1,5 +1,7 @@
 //! Plane validation and layout of imported dma-bufs, and memory binding of
 //! disjoint Y'CbCr images whose planes live in separate dma-bufs.
+use super::constants::MAX_MODIFIER_PLANES;
+use super::per_plane::PerPlane;
 use super::*;
 use std::fs::{File, Metadata};
 use std::os::unix::fs::MetadataExt;
@@ -15,8 +17,8 @@ const VK_IMAGE_ASPECT_PLANE_0_BIT: u32 = 0x10;
 
 /// The dma-buf behind each plane, with its metadata.
 pub(super) struct PlaneFiles {
-    pub files: Vec<File>,
-    pub metas: Vec<Metadata>,
+    pub files: PerPlane<File>,
+    pub metas: PerPlane<Metadata>,
     /// The planes do not all share one dma-buf.
     pub disjoint: bool,
 }
@@ -24,30 +26,33 @@ pub(super) struct PlaneFiles {
 impl PlaneFiles {
     /// Each distinct backing store carries independent implicit fences.
     pub(super) fn storage_fds(&self) -> Result<Storage> {
-        let mut fds = Vec::new();
-        for (index, meta) in self.metas.iter().enumerate() {
-            if !self.metas[..index]
+        let mut fds = PerPlane::default();
+        for (index, (file, meta)) in self.files.iter().zip(self.metas.iter()).enumerate() {
+            if !self
+                .metas
                 .iter()
+                .take(index)
                 .any(|other| (other.dev(), other.ino()) == (meta.dev(), meta.ino()))
             {
-                fds.push(self.files[index].as_fd().try_clone_to_owned()?);
+                fds.push(file.as_fd().try_clone_to_owned()?)?;
             }
         }
         Ok(Storage(fds))
     }
 
     pub(super) fn new(planes: &[Plane<'_>]) -> Result<Self> {
-        let mut files = Vec::with_capacity(planes.len());
-        let mut metas = Vec::with_capacity(planes.len());
+        let mut files = PerPlane::default();
+        let mut metas = PerPlane::default();
 
         for plane in planes {
             let file = File::from(plane.fd.try_clone_to_owned()?);
-            metas.push(file.metadata()?);
-            files.push(file);
+            metas.push(file.metadata()?)?;
+            files.push(file)?;
         }
 
         let first = metas
-            .first()
+            .iter()
+            .next()
             .map(|meta| (meta.dev(), meta.ino()))
             .ok_or_else(|| Error::other("no dma-buf planes"))?;
         let disjoint = metas.iter().any(|meta| (meta.dev(), meta.ino()) != first);
@@ -75,7 +80,7 @@ impl PlaneFiles {
         size: &ImageSize,
         format: Format,
         planes: &[Plane<'_>],
-    ) -> Result<Vec<SubresourceLayout>> {
+    ) -> Result<[SubresourceLayout; MAX_MODIFIER_PLANES]> {
         let shapes = format.planes();
 
         if self.disjoint && (!format.is_ycbcr() || planes.len() != shapes.len()) {
@@ -97,9 +102,13 @@ impl PlaneFiles {
         // driver's tiling, so only the first row is checked here and the driver's
         // `req.size <= file_len` backs the rest. Linear planes get the full
         // `offset + rows * stride` check in `check_linear_bounds`.
-        let mut layouts = Vec::with_capacity(planes.len());
+        if planes.len() > MAX_MODIFIER_PLANES {
+            return Err(Error::other("unsupported copy modifier or plane count"));
+        }
 
-        for (index, (plane, meta)) in planes.iter().zip(&self.metas).enumerate() {
+        let mut layouts = [SubresourceLayout::default(); MAX_MODIFIER_PLANES];
+
+        for (index, (plane, meta)) in planes.iter().zip(self.metas.iter()).enumerate() {
             // Auxiliary planes beyond the format's own have no known row size.
             let row = shapes
                 .get(index)
@@ -113,11 +122,11 @@ impl PlaneFiles {
                 return Err(Error::other("invalid modifier plane"));
             }
 
-            layouts.push(SubresourceLayout {
+            layouts[index] = SubresourceLayout {
                 offset: plane.offset,
                 row_pitch: plane.stride.into(),
                 ..Default::default()
-            });
+            };
         }
 
         Ok(layouts)
@@ -136,7 +145,7 @@ impl PlaneFiles {
             return Err(Error::other("linear plane count mismatch"));
         }
 
-        for ((plane, shape), meta) in planes.iter().zip(shapes).zip(&self.metas) {
+        for ((plane, shape), meta) in planes.iter().zip(shapes).zip(self.metas.iter()) {
             let row = shape.row_bytes(size.width);
             let rows = shape.rows(size.height);
             let last_row_end = || {
@@ -223,7 +232,12 @@ impl Work {
             return Err(Error::other("too many disjoint planes"));
         }
 
-        for (index, (file, meta)) in planes.files.into_iter().zip(&planes.metas).enumerate() {
+        for (index, (file, meta)) in planes
+            .files
+            .into_iter()
+            .zip(planes.metas.iter())
+            .enumerate()
+        {
             let aspect = VK_IMAGE_ASPECT_MEMORY_PLANE_0_BIT_EXT << index;
             let memory = self.import_plane(file, meta.len(), aspect)?;
             self.plane_mem[index] = memory;
@@ -243,7 +257,7 @@ impl Work {
         // work until image destruction; the bind chains live on this frame.
         unsafe {
             check(
-                (self.functions.bind_images)(self.dev.device, count as u32, infos.as_ptr()),
+                (self.functions.bind_images)(self.dev.device(), count as u32, infos.as_ptr()),
                 "vkBindImageMemory2",
             )
         }
@@ -270,14 +284,14 @@ impl Work {
         unsafe {
             check(
                 (self.functions.fd_props)(
-                    self.dev.device,
+                    self.dev.device(),
                     VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
                     file.as_raw_fd(),
                     &mut props,
                 ),
                 "vkGetMemoryFdPropertiesKHR",
             )?;
-            (self.functions.plane_req)(self.dev.device, &info, &mut req);
+            (self.functions.plane_req)(self.dev.device(), &info, &mut req);
         }
 
         let mut req = req.memory_requirements;

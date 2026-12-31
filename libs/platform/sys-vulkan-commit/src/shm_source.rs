@@ -91,14 +91,14 @@ fn shm_import(device: &super::Device) -> std::result::Result<&FdImportFns, ShmFa
 
         // SAFETY: live physical device; the output is writable storage.
         unsafe {
-            (device.instance.functions.external_buffer)(device.physical, &query, &mut caps);
+            (device.instance.functions.external_buffer)(device.physical(), &query, &mut caps);
         }
 
         if caps.external_memory_properties.external_memory_features & FEATURE_IMPORTABLE == 0 {
             return Err((UNSUPPORTED, "no buffer import"));
         }
 
-        FdImportFns::load(device.instance.functions.device_proc, device.device)
+        FdImportFns::load(device.instance.functions.device_proc, device.device())
             .map_err(|_| (0, "missing vkGetMemoryFdPropertiesKHR"))
     });
 
@@ -122,6 +122,7 @@ pub trait CanvasShmSource {
 }
 
 impl CanvasShmSource for Canvas {
+    #[inline]
     fn import_shm_source(&self, dmabuf: BorrowedFd<'_>, len: u64) -> Result<ShmSource> {
         self.import_shm_step(dmabuf, len)
             .map_err(|failure| failure.error)
@@ -173,7 +174,7 @@ impl CanvasShmSource for Canvas {
         unsafe {
             vk(
                 (graphics.functions.create_buffer)(
-                    device.device,
+                    device.device(),
                     &info,
                     null(),
                     &mut imported.buffer,
@@ -182,13 +183,13 @@ impl CanvasShmSource for Canvas {
                 Step::ImageCreate,
             )?;
             (graphics.functions.buffer_requirements)(
-                device.device,
+                device.device(),
                 imported.buffer,
                 &mut requirements,
             );
             injected(Step::FdProps)?;
             vk(
-                (fds.fd_props)(device.device, DMA_BUF, file.as_raw_fd(), &mut types),
+                (fds.fd_props)(device.device(), DMA_BUF, file.as_raw_fd(), &mut types),
                 "vkGetMemoryFdPropertiesKHR",
                 Step::FdProps,
             )?;
@@ -223,7 +224,7 @@ impl CanvasShmSource for Canvas {
         unsafe {
             vk(
                 (graphics.functions.bind_buffer)(
-                    device.device,
+                    device.device(),
                     imported.buffer,
                     imported.memory,
                     0,
@@ -233,7 +234,7 @@ impl CanvasShmSource for Canvas {
             )?;
         }
 
-        Ok(ShmSource(Rc::new(imported)))
+        Ok(ShmSource::new(imported))
     }
 }
 
@@ -262,7 +263,7 @@ impl UploadsShmSource for Uploads<'_> {
         stride: usize,
     ) -> Result<bool> {
         let canvas = &mut self.canvas;
-        if !Rc::ptr_eq(canvas.device(), &source.0.graphics.device) {
+        if !Rc::ptr_eq(canvas.device(), &source.imported().graphics.device) {
             return Err(Error::other(
                 "shared-memory source belongs to another Vulkan device",
             ));
@@ -293,7 +294,7 @@ impl UploadsShmSource for Uploads<'_> {
         unsafe {
             (canvas.graphics.functions.upload)(
                 canvas.slot.command,
-                source.0.buffer,
+                source.imported().buffer,
                 texture.image(canvas.recording),
                 IMAGE_LAYOUT_GENERAL,
                 1,

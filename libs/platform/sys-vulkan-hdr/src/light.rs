@@ -40,10 +40,12 @@ pub trait PaintLight<'a> {
 }
 
 impl<'a> PaintLight<'a> for Paint<'a> {
+    #[inline]
     fn light(self) -> Result<Light<'a>> {
         self.begin_light(false)
     }
 
+    #[inline]
     fn light_encoded(self) -> Result<Light<'a>> {
         self.begin_light(true)
     }
@@ -71,7 +73,7 @@ impl<'a> PaintLight<'a> for Paint<'a> {
             .as_ref()
             .filter(|_| canvas.scene_pass)
             .map(|scene| scene.storage.set);
-        let target_view = canvas.target.as_ref().map(|target| target.view);
+        let target_view = canvas.target.as_ref().map(|target| target.view());
         let stage = canvas.hdr.as_mut().expect("created above");
         stage.frame = match scene_set {
             Some(set) => set,
@@ -110,7 +112,7 @@ impl<'a> PaintLight<'a> for Paint<'a> {
                 offset: Offset2D::default(),
                 extent,
             };
-            begin(canvas, graphics.float_pass, framebuffer, render_area);
+            begin(canvas, graphics.float_pass(), framebuffer, render_area);
             None
         };
 
@@ -150,7 +152,7 @@ impl Light<'_> {
     ) -> Result<()> {
         let canvas = &self.paint.canvas;
         let set = match canvas.dmabufs.binding(id) {
-            Some(binding) => binding.set,
+            Some(binding) => binding.set(),
             None => canvas
                 .textures
                 .get(&id)
@@ -178,7 +180,7 @@ impl Light<'_> {
         let (pipeline, layout) = {
             let graphics = &self.paint.canvas.graphics;
             let pipeline = graphics.output_pipeline(color_pipeline(self.direct.is_some()))?;
-            (pipeline, graphics.layout)
+            (pipeline, graphics.layout())
         };
 
         // SAFETY: the light pass is active; the set samples an image in GENERAL

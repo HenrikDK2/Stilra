@@ -14,16 +14,19 @@ pub struct FrostedClient<'paint, 'canvas> {
 
 impl FrostedClient<'_, '_> {
     /// Paint once before the replacement pieces when the client has gaps.
+    #[inline]
     pub fn blit_client(&mut self, clip: Area) -> Result<()> {
         self.paint.blit(self.id, self.viewport, clip, 1.0)
     }
 
     /// Replace the scissor with the reconstructed backdrop and client.
+    #[inline]
     pub fn replace_piece(&mut self, clip: Area) -> Result<()> {
         self.blend_piece(clip, 1.0, 1.0)
     }
 
     /// Fade the reconstructed backdrop and client together over the scene.
+    #[inline]
     pub fn blend_piece(&mut self, clip: Area, opacity: f32, client_opacity: f32) -> Result<()> {
         self.paint.set_area(self.viewport, clip)?;
         self.paint
@@ -64,6 +67,7 @@ impl<'canvas> PaintFrosted<'canvas> for Paint<'canvas> {
         self.canvas.textures.get(&id).map(AsRef::as_ref)
     }
 
+    #[inline]
     fn can_frost(&self, blurred: &Blurred, id: u32) -> bool {
         self.frost_source(blurred, id).is_some()
     }
@@ -84,6 +88,7 @@ impl<'canvas> PaintFrosted<'canvas> for Paint<'canvas> {
         })
     }
 
+    #[inline]
     fn frosted(&mut self, blurred: &Blurred, id: u32, viewport: Area, clip: Area) -> Result<()> {
         self.frosted_client(blurred, id, viewport)
             .ok_or_else(|| Error::other("unsupported frosted surface"))?

@@ -176,6 +176,7 @@ impl PaintDisplayCodes for Paint<'_> {
         Ok(())
     }
 
+    #[inline]
     fn texture_set(&self, id: u32) -> Result<Handle> {
         self.canvas
             .textures

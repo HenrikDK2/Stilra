@@ -34,6 +34,7 @@ pub trait UploadsInput {
 }
 
 impl UploadsInput for Uploads<'_> {
+    #[inline]
     fn blur_into(
         &mut self,
         id: u32,

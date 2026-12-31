@@ -226,7 +226,7 @@ impl Staging {
     /// Creates, binds and maps the buffer. Handles stay null after a failure so
     /// `Drop` releases only what exists.
     fn allocate(&mut self, usage: u32, preferred: u32) -> Result<()> {
-        let dev = self.graphics.device.device;
+        let dev = self.graphics.device.device();
         let functions = &self.graphics.functions;
         let info = BufferCreateInfo {
             size: self.size as u64,
@@ -278,12 +278,14 @@ impl Staging {
     }
 
     /// Buffer size in bytes.
+    #[inline]
     pub fn len(&self) -> usize {
         self.size
     }
 
     /// Writes pixels at `offset`: `source`, or `source.len()` bytes of the `solid`
     /// pixel repeated.
+    #[inline]
     pub fn write_pixels(&mut self, offset: usize, source: &[u8], solid: Option<[u8; 4]>) {
         assert!(offset <= self.size && source.len() <= self.size - offset);
         // SAFETY: mapped span is in bounds. Ring grants exclusive access before submit.
@@ -336,7 +338,7 @@ impl Staging {
 
 impl Drop for Staging {
     fn drop(&mut self) {
-        let dev = self.graphics.device.device;
+        let dev = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // SAFETY: owner drains commands before drop. Missing allocations have null handles.

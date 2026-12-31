@@ -29,11 +29,13 @@ pub struct HdrPostCapture<'a> {
 }
 
 impl HdrPostCapture<'_> {
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.shade.is_empty() && self.sprites.is_empty() && self.overlay.is_empty()
     }
 
     /// The clips drawn into the scene, which its codes must be encoded again under.
+    #[inline]
     pub fn reencoded(&self) -> impl Iterator<Item = Area> {
         let shade = self.shade.iter().map(|&(clip, _)| clip);
         shade.chain(self.sprites.iter().map(|&(_, _, clip)| clip))
@@ -55,6 +57,7 @@ pub struct HdrSceneSubmit<'a> {
 }
 
 impl Default for HdrSceneSubmit<'_> {
+    #[inline]
     fn default() -> Self {
         Self {
             icc: None,
@@ -72,6 +75,7 @@ pub trait UploadsHdrScene<'a> {
 }
 
 impl<'a> UploadsHdrScene<'a> for Uploads<'a> {
+    #[inline]
     fn hdr_scene(self, params: HdrSceneParams) -> Result<Paint<'a>> {
         validate_params(params)?;
         self.canvas.hdr_params = Some(params);
@@ -95,7 +99,7 @@ impl CanvasHdrScene for Canvas {
             && let Some(dropped) = self.target.take()
             && let Some(hdr) = &mut self.hdr
         {
-            hdr.forget_view(dropped.view);
+            hdr.forget_view(dropped.view());
         }
 
         self.sdr = None;

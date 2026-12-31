@@ -11,6 +11,7 @@ pub trait UploadsHdrLayer {
 }
 
 impl UploadsHdrLayer for Uploads<'_> {
+    #[inline]
     fn hdr_layer(&mut self, area: Area, params: HdrSceneParams) -> Result<Layer<'_>> {
         validate_params(params)?;
         self.begin_layer(area, Kind::HdrLayer, Some(params))

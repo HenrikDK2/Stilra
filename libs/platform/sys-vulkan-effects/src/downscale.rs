@@ -58,6 +58,7 @@ pub trait CanvasDownscale {
 }
 
 impl CanvasDownscale for Canvas {
+    #[inline]
     fn downscale_buffer(&self, id: u32, (width, height): (u32, u32)) -> Option<(u32, u32)> {
         self.textures
             .get(&id)
@@ -65,6 +66,7 @@ impl CanvasDownscale for Canvas {
             .and_then(|t| t.downscaled())
     }
 
+    #[inline]
     fn downscale_target_matches(&self, id: u32, size: (u32, u32)) -> bool {
         self.downscale_buffer(id, size).is_some()
     }
@@ -82,6 +84,7 @@ impl CanvasDownscale for Canvas {
         }
     }
 
+    #[inline]
     fn retire(&mut self, texture: Rc<Texture>) {
         if texture.recorded(self.recording) {
             self.retired.push(texture);
@@ -106,6 +109,7 @@ pub trait UploadsDownscale {
 }
 
 impl UploadsDownscale for Uploads<'_> {
+    #[inline]
     fn downscale_source(&self, id: u32, spec: &Downscale) -> DownscaleSource {
         self.canvas.downscale_source(id, spec)
     }
@@ -202,6 +206,7 @@ impl UploadsDownscale for Uploads<'_> {
 }
 
 /// Physical scissors of one downscale: the whole target, or what `written` reaches.
+#[inline]
 pub fn scissors(
     full: bool,
     written: &[Area],
@@ -247,7 +252,7 @@ fn draw(
     unsafe { target.attachment_barrier(command, recording, true) };
     begin(
         canvas,
-        graphics.layer_pass,
+        graphics.layer_pass(),
         target.framebuffer(),
         Rect2D {
             offset: Offset2D::default(),
@@ -263,10 +268,10 @@ fn draw(
         (functions.bind_pipeline)(
             command,
             VK_PIPELINE_BIND_POINT_GRAPHICS,
-            graphics.opaque[BLIT_PIPELINE],
+            graphics.opaque()[BLIT_PIPELINE],
         );
-        graphics.bind_sets(command, graphics.layout, &[set]);
-        graphics.push_fragment(command, graphics.layout, &blit);
+        graphics.bind_sets(command, graphics.layout(), &[set]);
+        graphics.push_fragment(command, graphics.layout(), &blit);
     }
 
     let mut paint = Paint::new(canvas, (0, 0), extent);

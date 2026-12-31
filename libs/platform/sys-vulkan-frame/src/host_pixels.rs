@@ -24,7 +24,7 @@ const HOST_COHERENT_MEMORY: u32 = 0x2 | 0x4;
 /// A pinned pixel region and the buffer that aliases its pages.
 pub struct HostPixels {
     graphics: Rc<QuadPipelines>,
-    pub buffer: Handle,
+    pub(crate) buffer: Handle,
     memory: Handle,
     /// Keeps the pages mapped until the last submission using the buffer completes.
     pin: PixelPin,
@@ -34,17 +34,10 @@ pub struct HostPixels {
     read: Cell<Option<PixelRead>>,
 }
 
-#[cfg(any(test, feature = "test-hooks"))]
-thread_local! { pub static FAIL_IMPORT: Cell<bool> = const { Cell::new(false) }; }
-
 impl HostPixels {
     /// Imports `pin` as one transfer buffer. Fails when the device cannot
     /// import pages aligned at less than its minimum import alignment.
     pub fn import(graphics: &Rc<QuadPipelines>, pin: &PixelPin, usage: u32) -> Result<Self> {
-        #[cfg(any(test, feature = "test-hooks"))]
-        if FAIL_IMPORT.replace(false) {
-            return Err(Error::other("injected host import failure"));
-        }
         let device = &graphics.device;
 
         if !device.host_import {
@@ -88,7 +81,7 @@ impl HostPixels {
             ..Default::default()
         };
 
-        let host = HostPixelFns::load(device.instance.functions.device_proc, device.device)?;
+        let host = HostPixelFns::load(device.instance.functions.device_proc, device.device())?;
         let functions = &graphics.functions;
         let mut requirements = MemoryRequirements::default();
         let mut types = MemoryHostPointerPropertiesEXT::default();
@@ -97,13 +90,13 @@ impl HostPixels {
         // the pinned pages stay mapped for the lifetime of `pixels`.
         unsafe {
             check(
-                (functions.create_buffer)(device.device, &info, null(), &mut pixels.buffer),
+                (functions.create_buffer)(device.device(), &info, null(), &mut pixels.buffer),
                 "vkCreateBuffer",
             )?;
-            (functions.buffer_requirements)(device.device, pixels.buffer, &mut requirements);
+            (functions.buffer_requirements)(device.device(), pixels.buffer, &mut requirements);
             check(
                 (host.host_props)(
-                    device.device,
+                    device.device(),
                     HOST_ALLOCATION,
                     pin.address() as Handle,
                     &mut types,
@@ -136,7 +129,7 @@ impl HostPixels {
         // SAFETY: compatible host-visible memory, retained until buffer destruction.
         unsafe {
             check(
-                (functions.bind_buffer)(device.device, pixels.buffer, pixels.memory, 0),
+                (functions.bind_buffer)(device.device(), pixels.buffer, pixels.memory, 0),
                 "vkBindBufferMemory",
             )?;
         }
@@ -144,12 +137,14 @@ impl HostPixels {
         Ok(pixels)
     }
 
+    #[inline]
     pub fn recorded(&self, recording: u64) -> bool {
         self.last_recording.get() == recording
     }
 
     /// The buffer for a transfer recorded now; the pages count as device-read until
     /// [`HostPixels::settle`] after the submission completes.
+    #[inline]
     pub fn buffer(&self, recording: u64) -> Handle {
         self.last_recording.set(recording);
         let read = self.read.take().unwrap_or_else(|| self.pin.device_read());
@@ -157,7 +152,14 @@ impl HostPixels {
         self.buffer
     }
 
+    /// The buffer, without recording a device read. Owned by `self`: do not destroy it.
+    #[inline]
+    pub fn handle(&self) -> Handle {
+        self.buffer
+    }
+
     /// Every submission that used the buffer completed: owner writes may land in place.
+    #[inline]
     pub fn settle(&self) {
         drop(self.read.take());
     }
@@ -165,7 +167,7 @@ impl HostPixels {
 
 impl Drop for HostPixels {
     fn drop(&mut self) {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // SAFETY: the owner drains the submission first. Missing handles are null.
@@ -199,6 +201,7 @@ impl Canvas {
 
     /// Drops orphaned imports immediately once no GPU submission is in flight, after
     /// ending the device reads of the cached imports.
+    #[inline]
     pub fn drop_orphaned_pixels(&mut self) {
         self.pixels.values().for_each(HostPixels::settle);
 

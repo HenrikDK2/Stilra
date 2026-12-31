@@ -2,6 +2,7 @@
 use super::effect_pool::CacheImage;
 
 impl CacheImage {
+    #[inline]
     pub fn complete(&self) -> bool {
         self.written && self.coverage.is_empty()
     }

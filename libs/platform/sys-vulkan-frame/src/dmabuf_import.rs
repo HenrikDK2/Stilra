@@ -5,13 +5,13 @@ use super::ycbcr::Ycbcr;
 use super::ycbcr::YcbcrPipelines;
 use super::{Canvas, Format};
 use std::io::{Error, Result};
-use std::ptr::null_mut;
 use std::rc::Rc;
 use stilra_sys_vulkan_pipelines::pipeline_timing;
 use stilra_sys_vulkan_resources::dmabuf_texture::Imported;
 
 impl Canvas {
     /// Output size in pixels.
+    #[inline]
     pub fn size(&self) -> (u32, u32) {
         (self.extent.width, self.extent.height)
     }
@@ -39,6 +39,7 @@ impl Canvas {
     }
 
     /// Imports a 4:2:0 image with chroma on the second luma row of each pair.
+    #[inline]
     pub fn import_bottom_sited(
         &self,
         size: ImageSize,
@@ -68,21 +69,7 @@ impl Canvas {
 
         let image = SampledImage::import(&graphics.device, &size, format, modifier, planes)?;
 
-        let mut imported = Imported {
-            height: size.height,
-            graphics,
-            image,
-            views: [null_mut(); 2],
-            pool: null_mut(),
-            sets: [null_mut(); 4],
-            ycbcr,
-        };
-
-        let linear =
-            imported.ycbcr.is_none() && imported.graphics.device.filters_linear(format, modifier);
-        imported.create_views(format)?;
-        imported.bind(linear)?;
-
+        let imported = Imported::new(graphics, image, ycbcr, size.height, format, modifier)?;
         Ok(DmabufTexture(Rc::new(imported)))
     }
 

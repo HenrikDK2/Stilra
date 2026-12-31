@@ -11,10 +11,11 @@ fn use_bottom_shader(graphics: &mut QuadPipelines) {
     let vertex = graphics.module(shaders::QUAD).unwrap();
     let fragment = graphics.module(shaders::BOTTOM).unwrap();
     let pipeline = graphics
-        .pipeline_with(vertex, fragment, graphics.layout)
+        .pipeline_with(vertex, fragment, graphics.layout())
         .unwrap();
-    let old = std::mem::replace(&mut graphics.pipelines[BLIT_PIPELINE], pipeline);
-    let device = graphics.device.device;
+    // SAFETY: the pipeline was just built for this device and layout, and moves to `graphics`.
+    let old = unsafe { graphics.replace_pipeline(BLIT_PIPELINE, pipeline) };
+    let device = graphics.device.device();
 
     // SAFETY: this new graphics object has no recorded work. The modules were
     // consumed synchronously, and only the replaced pipeline is no longer owned.

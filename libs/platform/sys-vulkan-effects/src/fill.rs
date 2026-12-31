@@ -19,9 +19,9 @@ impl PaintFill for Paint<'_> {
 
         let graphics = &self.canvas.graphics;
         let pipeline = if rgba[3] == 1.0 {
-            graphics.opaque[FILL_PIPELINE]
+            graphics.opaque()[FILL_PIPELINE]
         } else {
-            graphics.pipelines[FILL_PIPELINE]
+            graphics.pipelines()[FILL_PIPELINE]
         };
 
         // SAFETY: pass is active, push matches FILL's fragment-stage vec4.
@@ -32,7 +32,7 @@ impl PaintFill for Paint<'_> {
             let command = self.canvas.slot.command;
             (functions.push)(
                 command,
-                graphics.layout,
+                graphics.layout(),
                 VK_SHADER_STAGE_FRAGMENT_BIT,
                 0,
                 size_of::<[f32; 4]>() as u32,

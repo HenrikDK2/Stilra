@@ -68,11 +68,35 @@ pub struct Entry {
 }
 
 pub struct Binding<'a> {
-    pub set: Handle,
+    pub(crate) set: Handle,
     pub ycbcr: Option<&'a YcbcrPipelines>,
     pub height: u32,
     pub signal_gain: f32,
     pub crop: [i32; 4],
+}
+
+impl Binding<'_> {
+    /// An uncropped packed RGB binding.
+    ///
+    /// # Safety
+    ///
+    /// `set` must be a live set of the canvas that draws it, sampling an image in `GENERAL`.
+    #[inline]
+    pub unsafe fn plain(set: Handle) -> Self {
+        Self {
+            set,
+            ycbcr: None,
+            height: 0,
+            signal_gain: 1.0,
+            crop: [0; 4],
+        }
+    }
+
+    /// The sampled set; its texture owns it.
+    #[inline]
+    pub fn set(&self) -> Handle {
+        self.set
+    }
 }
 
 /// Device objects for fence waits, created at the first dma-buf frame.
@@ -109,22 +133,26 @@ pub struct DmabufFrame {
 }
 
 impl DmabufFrame {
+    #[inline]
     pub fn is_sampled(&self, id: u32) -> bool {
         self.sampled.contains(&id)
     }
 
+    #[inline]
     pub fn forget_sampled(&mut self, id: u32) {
         self.sampled.retain(|&entry| entry != id);
     }
 
     /// The device finished this frame. Keep dependency records for the profiler,
     /// but release image references even when no later frame resets the command.
+    #[inline]
     pub fn complete(&mut self) {
         self.entries.clear();
         self.acquired.clear();
     }
 
     /// Forgets the previous frame's textures. Call only after it completed.
+    #[inline]
     pub fn rewind(&mut self) {
         self.entries.clear();
         self.acquired.clear();
@@ -153,6 +181,7 @@ impl DmabufFrame {
     }
 
     /// Semaphores and stage masks the frame's submission waits on.
+    #[inline]
     pub fn waits(&self) -> (&[Handle], &[u32]) {
         let semaphores = self.sync.as_ref().map_or(&[][..], |sync| &sync.semaphores);
         (&semaphores[..self.waiting], &self.stages)
@@ -191,6 +220,7 @@ impl DmabufFrame {
 
     /// Publishes `completion` as an implicit read fence on every drawn dma-buf,
     /// so client writes wait for the frame.
+    #[inline]
     pub fn publish(&self, completion: BorrowedFd<'_>) -> Result<()> {
         let mut result = Ok(());
         for acquired in &self.acquired {
@@ -331,7 +361,7 @@ impl Drop for Sync {
         // submission that waited on these semaphores.
         unsafe {
             for semaphore in &self.semaphores {
-                (device.functions.drop_semaphore)(device.device, *semaphore, null());
+                (device.functions.drop_semaphore)(device.device(), *semaphore, null());
             }
         }
     }

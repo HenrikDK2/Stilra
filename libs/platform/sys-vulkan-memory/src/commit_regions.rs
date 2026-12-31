@@ -1,7 +1,8 @@
 //! Visible parts of a staged commit after newer commits have overwritten it.
-use super::super::ffi::BufferImageCopy;
-use super::super::upload_region::region_copy;
-use super::{Area, BYTES_PER_PIXEL};
+use super::Area;
+use super::texture::BYTES_PER_PIXEL;
+use super::upload_region::region_copy;
+use stilra_sys_vulkan_ffi::ffi::BufferImageCopy;
 
 /// Keep recording work bounded when commits form a fragmented grid.
 const MAX_REGIONS: usize = 16;

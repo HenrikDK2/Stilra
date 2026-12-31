@@ -69,7 +69,7 @@ fn identity(device: &Device) -> (u32, u32, [u8; 16]) {
     let mut props = PhysicalDeviceProperties2::default();
 
     // SAFETY: `physical` belongs to the device's instance; no extension chain.
-    unsafe { (device.instance.functions.properties)(device.physical, &mut props) };
+    unsafe { (device.instance.functions.properties)(device.physical(), &mut props) };
 
     let p = &props.properties;
     (p.vendor_id, p.device_id, p.pipeline_cache_uuid)
@@ -97,7 +97,7 @@ impl QuadPipelines {
 
         // SAFETY: `info` and the seed data live through the call.
         let status = unsafe {
-            (self.functions.create_cache)(self.device.device, &info, null(), &mut handle)
+            (self.functions.create_cache)(self.device.device(), &info, null(), &mut handle)
         };
 
         if check(status, "vkCreatePipelineCache").is_ok() {
@@ -118,7 +118,7 @@ impl QuadPipelines {
 
         // SAFETY: a null data pointer asks only for the size.
         let status = unsafe {
-            (self.functions.cache_data)(self.device.device, self.cache, &mut size, null_mut())
+            (self.functions.cache_data)(self.device.device(), self.cache, &mut size, null_mut())
         };
 
         if check(status, "vkGetPipelineCacheData").is_err()
@@ -133,7 +133,7 @@ impl QuadPipelines {
         // SAFETY: `data` holds `size` bytes; the driver writes at most that many.
         let status = unsafe {
             (self.functions.cache_data)(
-                self.device.device,
+                self.device.device(),
                 self.cache,
                 &mut size,
                 data.as_mut_ptr(),
@@ -180,7 +180,7 @@ impl QuadPipelines {
 
         // SAFETY: `cache` is a live pipeline cache of this device and no
         // pipeline creation is running concurrently.
-        unsafe { (self.functions.destroy_cache)(self.device.device, cache, null()) };
+        unsafe { (self.functions.destroy_cache)(self.device.device(), cache, null()) };
     }
 }
 

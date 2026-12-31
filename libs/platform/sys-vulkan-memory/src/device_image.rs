@@ -48,9 +48,9 @@ pub struct DeviceImage {
 impl DeviceImage {
     pub fn new(graphics: Rc<QuadPipelines>, spec: &ImageSpec) -> Result<Self> {
         let sampler = if spec.linear {
-            graphics.linear_sampler
+            graphics.linear_sampler()
         } else {
-            graphics.sampler
+            graphics.sampler()
         };
         let mut image = Self {
             graphics,
@@ -85,7 +85,7 @@ impl DeviceImage {
 
     /// Creates the image, its memory and its view.
     fn allocate(&mut self, spec: &ImageSpec) -> Result<()> {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         let info = ImageCreateInfo {
@@ -168,7 +168,7 @@ impl DeviceImage {
         unsafe {
             check(
                 (self.graphics.functions.create_framebuffer)(
-                    self.graphics.device.device,
+                    self.graphics.device.device(),
                     &info,
                     null(),
                     &mut self.framebuffer,
@@ -181,7 +181,7 @@ impl DeviceImage {
 
 impl Drop for DeviceImage {
     fn drop(&mut self) {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // SAFETY: the owning canvas keeps the image until its last command completes, or
@@ -212,7 +212,7 @@ pub unsafe fn bind_general_view(
     pool: &mut Handle,
     set: &mut Handle,
 ) -> Result<()> {
-    let device = graphics.device.device;
+    let device = graphics.device.device();
     let functions = &graphics.functions;
 
     let size = DescriptorPoolSize {
@@ -239,7 +239,7 @@ pub unsafe fn bind_general_view(
         let set_info = DescriptorSetAllocateInfo {
             descriptor_pool: *pool,
             descriptor_set_count: 1,
-            p_set_layouts: &graphics.set_layout,
+            p_set_layouts: &graphics.set_layout(),
             ..Default::default()
         };
 
@@ -276,5 +276,5 @@ pub unsafe fn point_set(graphics: &QuadPipelines, set: Handle, view: Handle, sam
     };
 
     // SAFETY: `set` and `view` belong to the device; the caller keeps the set idle.
-    unsafe { (graphics.functions.update_set)(graphics.device.device, 1, &write, 0, null()) };
+    unsafe { (graphics.functions.update_set)(graphics.device.device(), 1, &write, 0, null()) };
 }

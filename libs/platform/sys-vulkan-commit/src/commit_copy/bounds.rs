@@ -7,6 +7,7 @@ pub trait CanvasBounds {
 }
 
 impl CanvasBounds for Canvas {
+    #[inline]
     fn commit_rect_bytes(&self, id: u32, rect: Area) -> Result<usize> {
         self.textures
             .get(&id)

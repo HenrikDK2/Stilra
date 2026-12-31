@@ -34,6 +34,7 @@ pub struct DmabufTexture(pub Rc<Imported>);
 
 impl DmabufTexture {
     /// Whether [`DmabufDraw::linear`](super::DmabufDraw::linear) can filter this image.
+    #[inline]
     pub fn filters_linear(&self) -> bool {
         !self.0.sets[LINEAR].is_null()
     }
@@ -44,18 +45,44 @@ pub struct Imported {
     pub graphics: Rc<QuadPipelines>,
     pub image: SampledImage,
     /// Views indexed by `OPAQUE` and `ALPHA`.
-    pub views: [Handle; 2],
+    pub(crate) views: [Handle; 2],
     /// Descriptor pool holding exactly `sets`.
-    pub pool: Handle,
+    pub(crate) pool: Handle,
     /// Combined image sampler sets over `views`, same indices: nearest, then linear ones.
     /// The linear ones stay null for formats the device cannot filter.
-    pub sets: [Handle; 4],
+    pub(crate) sets: [Handle; 4],
     /// Conversion and pipelines of a Y'CbCr image: one view and one set,
     /// sampled through the conversion's immutable sampler.
     pub ycbcr: Option<Rc<YcbcrPipelines>>,
 }
 
 impl Imported {
+    /// Creates the views and descriptor sets over `image`.
+    pub fn new(
+        graphics: Rc<QuadPipelines>,
+        image: SampledImage,
+        ycbcr: Option<Rc<YcbcrPipelines>>,
+        height: u32,
+        format: Format,
+        modifier: u64,
+    ) -> Result<Self> {
+        let mut imported = Self {
+            height,
+            graphics,
+            image,
+            views: [null_mut(); 2],
+            pool: null_mut(),
+            sets: [null_mut(); 4],
+            ycbcr,
+        };
+
+        let linear =
+            imported.ycbcr.is_none() && imported.graphics.device.filters_linear(format, modifier);
+        imported.create_views(format)?;
+        imported.bind(linear)?;
+        Ok(imported)
+    }
+
     /// Descriptor set sampling the alpha channel, or alpha as one, between texels when
     /// `linear` and the device can.
     pub fn set(&self, alpha: bool, linear: bool) -> Handle {
@@ -70,6 +97,7 @@ impl Imported {
     }
 
     /// Graphics state of a Y'CbCr texture; `None` for packed RGB.
+    #[inline]
     pub fn ycbcr(&self) -> Option<&YcbcrPipelines> {
         self.ycbcr.as_deref()
     }
@@ -77,8 +105,8 @@ impl Imported {
     /// Creates one view per alpha mode. Y'CbCr views sample through the
     /// conversion, which requires identity swizzles; Y'CbCr has no alpha, so
     /// both views read alpha as one.
-    pub fn create_views(&mut self, format: Format) -> Result<()> {
-        let device = self.graphics.device.device;
+    fn create_views(&mut self, format: Format) -> Result<()> {
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         let swizzles = match &self.ycbcr {
@@ -127,8 +155,8 @@ impl Imported {
     }
 
     /// Creates the descriptor pool and points each set at its view.
-    pub fn bind(&mut self, linear: bool) -> Result<()> {
-        let device = self.graphics.device.device;
+    fn bind(&mut self, linear: bool) -> Result<()> {
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // A Y'CbCr descriptor may take one sampler per plane, up to three.
@@ -149,7 +177,7 @@ impl Imported {
         let set_layout = self
             .ycbcr
             .as_ref()
-            .map_or(self.graphics.set_layout, |ycbcr| ycbcr.set_layout);
+            .map_or(self.graphics.set_layout(), |ycbcr| ycbcr.set_layout);
         let layouts = [set_layout; 4];
 
         // SAFETY: the pool holds as many combined image samplers as `count`
@@ -177,9 +205,9 @@ impl Imported {
             for (index, set) in self.sets.iter().take(count as usize).enumerate() {
                 let image = DescriptorImageInfo {
                     sampler: if index < LINEAR {
-                        self.graphics.sampler
+                        self.graphics.sampler()
                     } else {
-                        self.graphics.linear_sampler
+                        self.graphics.linear_sampler()
                     },
                     image_view: self.views[index % LINEAR],
                     image_layout: VK_IMAGE_LAYOUT_GENERAL,
@@ -203,7 +231,7 @@ impl Imported {
 
 impl Drop for Imported {
     fn drop(&mut self) {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // SAFETY: the canvas keeps a clone until every frame that drew this

@@ -9,7 +9,7 @@ impl OutputTarget {
             return Err(Error::other("output target has private memory"));
         }
 
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
         let mut properties = ImageDrmFormatModifierPropertiesEXT::default();
 
@@ -69,6 +69,7 @@ impl OutputTarget {
 
 impl OutputTarget {
     /// Device allocation backing this attachment, including driver padding.
+    #[inline]
     pub fn allocation_bytes(&self) -> usize {
         self.allocation_bytes
     }

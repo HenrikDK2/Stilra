@@ -40,6 +40,7 @@ pub trait PaintDisplayOverlay {
 }
 
 impl PaintDisplayOverlay for Paint<'_> {
+    #[inline]
     fn overwrite(&mut self, area: Area, color: [f32; 4]) -> Result<()> {
         let rect = self.clear_rect(area)?;
         self.clear_rects(std::slice::from_ref(&rect), color);

@@ -24,6 +24,7 @@ const IMAGE_LAYOUT_GENERAL: u32 = 1;
 
 impl Canvas {
     /// Whether upload or effect scratch storage exceeds the retained budget.
+    #[inline]
     pub fn has_transient_uploads(&self) -> bool {
         self.uploads.has_transient_chunks()
             || self.commits.holds_idle()
@@ -32,6 +33,7 @@ impl Canvas {
 
     /// After reaping the frame, use the short deadline only for storage a trim
     /// can release. Commit spares have their own, longer reuse window.
+    #[inline]
     pub fn idle_upload_deadline(&self, short: u64) -> Option<u64> {
         if self.uploads.has_transient_chunks() || self.effects.has_pooled() {
             return Some(short);
@@ -59,6 +61,7 @@ impl Canvas {
 
     /// After a KMS flip or headless completion, unmap one stale upload chunk
     /// that neither the previous nor the submitted frame needs.
+    #[inline]
     pub fn release_unused_upload(&mut self) {
         self.uploads.release_unused();
     }
@@ -96,6 +99,7 @@ impl Canvas {
     }
 
     /// Keep a later copy from racing a preceding write to the same texture.
+    #[inline]
     pub fn order_upload_writes(&self) {
         self.memory_barrier(
             VK_PIPELINE_STAGE_TRANSFER_BIT,
@@ -145,6 +149,7 @@ pub struct Uploads<'a> {
 
 impl Uploads<'_> {
     /// Orders a copy after an earlier transfer that may update the same texels.
+    #[inline]
     pub fn order_upload_writes(&self) {
         self.canvas.order_upload_writes();
     }
@@ -210,11 +215,13 @@ impl Uploads<'_> {
     }
 
     /// Returns true if the caller must upload the entire surface.
+    #[inline]
     pub fn texture(&mut self, id: u32, width: u32, height: u32, alpha: bool) -> Result<bool> {
         self.texture_as(id, width, height, alpha, Format::AR24)
     }
 
     /// Like `texture`, with texels of `format`.
+    #[inline]
     pub fn texture_as(
         &mut self,
         id: u32,
@@ -227,6 +234,7 @@ impl Uploads<'_> {
     }
 
     /// Like `texture`, but interpolates adjacent texels when drawn at another size.
+    #[inline]
     pub fn linear_texture(
         &mut self,
         id: u32,
@@ -272,6 +280,7 @@ impl Uploads<'_> {
 
     /// Records a copy of `rect` from `pixels`, a full texture image with tightly packed
     /// rows. Rows with a `solid_rows` color are filled with it instead of copied.
+    #[inline]
     pub fn write(
         &mut self,
         id: u32,
@@ -358,11 +367,13 @@ impl Uploads<'_> {
 
 impl<'a> Uploads<'a> {
     /// Read-only access to the owning canvas (e.g., to re-import an evicted DMA-BUF).
+    #[inline]
     pub fn canvas(&self) -> &Canvas {
         self.canvas
     }
 
     /// Ends the upload phase and begins the draw pass.
+    #[inline]
     pub fn paint(self) -> Result<Paint<'a>> {
         self.canvas.sdr = None;
         self.canvas.begin_pass()
@@ -372,6 +383,7 @@ impl<'a> Uploads<'a> {
 impl Uploads<'_> {
     /// Staged bytes, frame-staging pool hit/miss and pinned bytes of this frame's
     /// composition-time writes to texture `id`, since the last call.
+    #[inline]
     pub fn write_stats_take(&mut self, id: u32) -> super::CommitStats {
         self.canvas.commits.stats.take_frame(id)
     }

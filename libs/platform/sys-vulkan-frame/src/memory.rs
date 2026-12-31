@@ -6,6 +6,7 @@ pub use stilra_sys_vulkan_api::vk::{CanvasMemory, HeapMemory, TextureMemory};
 
 impl Canvas {
     /// Create an independent offscreen attachment on the canvas device.
+    #[inline]
     pub fn offscreen_target(&self, width: u32, height: u32) -> std::io::Result<OutputTarget> {
         OutputTarget::new(self.graphics.clone(), width, height)
     }
@@ -48,6 +49,7 @@ impl Canvas {
 
     /// Live blur-cache owner IDs, dimensions and device allocations. These overlap
     /// the cached effect aggregate; IDs are renderer cache IDs, not surface IDs.
+    #[inline]
     pub fn effect_cache_memory(&self) -> impl Iterator<Item = (u32, (u32, u32), usize)> + '_ {
         self.effects.cache_memory()
     }
@@ -76,7 +78,7 @@ impl Canvas {
         if let Some(query) = device.memory_budget {
             // SAFETY: the live device advertised budget support. Both chained
             // output structures are writable and correctly initialized.
-            unsafe { query(device.physical, &mut properties) };
+            unsafe { query(device.physical(), &mut properties) };
         }
 
         (0..(properties.properties.memory_heap_count as usize).min(budget.usage.len())).map(
@@ -91,6 +93,7 @@ impl Canvas {
 
 impl Canvas {
     /// Bytes held by effect images and blur caches.
+    #[inline]
     pub fn effect_bytes(&self) -> usize {
         self.effects.bytes()
     }

@@ -1,7 +1,7 @@
 //! Command buffer recording, queue submission with sync_file fences, and teardown.
 use super::*;
 use crate::result::export_sync_file;
-use std::borrow::Cow;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// Wait stage for the producer fence. ALL_COMMANDS includes the queue family
 /// ownership acquire barrier.
@@ -12,7 +12,7 @@ impl Work {
     pub(super) fn begin(&mut self) -> Result<()> {
         let dev = &self.dev;
         let alloc = CommandBufferAllocateInfo {
-            command_pool: dev.pool,
+            command_pool: dev.pool(),
             command_buffer_count: 1,
             ..Default::default()
         };
@@ -21,7 +21,7 @@ impl Work {
         // the new command buffer and frees it on drop.
         unsafe {
             check(
-                (dev.functions.allocate)(dev.device, &alloc, &mut self.cmd),
+                (dev.functions.allocate)(dev.device(), &alloc, &mut self.cmd),
                 "vkAllocateCommandBuffers",
             )?;
             check(
@@ -59,10 +59,9 @@ impl Work {
             ..Default::default()
         };
 
-        let stages = wait_stages(self.incoming.len());
-        info.wait_semaphore_count = self.incoming.len() as u32;
+        info.wait_semaphore_count = self.waiting as u32;
         info.p_wait_semaphores = self.incoming.as_ptr();
-        info.p_wait_dst_stage_mask = stages.as_ptr();
+        info.p_wait_dst_stage_mask = WAIT_STAGES.as_ptr();
 
         let dev = &self.dev;
 
@@ -70,7 +69,7 @@ impl Work {
         // through submission. Work retains all GPU objects until the fence signals.
         unsafe {
             check(
-                (dev.functions.submit)(dev.queue, 1, &info, self.fence),
+                (dev.functions.submit)(dev.queue(), 1, &info, self.fence),
                 "vkQueueSubmit",
             )?;
         }
@@ -82,6 +81,10 @@ impl Work {
 
     /// Create `incoming` and move the sync_file payload into it as a temporary import.
     fn import_wait_semaphore(&mut self, fd: OwnedFd) -> Result<()> {
+        if self.waiting == self.incoming.len() {
+            return Err(Error::other("more producer fences than planes"));
+        }
+
         let mut semaphore = null_mut();
         let dev = &self.dev;
 
@@ -89,7 +92,7 @@ impl Work {
         unsafe {
             check(
                 (dev.functions.semaphore)(
-                    dev.device,
+                    dev.device(),
                     &SemaphoreCreateInfo::default(),
                     null(),
                     &mut semaphore,
@@ -98,7 +101,8 @@ impl Work {
             )?;
         }
 
-        self.incoming.push(semaphore);
+        self.incoming[self.waiting] = semaphore;
+        self.waiting += 1;
         import_wait(dev, &self.functions, semaphore, fd)
     }
 
@@ -119,12 +123,12 @@ impl Work {
         // this work owns and destroys both new handles.
         unsafe {
             check(
-                (dev.functions.semaphore)(dev.device, &signal, null(), &mut self.outgoing),
+                (dev.functions.semaphore)(dev.device(), &signal, null(), &mut self.outgoing),
                 "vkCreateSemaphore",
             )?;
             check(
                 (dev.functions.fence)(
-                    dev.device,
+                    dev.device(),
                     &FenceCreateInfo::default(),
                     null(),
                     &mut self.fence,
@@ -144,7 +148,7 @@ impl Work {
         };
 
         // SAFETY: `outgoing` has a pending signal operation, as SYNC_FD export requires.
-        unsafe { export_sync_file(|fd| (dev.functions.export)(dev.device, &get, fd)) }?
+        unsafe { export_sync_file(|fd| (dev.functions.export)(dev.device(), &get, fd)) }?
             .ok_or_else(|| Error::other("missing sync_file"))
     }
 }
@@ -170,7 +174,7 @@ pub fn import_wait(
     // success, so release it just then.
     unsafe {
         check(
-            (functions.import)(dev.device, &import),
+            (functions.import)(dev.device(), &import),
             "vkImportSemaphoreFdKHR",
         )?;
     }
@@ -202,7 +206,7 @@ impl Work {
             return Err(Error::other("copy was never submitted"));
         }
         // SAFETY: the live device owns this fence and its submitted work.
-        Ok(unsafe { (self.functions.wait)(self.dev.device, 1, &self.fence, VK_TRUE, timeout) })
+        Ok(unsafe { (self.functions.wait)(self.dev.device(), 1, &self.fence, VK_TRUE, timeout) })
     }
 }
 
@@ -215,15 +219,26 @@ impl Drop for Work {
         // Freeing imported host memory precedes unmapping `host`, which drops later.
         unsafe {
             if self.pending {
-                let code =
-                    (self.functions.wait)(dev.device, 1, &self.fence, VK_TRUE, dev.fence_timeout());
+                let code = (self.functions.wait)(
+                    dev.device(),
+                    1,
+                    &self.fence,
+                    VK_TRUE,
+                    dev.fence_timeout(),
+                );
 
                 if code != VK_SUCCESS {
                     // Still in flight (or device lost): leak the objects, the host
                     // pages the GPU may touch and the device itself rather than
                     // free them or block forever.
                     if let Err(error) = dev.check_fence(code, "vkWaitForFences") {
-                        eprintln!("stilra: leaking an in-flight dma-buf copy: {error}");
+                        // Logged at the 1st, 2nd, 4th... leak: a stuck GPU repeats this.
+                        static LEAKS: AtomicU32 = AtomicU32::new(0);
+                        let leaks = LEAKS.fetch_add(1, Relaxed) + 1;
+
+                        if leaks.is_power_of_two() {
+                            eprintln!("stilra: leaking in-flight dma-buf copy {leaks}: {error}");
+                        }
                     }
                     std::mem::forget(self.host.take());
                     leak(&self.dev);
@@ -232,35 +247,31 @@ impl Drop for Work {
             }
 
             if !self.cmd.is_null() {
-                (self.functions.free_cmd)(dev.device, dev.pool, 1, &self.cmd);
+                (self.functions.free_cmd)(dev.device(), dev.pool(), 1, &self.cmd);
             }
 
-            (dev.functions.drop_fence)(dev.device, self.fence, null());
+            (dev.functions.drop_fence)(dev.device(), self.fence, null());
 
-            for semaphore in self.incoming.drain(..).chain([self.outgoing]) {
-                (dev.functions.drop_semaphore)(dev.device, semaphore, null());
+            let incoming = self.incoming[..self.waiting].iter().copied();
+
+            for semaphore in incoming.chain([self.outgoing]) {
+                (dev.functions.drop_semaphore)(dev.device(), semaphore, null());
             }
 
-            (self.functions.destroy_image)(dev.device, self.image, null());
-            (self.functions.destroy_buffer)(dev.device, self.buffer, null());
+            (self.functions.destroy_image)(dev.device(), self.image, null());
+            (self.functions.destroy_buffer)(dev.device(), self.buffer, null());
 
             for memory in [self.image_mem, self.buffer_mem]
                 .into_iter()
                 .chain(self.plane_mem)
             {
                 crate::alloc_tag::release(memory);
-                (self.functions.free)(dev.device, memory, null());
+                (self.functions.free)(dev.device(), memory, null());
             }
         }
     }
 }
 
 /// One wait stage per imported semaphore; a client has at most one per dma-buf plane.
-fn wait_stages(count: usize) -> Cow<'static, [u32]> {
-    const INLINE: &[u32] = &[PRODUCER_FENCE_WAIT_STAGE; 8];
-
-    match INLINE.get(..count) {
-        Some(stages) => Cow::Borrowed(stages),
-        None => Cow::Owned(vec![PRODUCER_FENCE_WAIT_STAGE; count]),
-    }
-}
+pub(super) const WAIT_STAGES: [u32; MAX_MODIFIER_PLANES] =
+    [PRODUCER_FENCE_WAIT_STAGE; MAX_MODIFIER_PLANES];

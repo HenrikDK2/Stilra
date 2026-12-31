@@ -43,4 +43,3 @@ harness = false
 
 [dev-dependencies]
 stilra-microbench.workspace = true
-stilra-sys-vulkan-pipelines = { workspace = true, features = ["test-hooks"] }

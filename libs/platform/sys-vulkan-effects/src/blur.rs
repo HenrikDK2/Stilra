@@ -54,6 +54,7 @@ impl BlurSpec {
         (first, last)
     }
 
+    #[inline]
     pub fn kernel(self) -> GridKernel {
         GridKernel {
             scale: self.scale,
@@ -63,6 +64,7 @@ impl BlurSpec {
         }
     }
 
+    #[inline]
     pub fn valid(&self, area: Area) -> bool {
         self.scale >= 1 && self.reach >= 0 && area.width != 0 && area.height != 0
     }
@@ -101,12 +103,14 @@ pub struct Layer<'a> {
 impl<'a> Deref for Layer<'a> {
     type Target = Paint<'a>;
 
+    #[inline]
     fn deref(&self) -> &Paint<'a> {
         &self.paint
     }
 }
 
 impl DerefMut for Layer<'_> {
+    #[inline]
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.paint
     }
@@ -143,6 +147,7 @@ pub trait CanvasBlur {
 }
 
 impl CanvasBlur for Canvas {
+    #[inline]
     fn keeps_layer(&self, id: u32) -> bool {
         self.effects.holds(id)
     }
@@ -185,24 +190,29 @@ pub trait UploadsBlur {
 }
 
 impl UploadsBlur for Uploads<'_> {
+    #[inline]
     fn release_effects(&mut self) {
         self.canvas.effects.release_idle();
     }
 
+    #[inline]
     fn recycle_layer(&mut self, layer: LayerImage) {
         self.canvas.effects.recycle(layer.image);
     }
 
+    #[inline]
     fn keep_layer(&mut self, id: u32, layer: &LayerImage) {
         self.canvas.effects.hold(id, layer.image);
     }
 
+    #[inline]
     fn kept_layer(&mut self, id: u32, area: Area) -> Option<LayerImage> {
         let image = self.canvas.effects.held(id)?;
 
         Some(LayerImage { image, area })
     }
 
+    #[inline]
     fn keep_blur(&mut self, id: u32, blurred: &Blurred) {
         if let Cells::Pool(image) = blurred.source {
             self.canvas.effects.hold(id, image);
@@ -221,10 +231,12 @@ impl UploadsBlur for Uploads<'_> {
         })
     }
 
+    #[inline]
     fn release_kept(&mut self, keep: impl Fn(u32) -> bool) {
         self.canvas.effects.release_held(keep);
     }
 
+    #[inline]
     fn layer(&mut self, area: Area) -> Result<Layer<'_>> {
         if let Some(params) = self.canvas.hdr_params {
             return self.hdr_layer(area, params);
@@ -284,6 +296,7 @@ pub trait PaintBlur {
 }
 
 impl PaintBlur for Paint<'_> {
+    #[inline]
     fn blurred(&mut self, blurred: &Blurred, clip: Area) -> Result<()> {
         self.set_area(clip, clip)?;
         self.reconstruct(blurred, None)
@@ -329,7 +342,7 @@ impl PaintBlur for Paint<'_> {
                     graphics.hdr.two_set_layout,
                 )
             } else {
-                (graphics.pipelines[BLUR_PIPELINE], graphics.layout)
+                (graphics.pipelines()[BLUR_PIPELINE], graphics.layout())
             }
         };
 

@@ -56,6 +56,7 @@ impl Observe for TextureReadTiming {
         result
     }
 
+    #[inline]
     fn submit(&mut self, slot: &mut Submission) -> Result<OwnedFd> {
         let (result, timing) = slot.timed_download();
         if let Some(timing) = timing {
@@ -65,6 +66,7 @@ impl Observe for TextureReadTiming {
         result
     }
 
+    #[inline]
     fn waited(&mut self) {
         if let Some(export) = &self.export {
             self.fence = Some(export.end..monotonic_ns());

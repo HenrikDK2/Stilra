@@ -13,12 +13,14 @@ pub struct Tune {
 }
 
 impl Tune {
+    #[inline]
     pub fn clear(&mut self) {
         self.pass = None;
         self.damage.clear();
         self.shade.clear();
     }
 
+    #[inline]
     pub fn is_active(&self) -> bool {
         self.pass.is_some() || !self.shade.is_empty()
     }

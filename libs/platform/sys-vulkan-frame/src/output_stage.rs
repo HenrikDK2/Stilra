@@ -16,9 +16,9 @@ pub const MAX_CACHED_VIEWS: usize = 8;
 
 /// One cached descriptor set sampling a specific swapchain target view.
 pub struct FrameBinding {
-    pub view: Handle,
-    pub pool: Handle,
-    pub set: Handle,
+    pub(crate) view: Handle,
+    pub(crate) pool: Handle,
+    pub(crate) set: Handle,
 }
 
 /// Output-sized light and code images plus cached descriptor sets sampling the SDR
@@ -53,6 +53,7 @@ impl OutputStage {
         }
     }
 
+    #[inline]
     pub fn image_bytes(&self) -> usize {
         self.light.as_ref().map_or(0, EffectImage::bytes)
             + self.codes.as_ref().map_or(0, EffectImage::bytes)
@@ -95,7 +96,7 @@ impl OutputStage {
 
         if self.frame_sets.len() < MAX_CACHED_VIEWS {
             let (mut pool, mut set) = (null_mut(), null_mut());
-            let sampler = self.graphics.sampler;
+            let sampler = self.graphics.sampler();
             if let Err(error) =
                 // SAFETY: the target view and the pipelines' sampler outlive the pool.
                 unsafe {
@@ -106,7 +107,7 @@ impl OutputStage {
                     // SAFETY: `pool` was created for this device and failed before use.
                     unsafe {
                         (self.graphics.functions.destroy_descriptors)(
-                            self.graphics.device.device,
+                            self.graphics.device.device(),
                             pool,
                             null(),
                         )
@@ -120,7 +121,7 @@ impl OutputStage {
 
         let entry = &mut self.frame_sets[0];
         // SAFETY: `uploads` waited for the previous frame, the last user of the set.
-        unsafe { point_set(&self.graphics, entry.set, view, self.graphics.sampler) };
+        unsafe { point_set(&self.graphics, entry.set, view, self.graphics.sampler()) };
         entry.view = view;
         Ok(entry.set)
     }
@@ -137,7 +138,7 @@ impl OutputStage {
                 // SAFETY: caller drops the view only once no command references it.
                 unsafe {
                     (self.graphics.functions.destroy_descriptors)(
-                        self.graphics.device.device,
+                        self.graphics.device.device(),
                         removed.pool,
                         null(),
                     )
@@ -161,15 +162,18 @@ impl OutputStage {
     }
 
     /// The set sampling the canvas target (in `GENERAL` while sampled).
+    #[inline]
     pub fn frame_set(&self) -> Handle {
         self.frame
     }
 
     /// The set sampling the light image, once a frame allocated it.
+    #[inline]
     pub fn light_set(&self) -> Option<Handle> {
         self.light.as_ref().map(|light| light.storage.set)
     }
 
+    #[inline]
     pub fn light_image(&self) -> Option<&EffectImage> {
         self.light.as_ref()
     }
@@ -177,6 +181,7 @@ impl OutputStage {
 
 impl Canvas {
     /// Evicts an idle HDR RGBA16F light image once no GPU submission can reference it.
+    #[inline]
     pub fn evict_idle_hdr(&mut self) {
         if let Some(hdr) = &mut self.hdr {
             hdr.evict_idle_light();
@@ -185,6 +190,7 @@ impl Canvas {
 }
 
 /// Barrier before a pass into an image: discard until a frame wrote it once.
+#[inline]
 pub fn before(written: bool) -> Stage {
     if written {
         Stage::Preserve
@@ -193,6 +199,7 @@ pub fn before(written: bool) -> Stage {
     }
 }
 
+#[inline]
 pub fn color_pipeline(direct: bool) -> OutputPipeline {
     if direct {
         OutputPipeline::ColorPq
@@ -208,7 +215,7 @@ impl Drop for OutputStage {
         unsafe {
             for entry in &self.frame_sets {
                 (self.graphics.functions.destroy_descriptors)(
-                    self.graphics.device.device,
+                    self.graphics.device.device(),
                     entry.pool,
                     null(),
                 );

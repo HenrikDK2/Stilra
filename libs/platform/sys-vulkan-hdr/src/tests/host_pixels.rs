@@ -1,10 +1,10 @@
 use crate::prelude::*;
 use crate::vk::Area;
 use crate::vk::Device;
+use crate::vk::test_hooks;
 use crate::vk::{Canvas, QuadPipelines};
 use std::rc::Rc;
 use stilra_sys::memory::PixelMemory;
-use stilra_sys_vulkan_frame::host_pixels::FAIL_IMPORT;
 
 #[test]
 fn orphaned_imports_retire_before_completion_and_release_after() {
@@ -197,7 +197,9 @@ fn failed_host_import_keeps_other_bindings_and_allows_retry() {
         return eprintln!("skipped: no host import");
     }
 
-    let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+    let mut graphics = QuadPipelines::new(Rc::new(device)).unwrap();
+    test_hooks::hook_pipelines(&mut graphics);
+    let graphics = Rc::new(graphics);
     let mut canvas = Canvas::new(graphics, 32, 32).unwrap();
     let area = Area {
         x: 0,
@@ -215,11 +217,11 @@ fn failed_host_import_keeps_other_bindings_and_allows_retry() {
     }
 
     assert!(uploads.write_pinned(1, area, &a, 0, 128).unwrap());
-    let original = uploads.canvas.pixels[&1].buffer;
-    FAIL_IMPORT.set(true);
+    let original = uploads.canvas.pixels[&1].handle();
+    test_hooks::fail_next_buffer();
     assert!(!uploads.write_pinned(2, area, &b, 0, 128).unwrap());
     assert!(uploads.write_pinned(1, area, &a, 0, 128).unwrap());
-    assert_eq!(uploads.canvas.pixels[&1].buffer, original);
+    assert_eq!(uploads.canvas.pixels[&1].handle(), original);
     assert!(uploads.write_pinned(2, area, &b, 0, 128).unwrap());
     drop(uploads.paint().unwrap().submit().unwrap());
     canvas.completed().unwrap();

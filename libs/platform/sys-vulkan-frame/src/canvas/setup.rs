@@ -3,6 +3,7 @@ use super::Canvas;
 
 impl Canvas {
     /// Create and discard independent graphics pipelines for a cold setup measurement.
+    #[inline]
     pub fn measure_pipeline_setup(&self) -> std::io::Result<()> {
         super::super::QuadPipelines::new(self.graphics.device.clone()).map(drop)
     }

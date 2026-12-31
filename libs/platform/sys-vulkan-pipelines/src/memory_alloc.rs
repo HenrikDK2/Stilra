@@ -31,7 +31,7 @@ impl QuadPipelines {
 
         // SAFETY: the physical device belongs to this instance, and `properties`
         // has the Vulkan layout.
-        unsafe { (device.instance.functions.memory)(device.physical, &mut properties) };
+        unsafe { (device.instance.functions.memory)(device.physical(), &mut properties) };
 
         let compatible_type = |flags| {
             (0..properties.memory_type_count).find(|index| {
@@ -57,7 +57,7 @@ impl QuadPipelines {
         // SAFETY: callers supply a live allocation chain. Size and type match the resource.
         unsafe {
             check(
-                (self.functions.allocate_memory)(device.device, &info, null(), &mut memory),
+                (self.functions.allocate_memory)(device.device(), &info, null(), &mut memory),
                 "vkAllocateMemory",
             )?
         };

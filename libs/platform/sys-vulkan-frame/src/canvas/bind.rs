@@ -28,6 +28,7 @@ impl<'a> Paint<'a> {
         }
     }
 
+    #[inline]
     pub fn new_hdr(
         canvas: &'a mut Canvas,
         origin: (i32, i32),
@@ -43,6 +44,7 @@ impl<'a> Paint<'a> {
     /// Sets the viewport to `area` and the scissor to `clip`, both in output
     /// coordinates. Fails unless `clip` lies inside the drawable extent and
     /// `area` is nonempty.
+    #[inline]
     pub fn set_area(&mut self, area: Area, clip: Area) -> Result<()> {
         self.set_clip(area, clip, true)
     }
@@ -171,6 +173,7 @@ impl<'a> Paint<'a> {
     }
 
     /// Clears cached single-set binding after a multi-set bind.
+    #[inline]
     pub fn invalidate_sets(&mut self) {
         self.bound_layout = null_mut();
         self.bound_set = null_mut();

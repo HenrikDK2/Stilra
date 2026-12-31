@@ -12,15 +12,15 @@ use std::ptr::{from_mut, from_ref, null, null_mut};
 )]
 pub struct Device {
     pub instance: Instance,
-    pub physical: Handle,
+    pub(crate) physical: Handle,
     pub memory_budget: Option<memory::BudgetQuery>,
-    pub device: Handle,
+    pub(crate) device: Handle,
     /// Device-level function table, also used by other `vk` modules.
     pub functions: DeviceFns,
     pub modifier_fns: Option<ModifierFns>,
     /// Cached dma-buf transfer-source import capability and `vkGetMemoryFdPropertiesKHR`.
     pub shm_import: memory::ShmImportCache,
-    pub queue: Handle,
+    pub(crate) queue: Handle,
     /// Queue family of `queue`, with graphics and compute support.
     pub family: u32,
     pub timestamps: Option<timestamps::Support>,
@@ -33,9 +33,9 @@ pub struct Device {
     pub ycbcr_supported: bool,
     /// Whether this device runs on lavapipe (CPU Vulkan).
     pub is_lavapipe: bool,
-    pub pool: Handle,
+    pub(crate) pool: Handle,
     /// Empty simultaneous-use command buffer submitted by `Device::submit`.
-    pub buffer: Handle,
+    pub(crate) buffer: Handle,
     /// Semaphore and fence pairs, reused once their fence signals.
     pub slots: Vec<command::Slot>,
     /// A submission failed after taking a slot; the device must be reopened.
@@ -47,6 +47,38 @@ pub struct Device {
     pub driver: String,
     pub loader: String,
     pub global_priority: GlobalPriority,
+}
+
+impl Device {
+    /// The physical device. Owned by `self`: do not destroy it.
+    #[inline]
+    pub fn physical(&self) -> Handle {
+        self.physical
+    }
+
+    /// The logical device. Owned by `self`: do not destroy it.
+    #[inline]
+    pub fn device(&self) -> Handle {
+        self.device
+    }
+
+    /// The graphics queue. Owned by `self`: do not destroy it.
+    #[inline]
+    pub fn queue(&self) -> Handle {
+        self.queue
+    }
+
+    /// The command pool. Owned by `self`: do not destroy it.
+    #[inline]
+    pub fn pool(&self) -> Handle {
+        self.pool
+    }
+
+    /// The empty command buffer of `Device::submit`. Owned by `self`: do not destroy it.
+    #[inline]
+    pub fn buffer(&self) -> Handle {
+        self.buffer
+    }
 }
 
 impl Device {
@@ -261,11 +293,13 @@ impl Device {
 
 impl Device {
     /// Nanoseconds a fence wait may block; short once a wait timed out.
+    #[inline]
     pub fn fence_timeout(&self) -> u64 {
         self.wedged.timeout()
     }
 
     /// [`check_wait`] that also feeds the result to [`Device::wedged`].
+    #[inline]
     pub fn check_fence(&self, code: i32, call: &str) -> Result<()> {
         self.wedged.record(code);
 

@@ -31,7 +31,7 @@ const COUNTERS: usize = Counter::RenderCpuNs as usize + 1;
 /// These only grow, so a bench reads them beside a compositor that takes every frame.
 static SUMS: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
 /// The sums at the last [`take`].
-#[cfg(not(any(test, feature = "test-hooks")))]
+#[cfg(not(test))]
 static TAKEN: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
 static BENCH_REGISTERED: AtomicBool = AtomicBool::new(false);
 
@@ -57,9 +57,10 @@ pub struct Frame {
     pub render_cpu_ns: u64,
 }
 
+#[inline]
 pub fn add(counter: Counter, amount: u64) {
     SUMS[counter as usize].fetch_add(amount, Relaxed);
-    #[cfg(any(test, feature = "test-hooks"))]
+    #[cfg(test)]
     fixtures::add(counter, amount);
 }
 
@@ -75,9 +76,9 @@ pub fn render_cpu(ns: u64) {
 
 /// Work since the last call.
 pub fn take() -> Frame {
-    #[cfg(any(test, feature = "test-hooks"))]
+    #[cfg(test)]
     let sum = fixtures::take;
-    #[cfg(not(any(test, feature = "test-hooks")))]
+    #[cfg(not(test))]
     let sum = |counter: Counter| {
         let sum = SUMS[counter as usize].load(Relaxed);
         sum.wrapping_sub(TAKEN[counter as usize].swap(sum, Relaxed))
@@ -128,20 +129,14 @@ pub fn register_bench() {
 
 /// Whether `sim_counters` should wrap commands and time submits on this device.
 pub fn should_instrument(is_lavapipe: bool) -> bool {
-    should_instrument_for(
-        cfg!(any(test, feature = "test-hooks")),
-        is_lavapipe,
-        BENCH_REGISTERED.load(Relaxed),
-    )
+    should_instrument_for(cfg!(test), is_lavapipe, BENCH_REGISTERED.load(Relaxed))
 }
 
 fn should_instrument_for(in_test: bool, is_lavapipe: bool, bench_registered: bool) -> bool {
     in_test || is_lavapipe || bench_registered
 }
 
-#[cfg(any(test, feature = "test-hooks"))]
+#[cfg(test)]
 mod fixtures;
-#[cfg(any(test, feature = "test-hooks"))]
-pub use fixtures::image_events;
 #[cfg(test)]
 mod tests;

@@ -54,6 +54,7 @@ impl<'a> UploadsSdr<'a> for Uploads<'a> {
         output.submit_with_overlay(shade, overlay)
     }
 
+    #[inline]
     fn scene(self) -> Result<Paint<'a>> {
         self.canvas.begin_scene()
     }
@@ -113,7 +114,7 @@ impl CanvasSdr for Canvas {
 
         begin(
             self,
-            graphics.layer_pass,
+            graphics.layer_pass(),
             scene.storage.framebuffer,
             render_area,
         );

@@ -12,6 +12,7 @@ pub struct Layout {
 }
 
 impl Layout {
+    #[inline]
     pub fn of(texture: &Texture) -> Self {
         let (width, height, _) = texture.dimensions;
         Self {

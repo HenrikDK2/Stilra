@@ -80,10 +80,11 @@ impl Kind {
         }
     }
 
+    #[inline]
     pub fn pass(self, graphics: &QuadPipelines) -> Result<Handle> {
         match self {
-            Self::Layer | Self::Sdr => Ok(graphics.layer_pass),
-            Self::Float => Ok(graphics.float_pass),
+            Self::Layer | Self::Sdr => Ok(graphics.layer_pass()),
+            Self::Float => Ok(graphics.float_pass()),
             Self::Pq => Ok(graphics.hdr.pass),
             Self::HdrScene | Self::HdrLayer => graphics.hdr_scene_pass(),
         }
@@ -183,6 +184,7 @@ impl EffectImage {
         }
     }
 
+    #[inline]
     pub fn bytes(&self) -> usize {
         self.width as usize * self.height as usize * self.kind.bytes_per_pixel()
     }

@@ -29,6 +29,7 @@ pub struct Screen {
 
 impl Screen {
     /// Follows its monitor to another place on the desktop; the pixels stay as they are.
+    #[inline]
     pub fn move_to(&mut self, x: i32, y: i32) {
         self.origin = (x, y);
     }
@@ -97,6 +98,7 @@ impl Canvas {
     }
 
     /// `area` of the desktop in pixels of the current images.
+    #[inline]
     pub fn local(&self, area: Area) -> Area {
         Area {
             x: area.x - self.origin.0,

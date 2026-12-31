@@ -38,6 +38,7 @@ pub struct Readback {
 }
 
 impl Readback {
+    #[inline]
     pub fn submitted(&mut self) {
         self.ready = self.area.is_some();
         self.scene_initialized |= self.ready;
@@ -45,6 +46,7 @@ impl Readback {
     }
 
     /// Forget the last frame's regions and keep the mappings.
+    #[inline]
     pub fn rewind(&mut self) {
         self.area = None;
         self.copies.clear();
@@ -54,6 +56,7 @@ impl Readback {
     }
 
     /// Drop the mappings, which have the size of the output.
+    #[inline]
     pub fn release(&mut self) {
         self.scene_initialized = false;
         self.codes_initialized = false;
@@ -63,6 +66,7 @@ impl Readback {
         self.codes_area = None;
     }
 
+    #[inline]
     pub fn single(&mut self, area: Area) {
         self.copies.clear();
         self.copies.push(region_copy(0, 0, area));
@@ -102,6 +106,7 @@ pub fn inside(area: Area, bounds: Area) -> bool {
             <= i64::from(bounds.y) + i64::from(bounds.height)
 }
 
+#[inline]
 pub fn bytes(area: Area) -> usize {
     area.width as usize * area.height as usize * BYTES_PER_CODE
 }

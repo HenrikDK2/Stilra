@@ -12,6 +12,7 @@ pub trait CanvasSubmit {
 }
 
 impl CanvasSubmit for Canvas {
+    #[inline]
     fn submit_frame(&mut self) -> Result<OwnedFd> {
         self.record_capture();
         self.submit_recorded_frame()

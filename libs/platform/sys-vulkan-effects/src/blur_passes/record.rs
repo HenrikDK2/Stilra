@@ -4,6 +4,7 @@ use super::*;
 
 /// Pass 1 push constants: `size` cells from `first`, written into an
 /// image whose texel (0, 0) is cell `origin`.
+#[inline]
 pub fn vertical(
     origin: [i32; 2],
     first: [i32; 2],
@@ -18,6 +19,7 @@ pub fn vertical(
     }
 }
 
+#[inline]
 pub fn image_ref(canvas: &Canvas, index: usize) -> &EffectImage {
     canvas.effects.get(index)
 }
@@ -50,7 +52,12 @@ pub fn record(
     unsafe {
         image.barrier(command, stage);
     };
-    begin(canvas, graphics.float_pass, image.storage.framebuffer, area);
+    begin(
+        canvas,
+        graphics.float_pass(),
+        image.storage.framebuffer,
+        area,
+    );
 
     let viewport = Viewport {
         width: image.width as f32,
@@ -68,10 +75,10 @@ pub fn record(
         (functions.bind_pipeline)(
             command,
             VK_PIPELINE_BIND_POINT_GRAPHICS,
-            graphics.float_blur,
+            graphics.float_blur(),
         );
-        graphics.bind_sets(command, graphics.layout, &[source]);
-        graphics.push_fragment(command, graphics.layout, push);
+        graphics.bind_sets(command, graphics.layout(), &[source]);
+        graphics.push_fragment(command, graphics.layout(), push);
         (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         (functions.end_pass)(command);
     }

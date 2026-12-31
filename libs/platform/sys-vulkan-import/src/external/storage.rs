@@ -1,14 +1,15 @@
 //! Implicit synchronization covers every distinct backing dma-buf.
+use super::per_plane::PerPlane;
 use super::*;
 
-pub struct Storage(pub(super) Vec<OwnedFd>);
+pub struct Storage(pub(super) PerPlane<OwnedFd>);
 
 impl Storage {
     pub fn waits(&self, implicit: bool) -> impl Iterator<Item = Result<OwnedFd>> + '_ {
         self.waits_with(implicit, |fd| export_sync_file(fd, Access::Read))
     }
 
-    fn waits_with<'a>(
+    pub(super) fn waits_with<'a>(
         &'a self,
         implicit: bool,
         export: impl Fn(BorrowedFd<'_>) -> Result<OwnedFd> + 'a,
@@ -25,7 +26,7 @@ impl Storage {
 
     fn publish_each(&self, mut publish: impl FnMut(BorrowedFd<'_>) -> Result<()>) -> Result<()> {
         let mut result = Ok(());
-        for fd in &self.0 {
+        for fd in self.0.iter() {
             // Attempt every backing store even when an earlier import failed.
             result = result.and(publish(fd.as_fd()));
         }
@@ -39,10 +40,11 @@ fn secondary_producer_and_publication_are_independent() {
     use stilra_sys_dmabuf::dmabuf::sync_file_ready;
     let first = EventFd::new(1, false).unwrap();
     let second = EventFd::new(0, false).unwrap();
-    let storage = Storage(vec![
-        first.into_fd(),
-        second.as_fd().try_clone_to_owned().unwrap(),
-    ]);
+    let mut fds = PerPlane::default();
+    fds.push(first.into_fd()).unwrap();
+    fds.push(second.as_fd().try_clone_to_owned().unwrap())
+        .unwrap();
+    let storage = Storage(fds);
     let waits = |implicit| {
         storage
             .waits_with(implicit, |fd| fd.try_clone_to_owned())

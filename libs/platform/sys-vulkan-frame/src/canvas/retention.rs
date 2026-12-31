@@ -3,11 +3,13 @@ use super::{Area, Canvas};
 
 impl Canvas {
     /// Whether `id` currently holds an ordinary uploaded or render-target texture.
+    #[inline]
     pub fn has_texture(&self, id: u32) -> bool {
         self.textures.contains_key(&id)
     }
 
     /// Whether `id` was recently bound for direct dma-buf sampling via `Uploads::dmabuf`.
+    #[inline]
     pub fn dmabuf_sampled(&self, id: u32) -> bool {
         self.dmabufs.is_sampled(id)
     }
@@ -56,6 +58,7 @@ impl Canvas {
 }
 impl Canvas {
     /// Whether commits of texture `id` wait for the next frame's upload.
+    #[inline]
     pub fn commit_pending(&self, id: u32) -> bool {
         self.commits.pending.get(&id).is_some_and(|v| !v.is_empty())
     }

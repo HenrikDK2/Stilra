@@ -39,6 +39,7 @@ unsafe impl Send for RowsTarget {}
 
 impl DetachedRows {
     /// Bytes the copy writes.
+    #[inline]
     pub fn bytes_len(&self) -> usize {
         self.len
     }
@@ -68,6 +69,7 @@ impl DetachedRows {
 }
 
 impl Drop for DetachedRows {
+    #[inline]
     fn drop(&mut self) {
         if let Some(staging) = self.staging.take()
             && Arc::get_mut(&mut self.lent).is_none()
@@ -80,6 +82,7 @@ impl Drop for DetachedRows {
 
 impl RowsTarget {
     /// Bytes the copy writes.
+    #[inline]
     pub fn bytes_len(&self) -> usize {
         self.len
     }
@@ -145,6 +148,7 @@ impl CanvasCommitDetach for Canvas {
         })
     }
 
+    #[inline]
     fn commit_owns(&self, rows: &mut DetachedRows) -> bool {
         Arc::get_mut(&mut rows.lent).is_some()
             && rows

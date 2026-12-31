@@ -86,7 +86,7 @@ libs/
     sys-vulkan-commit/  client commits, shared-memory sources and texture readback
     sys-vulkan-effects/ layers, blur, downscale and HDR quads
     sys-vulkan-hdr/     HDR scene, capture, display encoding and mirror
-    sys-vulkan/      public Canvas, Uploads and Paint facade over the crates above
+    sys-vulkan/      public Canvas, Uploads and Paint facade over the crates above; SPIR-V shaders
                      api/ defines shared graphics types and device contracts
     os/api/          xdg paths, AtomicWrite, private sockets, random values, base64, sha256 and time::scale
     os/              reexports os-api plus filesystem trees, URI, archive, random hex, Linux CPU/RAM samples

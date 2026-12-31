@@ -3,10 +3,6 @@ name = "stilra-sys-vulkan-pipelines"
 version.workspace = true
 edition.workspace = true
 
-[features]
-# Command recording fixtures and failure injection for dependents' unit tests.
-test-hooks = []
-
 [lints]
 workspace = true
 

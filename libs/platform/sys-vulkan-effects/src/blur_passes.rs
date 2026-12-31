@@ -213,6 +213,7 @@ impl UploadsBlurPasses for Uploads<'_> {
             })
     }
 
+    #[inline]
     fn retain_blur_caches(&mut self, keep: impl Fn(u32) -> bool) {
         self.canvas.effects.retain_caches(keep);
     }

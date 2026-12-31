@@ -46,10 +46,12 @@ pub trait UploadsReadback {
 }
 
 impl UploadsReadback for Uploads<'_> {
+    #[inline]
     fn has_capture_storage(&self) -> bool {
         self.canvas.capture.scene_initialized
     }
 
+    #[inline]
     fn capture_copy_count(&self) -> usize {
         if self.canvas.capture.area.is_some() {
             self.canvas.capture.copies.len()
@@ -186,7 +188,7 @@ impl CanvasReadback for Canvas {
                 return;
             };
 
-            let image = target.image;
+            let image = target.image();
             self.transition(
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -301,6 +303,7 @@ impl CanvasReadback for Canvas {
 }
 
 /// The image rectangle a transfer region reads.
+#[inline]
 pub fn copy_area(copy: &BufferImageCopy) -> Area {
     Area {
         x: copy.image_offset.x,

@@ -1,6 +1,6 @@
 use super::*;
-use crate::vk::QuadPipelines;
 use std::rc::Rc;
+use stilra_sys_vulkan_pipelines::QuadPipelines;
 
 #[test]
 fn rounded_crop_matches_blit_and_foreign_devices_are_refused() {

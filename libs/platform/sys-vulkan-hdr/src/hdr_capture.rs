@@ -56,6 +56,7 @@ pub trait CanvasHdrCapture {
 }
 
 impl CanvasHdrCapture for Canvas {
+    #[inline]
     fn release_hdr_capture(&mut self) {
         if let Some(stage) = &mut self.hdr {
             stage.scene.release_sdr_capture();
@@ -172,7 +173,7 @@ impl CanvasHdrCapture for Canvas {
             offset: Offset2D::default(),
             extent,
         };
-        begin(self, graphics.layer_pass, capture_fb, render_area);
+        begin(self, graphics.layer_pass(), capture_fb, render_area);
 
         let mut scene_color = *color;
         scene_color.rows[2][3] = 0.0;
@@ -183,8 +184,8 @@ impl CanvasHdrCapture for Canvas {
         // `scene_color` matches `HDR_TO_SDR`'s 128-byte fragment push constants.
         unsafe {
             (graphics.functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            graphics.bind_sets(command, graphics.layout, &[scene_set]);
-            graphics.push_fragment(command, graphics.layout, &scene_color);
+            graphics.bind_sets(command, graphics.layout(), &[scene_set]);
+            graphics.push_fragment(command, graphics.layout(), &scene_color);
         }
 
         let full = self.visible();
@@ -214,8 +215,8 @@ impl CanvasHdrCapture for Canvas {
                 // SAFETY: `layer_pass` and `HDR_TO_SDR` stay bound; `patch_set` samples a
                 // finished `Kind::HdrLayer` in `GENERAL` layout with valid `patch_area`.
                 unsafe {
-                    graphics.bind_sets(command, graphics.layout, &[patch_set]);
-                    graphics.push_fragment(command, graphics.layout, &patch_color);
+                    graphics.bind_sets(command, graphics.layout(), &[patch_set]);
+                    graphics.push_fragment(command, graphics.layout(), &patch_color);
                     drawn = paint.draw_clips(patch_area, [patch_area]);
                 }
 

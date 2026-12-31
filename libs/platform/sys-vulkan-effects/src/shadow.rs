@@ -22,6 +22,7 @@ const _: () = {
 };
 
 /// The same for an attachment whose top-left pixel is at `origin` of the frame.
+#[inline]
 pub fn seen_from(mut color: shaders::Color, origin: (i32, i32)) -> shaders::Color {
     if color.rows[0][3] > 0. {
         color.rows[2][3] -= origin.0 as f32;
@@ -84,6 +85,7 @@ impl UploadsShadow for Uploads<'_> {
         Ok(true)
     }
 
+    #[inline]
     fn downscale_target(
         &mut self,
         id: u32,
@@ -107,6 +109,7 @@ impl UploadsShadow for Uploads<'_> {
         }
     }
 
+    #[inline]
     fn convert(&mut self, source: u32, target: u32, transform: &shaders::Color) -> Result<()> {
         self.convert_in(source, target, None, transform)
     }
@@ -139,7 +142,7 @@ impl UploadsShadow for Uploads<'_> {
 /// Descriptor set of `source`: a dma-buf this frame samples or an uploaded texture.
 fn source_set(canvas: &Canvas, source: u32) -> Result<Handle> {
     match canvas.dmabufs.binding(source) {
-        Some(binding) => Ok(binding.set),
+        Some(binding) => Ok(binding.set()),
         None => canvas
             .textures
             .get(&source)
@@ -172,7 +175,7 @@ pub fn draw(
     let pipeline = graphics.output_pipeline(kind)?;
     let pass = match kind {
         OutputPipeline::ShadowPq => graphics.hdr.pass,
-        _ => graphics.layer_pass,
+        _ => graphics.layer_pass(),
     };
     let command = canvas.slot.command;
     let extent = Extent2D { width, height };
@@ -205,8 +208,8 @@ pub fn draw(
     unsafe {
         if drawn.is_ok() {
             (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            graphics.bind_sets(command, graphics.layout, &[set]);
-            graphics.push_fragment(command, graphics.layout, transform);
+            graphics.bind_sets(command, graphics.layout(), &[set]);
+            graphics.push_fragment(command, graphics.layout(), transform);
             (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
         (functions.end_pass)(command);

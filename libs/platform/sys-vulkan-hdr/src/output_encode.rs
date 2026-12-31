@@ -132,7 +132,7 @@ impl CanvasOutputEncode for Canvas {
             codes.storage.framebuffer
         } else {
             self.acquire_pq();
-            self.pq_chain[self.current].framebuffer
+            self.pq_chain[self.current].framebuffer()
         };
 
         let render_area = region.unwrap_or(Rect2D {
@@ -193,7 +193,7 @@ impl CanvasOutputEncode for Canvas {
                 .codes
                 .as_ref()
                 .map(|codes| codes.storage.image)
-                .or_else(|| self.pq_chain.get(self.current).map(|target| target.image))
+                .or_else(|| self.pq_chain.get(self.current).map(|target| target.image()))
         })
     }
 }

@@ -144,12 +144,12 @@ fn export_failure_still_commits_the_queued_frame() {
         return eprintln!("skipped: no Vulkan device");
     };
 
-    canvas.slot.fail_export = true;
+    test_hooks::fail_next_export();
     let mut paint = canvas.begin().unwrap();
     paint.overwrite(full(8, 8), [1., 0., 0., 1.]).unwrap();
     assert!(paint.submit().is_err());
     assert!(canvas.slot.queued());
-    canvas.slot.fail_next_wait.set(true);
+    test_hooks::fail_next_wait();
     assert_eq!(
         canvas.completed().unwrap_err().kind(),
         std::io::ErrorKind::TimedOut
@@ -182,14 +182,14 @@ fn rejected_scanout_growth_keeps_the_chain_and_mirror_precedes_release() {
     let mut light = paint.light_encoded().unwrap();
     light.frame(area, &params).unwrap();
 
-    sim_counters::image_events();
+    test_hooks::image_events();
     drop(
         light
             .submit([area], None, (&params, &[]), std::iter::empty())
             .unwrap(),
     );
-    let image = canvas.pq_chain[0].image;
-    let events = sim_counters::image_events();
+    let image = canvas.pq_chain[0].image();
+    let events = test_hooks::image_events();
     let order: Vec<_> = events
         .into_iter()
         .filter(|(handle, event)| *handle == image && *event != "initialize")
@@ -215,10 +215,10 @@ fn abandoned_pq_read_repeats_the_initial_transition() {
     canvas.completed().unwrap();
     for submit in [false, true] {
         let mut uploads = canvas.uploads().unwrap();
-        sim_counters::image_events();
+        test_hooks::image_events();
         uploads.read_pq((1, 7), (8, 8), &params).unwrap();
         assert_eq!(
-            sim_counters::image_events()
+            test_hooks::image_events()
                 .iter()
                 .filter(|(_, event)| *event == "initialize")
                 .count(),

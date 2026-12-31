@@ -57,7 +57,7 @@ impl CanvasDump for Canvas {
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
         );
-        let image = self.target.as_ref().expect("checked above").image;
+        let image = self.target.as_ref().expect("checked above").image();
         // SAFETY: the image belongs to this canvas in the stated layout, and staging was sized for the copies.
         unsafe {
             self.record_download(
@@ -127,7 +127,7 @@ impl CanvasDump for Canvas {
             .pq_chain
             .get(index)
             .filter(|target| target.layout != Layout::Undefined)
-            .map(|target| target.image)
+            .map(|target| target.image())
         else {
             return Ok(None);
         };

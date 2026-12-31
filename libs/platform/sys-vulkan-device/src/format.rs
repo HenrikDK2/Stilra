@@ -212,11 +212,23 @@ impl Device {
             })
     }
 
-    /// All DRM format modifiers the driver reports for `format`, via the two-call
-    /// `VkDrmFormatModifierPropertiesListEXT` query.
+    /// All DRM format modifiers the driver reports for `format`.
     pub fn modifier_properties(&self, format: u32) -> Vec<DrmFormatModifierPropertiesEXT> {
+        self.with_modifier_properties(format, <[_]>::to_vec)
+    }
+
+    /// `read` over the DRM format modifiers of `format`, via the two-call
+    /// `VkDrmFormatModifierPropertiesListEXT` query. Lists of up to `INLINE_MODIFIERS`, which
+    /// each dma-buf copy asks for, stay on the stack.
+    pub fn with_modifier_properties<T>(
+        &self,
+        format: u32,
+        read: impl FnOnce(&[DrmFormatModifierPropertiesEXT]) -> T,
+    ) -> T {
+        const INLINE_MODIFIERS: usize = 128;
+
         if self.modifier_fns.is_none() {
-            return Vec::new();
+            return read(&[]);
         }
 
         let mut list = DrmFormatModifierPropertiesListEXT::default();
@@ -230,10 +242,15 @@ impl Device {
             (self.instance.functions.formats)(self.physical, format, &mut props);
         }
 
-        let mut items = vec![
-            DrmFormatModifierPropertiesEXT::default();
-            list.drm_format_modifier_count as usize
-        ];
+        let count = list.drm_format_modifier_count as usize;
+        let mut inline = [DrmFormatModifierPropertiesEXT::default(); INLINE_MODIFIERS];
+        let mut spill = Vec::new();
+        let items: &mut [DrmFormatModifierPropertiesEXT] = if count <= INLINE_MODIFIERS {
+            &mut inline[..count]
+        } else {
+            spill.resize(count, DrmFormatModifierPropertiesEXT::default());
+            &mut spill
+        };
         list.p_drm_format_modifier_properties = items.as_mut_ptr();
         props.p_next = from_mut(&mut list).cast();
 
@@ -242,9 +259,7 @@ impl Device {
             (self.instance.functions.formats)(self.physical, format, &mut props);
         }
 
-        items.truncate(list.drm_format_modifier_count as usize);
-
-        items
+        read(&items[..count.min(list.drm_format_modifier_count as usize)])
     }
 
     /// Transfer-source modifiers supported by the external host copier.

@@ -108,6 +108,7 @@ pub trait PaintQuad {
 }
 
 impl PaintQuad for Paint<'_> {
+    #[inline]
     fn opaque_blit(&self, id: u32) -> bool {
         self.canvas.dmabufs.binding(id).is_none()
             && self
@@ -117,6 +118,7 @@ impl PaintQuad for Paint<'_> {
                 .is_some_and(|texture| !texture.dimensions.2)
     }
 
+    #[inline]
     fn blit(&mut self, id: u32, viewport: Area, scissor: Area, opacity: f32) -> Result<()> {
         self.textured(Texture::Surface(id), viewport, scissor, None, opacity)
     }
@@ -135,10 +137,12 @@ impl PaintQuad for Paint<'_> {
         self.textured(Texture::Edge(id, edge_image), strip, strip, None, opacity)
     }
 
+    #[inline]
     fn layer_image(&mut self, layer: &LayerImage, clip: Area, opacity: f32) -> Result<()> {
         self.textured(Texture::Layer(layer), layer.area, clip, None, opacity)
     }
 
+    #[inline]
     fn rounded(
         &mut self,
         id: u32,
@@ -155,13 +159,8 @@ impl PaintQuad for Paint<'_> {
         rounded: bool,
         opacity: f32,
     ) -> Result<ResolvedQuad> {
-        let rgba = |set| Binding {
-            set,
-            ycbcr: None,
-            height: 0,
-            signal_gain: 1.0,
-            crop: [0; 4],
-        };
+        // SAFETY: callers pass sets of textures and images this canvas holds.
+        let rgba = |set| unsafe { Binding::plain(set) };
         let canvas = &mut self.canvas;
         let mut opaque_texels = false;
 
@@ -197,12 +196,13 @@ impl PaintQuad for Paint<'_> {
             }
         };
 
+        let set = binding.set();
         let Binding {
-            set,
             ycbcr,
             height,
             signal_gain,
             crop,
+            ..
         } = binding;
 
         if ycbcr.is_some() {
@@ -223,9 +223,9 @@ impl PaintQuad for Paint<'_> {
         let (pipeline, layout) = match ycbcr {
             Some(ycbcr) if index == ROUNDED_PIPELINE => (ycbcr.rounded, ycbcr.layout),
             Some(ycbcr) => (ycbcr.blit, ycbcr.layout),
-            None if simple => (graphics.simple_blit, graphics.layout),
-            None if opaque => (graphics.opaque[BLIT_PIPELINE], graphics.layout),
-            None => (graphics.pipelines[index], graphics.layout),
+            None if simple => (graphics.simple_blit(), graphics.layout()),
+            None if opaque => (graphics.opaque()[BLIT_PIPELINE], graphics.layout()),
+            None => (graphics.pipelines()[index], graphics.layout()),
         };
 
         Ok(ResolvedQuad {

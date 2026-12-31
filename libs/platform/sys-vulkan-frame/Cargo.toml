@@ -6,10 +6,6 @@ edition.workspace = true
 [lints]
 workspace = true
 
-[features]
-# Fault injection for tests of the crates above.
-test-hooks = []
-
 [dependencies]
 stilra-sys.workspace = true
 stilra-sys-dmabuf.workspace = true

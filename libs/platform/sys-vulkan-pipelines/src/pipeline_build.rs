@@ -83,7 +83,7 @@ impl QuadPipelines {
 
         // SAFETY: module creation succeeded; pipeline creation consumed the live
         // specialization entry and VkBool32 data synchronously before returning.
-        unsafe { (self.functions.destroy_shader)(self.device.device, fragment, null()) };
+        unsafe { (self.functions.destroy_shader)(self.device.device(), fragment, null()) };
         self.simple_blit = result?;
         Ok(())
     }
@@ -177,7 +177,7 @@ impl QuadPipelines {
         // A null pipeline cache is allowed.
         let status = unsafe {
             (self.functions.create_pipelines)(
-                self.device.device,
+                self.device.device(),
                 self.cache,
                 1,
                 &info,

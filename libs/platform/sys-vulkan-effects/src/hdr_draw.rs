@@ -53,6 +53,7 @@ pub trait PaintHdrDraw {
 }
 
 impl PaintHdrDraw for Paint<'_> {
+    #[inline]
     fn fill_sdr(&mut self, area: Area, rgba: [f32; 4]) -> Result<()> {
         let color = match self.hdr_scene {
             Some(params) => params.sdr_rgba_to_hdr(rgba),
@@ -78,7 +79,7 @@ impl PaintHdrDraw for Paint<'_> {
             let command = self.canvas.slot.command;
             (graphics.functions.push)(
                 command,
-                graphics.layout,
+                graphics.layout(),
                 VK_SHADER_STAGE_FRAGMENT_BIT,
                 0,
                 size_of::<[f32; 4]>() as u32,
@@ -99,7 +100,7 @@ impl PaintHdrDraw for Paint<'_> {
 
         let canvas = &self.canvas;
         let (set, ycbcr) = match canvas.dmabufs.binding(id) {
-            Some(binding) => (binding.set, binding.ycbcr),
+            Some(binding) => (binding.set(), binding.ycbcr),
             None => {
                 let texture = canvas
                     .textures
@@ -145,7 +146,7 @@ impl PaintHdrDraw for Paint<'_> {
                 } else {
                     HdrScenePipeline::Color
                 };
-                (graphics.hdr_scene_pipeline(kind)?, graphics.layout)
+                (graphics.hdr_scene_pipeline(kind)?, graphics.layout())
             }
         };
 
@@ -163,6 +164,7 @@ impl PaintHdrDraw for Paint<'_> {
         Ok(())
     }
 
+    #[inline]
     fn textured_hdr(
         &mut self,
         texture: Texture<'_>,
@@ -184,13 +186,8 @@ impl PaintHdrDraw for Paint<'_> {
         rounded: bool,
         opacity: f32,
     ) -> Result<ResolvedHdrQuad> {
-        let rgba = |set| Binding {
-            set,
-            ycbcr: None,
-            height: 0,
-            signal_gain: 1.0,
-            crop: [0; 4],
-        };
+        // SAFETY: callers pass sets of textures and images this canvas holds.
+        let rgba = |set| unsafe { Binding::plain(set) };
         let canvas = &mut self.canvas;
         let mut opaque_texels = false;
         let mut passthrough = false;
@@ -252,7 +249,7 @@ impl PaintHdrDraw for Paint<'_> {
                 } else {
                     HdrScenePipeline::Blit
                 };
-                (graphics.hdr_scene_pipeline(kind)?, graphics.layout)
+                (graphics.hdr_scene_pipeline(kind)?, graphics.layout())
             }
         };
 
@@ -260,7 +257,7 @@ impl PaintHdrDraw for Paint<'_> {
 
         Ok(ResolvedHdrQuad {
             id,
-            set: binding.set,
+            set: binding.set(),
             has_ycbcr,
             signal_gain: binding.signal_gain,
             crop: binding.crop,

@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use crate::vk::{Area, CapturePlanes, Device};
+use crate::vk::{Area, CapturePlanes, Device, test_hooks};
 use crate::vk::{Canvas, QuadPipelines};
 use std::rc::Rc;
 use stilra_sys_vulkan_pipelines::shaders::{self, Color};
@@ -21,7 +21,9 @@ const fn area(x: i32, y: i32, width: u32, height: u32) -> Area {
 }
 
 fn open(width: u32, height: u32) -> Option<Canvas> {
-    let graphics = Rc::new(QuadPipelines::new(Rc::new(Device::open(0).ok()?)).unwrap());
+    let mut graphics = QuadPipelines::new(Rc::new(Device::open(0).ok()?)).unwrap();
+    test_hooks::hook_pipelines(&mut graphics);
+    let graphics = Rc::new(graphics);
     Some(Canvas::new(graphics, width, height).unwrap())
 }
 
@@ -272,7 +274,7 @@ fn timed_out_screen_is_retained_until_completion() {
     drop(canvas.begin().unwrap().submit().unwrap());
     canvas.swap_screen(&mut screen);
     let before = Rc::strong_count(&graphics);
-    canvas.slot.fail_next_wait.set(true);
+    test_hooks::fail_next_wait();
     assert!(canvas.drop_screen(screen).is_err());
     assert_eq!(Rc::strong_count(&graphics), before);
     canvas.reap_completed().unwrap();

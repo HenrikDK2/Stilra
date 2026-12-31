@@ -58,6 +58,7 @@ impl Texture {
     }
 
     /// Size uploads are validated against: the logical image for a window.
+    #[inline]
     pub fn logical_size(&self) -> (u32, u32) {
         self.window
             .as_ref()

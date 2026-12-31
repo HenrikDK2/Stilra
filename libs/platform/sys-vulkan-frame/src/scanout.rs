@@ -16,6 +16,7 @@ pub use stilra_sys_vulkan_api::vk::ScanoutImage;
 
 impl Canvas {
     /// Rebuilds size-dependent resources when a nested window changes size.
+    #[inline]
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         if (width, height) != (self.extent.width, self.extent.height) {
             *self = Self::new(self.graphics.clone(), width, height)?;
@@ -119,7 +120,7 @@ impl Canvas {
             if let Some(Some(dropped)) = self.chain.pop()
                 && let Some(hdr) = &mut self.hdr
             {
-                hdr.forget_view(dropped.view);
+                hdr.forget_view(dropped.view());
             }
         } else {
             self.pq_chain.pop();
@@ -129,6 +130,7 @@ impl Canvas {
     }
 
     /// Swapchain images; zero for a single headless target.
+    #[inline]
     pub fn targets(&self) -> usize {
         self.chain.len().max(self.pq_chain.len())
     }
@@ -164,6 +166,7 @@ impl Canvas {
     }
 
     /// Exports image `index` with its modifier and memory plane layout.
+    #[inline]
     pub fn export(&self, index: usize) -> Result<ScanoutImage> {
         let target = self
             .target_at(index)
@@ -182,7 +185,7 @@ impl Canvas {
             Layout::Undefined => self.transition(VK_IMAGE_LAYOUT_UNDEFINED, attachment),
             Layout::Attachment => self.transition(attachment, attachment),
             Layout::Foreign => {
-                self.ownership(target.image, VK_IMAGE_LAYOUT_GENERAL, attachment, true)
+                self.ownership(target.image(), VK_IMAGE_LAYOUT_GENERAL, attachment, true)
             }
         }
 
@@ -197,7 +200,7 @@ impl Canvas {
 
         if let Some(target) = &self.target {
             self.ownership(
-                target.image,
+                target.image(),
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_IMAGE_LAYOUT_GENERAL,
                 false,
@@ -215,9 +218,9 @@ impl Canvas {
 
         match target.layout {
             Layout::Undefined => {
-                self.transition_image(target.image, VK_IMAGE_LAYOUT_UNDEFINED, general)
+                self.transition_image(target.image(), VK_IMAGE_LAYOUT_UNDEFINED, general)
             }
-            Layout::Foreign => self.ownership(target.image, general, general, true),
+            Layout::Foreign => self.ownership(target.image(), general, general, true),
             Layout::Attachment => unreachable!("PQ images leave every submission in GENERAL"),
         }
     }
@@ -225,7 +228,7 @@ impl Canvas {
     pub fn release_pq(&mut self) {
         if let Some(target) = self.pq_chain.get(self.current) {
             self.ownership(
-                target.image,
+                target.image(),
                 VK_IMAGE_LAYOUT_GENERAL,
                 VK_IMAGE_LAYOUT_GENERAL,
                 false,

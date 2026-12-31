@@ -2,6 +2,7 @@
 //! keeps implicit layers out before any threads start, without mutating the
 //! process environment from safe, potentially multithreaded Rust callers.
 //! No display, surface, or swapchain extensions are enabled.
+pub use stilra_sys_dmabuf::fence_info::fence_signal_ns;
 pub use stilra_sys_vulkan_api::vk::Category;
 pub use stilra_sys_vulkan_api::vk::ScanoutImage;
 pub use stilra_sys_vulkan_commit::commit_copy::download::timing::TextureReadTiming;
@@ -20,7 +21,6 @@ pub use stilra_sys_vulkan_ffi::{DevT, privileged_env_blocker};
 pub use stilra_sys_vulkan_frame::canvas::Area;
 pub use stilra_sys_vulkan_frame::dmabuf_frame::{DmabufDraw, WriteFence};
 pub use stilra_sys_vulkan_frame::memory::{CanvasMemory, HeapMemory, TextureMemory};
-pub use stilra_sys_vulkan_frame::profile_fences::fence_signal_ns;
 pub use stilra_sys_vulkan_frame::readback_state::{CapturePlanes, LayerImage};
 pub use stilra_sys_vulkan_frame::screen::Screen;
 pub use stilra_sys_vulkan_frame::shm_buffer::ShmSource;
@@ -68,4 +68,10 @@ mod inner {
     pub use stilra_sys_vulkan_frame::canvas::{Canvas, Paint};
     pub use stilra_sys_vulkan_frame::upload::Uploads;
     pub use stilra_sys_vulkan_hdr::light::Light;
+}
+
+/// Dma-buf frames, through the crates the facade is built from.
+#[cfg(test)]
+mod dmabuf_frame {
+    mod tests;
 }

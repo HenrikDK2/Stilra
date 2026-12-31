@@ -68,7 +68,7 @@ impl PaintHdrBlur for Paint<'_> {
             }
         } else {
             let pipeline = graphics.hdr_scene_pipeline(HdrScenePipeline::Blur)?;
-            let layout = graphics.layout;
+            let layout = graphics.layout();
             let push = shaders::BlurHdr {
                 dst_origin: [self.origin.0, self.origin.1],
                 src_origin: blurred.cells,

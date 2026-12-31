@@ -103,11 +103,13 @@ pub use resize::validate_extent;
 
 impl Canvas {
     /// The device this canvas renders on, for sharing with other users of the GPU.
+    #[inline]
     pub fn device(&self) -> &Rc<super::Device> {
         &self.graphics.device
     }
 
     /// Whether `sim_counters` instrumentation is active on this canvas.
+    #[inline]
     pub fn sim_counters_active(&self) -> bool {
         self.graphics.instrumented
     }
@@ -153,6 +155,7 @@ impl Canvas {
     }
 
     /// Counts cached textures and retired textures held for the in-flight frame.
+    #[inline]
     pub fn texture_counts(&self) -> (usize, usize) {
         (self.textures.len(), self.retired.len())
     }
@@ -160,16 +163,19 @@ impl Canvas {
     /// Confirms the last submitted frame finished on the device. Call after its
     /// sync_file signals: a lost device or failed submission reports
     /// `BrokenPipe` for `VK_ERROR_DEVICE_LOST`, which a signalled fence alone hides.
+    #[inline]
     pub fn completed(&self) -> Result<()> {
         self.slot.wait()
     }
 
     /// Whether no submitted frame is still running.
+    #[inline]
     pub fn idle(&self) -> Result<bool> {
         self.slot.ready()
     }
 
     /// Counts the frames begun on this canvas.
+    #[inline]
     pub fn frame(&self) -> u64 {
         self.recording
     }
@@ -198,6 +204,7 @@ impl Canvas {
         Ok(())
     }
 
+    #[inline]
     pub fn begin(&mut self) -> Result<Paint<'_>> {
         self.uploads()?.paint()
     }
@@ -241,6 +248,7 @@ impl Canvas {
 
     /// Unreferenced textures can be dropped as soon as the current recording
     /// replaces them. Keep anything the command buffer already sampled or wrote.
+    #[inline]
     pub fn remove_texture(&mut self, id: u32) {
         self.retired.extend(
             self.textures
@@ -256,9 +264,9 @@ impl Canvas {
         // Serialize preserved attachment data with prior rendering.
         self.enter_attachment();
 
-        let framebuffer = self.target.as_ref().expect("allocated above").framebuffer;
+        let framebuffer = self.target.as_ref().expect("allocated above").framebuffer();
         let pass = RenderPassBeginInfo {
-            render_pass: self.graphics.pass,
+            render_pass: self.graphics.pass(),
             framebuffer,
             render_area: Rect2D {
                 offset: Offset2D::default(),
@@ -281,8 +289,9 @@ impl Canvas {
     }
 
     /// Records a full memory barrier moving the attachment between layouts.
+    #[inline]
     pub fn transition(&self, old_layout: u32, new_layout: u32) {
-        let image = self.target.as_ref().expect("SDR target allocated").image;
+        let image = self.target.as_ref().expect("SDR target allocated").image();
         self.transition_image(image, old_layout, new_layout);
     }
 
@@ -320,9 +329,9 @@ pub struct Paint<'a> {
     pub origin: (i32, i32),
     /// Drawable size from `origin`.
     pub extent: Extent2D,
-    pub bound_pipeline: Handle,
-    pub bound_layout: Handle,
-    pub bound_set: Handle,
+    pub(crate) bound_pipeline: Handle,
+    pub(crate) bound_layout: Handle,
+    pub(crate) bound_set: Handle,
     /// Active unified 10-bpc Gamma 2.2 HDR scene parameters, when painting in HDR mode.
     pub hdr_scene: Option<super::HdrSceneParams>,
 }

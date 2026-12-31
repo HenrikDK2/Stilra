@@ -15,6 +15,7 @@ use std::rc::Rc;
 pub use stilra_sys_vulkan_ffi::ffi::color_range;
 
 mod commit;
+pub(crate) use commit::BYTES_PER_PIXEL;
 mod target;
 mod window;
 
@@ -116,12 +117,14 @@ impl Texture {
     }
 
     /// Image handle for a command recorded by the owning canvas.
+    #[inline]
     pub fn image(&self, recording: u64) -> Handle {
         self.last_recording.set(recording);
         self.storage.image
     }
 
     /// Descriptor set for a command recorded by the owning canvas.
+    #[inline]
     pub fn set(&self, recording: u64) -> Handle {
         self.last_recording.set(recording);
         self.storage.set

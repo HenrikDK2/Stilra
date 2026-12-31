@@ -20,6 +20,7 @@ pub struct Mirror {
 }
 
 impl Mirror {
+    #[inline]
     pub fn rewind(&mut self) {
         self.regions.clear();
         self.sprites.clear();
@@ -28,6 +29,7 @@ impl Mirror {
 
 impl Canvas {
     /// Drops the mirror; the next `mirror_output` copies a whole frame again.
+    #[inline]
     pub fn drop_mirror(&mut self) {
         let mirror = std::mem::take(&mut self.mirror);
         if self.slot.queued() && !self.slot.confirmed() && mirror.ready {

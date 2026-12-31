@@ -77,6 +77,7 @@ impl UploadsMirrorRecord for Uploads<'_> {
         Ok(&mirror.regions)
     }
 
+    #[inline]
     fn display_sprites(&mut self, sprites: impl Iterator<Item = (u32, Area, Area)>) {
         self.canvas.mirror.sprites.clear();
         self.canvas.mirror.sprites.extend(sprites);
@@ -148,7 +149,7 @@ impl CanvasMirrorRecord for Canvas {
                 .target
                 .as_ref()
                 .ok_or_else(|| Error::other("SDR mirror requires an SDR pass"))?
-                .image;
+                .image();
             self.transition(
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,

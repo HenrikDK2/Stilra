@@ -59,7 +59,7 @@ impl QuadPipelines {
         // SAFETY: this device owns the live pass just created and the output is writable.
         unsafe {
             (self.functions.area_granularity)(
-                self.device.device,
+                self.device.device(),
                 self.hdr.pass,
                 &mut self.hdr.granularity,
             )
@@ -151,11 +151,11 @@ impl QuadPipelines {
         let result = self.module(code).and_then(|fragment| {
             let pipeline = self.build_pipeline(vertex, fragment, pass, layout, blend);
             // SAFETY: creation returned and consumed the module synchronously.
-            unsafe { (self.functions.destroy_shader)(self.device.device, fragment, null()) };
+            unsafe { (self.functions.destroy_shader)(self.device.device(), fragment, null()) };
             pipeline
         });
         // SAFETY: the module was created above and is no longer in use.
-        unsafe { (self.functions.destroy_shader)(self.device.device, vertex, null()) };
+        unsafe { (self.functions.destroy_shader)(self.device.device(), vertex, null()) };
 
         let pipeline = result?;
         slot.set(pipeline);

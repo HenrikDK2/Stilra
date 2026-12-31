@@ -1,5 +1,6 @@
 use super::{Area, Canvas, EffectImages, Error, Extent2D, OutputTarget, Result};
 
+#[inline]
 pub fn validate_extent(width: u32, height: u32) -> Result<Extent2D> {
     if width == 0 || height == 0 {
         return Err(Error::other("empty output target"));
@@ -10,6 +11,7 @@ pub fn validate_extent(width: u32, height: u32) -> Result<Extent2D> {
 
 impl Canvas {
     /// Allocates the private BGRA8 output attachment on first SDR use.
+    #[inline]
     pub fn ensure_target(&mut self) -> Result<()> {
         if self.target.is_none() {
             let Extent2D { width, height } = self.extent;

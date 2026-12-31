@@ -12,8 +12,8 @@ use crate::prelude::*;
 
 pub mod bounds;
 pub mod download;
-pub mod regions;
 pub use download::TextureReadTiming;
+use stilra_sys_vulkan_memory::commit_regions as regions;
 
 use super::commit_pool::{BUFFER_USAGE_TRANSFER_SRC, Pending, bucket};
 use super::commit_stats::CommitStats;
@@ -153,10 +153,12 @@ impl CanvasCommitCopy for Canvas {
         list
     }
 
+    #[inline]
     fn commit_stats_take(&mut self, id: u32) -> CommitStats {
         self.commits.stats.take(id)
     }
 
+    #[inline]
     fn commit_release(&mut self, id: u32) {
         self.commit_discard(id);
         self.commits.release(id);
@@ -173,6 +175,7 @@ pub trait UploadsCommitCopy {
 }
 
 impl UploadsCommitCopy for Uploads<'_> {
+    #[inline]
     fn commit_stats_take(&mut self, id: u32) -> CommitStats {
         self.canvas.commit_stats_take(id)
     }

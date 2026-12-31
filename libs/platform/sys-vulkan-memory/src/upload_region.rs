@@ -6,6 +6,7 @@ use super::ffi::{BufferImageCopy, Extent3D, ImageSubresourceLayers, Offset3D};
 const IMAGE_ASPECT_COLOR: u32 = 0x1;
 
 /// Describes `rect` at `buffer_offset`, with row length in pixels (zero for packed rows).
+#[inline]
 pub fn region_copy(buffer_offset: u64, buffer_row_length: u32, rect: Area) -> BufferImageCopy {
     BufferImageCopy {
         buffer_offset,

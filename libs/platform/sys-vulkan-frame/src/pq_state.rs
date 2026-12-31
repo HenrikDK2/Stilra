@@ -22,6 +22,7 @@ pub struct PqReads {
 
 impl PqReads {
     /// The recording `recording` was submitted: its copies land when it completes.
+    #[inline]
     pub fn submitted(&mut self, recording: u64) {
         for read in self.reads.values_mut() {
             read.initialized = true;
@@ -30,12 +31,14 @@ impl PqReads {
     }
 
     /// Frees replaced copies. Call only after the previous frame completed.
+    #[inline]
     pub fn reap(&mut self) {
         self.reads.retain(|_, read| read.initialized);
         self.retired.clear();
     }
 
     /// Drops the copy of surface `id`; an in-flight frame keeps it until it completes.
+    #[inline]
     pub fn forget(&mut self, id: u32) {
         self.retired.extend(self.reads.remove(&id));
     }

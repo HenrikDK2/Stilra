@@ -65,6 +65,7 @@ impl EffectImages {
         self.reap_completed();
     }
 
+    #[inline]
     pub fn submitted(&mut self) {
         for cache in self.caches.values_mut() {
             cache.pending = false;
@@ -72,6 +73,7 @@ impl EffectImages {
     }
 
     /// Releases retired blur caches after the last submission completes.
+    #[inline]
     pub fn reap_completed(&mut self) {
         self.retired.clear();
     }
@@ -93,6 +95,7 @@ impl EffectImages {
     }
 
     /// Whether any pooled scratch effect images are currently retained.
+    #[inline]
     pub fn has_pooled(&self) -> bool {
         !self.images.is_empty()
     }
@@ -102,6 +105,7 @@ impl EffectImages {
     /// stay intact.
     // PERF: P-effect-idle — release pooled Vulkan effect images at 0 FPS idle
     // instead of waiting for 32 future frames; see effect_pool_tests & staging tests.
+    #[inline]
     pub fn release_all_pooled(&mut self) {
         self.images.clear();
         self.reap_completed();
@@ -156,18 +160,21 @@ impl EffectImages {
     /// The last reader was recorded. The next discard barrier orders its reads
     /// before the overwrite. Keep `used` current so idle cleanup cannot destroy
     /// storage referenced by the command buffer.
+    #[inline]
     pub fn recycle(&mut self, index: usize) {
         self.images[index].as_mut().expect("live image").reusable = true;
     }
 
     /// Keeps the contents of an image for later frames as `id`. It is still freed with the
     /// other pooled images, when idle or out of use.
+    #[inline]
     pub fn hold(&mut self, id: u32, index: usize) {
         self.release_held(|held| held != id);
         self.images[index].as_mut().expect("live image").held = Some(id);
     }
 
     /// Whether the next frame can still use the image held as `id`.
+    #[inline]
     pub fn holds(&self, id: u32) -> bool {
         let kept = |image: &EffectImage| image.used + IDLE_FRAMES > self.frame + 1;
 
@@ -189,17 +196,20 @@ impl EffectImages {
     }
 
     /// Images held under an id `keep` rejects can serve any request again.
+    #[inline]
     pub fn release_held(&mut self, keep: impl Fn(u32) -> bool) {
         for image in self.images.iter_mut().flatten() {
             image.held = image.held.filter(|id| keep(*id));
         }
     }
 
+    #[inline]
     pub fn get(&self, index: usize) -> &EffectImage {
         self.images[index].as_ref().expect("live image")
     }
 
     /// Bytes held by effect images and caches.
+    #[inline]
     pub fn bytes(&self) -> usize {
         let pool: usize = self.images.iter().flatten().map(EffectImage::bytes).sum();
         let caches: usize = self.caches.values().map(|cache| cache.image.bytes()).sum();
@@ -284,15 +294,18 @@ impl EffectImages {
         Ok(true)
     }
 
+    #[inline]
     pub fn cached(&self, id: u32) -> Option<&CacheImage> {
         self.caches.get(&id)
     }
 
+    #[inline]
     pub fn cached_mut(&mut self, id: u32) -> Option<&mut CacheImage> {
         self.caches.get_mut(&id)
     }
 
     /// Frees caches whose id `keep` rejects once this frame completes.
+    #[inline]
     pub fn retain_caches(&mut self, keep: impl Fn(u32) -> bool) {
         let dropped = self.caches.extract_if(|id, _| !keep(*id));
         self.retired.extend(dropped.map(|(_, cache)| cache));

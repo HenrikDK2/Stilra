@@ -29,12 +29,12 @@ const OUTPUT_USAGE: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
 /// dedicated exportable memory and a DRM format modifier.
 pub struct OutputTarget {
     pub graphics: Rc<QuadPipelines>,
-    pub image: Handle,
-    pub memory: Handle,
+    pub(crate) image: Handle,
+    pub(crate) memory: Handle,
     pub allocation_bytes: usize,
-    pub view: Handle,
+    pub(crate) view: Handle,
     /// Framebuffer of `view` for `graphics.pass`.
-    pub framebuffer: Handle,
+    pub(crate) framebuffer: Handle,
     pub extent: Extent2D,
     pub format: Format,
     /// Also selects DRM modifier tiling at image creation.
@@ -55,12 +55,14 @@ pub enum Layout {
 }
 
 impl OutputTarget {
+    #[inline]
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
         Self::allocate(graphics, width, height, Format::AR24, false, None)
     }
 
     /// A target of `format` whose modifier the driver picks among `allowed` (every
     /// exportable one when `None`), for example the modifiers a KMS plane scans out.
+    #[inline]
     pub fn with_modifiers(
         graphics: Rc<QuadPipelines>,
         width: u32,
@@ -133,7 +135,7 @@ impl OutputTarget {
 
     /// Create a modifier-backed scanout image or a private optimally tiled attachment.
     fn create_image(&mut self, allowed: Option<&[u64]>) -> Result<()> {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
         let format = self.format.raw();
 
@@ -223,7 +225,7 @@ impl OutputTarget {
         unsafe {
             check(
                 (self.graphics.functions.bind_image)(
-                    self.graphics.device.device,
+                    self.graphics.device.device(),
                     self.image,
                     self.memory,
                     0,
@@ -235,7 +237,7 @@ impl OutputTarget {
 
     /// Creates the color view and the framebuffer used by the render pass.
     fn attach(&mut self) -> Result<()> {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         let view = ImageViewCreateInfo {
@@ -258,7 +260,7 @@ impl OutputTarget {
             render_pass: if self.format == Format::XR30 {
                 self.graphics.hdr.pass
             } else {
-                self.graphics.pass
+                self.graphics.pass()
             },
             attachment_count: 1,
             p_attachments: &self.view,
@@ -294,7 +296,7 @@ impl OutputTarget {
         // ownership of a fresh fd to the caller.
         unsafe {
             check(
-                (self.graphics.functions.memory_fd)(self.graphics.device.device, &info, &mut fd),
+                (self.graphics.functions.memory_fd)(self.graphics.device.device(), &info, &mut fd),
                 "vkGetMemoryFdKHR",
             )?;
             Ok(OwnedFd::from_raw_fd(fd))
@@ -304,7 +306,7 @@ impl OutputTarget {
 
 impl Drop for OutputTarget {
     fn drop(&mut self) {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // SAFETY: release dependents before storage. Missing resources have
@@ -316,5 +318,23 @@ impl Drop for OutputTarget {
             super::alloc_tag::release(self.memory);
             (functions.free_memory)(device, self.memory, null());
         }
+    }
+}
+
+/// Read access to the handles `OutputTarget` owns: do not destroy them.
+impl OutputTarget {
+    #[inline]
+    pub fn image(&self) -> Handle {
+        self.image
+    }
+
+    #[inline]
+    pub fn view(&self) -> Handle {
+        self.view
+    }
+
+    #[inline]
+    pub fn framebuffer(&self) -> Handle {
+        self.framebuffer
     }
 }

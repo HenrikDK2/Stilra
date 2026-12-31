@@ -54,7 +54,7 @@ pub fn export_image_as(
     check_export_support(dev, (format, modifier), width, height)?;
 
     let mut work = Work::new(dev)?;
-    let functions = ProducerFns::load(dev.instance.functions.device_proc, dev.device)?;
+    let functions = ProducerFns::load(dev.instance.functions.device_proc, dev.device())?;
     work.create_exportable_image((format, modifier), width, height)?;
 
     if let Content::Pixels(pixels) = &content {
@@ -131,7 +131,7 @@ impl Work {
 
         // SAFETY: query the live image before allocating dedicated exportable memory.
         unsafe {
-            (self.functions.image_req)(self.dev.device, self.image, &mut req);
+            (self.functions.image_req)(self.dev.device(), self.image, &mut req);
         }
 
         let export = ExportMemoryAllocateInfo {
@@ -174,7 +174,7 @@ impl Work {
         // SAFETY: this image and its dedicated allocation belong to the same device.
         unsafe {
             check(
-                (self.functions.bind_image)(self.dev.device, self.image, self.image_mem, 0),
+                (self.functions.bind_image)(self.dev.device(), self.image, self.image_mem, 0),
                 "vkBindImageMemory",
             )
         }
@@ -272,7 +272,7 @@ fn export_planes(
     // SAFETY: the allocation requested dma-buf export; success transfers a new fd.
     let fd = unsafe {
         check(
-            (functions.memory_fd)(dev.device, &get, &mut raw),
+            (functions.memory_fd)(dev.device(), &get, &mut raw),
             "vkGetMemoryFdKHR",
         )?;
         OwnedFd::from_raw_fd(raw)
@@ -290,7 +290,7 @@ fn export_planes(
 
         // SAFETY: query a modifier memory plane within the advertised count.
         unsafe {
-            (functions.layout)(dev.device, work.image, &subresource, &mut layout);
+            (functions.layout)(dev.device(), work.image, &subresource, &mut layout);
         }
 
         let stride = layout.row_pitch.try_into().map_err(Error::other)?;
