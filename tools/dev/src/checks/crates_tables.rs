@@ -39,7 +39,15 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
             "files-app-input",
         ],
     ),
-    ("stilra-panel", &["panel-media", "panel-system"]),
+    (
+        "stilra-panel",
+        &[
+            "panel-media",
+            "panel-zerotier-model",
+            "panel-zerotier-service",
+            "panel-system",
+        ],
+    ),
     (
         "stilra-screenshot",
         &[

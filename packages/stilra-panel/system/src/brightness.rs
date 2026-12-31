@@ -49,6 +49,7 @@ impl System {
     }
 
     pub fn refresh_brightness(&mut self) -> io::Result<()> {
+        let _stall = stilra_log::StallGuard::start("panel-backlight", "refresh", 100);
         self.backlight.as_mut().ok_or_else(unavailable)?.refresh()
     }
 
@@ -72,6 +73,7 @@ impl System {
     }
 
     fn submit_brightness(&mut self, raw: u32) -> io::Result<()> {
+        let _stall = stilra_log::StallGuard::start("panel-backlight", "submit", 100);
         let light = self.backlight.as_mut().ok_or_else(unavailable)?;
         let session = self.session.as_mut().ok_or_else(unavailable)?;
 

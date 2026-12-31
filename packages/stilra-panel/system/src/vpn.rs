@@ -23,8 +23,21 @@ pub(crate) struct VpnMemory {
 }
 
 fn read_uuid(file: &Path) -> Option<String> {
-    let bytes = stilra_sys::fs::read_regular_limited(file, READ_LIMIT).ok()?;
-    let text = String::from_utf8(bytes).ok()?;
+    let bytes = match stilra_sys::fs::read_regular_limited(file, READ_LIMIT) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            stilra_log::warn!("panel-vpn", "failed to read vpn state: {error}");
+            return None;
+        }
+    };
+    let text = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(error) => {
+            stilra_log::warn!("panel-vpn", "vpn state file is not valid UTF-8: {error}");
+            return None;
+        }
+    };
     let uuid = text.trim();
     (!uuid.is_empty() && uuid.len() <= MAX_LEN).then(|| uuid.to_owned())
 }
@@ -50,10 +63,12 @@ impl VpnMemory {
         self.resumed = true;
         self.uuid = uuid.map(str::to_owned);
 
-        if let Some(file) = &self.file {
-            let _ = AtomicWrite::private(file)
+        if let Some(file) = &self.file
+            && let Err(error) = AtomicWrite::private(file)
                 .without_sync()
-                .write(uuid.unwrap_or_default().as_bytes());
+                .write(uuid.unwrap_or_default().as_bytes())
+        {
+            stilra_log::warn!("panel-vpn", "failed to save vpn state: {error}");
         }
     }
 }

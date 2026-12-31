@@ -775,11 +775,10 @@ dependencies = [
 name = "panel-system"
 version = "0.1.0"
 dependencies = [
- "stilra-announce",
+ "panel-zerotier-service",
  "stilra-backlight",
  "stilra-bluetooth",
  "stilra-dbus",
- "stilra-json",
  "stilra-log",
  "stilra-login",
  "stilra-network-api",
@@ -787,11 +786,38 @@ dependencies = [
  "stilra-os",
  "stilra-os-api",
  "stilra-sys",
- "stilra-sys-net",
- "stilra-sys-proc",
  "stilra-test",
  "stilra-time",
  "stilra-upower",
+]
+
+[[package]]
+name = "panel-zerotier-model"
+version = "0.1.0"
+dependencies = [
+ "stilra-announce",
+ "stilra-json",
+ "stilra-log",
+ "stilra-microbench",
+ "stilra-network-api",
+ "stilra-os-api",
+ "stilra-sys",
+]
+
+[[package]]
+name = "panel-zerotier-service"
+version = "0.1.0"
+dependencies = [
+ "panel-zerotier-model",
+ "stilra-announce",
+ "stilra-dbus",
+ "stilra-log",
+ "stilra-microbench",
+ "stilra-network-api",
+ "stilra-sys",
+ "stilra-sys-net",
+ "stilra-sys-proc",
+ "stilra-test",
 ]
 
 [[package]]

@@ -45,6 +45,46 @@ pub fn node(mac: [u8; 6], network: u64) -> Option<u64> {
     (node != 0 && node >> 32 != 0xff).then_some(node)
 }
 
+/// Whether `id` is a 16-digit hexadecimal ZeroTier network ID.
+#[inline]
+pub fn valid_network_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Whether `id` is a 10-digit hexadecimal ZeroTier node ID.
+#[inline]
+pub fn valid_node_id(id: &str) -> bool {
+    id.len() == 10 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Parse a 16-digit hexadecimal ZeroTier network ID.
+#[inline]
+pub fn parse_network_id(id: &str) -> Option<u64> {
+    valid_network_id(id)
+        .then(|| u64::from_str_radix(id, 16).ok())
+        .flatten()
+}
+
+/// Parse a 10-digit hexadecimal ZeroTier node ID.
+#[inline]
+pub fn parse_node_id(id: &str) -> Option<u64> {
+    valid_node_id(id)
+        .then(|| u64::from_str_radix(id, 16).ok())
+        .flatten()
+}
+
+/// Format a 40-bit ZeroTier node ID as 10 lowercase hex digits into a stack buffer.
+#[inline]
+pub fn format_node_id(node: u64, buf: &mut [u8; 10]) -> &str {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    for (i, slot) in buf.iter_mut().enumerate() {
+        let shift = (9 - i) * 4;
+        *slot = HEX[((node >> shift) & 0xf) as usize];
+    }
+    // Every byte is an ASCII hex digit from `HEX`, so UTF-8 conversion is infallible.
+    std::str::from_utf8(buf).unwrap_or("")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -85,7 +85,13 @@ impl Alerts {
                 link,
                 connected,
             } => {
-                let old = self.active.insert(path.clone(), (*link, *connected));
+                let old = if let Some(entry) = self.active.get_mut(path) {
+                    let prev = *entry;
+                    *entry = (*link, *connected);
+                    Some(prev)
+                } else {
+                    self.active.insert(path.clone(), (*link, *connected))
+                };
                 if *link == Link::Vpn && *connected && old != Some((*link, true)) && self.ready {
                     // A tunnel that recovers before the loss warning is a single session.
                     self.connected =

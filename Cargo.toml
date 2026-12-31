@@ -180,6 +180,8 @@ stilra-ui-core = { path = "libs/toolkit/ui-core" }
 stilra-wlclient-transport = { path = "libs/protocol/wlclient/transport" }
 stilra-wlclient = { path = "libs/protocol/wlclient" }
 panel-media = { path = "packages/stilra-panel/media" }
+panel-zerotier-model = { path = "packages/stilra-panel/zerotier-model" }
+panel-zerotier-service = { path = "packages/stilra-panel/zerotier-service" }
 panel-system = { path = "packages/stilra-panel/system" }
 wm-settings = { path = "packages/stilra-wm/settings" }
 wm-core-api = { path = "packages/stilra-wm/core/api" }

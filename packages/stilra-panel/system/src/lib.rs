@@ -1,5 +1,6 @@
 //! Panel system controls and state: network, Bluetooth and power through the service libraries.
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 pub use stilra_time::{Date, LocalTime, MonthSelection, TimeZone};
 mod alerts;
 pub use alerts::NetworkAlert;
@@ -9,7 +10,7 @@ pub mod brightness;
 mod events;
 pub mod network;
 mod vpn;
-pub mod zerotier;
+pub use panel_zerotier_service as zerotier;
 
 use std::{
     io,
@@ -73,12 +74,19 @@ pub struct System {
 
 impl System {
     pub fn new() -> io::Result<Self> {
+        let _stall = stilra_log::StallGuard::start("panel-system", "connect", 250);
         // Flows point the panel at a private backlight directory.
         let root = stilra_sys::test_var!("WM_PANEL_BACKLIGHT_ROOT");
         let root = root.as_deref().map_or(Path::new(SYSFS), Path::new);
 
         let mut endpoint = BusEndpoint::new(ServiceBus::System)?;
-        let bus = endpoint.connect().or_else(|_| endpoint.recover()).ok();
+        let bus = match endpoint.connect().or_else(|_| endpoint.recover()) {
+            Ok(bus) => Some(bus),
+            Err(error) => {
+                stilra_log::warn!("panel-system", "system bus unavailable at startup: {error}");
+                None
+            }
+        };
         let mut system = Self::with_bus(bus, root)?;
         system.endpoint = Some(endpoint);
 
@@ -86,6 +94,16 @@ impl System {
     }
 
     pub fn with_bus(bus: Option<Connection>, backlights: &Path) -> io::Result<Self> {
+        let clock = match TimeZone::load() {
+            Ok(tz) => tz,
+            Err(error) => {
+                stilra_log::warn!(
+                    "panel-system",
+                    "timezone load failed, falling back to UTC: {error}"
+                );
+                TimeZone::utc()
+            }
+        };
         let mut system = Self {
             bus: None,
             endpoint: None,
@@ -99,7 +117,7 @@ impl System {
             alerts: alerts::Alerts::default(),
             bluetooth: None,
             battery: None,
-            clock: TimeZone::load().unwrap_or_else(|_| TimeZone::utc()),
+            clock,
             last_error: None,
         };
 
@@ -111,6 +129,7 @@ impl System {
     }
 
     fn attach_bus(&mut self, mut bus: Connection) -> io::Result<()> {
+        let _stall = stilra_log::StallGuard::start("panel-system", "attach_bus", 250);
         let network = Service::connect(&mut bus)?;
         let bluetooth = stilra_bluetooth::Bluetooth::builder()
             .agent_path("/org/stilra/Panel/Agent")
@@ -181,6 +200,7 @@ impl System {
 
         if backlight_ready {
             if let Err(error) = self.refresh_brightness() {
+                stilra_log::warn!("panel-system", "backlight refresh failed: {error}");
                 self.backlight = None;
                 self.last_error = Some(error.to_string());
             }
@@ -199,6 +219,7 @@ impl System {
                 && let Some(bus) = endpoint.ready()
                 && let Err(error) = self.attach_bus(bus)
             {
+                stilra_log::warn!("panel-system", "system bus reattach failed: {error}");
                 self.last_error = Some(error.to_string());
             }
 
@@ -209,6 +230,7 @@ impl System {
             return;
         }
 
+        let _stall = stilra_log::StallGuard::start("panel-system", "dbus_dispatch", 100);
         let result = bus
             .flush()
             .and_then(|_| bus.poll_read())
@@ -231,6 +253,7 @@ impl System {
                 && let Ok(bus) = endpoint.recover()
                 && let Err(error) = self.attach_bus(bus)
             {
+                stilra_log::warn!("panel-system", "system bus recovery attach failed: {error}");
                 self.last_error = Some(error.to_string());
             }
         }
@@ -239,6 +262,7 @@ impl System {
     /// Drop the bus and every snapshot after a connection error, and report
     /// all services as changed.
     fn disconnect(&mut self, error: io::Error, changes: &mut Vec<Change>) {
+        stilra_log::warn!("panel-system", "system bus disconnected: {error}");
         self.last_error = Some(error.to_string());
         self.bus = None;
         self.network = None;
