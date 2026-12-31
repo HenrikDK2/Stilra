@@ -16,17 +16,11 @@ stilra-wlclient = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-ui = { workspace = true }
 stilra-keymap = { workspace = true }
+wm-portal-picker-ui = { workspace = true }
 stilra-log = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["client", "thumbnails"] }
 wayland-client = "0.31"
 
-[dev-dependencies]
-wm-core.workspace = true
-stilra-microbench.workspace = true
-
 [lib]
 doctest = false
 
-[[bench]]
-name = "hot_paths"
-harness = false

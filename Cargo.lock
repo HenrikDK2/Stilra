@@ -2983,13 +2983,28 @@ dependencies = [
  "stilra-image-api",
  "stilra-keymap",
  "stilra-log",
- "stilra-microbench",
  "stilra-os-api",
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-ui",
  "stilra-wlclient",
  "wayland-client",
+ "wm-portal-picker-ui",
+]
+
+[[package]]
+name = "wm-portal-picker-ui"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-config",
+ "stilra-keymap",
+ "stilra-log",
+ "stilra-microbench",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "stilra-ui",
+ "stilra-wlclient",
  "wm-core",
 ]
 

@@ -18,7 +18,7 @@ pub(super) struct Editor {
 }
 
 impl BindUi {
-    pub(crate) fn editing_modifiers(&self) -> bool {
+    pub fn editing_modifiers(&self) -> bool {
         self.editor.is_some()
     }
     pub(super) fn open_modifiers(&mut self, row: usize) {

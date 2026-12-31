@@ -7,6 +7,7 @@ pub(super) const PAGES: Meta = Meta {
     paths: &[
         "packages/stilra-wm/settings/src/config/combo.rs",
         "packages/stilra-wm/portal-picker/src",
+        "packages/stilra-wm/portal-picker/ui/src",
         "packages/stilra-wm/portal/src/shortcuts",
     ],
     replaces: "",

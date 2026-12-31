@@ -1,8 +1,8 @@
 //! Portal picker hot paths: layout, pointer hit testing, card list and repaint.
-//! Run with `cargo bench -p wm-portal-picker --bench hot_paths -- --counters`.
+//! Run with `cargo bench -p wm-portal-picker-ui --bench hot_paths -- --counters`.
 
 use stilra_microbench::{Bench, CountingAlloc, black_box};
-use wm_portal_picker::bench_api::PickerBench;
+use wm_portal_picker_ui::bench_api::PickerBench;
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;

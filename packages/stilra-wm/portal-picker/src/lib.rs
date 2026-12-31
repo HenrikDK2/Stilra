@@ -20,34 +20,21 @@ use std::os::fd::BorrowedFd;
 use stilra_color::Rgba;
 use stilra_image_api::Image;
 
+use wm_portal_picker_ui::{bind, data, hit, images, keys, layout, model, paint, pointer, ui};
+pub use wm_portal_picker_ui::{glob, source, trigger};
+
 mod access;
-#[doc(hidden)]
-pub mod bench_api;
-mod bind;
 mod color_ui;
 mod consent;
-mod data;
 mod feed;
-pub mod glob;
-mod hit;
 mod host;
-mod images;
 mod input;
-mod keys;
-mod layout;
-mod model;
-mod paint;
-mod pointer;
 mod preselect;
 mod region_ui;
 mod session;
-mod settings;
 pub mod slot;
-pub mod source;
 mod surface;
 mod thumbs;
-pub mod trigger;
-mod ui;
 
 pub use access::{AccessOutcome, AccessRequest};
 pub use bind::{BindItem, BindOutcome, BindRequest};

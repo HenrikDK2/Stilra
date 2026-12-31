@@ -1,6 +1,6 @@
 //! Picker frame, title, source controls and fixed actions.
 
-pub(crate) mod side;
+pub mod side;
 mod tabs;
 
 use super::{

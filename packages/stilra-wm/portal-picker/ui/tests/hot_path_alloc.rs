@@ -3,7 +3,7 @@
 
 use stilra_microbench::CountingAlloc;
 use stilra_sys::bench_host::{allocation_totals, count_allocations};
-use wm_portal_picker::bench_api::PickerBench;
+use wm_portal_picker_ui::bench_api::PickerBench;
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
