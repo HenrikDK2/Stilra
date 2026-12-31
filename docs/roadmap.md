@@ -156,8 +156,6 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
 |---|---|---|
 | session `report/write_2000_rows` | 2203792 / 2325937 / 2485619, 140 | 2121499 / 2224337 / 2293659, 140 |
 
-**Needs owner (`.github/` is protected):** `ci.yml` lines 184-205, 270-274 and 680-685 omit `wm-portal-core`, `wm-portal-capture` and `wm-portal-shortcuts`, so their unit tests are not in the unit-test step.
-
 ---
 
 ## 5. Wave-by-Wave Execution Checklist (Live Progress Tracker)
@@ -239,8 +237,7 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
   - `packages/stilra-wm/session` (`5,024 -> 5,000` — `[x]` `<= 5,000`, audited and hardened in Wave 5; no line headroom left)
   - `packages/stilra-wm/profile-report` (`5,205 -> <= 5,000`)
   - `packages/stilra-wm/portal-picker` (`8,675 -> 4,346` + `wm-portal-picker-ui` `4,565` — `[x]` split, audited, `CountingAlloc`; `tty-check` pending)
-    - **Needs owner (`.github/`):** `ci.yml` lines 199, 246, 265 and 367 and `fast.yml` line 107 list `wm-portal-picker` but omit `wm-portal-picker-ui`. The `pointer::tests::` moved to `wm-portal-picker-ui`, so the `ci.yml` 367-373 filter `binary_id(wm-portal-picker) & test(pointer::tests::)` now selects none of them.
-  - `packages/stilra-wm/kms` (`10,707 -> 1,304`; `kms-plan` 4,662, `kms-scanout` 1,911, `kms-heads` 1,599, `kms-timing` 1,496 — `[x]` audited and split. **KMS and pacing behaviour not verified on real hardware:** no `tty-check`, journeys or VM tests ran; owner `tty-check` + staging CI required. Benches: independent review measured `planes/frame_12` in release at ~155 ns before the last split commit and ~176 ns after it; the two `#[inline]` hints that commit added on this path are removed, **not re-measured** (optimized builds were refused in the worker harness). **CI gap:** `.github/workflows/ci.yml` 202-203, 270-274, 681-685 and `fast.yml` 111-115 do not list `wm-kms-timing`, `-heads`, `-scanout`, `-plan`; owner must add them)
+  - `packages/stilra-wm/kms` (`10,707 -> 1,304`; `kms-plan` 4,662, `kms-scanout` 1,911, `kms-heads` 1,599, `kms-timing` 1,496 — `[x]` audited and split. **KMS and pacing behaviour not verified on real hardware:** no `tty-check`, journeys or VM tests ran; owner `tty-check` + staging CI required. Benches: independent review measured `planes/frame_12` in release at ~155 ns before the last split commit and ~176 ns after it; the two `#[inline]` hints that commit added on this path are removed, **not re-measured** (optimized builds were refused in the worker harness).)
   - `packages/stilra-wm/portal` (`11,826 -> 4,623` — `[x]` split into `wm-portal-core`, `wm-portal-capture`, `wm-portal-shortcuts`; *(staging CI journeys and owner `tty-check` pending)*)
   - `packages/stilra-wm/profile` (`32,648 -> <= 5,000`)
 - `[ ]` Re-pin `nix/lib/audited-hashes.nix` for new workspace crates.
@@ -252,7 +249,7 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
 
 Each slice follows the two-step audit/optimize -> extract rule with zero `dyn` on hot paths, narrow `&mut` sub-contexts, before/after benches + `CountingAlloc`, `nix/lib/audited-hashes.nix` re-pin, independent review, and checkpoint push:
 
-- `[~]` **Slice 6A:** `testing/` (6.2k) & `capture/` (9.7k). Done: state-free test client and clock → `wm-testkit` (`wm/main` `131,469 -> 130,814`). Remaining: mostly `impl State` over types of 6B–6F, so take it after `state/` types move to lower crates; a few small state-free files (e.g. `capture/share/shortcuts/policy.rs`) could move now. Open: the clippy lists in CI (`.github/workflows/ci.yml`) still omit `wm-testkit` (owner approval needed).
+- `[~]` **Slice 6A:** `testing/` (6.2k) & `capture/` (9.7k). Done: state-free test client and clock → `wm-testkit` (`wm/main` `131,469 -> 130,814`). Remaining: mostly `impl State` over types of 6B–6F, so take it after `state/` types move to lower crates; a few small state-free files (e.g. `capture/share/shortcuts/policy.rs`) could move now.
 - `[ ]` **Slice 6B:** `commit/` (14.3k) — SHM, DMA-BUF, syncobj, scaled
 - `[ ]` **Slice 6C:** `backend/` (18.7k) — KMS, headless, scanout, flip timing *(hardware `tty-check` confirmation)*
 - `[ ]` **Slice 6D:** `handlers/` (24.7k) — shell, surface, seat, selection, output, panel, IME

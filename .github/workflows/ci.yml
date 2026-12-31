@@ -202,6 +202,14 @@ jobs:
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output -p wm-capture -p wm-kms \
             -p wm-xwayland -p wm-effects -p wm-session -p stilra-input -p stilra-scale \
+            -p files-folder-size -p files-archiver -p files-thumb -p files-network-ops -p files-devices -p files-transfer -p files-fileops \
+            -p files-app-state -p files-app-nav -p files-app-ops -p files-app-input -p files-view -p files-sidebar -p files-menu \
+            -p files-dialogs -p files-navigation -p files-ops-ui -p files-picker -p files-properties -p files-sharing-ui -p files-network-ui \
+            -p panel-render -p panel-input -p panel-session -p panel-rail -p panel-rail-tray -p panel-dashboard -p panel-dashboard-ui -p panel-zerotier-ui \
+            -p panel-zerotier-model -p panel-zerotier-service -p screenshot-annotations -p screenshot-toolbar \
+            -p task-core -p task-metrics -p task-views -p task-paint -p wm-portal-picker-ui \
+            -p wm-testkit -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
+            -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
             --features "$DEV_FEATURES"
           cargo build --locked -p stilra-bench --bins
       # Per-unit compile timings of the test build, for finding where compile time goes.
@@ -244,7 +252,13 @@ jobs:
           cargo check --locked -p stilra-files -p files-core -p files-ops -p stilra-samba-admin -p stilra-greeter \
             -p stilra-image-viewer -p stilra-seek -p stilra-lock -p stilra-notifications-daemon \
             -p stilra-ui -p stilra-ui-core -p wm-portal-picker -p stilra-osd -p stilra-panel -p panel-media -p panel-system -p stilra-polkit \
-            -p stilra-screenshot-editor -p stilra-screenshot -p stilra-task-manager
+            -p stilra-screenshot-editor -p stilra-screenshot -p stilra-task-manager \
+            -p files-folder-size -p files-archiver -p files-thumb -p files-network-ops -p files-devices -p files-transfer -p files-fileops \
+            -p files-app-state -p files-app-nav -p files-app-ops -p files-app-input -p files-view -p files-sidebar -p files-menu \
+            -p files-dialogs -p files-navigation -p files-ops-ui -p files-picker -p files-properties -p files-sharing-ui -p files-network-ui \
+            -p panel-render -p panel-input -p panel-session -p panel-rail -p panel-rail-tray -p panel-dashboard -p panel-dashboard-ui -p panel-zerotier-ui \
+            -p panel-zerotier-model -p panel-zerotier-service -p screenshot-annotations -p screenshot-toolbar \
+            -p task-core -p task-metrics -p task-views -p task-paint -p wm-portal-picker-ui
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
             -p stilra-trace -p stilra-microbench \
             -p stilra-sys-runtime -p stilra-sys-mapping -p stilra-os-files -p stilra-trace-resources \
@@ -263,6 +277,12 @@ jobs:
             -p stilra-polkit -p stilra-greeter -p stilra-image-viewer -p panel-system -p stilra-panel \
             -p stilra-screenshot-editor -p stilra-task-manager \
             -p stilra-lock -p stilra-notifications-daemon -p wm-portal-picker -p stilra-ui -p stilra-ui-core \
+            -p files-folder-size -p files-archiver -p files-thumb -p files-network-ops -p files-devices -p files-transfer -p files-fileops \
+            -p files-app-state -p files-app-nav -p files-app-ops -p files-app-input -p files-view -p files-sidebar -p files-menu \
+            -p files-dialogs -p files-navigation -p files-ops-ui -p files-picker -p files-properties -p files-sharing-ui -p files-network-ui \
+            -p panel-render -p panel-input -p panel-session -p panel-rail -p panel-rail-tray -p panel-dashboard -p panel-dashboard-ui -p panel-zerotier-ui \
+            -p panel-zerotier-model -p panel-zerotier-service -p screenshot-annotations -p screenshot-toolbar \
+            -p task-core -p task-metrics -p task-views -p task-paint -p wm-portal-picker-ui \
             --features stilra-app/ui,stilra-app/audio --all-targets -- -D warnings
       - name: Clippy the compositor
         shell: bash tools/scripts/dev/run --tee ci-clippy-wm -- bash --noprofile --norc -euo pipefail {0}
@@ -271,6 +291,8 @@ jobs:
             -p stilra-wm -p stilra-portal -p wm-buffer -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
+            -p wm-testkit -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
+            -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
             --all-targets -- -D warnings
       - uses: ./.github/actions/command-costs
         if: always()
@@ -681,6 +703,8 @@ jobs:
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output \
             -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session -p stilra-network \
+            -p wm-testkit -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
+            -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
             --features "$DEV_FEATURES" \
             -E 'not package(stilra-network) & (kind(lib) | binary_id(stilra-wm::unit))' \
             --success-output immediate 2>&1 | tee "$RUNNER_TEMP/wm-reliability.log"
