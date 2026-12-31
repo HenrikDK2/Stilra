@@ -20,7 +20,7 @@ pub fn strays(card: &Card, kept: &[u32]) -> io::Result<Vec<u32>> {
     Ok(strays)
 }
 
-/// Turns `crtcs` off and frees their connectors and planes. `flags` must include
+/// Turns `crtcs` off and frees their connectors and planes. `flags` must carry
 /// `ALLOW_MODESET`.
 pub fn commit(card: &Card, crtcs: &[u32], flags: u32) -> io::Result<()> {
     let _stall = stilra_log::StallGuard::start("kms", "outputs-off", 100);
