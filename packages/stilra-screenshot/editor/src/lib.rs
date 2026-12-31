@@ -1,16 +1,23 @@
 //! Standalone still-capture editor using Wayland layer shell.
+#![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 use std::{
     collections::BTreeMap,
-    error::Error,
     ops::ControlFlow,
     path::{Path, PathBuf},
     thread::JoinHandle,
 };
 
+use screenshot_annotations::{Point, Selection, Tool, raster::extent};
+use stilra_app::{
+    LayerViews, Runtime, Size,
+    text_field::{Clipboard, ClipboardClient, Paste},
+};
 use stilra_config::Look;
 use stilra_image_api::Image;
 use stilra_image_encode::{Level, Png};
+use stilra_log::StallGuard;
 use stilra_ui::{Rect, Rgba, Shapes, Text, TextEdit};
 use stilra_wlclient::{
     OutputId, Seat, Source,
@@ -25,32 +32,29 @@ use stilra_wlclient::{
     },
 };
 
-use annotations::{Point, Tool};
-use selection::Selection;
-use stilra_app::text_field::{Clipboard, ClipboardClient, Paste};
-use stilra_app::{LayerViews, Runtime, Size};
 use topology::Topology;
 use view::Display;
 
-mod annotations;
+#[doc(hidden)]
+pub mod bench_api;
 mod capture;
 mod destination;
+mod error;
 mod export;
 mod input;
 mod lifecycle;
 mod paint;
-mod raster;
-mod selection;
-mod toolbar;
 mod topology;
 mod view;
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+use screenshot_toolbar::{self as toolbar, Mode};
+
+pub use error::{Error, Result};
 
 /// Run the capture editor with a destination and optional compositor topology.
 ///
 /// ```no_run
-/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # fn main() -> stilra_screenshot_editor::Result<()> {
 /// let folder = std::path::PathBuf::from("/tmp/screenshots");
 /// stilra_screenshot_editor::run(folder, std::env::args().skip(1))?;
 /// # Ok(())
@@ -59,20 +63,22 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub fn run(folder: PathBuf, args: impl IntoIterator<Item = String>) -> Result<()> {
     if let Some(worker) = edit(folder, Topology::parse(args)?)? {
         stilra_sys::memory::release_unused_heap();
-        let _ = worker.join();
+        if worker.join().is_err() {
+            stilra_log::warn!(
+                "action",
+                operation = "clipboard",
+                "screenshot clipboard worker panicked"
+            );
+        }
     }
 
     Ok(())
 }
 
-/// The runtime's `io::Result` edge for the editor's boxed errors.
-fn io_error(error: Box<dyn Error>) -> std::io::Error {
-    std::io::Error::other(error.to_string())
-}
-
 fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
     let (mut source, globals) = Source::<Editor>::connect()?;
-    let mut capture = Capture::new(source.connection())?;
+    let mut capture =
+        Capture::new(source.connection()).map_err(|error| Error::Capture(error.to_string()))?;
     let names: Vec<_> = capture.outputs().map(str::to_owned).collect();
 
     if launch.full {
@@ -84,7 +90,10 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
     let mut frames = BTreeMap::new();
 
     for name in names {
-        let frame = capture.output(&name)?;
+        let _stall = StallGuard::start("screenshot", "capture_output", 250);
+        let frame = capture
+            .output(&name)
+            .map_err(|error| Error::Capture(error.to_string()))?;
         frames.insert(name, std::sync::Arc::new(frame));
     }
 
@@ -164,7 +173,10 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
 }
 
 fn save_output(capture: &mut Capture, output: &str, folder: &Path) -> Result<()> {
-    let still = capture.output(output)?;
+    let _stall = StallGuard::start("screenshot", "save_output", 250);
+    let still = capture
+        .output(output)
+        .map_err(|error| Error::Capture(error.to_string()))?;
     let image = Image {
         width: still.size.width as usize,
         height: still.size.height as usize,
@@ -175,13 +187,6 @@ fn save_output(capture: &mut Capture, output: &str, folder: &Path) -> Result<()>
     export::write(&png, folder)?;
 
     Ok(())
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    Region,
-    Window,
-    Output,
 }
 
 struct Editor {
@@ -270,10 +275,6 @@ impl Editor {
     }
 }
 
-fn extent(size: Size) -> Rect {
-    Rect::new(0, 0, size.width as i32, size.height as i32)
-}
-
 stilra_app::layer_views!(Editor, displays);
 stilra_wlclient::delegate_seat!(Editor);
 delegate_noop!(Editor: ignore WpCursorShapeManagerV1);
@@ -288,7 +289,7 @@ fn update(
     }
 
     if editor.lifecycle.waiting() {
-        if editor.update(queue).map_err(io_error)?.is_none() {
+        if editor.update(queue).map_err(Error::into_io)?.is_none() {
             return Ok(ControlFlow::Break(()));
         }
         if editor
@@ -323,7 +324,7 @@ fn update(
 
     let caret = editor.advance_caret();
 
-    if editor.update(queue).map_err(io_error)?.is_none() {
+    if editor.update(queue).map_err(Error::into_io)?.is_none() {
         return Ok(ControlFlow::Break(()));
     }
 

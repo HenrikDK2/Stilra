@@ -126,7 +126,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | 10 | `packages/stilra-wm/portal-picker` | 8,675 | `host/` 1.7k, `bind/` 1.3k, top-level 4.8k | `wm-portal-picker-ui` + `wm-portal-picker` (`<= 5k`) | 5 | `[ ]` |
 | 11 | `packages/stilra-files/share-guard` | 7,678 → **4,544** | `daemon/` 2.9k, top-level 1.6k | Extracted `stilra-share-guard-policy` (**3,569** lines) + `stilra-share-guard` (**4,544** lines); removed from `crate-size-caps` | 2 | `[x]` |
 | 12 | `packages/stilra-panel/system` | 6,710 | `zerotier/` 5.2k, rest 1.5k | Extract `panel-zerotier-service` (`<= 5k`), leaving `panel-system` (~1.5k) | 3 | `[ ]` |
-| 13 | `packages/stilra-screenshot/editor` | 5,449 | editor canvas / annotations | Extract `screenshot-annotations` or trim into `<= 5k` | 3 | `[ ]` |
+| 13 | `packages/stilra-screenshot/editor` | 5,449 → **4,052** | editor canvas / annotations / toolbar | Extracted `screenshot-annotations` (**1,126**) and `screenshot-toolbar` (**912**), leaving `stilra-screenshot-editor` (**4,052**); removed from `crate-size-caps` | 3 | `[x]` |
 | 14 | `packages/stilra-wm/profile-report` | 5,205 | `frames/` 2.9k, `memory/` 1.1k, `gauges/` 0.6k | Extract `wm-profile-memory`, leaving `wm-profile-report` (`<= 5k`) | 5 | `[ ]` |
 | 15 | `packages/stilra-wm/session` | 5,024 → **4,994** | `report/` 2.1k, `spawn/` 1.1k, `bin/` 0.8k, `idle/` 0.6k | Trimmed below `5,000` (`4,994` lines); removed from `crate-size-caps` | 1A/5 | `[x]` |
 
@@ -141,7 +141,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | Pre-Wave | Retire 24 expired `opt!` switches + instant `stilra-files` sizes | `[x]` DONE | Cloud VM | `2a52dbc`, `a36d63b` |
 | Wave 1 | Logging/flight-recorder, tooling/policy, 14-day `opt!` switches, zero baselines | `[~]` IN PROGRESS | Cloud VM | — |
 | Wave 2 | `stilra-files` (progressive sizes, lookahead, audit + splits) | `[~]` IN PROGRESS | Cloud VM | — |
-| Wave 3 | Desktop apps (`panel`, `task-manager`, `screenshot/editor`) | `[ ]` PENDING | Cloud VM | — |
+| Wave 3 | Desktop apps (`panel`, `task-manager`, `screenshot/editor`) | `[~]` IN PROGRESS | Cloud VM | — |
 | Wave 4 | `libs/platform/sys-vulkan` (`sys-vulkan-*` layered split) | `[ ]` PENDING | Cloud VM + HW `tty-check` | — |
 | Wave 5 | `stilra-wm` peripheral crates (`profile-report`, `portal-picker`, `kms`, `portal`, `profile`) | `[ ]` PENDING | Cloud VM + HW `tty-check` | — |
 | Wave 6+ | `stilra-wm/main` (`131.4k -> <= 5k` in slices 6A–6F) | `[ ]` PENDING | Cloud VM + HW `tty-check` | — |
@@ -183,14 +183,14 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 
 ---
 
-### Wave 3 — Desktop Apps (`[ ]` PENDING)
+### Wave 3 — Desktop Apps (`[~]` IN PROGRESS)
 
-- `[ ]` Audit, optimize, deduplicate shared code into `libs/`, wire unified app tracing & stall warnings, enable `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`, and execute two-step splits (`<= 5,000` lines each):
-  - `packages/stilra-panel/system` (`6,710 -> <= 5,000`)
-  - `packages/stilra-panel/main` (`27,583 -> <= 5,000`)
-  - `packages/stilra-task-manager/main` (`16,300 -> <= 5,000`)
-  - `packages/stilra-screenshot/editor` (`5,449 -> <= 5,000`)
-- `[ ]` Re-pin `nix/lib/audited-hashes.nix` for new workspace crates.
+- `[~]` Audit, optimize, deduplicate shared code into `libs/`, wire unified app tracing & stall warnings, enable `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`, and execute two-step splits (`<= 5,000` lines each):
+  - `[x]` **3A:** `packages/stilra-screenshot/editor` (`5,449 -> 4,052`; removed from `crate-size-caps`; extracted `screenshot-annotations` `1,126` and `screenshot-toolbar` `912`; zero-dep typed `Error` enum replacing `Box<dyn Error>`; `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]` on non-test code across all 3 crates; `StallGuard` on capture/PNG encode/write/clipboard ops; zero-alloc inline `Toolbar` items, stack `Differences` in `paint/partial.rs`, stack readout formatting in `CropFrame::paint_readout` & `toolbar/context.rs`, static generic toolbar feedback eliminating `dyn Fn` on hot paint path, reciprocal-division unclamped `blur_line` (**2.16×** faster: `1.31 ms -> 606 µs`, `6 -> 0` allocs), `partial/repaint_4k_drag` `5 -> 0` allocs, `CountingAlloc` zero-alloc hot-path tests in `screenshot-annotations` and `stilra-screenshot-editor`, and `nix/lib/audited-hashes.nix` re-pinned)
+  - `[ ]` `packages/stilra-panel/system` (`6,710 -> <= 5,000`)
+  - `[ ]` `packages/stilra-panel/main` (`27,583 -> <= 5,000`)
+  - `[ ]` `packages/stilra-task-manager/main` (`16,300 -> <= 5,000`)
+- `[ ]` Re-pin `nix/lib/audited-hashes.nix` for remaining Wave 3 workspace crates.
 - `[ ]` **Wave 3 Checkpoint:** Before/after microbenches + `CountingAlloc` + full tests + `stilra-dev health` + independent review + update `docs/roadmap.md` + push.
 
 ---

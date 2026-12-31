@@ -18,6 +18,7 @@ pub(crate) struct Display {
     /// What `previous` shows, when the next frame can be repainted from it.
     pub shown: Option<paint::Shown>,
     pub scratch: Vec<u32>,
+    pub blur_scratch: Vec<u32>,
 }
 
 impl OutputModel for Display {
@@ -31,5 +32,6 @@ impl OutputModel for Display {
         self.previous.clear();
         self.shown = None;
         self.scratch.clear();
+        self.blur_scratch.clear();
     }
 }

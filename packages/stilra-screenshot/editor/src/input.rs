@@ -7,10 +7,13 @@ use stilra_wlclient::KeyEvent;
 
 mod seat;
 
+use screenshot_annotations::{
+    Point, Selection,
+    selection::{pixel_point, restart, restore},
+};
+
 use super::{
     Command, Editor, Mode, Tool,
-    annotations::Point,
-    selection::{Selection, pixel_point},
     toolbar::{Action, COLORS, OptionsMenu, Toolbar},
 };
 
@@ -129,7 +132,9 @@ impl Editor {
             return;
         }
 
-        let toolbar = self.toolbar(id).expect("configured output");
+        let Some(toolbar) = self.toolbar(id) else {
+            return;
+        };
         self.focus = None;
         self.notice = None;
 
@@ -207,7 +212,7 @@ impl Editor {
                 bounds
             };
 
-            let previous = crate::selection::restart(selection, id, bounds);
+            let previous = restart(selection, id, bounds);
             if previous.confirmed {
                 self.previous_crop = Some((previous, self.mode));
             }
@@ -224,7 +229,9 @@ impl Editor {
         };
 
         let pixel = self.source_point(id, point);
-        let selection = self.selection.as_mut().expect("active crop");
+        let Some(selection) = self.selection.as_mut() else {
+            return false;
+        };
         let style = pixel
             .filter(|_| crop.inset(9).contains(point.0, point.1))
             .and_then(|pixel| selection.marks.select(pixel));
@@ -306,7 +313,7 @@ impl Editor {
             if self.controls.cropping()
                 && let Some(current) = &mut self.selection
             {
-                crate::selection::restore(current, previous);
+                restore(current, previous);
             } else {
                 self.selection = Some(previous);
             }

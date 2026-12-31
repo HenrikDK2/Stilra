@@ -1,9 +1,13 @@
 use stilra_ui::Rect;
-use stilra_wlclient::still::Still;
+use stilra_wlclient::{Size, still::Still};
 
-use super::{Size, extent};
+#[inline]
+pub fn extent(size: Size) -> Rect {
+    Rect::new(0, 0, size.width as i32, size.height as i32)
+}
 
-pub(super) fn blit(
+#[inline]
+pub fn blit(
     pixels: &mut [u32],
     size: Size,
     dest: Rect,
@@ -49,7 +53,8 @@ pub(super) fn blit(
     }
 }
 
-pub(super) fn copy_shaded(
+#[inline]
+pub fn copy_shaded(
     pixels: &mut [u32],
     source: &[u32],
     size: Size,
@@ -86,7 +91,8 @@ pub(super) fn copy_shaded(
 }
 
 /// Part of a row of the capture, from `(x, y)` on: as it is inside `visible`, else dimmed.
-pub(super) fn shaded_row(dest: &mut [u32], source: &[u32], (x, y): (i32, i32), visible: Rect) {
+#[inline]
+pub fn shaded_row(dest: &mut [u32], source: &[u32], (x, y): (i32, i32), visible: Rect) {
     let end = x + dest.len() as i32;
     let (left, right) = if (visible.y..visible.bottom()).contains(&y) {
         (visible.x.clamp(x, end), visible.right().clamp(x, end))
@@ -100,13 +106,15 @@ pub(super) fn shaded_row(dest: &mut [u32], source: &[u32], (x, y): (i32, i32), v
     dim_copy(&mut dest[right..], &source[right..]);
 }
 
+#[inline]
 fn dim_copy(dest: &mut [u32], source: &[u32]) {
     for (pixel, original) in dest.iter_mut().zip(source) {
         *pixel = dimmed(*original);
     }
 }
 
-pub(super) fn shade(pixels: &mut [u32], size: Size, visible: Rect) {
+#[inline]
+pub fn shade(pixels: &mut [u32], size: Size, visible: Rect) {
     let stride = size.width as usize;
 
     for (y, row) in pixels.chunks_exact_mut(stride).enumerate() {
@@ -119,12 +127,14 @@ pub(super) fn shade(pixels: &mut [u32], size: Size, visible: Rect) {
     }
 }
 
+#[inline]
 fn dim(pixels: &mut [u32]) {
     for pixel in pixels {
         *pixel = dimmed(*pixel);
     }
 }
 
+#[inline]
 fn dimmed(pixel: u32) -> u32 {
     0xff00_0000 | (pixel >> 1 & 0x007f_7f7f)
 }
@@ -159,27 +169,27 @@ mod tests {
         expected[5..7].copy_from_slice(&source[5..7]);
         assert_eq!(pixels, expected);
     }
-}
 
-#[test]
-fn scaled_preview_samples_the_exported_crop_endpoints() {
-    let source = Still {
-        size: Size::new(2560, 1),
-        pixels: (0..2560).collect(),
-    };
-    let bounds = Rect::new(0, 0, 1706, 1);
-    let crop = Rect::new(1500, 0, 206, 1);
-    let size = Size::new(2559, 1);
-    let mut buffer = vec![0; 2559];
-    let dest = crate::selection::preview_rect(crop, bounds, size);
-    blit(
-        &mut buffer,
-        size,
-        dest,
-        &source,
-        &source.pixels,
-        crate::selection::pixel_rect(crop, bounds, &source),
-    );
-    assert_eq!(&buffer[2249..2251], &[0, 2251]);
-    assert_eq!(buffer[2558], 2559);
+    #[test]
+    fn scaled_preview_samples_the_exported_crop_endpoints() {
+        let source = Still {
+            size: Size::new(2560, 1),
+            pixels: (0..2560).collect(),
+        };
+        let bounds = Rect::new(0, 0, 1706, 1);
+        let crop = Rect::new(1500, 0, 206, 1);
+        let size = Size::new(2559, 1);
+        let mut buffer = vec![0; 2559];
+        let dest = crate::selection::preview_rect(crop, bounds, size);
+        blit(
+            &mut buffer,
+            size,
+            dest,
+            &source,
+            &source.pixels,
+            crate::selection::pixel_rect(crop, bounds, &source),
+        );
+        assert_eq!(&buffer[2249..2251], &[0, 2251]);
+        assert_eq!(buffer[2558], 2559);
+    }
 }

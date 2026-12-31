@@ -7,6 +7,8 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+screenshot-annotations.workspace = true
+screenshot-toolbar.workspace = true
 stilra-app = { workspace = true, features = ["ui", "dbus"] }
 stilra-config.workspace = true
 stilra-desktop-launch.workspace = true
@@ -14,7 +16,6 @@ stilra-desktop-picker.workspace = true
 stilra-image-api.workspace = true
 stilra-image-encode.workspace = true
 stilra-input.workspace = true
-stilra-raster.workspace = true
 stilra-time.workspace = true
 stilra-dbus.workspace = true
 stilra-os-api.workspace = true
@@ -23,3 +24,10 @@ stilra-log.workspace = true
 stilra-sys.workspace = true
 stilra-ui.workspace = true
 stilra-wlclient.workspace = true
+
+[dev-dependencies]
+stilra-microbench.workspace = true
+
+[[bench]]
+name = "hot_paths"
+harness = false

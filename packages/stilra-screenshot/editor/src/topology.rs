@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use stilra_ui::Rect;
 use stilra_wlclient::still::Still;
 
-use super::{Point, Result, Size};
+use super::{Error, Point, Result, Size};
 
 #[derive(Clone)]
 pub(super) struct Window {
@@ -67,11 +67,8 @@ impl Topology {
                 .iter()
                 .find(|candidate| *candidate == name)
                 .map(String::as_str)
-                .ok_or_else(|| format!("output {name} is unavailable").into()),
-            None => names
-                .first()
-                .map(String::as_str)
-                .ok_or_else(|| "no output".into()),
+                .ok_or_else(|| Error::OutputUnavailable(name.clone())),
+            None => names.first().map(String::as_str).ok_or(Error::NoOutput),
         }
     }
 
@@ -82,10 +79,12 @@ impl Topology {
         while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--full" => topology.full = true,
-                "--output" => topology.preferred = Some(args.next().ok_or("missing output name")?),
+                "--output" => {
+                    topology.preferred = Some(args.next().ok_or(Error::MissingArg("output name"))?);
+                }
                 "--window" => {
-                    let output = args.next().ok_or("missing output name")?;
-                    let id = args.next().ok_or("missing window identifier")?;
+                    let output = args.next().ok_or(Error::MissingArg("output name"))?;
+                    let id = args.next().ok_or(Error::MissingArg("window identifier"))?;
                     let rect = Rect::new(
                         coordinate(&mut args)?,
                         coordinate(&mut args)?,
@@ -95,10 +94,21 @@ impl Topology {
                     let border = Border {
                         width: args
                             .next()
-                            .ok_or("missing border width")?
-                            .parse::<u32>()?
+                            .ok_or(Error::MissingArg("border width"))?
+                            .parse::<u32>()
+                            .map_err(|source| Error::ParseInt {
+                                field: "border width",
+                                source,
+                            })?
                             .min(256),
-                        color: args.next().ok_or("missing border color")?.parse()?,
+                        color: args
+                            .next()
+                            .ok_or(Error::MissingArg("border color"))?
+                            .parse()
+                            .map_err(|source| Error::ParseInt {
+                                field: "border color",
+                                source,
+                            })?,
                     };
 
                     topology.windows.entry(output).or_default().push(Window {
@@ -107,7 +117,7 @@ impl Topology {
                         border,
                     });
                 }
-                _ => return Err(format!("unknown screenshot option {arg}").into()),
+                _ => return Err(Error::UnknownOption(arg)),
             }
         }
 
@@ -123,7 +133,13 @@ impl Topology {
 }
 
 fn coordinate(args: &mut impl Iterator<Item = String>) -> Result<i32> {
-    Ok(args.next().ok_or("missing coordinate")?.parse()?)
+    args.next()
+        .ok_or(Error::MissingArg("coordinate"))?
+        .parse()
+        .map_err(|source| Error::ParseInt {
+            field: "coordinate",
+            source,
+        })
 }
 
 #[cfg(test)]
@@ -144,15 +160,15 @@ mod tests {
         let out = border.surround(still);
         assert_eq!(out.size, expected);
     }
-}
 
-#[test]
-fn named_output_never_falls_back_to_another_display() {
-    let names = ["DP-1".to_owned(), "DP-2".to_owned()];
-    let mut launch = Topology::default();
-    assert_eq!(launch.full_output(&names).unwrap(), "DP-1");
-    launch.preferred = Some("DP-2".into());
-    assert_eq!(launch.full_output(&names).unwrap(), "DP-2");
-    launch.preferred = Some("DP-3".into());
-    assert!(launch.full_output(&names).is_err());
+    #[test]
+    fn named_output_never_falls_back_to_another_display() {
+        let names = ["DP-1".to_owned(), "DP-2".to_owned()];
+        let mut launch = Topology::default();
+        assert_eq!(launch.full_output(&names).unwrap(), "DP-1");
+        launch.preferred = Some("DP-2".into());
+        assert_eq!(launch.full_output(&names).unwrap(), "DP-2");
+        launch.preferred = Some("DP-3".into());
+        assert!(launch.full_output(&names).is_err());
+    }
 }

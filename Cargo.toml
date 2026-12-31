@@ -91,6 +91,8 @@ stilra-app-runtime = { path = "libs/facade/app/runtime" }
 stilra-app-artwork = { path = "libs/facade/app/artwork" }
 stilra-app = { path = "libs/facade/app" }
 stilra-lock-screen = { path = "libs/facade/lock-screen" }
+screenshot-annotations = { path = "packages/stilra-screenshot/annotations" }
+screenshot-toolbar = { path = "packages/stilra-screenshot/toolbar" }
 stilra-screenshot-editor = { path = "packages/stilra-screenshot/editor" }
 stilra-color = { path = "libs/toolkit/color" }
 stilra-config = { path = "libs/services/config" }

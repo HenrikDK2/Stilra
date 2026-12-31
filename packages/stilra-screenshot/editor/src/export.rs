@@ -1,19 +1,19 @@
 use std::{
-    error::Error,
     io,
     path::{Path, PathBuf},
     sync::mpsc,
     thread::{self, JoinHandle},
 };
 
+use stilra_app::profiling::Request;
 use stilra_dbus::{Connection, Message, Type, Value};
 use stilra_image_encode::Png;
+use stilra_log::StallGuard;
 use stilra_os_api::AtomicWrite;
 use stilra_ui::Rect;
 use stilra_wlclient::clipboard;
 
-use super::{Command, Editor, extent, selection};
-use stilra_app::profiling::Request;
+use super::{Command, Editor, Error, extent};
 
 mod job;
 pub(super) use job::Job;
@@ -33,25 +33,18 @@ impl Editor {
         let result = match command {
             Command::Copy => self.start_export(None),
             Command::Save(folder) => self.start_export(Some(folder)),
-            Command::ChooseDestination(action) => self.open_destination(action).map_err(Into::into),
+            Command::ChooseDestination(action) => self.open_destination(action).map_err(Error::Io),
         };
 
         if let Err(error) = result {
-            self.action_failed(operation, path.as_deref(), error.as_ref());
+            self.action_failed(operation, path.as_deref(), &error);
         }
 
         self.change();
     }
 
-    pub(super) fn action_failed(
-        &mut self,
-        operation: &str,
-        path: Option<&Path>,
-        error: &(dyn Error + 'static),
-    ) {
-        let errno = error
-            .downcast_ref::<io::Error>()
-            .and_then(io::Error::raw_os_error);
+    pub(super) fn action_failed(&mut self, operation: &str, path: Option<&Path>, error: &Error) {
+        let errno = error.raw_os_error();
         stilra_log::warn!(
             "action",
             operation = operation,
@@ -64,6 +57,7 @@ impl Editor {
 }
 
 pub(super) fn png(pixels: &[u32], stride: usize, crop: Rect) -> io::Result<Vec<u8>> {
+    let _stall = StallGuard::start("screenshot", "png_encode", 250);
     let width = crop.width as usize;
     let height = crop.height as usize;
     let start = crop.y as usize * stride + crop.x as usize;
@@ -83,6 +77,7 @@ fn write_if(
     publish: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<PathBuf> {
     use std::io::Write;
+    let _stall = StallGuard::start("screenshot", "png_write", 250);
     let stem = format!(
         "Screenshot from {}",
         stilra_time::LocalTime::now().file_stamp()
@@ -97,6 +92,7 @@ fn write_if(
 }
 
 fn copy(bytes: Vec<u8>, gate: crate::lifecycle::Gate) -> io::Result<JoinHandle<()>> {
+    let _stall = StallGuard::start("screenshot", "clipboard_offer", 250);
     let (result, ready) = mpsc::sync_channel(1);
     let worker = thread::Builder::new()
         .name("screenshot-clipboard".into())
@@ -106,13 +102,27 @@ fn copy(bytes: Vec<u8>, gate: crate::lifecycle::Gate) -> io::Result<JoinHandle<(
                 bytes,
                 || gate.publish(),
                 || {
-                    let _ = result.send(Ok(()));
+                    if result.send(Ok(())).is_err() {
+                        stilra_log::debug!(
+                            "action",
+                            operation = "clipboard",
+                            "clipboard caller dropped before ready signal"
+                        );
+                    }
                     notify("Screenshot copied", "PNG image copied to the clipboard");
                 },
             );
 
-            if let Err(error) = offered {
-                let _ = result.try_send(Err(io::Error::other(error.to_string())));
+            if let Err(error) = offered
+                && result
+                    .try_send(Err(io::Error::other(error.to_string())))
+                    .is_err()
+            {
+                stilra_log::warn!(
+                    "action",
+                    operation = "clipboard",
+                    "clipboard offer failed after caller stopped waiting: {error}"
+                );
             }
         })?;
     ready.recv().map_err(io::Error::other)??;
@@ -121,11 +131,19 @@ fn copy(bytes: Vec<u8>, gate: crate::lifecycle::Gate) -> io::Result<JoinHandle<(
 }
 
 fn notify(title: &str, body: &str) {
-    let Ok(mut bus) = Connection::session() else {
-        return;
+    let mut bus = match Connection::session() {
+        Ok(bus) => bus,
+        Err(error) => {
+            stilra_log::debug!(
+                "action",
+                operation = "notify",
+                "session D-Bus unavailable for screenshot notification: {error}"
+            );
+            return;
+        }
     };
 
-    let _ = bus.send(Message::call(
+    if let Err(error) = bus.send(Message::call(
         "org.freedesktop.Notifications",
         "/org/freedesktop/Notifications",
         "org.freedesktop.Notifications",
@@ -140,6 +158,20 @@ fn notify(title: &str, body: &str) {
             Value::dict_sv([]),
             Value::I32(-1),
         ],
-    ));
-    let _ = bus.flush();
+    )) {
+        stilra_log::debug!(
+            "action",
+            operation = "notify",
+            "failed to send screenshot notification: {error}"
+        );
+        return;
+    }
+
+    if let Err(error) = bus.flush() {
+        stilra_log::debug!(
+            "action",
+            operation = "notify",
+            "failed to flush screenshot notification: {error}"
+        );
+    }
 }

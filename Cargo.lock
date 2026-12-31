@@ -880,6 +880,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "screenshot-annotations"
+version = "0.1.0"
+dependencies = [
+ "stilra-microbench",
+ "stilra-raster",
+ "stilra-sys",
+ "stilra-ui",
+ "stilra-wlclient",
+]
+
+[[package]]
+name = "screenshot-toolbar"
+version = "0.1.0"
+dependencies = [
+ "screenshot-annotations",
+ "stilra-ui",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1875,6 +1894,8 @@ dependencies = [
 name = "stilra-screenshot-editor"
 version = "0.1.0"
 dependencies = [
+ "screenshot-annotations",
+ "screenshot-toolbar",
  "stilra-app",
  "stilra-config",
  "stilra-dbus",
@@ -1884,9 +1905,9 @@ dependencies = [
  "stilra-image-encode",
  "stilra-input",
  "stilra-log",
+ "stilra-microbench",
  "stilra-os-api",
  "stilra-os-files",
- "stilra-raster",
  "stilra-sys",
  "stilra-time",
  "stilra-ui",

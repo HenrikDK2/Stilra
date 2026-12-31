@@ -1,20 +1,19 @@
-use crate::annotations::HistoryAvailability;
-
+use screenshot_annotations::{HistoryAvailability, Point, Tool};
 use stilra_ui::{
     Brush, IconKind, Rgba,
     interact::State,
     widgets::{Button, Kind, Toolbar as Frame, Tooltip},
 };
 
-use super::{Action, Controls, DELAY_LABELS, DELAYS, Mode, OptionsMenu, Point, Tool, Toolbar};
+use crate::{Action, Controls, DELAY_LABELS, DELAYS, Mode, OptionsMenu, Toolbar};
 
-pub(crate) struct Style<'a> {
+pub struct Style<'a, F: Fn(Action) -> f32> {
     pub mode: Mode,
     pub tool: Tool,
     pub color: Rgba,
     pub width: i32,
     pub pointer: Option<Point>,
-    pub feedback: &'a dyn Fn(Action) -> f32,
+    pub feedback: F,
     pub focus: Option<usize>,
     pub history: HistoryAvailability,
     pub controls: Controls,
@@ -22,7 +21,7 @@ pub(crate) struct Style<'a> {
 }
 
 impl Toolbar {
-    pub fn paint(&self, brush: &mut Brush, model: Style<'_>) {
+    pub fn paint<F: Fn(Action) -> f32>(&self, brush: &mut Brush, model: Style<'_, F>) {
         self.frame.paint(brush);
 
         let role = if self.popup.is_some() {
@@ -54,8 +53,9 @@ impl Toolbar {
         };
 
         let mut tooltip = None;
+        let items = self.items();
 
-        for (index, &(rect, action)) in self.items.iter().enumerate() {
+        for (index, &(rect, action)) in items.iter().enumerate() {
             if matches!(
                 action,
                 Action::Delay | Action::ChooseDelay(_) | Action::Pointer | Action::Destination
@@ -83,7 +83,7 @@ impl Toolbar {
 
             match action {
                 Action::Save => {
-                    let split = rect.union(self.items[index + 1].0);
+                    let split = rect.union(items[index + 1].0);
                     Button::toolbar_icon(split, IconKind::Save, slot)
                         .label("Save")
                         .kind(role)
@@ -132,10 +132,10 @@ impl Toolbar {
         }
     }
 
-    fn paint_options(
+    fn paint_options<F: Fn(Action) -> f32>(
         &self,
         brush: &mut Brush,
-        model: &Style<'_>,
+        model: &Style<'_, F>,
         state: impl Fn(usize, Action) -> State,
     ) {
         if let Some(popup) = self.popup {

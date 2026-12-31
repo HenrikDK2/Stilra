@@ -45,7 +45,9 @@ packages/<component>/<crate>/
     main/            bin stilra-lock: LockViews/Runtime::run_lock; PAM validates unlock/auth/account
   stilra-screenshot/
     main/            bin stilra-screenshot: still capture/annotation
-    editor/          stilra-screenshot-editor: annotations/toolbar/export through stilra-app
+    annotations/     screenshot-annotations: marks, effects, history, selection, raster/damage
+    toolbar/         screenshot-toolbar: toolbar layout, hit-testing, controls, style popover
+    editor/          stilra-screenshot-editor: Wayland capture/paint/input/export through stilra-app
   stilra-image-viewer/
     main/            bin stilra-image-viewer: still viewer/Files picker; decode/input here, view/layout/paint in stilra-ui
   stilra-task-manager/

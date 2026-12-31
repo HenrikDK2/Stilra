@@ -40,7 +40,14 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
         ],
     ),
     ("stilra-panel", &["panel-media", "panel-system"]),
-    ("stilra-screenshot", &["stilra-screenshot-editor"]),
+    (
+        "stilra-screenshot",
+        &[
+            "screenshot-annotations",
+            "screenshot-toolbar",
+            "stilra-screenshot-editor",
+        ],
+    ),
     (
         "stilra-wm",
         &[

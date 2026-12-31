@@ -1,12 +1,11 @@
 //! What changed between two frames.
 
 use stilra_ui::Rect;
-use stilra_wlclient::SurfaceDamage;
-
-use super::Size;
+use stilra_wlclient::{Size, SurfaceDamage};
 
 /// The bounding box of all changed pixels.
-pub(crate) fn between(previous: &[u32], next: &[u32], size: Size) -> SurfaceDamage {
+#[inline]
+pub fn between(previous: &[u32], next: &[u32], size: Size) -> SurfaceDamage {
     if previous.len() != next.len() {
         return SurfaceDamage::Full;
     }
@@ -24,22 +23,28 @@ pub(crate) fn between(previous: &[u32], next: &[u32], size: Size) -> SurfaceDama
 }
 
 /// The changed span of one row that starts at `(x, y)`.
-pub(super) fn changed(before: &[u32], after: &[u32], (x, y): (i32, i32)) -> Rect {
+#[inline]
+pub fn changed(before: &[u32], after: &[u32], (x, y): (i32, i32)) -> Rect {
     if before == after {
         return Rect::default();
     }
 
-    let mut changed = before.iter().zip(after);
-    let first = changed
-        .clone()
-        .position(|(a, b)| a != b)
-        .expect("different row");
-    let last = changed.rposition(|(a, b)| a != b).expect("different row");
+    let Some(first) = before.iter().zip(after).position(|(a, b)| a != b) else {
+        return Rect::default();
+    };
+    let Some(offset) = before[first..]
+        .iter()
+        .zip(&after[first..])
+        .rposition(|(a, b)| a != b)
+    else {
+        return Rect::default();
+    };
 
-    Rect::new(x + first as i32, y, (last - first + 1) as i32, 1)
+    Rect::new(x + first as i32, y, (offset + 1) as i32, 1)
 }
 
-pub(super) fn buffer(dirty: Rect) -> SurfaceDamage {
+#[inline]
+pub fn buffer(dirty: Rect) -> SurfaceDamage {
     if dirty.is_empty() {
         SurfaceDamage::None
     } else {

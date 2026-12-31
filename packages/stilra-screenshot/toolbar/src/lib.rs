@@ -1,17 +1,24 @@
+//! Screenshot editor toolbar layout, hit-testing, controls, and painting.
+#![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+
+use screenshot_annotations::{Point, Tool};
 use stilra_ui::{
     Rect, Text,
     widgets::{Button, Dropdown, SettingsPopover, Toolbar as Frame},
 };
 
-use super::{Mode, Tool, annotations::Point};
-
 mod context;
 mod controls;
+mod layout;
 mod paint;
-pub(super) use context::COLORS;
+#[cfg(test)]
+mod tests;
+
+pub use context::COLORS;
 use context::Context;
-pub(super) use controls::{Action, Controls, OptionsMenu, Stage};
-pub(super) use paint::Style;
+pub use controls::{Action, Controls, Mode, OptionsMenu, Stage};
+pub use paint::Style;
 
 const SIZE: i32 = Frame::ITEM;
 const GAP: i32 = Frame::GAP;
@@ -19,7 +26,9 @@ const TOOL_GROUP: i32 = 320;
 const HISTORY_GROUP: i32 = 64;
 const EXPORT_GROUP: i32 = 160;
 const EDITOR_WIDTH: i32 = 16 + TOOL_GROUP + GAP + HISTORY_GROUP + GAP + EXPORT_GROUP;
-pub(super) const DELAYS: [u8; 3] = [0, 3, 5];
+/// Maximum toolbar items: 3 modes + options + 10 tools + 2 history + 3 export + 3 settings + 3 delays.
+const MAX_ITEMS: usize = 25;
+pub const DELAYS: [u8; 3] = [0, 3, 5];
 const DELAY_LABELS: [&str; 3] = ["None", "3 seconds", "5 seconds"];
 const MODES: [Mode; 3] = [Mode::Region, Mode::Window, Mode::Output];
 const TOOLS: [Action; 10] = [
@@ -35,8 +44,9 @@ const TOOLS: [Action; 10] = [
     Action::Tool(Tool::Pixelate),
 ];
 
-pub(super) struct Toolbar {
-    items: Vec<(Rect, Action)>,
+pub struct Toolbar {
+    items: [(Rect, Action); MAX_ITEMS],
+    item_count: usize,
     bounds: Rect,
     panel: Rect,
     frame: Frame,
@@ -50,6 +60,20 @@ pub(super) struct Toolbar {
 }
 
 impl Toolbar {
+    #[inline]
+    pub(crate) fn items(&self) -> &[(Rect, Action)] {
+        &self.items[..self.item_count]
+    }
+
+    #[inline]
+    pub(crate) fn push_item(&mut self, rect: Rect, action: Action) {
+        if self.item_count < MAX_ITEMS {
+            self.items[self.item_count] = (rect, action);
+            self.item_count += 1;
+        }
+    }
+
+    #[inline]
     pub fn readout_obstruction(&self) -> Rect {
         self.popup
             .map_or(self.panel, |popup| self.panel.union(popup.area()))
@@ -57,6 +81,7 @@ impl Toolbar {
 
     /// Everything `paint` draws while its options are closed: shadows, the style row and
     /// tooltips above the items included. Nothing while they are open.
+    #[inline]
     pub fn extent(&self) -> Option<Rect> {
         /// Tooltips are wider than their items; none is wider than this on either side.
         const ASIDE: i32 = 160;
@@ -82,6 +107,7 @@ impl Toolbar {
         MODES.map(|mode| Button::toolbar_icon_width(text, Action::Mode(mode).info().label))
     }
 
+    #[inline]
     pub fn new(bounds: Rect, controls: Controls, tool: Tool, mode_widths: [i32; 3]) -> Self {
         let mut bar = Self::bar(bounds, mode_widths);
         let editor_bar = controls.editing().then(|| Self::editor_bar(bounds, bar));
@@ -93,7 +119,8 @@ impl Toolbar {
         let panel = editor_bar.map_or(bar, |editor| bar.union(editor));
         let frame = Frame::new(Self::surface_rows(bar, editor_bar));
         let mut toolbar = Self {
-            items: Vec::with_capacity(25),
+            items: [(Rect::default(), Action::Options); MAX_ITEMS],
+            item_count: 0,
             bounds,
             panel,
             frame,
@@ -178,6 +205,7 @@ impl Toolbar {
         popup.dropdown(0, DELAYS.len(), bounds)
     }
 
+    #[inline]
     pub fn may_hit(bounds: Rect, controls: Controls, mode_widths: [i32; 3], (x, y): Point) -> bool {
         let mut bar = Self::bar(bounds, mode_widths);
 
@@ -220,20 +248,19 @@ impl Toolbar {
             .into_iter()
             .enumerate()
         {
-            self.items.push((popup.row(index as i32), action));
+            self.push_item(popup.row(index as i32), action);
         }
 
         if controls.options == OptionsMenu::Delay {
             let delay = Self::delay_field(popup, self.bounds);
             self.delay = Some(delay);
-            self.items.extend(
-                delay
-                    .options(0)
-                    .map(|(index, area)| (area, Action::ChooseDelay(index))),
-            );
+            for (index, area) in delay.options(0) {
+                self.push_item(area, Action::ChooseDelay(index));
+            }
         }
     }
 
+    #[inline]
     pub fn hit(&self, point: Point) -> Option<(usize, Action)> {
         if let Some(action) = self.context.and_then(|context| context.hit(point)) {
             return Some((self.index(action)?, action));
@@ -244,7 +271,7 @@ impl Toolbar {
             .and_then(Dropdown::menu_area)
             .is_some_and(|area| area.contains(point.0, point.1));
 
-        self.items
+        self.items()
             .iter()
             .enumerate()
             .find_map(|(index, (rect, action))| {
@@ -254,6 +281,7 @@ impl Toolbar {
             })
     }
 
+    #[inline]
     pub fn covers(&self, (x, y): Point) -> bool {
         self.frame.covers(x, y)
             || self.popup.is_some_and(|popup| popup.area().contains(x, y))
@@ -277,14 +305,15 @@ impl Toolbar {
     pub fn len(&self) -> usize {
         self.actions_in_order().count()
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     fn actions_in_order(&self) -> impl Iterator<Item = Action> + '_ {
-        self.items
+        self.items()
             .iter()
             .map(|(_, action)| *action)
             .chain(self.context.into_iter().flat_map(Context::actions))
     }
 }
-
-mod layout;
-#[cfg(test)]
-mod tests;

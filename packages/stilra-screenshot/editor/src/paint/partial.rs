@@ -3,11 +3,44 @@
 
 use std::sync::{Arc, Weak};
 
+use screenshot_annotations::{
+    damage,
+    raster::{extent, shaded_row},
+    selection::preview_rect,
+};
 use stilra_ui::{Rect, Scale};
 use stilra_wlclient::{SurfaceDamage, still::Still};
 
-use super::{Model, Size, damage, extent};
-use crate::raster::shaded_row;
+use super::{Model, Size};
+
+/// Stack-allocated list of non-empty difference rectangles (max: 6 + 6 + 4 + 4 = 20).
+struct Differences {
+    rects: [Rect; 20],
+    len: usize,
+}
+
+impl Differences {
+    #[inline]
+    fn new() -> Self {
+        Self {
+            rects: [Rect::default(); 20],
+            len: 0,
+        }
+    }
+
+    #[inline]
+    fn push(&mut self, rect: Rect) {
+        if !rect.is_empty() && self.len < self.rects.len() {
+            self.rects[self.len] = rect;
+            self.len += 1;
+        }
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[Rect] {
+        &self.rects[..self.len]
+    }
+}
 
 /// A finished frame that shows the dimmed capture, a selection and the toolbar.
 pub(crate) struct Shown {
@@ -56,7 +89,7 @@ impl Model<'_> {
             size,
             scale,
             bounds,
-            visible: crate::selection::preview_rect(candidate.unwrap_or_default(), bounds, size),
+            visible: preview_rect(candidate.unwrap_or_default(), bounds, size),
             overlays: overlays.map(|area| area.scaled(scale).intersection(extent(size))),
         })
     }
@@ -71,21 +104,26 @@ impl Shown {
     }
 
     /// Where the frames can differ; `None` when a full frame is not much more work.
-    fn differences(&self, next: &Self) -> Option<Vec<Rect>> {
-        let mut areas = Vec::with_capacity(20);
-        areas.extend(self.overlays);
+    fn differences(&self, next: &Self) -> Option<Differences> {
+        let mut areas = Differences::new();
+        for area in self.overlays {
+            areas.push(area);
+        }
         // The toolbar rarely moves.
-        areas.extend(
-            next.overlays
-                .iter()
-                .filter(|area| !self.overlays.contains(area)),
-        );
-        areas.extend(outside(self.visible, next.visible));
-        areas.extend(outside(next.visible, self.visible));
-        areas.retain(|area| !area.is_empty());
+        for &area in &next.overlays {
+            if !self.overlays.contains(&area) {
+                areas.push(area);
+            }
+        }
+        for area in outside(self.visible, next.visible) {
+            areas.push(area);
+        }
+        for area in outside(next.visible, self.visible) {
+            areas.push(area);
+        }
         let area = |rect: &Rect| rect.width as usize * rect.height as usize;
 
-        (areas.iter().map(area).sum::<usize>() < self.size.area() / 2).then_some(areas)
+        (areas.as_slice().iter().map(area).sum::<usize>() < self.size.area() / 2).then_some(areas)
     }
 }
 
@@ -120,6 +158,7 @@ pub(crate) fn repaint(
     }
 
     let areas = last.differences(next)?;
+    let areas = areas.as_slice();
     let stride = next.size.width as usize;
     let row = |area: &Rect, y: i32| {
         let start = y as usize * stride + area.x as usize;
@@ -128,12 +167,12 @@ pub(crate) fn repaint(
 
     // Overlapping areas are saved before any of them is restored.
     saved.clear();
-    for area in &areas {
+    for area in areas {
         for y in area.y..area.bottom() {
             saved.extend_from_slice(&pixels[row(area, y)]);
         }
     }
-    for area in &areas {
+    for area in areas {
         for y in area.y..area.bottom() {
             let row = row(area, y);
             shaded_row(
@@ -148,7 +187,7 @@ pub(crate) fn repaint(
 
     let mut before = saved.as_slice();
     let mut dirty = Rect::default();
-    for area in &areas {
+    for area in areas {
         for y in area.y..area.bottom() {
             let (old, rest) = before.split_at(area.width as usize);
             before = rest;

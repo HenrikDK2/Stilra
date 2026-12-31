@@ -1,0 +1,16 @@
+[package]
+name = "screenshot-annotations"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-raster.workspace = true
+stilra-ui.workspace = true
+stilra-wlclient.workspace = true
+
+[dev-dependencies]
+stilra-microbench.workspace = true
+stilra-sys.workspace = true

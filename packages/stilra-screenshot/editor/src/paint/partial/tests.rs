@@ -9,9 +9,9 @@ use super::*;
 use crate::{
     Mode, Selection, Tool, Topology,
     input::Hit,
-    paint::damage::between,
     toolbar::{self, Action, OptionsMenu, Stage},
 };
+use screenshot_annotations::damage::between;
 
 const NAME: &str = "DP-1";
 const FONT: &str = concat!(
@@ -123,6 +123,7 @@ impl Session {
             NAME,
             bounds,
             &mut full,
+            &mut Vec::new(),
             &mut Vec::new(),
             size,
             scale,

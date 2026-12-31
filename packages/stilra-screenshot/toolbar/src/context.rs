@@ -1,3 +1,4 @@
+use screenshot_annotations::{Point, Tool};
 use stilra_ui::{
     Brush, IconKind, Rect, Rgba,
     interact::State,
@@ -5,9 +6,9 @@ use stilra_ui::{
     widgets::{Button, SettingsPopover, Slider},
 };
 
-use super::{Action, Mode, Point, Style, Tool};
+use crate::{Action, Mode, Style};
 
-pub(crate) const COLORS: [Rgba; 6] = [
+pub const COLORS: [Rgba; 6] = [
     Rgba::new(245, 165, 36, 255),
     Rgba::new(242, 85, 90, 255),
     Rgba::new(76, 195, 138, 255),
@@ -17,7 +18,7 @@ pub(crate) const COLORS: [Rgba; 6] = [
 ];
 
 #[derive(Clone, Copy)]
-pub(super) struct Context {
+pub(crate) struct Context {
     area: Rect,
     effect: bool,
 }
@@ -81,7 +82,12 @@ impl Context {
             .then(|| Action::Width(1 + (i32::from(Slider::percent_at(track, x)) * 11 + 50) / 100))
     }
 
-    pub fn paint(self, brush: &mut Brush, model: &Style, focus: Option<Action>) {
+    pub fn paint<F: Fn(Action) -> f32>(
+        self,
+        brush: &mut Brush,
+        model: &Style<'_, F>,
+        focus: Option<Action>,
+    ) {
         SettingsPopover::panel(self.area).paint(brush);
         let style = TextStyle::new(12, 550);
 
@@ -120,26 +126,39 @@ impl Context {
             brush.focus_ring(Rect::new(x - 7, track.y - 5, 14, 14), 7);
         }
 
-        let label = if self.effect {
-            format!("{}", model.width)
-        } else {
-            format!("{} px", model.width)
-        };
+        let mut buf = [0u8; 20];
+        let label = format_width(&mut buf, model.width, self.effect);
         let scale = brush.painter.scale();
-        let width = scale.logical_ceil(brush.text.measure(&label, style.scaled(scale)));
+        let width = scale.logical_ceil(brush.text.measure(label, style.scaled(scale)));
         let value = Rect::new(row.right() - width, row.y, width, row.height);
-        brush.caption(&label, style, value, brush.theme.text1);
+        brush.caption(label, style, value, brush.theme.text1);
     }
 }
 
-pub(super) struct Info {
+fn format_width(buf: &mut [u8; 20], width: i32, effect: bool) -> &str {
+    use std::io::Write;
+    let mut cursor = std::io::Cursor::new(&mut buf[..]);
+    let written = if effect {
+        write!(cursor, "{width}")
+    } else {
+        write!(cursor, "{width} px")
+    };
+    let len = if written.is_ok() {
+        cursor.position() as usize
+    } else {
+        0
+    };
+    std::str::from_utf8(&buf[..len]).unwrap_or("")
+}
+
+pub(crate) struct Info {
     pub label: &'static str,
     pub icon: Option<IconKind>,
     pub hint: bool,
 }
 
 impl Action {
-    pub(super) fn info(self) -> Info {
+    pub(crate) fn info(self) -> Info {
         use IconKind as Icon;
 
         let (label, icon) = match self {

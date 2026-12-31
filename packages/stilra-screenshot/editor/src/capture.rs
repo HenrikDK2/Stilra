@@ -1,9 +1,10 @@
+use screenshot_annotations::Selection;
+use stilra_log::StallGuard;
 use stilra_wlclient::{OutputId, monotonic_ns};
 
 use super::{
-    Editor, Mode, Result,
+    Editor, Error, Mode, Result,
     lifecycle::CaptureAction,
-    selection::Selection,
     toolbar::{OptionsMenu, Stage},
     topology::Window,
 };
@@ -87,27 +88,33 @@ impl Editor {
                 self.previous_crop = None;
                 self.controls.stage = Stage::Annotation;
             }
-            Err(error) => self.action_failed("capture", None, error.as_ref()),
+            Err(error) => self.action_failed("capture", None, &error),
         }
 
         self.change();
     }
 
     fn capture_selection(&mut self, target: Target, refresh: bool) -> Result<()> {
+        let _stall = StallGuard::start("screenshot", "capture", 250);
         let id = match &target {
             Target::Region(id) | Target::Screen(id) | Target::Window(id, _) => *id,
         };
 
-        let bounds = self.bounds(id).ok_or("capture output disappeared")?;
+        let bounds = self
+            .bounds(id)
+            .ok_or(Error::InvalidState("capture output disappeared"))?;
 
         if refresh {
             let name = self
                 .displays
                 .output(id)
-                .ok_or("capture output disappeared")?
+                .ok_or(Error::InvalidState("capture output disappeared"))?
                 .name()
                 .to_owned();
-            let still = self.capture.output(&name)?;
+            let still = self
+                .capture
+                .output(&name)
+                .map_err(|error| Error::Capture(error.to_string()))?;
             self.frames.insert(name, std::sync::Arc::new(still));
         }
 
@@ -117,7 +124,10 @@ impl Editor {
             Target::Region(_) => return Ok(()),
             Target::Screen(_) => selection.crop.set(bounds),
             Target::Window(_, window) => {
-                let still = self.capture.window(&window.id)?;
+                let still = self
+                    .capture
+                    .window(&window.id)
+                    .map_err(|error| Error::Capture(error.to_string()))?;
                 selection = Selection::window(id, window.area, window.border.surround(still));
             }
         }

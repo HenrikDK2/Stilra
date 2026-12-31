@@ -5,10 +5,11 @@ fn narrow_modes_leave_room_for_options() {
     for width in [240, 320, 400, 800] {
         let bounds = Rect::new(0, 0, width, 600);
         let toolbar = Toolbar::new(bounds, Controls::default(), Tool::Select, [116, 110, 142]);
-        for (i, (rect, action)) in toolbar.items.iter().enumerate() {
+        let items = toolbar.items();
+        for (i, (rect, action)) in items.iter().enumerate() {
             assert!(rect.x >= 0 && rect.right() <= width);
             assert!(
-                toolbar.items[..i]
+                items[..i]
                     .iter()
                     .all(|(other, _)| rect.intersection(*other).is_empty())
             );

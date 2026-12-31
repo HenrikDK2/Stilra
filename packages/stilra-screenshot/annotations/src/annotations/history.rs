@@ -13,22 +13,22 @@ enum Change {
 }
 
 impl Change {
-    fn apply(self, marks: &mut Vec<Mark>) -> Self {
+    fn apply(self, marks: &mut Vec<Mark>) -> Option<Self> {
         match self {
-            Self::Remove => Self::Add(marks.pop().expect("added mark")),
+            Self::Remove => marks.pop().map(Self::Add),
             Self::Add(mark) => {
                 marks.push(mark);
-                Self::Remove
+                Some(Self::Remove)
             }
             Self::Style {
                 index,
                 color,
                 width,
-            } => Self::Style {
+            } => marks.get_mut(index).map(|mark| Self::Style {
                 index,
-                color: std::mem::replace(&mut marks[index].color, color),
-                width: std::mem::replace(&mut marks[index].width, width),
-            },
+                color: std::mem::replace(&mut mark.color, color),
+                width: std::mem::replace(&mut mark.width, width),
+            }),
         }
     }
 }
@@ -40,6 +40,7 @@ pub(super) struct History {
 }
 
 impl History {
+    #[inline]
     pub(super) fn available(&self) -> HistoryAvailability {
         HistoryAvailability {
             undo: !self.undo.is_empty(),
@@ -52,7 +53,10 @@ impl History {
     }
 
     pub(super) fn restyle(&mut self, marks: &mut Vec<Mark>, index: usize, color: Rgba, width: i32) {
-        if marks[index].color == color && marks[index].width == width {
+        let Some(mark) = marks.get(index) else {
+            return;
+        };
+        if mark.color == color && mark.width == width {
             return;
         }
 
@@ -67,19 +71,25 @@ impl History {
     }
 
     fn commit(&mut self, marks: &mut Vec<Mark>, change: Change) {
-        self.undo.push(change.apply(marks));
-        self.redo.clear();
+        if let Some(inverse) = change.apply(marks) {
+            self.undo.push(inverse);
+            self.redo.clear();
+        }
     }
 
     pub(super) fn undo(&mut self, marks: &mut Vec<Mark>) {
-        if let Some(change) = self.undo.pop() {
-            self.redo.push(change.apply(marks));
+        if let Some(change) = self.undo.pop()
+            && let Some(inverse) = change.apply(marks)
+        {
+            self.redo.push(inverse);
         }
     }
 
     pub(super) fn redo(&mut self, marks: &mut Vec<Mark>) {
-        if let Some(change) = self.redo.pop() {
-            self.undo.push(change.apply(marks));
+        if let Some(change) = self.redo.pop()
+            && let Some(inverse) = change.apply(marks)
+        {
+            self.undo.push(inverse);
         }
     }
 }

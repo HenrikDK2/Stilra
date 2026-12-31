@@ -79,7 +79,7 @@ impl Editor {
                 Ok(None) => {}
                 Err(error) => {
                     let folder = self.folder.clone();
-                    self.action_failed("open-folder", Some(&folder), &error);
+                    self.action_failed("open-folder", Some(&folder), &crate::Error::Io(error));
                 }
             },
         }

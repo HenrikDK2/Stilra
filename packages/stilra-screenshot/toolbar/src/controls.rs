@@ -1,9 +1,14 @@
-use crate::annotations::HistoryAvailability;
-
-use super::{Mode, Tool};
+use screenshot_annotations::{HistoryAvailability, Tool};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Action {
+pub enum Mode {
+    Region,
+    Window,
+    Output,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Action {
     Mode(Mode),
     Options,
     Tool(Tool),
@@ -22,6 +27,7 @@ pub(crate) enum Action {
 }
 
 impl Action {
+    #[inline]
     pub fn enabled(self, controls: Controls, history: HistoryAvailability) -> bool {
         match self {
             Self::Undo => history.undo,
@@ -35,7 +41,7 @@ impl Action {
 }
 
 #[derive(Clone, Copy, Default)]
-pub(crate) struct Controls {
+pub struct Controls {
     pub stage: Stage,
     pub options: OptionsMenu,
     pub style: bool,
@@ -45,7 +51,7 @@ pub(crate) struct Controls {
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum OptionsMenu {
+pub enum OptionsMenu {
     #[default]
     Closed,
     Settings,
@@ -53,7 +59,7 @@ pub(crate) enum OptionsMenu {
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum Stage {
+pub enum Stage {
     #[default]
     Selection,
     Annotation,
@@ -61,10 +67,12 @@ pub(crate) enum Stage {
 }
 
 impl Controls {
+    #[inline]
     pub fn editing(self) -> bool {
         self.stage != Stage::Selection
     }
 
+    #[inline]
     pub fn cropping(self) -> bool {
         self.stage == Stage::Crop
     }

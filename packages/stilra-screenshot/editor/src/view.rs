@@ -220,6 +220,7 @@ fn render_display(
         display.bounds,
         &mut display.pixels,
         &mut display.scratch,
+        &mut display.blur_scratch,
         size,
         scale,
         shapes,
@@ -229,7 +230,7 @@ fn render_display(
     caret
         .filter(|_| display.revision == revision && !display.dirty && !display.animated)
         .map_or_else(
-            || paint::damage::between(&display.previous, &display.pixels, size),
+            || screenshot_annotations::damage::between(&display.previous, &display.pixels, size),
             |rect| stilra_app::buffer_damage(rect, scale),
         )
 }

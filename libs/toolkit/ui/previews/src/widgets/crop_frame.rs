@@ -194,12 +194,25 @@ impl<'a> CropFrame<'a> {
     }
 
     fn paint_readout(&self, brush: &mut Brush, pixels: Rect, source: Option<&str>) {
-        let dimensions = format!("{} × {}", pixels.width, pixels.height);
-        let label = match source {
-            Some(name) => format!("{name} · {dimensions}"),
-            None => dimensions,
+        use std::io::Write;
+        let mut buf = [0u8; 64];
+        let mut cursor = std::io::Cursor::new(&mut buf[..]);
+        let written = match source {
+            Some(name) => write!(cursor, "{name} · {} × {}", pixels.width, pixels.height),
+            None => write!(cursor, "{} × {}", pixels.width, pixels.height),
         };
-        let badge = Badge::new(self.readout_area(source.is_some()), &label)
+        let overflow;
+        let label = if written.is_ok() {
+            let len = cursor.position() as usize;
+            std::str::from_utf8(&buf[..len]).unwrap_or("")
+        } else {
+            overflow = match source {
+                Some(name) => format!("{name} · {} × {}", pixels.width, pixels.height),
+                None => format!("{} × {}", pixels.width, pixels.height),
+            };
+            overflow.as_str()
+        };
+        let badge = Badge::new(self.readout_area(source.is_some()), label)
             .glass()
             .radius(5)
             .style(Style::mono(12));

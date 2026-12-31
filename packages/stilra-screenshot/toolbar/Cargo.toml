@@ -1,0 +1,11 @@
+[package]
+name = "screenshot-toolbar"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+screenshot-annotations.workspace = true
+stilra-ui.workspace = true

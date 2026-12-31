@@ -1,23 +1,22 @@
+use screenshot_annotations::{
+    Point, Selection, Tool,
+    raster::{blit, copy_shaded, extent, shade},
+    selection::{logical_rect, pixel_rect, preview_rect},
+};
 use stilra_config::Look;
 use stilra_ui::{
     Painter, Rect, Rgba, Scale, Shapes, Text, TextEdit,
     text::Style,
     widgets::{Badge, CropFrame, Menu},
 };
-
 use stilra_wlclient::still::Still;
 
 use super::{
-    Mode, Selection, Size, Tool, Topology,
-    annotations::Point,
-    extent,
+    Mode, Size, Topology,
     input::{Hit, SAVE_AS},
-    raster::{blit, copy_shaded, shade},
-    selection::{logical_rect, pixel_rect},
     toolbar::{self, Toolbar},
 };
 
-pub(super) mod damage;
 mod partial;
 pub(super) use partial::{Shown, repaint};
 
@@ -56,6 +55,7 @@ impl Model<'_> {
         bounds: Rect,
         pixels: &mut [u32],
         scratch: &mut Vec<u32>,
+        blur_scratch: &mut Vec<u32>,
         size: Size,
         scale: Scale,
         shapes: &mut Shapes,
@@ -67,8 +67,7 @@ impl Model<'_> {
         let candidate = self.candidate(id, name, bounds);
 
         if let Some(frame) = self.frames.get(name) {
-            let visible =
-                crate::selection::preview_rect(candidate.unwrap_or_default(), bounds, size);
+            let visible = preview_rect(candidate.unwrap_or_default(), bounds, size);
 
             let direct = selection.filter(|selection| {
                 crop.is_some()
@@ -84,7 +83,15 @@ impl Model<'_> {
                     size,
                     visible,
                     direct.map(|selection| {
-                        |pixels: &mut [u32]| selection.marks.render(pixels, extent(size), text)
+                        |pixels: &mut [u32]| {
+                            selection.marks.render_with(
+                                pixels,
+                                extent(size),
+                                shapes,
+                                blur_scratch,
+                                text,
+                            )
+                        }
                     }),
                 );
             } else {
@@ -109,7 +116,13 @@ impl Model<'_> {
                     let rendered: &[u32] = if marked {
                         scratch.clear();
                         scratch.extend_from_slice(&source.pixels);
-                        selection.marks.render(scratch, extent(source.size), text);
+                        selection.marks.render_with(
+                            scratch,
+                            extent(source.size),
+                            shapes,
+                            blur_scratch,
+                            text,
+                        );
                         scratch.as_slice()
                     } else {
                         source.pixels.as_slice()
@@ -117,7 +130,7 @@ impl Model<'_> {
                     blit(
                         pixels,
                         size,
-                        crate::selection::preview_rect(crop, bounds, size),
+                        preview_rect(crop, bounds, size),
                         source,
                         rendered,
                         pixel_rect(crop, area, source),
@@ -193,7 +206,7 @@ impl Model<'_> {
                 pointer: self
                     .pointer_on(id)
                     .filter(|_| self.context.is_none() && self.typing.is_none()),
-                feedback: &feedback,
+                feedback,
                 focus: self.focus.filter(|_| self.focused_output == Some(id)),
                 history: selection
                     .map_or_else(Default::default, |selection| selection.marks.available()),

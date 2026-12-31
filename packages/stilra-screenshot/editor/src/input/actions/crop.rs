@@ -1,7 +1,7 @@
 //! A keyboard action can interrupt a pointer drag before its release.
 
 use super::{Action, Mode, Selection, Stage};
-use crate::selection::restore;
+use screenshot_annotations::selection::restore;
 
 pub(super) fn prepare_switch(
     action: Action,
@@ -30,7 +30,8 @@ pub(super) fn prepare_switch(
 
 #[test]
 fn mode_and_tool_interruptions_preserve_both_history_stacks() {
-    use crate::{Tool, selection::restart};
+    use crate::Tool;
+    use screenshot_annotations::selection::restart;
     use stilra_ui::{Rect, Rgba};
 
     for action in [Action::Mode(Mode::Region), Action::Tool(Tool::Select)] {
