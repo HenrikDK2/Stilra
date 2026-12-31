@@ -46,7 +46,7 @@ packages/stilra-polkit/main/src/keyring/lifetime.rs
 packages/stilra-wm/bench/src/pointer.rs
 packages/stilra-wm/main/src/backend/kms/fake_clock/compose.rs
 packages/stilra-wm/main/src/backend/kms/hdr_auto.rs
-packages/stilra-wm/kms/src/plan/hdr/auto.rs
+packages/stilra-wm/kms-plan/src/plan/hdr/auto.rs
 packages/stilra-wm/core/api/src/phase.rs
 packages/stilra-wm/main/src/handlers/desktop/panel/capture.rs
 packages/stilra-wm/main/src/input/key_delivery.rs

@@ -1,13 +1,17 @@
 //! Scanout candidates: which plane could show a surface if its buffer had a format the
 //! plane accepts. Feeds the per-surface linux-dmabuf feedback's SCANOUT tranche.
 use super::{Format, Layer, PlaneCaps, PlaneModel, Planner, Slot, overlaps};
+use std::borrow::Cow;
 use wm_core_api::layout::Rect;
 
 /// The plane a surface is a candidate for and the formats that plane accepts.
+///
+/// The formats are borrowed from the plane unless it refused one of them: this is asked
+/// per watched surface and frame, so the common case does not allocate.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Candidate {
+pub struct Candidate<'a> {
     pub slot: Slot,
-    pub formats: Vec<Format>,
+    pub formats: Cow<'a, [Format]>,
 }
 
 impl PlaneModel {
@@ -50,22 +54,22 @@ impl PlaneModel {
 impl Planner {
     /// The scanout candidacy of surface `id` in the last frame: `None` when no plane
     /// could show it however it is allocated.
-    pub fn candidate(&self, id: u32) -> Option<Candidate> {
+    #[inline]
+    pub fn candidate(&self, id: u32) -> Option<Candidate<'_>> {
         let index = self.layers.iter().position(|layer| layer.id == id)?;
         let (below, above) = self.layers.split_at(index + 1);
         let (slot, caps) = self
             .model
             .candidate_slot(self.bounds, below.last()?, above)?;
 
-        Some(Candidate {
-            slot,
-            formats: caps
-                .formats
-                .iter()
-                .copied()
-                .filter(|&format| !self.model.rejected.contains(&(slot, format)))
-                .collect(),
-        })
+        let accepted = |format: &Format| !self.model.rejected.contains(&(slot, *format));
+        let formats = if caps.formats.iter().all(accepted) {
+            Cow::Borrowed(caps.formats.as_slice())
+        } else {
+            Cow::Owned(caps.formats.iter().copied().filter(accepted).collect())
+        };
+
+        Some(Candidate { slot, formats })
     }
 }
 

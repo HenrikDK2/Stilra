@@ -11,6 +11,8 @@ mod candidate;
 mod model;
 mod planner;
 pub use candidate::Candidate;
+pub use model::SpecError;
+pub(crate) use model::parse_fourcc;
 pub use planner::{MAX_SCOPED_REJECTS, Planner};
 
 /// Most overlay planes the planner assigns per output.

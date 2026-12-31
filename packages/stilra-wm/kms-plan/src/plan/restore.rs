@@ -25,6 +25,7 @@ impl Plan {
     /// Writes inherited originals. The caller tracks whether the committed hardware
     /// needs restoration; this plan may already describe an uncommitted replacement.
     pub fn restore_color(&self) -> std::io::Result<()> {
+        let _stall = stilra_log::StallGuard::start("kms", "restore-color", 100);
         let mut request = self.card.atomic_request();
         // Recreate saved bytes: the old blob ID can expire after the first commit.
         let blob = self

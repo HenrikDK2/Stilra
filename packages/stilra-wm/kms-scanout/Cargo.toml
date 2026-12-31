@@ -1,0 +1,19 @@
+[package]
+name = "wm-kms-scanout"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-log = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-sys-display = { workspace = true }
+stilra-sys-vulkan-api = { workspace = true }
+wm-core-api = { workspace = true }
+# Plane YCbCr encoding and range use the color-representation protocol enums.
+wayland-protocols = { version = "0.32", features = ["server", "staging"] }
+
+[lib]
+doctest = false

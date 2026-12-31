@@ -2945,16 +2945,17 @@ dependencies = [
  "stilra-display",
  "stilra-log",
  "stilra-login",
+ "stilra-microbench",
  "stilra-os-api",
- "stilra-scale",
  "stilra-sys",
  "stilra-sys-display",
  "stilra-sys-vulkan-api",
- "stilra-trace",
- "wayland-protocols",
  "wm-core-api",
  "wm-kms-api",
- "wm-output",
+ "wm-kms-heads",
+ "wm-kms-plan",
+ "wm-kms-scanout",
+ "wm-kms-timing",
  "wm-settings",
 ]
 
@@ -2963,6 +2964,57 @@ name = "wm-kms-api"
 version = "0.1.0"
 dependencies = [
  "stilra-display",
+]
+
+[[package]]
+name = "wm-kms-heads"
+version = "0.1.0"
+dependencies = [
+ "stilra-display",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-sys",
+ "stilra-sys-display",
+ "wm-output",
+]
+
+[[package]]
+name = "wm-kms-plan"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-display",
+ "stilra-log",
+ "stilra-scale",
+ "stilra-sys",
+ "stilra-sys-display",
+ "wm-core-api",
+ "wm-kms-heads",
+ "wm-kms-scanout",
+ "wm-kms-timing",
+ "wm-output",
+ "wm-settings",
+]
+
+[[package]]
+name = "wm-kms-scanout"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-sys-vulkan-api",
+ "wayland-protocols",
+ "wm-core-api",
+]
+
+[[package]]
+name = "wm-kms-timing"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-trace",
 ]
 
 [[package]]

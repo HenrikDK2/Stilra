@@ -254,7 +254,7 @@ fn format_list(formats: &[Format]) -> String {
 
     for format in formats {
         let fourcc = String::from_utf8_lossy(&format.fourcc);
-        let _ = write!(text, " {fourcc}:{:#x}", format.modifier);
+        write!(text, " {fourcc}:{:#x}", format.modifier).expect("write to string");
     }
 
     text

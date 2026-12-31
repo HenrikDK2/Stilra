@@ -41,6 +41,7 @@ impl Planner {
         self.cursor_generation != generation
     }
 
+    #[inline]
     pub fn software_cursor_moved(&self, rect: Rect) -> bool {
         self.current
             .is_some_and(|plan| plan.cursor == super::CursorPath::Compose)
@@ -91,6 +92,7 @@ impl Planner {
     }
 
     /// Refuse `(slot, format)` for `surface` only, leaving other surfaces unaffected.
+    #[inline]
     pub fn reject_surface(&mut self, slot: Slot, surface: u32, format: Format) {
         let entry = (slot, surface, format);
         if self.model.rejected_surfaces.contains(&entry) {
@@ -103,6 +105,7 @@ impl Planner {
     }
 
     /// Clears scoped refusals for `surface` after it attaches a new buffer.
+    #[inline]
     pub fn clear_surface_rejections(&mut self, surface: u32) {
         self.model
             .rejected_surfaces
@@ -117,6 +120,7 @@ impl Planner {
     }
 
     /// Retains a cursor plane refusal until cursor image, position, or modeset changes.
+    #[inline]
     pub fn refuse_cursor(&mut self, generation: u64, rect: Rect) {
         self.cursor_refused_for = Some((generation, rect));
         self.model.cursor_refused_frame = true;
@@ -124,6 +128,7 @@ impl Planner {
 
     /// Clears a prior cursor plane refusal once the cursor image or position changes,
     /// returning whether the cursor plane remains refused.
+    #[inline]
     pub fn sync_cursor_refusal(&mut self, generation: u64, rect: Rect) -> bool {
         if self
             .cursor_refused_for

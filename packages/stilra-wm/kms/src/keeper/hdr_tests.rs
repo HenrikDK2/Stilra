@@ -104,7 +104,12 @@ fn hdr_greeter_hands_off_from_already_hdr_connector_and_restores_sdr() {
         .apply_if_live(live, &mut desktop, &mut previous_metadata)
         .unwrap();
     assert!(previous_metadata.is_none());
-    assert_eq!(desktop.restore_values(), vec![(3, 0), (2, 0), (4, 8)]);
+    let restored: Vec<_> = desktop
+        .settings
+        .iter()
+        .map(|p| (p.id, p.previous))
+        .collect();
+    assert_eq!(restored, vec![(3, 0), (2, 0), (4, 8)]);
 }
 
 #[test]

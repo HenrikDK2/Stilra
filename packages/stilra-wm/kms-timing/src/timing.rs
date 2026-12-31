@@ -75,6 +75,7 @@ impl Timing {
         now.saturating_add(self.period - (now - taken) % self.period)
     }
 
+    #[inline]
     pub fn lead(&self) -> u64 {
         self.lead
             .as_ref()
@@ -82,6 +83,7 @@ impl Timing {
     }
 
     /// The repaint timer fired for `deadline`.
+    #[inline]
     pub fn wake(&mut self, deadline: u64) {
         self.armed = Some(deadline);
         self.expected = Some(match self.anchor {
@@ -95,12 +97,14 @@ impl Timing {
     }
 
     /// The timer was serviced at `now`, after the deadline it was set for.
+    #[inline]
     pub fn woke(&mut self, now: u64) {
         self.woke = now;
     }
 
     /// A frame without a render fence was submitted; its demand is how far past the
     /// deadline it ran.
+    #[inline]
     pub fn frame_done(&mut self, now: u64) {
         if let Some(deadline) = self.armed.take() {
             self.contended = false;
@@ -109,6 +113,7 @@ impl Timing {
     }
 
     /// A GPU frame was submitted; its demand is known once the render fence signals.
+    #[inline]
     pub fn compose_done(&mut self, now: u64) {
         if let Some(deadline) = self.armed.take() {
             self.gpu = Some(Composed {
@@ -120,6 +125,7 @@ impl Timing {
     }
 
     /// The render fence of the submitted GPU frame signalled at `now`.
+    #[inline]
     pub fn gpu_done(&mut self, now: u64) {
         self.gpu_done_measured(now, None, None);
     }
@@ -127,6 +133,7 @@ impl Timing {
     /// As `gpu_done`, but the time the frame sat waiting for clients' unfinished
     /// writes (`client_wait`: when the last such fence signalled) is not demand:
     /// a slow game frame must not lengthen the lead of every later frame.
+    #[inline]
     pub fn gpu_done_after(&mut self, now: u64, client_wait: Option<u64>) {
         self.gpu_done_measured(now, client_wait, None);
     }
@@ -134,6 +141,7 @@ impl Timing {
     /// As `gpu_done_after`, additionally excluding non-compositor GFX-ring queue wait
     /// either via an explicit on-GPU duration (`gpu_duration_ns`) or via the rolling
     /// compositor GPU baseline when transient contention spikes occur.
+    #[inline]
     pub fn gpu_done_measured(
         &mut self,
         now: u64,
@@ -163,6 +171,7 @@ impl Timing {
     }
 
     /// The repaint was a cursor-plane commit: nothing was composed to measure.
+    #[inline]
     pub fn cursor_only(&mut self) {
         self.armed = None;
         self.gpu = None;
@@ -188,6 +197,7 @@ impl Timing {
     /// frame's own compose or GPU time ran up to the blanking; a frame the
     /// compositor finished in time was held back by a client, GFX-ring contention
     /// or a buffer that was not ready.
+    #[inline]
     pub fn flip_landed(&mut self, timestamp: u64) {
         // The fence report never arrived (it signals before the flip); keep the CPU
         // part. The GPU time is unknown, so the frame still counts as self-caused.
@@ -222,6 +232,7 @@ impl Timing {
         self.lead.get_or_insert_with(Lead::new).push(demand, period);
     }
 
+    #[inline]
     pub fn observe(&mut self, timestamp: u64, variable: bool) {
         self.anchor = (!variable).then_some(timestamp);
         self.last_flip = Some(timestamp);
@@ -230,18 +241,21 @@ impl Timing {
 
     /// Clears pacing anchors after an asynchronous (tearing) flip that is not
     /// bound to vblank or VRR minimum-period pacing.
+    #[inline]
     pub fn clear_anchor(&mut self) {
         self.anchor = None;
         self.last_flip = None;
         self.variable = false;
     }
 
+    #[inline]
     pub fn observe_callback(&mut self, timestamp: u64) {
         if self.anchor.is_none_or(|anchor| timestamp > anchor) {
             self.observe(timestamp, false);
         }
     }
 
+    #[inline]
     pub fn observe_event(&mut self, event: &FlipEvent, variable: bool) {
         note_flip_event(event);
 
@@ -254,10 +268,12 @@ impl Timing {
 
     /// Repaint ahead of the next blanking (or VRR earliest flip), or immediately inside
     /// its lead window or once past the VRR minimum period.
+    #[inline]
     pub fn deadline(&self, now: u64) -> Option<u64> {
         self.deadline_with_lead(now, self.lead())
     }
 
+    #[inline]
     pub fn deadline_with_lead(&self, now: u64, lead_ns: u64) -> Option<u64> {
         if self.variable {
             return self.vrr_deadline_with_lead(now, None, lead_ns);
@@ -275,10 +291,12 @@ impl Timing {
     /// VRR repaint deadline: `max(last_flip + min_period_ns, commit_target_ns) - lead`.
     /// Returns `None` (start immediately) when `now` is already at or past
     /// `last_flip + min_period_ns` so late frames are never delayed.
+    #[inline]
     pub fn vrr_deadline(&self, now: u64, commit_target_ns: Option<u64>) -> Option<u64> {
         self.vrr_deadline_with_lead(now, commit_target_ns, self.lead())
     }
 
+    #[inline]
     pub fn vrr_deadline_with_lead(
         &self,
         now: u64,
@@ -299,6 +317,7 @@ impl Timing {
         (deadline > now).then_some(deadline)
     }
 
+    #[inline]
     pub fn next_vblank(&self, now: u64) -> u64 {
         if self.period == 0 {
             return now;
@@ -313,20 +332,24 @@ impl Timing {
         now.saturating_add(self.period - now.saturating_sub(anchor) % self.period)
     }
 
+    #[inline]
     pub fn predicted(&self) -> u64 {
         self.anchor
             .map_or(0, |_| self.next_vblank(stilra_sys::time::monotonic_ns()))
     }
 
+    #[inline]
     pub fn after_anchor(&self) -> Option<u64> {
         self.anchor.map(|anchor| anchor + self.period)
     }
 }
 
+#[inline]
 pub fn timestamp(event: &FlipEvent) -> u64 {
     u64::from(event.seconds) * 1_000_000_000 + u64::from(event.microseconds) * 1000
 }
 
+#[inline]
 pub fn note_flip_event(event: &FlipEvent) {
     if event.page_flip {
         stilra_trace::profile::instant!(

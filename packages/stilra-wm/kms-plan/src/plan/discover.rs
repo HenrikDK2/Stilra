@@ -64,6 +64,8 @@ impl Plan {
         wanted: &Wanted<'_>,
         mut open: impl FnMut(&Path) -> io::Result<Card>,
     ) -> Result<Option<Found>> {
+        let _stall = stilra_log::StallGuard::start("kms", "discover", 500);
+
         for node in device::cards()? {
             let named_elsewhere = opts
                 .card

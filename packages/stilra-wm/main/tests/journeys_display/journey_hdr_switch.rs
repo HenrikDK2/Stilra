@@ -12,7 +12,7 @@ const HDR_SWITCH: Meta = Meta {
     doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/stilra-wm/main/src/ctl",
-        "packages/stilra-wm/kms/src/plan",
+        "packages/stilra-wm/kms-plan/src/plan",
     ],
     replaces: "python journey hdr_cases.py switch (case hdr-switch) and \
                python journey hdr_metadata.py (case hdr-metadata); the `stilra` CLI \

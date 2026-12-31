@@ -1,9 +1,11 @@
 //! Plane discovery for the scanout: device planes of a CRTC and the `--dry-run` /
 //! `--kms-snapshot` reports of the plane model.
 use super::caps;
-use crate::plan::Result;
 
 use stilra_sys_display::drm;
+
+/// The same type as the planning crate's result.
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Reads every plane of `card` but the `taken` ones of other monitors, and models those of
 /// the CRTC at `pipe`.

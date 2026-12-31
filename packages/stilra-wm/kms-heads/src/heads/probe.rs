@@ -95,6 +95,7 @@ impl AsFd for Probe {
 }
 
 fn probe(card: &Card) -> io::Result<()> {
+    let _stall = stilra_log::StallGuard::start("kms", "monitor-probe", 2000);
     let mut outcome = Ok(());
 
     // One that fails says nothing about the others.
