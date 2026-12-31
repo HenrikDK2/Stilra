@@ -646,8 +646,7 @@ jobs:
             cargo nextest run --locked -p stilra-wm --test unit --no-capture -E "test(render::direct_source::tests)"
             cargo nextest run --locked --features stilra-sys/test-switches -p stilra-sys-vulkan -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-resources -p wm-gpu -p wm-buffer \
               --success-output immediate -E "
-              (binary_id(stilra-sys-vulkan) & (test(vk::effect_pool::tests::) | test(vk::commit_pool::tests::)
-                | test(vk::dmabuf_frame::tests)))
+              (binary_id(stilra-sys-vulkan) & test(vk::dmabuf_frame::tests))
               | (binary_id(stilra-sys-vulkan-memory) & test(commit_pool::tests::))
               | (binary_id(stilra-sys-vulkan-resources) & test(effect_pool::tests::))
               | (binary_id(wm-gpu) & test(capture::tests)) | binary_id(wm-gpu::readback)

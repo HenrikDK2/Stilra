@@ -41,6 +41,7 @@ members = [
     "packages/stilra-wm/kms/api",
     "packages/stilra-wm/profile-report/api",
     "packages/stilra-wm/profile-memory",
+    "packages/stilra-wm/portal-picker/ui",
     "packages/stilra-wm/profile-report/memory",
     "packages/stilra-wm/session/api",
     "tools/bench",
