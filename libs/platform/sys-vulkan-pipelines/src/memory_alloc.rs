@@ -61,6 +61,7 @@ impl QuadPipelines {
                 "vkAllocateMemory",
             )?
         };
+
         alloc_tag::record(memory, category, &requirements);
         Ok(memory)
     }

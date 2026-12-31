@@ -34,6 +34,7 @@ fn vulkan_hot_paths_allocate_nothing() {
     let Some(mut submit) = bench_api::Submit::open() else {
         return eprintln!("skipped: no Vulkan device");
     };
+
     let submits = count_allocs(|| {
         for _ in 0..64 {
             assert!(submit.step().is_some());

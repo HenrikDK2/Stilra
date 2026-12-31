@@ -255,6 +255,7 @@ mod tests {
             eprintln!("skipped: no Vulkan device");
             return;
         };
+
         let graphics = Rc::new(crate::QuadPipelines::new(Rc::new(device)).unwrap());
         let mut copies = CommitCopies::default();
         for size in [8, 4, 1, 2].map(|size| size * GRANULE) {
@@ -293,6 +294,7 @@ mod tests {
             eprintln!("skipped: no Vulkan device");
             return;
         };
+
         let graphics = Rc::new(crate::QuadPipelines::new(Rc::new(device)).unwrap());
         let mut copies = CommitCopies::default();
 

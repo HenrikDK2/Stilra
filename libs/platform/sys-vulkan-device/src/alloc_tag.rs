@@ -95,12 +95,19 @@ impl Hasher for HandleHasher {
     }
 }
 
+/// An allocation whose handle the driver has handed out again.
+struct Shadowed {
+    handle: usize,
+    category: Category,
+    size: usize,
+}
+
 /// Live allocations by handle, so a free is one lookup however many are live.
 struct Live {
     by_handle: HashMap<usize, (Category, usize), BuildHasherDefault<HandleHasher>>,
     /// Earlier allocations whose handle was handed out again while they lived. Vulkan allows
     /// equal non-dispatchable handles, so keep their bytes until their own free.
-    shadowed: Vec<(usize, Category, usize)>,
+    shadowed: Vec<Shadowed>,
 }
 
 /// Counters per category plus the handle table that lets frees find their category.
@@ -144,7 +151,11 @@ impl Ledger {
         }
         let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((category, size)) = live.by_handle.insert(handle, (category, size)) {
-            live.shadowed.push((handle, category, size));
+            live.shadowed.push(Shadowed {
+                handle,
+                category,
+                size,
+            });
         }
         self.slots[category as usize].add(size, alignment);
         self.slots[TOTAL].add(size, alignment);
@@ -152,14 +163,18 @@ impl Ledger {
 
     pub fn release(&self, handle: usize) {
         let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
-        let shadowed = live.shadowed.iter().position(|entry| entry.0 == handle);
+        let shadowed = live
+            .shadowed
+            .iter()
+            .position(|entry| entry.handle == handle);
         let freed = match shadowed {
             Some(at) => {
-                let (_, category, size) = live.shadowed.swap_remove(at);
+                let Shadowed { category, size, .. } = live.shadowed.swap_remove(at);
                 Some((category, size))
             }
             None => live.by_handle.remove(&handle),
         };
+
         if let Some((category, size)) = freed {
             self.slots[category as usize].sub(size);
             self.slots[TOTAL].sub(size);
