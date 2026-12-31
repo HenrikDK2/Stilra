@@ -13,7 +13,10 @@ struct PhysicalKeys {
 static KEYS: LazyLock<PhysicalKeys> = LazyLock::new(|| {
     let mut names = HashMap::new();
     let mut codes = HashMap::new();
-    let map = Keymap::parse(US_XKB).expect("bundled US layout");
+    let Ok(map) = Keymap::parse(US_XKB) else {
+        stilra_log::error!("portal-picker", "bundled US layout does not parse");
+        return PhysicalKeys { names, codes };
+    };
 
     // Prefer unshifted names, but resolve shifted punctuation and keypad aliases too.
     for mask in [
@@ -42,8 +45,9 @@ static KEYS: LazyLock<PhysicalKeys> = LazyLock::new(|| {
     for number in 13..=24 {
         codes.insert(keysyms::F1 + number - 1, 183 + number - 13);
     }
-    let mic_mute = keysyms::from_name("XF86AudioMicMute").expect("known keysym");
-    codes.insert(mic_mute, 248);
+    if let Some(mic_mute) = keysyms::from_name("XF86AudioMicMute") {
+        codes.insert(mic_mute, 248);
+    }
     PhysicalKeys { names, codes }
 });
 

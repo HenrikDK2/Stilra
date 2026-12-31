@@ -134,7 +134,7 @@ impl Host {
             request
                 .object
                 .answer(stilra_share_protocol::client::wm_share_consent_v1::Answer::Deny);
-            let _ = link.connection.flush();
+            crate::surface::flush(&link.connection);
             return;
         };
 
@@ -155,7 +155,7 @@ impl Host {
             stilra_sys::time::instant()
                 + Duration::from_millis(crate::consent::ARM_MS) / time_scale(),
         );
-        let _ = link.connection.flush();
+        crate::surface::flush(&link.connection);
         self.schedule();
     }
 

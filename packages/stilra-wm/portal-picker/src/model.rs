@@ -106,15 +106,10 @@ pub const STREAM_SIZES: [&str; 4] = ["Auto", "Native", "Half", "1080p"];
 
 pub use super::settings::Settings;
 
-/// A window card as the grid shows it.
-#[derive(Clone, Copy, Debug)]
-pub struct Card<'a> {
-    pub toplevel: &'a Toplevel,
-    pub asking: bool,
-}
-
 pub struct Model {
     pub context: Context,
+    /// Dialog title, built once: `context` does not change while open.
+    pub heading: String,
     pub tab: Tab,
     pub choice: Option<Choice>,
     pub zone: Zone,
@@ -142,9 +137,15 @@ pub struct Model {
 
 impl Model {
     pub fn new(context: Context) -> Self {
+        let heading = match context.purpose {
+            Purpose::Screenshot => "Choose what to capture".to_owned(),
+            Purpose::ScreenCast => format!("Share with {}", context.app_label()),
+        };
+
         Self {
             tab: context.first_tab(),
             context,
+            heading,
             choice: None,
             zone: Zone::Grid,
             navigation: super::ui::input::Navigation::Pointer,
@@ -165,18 +166,16 @@ impl Model {
         }
     }
 
-    pub fn cards<'a>(&self, catalog: &'a Catalog) -> Vec<Card<'a>> {
-        self.order(catalog)
-            .iter()
-            .map(|&i| {
-                let toplevel = &catalog.toplevels()[i];
-                Card {
-                    toplevel,
-                    asking: !self.context.app_id.is_empty()
-                        && toplevel.app_id == self.context.app_id,
-                }
-            })
-            .collect()
+    pub fn cards<'a>(&self, catalog: &'a Catalog) -> Cards<'a> {
+        Cards {
+            indices: self.order(catalog),
+            toplevels: catalog.toplevels(),
+        }
+    }
+
+    /// Whether `toplevel` belongs to the app that opened the picker.
+    pub fn asking(&self, toplevel: &Toplevel) -> bool {
+        !self.context.app_id.is_empty() && toplevel.app_id == self.context.app_id
     }
 
     /// Windows hidden by exclude rules (counted only when nothing else lists).
@@ -259,10 +258,10 @@ impl Model {
                 .cards(catalog)
                 .iter()
                 .enumerate()
-                .find(|(_, card)| !card.toplevel.excluded())
-                .map(|(index, card)| {
+                .find(|(_, top)| !top.excluded())
+                .map(|(index, top)| {
                     self.focus = index;
-                    Choice::Window(card.toplevel.handle)
+                    Choice::Window(top.handle)
                 }),
             _ => self.item_choice(catalog, 0),
         };
@@ -317,25 +316,25 @@ impl EmptyAction {
     }
 }
 
+mod cards;
 mod filter;
+
+pub use cards::Cards;
 
 #[cfg(test)]
 mod tests;
 
 impl Model {
     /// Buttons the Windows tab offers when its grid is empty.
-    pub fn empty_actions(&self) -> Vec<EmptyAction> {
-        let mut actions = Vec::new();
+    pub fn empty_actions(&self) -> &'static [EmptyAction] {
+        use EmptyAction::{ClearFilter, DrawRegion, ShareScreen};
 
-        if !self.filter.is_empty() {
-            actions.push(EmptyAction::ClearFilter);
+        match (!self.filter.is_empty(), self.context.allows(Tab::Screens)) {
+            (true, true) => &[ClearFilter, ShareScreen, DrawRegion],
+            (true, false) => &[ClearFilter],
+            (false, true) => &[ShareScreen, DrawRegion],
+            (false, false) => &[],
         }
-
-        if self.context.allows(Tab::Screens) {
-            actions.extend([EmptyAction::ShareScreen, EmptyAction::DrawRegion]);
-        }
-
-        actions
     }
 
     /// Text of the empty Windows grid.

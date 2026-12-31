@@ -77,15 +77,8 @@ pub fn paint(brush: &mut Brush, view: &View<'_>) {
 
 fn header(brush: &mut Brush, view: &View<'_>) {
     let layout = view.layout;
-    let context = &view.model.context;
-
-    let title = match context.purpose {
-        Purpose::Screenshot => "Choose what to capture".to_owned(),
-        Purpose::ScreenCast => format!("Share with {}", context.app_label()),
-    };
-
     let ink = brush.theme.text1;
-    brush.label_left(&title, Modal::TITLE, layout.title, ink);
+    brush.label_left(&view.model.heading, Modal::TITLE, layout.title, ink);
 
     for (index, tab) in Tab::ALL.into_iter().enumerate() {
         if let Some(area) = layout.tabs[index] {

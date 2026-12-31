@@ -58,20 +58,19 @@ impl Model {
                 app_id, title_glob, ..
             } => {
                 let cards = self.cards(catalog);
-                let Some((index, card)) = cards
+                let Some((index, top)) = cards
                     .iter()
                     .enumerate()
-                    .filter(|(_, card)| {
-                        let top = card.toplevel;
+                    .filter(|(_, top)| {
                         !top.excluded()
                             && top.app_id == app_id
                             && crate::glob::glob_matches(&title_glob, &top.title)
                     })
-                    .max_by_key(|(_, card)| card.toplevel.focus_serial)
+                    .max_by_key(|(_, top)| top.focus_serial)
                 else {
                     return;
                 };
-                (Tab::Windows, Choice::Window(card.toplevel.handle), index)
+                (Tab::Windows, Choice::Window(top.handle), index)
             }
             Source::Output { name } => {
                 let focus = catalog

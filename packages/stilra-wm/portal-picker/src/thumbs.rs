@@ -233,7 +233,15 @@ impl Dispatch<WmSharePoolV1, Subject> for State {
                     return;
                 }
 
-                let Ok(pixels) = SlotPixels::map(&fd, offset, stride, size, MAX_SLOT_BYTES) else {
+                let Ok(pixels) = SlotPixels::map(&fd, offset, stride, size, MAX_SLOT_BYTES)
+                    .inspect_err(|error| {
+                        stilra_log::warn!(
+                            "portal-picker",
+                            error = error,
+                            "thumbnail slot unmapped"
+                        );
+                    })
+                else {
                     return;
                 };
 

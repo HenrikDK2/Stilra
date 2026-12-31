@@ -20,7 +20,7 @@ use super::{
     model::{Context, Model, Purpose},
     region_ui::RegionUi,
     session::State,
-    surface::{Kind, Surface},
+    surface::{Kind, Surface, flush},
 };
 
 use crate::source::Source;
@@ -125,12 +125,20 @@ pub struct Host {
 
 impl Host {
     pub fn new() -> Self {
-        let timer = Timer::new().ok();
-        let field_wake = Poll::new().ok().filter(|poll| {
-            timer
-                .as_ref()
-                .is_none_or(|timer| timer.watch(poll, 0).is_ok())
-        });
+        let timer = Timer::new()
+            .inspect_err(|error| {
+                stilra_log::warn!("portal-picker", error = error, "no picker timer");
+            })
+            .ok();
+        let field_wake = Poll::new()
+            .and_then(|poll| match &timer {
+                Some(timer) => timer.watch(&poll, 0).map(|()| poll),
+                None => Ok(poll),
+            })
+            .inspect_err(|error| {
+                stilra_log::warn!("portal-picker", error = error, "no picker wake poll");
+            })
+            .ok();
 
         Self {
             link: None,
@@ -230,7 +238,7 @@ impl Host {
             let queue = link.queue.handle();
 
             self.registry = Some(link.connection.display().get_registry(&queue, ()));
-            let _ = link.connection.flush();
+            flush(&link.connection);
         }
     }
 
@@ -308,7 +316,7 @@ impl Host {
             color_surface,
             color_reported: false,
         });
-        let _ = link.connection.flush();
+        flush(&link.connection);
     }
 
     /// Closes every overlay and stops thumbnails; no outcome.
@@ -325,7 +333,7 @@ impl Host {
             link.state.feed.catalog = Default::default();
             link.state.feed.seen = false;
             link.state.entered.clear();
-            let _ = link.connection.flush();
+            flush(&link.connection);
         }
 
         self.schedule();

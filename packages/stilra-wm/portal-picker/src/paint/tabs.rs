@@ -27,7 +27,9 @@ pub fn windows(brush: &mut Brush, view: &View<'_>) {
     let tiles = ListView::new(layout.grid, cards.len()).position(layout.scroll, None);
 
     for (index, rect) in tiles.visible_cells() {
-        let top = cards[index].toplevel;
+        let Some(top) = cards.get(index) else {
+            continue;
+        };
         let subject = Subject::Window(top.handle);
         let mut tile = PreviewTile::new(rect, &top.title);
 
@@ -157,8 +159,7 @@ pub fn metadata(brush: &mut Brush, view: &View<'_>) {
     let (title, detail) = match view.model.tab {
         crate::model::Tab::Windows => {
             let cards = view.model.cards(view.catalog);
-            let Some(card) = cards.get(index) else { return };
-            let top = card.toplevel;
+            let Some(top) = cards.get(index) else { return };
 
             let info = if top.excluded() {
                 format!("Hidden by {}", top.excluded_by)
@@ -169,7 +170,7 @@ pub fn metadata(brush: &mut Brush, view: &View<'_>) {
                     String::new()
                 };
 
-                let status = if card.asking {
+                let status = if view.model.asking(top) {
                     "App asking"
                 } else {
                     top.state.tag()

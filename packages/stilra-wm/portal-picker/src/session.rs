@@ -208,6 +208,9 @@ impl Dispatch<WlRegistry, ()> for State {
                         seat,
                         queue,
                     )
+                    .inspect_err(|error| {
+                        stilra_log::warn!("portal-picker", error = error, "no text clipboard");
+                    })
                     .ok();
                 }
             }

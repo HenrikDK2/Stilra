@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 //! Seam between ScreenCast Start and the picker UI (slice S11).
 //!
 //! `Host` is the real picker (overlay surfaces on wm's private connection).
@@ -20,6 +21,8 @@ use stilra_color::Rgba;
 use stilra_image_api::Image;
 
 mod access;
+#[doc(hidden)]
+pub mod bench_api;
 mod bind;
 mod color_ui;
 mod consent;

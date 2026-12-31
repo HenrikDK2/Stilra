@@ -2982,6 +2982,8 @@ dependencies = [
  "stilra-config",
  "stilra-image-api",
  "stilra-keymap",
+ "stilra-log",
+ "stilra-microbench",
  "stilra-os-api",
  "stilra-share-protocol",
  "stilra-sys",
