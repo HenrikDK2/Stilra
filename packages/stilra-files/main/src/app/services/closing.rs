@@ -11,10 +11,12 @@ impl App {
         let waiting_for_flash = self.finish_flash_on_close();
         let operations = self.finish_operations_on_close(now);
         let thumbnails = self.finish_thumbnails_on_close(now);
+        let size_cache = self.finish_size_cache_on_close(now);
         let bookmarks = self.finish_bookmarks_on_close(now);
         if let Some(due) = operations
             .into_iter()
             .chain(thumbnails)
+            .chain(size_cache)
             .chain(bookmarks)
             .min()
         {

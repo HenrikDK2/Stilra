@@ -100,9 +100,9 @@ pub enum Task {
     Clipboard(Clipboard, Request),
     TimeZone,
     PrepareText(String, String, &'static str, Style),
-    /// Lists a folder in the order its view will ask for.
-    List(PathBuf, Sort),
-    /// Lists with metadata and remembered folder sizes, for a size-sorted view.
+    /// Lists a folder in the order its view will ask for, stat'ing up to the inline limit.
+    List(PathBuf, listing::Sizing, Sort),
+    /// Lists with full metadata and remembered folder sizes, for a size-sorted view.
     ListSized(PathBuf, listing::Sizing, Sort),
     RememberFolder(PathBuf),
     ExpandPath(PathBuf, PathQuery),
@@ -118,6 +118,8 @@ pub enum Task {
     NetworkList(network::Request),
     Thumbnail(thumb::Request),
     FlushThumbnails,
+    LoadSizeCache(PathBuf),
+    SaveSizeCache(PathBuf, crate::folder_size::CachedFolders),
     MeasureSources(u64, Vec<PathBuf>),
 }
 
@@ -140,7 +142,7 @@ pub enum Loaded {
     FileSymbols(stilra_icons_themes::FileSymbols),
     TileSymbols(stilra_icons_themes::FileSymbols),
     FileTypes(Vec<TypeArt>, Need),
-    Listed(io::Result<Entries>, Option<WatchId>),
+    Listed(io::Result<Entries>, Option<WatchId>, bool),
     FolderRemembered,
     PathExpanded(PathBuf, PathQuery),
     Completed(io::Result<Option<PathBuf>>, PathQuery),
@@ -156,6 +158,8 @@ pub enum Loaded {
     NetworkList(network::Location, io::Result<Vec<network::Entry>>),
     Thumbnail(u64, thumb::Result),
     ThumbnailsFlushed(io::Result<()>),
+    SizeCacheLoaded(Option<crate::folder_size::CachedFolders>),
+    SizeCacheSaved(io::Result<()>),
     SourcesMeasured(u64, Option<u64>),
 }
 
@@ -178,11 +182,17 @@ fn resolve_file_action(path: &Path, archive_only: bool) -> FileAction {
 }
 
 /// Sorting a huge folder here keeps the window responsive.
-fn ordered(listing: io::Result<Entries>, sort: Sort) -> io::Result<Entries> {
-    listing.map(|mut entries| {
-        entries.order(sort);
-        entries
-    })
+fn ordered_complete(
+    listing: io::Result<(Entries, bool)>,
+    sort: Sort,
+) -> (io::Result<Entries>, bool) {
+    match listing {
+        Ok((mut entries, complete)) => {
+            entries.order(sort);
+            (Ok(entries), complete)
+        }
+        Err(error) => (Err(error), false),
+    }
 }
 
 impl Task {
@@ -234,16 +244,26 @@ impl Task {
                 )
             }),
             Self::FlushThumbnails => Loaded::ThumbnailsFlushed(thumbnails.lock().unwrap().flush()),
-            Self::List(path, sort) => {
+            Self::LoadSizeCache(path) => {
+                Loaded::SizeCacheLoaded(crate::folder_size::load_cache(&path))
+            }
+            Self::SaveSizeCache(path, folders) => {
+                Loaded::SizeCacheSaved(crate::folder_size::save_cache(&path, &folders))
+            }
+            Self::List(path, sizing, sort) => {
                 let id = watch.add(&path).ok();
                 profile.measure("service:files-enumerate", || {
-                    Loaded::Listed(ordered(listing::list(&path), sort), id)
+                    let (entries, complete) =
+                        ordered_complete(listing::list_with_sizes(&path, &sizing), sort);
+                    Loaded::Listed(entries, id, complete)
                 })
             }
             Self::ListSized(path, sizing, sort) => {
                 let id = watch.add(&path).ok();
                 profile.measure("service:files-enumerate", || {
-                    Loaded::Listed(ordered(listing::list_sized(&path, &sizing), sort), id)
+                    let (entries, complete) =
+                        ordered_complete(listing::list_sized_complete(&path, &sizing), sort);
+                    Loaded::Listed(entries, id, complete)
                 })
             }
             Self::RememberFolder(path) => {

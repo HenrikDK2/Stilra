@@ -43,3 +43,8 @@ harness = false
 [[bench]]
 name = "thumbs"
 harness = false
+
+[[bench]]
+name = "folder_size"
+harness = false
+

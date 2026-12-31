@@ -89,7 +89,11 @@ impl App {
                 self.sharing_reply(token, path, *action, *result);
             }
             Reply::Property(token, reply) => self.property_reply(token, reply),
-            Reply::FolderSize(bytes) => self.folder_sized(bytes),
+            Reply::FolderSizes(replies) => {
+                for reply in replies {
+                    self.folder_sized(reply);
+                }
+            }
             Reply::Video(result) => self.video_reply(result),
             Reply::Tile(slot, token, result) => self.thumbnail_reply(slot, token, result),
             Reply::Icons(loaded) => self.loaded(0, loaded),
@@ -135,6 +139,8 @@ impl App {
             Loaded::Clipboard(result) => self.clipboard_reply(token, result),
             Loaded::Thumbnail(token, result) => self.thumbnail_reply(0, token, result),
             Loaded::ThumbnailsFlushed(result) => self.thumbnails_flushed(result),
+            Loaded::SizeCacheLoaded(loaded) => self.size_cache_loaded(loaded),
+            Loaded::SizeCacheSaved(result) => self.size_cache_saved(result),
             Loaded::TimeZone(Some(zone)) => {
                 self.zone = zone;
                 self.damage.add(self.layout.list.area());
@@ -152,9 +158,9 @@ impl App {
             icons @ (Loaded::FileSymbols(_) | Loaded::TileSymbols(_) | Loaded::FileTypes(..)) => {
                 self.icons_loaded(icons)
             }
-            Loaded::Listed(result, watch) => {
+            Loaded::Listed(result, watch, metadata_complete) => {
                 stilra_app::profiling::phase("startup:listed");
-                self.listed(token, result, watch);
+                self.listed(token, result, watch, metadata_complete);
             }
             Loaded::PathExpanded(path, query) if token == self.navigation.generation => {
                 self.path_expanded(path, query)

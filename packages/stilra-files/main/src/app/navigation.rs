@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use files_core::{Column, Entries, History};
+use files_core::{Column, Entries, EntryId, History};
 use files_ops::{lanes::Priority, listing::Sizing, loader::Task};
 use stilra_sys::{
     inotify::{DirectoryEvent, WatchId},
@@ -50,6 +50,8 @@ pub(super) struct Navigation {
     metadata_start: u64,
     /// Dirty names stay owned until their reply, including across an interrupted visit.
     inflight_changes: BTreeSet<OsString>,
+    /// Visible rows already queued for priority metadata during a huge-folder scan.
+    visible_metadata_sent: HashSet<EntryId>,
     pub(super) retired: HashSet<WatchId>,
     during_listing: missed::Missed,
 }
@@ -81,9 +83,16 @@ impl Navigation {
             size_settled: false,
             metadata_start: 0,
             inflight_changes: BTreeSet::new(),
+            visible_metadata_sent: HashSet::new(),
             retired: HashSet::new(),
             during_listing: missed::Missed::default(),
         }
+    }
+
+    pub fn with_disk_cache(path: PathBuf) -> Self {
+        let mut navigation = Self::new(path);
+        navigation.size_cache.attach_disk();
+        navigation
     }
 
     fn begin(&mut self, generation: u64, mut visit: Visit) {
@@ -160,16 +169,13 @@ impl App {
         let device = self.mounts.device(&path);
         let sized = self.settings.sort.column == Column::Size;
 
+        let sizing = Sizing {
+            known: self.navigation.size_cache.known(&path),
+        };
         let task = if sized {
-            Task::ListSized(
-                path.clone(),
-                Sizing {
-                    known: self.navigation.size_cache.known(&path),
-                },
-                self.settings.sort,
-            )
+            Task::ListSized(path.clone(), sizing, self.settings.sort)
         } else {
-            Task::List(path.clone(), self.settings.sort)
+            Task::List(path.clone(), sizing, self.settings.sort)
         };
 
         let queued = self.lanes.load(next, device, Priority::Listing, task);
@@ -185,12 +191,15 @@ impl App {
         }
         self.lanes.cancel(self.navigation.generation);
         self.cancel_path_search();
+        self.queue_size_cache_load();
         if !matches!(direction, Direction::Reload) {
             let current = self.navigation.history.path();
             self.navigation
                 .size_cache
                 .remember(current, self.search.folder_entries(&self.list.entries));
         }
+
+        self.queue_size_cache_save();
 
         self.navigation.begin(
             next,
@@ -231,10 +240,11 @@ impl App {
         generation: u64,
         result: std::io::Result<Entries>,
         watch: Option<WatchId>,
+        metadata_complete: bool,
     ) {
         match self.navigation.complete_listing(generation, result) {
             Ok(Some((visit, entries))) => {
-                self.install_listing(visit, entries, watch);
+                self.install_listing(visit, entries, watch, metadata_complete);
             }
             Ok(None) => {
                 self.navigation.retired.extend(watch);
@@ -265,7 +275,13 @@ impl App {
             });
     }
 
-    fn install_listing(&mut self, visit: Visit, mut entries: Entries, watch: Option<WatchId>) {
+    fn install_listing(
+        &mut self,
+        visit: Visit,
+        mut entries: Entries,
+        watch: Option<WatchId>,
+        metadata_complete: bool,
+    ) {
         self.restore_folder_view();
         let reload = matches!(visit.direction, Direction::Reload) && visit.path == self.current();
         if reload {
@@ -288,6 +304,7 @@ impl App {
 
         self.navigation.show(visit);
         self.navigation.catch_up();
+        self.navigation.visible_metadata_sent.clear();
         self.dismiss_name();
         self.list.reset_for_visit(entries, reload);
         self.queue_file_types();
@@ -299,8 +316,13 @@ impl App {
         self.apply_filter();
         self.drop_layout_changed();
         self.pending_list_trace = Some(time);
-        self.navigation.metadata = Some(0);
         self.navigation.metadata_start = time;
+        self.navigation.metadata = (!metadata_complete).then_some(0);
+
+        if metadata_complete {
+            self.metadata_complete();
+        }
+
         self.status.clear();
         self.started = true;
         self.invalidate();

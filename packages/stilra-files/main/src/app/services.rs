@@ -113,7 +113,7 @@ pub(super) fn window(
         mounts: Default::default(),
         list: Default::default(),
         thumbnails: Default::default(),
-        navigation: Navigation::new(path.clone()),
+        navigation: Navigation::with_disk_cache(path.clone()),
         network: Default::default(),
         pathbar: Default::default(),
         input: Default::default(),

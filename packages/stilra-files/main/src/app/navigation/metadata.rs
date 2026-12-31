@@ -1,6 +1,6 @@
 use std::ffi::OsString;
 
-use files_core::{Column, Entries};
+use files_core::{Column, Entries, EntryId};
 use files_ops::{lanes::Priority, listing::Metadata, loader::Task};
 use stilra_sys::time::monotonic_ns;
 
@@ -8,41 +8,90 @@ use super::{App, BATCH, Direction, Navigation};
 
 mod apply;
 
+fn needs_metadata(entries: &Entries, id: EntryId) -> bool {
+    if entries.modified(id).is_some() {
+        return false;
+    }
+    entries.kind(id).is_some_and(files_core::Kind::is_directory) || entries.size(id).is_none()
+}
+
 impl Navigation {
+    #[cfg(test)]
     fn submit_metadata(
         &mut self,
         entries: &Entries,
         submit: impl FnOnce(Vec<OsString>, bool) -> bool,
     ) -> Option<bool> {
-        let dirty = !self.changed.is_empty();
-        let (names, next) = if dirty {
-            (self.changed.iter().cloned().collect(), self.metadata)
-        } else {
-            let start = self.metadata?;
-            let mut scanned = entries.indexed_from(start);
-            let names: Vec<_> = scanned
-                .by_ref()
-                .take(BATCH)
-                .filter_map(|(_, id)| entries.name(id).map(OsString::from))
-                .collect();
-            (names, scanned.next().map(|(index, _)| index))
-        };
+        self.submit_metadata_visible(entries, &[], |names, dirty, _| submit(names, dirty))
+    }
+
+    pub(super) fn submit_metadata_visible(
+        &mut self,
+        entries: &Entries,
+        visible: &[EntryId],
+        submit: impl FnOnce(Vec<OsString>, bool, Priority) -> bool,
+    ) -> Option<bool> {
+        if !self.changed.is_empty() {
+            let names: Vec<_> = self.changed.iter().cloned().collect();
+            if !submit(names, true, Priority::Visible) {
+                return None;
+            }
+
+            self.inflight_changes = std::mem::take(&mut self.changed);
+            self.inflight_metadata = true;
+            return Some(true);
+        }
+
+        let start = self.metadata?;
+        let mut visible_ids = Vec::new();
+        let mut visible_names = Vec::new();
+
+        for &id in visible {
+            if visible_names.len() >= BATCH {
+                break;
+            }
+
+            if needs_metadata(entries, id)
+                && !self.visible_metadata_sent.contains(&id)
+                && let Some(name) = entries.name(id)
+            {
+                visible_ids.push(id);
+                visible_names.push(OsString::from(name));
+            }
+        }
+
+        if !visible_names.is_empty() {
+            if !submit(visible_names, false, Priority::Visible) {
+                return None;
+            }
+
+            self.visible_metadata_sent.extend(visible_ids);
+            self.inflight_metadata = true;
+            return Some(false);
+        }
+
+        let mut scanned = entries
+            .indexed_from(start)
+            .filter(|&(_, id)| needs_metadata(entries, id));
+        let names: Vec<_> = scanned
+            .by_ref()
+            .take(BATCH)
+            .filter_map(|(_, id)| entries.name(id).map(OsString::from))
+            .collect();
+        let next = scanned.next().map(|(index, _)| index);
 
         if names.is_empty() {
             self.metadata = next;
             return None;
         }
-        if !submit(names, dirty) {
+
+        if !submit(names, false, Priority::Metadata) {
             return None;
         }
 
-        if dirty {
-            self.inflight_changes = std::mem::take(&mut self.changed);
-        } else {
-            self.metadata = next;
-        }
+        self.metadata = next;
         self.inflight_metadata = true;
-        Some(dirty)
+        Some(false)
     }
 
     // A size-sorted listing already read metadata. Keep the refresh for
@@ -69,7 +118,7 @@ impl Navigation {
 
     // A reload can reuse the same path and file names. Only the current
     // batch can release this generation's slot or update its displayed rows.
-    fn finish_metadata(&mut self, generation: u64) -> bool {
+    pub(super) fn finish_metadata(&mut self, generation: u64) -> bool {
         if generation != self.generation || !self.inflight_metadata {
             return false;
         }
@@ -82,6 +131,7 @@ impl Navigation {
         if self.inflight_metadata && self.inflight_changes.is_empty() {
             // The cursor already passed the batch whose reply is now stale.
             self.metadata = Some(0);
+            self.visible_metadata_sent.clear();
         }
         for name in std::mem::take(&mut self.inflight_changes) {
             if self.changed.len() < BATCH {
@@ -115,25 +165,27 @@ impl App {
         let device = self.mounts.device(&path);
         let generation = self.navigation.generation;
         let scanning = self.navigation.metadata.is_some();
+        let rows = self.list.entries.visible();
+        let range = self.layout.list.visible(rows.len(), self.list.scroll);
+        let visible = &rows[range];
         let lanes = &mut self.lanes;
-        let submitted = self
-            .navigation
-            .submit_metadata(&self.list.entries, |names, dirty| {
-                lanes.load(
-                    generation,
-                    device,
-                    if dirty {
-                        Priority::Visible
-                    } else {
-                        Priority::Metadata
-                    },
-                    Task::Metadata(path, names),
-                )
-            });
+        let submitted = self.navigation.submit_metadata_visible(
+            &self.list.entries,
+            visible,
+            |names, _dirty, priority| {
+                lanes.load(generation, device, priority, Task::Metadata(path, names))
+            },
+        );
 
         if let Some(dirty) = submitted {
             self.metadata_for_change = dirty;
         } else if scanning && self.navigation.metadata.is_none() {
+            if matches!(self.settings.sort.column, Column::Size | Column::Modified) {
+                let focus = crate::app::filter::Focus::capture(&self.list);
+                self.apply_filter_preserving(focus);
+                self.damage.add(self.layout.list.area());
+            }
+
             self.metadata_complete();
         }
     }
@@ -254,7 +306,7 @@ impl App {
         }
     }
 
-    fn metadata_complete(&self) {
+    pub(super) fn metadata_complete(&self) {
         self.trace.emit(format_args!(
             "files-metadata n={} ns={}",
             self.list.entries.len(),

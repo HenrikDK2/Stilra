@@ -8,6 +8,8 @@ use std::{
     os::{fd::AsRawFd, fd::BorrowedFd, unix::ffi::OsStrExt},
 };
 
+pub mod walk;
+
 use crate::{
     fs::{RawStatx, raw_statx},
     syscall::check,

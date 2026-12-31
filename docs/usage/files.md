@@ -6,7 +6,7 @@
 
 ## Selection and views
 
-**Ctrl+1** Details, **Ctrl+2** Grid. [Select](../contracts/files.md#existing-behavior) with Ctrl-click, Shift or dragging. Footer totals selection. In Details, dropping outside Name targets this folder. Right-click headers/pathbar for actions. **Ctrl+H** hidden files. **Ctrl+scroll** zoom. Type or press **Ctrl+F** to search recursively by name, path segments, acronyms or launcher metadata, ranked with visited-path frecency. Results show parent folders; **Esc** restores the folder. Pickers filter locally. **Tab** completes paths.
+**Ctrl+1** Details, **Ctrl+2** Grid. [Select](../contracts/files.md#existing-behavior) with Ctrl-click, Shift or drag. Footer totals selection. Details shows item and cached folder sizes immediately; visible folders measure concurrently. Dropping outside Name targets this folder. Right-click headers/pathbar for actions. **Ctrl+H** hidden files. **Ctrl+scroll** zoom. Type or **Ctrl+F** searches recursively by name, path, acronym or launcher metadata, ranked by frecency. Results show parents; **Esc** restores. Pickers filter locally. **Tab** completes paths.
 
 ## Navigation and devices
 

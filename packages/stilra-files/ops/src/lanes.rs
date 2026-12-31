@@ -15,6 +15,7 @@ use stilra_sys::inotify::DirectoryWatch;
 
 use crate::{
     fileops::{Engine, Job as Operation, Notice},
+    folder_size::{FolderSizePool, FolderSizeReply, FolderSizeRequest},
     loader::{IconTask, Loaded, Task},
     properties::{Edit, Edited, Properties, PropertyLease, PropertyWatch},
     thumb::Loader as Thumbnails,
@@ -55,7 +56,7 @@ pub enum Reply {
     DefaultSaved(io::Result<()>),
     Operation(Box<Operation>, Notice),
     Property(u64, PropertyReply),
-    FolderSize(Option<u64>),
+    FolderSizes(Vec<FolderSizeReply>),
     Video(crate::thumb::Result),
     /// An image tile from the parallel decoder lane of the request's slot.
     Tile(usize, u64, crate::thumb::Result),
@@ -103,7 +104,6 @@ enum Work {
 
 type LoaderTask = (Task, profiling::Request);
 type LoaderLane = Lane<Job<LoaderTask, Device>>;
-type FolderSizeRequest = (PathBuf, Arc<AtomicBool>);
 
 pub struct Lanes {
     sharing: sharing::Sharing,
@@ -113,7 +113,7 @@ pub struct Lanes {
     loaders: PriorityLanes<LoaderTask, Device>,
     operations: Lane<Work>,
     properties: Lane<(u64, PropertyTask)>,
-    folder_sizes: Option<Lane<FolderSizeRequest>>,
+    folder_sizes: Option<FolderSizePool>,
     thumbnails: Arc<Mutex<Thumbnails>>,
     /// One idle-priority worker, so decoder processes never compete with image tiles.
     video: Lane<crate::thumb::Request>,
@@ -267,20 +267,17 @@ impl Lanes {
         self.properties.submit((token, task)).is_ok()
     }
 
-    pub fn folder_size(&mut self, path: PathBuf, stop: Arc<AtomicBool>) -> bool {
+    pub fn folder_size(&mut self, request: FolderSizeRequest) -> bool {
         if self.folder_sizes.is_none() {
-            self.folder_sizes = self
-                .workers
-                .lane("files-folder-size", 1, |(path, stop): FolderSizeRequest| {
-                    stilra_sys::scheduling::idle_thread();
-                    Reply::FolderSize(crate::folder_size::measure(&path, &stop))
-                })
-                .ok();
+            self.folder_sizes = FolderSizePool::start_relay(&self.workers, Reply::FolderSizes).ok();
         }
 
-        self.folder_sizes
-            .as_ref()
-            .is_some_and(|lane| lane.submit((path, stop)).is_ok())
+        let Some(pool) = &self.folder_sizes else {
+            return false;
+        };
+
+        pool.submit(request);
+        true
     }
 
     pub fn finished(&mut self, worker: usize) {

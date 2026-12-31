@@ -12,6 +12,7 @@ use stilra_sys::stat_at::{Stat, stat_at};
 mod sized;
 
 pub use sized::{Sizing, list_sized};
+pub(crate) use sized::{list_sized_complete, list_with_sizes};
 
 pub fn list(path: &Path) -> io::Result<Entries> {
     let mut entries = Entries::default();

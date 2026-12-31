@@ -146,4 +146,63 @@ mod tests {
         consume(nav.complete_listing(3, Ok(listing()))).unwrap();
         assert_eq!(queued, ["note.txt"]);
     }
+
+    #[test]
+    fn visible_rows_prioritized_and_inline_stated_entries_skipped() {
+        use files_core::{Kind, Sort};
+        use files_ops::lanes::Priority;
+        use std::ffi::OsString;
+
+        let mut rows = Entries::default();
+        // Entries 0..2 already received inline metadata; entries 2..4 did not.
+        let a = rows.push("z-stated".as_ref(), Kind::File).unwrap();
+        rows.set_metadata(a, 10, Some(100));
+        let b = rows.push("y-stated".as_ref(), Kind::File).unwrap();
+        rows.set_metadata(b, 20, Some(100));
+        let c = rows.push("a-visible-missing".as_ref(), Kind::File).unwrap();
+        let d = rows
+            .push("m-offscreen-missing".as_ref(), Kind::File)
+            .unwrap();
+        rows.view(Sort::default(), false, "");
+
+        let mut nav = Navigation::new("/huge".into());
+        nav.metadata = Some(0);
+
+        // First submission prioritizes the visible missing row at Priority::Visible.
+        let mut first = Vec::new();
+        let mut first_visible = false;
+        assert_eq!(
+            nav.submit_metadata_visible(&rows, &[c, a], |names, dirty, priority| {
+                assert!(!dirty);
+                first_visible = matches!(priority, Priority::Visible);
+                first = names;
+                true
+            }),
+            Some(false)
+        );
+        assert!(first_visible);
+        assert_eq!(first, vec![OsString::from("a-visible-missing")]);
+        assert_eq!(nav.metadata, Some(0));
+
+        // Simulate reply filling in `c`.
+        assert!(nav.finish_metadata(nav.generation));
+        rows.set_metadata(c, 30, Some(100));
+
+        // Next submission skips already-stated `a`, `b`, `c` and requests only `d` at Priority::Metadata.
+        let mut second = Vec::new();
+        let mut second_meta = false;
+        assert_eq!(
+            nav.submit_metadata_visible(&rows, &[c, a], |names, dirty, priority| {
+                assert!(!dirty);
+                second_meta = matches!(priority, Priority::Metadata);
+                second = names;
+                true
+            }),
+            Some(false)
+        );
+        assert!(second_meta);
+        assert_eq!(second, vec![OsString::from("m-offscreen-missing")]);
+        assert_eq!(nav.metadata, None);
+        let _ = (b, d);
+    }
 }

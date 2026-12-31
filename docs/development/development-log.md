@@ -6,7 +6,7 @@
 
 WM compacts hidden scaled images off-loop; occlusion culling; KMS flip recovery (3 modesets), descriptor-shortage retries, DPMS `link-status`, 250ms outputless rescans; GPU capture epoch/pre-draw flush, wake guards. Hermetic fonts; relative crash `file:line`.
 
-[Switch registry](../../libs/platform/sys/src/opt/registry.rs): SDR night-tint, Vulkan pipeline cache/release, effect/PQ prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, HDR opt-switch tags, pinned-DSO trim.
+[Switch registry](../../libs/platform/sys/src/opt/registry.rs): SDR night-tint, Vulkan cache/prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, pinned-DSO trim.
 
 [ZeroTier](../usage/panel.md#zerotier) collapses IDs; [Frost](../usage/display.md#appearance) keeps 7% background and panel/dock blur.
 
@@ -38,6 +38,8 @@ Profile stages share retention; dump worker reads smaps; captures [spill](profil
 
 Upload profiles keep mixed routes; Settings defer MCP schemas. [Hardening](hardening.md): fuzzing, cargo-deny, sanitizers. Nix inventories `stilra-vmtest`; `stilra-bench` uses `stilra-fixtures`.
 
+Retired 24 expired `opt!` switches (optimized paths kept); added `stilra_sys::stat_at::walk` and instant concurrent/cached `stilra-files` sizing.
+
 ## CI performance
 
 362 journeys: 6× green.
@@ -48,4 +50,4 @@ Gauges: VRAM, scanout, input-trace, GPU-sim, [sim display](performance.md#simula
 
 KMS `--dry-run` needs VT; CI lints `wm-flow-client`; WM [`--test unit`](../../libs/support/unit/src/lib.rs): 35.0→23.9s.
 
-Perf R1–4: WM 1s `STAGING_IDLE`, 250ms `SHM_HOLD`, quiet maintenance/evdev/callback fast-paths, capture flushes evdev, cached callback occlusion, warm blur-cache fast-path, HDR dead-SDR drop, idle DMA-BUF/SHM eviction; wallpaper off-heap stash; notifications 20Hz, per-bar damage, exact `PixelCanvas`, settle trim, fractional sprites, banded bar copy; `output_stage` clippy.
+Perf R1–4: WM 1s `STAGING_IDLE`, 250ms `SHM_HOLD`, quiet/evdev/callback fast-paths, cached occlusion, warm blur-cache, HDR dead-SDR drop, idle DMA-BUF/SHM eviction; wallpaper stash; notifications 20Hz, per-bar damage, exact `PixelCanvas`, settle trim, fractional sprites, banded copy.
