@@ -1,6 +1,6 @@
 use crate::capture::policy::access;
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols_wlr::virtual_pointer::v1::server::*;
 global_impl!(
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,

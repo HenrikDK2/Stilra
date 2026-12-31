@@ -9,8 +9,8 @@ use crate::capture::{
     share::{Bind, send_config, shortcuts},
     source::ShareSource,
 };
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::sync::atomic::Ordering;
 
 mod consent;

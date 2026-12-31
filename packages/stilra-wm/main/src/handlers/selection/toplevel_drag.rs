@@ -1,6 +1,6 @@
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use crate::state::Surface;
+use crate::user_data::Data;
 use wayland_protocols::xdg::toplevel_drag::v1::server::{
     xdg_toplevel_drag_manager_v1 as manager, xdg_toplevel_drag_v1 as drag,
 };

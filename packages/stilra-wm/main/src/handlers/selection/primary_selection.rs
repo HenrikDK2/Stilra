@@ -6,8 +6,8 @@
 //! and may set it without focus; their side lives in `data_control.rs`. The X11 PRIMARY selection
 //! is not bridged.
 use super::data_control::{ControlSource, Owner};
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::sync::{Arc, Mutex};
 use wayland_protocols::wp::primary_selection::zv1::server::{
     zwp_primary_selection_device_manager_v1 as manager, zwp_primary_selection_device_v1 as device,

@@ -2,8 +2,8 @@
 //! (`docs/usage/capture.md` `# Screen sharing`).
 
 use crate::capture::Source;
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols::ext::image_capture_source::v1::server::{
     ext_image_capture_source_v1::ExtImageCaptureSourceV1,
     ext_output_image_capture_source_manager_v1::{

@@ -1,5 +1,5 @@
 use super::*;
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 
 fn state() -> State {
     let (harness, _client) = crate::testing::PassHarness::new(false);

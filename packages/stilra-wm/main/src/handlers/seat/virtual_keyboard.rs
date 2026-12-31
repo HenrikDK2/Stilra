@@ -1,6 +1,6 @@
 use crate::capture::policy::access;
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 global_impl!(
     zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1,
     |_s, _obj| {},

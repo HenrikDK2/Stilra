@@ -84,7 +84,7 @@ impl State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::handlers::user_data::Data;
+    use crate::user_data::Data;
     use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::ZwlrOutputPowerV1;
 
     #[stilra_unit::test]

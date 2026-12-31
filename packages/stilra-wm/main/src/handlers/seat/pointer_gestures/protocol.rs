@@ -2,8 +2,8 @@
 //! for `zwp_pointer_gestures_v1`.
 
 use super::{Gestures, gestures, hold, pinch, swipe};
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 
 /// Most pointer gesture objects one client may hold at once (across swipe, pinch, hold).
 pub(crate) const MAX_GESTURES_PER_CLIENT: usize = 64;

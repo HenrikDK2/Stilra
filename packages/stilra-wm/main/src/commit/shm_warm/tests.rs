@@ -1,5 +1,5 @@
 use super::*;
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 use stilra_sys::memory::anonymous_file;
 
 fn resident_kib(map_len: usize) -> usize {

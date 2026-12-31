@@ -6,7 +6,7 @@
 //! buffer is no longer used (`State::signal_release_points`).
 
 use super::{State, Surface, dmabuf::fence::gate_passed};
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
 use stilra_sys_display::drm::syncobj::Timeline;

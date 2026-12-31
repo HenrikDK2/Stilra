@@ -6,8 +6,8 @@
 //! toplevel; once it closes, sessions on its source stop at creation.
 
 use crate::capture::Source;
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols::ext::{
     foreign_toplevel_list::v1::server::ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1,
     image_capture_source::v1::server::ext_foreign_toplevel_image_capture_source_manager_v1::{

@@ -1,5 +1,5 @@
 use super::*;
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 use std::{fs::File, os::unix::fs::FileExt, sync::Arc, sync::Weak as SyncWeak};
 use stilra_sys::memory::Mapping;
 use wm_buffer::{shm::Buffer, staged::Update};

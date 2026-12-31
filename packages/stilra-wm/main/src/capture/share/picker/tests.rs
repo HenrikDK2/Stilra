@@ -1,5 +1,5 @@
 use super::*;
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 
 #[stilra_unit::test]
 fn restoration_keeps_focus_order_without_an_open_picker() {

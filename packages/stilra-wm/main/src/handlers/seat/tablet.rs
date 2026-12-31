@@ -1,6 +1,6 @@
 //! Tablet seat subscriptions and device registration.
 
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 mod pad;
 mod tool;
 

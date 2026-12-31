@@ -1,7 +1,7 @@
 //! `wp_presentation`: queues feedback on its surface (`render/presentation.rs`).
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use crate::state::Surface;
+use crate::user_data::Data;
 use wayland_protocols::wp::presentation_time::server::{wp_presentation, wp_presentation_feedback};
 use wp_presentation_feedback::WpPresentationFeedback;
 

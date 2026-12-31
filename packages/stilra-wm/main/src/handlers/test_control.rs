@@ -8,8 +8,8 @@
 //! nothing but `authenticate` until the secret matched; a wrong secret is a protocol error that
 //! disconnects the client.
 
-use crate::handlers::user_data::Data;
 use crate::state::State;
+use crate::user_data::Data;
 use ::wayland_server;
 use std::io::Write;
 use std::sync::Mutex;

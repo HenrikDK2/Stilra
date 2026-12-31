@@ -1,6 +1,6 @@
 use super::workspace;
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use ::wayland_server;
 use wm_core::action::Action;
 use wm_core::keymap::{LOCK_COMMAND, POWER_COMMAND};

@@ -1,5 +1,5 @@
 use super::*;
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 use std::{os::unix::net::UnixStream, sync::Arc};
 use wayland_server::protocol::wl_surface::WlSurface;
 

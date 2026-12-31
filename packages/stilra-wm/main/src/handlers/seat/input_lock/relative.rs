@@ -2,7 +2,7 @@
 //! the pointer in place.
 
 use super::*;
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 use wayland_protocols::wp::relative_pointer::zv1::server::{
     zwp_relative_pointer_manager_v1 as manager, zwp_relative_pointer_v1 as relative,
 };

@@ -3,7 +3,7 @@
 //! position hints are accepted and ignored: the whole surface counts.
 
 use super::*;
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 use wayland_protocols::wp::pointer_constraints::zv1::server::{
     zwp_confined_pointer_v1 as confined, zwp_locked_pointer_v1 as locked,
     zwp_pointer_constraints_v1 as constraints,

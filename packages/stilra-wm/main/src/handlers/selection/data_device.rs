@@ -1,7 +1,7 @@
 use super::data_control::{ControlDevice, ControlSource, Owner};
 use super::dnd::{Source, source};
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::sync::{Arc, Mutex};
 use wl_data_device::WlDataDevice;
 use wl_data_source::WlDataSource;

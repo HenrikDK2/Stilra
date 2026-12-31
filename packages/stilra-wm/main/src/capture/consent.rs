@@ -8,7 +8,7 @@ use super::{
     policy::{Grant, List, Origin, Policy, Verdict},
     share::Share,
 };
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 
 use crate::{state::State, trace::Event};
 use stilra_protocols::server::share::{

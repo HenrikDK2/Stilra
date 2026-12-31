@@ -1,6 +1,6 @@
 //! `wp_single_pixel_buffer_manager_v1`: a 1x1 premultiplied color as a `wl_buffer`.
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use single_pixel::wp_single_pixel_buffer_manager_v1 as manager;
 use wayland_protocols::wp::single_pixel_buffer::v1::server as single_pixel;
 use wm_buffer::SolidPixel;

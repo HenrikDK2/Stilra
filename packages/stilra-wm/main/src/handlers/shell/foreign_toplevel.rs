@@ -1,7 +1,7 @@
 use crate::capture::policy::List;
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use crate::state::Surface;
+use crate::user_data::Data;
 use std::collections::{BTreeMap, HashSet};
 use wayland_protocols::ext::foreign_toplevel_list::v1::server::{
     ext_foreign_toplevel_handle_v1 as ext_handle, ext_foreign_toplevel_list_v1 as ext_list,

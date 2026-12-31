@@ -1,6 +1,6 @@
 //! Device-free DRM lease simulation for the headless fake KMS device.
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::{os::fd::AsFd, sync::Mutex};
 use stilra_sys::eventfd::EventFd;
 use wayland_protocols::wp::drm_lease::v1::server::{

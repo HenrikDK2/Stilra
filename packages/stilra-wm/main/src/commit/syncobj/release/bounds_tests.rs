@@ -3,8 +3,8 @@
 
 use super::super::{SurfaceSync, surface, timeline::WpLinuxDrmSyncobjTimelineV1};
 use super::*;
-use crate::handlers::user_data::Data;
 use crate::testing::scene::Scene;
+use crate::user_data::Data;
 use stilra_sys_display::drm::syncobj::fake::Fake;
 use wayland_server::Dispatch;
 use wm_buffer::staged::Update;

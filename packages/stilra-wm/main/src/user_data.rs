@@ -6,7 +6,7 @@
 //! and user data that is not declared next to its handlers is carried in it.
 //!
 //! Looking an object up with the wrong type compiles and returns `None`: read wrapped
-//! data through this type. `pending/tests.rs` rejects lookups of types no handler
+//! data through this type. `tests/unit/user_data.rs` rejects lookups of types no handler
 //! declares.
 
 /// User data `T`, as a type of this crate.

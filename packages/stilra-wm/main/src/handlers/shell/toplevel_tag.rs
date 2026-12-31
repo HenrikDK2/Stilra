@@ -4,8 +4,8 @@
 //! (same `*` rules as app ids), for placement, floating, effects and borders.
 //! The description is only a label for people and is not kept.
 use super::toplevel::Toplevel;
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols::xdg::toplevel_tag::v1::server::xdg_toplevel_tag_manager_v1 as manager;
 
 pub fn register(display: &DisplayHandle) {

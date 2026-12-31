@@ -2,7 +2,7 @@
 //! field's state and answers with preedit, commit and delete requests that apply on `commit`.
 
 use super::*;
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 
 /// What the input method asked for since its last `commit`.
 #[derive(Default)]

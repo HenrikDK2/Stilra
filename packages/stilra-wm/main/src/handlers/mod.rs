@@ -1,5 +1,5 @@
-use crate::handlers::user_data::Data;
 use crate::state::State;
+use crate::user_data::Data;
 use wayland_protocols::xdg::{decoration::zv1::server::*, shell::server::*};
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::*;
 use wayland_protocols_wlr::layer_shell::v1::server::*;
@@ -25,7 +25,7 @@ macro_rules! unbound {
 /// hook that runs after the resource is initialized.
 macro_rules! global_impl {
     ($interface:ty, |$server:ident, $object:ident| $body:block $(, visible = $visible:path)? $(,)?) => {
-        impl ::wayland_server::GlobalDispatch<$interface, $crate::handlers::user_data::Data<()>>
+        impl ::wayland_server::GlobalDispatch<$interface, $crate::user_data::Data<()>>
             for $crate::state::State
         {
             fn bind(
@@ -33,15 +33,15 @@ macro_rules! global_impl {
                 _: &::wayland_server::DisplayHandle,
                 _: &::wayland_server::Client,
                 new: ::wayland_server::New<$interface>,
-                _: &$crate::handlers::user_data::Data<()>,
+                _: &$crate::user_data::Data<()>,
                 init: &mut ::wayland_server::DataInit<'_, Self>,
             ) {
-                let $object = init.init(new, $crate::handlers::user_data::Data(()));
+                let $object = init.init(new, $crate::user_data::Data(()));
                 $body
             }
 
             $(
-                fn can_view(client: ::wayland_server::Client, _: &$crate::handlers::user_data::Data<()>) -> bool {
+                fn can_view(client: ::wayland_server::Client, _: &$crate::user_data::Data<()>) -> bool {
                     $visible(&client)
                 }
             )?
@@ -82,7 +82,7 @@ macro_rules! requests {
     ($interface:ty) => {
         requests!(
             $interface,
-            $crate::handlers::user_data::Data<()>,
+            $crate::user_data::Data<()>,
             |_state, _object, _request, _data, _init| {}
         );
     };
@@ -124,7 +124,7 @@ macro_rules! tracked_requests {
     ($interface:ty) => {
         requests!(
             $interface,
-            $crate::handlers::user_data::Data<()>,
+            $crate::user_data::Data<()>,
             |_state, _object, _request, _data, _init| {},
             on_destroy = note_resource_loss
         );
@@ -144,10 +144,10 @@ macro_rules! surface_extension {
      $duplicate:path, $message:literal $(,)?) => {
         requests!(
             $module::$iface,
-            $crate::handlers::user_data::Data<()>,
+            $crate::user_data::Data<()>,
             |state, object, request, _data, init| {
                 if let $module::Request::$get { id, surface } = request {
-                    init.init(id, $crate::handlers::user_data::Data(surface.clone()));
+                    init.init(id, $crate::user_data::Data(surface.clone()));
 
                     if let Some($surface) = state.surface_mut(&surface)
                         && !$claim
@@ -171,7 +171,6 @@ mod shell;
 mod surface;
 #[cfg(feature = "testing")]
 pub(crate) mod test_control;
-pub(crate) mod user_data;
 
 pub(crate) use desktop::panel;
 pub(crate) use output::drm_lease;

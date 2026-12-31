@@ -1,5 +1,5 @@
 use super::*;
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 
 #[stilra_unit::test]
 fn active_peek_retargets_covers_and_releases_the_old_lift() {

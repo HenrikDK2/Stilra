@@ -16,8 +16,8 @@
 
 use crate::commit::dmabuf;
 use crate::handlers::shell::{positioner::Positioner, toplevel::toplevel_surface};
-use crate::handlers::user_data::Data;
 use crate::state::State;
+use crate::user_data::Data;
 use stilra_scale::Region;
 use stilra_sys_display::drm::syncobj::{SyncDevice, Timeline};
 use wayland_protocols::ext::workspace::v1::server::ext_workspace_manager_v1 as ext_manager;

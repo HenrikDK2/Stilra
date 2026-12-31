@@ -270,7 +270,7 @@ impl State {
 mod tests {
     use super::*;
     use crate::capture::share::Bind;
-    use crate::handlers::user_data::Data;
+    use crate::user_data::Data;
     use std::{io::Read, os::unix::net::UnixStream, sync::Arc, time::Duration};
 
     #[stilra_unit::test]

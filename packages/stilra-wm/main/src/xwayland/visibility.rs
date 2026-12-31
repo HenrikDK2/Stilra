@@ -142,7 +142,7 @@ fn x11_may_activate(state: &State, id: u32) -> bool {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::handlers::user_data::Data;
+    use crate::user_data::Data;
     use std::{os::unix::net::UnixStream, sync::Arc};
     use wayland_server::protocol::wl_surface;
 

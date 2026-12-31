@@ -2,8 +2,8 @@
 //! login screens.
 
 use super::WmPanelV1;
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use stilra_protocols::server::monitors::wm_monitors_v1::{self, WmMonitorsV1};
 
 /// First `wm_panel_v1` version with `primary_output`.

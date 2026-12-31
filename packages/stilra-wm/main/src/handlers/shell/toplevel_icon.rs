@@ -3,7 +3,7 @@
 //! Pixels are copied out of the client's shm buffers at `add_buffer`, so the
 //! client may release them at once.
 
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 mod pixels;
 
 use crate::handlers::*;

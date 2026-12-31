@@ -3,7 +3,7 @@
 //! side, `commit` makes it current and bumps the serial that `done` echoes back.
 
 use super::*;
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 
 /// Field-changed bits: which parts of the state a commit touched.
 pub(super) const SURROUNDING: u8 = 1;

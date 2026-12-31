@@ -22,6 +22,7 @@ mod state;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod trace;
+mod user_data;
 mod xwayland;
 use backend::kms::hdr_switch::Parts;
 use config::{notice, overlay};

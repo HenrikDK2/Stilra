@@ -8,7 +8,7 @@
 //! follows the first presented frame of the locked scene. Recovery runs on a
 //! supervised private connection.
 
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 mod presented;
 mod recovery;
 mod surface;

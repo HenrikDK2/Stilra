@@ -2,7 +2,7 @@
 //! keyboard focus, every key goes to it and compositor shortcuts stay off.
 
 use super::*;
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::server::{
     zwp_keyboard_shortcuts_inhibit_manager_v1 as manager,
     zwp_keyboard_shortcuts_inhibitor_v1 as inhibitor,

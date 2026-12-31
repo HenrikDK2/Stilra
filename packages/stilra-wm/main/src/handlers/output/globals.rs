@@ -1,7 +1,7 @@
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use crate::output::outputs::output_id;
 use crate::state::Output;
+use crate::user_data::Data;
 use wayland_protocols::xdg::xdg_output::zv1::server::{
     zxdg_output_manager_v1 as xdg_output_manager, zxdg_output_v1 as xdg_output,
 };

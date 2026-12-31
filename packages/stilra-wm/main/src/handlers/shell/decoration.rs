@@ -1,8 +1,8 @@
 //! `zxdg_decoration_manager_v1`: wm always draws the borders, so every
 //! toplevel is told `server_side` and every mode request is answered with it.
 use super::toplevel::Toplevel;
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::sync::atomic::Ordering::Relaxed;
 
 global!(zxdg_decoration_manager_v1::ZxdgDecorationManagerV1);

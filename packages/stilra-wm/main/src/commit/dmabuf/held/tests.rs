@@ -1,7 +1,7 @@
 use super::*;
 use crate::commit::dmabuf::commit::Commit;
-use crate::handlers::user_data::Data;
 use crate::testing::scene::Scene;
+use crate::user_data::Data;
 use wayland_server::protocol::{wl_subsurface::WlSubsurface, wl_surface::WlSurface};
 use wm_buffer::staged::Update;
 

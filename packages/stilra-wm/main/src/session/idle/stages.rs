@@ -1,6 +1,6 @@
 //! What each built-in idle stage does.
 
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::Mode;
 use wayland_server::Resource;
 use wm_session::idle::{

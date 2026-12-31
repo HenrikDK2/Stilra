@@ -1,8 +1,8 @@
 //! `wm_share_consent_v1`: the portal's answer to a consent dialog (`capture/consent.rs`).
 
 use super::protocol::wm_share_consent_v1::{self as consent, Answer, WmShareConsentV1};
-use crate::handlers::user_data::Data;
 use crate::state::State;
+use crate::user_data::Data;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, WEnum};
 
 impl Dispatch<WmShareConsentV1, Data<()>> for State {

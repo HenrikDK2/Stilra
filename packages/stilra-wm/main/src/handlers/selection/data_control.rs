@@ -76,14 +76,14 @@ macro_rules! control_protocol {
 
         requests!(
             $manager::$Manager,
-            $crate::handlers::user_data::Data<()>,
+            $crate::user_data::Data<()>,
             |s, _obj, req, _ud, init| {
                 match req {
                     $manager::Request::CreateDataSource { id } => {
                         init.init(id, SourceMimes::default());
                     }
                     $manager::Request::GetDataDevice { id, .. } => {
-                        let device = init.init(id, $crate::handlers::user_data::Data(()));
+                        let device = init.init(id, $crate::user_data::Data(()));
                         if !access::can_manage(&device) {
                             if !device.client().as_ref().is_some_and(access::clipboard) {
                                 device.finished();
@@ -126,7 +126,7 @@ macro_rules! control_protocol {
 
         tracked_requests!(
             $device::$Device,
-            $crate::handlers::user_data::Data<()>,
+            $crate::user_data::Data<()>,
             |s, device, req, _ud, _init| {
                 let manager = access::can_manage(device);
                 match req {

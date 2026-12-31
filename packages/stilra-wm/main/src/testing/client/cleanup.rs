@@ -1,6 +1,6 @@
 //! Liveness checks at the end of real Wayland dispatch batches.
 use super::{Client, WindowId};
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 use crate::{State, testing::PassHarness};
 use std::{os::unix::net::UnixStream, sync::Arc};
 use wayland_server::{Display, Resource, protocol::wl_output::WlOutput};

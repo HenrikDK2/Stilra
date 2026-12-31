@@ -1,6 +1,6 @@
 use super::positioner::Positioner;
-use crate::handlers::user_data::Data;
 use crate::handlers::*;
+use crate::user_data::Data;
 use crate::{state::Surface, trace::Event};
 use std::sync::{
     Mutex,

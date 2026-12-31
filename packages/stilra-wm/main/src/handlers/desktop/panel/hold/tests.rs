@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::handlers::desktop::panel::WmPanelV1;
-use crate::handlers::user_data::Data;
+use crate::user_data::Data;
 use std::{io::Read, os::unix::net::UnixStream};
 use wayland_server::Client;
 
