@@ -47,7 +47,8 @@ fn key(process: &Value, entry: &Value, sequence: usize) -> String {
         || process["started"].is_null()
         || entry["identity_scope"].s() == "unavailable"
     {
-        let _ = write!(key, "\u{1f}{}\u{1f}{sequence}", part(&entry["fd"]));
+        // Writing to a `String` cannot fail.
+        write!(key, "\u{1f}{}\u{1f}{sequence}", part(&entry["fd"])).unwrap_or_default();
     }
 
     key

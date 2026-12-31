@@ -1038,6 +1038,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "profile-memory"
+version = "0.1.0"
+dependencies = [
+ "profile-base",
+ "profile-proc",
+ "profile-symbols",
+ "stilra-json",
+ "stilra-log",
+ "stilra-os",
+ "stilra-sys",
+ "stilra-sys-profiling",
+]
+
+[[package]]
 name = "profile-proc"
 version = "0.1.0"
 dependencies = [
@@ -2044,6 +2058,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "profile-base",
+ "profile-memory",
  "profile-proc",
  "profile-symbols",
  "stilra-json",

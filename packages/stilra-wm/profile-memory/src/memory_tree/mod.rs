@@ -242,7 +242,7 @@ pub fn mib(kib: &Value) -> String {
     format!("{:.1} MiB", kib.f() / 1024.0)
 }
 
-pub(crate) fn missing_samples(heap: &Value) -> Option<&'static str> {
+pub fn missing_samples(heap: &Value) -> Option<&'static str> {
     match heap["sample_status"].s() {
         "sampled" => None,
         "disabled" => Some("Heap sampler off. Retained bytes unknown."),
