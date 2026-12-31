@@ -16,6 +16,7 @@ const SETTINGS: Meta = Meta {
     doc: "docs/usage/display.md#appearance",
     paths: &[
         "packages/stilra-wm/portal/src/dbus",
+        "packages/stilra-wm/portal-core/src",
         "libs/services/config/src/theme.rs",
     ],
     replaces: "python journey portal_cases.py portal_requests (case portal, steps 'read dark \
@@ -31,6 +32,7 @@ const ACCESS: Meta = Meta {
     doc: "docs/usage/capture.md#screenshots",
     paths: &[
         "packages/stilra-wm/portal/src/dbus",
+        "packages/stilra-wm/portal-core/src",
         "packages/stilra-wm/portal-picker/src",
         "packages/stilra-wm/portal/src/screenshot",
         "packages/stilra-wm/main/src/handlers/capture",

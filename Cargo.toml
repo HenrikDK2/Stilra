@@ -214,6 +214,9 @@ wm-profile-report-api = { path = "packages/stilra-wm/profile-report/api" }
 wm-profile-report = { path = "packages/stilra-wm/profile-report" }
 wm-xwayland = { path = "packages/stilra-wm/xwayland" }
 wm-portal-picker = { path = "packages/stilra-wm/portal-picker" }
+wm-portal-core = { path = "packages/stilra-wm/portal-core" }
+wm-portal-capture = { path = "packages/stilra-wm/portal-capture" }
+wm-portal-shortcuts = { path = "packages/stilra-wm/portal-shortcuts" }
 stilra-wm = { path = "packages/stilra-wm/main" }
 stilra-display = { path = "libs/platform/display" }
 stilra-x11 = { path = "libs/protocol/x11" }

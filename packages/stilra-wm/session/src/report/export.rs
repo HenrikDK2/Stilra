@@ -25,7 +25,7 @@ pub(super) fn config(path: &Path) -> Option<String> {
         )
         | (key @ ("focus-follows-mouse" | "workspace-swipe"), value @ ("yes" | "no")) = pair
         {
-            let _ = writeln!(out, "{key} = {value}");
+            _ = writeln!(out, "{key} = {value}");
         }
     }
     Some(out)
@@ -56,29 +56,29 @@ pub(super) fn live(text: &str) -> String {
         let mut words = line.split_ascii_whitespace();
         match (words.next(), words.next()) {
             (Some("renderer:"), Some(renderer @ ("vulkan" | "software"))) => {
-                let _ = writeln!(out, "renderer: {renderer}");
+                _ = writeln!(out, "renderer: {renderer}");
             }
             (Some("shm"), Some("import:")) => {
                 if let Some(mode @ ("copy" | "udmabuf-buffer")) = words.next() {
-                    let _ = writeln!(out, "shm import: {mode}");
+                    _ = writeln!(out, "shm import: {mode}");
                 }
             }
             (Some("monitor:"), Some(_)) => {
                 if let Some((width, height)) = words.next().and_then(|v| v.split_once('x'))
                     && let (Ok(w), Ok(h)) = (width.parse::<u16>(), height.parse::<u16>())
                 {
-                    let _ = write!(out, "monitor: {w}x{h}");
+                    _ = write!(out, "monitor: {w}x{h}");
                     if words.next() == Some("@")
                         && let Some(hz) = words.next().and_then(|v| v.parse::<f32>().ok())
                         && (0.0..=2000.0).contains(&hz)
                     {
-                        let _ = write!(out, " @ {hz:.3} Hz");
+                        _ = write!(out, " @ {hz:.3} Hz");
                         if words.next() == Some("Hz,")
                             && words.next() == Some("scale")
                             && let Some(scale) = words.next().and_then(|v| v.parse::<f32>().ok())
                             && (0.0..=16.0).contains(&scale)
                         {
-                            let _ = write!(out, ", scale {scale:.3}");
+                            _ = write!(out, ", scale {scale:.3}");
                         }
                     }
                     out.push('\n');
@@ -86,7 +86,7 @@ pub(super) fn live(text: &str) -> String {
             }
             (Some("hdr:"), Some("reference")) if words.next() == Some("white") => {
                 if let Some(white) = words.next().and_then(|v| v.parse::<u16>().ok()) {
-                    let _ = writeln!(out, "hdr: reference white {white} nits");
+                    _ = writeln!(out, "hdr: reference white {white} nits");
                 }
             }
             _ => {}

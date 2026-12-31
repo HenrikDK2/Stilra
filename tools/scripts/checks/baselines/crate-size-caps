@@ -4,7 +4,6 @@
 libs/platform/sys-vulkan 25100 500 Vulkan wrapper pending domain split into sub-crates; cap shrinks with each extraction
 packages/stilra-wm/kms 10800 300 compositor KMS backend pending sub-crate split below 5,000 lines
 packages/stilra-wm/main 131500 500 compositor root still being split into wm-* crates; cap follows each extraction
-packages/stilra-wm/portal 11900 300 compositor xdg-desktop-portal backend pending split below 5,000 lines
 packages/stilra-wm/portal-picker 8800 300 portal picker UI pending split below 5,000 lines
 packages/stilra-wm/profile 32700 500 compositor profiling engine pending analysis module split; cap follows each extraction
 packages/stilra-wm/profile-report 5300 200 profiler report crate pending trim below 5,000 lines

@@ -152,7 +152,7 @@ pub(super) fn export_rows(text: &str, window: &std::ops::Range<std::time::Durati
             .and_then(|w| w.strip_prefix("level="))
             .filter(|level| matches!(*level, "Trace" | "Debug" | "Info" | "Warn" | "Error"))
             .unwrap_or("unknown");
-        let _ = write!(out, "wall={at} mono_ns={mono} pid={pid} level={level}");
+        _ = write!(out, "wall={at} mono_ns={mono} pid={pid} level={level}");
         let mut kept = 0;
         for (key, allowed) in [
             ("component", &*COMPONENTS),
@@ -160,15 +160,15 @@ pub(super) fn export_rows(text: &str, window: &std::ops::Range<std::time::Durati
             ("reason", &*REASONS),
         ] {
             if let Some(value) = field(head, key, allowed) {
-                let _ = write!(out, " {key}={value}");
+                _ = write!(out, " {key}={value}");
                 kept += 1;
             }
         }
         if words.count() > kept && classify::disconnect(head, out).is_none() {
-            let _ = write!(out, " fields={REDACTED}");
+            _ = write!(out, " fields={REDACTED}");
         }
         let message = classify::event(head, message.unwrap_or_default(), out);
-        let _ = writeln!(out, " msg={message}");
+        _ = writeln!(out, " msg={message}");
     })
 }
 

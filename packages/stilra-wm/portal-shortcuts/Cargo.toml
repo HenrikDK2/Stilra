@@ -1,0 +1,26 @@
+[package]
+name = "wm-portal-shortcuts"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "wm_portal_shortcuts"
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-os-api = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-dbus = { workspace = true }
+stilra-log.workspace = true
+wm-portal-core.workspace = true
+wm-portal-picker.workspace = true
+
+[dev-dependencies]
+stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-share-protocol = { workspace = true, features = ["server"] }
+wm-portal-core = { workspace = true, features = ["testing"] }
+wayland-client = "0.31"
+wayland-server = "0.31"

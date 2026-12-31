@@ -21,7 +21,7 @@ const STREAM: Meta = Meta {
            delivers no first buffer, or shows pixels that differ from the compositor's frame",
     doc: "docs/usage/capture.md#screen-sharing",
     paths: &[
-        "packages/stilra-wm/portal/src/capture",
+        "packages/stilra-wm/portal-capture/src",
         "packages/stilra-wm/portal/src/screencast",
         "libs/protocol/pipewire/src",
         "libs/protocol/pipewire/codec/src",

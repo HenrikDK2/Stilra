@@ -1,8 +1,9 @@
 //! D-Bus method dispatch and caller authorization for [`Portal`].
 use super::{Portal, settings};
-use crate::{dbus::frontend::ACCESS_DENIED, shortcuts};
+use crate::dbus::frontend::ACCESS_DENIED;
 use std::io;
 use stilra_dbus::Message;
+use wm_portal_shortcuts as shortcuts;
 
 const INTROSPECTABLE: &str = "org.freedesktop.DBus.Introspectable";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";

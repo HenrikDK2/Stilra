@@ -8,6 +8,7 @@
 //! (portal client marker, screenshot targets and capture origin, reap reporting).
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 pub use wm_session_api::greeter;
 pub mod idle;

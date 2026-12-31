@@ -25,7 +25,7 @@ Complete, resumable architecture refactor plan and live progress ledger agreed d
 5. Obtain an independent review of the integrated wave diff.
 6. Update this file (`docs/roadmap.md`) with commit hashes, verified benchmark deltas, and updated crate line counts, commit locally, and push the checkpoint to `origin/refactor/opt-switches-and-instant-files-sizes`.
 
-> **Harness & Remaining Queue Note:** This branch uses `agent task` (`.agent.toml`) with `export PATH="$HOME/.local/bin:$PATH"`. If resuming in the existing VM, run `agent task` directly; if resuming on a fresh clone/VM without local harness task state, run `agent task` to initialize and add the remaining Wave 4–6 and Merge & CI tasks from this roadmap. The 7 active remaining oversized runtime crates are tracked in `tools/scripts/checks/baselines/crate-size-caps`.
+> **Harness & Remaining Queue Note:** This branch uses `agent task` (`.agent.toml`) with `export PATH="$HOME/.local/bin:$PATH"`. If resuming in the existing VM, run `agent task` directly; if resuming on a fresh clone/VM without local harness task state, run `agent task` to initialize and add the remaining Wave 4–6 and Merge & CI tasks from this roadmap. The 6 active remaining oversized runtime crates are tracked in `tools/scripts/checks/baselines/crate-size-caps`.
 
 ---
 
@@ -123,16 +123,40 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | 5 | `libs/platform/sys-vulkan` | 24,970 | `vk/` 25.0k | Layered `sys-vulkan-*` crates (`sys-vulkan-device`, `sys-vulkan-memory`, `sys-vulkan-import`, `sys-vulkan-pipelines`, `sys-vulkan-effects`, `sys-vulkan-canvas`), `SYS_EDGES` acyclic ordering, `stilra-sys-vulkan` facade re-exporting public APIs | 4 | `[ ]` |
 | 6 | `packages/stilra-files/ops` | 23,417 → **3,833** | `lanes/` 2.0k, `properties/` 0.7k, `loader/` 0.5k, `listing/` 0.3k, `places/` 0.2k | Extracted `files-folder-size` (**1,740**), `files-archiver` (**1,752**), `files-thumb` (**2,111**), `files-network-ops` (**2,280**), `files-devices` (**3,055**), `files-transfer` (**3,942**), `files-fileops` (**4,747**), thin `files-ops` coordinator (**3,833**); removed from `crate-size-caps` | 2 | `[x]` |
 | 7 | `packages/stilra-task-manager/main` | 16,300 → **4,290** | `runtime/` 1.7k, `tests/` 2.0k, `bin/` 0.2k | Extracted `task-core` (**829**), `task-metrics` (**4,366**), `task-views` (**4,370**), `task-paint` (**3,316**), leaving thin `stilra-task-manager` root (**4,290**); removed from `crate-size-caps` | 3 | `[x]` |
-| 8 | `packages/stilra-wm/portal` | 11,826 | `shortcuts/` 2.8k, `capture/` 2.6k, `dbus/` 1.6k, `compositor/` 1.1k, `screenshot/` 0.8k | `wm-portal-shortcuts`, `wm-portal-capture`, thin `wm-portal` daemon (`<= 5k`) | 5 | `[ ]` |
+| 8 | `packages/stilra-wm/portal` | 11,826 → **4,623** | `shortcuts/`, `capture/`, `dbus/`, `compositor/`, `screenshot/` | Extracted `wm-portal-core` (**1,520**), `wm-portal-capture` (**2,742**) and `wm-portal-shortcuts` (**3,310**), leaving the `stilra-portal` daemon (**4,623**); removed from `crate-size-caps` | 5 | `[x]` |
 | 9 | `packages/stilra-wm/kms` | 10,707 | `plan/` 3.9k, `heads/` 1.4k, `scanout/` 1.0k, `timing/` 0.8k, `keeper/` 0.6k, `planes/` 0.5k | `wm-kms-plan`, `wm-kms-heads`, `wm-kms-timing`, thin `wm-kms` (`<= 5k`) | 5 | `[ ]` |
 | 10 | `packages/stilra-wm/portal-picker` | 8,675 | `host/` 1.7k, `bind/` 1.3k, top-level 4.8k | `wm-portal-picker-ui` + `wm-portal-picker` (`<= 5k`) | 5 | `[ ]` |
 | 11 | `packages/stilra-files/share-guard` | 7,678 → **4,544** | `daemon/` 2.9k, top-level 1.6k | Extracted `stilra-share-guard-policy` (**3,569** lines) + `stilra-share-guard` (**4,544** lines); removed from `crate-size-caps` | 2 | `[x]` |
 | 12 | `packages/stilra-panel/system` | 6,710 → **1,394** | `alerts/` 0.4k, `lib.rs` 0.3k, `brightness/` 0.2k, `events`/`vpn`/`bluetooth` | Extracted `panel-zerotier-model` (**1,859**) and `panel-zerotier-service` (**3,909**), leaving `panel-system` (**1,394**); removed from `crate-size-caps` | 3 | `[x]` |
 | 13 | `packages/stilra-screenshot/editor` | 5,449 → **4,052** | editor canvas / annotations / toolbar | Extracted `screenshot-annotations` (**1,126**) and `screenshot-toolbar` (**912**), leaving `stilra-screenshot-editor` (**4,052**); removed from `crate-size-caps` | 3 | `[x]` |
 | 14 | `packages/stilra-wm/profile-report` | 5,205 | `frames/` 2.9k, `memory/` 1.1k, `gauges/` 0.6k | Extract `wm-profile-memory`, leaving `wm-profile-report` (`<= 5k`) | 5 | `[ ]` |
-| 15 | `packages/stilra-wm/session` | 5,024 → **4,994** | `report/` 2.1k, `spawn/` 1.1k, `bin/` 0.8k, `idle/` 0.6k | Trimmed below `5,000` (`4,994` lines); removed from `crate-size-caps` | 1A/5 | `[x]` |
+| 15 | `packages/stilra-wm/session` | 5,024 → **5,000** | `report/` 2.1k, `spawn/` 1.1k, `bin/` 0.8k, `idle/` 0.6k | Trimmed to the `5,000` ceiling; removed from `crate-size-caps`; audited and hardened in Wave 5 | 1A/5 | `[x]` |
 
-**Progress:** **8 of 15 oversized runtime crates DONE** (`wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`); **7 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`sys-vulkan`, `wm-profile-report`, `wm-portal-picker`, `wm-kms`, `wm-portal`, `stilra-wm/profile`, `stilra-wm/main`).
+**Progress:** **9 of 15 oversized runtime crates DONE** (`wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`, `wm-portal`); **6 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`sys-vulkan`, `wm-profile-report`, `wm-portal-picker`, `wm-kms`, `stilra-wm/profile`, `stilra-wm/main`).
+
+### Wave 5 benches: portal and session
+
+Dev profile (unoptimized), cloud VM. Cells are median / p95 / worst in ns, then allocations per operation from `--counters`.
+
+| Bench | Before | After audit | After split |
+|---|---|---|---|
+| `capture/frame_cycle_4_rects` | 190 / 192 / 194, 0 | 194 / 196 / 197, 0 | 189 / 191 / 194, 0 |
+| `capture/frame_cycle_40_rects` | 2414 / 2448 / 2467, 0 | 2484 / 2538 / 2547, 0 | 2466 / 2477 / 2491, 0 |
+| `permissions/grants_encode_64` | 238180 / 240947 / 243509, 713 | 89759 / 90587 / 92253, 1 | 86668 / 87048 / 87311, 1 |
+| `permissions/grants_decode_64` | 264027 / 268801 / 270208, 448 | 116809 / 118996 / 120664, 192 | 119172 / 120797 / 121915, 192 |
+| `permissions/random_hex_16` | 5038 / 5095 / 5119, 19 | 2066 / 2087 / 2106, 1 | 1997 / 2009 / 2016, 1 |
+| `shortcuts/store_encode_256` | 468389 / 472272 / 478415, 1290 | 162444 / 164300 / 168403, 1 | 159036 / 161459 / 163329, 1 |
+| `shortcuts/store_decode_256` | 487365 / 489704 / 494106, 1024 | 215594 / 216735 / 217098, 768 | 213330 / 215067 / 216187, 768 |
+| `shortcuts/store_unchanged_256` | 5877 / 5982 / 6059, 0 | 2893 / 3794 / 4057, 0 | 2918 / 2952 / 3007, 0 |
+| `shortcuts/list_reply_32` | 77249 / 78268 / 93290, 496 | 76851 / 88037 / 104138, 495 | 76760 / 77144 / 77572, 495 |
+
+After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 ns, 2 allocations, 48 bytes.
+
+| Bench | Before | After audit |
+|---|---|---|
+| session `report/write_2000_rows` | 2203792 / 2325937 / 2485619, 140 | 2121499 / 2224337 / 2293659, 140 |
+
+**Needs owner (`.github/` is protected):** `ci.yml` lines 184-205, 270-274 and 680-685 omit `wm-portal-core`, `wm-portal-capture` and `wm-portal-shortcuts`, so their unit tests are not in the unit-test step.
 
 ---
 
@@ -212,11 +236,11 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 ### Wave 5 — `stilra-wm` Peripheral Crates (`[ ]` PENDING)
 
 - `[ ]` Two-step audit/optimize -> extract splits (`<= 5,000` lines each) + `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`:
-  - `packages/stilra-wm/session` (`5,024 -> 4,994` — `[x]` already `<= 5,000`; still audit/harden in Wave 5)
+  - `packages/stilra-wm/session` (`5,024 -> 5,000` — `[x]` `<= 5,000`, audited and hardened in Wave 5; no line headroom left)
   - `packages/stilra-wm/profile-report` (`5,205 -> <= 5,000`)
   - `packages/stilra-wm/portal-picker` (`8,675 -> <= 5,000`)
   - `packages/stilra-wm/kms` (`10,707 -> <= 5,000`)
-  - `packages/stilra-wm/portal` (`11,826 -> <= 5,000`)
+  - `packages/stilra-wm/portal` (`11,826 -> 4,623` — `[x]` split into `wm-portal-core`, `wm-portal-capture`, `wm-portal-shortcuts`; *(staging CI journeys and owner `tty-check` pending)*)
   - `packages/stilra-wm/profile` (`32,648 -> <= 5,000`)
 - `[ ]` Re-pin `nix/lib/audited-hashes.nix` for new workspace crates.
 - `[ ]` **Wave 5 Checkpoint:** Before/after benches + `CountingAlloc` + full tests + `stilra-dev health` + independent review + update `docs/roadmap.md` + push. *(KMS/pacing changes require owner `tty-check` + staging CI hardware confirmation.)*
