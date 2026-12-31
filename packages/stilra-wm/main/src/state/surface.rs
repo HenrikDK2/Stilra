@@ -5,6 +5,7 @@ mod frames;
 mod image;
 mod look;
 mod roles;
+mod traits;
 
 pub(crate) use frames::{SurfaceFrames, SurfaceTrace};
 pub(crate) use image::{InputRegionUpdate, StagedCommit, SurfaceImage, SurfaceRegions};

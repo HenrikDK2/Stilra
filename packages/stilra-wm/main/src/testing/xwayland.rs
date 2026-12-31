@@ -6,6 +6,7 @@
 //! case serves its wakeups as they arrive with [`Fixture::wait_external`].
 
 use super::{Control, Fixture, fixture::Result};
+use crate::xwayland::XwmState;
 use crate::xwayland::{self as x, GLAMOR_STUB, Server};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -132,7 +133,7 @@ pub(super) fn serve(fixture: &mut Fixture, token: u64) -> Result<bool> {
                 server.reject_pending();
             }
         }
-        x::READY => server.ready(&mut fixture.state, &fixture.poll)?,
+        x::READY => server.ready(&mut XwmState(&mut fixture.state), &fixture.poll)?,
         token if token == x::WIRE || token >= x::TRANSFER => {}
         _ => return Ok(false),
     }
@@ -143,8 +144,8 @@ pub(super) fn serve(fixture: &mut Fixture, token: u64) -> Result<bool> {
 /// The product loop's per-wakeup Xwayland step, plus the reap a SIGCHLD triggers there.
 pub(super) fn update(fixture: &mut Fixture, token: u64) -> Result<()> {
     if let Some(server) = fixture.xserver.as_mut() {
-        server.update(&mut fixture.state, &fixture.poll, token)?;
-        server.reap(&mut fixture.state, &fixture.poll)?;
+        server.update(&mut XwmState(&mut fixture.state), &fixture.poll, token)?;
+        server.reap(&mut XwmState(&mut fixture.state), &fixture.poll)?;
     }
 
     Ok(())

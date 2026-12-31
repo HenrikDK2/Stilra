@@ -7,6 +7,7 @@ mod state;
 pub(crate) use state::SessionState;
 pub(crate) use wm_session_api::{greeter, latency};
 
+use crate::xwayland::XwmState;
 use std::{
     io::{self, Write},
     os::{fd::AsFd, unix::net::UnixStream},
@@ -148,7 +149,7 @@ pub(crate) fn signal(
             state.reap_programs();
 
             if let Some(server) = xserver {
-                server.reap(state, poll)?;
+                server.reap(&mut XwmState(state), poll)?;
             }
         }
         (10, _) if unmanaged => headless.request_dump(),

@@ -1,5 +1,5 @@
 //! Xwayland lives in `wm-xwayland`; this module keeps the old paths and implements the
-//! compositor side ([`XwmHost`] on `State`), key and button routing to X windows.
+//! compositor side ([`XwmHost`] on `XwmState`), key and button routing to X windows.
 
 pub use wm_xwayland::*;
 
@@ -13,5 +13,6 @@ mod peer;
 mod reconcile;
 mod visibility;
 
+pub(crate) use host::XwmState;
 pub use host::launch;
 pub use peer::Peer;

@@ -1,6 +1,7 @@
 //! Post-dispatch frame settlement, draw, and client flush for one live pass.
 
 use super::{Live, Pass, Result, Source};
+use crate::xwayland::XwmState;
 use crate::{backend, profile, session};
 
 impl Live<'_, '_> {
@@ -15,7 +16,7 @@ impl Live<'_, '_> {
             && !quiet
             && let Some(x) = self.xserver
         {
-            x.update(self.state, self.poll, 0)?;
+            x.update(&mut XwmState(self.state), self.poll, 0)?;
         }
 
         backend::kms::resume::step(
