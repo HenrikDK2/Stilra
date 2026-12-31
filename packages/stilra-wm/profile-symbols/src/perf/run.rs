@@ -97,6 +97,7 @@ pub fn command<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>) -> Completed {
 
 /// [`command`] keeping at most `limit` bytes of each output.
 fn command_within<S: AsRef<OsStr>>(argv: &[S], input: Option<&str>, limit: usize) -> Completed {
+    let _stall = stilra_log::StallGuard::start("profile", "command", 10_000);
     let diagnostic = diagnostics::stage(diagnostics::command_stage(argv[0].as_ref()));
     let failed = |stderr: String| Completed {
         returncode: 1,

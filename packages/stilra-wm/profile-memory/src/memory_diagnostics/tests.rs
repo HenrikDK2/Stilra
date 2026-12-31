@@ -2,7 +2,7 @@ use super::*;
 use crate::json::{Style, Value};
 use crate::{json, obj};
 use std::path::Path;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 mod owners;
 

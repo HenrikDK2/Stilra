@@ -14,7 +14,8 @@ profile-symbols = { workspace = true }
 profile-trace = { workspace = true }
 stilra-json = { workspace = true }
 stilra-log = { workspace = true }
-stilra-os = { workspace = true }
+stilra-os-api = { workspace = true }
+stilra-os-files = { workspace = true }
 stilra-score = { workspace = true }
 
 [dev-dependencies]

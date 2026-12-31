@@ -1,7 +1,7 @@
 use crate::json::{self, Value};
 use crate::{list, obj};
 use std::path::Path;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 pub fn directory() -> Stage {
     Stage::with_prefix(&std::env::temp_dir(), ".profile-evidence-").expect("test fixture")

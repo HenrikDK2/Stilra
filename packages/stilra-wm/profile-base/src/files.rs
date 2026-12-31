@@ -4,7 +4,7 @@ use crate::json::{self, Style, Value};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use stilra_os::programs::is_known;
+use stilra_os_api::programs::is_known;
 
 /// The JSON value on each non-blank line of a file.
 pub fn jsonl(path: &Path) -> io::Result<Vec<Value>> {
@@ -24,7 +24,7 @@ pub fn read_json(path: &Path) -> io::Result<Value> {
 /// (never follows a symlink at the temp path; report reruns can overlap).
 pub fn atomic(directory: &Path, name: &str, contents: &[u8]) -> io::Result<()> {
     crate::host::validate_name(name, "file name")?;
-    stilra_os::AtomicWrite::private(directory.join(name)).write(contents)
+    stilra_os_api::AtomicWrite::private(directory.join(name)).write(contents)
 }
 
 /// `json.dumps(value, indent=2) + "\n"`.
@@ -116,7 +116,7 @@ mod security_tests {
 #[cfg(test)]
 mod sidecar_tests {
     use super::*;
-    use stilra_os::file_tree::Stage;
+    use stilra_os_files::file_tree::Stage;
 
     #[test]
     fn hidden_sidecars_require_a_known_binary_and_canonical_pid() {

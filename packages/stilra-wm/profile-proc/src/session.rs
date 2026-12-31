@@ -40,7 +40,7 @@ impl Session {
         let socket = host::normalized(&runtime.join(&display));
         let mut profile = socket.clone().into_os_string();
         profile.push(".profile");
-        let key = &stilra_os::sha256::hex(socket.as_os_str().as_encoded_bytes())[..12];
+        let key = &stilra_os_api::sha256::hex(socket.as_os_str().as_encoded_bytes())[..12];
 
         Ok(Self {
             display,
@@ -285,7 +285,7 @@ fn send_receive(
     remote: &Path,
     command: &str,
 ) -> io::Result<(String, Option<stilra_sys::passcred::Credentials>)> {
-    let channel = stilra_os::private_socket::bind_datagram(local)?;
+    let channel = stilra_os_api::private_socket::bind_datagram(local)?;
     channel.set_nonblocking(false)?;
     stilra_sys::passcred::enable(&channel)?;
     channel.set_read_timeout(Some(Duration::from_secs(15)))?;

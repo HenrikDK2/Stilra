@@ -5,9 +5,9 @@
 
 mod heap;
 mod lines;
-mod windows;
 #[cfg(test)]
 mod progress_tests;
+mod windows;
 
 use crate::diagnostics::{self, Stage as DiagnosticStage};
 use crate::events::Analyzer;

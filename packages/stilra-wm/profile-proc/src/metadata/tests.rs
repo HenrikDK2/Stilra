@@ -64,8 +64,8 @@ fn rotated_wm_diagnostics_do_not_leak_into_a_new_instance() {
 
 #[test]
 fn current_hash_has_explicit_origin_and_clears_on_missing_file() {
-    let root =
-        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".metadata-").unwrap();
+    let root = stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".metadata-")
+        .unwrap();
     let config = root.path().join("config");
     std::fs::write(&config, "new").unwrap();
     let row = |path: &Path| {

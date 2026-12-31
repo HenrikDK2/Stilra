@@ -201,7 +201,7 @@ impl<'a> Sampler<'a> {
 #[test]
 fn retry_membership_and_measure_empty_descriptors() {
     let stage =
-        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".member-").unwrap();
+        stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".member-").unwrap();
     let path = stage.path();
     let session = Session::with("wl".into(), "/tmp".into()).unwrap();
     let mut sampler = Sampler::new(&session, 1);

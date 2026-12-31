@@ -1,5 +1,5 @@
 use super::*;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 #[test]
 fn wrapped_heap_reaches_the_component_summary() {

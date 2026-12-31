@@ -27,6 +27,7 @@ use stilra_json::obj;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    let _logs = stilra_log::init_stderr("profile");
     let args: Vec<String> = std::env::args().skip(1).collect();
 
     match cli::run(&args) {

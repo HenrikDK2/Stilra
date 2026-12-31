@@ -225,6 +225,7 @@ fn extract(file: &mut File, entry: &Entry, target: &Path, directory_start: u64) 
 
 /// Unpack a profile zip beside it (`NAME.zip` → `NAME/`); return the capture directory inside.
 pub fn unpack(archive: &Path) -> io::Result<PathBuf> {
+    let _stall = stilra_log::StallGuard::start("profile", "unpack", 5_000);
     let mut file = File::open(archive).map_err(|error| crate::host::os_error(error, archive))?;
     let (found, directory_start) = entries(&mut file)?;
     let target = archive.with_extension("");
@@ -240,7 +241,7 @@ pub fn unpack(archive: &Path) -> io::Result<PathBuf> {
         )));
     };
 
-    let stage = stilra_os::file_tree::Stage::beside(archive)?;
+    let stage = stilra_os_files::file_tree::Stage::beside(archive)?;
     let payload = stage.path().join("profile");
     fs::DirBuilder::new().mode(0o700).create(&payload)?;
     for entry in &found {

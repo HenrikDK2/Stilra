@@ -1,7 +1,7 @@
 //! Serialize reruns and retain the prior generation until the final report commits.
 //! Products are replaced by rename, so hard links retain old inodes without copying traces.
 use std::{fs, io, path::Path};
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 const PRODUCTS: &[&str] = &[
     "capture.json",

@@ -74,7 +74,7 @@ fn write_trace(
     recording: Option<&mut Recording>,
 ) -> io::Result<trace::Merged> {
     let mut merged = None;
-    stilra_os::AtomicWrite::private(directory.join("trace.json"))
+    stilra_os_api::AtomicWrite::private(directory.join("trace.json"))
         .without_sync()
         .write_with(|file| {
             merged = Some(trace::merge(directory, file, inputs, recording)?);
@@ -87,6 +87,7 @@ fn write_trace(
 /// Create viewable artifacts from an existing recording (a directory or a profile zip); return
 /// the report data. `runtime` is set when called at the end of a live capture.
 pub fn report(directory: &Path, runtime: Option<&Path>) -> io::Result<Value> {
+    let _stall = stilra_log::StallGuard::start("profile", "report", 10_000);
     let directory: PathBuf = if directory.is_file() {
         session_segments::unpack(directory)?
     } else {

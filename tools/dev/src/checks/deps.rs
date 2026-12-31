@@ -24,7 +24,7 @@ const EXCEPTIONS: &[(&str, &[&str])] = &[
         &["aes", "cbc", "crypto-bigint", "hkdf", "sha2"],
     ),
     ("wm-session", &["flate2"]),
-    ("stilra-profile", &["flate2"]),
+    ("profile-trace", &["flate2"]),
     ("stilra-image-decode", &["image-webp", "png", "zune-jpeg"]),
     ("stilra-font", &["harfrust"]),
     // Repository tools only (pattern checks); the register lists no other user.

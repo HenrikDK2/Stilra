@@ -10,7 +10,6 @@ profile-proc = { workspace = true }
 profile-symbols = { workspace = true }
 stilra-json = { workspace = true }
 stilra-log = { workspace = true }
-stilra-os = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
 
@@ -19,3 +18,6 @@ doctest = false
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+stilra-os-files = { workspace = true }

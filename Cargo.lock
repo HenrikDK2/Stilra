@@ -1033,7 +1033,8 @@ version = "0.1.0"
 dependencies = [
  "stilra-json",
  "stilra-log",
- "stilra-os",
+ "stilra-os-api",
+ "stilra-os-files",
  "stilra-sys",
 ]
 
@@ -1066,7 +1067,7 @@ dependencies = [
  "profile-symbols",
  "stilra-json",
  "stilra-log",
- "stilra-os",
+ "stilra-os-files",
  "stilra-sys",
  "stilra-sys-profiling",
 ]
@@ -1078,7 +1079,8 @@ dependencies = [
  "profile-base",
  "stilra-json",
  "stilra-log",
- "stilra-os",
+ "stilra-os-api",
+ "stilra-os-files",
  "stilra-score",
  "stilra-sys",
 ]
@@ -1097,7 +1099,8 @@ dependencies = [
  "profile-trace",
  "stilra-json",
  "stilra-log",
- "stilra-os",
+ "stilra-os-api",
+ "stilra-os-files",
  "stilra-score",
 ]
 
@@ -1111,7 +1114,7 @@ dependencies = [
  "profile-symbols",
  "stilra-json",
  "stilra-log",
- "stilra-os",
+ "stilra-os-files",
  "stilra-sys",
  "stilra-sys-dmabuf",
 ]
@@ -1123,7 +1126,6 @@ dependencies = [
  "profile-base",
  "stilra-json",
  "stilra-log",
- "stilra-os",
  "stilra-sys",
 ]
 
@@ -1141,7 +1143,7 @@ dependencies = [
  "profile-symbols",
  "stilra-json",
  "stilra-log",
- "stilra-os",
+ "stilra-os-files",
  "stilra-score",
  "stilra-sys",
  "stilra-sys-net",

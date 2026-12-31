@@ -6,7 +6,7 @@ use crate::obj;
 use crate::session_segments::{NO_DURATION, TestRecord as Record, encode, test_event as event};
 use std::fs;
 use std::path::Path;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 const SECOND: u64 = 1_000_000_000;
 const START: u64 = 1_000 * SECOND;

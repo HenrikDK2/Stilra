@@ -2,7 +2,7 @@ use super::decode::{NO_DURATION, Record, encode};
 use super::*;
 use crate::json::{Style, dumps};
 use std::fs;
-use stilra_os::file_tree::Stage;
+use stilra_os_files::file_tree::Stage;
 
 fn scratch(tag: &str) -> Stage {
     Stage::with_prefix(

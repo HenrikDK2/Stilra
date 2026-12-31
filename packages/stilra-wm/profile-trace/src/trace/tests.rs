@@ -76,7 +76,8 @@ fn joins_pointer_dispatch_only_to_a_subsequent_same_surface_commit() {
 #[test]
 fn missing_event_array_is_not_empty() {
     let stage =
-        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".trace-array-").unwrap();
+        stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".trace-array-")
+            .unwrap();
     let path = stage.path().join("wm.trace.json");
     let mut target = std::fs::File::create(stage.path().join("target")).unwrap();
     let inputs = super::Inputs {

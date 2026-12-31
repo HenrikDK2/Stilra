@@ -4,12 +4,12 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::Path;
 
-struct Directory(stilra_os::file_tree::Stage);
+struct Directory(stilra_os_files::file_tree::Stage);
 
 impl Directory {
     fn new() -> Self {
         Self(
-            stilra_os::file_tree::Stage::with_prefix(
+            stilra_os_files::file_tree::Stage::with_prefix(
                 &std::env::temp_dir(),
                 ".stilra-report-progress-",
             )
