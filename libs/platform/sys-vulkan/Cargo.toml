@@ -29,3 +29,6 @@ name = "all"
 [[test]]
 name = "vk_hdr_scene"
 
+
+[dev-dependencies]
+stilra-sys-vulkan-testing.workspace = true

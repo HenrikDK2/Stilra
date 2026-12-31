@@ -12,7 +12,7 @@ fn timed_out_dump_parks_its_staging_until_the_fence_signals() {
         }
     };
     let mut graphics = QuadPipelines::new(device).unwrap();
-    test_hooks::hook_pipelines(&mut graphics);
+    test_hooks::hook_pipelines(&mut graphics.functions);
     let graphics = Rc::new(graphics);
     let mut canvas = Canvas::new(graphics, 32, 32).unwrap();
     drop(canvas.begin().unwrap().submit().unwrap());

@@ -1,14 +1,19 @@
-//! Recording and failure injection for unit tests, layered over the Vulkan function tables of
-//! the graphics one test owns. Only the unit test build compiles it (`vk/mod.rs`). State is
-//! per thread, so
-//! tests running side by side see their own commands.
+//! Recording and failure injection for renderer unit tests, layered over the Vulkan function
+//! tables of the graphics one test owns. Only dev-dependencies may name this crate, so no build of
+//! the renderer links it. State is per thread, so tests running side by side see their own
+//! commands.
 
-use super::{Device, QuadPipelines};
+#![expect(
+    unsafe_code,
+    reason = "The hooks are Vulkan entry points that forward to the ones they replace."
+)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+
 use std::cell::{Cell, RefCell};
 use stilra_sys_vulkan_ffi::constants;
 use stilra_sys_vulkan_ffi::ffi::{
-    BufferImageCopy, Handle, ImageMemoryBarrier, MemoryBarrier, SemaphoreGetFdInfoKHR,
-    WriteDescriptorSet,
+    BufferImageCopy, DeviceFns, GraphicsFns, Handle, ImageMemoryBarrier, MemoryBarrier,
+    SemaphoreGetFdInfoKHR, WriteDescriptorSet,
 };
 use stilra_sys_vulkan_ffi::result::VK_TIMEOUT;
 
@@ -69,13 +74,12 @@ fn install<F: Copy>(slot: &'static std::thread::LocalKey<Cell<Option<F>>>, field
 }
 
 /// Before the device is shared: lets a test fail its sync_file exports.
-pub fn hook_device(device: &mut Device) {
-    install(&EXPORT, &mut device.functions.export, export);
+pub fn hook_device(functions: &mut DeviceFns) {
+    install(&EXPORT, &mut functions.export, export);
 }
 
 /// Before the pipelines are shared: records their commands and lets a test time out a wait.
-pub fn hook_pipelines(graphics: &mut QuadPipelines) {
-    let functions = &mut graphics.functions;
+pub fn hook_pipelines(functions: &mut GraphicsFns) {
     install(&WAIT, &mut functions.wait, wait);
     install(&BIND, &mut functions.bind_pipeline, bind);
     install(&DRAW, &mut functions.draw, draw);

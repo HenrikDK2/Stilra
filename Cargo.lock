@@ -2260,6 +2260,7 @@ dependencies = [
  "stilra-sys-vulkan-import",
  "stilra-sys-vulkan-memory",
  "stilra-sys-vulkan-pipelines",
+ "stilra-sys-vulkan-testing",
 ]
 
 [[package]]
@@ -2322,6 +2323,13 @@ dependencies = [
  "stilra-sys-proc",
  "stilra-sys-vulkan-api",
  "stilra-sys-vulkan-device",
+ "stilra-sys-vulkan-ffi",
+]
+
+[[package]]
+name = "stilra-sys-vulkan-testing"
+version = "0.1.0"
+dependencies = [
  "stilra-sys-vulkan-ffi",
 ]
 

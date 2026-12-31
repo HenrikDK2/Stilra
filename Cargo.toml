@@ -168,6 +168,7 @@ stilra-sys-vulkan-ffi = { path = "libs/platform/sys-vulkan-ffi" }
 stilra-sys-vulkan-import = { path = "libs/platform/sys-vulkan-import" }
 stilra-sys-vulkan-memory = { path = "libs/platform/sys-vulkan-memory" }
 stilra-sys-vulkan-pipelines = { path = "libs/platform/sys-vulkan-pipelines" }
+stilra-sys-vulkan-testing = { path = "libs/platform/sys-vulkan-testing" }
 stilra-sys-vulkan = { path = "libs/platform/sys-vulkan" }
 stilra-test = { path = "libs/support/test" }
 stilra-time = { path = "libs/platform/time" }
