@@ -88,7 +88,8 @@ impl OutputStage {
     /// Returns a descriptor set sampling `view` in `GENERAL` layout, caching one set per
     /// swapchain target view so rotating scanout targets avoid `vkUpdateDescriptorSets`.
     /// # Safety
-    /// `view` is a live image view of this device that outlives the cached set.
+    /// `view` is a live image view of this stage's device. Call `forget_view` before
+    /// destroying it, once no recorded command still uses the returned set.
     pub unsafe fn select_target_view(&mut self, view: Handle) -> Result<Handle> {
         if let Some(entry) = self.frame_sets.iter().find(|entry| entry.view == view) {
             return Ok(entry.set);
